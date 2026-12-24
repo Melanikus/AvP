@@ -20,6 +20,7 @@
 #include "water_step.h"
 
 static int checks = 0, checksFailed = 0;
+double const kCrestAsItWas = 0.3219;   // m2/s a metre: what CrestFlow gave with the step as it was (run and written down before the zigzag's tell was added)
 
 static void Check(bool ok, std::string const &what)
 {
@@ -419,6 +420,126 @@ static void ChutesFoot(double *range, double *least, double *flow)
 	*least = (double)driest;
 }
 
+// A ZIGZAG ON DEEP STILL WATER: a walled line of 24 cells, `deep` mm of water, every other cell `kick` mm higher and the ones between as much lower. How far
+// apart two cells side by side stand after `seconds`, mm. *most: the most they stood apart at any step on the way (a zigzag that grows before it dies);
+// *water: what the line holds at the end, less what it held at the start, mm of depth in all
+static double ZigzagApart(float deep, float kick, int seconds, double *most, double *water)
+{
+	Line line = MakeLine(24);
+	AvPxStepNumbers const n = Numbers(0.1f);
+
+	for (size_t i = 0; i < 24; i++)
+	{
+		line.depth[i] = deep + ((i & 1) ? kick : -kick);
+	}
+
+	double const held = Water(line);
+	double apart = 0.0;
+
+	*most = 0.0;
+
+	for (int s = 0; s <= seconds * 60; s++)
+	{
+		apart = 0.0;
+
+		for (size_t i = 0; i + 1 < 24; i++)
+		{
+			apart = fmax(apart, fabs((double)line.depth[i] - (double)line.depth[i + 1]));
+		}
+
+		*most = fmax(*most, apart);
+
+		if (s < seconds * 60)
+		{
+			Step(&line, n);
+		}
+	}
+
+	*water = Water(line) - held;
+	return apart;
+}
+
+// WATER THAT IS KICKED IN ONE PLACE, AND A ZIGZAG THAT ENDS IN STILL WATER: a walled line of 25 cells, 3 m of water. `shape`: 0 one cell `kick` mm higher
+// (under 0: lower) in the middle; 1 a zigzag of `kick` either way over the first twelve cells, the other thirteen still. How far apart two cells side by side
+// stand after `seconds`, mm (the most anywhere along the line); *most: the most at any step on the way
+static double KickedApart(int shape, float kick, int seconds, double *most)
+{
+	Line line = MakeLine(25);
+	AvPxStepNumbers const n = Numbers(0.1f);
+
+	for (size_t i = 0; i < 25; i++)
+	{
+		line.depth[i] = 3000.0f + (shape == 0 ? (i == 12 ? kick : 0.0f) : (i < 12 ? ((i & 1) ? kick : -kick) : 0.0f));
+	}
+
+	double apart = 0.0;
+
+	*most = 0.0;
+
+	for (int s = 0; s <= seconds * 60; s++)
+	{
+		apart = 0.0;
+
+		for (size_t i = 0; i + 1 < 25; i++)
+		{
+			apart = fmax(apart, fabs((double)line.depth[i] - (double)line.depth[i + 1]));
+		}
+
+		*most = fmax(*most, apart);
+
+		if (s < seconds * 60)
+		{
+			Step(&line, n);
+		}
+	}
+
+	return apart;
+}
+
+// ONE CELL OF A DEEP POOL FED EVERY STEP (what a fall landing in it does): a line of 25 cells of 3 m of water, its two ends kept at 3 m, its middle cell
+// given `fed` mm a step. How far the fed cell stands over the cell beside it after `seconds`, mm
+static double FedCellStands(float fed, int seconds)
+{
+	Line line = MakeLine(25);
+	AvPxStepNumbers const n = Numbers(0.1f);
+
+	for (size_t i = 0; i < 25; i++)
+	{
+		line.depth[i] = 3000.0f;
+	}
+
+	for (int s = 0; s < seconds * 60; s++)
+	{
+		line.depth[12] += fed;
+		line.depth[0] = line.depth[24] = 3000.0f;
+		Step(&line, n);
+	}
+
+	return (double)line.depth[12] - (double)line.depth[13];
+}
+
+// A CREST THAT POURS BOTH WAYS: a level line of 21 cells, its middle cell kept 300 mm deep, its two ends kept at 100 mm: the water runs off the middle
+// toward both ends. What leaves the middle cell toward the higher numbers after two minutes, m2/s a metre of side (the two sides are the same water mirrored)
+static double CrestFlow()
+{
+	Line line = MakeLine(21);
+	AvPxStepNumbers const n = Numbers(0.1f);
+
+	for (size_t i = 0; i < 21; i++)
+	{
+		line.depth[i] = 100.0f;
+	}
+
+	for (int s = 0; s < 120 * 60; s++)
+	{
+		line.depth[10] = 300.0f;
+		line.depth[0] = line.depth[20] = 100.0f;
+		Step(&line, n);
+	}
+
+	return (double)AvPxStep_ToFlow(line.flow[11], n) * 1.0e-6;
+}
+
 int main()
 {
 	AvPxStepNumbers const n = Numbers(0.1f);
@@ -688,6 +809,58 @@ int main()
 		Check(range < 10.0 && least > 100.0, "1 m2/s down 1 in 10 into a level floor before a pool kept at 700 mm: the floor's third cell ranges " + Num(range, 1) + " mm over 20 s and no cell of the floor falls under " + Num(least)
 			+ " mm: the pool stands against the chute, no surge");
 		Check(fabs(flow - 1.0) < 0.05, "and what arrives passes: " + Num(flow, 3) + " m2/s");
+	}
+
+	printf("a zigzag on deep still water dies, and does not grow first\n");
+	{
+		// Found on a level, at a flooded stair's foot: 2 to 3 m of water whose cells side by side stood up to 1.9 m apart, high and low in turn, and never
+		// settled. The weighting is what kills such a zigzag, and it was switched off on any pair with a drop of its own over 30 mm: so a zigzag over 30 mm
+		// switched off the one thing that kills it, and grew. A pair that runs against BOTH the pairs in line with it is no longer excused by its drop
+		double most = 0.0, water = 0.0;
+		double const metre = ZigzagApart(3000.0f, 1000.0f, 5, &most, &water);
+
+		Check(metre < 100.0 && most <= 2000.5, "a metre either way on 3 m of water: after 5 s two cells side by side stand " + Num(metre, 1) + " mm apart (under 100), and at no step more than they began with ("
+			+ Num(most, 0) + " of 2000)");
+		Check(fabs(water) < 0.5, "and the water is kept (" + Num(water, 3) + " mm of depth in all, of 72 m)");
+
+		double const third = ZigzagApart(3000.0f, 300.0f, 5, &most, &water);
+
+		Check(third < 30.0 && most <= 600.5, "300 mm either way: after 5 s " + Num(third, 1) + " mm apart (under 30), never over its 600 (" + Num(most, 0) + ")");
+
+		double const small = ZigzagApart(3000.0f, 10.0f, 2, &most, &water);
+
+		Check(small < 5.0, "10 mm either way (under the drop's 30 mm, where the weighting always was on): after 2 s " + Num(small, 2) + " mm apart, as before");
+
+		double const shallow = ZigzagApart(400.0f, 150.0f, 5, &most, &water);
+
+		Check(shallow < 30.0 && most <= 300.5, "150 mm either way on 400 mm of water: after 5 s " + Num(shallow, 1) + " mm apart (under 30), never over its 300 (" + Num(most, 0) + ")");
+
+		// ONE CELL KICKED is no zigzag (each of its two pairs runs against one pair and has still water on its other side), and neither is THE LAST TOOTH of a
+		// zigzag that ends in still water: the tell does not take them. They must die all the same, by the water's own spreading, and not ring
+		double const high = KickedApart(0, 1000.0f, 5, &most);
+
+		Check(high < 100.0 && most <= 1000.5, "one cell a metre high on 3 m of still water: after 5 s two cells side by side stand " + Num(high, 1) + " mm apart at most (under 100), never over its 1000 (" + Num(most, 0) + ")");
+
+		double const low = KickedApart(0, -1000.0f, 5, &most);
+
+		Check(low < 100.0 && most <= 1000.5, "one cell a metre low: after 5 s " + Num(low, 1) + " mm apart (under 100), never over its 1000 (" + Num(most, 0) + ")");
+
+		double const ends = KickedApart(1, 300.0f, 5, &most);
+
+		Check(ends < 30.0 && most <= 600.5, "a zigzag of 300 mm that ends in still water: after 5 s " + Num(ends, 1) + " mm apart anywhere along it, its end too (under 30), never over its 600 (" + Num(most, 0) + ")");
+
+		// a cell fed every step (17 mm a step is a cubic metre a second into one square metre): a mound that stands, not one that grows
+		double const moundAt30 = FedCellStands(17.0f, 30), moundAt60 = FedCellStands(17.0f, 60), moundAt120 = FedCellStands(17.0f, 120);
+
+		Check(moundAt60 > 0.0 && moundAt60 < 300.0 && fabs(moundAt120 - moundAt60) < 0.05 * moundAt60 + 1.0, "one cell of a deep pool fed a cubic metre a second stands " + Num(moundAt30, 1) + ", " + Num(moundAt60, 1)
+			+ " and " + Num(moundAt120, 1) + " mm over the cell beside it after 30, 60 and 120 s: a mound that stands (under 300 mm, the last two within 5 in 100)");
+
+		// and a pair that runs against ONE pair in line without being a zigzag: a crest pouring both ways (its two pairs run against each other, each with the
+		// pair beyond). It must pass what it passed: told as "against either", it passed 0.1013, a third
+		double const crest = CrestFlow();
+
+		Check(crest > 0.0 && fabs(crest - kCrestAsItWas) <= 0.03 * kCrestAsItWas, "a crest kept at 300 mm pouring both ways into 100 mm passes " + Num(crest, 4) + " m2/s a metre each way (it passed "
+			+ Num(kCrestAsItWas, 4) + " before the zigzag's tell: within 3 in 100)");
 	}
 
 	printf("never more than a cell has\n");

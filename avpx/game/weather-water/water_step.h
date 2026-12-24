@@ -30,10 +30,16 @@
 // in the step that was not in metres and seconds. (The scaled share is held to 1: it would pass that only at a step of a sixth of a second, and the card's
 // longest step is a sixtieth.)
 // and only between cells that all hold water over each other's ground (never at an end, a fall or a dry neighbour, where it would spread a nothing inward),
-// and only on a pair whose own drop is next to none (a trial, ours: the weight fades to nothing by 30 mm of drop across the pair). A pair with a real drop is
-// driven by it, and mixed with the slower pairs in line it loses its flow: a doorway one cell wide, where the water comes in from the sides, passed under half
-// of what its head gives. (Tried again with the speed carried along, below: the doorway then holds without this, but the water running to an edge does not: a pool
-// kept at 200 mm ten cells from a drop passed under three quarters of its weir. So it stays.)
+// and A PAIR WITH A REAL DROP OF ITS OWN IS LEFT ALONE WHILE IT RUNS WITH THE PAIRS IN LINE (ours: the weight fades to nothing by 30 mm of drop across the
+// pair). Such a pair is driven by its drop, and mixed with the slower pairs in line it loses its flow: a doorway one cell wide, where the water comes in from
+// the sides, passed under half of what its head gives, and a pool kept at 200 mm ten cells from a drop under three quarters of its weir.
+// BUT A PAIR THAT RUNS AGAINST BOTH THE PAIR BEFORE IT AND THE PAIR AFTER IT IN LINE IS ONE TOOTH OF A ZIGZAG, and its drop is the zigzag's own height: it
+// keeps the weighting whatever its drop. Without this a zigzag over 30 mm switched off the one thing that kills it, and GREW: found on a level, at a flooded
+// stair's foot, 2 to 3 m of water whose cells side by side stood up to 1.9 m apart, high and low in turn, and never settled (asked about in these words,
+// relayed, of that water under a torch: it "reads like broken glass"). On 3 m of still water a metre's zigzag went to more than three metres apart within
+// seconds; it is now under a tenth of a metre after five (tests/water_step_test.cpp). BOTH, not either: a crest that pours two ways (a kerb's top, the cell a
+// fall lands in) runs against the pair on its other side and WITH the pair beyond, and so does a hollow filling from two sides; those are streams, and with
+// "either" the crest passed a third of what it should (the same test holds it).
 //
 // A FALL IS NOT A RUN. Where the lower surface lies UNDER the higher ground (water going over an edge: a ledge, a stair's tread, a film on a slope steeper than
 // it is deep), nothing downstream can hold the flow back, and the step above would speed it up without end. There the pair carries
@@ -85,7 +91,7 @@ float const kAvPxStepWeir = 1.70f;         // the weir's number, metres and seco
 float const kAvPxStepLeast = 0.01f;        // mm: a pair with less than this standing over its higher ground passes nothing
 float const kAvPxStepPast = 0.5f;          // of the upper head: the low side risen this far over the edge, the fall's hold is gone
 float const kAvPxStepCalmASecond = 60.0f;  // the weighting's share is told for a step of 1 / this of a second, and scaled to the step's own length
-float const kAvPxStepCalmDrop = 30.0f;     // mm (a trial, ours): a pair whose two surfaces differ by this much is driven by its drop, and gets none of the weighting
+float const kAvPxStepCalmDrop = 30.0f;     // mm (ours): a pair whose two surfaces differ by this much, running WITH the pairs in line, is driven by its drop and gets none of the weighting
 
 // The step's numbers: the cell's side (mm), the step's length (s), Manning's n, the fastest water runs (mm a second), and the most of the weighting (0.1)
 struct AvPxStepNumbers
@@ -252,9 +258,12 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 	}
 	else
 	{
-		// the weighting, only where the water is slow for its depth, the three pairs in line are wet, and the pair's own drop is next to none
+		// the weighting, only where the water is slow for its depth and the three pairs in line are wet. A pair with a drop of its own is excused by it unless
+		// it runs against BOTH the pair before it and the pair after it: then it is a zigzag's tooth (the top of this file)
 		float const calm = AvPxStep_Saturate(n.calm * n.stepSeconds * kAvPxStepCalmASecond);   // the share for a step of this length
-		float const theta = inLine ? 1.0f - calm * AvPxStep_Saturate(1.0f - 2.0f * fabsf(q) / edgeFlow) * AvPxStep_Saturate(1.0f - drop / kAvPxStepCalmDrop) : 1.0f;
+		bool const against = q * before < 0.0f && q * after < 0.0f;
+		float const byDrop = against ? 1.0f : AvPxStep_Saturate(1.0f - drop / kAvPxStepCalmDrop);
+		float const theta = inLine ? 1.0f - calm * AvPxStep_Saturate(1.0f - 2.0f * fabsf(q) / edgeFlow) * byDrop : 1.0f;
 		float const old = theta * q + (1.0f - theta) * 0.5f * (before + after);
 		float const friction = 1.0f + (kAvPxStepGravity * 0.001f) * n.stepSeconds * n.roughness * n.roughness * (fabsf(q) * 1.0e-6f) / powf(head * 0.001f, 7.0f / 3.0f);
 
