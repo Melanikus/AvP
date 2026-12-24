@@ -21,6 +21,7 @@
 #include "dynamics.h"
 #include "alien_ways.h"
 #include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (Drake 2026-11-29)
+#include "frame_timing.h"   // the weather's build-up step has a clock of its own
 #include "avpx_weather_buildup.h"   // the rain and snow proof: how deep the water and the snow lie on each open cell (2026-12-22)
 #include "sky_volumes.h"   // the sky's shadow volumes, for the snow's cover by the stencil (2026-12-22)
 #include "snow_area.h"     // the exact cut of the snowed ground, and its mesh (2026-12-22)
@@ -421,7 +422,10 @@ void UpdateGame(void)
 	AlienWays_Frame();
 
 	// the rain and snow proof: the water and snow build up, run off and fall from edges, by this frame's game time
-	AvPxBuildUp_Step((double)NormalFrameTime / (double)ONE_FIXED);
+	{
+		ProcessorStageClock clock(kProcessorBuildUpStep);   // (its time is in the log's weather line; frame_timing.h)
+		AvPxBuildUp_Step((double)NormalFrameTime / (double)ONE_FIXED);
+	}
 
 	/*-------------- Patrick 11/1/97 ----------------
 	Call the alien hive management function

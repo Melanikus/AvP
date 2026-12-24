@@ -28,8 +28,44 @@ enum FrameStage
 	kStageAddingLights,
 	kStageWater,            // AvPx's water on the card (AvPxWater_DrawOnCard), alone. Added 2026-12-05 for the AvP port
 	kStageAfter,            // glass, particles, the weapon and the display
+	// AVPX'S WEATHER ON THE CARD, one stage for each call of d3d_render.cpp's last drawing (added 2026-12-24 for the AvP port; each mark follows its call, so the time of a call is the one
+	// before its mark). The two snow alpha test calls that stand between them belong to the stage whose mark follows them: the one that paints the level red to the flood and snow's,
+	// the one that keeps the frame to the height fog's
+	kStageWeatherStep,      // the card's step of the build-up (AvPxSnowCard_Step): its passes, below, are inside it
+	kStageFloodSnow,        // the flood, the snow and the bridge strips (AvPxFloodSnow_DrawOnCard)
+	kStageHeightFog,        // the height fog (HeightFog_DrawOnCard)
+	kStageRain,             // the rain (AvPxRain_DrawOnCard)
+	kStageDrips,            // the drips (AvPxDrips_DrawOnCard)
+	kStageCardCheck,        // the corner view that checks the card's snow (AvPxSnowCard_DrawCheck)
+	// AND ONE FOR EACH PASS OF THE CARD'S STEP (snow_card_draw.cpp Pass), marked after the pass's draw. A pass the step runs several times a frame (its steps a sixtieth of a second each)
+	// adds up under its one stage. The step's own time is the sum of these and what lies between them
+	kStagePassPairs,
+	kStagePassFlux,
+	kStagePassFall,
+	kStagePassLips,
+	kStagePassShed,
+	kStagePassDoors,
+	kStagePassRead,
+	kStagePassFlow,
+	kStagePassWaves,
+	kStagePassTrail,
+	kStagePassSeed,
 	kNumFrameStages
 };
+
+// The name of a stage as the log says it, or null for a number that is no stage (so a stage added to the list above with no name here is found by the test that walks both)
+char const *FrameTiming_StageName(int stage);
+
+// THE PLACES FOR MARKS A TIMED FRAME HAS: kFrameTimingMostMarks, the first taken by the frame's start. One is always left for the end of the frame: since 2026-12-05 a frame has a second kStageAfter mark,
+// before AvPx's water, and two of them could otherwise both take the last place. A mark past the places is refused, and counted (the log's card lines say how many), because its time would go
+// under whichever mark came next
+int const kFrameTimingMostMarks = 300;
+
+// Whether a mark of this stage may take the next place, when this many are used
+inline bool FrameTiming_MarkPlaceFree(int used, FrameStage stage)
+{
+	return used < kFrameTimingMostMarks && (used < kFrameTimingMostMarks - 1 || stage == kStageAfter);
+}
 
 // Starts a frame, after the scene has begun. Most frames this only asks whether any answers have come in.
 void FrameTiming_StartFrame(LPDIRECT3DDEVICE9 device);
@@ -109,8 +145,23 @@ enum ProcessorStage
 	kProcessorEndScene,     // finishing a frame
 	kProcessorLampBeams,    // the beams of other marines' lamps: working out their shapes, and handing them to the card. Part of the drawing
 	kProcessorLog,          // handing lines to the log. It should never be more than a moment: see logString.cpp
+	// AVPX'S WEATHER ON THE PROCESSOR (added 2026-12-24 for the AvP port): the build-up's own step, in the game's update, and the six calls of the last drawing, each of which is part of the
+	// drawing
+	kProcessorBuildUpStep,  // AvPxBuildUp_Step: the water and snow build up, run off and fall, by this frame's time (game.cpp)
+	kProcessorCardStep,     // AvPxSnowCard_Step: what the card's step sends and asks of the card, passes and stamps
+	kProcessorFloodSnow,    // AvPxFloodSnow_DrawOnCard
+	kProcessorHeightFog,    // HeightFog_DrawOnCard
+	kProcessorRain,         // AvPxRain_DrawOnCard
+	kProcessorDrips,        // AvPxDrips_DrawOnCard
+	kProcessorCardCheck,    // AvPxSnowCard_DrawCheck
 	kNumProcessorStages
 };
+
+// The name of a processor stage as the log says it, or null for a number that is no stage
+char const *FrameTiming_ProcessorStageName(int stage);
+
+// A frame being timed: one more of the card's passes was drawn (snow_card_draw.cpp Pass). Any other frame it does nothing. The log's line says how many a frame had
+void FrameTiming_CountWeatherPassDrawn();
 
 // Counts the time from here to the end of the block as this stage.
 class ProcessorStageClock

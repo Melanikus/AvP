@@ -1326,15 +1326,52 @@ static bool ExecuteBuffer()
 		FrameTiming_Mark(kStageAfter);   // the card's time for AvPx's water alone is between this mark and the next (frame_timing.h kStageWater; added 2026-12-05)
 		AvPxWater_DrawOnCard();
 		FrameTiming_Mark(kStageWater);
-		AvPxSnowCard_Step();          // the snow's build-up on the card, its steps for this frame (snow_card_draw.cpp; -dev -rendersnowcard), before it is drawn
+		// (each call of the weather's has its time on the processor (frame_timing.h kProcessor...) and a card mark after it (kStage...), so the cost of each is in the log's lines; the two snow alpha
+		// test calls between them are in the time of the call whose mark follows them)
+		{
+			ProcessorStageClock clock(kProcessorCardStep);
+			AvPxSnowCard_Step();          // the snow's build-up on the card, its steps for this frame (snow_card_draw.cpp; -dev -rendersnowcard), before it is drawn
+		}
+
+		FrameTiming_Mark(kStageWeatherStep);
 		KeepTheSnowColourViewOutOfNetworkGames();   // the colour view is never drawn in a network game, even on a card that never reaches the developer tools' check
-		AvPxSnowAlphaTest_PaintTheLevelRed();   // the snow's alpha test only (snow_tint.h, -dev -rendersnowalphatest): the level flat red, its depth kept
-		AvPxFloodSnow_DrawOnCard();   // the flood, the snow and the bridge strips (flood_snow_draw.cpp), under the rain
-		AvPxSnowAlphaTest_KeepTheFrame();   // (the alpha test only: the frame as it stands now, put back at the frame's end over all that follows)
-		HeightFog_DrawOnCard(SkyLook_Colour());   // the height fog over all of it (height_fog_draw.cpp), the backdrop's colour its own; the flakes fade into it themselves
-		AvPxRain_DrawOnCard();
-		AvPxDrips_DrawOnCard();   // after the rain or the snow, in the same place (the rain and snow proof of concept)
-		AvPxSnowCard_DrawCheck();     // and the corner view that checks the card's snow against the processor's (the same switch)
+
+		{
+			ProcessorStageClock clock(kProcessorFloodSnow);
+			AvPxSnowAlphaTest_PaintTheLevelRed();   // the snow's alpha test only (snow_tint.h, -dev -rendersnowalphatest): the level flat red, its depth kept
+			AvPxFloodSnow_DrawOnCard();   // the flood, the snow and the bridge strips (flood_snow_draw.cpp), under the rain
+		}
+
+		FrameTiming_Mark(kStageFloodSnow);
+
+		{
+			ProcessorStageClock clock(kProcessorHeightFog);
+			AvPxSnowAlphaTest_KeepTheFrame();   // (the alpha test only: the frame as it stands now, put back at the frame's end over all that follows)
+			HeightFog_DrawOnCard(SkyLook_Colour());   // the height fog over all of it (height_fog_draw.cpp), the backdrop's colour its own; the flakes fade into it themselves
+		}
+
+		FrameTiming_Mark(kStageHeightFog);
+
+		{
+			ProcessorStageClock clock(kProcessorRain);
+			AvPxRain_DrawOnCard();
+		}
+
+		FrameTiming_Mark(kStageRain);
+
+		{
+			ProcessorStageClock clock(kProcessorDrips);
+			AvPxDrips_DrawOnCard();   // after the rain or the snow, in the same place (the rain and snow proof of concept)
+		}
+
+		FrameTiming_Mark(kStageDrips);
+
+		{
+			ProcessorStageClock clock(kProcessorCardCheck);
+			AvPxSnowCard_DrawCheck();     // and the corner view that checks the card's snow against the processor's (the same switch)
+		}
+
+		FrameTiming_Mark(kStageCardCheck);
 	}
 
 	// The world is drawn: what follows (particles, coronas, the weapon, the HUD, the editor's panels) is drawn solid, as the game draws it

@@ -29,6 +29,7 @@
 #include "os_header.h"
 #include <stdio.h>
 #include <string.h>
+#include <string>
 
 #include "logstring.h"
 #include "platform_time.h"
@@ -37,7 +38,7 @@
 static const int kFramesBetweenReports = 300;
 
 // A frame's fixed parts, plus five for each pass of up to about 60. Past this, the last mark takes everything that's left.
-static const int kMostMarks = 300;
+static const int kMostMarks = kFrameTimingMostMarks;
 
 // How long to go on asking before giving up on an answer. It would only come to this if the device had a problem.
 static const int kMostFramesToWait = 60;
@@ -59,6 +60,37 @@ static int framesWaited = 0;
 static int framesUntilTimed = kFramesBetweenReports / 2;
 static int cornersSent = 0;
 static int cornersKept = 0;
+static int marksRefused = 0;         // the frame being timed: marks that found no place (FrameTiming_MarkPlaceFree), and so are not in its times
+static int weatherPassesDrawn = 0;   // the card's passes drawn in the frame being timed (FrameTiming_CountWeatherPassDrawn)
+
+// THE NAMES OF THE STAGES, as the log says them, in the order of the enums (frame_timing.h). A stage added to an enum with no name here is found by the test that walks both lists
+static char const *const frameStageNames[] =
+{
+	"scene", "surface pictures", "light total", "prisms sent", "prisms kept", "clearing the stencil", "shading", "softening", "dimming", "adding lights", "AvPx water", "after",
+	"the card's step outside its passes", "flood and snow", "height fog", "rain", "drips", "the card's check view",
+	"pairs", "flux", "fall", "lips", "shed", "doors", "read", "flow", "waves", "trail", "seed"
+};
+
+static char const *const processorStageNames[] =
+{
+	"shapes", "locks", "drawing", "shadow pass", "present", "saving the card's settings", "starting the scene", "game", "messages", "views", "display", "menus", "finishing", "lamp beams", "log",
+	"build-up step", "the card's step", "flood and snow", "height fog", "rain", "drips", "the card's check view"
+};
+
+char const *FrameTiming_StageName(int stage)
+{
+	return (stage >= 0 && stage < (int)(sizeof(frameStageNames) / sizeof(frameStageNames[0]))) ? frameStageNames[stage] : 0;
+}
+
+char const *FrameTiming_ProcessorStageName(int stage)
+{
+	return (stage >= 0 && stage < (int)(sizeof(processorStageNames) / sizeof(processorStageNames[0]))) ? processorStageNames[stage] : 0;
+}
+
+void FrameTiming_CountWeatherPassDrawn()
+{
+	weatherPassesDrawn += timingThisFrame ? 1 : 0;
+}
 
 // A frame slower than this is about two frames of 60 a second, so it goes in the stall list.
 static const float kStallMilliseconds = 33.0f;
@@ -315,6 +347,52 @@ static void ReportCardTimes(UINT64 ticksPerSecond)
 		stageTotal[kStageAddingLights], stageTotal[kStageAfter], stageTotal[kStageWater] * 1000.0);
 	line[sizeof(line) - 1] = 0;
 	LogString(line);
+
+	// AVPX'S WEATHER ON THE CARD, in microseconds (the line above is in milliseconds with one decimal, which hides a pass of 300): the six calls, then the passes inside the card's step, and
+	// how many passes were drawn in the frame
+	std::string weather = "card, AvPx weather in the frame timed, us: ";
+	std::string passes = "card, AvPx weather's passes in the frame timed, us: ";
+	double weatherAll = 0.0, passesAll = 0.0;
+
+	for (int stage = kStageWeatherStep; stage < kNumFrameStages; stage++)
+	{
+		bool const isPass = stage >= kStagePassPairs;
+		std::string &into = isPass ? passes : weather;
+		double const us = stageTotal[stage] * 1000.0;
+		char number[64];
+
+		_snprintf(number, sizeof(number) - 1, "%s%s %.0f", into.back() == ' ' ? "" : ", ", FrameTiming_StageName(stage), us);
+		number[sizeof(number) - 1] = 0;
+		into += number;
+		(isPass ? passesAll : weatherAll) += us;
+	}
+
+	{
+		// the places the frame's marks had (the card's step's own is what lies outside its passes: the passes took their own time out of it, so the two lines are added once, not twice). A frame
+		// that refused a mark has times that sit under the wrong stage: its lines say so, and it is not used for a number
+		char tail[200];
+		char refused[120];
+
+		if (marksRefused > 0)
+		{
+			_snprintf(refused, sizeof(refused) - 1, "; %d MARKS REFUSED: THIS FRAME IS NOT TO BE USED FOR A NUMBER", marksRefused);
+			refused[sizeof(refused) - 1] = 0;
+		}
+		else
+		{
+			refused[0] = 0;
+		}
+
+		_snprintf(tail, sizeof(tail) - 1, "; the calls %.0f; marks %d of %d%s", weatherAll, marksUsed, kMostMarks, refused);
+		tail[sizeof(tail) - 1] = 0;
+		weather += tail;
+		_snprintf(tail, sizeof(tail) - 1, "; the passes %.0f, %d passes drawn; marks %d of %d%s", passesAll, weatherPassesDrawn, marksUsed, kMostMarks, refused);
+		tail[sizeof(tail) - 1] = 0;
+		passes += tail;
+	}
+
+	LogString(weather);
+	LogString(passes);
 }
 
 #ifdef USE_D3D9
@@ -384,6 +462,8 @@ void FrameTiming_StartFrame(LPDIRECT3DDEVICE9 device)
 	marksUsed = 0;
 	cornersSent = 0;
 	cornersKept = 0;
+	weatherPassesDrawn = 0;
+	marksRefused = 0;
 	timingThisFrame = true;
 
 	clockChanged->Issue(D3DISSUE_BEGIN);
@@ -399,8 +479,9 @@ void FrameTiming_Mark(FrameStage stage)
 
 	// one place is always left for the end of the frame, and none is ever taken past the last: since 2026-12-05 a frame has a second kStageAfter mark,
 	// before AvPx's water, and two of them could otherwise both take the last place, the second past the end of marks
-	if (marksUsed >= kMostMarks || (marksUsed >= kMostMarks - 1 && stage != kStageAfter))
+	if (!FrameTiming_MarkPlaceFree(marksUsed, stage))
 	{
+		marksRefused++;
 		return;
 	}
 
@@ -497,6 +578,8 @@ void FrameTiming_StartFrame(LPDIRECT3DDEVICE9)
 	marksUsed = 0;
 	cornersSent = 0;
 	cornersKept = 0;
+	weatherPassesDrawn = 0;
+	marksRefused = 0;
 	timingThisFrame = true;
 
 	CardClock_Mark(marksUsed++);
@@ -510,8 +593,9 @@ void FrameTiming_Mark(FrameStage stage)
 	}
 
 	// one place is always left for the end of the frame, and none is ever taken past the last (as Direct3D 9's above says why)
-	if (marksUsed >= kMostMarks || (marksUsed >= kMostMarks - 1 && stage != kStageAfter))
+	if (!FrameTiming_MarkPlaceFree(marksUsed, stage))
 	{
+		marksRefused++;
 		return;
 	}
 
@@ -579,6 +663,27 @@ void FrameTiming_WriteStalls()
 			stall.placesChanged, stall.keptGroupsMade, stall.polygonsCollected, stall.texturesNew, stall.textureBytesNew / 1024, stall.firstNewTexture, stall.effectsNew);
 		line[sizeof(line) - 1] = 0;
 		LogString(line);
+
+		// what of that frame was AvPx's weather, on the processor, in the same milliseconds: a second line, only when it had any, so a stall with no weather in it is one line as before
+		double weatherMs = 0.0;
+		std::string weather;
+
+		for (int stage = kProcessorBuildUpStep; stage < kNumProcessorStages; stage++)
+		{
+			char part[96];
+
+			_snprintf(part, sizeof(part) - 1, "%s%s %.1f", weather.empty() ? "" : ", ", FrameTiming_ProcessorStageName(stage), stall.stage[stage]);
+			part[sizeof(part) - 1] = 0;
+			weather += part;
+			weatherMs += stall.stage[stage];
+		}
+
+		if (weatherMs > 0.0)
+		{
+			_snprintf(line, sizeof(line) - 1, "stall: AvPx weather in frame %d, ms: %s (the calls are part of the drawing, the build-up's step part of the game)", stall.frame, weather.c_str());
+			line[sizeof(line) - 1] = 0;
+			LogString(line);
+		}
 	}
 
 	if (stallsLost)
@@ -619,6 +724,22 @@ static void ReportProcessorTimes()
 			(double)mainVerticesTotal / frames, (double)drawsTotal / frames, texturesFirstUsedTotal, (int)(textureBytesFirstUsedTotal / 1024), effectsFirstUsedTotal);
 		line[sizeof(line) - 1] = 0;
 		LogString(line);
+
+		// AvPx's weather on the processor, in microseconds a frame (the line above is in milliseconds with one decimal): the build-up's step in the game, and the six calls, each part of the drawing
+		{
+			std::string weather = "processor, AvPx weather: us a frame over " + std::to_string(framesCounted) + " frames: ";
+
+			for (int stage = kProcessorBuildUpStep; stage < kNumProcessorStages; stage++)
+			{
+				char part[96];
+
+				_snprintf(part, sizeof(part) - 1, "%s%s %.0f", stage == kProcessorBuildUpStep ? "" : ", ", FrameTiming_ProcessorStageName(stage), stages[stage] * 1000.0);
+				part[sizeof(part) - 1] = 0;
+				weather += part;
+			}
+
+			LogString(weather);
+		}
 
 		int writes = 0, linesLost = 0;
 		float slowest = 0.0f;
