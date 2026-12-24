@@ -177,6 +177,10 @@ int const kFirstMakingProcessorStage = kProcessorMakeAll;
 // The name of a processor stage as the log says it, or null for a number that is no stage
 char const *FrameTiming_ProcessorStageName(int stage);
 
+// A frame being timed: the stream's curtains were drawn, in one draw of this many triangles (flood_snow_draw.cpp). Any other frame it does nothing. The weather's card line says how many draws and
+// triangles the frame had, since a curtain's time is inside the flood and snow stage and the pictures can hide a curtain that is drawn
+void FrameTiming_CountCurtainDraw(int triangles);
+
 // A frame being timed: one more of the card's passes was drawn (snow_card_draw.cpp Pass). Any other frame it does nothing. The log's line says how many a frame had
 void FrameTiming_CountWeatherPassDrawn();
 

@@ -63,6 +63,7 @@
 #include "snow_cover.h"  // whether the stencil decides where the snow lies (-rendersnowcover=stencil)
 #include "card_material.h"   // the card build-up's material: snow or water (the ground draws the field as water)
 #include "water_tall.h"   // the tall picture's rows: where each sheet's first row lies (AvPxTall_FirstRow)
+#include "frame_timing.h"   // the curtains drawn are counted on a frame being timed
 #include "avpx_weather_buildup.h"   // AvPxCardWater_On: whether this level's card field is water; kAvPxEdgeDropsFrom: the hard angle's drop (the curtain is whole from it)
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
@@ -3157,6 +3158,7 @@ namespace
 		device->SetStreamSource(0, curtainCorners, 0, sizeof(CurtainCorner));
 		device->SetIndices(curtainIndices);
 		device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, curtainCornerCount, 0, curtainTriangles);
+		FrameTiming_CountCurtainDraw((int)curtainTriangles);   // (the frame clock's count of the curtains drawn; frame_timing.h)
 		device->SetTexture(0, NULL);
 		device->SetTexture(1, NULL);
 		device->SetStreamSource(0, NULL, 0, 0);   // unbound, so a release after a lost device is held by nothing

@@ -61,6 +61,7 @@ static int framesUntilTimed = kFramesBetweenReports / 2;
 static int cornersSent = 0;
 static int cornersKept = 0;
 static int marksRefused = 0;         // the frame being timed: marks that found no place (FrameTiming_MarkPlaceFree), and so are not in its times
+static int curtainDraws = 0, curtainTriangles = 0;   // the frame being timed: the stream's curtains drawn (FrameTiming_CountCurtainDraw)
 static int weatherPassesDrawn = 0;   // the card's passes drawn in the frame being timed (FrameTiming_CountWeatherPassDrawn)
 
 // THE NAMES OF THE STAGES, as the log says them, in the order of the enums (frame_timing.h). A stage added to an enum with no name here is found by the test that walks both lists
@@ -86,6 +87,15 @@ char const *FrameTiming_StageName(int stage)
 char const *FrameTiming_ProcessorStageName(int stage)
 {
 	return (stage >= 0 && stage < (int)(sizeof(processorStageNames) / sizeof(processorStageNames[0]))) ? processorStageNames[stage] : 0;
+}
+
+void FrameTiming_CountCurtainDraw(int triangles)
+{
+	if (timingThisFrame && triangles > 0)
+	{
+		curtainDraws++;
+		curtainTriangles += triangles;
+	}
 }
 
 void FrameTiming_CountWeatherPassDrawn()
@@ -388,7 +398,7 @@ static void ReportCardTimes(UINT64 ticksPerSecond)
 			refused[0] = 0;
 		}
 
-		_snprintf(tail, sizeof(tail) - 1, "; the calls %.0f; marks %d of %d%s", weatherAll, marksUsed, kMostMarks, refused);
+		_snprintf(tail, sizeof(tail) - 1, "; the calls %.0f; curtains drawn %d times, %d triangles; marks %d of %d%s", weatherAll, curtainDraws, curtainTriangles, marksUsed, kMostMarks, refused);
 		tail[sizeof(tail) - 1] = 0;
 		weather += tail;
 		_snprintf(tail, sizeof(tail) - 1, "; the passes %.0f, %d passes drawn; marks %d of %d%s", passesAll, weatherPassesDrawn, marksUsed, kMostMarks, refused);
@@ -468,6 +478,8 @@ void FrameTiming_StartFrame(LPDIRECT3DDEVICE9 device)
 	cornersSent = 0;
 	cornersKept = 0;
 	weatherPassesDrawn = 0;
+	curtainDraws = 0;
+	curtainTriangles = 0;
 	marksRefused = 0;
 	timingThisFrame = true;
 
@@ -584,6 +596,8 @@ void FrameTiming_StartFrame(LPDIRECT3DDEVICE9)
 	cornersSent = 0;
 	cornersKept = 0;
 	weatherPassesDrawn = 0;
+	curtainDraws = 0;
+	curtainTriangles = 0;
 	marksRefused = 0;
 	timingThisFrame = true;
 

@@ -170,6 +170,7 @@ int main()
 		}
 
 		FrameTiming_CountWeatherPassDrawn();
+		FrameTiming_CountCurtainDraw(1000);
 		Check(said.empty(), "does nothing, and says nothing: every stage marked, a pass counted", (int)said.size());
 	}
 
