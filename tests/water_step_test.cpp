@@ -1155,6 +1155,48 @@ int main()
 		Check(most == most && fabsf(most) <= 300.0f * 10000.0f / 60.0f / 1000.0f + 0.01f, "a last flow past any real one is held to the ceiling (10 m/s of the water standing at the pair)");
 	}
 
+	printf("a cell that is full refuses what is sent to it\n");
+	{
+		AvPxStepNumbers const n = Numbers(0.1f);
+		// a pool 2 m deep beside a cell on the same ground that holds 1 m at most: empty, 4 mm under its most, and full
+		AvPxStepCell const pool = { 0.0f, 2000.0f, true };
+		AvPxStepCell empty = { 0.0f, 0.0f, true }, nearly = { 0.0f, 996.0f, true }, full = { 0.0f, 1000.0f, true }, over = { 0.0f, 1200.0f, true };
+
+		empty.most = nearly.most = full.most = over.most = 1000.0f;
+
+		float const free = AvPxStep_Pair(pool, AvPxStepCell{ 0.0f, 0.0f, true }, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n);
+		float const toEmpty = AvPxStep_Pair(pool, empty, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n), toNearly = AvPxStep_Pair(pool, nearly, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n);
+		float const toFull = AvPxStep_Pair(pool, full, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n), toOver = AvPxStep_Pair(pool, over, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n);
+
+		Check(free > 1.0f && toEmpty == free, "into a cell with room to spare the pair sends what it sent with no most said: " + Num(free, 3) + " mm a step");
+		Check(fabsf(toNearly - 0.5f) < 0.0001f, "into a cell 4 mm under its most it sends an eighth of that room, 0.5 mm, however much stands behind it (" + Num(toNearly, 4) + ")");
+		Check(toFull == 0.0f && toOver == 0.0f, "into a full cell, and into one over its most, it sends nothing: the sender keeps its water");
+		Check(AvPxStep_Pair(nearly, pool, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n) == -toNearly && AvPxStep_Pair(full, pool, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n) == 0.0f,
+		      "the other end of the pair works out the same number");
+
+		// a fall: the upper cell 3 m over a pit that is full to its most
+		AvPxStepCell const brink = { -3000.0f, 200.0f, true };
+		AvPxStepCell pit = { 0.0f, 500.0f, true };
+
+		pit.most = 500.0f;
+		Check(AvPxStep_Pair(brink, pit, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n) == 0.0f, "a fall into a pit that is full sends nothing down");
+		pit.most = 2000.0f;
+		Check(AvPxStep_Pair(brink, pit, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n) > 1.0f, "and with room in the pit it falls");
+
+		unsigned const bits = 0x7FC00000u;
+		float none;
+
+		memcpy(&none, &bits, sizeof(none));
+
+		AvPxStepCell broken = { 0.0f, 0.0f, true };
+
+		broken.most = none;
+		Check(AvPxStep_Pair(pool, broken, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, false, n) == 0.0f && AvPxStep_Takes(broken) == 0.0f, "a most that is no number is no room: nothing is sent there");
+		broken.most = -5.0f;
+		Check(AvPxStep_Takes(broken) == 0.0f && AvPxStep_Takes(nearly) == 0.5f && AvPxStep_Takes(AvPxStepCell{ 0.0f, 50.0f, true }) > 1.0e28f,
+		      "a most under nothing is no room; 4 mm of room takes 0.5 mm from one giver; a cell with no most said takes anything");
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 
 	return checksFailed ? 1 : 0;

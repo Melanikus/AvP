@@ -110,12 +110,35 @@ struct AvPxStepNumbers
 	float cellMm, stepSeconds, roughness, speedCapMms, calm;
 };
 
-// A cell: its ground (y, mm, y grows down), its water (mm), and whether it is there at all
+// A CELL THAT IS FULL REFUSES WHAT IS SENT TO IT (2026-12-24). A cell holds a most (the card's cap: 10 m of water). The step that adds what was sent used to
+// cut a cell at its most, and what was cut was gone: the sender had already taken it off its own water. So the hold is where the sending is worked out: a
+// pair sends toward a cell no more than a share of the ROOM that cell has left (its most less its water). The share is an eighth, as a cell has at most
+// eight givers in a step: its four sides, three falls of their own, and the rain. Both ends of a pair read the same two cells, so both work out the same
+// number, and what is not sent stays with the sender
+float const kAvPxStepNoMost = 1.0e30f;    // a cell given no most: it has room for anything
+float const kAvPxStepRoomShare = 0.125f;  // of the room a cell has left: the most one giver may send it in a step
+
+// A cell: its ground (y, mm, y grows down), its water (mm), whether it is there at all, and the most it holds (mm; kAvPxStepNoMost when not said)
 struct AvPxStepCell
 {
 	float ground, depth;
 	bool has;
+	float most = kAvPxStepNoMost;
 };
+
+// THE MOST ONE GIVER MAY SEND A CELL IN A STEP, mm of depth: a share of the room it has left. A most that is no number, or under nothing, is no room at all
+inline float AvPxStep_Takes(AvPxStepCell cell)
+{
+	if (IsNaN(cell.most) || !(cell.most > 0.0f))
+	{
+		return 0.0f;
+	}
+
+	float const depth = (IsNaN(cell.depth) || !(cell.depth > 0.0f)) ? 0.0f : cell.depth;
+	float const room = cell.most - depth;
+
+	return room > 0.0f ? room * kAvPxStepRoomShare : 0.0f;
+}
 
 inline float AvPxStep_Saturate(float v)
 {
@@ -341,7 +364,11 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 		flow = flow > ceiling ? ceiling : (flow < -ceiling ? -ceiling : flow);
 	}
 
-	return AvPxStep_Clean(AvPxStep_ToSends(flow, n));
+	// A FULL CELL REFUSES (above): toward my partner no more than it takes, toward me no more than I take
+	float const sends = AvPxStep_Clean(AvPxStep_ToSends(flow, n));
+	float const takenThere = AvPxStep_Takes(partner), takenHere = AvPxStep_Takes(me);
+
+	return sends > 0.0f ? (sends < takenThere ? sends : takenThere) : (-sends < takenHere ? sends : -takenHere);
 }
 
 // NEVER MORE THAN IT HAS: what a cell sends toward its four sides (each 0 or more, mm of depth), all scaled down together when they come to more than its water
