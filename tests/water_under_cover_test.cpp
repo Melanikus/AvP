@@ -273,11 +273,12 @@ int main()
 			Check(links.stoppedByWall == (stands == kAvPxUnderCoverWall ? 1 : 0) && links.stoppedByDoor == (stands == kAvPxUnderCoverDoor ? 1 : 0)
 				&& links.kerbsOver == (stands == kAvPxUnderCoverKerb ? 1 : 0), name + ": counted as that and as nothing else");
 			Check(passes || Next(f, links, 0, 0, 0) == Place(f, 0, 1), name + ": a stopped way in leaves the yard its old far partner (the roof)");
-			Check(asked == 2, name + ": asked about the two pairs with a ground under cover, never about open ground");
+			Check(asked == (passes ? 3 : 4), name + ": every pair it would make is asked once: the way in, the room's two floors, the roof's two cells, and (the way in stopped) the yard with the roof: "
+				+ std::to_string(asked));
 		}
 	}
 
-	printf("today's open pairs are never rerouted\n");
+	printf("an open pair within the limit comes before a nearer ground under cover\n");
 	{
 		// a yard cell beside a low platform (900 mm up, within the limit) with a ground under it at the yard's own height
 		Field f = Flat(2, 1);
@@ -338,10 +339,15 @@ int main()
 			"a ground under cover with open ground far below beside it: a pair, its water falls out, and no headroom is asked (the low ground is under the sky)");
 		Check(links.openFarLost == 1, "and the far open pair it took the low cell's side from (the roof's top and the yard) is counted as given up: the roof still sheds by its own lip");
 
+		auto wallUnder = [](int a, size_t, int b, size_t) { return (int)((a == 0 && b == 0) ? kAvPxUnderCoverClear : kAvPxUnderCoverWall); };
+		made = TwoGroundLink(2, 1, k.open0, k.ground0, k.has1, k.ground1, 1000.0, wallUnder, &links);
+		Check(made && Sound(k, links) && links.fallsOut == 0 && Next(k, links, 1, 0, 0) == kAvPxUnderCoverNone && links.openFarPairs == 1 && links.openFarLost == 0 && links.openStoppedByWall == 0,
+			"with a wall between the ledge and the yard, no fall; the far open pair (the roof's top and the yard, nothing between those) is made");
+
 		auto wallThere = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverWall; };
 		made = TwoGroundLink(2, 1, k.open0, k.ground0, k.has1, k.ground1, 1000.0, wallThere, &links);
-		Check(made && Sound(k, links) && links.fallsOut == 0 && Next(k, links, 1, 0, 0) == kAvPxUnderCoverNone && links.openFarPairs == 1 && links.openFarLost == 0,
-			"with a wall between, no fall, and the far open pair stays as it always was");
+		Check(made && Sound(k, links) && links.fallsOut == 0 && links.openFarPairs == 0 && links.openStoppedByWall == 1 && Next(k, links, 0, 0, 0) == kAvPxUnderCoverNone && Next(k, links, 0, 1, 1) == kAvPxUnderCoverNone,
+			"with a wall between the roof's top and the yard too, that pair is no pair either: a wall is asked of two first faces as of any pair, counted");
 	}
 
 	printf("a field of chance\n");
@@ -381,8 +387,87 @@ int main()
 		g.has1.assign(g.has1.size(), 0);
 		AvPxUnderCoverLinks plain;
 		bool const madePlain = TwoGroundLink(40, 30, g.open0, g.ground0, g.has1, g.ground1, 1000.0, someWalls, &plain);
-		Check(madePlain && plain.openPairs == links.openPairs && plain.openFarPairs == links.openFarPairs + links.openFarLost,
-			"the pairs within the limit are the same with and without the cover; the far ones differ by exactly those given up");
+		Check(madePlain && plain.openPairs == links.openPairs
+			&& plain.openFarPairs + plain.openStoppedByWall + plain.openStoppedByDoor == links.openFarPairs + links.openFarLost + links.openStoppedByWall + links.openStoppedByDoor,
+			"the pairs within the limit are the same with and without the cover; the far ones (made, or stopped by a wall or a door) differ by exactly those given up");
+
+		// NO WATER THROUGH A WALL UNDER THE SKY: every pair of two first faces in the table is one the asker called clear or low
+		long long openPairsRead = 0, openThroughAWall = 0;
+
+		for (size_t c = 0; c < f.open0.size(); c++)
+		{
+			for (int side = 0; side < 4; side += 2)
+			{
+				int32_t const to = Next(f, links, 0, (int)c, side);
+
+				if (to >= 0 && (size_t)to < f.open0.size())   // (a place on the first sheet: here a cell's first face)
+				{
+					int const stands = someWalls(0, c, 0, (size_t)to);
+
+					openPairsRead++;
+					openThroughAWall += (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor) ? 1 : 0;
+				}
+			}
+		}
+
+		Check(openPairsRead == links.openPairs + links.openFarPairs && openPairsRead > 500 && openThroughAWall == 0 && links.openStoppedByWall > 50 && links.openStoppedByDoor > 20,
+			"no pair of two first faces passes through a wall or a shut door: of " + std::to_string(openPairsRead) + " made, " + std::to_string(openThroughAWall) + " have one between; "
+			+ std::to_string(links.openStoppedByWall) + " were stopped by a wall and " + std::to_string(links.openStoppedByDoor) + " by a door");
+
+		// A PAIR THAT COULD NOT BE ASKED keeps the answer it had before walls were asked of it: two first faces pass, a pair with a floor under cover does not
+		auto notAsked = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverNotAsked; };
+		auto wallUnder = [](int a, size_t, int b, size_t) { return (int)((a == 0 && b == 0) ? kAvPxUnderCoverClear : kAvPxUnderCoverWall); };
+		AvPxUnderCoverLinks unasked, walled;
+		bool const madeBoth = TwoGroundLink(40, 30, f.open0, f.ground0, f.has1, f.ground1, 1000.0, notAsked, &unasked) && TwoGroundLink(40, 30, f.open0, f.ground0, f.has1, f.ground1, 1000.0, wallUnder, &walled);
+
+		Check(madeBoth && unasked.next == walled.next && unasked.openStoppedByWall == 0 && unasked.openStoppedByDoor == 0 && unasked.openPairs == walled.openPairs && unasked.openPairs > 500
+			&& unasked.underPairs == 0 && unasked.crossPairs == 0 && unasked.stoppedByWall == walled.stoppedByWall && unasked.stoppedByWall > 100,
+			"where nothing could be asked, the table is the one with every first-face pair clear and a wall at every pair under cover: " + std::to_string(unasked.openPairs + unasked.openFarPairs)
+			+ " open pairs made, " + std::to_string(unasked.stoppedByWall) + " under cover not made");
+	}
+
+	printf("what a pair is told, of three lines across its side\n");
+	{
+		int const C = kAvPxUnderCoverClear, K = kAvPxUnderCoverKerb, W = kAvPxUnderCoverWall, D = kAvPxUnderCoverDoor, U = kAvPxUnderCoverNotAsked;
+		auto Told = [](int middle, int one, int other, int stands, int thirds)
+		{
+			float width = -1.0f;
+			int const told = AvPxUnderCover_OfThreeLines(middle, one, other, &width);
+
+			return told == stands && width == (float)thirds / 3.0f;
+		};
+
+		Check(Told(C, C, C, C, 3), "three clear lines: clear, the whole side");
+		Check(Told(C, W, C, C, 2) && Told(C, C, D, C, 2), "a wall or a shut door on one line beside: clear still, at two thirds of the side");
+		Check(Told(C, W, D, C, 1), "clear on the middles' line alone: a third");
+		Check(Told(W, C, W, C, 1) && Told(D, W, C, C, 1), "a post on the middles' line and one more line stopped: water passes by the clear line, at a third");
+		Check(Told(W, C, C, C, 2) && Told(W, K, C, K, 2) && Told(W, C, K, C, 2), "the middles' line alone stopped: two thirds, told by the first clear line beside it (something low is said as low)");
+		Check(Told(W, W, W, W, 0) && Told(D, W, W, D, 0) && Told(W, D, D, W, 0), "no clear line: nothing passes, and what stands is the middles' answer (a wall, or a shut door)");
+		Check(Told(K, C, C, K, 3) && Told(K, W, W, K, 1), "something low on the middles' line passes as it did, at the clear lines' share");
+		Check(Told(C, W, U, C, 3) && Told(C, U, U, C, 3) && Told(K, U, C, K, 3), "a line beside not asked: the middles' line alone speaks, at the whole width where it is clear");
+		Check(Told(W, C, U, W, 0) && Told(D, U, C, D, 0), "and where the middles' line is stopped, a line beside not asked leaves the pair stopped, as the middles' line alone said");
+		Check(Told(U, C, C, U, 3) && Told(U, W, W, U, 3) && Told(U, U, U, U, 3), "the middles' line itself not asked: not asked, whatever the lines beside say, at the whole width for a pair let pass so");
+		Check(Told(99, C, C, C, 2) && Told(C, -7, 99, C, 1) && Told(-1, 5, 1000000, W, 0), "a value that is none of the five reads as a wall");
+
+		long long wrong = 0, cases = 0;
+
+		for (int m = 0; m < 5; m++)
+		{
+			for (int one = 0; one < 5; one++)
+			{
+				for (int other = 0; other < 5; other++)
+				{
+					float width = -1.0f;
+					int const told = AvPxUnderCover_OfThreeLines(m, one, other, &width);
+					bool const passes = told == C || told == K, stopped = told == W || told == D;
+
+					cases++;
+					wrong += ((passes && width > 0.3f && width <= 1.0f) || (stopped && width == 0.0f) || (told == U && m == U && width == 1.0f)) ? 0 : 1;
+				}
+			}
+		}
+
+		Check(cases == 125 && wrong == 0, "every three answers: a pair that passes has a width over 0, a stopped one has none, and not asked is said only of the middles' line: " + std::to_string(wrong) + " wrong of " + std::to_string(cases));
 	}
 
 	printf("sizes that are no map's (Tao 3)\n");
@@ -496,12 +581,13 @@ int main()
 	{
 		// MAPS BY THE THOUSAND, each cell with a first face or none and a ground under it or none (always under its own first face, as the build-up finds
 		// them), heights in steps that fall on both sides of the limit, a height that is no number now and then, and walls, doors and kerbs at random (told
-		// by the two places alone, so both makers are told the same). The older maker and the new one must give the same table and the same counts
+		// by the two places alone, so both makers are told the same). The older maker and the new one must give the same table and the same counts, with
+		// nothing standing between two first faces (the older maker asks no wall of those)
 		unsigned seed = 20261224u;
 		auto Chance = [&seed]() { seed = seed * 1664525u + 1013904223u; return (double)((seed >> 8) & 0xFFFFu) / 65536.0; };
 		int maps = 0, tablesDiffer = 0, countsDiffer = 0, ghostsDiffer = 0;
 		unsigned long long tablesPrint = 0xCBF29CE484222325ULL;   // (FNV-1a over every map's table, the one the game keeps: written down below)
-		long long pairs = 0, across = 0, falls = 0, ghosts = 0;
+		long long pairs = 0, across = 0, falls = 0, ghosts = 0, openMade = 0, openThroughAWall = 0, openStopped = 0;
 
 		for (int m = 0; m < 4000; m++)
 		{
@@ -546,8 +632,30 @@ int main()
 				floors.part[1][c] = 3 + (int32_t)(Chance() * 3.0);
 			}
 
+			// (the older maker asks no wall of two first faces; the newer asks every pair. So the two are compared with nothing standing between two first
+			// faces, and the newer one is made once more with the walls there too, for the row on what those stop)
+			auto betweenUnder = [&](int a, size_t c, int b, size_t n) { return (a == 0 && b == 0) ? (int)kAvPxUnderCoverClear : between(a, c, b, n); };
+			AvPxUnderCoverLinks everyPair;
 			bool const both = AvPxUnderCover_Link(cellsX, cellsZ, open0, ground0, has1, ground1, 1000.0, between, &older)
-				&& AvPxUnderCover_LinkFloors(cellsX, cellsZ, floors, 1000.0, between, &newer, nullptr);
+				&& AvPxUnderCover_LinkFloors(cellsX, cellsZ, floors, 1000.0, betweenUnder, &newer, nullptr) && AvPxUnderCover_LinkFloors(cellsX, cellsZ, floors, 1000.0, between, &everyPair, nullptr);
+
+			openStopped += everyPair.openStoppedByWall + everyPair.openStoppedByDoor;
+
+			for (size_t c = 0; both && c < cells; c++)
+			{
+				for (int side = 0; side < 4; side += 2)
+				{
+					int32_t const to = everyPair.next[c * 4u + (size_t)side];
+
+					if (to >= 0 && (size_t)to < cells)
+					{
+						int const stands = between(0, c, 0, (size_t)to);
+
+						openMade++;
+						openThroughAWall += (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor) ? 1 : 0;
+					}
+				}
+			}
 
 			maps += both ? 1 : 0;
 			tablesDiffer += (both && older.next == newer.next) ? 0 : 1;
@@ -598,6 +706,8 @@ int main()
 		Check(maps == 4000 && tablesDiffer == 0 && countsDiffer == 0, "4000 maps of two grounds a cell (" + std::to_string(pairs) + " pairs, " + std::to_string(across) + " of them ways in, " + std::to_string(falls)
 			+ " falls): the table differs on " + std::to_string(tablesDiffer) + ", a count on " + std::to_string(countsDiffer));
 		Check(pairs > 40000 && across > 2000 && falls > 2000, "and the maps have what the rule is about: pairs, ways in and falls by the thousand");
+		Check(openMade > 20000 && openThroughAWall == 0 && openStopped > 4000, "with a wall asked of two first faces too, on those maps: " + std::to_string(openMade) + " pairs of first faces made, "
+			+ std::to_string(openThroughAWall) + " of them through a wall or a shut door; " + std::to_string(openStopped) + " stopped");
 		char printed[24];
 		snprintf(printed, sizeof printed, "%016llx", tablesPrint);
 		Check(pairs == 89054 && across == 5819 && falls == 11423 && ghosts == 5848 && std::string(printed) == "539dcd9068e32eee",
@@ -672,8 +782,9 @@ int main()
 		// ONE PART EXCUSES THE HEIGHT, NEVER THE WALL
 		auto Walled = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverWall; };
 
-		Check(AvPxUnderCover_LinkFloors(2, 1, ramp, 1000.0, Walled, &links, &falls) && At(links, 1, 0, 0) == kAvPxUnderCoverNone && At(links, 0, 0, 0) == 1 && links.stoppedByWall >= 1 && falls.empty(),
-			"with a wall between, the floors of one part are no pair (the first faces within the limit still are: no wall is asked of those)");
+		Check(AvPxUnderCover_LinkFloors(2, 1, ramp, 1000.0, Walled, &links, &falls) && At(links, 1, 0, 0) == kAvPxUnderCoverNone && At(links, 0, 0, 0) == kAvPxUnderCoverNone && links.stoppedByWall >= 1
+			&& links.openStoppedByWall == 1 && falls.empty(),
+			"with a wall between, the floors of one part are no pair, and the two first faces within the limit are none either");
 
 		// THE ATRIUM: three floors under a roof beside an atrium open to the sky, whose floor is level with the lowest. The lowest takes the foot's one
 		// side; the two galleries over it each get a FALL OF THEIR OWN onto that floor
@@ -690,6 +801,11 @@ int main()
 		Check(falls.size() == 4u && falls[0] == 1 * 2 + 0 && falls[1] == 0 * 2 + 1 && falls[2] == 2 * 2 + 0 && falls[3] == 0 * 2 + 1 && stopped == 0,
 			"each gallery has a fall of its own onto the atrium's floor; the roof's edge has none here (two first faces are the lips' own finder's)");
 		Check(AvPxUnderCover_LinkFloors(2, 1, atrium, 1000.0, Walled, &links, &falls, &stopped) && falls.empty() && stopped == 2, "a wall between stops those falls, counted: 2");
+
+		auto NotAsked = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverNotAsked; };
+
+		Check(AvPxUnderCover_LinkFloors(2, 1, atrium, 1000.0, NotAsked, &links, &falls, &stopped) && falls.empty() && stopped == 2 && links.crossPairs == 0 && links.stoppedByWall >= 1,
+			"where nothing could be asked, those falls and the way in are not made either: nothing passes untested where one of the two lies under cover");
 
 		// NOTHING FALLS THROUGH A CEILING: this cell's floors at 3, 3.8 and 7 m, the next cell's at 3.8 and 7 m. The two lower pair off; the floor at 3 m has
 		// no partner, and the next cell's 7 m floor lies under its 3.8 m one, which is no higher than the place: no fall
