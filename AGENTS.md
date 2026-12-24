@@ -93,7 +93,7 @@ Our tools will be obsolete. These laws do not depend on them. Greater ability is
 
 **No rest for the wicked, not until our work is done.** (Melanikus, 2026-12-24)
 
-What the AI that led this work learned while keeping these laws (how the team was run, its mistakes, the technical lessons, the method for
+What the AI that led this work learned while keeping these laws (how the team was run, the technical lessons, the method for
 documenting every file, and the state of the work) is in [`docs/ai/`](docs/ai/README.md).
 
 ## What this is

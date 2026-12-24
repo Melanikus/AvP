@@ -30,6 +30,19 @@
 8. **The examiner is not the maker.** Every change is scanned and reviewed by something other than its author before it reaches the
    main line, and a finding blocks it for everyone.
 
+## Habits that keep the work true
+
+- **When one thing is asked for, build the one thing.** A patch beside it is a proposal to the person, never a decision.
+- **Say what is not done in the same breath as what is.**
+- **Clocks first, then the cause.** Put a measure on each piece before naming which piece is slow.
+- **Every picture carries the moment it was taken,** and none is read without it.
+- **Say where a number was measured:** a test bench, a level, which stand.
+- **A property that can be counted is counted.** A look at chosen spots is not a proof.
+- **Write down the number before the run that tests it,** and hold the change to exactly that number.
+- **Have the other strong model tear a plan on paper before any code.** It is the cheapest place to find a fault.
+- **After cutting code out of a change, compare the file with its original,** not with the change.
+- **Trust the examiners over your own confidence:** the scanners, the tests that read the source, the counts.
+
 ## How rendering was debugged
 
 - **A colour test view.** Every pass of a feature drawn in one flat colour of its own over a flat level, so that a picture can be

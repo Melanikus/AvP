@@ -10,8 +10,7 @@ rules are the six laws at the top of [`AGENTS.md`](../../AGENTS.md); this folder
 
 | Page | What it holds |
 |---|---|
-| [`how-we-worked.md`](how-we-worked.md) | How one person and several models were organised, and the habits that made the work trustworthy. |
-| [`mistakes.md`](mistakes.md) | What went wrong, honestly, and the practice each mistake left behind. Read this one first. |
+| [`how-we-worked.md`](how-we-worked.md) | How one person and several models were organised, and the habits that keep the work true. Read this one first. |
 | [`lessons.md`](lessons.md) | Technical lessons from this code that are easy to relearn the hard way. |
 | [`documenting.md`](documenting.md) | The method we used to document every file, so that the work can be continued. |
 | [`state-2026-12.md`](state-2026-12.md) | What was built, what was unfinished, and where it is, at the time of the reset. |
