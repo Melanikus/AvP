@@ -1,13 +1,14 @@
-// water_step.h: THE WATER'S STEP WITH A FLOW THAT KEEPS GOING, as plain sums. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
-// A PROOF, not yet what the card runs: the card's step is still snowCardFlux.psh's. This file is the new step's sums for a test to run first
-// (tests/water_step_test.cpp), as water_level_read.h is for the level's reader; the shader is written from it, line for line, once its rows hold.
+// water_step.h: THE WATER'S STEP, as plain sums: the one way the water moves. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
+// The card runs it (snowCardFlux.psh holds these sums line for line), and a test runs them first (tests/water_step_test.cpp), as water_level_read.h is for
+// the level's reader: a line is changed here and held by its rows before it is changed in the shader.
 //
-// WHY. Asked about in these words, relayed: "the underground is still slowly flooding (faster but not 4m/s, more like 1m/s spread to new tiles) while the
-// outside is full of water".
-// The card's step moves a FIFTH OF THE SURFACE'S DROP between two cells each step (never more than friction lets through). A fifth of a 10 mm drop is 2 mm
-// whether the water is a film or a metre deep: so the deeper the water, the slower it runs, and on a nearly level floor a knee-high flood moves at a few
-// centimetres a second. Measured on a level (water_flow_tell.h): 95 to 97 in 100 of the deep pairs were held by that share, and friction alone would have let
-// 12 to 130 times more through. More, shorter steps do not reach it: the share's flow falls with the slope, friction's with its square root.
+// WHY THIS STEP. Asked about in these words, relayed: "the underground is still slowly flooding (faster but not 4m/s, more like 1m/s spread to new tiles) while
+// the outside is full of water".
+// A step that moves a SHARE OF THE SURFACE'S DROP between two cells (the card's first: a fifth of the drop a step, never more than friction lets through) does
+// not know how deep the water is. A fifth of a 10 mm drop is 2 mm whether the water is a film or a metre deep: so the deeper the water, the slower it runs, and
+// on a nearly level floor a knee-high flood moves at a few centimetres a second. Measured on a level with that step: 95 to 97 in 100 of the deep pairs were held
+// by the share, and friction alone would have let 12 to 130 times more through. More, shorter steps do not reach it: the share's flow falls with the slope,
+// friction's with its square root. So the water keeps its FLOW, as below.
 //
 // THE STEP (the "local inertial" form of the shallow water equations: Bates, Horritt and Fewtrell 2010, as equation 23 of de Almeida, Bates, Freer and Souvignet
 // 2012, Water Resources Research 48, W05528, whose equation 41 is the weighting below). Each PAIR of cells side by side keeps its FLOW q
@@ -21,7 +22,7 @@
 // game's shader compiler took twelve minutes over the pass.)
 //
 // CALM WHERE THE WATER IS SLOW FOR ITS DEPTH. Plain, the step never lets a pool lie still: water falling unevenly into one end sets a swell running, the size
-// of the flicker that was taken out of the old step (in these words, relayed: "-rendercarddamp=0 ... This fixed the flicker at 1000 yes"). De Almeida's weighting
+// of the flicker that a kept share of the last step's flow once made in the deep pools (in these words, relayed: "-rendercarddamp=0 ... This fixed the flicker at 1000 yes"). De Almeida's weighting
 // (equation 41: the pair's old flow mixed with the flows of the two pairs in line with it) calms it, but laid everywhere it slows a flood's front. So it is
 // laid only where the flow is slow against the speed a wave travels in that depth (ours, not the paper's), and, since 2026-12-24, where a JUMP is (below):
 //     theta = 1 - calm x saturate( 1 - 2 x |q| / (h x sqrt(g h)) ),     q is taken as theta x q + (1 - theta) / 2 x (the two pairs in line)

@@ -833,7 +833,7 @@ int main()
 			float switchOn;                // and what it is when on (0 when off)
 		};
 
-		static ARow const passes[] = { { "snowCardFall.psh", 1, -1, 3, "c1", 3, 2.0f }, { "snowCardFlux.psh", 1, -1, 3, "c3", 0, 1.0f }, { "snowCardPairs.psh", 1, -1, 3, "c1", 0, 1.0f }, { "snowCardLips.psh", 1, 2, -1, "c1", 0, 1.0f },
+		static ARow const passes[] = { { "snowCardFall.psh", 1, -1, 3, "c1", 3, 2.0f }, { "snowCardFlux.psh", 1, -1, 3, "c2", 1, 0.1f }, { "snowCardPairs.psh", 1, -1, 3, "c1", 0, 1.0f }, { "snowCardLips.psh", 1, 2, -1, "c1", 0, 1.0f },
 			{ "snowCardSeed.psh", 1, 2, -1, "c3", 1, 1.0f }, { "snowCardShed.psh", 2, 1, -1, "c1", 1, 1.0f }, { "snowCardDoors.psh", 2, -1, -1, "c40", 0, 1.0f }, { "snowCardFlow.psh", 1, -1, 2, "c1", 0, 1.0f }, { "snowCardRead.psh", 1, -1, 3, "c2", 0, 1.0f } };
 
 		for (ARow const &pass : passes)
@@ -883,7 +883,8 @@ int main()
 
 					if (name == "snowCardFlux.psh")
 					{
-						settings["c2"] = ListingNumbers{ 0.0f, 1000.0f, 1.0f / 60.0f, 3000.0f };   // (not the start: a step)
+						settings["c1"] = ListingNumbers{ 1000.0f, 1.0f / 60.0f, 0.025f, 3000.0f };   // (the cell, the step's seconds, the roughness, the fastest)
+						settings["c2"] = ListingNumbers{ 0.0f, 0.1f, 0.5f, 1000.0f };                // (not the start: a step; its switch here is the weighting, on or off)
 					}
 
 					settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
@@ -1333,7 +1334,7 @@ int main()
 	{
 		// THE FLUX: a cell at (1, 1) whose side toward +x is a fall of its own onto (2, 6), three metres under it. While the low cell's surface lies under the
 		// high cell's it sends; from the moment that surface stands over its own it sends NOTHING on that side, whatever it sent the step before (a partner
-		// with the same numbers still sends by what it sent before: that is the difference the mark makes). Both steps: the table's and the one that keeps going
+		// with the same numbers still sends by what it sent before: that is the difference the mark makes). With the step's weighting on and off
 		ShaderListing flux, pairs, read;
 		bool const have = CompiledListing("#include \"snowCardFlux.psh\"\n", "ps_main", "ps_3_0", &flux) && CompiledListing("#include \"snowCardPairs.psh\"\n", "ps_main", "ps_3_0", &pairs)
 			&& CompiledListing("#include \"snowCardRead.psh\"\n", "ps_main", "ps_3_0", &read);
@@ -1341,7 +1342,7 @@ int main()
 		int runs = 0, wrong = 0;
 		std::string first;
 
-		for (int step = 0; have && step < 2; step++)          // 0 the table's step, 1 the step with a flow that keeps going
+		for (int weighted = 0; have && weighted < 2; weighted++)   // the step's weighting: none, or the table's
 		{
 			for (int drowned = 0; drowned < 2; drowned++)
 			{
@@ -1360,7 +1361,6 @@ int main()
 
 							if (sampler == 0) { out[0] = low ? lowDepth : (high ? 100.0f : 0.0f); }                                   // the water
 							if (sampler == 1) { out[0] = (low || high) ? 1.0f : 0.0f; out[2] = 10000.0f; out[3] = low ? 4000.0f : 1000.0f; }   // the cells
-							if (sampler == 2) { out[0] = high ? 40.0f : 0.0f; }                                                       // the last step's flux: it was sending 40 mm that way
 							if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (high) { out[0] = slot; } }             // the table
 							if (sampler == 4) { out[0] = high ? 40.0f : 0.0f; }                                                       // the pairs' flows of the last step
 							if (sampler == 5) { out[0] = high ? -100.0f : 0.0f; }                                                     // their kinds: a fall with 100 mm standing at it
@@ -1370,9 +1370,8 @@ int main()
 
 						settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
 						settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
-						settings["c1"] = ListingNumbers{ 0.2f, 0.9f, 1000.0f, 0.025f };
-						settings["c2"] = ListingNumbers{ 0.0f, 1000.0f, 1.0f / 60.0f, 3000.0f };
-						settings["c3"] = ListingNumbers{ (float)step, 0.02f, 0.0f, 0.0f };
+						settings["c1"] = ListingNumbers{ 1000.0f, 1.0f / 60.0f, 0.025f, 3000.0f };
+						settings["c2"] = ListingNumbers{ 0.0f, weighted ? 0.1f : 0.0f, 0.5f, 1000.0f };
 						settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
 
 						bool const ran = ShaderListing_Run(flux, settings, pictures, &registers, &why, hard == 1, hard == 1);
@@ -1385,7 +1384,7 @@ int main()
 						if (!right)
 						{
 							wrong++;
-							first = first.empty() ? std::string(" (the first: ") + (step ? "the step that keeps going" : "the table's step") + (drowned ? ", the low cell's water over the high cell's" : ", the low cell's water under it")
+							first = first.empty() ? std::string(" (the first: ") + (weighted ? "with the weighting" : "with no weighting") + (drowned ? ", the low cell's water over the high cell's" : ", the low cell's water under it")
 								+ (oneWay ? ", a fall of its own" : ", a partner") + ": sent " + Num((double)sends, 3) + ")" : first;
 						}
 					}
@@ -1393,7 +1392,7 @@ int main()
 			}
 		}
 
-		Check(have && runs == 16 && wrong == 0, "the flux, both steps, both readings: a fall of its own sends while the low cell's surface lies under the high cell's and nothing once it stands over it: wrong in " + Num((double)wrong, 0) + first);
+		Check(have && runs == 16 && wrong == 0, "the flux, with and without its weighting, both readings: a fall of its own sends while the low cell's surface lies under the high cell's and nothing once it stands over it: wrong in " + Num((double)wrong, 0) + first);
 
 		// THE PAIRS' PASS: a fall of its own's flow of the last step is what the cell sent, with NOTHING coming back (what the low cell sent on its own back
 		// side went to its partner); a partner's is what was sent less what came back
@@ -1674,6 +1673,14 @@ int main()
 							settings["c" + std::to_string(c)] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 1.0f };
 						}
 
+						// (the flux pass with every setting 1 would be at its start, which writes nothing whatever it reads: it is given a step's own settings,
+						// so its sums run on the bad number)
+						if (std::string(pass) == "snowCardFlux.psh")
+						{
+							settings["c1"] = ListingNumbers{ 1000.0f, 1.0f / 60.0f, 0.025f, 3000.0f };
+							settings["c2"] = ListingNumbers{ 0.0f, 0.1f, 0.5f, 1000.0f };
+						}
+
 						// (the card's pictures hold two sheets of that map, 9 rows: snowCard.fxh Tall; the place is on the first sheet in one run and on the second in the next)
 						settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
 						settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
@@ -1711,10 +1718,10 @@ int main()
 		}
 	}
 
-	printf("the flux pass with the jump's share in c3.z, whatever number it is\n");
+	printf("the flux pass with the jump's share in c2.z, whatever number it is\n");
 	{
 		// The sender gives the pass the jump's share (water_step.h AvPxStep_JumpShare, 0 to 1, 0 for a step that is no number). A share that is none, endless or past 1 must still send
-		// real numbers: the pass holds it between 0 and 1 itself. The step that keeps its flow (c3.x 1), every picture 10 in each place, the game compiler's own code run under the harder reading
+		// real numbers: the pass holds it between 0 and 1 itself. Every picture 10 in each place, the game compiler's own code run under the harder reading
 		ShaderListing code;
 		bool const have = CompiledListing("#include \"snowCardFlux.psh\"\n", "ps_main", "ps_3_0", &code);
 		float const shares[6] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(), FLT_MAX, -3.0f, 7.0f };
@@ -1733,8 +1740,8 @@ int main()
 				}
 
 				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
-				settings["c2"] = ListingNumbers{ 0.0f, 1000.0f, 1.0f / 60.0f, 3000.0f };   // (not the start: a step)
-				settings["c3"] = ListingNumbers{ 1.0f, 0.1f, shares[s], 0.0f };            // (the step that keeps its flow; the most of its weighting; the jump's share)
+				settings["c1"] = ListingNumbers{ 1000.0f, 1.0f / 60.0f, 1.0f, 3000.0f };   // (the cell, the step's seconds, the roughness, the fastest)
+				settings["c2"] = ListingNumbers{ 0.0f, 0.1f, shares[s], 1.0f };            // (not the start: a step; the most of its weighting; the jump's share; the limit)
 				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
 				settings["vPos"] = ListingNumbers{ 1.5f, sheet == 0 ? 1.5f : 6.5f, 0.0f, 0.0f };
 
@@ -1754,7 +1761,7 @@ int main()
 			}
 		}
 
-		Check(have && runs == 12 && wrote == 0, std::string("snowCardFlux.psh: ") + (have ? Num((double)runs, 0) + " runs with c3.z holding none, endless either way, the largest number, -3 and 7: " + Num((double)wrote, 0) + " wrote a number that is none or past any real one"
+		Check(have && runs == 12 && wrote == 0, std::string("snowCardFlux.psh: ") + (have ? Num((double)runs, 0) + " runs with c2.z holding none, endless either way, the largest number, -3 and 7: " + Num((double)wrote, 0) + " wrote a number that is none or past any real one"
 			: "it did not compile, or has an instruction this test does not run"));
 	}
 

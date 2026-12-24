@@ -1,4 +1,4 @@
-// A test for avpx/game/weather-water/water_step.h, THE WATER'S STEP WITH A FLOW THAT KEEPS GOING: the two ends of a pair, and nothing made or lost.
+// A test for avpx/game/weather-water/water_step.h, THE WATER'S STEP: the two ends of a pair, and nothing made or lost.
 // What must hold HERE (the step's physics has its own rows, tests/water_step_test.cpp): on the card each cell works out its pairs' flows ALONE, from what it and
 // its partner sent last step. So the two ends of a pair must come to the same flow TO THE BIT, whichever end asks, for any water, ground and flows, or water is
 // made or lost at every pair; a line of cells stepped that way (each cell alone, then "never more than it has") must keep its water; no depth may go under 0 and
@@ -322,11 +322,11 @@ int main()
 			&& Has(flux, "float arrives = (down > 0.0f ? beforeIsAFall : afterIsAFall) ? came : 0.0f;")
 			&& Has(flux, "float carried = min(max(edgeFlow, arrives), StepFrictionFlow(head, drop));") && Has(flux, "flow = down * carried;"),
 			"a fall carries the edge's own flow or what comes down a fall to it, whichever is more, never more than friction lets through, and keeps none of its own");
-		Check(Has(flux, "float calm = saturate(Keeps.y * stepSeconds * kStepCalmASecond);") && Has(flux, "static const float kStepCalmASecond = 60.0f;") && kAvPxStepCalmASecond == 60.0f
+		Check(Has(flux, "float calm = saturate(Weigh.y * stepSeconds * kStepCalmASecond);") && Has(flux, "static const float kStepCalmASecond = 60.0f;") && kAvPxStepCalmASecond == 60.0f
 			&& Has(flux, "bool against = q * before < 0.0f && q * after < 0.0f;") && Has(flux, "float byDrop = against ? 1.0f : saturate(1.0f - drop / kStepCalmDrop);")
 			&& Has(flux, "float weight = calm * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * byDrop;") && Has(flux, "float jumpWeight = StepJumpWeight(q, before, after, headBefore, headAfter);")
 			&& Has(flux, "float theta = inLine ? 1.0f - max(weight, jumpWeight) : 1.0f;") && Has(flux, "float old = theta * q + (1.0f - theta) * 0.5f * (before + after);")
-			&& Has(flux, "float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);"),
+			&& Has(flux, "float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Step.z * Step.z * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);"),
 			"a run keeps its flow: gravity by the depth, friction in the division, the weighting only where the water is slow for its depth; a pair's own drop excuses it unless it runs against both pairs in line");
 		Check(Has(flux, "static const float kStepJumpFrom = 0.65f;") && Has(flux, "static const float kStepJumpTo = 1.05f;") && Has(flux, "static const float kStepJumpSlowed = 0.3f;")
 			&& kAvPxStepJumpFrom == 0.65f && kAvPxStepJumpTo == 1.05f && kAvPxStepJumpSlowed == 0.3f && kAvPxStepJumpShare == 0.5f,
@@ -337,12 +337,12 @@ int main()
 			&& Has(flux, "float froudeIn = standsIn > kStepLeast ? speedIn / sqrt(kStepGravity * max(standsIn, kStepLeast)) : 0.0f;")
 			&& Has(flux, "float slowed = speedIn > 0.0f ? (speedIn - speedOut) / max(speedIn, kStepLeast) : 0.0f;")
 			&& Has(flux, "float jump = q != 0.0f ? saturate((froudeIn - kStepJumpFrom) / (kStepJumpTo - kStepJumpFrom)) * saturate(slowed / kStepJumpSlowed) : 0.0f;")
-			&& Has(flux, "return saturate(Sound(Keeps.z)) * jump;") && Has(flux, "THIS FUNCTION IS NOT THE GUARD AGAINST A NUMBER THAT IS NONE"),
+			&& Has(flux, "return saturate(Sound(Weigh.z)) * jump;") && Has(flux, "THIS FUNCTION IS NOT THE GUARD AGAINST A NUMBER THAT IS NONE"),
 			"the jump's tell is the header's AvPxStep_JumpWeight line for line: every divisor held by the least, both ramps saturated, the share read from the constant the sender fills, and the function says it is not the guard against a none");
-		Check(Has(card, "inputs.fluxSpeedCap, keeps, inputs.fluxCalm, AvPxStep_JumpShare(inputs.stepSeconds), 0.0f };") && !Has(flux, "pow(1.0f - ") && !Has(flux, "kStepJumpShare"),
-			"the sender fills the third number of c3 with the header's AvPxStep_JumpShare of the card's step, and the shader has no power for it");
-		Check(Has(flux, "float speedHere = clamp(q / max(head, kStepLeast), -Start.w, Start.w);") && Has(flux, "float speedBefore = headBefore > kStepLeast ? clamp(before / max(headBefore, kStepLeast), -Start.w, Start.w) : 0.0f;")
-			&& Has(flux, "float speedAfter = headAfter > kStepLeast ? clamp(after / max(headAfter, kStepLeast), -Start.w, Start.w) : 0.0f;") && Has(flux, "float speedFrom = q > 0.0f ? speedBefore : speedAfter;")
+		Check(Has(card, "inputs.fluxSpeedCap, 0.0f, inputs.fluxCalm, AvPxStep_JumpShare(inputs.stepSeconds), inputs.stepUp };") && !Has(flux, "pow(1.0f - ") && !Has(flux, "kStepJumpShare"),
+			"the sender fills the third number of c2 with the header's AvPxStep_JumpShare of the card's step, and the shader has no power for it");
+		Check(Has(flux, "float speedHere = clamp(q / max(head, kStepLeast), -Step.w, Step.w);") && Has(flux, "float speedBefore = headBefore > kStepLeast ? clamp(before / max(headBefore, kStepLeast), -Step.w, Step.w) : 0.0f;")
+			&& Has(flux, "float speedAfter = headAfter > kStepLeast ? clamp(after / max(headAfter, kStepLeast), -Step.w, Step.w) : 0.0f;") && Has(flux, "float speedFrom = q > 0.0f ? speedBefore : speedAfter;")
 			&& Has(flux, "bool gathers = q != 0.0f && speedHere * speedFrom >= 0.0f && abs(speedHere) > abs(speedFrom);")
 			&& Has(flux, "float carry = gathers ? (q > 0.0f ? 1.0f : -1.0f) * head * (speedHere * speedHere - speedFrom * speedFrom) * stepSeconds / (2.0f * cellMm) : 0.0f;")
 			&& Has(flux, "flow = (old - carry - kStepGravity * head * stepSeconds * (topPartner - topMe) / cellMm) / friction;") && !Has(flux, "mostByItsDrop"),
@@ -350,7 +350,7 @@ int main()
 		Check(Has(flux, "float down = topMe > topPartner ? 1.0f : (topMe < topPartner ? -1.0f : 0.0f);") && Has(flux, "float came = down > 0.0f ? max(before, 0.0f) : (down < 0.0f ? max(-after, 0.0f) : 0.0f);"),
 			"two surfaces that are level say so to both ends, and nothing arrives then");
 		Check(Has(flux, "abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls, and the water standing at each, are read from the number the card keeps of them");
-		Check(Has(flux, "if (past < 1.0f && flow * down > carried)") && !Has(flux, "carried / (1.0f - past)") && Has(flux, "flow = clamp(flow, -head * Start.w, head * Start.w);"),
+		Check(Has(flux, "if (past < 1.0f && flow * down > carried)") && !Has(flux, "carried / (1.0f - past)") && Has(flux, "flow = clamp(flow, -head * Step.w, head * Step.w);"),
 			"just past a fall the flow is held to what the fall itself carries, whole, and nowhere faster than the ceiling");
 		Check(Has(pairs, "float flow = piped ? mine - theirs : 0.0f;") && Has(pairs, "static const int kBack[4] = { 1, 0, 3, 2 };") && Has(pairs, "told[k] = Sound(Which.x > 0.5f ? kind : flow);")
 			&& Has(flux, "float before = -flowMe[kBack[k]];") && Has(flux, "float after = isPartner ? flowSide[k] : 0.0f;") && Has(flux, "static const int kBack[4] = { 1, 0, 3, 2 };"),
@@ -360,14 +360,15 @@ int main()
 			&& Has(pairs, "float kind = (has && head > 0.01f) ? (wet ? head : (fall ? -head : 0.0f)) : 0.0f;")
 			&& Has(flux, "bool inLine = isPartner && kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;"),
 			"what the card keeps of a pair is the header's (the water standing at it, over 0 a wet pair, under 0 a fall), and the weighting asks three wet pairs in line of those numbers");
-		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "if (Keeps.x > 0.5f)"), "never more than the cell has; and only when the step is asked for");
-		Check(Has(card, "{ 4, keepsGoing ? card.pairs : nullptr }, { 5, keepsGoing ? card.kinds : nullptr } }, 1, flow, 3))")
-			&& Has(card, "float const keeps = keepsGoing ? 1.0f : 0.0f;")
-			&& Has(card, "bool const keepsGoing = inputs.fluxKeeps && d3d.snowCardPairsEffect != kNullEffectID && card.pairs && card.kinds;"),
-			"the flux pass is given the pairs and the kinds (every sheet's, in the one picture of each), and runs the step only when both pictures are there");
+		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "return TheStep(floor(pixel));") && !Has(flux, "OldFlux") && !Has(flux, "Keeps"),
+			"never more than the cell has; and it is the pass's ONE step: no other is left in the file, and the last step's flux is not read by it");
+		Check(Has(card, "|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))")
+			&& Has(card, "card.fluxOn = inputs.flux && card.flux && card.pairs && card.kinds && card.next;"),
+			"the flux pass is given the pairs and the kinds (every sheet's, in the one picture of each), and the flux is on only when both pictures are there");
 		{
-			std::string::size_type const helper = card.find("Pass(d3d.snowCardPairsEffect, card.pairs,"), step = card.find("Pass(d3d.snowCardFluxEffect, card.flux[next],");
-			Check(helper != std::string::npos && step != std::string::npos && helper < step, "and the pairs are written before the step that reads them");
+			std::string::size_type const helper = card.find("Pass(d3d.snowCardPairsEffect, card.pairs,"), kinds = card.find("Pass(d3d.snowCardPairsEffect, card.kinds,"), step = card.find("Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next }, { 4,");
+			Check(helper != std::string::npos && kinds != std::string::npos && step != std::string::npos && helper < step && kinds < step,
+				"and the pairs are written before the step that reads them: it writes its sends over the last step's, which the pairs' pass has read by then");
 		}
 	}
 

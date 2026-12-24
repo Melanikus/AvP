@@ -36,13 +36,6 @@ struct Answer
 	double value;
 };
 
-static Answer Damp(char const *text)
-{
-	Answer a = { false, -77.0 };
-	a.read = AvPxCardMaterial_ReadDamp(text, &a.value);
-	return a;
-}
-
 static Answer Roughness(char const *text)
 {
 	Answer a = { false, -77.0 };
@@ -111,22 +104,7 @@ static bool Refuses(Answer const &a)
 
 int main()
 {
-	printf("The flux's damp reader (-dev -rendercarddamp=N)\n");
-	{
-		Check(Takes(Damp("0"), 0.0), "0 reads 0");
-		Check(Takes(Damp("0.9"), 0.9), "0.9 reads 0.9");
-		Check(Takes(Damp("0.85"), 0.85), "0.85 reads 0.85");
-		Check(Takes(Damp("0.99"), 0.99), "0.99 reads 0.99");
-		Check(Takes(Damp("0.5 -renderfog=height"), 0.5), "a space after the number ends it");
-		Check(Takes(Damp("0\t-x"), 0.0), "a tab after the number ends it");
-		Check(Refuses(Damp("1")) && Refuses(Damp("1.5")), "1 and 1.5 are refused, the value untouched");
-		Check(Refuses(Damp("0.")) && Refuses(Damp("0.999")), "0. and 0.999 are refused");
-		Check(Refuses(Damp("0.9a")) && Refuses(Damp("0.5.5")), "0.9a and 0.5.5 are refused");
-		Check(Refuses(Damp("-0.5")) && Refuses(Damp("abc")) && Refuses(Damp("")) && Refuses(Damp(nullptr)), "-0.5, a word, an empty text and no text are refused");
-		Check(Refuses(Damp(".5")) && Refuses(Damp("00.5")), ".5 and 00.5 are refused");
-	}
-
-	printf("\nThe card's steps reader (-dev -rendercardsteps=N)\n");
+	printf("The card's steps reader (-dev -rendercardsteps=N)\n");
 	{
 		int v = 0;
 		bool allRead = true;
@@ -286,7 +264,7 @@ int main()
 			Check(speed(500.0, 1.0) > water.speedCapMms && speed(40.0, 0.005) < 400.0,
 				"half a metre down a stair's slope would pass the ceiling and is held to it; 40 mm on a nearly level floor runs under 0.4 m/s");
 		}
-		Check(water.roughness > 0.0 && water.rainMmPerHour > 0.0 && water.damp == 0.0 && water.fluxSpread > 0.0 && water.fluxSpread < 0.25, "water: roughness, rain, no damp (no momentum: the pools shivered with it) and a pipe's share under the stability limit 0.25");
+		Check(water.roughness > 0.0 && water.rainMmPerHour > 0.0, "water: a roughness for the step's friction, and rain");
 
 		Check(Near(water.waveMm, 40.0) && water.waveMm <= (double)kAvPxCardMostWaveMm && Near(pairs.waveMm, 0.0) && Near(snow.waveMm, 0.0), "water: a moving body carries a 40 mm bump, within the most; none for the control or for snow");
 		Check(Near(water.shallowPercent, 5.0) && Near(pairs.shallowPercent, 5.0) && Near(snow.shallowPercent, 0.0) && water.shallowPercent >= (double)kAvPxCardLeastClear && water.shallowPercent <= (double)kAvPxCardMostClear, "water and the control: the shallowest water hides 5% of its floor, within the word's range; none for snow");
@@ -405,24 +383,9 @@ int main()
 		Check(!AvPxCardMaterial_IsWater(99) && !AvPxCardMaterial_IsWater(-1), "and are not water");
 	}
 
-	printf("the launch word for the water's step with a flow that keeps going (-rendercardstep=)\n");
+	printf("the water's step's weighting\n");
 	{
-		int kind = 77;
-		Check(AvPxCardMaterial_StepKindAsked() == kAvPxCardStepPipes, "not asked: the step is the table's");
-		Check(AvPxCardMaterial_ReadStepKind("inertial", &kind) && kind == kAvPxCardStepInertial, "the whole word inertial is taken");
-		Check(AvPxCardMaterial_ReadStepKind("pipes", &kind) && kind == kAvPxCardStepPipes && AvPxCardMaterial_ReadStepKind("inertial -dev", &kind) && kind == kAvPxCardStepInertial
-			&& AvPxCardMaterial_ReadStepKind("pipes\t", &kind) && kind == kAvPxCardStepPipes, "pipes names the table's; a space or a tab after the word ends it");
-		kind = 77;
-		char const *const refused[10] = { "", "inertia", "inertial2", "Inertial", " inertial", "inertial=", "pipe", "pipess", "1", "inertialpipes" };
-		bool allRefused = !AvPxCardMaterial_ReadStepKind(nullptr, &kind);
-
-		for (char const *const word : refused)
-		{
-			allRefused = allRefused && !AvPxCardMaterial_ReadStepKind(word, &kind);
-		}
-
-		Check(allRefused && kind == 77, "anything else is refused and sets nothing: a part of a word, a word with more after it, another case, an empty word, none at all");
-		Check(kAvPxCardStepCalm == 0.1, "the most of the new step's weighting is a tenth (ours)");
+		Check(kAvPxCardStepCalm == 0.1, "the most of the step's weighting is a tenth (ours)");
 	}
 
 	printf("one sheet's water alone, a developer's word (-rendercardsheet=N)\n");

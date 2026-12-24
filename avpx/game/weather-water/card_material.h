@@ -8,10 +8,10 @@
 // less the depth): from the higher surface to the lower, so it runs downhill and fills hollows; each pair moves the spread's share of the surface's difference, held to a quarter of what
 // the giver has (the same both ways round, so what one gives the other gets: nothing is made or lost, and it is stable up to a spread of 0.25). Faster water is more steps, not a
 // bigger share: a step of 1/60 s and up to 16 a frame. A lip's high cell sheds everything past its hold, which for water is none.
-// WATER BY THE FLUX ("water"): each cell keeps what it sends toward each of its four neighbours (the FLUX, a picture on the card, virtual pipes): a pipe's outflow grows with the
-// drop of the surface to that neighbour, can keep a share (damp) of the last step's, is cut by friction (Manning's speed for its depth and slope) and all four are scaled
-// so a cell never sends more than it has. Both cells of a pair read the one number, so nothing is made or lost. A pipe crosses a ground difference up to pipeLimit (one 1 m cell at 45 degrees),
-// and a lip is only past it, so each drop has ONE way. "waterpairs" is the water without it (the pair rule: no flux, 300 mm pipes, every lip as the snow has them): the control. The flux is
+// WATER BY THE FLUX ("water"): each cell keeps what it sends toward each of its four neighbours (the FLUX, a picture on the card), by ONE step (water_step.h; snowCardFlux.psh):
+// each pair of cells keeps its flow from step to step, gravity pushes it by the water standing at the pair, friction (Manning's, with the roughness below) holds it, a fall
+// carries the edge's own flow, and all four sends are scaled so a cell never sends more than it has. Both cells of a pair read the one number, so nothing is made or lost. That
+// step crosses a ground difference up to pipeLimit (one 1 m cell at 45 degrees), and a lip is only past it, so each drop has ONE way. "waterpairs" is the water without it (the pair rule: no flux, 300 mm pipes, every lip as the snow has them): the control. The flux is
 // read by the ground's pixel shader to tell running water from still, and the colour view counts them apart.
 // The drawing takes water's look from the same table (a thin flat film, a pool line that a few mm of water passes, a dark glossy surface).
 
@@ -46,13 +46,8 @@ struct AvPxCardMaterialNumbers
 	float liftCap;        // mm: the most the drawn film stands over its floor (water; 0: the snow's mounds)
 	float poolDepth;      // mm: the depth at which the pool line is fully passed (floodSnowSnow.psh PoolOver: 120 for snow)
 	bool flux;            // water with momentum: the flux pictures (below); false: the pair rule
-	double fluxSpread;    // c: the share of the surface's drop to a neighbour a pipe gets each step
-	double damp;          // the share of the last step's outflow a pipe keeps (0 is no momentum). WATER: 0. With 0.9 the deep pools shivered at a high
-	                      // build-up (each uneven fall into a pool was carried across it, back and forth, step by step, and the mesh follows the water's level); on a slope it
-	                      // did nothing, the friction sets every speed there. Seen and settled in the game (in these words, relayed 2026-12-23: "-rendercarddamp=0 ... This fixed
-	                      // the flicker at 1000 yes"). -dev -rendercarddamp=N still tries another
 	double movingMms;     // mm a second: water running at least this fast (over 1 mm deep) is MOVING, else still
-	double roughness;     // Manning's n for the pipes' friction (0.013 smooth concrete, 0.03 stone; ours 0.025, -rendercardroughness= for a test); 0 for snow
+	double roughness;     // Manning's n for the step's friction (0.013 smooth concrete, 0.03 stone; ours 0.025, -rendercardroughness= for a test); 0 for snow
 	double speedCapMms;   // mm a second: no pipe sends faster than this; 0 for snow. 10 m/s since 2026-12-23 (asked in these words, relayed: "the max speed of a bad
 	                      // deep flood going down that path is 10m/s", then "10m/s will cover us leave it at that", and "A natural rapid, like colorado river, is
 	                      // half that at most (4m/s) so 10m/s is our max absolute value"; 3 m/s, ours, before). It is the CEILING: the friction (roughness, above)
@@ -79,15 +74,15 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 0.2, 0.0, 500.0, 0.025, 10000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0, 100.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 500.0, 0.025, 10000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0, 100.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
 	}
 
 	if (kind == kAvPxCardMaterialWaterPairs)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 5.0, 40.0, 100.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 5.0, 40.0, 100.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
 	}
 
-	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
+	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
 }
 
 // THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed | motion | chevrons | onpicture (whole words; anything else leaves the normal view and says so):
@@ -149,14 +144,6 @@ inline bool AvPxCardView_ReadSheet(char const *text, int *sheet)
 
 	*sheet = text[0] - '0';
 	return true;
-}
-
-// THE FLUX'S DAMP FOR A TEST, -dev -rendercarddamp=N (N from 0 to 0.99: "0", "0.9", "0.85"; anything else leaves the table's, and the log says why): damp 0 and damp 0.9 run without a rebuild.
-// -1: not asked, the table's
-inline double &AvPxCardMaterial_DampAsked()
-{
-	static double damp = -1.0;
-	return damp;
 }
 
 // THE CARD'S STEPS FOR EACH SIXTIETH OF A SECOND, FOR A TEST, -dev -rendercardsteps=N (N one of 1, 2, 4, 8, 16; anything else leaves the table's, and the log says why): the
@@ -286,80 +273,8 @@ inline bool AvPxCardMaterial_ReadRoughness(const char *text, double *value)
 	return true;
 }
 
-// THE WATER'S STEP WITH A FLOW THAT KEEPS GOING, FOR A PROOF, -dev -rendercardstep=inertial (the whole word; "pipes" names the table's own step; anything else leaves
-// the table's, and the log says why). The table's step moves a share of the surface's drop between two cells each step, whatever the depth, so deep water on a
-// gentle slope crawls (measured: water_flow_tell.h). With the word the card's flux pass runs the step of water_step.h in its place: each pair keeps its flow,
-// gravity pushes it by the depth, a fall carries the weir's flow or what arrives. Nothing else changes: the same pictures, the same fall, lips and read.
-// It is a proof to be looked at: the table's step stays the one the game runs when the word is not given
-enum AvPxCardStepKind { kAvPxCardStepPipes = 0, kAvPxCardStepInertial = 1 };
-double const kAvPxCardStepCalm = 0.1;   // ours: the most of the new step's weighting (water_step.h calm), where the water is slow for its depth
-
-inline int &AvPxCardMaterial_StepKindAsked()
-{
-	static int kind = kAvPxCardStepPipes;
-	return kind;
-}
-
-// reads the word: exactly "inertial" or "pipes", then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)
-inline bool AvPxCardMaterial_ReadStepKind(const char *text, int *kind)
-{
-	char const *const words[2] = { "pipes", "inertial" };
-
-	for (int w = 0; text && w < 2; w++)
-	{
-		size_t at = 0;
-
-		while (words[w][at] != '\0' && text[at] == words[w][at])
-		{
-			at++;
-		}
-
-		if (words[w][at] == '\0' && (text[at] == '\0' || text[at] == ' ' || text[at] == '\t'))
-		{
-			*kind = w == 1 ? kAvPxCardStepInertial : kAvPxCardStepPipes;
-			return true;
-		}
-	}
-
-	return false;
-}
-
-// reads N: "0", or "0." and one or two digits (so 0 to 0.99), then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)
-inline bool AvPxCardMaterial_ReadDamp(const char *text, double *value)
-{
-	if (!text || text[0] != '0')
-	{
-		return false;
-	}
-
-	if (text[1] == '\0' || text[1] == ' ' || text[1] == '\t')
-	{
-		*value = 0.0;
-		return true;
-	}
-
-	if (text[1] != '.' || text[2] < '0' || text[2] > '9')
-	{
-		return false;
-	}
-
-	double number = (double)(text[2] - '0') / 10.0;
-	int at = 3;
-
-	if (text[3] >= '0' && text[3] <= '9')
-	{
-		number += (double)(text[3] - '0') / 100.0;
-		at = 4;
-	}
-
-	if (text[at] != '\0' && text[at] != ' ' && text[at] != '\t')
-	{
-		return false;
-	}
-
-	*value = number;
-	return true;
-}
+// THE MOST OF THE WATER'S STEP'S WEIGHTING (water_step.h calm), where the water is slow for its depth: ours, the method's own number (its paper's weight 0.9)
+double const kAvPxCardStepCalm = 0.1;
 
 // THE WATER'S FLOW VIEW (asked for in these words, relayed: "I want to see the water flowing texture with no effects"; intent, ours: "The water's own texture flows at the field's speed, with
 // nothing else on it."): -dev -rendercardview=flow (winmain.cpp; whole word, anything else leaves the normal view and says so). With water the ground pass is then opaque and draws, wherever the card

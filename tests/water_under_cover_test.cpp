@@ -408,11 +408,11 @@ int main()
 		std::string const step = Between(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "\tbool FluxAndFall(AvPxBuildUpCard const &inputs, const float *step)\n", "\n\t}\n");
 		Check(!step.empty(), "the function is there to read");
 		// (every sheet lies in the one tall picture, so each pass is one draw and no sheet's fall can come before another's flux)
-		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFluxEffect, card.flux[next],", "card.fluxNow = next;", "Pass(d3d.snowCardFallEffect, card.scratch,", "return DoorsLetTheirWaterFall();" }),
-			"each pass once, in the order: the flux, the flux pictures' swap, the fall, and then an open door's cells let their water fall");
-		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFluxEffect, card.flux[next], { { 0, card.state }, { 1, card.cells }, { 2, card.flux[last] }, { 3, card.next }," }),
-			"the flux reads every sheet's depth and last flux from the one picture of each, from before this step's fall");
-		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux[next] }, { 3, card.next }, { 4, card.landings } }" }),
+		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardPairsEffect, card.pairs,", "Pass(d3d.snowCardPairsEffect, card.kinds,", "Pass(d3d.snowCardFluxEffect, card.flux,", "Pass(d3d.snowCardFallEffect, card.scratch,", "return DoorsLetTheirWaterFall();" }),
+			"each pass once, in the order: what each cell knows of its pairs (their flows, their kinds), the flux, the fall, and then an open door's cells let their water fall");
+		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }" }),
+			"the flux reads every sheet's depth and its pairs' flows and kinds from the one picture of each, from before this step's fall");
+		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux }, { 3, card.next }, { 4, card.landings } }" }),
 			"the fall reads this step's flux, every sheet's from the one picture");
 		Check(step.find("card.state =") == std::string::npos && step.find("std::swap") == std::string::npos && step.find("Pass(d3d.snowCardFallEffect, card.state,") == std::string::npos
 			&& ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp").find("&& Pass(d3d.snowCardLipsEffect, card.state, { { 0, card.scratch }, { 1, card.cells }, { 2, card.lips } }, 1, material, 1);") != std::string::npos,
@@ -482,14 +482,14 @@ int main()
 	printf("a fall is carried by the flux's own sums (snowCardFlux.psh, read as text)\n");
 	{
 		std::string const flux = ReadSourceFile("avpx/shaders/hlsl/snowCardFlux.psh");
-		std::string const pipe = Between(flux, "            bool drowned = (me.a > other.a) ? surface < other.a : otherSurface < me.a;\n", "\n        amount = Sound(amount);");
-		Check(!pipe.empty(), "the pipe's sums are there to read");
-		Check(OnceEachInOrder(pipe, { "bool underCover = UnderCover(me.g) || UnderCover(other.g);", "if (other.r > 0.5f && (abs(other.a - me.a) <= Flow.z || drowned || underCover))" }),
+		std::string const pair = Between(flux, "        bool drowned = (me.ground > side.ground) ? (me.ground - me.depth) < side.ground : (side.ground - side.depth) < me.ground;\n", "\n        sends[k] = amount;");
+		Check(!pair.empty(), "the pair's lines are there to read");
+		Check(OnceEachInOrder(pair, { "bool underCover = UnderCover(me.share) || UnderCover(side.share);", "bool stepped = side.has > 0.5f && (abs(side.ground - me.ground) <= Weigh.w || drowned || underCover);" }),
 			"a pair with an end under a cover (told by the cell's own share of the rain: none) passes water whatever the step between its grounds; open ground keeps the limit");
-		Check(OnceEachInOrder(pipe, { "|| underCover))", "float over = max(depth - max(0.0f, me.a - other.a), 0.0f);", "amount = min(amount, over * speed * Start.z / cellMm);" }),
-			"and inside it the low end still sends only what stands over the HIGH ground, by the two grounds themselves and not by the limit: a flooded room pushes nothing up a tall step until its pool has risen over it");
-		Check(OnceEachInOrder(pipe, { "float slope = saturate(max(drop, 0.0f) / cellMm);", "/ max(Flow.w, 0.001f), Start.w);" }), "the fall's speed is the friction's with the slope held at 1, held to the speed cap");
-		Check(OnceEachInOrder(flux, { "total += amount;", "float scale = total > depth ? depth / total : 1.0f;", "Clean(sends[0] * scale, me.b)" }), "and all four pipes together never send more than the cell has, a fall's among them");
+		Check(OnceEachInOrder(flux, { "float ledge = max(bedMe, bedPartner);", "float head = max(topMe, topPartner) - ledge;   // the water standing over the higher ground", "!(head > kStepLeast)" }),
+			"and the pair passes only what stands over the HIGH ground, by the two grounds themselves and not by the limit: a flooded room pushes nothing up a tall step until its pool has risen over it");
+		Check(OnceEachInOrder(flux, { "float slope = saturate(max(drop, 0.0f) / max(Step.x, 1.0f));", "/ max(Step.z, 0.001f);", "depth * min(speed, Step.w)" }), "the fall's speed is the friction's with the slope held at 1, held to the speed cap");
+		Check(OnceEachInOrder(flux, { "inAll += amount;", "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;", "Clean(sends[0] * scale, cap)" }), "and all four sends together are never more than the cell has, a fall's among them");
 	}
 
 	printf("the table over any sheets (AvPxUnderCover_LinkFloors): on two grounds a cell it is the older table\n");

@@ -1,4 +1,4 @@
-// snowCardPairs.psh: WHAT EACH CELL KNOWS OF ITS FOUR PAIRS, for the water's step with a flow that keeps going. Written 2026-12-23 for the AvP port (the rain
+// snowCardPairs.psh: WHAT EACH CELL KNOWS OF ITS FOUR PAIRS, for the water's step. Written 2026-12-23 for the AvP port (the rain
 // and snow proof of concept; water_step.h has the step, snowCardFlux.psh runs it).
 //
 // That step works out a pair's flow from the pair's own flow of the last step and from the two pairs IN LINE with it: the one behind this cell and the one past
