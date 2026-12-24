@@ -263,7 +263,7 @@ float LightChoice_Score(const LightChoiceSamples &samples, float x, float y, flo
 
 	float const score = sum * brightness / samples.totalWeight;
 
-	return (score == score) ? score : 0.0f;
+	return IsNaN(score) ? 0.0f : score;
 }
 
 int LightChoice_Pick(const LightChoiceCandidate *candidates, int howMany, int most, int *picked, int *showNothing)
