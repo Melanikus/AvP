@@ -1279,6 +1279,13 @@ struct AvPxWaterSheetRange
 extern std::vector<AvPxWaterSheetRange> AvPxWaterUnderRanges;
 extern std::vector<FloodSnow::SnowWallFoot> AvPxWaterCoverLines;
 
+// THE ONE WATER SURFACE (avpx_rain_roofs_level.cpp MakeWaterSurface), made with the cut when the card's material is water and the level's floors are made, empty
+// otherwise: every floor of the level laid whole in ONE mesh (corners, and indices three a triangle, each under the corners' count), and beside each corner, one
+// for one, what it reads of the water's field (flood_snow_view.h FloodSnowWaterCorner). The three are made together and are whole or empty together
+extern std::vector<FloodSnowCorner> AvPxWaterSurfaceCorners;
+extern std::vector<uint32_t> AvPxWaterSurfaceIndices;
+extern std::vector<FloodSnowWaterCorner> AvPxWaterSurfaceRecords;
+
 // THE CUT'S OUTLINE: the ONE place where the snow's ground ends, as exact segments, made with the cut (AvPxSnowCut_Make). Whoever sets a height or a distance from the end of the snow reads it here
 // and searches no other list. A segment lies on its floor's plane: both ends have the y of that floor there (so a vertex on the outline sits at lift 0 on its own floor, by construction), and
 // the way out is the unit vector across it, flat, away from the snow. Seams between floors of the same ground are never in it.
