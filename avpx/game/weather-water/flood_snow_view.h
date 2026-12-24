@@ -1693,17 +1693,19 @@ namespace FloodSnow
 
 	inline void TrianglesWithNoFlatOne(const float *x, const float *z, const uint32_t *ids, int n, std::vector<uint32_t> *indices)
 	{
-		std::vector<int> whole;
+		// (a piece has kMostPoly corners at most: the lists below are that long, and none is made for each of a level's half million pieces)
+		int whole[kMostPoly];
+		size_t wholeCount = 0;
 
-		for (int c = 0; c < n; c++)
+		for (int c = 0; c < n && c < kMostPoly; c++)
 		{
-			if (whole.empty() || (ids[whole.back()] != ids[c] && !(c == n - 1 && ids[whole.front()] == ids[c])))
+			if (wholeCount == 0 || (ids[whole[wholeCount - 1]] != ids[c] && !(c == n - 1 && ids[whole[0]] == ids[c])))
 			{
-				whole.push_back(c);   // (two corners the weld made one are one corner of the ring)
+				whole[wholeCount++] = c;   // (two corners the weld made one are one corner of the ring)
 			}
 		}
 
-		if (whole.size() < 3)
+		if (wholeCount < 3)
 		{
 			return;
 		}
@@ -1729,18 +1731,20 @@ namespace FloodSnow
 			return ((double)x[b] - (double)x[a]) * ((double)z[c] - (double)z[a]) - ((double)z[b] - (double)z[a]) * ((double)x[c] - (double)x[a]);
 		};
 
-		std::vector<uint32_t> best;
+		uint32_t best[3 * kMostPoly], made[3 * kMostPoly];
+		size_t bestCount = 0;
 		int bestFlat = -1;
 
-		for (size_t start = 0; start < whole.size() && bestFlat != 0; start++)
+		for (size_t start = 0; start < wholeCount && bestFlat != 0; start++)
 		{
-			std::vector<int> ring = whole;
-			std::vector<uint32_t> made;
+			int ring[kMostPoly];
+			size_t count = wholeCount, madeCount = 0;
 			int flats = 0;
 
-			while (ring.size() >= 3)
+			memcpy(ring, whole, sizeof(int) * wholeCount);
+
+			while (count >= 3)
 			{
-				size_t const count = ring.size();
 				size_t pick = count, forced = count;
 
 				for (size_t k = 0; k < count && pick == count; k++)
@@ -1769,20 +1773,22 @@ namespace FloodSnow
 					break;   // every corner left lies on one line: no area
 				}
 
-				made.push_back(ids[ring[(pick + count - 1) % count]]);
-				made.push_back(ids[ring[pick]]);
-				made.push_back(ids[ring[(pick + 1) % count]]);
-				ring.erase(ring.begin() + (std::ptrdiff_t)pick);
+				made[madeCount++] = ids[ring[(pick + count - 1) % count]];
+				made[madeCount++] = ids[ring[pick]];
+				made[madeCount++] = ids[ring[(pick + 1) % count]];
+				memmove(ring + pick, ring + pick + 1, sizeof(int) * (count - pick - 1));
+				count--;
 			}
 
 			if (bestFlat < 0 || flats < bestFlat)
 			{
 				bestFlat = flats;
-				best.swap(made);
+				bestCount = madeCount;
+				memcpy(best, made, sizeof(uint32_t) * madeCount);
 			}
 		}
 
-		indices->insert(indices->end(), best.begin(), best.end());
+		indices->insert(indices->end(), best, best + bestCount);
 	}
 
 	// Cuts a convex piece along the line nx * x + nz * z = level (nx, nz a unit vector). *below gets the part at or under the level, *above the part at or over it; a part
