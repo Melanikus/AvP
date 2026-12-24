@@ -29,6 +29,7 @@ struct ShaderRefuseList
 {
 	int count;
 	char names[kMostShaderRefuseNames][kMostShaderRefuseNameLength + 1];
+	bool asked[kMostShaderRefuseNames];   // for each name on the list: whether a shader of that name was ever asked of the list (ShaderRefuse_Asks), so the name that never was can be said
 };
 
 enum ShaderRefuseWhy
@@ -144,8 +145,8 @@ inline int ShaderRefuse_Read(const char *value, ShaderRefuseList *list)
 	return kShaderRefuseOk;
 }
 
-// Whether the shader file named fileName is on the list: the whole name, with its case as written.
-inline bool ShaderRefuse_Asks(const ShaderRefuseList &list, const std::string &fileName)
+// Whether the shader file named fileName is on the list: the whole name, with its case as written. A name that is on the list is marked as asked.
+inline bool ShaderRefuse_Asks(ShaderRefuseList &list, const std::string &fileName)
 {
 	if (fileName.empty() || fileName.size() > (size_t)kMostShaderRefuseNameLength)
 	{
@@ -156,11 +157,31 @@ inline bool ShaderRefuse_Asks(const ShaderRefuseList &list, const std::string &f
 	{
 		if (fileName == list.names[i])
 		{
+			list.asked[i] = true;
 			return true;
 		}
 	}
 
 	return false;
+}
+
+// Which names on the list no shader was asked for under: the place of each in the list is written into places (room for kMostShaderRefuseNames), in the list's order,
+// and how many there are is given back. When every shader the game makes has been asked for, such a name is one the game makes no shader of (the person most likely
+// mistyped it), or one that no effect of the run asked for, and refusing it did nothing.
+inline int ShaderRefuse_NeverAsked(const ShaderRefuseList &list, int *places)
+{
+	int never = 0;
+
+	for (int i = 0; i < list.count && i < kMostShaderRefuseNames; i++)
+	{
+		if (!list.asked[i])
+		{
+			places[never] = i;
+			never++;
+		}
+	}
+
+	return never;
 }
 
 // The list the game was asked for (empty unless winmain.cpp read a good -rendershaderrefuse= with -dev).

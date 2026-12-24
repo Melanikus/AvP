@@ -13,6 +13,8 @@
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
 #include "ShaderManager.h"
+#include "shader_refuse.h"   // -dev -rendershaderrefuse=: a listed name no shader was asked for under is said once the effects are made (added 2026-12-24 for the AvP port)
+#include "logstring.h"
 #include "texture_relief.h"
 #include "echo_sense.h"
 #include "underwater_view.h"
@@ -323,6 +325,21 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.skyShipEffect = d3d.effectSystem->Add("lightSkyShip", "lightSkyShip.vsh", "lightSkyShip.psh", d3d.skyShipDecl);
 	d3d.sunDepthEffect = d3d.effectSystem->Add("sunDepth", "sunDepth.vsh", "sunDepth.psh", d3d.surfaceStaticDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
+
+	// -dev -rendershaderrefuse= (shader_refuse.h): every effect has now been made, and each shader of this game asked the list for its name as it was made. A name on the list
+	// that nothing asked for is not the name of a shader this game makes (a misspelling, most likely), so refusing it did nothing: said once, in the log. A run with no
+	// screen makes no shader, so asks nothing, and says nothing
+	if (shadersMustLoad)
+	{
+		ShaderRefuseList const &refused = ShaderRefuse_Asked();
+		int places[kMostShaderRefuseNames];
+		int const never = ShaderRefuse_NeverAsked(refused, places);
+
+		for (int i = 0; i < never; i++)
+		{
+			LogString(std::string("shader refuse: ") + refused.names[places[i]] + " was never asked of the card: no shader of this game has that name (or no effect asked for it), so refusing it did nothing");
+		}
+	}
 
 	// we should bail out if the shaders can't be loaded (a run with no screen has none, and draws nothing: -renderheadless)
 	if (shadersMustLoad && ((d3d.mainEffect  == kNullShaderID)    ||

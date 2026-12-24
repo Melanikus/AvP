@@ -12,8 +12,11 @@
 //      letters, 700 names and 1100 commas, which are refused within the first 1040 characters; and a refused word leaves an earlier list of the same variable empty;
 //   3. ShaderRefuse_Asks matches the whole name with its case as written: not a part of a name, not a longer one, not another case, not an empty name, not a
 //      name longer than 64; and an empty list asks nothing;
-//   4. by reading avpx/renderer/direct3d9/d3_func.cpp and avpx/game/main/winmain.cpp: both create functions ask the list before they ask the device to make
-//      the shader, the word is read only through devNumber (so only with -dev), and the log says what was refused.
+//   4. ShaderRefuse_Asks marks each name it matches as asked and no other (not another case, not a part of a name, not a name that is not on the list);
+//      ShaderRefuse_NeverAsked finds the names that were never asked, by their place and in the list's order; a new reading starts with none asked;
+//   5. by reading avpx/renderer/direct3d9/d3_func.cpp, avpx/renderer/shared/render_start.cpp and avpx/game/main/winmain.cpp: both create functions ask the list
+//      before they ask the device to make the shader, the word is read only through devNumber (so only with -dev), the log says what was refused, and the line for
+//      the names never asked is made once all the effects have been (after the last Add, in a run with a screen).
 
 #include <stdio.h>
 #include <string.h>
@@ -175,6 +178,32 @@ static void TestAsks()
 	Check(asked.count == 0 && !ShaderRefuse_Asks(asked, "floodSnowWall.psh"), "the game's own list starts empty: with no word nothing is refused");
 }
 
+static void TestNeverAsked()
+{
+	ShaderRefuseList list;
+	int places[kMostShaderRefuseNames];
+
+	ShaderRefuse_Read("a.psh,b.psh,c.psh", &list);
+	Check(ShaderRefuse_NeverAsked(list, places) == 3 && places[0] == 0 && places[1] == 1 && places[2] == 2, "before anything is asked, all three names were never asked");
+	Check(ShaderRefuse_Asks(list, "b.psh") && ShaderRefuse_NeverAsked(list, places) == 2 && places[0] == 0 && places[1] == 2, "asking for b.psh marks it: a.psh and c.psh were never asked, in the list's order");
+	Check(ShaderRefuse_Asks(list, "b.psh") && ShaderRefuse_NeverAsked(list, places) == 2, "asking again changes nothing");
+	Check(!ShaderRefuse_Asks(list, "B.psh") && !ShaderRefuse_Asks(list, "a.ps") && !ShaderRefuse_Asks(list, "a.pshx") && !ShaderRefuse_Asks(list, "d.psh") && !ShaderRefuse_Asks(list, "") && !ShaderRefuse_Asks(list, std::string(65, 'a')) && ShaderRefuse_NeverAsked(list, places) == 2,
+		"a name that is not on the list (another case, a part, a longer one, an empty one, one of 65 letters) marks nothing");
+	Check(ShaderRefuse_Asks(list, "a.psh") && ShaderRefuse_Asks(list, "c.psh") && ShaderRefuse_NeverAsked(list, places) == 0, "once every name has been asked, none was never asked");
+
+	ShaderRefuse_Read("a.psh,b.psh,c.psh", &list);
+	Check(ShaderRefuse_NeverAsked(list, places) == 3, "a new reading starts with none asked");
+	ShaderRefuse_Read("a.psh,/", &list);
+	Check(ShaderRefuse_NeverAsked(list, places) == 0, "a refused word leaves the list empty, so there is no name that was never asked");
+
+	ShaderRefuseList empty;
+	memset(&empty, 0, sizeof(empty));
+	Check(ShaderRefuse_NeverAsked(empty, places) == 0, "an empty list has none");
+
+	ShaderRefuseList &game = ShaderRefuse_Asked();
+	Check(ShaderRefuse_NeverAsked(game, places) == 0, "the game's own list starts with none");
+}
+
 static size_t FindAfter(std::string const &text, const char *what, size_t from)
 {
 	return text.find(what, from);
@@ -211,6 +240,22 @@ static void TestTheCallers()
 	Check(word != std::string::npos && winmain.find("-rendershaderrefuse=", word + 40) != std::string::npos, "winmain.cpp reads the word through devNumber, so it is off without -dev");
 	Check(winmain.find("ShaderRefuse_Read(") != std::string::npos && winmain.find("ShaderRefuse_Asked() = ") != std::string::npos, "and takes what was read into the game's list only through ShaderRefuse_Read");
 	Check(winmain.find("shader refuse:") != std::string::npos, "and says in the log what it did");
+
+	std::string const start = ReadWholeFile("avpx/renderer/shared/render_start.cpp");
+	size_t lastAdd = std::string::npos;
+
+	for (size_t at = start.find("effectSystem->Add("); at != std::string::npos; at = start.find("effectSystem->Add(", at + 1))
+	{
+		lastAdd = at;
+	}
+
+	size_t const neverAt = start.find("ShaderRefuse_NeverAsked(");
+	size_t const bailAt = start.find("we should bail out");
+	size_t const saysAt = start.find("was never asked of the card");
+	Check(!start.empty() && lastAdd != std::string::npos && neverAt != std::string::npos && neverAt > lastAdd && neverAt < bailAt && saysAt > neverAt && saysAt < bailAt,
+		"render_start.cpp names the shaders never asked once, after the last effect is made and before the check that the shaders loaded");
+	size_t const guardAt = start.rfind("if (shadersMustLoad)", neverAt);
+	Check(guardAt != std::string::npos && neverAt - guardAt < 200, "and only in a run with a screen (a run with none makes no shader, so asks nothing)");
 }
 
 int main()
@@ -218,6 +263,7 @@ int main()
 	printf("shader_refuse_test\n");
 	TestReader();
 	TestAsks();
+	TestNeverAsked();
 	TestTheCallers();
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
