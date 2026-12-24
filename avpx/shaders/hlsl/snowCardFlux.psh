@@ -30,7 +30,8 @@ float4 Start : register(c2);       // x: 1 to write nothing; y: the cell, mm; z:
 // (WATER UNDER COVER: every picture here is tall and holds every sheet, the ground under the sky first and the ground under a deck or a roof after it; the
 // table names a neighbour by its texel, whichever sheet it is on: snowCard.fxh THE TALL PICTURE. A cell whose row is Tall.x or more lies under a cover)
 
-float4 Keeps : register(c3);       // x: 1 for the step with a flow that keeps going (the top of this file); y: the most of its weighting (water_step.h calm)
+float4 Keeps : register(c3);       // x: 1 for the step with a flow that keeps going (the top of this file); y: the most of its weighting (water_step.h calm); z: the share a jump asks of the
+                                   // weighting for this step's length (water_step.h AvPxStep_JumpShare, worked out once by the sender: no power in this shader); w: not used
 
 // ---- THE STEP WITH A FLOW THAT KEEPS GOING: water_step.h, line for line ----
 static const float kStepGravity = 9810.0f;   // mm a second a second (water_step.h kAvPxStepGravity)
@@ -38,6 +39,9 @@ static const float kStepLeast = 0.01f;       // mm (kAvPxStepLeast)
 static const float kStepPast = 0.5f;         // of the upper head (kAvPxStepPast)
 static const float kStepCalmDrop = 30.0f;    // mm (kAvPxStepCalmDrop)
 static const float kStepCalmASecond = 60.0f; // the weighting's share is told for a step of 1 / this of a second (kAvPxStepCalmASecond)
+static const float kStepJumpFrom = 0.65f;    // the Froude number water arrives with at which a jump starts to count (kAvPxStepJumpFrom)
+static const float kStepJumpTo = 1.05f;      // and the one from which it counts whole (kAvPxStepJumpTo)
+static const float kStepJumpSlowed = 0.3f;   // the share of its speed the water loses to the pair ahead at which a jump counts whole (kAvPxStepJumpSlowed)
 
 // A place (a cell: its texel), whichever sheet it is on: whether it is there, its ground's y, its water, and what it knows of its own four pairs: their flows
 // of the last step and their kinds (snowCardPairs.psh). isOne: whether the texel is one at all (a name of the table that names none: IsNamed)
@@ -70,6 +74,23 @@ float StepFrictionFlow(float depth, float drop)
     float slope = saturate(max(drop, 0.0f) / max(Start.y, 1.0f));
     float speed = 1000.0f * pow(max(depth, 0.0f) * 0.001f, 2.0f / 3.0f) * sqrt(slope) / max(Flow.w, 0.001f);
     return (depth > 0.0f && drop > 0.0f) ? depth * min(speed, Start.w) : 0.0f;
+}
+
+// (AvPxStep_JumpWeight: water that arrives faster than its own wave and is slowed by the pair ahead is calmed whatever this pair's own speed and drop. q, before,
+// after: the flows, mm2 a second a mm of side, of this pair, of the pair across my other side (+ toward me) and of the pair past my partner (+ on away from it),
+// + from me toward my partner; headBefore, headAfter: the water standing at those two pairs. The share of the weighting it asks for this step, 0 to 1.)
+// THIS FUNCTION IS NOT THE GUARD AGAINST A NUMBER THAT IS NONE: a pass with a none in its pairs' picture sends nothing because of what the rest of the pass does with it
+// (tests/compiled_shader_rows_test.cpp runs it); `max` and `saturate` of a none are not trusted to decide. Every divisor is held by max(.., kStepLeast), both ramps are `saturate`.
+float StepJumpWeight(float q, float before, float after, float headBefore, float headAfter)
+{
+    float way = q > 0.0f ? 1.0f : -1.0f;
+    float standsIn = q > 0.0f ? headBefore : headAfter, standsOut = q > 0.0f ? headAfter : headBefore;
+    float speedIn = standsIn > kStepLeast ? way * (q > 0.0f ? before : after) / max(standsIn, kStepLeast) : 0.0f;
+    float speedOut = standsOut > kStepLeast ? way * (q > 0.0f ? after : before) / max(standsOut, kStepLeast) : 0.0f;
+    float froudeIn = standsIn > kStepLeast ? speedIn / sqrt(kStepGravity * max(standsIn, kStepLeast)) : 0.0f;
+    float slowed = speedIn > 0.0f ? (speedIn - speedOut) / max(speedIn, kStepLeast) : 0.0f;
+    float jump = q != 0.0f ? saturate((froudeIn - kStepJumpFrom) / (kStepJumpTo - kStepJumpFrom)) * saturate(slowed / kStepJumpSlowed) : 0.0f;
+    return saturate(Sound(Keeps.z)) * jump;
 }
 
 // (AvPxStep_Pair: the pair's flow after this step, mm of depth a step, + from me toward my partner; last, before, after: the flows of the last step, mm a
@@ -116,7 +137,9 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
         // is then no number, and the pass's last look sends nothing for it: tests/compiled_shader_rows_test.cpp holds that with a none in the pairs' picture)
         bool against = q * before < 0.0f && q * after < 0.0f;
         float byDrop = against ? 1.0f : saturate(1.0f - drop / kStepCalmDrop);
-        float theta = inLine ? 1.0f - calm * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * byDrop : 1.0f;
+        float weight = calm * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * byDrop;   // the step's own weighting (slow water, none for a drop of its own),
+        float jumpWeight = StepJumpWeight(q, before, after, headBefore, headAfter);  // and the jump's: the larger of the two
+        float theta = inLine ? 1.0f - max(weight, jumpWeight) : 1.0f;
         float old = theta * q + (1.0f - theta) * 0.5f * (before + after);
         float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);   // (head is over 0 here; abs only tells the compiler so)
 

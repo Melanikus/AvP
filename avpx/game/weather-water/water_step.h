@@ -23,7 +23,7 @@
 // CALM WHERE THE WATER IS SLOW FOR ITS DEPTH. Plain, the step never lets a pool lie still: water falling unevenly into one end sets a swell running, the size
 // of the flicker that was taken out of the old step (in these words, relayed: "-rendercarddamp=0 ... This fixed the flicker at 1000 yes"). De Almeida's weighting
 // (equation 41: the pair's old flow mixed with the flows of the two pairs in line with it) calms it, but laid everywhere it slows a flood's front. So it is
-// laid only where the flow is slow against the speed a wave travels in that depth (ours, not the paper's):
+// laid only where the flow is slow against the speed a wave travels in that depth (ours, not the paper's), and, since 2026-12-24, where a JUMP is (below):
 //     theta = 1 - calm x saturate( 1 - 2 x |q| / (h x sqrt(g h)) ),     q is taken as theta x q + (1 - theta) / 2 x (the two pairs in line)
 // calm is A SECOND'S share, told for a step of a sixtieth of a second (0.1) and scaled to the step's own length. Told a step, as the paper has it, a card
 // stepped four times a frame mixed four times as much a second, and the same doorway passed a tenth more water (sixteen steps: a fifth more): the one thing
@@ -33,6 +33,11 @@
 // and A PAIR WITH A REAL DROP OF ITS OWN IS LEFT ALONE WHILE IT RUNS WITH THE PAIRS IN LINE (ours: the weight fades to nothing by 30 mm of drop across the
 // pair). Such a pair is driven by its drop, and mixed with the slower pairs in line it loses its flow: a doorway one cell wide, where the water comes in from
 // the sides, passed under half of what its head gives, and a pool kept at 200 mm ten cells from a drop under three quarters of its weir.
+// A JUMP (2026-12-24, from the foot of a flooded stair, "like broken glass"): the weighting above is off from half a wave's speed up, on purpose, so nothing calmed the
+// place where fast water runs into slower water, and there the water stood in steps a metre high between cells side by side. Now WATER THAT ARRIVES FASTER THAN ITS OWN
+// WAVE AND IS SLOWED BY THE PAIR AHEAD is weighted whatever its own speed and drop, by AvPxStep_JumpWeight below. It is told across the span from the pair behind to the pair
+// ahead (so it does not flip from tooth to tooth): a ramp of the Froude number the water arrives with (0.65 to 1.05) times a ramp of the share its speed falls by (whole at
+// 3 tenths). The weighting is then the larger of the step's own and the jump's. In a steady line the three flows are equal, nothing is slowed, and the jump moves nothing there.
 // BUT A PAIR THAT RUNS AGAINST BOTH THE PAIR BEFORE IT AND THE PAIR AFTER IT IN LINE IS ONE TOOTH OF A ZIGZAG, and its drop is the zigzag's own height: it
 // keeps the weighting whatever its drop. Without this a zigzag over 30 mm switched off the one thing that kills it, and GREW: found on a level, at a flooded
 // stair's foot, 2 to 3 m of water whose cells side by side stood up to 1.9 m apart, high and low in turn, and never settled (asked about in these words,
@@ -92,6 +97,10 @@ float const kAvPxStepLeast = 0.01f;        // mm: a pair with less than this sta
 float const kAvPxStepPast = 0.5f;          // of the upper head: the low side risen this far over the edge, the fall's hold is gone
 float const kAvPxStepCalmASecond = 60.0f;  // the weighting's share is told for a step of 1 / this of a second, and scaled to the step's own length
 float const kAvPxStepCalmDrop = 30.0f;     // mm (ours): a pair whose two surfaces differ by this much, running WITH the pairs in line, is driven by its drop and gets none of the weighting
+float const kAvPxStepJumpFrom = 0.65f;     // (ours) the Froude number water arrives with at which a jump starts to count. From 0.5 it reached a level channel at 8.8 m2/s and left a kick there 171 to 259 mm apart; from 0.65 the channel is as it was
+float const kAvPxStepJumpTo = 1.05f;       // (ours) and the one from which it counts whole: a little over the wave's own speed, so water only just fast enough is told at its full
+float const kAvPxStepJumpSlowed = 0.3f;    // (ours) the share of its speed the water loses to the pair ahead at which a jump counts whole (3 tenths)
+float const kAvPxStepJumpShare = 0.5f;     // (ours) the most of the weighting a jump asks for, told for a step of 1 / kAvPxStepCalmASecond of a second: half of what the pairs in line would mix in
 
 // The step's numbers: the cell's side (mm), the step's length (s), Manning's n, the fastest water runs (mm a second), and the most of the weighting (0.1)
 struct AvPxStepNumbers
@@ -207,6 +216,39 @@ inline float AvPxStep_HeldSpeed(float speed, AvPxStepNumbers const &n)
 	return speed > n.speedCapMms ? n.speedCapMms : (speed < -n.speedCapMms ? -n.speedCapMms : speed);
 }
 
+// THE JUMP'S SHARE FOR A STEP OF THIS LENGTH: told for a sixtieth of a second (kAvPxStepJumpShare, 0.5) and taken to the step's length by its power, so the water is
+// smoothed as much in each sixtieth of a second whatever the step (four steps of a two hundred and fortieth keep exactly half). 0 to 1; a step that is no number, or none
+// long, gives 0. It depends on the step's length alone: the card's sender works it out once and sends it in a constant, and the measure calls it too (nobody writes the power twice)
+inline float AvPxStep_JumpShare(float stepSeconds)
+{
+	if (!(stepSeconds > 0.0f) || !(stepSeconds < 1.0e6f))
+	{
+		return 0.0f;
+	}
+
+	return AvPxStep_Saturate(1.0f - powf(1.0f - kAvPxStepJumpShare, stepSeconds * kAvPxStepCalmASecond));
+}
+
+// A JUMP: water that arrives faster than its own wave and is slowed by the pair ahead is calmed whatever this pair's own speed and drop. The share of the weighting it asks
+// for this step, 0 to 1 (0 where there is no jump). q, before, after: the flows (mm2 a second a mm of side) of this pair, of the pair across my other side (+ toward me) and of the
+// pair past my partner (+ on away from it), + from me toward my partner as in AvPxStep_Pair; headBefore, headAfter: the water standing at those two pairs (AvPxStep_Head). The water
+// ARRIVES through the pair behind it (the pair before me when q runs toward my partner, the pair after my partner when it runs toward me): its speed is that pair's flow over
+// the water standing at it, its Froude number that speed over its wave's, sqrt(g x what stands there). It is SLOWED by the pair ahead: the share its speed falls by from the pair
+// behind to the pair ahead (a pair ahead that runs back counts as whole). The jump is the two ramps multiplied, each held to 0 to 1. Swapping the ends changes nothing:
+//     AvPxStep_JumpWeight(q, before, after, headBefore, headAfter, n) == AvPxStep_JumpWeight(-q, -after, -before, headAfter, headBefore, n)
+inline float AvPxStep_JumpWeight(float q, float before, float after, float headBefore, float headAfter, AvPxStepNumbers const &n)
+{
+	float const way = q > 0.0f ? 1.0f : -1.0f;
+	float const standsIn = AvPxStep_Clean(q > 0.0f ? headBefore : headAfter), standsOut = AvPxStep_Clean(q > 0.0f ? headAfter : headBefore);
+	float const speedIn = standsIn > kAvPxStepLeast ? way * AvPxStep_Clean(q > 0.0f ? before : after) / standsIn : 0.0f;
+	float const speedOut = standsOut > kAvPxStepLeast ? way * AvPxStep_Clean(q > 0.0f ? after : before) / standsOut : 0.0f;
+	float const froudeIn = standsIn > kAvPxStepLeast ? speedIn / sqrtf(kAvPxStepGravity * standsIn) : 0.0f;
+	float const slowed = speedIn > 0.0f ? (speedIn - speedOut) / speedIn : 0.0f;
+	float const jump = q != 0.0f ? AvPxStep_Saturate((froudeIn - kAvPxStepJumpFrom) / (kAvPxStepJumpTo - kAvPxStepJumpFrom)) * AvPxStep_Saturate(slowed / kAvPxStepJumpSlowed) : 0.0f;
+
+	return AvPxStep_JumpShare(n.stepSeconds) * jump;
+}
+
 // THE PAIR'S FLOW AFTER THIS STEP, mm of depth a step, + from me toward my partner. last: the pair's flow after the last step, the same way round (what I sent
 // that way less what it sent back). lastBefore: the same for the pair across my OTHER side (+ means toward me from behind, on toward my partner); lastAfter:
 // for the pair across my partner's FAR side (+ means on away from it). Both always given, 0 where there is no pair. headBefore, headAfter: the water standing
@@ -263,7 +305,10 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 		float const calm = AvPxStep_Saturate(n.calm * n.stepSeconds * kAvPxStepCalmASecond);   // the share for a step of this length
 		bool const against = q * before < 0.0f && q * after < 0.0f;
 		float const byDrop = against ? 1.0f : AvPxStep_Saturate(1.0f - drop / kAvPxStepCalmDrop);
-		float const theta = inLine ? 1.0f - calm * AvPxStep_Saturate(1.0f - 2.0f * fabsf(q) / edgeFlow) * byDrop : 1.0f;
+		// the step's own weighting (slow water, none for a drop of its own) and the jump's, whichever is larger
+		float const weight = calm * AvPxStep_Saturate(1.0f - 2.0f * fabsf(q) / edgeFlow) * byDrop;
+		float const jumpWeight = AvPxStep_JumpWeight(q, before, after, headBefore, headAfter, n);
+		float const theta = inLine ? 1.0f - (weight > jumpWeight ? weight : jumpWeight) : 1.0f;
 		float const old = theta * q + (1.0f - theta) * 0.5f * (before + after);
 		float const friction = 1.0f + (kAvPxStepGravity * 0.001f) * n.stepSeconds * n.roughness * n.roughness * (fabsf(q) * 1.0e-6f) / powf(head * 0.001f, 7.0f / 3.0f);
 
