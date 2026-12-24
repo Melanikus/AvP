@@ -109,9 +109,14 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
     }
     else
     {
-        // the weighting, only where the water is slow for its depth, the three pairs in line are wet, and the pair's own drop is next to none
+        // the weighting, only where the water is slow for its depth and the three pairs in line are wet. A pair with a drop of its own is excused by it unless it
+        // runs against BOTH the pair before it and the pair after it: then it is a zigzag's tooth (water_step.h says why, and why both)
         float calm = saturate(Keeps.y * stepSeconds * kStepCalmASecond);   // the share for a step of this length
-        float theta = inLine ? 1.0f - calm * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * saturate(1.0f - drop / kStepCalmDrop) : 1.0f;
+        // (this line is NOT the guard against a flow in line that is no number: such a flow is in the sum of `old` below whichever way this falls, the pair's flow
+        // is then no number, and the pass's last look sends nothing for it: tests/compiled_shader_rows_test.cpp holds that with a none in the pairs' picture)
+        bool against = q * before < 0.0f && q * after < 0.0f;
+        float byDrop = against ? 1.0f : saturate(1.0f - drop / kStepCalmDrop);
+        float theta = inLine ? 1.0f - calm * saturate(1.0f - 2.0f * abs(q) / edgeFlow) * byDrop : 1.0f;
         float old = theta * q + (1.0f - theta) * 0.5f * (before + after);
         float friction = 1.0f + (kStepGravity * 0.001f) * stepSeconds * Flow.w * Flow.w * (abs(q) * 1.0e-6f) / pow(abs(head * 0.001f), 7.0f / 3.0f);   // (head is over 0 here; abs only tells the compiler so)
 
