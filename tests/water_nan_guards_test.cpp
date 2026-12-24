@@ -86,6 +86,7 @@ int main()
 		{ "avpx/game/weather-water/avpx_weather_buildup.cpp", { "inZ", "inX", "v.cell", "seconds", "reach", "place.cell", "p.up", "fx", "distance" } },
 		{ "avpx/renderer/shared/flood_snow_draw.cpp", { "length", "s.wallHeight", "outLength", "l.footY", "l.fallSeconds", "l.drift", "flat", "endY" } },
 		{ "avpx/game/weather-water/avpx_rain_roofs_level.cpp", { "lip.fallSeconds" } },
+		{ "avpx/game/weather-water/water_step.h", { "depthMm", "dropMm", "head", "n.cellMm", "n.stepSeconds", "stepSeconds" } },
 	};
 
 	std::regex const selfCompare("\\b([A-Za-z_][A-Za-z0-9_]*) (==|!=) \\1\\b");

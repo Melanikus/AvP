@@ -283,7 +283,7 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 		return *partner < places;
 	};
 	// (whether the partner names the place back on its opposite side)
-	auto namesBack = [&](size_t partner, int back, size_t place) { return fabs((double)slotOf(partner, back) - (double)place) < 0.5; };
+	auto namesBack = [&](size_t partner, int back, size_t place) { float const named = slotOf(partner, back); return IsRealNumber(named) && fabs((double)named - (double)place) < 0.5; };   // (a slot that is no number names nobody: its bits)
 
 	// THE SPEED THE UPPER CELL'S WATER ARRIVES WITH, mm a second: the place u is the upper side of a pair whose other side lies toward dir; the pair behind it,
 	// across its far side (the neighbour toward dir ^ 1), sends in toward dir: its flow, what that neighbour sends toward u less what u sends back, over the
