@@ -166,6 +166,37 @@ int main()
 	Check(onFree > 0, "the plateau's three free edges keep their rim");
 	Check(rockRims > 0, "the rock's own free edges (its foot, its sides) keep theirs, as nothing lies beside them");
 
+	printf("the cells' floors: a cell under cover lays its floors for the water\n");
+	{
+		// a floor 4 m long over four cells in a row; only the first cell is open to the sky on it, so the first two have a ground (the cell's own, or an open
+		// neighbour's) and the last two have none
+		int const fx[4] = { 0, 4000, 4000, 0 }, fy[4] = { 0, 0, 0, 0 }, fz[4] = { 0, 0, 1000, 1000 };
+		FloodSnowFloorView const floor = Quad(fx, fy, fz, 0, 0, 0);
+		uint8_t const open[4] = { 1, 0, 0, 0 };
+		int const floorOf[4] = { 0, -1, -1, -1 };
+		uint8_t const places[4] = { 1, 1, 1, 0 };
+		FloodSnowModuleView view = {};
+
+		view.cellsX = 4;
+		view.cellsZ = 1;
+		view.cellSize = 1000;
+		view.open = open;
+		view.floor = floorOf;
+
+		FloodSnow::SnowCellFloors snows, waters;
+
+		FloodSnow::MakeSnowCellFloors(view, &floor, 1, &snows, true);
+		FloodSnow::MakeSnowCellFloors(view, &floor, 1, &waters, true, places);
+
+		auto laidIn = [](FloodSnow::SnowCellFloors const &c, int cell) { return c.laidStart[(size_t)cell + 1u] - c.laidStart[(size_t)cell]; };
+
+		Check(laidIn(snows, 0) == 1 && laidIn(snows, 1) == 1 && laidIn(snows, 2) == 0 && laidIn(snows, 3) == 0,
+		      "for the snow a cell more than one in from the sky lays nothing: the floor is laid in the open cell and the one beside it");
+		Check(laidIn(waters, 0) == 1 && laidIn(waters, 1) == 1 && laidIn(waters, 2) == 1 && laidIn(waters, 3) == 0,
+		      "with the water's places a cell that has a place lays the floor too, however far in from the sky; a cell with no place still lays none");
+		Check(snows.list == waters.list && snows.start == waters.start, "and the cells' same-ground lists are the same either way");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

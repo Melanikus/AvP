@@ -548,7 +548,12 @@ namespace FloodSnow
 	// then dropped that floor's open part in the cell, and the snow stopped at the cell's line short of the rock's foot (a strip of bare floor). With the cut,
 	// what lies under something is cut away exactly (its sky shadow), so laying from `laid` drops nothing open and lays nothing covered. A cell whose line
 	// found nothing (no ground) still takes none. `list` keeps the test in both ways (GroundJoinsAt reads it); the map's way makes no `laid`
-	inline void MakeSnowCellFloors(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, SnowCellFloors *out, bool everyFloor = false)
+	// anyPlace (THE ONE WATER SURFACE; a number a cell, 1 where the water's field has a place in the cell, on any floor): a cell's ground here is its own floor
+	// under the sky or an open neighbour's, so a cell more than one in from the sky has none, and nothing was laid in it: right for snow, which lies under the
+	// sky alone. The water stands on every floor, under cover too, and its one mesh is laid from every floor. So with the cut and this list, a cell that has a
+	// place lays every floor whose box meets it, ground or none. Null: as it always was
+	inline void MakeSnowCellFloors(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, SnowCellFloors *out, bool everyFloor = false,
+	                               const uint8_t *anyPlace = nullptr)
 	{
 		const size_t cells = (size_t)m.cellsX * (size_t)m.cellsZ;
 		std::vector<int> ground(cells, -1);
@@ -603,7 +608,8 @@ namespace FloodSnow
 						// their own: the build-up's line from the sky passes a face that steep, and under a hill's side finds nothing. With the ground's
 						// test alone a tall face was laid only within a cell of its top and of its foot: a stepped wedge of snow on a bare face (seen from
 						// a way off, behind a nearer rock, it was taken for a sheet standing in the air)
-						if (everyFloor && f.module < 0)
+						// and for the water every floor is, in a cell that has a place (above)
+						if (everyFloor && (f.module < 0 || (anyPlace && anyPlace[at])))
 						{
 							perLaid[at].push_back(fi);
 						}
@@ -1968,7 +1974,12 @@ namespace FloodSnow
 	//      two, the skirt's side between them is an open edge of no length, the outline takes it as a point, and the snow comes down round it as a dimple.
 	//      Made one, the skirt is one triangle at that end and nothing is left open there.
 	// cornerFloor: the floor that made each corner (-1, or past its end: none); for the stretches given back. Capped by the ground's caps (counted)
-	inline void JoinSteps(SnowMesh *mesh, SnowFineStats *stats, const std::vector<int> &cornerFloor, std::vector<SnowSkirt> *skirtsOut)
+	// mostDrop: the tallest step that is joined. kRimDrop for the snow (past it the edge is a rim: the snow ends there). THE ONE WATER SURFACE gives a
+	// height past any level's (kNoMostDrop): water goes over a drop of any height, and two edges that lie on one another seen from above have an upright wall
+	// between them at any height, so the skirt IS that wall's face: a riser, a kerb, a ledge's wall
+	static const float kNoMostDrop = 1.0e9f;
+
+	inline void JoinSteps(SnowMesh *mesh, SnowFineStats *stats, const std::vector<int> &cornerFloor, std::vector<SnowSkirt> *skirtsOut, float mostDrop = kRimDrop)
 	{
 		const float kBucket = 250.0f;   // mm
 		std::vector<FloodSnowCorner> &corners = mesh->corners;
@@ -2036,7 +2047,7 @@ namespace FloodSnow
 
 							float const offX = a.x + along * ex - p.x, offZ = a.z + along * ez - p.z, step = fabsf(p.y - (a.y + along * (b.y - a.y)));
 
-							if (offX * offX + offZ * offZ <= kOnStep * kOnStep && step > kSeamHeight && step <= kRimDrop)
+							if (offX * offX + offZ * offZ <= kOnStep * kOnStep && step > kSeamHeight && step <= mostDrop)
 							{
 								found.push_back({ along, id });
 							}
@@ -2237,7 +2248,7 @@ namespace FloodSnow
 
 						float const most = fmaxf(fabsf(stepA), fabsf(stepB)), least = fminf(fabsf(stepA), fabsf(stepB));
 
-						if (most > kSeamHeight && most <= kRimDrop && (least <= kSeamHeight || (stepA > 0.0f) == (stepB > 0.0f)))
+						if (most > kSeamHeight && most <= mostDrop && (least <= kSeamHeight || (stepA > 0.0f) == (stepB > 0.0f)))
 						{
 							match = j;
 							flipped = turned;

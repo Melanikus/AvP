@@ -101,7 +101,7 @@ struct Joined
 	long long skirts, stitched;
 };
 
-static Joined Join(float lowerAtNear, float lowerAtFar)
+static Joined Join(float lowerAtNear, float lowerAtFar, float mostDrop = FloodSnow::kRimDrop)
 {
 	FloodSnow::SnowMesh mesh = TwoFloors(lowerAtNear, lowerAtFar);
 	FloodSnow::SnowFineStats stats;
@@ -109,7 +109,7 @@ static Joined Join(float lowerAtNear, float lowerAtFar)
 	std::vector<FloodSnow::SnowSkirt> skirts;
 	Joined j = {};
 
-	FloodSnow::JoinSteps(&mesh, &stats, madeByFloor, &skirts);
+	FloodSnow::JoinSteps(&mesh, &stats, madeByFloor, &skirts, mostDrop);
 	j.openAfterSteps = OpenBetween(mesh);
 	OpenUpright(mesh, &j.uprightAfterSteps, &j.seamHighAfterSteps);
 	FloodSnow::StitchOpenEdges(&mesh, &stats);
@@ -174,6 +174,20 @@ int main()
 		Check(drop.skirts == 0 && drop.openAfterStitch == 2, "past kRimDrop at one end: a drop, no skirt (a rim, the outline's)");
 		Joined const far = Join(500.0f, 500.0f);
 		Check(far.skirts == 0 && far.openAfterStitch == 2, "past kRimDrop at both: no skirt");
+	}
+
+	printf("\nFor the water a step of any height is joined\n");
+	{
+		Joined const kerb = Join(500.0f, 500.0f, FloodSnow::kNoMostDrop), ledge = Join(700.0f, 3000.0f, FloodSnow::kNoMostDrop), wall = Join(26000.0f, 26000.0f, FloodSnow::kNoMostDrop);
+
+		Check(kerb.skirts == 1 && kerb.openAfterSteps == 0, "50 cm lower at both ends, with no most: a riser, and no open edge left between the two floors");
+		Check(ledge.skirts == 1 && ledge.openAfterSteps == 0, "70 cm at one end and 3 m at the other: a riser");
+		Check(wall.skirts == 1 && wall.openAfterSteps == 0, "26 m at both ends (the tallest drop of a level): a riser");
+
+		Joined const crossing = Join(-700.0f, 700.0f, FloodSnow::kNoMostDrop), seam = Join(3.0f, 3.0f, FloodSnow::kNoMostDrop);
+
+		Check(crossing.skirts == 0, "two floors that cross are still no step, at any height");
+		Check(seam.skirts == 0 && seam.openAfterStitch == 0, "and within a seam's height the last stitch still makes the two edges one");
 	}
 
 	printf("\nNo pair within kRimDrop on one side is left open, whatever its two heights\n");
