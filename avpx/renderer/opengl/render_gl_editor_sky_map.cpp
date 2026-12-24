@@ -1,4 +1,6 @@
 // render_gl_editor_sky_map.cpp: the level editor's Sky Map (editor_sky_map.h) drawn with OpenGL: its star globe and its balls. Written 2026-12-19 for the AvP port.
+// render_gl_editor_sky_map.cpp: the level editor's Sky Map (editor_sky_map.h) drawn with OpenGL: its star globe and its balls. Without it the editor could not
+// show a system's bodies on the OpenGL renderer. READ FIRST: the Direct3D 9 file named next.
 //
 // avpx/renderer/direct3d9/editor_sky_map.cpp draws it with Direct3D 9 and is in the Direct3D renderer's list only; this file is OpenGL's, with the same public calls (R_SetEditorBalls,
 // R_SetEditorBallWrap, R_SetEditorStarGlobe, R_EditorSkyMapDrawable, EditorSkyMap_Draw), so the editor needs nothing per renderer. Read that file first: it says what each number is and
