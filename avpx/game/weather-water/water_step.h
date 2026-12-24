@@ -49,9 +49,12 @@
 // to find a hold on a level floor.
 //
 // THE WATER CARRIES ITS OWN SPEED ALONG. The paper's sum leaves this out, and says so: it is written for slow floods. Without it, water that gets thinner
-// along its way gets faster and pays nothing for it: on a level a doorway 3 m wide passed 6.16 m3/s a metre where its weir gives 3.06, the corridor behind it
-// ran at 6.4 m/s on a level floor, and the surface's height and the speed's height (v x v / 2g) together ROSE half a metre over four cells of yard, where in
-// real water that sum can only fall. So WHERE THE WATER GATHERS SPEED ALONG ITS WAY (the pair is faster than the pair its water comes from, the same way) the
+// along its way gets faster and pays nothing for it. Measured on a level, each pair's speed taken with the surface of the cell it runs INTO: along four cells
+// of yard the surface's height and the speed's height (v x v / 2g) together stayed level, as they should (6.22 m); through a doorway 3 m wide they ROSE 90 mm
+// (it passed 6.16 m3/s a metre where that height over its sill gives a weir 4.37), and in the level corridor behind it A METRE MORE within five cells (959 mm
+// of water at 6.4 m/s), where in real water that sum can only fall. With the term below the same run reads 6.29 to 6.30 m along the yard, 6.28 at the door,
+// 6.26 and 6.23 in the corridor (1291 mm at 3.5 m/s), and the door passes 4.64 for a weir of 4.58.
+// So WHERE THE WATER GATHERS SPEED ALONG ITS WAY (the pair is faster than the pair its water comes from, the same way) the
 // run's flow also loses the speed's height it gathers:
 //     h x ( speed here ^2 - speed behind ^2 ) / ( 2 x cell )      a second (the gathering form of Stelling and Duinmeijer 2003, International Journal for
 //                                                                 Numerical Methods in Fluids 43: gathering speed costs real water no height: a mouth, an edge)
