@@ -40,6 +40,7 @@
 #include "card_material.h"   // the water's flow view (the little map is larger with it)
 #include "card_sent_sound.h" // the numbers sent to the card are looked at as they go in: one that is none or endless makes its cell no cell
 #include "avpx_rain_doors.h" // how shut each door is, as the rain is sent it: an open door's cells let their water fall (snowCardDoors.psh)
+#include "frame_timing.h"       // the card's passes are marked in the frame's clock
 #include "snow_card_draw.h"
 #include "snow_tint.h"        // the probe's place (-dev -rendersnowprobe=x,z): a run made with it measures the water's flow there
 #include "water_flow_tell.h"  // the measure itself: the card's water and flux added up, against a weir
@@ -487,6 +488,33 @@ namespace
 		return SUCCEEDED(device->GetDeviceCaps(&caps)) ? (int)std::min<DWORD>(caps.MaxTextureHeight, 1u << 20) : 0;
 	}
 
+	// THE FRAME CLOCK'S STAGE OF A PASS (frame_timing.h): the stage the card's time of a pass with this shader goes under. A shader that is none of the passes' goes under the step's own
+	FrameStage StageOfPass(effectID_t effect)
+	{
+		struct Known
+		{
+			effectID_t effect;
+			FrameStage stage;
+		};
+
+		Known const known[] =
+		{
+			{ d3d.snowCardPairsEffect, kStagePassPairs }, { d3d.snowCardFluxEffect, kStagePassFlux }, { d3d.snowCardFallEffect, kStagePassFall }, { d3d.snowCardLipsEffect, kStagePassLips },
+			{ d3d.snowCardShedEffect, kStagePassShed }, { d3d.snowCardDoorsEffect, kStagePassDoors }, { d3d.snowCardReadEffect, kStagePassRead }, { d3d.snowCardFlowEffect, kStagePassFlow },
+			{ d3d.snowCardWavesEffect, kStagePassWaves }, { d3d.snowCardTrailEffect, kStagePassTrail }, { d3d.snowCardSeedEffect, kStagePassSeed }
+		};
+
+		for (Known const &k : known)
+		{
+			if (k.effect == effect)
+			{
+				return k.stage;
+			}
+		}
+
+		return kStageWeatherStep;
+	}
+
 	// ONE PASS through the seam: into `into`, with this pass's shader, the size in c0, the tall picture's own numbers in c60 and the pass's numbers from c1,
 	// reading the pictures on their stages
 	struct Read
@@ -550,6 +578,14 @@ namespace
 		}
 
 		bool const drawn = SUCCEEDED(seam.ScreenRectangle());
+
+		// the pass's card time is between the last mark and this one: it goes under the pass's own stage (a pass run several times a frame adds up there)
+		if (drawn)
+		{
+			FrameTiming_Mark(StageOfPass(effect));
+			FrameTiming_CountWeatherPassDrawn();
+		}
+
 		seam.ScreenStopReading(10);   // every stage a pass may read (the flux pass of the step that keeps its flow reads six), so no picture stays bound when a later pass draws into it
 		seam.ScreenScissorOn(false);
 		surface->Release();
