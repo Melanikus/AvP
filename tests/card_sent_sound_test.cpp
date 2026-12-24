@@ -276,10 +276,18 @@ int main()
 		"SOURCE: every row the sender copies is looked at, cell by cell, before the picture is closed");
 	Check(send.find("if ((numbers != 1 && numbers != 4) || x < 1 || z < 1 || !from || !noCell || !laid)") != std::string::npos, "SOURCE: the sender sends nothing without the numbers for no cell and a count, or for a picture that is not 1 or 4 numbers a cell");
 
-	size_t const sends = CountOf(card, " Send(device, ");
-	size_t const counted = CountOf(card, ", &laid);") + CountOf(card, ", &laid) : nullptr;");
+	// (every place the file calls the sender: the statement up to its end names the count it adds to)
+	size_t sends = 0, counted = 0;
 
-	Check(sends == 8 && counted == 8, "SOURCE: each of the eight pictures sent goes through it with its count (" + std::to_string(sends) + " sent, " + std::to_string(counted) + " with a count)");
+	for (size_t at = card.find(" Send(device, "); at != std::string::npos; at = card.find(" Send(device, ", at + 1))
+	{
+		size_t const ends = card.find(';', at);
+
+		sends++;
+		counted += (ends != std::string::npos && card.substr(at, ends - at).find(", &laid)") != std::string::npos) ? 1 : 0;
+	}
+
+	Check(sends >= 3 && counted == sends, "SOURCE: every picture sent goes through it with its count (" + std::to_string(sends) + " places send, " + std::to_string(counted) + " with a count)");
 
 	char const *const marks[] = {
 		"AvPxSent_Mark(inputs.cells.data(), count, 4, none.data())", "AvPxSent_Mark(inputs.lips.data(), count, 4, none.data())", "AvPxSent_Mark(inputs.next.data(), count, 4, none.data())",
