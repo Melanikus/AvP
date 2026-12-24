@@ -174,11 +174,14 @@ struct AvPxFacesStats
 // (AvPxFacesWall). The rows rest on that wall at their own heights (AvPxFaces_WallOutAt, below), so on a wall that leans or steps out they lie on its face and
 // not inside it. It is asked ONCE a column. A wall told with no piece, or with more than kAvPxFacesMostWallPieces, is no wall.
 // mostCorners, mostIndices: the mesh's caps.
+// goesOn (may be null): the open edges where the ground goes on or steps up outside, each as its two corners: open edges INSIDE the water, which a mesh that
+// closed every join would not have. For the caller to count and place (how long, where): they are no brinks, and nothing is hung from them.
 inline float AvPxFaces_WallOutAt(int faces, const double *out, const double *y, double atY);
 
 template <class Corner, class Edge, class GroundUnder, class TableSends, class WallUnder>
 inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_t> *indices, std::vector<Edge> const &open, GroundUnder groundUnder, TableSends tableSends, WallUnder wallUnder,
-                               size_t mostCorners, size_t mostIndices, std::vector<AvPxFallCorner> *falls, AvPxFacesStats *stats)
+                               size_t mostCorners, size_t mostIndices, std::vector<AvPxFallCorner> *falls, AvPxFacesStats *stats,
+                               std::vector<std::pair<uint32_t, uint32_t> > *goesOn = nullptr)
 {
 	if (!corners || !indices || !falls || !stats)
 	{
@@ -267,6 +270,11 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 
 		if (outsideLevel)
 		{
+			if (goesOn)
+			{
+				goesOn->push_back({ o.a, o.b });
+			}
+
 			continue;   // the floor goes on outside, or steps up there: no brink
 		}
 

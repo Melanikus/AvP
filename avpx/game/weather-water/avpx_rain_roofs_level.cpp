@@ -1214,7 +1214,62 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	std::vector<AvPxFallCorner> falls;
 	AvPxFacesStats faces;
 
-	AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, open, groundUnder, tableSends, wallUnder, (size_t)AvPxSnowCutMostCorners(), (size_t)AvPxSnowCutMostIndices(), &falls, &faces);
+	std::vector<std::pair<uint32_t, uint32_t> > goesOn;
+
+	AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, open, groundUnder, tableSends, wallUnder, (size_t)AvPxSnowCutMostCorners(), (size_t)AvPxSnowCutMostIndices(), &falls, &faces, &goesOn);
+
+	// THE OPEN EDGES INSIDE THE WATER, measured for the log: an open edge with ground at its own height or over it outside is one the mesh did not close (0
+	// is right: with no outline pulling the water down each is a hairline at best). How long they are in all, how many are shorter than 5 mm and than
+	// 250 mm, how many lie where the mesh stops at the line of a cell it lays nothing in (the ground outside is a floor the mesh does not lay: not a weld's
+	// miss), and the first eight places
+	double goesOnMm = 0.0;
+	long long goesOnUnder5 = 0, goesOnUnder250 = 0, goesOnAtTheMeshsEnd = 0;
+	std::string goesOnPlaces;
+	int goesOnSaid = 0;
+
+	for (std::pair<uint32_t, uint32_t> const &edge : goesOn)
+	{
+		if ((size_t)edge.first >= surfaceCorners || (size_t)edge.second >= surfaceCorners)
+		{
+			continue;
+		}
+
+		FloodSnowCorner const &a = mesh.corners[edge.first], &b = mesh.corners[edge.second];
+		double const ex = (double)b.x - (double)a.x, ez = (double)b.z - (double)a.z, length = std::sqrt(ex * ex + ez * ez);
+
+		if (IsNaN(length) || !(length > 0.0) || !(length < 1.0e9))
+		{
+			continue;
+		}
+
+		// the same point outside that the falls asked (water_faces.h: the edge's middle, a probe's length out; the way out is told here by the corner's own
+		// neighbours being unknown, so both sides are asked: one of them is the floor itself, the other the ground outside)
+		float const middleX = 0.5f * (a.x + b.x), middleZ = 0.5f * (a.z + b.z), middleY = 0.5f * (a.y + b.y);
+		float const squareX = (float)(ez / length) * kAvPxFacesProbe, squareZ = (float)(-ex / length) * kAvPxFacesProbe;
+		bool atTheMeshsEnd = false;
+
+		for (int side = -1; side <= 1; side += 2)
+		{
+			float everyY = 0.0f, laidY = 0.0f;
+			float const x = middleX + (float)side * squareX, z = middleZ + (float)side * squareZ, from = middleY - kAvPxFacesUpReach + FloodSnow::kLiftOffFloor;
+			bool const some = FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, x, z, from, &everyY);
+			bool const laid = FloodSnow::HighestGroundUnder(view, floors, floorCount, inCell, x, z, from, &laidY);
+
+			atTheMeshsEnd = atTheMeshsEnd || (some && !(laid && laidY == everyY));
+		}
+
+		goesOnMm += length;
+		goesOnUnder5 += length < 5.0 ? 1 : 0;
+		goesOnUnder250 += length < 250.0 ? 1 : 0;
+		goesOnAtTheMeshsEnd += atTheMeshsEnd ? 1 : 0;
+
+		if (goesOnSaid < 8)
+		{
+			goesOnPlaces += " (" + std::to_string((long long)middleX) + ", " + std::to_string((long long)middleY) + ", " + std::to_string((long long)middleZ) + "; " + std::to_string((long long)length) + " mm"
+				+ (atTheMeshsEnd ? ", at the mesh's end" : "") + ")";
+			goesOnSaid++;
+		}
+	}
 
 	long long onCeilingsBacks = 0;
 
@@ -1285,7 +1340,9 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 	LogString("AvPx water surface: the falls: of " + std::to_string(open.size()) + " open edges, " + std::to_string(faces.brinks) + " are brinks (" + std::to_string(faces.brinkMm) + " mm in all): the floor ends there and the card's table sends its water over to a lower place; at "
 		+ std::to_string(faces.notSent) + " the floor ends and the table sends none over (a wall's foot, the level's end, ground the field has no way to; " + std::to_string(edgesWithNoPlace) + " of them have no place of their own); at "
-		+ std::to_string(faces.openEdges - faces.brinks - faces.notSent - faces.refused) + " the ground goes on or steps up outside (an edge the mesh did not close, or the line of a cell the field has no place in); "
+		+ std::to_string(goesOn.size()) + " the ground goes on or steps up outside: OPEN EDGES INSIDE THE WATER (0 is right), " + std::to_string((long long)(goesOnMm / 1000.0)) + " m in all, " + std::to_string(goesOnUnder5)
+		+ " shorter than 5 mm and " + std::to_string(goesOnUnder250) + " shorter than 250 mm, " + std::to_string(goesOnAtTheMeshsEnd) + " where the mesh stops at a cell it lays nothing in (not a weld's miss)"
+		+ (goesOnPlaces.empty() ? std::string() : ", the first at" + goesOnPlaces) + "; "
 		+ std::to_string(faces.refused) + " refused; " + std::to_string(groundNotLaid) + " times the ground asked for was a floor the mesh does not lay; " + std::to_string(faces.columns) + " columns of "
 		+ std::to_string(kAvPxFacesRows) + " rows, " + std::to_string(faces.onWalls) + " rest on a wall under their brink, " + std::to_string(faces.endOnThePlace)
 		+ " end at their landing place's ground for want of a floor of the level within a metre of it, " + std::to_string(onCeilingsBacks) + " land on a ceiling's back (a floor whose water is not drawn); "

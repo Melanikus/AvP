@@ -347,6 +347,29 @@ int main()
 		Check(made.stats.brinks == 2 && made.stats.brinkMm == 4000, "an edge with the floor going on outside is no brink, and neither is one at a step up: two of the four are left");
 		Check(made.stats.columns == 3, "the two brinks meet at one corner: three columns, not four");
 
+		// the two edges that are no brinks are handed back to the caller, each as its two corners: the edge along x = 2000 and the one along z = 2000
+		{
+			Mesh mesh = Platform(true);
+			std::vector<AvPxFallCorner> falls;
+			AvPxFacesStats stats;
+			std::vector<std::pair<uint32_t, uint32_t> > goesOn;
+
+			AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, OpenEdges(mesh), [&](float x, float z, float underY, float *y) { return GroundUnder(floors, x, z, underY, y); },
+			                   [](uint32_t, uint32_t, float, float, float, AvPxFacesLanding *landing) { landing->place = 101; landing->groundY = 3000.0f; return true; },
+			                   [](float, float, float, float, float, AvPxFacesWall *) { return false; }, 100000, 100000, &falls, &stats, &goesOn);
+
+			bool right = goesOn.size() == 2u;
+
+			for (std::pair<uint32_t, uint32_t> const &edge : goesOn)
+			{
+				Corner const &a = mesh.corners[edge.first], &b = mesh.corners[edge.second];
+
+				right = right && edge.first < 4u && edge.second < 4u && ((a.x == 2000.0f && b.x == 2000.0f) || (a.z == 2000.0f && b.z == 2000.0f));
+			}
+
+			Check(right && stats.brinks == 2, "the edges where the ground goes on or steps up outside are handed back, each as its two corners: those two and no other");
+		}
+
 		Made const sentAnyway = Falls(Platform(true), floors, 3000.0f);
 
 		Check(sentAnyway.stats.brinks == 2 && sentAnyway.stats.notSent == 0, "and a field that sends water over EVERY edge makes no brink of those two: the floor does not end there (an edge the mesh did not close hangs no fall)");
