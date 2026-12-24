@@ -362,6 +362,33 @@ int main()
 		AvPxRain_LookAsked() = before;
 	}
 
+	printf("\nRain only where there is sky, and a ceiling's back drains\n");
+	{
+		Check(AvPxCardMaterial_RainShareOf(false) == 1.0f && AvPxCardMaterial_RainShareOf(true) < -0.5f, "real ground gets the rain whole; the back of a ceiling gets a number under nothing, which the card's passes read as: no rain, and it drains");
+
+		double const whole = AvPxCardMaterial_BackKeeps(1.0 / 60.0), quarter = AvPxCardMaterial_BackKeeps(1.0 / 240.0);
+
+		Check(Near(whole, 0.9) && Near(quarter * quarter * quarter * quarter, 0.9), "a ceiling's back keeps nine tenths of its water over a sixtieth of a second, in one step or in four: " + std::to_string(whole) + " and four of " + std::to_string(quarter));
+
+		double const none = std::numeric_limits<double>::quiet_NaN();
+
+		Check(AvPxCardMaterial_BackKeeps(0.0) == 1.0 && AvPxCardMaterial_BackKeeps(-1.0) == 1.0 && AvPxCardMaterial_BackKeeps(none) == 1.0 && AvPxCardMaterial_BackKeeps(1.0e30) >= 0.0 && AvPxCardMaterial_BackKeeps(1.0e30) < 1.0e-6,
+			"a step of no length, of less, or of no number drains nothing; an endless one all of it, and never under nothing");
+
+		auto const read = [](char const *name) { std::string const path = __FILE__; std::string::size_type const tests = path.rfind("tests"); std::string text;
+			if (tests != std::string::npos) { FILE *const file = fopen((path.substr(0, tests) + name).c_str(), "rb"); if (file) { char part[4096]; size_t got; while ((got = fread(part, 1, sizeof(part), file)) > 0 && text.size() < 4u * 1024u * 1024u) { text.append(part, got); } fclose(file); } }
+			std::string plain; for (char const letter : text) { if (letter != '\r') { plain += letter; } } return plain; };
+		std::string const fall = read("avpx/shaders/hlsl/snowCardFall.psh"), seed = read("avpx/shaders/hlsl/snowCardSeed.psh"), made = read("avpx/game/weather-water/avpx_weather_buildup.cpp"), draw = read("avpx/renderer/shared/snow_card_draw.cpp");
+
+		Check(fall.find("snow = min(snow + Step.x * max(info.g, 0.0f), info.b);") != std::string::npos && seed.find("min(Fallen.x * max(info.g, 0.0f), info.b)") != std::string::npos,
+			"the card adds the rain by the cell's share held to nothing or more, in the step and in the start at a time alike: none on a ceiling's back");
+		Check(fall.find("float kept = (me.g < -0.5f && Sheets.z > 0.0f) ? min(Sheets.z, 1.0f) : 1.0f;") != std::string::npos && fall.find("return float4(Clean((snow + gets - (mine.x + mine.y + mine.z + mine.w)) * kept, me.b), 0.0f, 0.0f, 0.0f);") != std::string::npos,
+			"and what a ceiling's back holds after a step is kept by the share it was sent, never more than all of it");
+		Check(made.find("card.cells[c * 4u + 1u] = waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];") != std::string::npos && made.find("card.backKeeps = (float)AvPxCardMaterial_BackKeeps(subStep);") != std::string::npos
+			&& draw.find("cellsInASheet, 0.0f, inputs.backKeeps, 0.0f };") != std::string::npos && draw.find("cellsInASheet, 1.0f, inputs.backKeeps, 0.0f };") != std::string::npos,
+			"the game sends each cell's share by whether its floor is a ceiling's back, and the step's own keep to both sheets' fall");
+	}
+
 	printf("\nA kind that is none of them\n");
 	{
 		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);

@@ -11,13 +11,13 @@
 
 sampler2D Depth : register(s0);   // the snow now, mm, a texel a cell
 sampler2D Flux : register(s2);    // WATER with momentum (Step.w 2): what snowCardFlux.psh sent this step: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth
-sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall; b: the most it holds, mm (never 0); a: its ground's y
+sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall (WATER: 1 on real ground; UNDER NOTHING on the back of a ceiling: no rain is made there, and what reaches it drains: card_material.h); b: the most it holds, mm (never 0); a: its ground's y
 sampler2D Next : register(s3);    // WATER with momentum: the table of neighbours (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
 sampler2D OtherFlux : register(s4);   // WITH TWO SHEETS (Sheets.x over 0): what the OTHER sheet's cells sent this step
 
 float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow; w: 1 for WATER by the surface rule between pairs, 2 for WATER by the flux (card_material.h), else 0
 
-float4 Sheets : register(c2);     // WATER UNDER COVER (snowCardFlux.psh says how the two sheets are numbered): x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes
+float4 Sheets : register(c2);     // WATER UNDER COVER (snowCardFlux.psh says how the two sheets are numbered): x: the cells in one sheet when there are two (0: one sheet); y: which sheet this pass writes; z: what the back of a ceiling keeps of its water over this step (0: not told, it keeps all)
 
 // a cell's snow after the fall, and what the map says of it
 float Fallen(float2 cell, out float4 info)
@@ -28,7 +28,7 @@ float Fallen(float2 cell, out float4 info)
 
     if (info.r > 0.5f)
     {
-        snow = min(snow + Step.x * info.g, info.b);
+        snow = min(snow + Step.x * max(info.g, 0.0f), info.b);
     }
 
     return snow;
@@ -72,7 +72,11 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
             }
         }
 
-        return float4(Clean(snow + gets - (mine.x + mine.y + mine.z + mine.w), me.b), 0.0f, 0.0f, 0.0f);
+        // THE BACK OF A CEILING DRAINS (card_material.h RAIN ONLY WHERE THERE IS SKY): what such a cell holds after the step is kept by the share the game sent
+        // for a step of this length, never more than all of it. Nothing is drawn there, so nothing is seen to go
+        float kept = (me.g < -0.5f && Sheets.z > 0.0f) ? min(Sheets.z, 1.0f) : 1.0f;
+
+        return float4(Clean((snow + gets - (mine.x + mine.y + mine.z + mine.w)) * kept, me.b), 0.0f, 0.0f, 0.0f);
     }
 
     for (int k = 0; k < 4; k++)

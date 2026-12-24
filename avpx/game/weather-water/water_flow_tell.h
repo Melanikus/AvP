@@ -7,9 +7,12 @@
 //   - how much water each sheet holds (water_under_cover.h: sheet 0 the ground under the sky, sheet 1 the ground under a cover), and the rain falling now;
 //   - every pair of the table of neighbours that joins the two sheets (a way in: a doorway, a deck's edge; a fall: a stair's top): what it passes NOW, from the two
 //     cells' flux (what one sends less what the other sends back), in cubic metres a second;
-//   - beside it, what a WEIR one cell wide passes for the water standing over the sill between the two (the higher of the two grounds):
-//         Q = 1.7 x L x H^1.5   (metres and seconds: a broad sill, the engineers' round number),
-//     less when the low side has risen over the sill too (a drowned weir passes less: times (1 - (h/H)^1.5)^0.385, Villemonte's rule).
+//   - beside it, what a WEIR one cell wide passes for the water standing over the sill between the two (the higher of the two grounds), judged by the height the
+//     upper side's water REALLY has, the speed it arrives with counted (a yard that runs at its door is not still water): H is the upper side's water over the sill,
+//     v the speed it arrives with (the flow of the pair behind the upper cell, in line, over the water standing at that pair; 0 when it runs away or is not there; held to
+//     kAvPxFlowMostArrive), and E = H + v x v / (2 g) the energy height. y is the low side's water over the sill. The weir is FREE when y is at most two thirds of E:
+//         Q = 1.705 x L x E^1.5   (metres and seconds: a broad sill, the engineers' round number; 1.7 until 2026-12-24),
+//     and DROWNED otherwise: Q = L x y x sqrt(2 g (E - y)), and nothing when y is not under E. The two meet at two thirds of E. The line says which it is.
 // A pair that passes far less than its weir is where the water is held; the pairs that would pass the most are listed first.
 //   - and THE STEP ITSELF, over every pair of cells anywhere with a tenth of a metre or more of water to send: the card's step sends the SMALLER of two amounts
 //     (snowCardFlux.psh): a share of the surface's drop between the two cells (card_material.h fluxSpread, a fifth a step), and what the friction lets that depth
@@ -32,7 +35,9 @@
 #include <string>
 #include <vector>
 
-double const kAvPxFlowWeir = 1.7;        // the weir's number, metres and seconds (a broad sill)
+double const kAvPxFlowWeir = 1.705;      // the free weir's number, metres and seconds (a broad sill); the drowned weir meets it where the low side stands at two thirds of E
+double const kAvPxFlowGravity = 9810.0;  // mm a second squared
+double const kAvPxFlowMostArrive = 10000.0;   // mm a second: the fastest a way in's arriving water is counted at (the card's own ceiling for a pipe)
 double const kAvPxFlowWet = 1.0;         // mm: a cell holding at least this is counted wet
 double const kAvPxFlowRuns = 0.001;      // m3/s: a pair passing at least this (a litre a second) runs
 double const kAvPxFlowHead = 1.0;        // mm: a pair with at least this standing over its sill has a head
@@ -46,15 +51,30 @@ inline double AvPxFlow_Clean(float value)
 	return (value == value && value > 0.0f && value < 1.0e12f) ? (double)value : 0.0;
 }
 
+// What the weir's sums made of one pair, for the sentence: the upper side's speed as it was counted (held to kAvPxFlowMostArrive), the energy height E (mm), the low side's
+// water over the sill y (mm), and whether the weir is free (y at most two thirds of E) or drowned
+struct AvPxFlowWeirRead
+{
+	double arrive = 0.0, energy = 0.0, lowHead = 0.0;
+	bool free = true;
+};
+
 // WHAT A WEIR PASSES between two cells side by side, m3/s, over a sill `lengthMm` long: + from A to B. Grounds are y (mm, y grows down), waters depths (mm).
-// *headA, *headB: the water standing over the sill on each side, mm
-inline double AvPxFlow_Weir(double groundA, double waterA, double groundB, double waterB, double lengthMm, double *headA, double *headB)
+// *headA, *headB: the water standing over the sill on each side, mm. arriveMms: the speed the UPPER side's water arrives with, mm a second (0 for still water; a number that
+// is none, or under 0, counts as 0; more than kAvPxFlowMostArrive is held to it). read, if given: what the sums made of it
+inline double AvPxFlow_Weir(double groundA, double waterA, double groundB, double waterB, double lengthMm, double arriveMms, double *headA, double *headB,
+	AvPxFlowWeirRead *read = nullptr)
 {
 	double const sill = groundA < groundB ? groundA : groundB;   // the higher ground (the smaller y)
 	double const a = fmax(sill - (groundA - waterA), 0.0), b = fmax(sill - (groundB - waterB), 0.0);
 
 	*headA = (a == a) ? a : 0.0;
 	*headB = (b == b) ? b : 0.0;
+
+	if (read)
+	{
+		*read = AvPxFlowWeirRead();
+	}
 
 	double const high = fmax(*headA, *headB), low = fmin(*headA, *headB);
 
@@ -63,8 +83,28 @@ inline double AvPxFlow_Weir(double groundA, double waterA, double groundB, doubl
 		return 0.0;
 	}
 
-	double const drowned = pow(fmax(1.0 - pow(low / high, 1.5), 0.0), 0.385);
-	double const passes = kAvPxFlowWeir * (lengthMm * 0.001) * pow(high * 0.001, 1.5) * drowned;
+	double const arrive = (arriveMms == arriveMms && arriveMms > 0.0) ? fmin(arriveMms, kAvPxFlowMostArrive) : 0.0;
+	double const energy = high + arrive * arrive / (2.0 * kAvPxFlowGravity);
+	bool const free = low <= energy * (2.0 / 3.0);
+	double const lengthM = lengthMm * 0.001;
+	double passes = 0.0;
+
+	if (free)
+	{
+		passes = kAvPxFlowWeir * lengthM * pow(energy * 0.001, 1.5);
+	}
+	else if (low < energy)
+	{
+		passes = lengthM * (low * 0.001) * sqrt(2.0 * kAvPxFlowGravity * 0.001 * (energy - low) * 0.001);
+	}
+
+	if (read)
+	{
+		read->arrive = arrive;
+		read->energy = energy;
+		read->lowHead = low;
+		read->free = free;
+	}
 
 	return *headA >= *headB ? passes : -passes;
 }
@@ -99,7 +139,8 @@ struct AvPxFlowPair
 	double groundOpen = 0.0, groundUnder = 0.0, waterOpen = 0.0, waterUnder = 0.0;   // mm
 	double headOpen = 0.0, headUnder = 0.0;   // mm standing over the sill on each side
 	double flow = 0.0;               // m3/s passing now, + from the open ground in under the cover
-	double weir = 0.0;               // m3/s a weir one cell wide passes for those heads, the same way round
+	double weir = 0.0;               // m3/s a weir one cell wide passes for those heads and the upper side's arriving speed, the same way round
+	AvPxFlowWeirRead weirRead;       // the speed the upper side arrives with (mm/s), the energy height E (mm), the low side's head and free or drowned
 };
 
 struct AvPxFlowTotals
@@ -154,6 +195,48 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 	double const perStep = cellM2 * 0.001 / stepSeconds;           // mm of depth a step, as m3/s
 	double const rain = (rainPerStep == rainPerStep && rainPerStep > 0.0 && rainPerStep < 1.0e6) ? rainPerStep : 0.0;
 	std::vector<AvPxFlowPair> all;
+
+	// THE SPEED THE UPPER CELL'S WATER ARRIVES WITH, mm a second: the cell u on the sheet sheetU is the upper side of a pair whose other side lies toward dir; the pair
+	// behind it, across its far side (the neighbour toward dir ^ 1), sends in toward dir: its flow, what that neighbour sends toward u less what u sends back, over the
+	// water standing at that pair (the higher surface less the higher ground). 0 when there is no such neighbour (none, no ground, a partner back that is another place),
+	// when it runs away (less than nothing arrives) or when no water stands there; held to kAvPxFlowMostArrive
+	auto arrival = [&](int sheetU, size_t u, int dir) -> double
+	{
+		std::vector<float> const &tableU = sheetU == 0 ? next : next1;
+		float const partner = tableU[u * 4u + (size_t)(dir ^ 1)];
+
+		if (!(partner >= 0.0f) || !(partner < (float)(count * (two ? 2u : 1u))))
+		{
+			return 0.0;
+		}
+
+		size_t const place = (size_t)(partner + 0.5f);
+		int const sheetB = place >= count ? 1 : 0;
+		size_t const b = place - (size_t)sheetB * count;
+		std::vector<float> const &cellsB = sheetB == 0 ? cells : cells1;
+		std::vector<float> const &tableB = sheetB == 0 ? next : next1;
+		std::vector<float> const &cellsU = sheetU == 0 ? cells : cells1;
+
+		if (b >= count || !(cellsB[b * 4u] > 0.5f) || !(fabs((double)tableB[b * 4u + (size_t)dir] - (double)((size_t)sheetU * count + u)) < 0.5))
+		{
+			return 0.0;
+		}
+
+		double const groundU = (double)cellsU[u * 4u + 3u], groundB = (double)cellsB[b * 4u + 3u];
+		double const waterU = AvPxFlow_Clean(sheetU == 0 ? water0[u] : water1[u]), waterB = AvPxFlow_Clean(sheetB == 0 ? water0[b] : water1[b]);
+		double const sentIn = AvPxFlow_Clean((sheetB == 0 ? flux0 : flux1)[b * 4u + (size_t)dir]);
+		double const sentBack = AvPxFlow_Clean((sheetU == 0 ? flux0 : flux1)[u * 4u + (size_t)(dir ^ 1)]);
+		double const standing = fmax(fmin(groundU, groundB) - fmin(groundU - waterU, groundB - waterB), 0.0);
+		double const net = sentIn - sentBack;
+
+		if (!(net > 0.0) || !(standing > 0.0))
+		{
+			return 0.0;
+		}
+
+		double const speed = net * cellMm / stepSeconds / standing;
+		return (speed == speed && speed > 0.0) ? fmin(speed, kAvPxFlowMostArrive) : 0.0;
+	};
 
 	for (size_t c = 0; c < count; c++)
 	{
@@ -270,7 +353,12 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 			pair.waterOpen = AvPxFlow_Clean(water0[c]);
 			pair.waterUnder = AvPxFlow_Clean(water1[under]);
 			pair.flow = (AvPxFlow_Clean(flux0[c * 4u + (size_t)side]) - AvPxFlow_Clean(flux1[under * 4u + (size_t)back])) * perStep;
-			pair.weir = AvPxFlow_Weir(pair.groundOpen, pair.waterOpen, pair.groundUnder, pair.waterUnder, cellMm, &pair.headOpen, &pair.headUnder);
+			// the heads first (no speed yet), to know which side is the upper, then the speed it arrives with and the weir for that
+			AvPxFlow_Weir(pair.groundOpen, pair.waterOpen, pair.groundUnder, pair.waterUnder, cellMm, 0.0, &pair.headOpen, &pair.headUnder);
+
+			double const arrives = pair.headOpen >= pair.headUnder ? arrival(0, c, side) : arrival(1, under, side ^ 1);
+
+			pair.weir = AvPxFlow_Weir(pair.groundOpen, pair.waterOpen, pair.groundUnder, pair.waterUnder, cellMm, arrives, &pair.headOpen, &pair.headUnder, &pair.weirRead);
 
 			out->pairs++;
 			out->withHead += (pair.headOpen >= kAvPxFlowHead || pair.headUnder >= kAvPxFlowHead) ? 1 : 0;
@@ -339,8 +427,11 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 		lines.push_back("AvPx water flow: pair at " + AvPxFlow_Number(originX + ((double)ox + 0.5) * cellMm, 0) + " " + AvPxFlow_Number(originZ + ((double)oz + 0.5) * cellMm, 0)
 			+ " (x, z; cell " + std::to_string(ox) + " " + std::to_string(oz) + ") toward " + sides[p.side & 3] + ": open ground y " + AvPxFlow_Number(p.groundOpen, 0) + " holds "
 			+ AvPxFlow_Number(p.waterOpen, 0) + " mm, ground under cover y " + AvPxFlow_Number(p.groundUnder, 0) + " holds " + AvPxFlow_Number(p.waterUnder, 0) + " mm; over the sill "
-			+ AvPxFlow_Number(p.headOpen, 0) + " and " + AvPxFlow_Number(p.headUnder, 0) + " mm; passes " + AvPxFlow_Number(p.flow, 3) + " m3/s, a weir " + AvPxFlow_Number(p.weir, 3)
-			+ " (+ in under the cover)");
+			+ AvPxFlow_Number(p.headOpen, 0) + " and " + AvPxFlow_Number(p.headUnder, 0) + " mm; passes " + AvPxFlow_Number(p.flow, 3) + " m3/s; its water stands "
+			+ AvPxFlow_Number(fmax(p.headOpen, p.headUnder), 0) + " mm over the sill and arrives at " + AvPxFlow_Number(p.weirRead.arrive, 0) + " mm/s: "
+			+ AvPxFlow_Number(p.weirRead.energy, 0) + " mm of height; "
+			+ (p.weirRead.free ? "a free weir of that passes " : "drowned by the " + AvPxFlow_Number(p.weirRead.lowHead, 0) + " mm inside, it passes ") + AvPxFlow_Number(p.weir, 3)
+			+ " m3/s (+ in under the cover)");
 	}
 
 	return lines;

@@ -257,6 +257,7 @@ struct AvPxBuildUpCard
 	float spread = 0.0f;          // the share of a difference a step moves to a neighbour (the steps' kSnowSpread)
 	float stepUp = 0.0f;          // the most two neighbours' grounds may differ and still pass snow (kAvPxBuildUpStep)
 	float stepSeconds = 0.0f;     // a step's length
+	float backKeeps = 1.0f;       // WATER: what the back of a ceiling keeps of its water over one step (card_material.h AvPxCardMaterial_BackKeeps); 1: nothing drains
 	int mostSteps = 0;            // the most steps a frame
 	unsigned version = 0;         // a new number for each level's map: the card sends its pictures again when it changes
 	long long landingsDropped = 0;   // lips whose snow had no room in their low cell's three (counted, the log says how many)
