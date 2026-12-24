@@ -546,6 +546,12 @@ int main()
 			"and a ghost is written in the one draw that writes its source's own cell, from the first ring's water there and the second number worked out for that cell");
 		Check(Has(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };"),
 			"and use 2 is what the second sheet's ground is drawn with, the first sheet's put back after it");
+		// THE WALL'S CARD ROWS ARE THE SNOW'S REGISTER, NOT THE LAMP'S: c26 and c27 belong to the lamp's cone and fall (lightShapes.fxh; tests/shoulder_lamp_test.cpp counts them), and the
+		// wall pass that set c26 for its own rows overwrote the lamp's look for whatever drew next. floodSnowWall.psh reads CardRows from c31, where floodSnowSnow.psh reads its own, and the draw sets that one
+		Check(Has(ReadSourceFile("avpx/shaders/hlsl/floodSnowWall.psh"), "float4 CardRows : register(c31);") && Has(ReadSourceFile("avpx/shaders/hlsl/floodSnowSnow.psh"), "float4 CardRows : register(c31);")
+			&& Has(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "device->SetPixelShaderConstantF(31, wallCardRows, 1);")
+			&& !Has(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "SetPixelShaderConstantF(26, wallCardRows"),
+			"SOURCE: the wall's card rows are in c31, the snow's own register, and set there: c26 and c27 stay the lamp's");
 		Check(Has(read, "stands = other.r > 0.5f ? min(stands, 1.0f - saturate((otherSurface - me.a) / kStandsOver)) : stands;") && Has(read, "static const float kStandsOver = 40.0f;")
 			&& Has(pools, "float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));"), "the read pass's second number is the same sum with the same 40 mm, the least over the neighbours, and the reader takes it as a share");
 	}

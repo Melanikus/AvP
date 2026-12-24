@@ -2993,7 +2993,7 @@ void AvPxBuildUp_Make()
 				continue;
 			}
 
-			std::map<int, int>::iterator const known = floorOf.find(k);
+			const std::map<int, int>::iterator known = floorOf.find(k);
 			int entry;
 
 			if (known != floorOf.end())
