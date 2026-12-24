@@ -365,6 +365,13 @@ float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer);
 
 void AvPxBuildUp_Make();
 
+// THE BUILD-UP'S OWN CLOCK, FOR THE PICTURES A RUN KEEPS (hudson.cpp: the "hudson: picture <name> at <seconds> s of build-up" line after each picture): the seconds it has been stepped
+// since this level's was made (the sum of the `seconds` every step is given), how many of its 300-frame step reports have been printed since, and whether it is stepping at all (a
+// level with no weather, or a run that asked for none, has no build-up and no clock). A picture is told by these, never by counting the log by hand
+double AvPxBuildUp_SecondsStepped();
+int AvPxBuildUp_ReportsPrinted();
+bool AvPxBuildUp_IsStepping();
+
 // WHICH OF THE WATER'S TWO SHEETS HOLDS THE WATER ROUND A PLACE (water_under_cover.h AvPxUnderCover_SheetOfPlace): 1 where the place (world units, y down) lies
 // in a cell with a ground under cover and under that cell's first ground by more than `margin`; else 0: also with no map, no second sheet this level, or a
 // place that is no number or off the map. For the look under the water, which asks the sheet the eye is in

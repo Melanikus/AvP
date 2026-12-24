@@ -229,6 +229,8 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "load_shape.h"
 #include "hudson_plan.h"
 #include "hudson_clock.h"   // HudsonClock::Now: the clock the timed steps count on
+#include "hudson_picture_time.h"   // the line a picture gets in the log with its build-up time (2026-12-24)
+#include "avpx_weather_buildup.h"   // the build-up's own clock, for that line
 #include "render_seam.h"    // RenderSeam_FixedTime: -renderfixedtime
 #include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19 by Melanikus (Frost))
 #include "custom_maps.h"
@@ -6155,6 +6157,14 @@ void Hudson_LooksForThePageAfterAMap(bool thePageIsBack)
 	}
 }
 
+// THE PICTURE'S TIME (hudson_picture_time.h): for every picture kept, one line after its "hudson: saved" line, with the picture's name and the seconds the weather's build-up had been
+// stepped when it was taken, how many step reports were printed by then, and the wait the walk asked for (walkdwell=), so that no picture is read without its time and one younger
+// than its wait says so in capitals. Only the line is added: the picture is kept as it was
+static void SayThePictureTime(char const *name)
+{
+	LogString(HudsonPictureTime::Line(name, AvPxBuildUp_IsStepping(), AvPxBuildUp_SecondsStepped(), AvPxBuildUp_ReportsPrinted(), plan.walkSaid ? plan.walkDwellSeconds : 0));
+}
+
 void Hudson_SaveThePage(const char *name)
 {
 	if (!HudsonRunIsOn)
@@ -6179,6 +6189,7 @@ void Hudson_SaveThePage(const char *name)
 	{
 		InterlockedIncrement(&picturesSaved);
 		LogString(std::string("hudson: saved ") + name);
+		SayThePictureTime(name);
 	}
 	else
 	{
@@ -6379,6 +6390,7 @@ void Hudson_TakePictureIfDue()
 	{
 		InterlockedIncrement(&picturesSaved);
 		LogString(std::string("hudson: saved ") + name + (ViewSwitches_MainDrawWentThroughHeights() ? ", drawn through the depth maps" : ""));
+		SayThePictureTime(name);
 	}
 	else
 	{

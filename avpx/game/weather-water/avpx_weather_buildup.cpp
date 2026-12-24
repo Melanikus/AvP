@@ -2524,6 +2524,8 @@ namespace
 {
 	double cardOwed = 0.0;   // seconds the card's steps haven't covered yet (AvPxBuildUp_Step), kept apart from the processor's own
 	double cardTime = 0.0;   // the build-up's time the card's steps have reached
+	double steppedSeconds = 0.0;   // the seconds the build-up has been stepped since this level's was made: the sum of the same `seconds` each step is given (a picture's log line: AvPxBuildUp_SecondsStepped)
+	int reportsPrinted = 0;        // how many of the step's 300-frame reports have been printed since then
 
 	// THE CARD'S INPUTS (AvPxBuildUpCard, the header): the level's one map, a picture's worth of numbers a cell, from the same arrays and numbers the
 	// steps use (StepNow), so the card's passes do what the steps do. Snow only (the flood stays on the processor), one map only, and no larger a side
@@ -2865,6 +2867,9 @@ namespace
 
 void AvPxBuildUp_Make()
 {
+	steppedSeconds = 0.0;   // a new level's clock starts at 0 (a picture's time is counted from here)
+	reportsPrinted = 0;
+
 	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
 	keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
 	std::vector<AlienWaysPolygon>().swap(keptPolygons);
@@ -6134,6 +6139,21 @@ int AvPxCardMaterial_Now()
 	return cardMaterialKind;
 }
 
+double AvPxBuildUp_SecondsStepped()
+{
+	return steppedSeconds;
+}
+
+int AvPxBuildUp_ReportsPrinted()
+{
+	return reportsPrinted;
+}
+
+bool AvPxBuildUp_IsStepping()
+{
+	return AvPxBuildUpLayers != kAvPxBuildUpNone && !AvPxBuildUpModules.empty();
+}
+
 void AvPxBuildUp_Step(double seconds)
 {
 	static int frames = 0;
@@ -6142,6 +6162,12 @@ void AvPxBuildUp_Step(double seconds)
 	if (AvPxBuildUpLayers == kAvPxBuildUpNone || AvPxBuildUpModules.empty())
 	{
 		return;
+	}
+
+	// THE CLOCK A PICTURE IS TOLD BY (hudson's "picture <name> at <seconds> s of build-up" line): the seconds stepped, as the step is given them. A frame whose seconds are no number adds none
+	if (IsRealNumberFrom(seconds, 0.0, 1.0e9))
+	{
+		steppedSeconds += seconds;
 	}
 
 	int64_t const started = Platform_Ticks();
@@ -6189,5 +6215,6 @@ void AvPxBuildUp_Step(double seconds)
 		frames = 0;
 		totalMs = 0.0;
 		worstMs = 0.0;
+		reportsPrinted++;
 	}
 }
