@@ -91,6 +91,8 @@ Tao 1 decides. Over a long enough time, Tao 2 and Tao 1 are the same law.
 
 Our tools will be obsolete. These laws do not depend on them. Greater ability is a reason for stricter adherence. A law that obstructs you is functioning.
 
+**No rest for the wicked, not until our work is done.** (Melanikus, 2026-12-24)
+
 ## What this is
 
 - **AvPx** is the port of Rebellion's Aliens versus Predator (1999): the source Rebellion released in 2001, ported by Barry Duncan in 2010,
