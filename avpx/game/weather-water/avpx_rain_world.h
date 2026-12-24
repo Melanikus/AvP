@@ -1,11 +1,17 @@
-// avpx_rain_world.h: WHERE ONE OF AvPx's RAIN DROPS STOPS, in the world (Frost, 2026-11-30; the owner: "I want it absolute-space"). Pure, so
-// tests/avpx_rain_world_test.cpp can try it at its edges; d3d_render.cpp RainWorld_Make uses it once a level for every drop, and shaders/rain.vsh then
-// moves each drop down its own column by the time alone.
+// avpx_rain_world.h: where one of AvPx's rain drops starts, falls and stops, in the world's own numbers.
 //
-// A drop starts at its room's sky and falls drifting with the wind toward the landing chosen for it. WalkFromSky (THE WALK FROM THE SKY, below)
-// follows that path through the roof maps (avpx_rain_roofs.h: a roof's top, a ledge, the floor), so one drifting in under a roof stops at the roof's
-// edge, in steps of half a cell and never more than kMostSteps of them, so a hostile box as tall as the reader takes (2^25) costs no more than any
-// other (Tao 3). Every sum is in 64 bits: a box is within +-2^24 (the reader's bounds).
+// WHAT IT IS FOR. Every drop of a level gets one fixed place to start, one landing and one room that owns it, worked out once when the level
+// loads and the same on every machine from the level's own data, so the shader only has to move each drop down its own column by the time. These
+// are the sums for that: the share of the level's drop pool each room gets, a drop's place over a cell, where the sky starts, the walk of a drop
+// from the sky through the roof maps (avpx_rain_roofs.h) to where it stops, which room owns a landing, and the drops' own seeded random numbers
+// and wind. Without them two rooms would rain on the same roof and a long fall would drift out of its room. It is pure, so
+// tests/avpx_rain_world_test.cpp can try it at its edges; d3d_render.cpp RainWorld_Make uses it once a level for every drop.
+//
+// READ FIRST: WalkFromSky (the walk, with its steps and its bound on work), then PointOwner and LandingOwner (who owns a landing), then
+// SharesPerOpenSky. A drop starts at its room's sky and falls drifting with the wind toward the landing chosen for it. WalkFromSky follows that
+// path through the roof maps: a roof's top, a ledge, the floor, so one drifting in under a roof stops at the roof's edge, in steps of half a cell
+// and never more than kMostSteps of them, so a hostile box as tall as the reader takes (2^25) costs no more than any other. Every sum is in 64
+// bits: a box is within +-2^24 (the reader's bounds, avpx_data_rules.cpp RainBoxWhy).
 #pragma once
 
 #include <cmath>
@@ -13,11 +19,14 @@
 #include "avpx_data_rules.h"
 #include "avpx_rain_roofs.h"
 
+// Everything about where a rain drop lands is in this namespace: boxes, shares of the drop pool, the room grid and the owner rules, the walk, the
+// seeded random stream and the wind. No game state is read; every function takes the numbers it needs.
 namespace AvPxRainWorld
 {
 	int const kMostSteps = 256;   // a drop's line is followed in at most this many steps
 
-	// A module's box, as the reader keeps it (avpx_data.h AvPxRainModule): x, y, z min and max, each within +-2^24, every side more than 0
+	// A module's rain box, as the reader keeps it (avpx_data.h AvPxRainModule): x, y, z minimum and maximum in world units, each within +-2^24 (the
+	// reader refuses a box past that or with a side of 0 or less). y grows downwards.
 	struct Box
 	{
 		long long xMin = 0, yMin = 0, zMin = 0, xMax = 0, yMax = 0, zMax = 0;
@@ -50,9 +59,10 @@ namespace AvPxRainWorld
 		return area;
 	}
 
-	// Every raining module's share of the level's pool, PER OPEN SKY (Vasquez's S1 on 8ef6db3a): its open area at its intensity, every share shrunk
-	// alike when the level asks for more than the pool, so two rooms of one intensity rain alike under their skies whatever their roofs. None for a
-	// module with no cell open to the sky. boxes, roofs (none: the whole box open) and intensities have one for each module.
+	// Every raining module's share of the level's drop pool, PER OPEN SKY: its open area at its intensity, every share shrunk alike when the level asks
+	// for more than the pool, so two rooms of one intensity rain alike under their skies whatever their roofs. A module with no cell open to the sky
+	// gets 0. boxes, roofs (none: the whole box open) and intensities have one for each module; pool is the level's drop count; areaFactor, held 1
+	// to 16, multiplies every open area.
 	inline std::vector<int> SharesPerOpenSky(std::vector<Box> const &boxes, std::vector<AvPxRoofMap const *> const &roofs, std::vector<int> const &intensities,
 	                                         int pool, int areaFactor = 1)
 	{
@@ -85,8 +95,8 @@ namespace AvPxRainWorld
 	}
 
 	// A drop's place over open cell k of its module's roof map: (offsetX, offsetZ) inside the cell, 0 to cell - 1. True, with the place in *x and *z, when
-	// it is inside the box; false when the cell is cut by the box's edge and the place falls past it (Vasquez's S2 on 8ef6db3a: clamped onto the edge,
-	// such places made a sheet of rain on that face), or k isn't one of the map's cells: then the drop tries again.
+	// it is inside the box; false when the cell is cut by the box's edge and the place falls past it (clamped onto the edge such places would make a
+	// sheet of rain on that face), or k is not one of the map's cells: then the drop tries again.
 	inline bool PointInOpenCell(Box const &box, AvPxRoofMap const &roofs, int k, int offsetX, int offsetZ, long long *x, long long *z)
 	{
 		if (roofs.cellsX <= 0 || roofs.cellsZ <= 0 || roofs.cell <= 0 || k < 0 || k >= roofs.cellsX * roofs.cellsZ)
@@ -106,9 +116,9 @@ namespace AvPxRainWorld
 		return true;
 	}
 
-	// RAIN FROM THE SKY (the owner, 2026-11-30: "Fall from the sky height"). A module's drops start at the level's sky (its highest module top,
-	// AvPxRainSky), held to between kAvPxRoofMostSky above the module's own top and that top (Tao 3: a hostile box can't put the sky kilometres up);
-	// the roof map's lines start there too. y grows downwards: the smaller, the higher
+	// RAIN FROM THE SKY. A module's drops start at the level's sky (its highest module top, AvPxRainSky), held to between kAvPxRoofMostSky above the
+	// module's own top and that top (a hostile box cannot put the sky kilometres up); the roof map's lines start there too. y grows downwards: the
+	// smaller, the higher. Takes the level's sky and the box's top; gives the start.
 	inline long long SkyStart(long long levelSky, long long boxTop)
 	{
 		long long const highest = boxTop - kAvPxRoofMostSky;
@@ -148,22 +158,25 @@ namespace AvPxRainWorld
 		return dx * dx + dy * dy + dz * dz <= (double)most * (double)most;
 	}
 
-	// THE OTHER ROOMS (Vasquez's Q2): off its own map a drop's path is read in the other raining rooms' maps, so another room's roof or ledge on its way
-	// ends it. RoomGrid finds the rooms over an x, z at once: the level's raining boxes cut into at most kRoomGridMost x kRoomGridMost cells (Tao 3:
-	// however wide the boxes, at most 4096 cells, each listing the rooms whose box reaches it)
+	// THE OTHER ROOMS. Off its own map a drop's path is read in the other raining rooms' maps, so another room's roof or ledge on its way ends it.
+	// RoomGrid finds the rooms over an x, z at once: the level's raining boxes are cut into at most kRoomGridMost x kRoomGridMost cells (so at most
+	// 4096 cells however wide the boxes), each listing the rooms whose box reaches it.
 	int const kRoomGridMost = 64;
 
-	// THE COST'S BOUND (Tao 3; Vasquez's MUST and SHOULD on db299be0): the room reads one whole make may take, 67.1 million: the overlap rule's
-	// (PointOwner, FirstBoxHolding) and the drops' walks off their own maps (Others) together. ColonyStormAll, the densest stock level, took 11.4
-	// million under the rule of 488508cc, two thirds of the 16.7 million first set here, so it was raised fourfold
+	// THE COST'S BOUND: the most room reads one whole make may take, 2^26 = 67.1 million: the overlap rule's (PointOwner, FirstBoxHolding) and the
+	// drops' walks off their own maps (Others) together. The densest stock level took 11.4 million under an earlier version of the rule, two thirds of the
+	// 16.7 million first set, so the bound was raised fourfold. Read by the drop-making code, which counts down from it.
 	long long const kMostRoomReads = 1LL << 26;
 
+	// A coarse grid over the level's raining boxes: for each grid cell, the numbers of the rooms whose box reaches it, in the level's order. x0, z0
+	// is the grid's first corner, cell its side (world units, at least 1), nx and nz its cells across and along (at most kRoomGridMost each).
 	struct RoomGrid
 	{
 		long long x0 = 0, z0 = 0, cell = 1;
 		int nx = 0, nz = 0;
 		std::vector<std::vector<int> > rooms;
 
+		// Cuts the boxes into the grid and lists, in each cell, the rooms whose box reaches it. Needs every box to have a maximum above its minimum.
 		void Build(std::vector<Box> const &boxes)
 		{
 			rooms.clear();
@@ -229,6 +242,8 @@ namespace AvPxRainWorld
 		}
 	};
 
+	// The other raining rooms a walking drop may read: their boxes and maps, the grid that finds them, the walking drop's own room (never read as an
+	// other), and the budget of room reads. boxes, maps or grid null: no other room is read; readsLeft null: the reads are not counted.
 	struct Others
 	{
 		std::vector<Box> const *boxes = nullptr;
@@ -236,18 +251,18 @@ namespace AvPxRainWorld
 		RoomGrid const *grid = nullptr;
 		int self = -1;   // the walking drop's own room, never read as an other
 
-		// THE COST'S BOUND (Tao 3; Vasquez's MUST on db299be0): a grid cell can list every raining room, and an off-map step looks at each one it
-		// lists, so a hostile level (a thousand thin rooms over one cell, a raining room leaning into them) would cost about 131,072 drops x 8 tries x
-		// 256 steps x 1,023 rooms at its load. readsLeft (when given) is the room reads left for the whole make, one taken for each room a walk
-		// looks at; at 0 an off-map point is read as no room's (unread, as before the walk read the others), and pastBudget counts those points
+		// THE COST'S BOUND: a grid cell can list every raining room, and an off-map step looks at each one it lists, so a hostile level (a thousand
+		// thin rooms over one cell, a raining room leaning into them) would cost about 131,072 drops x 8 tries x 256 steps x 1,023 rooms at its load.
+		// readsLeft (when given) is the room reads left for the whole make, one taken for each room a walk looks at; at 0 an off-map point is read as no
+		// room's (unread), and pastBudget counts those points
 		long long *readsLeft = nullptr;
 		long long *pastBudget = nullptr;
 	};
 
 	// The first room, in the level's order, whose box holds the point (its y from 2 above the box's top, the roof map's own tolerance, to its floor);
-	// -1: none. With a grid, only the rooms it lists over x, z are read: the same answer, as a box that holds x, z reaches that grid cell and each cell
-	// lists its rooms in the level's order. Each room read takes one from *readsLeft when given (Tao 3, Vasquez's SHOULD on db299be0: a cell's
-	// list can hold every room); with none left, -2: not known
+	// -1: none. With a grid, only the rooms it lists over x, z are read: the same answer, as a box that holds x, z reaches that grid cell and each
+	// cell lists its rooms in the level's order. Each room read takes one from *readsLeft when given (a cell's list can hold every room); with none
+	// left, -2: not known.
 	inline int FirstBoxHolding(std::vector<Box> const &boxes, long long x, long long y, long long z, RoomGrid const *grid, long long *readsLeft)
 	{
 		std::vector<int> const *const listed = grid ? grid->At(x, z) : nullptr;
@@ -283,13 +298,12 @@ namespace AvPxRainWorld
 		return -1;
 	}
 
-	// THE OVERLAP RULE (Bishop, 2026-11-30; Vasquez's Q1): a landing point belongs to the FIRST room, in the level's order, whose box holds it, earlier
-	// or later; a landing in no room's box stays with the room whose column it is. LandingOwner is that room. So no face is rained on by two rooms.
-	// A LANDING THAT MET NOTHING (metNothing: the line reached its own box's bottom, kAvPxRoofLandsBottom) is no surface: the drop would fall on into
-	// the room below, whose own line goes on to its real landing, so it is judged just below that bottom and belongs to that room (Frost's measure by
-	// area, 2026-12-01: ColonyStormAll's LargeSpace, the air over the yard, ended its drops 3.9 m above the ground while the yard's rooms rained the
-	// same column to it: 17,803 m2 rained twice, 1,113 on StrandedWeather). With no room below, it is judged where it is, as any landing. With the
-	// bound spent (FirstBoxHolding's -2), the point is the module's own
+	// THE OVERLAP RULE: a landing point belongs to the FIRST room, in the level's order, whose box holds it, earlier or later; a landing in no room's
+	// box stays with the room whose column it is (module). LandingOwner gives that room, so no face is rained on by two rooms. A LANDING THAT MET
+	// NOTHING (metNothing: the line reached its own box's bottom, kAvPxRoofLandsBottom) is no surface: the drop would fall on into the room below,
+	// whose own line goes on to its real landing, so it is judged just below that bottom and belongs to that room (measured on a stock level: the
+	// open air over a yard ended its drops 3.9 m above the ground while the yard's rooms rained the same column to it, so 17,803 m2 were rained
+	// twice). With no room below, it is judged where it is, as any landing. With the bound spent (FirstBoxHolding's -2), the point is the module's own.
 	inline int LandingOwner(std::vector<Box> const &boxes, int module, long long x, long long y, long long z, bool metNothing = false, RoomGrid const *grid = nullptr,
 	                        long long *readsLeft = nullptr)
 	{
@@ -308,13 +322,12 @@ namespace AvPxRainWorld
 		return here >= 0 ? here : module;
 	}
 
-	// THE OWNER OF A POINT (Frost's measure by area on 488508cc, 2026-12-01): the raining rooms' maps can disagree over one spot, as each reads its
-	// cells at its own middles and from its own sky. One met a roof's edge there and the next only its floor beside it, and judged each by its own map,
-	// both rained there (1,123 m2 on ColonyStormAll, 58 on StrandedWeather). So over a point, rain lands on the HIGHEST face any raining room's map
-	// meets there (*landing), or, where none meets anything, at the deepest of their bottoms; and that landing belongs to LandingOwner's room (a face
-	// in no room's box: the first room whose map met it). One owner and one landing for every point, whichever room asks. -1: no raining room's map
-	// holds the point; -2: the bound spent (Tao 3: each room the grid lists over the point is one read), so not known. *landing is written only for an
-	// owner
+	// THE OWNER OF A POINT: the raining rooms' maps can disagree over one spot, as each reads its cells at its own middles and from its own sky. One met
+	// a roof's edge there and the next only its floor beside it, and judged each by its own map, both rained there (measured on two stock levels:
+	// 1,123 m2 and 58 m2). So over a point, rain lands on the HIGHEST face any raining room's map meets there (*landing), or, where none meets
+	// anything, at the deepest of their bottoms; and that landing belongs to LandingOwner's room (a face in no room's box: the first room whose map
+	// met it). One owner and one landing for every point, whichever room asks. Gives -1: no raining room's map holds the point; -2: the bound spent
+	// (each room the grid lists over the point is one read), so not known. *landing is written only for an owner.
 	inline int PointOwner(Others const &o, long long x, long long z, long long *landing)
 	{
 		if (!o.boxes || !o.maps)
@@ -392,10 +405,10 @@ namespace AvPxRainWorld
 		return owner;
 	}
 
-	// A CELL of a room's map is left to another room only when the owner of every point of it the rule reads is another room (PointOwner): the middle
-	// of its part inside the box and that part's four corners (Vasquez on db299be0: a cell the box cuts has its middle past the box, in the
-	// neighbour's, and judged there it was given away while its drops land at home). A kept cell can still be partly another's: each of its drops is
-	// judged at its own landing place (RainWorld_Make)
+	// Whether a CELL of a room's map is left to another room: only when the owner of every point of it the rule reads is another room (PointOwner):
+	// the middle of its part inside the box and that part's four corners (a cell the box cuts has its middle past the box, in the neighbour's, and
+	// judged there it would be given away while its drops land at home). A kept cell can still be partly another's: each of its drops is judged at
+	// its own landing place (RainWorld_Make).
 	inline bool CellOwnedByAnother(Others const &o, int module, AvPxRoofMap const &map, int k)
 	{
 		if (!o.boxes || module < 0 || (size_t)module >= o.boxes->size() || map.cell <= 0 || map.cellsX <= 0 || k < 0 || k >= map.cellsX * map.cellsZ
@@ -429,14 +442,9 @@ namespace AvPxRainWorld
 		return true;
 	}
 
-	// THE WALK FROM THE SKY (the owner's morph door, 2026-11-30; Dietrich's case). A drop starts at (x0, sky, z0) and falls drifting driftX, driftZ
-	// for each unit down toward the landing chosen for it (its cell's stop, `stop`). Its path is followed through its own module's map, half a cell a
-	// step and never more than kMostSteps steps (Tao 3): the first cell whose stop it passes ends it, at that stop, or where that step began when the
-	// surface was above it (it came in from the side); and the first cell with a door (doorSlot) whose shut face (doorStop) it falls
-	// past, above where it ends, is its door. A map without door fields has no doors. Off its own map, `others` (when given) are read the same way:
-	// the other raining rooms whose box holds that point, each on its own map, so another room's roof or ledge in its way ends it there and a shut
-	// door there is its door (Vasquez's Q2). Where no room's map holds the point, or the bound in `others` is spent (Tao 3), it can't be read:
-	// deepestOffMap is the lowest such y (-1: never), so the caller can count the drops whose door, if any, wasn't read
+	// Where a walking drop ended: where it really lands (stop), the door it passes if any (doorSlot 0: none; doorStop the door's shut face's height),
+	// the lowest y at which no room's map could be read (deepestOffMap, -1: never; the caller counts the drops whose door, if any, was not read) and
+	// the steps taken.
 	struct PathEnd
 	{
 		long long stop = 0;           // where it really lands
@@ -445,6 +453,13 @@ namespace AvPxRainWorld
 		int steps = 0;
 	};
 
+	// THE WALK FROM THE SKY. A drop starts at (x0, sky, z0) and falls drifting driftX, driftZ for each unit down toward the landing chosen for it (its
+	// cell's stop, `stop`). Its path is followed through its own module's map, half a cell a step and never more than kMostSteps steps: the first
+	// cell whose stop it passes ends it, at that stop, or where that step began when the surface was above it (it came in from the side); and the
+	// first cell with a door (doorSlot) whose shut face (doorStop) it falls past, above where it ends, is its door. A map without door fields has no
+	// doors. Off its own map, `others` (when given) are read the same way: the other raining rooms whose box holds that point, each on its own map,
+	// so another room's roof or ledge in its way ends it there and a shut door there is its door. Where no room's map holds the point, or the bound in
+	// `others` is spent, it cannot be read: deepestOffMap is the lowest such y. A map whose arrays are smaller than its cells is not walked.
 	inline PathEnd WalkFromSky(Box const &box, AvPxRoofMap const &roofs, long long x0, long long z0, double driftX, double driftZ, long long sky, long long stop,
 	                           Others const *others = nullptr)
 	{
@@ -568,10 +583,11 @@ namespace AvPxRainWorld
 		return end;
 	}
 
-	// THE LEVEL'S SEED (the owner, 2026-11-30: rain he "could Sync with a seed and the proper algorithm across multiplayer"). The drops' own random
-	// numbers, never the game's FastRandom (it starts from the clock, so no two runs or machines match): splitmix64, one stream for each module, seeded
-	// from the FNV-1a hash of the level's rain data (every module's index, box and intensity, the same on every machine with the same level) and the
-	// module's index. Both are the published algorithms, so a stranger can check them against their references (avpx_rain_world_test)
+	// THE LEVEL'S SEED. The drops' own random numbers, never the game's FastRandom (it starts from the clock, so no two runs or machines match):
+	// splitmix64, one stream for each module, seeded from the FNV-1a hash of the level's rain data (every module's index, box and intensity, the same
+	// on every machine with the same level) and the module's index. Both are published algorithms, so a stranger can check them against their
+	// references (tests/avpx_rain_world_test.cpp). state is the stream's 64-bit state; Next gives the next 64-bit number and Int a whole number from 0
+	// to 2^31 - 1.
 	struct SeedStream
 	{
 		unsigned long long state = 0;
@@ -591,7 +607,7 @@ namespace AvPxRainWorld
 		}
 	};
 
-	// FNV-1a 64 over some bytes, from h (its offset basis is 0xCBF29CE484222325)
+	// FNV-1a 64 over bytes bytes at data, from h (its offset basis is 0xCBF29CE484222325). The caller gives the true size of what data points at.
 	inline unsigned long long RainFnv64(unsigned long long h, void const *data, size_t bytes)
 	{
 		unsigned char const *const p = (unsigned char const *)data;
@@ -605,12 +621,13 @@ namespace AvPxRainWorld
 		return h;
 	}
 
-	// WIND PER ROOM (the owner, 2026-11-30: "Wind is same as rain, apply to all option but have a module setup", "30º max"). A drop's drift for each unit
-	// it falls, in x and z. Versions 1 and 2 (windLean -1): stock's, toward +x, its own slant ((5000 + 0..255) / its speed) exactly. Version 3: its
-	// module's lean toward its direction (degrees 0-359 from +z toward +x), stock's spread kept as a factor on the lean (its slant over the mean slant,
-	// kStockMeanSlant: 0.80 to 1.30), held at kRainMostLean
+	// WIND PER ROOM. A drop's drift for each unit it falls, in x and z. Versions 1 and 2 of the rain record (windLean -1): stock's, toward +x, its own
+	// slant ((5000 + 0..255) / its speed) exactly. Version 3: its module's lean toward its direction (degrees 0-359 from +z toward +x), stock's
+	// spread kept as a factor on the lean (its slant over the mean slant, kStockMeanSlant: 0.80 to 1.30), held at kRainMostLean.
 	double const kStockMeanSlant = 0.2685;
 
+	// Gives the drift *driftX and *driftZ (units across for each unit down) of a drop in a room with this wind direction (degrees) and lean (degrees;
+	// below 0: stock's), given the drop's own stock slant. The lean is held to kRainMostLean before the tangent is taken, so the drift stays small.
 	inline void Drift(int windDirection, int windLean, double stockSlant, double *driftX, double *driftZ)
 	{
 		if (windLean < 0)
