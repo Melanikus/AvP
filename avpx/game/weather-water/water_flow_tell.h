@@ -35,6 +35,8 @@
 #include <string>
 #include <vector>
 
+#include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
+
 double const kAvPxFlowWeir = 1.705;      // the free weir's number, metres and seconds (a broad sill); the drowned weir meets it where the low side stands at two thirds of E
 double const kAvPxFlowGravity = 9810.0;  // mm a second squared
 double const kAvPxFlowMostArrive = 10000.0;   // mm a second: the fastest a way in's arriving water is counted at (the card's own ceiling for a pipe)
@@ -48,7 +50,7 @@ long long const kAvPxFlowMostCells = 1LL << 21;   // the most cells a map has (w
 // A number from the card: itself, or 0 when it is no number or below 0 (a depth, an outflow)
 inline double AvPxFlow_Clean(float value)
 {
-	return (value == value && value > 0.0f && value < 1.0e12f) ? (double)value : 0.0;
+	return (!IsNaN(value) && value > 0.0f && value < 1.0e12f) ? (double)value : 0.0;
 }
 
 // What the weir's sums made of one pair, for the sentence: the upper side's speed as it was counted (held to kAvPxFlowMostArrive), the energy height E (mm), the low side's
@@ -68,8 +70,8 @@ inline double AvPxFlow_Weir(double groundA, double waterA, double groundB, doubl
 	double const sill = groundA < groundB ? groundA : groundB;   // the higher ground (the smaller y)
 	double const a = fmax(sill - (groundA - waterA), 0.0), b = fmax(sill - (groundB - waterB), 0.0);
 
-	*headA = (a == a) ? a : 0.0;
-	*headB = (b == b) ? b : 0.0;
+	*headA = (!IsNaN(a)) ? a : 0.0;
+	*headB = (!IsNaN(b)) ? b : 0.0;
 
 	if (read)
 	{
@@ -78,12 +80,12 @@ inline double AvPxFlow_Weir(double groundA, double waterA, double groundB, doubl
 
 	double const high = fmax(*headA, *headB), low = fmin(*headA, *headB);
 
-	if (!(high > 0.0) || !(high < 1.0e9) || !(lengthMm > 0.0) || !(lengthMm < 1.0e9))
+	if (IsNaN(high) || !(high > 0.0) || !(high < 1.0e9) || IsNaN(lengthMm) || !(lengthMm > 0.0) || !(lengthMm < 1.0e9))
 	{
 		return 0.0;
 	}
 
-	double const arrive = (arriveMms == arriveMms && arriveMms > 0.0) ? fmin(arriveMms, kAvPxFlowMostArrive) : 0.0;
+	double const arrive = (!IsNaN(arriveMms) && arriveMms > 0.0) ? fmin(arriveMms, kAvPxFlowMostArrive) : 0.0;
 	double const energy = high + arrive * arrive / (2.0 * kAvPxFlowGravity);
 	bool const free = low <= energy * (2.0 / 3.0);
 	double const lengthM = lengthMm * 0.001;
@@ -183,7 +185,7 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 {
 	*out = AvPxFlowTotals();
 
-	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || !(cellMm > 0.0) || !(cellMm < 1.0e6) || !(stepSeconds > 0.0) || !(stepSeconds < 1.0e3))
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || IsNaN(cellMm) || !(cellMm > 0.0) || !(cellMm < 1.0e6) || IsNaN(stepSeconds) || !(stepSeconds > 0.0) || !(stepSeconds < 1.0e3))
 	{
 		return false;
 	}
@@ -199,8 +201,8 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 
 	double const cellM2 = cellMm * cellMm * 1.0e-6;                 // a cell's floor, m2
 	double const perStep = cellM2 * 0.001 / stepSeconds;           // mm of depth a step, as m3/s
-	double const rain = (rainPerStep == rainPerStep && rainPerStep > 0.0 && rainPerStep < 1.0e6) ? rainPerStep : 0.0;
-	double const keeps = (backKeeps == backKeeps && backKeeps >= 0.0 && backKeeps <= 1.0) ? backKeeps : 1.0;
+	double const rain = (!IsNaN(rainPerStep) && rainPerStep > 0.0 && rainPerStep < 1.0e6) ? rainPerStep : 0.0;
+	double const keeps = (!IsNaN(backKeeps) && backKeeps >= 0.0 && backKeeps <= 1.0) ? backKeeps : 1.0;
 	std::vector<AvPxFlowPair> all;
 
 	// THE SPEED THE UPPER CELL'S WATER ARRIVES WITH, mm a second: the cell u on the sheet sheetU is the upper side of a pair whose other side lies toward dir; the pair
@@ -212,7 +214,7 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 		std::vector<float> const &tableU = sheetU == 0 ? next : next1;
 		float const partner = tableU[u * 4u + (size_t)(dir ^ 1)];
 
-		if (!(partner >= 0.0f) || !(partner < (float)(count * (two ? 2u : 1u))))
+		if (IsNaN(partner) || !(partner >= 0.0f) || !(partner < (float)(count * (two ? 2u : 1u))))
 		{
 			return 0.0;
 		}
@@ -236,13 +238,13 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 		double const standing = fmax(fmin(groundU, groundB) - fmin(groundU - waterU, groundB - waterB), 0.0);
 		double const net = sentIn - sentBack;
 
-		if (!(net > 0.0) || !(standing > 0.0))
+		if (IsNaN(net) || !(net > 0.0) || IsNaN(standing) || !(standing > 0.0))
 		{
 			return 0.0;
 		}
 
 		double const speed = net * cellMm / stepSeconds / standing;
-		return (speed == speed && speed > 0.0) ? fmin(speed, kAvPxFlowMostArrive) : 0.0;
+		return (!IsNaN(speed) && speed > 0.0) ? fmin(speed, kAvPxFlowMostArrive) : 0.0;
 	};
 
 	for (size_t c = 0; c < count; c++)
@@ -283,7 +285,7 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 			{
 				float const partner = table[c * 4u + (size_t)side];
 
-				if (!(partner >= 0.0f) || !(partner < (float)(count * (two ? 2u : 1u))))
+				if (IsNaN(partner) || !(partner >= 0.0f) || !(partner < (float)(count * (two ? 2u : 1u))))
 				{
 					continue;
 				}
@@ -311,7 +313,7 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 				bool const piped = fabs(ground[0] - ground[1]) <= step.pipeLimitMm || drowned || sheet == 1 || theirSheet == 1;
 				double byShare = 0.0, byFriction = 0.0, over = 0.0;
 
-				if (!piped || !(drop > 0.0) || !(drop < 1.0e9))
+				if (!piped || IsNaN(drop) || !(drop > 0.0) || !(drop < 1.0e9))
 				{
 					continue;
 				}
@@ -341,12 +343,12 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 		{
 			float const partner = next[c * 4u + (size_t)side];
 
-			if (!(partner >= (float)count))   // none, a number that is none, or a place on the first sheet
+			if (IsNaN(partner) || !(partner >= (float)count))   // none, a number that is none, or a place on the first sheet
 			{
 				continue;
 			}
 
-			if (!(partner < (float)(count * 2u)))
+			if (IsNaN(partner) || !(partner < (float)(count * 2u)))
 			{
 				out->broken++;
 				continue;
@@ -407,7 +409,7 @@ inline std::string AvPxFlow_Number(double value, int places)
 {
 	char text[64];
 
-	snprintf(text, sizeof(text), "%.*f", places < 0 ? 0 : (places > 6 ? 6 : places), (value == value && fabs(value) < 1.0e15) ? value : 0.0);
+	snprintf(text, sizeof(text), "%.*f", places < 0 ? 0 : (places > 6 ? 6 : places), (!IsNaN(value) && fabs(value) < 1.0e15) ? value : 0.0);
 	return std::string(text);
 }
 
@@ -465,7 +467,7 @@ inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, 
 {
 	std::vector<std::string> lines;
 
-	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || !(cellMm > 0.0) || !(stepSeconds > 0.0))
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || IsNaN(cellMm) || !(cellMm > 0.0) || IsNaN(stepSeconds) || !(stepSeconds > 0.0))
 	{
 		return lines;
 	}
