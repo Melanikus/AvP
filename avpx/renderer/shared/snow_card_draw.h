@@ -33,11 +33,12 @@ IDirect3DTexture9 *AvPxSnowCard_Cells();
 // none). Null unless the level has grounds under cover, the water runs by the flux and the card made the second sheet's pictures. Never read back.
 IDirect3DTexture9 *AvPxSnowCard_ReadUnder();
 IDirect3DTexture9 *AvPxSnowCard_CellsUnder();
-IDirect3DTexture9 *AvPxSnowCard_FluxUnder();   // and its flux, as AvPxSnowCard_Flux is the first sheet's: for the speed of the water under cover
+IDirect3DTexture9 *AvPxSnowCard_FlowUnder();   // and its flow, as AvPxSnowCard_Flow is the first sheet's: for the speed of the water under cover (a ghost's cell holds the first sheet's)
 
-// THE WATER'S FLUX (card_material.h, snowCardFlux.psh): what each cell sent toward +x, -x, +z and -z in the last step (A32B32G32R32F, mm of depth a step, read without filtering), the ground's pixel
-// shader reads it for the speed. Null unless the card has water with momentum this level and made the pictures; then the water keeps the pair rule. Never read back.
-IDirect3DTexture9 *AvPxSnowCard_Flux();
+// THE WATER'S FLOW, AS THE DRAWING READS IT (snowCardFlow.psh, made each frame from the flux of the last step): each cell's net outflow along x and along z
+// (A32B32G32R32F, its first two numbers, mm of depth a step, read without filtering); the ground's pixel shader reads it for the water's speed and way. Null
+// unless the card has water with momentum this level and made the picture this frame; then the water is drawn all still. Never read back.
+IDirect3DTexture9 *AvPxSnowCard_Flow();
 
 // THE WAVES BODIES MAKE IN THE WATER (snowCardWaves.psh): a fine picture round the player (AvPxBuildUpCardInputs says where: wavesOriginX, wavesOriginZ, wavesSize texels of
 // kAvPxTrailCell), x how far the water's surface stands off its level there (mm, up is more), y how fast that changes. *smooth: whether the card blends it between texels (else it

@@ -3734,8 +3734,9 @@ void AvPxFloodSnow_DrawOnCard()
 				device->SetSamplerState(7, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
 				device->SetSamplerState(7, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
 
-				// the water's flux, for the speed (floodSnowSnow.psh: Flux at stage 5, FluxLook c10): the card's picture when it has one at the map's size, else none and the water is all still
-				IDirect3DTexture9 *groundFlux = (water && depthFromCard) ? AvPxSnowCard_Flux() : nullptr;
+				// the water's flow, for the speed (floodSnowSnow.psh: Flux at stage 5, FluxLook c10): the picture the card makes of it for the drawing (snowCardFlow.psh: each
+				// cell's net outflow; a ghost's from the first sheet) when it has one at the map's size, else none and the water is all still
+				IDirect3DTexture9 *groundFlux = (water && depthFromCard) ? AvPxSnowCard_Flow() : nullptr;
 				D3DSURFACE_DESC fluxSize;
 
 				if (groundFlux && (FAILED(groundFlux->GetLevelDesc(0, &fluxSize)) || fluxSize.Width != (UINT)view.cellsX || fluxSize.Height != (UINT)view.cellsZ))
@@ -3830,7 +3831,7 @@ void AvPxFloodSnow_DrawOnCard()
 						if (underDepth && underCells && SUCCEEDED(underDepth->GetLevelDesc(0, &underDepthSize)) && SUCCEEDED(underCells->GetLevelDesc(0, &underCellsSize))
 							&& underDepthSize.Width == (UINT)view.cellsX && underDepthSize.Height == (UINT)view.cellsZ && underCellsSize.Width == (UINT)view.cellsX && underCellsSize.Height == (UINT)view.cellsZ)
 						{
-							IDirect3DTexture9 *const underFlux = groundFlux ? AvPxSnowCard_FluxUnder() : nullptr;
+							IDirect3DTexture9 *const underFlux = groundFlux ? AvPxSnowCard_FlowUnder() : nullptr;
 							float const underFluxLook[4] = { underFlux ? 1.0f : 0.0f, fluxLook[1], fluxLook[2], 0.0f };
 
 							device->SetTexture(3, underDepth);

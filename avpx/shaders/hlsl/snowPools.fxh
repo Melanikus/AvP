@@ -222,7 +222,10 @@ float4 AcrossAtAJoin(float4 across, float2 f, float4 ghost, float4 nearness)
 static const float kSameGround = 500.0f;   // mm (ours): a cell whose ground is this far off the place's floor plane counts for nothing, half as far for half
 static const float kGroundUneven = 60.0f;  // mm (ours): a floor this little over its cell's ground is on it (the water's relief is 50 either way)
 
-float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float2 down, float cellMm, float use)
+// share, corner: THE SHARES THE FOUR CELLS WERE COUNTED BY (they add up to 1) and the first of the four's place on the picture: handed back so that the water's
+// FLOW is blended from the same four cells by the very same shares (ReadCardFlowByShares, below): where the depth comes from a ghost the flow does, where a
+// roof's cell counts for nothing in the depth it counts for nothing in the flow, and the two are never out of step
+float ReadCardDepthOnGroundShares(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float2 down, float cellMm, float use, out float4 share, out float2 corner)
 {
     float2 t = uv * size.xy - 0.5f;
     float2 f = frac(t);
@@ -231,6 +234,9 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
     float4 read0 = tex2Dlod(pic, at[0]), read1 = tex2Dlod(pic, at[1]), read2 = tex2Dlod(pic, at[2]), read3 = tex2Dlod(pic, at[3]);
     float4 depth = float4(read0.r, read1.r, read2.r, read3.r);
     float4 across = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y);   // the bilinear weights
+
+    share = across;
+    corner = low;
 
     if (use < 0.5f)
     {
@@ -261,23 +267,32 @@ float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 si
 
     // (divided by no less than the least it is asked with: the game's compiler makes "a / sum, or plain" a plain sum x (1 / sum) mixed in by 0 or 1, which is
     // right only where 1 over nothing is the largest number, as Direct3D 9 has it; where it is endless the result would be none: tests/compiled_shader_rows_test.cpp)
+    share = sum > 0.001f ? weight / max(sum, 0.001f) : across;
     return sum > 0.001f ? dot(weight, depth) / max(sum, 0.001f) : plain;
 }
 
-// THE WATER'S NET OUTFLOW at uv (0 to 1 across the map), from the flux picture (snowCardFlux.psh: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth a step): along x what
-// leaves toward +x less what leaves toward -x, along z the same. Blended from the four nearest texels by hand, as the depth is (a card does not filter 32-bit pictures). Divided by the depth and
-// times the cell over the step (FluxLook.y) it is the water's speed in mm a second
-float2 ReadFluxNet(sampler2D flux, float2 uv, float4 size)
+// (the same, for a reader that wants the depth alone)
+float ReadCardDepthOnGround(sampler2D pic, sampler2D cells, float2 uv, float4 size, float floorY, float2 down, float cellMm, float use)
 {
-    float2 t = uv * size.xy - 0.5f;
-    float2 f = frac(t);
-    float2 low = (t - f + 0.5f) * size.zw;
-    float4 a = tex2Dlod(flux, float4(low, 0.0f, 0.0f));
-    float4 b = tex2Dlod(flux, float4(low + float2(size.z, 0.0f), 0.0f, 0.0f));
-    float4 c = tex2Dlod(flux, float4(low + float2(0.0f, size.w), 0.0f, 0.0f));
-    float4 d = tex2Dlod(flux, float4(low + size.zw, 0.0f, 0.0f));
-    float4 mix = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
-    return float2(mix.x - mix.y, mix.z - mix.w);
+    float4 share;
+    float2 corner;
+
+    return ReadCardDepthOnGroundShares(pic, cells, uv, size, floorY, down, cellMm, use, share, corner);
+}
+
+// THE WATER'S FLOW AT A PLACE (2026-12-24), from the flow picture (snowCardFlow.psh: a texel a cell, its net outflow in the last step along x and along z, mm of
+// depth; a ghost's cell holds the first sheet's): the four cells round the place blended by the shares their DEPTH was blended by (ReadCardDepthOnGroundShares:
+// the join's shares where a ghost is among them, and each cell only as much as its ground is the place's own floor). Divided by the depth and times the cell
+// over the step (FluxLook.y) it is the water's speed in mm a second. Before this the flow was blended plain from each sheet's own flux picture, where a ghost's
+// cell and a roof's cell beside a doorway hold another water's flow or none: the last half cell before a way in faded to still, and a line of colour showed
+// where the two meshes meet. water_level_read.h AvPxLevel_FlowOnGroundAt is the same sum, run by tests/water_level_read_test.cpp
+float2 ReadCardFlowByShares(sampler2D flow, float2 corner, float4 size, float4 share)
+{
+    float2 a = tex2Dlod(flow, float4(corner, 0.0f, 0.0f)).xy;
+    float2 b = tex2Dlod(flow, float4(corner + float2(size.z, 0.0f), 0.0f, 0.0f)).xy;
+    float2 c = tex2Dlod(flow, float4(corner + float2(0.0f, size.w), 0.0f, 0.0f)).xy;
+    float2 d = tex2Dlod(flow, float4(corner + size.zw, 0.0f, 0.0f)).xy;
+    return share.x * a + share.y * b + share.z * c + share.w * d;
 }
 
 // THE POOL'S LEVEL (asked for in these words, relayed 2026-12-23: "just make our mesh follow the offset of the texture/uncap it", "Like snow that can grow up to the

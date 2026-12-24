@@ -86,15 +86,11 @@ bool Given(float2 cell, out float value)
 bool Ghost(float2 cell, out float4 copy)
 {
     float4 at = AtCell(cell);
-    float4 partners = tex2Dlod(OtherNext, at);
     float4 theirs = tex2Dlod(OtherRead, at);
-    // paired with a place of THIS sheet: the second sheet's places are numbered from the cells in a sheet up to twice that (a number past it is no place: the table is sent, not trusted)
-    float4 onThisSheet = step(Sheets.x, partners) * step(partners, 2.0f * Sheets.x - 0.5f);
     float water = (theirs.r == theirs.r) ? max(theirs.r, 0.0f) : 0.0f, stands = (theirs.g == theirs.g) ? saturate(theirs.g) : 1.0f;
-
     copy = float4(water, stands, 0.5f, 0.0f);
-    return Ring.x > 0.5f && Ring.z > 0.5f && Sheets.x > 0.5f && Sheets.y > 0.5f && tex2Dlod(Cells, at).r < 0.5f && tex2Dlod(OtherCells, at).r > 0.5f
-        && dot(onThisSheet, 1.0f) > 0.5f;
+    // (which cells are ghosts is one test for every pass that writes one: snowCard.fxh CardGhostAt)
+    return Ring.x > 0.5f && Ring.z > 0.5f && Sheets.y > 0.5f && CardGhostAt(Cells, OtherCells, OtherNext, at, Sheets.x);
 }
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0

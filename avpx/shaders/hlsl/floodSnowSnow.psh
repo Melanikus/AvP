@@ -87,7 +87,7 @@ sampler2D Fine   : register(s2);
 float4 FineSize  : register(c6);   // its texels across and along; 1 over each
 float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m); y: 1 with the stencil's cover; z: 1 when s2 holds the taper; w: 1 when the depth is read from the card's own build-up (DepthRead)
 sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
-sampler2D Flux : register(s5);       // the water's flux (snowCardFlux.psh; AvPxSnowCard_Flux): what each cell sent toward +x, -x, +z, -z in the last step, mm of depth
+sampler2D Flux : register(s5);       // the flow the drawing reads (snowCardFlow.psh; AvPxSnowCard_Flow): each cell's net outflow in the last step along x and along z, mm of depth; a ghost's cell holds the first sheet's
 float4 FluxLook : register(c10);   // x: 1 when Flux is there (water with momentum); y: the cell over the step, mm a second for the whole depth sent in a step; z: moving from, mm a second
 float4 FluxMore : register(c11);   // x: the sheen's own floor, mm a second: a thin sheet flowing at least this fast is drawn (card_material.h sheenFromMms; 0: none); y: the most water a cell holds, mm (card_material.h capMm): the top of the colour view's depth ramp; z: how much of its floor the shallowest water hides, 0 to 1 (card_material.h shallowPercent, or -rendercardclear=)
 sampler2D BodyWaves : register(s6);   // the waves bodies make in the water (snowCardWaves.psh): x how far the surface stands off its level, mm (up is more), a texel a 6 cm square round the player
@@ -171,7 +171,11 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float4 map = readMap(In.Tex0.zw, openRed);
     // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm;
     // with the cut (FineOn.y 2), from the open cells alone (readMap)
-    float depth = FineOn.w > 0.5f ? ReadCardDepthOnGround(DepthRead, Cells, In.Tex0.zw, MapSize, In.FloorY, In.Down, GroundRead.z, GroundRead.x) : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
+    // (the card's depth, and the shares its four cells were counted by: the water's flow is blended by the same, below)
+    float4 flowShare;
+    float2 flowCorner;
+    float cardDepth = ReadCardDepthOnGroundShares(DepthRead, Cells, In.Tex0.zw, MapSize, In.FloorY, In.Down, GroundRead.z, GroundRead.x, flowShare, flowCorner);
+    float depth = FineOn.w > 0.5f ? cardDepth : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
 
     // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
     // texels (readPrint), and weighed by Trail.w (0: none). A print is a DENT in the snow, shaded by its own walls and a little greyer: it never cuts the
@@ -201,7 +205,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
     if (water && FluxLook.x > 0.5f && depth > 0.1f)
     {
-        flow = ReadFluxNet(Flux, In.Tex0.zw, MapSize);
+        flow = ReadCardFlowByShares(Flux, flowCorner, MapSize, flowShare);
         waterSpeed = length(flow) / depth * FluxLook.y;
     }
 
@@ -463,7 +467,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         {
             float2 onCells = In.Tex0.zw * MapSize.xy;
             float2 middle = (floor(onCells) + 0.5f) * MapSize.zw;
-            float2 cellFlow = ReadFluxNet(Flux, middle, MapSize);
+            float2 cellFlow = tex2Dlod(Flux, float4(middle, 0.0f, 0.0f)).xy;   // (the cell's own two numbers: its middle is a texel's middle)
             float cellDepth = tex2Dlod(DepthRead, float4(middle, 0.0f, 0.0f)).r;
             float cellSpeed = cellDepth > 0.1f ? length(cellFlow) / cellDepth * FluxLook.y : 0.0f;
 

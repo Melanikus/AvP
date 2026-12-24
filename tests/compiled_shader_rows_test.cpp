@@ -188,6 +188,24 @@ static char const *const levelWrapper =
 	"    return float4(top, pooled, 0.0f, 1.0f);\n"
 	"}\n";
 
+// The flow's read, as the ground's pixels call it: the depth's read handing back its shares, and the flow picture blended by them. It gives the flow along x
+// and along z, and the depth beside them
+static char const *const flowWrapper =
+	"#include \"snowPools.fxh\"\n"
+	"sampler2D Pic : register(s0);\n"
+	"sampler2D CellsPic : register(s1);\n"
+	"sampler2D FlowPic : register(s2);\n"
+	"float4 Where : register(c0);\n"
+	"float4 Size : register(c1);\n"
+	"float4 ps_main() : COLOR0\n"
+	"{\n"
+	"    float4 share;\n"
+	"    float2 corner;\n"
+	"    float d = ReadCardDepthOnGroundShares(Pic, CellsPic, Where.xy, Size, Where.z, float2(0.0f, 0.0f), 1000.0f, Where.w, share, corner);\n"
+	"    float2 flow = ReadCardFlowByShares(FlowPic, corner, Size, share);\n"
+	"    return float4(flow, d, 0.0f);\n"
+	"}\n";
+
 // FOUR CELLS as the card's two pictures hold them, a map of 2 by 2: the read picture (sampler 0: the water, how much a pool may stand, and 0.5 for a ghost)
 // and the cells picture (sampler 1: 1 for a ground on this sheet, and the ground's y in its fourth number). The cells are in the readers' own order: the low
 // cell, then +x, +z, both
@@ -214,9 +232,17 @@ static ListingSample PicturesOf(AvPxLevelCell const cells[4])
 			out[2] = 10000.0f;
 			out[3] = c.ground;
 		}
+		else if (sampler == 2)
+		{
+			// the flow picture (snowCardFlow.psh): the cell's net outflow along x and along z
+			out[0] = c.flowX;
+			out[1] = c.flowZ;
+			out[2] = 0.0f;
+			out[3] = 0.0f;
+		}
 		else
 		{
-			// (a picture these two do not stand in for: numbers that are none, which no check takes for right, so a reader that grows a third picture fails here)
+			// (a picture these three do not stand in for: numbers that are none, which no check takes for right, so a reader that grows a third picture fails here)
 			out[0] = out[1] = out[2] = out[3] = std::numeric_limits<float>::quiet_NaN();
 		}
 	};
@@ -458,6 +484,75 @@ int main()
 			+ " of the places have no level at all, where a sum over a weight of nothing would be asked)");
 		Check(withALevel > kPlaces / 5 && withALevel < kPlaces && withAGhost > kPlaces / 5 && running > kPlaces / 2,
 			"(those places are of every kind: " + Num((double)withALevel, 0) + " have a level, " + Num((double)withAGhost, 0) + " a ghost among their four cells, and " + Num((double)running, 0) + " of the cells hold running water)");
+	}
+
+	printf("the water's flow, read by the shares its depth is read by\n");
+	{
+		ShaderListing flowCode;
+		bool const haveFlow = CompiledListing(flowWrapper, "ps_main", "ps_3_0", &flowCode);
+
+		Check(haveFlow, "the flow's read as a pixel shader: compiled, listed, and every instruction is one this test runs (" + Num((double)flowCode.ops.size(), 0) + " instructions)");
+
+		if (haveFlow)
+		{
+			int const kPlaces = 400;
+			int apart = 0, apartHard = 0, withAGhost = 0;
+			float worst = 0.0f;
+
+			for (int k = 0; k < kPlaces; k++)
+			{
+				AvPxLevelCell cells[4];
+				float const base = -4000.0f + 200.0f * Chance();
+				bool anyGhost = false;
+
+				for (int i = 0; i < 4; i++)
+				{
+					float const kind = Chance(), step = Chance();
+
+					cells[i].across = 0.0f;
+					cells[i].ground = base + (step < 0.5f ? 20.0f * Chance() : (step < 0.8f ? 300.0f * Chance() - 150.0f : 3200.0f * Chance() - 1600.0f));
+					cells[i].depth = kind < 0.2f ? 0.0f : (kind < 0.6f ? 300.0f * Chance() : 300.0f + 1200.0f * Chance());
+					cells[i].stands = Chance() < 0.6f ? 1.0f : Chance();
+					cells[i].ghost = Chance() < 0.2f;
+					cells[i].hasGround = !cells[i].ghost && Chance() < 0.9f;
+					cells[i].flowX = 80.0f * Chance() - 40.0f;
+					cells[i].flowZ = 80.0f * Chance() - 40.0f;
+					anyGhost = anyGhost || cells[i].ghost;
+				}
+
+				// (the place: on a ghost's line too, and anywhere else; never within a hundredth of a cell of a line between two cells)
+				float const fx = 0.02f + 0.46f * Chance() + (Chance() < 0.5f ? 0.5f : 0.0f), fz = 0.02f + 0.46f * Chance() + (Chance() < 0.5f ? 0.5f : 0.0f);
+				float const floorY = cells[(int)(4.0f * Chance()) & 3].ground + (Chance() < 0.5f ? 0.0f : 500.0f * Chance() - 250.0f);
+				int const use = (int)(3.0f * Chance()) % 3;
+				float sumsX = 0.0f, sumsZ = 0.0f;
+
+				AvPxLevel_FlowOnGroundAt(cells, fx, fz, floorY, use, &sumsX, &sumsZ);
+
+				for (int hard = 0; hard < 2; hard++)
+				{
+					std::map<std::string, ListingNumbers> registers;
+					std::string why;
+					bool const ran = ShaderListing_Run(flowCode, SettingsOf(fx, fz, floorY, (float)use), PicturesOf(cells), &registers, &why, hard != 0, hard != 0);
+					float const dx = ran ? fabsf(registers["oC0"][0] - sumsX) : std::numeric_limits<float>::quiet_NaN(), dz = ran ? fabsf(registers["oC0"][1] - sumsZ) : std::numeric_limits<float>::quiet_NaN();
+					float const dDepth = ran ? fabsf(registers["oC0"][2] - AvPxLevel_DepthOnGroundAt(cells, fx, fz, floorY, use)) : std::numeric_limits<float>::quiet_NaN();
+					bool const isApart = !(dx <= kNear) || !(dz <= kNear) || !(dDepth <= kNear);
+
+					(hard ? apartHard : apart) += isApart ? 1 : 0;
+
+					if (!hard)
+					{
+						worst = !(dx <= worst) ? dx : worst;
+						worst = !(dz <= worst) ? dz : worst;
+					}
+				}
+
+				withAGhost += anyGhost ? 1 : 0;
+			}
+
+			Check(apart == 0, "the flow's read at " + Num((double)kPlaces, 0) + " places of any water, ground, ghost and flow: " + Num((double)apart, 0) + " apart from the sums by more than " + Num(kNear, 2)
+				+ " mm a step (the most " + Num(worst, 4) + "), the depth beside it the depth's own");
+			Check(apartHard == 0 && withAGhost > kPlaces / 4, "and on a card where 1 over nothing is endless and a none spreads: " + Num((double)apartHard, 0) + " apart (" + Num((double)withAGhost, 0) + " of the places have a ghost among their four cells)");
+		}
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

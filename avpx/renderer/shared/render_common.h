@@ -176,6 +176,7 @@ struct RenderCommon
 	effectID_t				snowCardWavesEffect;    // snowCardWaves.psh (the waves bodies make in the water, one step: a fine picture round the player)
 	effectID_t				snowCardShedEffect;     // snowCardShed.psh (the snow shed over each lip in a step, as a flow: the dusty stream's)
 	effectID_t				snowCardDoorsEffect;    // snowCardDoors.psh (water falls through an open door's cells to the ground under them)
+	effectID_t				snowCardFlowEffect;     // snowCardFlow.psh (the flow the drawing reads: each cell's net outflow, a ghost's from the first sheet)
 	class VertexDeclaration	*snowCurtainDecl;       // the dusty stream's curtains (flood_snow_draw.cpp CurtainCorner): six float4s a corner
 	effectID_t				snowCurtainEffect;      // floodSnowCurtain.vsh with floodSnowCurtain.psh (the dusty stream over the lips; added 2026-12-22)
 	effectID_t				stripEffect;            // floodSnow.vsh with floodSnowStrip.psh
