@@ -1,0 +1,227 @@
+// water_corner_places.h: THE PLACES A CORNER OF THE WATER'S SURFACE READS. Written 2026-12-24 for the AvP port (the rain and snow proof of concept).
+//
+// WHY (asked for in these words, relayed 2026-12-24: "we need to unify a single shader for falling walls, ground and specially a covered+uncovered ground
+// shader"). The water lies on PLACES (a floor's ground in a cell of the map, on one of the card's sheets), and the TABLE OF NEIGHBOURS says which places
+// water passes between (water_under_cover.h). The water's surface was drawn as a mesh a sheet: each corner found its water by its spot on the map plus "its
+// sheet's rows", so where a floor went from under the sky in under a roof the drawing changed mesh, and the two had to be made to agree along that line.
+// Here a corner is given, once, the NAMES of the places it blends between, found through the table. The drawing then knows no sheet: a corner by a doorway
+// blends the yard's place and the room's because the table pairs them, on whatever sheets they lie.
+//
+// WHAT, each a sum here with its rows in tests/water_corner_places_test.cpp. Nothing of the game is in here.
+//   1. THE CORNER'S OWN PLACE: of the places in the corner's cell, the one whose ground is nearest the corner's own floor (the floor's height taken at the
+//      cell's middle, so a sloping floor is held against the right number), within a metre (kAvPxCornerOwnReach: the floors' own "a metre of room"). A
+//      floor that is no cell's ground is so given the ground it belongs with: a tread beside the one under the cell's middle, a rail's top over its bed.
+//      A cell with none in reach hands the corner to the eight cells round it, the nearest in height again (a strip of floor along a wall, in a cell whose
+//      middle is inside the wall). With none there either the corner has no places, and the caller leaves it out, counted.
+//   2. THE PLACES BESIDE IT: a corner stands in one quarter of its own place's cell. Toward that quarter's side along x, and along z, the place beside it
+//      is its own place's PARTNER in the table. A side with no partner (a wall, a shut door) keeps the corner's own place: nothing is read through a wall.
+//   3. THE FOURTH PLACE, across the quarter's corner: the partner's partner, by x then z and by z then x. When both ways reach one place, that one; when
+//      only one way reaches a place, that one (the way round a wall's end); when they reach different places, or none, the corner's own.
+//   4. THE SHARES: how far the corner stands from its own cell's middle toward each side, 0 to a half of a cell. On the line between two cells both cells'
+//      corners so blend the same two places half and half: one number from either side.
+//   5. THE FILM: a corner within 450 mm of its own place's ground (kAvPxCornerFilmReach: the most step the ground's mesh closes) carries water that runs
+//      over it as a film; further off it is wet only by what stands over it (a rail's top floods when the pool tops it).
+//
+// A LEVEL IS OUTSIDE INPUT (Tao 3): the lists are checked for their lengths once (AvPxCorner_FieldIsWhole, asked by every call), every name read from the
+// table is checked before it is used, and a number that is no number gives no places. The game is built with /fp:fast, so a number is told to be one by
+// its bits (real_numbers.h) before it is compared.
+
+#ifndef WATER_CORNER_PLACES_H
+#define WATER_CORNER_PLACES_H
+
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "real_numbers.h"
+
+int32_t const kAvPxCornerNoPlace = -1;     // the table's own "no partner on that side" (water_under_cover.h kAvPxUnderCoverNone)
+int const kAvPxCornerOwnReach = 1000;      // mm, ours: how far in height a corner's floor may lie from the ground of the place it is given
+int const kAvPxCornerFilmReach = 450;      // mm, ours: within this of its place's ground a corner carries the running film
+int const kAvPxCornerMostSheets = 8;       // as the tall picture's (water_tall.h kAvPxTallMostSheets)
+long long const kAvPxCornerMostCells = 1LL << 21;   // as the build-up's map at most (avpx_weather_buildup.h kAvPxBuildUpMostCells)
+
+// The field's lists, as the build-up keeps them: a place's number is sheet x cells + cell, a cell's is z x cellsX + x
+struct AvPxCornerField
+{
+	int cellsX = 0, cellsZ = 0, sheets = 0;
+	double originX = 0.0, originZ = 0.0;   // the map's low corner, world mm
+	double cellSize = 0.0;                 // mm
+	const uint8_t *has = nullptr;          // [place]: 1 where the cell has a floor on that sheet
+	const float *ground = nullptr;         // [place]: its height, mm, y grows down
+	const int32_t *next = nullptr;         // [place x 4 + side]: the place the water passes to, or kAvPxCornerNoPlace; sides: 0 toward +x, 1 -x, 2 +z, 3 -z
+	size_t places = 0;                     // how long has and ground are
+	size_t nexts = 0;                      // how long next is
+};
+
+// What a corner reads: its own place, the place toward x, the place toward z and the place across; and how far toward x and toward z it stands (0 to 0.5)
+struct AvPxCornerPlaces
+{
+	int32_t place[4];
+	float shareX, shareZ;
+	bool film;
+};
+
+inline bool AvPxCorner_FieldIsWhole(AvPxCornerField const &f)
+{
+	if (!f.has || !f.ground || !f.next || f.cellsX < 1 || f.cellsZ < 1 || f.sheets < 1 || f.sheets > kAvPxCornerMostSheets)
+	{
+		return false;
+	}
+
+	long long const cells = (long long)f.cellsX * (long long)f.cellsZ;
+
+	// (each number told to be one by its bits and held to a range in one ask: real_numbers.h IsRealNumberFrom)
+	if (cells > kAvPxCornerMostCells || !IsRealNumberFrom(f.originX, -1.0e9, 1.0e9) || !IsRealNumberFrom(f.originZ, -1.0e9, 1.0e9) || !IsRealNumberFrom(f.cellSize, 1.0, 1.0e6))
+	{
+		return false;
+	}
+
+	size_t const whole = (size_t)cells * (size_t)f.sheets;
+
+	return f.places == whole && f.nexts == whole * 4u;
+}
+
+// The four shares the corner's places are blended by: its own, toward x, toward z, across. They add up to one
+inline void AvPxCorner_Weights(AvPxCornerPlaces const &p, float weights[4])
+{
+	weights[0] = (1.0f - p.shareX) * (1.0f - p.shareZ);
+	weights[1] = p.shareX * (1.0f - p.shareZ);
+	weights[2] = (1.0f - p.shareX) * p.shareZ;
+	weights[3] = p.shareX * p.shareZ;
+}
+
+// The places of a corner at x, z (world mm) on a floor that is y high there (mm, y grows down) and changes by slopeX and slopeZ of a mm for each mm
+// toward +x and +z. False, with *out untouched, when it has none (section 1 above), or when the lists or the numbers are not sound
+inline bool AvPxCorner_Places(AvPxCornerField const &f, double x, double z, double y, double slopeX, double slopeZ, AvPxCornerPlaces *out)
+{
+	if (!out || !AvPxCorner_FieldIsWhole(f) || !IsRealNumber(x) || !IsRealNumber(z) || !IsRealNumberFrom(y, -1.0e9, 1.0e9) || !IsRealNumberFrom(slopeX, -1.0e3, 1.0e3)
+		|| !IsRealNumberFrom(slopeZ, -1.0e3, 1.0e3))
+	{
+		return false;
+	}
+
+	// the corner's cell, tested while it is still a float (a float past an int's range has no int to be cast to); a corner on the map's last line is the
+	// last cell's, and one within a cell of the map is held to its nearest cell (a mesh's corner may stand a little off its map)
+	double const acrossX = floor((x - f.originX) / f.cellSize), acrossZ = floor((z - f.originZ) / f.cellSize);
+
+	if (!IsRealNumberFrom(acrossX, -1.0, (double)f.cellsX) || !IsRealNumberFrom(acrossZ, -1.0, (double)f.cellsZ))
+	{
+		return false;
+	}
+
+	int const cornerX = acrossX < 0.0 ? 0 : (acrossX >= (double)f.cellsX ? f.cellsX - 1 : (int)acrossX);
+	int const cornerZ = acrossZ < 0.0 ? 0 : (acrossZ >= (double)f.cellsZ ? f.cellsZ - 1 : (int)acrossZ);
+	size_t const cells = (size_t)f.cellsX * (size_t)f.cellsZ;
+
+	// 1. its own place: the nearest ground in height in its cell, else in the eight cells round it (the cell itself first, then z by z, x by x: the same
+	// corner always gets the same place)
+	int32_t own = kAvPxCornerNoPlace;
+	double ownApart = (double)kAvPxCornerOwnReach;
+	int ownX = 0, ownZ = 0;
+
+	for (int ring = 0; ring < 2 && own == kAvPxCornerNoPlace; ring++)
+	{
+		for (int dz = -ring; dz <= ring; dz++)
+		{
+			for (int dx = -ring; dx <= ring; dx++)
+			{
+				int const cx = cornerX + dx, cz = cornerZ + dz;
+
+				if ((ring == 1 && dx == 0 && dz == 0) || cx < 0 || cz < 0 || cx >= f.cellsX || cz >= f.cellsZ)
+				{
+					continue;
+				}
+
+				// the corner's floor at this cell's middle
+				double const middleX = f.originX + ((double)cx + 0.5) * f.cellSize, middleZ = f.originZ + ((double)cz + 0.5) * f.cellSize;
+				double const floorY = y + slopeX * (middleX - x) + slopeZ * (middleZ - z);
+				size_t const cell = (size_t)cz * (size_t)f.cellsX + (size_t)cx;
+
+				for (int sheet = 0; sheet < f.sheets; sheet++)
+				{
+					size_t const place = (size_t)sheet * cells + cell;
+
+					if (!f.has[place] || !IsRealNumber(f.ground[place]))
+					{
+						continue;
+					}
+
+					double const apart = fabs((double)f.ground[place] - floorY);
+
+					if (apart <= ownApart && (own == kAvPxCornerNoPlace || apart < ownApart))
+					{
+						own = (int32_t)place;
+						ownApart = apart;
+						ownX = cx;
+						ownZ = cz;
+					}
+				}
+			}
+		}
+	}
+
+	if (own == kAvPxCornerNoPlace)
+	{
+		return false;
+	}
+
+	// 4. the shares, from its own place's cell's middle (a corner whose place is a cell beside its own stands past that cell's side: held at the half)
+	double const fromX = (x - (f.originX + ((double)ownX + 0.5) * f.cellSize)) / f.cellSize, fromZ = (z - (f.originZ + ((double)ownZ + 0.5) * f.cellSize)) / f.cellSize;
+	int const sideX = fromX >= 0.0 ? 0 : 1, sideZ = fromZ >= 0.0 ? 2 : 3;
+	double const shareX = fabs(fromX) < 0.5 ? fabs(fromX) : 0.5, shareZ = fabs(fromZ) < 0.5 ? fabs(fromZ) : 0.5;
+
+	// 2. a place's partner on a side: the table's name, taken only when it is a place of the lists, has a floor, and lies in the cell beside on that side
+	auto partner = [&](int32_t from, int side) -> int32_t
+	{
+		int32_t const named = f.next[(size_t)from * 4u + (size_t)side];
+
+		if (named < 0 || (size_t)named >= f.places || !f.has[(size_t)named])
+		{
+			return kAvPxCornerNoPlace;
+		}
+
+		size_t const fromCell = (size_t)from % cells, namedCell = (size_t)named % cells;
+		int const fromCellX = (int)(fromCell % (size_t)f.cellsX), fromCellZ = (int)(fromCell / (size_t)f.cellsX);
+		int const besideX = fromCellX + (side == 0 ? 1 : (side == 1 ? -1 : 0)), besideZ = fromCellZ + (side == 2 ? 1 : (side == 3 ? -1 : 0));
+
+		if (besideX < 0 || besideZ < 0 || besideX >= f.cellsX || besideZ >= f.cellsZ || namedCell != (size_t)besideZ * (size_t)f.cellsX + (size_t)besideX)
+		{
+			return kAvPxCornerNoPlace;
+		}
+
+		return named;
+	};
+
+	int32_t const alongX = partner(own, sideX), alongZ = partner(own, sideZ);
+
+	// 3. the fourth, by both ways round
+	int32_t const byX = alongX != kAvPxCornerNoPlace ? partner(alongX, sideZ) : kAvPxCornerNoPlace;
+	int32_t const byZ = alongZ != kAvPxCornerNoPlace ? partner(alongZ, sideX) : kAvPxCornerNoPlace;
+	int32_t across = own;
+
+	if (byX != kAvPxCornerNoPlace && byZ != kAvPxCornerNoPlace)
+	{
+		across = byX == byZ ? byX : own;
+	}
+	else if (byX != kAvPxCornerNoPlace)
+	{
+		across = byX;
+	}
+	else if (byZ != kAvPxCornerNoPlace)
+	{
+		across = byZ;
+	}
+
+	out->place[0] = own;
+	out->place[1] = alongX != kAvPxCornerNoPlace ? alongX : own;
+	out->place[2] = alongZ != kAvPxCornerNoPlace ? alongZ : own;
+	out->place[3] = across;
+	out->shareX = (float)shareX;
+	out->shareZ = (float)shareZ;
+	// 5. (the corner's floor at its own place's cell's middle, as it was measured above)
+	out->film = ownApart <= (double)kAvPxCornerFilmReach;
+	return true;
+}
+
+#endif

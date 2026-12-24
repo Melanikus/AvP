@@ -1,0 +1,340 @@
+// The test for avpx/game/weather-water/water_corner_places.h: THE PLACES A CORNER OF THE WATER'S SURFACE READS. What must hold: a corner's own place is its
+// floor's place in its cell; the places beside it are found through the table of neighbours and never through a wall; across a way in a corner reads the
+// place on the other sheet, because the table pairs the two; the fourth place is the one both ways round agree on; a floor that is no cell's ground takes the
+// nearest place within a metre, and carries the running film only within 450 mm; what two neighbouring cells blend at the line between them is the same
+// from either side; and lists that are not what they say (Tao 3: a level makes them) give no places. Written 2026-12-24 for the AvP port.
+// tests/build.ps1 compiles every tests/*_test.cpp file by itself and runs it; main() returns a non-zero result if any check failed. It runs none of the game.
+
+#include <math.h>
+#include <stdio.h>
+
+#include <limits>
+#include <string>
+#include <vector>
+
+#include "water_corner_places.h"
+
+static int checksRun = 0, checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+// A small map with its lists, as the game hands them: cells of a metre from 0, 0; a place is sheet x cells + cell
+struct Scene
+{
+	int cellsX = 0, cellsZ = 0, sheets = 0;
+	std::vector<uint8_t> has;
+	std::vector<float> ground;
+	std::vector<int32_t> next;
+
+	Scene(int x, int z, int s) : cellsX(x), cellsZ(z), sheets(s)
+	{
+		size_t const places = (size_t)x * (size_t)z * (size_t)s;
+
+		has.assign(places, 0);
+		ground.assign(places, 0.0f);
+		next.assign(places * 4u, kAvPxCornerNoPlace);
+	}
+
+	int32_t Place(int sheet, int x, int z) const
+	{
+		return (int32_t)(sheet * cellsX * cellsZ + z * cellsX + x);
+	}
+
+	void Floor(int sheet, int x, int z, float y)
+	{
+		has[(size_t)Place(sheet, x, z)] = 1;
+		ground[(size_t)Place(sheet, x, z)] = y;
+	}
+
+	// the two places are each other's partner: side 0 toward +x, 1 toward -x, 2 toward +z, 3 toward -z
+	void Pair(int32_t a, int32_t b, int sideOfA)
+	{
+		next[(size_t)a * 4u + (size_t)sideOfA] = b;
+		next[(size_t)b * 4u + (size_t)(sideOfA ^ 1)] = a;
+	}
+
+	// every floor of one sheet paired with the floor beside it on that sheet
+	void PairSheet(int sheet)
+	{
+		for (int z = 0; z < cellsZ; z++)
+		{
+			for (int x = 0; x < cellsX; x++)
+			{
+				if (!has[(size_t)Place(sheet, x, z)])
+				{
+					continue;
+				}
+
+				if (x + 1 < cellsX && has[(size_t)Place(sheet, x + 1, z)])
+				{
+					Pair(Place(sheet, x, z), Place(sheet, x + 1, z), 0);
+				}
+
+				if (z + 1 < cellsZ && has[(size_t)Place(sheet, x, z + 1)])
+				{
+					Pair(Place(sheet, x, z), Place(sheet, x, z + 1), 2);
+				}
+			}
+		}
+	}
+
+	AvPxCornerField Field() const
+	{
+		AvPxCornerField f;
+
+		f.cellsX = cellsX;
+		f.cellsZ = cellsZ;
+		f.sheets = sheets;
+		f.originX = 0.0;
+		f.originZ = 0.0;
+		f.cellSize = 1000.0;
+		f.has = has.data();
+		f.ground = ground.data();
+		f.next = next.data();
+		f.places = has.size();
+		f.nexts = next.size();
+		return f;
+	}
+};
+
+static bool Close(float a, float b)
+{
+	return fabsf(a - b) < 0.0005f;
+}
+
+// What the four places blend to, each place holding the number its name is (so two readings are the same blend only if they read the same places by the same shares)
+static double BlendOfNames(AvPxCornerPlaces const &p)
+{
+	float w[4];
+
+	AvPxCorner_Weights(p, w);
+	return (double)w[0] * p.place[0] + (double)w[1] * p.place[1] + (double)w[2] * p.place[2] + (double)w[3] * p.place[3];
+}
+
+int main()
+{
+	printf("An open floor, every cell paired with the cell beside it:\n");
+	{
+		Scene s(3, 3, 1);
+
+		for (int z = 0; z < 3; z++)
+		{
+			for (int x = 0; x < 3; x++)
+			{
+				s.Floor(0, x, z, 100.0f);
+			}
+		}
+
+		s.PairSheet(0);
+
+		AvPxCornerPlaces p = {};
+		bool found = AvPxCorner_Places(s.Field(), 1500.0, 1500.0, 100.0, 0.0, 0.0, &p);
+
+		Check(found && p.place[0] == 4 && p.place[1] == 4 + 1 && p.place[2] == 4 + 3 && p.place[3] == 4 + 4 && Close(p.shareX, 0.0f) && Close(p.shareZ, 0.0f) && p.film,
+			"at a cell's middle: its own place, and nothing of the others");
+
+		found = AvPxCorner_Places(s.Field(), 1750.0, 1250.0, 100.0, 0.0, 0.0, &p);
+		Check(found && p.place[0] == 4 && p.place[1] == 5 && p.place[2] == 1 && p.place[3] == 2 && Close(p.shareX, 0.25f) && Close(p.shareZ, 0.25f),
+			"a quarter of a cell toward +x and -z: the place toward +x, the one toward -z and the one across, a quarter each way");
+
+		float w[4];
+
+		AvPxCorner_Weights(p, w);
+		Check(Close(w[0], 0.5625f) && Close(w[1], 0.1875f) && Close(w[2], 0.1875f) && Close(w[3], 0.0625f) && Close(w[0] + w[1] + w[2] + w[3], 1.0f),
+			"the four shares are the two ways' shares multiplied, and add up to one");
+
+		AvPxCornerPlaces q = {};
+		bool const left = AvPxCorner_Places(s.Field(), 1999.5, 1300.0, 100.0, 0.0, 0.0, &p);
+		bool const right = AvPxCorner_Places(s.Field(), 2000.5, 1300.0, 100.0, 0.0, 0.0, &q);
+
+		Check(left && right && p.place[0] == 4 && q.place[0] == 5 && fabs(BlendOfNames(p) - BlendOfNames(q)) < 0.01,
+			"on the line between two cells: the same blend of the same places from either side");
+
+		found = AvPxCorner_Places(s.Field(), 3000.0, 3000.0, 100.0, 0.0, 0.0, &p);
+		Check(found && p.place[0] == 8 && p.place[1] == 8 && p.place[2] == 8 && p.place[3] == 8,
+			"on the map's far corner: the last cell's place, and its own for every side that has none");
+	}
+
+	printf("A wall, and the way round its end:\n");
+	{
+		Scene s(2, 2, 1);
+
+		s.Floor(0, 0, 0, 0.0f);
+		s.Floor(0, 1, 0, 0.0f);
+		s.Floor(0, 0, 1, 0.0f);
+		s.Floor(0, 1, 1, 0.0f);
+		// a wall between cell 0,0 and cell 1,0: no pair there; every other side paired
+		s.Pair(s.Place(0, 0, 0), s.Place(0, 0, 1), 2);
+		s.Pair(s.Place(0, 1, 0), s.Place(0, 1, 1), 2);
+		s.Pair(s.Place(0, 0, 1), s.Place(0, 1, 1), 0);
+
+		AvPxCornerPlaces p = {};
+		bool const found = AvPxCorner_Places(s.Field(), 800.0, 800.0, 0.0, 0.0, 0.0, &p);
+
+		Check(found && p.place[0] == 0 && p.place[1] == 0 && p.place[2] == 2 && p.place[3] == 3,
+			"beside a wall: the wall's side keeps the corner's own place (nothing is read through a wall); the place across is the one reached round the wall's end");
+	}
+
+	printf("The two ways round to the fourth place:\n");
+	{
+		Scene s(2, 2, 2);
+
+		s.Floor(0, 0, 0, 0.0f);
+		s.Floor(0, 1, 0, 0.0f);
+		s.Floor(0, 0, 1, 0.0f);
+		s.Floor(0, 1, 1, 0.0f);
+		s.Floor(1, 1, 1, 0.0f);
+		s.Pair(s.Place(0, 0, 0), s.Place(0, 1, 0), 0);
+		s.Pair(s.Place(0, 0, 0), s.Place(0, 0, 1), 2);
+		// by +x then +z the first sheet's place; by +z then +x the second sheet's: the two ways disagree
+		s.next[(size_t)s.Place(0, 1, 0) * 4u + 2u] = s.Place(0, 1, 1);
+		s.next[(size_t)s.Place(0, 0, 1) * 4u + 0u] = s.Place(1, 1, 1);
+
+		AvPxCornerPlaces p = {};
+		bool found = AvPxCorner_Places(s.Field(), 800.0, 800.0, 0.0, 0.0, 0.0, &p);
+
+		Check(found && p.place[1] == 1 && p.place[2] == 2 && p.place[3] == 0, "the two ways round name different places: the corner keeps its own place for the fourth");
+
+		s.next[(size_t)s.Place(0, 0, 1) * 4u + 0u] = s.Place(0, 1, 1);
+		found = AvPxCorner_Places(s.Field(), 800.0, 800.0, 0.0, 0.0, 0.0, &p);
+		Check(found && p.place[3] == 3, "the two ways round name one place: that one");
+
+		s.next[(size_t)s.Place(0, 1, 0) * 4u + 2u] = kAvPxCornerNoPlace;
+		found = AvPxCorner_Places(s.Field(), 800.0, 800.0, 0.0, 0.0, 0.0, &p);
+		Check(found && p.place[3] == 3, "only one way round reaches a place: that one");
+	}
+
+	printf("A way in: a yard under the sky, a room under a roof, a doorway between them:\n");
+	{
+		// cells 0 and 1 are the yard (sheet 0); over cells 2 and 3 the first sheet is the roof, 3 m up, and the room's floor is on the second sheet
+		Scene s(4, 1, 2);
+
+		s.Floor(0, 0, 0, 0.0f);
+		s.Floor(0, 1, 0, 0.0f);
+		s.Floor(0, 2, 0, -3000.0f);
+		s.Floor(0, 3, 0, -3000.0f);
+		s.Floor(1, 2, 0, 0.0f);
+		s.Floor(1, 3, 0, 0.0f);
+		s.Pair(s.Place(0, 0, 0), s.Place(0, 1, 0), 0);
+		s.Pair(s.Place(0, 2, 0), s.Place(0, 3, 0), 0);
+		s.Pair(s.Place(1, 2, 0), s.Place(1, 3, 0), 0);
+		s.Pair(s.Place(0, 1, 0), s.Place(1, 2, 0), 0);   // the doorway: the yard's last cell and the room's first
+
+		AvPxCornerPlaces yard = {}, room = {}, roof = {};
+		bool const inYard = AvPxCorner_Places(s.Field(), 1999.0, 500.0, 0.0, 0.0, 0.0, &yard);
+		bool const inRoom = AvPxCorner_Places(s.Field(), 2001.0, 500.0, 0.0, 0.0, 0.0, &room);
+
+		Check(inYard && yard.place[0] == s.Place(0, 1, 0) && yard.place[1] == s.Place(1, 2, 0),
+			"the yard's corner by the doorway reads the room's place, on the other sheet: the table pairs them");
+		Check(inRoom && room.place[0] == s.Place(1, 2, 0) && room.place[1] == s.Place(0, 1, 0),
+			"the room's corner by the doorway is on its floor's own place (not the roof's over it) and reads the yard's");
+		Check(inYard && inRoom && fabs(BlendOfNames(yard) - BlendOfNames(room)) < 0.02, "on the doorway's line both blend the same two places by the same shares: one height");
+
+		bool const onRoof = AvPxCorner_Places(s.Field(), 2001.0, 500.0, -3000.0, 0.0, 0.0, &roof);
+
+		Check(onRoof && roof.place[0] == s.Place(0, 2, 0) && roof.place[1] == s.Place(0, 2, 0),
+			"the roof's corner over the same spot is on the roof's place, and reads nothing of the yard 3 m under it (no pair)");
+	}
+
+	printf("A floor that is no cell's ground:\n");
+	{
+		Scene s(3, 1, 1);
+
+		s.Floor(0, 0, 0, 0.0f);
+		s.Floor(0, 1, 0, 0.0f);
+		s.PairSheet(0);
+
+		AvPxCornerPlaces p = {};
+		bool found = AvPxCorner_Places(s.Field(), 1200.0, 500.0, -300.0, 0.0, 0.0, &p);
+
+		Check(found && p.place[0] == 1 && p.film, "a tread 300 mm over its cell's ground: that ground's place, with the running film");
+
+		found = AvPxCorner_Places(s.Field(), 1200.0, 500.0, -798.0, 0.0, 0.0, &p);
+		Check(found && p.place[0] == 1 && !p.film, "a rail's top 798 mm over the bed: the bed's place, wet only by what stands over it (no film of its own)");
+
+		found = AvPxCorner_Places(s.Field(), 1200.0, 500.0, -1001.0, 0.0, 0.0, &p);
+		Check(!found, "a ledge more than a metre from every place round it: no places");
+
+		found = AvPxCorner_Places(s.Field(), 2100.0, 500.0, 0.0, 0.0, 0.0, &p);
+		Check(found && p.place[0] == 1 && p.place[1] == 1 && Close(p.shareX, 0.5f) && p.film,
+			"a strip of the floor in a cell with no ground of its own (along a wall): the cell beside it on its floor, and no further");
+
+		// a sloping floor: 100 mm down for every metre toward +x; the corner is 400 mm before its cell's middle, so 40 mm higher than the ground there
+		s.ground[1] = 150.0f;
+		found = AvPxCorner_Places(s.Field(), 1100.0, 500.0, 110.0, 0.1, 0.0, &p);
+		Check(found && p.place[0] == 1 && p.film, "a corner of a sloping floor is held against its floor's height at the cell's middle");
+	}
+
+	printf("Two floors over one cell: each corner on its own:\n");
+	{
+		Scene s(1, 1, 3);
+
+		s.Floor(0, 0, 0, -6000.0f);
+		s.Floor(1, 0, 0, -3000.0f);
+		s.Floor(2, 0, 0, 0.0f);
+
+		AvPxCornerPlaces p = {};
+
+		Check(AvPxCorner_Places(s.Field(), 500.0, 500.0, -3010.0, 0.0, 0.0, &p) && p.place[0] == 1, "the middle floor's corner: the middle floor's place");
+		Check(AvPxCorner_Places(s.Field(), 500.0, 500.0, -2400.0, 0.0, 0.0, &p) && p.place[0] == 1 && !p.film, "600 mm over the middle floor: still its place, the nearest");
+		Check(AvPxCorner_Places(s.Field(), 500.0, 500.0, -10.0, 0.0, 0.0, &p) && p.place[0] == 2, "the lowest floor's corner: the lowest floor's place");
+	}
+
+	printf("Lists that are not what they say (Tao 3):\n");
+	{
+		Scene s(2, 2, 1);
+
+		for (int c = 0; c < 4; c++)
+		{
+			s.has[(size_t)c] = 1;
+		}
+
+		s.PairSheet(0);
+
+		AvPxCornerPlaces p = {};
+		float const none = std::numeric_limits<float>::quiet_NaN();
+		double const endless = std::numeric_limits<double>::infinity();
+
+		Check(!AvPxCorner_Places(s.Field(), (double)none, 500.0, 0.0, 0.0, 0.0, &p) && !AvPxCorner_Places(s.Field(), 500.0, 500.0, (double)none, 0.0, 0.0, &p)
+			&& !AvPxCorner_Places(s.Field(), 500.0, endless, 0.0, 0.0, 0.0, &p) && !AvPxCorner_Places(s.Field(), 500.0, 500.0, 0.0, (double)none, 0.0, &p),
+			"a place, a height or a slope that is no number: no places");
+		Check(!AvPxCorner_Places(s.Field(), -1500.0, 500.0, 0.0, 0.0, 0.0, &p) && !AvPxCorner_Places(s.Field(), 500.0, 1.0e12, 0.0, 0.0, 0.0, &p),
+			"a place far off the map: no places");
+
+		AvPxCornerField f = s.Field();
+
+		f.places = 3;
+		Check(!AvPxCorner_Places(f, 500.0, 500.0, 0.0, 0.0, 0.0, &p), "lists shorter than the map's places: no places");
+		f = s.Field();
+		f.cellSize = 0.0;
+		Check(!AvPxCorner_Places(f, 500.0, 500.0, 0.0, 0.0, 0.0, &p), "a cell of no size: no places");
+		f = s.Field();
+		f.sheets = 9;
+		Check(!AvPxCorner_Places(f, 500.0, 500.0, 0.0, 0.0, 0.0, &p), "more sheets than the most: no places");
+		f = s.Field();
+		f.next = nullptr;
+		Check(!AvPxCorner_Places(f, 500.0, 500.0, 0.0, 0.0, 0.0, &p) && !AvPxCorner_Places(s.Field(), 500.0, 500.0, 0.0, 0.0, 0.0, nullptr), "a list that is not there: no places");
+
+		s.next[0] = 99;
+		s.next[2] = -7;
+		Check(AvPxCorner_Places(s.Field(), 800.0, 800.0, 0.0, 0.0, 0.0, &p) && p.place[1] == 0 && p.place[2] == 0, "a partner's name past the lists, or under nothing: the corner keeps its own place");
+
+		s.next[0] = 3;   // the cell across, not the cell beside
+		Check(AvPxCorner_Places(s.Field(), 800.0, 300.0, 0.0, 0.0, 0.0, &p) && p.place[1] == 0, "a partner that is not the cell beside: the corner keeps its own place");
+
+		s.ground[0] = none;
+		Check(AvPxCorner_Places(s.Field(), 400.0, 400.0, 0.0, 0.0, 0.0, &p) && p.place[0] != 0, "a place whose height is no number is no corner's own place");
+	}
+
+	printf("%d checks, %d failed\n", checksRun, checksFailed);
+	return checksFailed ? 1 : 0;
+}

@@ -89,6 +89,7 @@ int main()
 		{ "avpx/renderer/shared/flood_snow_draw.cpp", { "length", "s.wallHeight", "outLength", "l.footY", "l.fallSeconds", "l.drift", "flat", "endY" } },
 		{ "avpx/game/weather-water/avpx_rain_roofs_level.cpp", { "lip.fallSeconds" } },
 		{ "avpx/game/weather-water/water_step.h", { "depthMm", "dropMm", "head", "n.cellMm", "n.stepSeconds", "stepSeconds" } },
+		{ "avpx/game/weather-water/water_corner_places.h", {} },
 		{ "avpx/game/weather-water/water_floor_sheets.h", {} },
 		{ "avpx/game/weather-water/water_cover_area.h", {} },
 		{ "avpx/game/weather-water/rock_bodies.h", {} },
