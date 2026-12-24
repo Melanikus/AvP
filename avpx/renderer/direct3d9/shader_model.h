@@ -17,11 +17,13 @@
 // length, for the depth a ball's pixel gives, and for the sky's body shaders they share. The star globe's ("starGlobe", added the same day:
 // the stars and gas clouds round a system, avpx/renderer/shared/star_globe.h) needs 3 for its length and its noise volume. The flood and the snow ("floodSnow", added 2026-12-22: the rain and snow proof of concept) need 3 for the loops of their water.
 // The rain ("rain", added 2026-12-23) needs 3 because its vertex shader reads the card's water, to end each drop at a pool's surface; a card with model 2 only draws no AvPx rain, and the log says so.
+// The one water surface ("waterSurface", added 2026-12-24) needs 3 because its vertex shader reads the card's water at the places each corner names; a card with model 2 only draws no card water.
 inline bool ShaderNeedsModel3(const std::string &fileName)
 {
 	return fileName.compare(0, 6, "shadow") == 0 || fileName.compare(0, 7, "surface") == 0 || fileName.compare(0, 5, "light") == 0 || fileName.compare(0, 6, "relief") == 0 ||
 		fileName.compare(0, 5, "debug") == 0 || fileName.compare(0, 14, "underwaterTone") == 0 || fileName.compare(0, 6, "editor") == 0 || fileName.compare(0, 9, "starGlobe") == 0 ||
 		fileName.compare(0, 4, "snow") == 0 || fileName.compare(0, 4, "rain") == 0 ||
+		fileName.compare(0, 12, "waterSurface") == 0 ||
 		fileName.compare(0, 9, "floodSnow") == 0;   // the flood, the snow and the bridge strips (added 2026-12-22 for the AvP port): loops and long sums
 }
 
