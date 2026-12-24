@@ -91,6 +91,8 @@
 
 #include <math.h>
 
+#include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
+
 float const kAvPxStepGravity = 9810.0f;    // mm a second a second
 float const kAvPxStepWeir = 1.70f;         // the weir's number, metres and seconds (a broad edge)
 float const kAvPxStepLeast = 0.01f;        // mm: a pair with less than this standing over its higher ground passes nothing
@@ -123,7 +125,7 @@ inline float AvPxStep_Saturate(float v)
 // a number that is one, or 0
 inline float AvPxStep_Clean(float v)
 {
-	return (v == v && v > -1.0e30f && v < 1.0e30f) ? v : 0.0f;
+	return (!IsNaN(v) && v > -1.0e30f && v < 1.0e30f) ? v : 0.0f;
 }
 
 // mm of depth a step, from mm2 a second across a cell's side, and back
@@ -153,7 +155,7 @@ inline float AvPxStep_Weir(float headMm, AvPxStepNumbers const &n)
 // than the ceiling, as mm2 a second a mm of side
 inline float AvPxStep_FrictionFlow(float depthMm, float dropMm, AvPxStepNumbers const &n)
 {
-	if (!(depthMm > 0.0f) || !(dropMm > 0.0f))
+	if (IsNaN(depthMm) || !(depthMm > 0.0f) || IsNaN(dropMm) || !(dropMm > 0.0f))
 	{
 		return 0.0f;
 	}
@@ -195,7 +197,7 @@ inline float AvPxStep_Head(AvPxStepCell me, AvPxStepCell partner)
 	float const bedMe = -me.ground, bedPartner = -partner.ground;
 	float const head = ((bedMe + depthMe) > (bedPartner + depthPartner) ? (bedMe + depthMe) : (bedPartner + depthPartner)) - (bedMe > bedPartner ? bedMe : bedPartner);
 
-	return (head > kAvPxStepLeast && (depthMe > 0.0f || depthPartner > 0.0f) && bedMe == bedMe && bedPartner == bedPartner) ? head : 0.0f;
+	return (!IsNaN(head) && head > kAvPxStepLeast && (depthMe > 0.0f || depthPartner > 0.0f) && !IsNaN(bedMe) && !IsNaN(bedPartner)) ? head : 0.0f;
 }
 
 // WHAT THE CARD KEEPS OF A PAIR beside its flow, for each cell's four sides (snowCardPairs.psh): the water standing at it, with the pair's KIND as its sign:
@@ -221,7 +223,7 @@ inline float AvPxStep_HeldSpeed(float speed, AvPxStepNumbers const &n)
 // long, gives 0. It depends on the step's length alone: the card's sender works it out once and sends it in a constant, and the measure calls it too (nobody writes the power twice)
 inline float AvPxStep_JumpShare(float stepSeconds)
 {
-	if (!(stepSeconds > 0.0f) || !(stepSeconds < 1.0e6f))
+	if (IsNaN(stepSeconds) || !(stepSeconds > 0.0f) || !(stepSeconds < 1.0e6f))
 	{
 		return 0.0f;
 	}
@@ -261,7 +263,7 @@ inline float AvPxStep_JumpWeight(float q, float before, float after, float headB
 inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, float lastBefore, float lastAfter, float headBefore, float headAfter, bool inLine,
                            AvPxStepNumbers const &n, bool beforeIsAFall = true, bool afterIsAFall = true)
 {
-	if (!me.has || !partner.has || !(n.cellMm > 0.0f) || !(n.stepSeconds > 0.0f))
+	if (!me.has || !partner.has || IsNaN(n.cellMm) || !(n.cellMm > 0.0f) || IsNaN(n.stepSeconds) || !(n.stepSeconds > 0.0f))
 	{
 		return 0.0f;
 	}
@@ -273,7 +275,7 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 	float const ledge = bedMe > bedPartner ? bedMe : bedPartner;
 	float const head = (topMe > topPartner ? topMe : topPartner) - ledge;   // the water standing over the higher ground
 
-	if (!(head > kAvPxStepLeast) || (depthMe <= 0.0f && depthPartner <= 0.0f) || !(bedMe == bedMe) || !(bedPartner == bedPartner))
+	if (IsNaN(head) || !(head > kAvPxStepLeast) || (depthMe <= 0.0f && depthPartner <= 0.0f) || IsNaN(bedMe) || IsNaN(bedPartner))
 	{
 		return 0.0f;
 	}

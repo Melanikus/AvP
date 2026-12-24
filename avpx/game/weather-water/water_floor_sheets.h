@@ -30,6 +30,8 @@
 #include <map>
 #include <vector>
 
+#include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
+
 int const kAvPxSheetsMost = 8;                 // ours: the most sheets (water_tall.h kAvPxTallMostSheets is the same number: the tall picture's)
 int const kAvPxSheetsMostFacesOverACell = 64;  // ours: the faces looked through over one cell; a cell with more gets no floors under its first (counted)
 int const kAvPxSheetsMostCorners = 8;          // a face's corners at most (the build-up's floors have eight)
@@ -54,7 +56,7 @@ inline int AvPxSheets_FloorsOfACell(std::vector<AvPxSheetsOver> const &over, dou
 	if (lowRoom) { *lowRoom = false; }
 	if (crowded) { *crowded = false; }
 
-	if (!floors || most < 1 || !(firstY == firstY))
+	if (!floors || most < 1 || IsNaN(firstY))
 	{
 		return 0;
 	}
@@ -258,7 +260,7 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 	{
 		AvPxSheetsPlace const &place = places[p];
 		bool const good = place.cell >= 0 && place.cell < cells && place.face >= 0 && (size_t)place.face < faceCount && faces[(size_t)place.face].corners >= 3
-			&& faces[(size_t)place.face].corners <= kAvPxSheetsMostCorners && place.y == place.y && floorsOverCell[(size_t)place.cell] < kAvPxSheetsMostFacesOverACell
+			&& faces[(size_t)place.face].corners <= kAvPxSheetsMostCorners && !IsNaN(place.y) && floorsOverCell[(size_t)place.cell] < kAvPxSheetsMostFacesOverACell
 			&& !(onFirst(p) && hasFirst[(size_t)place.cell]);
 
 		if (!good)
