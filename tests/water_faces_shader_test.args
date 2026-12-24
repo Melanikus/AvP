@@ -1,0 +1,4 @@
+/std:c++17 /EHsc /MD /J /W3 /sdl /FC /O2 /D_MSVC_STL_HARDENING=1 /Itests/every_test /FIevery_test.h
+/DWIN32_LEAN_AND_MEAN /DNDEBUG /D_CRT_SECURE_NO_DEPRECATE /fp:fast
+/Iavpx/game/weather-water /Iavpx/engine/maths
+tests/water_faces_shader_test.cpp
