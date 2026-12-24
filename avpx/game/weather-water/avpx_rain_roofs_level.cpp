@@ -1125,19 +1125,28 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		return true;
 	};
 	// WHERE THE FIELD SENDS THE WATER THAT GOES OVER AN EDGE: asked of THE CARD'S OWN TABLE, the very numbers the card's step runs on (AvPxBuildUpCard next:
-	// a list a sheet, four a cell: a partner's place, under nothing for none, and a fall of its own written -(the low place + 2): water_under_cover.h). A
-	// number that is no place of these lists, or names a cell with no floor there, is no way
-	AvPxBuildUpCard const &card = AvPxBuildUpCardInputs;
+	// a list a sheet, four a cell: a partner's place, under nothing for none, and a fall of its own written -(the low place + 2): water_under_cover.h). AS
+	// THE CARD WILL RUN IT: the card makes a fall of its own NONE when its foot has no room for one more landing (AvPxUnderCover_Landings: a fourth onto one
+	// place), so that no place sends what no place adds; the same is done here to a copy first, or such a fall would hang with nothing ever sent over it.
+	// A number that is no place of these lists, or names a cell with no floor there, is no way
+	std::vector<std::vector<float> > table = AvPxBuildUpCardInputs.next, tablesLandings;
+	long long landingsMade = 0, fallsWithNoLanding = 0;
+
+	if (!AvPxUnderCover_Landings(view.cellsX, view.cellsZ, &table, &tablesLandings, &landingsMade, &fallsWithNoLanding))
+	{
+		table.clear();   // (lists that are not the map's: no way is told, and no fall hangs)
+	}
+
 	auto const slotOf = [&](int32_t place, int side, int32_t *to) -> bool
 	{
 		size_t const sheet = (size_t)place / cells, cell = (size_t)place % cells, at = cell * 4u + (size_t)side;
 
-		if (place < 0 || side < 0 || side > 3 || sheet >= card.next.size() || at >= card.next[sheet].size())
+		if (place < 0 || side < 0 || side > 3 || sheet >= table.size() || at >= table[sheet].size())
 		{
 			return false;
 		}
 
-		float const said = card.next[sheet][at];
+		float const said = table[sheet][at];
 
 		if (!IsRealNumberFrom(said, -1.0e8f, 1.0e8f))
 		{
@@ -1394,7 +1403,8 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		+ std::to_string(kAvPxFacesRows) + " rows, " + std::to_string(faces.onWalls) + " rest on a wall under their brink, " + std::to_string(faces.endOnThePlace)
 		+ " end at their landing place's ground for want of a floor of the level within a metre of it, " + std::to_string(onCeilingsBacks) + " land on a ceiling's back (a floor whose water is not drawn); "
 		+ std::to_string(faces.corners) + " corners and " + std::to_string(faces.triangles) + " triangles added, " + std::to_string(faces.capped) + " brinks left with no fall for the ground's caps; "
-		+ std::to_string(faces.faceTriangles) + " triangles are a face's (the risers' and the falls'); of the falls' corners " + std::to_string(fallsNoBrinkPlace) + " have no brink's place");
+		+ std::to_string(faces.faceTriangles) + " triangles are a face's (the risers' and the falls'); of the falls' corners " + std::to_string(fallsNoBrinkPlace) + " have no brink's place; "
+		+ std::to_string(fallsWithNoLanding) + " falls of their own in the table have no room at their foot and are no way, as on the card");
 
 	AvPxWaterSurfaceCorners.swap(mesh.corners);
 	AvPxWaterSurfaceIndices.swap(mesh.indices);
