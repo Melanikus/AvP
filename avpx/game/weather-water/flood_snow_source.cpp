@@ -8,6 +8,7 @@
 #include "avpx_weather_buildup.h"
 #include "sky_volumes.h"
 #include "snow_area.h"
+#include "water_cover_area.h"   // the water's sheets, made from today's two grounds
 
 #include <vector>
 
@@ -18,6 +19,20 @@ namespace
 	std::vector<FloodSnowFloorView> floorViews;
 	std::vector<FloodSnowWallView> wallViews;
 	FloodSnowTrailView trailView;
+
+	// THE WATER'S SHEETS of each module (water_cover_area.h SheetsOfTwoGrounds), made again only when what they are made from has moved: the lists and sizes it read, or the cut
+	struct SheetKey
+	{
+		const uint8_t *open;
+		const int32_t *floor;
+		const uint8_t *under;
+		const int32_t *underY;
+		int cellsX, cellsZ, originX, originZ, cellSize, floorCount;
+		unsigned cutVersion;
+		bool made;
+	};
+	std::vector<WaterCover::TwoGroundSheets> sheetStore;
+	std::vector<SheetKey> sheetKeys;
 	std::vector<FloodSnowDoorBoxView> doorBoxViews;
 	const AvPxBuildUpWall *wallsCopiedFrom = nullptr;   // the wall list the views were copied from, and its length: the walls are made once a level,
 	size_t wallsCopied = 0;                             // so they are copied again only when the list is a new one
@@ -109,6 +124,39 @@ const FloodSnowSource *FloodSnow_Source()
 		}
 
 		floorViews.push_back(v);
+	}
+
+	// the water's sheets, per module, by the module's own lists (a module passed over has none)
+	sheetStore.resize(views.size());
+	sheetKeys.resize(views.size(), SheetKey());
+
+	for (size_t i = 0; i < views.size(); i++)
+	{
+		FloodSnowModuleView &v = views[i];
+		const SheetKey key = { v.open, v.floor, v.under, v.underY, v.cellsX, v.cellsZ, v.originX, v.originZ, v.cellSize, (int)floorViews.size(), AvPxSnowCutVersion, true };
+		const SheetKey &had = sheetKeys[i];
+
+		if (!v.open || !v.floor || floorViews.empty())
+		{
+			sheetStore[i] = WaterCover::TwoGroundSheets();
+			sheetKeys[i] = SheetKey();
+			continue;
+		}
+
+		if (!had.made || had.open != key.open || had.floor != key.floor || had.under != key.under || had.underY != key.underY || had.cellsX != key.cellsX || had.cellsZ != key.cellsZ
+			|| had.originX != key.originX || had.originZ != key.originZ || had.cellSize != key.cellSize || had.floorCount != key.floorCount || had.cutVersion != key.cutVersion)
+		{
+			WaterCover::SheetsOfTwoGrounds(floorViews.data(), (int)floorViews.size(), v.cellsX, v.cellsZ, (float)v.originX, (float)v.originZ, (float)v.cellSize, v.open, v.floor, v.under, v.underY, &sheetStore[i]);
+			sheetKeys[i] = key;
+		}
+
+		if (sheetStore[i].sheets >= 1)
+		{
+			v.sheets = sheetStore[i].sheets;
+			v.sheetHas = sheetStore[i].has.data();
+			v.sheetY = sheetStore[i].y.data();
+			v.sky = sheetStore[i].sky.data();
+		}
 	}
 
 	edgeViews.clear();
