@@ -174,6 +174,28 @@ extern std::vector<AvPxBuildUpWallTop> AvPxBuildUpWallTops;
 // none, or for a reach that is no number or over 2 m
 bool AvPxBuildUp_WallTopNear(double x, double y, double z, double reach, AvPxBuildUpWallTop *found);
 
+// A WALL'S OWN SHAPE, DOWN FROM ITS TOP EDGE, as a profile seen along that edge: where a wall's top edge lies within topReach of the place (mx, my, mz) and the
+// wall looks the way given (lookX, lookZ, flat: a parapet's inner face does not), the straight pieces down its face and down the faces stacked under it (each one's
+// top edge within stackReach of the last one's bottom), kAvPxWallDownMostFaces at most, to the ground at the wall's foot (within footSlack of it: reachedGround) or to
+// where the last face ends in the air. A face that leans out over its own foot is not walked. out[i], y[i]: piece i's top (and i + 1 its bottom): how far out from
+// the top edge's line (out[0] is standOff, the caller's own) and how high. False, and faces 0, where no such wall lies under the place.
+// The snow stream's veil runs down it (flood_snow_draw.cpp MakeCurtains), and the water's falls rest on it (water_faces.h): both ask this one walk
+int const kAvPxWallDownMostFaces = 4;
+
+struct AvPxBuildUpWallDown
+{
+	int faces = 0;
+	double out[kAvPxWallDownMostFaces + 1] = {}, y[kAvPxWallDownMostFaces + 1] = {};
+	double outX = 0.0, outZ = 0.0;                                         // the first wall's way out, flat, unit
+	double ax = 0.0, ay = 0.0, az = 0.0, bx = 0.0, by = 0.0, bz = 0.0;     // its top edge
+	double middleTopY = 0.0;                                               // that edge's height under the place
+	double groundY = 0.0;                                                  // the ground at the foot of the last face walked (with faces over 0)
+	bool reachedGround = false;                                            // the last face stands on that ground
+	bool rock = false;                                                     // the first face looks up, 1 to 55 degrees off upright
+};
+
+bool AvPxBuildUp_WallDown(double mx, double my, double mz, double lookX, double lookZ, double topReach, double stackReach, double standOff, double footSlack, AvPxBuildUpWallDown *found);
+
 // THE TRAILS (2026-12-22: the snow takes footprints and trails where the characters walk, and they fill back with the snowfall). A fine map around the
 // player, far finer than the build-up's cells: for each texel, the change to the snow's top there in mm, offset by kAvPxTrailNoChange so it is never
 // below 0 (1000: no change; less: pressed in by a foot; more: the raised rim round a print). The window follows the player and moves by whole texels,

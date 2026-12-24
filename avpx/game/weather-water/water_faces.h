@@ -148,7 +148,7 @@ inline void AvPxFaces_AddFalls(std::vector<Corner> *corners, std::vector<uint32_
 
 		float const ex = b.x - a.x, ez = b.z - a.z, length = sqrtf(ex * ex + ez * ez);
 
-		if (!(length >= kAvPxFacesLeastEdge))
+		if (IsNaN(length) || !(length >= kAvPxFacesLeastEdge))
 		{
 			stats->refused++;
 			continue;
@@ -349,7 +349,7 @@ inline void AvPxFaces_WaysOut(std::vector<Corner> const &corners, std::vector<ui
 	{
 		float const length = sqrtf((*outX)[i] * (*outX)[i] + (*outZ)[i] * (*outZ)[i]);
 
-		if (!(faces[i] > 0.0f) || !(length > 0.0001f))
+		if (IsNaN(length) || !(length > 0.0001f) || !(faces[i] > 0.0f))
 		{
 			(*outX)[i] = 0.0f;   // (two faces looking opposite ways at one corner have no way between them)
 			(*outZ)[i] = 0.0f;

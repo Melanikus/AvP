@@ -5737,6 +5737,159 @@ bool AvPxBuildUp_WallTopNear(double x, double y, double z, double reach, AvPxBui
 	return any;
 }
 
+// A WALL'S OWN SHAPE, DOWN FROM ITS TOP EDGE (avpx_weather_buildup.h AvPxBuildUp_WallDown). The walk the snow stream's veil has always made (it was the
+// veil's own until 2026-12-24), here so the water's falls ask the very same one
+namespace
+{
+	// THE FACE UNDER A TOP EDGE (a listed wall's, or a bare face's: avpx_weather_buildup.h): its unit normal turned to its open side (y grows down: a normal
+	// with y over 0 looks down), its lowest y, and its way out, flat and unit; false for a number that names no face, a face of no area or one with no way out
+	bool FaceUnderWallTop(AvPxBuildUpWallTop const &e, double *nx, double *ny, double *nz, double *bottom, double *outX, double *outZ)
+	{
+		int corners = 0, wayX = 0, wayZ = 0;
+		int const *cx = nullptr, *cy = nullptr, *cz = nullptr;
+
+		if (e.wall >= 0 && (size_t)e.wall < AvPxBuildUpWalls.size())
+		{
+			AvPxBuildUpWall const &w = AvPxBuildUpWalls[(size_t)e.wall];
+			corners = w.corners; cx = w.x; cy = w.y; cz = w.z; wayX = w.outX; wayZ = w.outZ;
+		}
+		else if (e.wall < 0 && e.wall >= -kAvPxBuildUpMostBareFaces && (size_t)(-1 - e.wall) < AvPxBuildUpBareFaces.size())
+		{
+			AvPxBuildUpBareFace const &b = AvPxBuildUpBareFaces[(size_t)(-1 - e.wall)];
+			corners = b.corners; cx = b.x; cy = b.y; cz = b.z; wayX = b.outX; wayZ = b.outZ;
+		}
+
+		double const flat = sqrt((double)wayX * (double)wayX + (double)wayZ * (double)wayZ);
+
+		if (corners < 3 || corners > kAvPxBuildUpFloorMostCorners || IsNaN(flat) || !(flat >= 500.0))
+		{
+			return false;
+		}
+
+		*outX = (double)wayX / flat;
+		*outZ = (double)wayZ / flat;
+
+		double x = 0.0, y = 0.0, z = 0.0;
+		*bottom = (double)cy[0];
+
+		for (int i = 0; i < corners; i++)
+		{
+			int const j = (i + 1) % corners;
+			x += ((double)cy[i] - (double)cy[j]) * ((double)cz[i] + (double)cz[j]);
+			y += ((double)cz[i] - (double)cz[j]) * ((double)cx[i] + (double)cx[j]);
+			z += ((double)cx[i] - (double)cx[j]) * ((double)cy[i] + (double)cy[j]);
+			*bottom = std::max(*bottom, (double)cy[i]);
+		}
+
+		double const length = sqrt(x * x + y * y + z * z);
+
+		if (IsNaN(length) || !(length > 1.0))
+		{
+			return false;
+		}
+
+		double const side = (x * (double)wayX + z * (double)wayZ) < 0.0 ? -1.0 : 1.0;
+		*nx = side * x / length;
+		*ny = side * y / length;
+		*nz = side * z / length;
+		return true;
+	}
+
+	// where a place lies along an edge seen from above, 0 at its start to 1 at its end (held there)
+	double AlongWallTop(AvPxBuildUpWallTop const &e, double x, double z)
+	{
+		double const ex = (double)e.bx - (double)e.ax, ez = (double)e.bz - (double)e.az, length2 = ex * ex + ez * ez;
+		return length2 > 0.0 ? std::max(0.0, std::min(1.0, ((x - (double)e.ax) * ex + (z - (double)e.az) * ez) / length2)) : 0.0;
+	}
+}
+
+bool AvPxBuildUp_WallDown(double mx, double my, double mz, double lookX, double lookZ, double topReach, double stackReach, double standOff, double footSlack, AvPxBuildUpWallDown *found)
+{
+	if (!found)
+	{
+		return false;
+	}
+
+	*found = AvPxBuildUpWallDown();
+
+	AvPxBuildUpWallDown &p = *found;
+
+	if (!IsRealNumber(lookX) || !IsRealNumber(lookZ) || !IsRealNumber(standOff) || !IsRealNumber(footSlack))
+	{
+		return false;   // (the place and the two reaches are held by AvPxBuildUp_WallTopNear)
+	}
+
+	AvPxBuildUpWallTop top = {};
+	double *const pieceOut = p.out, *const pieceY = p.y;
+	int &faces = p.faces;
+	bool &reachedGround = p.reachedGround, &rock = p.rock;
+	double &groundY = p.groundY;
+
+	if (AvPxBuildUp_WallTopNear(mx, my, mz, topReach, &top))
+	{
+		double nx = 0.0, ny = 0.0, nz = 0.0, bottom = 0.0;
+
+		if (FaceUnderWallTop(top, &nx, &ny, &nz, &bottom, &p.outX, &p.outZ))
+		{
+			p.ax = top.ax; p.ay = top.ay; p.az = top.az;
+			p.bx = top.bx; p.by = top.by; p.bz = top.bz;
+
+			// the lip must look the wall's way (not a parapet's inner face), and the wall must not lean out over its own foot
+			if (lookX * p.outX + lookZ * p.outZ >= 0.3)
+			{
+				double const along = AlongWallTop(top, mx, mz);
+				double const edgeX = p.ax + along * (p.bx - p.ax), edgeZ = p.az + along * (p.bz - p.az);
+				p.middleTopY = p.ay + along * (p.by - p.ay);
+				pieceOut[0] = standOff;
+				pieceY[0] = p.middleTopY;
+				rock = -ny > 0.0175 && -ny <= 0.575;   // 1 to 55 degrees off upright, looking up: the rock's own piece takes these to the ground's coat
+				int lastWall = top.wall;
+
+				while (faces < kAvPxWallDownMostFaces && ny <= 0.05 && 1.0 - ny * ny >= 0.05)
+				{
+					// down the face: for each mm lower, this far further out (the face's own slope, seen along the first wall's way out)
+					double const outAMm = (-ny * nx * p.outX - ny * nz * p.outZ) / (1.0 - ny * ny);
+					double const here = AlongWallTop(top, edgeX + p.outX * (pieceOut[faces] - standOff), edgeZ + p.outZ * (pieceOut[faces] - standOff));
+					groundY = (double)top.groundA + here * ((double)top.groundB - (double)top.groundA);
+					double const endY = std::min(bottom, groundY);
+
+					if (IsNaN(endY) || !(endY > pieceY[faces] + 1.0))
+					{
+						break;
+					}
+
+					pieceOut[faces + 1] = pieceOut[faces] + outAMm * (endY - pieceY[faces]);
+					pieceY[faces + 1] = endY;
+					faces++;
+
+					if (bottom >= groundY - footSlack)
+					{
+						reachedGround = true;
+						break;
+					}
+
+					// the face stacked under it, if one's top edge lies at this face's bottom
+					AvPxBuildUpWallTop under = {};
+					double const wx = edgeX + p.outX * (pieceOut[faces] - standOff), wz = edgeZ + p.outZ * (pieceOut[faces] - standOff);
+
+					double underOutX = 0.0, underOutZ = 0.0;   // (the profile keeps the first face's way out)
+
+					if (!AvPxBuildUp_WallTopNear(wx, pieceY[faces], wz, stackReach, &under) || under.wall == lastWall ||
+					    !FaceUnderWallTop(under, &nx, &ny, &nz, &bottom, &underOutX, &underOutZ))
+					{
+						break;
+					}
+
+					lastWall = under.wall;
+					top = under;
+				}
+			}
+		}
+	}
+
+	return p.faces > 0;
+}
+
 // A LISTED ROCK'S FACE NEAR A PLACE (avpx_weather_buildup.h): the cells within reach round it, each one's faces, any within reach in 3D
 bool AvPxBuildUp_RockNear(double x, double y, double z, double reach)
 {

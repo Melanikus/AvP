@@ -85,7 +85,7 @@ int main()
 		{ "avpx/game/weather-water/water_flow_tell.h", { "high", "lengthMm", "cellMm", "stepSeconds", "partner", "net", "standing", "drop", "slot" } },
 		{ "avpx/game/weather-water/water_under_cover.h", { "limit", "pair.apart", "slot" } },
 		{ "avpx/game/weather-water/water_glints.h", { "l.strength" } },
-		{ "avpx/game/weather-water/avpx_weather_buildup.cpp", { "inZ", "inX", "v.cell", "seconds", "reach", "place.cell", "p.up", "up", "fx", "distance" } },
+		{ "avpx/game/weather-water/avpx_weather_buildup.cpp", { "inZ", "inX", "v.cell", "seconds", "reach", "place.cell", "p.up", "up", "fx", "distance", "flat", "endY" } },
 		{ "avpx/renderer/shared/flood_snow_draw.cpp", { "length", "s.wallHeight", "outLength", "l.footY", "l.fallSeconds", "l.drift", "flat", "endY" } },
 		{ "avpx/game/weather-water/avpx_rain_roofs_level.cpp", { "lip.fallSeconds" } },
 		{ "avpx/game/weather-water/water_step.h", { "depthMm", "dropMm", "head", "n.cellMm", "n.stepSeconds", "stepSeconds" } },
@@ -93,6 +93,8 @@ int main()
 		{ "avpx/game/weather-water/water_floor_sheets.h", {} },
 		{ "avpx/game/weather-water/water_cover_area.h", {} },
 		{ "avpx/game/weather-water/rock_bodies.h", {} },
+		{ "avpx/game/weather-water/water_film.h", { "flowMm2", "fallMm", "roughness", "speedCapMms", "hasWall", "cellMm", "stepSeconds" } },
+		{ "avpx/game/weather-water/water_faces.h", { "leans", "angle", "length" } },
 	};
 
 	// (a name, a member or a place in a list: x, a.b, floorY[s])
