@@ -159,6 +159,8 @@ struct RenderCommon
 	class VertexDeclaration	*floodSnowDecl;         // the flood, the snow and the bridge strips in the world (AvPxFloodSnow_DrawOnCard; flood_snow_view.h's FloodSnowCorner)
 	effectID_t				floodEffect;            // floodSnowWater.vsh with floodSnowFlood.psh (the flood, on the snow's ground and picture)
 	effectID_t				groundSnowEffect;       // floodSnowGround.vsh with floodSnowSnow.psh (the snow lying on the floors; snowEffect below is the flakes)
+	class VertexDeclaration	*waterSurfaceDecl;      // the one water surface: a FloodSnowCorner, and beside it as stream 1 what the corner reads of the field (flood_snow_view.h FloodSnowWaterCorner)
+	effectID_t				waterSurfaceEffect;     // waterSurface.vsh with waterSurface.psh (every water corner of the level, in one draw; added 2026-12-24 for the AvP port)
 	effectID_t				drapeEffect;            // floodSnowCornice.vsh with floodSnowCornice.psh (the snow's cornice over a roof's edge; added 2026-12-22 for the AvP port)
 	effectID_t				ballsEffect;            // floodSnowBalls.vsh with floodSnowBalls.psh (the snow's balls, joined along the edges; added 2026-12-22 for the AvP port)
 	effectID_t				skyVolumeEffect;        // floodSnowVolume.vsh with floodSnowVolume.psh (the sky's shadow volumes, counted in the stencil for the snow's cover; added 2026-12-22)

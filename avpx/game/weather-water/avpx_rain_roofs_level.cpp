@@ -997,7 +997,8 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		}
 	}
 
-	// FLOORS LAID EXACTLY ON ONE ANOTHER (the same corners, whatever their order) would carry two sheets of water on one ground: counted, and 0 is right
+	// IDENTICAL FLOORS (the same corners, whatever their order) would carry two sheets of water on one ground: counted, and 0 is right. This finds a floor listed
+	// twice and nothing else: floors that overlap only in part are counted by area, below
 	{
 		std::set<std::vector<std::array<int, 3> > > seen;
 
@@ -1019,6 +1020,65 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 			std::sort(corners.begin(), corners.end());
 			twice += seen.insert(corners).second ? 0 : 1;
+		}
+	}
+
+	// TWO FLOORS THAT OVERLAP ON ONE PLANE (in part, not only the identical ones above) would carry two sheets of water over the ground they share, one on the
+	// other: a darker patch where the water is seen through. Counted where the mesh is made: in every cell that lays two floors or more, at the middles of its
+	// sixteen squares of a quarter of a cell (the mesh's own 250 mm), the points that lie on two laid floors within 5 mm of height of each other. 0 is right
+	long long overlapPoints = 0, overlapCells = 0, pointsAsked = 0;
+
+	if (inCell.made && inCell.laidStart.size() == cells + 1)
+	{
+		for (size_t cell = 0; cell < cells; cell++)
+		{
+			int const from = inCell.laidStart[cell], to = inCell.laidStart[cell + 1];
+
+			if (!anyPlace[cell] || from < 0 || to > (int)inCell.laid.size() || to - from < 2)
+			{
+				continue;
+			}
+
+			float const x0 = (float)view.originX + (float)(cell % (size_t)view.cellsX) * (float)view.cellSize, z0 = (float)view.originZ + (float)(cell / (size_t)view.cellsX) * (float)view.cellSize;
+			long long inThisCell = 0;
+
+			for (int p = 0; p < 16; p++)
+			{
+				float const x = x0 + ((float)(p % 4) + 0.5f) * 0.25f * (float)view.cellSize, z = z0 + ((float)(p / 4) + 0.5f) * 0.25f * (float)view.cellSize;
+				float heights[8];
+				int on = 0;
+				bool two = false;
+
+				for (int k = from; k < to && on < 8; k++)
+				{
+					int const fi = inCell.laid[(size_t)k];
+
+					if (fi < 0 || fi >= floorCount || whole.cut[(size_t)fi] || !FloodSnow::FloorFacesUp(floors[fi]) || !FloodSnow::PointInFloor(floors[fi], x, z))
+					{
+						continue;
+					}
+
+					float const height = FloodSnow::FloorPlaneY(floors[fi], x, z);
+
+					if (!IsRealNumber(height))
+					{
+						continue;
+					}
+
+					for (int h = 0; h < on; h++)
+					{
+						two = two || IsRealNumberFrom(height - heights[h], -FloodSnow::kSeamHeight, FloodSnow::kSeamHeight);
+					}
+
+					heights[on++] = height;
+				}
+
+				pointsAsked++;
+				inThisCell += two ? 1 : 0;
+			}
+
+			overlapPoints += inThisCell;
+			overlapCells += inThisCell > 0 ? 1 : 0;
 		}
 	}
 
@@ -1239,8 +1299,10 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	LogString("AvPx water surface: ONE mesh of the level's floors, each laid whole, and their falls: " + std::to_string(AvPxWaterSurfaceCorners.size()) + " corners, " + std::to_string(AvPxWaterSurfaceIndices.size() / 3)
 		+ " triangles (" + std::to_string(surfaceCorners) + " and " + std::to_string(surfaceIndices / 3) + " before the falls), from " + std::to_string((long long)floorCount - backs) + " floors (" + std::to_string(backs) + " ceilings' backs left out) in " + std::to_string(placeCells) + " cells that have a place, of "
 		+ std::to_string(cells) + "; " + std::to_string(noPlace) + " corners have no place within a metre of their floor (they stay dry), " + std::to_string(withFilm) + " carry the running film; "
-		+ std::to_string(twice) + " floors lie exactly on another floor (two sheets on one ground: 0 is right); made in "
-		+ std::to_string((double)(Platform_Ticks() - started) * 1000.0 / (double)Platform_TicksPerSecond()) + " ms, beside the grounds a sheet, and not drawn yet");
+		+ std::to_string(twice) + " floors are identical to another floor, and " + std::to_string(overlapPoints) + " of " + std::to_string(pointsAsked)
+		+ " points asked (sixteen a cell that lays two floors or more) lie on two laid floors of one plane, in " + std::to_string(overlapCells) + " cells: about "
+		+ std::to_string((long long)((double)overlapPoints * (double)view.cellSize * (double)view.cellSize / 16.0e6)) + " m2 under two sheets of water (0 is right for both); made in "
+		+ std::to_string((double)(Platform_Ticks() - started) * 1000.0 / (double)Platform_TicksPerSecond()) + " ms, beside the grounds a sheet");
 }
 
 void AvPxSnowCut_Make()

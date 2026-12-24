@@ -61,6 +61,11 @@ const FloodSnowSource *FloodSnow_Source()
 	source.underGroundIndexCount = 0;
 	source.underSheetCount = 0;
 	source.underSheets = nullptr;
+	source.waterSurface = nullptr;
+	source.waterSurfaceCorners = 0;
+	source.waterSurfaceIndices = nullptr;
+	source.waterSurfaceIndexCount = 0;
+	source.waterSurfaceRecords = nullptr;
 	source.cutGround = nullptr;
 	source.cutGroundCorners = 0;
 	source.cutGroundIndices = nullptr;
@@ -400,6 +405,43 @@ const FloodSnowSource *FloodSnow_Source()
 			source.underGroundCorners = (int)AvPxWaterUnderCorners.size();
 			source.underGroundIndices = AvPxWaterUnderIndices.data();
 			source.underGroundIndexCount = (int)AvPxWaterUnderIndices.size();
+		}
+	}
+
+	// THE ONE WATER SURFACE, if made: handed over only whole (a record beside every corner, a whole number of triangles inside the ground's caps, every index one of
+	// the corners: looked through once each time the lists are made again), else not at all
+	if (!AvPxWaterSurfaceCorners.empty() && AvPxWaterSurfaceRecords.size() == AvPxWaterSurfaceCorners.size() && AvPxWaterSurfaceIndices.size() >= 3
+		&& AvPxWaterSurfaceIndices.size() % 3 == 0 && AvPxWaterSurfaceCorners.size() <= (size_t)AvPxSnowCutMostCorners() && AvPxWaterSurfaceIndices.size() <= (size_t)AvPxSnowCutMostIndices())
+	{
+		static const uint32_t *surfaceCheckedFor = nullptr;
+		static size_t surfaceCheckedSize = 0;
+		static unsigned surfaceCheckedVersion = 0;
+		static bool surfaceGood = false;
+
+		if (surfaceCheckedFor != AvPxWaterSurfaceIndices.data() || surfaceCheckedSize != AvPxWaterSurfaceIndices.size() || surfaceCheckedVersion != AvPxSnowCutVersion)
+		{
+			surfaceCheckedFor = AvPxWaterSurfaceIndices.data();
+			surfaceCheckedSize = AvPxWaterSurfaceIndices.size();
+			surfaceCheckedVersion = AvPxSnowCutVersion;
+			surfaceGood = true;
+
+			for (uint32_t index : AvPxWaterSurfaceIndices)
+			{
+				if (index >= AvPxWaterSurfaceCorners.size())
+				{
+					surfaceGood = false;
+					break;
+				}
+			}
+		}
+
+		if (surfaceGood)
+		{
+			source.waterSurface = AvPxWaterSurfaceCorners.data();
+			source.waterSurfaceCorners = (int)AvPxWaterSurfaceCorners.size();
+			source.waterSurfaceIndices = AvPxWaterSurfaceIndices.data();
+			source.waterSurfaceIndexCount = (int)AvPxWaterSurfaceIndices.size();
+			source.waterSurfaceRecords = AvPxWaterSurfaceRecords.data();
 		}
 	}
 
