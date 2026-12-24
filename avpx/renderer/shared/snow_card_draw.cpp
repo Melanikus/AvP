@@ -669,11 +669,12 @@ namespace
 	bool FluxAndFall(AvPxBuildUpCard const &inputs, const float *step)
 	{
 		// c1: c, damp, the pipe limit, Manning's n; c2: 0 not the start, the cell mm, the step's seconds, the fastest a pipe sends;
-		// c3: 1 for the step with a flow that keeps going (a proof: card_material.h -rendercardstep=inertial, water_step.h), and the most of its weighting
-		// (only with its pairs' pictures: snowCardPairs.psh writes them just before each step, below)
+		// c3: 1 for the step with a flow that keeps going (a proof: card_material.h -rendercardstep=inertial, water_step.h), the most of its weighting, and (z, the register's
+		// third number, free until now) the share a jump asks of the weighting for this step's length (AvPxStep_JumpShare, the header's own sum, worked out here once for the step
+		// so the shader has no power in it). Only with its pairs' pictures: snowCardPairs.psh writes them just before each step, below
 		bool const keepsGoing = inputs.fluxKeeps && d3d.snowCardPairsEffect != kNullEffectID && card.pairs && card.kinds;
 		float const keeps = keepsGoing ? 1.0f : 0.0f;
-		float const flow[12] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, keeps, inputs.fluxCalm, 0.0f, 0.0f };
+		float const flow[12] = { inputs.fluxSpread, inputs.fluxDamp, inputs.stepUp, inputs.fluxRoughness, 0.0f, inputs.cellMm, inputs.stepSeconds, inputs.fluxSpeedCap, keeps, inputs.fluxCalm, AvPxStep_JumpShare(inputs.stepSeconds), 0.0f };
 		// c1: the step's numbers (OneStep); c2: what the back of a ceiling keeps of its water over this step (snowCardFall.psh; card_material.h RAIN ONLY WHERE THERE IS SKY)
 		float const fall[8] = { step[0], step[1], step[2], step[3], inputs.backKeeps, 0.0f, 0.0f, 0.0f };
 		int const last = card.fluxNow, next = 1 - card.fluxNow;
