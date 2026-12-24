@@ -1049,7 +1049,76 @@ namespace
 			+ std::to_string(made.parts) + " parts (floor faces joined edge to edge; " + std::to_string(made.cuts) + " cut where a part would pass over itself) on " + std::to_string(made.sheets)
 			+ " sheets, cells a sheet " + perSheet + "; the tallest stack " + std::to_string(made.tallestStack) + " floors; " + std::to_string(made.placesLeftOut) + " floors left out past the "
 			+ std::to_string(kAvPxSheetsMost) + " sheets, " + std::to_string(made.placesRefused) + " refused, " + std::to_string(onNone) + " on no sheet in all; " + std::to_string(crowded)
-			+ " cells with more faces over them than are looked through; " + std::to_string(skyWithNoFace) + " open cells whose first face is no floor face (each a part of its own)");
+			+ " cells with more faces over them than are looked through; " + std::to_string(skyWithNoFace) + " open cells whose first face is no floor face (a square of the cell stands for it; squares side by side at one height join)");
+
+		// WHAT EACH SHEET HOLDS: its parts and the heights they lie between; and the three largest parts of the LAST sheet with a cell of each, so the floors that
+		// cost a level its last sheet can be looked at (a sheet is as many texels again in every picture of the map, every step)
+		{
+			struct OnASheet
+			{
+				long long cells = 0;
+				double least = 0.0, most = 0.0;
+				int aCell = -1;
+			};
+
+			std::map<int, OnASheet> partsOf[kAvPxSheetsMost];
+
+			for (size_t i = 0; i < places.size(); i++)
+			{
+				int const s = made.sheetOfPlace[i];
+
+				if (s < 0 || s >= kAvPxSheetsMost)
+				{
+					continue;
+				}
+
+				OnASheet &part = partsOf[s][made.partOfFace[(size_t)places[i].face]];
+
+				part.least = part.cells == 0 ? places[i].y : std::min(part.least, places[i].y);
+				part.most = part.cells == 0 ? places[i].y : std::max(part.most, places[i].y);
+				part.aCell = part.cells == 0 ? places[i].cell : part.aCell;
+				part.cells++;
+			}
+
+			std::string sheetsSaid;
+
+			for (int s = 0; s < made.sheets; s++)
+			{
+				double least = 0.0, most = 0.0;
+				bool any = false;
+
+				for (std::map<int, OnASheet>::const_iterator it = partsOf[s].begin(); it != partsOf[s].end(); ++it)
+				{
+					least = any ? std::min(least, it->second.least) : it->second.least;
+					most = any ? std::max(most, it->second.most) : it->second.most;
+					any = true;
+				}
+
+				sheetsSaid += std::string(s ? "; " : "") + "sheet " + std::to_string(s) + ": " + std::to_string(partsOf[s].size()) + " parts, y " + std::to_string((long long)std::lround(least)) + " to "
+					+ std::to_string((long long)std::lround(most));
+			}
+
+			std::vector<std::pair<long long, int> > largest;   // (cells, part) of the last sheet
+
+			for (std::map<int, OnASheet>::const_iterator it = partsOf[made.sheets - 1].begin(); it != partsOf[made.sheets - 1].end(); ++it)
+			{
+				largest.push_back(std::make_pair(-it->second.cells, it->first));
+			}
+
+			std::sort(largest.begin(), largest.end());
+
+			std::string lastSaid;
+
+			for (size_t k = 0; k < largest.size() && k < 3u; k++)
+			{
+				OnASheet const &part = partsOf[made.sheets - 1][largest[k].second];
+
+				lastSaid += std::string(k ? "; " : "") + "part " + std::to_string(largest[k].second) + " of " + std::to_string(part.cells) + " cells, y " + std::to_string((long long)std::lround(part.least)) + " to "
+					+ std::to_string((long long)std::lround(part.most)) + ", one of them cell " + std::to_string(part.aCell % m.cellsX) + ", " + std::to_string(part.aCell / m.cellsX);
+			}
+
+			LogString("AvPx floors (counted, not yet used): what each sheet holds: " + sheetsSaid + ". The last sheet's largest parts: " + (lastSaid.empty() ? std::string("none") : lastSaid));
+		}
 
 		// THE TABLE OVER THOSE SHEETS, and today's pairs looked for in it
 		AvPxUnderCoverFloors floors;
@@ -1112,6 +1181,21 @@ namespace
 			return s >= 0 ? (long long)((size_t)s * cells + cell) : -1LL;
 		};
 		long long todays = 0, kept = 0, notKept = 0, pairsByFloors = 0;
+		// WHY A PAIR OF TODAY'S IS NOT IN THE NEW TABLE, each such pair under one reason, by today's kind of pair (0 both first faces, 1 both second grounds, 2 one of each):
+		//   0 an end of it has no floor on any sheet now; 1 it is a fall of its own now (one way); 2 that side now passes to another floor of the SAME cell;
+		//   3 that side now passes to another cell; 4 that side has no partner now (a wall found between, or a fall refused)
+		long long lost[3][5] = {};
+		std::string lostSaid;
+		int lostExamples = 0;
+		std::vector<long long> fallsSorted;
+		size_t const placesByFloors = cells * (size_t)made.sheets;
+
+		for (size_t i = 0; i + 1u < falls.size(); i += 2u)
+		{
+			fallsSorted.push_back((long long)falls[i] * (long long)placesByFloors + (long long)falls[i + 1u]);
+		}
+
+		std::sort(fallsSorted.begin(), fallsSorted.end());
 
 		for (size_t place = 0; place < cells * 2u; place++)
 		{
@@ -1135,8 +1219,50 @@ namespace
 				else
 				{
 					notKept++;
+
+					int const kind = (place < cells && (size_t)to < cells) ? 0 : ((place >= cells && (size_t)to >= cells) ? 1 : 2);
+					int why = 4;
+
+					if (a < 0 || b < 0)
+					{
+						why = 0;
+					}
+					else if (std::binary_search(fallsSorted.begin(), fallsSorted.end(), a * (long long)placesByFloors + b) || std::binary_search(fallsSorted.begin(), fallsSorted.end(), b * (long long)placesByFloors + a))
+					{
+						why = 1;
+					}
+					else if (byFloors.next[(size_t)a * 4u + (size_t)side] != kAvPxUnderCoverNone)
+					{
+						why = ((size_t)byFloors.next[(size_t)a * 4u + (size_t)side] % cells == (size_t)b % cells) ? 2 : 3;
+					}
+
+					lost[kind][why]++;
+
+					if (lostExamples < 6 && why != 1)
+					{
+						size_t const cellA = place % cells, cellB = (size_t)to % cells;
+
+						lostSaid += std::string(lostExamples ? "; " : "") + "cell " + std::to_string(cellA % (size_t)m.cellsX) + ", " + std::to_string(cellA / (size_t)m.cellsX) + (place < cells ? " (first face" : " (second ground")
+							+ ", y " + std::to_string((long long)std::lround(place < cells ? firstFaceY[cellA] : second[cellA])) + ") with cell " + std::to_string(cellB % (size_t)m.cellsX) + ", " + std::to_string(cellB / (size_t)m.cellsX)
+							+ ((size_t)to < cells ? " (first face" : " (second ground") + ", y " + std::to_string((long long)std::lround((size_t)to < cells ? firstFaceY[cellB] : second[cellB])) + "): reason " + std::to_string(why);
+						lostExamples++;
+					}
 				}
 			}
+		}
+
+		if (notKept > 0)
+		{
+			char const *const kinds[3] = { "both first faces", "both second grounds", "a first face and a second ground" };
+			std::string byKind;
+
+			for (int k = 0; k < 3; k++)
+			{
+				byKind += std::string(k ? "; " : "") + kinds[k] + ": " + std::to_string(lost[k][0]) + " / " + std::to_string(lost[k][1]) + " / " + std::to_string(lost[k][2]) + " / " + std::to_string(lost[k][3]) + " / " + std::to_string(lost[k][4]);
+			}
+
+			LogString("AvPx floors (counted, not yet used): today's " + std::to_string(notKept) + " pairs that the new table has not, by today's kind, each as: (0) an end has no floor now / (1) a fall of its own now / "
+				"(2) that side passes to another floor of the same cell / (3) to another cell / (4) no partner there now: " + byKind + ". Some of them (never a fall of its own): " + (lostSaid.empty() ? std::string("none") : lostSaid));
 		}
 
 		for (size_t i = 0; i < byFloors.next.size(); i += 2u)   // (sides 0 and 2 of every place: each pair once)
