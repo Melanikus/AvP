@@ -21,7 +21,11 @@ float HeightFogTopOver(float a, float b, float ceiling, float s)
 {
     float above = max(0.0f, min(b, ceiling) - a);              // the heights above the ceiling: all of the top layer's strength
     float from = max(a, ceiling);                               // the heights under it: the layer thinning away
-    float under = b > from ? s * (exp(-(from - ceiling) / s) - exp(-(b - ceiling) / s)) : 0.0f;
+    // (the lower end taken no higher than `from`: both powers are then of nothing or less, and where no height lies under the ceiling the two are the same
+    // and the sum is nothing by itself. Written "b > from ? the two powers : 0", a vertex shader, which has no instruction that picks one of two and works
+    // both out, raised e to more than a number holds for a line wholly above the ceiling (a flake far over a low module's top, seen from inside it): an
+    // endless number, and times 0 that is no number at all. tests/compiled_shader_rows_test.cpp runs both shaders' code of it)
+    float under = s * (exp(-(from - ceiling) / s) - exp(-(max(b, from) - ceiling) / s));
     return above + under;
 }
 
@@ -39,7 +43,7 @@ float HeightFogAmount(float3 from, float3 to, float ceiling, float layer, float 
     // the top part: summed over the heights and spread over the line's length; a line that is all but level (under 2 cm of rise, where the sum's two
     // nearly equal parts would lose their digits) takes the density at its middle
     float level = HeightFogTopOver(0.5f * (y0 + y1) - 0.5f, 0.5f * (y0 + y1) + 0.5f, ceiling, s);
-    float topAmount = rise > 20.0f ? HeightFogTopOver(y0, y1, ceiling, s) * d / rise : level * d;
+    float topAmount = rise > 20.0f ? HeightFogTopOver(y0, y1, ceiling, s) * d / max(rise, 20.0f) : level * d;   // (never divided by nothing: a level line has no rise)
     return low * d + top * topAmount;
 }
 
