@@ -10,7 +10,8 @@
 //   - and the row is shown able to fail: the sums told a wrong scene differ from the code;
 //   - and the runner itself: a number that is none, 1 over nothing, an instruction it does not know;
 //   - THE GROUND'S OWN SHADERS, whole (they have no sums in C++ to be held against): compiled as the game compiles them and run on any settings and
-//     pictures under both readings of what a card does with 1 over nothing: no try may write a number that is none under the harder one.
+//     pictures under both readings of what a card does with 1 over nothing: no try may write a number that is none under the harder one;
+//   - THE FLAKES' VERTEX SHADER: the height fog's sum for a flake far over a low module's top, and a column of flakes that falls straight (no slant).
 // The readers are functions, not shaders, so each is compiled through a few lines that only hand it its numbers (the two wrappers below).
 //
 // Like tests/shader_test.cpp this loads D3DX once it is running, from where the build puts it, and must be run from the top of the repository.
@@ -22,6 +23,7 @@
 #include <string.h>
 
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -342,8 +344,10 @@ static bool WritesANone(std::map<std::string, ListingNumbers> const &registers)
 // ONE SHADER ON ANY NUMBERS, UNDER BOTH READINGS: every setting and input it asks for a number of any size, every picture a smooth wave of some height or
 // nothing at all, run once as Microsoft describes 1 over nothing (the largest number) and once the harder way (endless, and a none spreading). Gives back in
 // how many tries the harder reading writes a number that is none where the plain one writes numbers (a pixel thrown away is not counted). *noneByThePlain:
-// tries the plain reading itself writes one; *withNothing: tries with at least one picture that reads nothing
-static int NoneOnAHarderCard(ShaderListing const &code, int tries, int *noneByThePlain, int *withNothing)
+// tries the plain reading itself writes one; *withNothing: tries with at least one picture that reads nothing. hold (when given): called for each try with
+// its settings and inputs, to set the ones a row is about to what the game sends
+static int NoneOnAHarderCard(ShaderListing const &code, int tries, int *noneByThePlain, int *withNothing,
+	std::function<void(int, std::map<std::string, ListingNumbers> &)> const &hold = nullptr)
 {
 	std::vector<std::string> asked;
 	int harder = 0;
@@ -368,6 +372,25 @@ static int NoneOnAHarderCard(ShaderListing const &code, int tries, int *noneByTh
 			{
 				asked.push_back(from.reg);
 			}
+
+			// a setting asked by the address register is one of a row of them: every one of the row is given a number (the listing's own table says how many)
+			std::map<std::string, int>::const_iterator const row = code.sizes.find(from.reg);
+
+			for (int more = 1; setting && from.askedFrom >= 0 && row != code.sizes.end() && more < row->second && more < 256; more++)
+			{
+				std::string const next = "c" + std::to_string(atoi(from.reg.c_str() + 1) + more);
+				bool have = code.own.count(next) != 0;
+
+				for (std::string const &one : asked)
+				{
+					have = have || one == next;
+				}
+
+				if (!have)
+				{
+					asked.push_back(next);
+				}
+			}
 		}
 	}
 
@@ -381,6 +404,11 @@ static int NoneOnAHarderCard(ShaderListing const &code, int tries, int *noneByTh
 		for (std::string const &reg : asked)
 		{
 			settings[reg] = ListingNumbers{ AnyNumber(), AnyNumber(), AnyNumber(), AnyNumber() };
+		}
+
+		if (hold)
+		{
+			hold(t, settings);
 		}
 
 		for (int s = 0; s < 16; s++)
@@ -845,6 +873,90 @@ int main()
 			Check(listed && harder == 0 && byThePlain == 0 && withNothing > kTries / 2, std::string(whole.file) + ", " + Num((double)kTries, 0) + " tries of any settings and pictures (" + Num((double)withNothing, 0)
 				+ " with a picture that reads nothing): a number that is none is written in " + Num((double)harder, 0) + " by the harder reading and in " + Num((double)byThePlain, 0) + " by the plain one");
 		}
+	}
+
+	printf("the flakes' vertex shader: the height fog's sum, and a column that falls straight\n");
+	{
+		// THE FOG BETWEEN THE EYE AND A FLAKE (heightFog.fxh HeightFogAmount, asked by snow.vsh with the ceiling and the layer AT THE EYE): the same lines compiled
+		// as a vertex shader, which has no instruction that picks one of two and works both sides of every "this or that" out, and as a pixel shader, which picks.
+		// A flake high over a low module's top, seen from inside it, is a line wholly above the ceiling: written "the lower end under the ceiling ? a power : 0",
+		// the vertex shader raised 2 to more than a number holds, and an endless number times 0 is no number at all (the flake's own colour and alpha)
+		static char const *const kFogOfAFlake =
+			"#include \"heightFog.fxh\"\n"
+			"float4 Eye : register(c0);\n"
+			"float4 Flake : register(c1);\n"
+			"float4 Fog : register(c2);\n"
+			"float Keeps() { return exp(-HeightFogAmount(Eye.xyz, Flake.xyz, Fog.x, Fog.y, Fog.z, Fog.w)); }\n"
+			"float4 vs_main(float4 p : POSITION) : POSITION { float k = Keeps(); return float4(k, k, k, 1.0f); }\n"
+			"float4 ps_main(float2 uv : TEXCOORD0) : COLOR0 { float k = Keeps(); return float4(k, k, k, 1.0f); }\n";
+		ShaderListing asVertex, asPixel;
+		bool const listed = CompiledListing(kFogOfAFlake, "vs_main", "vs_3_0", &asVertex) && CompiledListing(kFogOfAFlake, "ps_main", "ps_3_0", &asPixel);
+		ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
+		static float const moduleTall[4] = { 1000.0f, 3000.0f, 10000.0f, 30000.0f };                                   // the eye's module's height, mm: its layer is a tenth
+		static float const flakeOverTop[8] = { -1500.0f, -1000.0f, 0.0f, 2000.0f, 8000.0f, 25000.0f, 60000.0f, 200000.0f };   // the flake over that module's top (-1500: level with the eye)
+		static float const eyeUnderTop[2] = { 1500.0f, -10000.0f };                                                    // the eye under it (under 0: on a floor OVER a low module's top)
+		int cases = 0, wrong = 0, notOne = 0;
+		float worst = 0.0f;
+
+		for (int m = 0; listed && m < 4; m++)
+		{
+			for (int f = 0; f < 8; f++)
+			{
+				for (int e = 0; e < 2; e++)
+				{
+					for (int hard = 0; hard < 2; hard++)
+					{
+						// (y grows down; the ceiling at 0, the flake 20 m off along x; the thin fog and the layer's strength are the game's own two: height_fog_draw.cpp)
+						std::map<std::string, ListingNumbers> numbers, byVertex, byPixel;
+						std::string why;
+
+						numbers["c0"] = ListingNumbers{ 0.0f, eyeUnderTop[e], 0.0f, 0.0f };
+						numbers["c1"] = ListingNumbers{ 20000.0f, -flakeOverTop[f], 0.0f, 0.0f };
+						numbers["c2"] = ListingNumbers{ 0.0f, moduleTall[m] / 10.0f, 1.0f / 150000.0f, 9.0f };
+
+						bool const ran = ShaderListing_Run(asVertex, numbers, noPictures, &byVertex, &why, hard == 1, hard == 1) && ShaderListing_Run(asPixel, numbers, noPictures, &byPixel, &why, hard == 1, hard == 1);
+						float const v = ran ? byVertex["o0"][0] : -1.0f, p = ran ? byPixel["oC0"][0] : -1.0f;
+						bool const aShare = v >= 0.0f && v <= 1.0f && p >= 0.0f && p <= 1.0f;
+
+						cases++;
+						wrong += aShare ? 0 : 1;
+						notOne += (aShare && fabsf(v - p) > 1.0e-4f) ? 1 : 0;
+						worst = aShare ? (fabsf(v - p) > worst ? fabsf(v - p) : worst) : worst;
+					}
+				}
+			}
+		}
+
+		Check(listed && cases == 128 && wrong == 0 && notOne == 0, "how much of a flake the fog keeps, by the vertex shader's code and by the pixel shader's, " + Num((double)cases, 0)
+			+ " cases (a flake to 200 m over the eye's module's top, the eye under it and over it, both readings): not a share from 0 to 1 in " + Num((double)wrong, 0) + ", the two apart in "
+			+ Num((double)notOne, 0) + " (at most " + Num((double)worst, 6) + ")");
+
+		// THE WHOLE VERTEX SHADER, on any settings and inputs, with the fog's two numbers the game's own, and in every second try a column that falls straight: no
+		// slant along x or z (snow.vsh's Drop.w and Door.z, the listing's v1.w and v2.z), where the gust's way is 1 over the root of nothing unless it is held
+		ShaderListing flakes;
+		int byThePlain = 0, withNothing = 0;
+		int const kTries = 300;
+		bool const flakesListed = FileListing("snow.vsh", "vs_main", "vs_3_0", &flakes);
+		bool asksThem = false;
+		int const harder = flakesListed ? NoneOnAHarderCard(flakes, kTries, &byThePlain, &withNothing, [&asksThem](int t, std::map<std::string, ListingNumbers> &numbers)
+		{
+			asksThem = numbers.count("c57") == 1 && numbers.count("v1") == 1 && numbers.count("v2") == 1;
+
+			if (asksThem)
+			{
+				numbers["c57"][2] = 1.0f / 150000.0f;
+				numbers["c57"][3] = 9.0f;
+
+				if (t % 2 == 1)
+				{
+					numbers["v1"][3] = 0.0f;
+					numbers["v2"][2] = 0.0f;
+				}
+			}
+		}) : kTries;
+
+		Check(flakesListed && asksThem && harder == 0 && byThePlain == 0, "snow.vsh, " + Num((double)kTries, 0) + " tries of any settings and inputs, half of them a column with no slant: a number that is none is written in "
+			+ Num((double)harder, 0) + " by the harder reading and in " + Num((double)byThePlain, 0) + " by the plain one");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
