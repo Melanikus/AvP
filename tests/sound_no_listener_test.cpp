@@ -50,6 +50,8 @@
 
 // openal_audio.cpp's, the parts this test calls
 extern int LoadWavFile(int soundNum, const std::string &fileName);
+extern int MasterSoundVolume;            // the sound pages' Master volume row
+extern void MasterVolume_MenuFrame();    // and what saves it, called on every frame of the menus
 
 // openal_stream.cpp's (the sound streams): PlatEndSoundSys asks every stream to let go of its source first. This test plays no stream, so there is
 // none to let go of (Modified 2026-12-01 by Melanikus (Vasquez), on avpx_main 2c59de7f: Dietrich's #330 added the call)
@@ -85,6 +87,8 @@ static ALint sourceState[kStandInSources + 1];   // by source name, 1 to kStandI
 static ALuint sourcesMade = 0, buffersMade = 0;
 static ALenum pendingError = AL_NO_ERROR;
 static char standInDevice = 0, standInContext = 0;
+static ALfloat sourceGain[kStandInSources + 1];   // the gain each source was last given, by its name
+static ALfloat listenerGain = -1.0f;              // the gain the listener was last given; -1 until it is given one
 
 static bool IsStandInSource(ALuint source)
 {
@@ -112,8 +116,12 @@ void alDistanceModel(ALenum)
 {
 }
 
-void alListenerf(ALenum, ALfloat)
+void alListenerf(ALenum what, ALfloat value)
 {
+	if (what == AL_GAIN)
+	{
+		listenerGain = value;
+	}
 }
 
 void alListenerfv(ALenum, const ALfloat *)
@@ -140,8 +148,12 @@ void alDeleteSources(ALsizei, const ALuint *)
 {
 }
 
-void alSourcef(ALuint, ALenum, ALfloat)
+void alSourcef(ALuint source, ALenum what, ALfloat value)
 {
+	if (what == AL_GAIN && IsStandInSource(source))
+	{
+		sourceGain[source] = value;
+	}
 }
 
 void alSource3f(ALuint, ALenum, ALfloat, ALfloat, ALfloat)
@@ -303,9 +315,29 @@ bool Config_Save()
 	return true;
 }
 
-int Config_GetInt(const std::string &, const std::string &, int defaultValue)
+// The settings file's Master volume line: what the stand-in file holds for it (any number: the file is hostile), or nothing, and what the game last
+// wrote there and how many times
+static bool fileHasMasterVolume = false;
+static int fileMasterVolume = 0;
+static int masterVolumeWritten = -1, masterVolumeWrites = 0;
+
+int Config_GetInt(const std::string &, const std::string &variable, int defaultValue)
 {
+	if (variable == "MasterVolume" && fileHasMasterVolume)
+	{
+		return fileMasterVolume;
+	}
+
 	return defaultValue;
+}
+
+void Config_SetInt(const std::string &, const std::string &variable, int newValue)
+{
+	if (variable == "MasterVolume")
+	{
+		masterVolumeWritten = newValue;
+		masterVolumeWrites++;
+	}
 }
 
 bool Config_GetBool(const std::string &, const std::string &, bool defaultValue)
@@ -605,8 +637,102 @@ int main()
 	Check(ranBack && result != SOUND_PLATFORMERROR, "with the listener back, the next update works on it again (" + std::to_string(result) + ")");
 
 	EmptySlot();
+
+	// 5. THE VOLUMES (2026-12-24): the listener's gain is the Master volume's; the effects have a gain of their own that every effect's gain is
+	// multiplied by; neither moves the other
+	printf("The volumes:\n");
+	FillSlot(sound, nullptr);
+	bool const ranVolumes = PlayCaught(&result) && ActiveSounds[kSlot].source != nullptr;
+	Check(ranVolumes, "a 2D sound plays, to set volumes on");
+
+	if (ranVolumes)
+	{
+		ALuint const name = ActiveSounds[kSlot].source->_alSource;
+
+		PlatChangeGlobalVolume(VOLUME_MAX);
+		PlatChangeEffectsVolume(VOLUME_MAX);
+		PlatChangeSoundVolume(kSlot, VOLUME_MAX);
+		Check(sourceGain[name] == 1.0f && listenerGain == 1.0f, "everything at full: the sound's gain is 1 and the listener's is 1 (" + std::to_string(sourceGain[name]) + ", " + std::to_string(listenerGain) + ")");
+
+		PlatChangeSoundVolume(kSlot, 64);
+		ALfloat const half = sourceGain[name];
+		Check(half > 0.0f && half < 1.0f, "the sound at 64 of 127 has a gain between 0 and 1 (" + std::to_string(half) + ")");
+
+		PlatChangeEffectsVolume(64);
+		Check(fabs(sourceGain[name] - half * half) < 0.000001f, "the effects' volume at 64 multiplies it at once, without the sound being given its volume again (" + std::to_string(sourceGain[name]) + " against " + std::to_string(half * half) + ")");
+		Check(listenerGain == 1.0f, "and leaves the listener's gain alone, so films and music are not moved by it (" + std::to_string(listenerGain) + ")");
+
+		PlatChangeSoundVolume(kSlot, VOLUME_MAX);
+		Check(fabs(sourceGain[name] - half) < 0.000001f, "a sound given a new volume after that is still multiplied by the effects' (" + std::to_string(sourceGain[name]) + ")");
+
+		PlatChangeGlobalVolume(64);
+		Check(fabs(listenerGain - half) < 0.000001f && fabs(sourceGain[name] - half) < 0.000001f, "the Master volume at 64 moves the listener's gain and no sound's own (" + std::to_string(listenerGain) + ", " + std::to_string(sourceGain[name]) + ")");
+
+		PlatChangeEffectsVolume(100000);
+		Check(sourceGain[name] == 1.0f, "an effects' volume past the row's end is the row's end (" + std::to_string(sourceGain[name]) + ")");
+		PlatChangeEffectsVolume(-5);
+		Check(sourceGain[name] > 0.0f && sourceGain[name] < 0.001f, "and one under its start is its start (" + std::to_string(sourceGain[name]) + ")");
+
+		Check(PlatChangeSoundVolume(-1, 100) == 1 && PlatChangeSoundVolume(SOUND_MAXACTIVE, 100) == 1 && PlatChangeSoundVolume(2000000000, 100) == 1, "a volume for a sound that is not on the list is not set, and stops nothing");
+		PlatChangeEffectsVolume(VOLUME_MAX);
+		PlatChangeGlobalVolume(VOLUME_MAX);
+	}
+
+	EmptySlot();
 	PlatEndSoundSys();
 	Check(SourcesPlaying() == 0, "the sound code ends with nothing playing");
+
+	// 6. THE MASTER VOLUME'S LINE IN THE SETTINGS FILE: a file with none gives full; a file can hold any number, and it is held to the row
+	printf("The Master volume and the settings file:\n");
+	Check(MasterSoundVolume == VOLUME_MAX, "a settings file with no Master volume line gave full (" + std::to_string(MasterSoundVolume) + ")");
+	fileHasMasterVolume = true;
+	fileMasterVolume = 40;
+	// (sound is started again for each number. The stand-in card has no sources left to give, so these starts do not finish; the settings file is read
+	// before the card is asked for anything, which is all these checks need. The start is called on a line of its own: the words of a check are made
+	// before Check is called, so they must not be made before the start they report)
+	PlatStartSoundSys();
+	Check(MasterSoundVolume == 40, "the file's number is taken when sound starts (" + std::to_string(MasterSoundVolume) + ")");
+	PlatEndSoundSys();
+	fileMasterVolume = 2000000000;
+	PlatStartSoundSys();
+	Check(MasterSoundVolume == VOLUME_MAX, "a number past the row's end is the row's end (" + std::to_string(MasterSoundVolume) + ")");
+	PlatEndSoundSys();
+	fileMasterVolume = -2000000000;
+	PlatStartSoundSys();
+	Check(MasterSoundVolume == VOLUME_MIN, "and one under its start is its start (" + std::to_string(MasterSoundVolume) + ")");
+
+	// the row moved on the page: the file is told once, after the row has stayed on a value for 30 frames of the menus, and not while it moves
+	masterVolumeWrites = 0;
+	MasterVolume_MenuFrame();
+	Check(masterVolumeWrites == 0, "a row nobody moved writes nothing");
+
+	for (int step = 1; step <= 50; step++)
+	{
+		MasterSoundVolume = step;   // a held key: a step a frame
+		MasterVolume_MenuFrame();
+	}
+
+	Check(masterVolumeWrites == 0, "while the row moves a step a frame the file is not written (" + std::to_string(masterVolumeWrites) + " writes)");
+
+	for (int frame = 0; frame < 29; frame++)
+	{
+		MasterVolume_MenuFrame();
+	}
+
+	Check(masterVolumeWrites == 0, "nor in its first 29 frames at rest");
+	MasterVolume_MenuFrame();
+	Check(masterVolumeWrites == 1 && masterVolumeWritten == 50, "on the 30th the file is told, once, the value it rests on (" + std::to_string(masterVolumeWrites) + " writes, " + std::to_string(masterVolumeWritten) + ")");
+
+	for (int frame = 0; frame < 100; frame++)
+	{
+		MasterVolume_MenuFrame();
+	}
+
+	Check(masterVolumeWrites == 1, "and not again while it stays there");
+	MasterSoundVolume = 2000000000;
+	MasterVolume_MenuFrame();
+	Check(MasterSoundVolume == VOLUME_MAX, "a row's number past its end is held to its end (" + std::to_string(MasterSoundVolume) + ")");
+	PlatEndSoundSys();
 
 	if (checksFailed > 0)
 	{
