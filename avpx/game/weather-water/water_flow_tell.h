@@ -35,6 +35,8 @@
 #include <string>
 #include <vector>
 
+#include "water_step.h"   // the step's own words for a pair (a wet pair, the drop that excuses it): the measure sorts by them, never by a copy of them
+
 double const kAvPxFlowWeir = 1.705;      // the free weir's number, metres and seconds (a broad sill); the drowned weir meets it where the low side stands at two thirds of E
 double const kAvPxFlowGravity = 9810.0;  // mm a second squared
 double const kAvPxFlowMostArrive = 10000.0;   // mm a second: the fastest a way in's arriving water is counted at (the card's own ceiling for a pipe)
@@ -184,6 +186,11 @@ struct AvPxFlowTotals
 	double roughMost = 0.0;            // mm: the most any pair's two surfaces are apart
 	long long roughFast = 0;           // of the rough pairs, those whose water runs faster than kAvPxFlowTorrent of its own wave's speed: A TORRENT, not a pool. Water
 	                                   // faster than its wave down a stepped bed stands apart by itself, and the step does not flatten it (water_step.h)
+	// WHY THE REST STAND APART, by the step's own cases (water_step.h AvPxStep_Pair, the weighting that makes a pool lie flat), each rough pair under the FIRST
+	// that holds: fast (above); then
+	long long roughNotInLine = 0;      // the pair before it or the pair after it in line is no wet pair (an end, a fall, a dry cell): the weighting is never laid there
+	long long roughExcused = 0;        // in line and slow, but excused by its own drop (over kAvPxStepCalmDrop) because it does not run against BOTH pairs in line
+	long long roughWeighted = 0;       // in line, slow, and weighted (it runs against both pairs in line): it stands apart all the same
 };
 
 double const kAvPxFlowPoolDeep = 500.0;     // mm (ours): a pool deep enough that a step of its surface is no ripple
@@ -415,9 +422,39 @@ inline bool AvPxFlow_Measure(int cellsX, int cellsZ, double cellMm, double stepS
 					double const wave = standing > 0.0 ? sqrt(9810.0 * standing) : 0.0;   // mm a second (gravity 9810 mm/s2)
 
 					out->poolPairs++;
-					out->roughPairs += apart > kAvPxFlowRoughApart ? 1 : 0;
-					out->roughFast += (apart > kAvPxFlowRoughApart && speed > kAvPxFlowTorrent * wave) ? 1 : 0;
 					out->roughMost = apart > out->roughMost ? apart : out->roughMost;
+
+					if (apart > kAvPxFlowRoughApart)
+					{
+						// THE PAIRS IN LINE, as the card's flux pass takes them: the pair across this place's other side, and the pair across the partner's far
+						// side; each a wet pair or not by the step's own asking, and its flow in the last step the same way round as this pair's
+						auto cellOf = [&](size_t at) { AvPxStepCell cell; cell.ground = (float)groundOf(at); cell.depth = (float)waterOf(at); cell.has = has(at); return cell; };
+						size_t behind = 0, ahead = 0;
+						bool const isBehind = partnerOf(place, side ^ 1, &behind) && has(behind), isAhead = partnerOf(n, side, &ahead) && has(ahead);
+						bool const inLine = isBehind && isAhead && AvPxStep_WetPair(cellOf(behind), cellOf(place)) && AvPxStep_WetPair(cellOf(n), cellOf(ahead));
+						double const q = sentOf(place, side) - sentOf(n, side ^ 1);
+						double const before = isBehind ? sentOf(behind, side) - sentOf(place, side ^ 1) : 0.0, after = isAhead ? sentOf(n, side) - sentOf(ahead, side ^ 1) : 0.0;
+						bool const against = q * before < 0.0 && q * after < 0.0;
+
+						out->roughPairs++;
+
+						if (speed > kAvPxFlowTorrent * wave)
+						{
+							out->roughFast++;
+						}
+						else if (!inLine)
+						{
+							out->roughNotInLine++;
+						}
+						else if (!against && apart >= (double)kAvPxStepCalmDrop)
+						{
+							out->roughExcused++;
+						}
+						else
+						{
+							out->roughWeighted++;
+						}
+					}
 				}
 			}
 
@@ -559,7 +596,9 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 	{
 		lines.push_back("AvPx water flow: deep water: " + std::to_string(t.poolPairs) + " pairs of cells stand in one water, both " + AvPxFlow_Number(kAvPxFlowPoolDeep, 0) + " mm deep or more; "
 			+ std::to_string(t.roughPairs) + " of them with their surfaces more than " + AvPxFlow_Number(kAvPxFlowRoughApart, 0) + " mm apart, the most " + AvPxFlow_Number(t.roughMost, 0) + " mm (a pool lies flat: these do not); "
-			+ std::to_string(t.roughFast) + " of those run faster than half their own wave's speed (a torrent, not a pool)");
+			+ std::to_string(t.roughFast) + " of those run faster than half their own wave's speed (a torrent, not a pool); of the rest, " + std::to_string(t.roughNotInLine)
+			+ " are not in line (the pair before or after is an end, a fall or dry: the step lays no weighting there), " + std::to_string(t.roughExcused)
+			+ " are in line and slow but excused by their own drop (they do not run against both pairs in line), " + std::to_string(t.roughWeighted) + " are weighted and stand apart all the same");
 	}
 
 	if (t.ownFalls > 0)
