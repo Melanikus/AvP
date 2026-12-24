@@ -69,8 +69,8 @@ Place PlaceNumbered(float number)
 
     p.has = (onTheMap && cells.r > 0.5f) ? 1.0f : 0.0f;
     p.ground = cells.a;
-    p.depth = (depth == depth) ? max(depth, 0.0f) : 0.0f;
-    p.flows = float4((flows.x == flows.x) ? flows.x : 0.0f, (flows.y == flows.y) ? flows.y : 0.0f, (flows.z == flows.z) ? flows.z : 0.0f, (flows.w == flows.w) ? flows.w : 0.0f);
+    p.depth = max(Sound(depth), 0.0f);   // (a number that is none counts as no water, and as no flow below: snowSound.fxh)
+    p.flows = float4(Sound(flows.x), Sound(flows.y), Sound(flows.z), Sound(flows.w));
     p.kinds = onTheMap ? (onOther ? kindsTheirs : kindsMine) : float4(0.0f, 0.0f, 0.0f, 0.0f);
     return p;
 }
@@ -148,7 +148,7 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
     }
 
     float sends = flow * toSends;
-    return (sends == sends) ? sends : 0.0f;
+    return Sound(sends);
 }
 
 // what this cell sends toward its four sides by that step

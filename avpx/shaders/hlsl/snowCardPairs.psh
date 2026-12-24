@@ -41,7 +41,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     }
 
     float depthRead = tex2Dlod(Depth, at).r;
-    float depth = (depthRead == depthRead) ? max(depthRead, 0.0f) : 0.0f;
+    float depth = max(Sound(depthRead), 0.0f);   // (a number that is none counts as no water: snowSound.fxh)
     float4 sentRead = tex2Dlod(Sent, at);
     float sentMe[4] = { sentRead.x, sentRead.y, sentRead.z, sentRead.w };
     float4 partners = tex2Dlod(Next, at);
@@ -62,7 +62,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         float4 other = onOther ? cellsTheirs : cellsMine;
         float otherRead = onOther ? depthTheirs : depthMine;
         float4 otherSent = onOther ? sentTheirs : sentMine;
-        float otherDepth = (otherRead == otherRead) ? max(otherRead, 0.0f) : 0.0f;
+        float otherDepth = max(Sound(otherRead), 0.0f);
         float sentBack[4] = { otherSent.x, otherSent.y, otherSent.z, otherSent.w };
         bool has = onTheMap && other.r > 0.5f;
         // whether a pipe joins the two at all: the flux's own rule (snowCardFlux.psh)
@@ -70,8 +70,8 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         bool underCover = Sheets.x > 0.5f && (Sheets.y > 0.5f || onSheet > 0.5f);
         bool piped = has && (abs(other.a - me.a) <= Which.y || drowned || underCover);
         // the pair's flow of the last step, + toward this side (a number that is none counts as nothing sent)
-        float mine = (sentMe[k] == sentMe[k]) ? max(sentMe[k], 0.0f) : 0.0f;
-        float theirs = (sentBack[kBack[k]] == sentBack[kBack[k]]) ? max(sentBack[kBack[k]], 0.0f) : 0.0f;
+        float mine = max(Sound(sentMe[k]), 0.0f);
+        float theirs = max(Sound(sentBack[kBack[k]]), 0.0f);
         float flow = piped ? mine - theirs : 0.0f;
         // its kind (water_step.h AvPxStep_WetPair, AvPxStep_IsAFall)
         bool wet = has && depth > 0.0f && otherDepth > 0.0f && me.a - depth < other.a && other.a - otherDepth < me.a;
@@ -81,7 +81,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         float head = max(bedMe + depth, bedOther + otherDepth) - max(bedMe, bedOther);
         float kind = (has && head > 0.01f) ? (wet ? head : (fall ? -head : 0.0f)) : 0.0f;
 
-        told[k] = Which.x > 0.5f ? kind : flow;
+        told[k] = Sound(Which.x > 0.5f ? kind : flow);   // (a ground that is no number makes neither a flow nor a kind: snowSound.fxh)
     }
 
     return float4(told[0], told[1], told[2], told[3]);

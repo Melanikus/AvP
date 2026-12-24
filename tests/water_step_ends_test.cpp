@@ -337,7 +337,7 @@ int main()
 		Check(Has(flux, "abs(kindMe[kBack[k]]), abs(kindSide[k]), inLine, kindMe[kBack[k]] < 0.0f, kindSide[k] < 0.0f), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls, and the water standing at each, are read from the number the card keeps of them");
 		Check(Has(flux, "if (past < 1.0f && flow * down > carried)") && !Has(flux, "carried / (1.0f - past)") && Has(flux, "flow = clamp(flow, -head * Start.w, head * Start.w);"),
 			"just past a fall the flow is held to what the fall itself carries, whole, and nowhere faster than the ceiling");
-		Check(Has(pairs, "float flow = piped ? mine - theirs : 0.0f;") && Has(pairs, "static const int kBack[4] = { 1, 0, 3, 2 };") && Has(pairs, "told[k] = Which.x > 0.5f ? kind : flow;")
+		Check(Has(pairs, "float flow = piped ? mine - theirs : 0.0f;") && Has(pairs, "static const int kBack[4] = { 1, 0, 3, 2 };") && Has(pairs, "told[k] = Sound(Which.x > 0.5f ? kind : flow);")
 			&& Has(flux, "float before = -flowMe[kBack[k]];") && Has(flux, "float after = flowSide[k];") && Has(flux, "static const int kBack[4] = { 1, 0, 3, 2 };"),
 			"a pair's flow of the last step is what one end sent less what the other sent back, written for each cell's four sides by the pass before; the pair behind is the cell's own, the pair past the partner the partner's own");
 		Check(Has(pairs, "bool wet = has && depth > 0.0f && otherDepth > 0.0f && me.a - depth < other.a && other.a - otherDepth < me.a;")

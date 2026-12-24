@@ -698,7 +698,7 @@ int main()
 		// under the HARDER reading of the card (a none spreads through the greater and the lesser of two numbers, 1 over nothing is endless): what it writes
 		// must be real numbers. A guard written as a test of a number against itself does not pass this: both compilers take such a test out
 		char const *const passes[] = { "snowCardFall.psh", "snowCardFlux.psh", "snowCardLips.psh", "snowCardRead.psh", "snowCardSeed.psh", "snowCardShed.psh", "snowCardDoors.psh",
-			"snowCardTrail.psh", "snowCardWaves.psh", "snowCardFlow.psh" };
+			"snowCardTrail.psh", "snowCardWaves.psh", "snowCardFlow.psh", "snowCardPairs.psh" };
 		float const bad[4] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(), FLT_MAX };
 		char const *const badName[4] = { "none", "endless", "endless under nothing", "the largest number" };
 
