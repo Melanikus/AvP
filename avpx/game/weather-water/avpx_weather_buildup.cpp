@@ -76,6 +76,7 @@ namespace
 	double const kFloodSpread = 0.12;        // the share of a surface difference that moves to a neighbour in one step (4 neighbours: stable below 0.25)
 	int cardMaterialKind = kAvPxCardMaterialSnow;   // which material this level's card build-up has (card_material.h): snow unless water was asked for and could be had
 	double waterRainMmPerHour = 0.0;         // the water's own rain this level (card_material.h; 0: the build-up's own full-depth rate)
+	long long levelLeastY = 1, levelMostY = 0;   // the level's own lowest and highest corner, of every polygon the map is made from (least over most: none yet); the card's inputs carry it
 	bool waterMaterial = false;              // the card's material is water this level (card_material.h): snow's machinery for the card (its maps, inputs and ground pass); the processor steps neither flood nor snow for it
 	double const kOverLip = 0.35;            // the share of a high cell's water that goes over each of its lips in one step
 	long long const kMostMapReads = 1LL << 26;   // the other maps read while the neighbours are found, for the whole make (Tao 3: a hostile level of many
@@ -1823,6 +1824,8 @@ namespace
 		card.waveMm = waterMaterial ? (float)(AvPxCardMaterial_WaveAsked() >= 0.0 ? AvPxCardMaterial_WaveAsked() : numbers.waveMm) : 0.0f;   // the launch word's, else the table's
 		card.shallowCover = waterMaterial ? (float)((AvPxCardMaterial_ClearAsked() >= 0.0 ? AvPxCardMaterial_ClearAsked() : numbers.shallowPercent) / 100.0) : 0.0f;   // the launch word's, else the table's
 		card.cellMm = (float)m.cellSize;
+		card.leastY = (double)levelLeastY;
+		card.mostY = (double)levelMostY;
 		card.cells.resize(cells * 4u);
 		card.lips.assign(cells * 4u, -1.0f);
 
@@ -2170,9 +2173,21 @@ void AvPxBuildUp_Make()
 
 	long long doorFacesListed = 0;
 
+	// (and the level's own lowest and highest corner, for the card: every ground the map finds lies on one of these polygons)
+	levelLeastY = 1;
+	levelMostY = 0;
+
 	for (AlienWaysPolygon const &p : polygons)
 	{
 		doorFacesListed += p.door != 0 ? 1 : 0;
+
+		for (int k = 0; k < p.corners && k < kAlienWaysMostCorners; k++)
+		{
+			bool const first = levelLeastY > levelMostY;
+
+			levelLeastY = first ? p.y[k] : std::min<long long>(levelLeastY, p.y[k]);
+			levelMostY = first ? p.y[k] : std::max<long long>(levelMostY, p.y[k]);
+		}
 	}
 
 	long long totalOpen = 0, leftToAnother = 0;

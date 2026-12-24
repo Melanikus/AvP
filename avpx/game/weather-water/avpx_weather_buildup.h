@@ -266,6 +266,8 @@ struct AvPxBuildUpCard
 	float fluxSpread = 0.0f, fluxDamp = 0.0f, fluxRoughness = 0.0f, fluxSpeedCap = 0.0f;   // c, damp, Manning's n for the friction and the fastest a pipe sends (mm a second)
 	float sheenFromMms = 0.0f;    // mm a second: a thin sheet at least this fast is drawn as a sheen (card_material.h)
 	float capMm = 0.0f;           // WATER: mm a cell holds at most (card_material.h capMm): the top of the colour view's depth ramp
+	double leastY = 0.0, mostY = 0.0;   // THE LEVEL'S OWN LOWEST AND HIGHEST CORNER (y grows down), of every polygon the map was made from: the card holds each cell's
+	                              // ground to it before it takes the cells (card_sent_sound.h: a ground outside the level is no cell). Least over most: not known
 	float shallowCover = 0.0f;    // WATER: how much of its floor the shallowest water hides, 0 to 1 (card_material.h shallowPercent, or -rendercardclear=)
 	float movingMms = 0.0f;   // mm a second: moving water from (for the drawing)
 	float cellMm = 0.0f;          // the map's cell, mm (the drawing's speed: the net outflow over the depth x cell / step)
