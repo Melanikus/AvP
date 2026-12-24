@@ -27,6 +27,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "real_numbers.h"   // IsRealNumber: a place told to be a number by its bits before a cell is made of it (the game is built with /fp:fast)
+
 // Caps: more than these is refused (nothing drawn), never half drawn
 static const int kFloodSnowMostModules = 1024;
 static const int kFloodSnowMostCellsAside = 512;
@@ -862,15 +864,36 @@ namespace FloodSnow
 		return inside;
 	}
 
+	// THE CELL A PLACE LIES IN, of the module's map: false for a place outside the map, and for one no cell can be made of (a float that is no number, or past an
+	// int's range, has no int to be cast to: that cast is undefined in C++). The cell is tested while it is still a float, by its bits first
+	inline bool CellOfPlace(const FloodSnowModuleView &m, float x, float z, int *cx, int *cz)
+	{
+		const float size = (float)m.cellSize;
+
+		if (!(size > 0.0f))
+		{
+			return false;
+		}
+
+		const float fx = floorf((x - (float)m.originX) / size), fz = floorf((z - (float)m.originZ) / size);
+
+		if (!IsRealNumber(fx) || !IsRealNumber(fz) || !(fx >= 0.0f) || !(fz >= 0.0f) || !(fx < (float)m.cellsX) || !(fz < (float)m.cellsZ))
+		{
+			return false;
+		}
+
+		*cx = (int)fx;
+		*cz = (int)fz;
+		return true;
+	}
+
 	// Is there ground at (x, z) that is no lower than ourY plus kRimDrop (y grows down), other than floor self? Looked for in the floors of the cell the place lies in
 	inline bool GroundJoinsAt(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, int self, float x, float z,
 	                          float ourY)
 	{
-		const float size = (float)m.cellSize;
-		const int cx = (int)floorf((x - (float)m.originX) / size);
-		const int cz = (int)floorf((z - (float)m.originZ) / size);
+		int cx = 0, cz = 0;
 
-		if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+		if (!CellOfPlace(m, x, z, &cx, &cz))
 		{
 			return false;
 		}
@@ -906,11 +929,9 @@ namespace FloodSnow
 
 	inline bool PointOnAnotherFloorsEdge(const FloodSnowModuleView &m, const FloodSnowFloorView *floors, int floorCount, const SnowCellFloors &inCell, int self, float x, float y, float z)
 	{
-		const float size = (float)m.cellSize;
-		const int cx = (int)floorf((x - (float)m.originX) / size);
-		const int cz = (int)floorf((z - (float)m.originZ) / size);
+		int cx = 0, cz = 0;
 
-		if (cx < 0 || cz < 0 || cx >= m.cellsX || cz >= m.cellsZ)
+		if (!CellOfPlace(m, x, z, &cx, &cz))
 		{
 			return false;
 		}

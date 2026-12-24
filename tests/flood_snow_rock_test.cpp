@@ -126,6 +126,10 @@ int main()
 	Check(seam(floors, cells, 0, 2001.5f, 0, 500, 2001.5f, 0, 1000), "an edge 1.5 mm across is the same edge (within 2 mm)");
 	Check(!seam(floors, cells, 0, 2004, 0, 500, 2004, 0, 1000), "an edge 4 mm across is none");
 	Check(!seam(floors, cells, 0, 1990, 0, 500, 1990, 0, 1000), "a stretch inside the plateau, 10 mm in from the rock's edge, is none");
+	// a place no float can make a cell of (no number, or past an int's range): no seam, and the cell is never cast from it (that cast is undefined in C++)
+	float const noNumber = sqrtf(-1.0f), pastInts = 1.0e30f;
+	Check(!seam(floors, cells, 0, noNumber, 0, 500, 2000, 0, 1000) && !seam(floors, cells, 0, 2000, 0, noNumber, 2000, 0, 1000), "a stretch with an end that is no number is none");
+	Check(!seam(floors, cells, 0, pastInts, 0, 500, 2000, 0, 1000) && !seam(floors, cells, 0, 2000, 0, -pastInts, 2000, 0, 1000), "a stretch with an end past what a cell number can hold is none");
 
 	// a floor is no seam to itself: the plateau alone has none
 	std::vector<FloodSnowFloorView> alone = { plateau };

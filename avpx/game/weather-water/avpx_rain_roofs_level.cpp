@@ -296,8 +296,19 @@ std::vector<AlienWaysPolygon> AvPxSkyLevelWithDoor(int slot, const std::vector<A
 // snow and water that the build-up holds there were not shown. A run counted them on one level: 15 lids among 1155 covers, 170 m2 seen from above, 30 of the 874
 // cuts. So the lids are taken out of the cut's covers here, by the build-up's own test, before anything is cut: the two read the sky the same way.
 // A REAL roof seen from behind is no lid (it does not lie on a weathered module's box top) and covers as before.
-// Gives back how many were taken out; *area gets what they covered seen from above (mm2), *lookDown how many of all the covers look down
-static long long TakeOutModuleLids(std::vector<SnowArea::Occluder> *occluders, double *area, long long *lookDown)
+// A LID TAKEN OUT, kept to be said in the log, so a run can stand under one (the largest kLidsSaid of a cut; its middle seen from above, its height there, what it
+// covered). The places come from the level's whole-number corners, so they are inside the level's box
+struct LidTakenOut
+{
+	float x, y, z;
+	double area;   // mm2, seen from above
+};
+
+static size_t const kLidsSaid = 8;
+
+// Gives back how many were taken out; *area gets what they covered seen from above (mm2), *lookDown how many of all the covers look down, and *said (when given)
+// the largest kLidsSaid of them, the largest first
+static long long TakeOutModuleLids(std::vector<SnowArea::Occluder> *occluders, double *area, long long *lookDown, std::vector<LidTakenOut> *said = nullptr)
 {
 	size_t kept = 0;
 	long long lids = 0;
@@ -316,6 +327,18 @@ static long long TakeOutModuleLids(std::vector<SnowArea::Occluder> *occluders, d
 		{
 			lids++;
 			*area += (double)o.area;
+
+			if (said)
+			{
+				said->push_back({ mx, SnowArea::OccluderY(o, mx, mz), mz, (double)o.area });
+				std::sort(said->begin(), said->end(), [](LidTakenOut const &a, LidTakenOut const &b) { return a.area > b.area; });
+
+				if (said->size() > kLidsSaid)
+				{
+					said->resize(kLidsSaid);
+				}
+			}
+
 			continue;
 		}
 
@@ -912,11 +935,21 @@ void AvPxSnowCut_Make()
 		size_t const made = occluders.size();
 		double lidArea = 0.0;
 		long long lookDown = 0;
-		long long const lids = TakeOutModuleLids(&occluders, &lidArea, &lookDown);
+		std::vector<LidTakenOut> said;
+		long long const lids = TakeOutModuleLids(&occluders, &lidArea, &lookDown, &said);
 
 		LogString("AvPx snow cut: of " + std::to_string(made) + " faces that could cover the ground, " + std::to_string(lookDown) + " look down (met from behind by the sky), and " + std::to_string(lids)
 			+ " of those are a module's lid by the build-up's rule (on a weathered module's box top), " + std::to_string((long long)(lidArea / 1.0e6))
 			+ " m2 seen from above: taken out, they cover nothing, as the build-up's line from the sky passes them");
+
+		for (LidTakenOut const &lid : said)
+		{
+			long long const tenths = (long long)(lid.area / 1.0e5);   // tenths of a m2
+
+			LogString("AvPx snow cut: a module's lid taken out (the largest first, at most " + std::to_string(kLidsSaid) + "): its middle at " + std::to_string((long long)lid.x) + " " +
+			          std::to_string((long long)lid.y) + " " + std::to_string((long long)lid.z) + " (x, y, z; y grows down), covering " + std::to_string(tenths / 10) + "." +
+			          std::to_string(tenths % 10) + " m2 seen from above");
+		}
 	}
 
 	// WHAT CUTS THE FLOORS BY A DOOR: the box of every polygon that carries a door's number (the moving faces of a morph door); every floor whose box meets it is a floor of a door, and each
