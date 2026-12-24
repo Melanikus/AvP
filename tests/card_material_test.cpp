@@ -425,6 +425,18 @@ int main()
 		Check(kAvPxCardStepCalm == 0.1, "the most of the new step's weighting is a tenth (ours)");
 	}
 
+	printf("one sheet's water alone, a developer's word (-rendercardsheet=N)\n");
+	{
+		int sheet = -5;
+
+		Check(AvPxCardView_OnlySheet() == -1, "not said: every sheet is drawn");
+		Check(AvPxCardView_ReadSheet("0", &sheet) && sheet == 0 && AvPxCardView_ReadSheet("1 -dev", &sheet) && sheet == 1 && AvPxCardView_ReadSheet("7\t", &sheet) && sheet == 7, "a single figure from 0 to 7, then the word's end");
+		sheet = -5;
+		Check(!AvPxCardView_ReadSheet("8", &sheet) && !AvPxCardView_ReadSheet("12", &sheet) && !AvPxCardView_ReadSheet("-1", &sheet) && !AvPxCardView_ReadSheet("1.5", &sheet) && !AvPxCardView_ReadSheet("", &sheet)
+			&& !AvPxCardView_ReadSheet("one", &sheet) && !AvPxCardView_ReadSheet(nullptr, &sheet) && !AvPxCardView_ReadSheet("1", nullptr) && sheet == -5,
+			"an eighth sheet, two figures, a number under nothing, a part of one, nothing, a word: not a sheet, and nothing is written");
+	}
+
 	printf("\n%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
 }

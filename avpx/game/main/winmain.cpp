@@ -1098,6 +1098,21 @@ int Game_Main(char *lpCmdLine)
 				LogString("card view: -rendercardview= takes flow, speed, motion, chevrons or onpicture, so it stays the normal view");
 			}
 		}
+		// ONE SHEET'S WATER ALONE, FOR A TEST, -dev -rendercardsheet=N (card_material.h: a single figure, 0 to 7; anything else leaves every sheet drawn, and says so)
+		if (char const *const sheetSwitch = devNumber("-rendercardsheet="))
+		{
+			int sheet = -1;
+
+			if (AvPxCardView_ReadSheet(sheetSwitch + strlen("-rendercardsheet="), &sheet))
+			{
+				AvPxCardView_OnlySheet() = sheet;
+				LogString("card view: only the water of sheet " + std::to_string(sheet) + " is drawn (-rendercardsheet=" + std::to_string(sheet) + "; 0 the ground under the sky's, 1 the ground under a cover's); the card steps every sheet");
+			}
+			else
+			{
+				LogString("card view: -rendercardsheet= takes one figure from 0 to 7, so every sheet is drawn");
+			}
+		}
 		// THE FLUX'S DAMP FOR A TEST, -dev -rendercarddamp=N (card_material.h; 0 to 0.99, the table's when not said or not a number of that kind; the log says which)
 		if (char const *const dampSwitch = devNumber("-rendercarddamp="))
 		{

@@ -3823,7 +3823,13 @@ void AvPxFloodSnow_DrawOnCard()
 
 				if (byCut)
 				{
-					Draw(device, cutGroundLayer);   // the cut's one ground for the whole level, on the level's map (the first)
+					// (a developer's word draws one sheet's water alone: card_material.h AvPxCardView_OnlySheet; only with water, never the snow)
+					int const onlySheet = water ? AvPxCardView_OnlySheet() : -1;
+
+					if (onlySheet < 0 || onlySheet == 0)
+					{
+						Draw(device, cutGroundLayer);   // the cut's one ground for the whole level, on the level's map (the first)
+					}
 
 					// THE GROUND UNDER COVER (water under cover: water_under_cover.h), right after it and through the same shaders: the second sheet's ground with the SAME THREE
 					// PICTURES (the tall picture, water_tall.h: its depth at the pixels' stage 3 and the corners' third sampler, its cells at stage 4 and the fourth, its flux at stage 5)
@@ -3834,7 +3840,7 @@ void AvPxFloodSnow_DrawOnCard()
 					// the surface tore along the line whenever a body moved nearby. The picture is one, laid round the player by the world's x and z, so a corner of
 					// either sheet on the line reads the same rise: the stage and the two constants are left as the first sheet's draw set them. (The waves themselves
 					// are still made from the first sheet's water alone: a body walking under cover makes none yet.)
-					if (water && depthFromCard && underGroundLayer.made && underGroundLayer.used >= 3 && underGroundOnCard == source->cutGroundVersion)
+					if (water && depthFromCard && underGroundLayer.made && underGroundLayer.used >= 3 && underGroundOnCard == source->cutGroundVersion && (onlySheet < 0 || onlySheet == 1))
 					{
 						// (drawn only when the card has both sheets this frame: its pictures are as tall as the two lie, and the second sheet's rows start after the first's and an empty row)
 						if (AvPxSnowCard_SheetsReady() == 2 && groundCells && cardRowsAll >= 2 * view.cellsZ + 1)
