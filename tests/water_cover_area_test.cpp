@@ -12,12 +12,39 @@
 #include <math.h>
 #include <stdio.h>
 
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "water_cover_area.h"
 
 static int checksRun = 0, checksFailed = 0;
+
+// One of the game's source files as text, found from this file's own place, with Windows line ends made plain. A file that can't be read is empty, and the checks on it fail
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string plain;
+
+	if (tests != std::string::npos)
+	{
+		std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		for (char const letter : all.str())
+		{
+			if (letter != '\r')
+			{
+				plain += letter;
+			}
+		}
+	}
+
+	return plain;
+}
 
 static void Check(bool good, std::string const &what)
 {
@@ -1067,6 +1094,53 @@ int main()
 				&& !WaterCover::SplitBySheets(one.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 1, has.data(), nullptr, sky.data(), 0u, &split)
 				&& !WaterCover::SplitBySheets(one.data(), 1, cut, 4, 4, 0.0f, 0.0f, 1000.0f, 1, has.data(), y.data(), nullptr, 0u, &split), "no list of grounds, of heights, or of first faces: refused");
 		}
+	}
+
+	printf("a ground whose height is a none, in the game's own floating point (this test is built with the game's /fp:fast)\n");
+	{
+		// THE BITS DECIDE WHAT IS A NUMBER (WaterCover::IsANumber): a none and both infinities are not; every other float is, the least and the largest too
+		float const tiny = 1.0e-40f, largest = 3.4028235e38f;
+		Check(!WaterCover::IsANumber(NAN) && !WaterCover::IsANumber(-NAN) && !WaterCover::IsANumber(INFINITY) && !WaterCover::IsANumber(-INFINITY) && WaterCover::IsANumber(0.0f)
+			&& WaterCover::IsANumber(-0.0f) && WaterCover::IsANumber(tiny) && WaterCover::IsANumber(largest) && WaterCover::IsANumber(-largest) && WaterCover::IsANumber(-16116.0f),
+			"a number is told by its bits: a none and the two infinities are not numbers, every other float is (0, -0, the least, the largest, a height)");
+
+		// AND NO HEIGHT IS COMPARED UNTIL ITS BITS SAY IT IS ONE. This build cannot show the fault (its compiler happened to compare a none rightly); the game's did:
+		// on one level 51 parts in cells open on a floor that is not known went to the sky's sheet. So the source itself is held to the guard: both of the
+		// split's comparisons of a height ask IsANumber of both sides first
+		std::string const header = ReadSourceFile("avpx/game/weather-water/water_cover_area.h");
+		Check(header.find("auto onGround = [&](int s, size_t c, float planeY) { return hasGround(s, c) && IsANumber(planeY) && IsANumber(groundY(s, c)) && fabsf(planeY - groundY(s, c)) <= kSameGround; };") != std::string::npos
+			&& header.find("const bool coverable = !hasGround(t, c) || (t != first && IsANumber(ownY) && IsANumber(groundY(t, c)) && ownY < groundY(t, c) - kSameGround);") != std::string::npos,
+			"water_cover_area.h: the split compares a ground's height with a floor's plane only when the bits of both say they are numbers (on the ground, and under it)");
+
+		// THE CASE THE GAME MET (2026-12-24, three floors of one level): an open cell whose floor is not one of the list has a ground under the sky with no height
+		// (SheetsOfTwoGrounds writes a none there). Built with /fp:fast, as the game is, a comparison with a none is not to be trusted, and the cell took every
+		// floor's parts as lying on its ground. Here: a floor of 2 m by 1 m all under a cover over cells 0 and 1 of a row of three; cell 0 is open on that floor,
+		// cell 1 is open on a floor that is not known, cell 2 is not open. The part in cell 0 is the sky's; the part in cell 1 is no sheet's (its cell's ground
+		// under the sky is not this floor, as far as anyone can tell, and the cell is open, so a neighbour's ground does not give it the sky's sheet either)
+		std::vector<FloodSnowFloorView> const one = { Floor(0, 0, 2000, 1000, 0) };
+		std::vector<SnowArea::Occluder> const over = { Over(-500.0f, -500.0f, 2500.0f, 1500.0f, -3000.0f) };
+		SnowArea::Area cut;
+		std::vector<uint8_t> const open = { 1, 1, 0 }, under = { 0, 0, 0 };
+		std::vector<int32_t> const floorOf = { 0, -1, -1 }, underY = { 0, 0, 0 };
+		WaterCover::TwoGroundSheets sheets;
+		WaterCover::SheetsSplit split;
+
+		SnowArea::Build(one.data(), 1, over, &cut, nullptr, nullptr, true);
+		bool const made = WaterCover::SheetsOfTwoGrounds(one.data(), 1, 3, 1, 0.0f, 0.0f, 1000.0f, open.data(), floorOf.data(), under.data(), underY.data(), &sheets)
+			&& WaterCover::SplitBySheets(one.data(), 1, cut, 3, 1, 0.0f, 0.0f, 1000.0f, sheets.sheets, sheets.has.data(), sheets.y.data(), sheets.sky.data(), 2u, &split);
+
+		Check(made && !WaterCover::IsANumber(sheets.y[1]) && split.area.size() == 2 && Near(AreaOfAll(split.area[0].pieces), 1000.0 * 1000.0, 100.0) && split.area[1].pieces.empty() && split.parts[0] > 0
+			&& split.partsNone > 0, "an open cell whose floor is not known takes no part: the sky's sheet holds only the cell open on the floor itself (1 m2), and the other part is no sheet's");
+
+		// and the same none as a LATER sheet's height (the floors' sheets give one wherever a sheet has no ground, and a ground with a none height is no floor's plane)
+		std::vector<uint8_t> const has2 = { 1, 1, 0, 0, 1, 0 };
+		std::vector<float> const y2 = { 0.0f, NAN, 0.0f, 0.0f, NAN, 0.0f };
+		std::vector<int32_t> const sky2 = { 0, 0, -1 };
+		WaterCover::SheetsSplit later;
+		bool const madeLater = WaterCover::SplitBySheets(one.data(), 1, cut, 3, 1, 0.0f, 0.0f, 1000.0f, 2, has2.data(), y2.data(), sky2.data(), 2u, &later);
+
+		Check(madeLater && later.area.size() == 2 && Near(AreaOfAll(later.area[0].pieces), 1000.0 * 1000.0, 100.0) && later.area[1].pieces.empty() && later.partsNone > 0,
+			"a second sheet's ground with a none for its height takes no part either");
 	}
 
 	printf("what is refused (Tao 3)\n");
