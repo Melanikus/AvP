@@ -38,7 +38,7 @@
 static const int kFramesBetweenReports = 300;
 
 // A frame's fixed parts, plus five for each pass of up to about 60. Past this, the last mark takes everything that's left.
-static const int kMostMarks = 300;
+static const int kMostMarks = kFrameTimingMostMarks;
 
 // How long to go on asking before giving up on an answer. It would only come to this if the device had a problem.
 static const int kMostFramesToWait = 60;
@@ -60,13 +60,14 @@ static int framesWaited = 0;
 static int framesUntilTimed = kFramesBetweenReports / 2;
 static int cornersSent = 0;
 static int cornersKept = 0;
+static int marksRefused = 0;         // the frame being timed: marks that found no place (FrameTiming_MarkPlaceFree), and so are not in its times
 static int weatherPassesDrawn = 0;   // the card's passes drawn in the frame being timed (FrameTiming_CountWeatherPassDrawn)
 
 // THE NAMES OF THE STAGES, as the log says them, in the order of the enums (frame_timing.h). A stage added to an enum with no name here is found by the test that walks both lists
 static char const *const frameStageNames[] =
 {
 	"scene", "surface pictures", "light total", "prisms sent", "prisms kept", "clearing the stencil", "shading", "softening", "dimming", "adding lights", "AvPx water", "after",
-	"the card's step", "flood and snow", "height fog", "rain", "drips", "the card's check view",
+	"the card's step outside its passes", "flood and snow", "height fog", "rain", "drips", "the card's check view",
 	"pairs", "flux", "fall", "lips", "shed", "doors", "read", "flow", "waves", "trail", "seed"
 };
 
@@ -367,12 +368,25 @@ static void ReportCardTimes(UINT64 ticksPerSecond)
 	}
 
 	{
-		char tail[96];
+		// the places the frame's marks had (the card's step's own is what lies outside its passes: the passes took their own time out of it, so the two lines are added once, not twice). A frame
+		// that refused a mark has times that sit under the wrong stage: its lines say so, and it is not used for a number
+		char tail[200];
+		char refused[120];
 
-		_snprintf(tail, sizeof(tail) - 1, "; the calls %.0f", weatherAll);
+		if (marksRefused > 0)
+		{
+			_snprintf(refused, sizeof(refused) - 1, "; %d MARKS REFUSED: THIS FRAME IS NOT TO BE USED FOR A NUMBER", marksRefused);
+			refused[sizeof(refused) - 1] = 0;
+		}
+		else
+		{
+			refused[0] = 0;
+		}
+
+		_snprintf(tail, sizeof(tail) - 1, "; the calls %.0f; marks %d of %d%s", weatherAll, marksUsed, kMostMarks, refused);
 		tail[sizeof(tail) - 1] = 0;
 		weather += tail;
-		_snprintf(tail, sizeof(tail) - 1, "; the passes %.0f, %d passes drawn", passesAll, weatherPassesDrawn);
+		_snprintf(tail, sizeof(tail) - 1, "; the passes %.0f, %d passes drawn; marks %d of %d%s", passesAll, weatherPassesDrawn, marksUsed, kMostMarks, refused);
 		tail[sizeof(tail) - 1] = 0;
 		passes += tail;
 	}
@@ -449,6 +463,7 @@ void FrameTiming_StartFrame(LPDIRECT3DDEVICE9 device)
 	cornersSent = 0;
 	cornersKept = 0;
 	weatherPassesDrawn = 0;
+	marksRefused = 0;
 	timingThisFrame = true;
 
 	clockChanged->Issue(D3DISSUE_BEGIN);
@@ -464,8 +479,9 @@ void FrameTiming_Mark(FrameStage stage)
 
 	// one place is always left for the end of the frame, and none is ever taken past the last: since 2026-12-05 a frame has a second kStageAfter mark,
 	// before AvPx's water, and two of them could otherwise both take the last place, the second past the end of marks
-	if (marksUsed >= kMostMarks || (marksUsed >= kMostMarks - 1 && stage != kStageAfter))
+	if (!FrameTiming_MarkPlaceFree(marksUsed, stage))
 	{
+		marksRefused++;
 		return;
 	}
 
@@ -563,6 +579,7 @@ void FrameTiming_StartFrame(LPDIRECT3DDEVICE9)
 	cornersSent = 0;
 	cornersKept = 0;
 	weatherPassesDrawn = 0;
+	marksRefused = 0;
 	timingThisFrame = true;
 
 	CardClock_Mark(marksUsed++);
@@ -576,8 +593,9 @@ void FrameTiming_Mark(FrameStage stage)
 	}
 
 	// one place is always left for the end of the frame, and none is ever taken past the last (as Direct3D 9's above says why)
-	if (marksUsed >= kMostMarks || (marksUsed >= kMostMarks - 1 && stage != kStageAfter))
+	if (!FrameTiming_MarkPlaceFree(marksUsed, stage))
 	{
+		marksRefused++;
 		return;
 	}
 

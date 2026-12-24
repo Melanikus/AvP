@@ -56,6 +56,17 @@ enum FrameStage
 // The name of a stage as the log says it, or null for a number that is no stage (so a stage added to the list above with no name here is found by the test that walks both)
 char const *FrameTiming_StageName(int stage);
 
+// THE PLACES FOR MARKS A TIMED FRAME HAS: kFrameTimingMostMarks, the first taken by the frame's start. One is always left for the end of the frame: since 2026-12-05 a frame has a second kStageAfter mark,
+// before AvPx's water, and two of them could otherwise both take the last place. A mark past the places is refused, and counted (the log's card lines say how many), because its time would go
+// under whichever mark came next
+int const kFrameTimingMostMarks = 300;
+
+// Whether a mark of this stage may take the next place, when this many are used
+inline bool FrameTiming_MarkPlaceFree(int used, FrameStage stage)
+{
+	return used < kFrameTimingMostMarks && (used < kFrameTimingMostMarks - 1 || stage == kStageAfter);
+}
+
 // Starts a frame, after the scene has begun. Most frames this only asks whether any answers have come in.
 void FrameTiming_StartFrame(LPDIRECT3DDEVICE9 device);
 

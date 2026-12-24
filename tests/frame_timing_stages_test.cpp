@@ -137,6 +137,29 @@ int main()
 			"the weather's stages come after the older ones, the calls before the passes, in the order the file writes them", 0);
 	}
 
+	puts("the places for marks");
+	{
+		// a frame starts with its first mark used; each later mark takes the next place until the last but one, which only the end of the frame's mark may take
+		int used = 1, refused = 0;
+
+		for (int m = 0; m < 310; m++)
+		{
+			if (FrameTiming_MarkPlaceFree(used, kStageRain))
+			{
+				used++;
+			}
+			else
+			{
+				refused++;
+			}
+		}
+
+		Check(used == kFrameTimingMostMarks - 1 && refused == 310 - (kFrameTimingMostMarks - 2) && refused > 0, "310 marks on a timed frame: the last place is kept, so the rest are refused, and counted", refused);
+		Check(FrameTiming_MarkPlaceFree(kFrameTimingMostMarks - 1, kStageAfter) && !FrameTiming_MarkPlaceFree(kFrameTimingMostMarks - 1, kStageRain) && !FrameTiming_MarkPlaceFree(kFrameTimingMostMarks, kStageAfter),
+			"the last place is the end of the frame's own, and none is taken past it", kFrameTimingMostMarks);
+		Check(std::string(FrameTiming_StageName(kStageWeatherStep)).find("outside its passes") != std::string::npos, "and the card's step is named for what it is: what lies outside its passes", 0);
+	}
+
 	puts("a mark on a frame that is not timed");
 	{
 		said.clear();
