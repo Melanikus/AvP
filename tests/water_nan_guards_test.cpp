@@ -90,6 +90,7 @@ int main()
 		{ "avpx/game/weather-water/avpx_rain_roofs_level.cpp", { "lip.fallSeconds" } },
 		{ "avpx/game/weather-water/water_step.h", { "depthMm", "dropMm", "head", "n.cellMm", "n.stepSeconds", "stepSeconds" } },
 		{ "avpx/game/weather-water/water_floor_sheets.h", {} },
+		{ "avpx/game/weather-water/water_cover_area.h", {} },
 	};
 
 	// (a name, a member or a place in a list: x, a.b, floorY[s])

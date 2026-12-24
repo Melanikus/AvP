@@ -72,6 +72,7 @@
 
 #include "flood_snow_view.h"
 #include "real_numbers.h"   // IsRealNumber: a height is told to be a number by its bits before it is compared (the game is built with /fp:fast)
+#include "water_under_cover.h"   // kAvPxUnderCoverNoFloor: the height held where a ground lies on no floor's plane, in place of a none
 #include "snow_area.h"
 
 namespace WaterCover
@@ -147,7 +148,7 @@ namespace WaterCover
 	// SplitBySheets: THE SAME RULES, ASKED OF ANY NUMBER OF SHEETS (1 to kMostSheetsSplit). The water's sheets are to become one a floor (water_floor_sheets.h): a cell can have a
 	// ground on each, and the ground under the sky lies on several of them (the yard on one, the roof over a room on another). The rules at the top ask "is this floor the cell's
 	// ground under the sky, or its second ground"; this asks it of a list of sheets. GIVEN: the same floors and cut; the sheets; has[s * cells + c] 1 where cell c has a ground on sheet s
-	// and y[s * cells + c] its real y (mm; a number that is none: the ground is there but is no floor's plane, so no part lies on it); sky[c] the sheet of the cell's first face
+	// and y[s * cells + c] its real y (mm; kAvPxUnderCoverNoFloor, or a none: the ground is there but is no floor's plane, so no part lies on it); sky[c] the sheet of the cell's first face
 	// under the sky, or -1 (a number outside 0 to sheets - 1 is -1); linesOf: a bit for each sheet whose lines are wanted; leftOut: null, or for each floor 1 where nothing of it is to be
 	// laid (A FLOOR THAT IS LEFT OUT WHOLE, at the top). False, and *out left empty, when the cut is not the exact cut of these floors with its covered pieces (snow_area.h
 	// Build, withCovered), the map is no map, the lists are none, or a cap is passed.
@@ -738,7 +739,7 @@ namespace WaterCover
 
 	// THE WATER'S SHEETS AS TODAY'S TWO GROUNDS GIVE THEM: what a map's own lists (the ground under the sky, and the second ground where there is one) make of the
 	// sheets SplitBySheets asks for. Sheet 0 is the ground under the sky: it has a ground where the cell is open, at the height of its floor's plane at the cell's
-	// middle (a number that is none where floorOf names no floor of the list: the ground is there, but no floor's plane lies on it); sheet 1 is the second ground
+	// middle (kAvPxUnderCoverNoFloor, held far over everything, where floorOf names no floor of the list: the ground is there, but no floor's plane lies on it); sheet 1 is the second ground
 	// (under[c], at underY[c]); the first face of an open cell is sheet 0's, and a cell that is not open has none (-1). With no second ground to tell (under or
 	// underY none) there is the one sheet. False, and nothing made, for lists that are none or a map that is none. Asked by the developer's word
 	// -dev -rendercardfloors, the drawing is handed the build-up's floors' sheets instead (flood_snow_source.cpp): the very lists the card's own are made from
@@ -774,7 +775,7 @@ namespace WaterCover
 			const bool known = floorOf[c] >= 0 && floorOf[c] < floorCount;
 
 			out->has[c] = open[c] != 0 ? 1 : 0;
-			out->y[c] = known ? FloodSnow::FloorPlaneY(floors[floorOf[c]], originX + ((float)cx + 0.5f) * cell, originZ + ((float)cz + 0.5f) * cell) : NAN;
+			out->y[c] = known ? FloodSnow::FloorPlaneY(floors[floorOf[c]], originX + ((float)cx + 0.5f) * cell, originZ + ((float)cz + 0.5f) * cell) : kAvPxUnderCoverNoFloor;
 			out->sky[c] = open[c] != 0 ? 0 : -1;
 
 			if (second)

@@ -884,12 +884,12 @@ int main()
 				bool const known = floorOf[c] >= 0 && floorOf[c] < 2;
 				float const planeY = floorOf[c] == 1 ? 700.0f : 0.0f;
 
-				values = values && two.has[c] == open[c] && two.has[16 + c] == under[c] && two.sky[c] == (open[c] ? 0 : -1) && (known ? two.y[c] == planeY : two.y[c] != two.y[c])
+				values = values && two.has[c] == open[c] && two.has[16 + c] == under[c] && two.sky[c] == (open[c] ? 0 : -1) && (known ? two.y[c] == planeY : two.y[c] == kAvPxUnderCoverNoFloor)
 					&& two.y[16 + c] == (float)underY[c];
 			}
 
-			Check(values && two.y[7] != two.y[7] && two.y[6] != two.y[6] && two.y[4] == 700.0f && two.y[0] == 0.0f && two.y[16 + 5] == -2500.0f && two.y[16 + 6] == 3100.0f,
-				"two grounds make two sheets: the first has a ground where the cell is open, at its floor's plane (a none where the floor is none or not of the list), the second where there is one, at its height; the first face of an open cell is sheet 0's");
+			Check(values && two.y[7] == kAvPxUnderCoverNoFloor && two.y[6] == kAvPxUnderCoverNoFloor && two.y[4] == 700.0f && two.y[0] == 0.0f && two.y[16 + 5] == -2500.0f && two.y[16 + 6] == 3100.0f,
+				"two grounds make two sheets: the first has a ground where the cell is open, at its floor's plane (the held kAvPxUnderCoverNoFloor where the floor is none or not of the list, never a none), the second where there is one, at its height; the first face of an open cell is sheet 0's");
 			Check(madeOne && one.sheets == 1 && one.has.size() == 16 && one.y.size() == 16 && one.sky.size() == 16 && one.has == std::vector<uint8_t>(two.has.begin(), two.has.begin() + 16),
 				"with no second ground to tell there is the one sheet: the first's, the same");
 			WaterCover::TwoGroundSheets none;
@@ -1123,7 +1123,7 @@ int main()
 		bool const made = WaterCover::SheetsOfTwoGrounds(one.data(), 1, 3, 1, 0.0f, 0.0f, 1000.0f, open.data(), floorOf.data(), under.data(), underY.data(), &sheets)
 			&& WaterCover::SplitBySheets(one.data(), 1, cut, 3, 1, 0.0f, 0.0f, 1000.0f, sheets.sheets, sheets.has.data(), sheets.y.data(), sheets.sky.data(), 2u, &split);
 
-		Check(made && !IsRealNumber(sheets.y[1]) && split.area.size() == 2 && Near(AreaOfAll(split.area[0].pieces), 1000.0 * 1000.0, 100.0) && split.area[1].pieces.empty() && split.parts[0] > 0
+		Check(made && sheets.y[1] == kAvPxUnderCoverNoFloor && split.area.size() == 2 && Near(AreaOfAll(split.area[0].pieces), 1000.0 * 1000.0, 100.0) && split.area[1].pieces.empty() && split.parts[0] > 0
 			&& split.partsNone > 0, "an open cell whose floor is not known takes no part: the sky's sheet holds only the cell open on the floor itself (1 m2), and the other part is no sheet's");
 
 		// and the same none as a LATER sheet's height (the floors' sheets give one wherever a sheet has no ground, and a ground with a none height is no floor's plane)
