@@ -91,9 +91,9 @@ static AvPxFlowStep TheStep()
 	return step;
 }
 
-static bool Measure(Strip const &s, AvPxFlowTotals *t, double rainPerStep = 0.0)
+static bool Measure(Strip const &s, AvPxFlowTotals *t, double rainPerStep = 0.0, double backKeeps = 1.0)
 {
-	return AvPxFlow_Measure(s.cellsX, 1, 1000.0, 1.0 / 60.0, rainPerStep, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, t);
+	return AvPxFlow_Measure(s.cellsX, 1, 1000.0, 1.0 / 60.0, rainPerStep, backKeeps, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, t);
 }
 
 int main()
@@ -167,10 +167,11 @@ int main()
 		Check(Measure(s, &t) && Near(t.flowIn, 0.0, 1e-12) && Near(t.flowOut, 0.12, 1e-6), "a pair that sends more back than it gets passes OUT from under the cover: 2 mm a step = 0.12 m3/s");
 
 		// the rain: three open cells of whole share, 0.1 mm a step
-		Check(Measure(s, &t, 0.1) && Near(t.rain, 3.0 * 0.1 * 0.001 * 60.0, 1e-9), "the rain is each open cell's share times the step's rain: three cells at 0.1 mm a step = 0.018 m3/s");
+		Check(Measure(s, &t, 0.1) && Near(t.rain, 3.0 * 0.1 * 0.001 * 60.0, 1e-9) && t.rainCells == 3 && t.backs == 0, "the rain is each open cell's share times the step's rain: three cells at 0.1 mm a step = 0.018 m3/s, on three cells of real ground");
 
 		std::vector<std::string> const lines = AvPxFlow_Lines(t, 3, 1000.0, 10000.0, -5000.0);
-		Check(lines.size() == 4 && lines[2].find("the step itself, under the sky: 1 pairs") != std::string::npos && lines[3].find("pair at 10500 -4500 (x, z; cell 0 0) toward +x") != std::string::npos, "the sentences name the pair by the world's place of its open cell");
+		Check(lines.size() == 5 && lines[0].find("rain 0.02 m3/s on 3 cells of real ground; under cover") != std::string::npos && lines[1].find("0 cells are the backs of ceilings: 0.0 m3 stand on them") != std::string::npos
+			&& lines[3].find("the step itself, under the sky: 1 pairs") != std::string::npos && lines[4].find("pair at 10500 -4500 (x, z; cell 0 0) toward +x") != std::string::npos, "the sentences name the pair by the world's place of its open cell");
 	}
 
 	printf("a way in: the speed the upper side's water arrives with\n");
@@ -262,8 +263,60 @@ int main()
 		under.water1[3] = 800.0f;
 		under.water1[4] = 800.0f;
 		under.flux1[4 * 4 + 1] = 10.0f;            // cell 4 sends 10 mm a step toward cell 3, the upper cell
+		under.water0[2] = 700.0f;       // the open side stands 700 mm over the sill: the low side, over two thirds of E (552), so the weir is drowned, held back by the OPEN ground
+		AvPxFlowTotals drowned;
+		bool lowSideSaid = false;
+		Check(Measure(under, &drowned) && !drowned.most[0].weirRead.free && drowned.most[0].upperUnder, "with 700 mm on the open side and 800 under the cover the upper side is under the cover and the weir is drowned");
+
+		for (std::string const &l : AvPxFlow_Lines(drowned, 5, 1000.0, 0.0, 0.0))
+		{
+			lowSideSaid = lowSideSaid || l.find("drowned by the 700 mm on the low side, it passes ") != std::string::npos;
+		}
+
+		Check(lowSideSaid, "and the line says \"drowned by the 700 mm on the low side\", not inside: the water held back is the open ground's");
+		under.water0[2] = 100.0f;
 		Check(Measure(under, &t) && t.pairs == 1 && Near(t.most[0].weirRead.arrive, 750.0, 1e-6) && Near(t.weirOut, 1.705 * pow((800.0 + 750.0 * 750.0 / 19620.0) * 0.001, 1.5), 1e-6) && Near(t.weirIn, 0.0, 1e-12),
 			"when the water under the cover is the upper side its speed counts the same, from the second sheet's cell behind it: 750 mm/s, the weir out");
+	}
+
+	printf("the rain made, the backs of ceilings and what the drain takes\n");
+	{
+		// cells 0 to 3 open ground; cells 1 and 2 are the backs of ceilings (a share under nothing); 100, 100, 200 and 0 mm of water; the drain leaves 0.9 of it a step
+		Strip s = Flat(4);
+		s.cells[1 * 4 + 1] = -1.0f;
+		s.cells[2 * 4 + 1] = -1.0f;
+		s.water0[0] = 100.0f;
+		s.water0[1] = 100.0f;
+		s.water0[2] = 200.0f;
+		AvPxFlowTotals t;
+		Check(Measure(s, &t, 0.1, 0.9), "a strip with two backs of ceilings is measured");
+		Check(t.rainCells == 2 && Near(t.rain, 2.0 * 0.1 * 0.001 * 60.0, 1e-9), "the rain is made on the two cells of real ground only: 2 x 0.1 mm a step = 0.012 m3/s (a back's share under nothing counts as nothing)");
+		Check(t.backs == 2 && Near(t.backVolume, 0.3, 1e-9) && Near(t.volume[0], 0.4, 1e-9), "two cells are the backs of ceilings and 0.3 m3 stand on them, of the 0.4 m3 under the sky (the whole first sheet stays the volume)");
+		Check(Near(t.backDrain, 0.3 * 0.1 * 60.0, 1e-9), "the drain takes their water x (1 - 0.9) x the cell's area over the step's seconds: 0.3 m3 x 0.1 x 60 = 1.8 m3/s");
+
+		std::vector<std::string> const lines = AvPxFlow_Lines(t, 4, 1000.0, 0.0, 0.0);
+		Check(lines.size() >= 2 && lines[0].find("rain 0.01 m3/s on 2 cells of real ground") != std::string::npos
+			&& lines[1] == "AvPx water flow: 2 cells are the backs of ceilings: 0.3 m3 stand on them (of the 0.4 m3 under the sky), and the drain takes 1.800 m3/s", "the sentences say how much rain is made and where, what stands on the backs and what the drain takes");
+
+		// a step that drains nothing, or a number that is none, takes nothing
+		Check(Measure(s, &t, 0.1, 1.0) && Near(t.backDrain, 0.0, 1e-12) && t.backs == 2, "a step that keeps all of it (1) drains nothing");
+		Check(Measure(s, &t, 0.1, std::numeric_limits<double>::quiet_NaN()) && Near(t.backDrain, 0.0, 1e-12), "a keep that is no number counts as 1: nothing drains");
+		Check(Measure(s, &t, 0.1, -0.5) && Near(t.backDrain, 0.0, 1e-12) && Measure(s, &t, 0.1, 1.5) && Near(t.backDrain, 0.0, 1e-12), "and one under 0 or over 1 as well");
+		Check(Measure(s, &t, 0.1, 0.0) && Near(t.backDrain, 0.3 * 60.0, 1e-9), "a back that keeps nothing of a step loses all its water a step: 0.3 m3 x 60 = 18 m3/s");
+
+		// numbers that are none
+		float const none = std::numeric_limits<float>::quiet_NaN();
+		Strip bad = s;
+		bad.cells[0 * 4 + 1] = none;     // a share that is no number: neither rain nor a back
+		bad.water0[1] = none;            // a back whose water is no number holds nothing
+		bad.water0[2] = -30.0f;          // and one under 0 holds nothing
+		Check(Measure(bad, &t, 0.1, 0.9) && t.rainCells == 1 && t.backs == 2 && Near(t.backVolume, 0.0, 1e-12) && Near(t.backDrain, 0.0, 1e-12) && t.backDrain == t.backDrain && t.backVolume == t.backVolume,
+			"a share, a depth and a keep that are no numbers count as nothing: no rain cell for the first, a back that holds nothing for the others, never a number that is none");
+
+		// a level with no backs, one sheet alone
+		Strip plain = Flat(3);
+		plain.water0[1] = 250.0f;
+		Check(Measure(plain, &t, 0.1, 0.9) && t.backs == 0 && Near(t.backVolume, 0.0, 1e-12) && Near(t.backDrain, 0.0, 1e-12) && t.rainCells == 3, "a level with no backs of ceilings has none, holds none and drains none");
 	}
 
 	printf("numbers that are no map's, no place's, no number\n");
@@ -273,11 +326,11 @@ int main()
 		Join(&s, 0);
 		AvPxFlowTotals t;
 
-		Check(!AvPxFlow_Measure(0, 1, 1000.0, 1.0 / 60.0, 0.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a map of no cells is refused");
-		Check(!AvPxFlow_Measure(4, 1, 1000.0, 1.0 / 60.0, 0.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "arrays of another length than the map's are refused");
-		Check(!AvPxFlow_Measure(3, 1, 0.0, 1.0 / 60.0, 0.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t)
-			&& !AvPxFlow_Measure(3, 1, 1000.0, 0.0, 0.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a cell or a step of no size is refused");
-		Check(!AvPxFlow_Measure(1 << 20, 1 << 20, 1000.0, 1.0 / 60.0, 0.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a map past the most cells is refused");
+		Check(!AvPxFlow_Measure(0, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a map of no cells is refused");
+		Check(!AvPxFlow_Measure(4, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "arrays of another length than the map's are refused");
+		Check(!AvPxFlow_Measure(3, 1, 0.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t)
+			&& !AvPxFlow_Measure(3, 1, 1000.0, 0.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a cell or a step of no size is refused");
+		Check(!AvPxFlow_Measure(1 << 20, 1 << 20, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t), "a map past the most cells is refused");
 
 		Strip bad = s;
 		bad.next[0] = 1.0e9f;   // a partner far past the two sheets
@@ -301,7 +354,7 @@ int main()
 		std::vector<float> const empty;
 		Strip one = Flat(2);
 		one.water0[1] = 250.0f;
-		Check(AvPxFlow_Measure(2, 1, 1000.0, 1.0 / 60.0, 0.0, TheStep(), one.cells, empty, one.next, empty, one.water0, one.flux0, empty, empty, &t) && t.pairs == 0 && Near(t.volume[0], 0.25, 1e-6) && t.grounds[1] == 0,
+		Check(AvPxFlow_Measure(2, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, TheStep(), one.cells, empty, one.next, empty, one.water0, one.flux0, empty, empty, &t) && t.pairs == 0 && Near(t.volume[0], 0.25, 1e-6) && t.grounds[1] == 0,
 			"a level with one sheet is measured too: its water, and no pairs");
 	}
 
@@ -321,7 +374,7 @@ int main()
 		AvPxFlowTotals t;
 		Check(Measure(s, &t) && t.pairs == ways && (int)t.most.size() == kAvPxFlowMostTold, "twenty ways in are all counted and twelve are listed");
 		Check(t.most[0].open == 2 * (ways - 1) && t.most[1].open == 2 * (ways - 2) && t.most[0].weir > t.most[1].weir, "the ones whose weir is the largest first");
-		Check((int)AvPxFlow_Lines(t, ways * 2, 1000.0, 0.0, 0.0).size() == 3 + kAvPxFlowMostTold, "and the sentences are two for the whole, one for the step under the sky and one for each listed");
+		Check((int)AvPxFlow_Lines(t, ways * 2, 1000.0, 0.0, 0.0).size() == 4 + kAvPxFlowMostTold, "and the sentences are three for the whole (the totals, the backs of ceilings, the pairs), one for the step under the sky and one for each listed");
 	}
 
 	printf("the step itself: the share of the drop against the friction\n");
@@ -369,7 +422,7 @@ int main()
 		Check(Measure(s, &t) && t.deepPairs[0] == 1, "once the pool below has drowned the step it is one pool with a pipe, and counted");
 
 		AvPxFlowStep none;
-		Check(AvPxFlow_Measure(3, 1, 1000.0, 1.0 / 60.0, 0.0, none, s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t) && t.deepPairs[0] == 0, "with no step given that part is left out");
+		Check(AvPxFlow_Measure(3, 1, 1000.0, 1.0 / 60.0, 0.0, 1.0, none, s.cells, s.cells1, s.next, s.next1, s.water0, s.flux0, s.water1, s.flux1, &t) && t.deepPairs[0] == 0, "with no step given that part is left out");
 	}
 
 	printf("the water at one place\n");
