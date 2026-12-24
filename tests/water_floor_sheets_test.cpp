@@ -7,6 +7,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <time.h>
 
 #include <limits>
 #include <string>
@@ -227,7 +228,36 @@ int main()
 
 		Check(none, "and none of the seven has a sheet");
 		Check(!AvPxSheets_Make(0, faces, places, kAvPxSheetsMost, &made) && !AvPxSheets_Make(4, faces, places, 9, &made) && !AvPxSheets_Make(4, faces, places, 0, &made)
-			&& !AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, nullptr) && made.sheetOfPlace.empty(), "a map of no cells, nine sheets or none allowed, nowhere to write: nothing made");
+			&& !AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, nullptr) && !AvPxSheets_Make(512 * 512 + 1, faces, places, kAvPxSheetsMost, &made) && made.sheetOfPlace.empty(),
+			"a map of no cells or of more than 512 by 512, nine sheets or none allowed, nowhere to write: nothing made");
+
+		// THOUSANDS OF FACES ON ONE EDGE (a level's file can say so): joined as a chain they are one part, made at once. Each joined to every other, 20,000
+		// such faces are four hundred million entries and the level's start with them
+		std::vector<AvPxSheetsFace> fan;
+
+		for (int k = 0; k < 20000; k++)
+		{
+			AvPxSheetsFace f;
+
+			f.corners = 3;
+			f.x[0] = 0; f.y[0] = 0; f.z[0] = 0;
+			f.x[1] = 1000; f.y[1] = 0; f.z[1] = 0;
+			f.x[2] = 500; f.y[2] = k; f.z[2] = 1000 + k;
+			fan.push_back(f);
+		}
+
+		std::vector<AvPxSheetsPlace> fanPlaces = { Place(0, 0, 0.0), Place(1, 19999, 0.0) };
+		clock_t const began = clock();
+		bool const fanMade = AvPxSheets_Make(4, fan, fanPlaces, kAvPxSheetsMost, &made);
+		double const seconds = (double)(clock() - began) / (double)CLOCKS_PER_SEC;
+		bool onePart = fanMade;
+
+		for (size_t f = 0; fanMade && f < made.partOfFace.size(); f++)
+		{
+			onePart = onePart && made.partOfFace[f] == made.partOfFace[0];
+		}
+
+		Check(fanMade && onePart && made.parts == 1 && made.sheetOfPlace[0] == 0 && made.sheetOfPlace[1] == 0 && seconds < 5.0, "20,000 faces that all share one edge are one part, made in " + std::to_string(seconds) + " s (under 5)");
 
 		// more places over one cell than are looked through: the 65th is refused
 		std::vector<AvPxSheetsPlace> crowd(65u, Place(0, 0, 0.0));

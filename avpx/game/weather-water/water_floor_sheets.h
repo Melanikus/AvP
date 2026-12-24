@@ -19,8 +19,8 @@
 //      on the card, paid by every pass of every frame. A part that would need a sheet past the most (kAvPxSheetsMost) is LEFT OUT, and counted.
 // A floor then keeps one sheet from wall to wall, and sheets change only where parts meet.
 //
-// A LEVEL IS OUTSIDE INPUT (Tao 3): every index is checked, and the faces, the corners of a face, the floors of a cell and the sheets are each held to a
-// most; what does not fit gives nothing, and is said.
+// A LEVEL IS OUTSIDE INPUT (Tao 3): every index is checked, and the map's cells, the faces, the corners of a face, the floors of a cell and the sheets are
+// each held to a most; what does not fit gives nothing, and is said. No list here grows faster than what it is made from.
 
 #ifndef WATER_FLOOR_SHEETS_H
 #define WATER_FLOOR_SHEETS_H
@@ -34,6 +34,7 @@ int const kAvPxSheetsMost = 8;                 // ours: the most sheets (water_t
 int const kAvPxSheetsMostFacesOverACell = 64;  // ours: the faces looked through over one cell; a cell with more gets no floors under its first (counted)
 int const kAvPxSheetsMostCorners = 8;          // a face's corners at most (the build-up's floors have eight)
 int const kAvPxSheetsMostFaces = 1 << 20;      // ours: far past any level
+int const kAvPxSheetsMostCells = 512 * 512;    // ours: the map's most (the tall picture's and the build-up's: 512 cells a side)
 double const kAvPxSheetsRoom = 1000.0;         // mm: a floor has this much room over it (a marine walks under less, but water needs a place to stand)
 double const kAvPxSheetsLeastRoom = 150.0;     // mm: the second look, for a cell that would have none
 double const kAvPxSheetsSameHeight = 2.0;      // mm: two faces this near in height over one point are one height
@@ -163,7 +164,7 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 
 	*made = AvPxSheetsMade();
 
-	if (cells < 1 || faces.size() > (size_t)kAvPxSheetsMostFaces || places.size() > (size_t)cells * (size_t)kAvPxSheetsMostFacesOverACell || mostSheets < 1 || mostSheets > kAvPxSheetsMost)
+	if (cells < 1 || cells > kAvPxSheetsMostCells || faces.size() > (size_t)kAvPxSheetsMostFaces || places.size() > (size_t)cells * (size_t)kAvPxSheetsMostFacesOverACell || mostSheets < 1 || mostSheets > kAvPxSheetsMost)
 	{
 		return false;
 	}
@@ -223,14 +224,15 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 			j++;
 		}
 
-		for (size_t m = i; m < j; m++)
+		// the faces of one edge are joined AS A CHAIN, each to the next (they are in the faces' own order here): one part all the same, and two entries a
+		// face. Joined each to every other, a level with thousands of faces on one edge would write millions of entries and take the start of the level with it
+		// (found by a run: 16,000 faces on one edge took 7.5 s and a gigabyte). A real floor's edge has two faces, now and then three or four
+		for (size_t m = i; m + 1 < j; m++)
 		{
-			for (size_t n = i; n < j; n++)
+			if (edges[m].face != edges[m + 1].face)
 			{
-				if (edges[m].face != edges[n].face)
-				{
-					beside[(size_t)edges[m].face].push_back(edges[n].face);
-				}
+				beside[(size_t)edges[m].face].push_back(edges[m + 1].face);
+				beside[(size_t)edges[m + 1].face].push_back(edges[m].face);
 			}
 		}
 
