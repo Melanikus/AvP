@@ -1098,18 +1098,12 @@ int main()
 
 	printf("a ground whose height is a none, in the game's own floating point (this test is built with the game's /fp:fast)\n");
 	{
-		// THE BITS DECIDE WHAT IS A NUMBER (WaterCover::IsANumber): a none and both infinities are not; every other float is, the least and the largest too
-		float const tiny = 1.0e-40f, largest = 3.4028235e38f;
-		Check(!WaterCover::IsANumber(NAN) && !WaterCover::IsANumber(-NAN) && !WaterCover::IsANumber(INFINITY) && !WaterCover::IsANumber(-INFINITY) && WaterCover::IsANumber(0.0f)
-			&& WaterCover::IsANumber(-0.0f) && WaterCover::IsANumber(tiny) && WaterCover::IsANumber(largest) && WaterCover::IsANumber(-largest) && WaterCover::IsANumber(-16116.0f),
-			"a number is told by its bits: a none and the two infinities are not numbers, every other float is (0, -0, the least, the largest, a height)");
-
-		// AND NO HEIGHT IS COMPARED UNTIL ITS BITS SAY IT IS ONE. This build cannot show the fault (its compiler happened to compare a none rightly); the game's did:
+		// NO HEIGHT IS COMPARED UNTIL ITS BITS SAY IT IS ONE (real_numbers.h IsRealNumber, tested in tests/real_numbers_test.cpp). This build cannot show the fault (its compiler happened to compare a none rightly); the game's did:
 		// on one level 51 parts in cells open on a floor that is not known went to the sky's sheet. So the source itself is held to the guard: both of the
-		// split's comparisons of a height ask IsANumber of both sides first
+		// split's comparisons of a height ask IsRealNumber of both sides first
 		std::string const header = ReadSourceFile("avpx/game/weather-water/water_cover_area.h");
-		Check(header.find("auto onGround = [&](int s, size_t c, float planeY) { return hasGround(s, c) && IsANumber(planeY) && IsANumber(groundY(s, c)) && fabsf(planeY - groundY(s, c)) <= kSameGround; };") != std::string::npos
-			&& header.find("const bool coverable = !hasGround(t, c) || (t != first && IsANumber(ownY) && IsANumber(groundY(t, c)) && ownY < groundY(t, c) - kSameGround);") != std::string::npos,
+		Check(header.find("auto onGround = [&](int s, size_t c, float planeY) { return hasGround(s, c) && IsRealNumber(planeY) && IsRealNumber(groundY(s, c)) && fabsf(planeY - groundY(s, c)) <= kSameGround; };") != std::string::npos
+			&& header.find("const bool coverable = !hasGround(t, c) || (t != first && IsRealNumber(ownY) && IsRealNumber(groundY(t, c)) && ownY < groundY(t, c) - kSameGround);") != std::string::npos,
 			"water_cover_area.h: the split compares a ground's height with a floor's plane only when the bits of both say they are numbers (on the ground, and under it)");
 
 		// THE CASE THE GAME MET (2026-12-24, three floors of one level): an open cell whose floor is not one of the list has a ground under the sky with no height
@@ -1129,7 +1123,7 @@ int main()
 		bool const made = WaterCover::SheetsOfTwoGrounds(one.data(), 1, 3, 1, 0.0f, 0.0f, 1000.0f, open.data(), floorOf.data(), under.data(), underY.data(), &sheets)
 			&& WaterCover::SplitBySheets(one.data(), 1, cut, 3, 1, 0.0f, 0.0f, 1000.0f, sheets.sheets, sheets.has.data(), sheets.y.data(), sheets.sky.data(), 2u, &split);
 
-		Check(made && !WaterCover::IsANumber(sheets.y[1]) && split.area.size() == 2 && Near(AreaOfAll(split.area[0].pieces), 1000.0 * 1000.0, 100.0) && split.area[1].pieces.empty() && split.parts[0] > 0
+		Check(made && !IsRealNumber(sheets.y[1]) && split.area.size() == 2 && Near(AreaOfAll(split.area[0].pieces), 1000.0 * 1000.0, 100.0) && split.area[1].pieces.empty() && split.parts[0] > 0
 			&& split.partsNone > 0, "an open cell whose floor is not known takes no part: the sky's sheet holds only the cell open on the floor itself (1 m2), and the other part is no sheet's");
 
 		// and the same none as a LATER sheet's height (the floors' sheets give one wherever a sheet has no ground, and a ground with a none height is no floor's plane)

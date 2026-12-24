@@ -65,13 +65,13 @@
 
 #include <math.h>
 #include <stdint.h>
-#include <string.h>
 
 #include <array>
 #include <unordered_map>
 #include <vector>
 
 #include "flood_snow_view.h"
+#include "real_numbers.h"   // IsRealNumber: a height is told to be a number by its bits before it is compared (the game is built with /fp:fast)
 #include "snow_area.h"
 
 namespace WaterCover
@@ -165,19 +165,6 @@ namespace WaterCover
 	// area they are handed, is the drawing's to say: the areas' walls are the cut's own. (A wide open piece's parts outside its cells, and a floor left whole, are not parts laid by
 	// cells and have no lines.) With two sheets and linesOf 2 these are the two-sheet split's that this replaced, stretch for stretch: tests/water_cover_area_test.cpp holds
 	// what it gave in each scene, written down.
-	// A FLOAT THAT IS A NUMBER, TOLD BY ITS BITS: not a none, not an infinity. A ground's height is a none where it lies on no floor's plane (SheetsOfTwoGrounds,
-	// the floors' lists), and the game is built with /fp:fast (projects/windows/AvP.vcxproj), under which a comparison with a none is not to be trusted: the
-	// compiler may take it as true. It did (2026-12-24): in the game's own build a cell open on a floor that is not known took every floor's parts as lying on
-	// its ground, and the test's build did not. Its exponent's bits all set is a none or an infinity, whatever the floating-point mode, so no height is ever
-	// compared before this says it is one
-	inline bool IsANumber(float value)
-	{
-		uint32_t bits = 0;
-
-		memcpy(&bits, &value, sizeof bits);
-		return (bits & 0x7f800000u) != 0x7f800000u;
-	}
-
 	static const int kMostSheetsSplit = 8;   // ours: the most sheets (water_tall.h kAvPxTallMostSheets, the tall picture's)
 
 	struct SheetsSplit
@@ -229,8 +216,11 @@ namespace WaterCover
 		auto hasGround = [&](int s, size_t c) { return has[(size_t)s * cells + c] != 0; };
 		auto groundY = [&](int s, size_t c) { return y[(size_t)s * cells + c]; };
 		auto skyOf = [&](size_t c) { return (sky[c] >= 0 && sky[c] < sheets) ? (int)sky[c] : -1; };
-		// whether a floor's plane at a place lies within kSameGround of sheet s's ground in cell c (a height or a plane that is no number: it does not, told by the bits)
-		auto onGround = [&](int s, size_t c, float planeY) { return hasGround(s, c) && IsANumber(planeY) && IsANumber(groundY(s, c)) && fabsf(planeY - groundY(s, c)) <= kSameGround; };
+		// whether a floor's plane at a place lies within kSameGround of sheet s's ground in cell c. A ground's height is a none where it lies on no floor's plane, and
+		// the game is built with /fp:fast, under which a comparison with a none is not to be trusted: in the game's own build (2026-12-24) a cell open on a floor
+		// that is not known took every floor's parts as its own. So both sides are told to be numbers by their bits first (real_numbers.h), as every check of the
+		// game's must (avpx/engine/maths/README.md)
+		auto onGround = [&](int s, size_t c, float planeY) { return hasGround(s, c) && IsRealNumber(planeY) && IsRealNumber(groundY(s, c)) && fabsf(planeY - groundY(s, c)) <= kSameGround; };
 		static const int kBesideX[8] = { -1, 0, 1, -1, 1, -1, 0, 1 }, kBesideZ[8] = { -1, -1, -1, 0, 0, 1, 1, 1 };
 
 		auto keep = [](std::vector<FloodSnow::SnowPoly> *into, const FloodSnow::SnowPoly &part)
@@ -592,7 +582,7 @@ namespace WaterCover
 							// 2. a sheet with no ground here (or one under this part, but never the first face's) and a cell beside it with its ground on the plane: the later sheet first
 							for (int t = sheets - 1; t >= 0 && sheet < 0; t--)
 							{
-								const bool coverable = !hasGround(t, c) || (t != first && IsANumber(ownY) && IsANumber(groundY(t, c)) && ownY < groundY(t, c) - kSameGround);
+								const bool coverable = !hasGround(t, c) || (t != first && IsRealNumber(ownY) && IsRealNumber(groundY(t, c)) && ownY < groundY(t, c) - kSameGround);
 
 								if (!coverable)
 								{
