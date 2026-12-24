@@ -51,17 +51,19 @@
 // THE WATER CARRIES ITS OWN SPEED ALONG. The paper's sum leaves this out, and says so: it is written for slow floods. Without it, water that gets thinner
 // along its way gets faster and pays nothing for it: on a level a doorway 3 m wide passed 6.16 m3/s a metre where its weir gives 3.06, the corridor behind it
 // ran at 6.4 m/s on a level floor, and the surface's height and the speed's height (v x v / 2g) together ROSE half a metre over four cells of yard, where in
-// real water that sum can only fall. So a run's flow also loses what its water carries out through the cell ahead less what it carries in through the cell
-// behind, along the pair's own line, in two forms (Stelling and Duinmeijer 2003, International Journal for Numerical Methods in Fluids 43):
-//     where the water GATHERS speed along its way (the pair is faster than the pair its water comes from, the same way):
-//         h x ( speed here ^2 - speed behind ^2 ) / ( 2 x cell )        the speed's height: gathering speed costs real water no height (a mouth, an edge);
-//     anywhere else: ( what goes through the far cell's middle - what comes through the near one's ) / cell,
-//         through a cell's middle going half the two flows either side of it, at the speed of the pair that water comes from: right where water slows
-//         (a jump, a widening), where real water loses height too.
+// real water that sum can only fall. So WHERE THE WATER GATHERS SPEED ALONG ITS WAY (the pair is faster than the pair its water comes from, the same way) the
+// run's flow also loses the speed's height it gathers:
+//     h x ( speed here ^2 - speed behind ^2 ) / ( 2 x cell )      a second (the gathering form of Stelling and Duinmeijer 2003, International Journal for
+//                                                                 Numerical Methods in Fluids 43: gathering speed costs real water no height: a mouth, an edge)
 // A pair's speed is its flow over the water standing at it, each held to the ceiling: the flow is the last step's and the water this step's, and where the
 // water has since fallen away (a front's thin edge, a cell emptied, a wrong number off the card) flow over water is past any real speed, and the term takes its
-// square. The term along the line only: water turning a corner carries no speed round it. (Before this the step held a run to "no more speed than its own drop
-// gives"; that bound only where a flow grows along its line, and held nothing in a corridor, where the same flow passes every pair.)
+// square. Along the pair's own line only: water turning a corner carries no speed round it.
+// WHERE THE WATER SLOWS NOTHING IS TAKEN: the paper's own sum stands there. That is where it was never the fault (speed is made from nothing only where water
+// gathers it). The same paper's form for slowing water (what goes through the far cell's middle less what comes through the near one's, each at the speed of
+// the pair it comes from) was tried and is OUT: at a chute's foot into a kept pool it surged without end (the floor's water ranged 795 mm, cells ran dry
+// between surges, 0.6 of the flow passed), where without it the pool stands still against the chute (tests/water_step_test.cpp holds that).
+// (Before this the step held a run to "no more speed than its own drop gives"; that bound only where a flow grows along its line, and held nothing in a
+// corridor, where the same flow passes every pair.)
 //
 // Every number comes from a level or from the card (Tao 3): a cell with no ground, no water, or a number that is none gives no flow, and nothing is divided by
 // a depth that is not there. Nothing of the game is in here.
@@ -243,15 +245,14 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 		float const old = theta * q + (1.0f - theta) * 0.5f * (before + after);
 		float const friction = 1.0f + (kAvPxStepGravity * 0.001f) * n.stepSeconds * n.roughness * n.roughness * (fabsf(q) * 1.0e-6f) / powf(head * 0.001f, 7.0f / 3.0f);
 
-		// THE WATER CARRIES ITS OWN SPEED ALONG: what goes out through my partner's middle less what comes in through mine; where the pair is faster than the
-		// pair its water comes from, the speed's height instead. Each speed is a flow over the water standing at its pair, held to the ceiling
+		// THE WATER CARRIES ITS OWN SPEED ALONG: where this pair is faster than the pair its water comes from, the same way, it loses the speed's height it
+		// gathers; where it is slower, nothing. Each speed is a flow over the water standing at its pair, held to the ceiling
 		float const standsBefore = AvPxStep_Clean(headBefore), standsAfter = AvPxStep_Clean(headAfter);
 		float const speedHere = AvPxStep_HeldSpeed(q / head, n);
 		float const speedBefore = standsBefore > kAvPxStepLeast ? AvPxStep_HeldSpeed(before / standsBefore, n) : 0.0f;
 		float const speedAfter = standsAfter > kAvPxStepLeast ? AvPxStep_HeldSpeed(after / standsAfter, n) : 0.0f;
-		float const throughMine = 0.5f * (before + q), throughPartners = 0.5f * (q + after);
 		float const speedFrom = q > 0.0f ? speedBefore : speedAfter;   // of the pair this pair's water comes from
-		float carry = n.stepSeconds * (throughPartners * (throughPartners > 0.0f ? speedHere : speedAfter) - throughMine * (throughMine > 0.0f ? speedBefore : speedHere)) / n.cellMm;
+		float carry = 0.0f;
 
 		if (q != 0.0f && speedHere * speedFrom >= 0.0f && fabsf(speedHere) > fabsf(speedFrom))
 		{

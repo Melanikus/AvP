@@ -338,6 +338,95 @@ static double TunnelSeconds(float calm, double *fed)
 	return 0.0;
 }
 
+// A CORRIDOR ENDING AT A FALL WHOSE FOOT FILLS: a pool kept at 1476 mm, six level cells dry at the start, a fall of fall mm, a foot of two cells and then cells
+// kept empty. With a fall of 900 mm the foot's first cell stands at about the ledge's height with the corridor's flow through it; with 3000 mm it stays far
+// under. Gives back how far the corridor's LAST cell's water ranges over the last 20 of 120 seconds, mm; *flow: what the fall passes in the mean, m2/s
+static double LedgeAtItsPool(float fall, double *flow)
+{
+	Line line = MakeLine(18);
+	AvPxStepNumbers const n = Numbers(0.1f);
+	float least = 1.0e9f, most = 0.0f;
+
+	*flow = 0.0;
+
+	for (size_t i = 12; i < 18; i++)
+	{
+		line.ground[i] = fall;
+	}
+
+	for (int s = 0; s < 120 * 60; s++)
+	{
+		for (size_t i = 0; i < 6; i++)
+		{
+			line.depth[i] = 1476.0f;
+		}
+
+		for (size_t i = 14; i < 18; i++)
+		{
+			line.depth[i] = 0.0f;
+		}
+
+		Step(&line, n);
+
+		if (s >= 100 * 60)
+		{
+			least = fminf(least, line.depth[11]);
+			most = fmaxf(most, line.depth[11]);
+			*flow += (double)line.flow[12] / 1200.0 * 60.0 * 1000.0 * 1.0e-6;
+		}
+	}
+
+	return (double)most - (double)least;
+}
+
+// A CHUTE'S FOOT INTO A POOL: 1 m2/s running down 20 cells of 1 in 10 at the depth friction gives it there (218 mm at 4.6 m/s: three times its wave's speed),
+// then a level floor to a pool kept at 700 mm at its far end: water that SLOWS. Over the last 20 of 240 seconds (the pool takes two minutes to find its level): *range: how far the water of the level
+// floor's third cell ranges, mm; *least: the least water any cell of the level floor held, mm; *flow: what passes that third cell in the mean, m2/s
+static void ChutesFoot(double *range, double *least, double *flow)
+{
+	Line line = MakeLine(60);
+	AvPxStepNumbers const n = Numbers(0.1f);
+	float const arrives = 1.0e6f / 1000.0f / 60.0f;   // 1 m2/s as mm of depth a step
+	float low = 1.0e9f, high = 0.0f, driest = 1.0e9f;
+
+	*flow = 0.0;
+
+	for (size_t i = 0; i < 60; i++)
+	{
+		line.ground[i] = i < 20 ? 100.0f * (float)i : 2000.0f;
+		line.depth[i] = i < 20 ? 218.0f : 700.0f;
+	}
+
+	for (size_t e = 0; e <= 20; e++)
+	{
+		line.flow[e] = arrives;
+	}
+
+	for (int s = 0; s < 240 * 60; s++)
+	{
+		line.flow[0] = arrives;
+		line.flow[60] = line.flow[59];
+		Step(&line, n);
+		line.depth[0] = line.depth[1] = 218.0f;
+		line.depth[58] = line.depth[59] = 700.0f;
+
+		if (s >= 220 * 60)
+		{
+			low = fminf(low, line.depth[22]);
+			high = fmaxf(high, line.depth[22]);
+			*flow += (double)line.flow[23] / 1200.0 * 60.0 * 1000.0 * 1.0e-6;
+
+			for (size_t i = 20; i < 58; i++)
+			{
+				driest = fminf(driest, line.depth[i]);
+			}
+		}
+	}
+
+	*range = (double)high - (double)low;
+	*least = (double)driest;
+}
+
 int main()
 {
 	AvPxStepNumbers const n = Numbers(0.1f);
@@ -447,12 +536,11 @@ int main()
 
 		Check(fabs((double)fromAbove - gathering) < 0.01 && fromUnder == -fromAbove, "one pair faster than the water behind it pays the speed's height for what it gathers: it passes " + Num(fromAbove, 2) + " mm a step (" + Num(gathering, 2) + " by hand), asked from above and from under");
 
-		// said to run at 20 mm a step, 1.2 m/s: SLOWER than the water behind it, so what comes through its near cell's middle (half of 30 + 20, at 1.8 m/s) less
-		// what goes through its far one's (half of 20 + 30, at its own 1.2 m/s) pushes it on: (1.5e6 x 1200 - 1.5e6 x 1800) x dt / 1000 = -15,000 mm2/s
-		double const slowing = (1.2e6 + 15000.0 + drive) / (1.0 + 9.81 * dt * 0.025 * 0.025 * 1.2) / 60000.0;
+		// said to run at 20 mm a step, 1.2 m/s: SLOWER than the water behind it: the term takes nothing, and the pair is the paper's own sum
+		double const slowing = (1.2e6 + drive) / (1.0 + 9.81 * dt * 0.025 * 0.025 * 1.2) / 60000.0;
 		float const slowAbove = AvPxStep_Pair(upper, lower, 20.0f, 30.0f, 30.0f, 1000.0f, 900.0f, false, n, false, false), slowUnder = AvPxStep_Pair(lower, upper, -20.0f, -30.0f, -30.0f, 900.0f, 1000.0f, false, n, false, false);
 
-		Check(fabs((double)slowAbove - slowing) < 0.01 && slowUnder == -slowAbove, "one pair slower than the water behind it is pushed on by what that water carries in: " + Num(slowAbove, 2) + " mm a step (" + Num(slowing, 2) + " by hand), from both ends");
+		Check(fabs((double)slowAbove - slowing) < 0.01 && slowUnder == -slowAbove, "one pair slower than the water behind it takes nothing from the term: " + Num(slowAbove, 2) + " mm a step (" + Num(slowing, 2) + " by hand), from both ends");
 
 		// A SPEED IS NEVER PAST THE CEILING: the pair is said to have run at 40 mm a step, and 0.02 mm stands at it now (a front's thin edge, a cell emptied, a
 		// wrong number off the card): flow over water would be 120 km/s, and the term takes its square. Behind it stands a metre, running at 2.4 m/s: so the pair
@@ -578,6 +666,28 @@ int main()
 		Check(fabs(flow - 1.70 * pow(0.2, 1.5)) < 0.25 * 1.70 * pow(0.2, 1.5), "a 7 m stair fed by a street kept at 200 mm passes the street's weir: " + Num(flow, 3) + " m2/s (0.152), within a quarter");
 		Check(speed > 2000.0 && speed < 4000.0, "and runs at " + Num(speed) + " mm/s on its middle tread (between 2 and 4 m/s: a chute, not a cascade)");
 		Check(foot > 0.0 && foot < 5.0, "its foot wet after " + Num(foot, 1) + " s");
+	}
+
+	printf("a ledge whose pool has reached it passes no more than a free one, and does not pulse\n");
+	{
+		// (the row's corridor is six cells from a pool kept at 1476 mm; its flow is a tenth over that pool's weir, 3.06, as a pool's mouth is in these sums)
+		// Held to the fall's flow DIVIDED by (1 - how far the pool below had risen), a just-drowned ledge passed more than the free fall: the cell above drained,
+		// the pool below sank under the ledge, the fall's rule came back: the corridor's last cell went from 757 to 1024 mm and back about once a second
+		double atItsPool = 0.0, free = 0.0;
+		double const range = LedgeAtItsPool(900.0f, &atItsPool), rangeFree = LedgeAtItsPool(3000.0f, &free);
+
+		Check(range < 5.0 && rangeFree < 5.0, "a corridor's last cell before a fall of 900 mm whose foot stands at the ledge: its water ranges " + Num(range, 1) + " mm over 20 s (" + Num(rangeFree, 1) + " before a fall of 3 m)");
+		Check(free > 2.5 && atItsPool <= free * 1.01, "and the ledge passes " + Num(atItsPool, 3) + " m2/s, no more than the free fall's " + Num(free, 3));
+	}
+
+	printf("water that slows: a chute's foot into a pool\n");
+	{
+		double range = 0.0, least = 0.0, flow = 0.0;
+
+		ChutesFoot(&range, &least, &flow);
+		Check(range < 10.0 && least > 100.0, "1 m2/s down 1 in 10 into a level floor before a pool kept at 700 mm: the floor's third cell ranges " + Num(range, 1) + " mm over 20 s and no cell of the floor falls under " + Num(least)
+			+ " mm: the pool stands against the chute, no surge");
+		Check(fabs(flow - 1.0) < 0.05, "and what arrives passes: " + Num(flow, 3) + " m2/s");
 	}
 
 	printf("never more than a cell has\n");
