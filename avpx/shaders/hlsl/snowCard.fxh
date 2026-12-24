@@ -46,7 +46,8 @@ bool OnTall(float2 texel)
 }
 
 // THE TEXEL A PLACE'S NAME IS (row x 1024 + x: the top of this file), and whether a name names one. Times 1 over 1024 and a floor: both exact for every whole
-// number a 32-bit number holds, so no name is ever taken for the texel beside it
+// number a 32-bit number holds, so no name is ever taken for the texel beside it. A name is a WHOLE number: one with a part over (a texel and a half) would
+// be read on the line between two texels, where which one a card gives is the card's own business, so it names nothing
 static const float kNameAcross = 1024.0f;   // (water_tall.h kAvPxTallNameAcross)
 
 float2 TexelNamed(float name)
@@ -57,7 +58,7 @@ float2 TexelNamed(float name)
 
 bool IsNamed(float name, float2 texel)
 {
-    return name >= 0.0f && OnTall(texel);
+    return name >= 0.0f && OnTall(texel) && texel.x == floor(texel.x);
 }
 
 // THE SHEET A ROW BELONGS TO: how many of the later sheets' first rows the row has reached. By compares and never by a division (a compare of two whole
@@ -105,16 +106,26 @@ bool SideBySide(float2 one, float2 other)
 }
 
 // WHETHER A CELL IS A GHOST (snowPools.fxh THE JOIN): it lies on a sheet after the first, has no ground of its own there, the first sheet has one at that x
-// and z, and the first sheet's cell is a pair's partner of a place of this cell's sheet: a place whose row is one of that sheet's (a name outside is no place
-// of it: the table is sent, not trusted). cells, next: the cells and the table of neighbours (tall pictures); texel: the cell; sheet, z: its sheet and its z
-// on it (SheetOf). One test for every pass that writes a ghost (the read picture's level, the flow picture's flow), so both always name the same cells
+// and z, and the first sheet's cell is a pair's partner of a place of this cell's sheet: a name that IS one (IsNamed, the one test every pass asks: the table
+// is sent, not trusted) and whose row is one of that sheet's. cells, next: the cells and the table of neighbours (tall pictures); texel: the cell; sheet, z:
+// its sheet and its z on it (SheetOf). One test for every pass that writes a ghost (the read picture's level, the flow picture's flow), so both always name
+// the same cells. (Each of the four names is asked alone and the four answers added one by one: snowPools.fxh AcrossAtAJoin says why not four at once)
 bool CardGhostAt(sampler2D cells, sampler2D next, float2 texel, float sheet, float z)
 {
     float4 onTheFirst = AtTexel(float2(texel.x, z));
-    float4 rows = floor(tex2Dlod(next, onTheFirst) * (1.0f / kNameAcross));   // the rows of the four places the first sheet's cell is paired with (under 0: none)
+    float4 names = tex2Dlod(next, onTheFirst);   // the four places the first sheet's cell is paired with (under 0: none)
+    float name[4] = { names.r, names.g, names.b, names.a };
     float sheetsFirst = sheet * Tall.x;
-    float4 onThisSheet = step(sheetsFirst, rows) * step(rows, sheetsFirst + Size.y - 0.5f);
-    return sheet > 0.5f && tex2Dlod(cells, AtTexel(texel)).r < 0.5f && tex2Dlod(cells, onTheFirst).r > 0.5f && dot(onThisSheet, 1.0f) > 0.5f;
+    float onThisSheet = 0.0f;
+
+    [unroll] for (int k = 0; k < 4; k++)
+    {
+        float2 partner = TexelNamed(name[k]);
+
+        onThisSheet += (IsNamed(name[k], partner) && partner.y >= sheetsFirst && partner.y < sheetsFirst + Size.y - 0.5f) ? 1.0f : 0.0f;
+    }
+
+    return sheet > 0.5f && tex2Dlod(cells, AtTexel(texel)).r < 0.5f && tex2Dlod(cells, onTheFirst).r > 0.5f && onThisSheet > 0.5f;
 }
 
 // THE GUARD ON EVERY NUMBER WRITTEN: a picture that is stepped from itself keeps a bad number (not a number at all, or an endless one) for ever, and nothing

@@ -507,7 +507,7 @@ int main()
 			&& !Has(pools, "float4(low + float2(0.0f, size.w), 0.0f, 0.0f)") && !Has(pools, "float4(corner + float2(0.0f, size.w), 0.0f, 0.0f)"),
 			"the depth's, the depth on the ground's, the pool's level's and the flow's readers each hold their taps to the sheet, by the middles of its first and last row, and none reads a tap past it unheld");
 		Check(Has(flowPass, "bool ghost = Ask.x > 0.5f && CardGhostAt(Cells, Next, cell, sheet, z);") && Has(read, "CardGhostAt(Cells, Next, cell, sheet, z);")
-			&& Has(shared, "float4 onThisSheet = step(sheetsFirst, rows) * step(rows, sheetsFirst + Size.y - 0.5f);"),
+			&& Has(shared, "onThisSheet += (IsNamed(name[k], partner) && partner.y >= sheetsFirst && partner.y < sheetsFirst + Size.y - 0.5f) ? 1.0f : 0.0f;"),
 			"which cells are ghosts is one test for the pass that copies the level and the pass that copies the flow");
 	}
 
@@ -532,7 +532,7 @@ int main()
 		Check(Has(pools, "static const float kRunReach = 1500.0f, kRunPast = 2000.0f;")
 			&& Has(pools, "float4 wet = across * itsOwn * step(kRunWater, depth) * saturate((kRunPast - abs(floorY - ground)) / (kRunPast - kRunReach));"), "a run's cells are those within the run's reach of the place's floor, by the header's two numbers");
 		Check(Has(pools, "return step(0.25f, third) * step(third, 0.75f);") && Has(read, "copy = float4(water, stands, 0.5f, 0.0f);")
-			&& Has(ReadSourceFile("avpx/shaders/hlsl/snowCard.fxh"), "float4 onThisSheet = step(sheetsFirst, rows) * step(rows, sheetsFirst + Size.y - 0.5f);"),
+			&& Has(ReadSourceFile("avpx/shaders/hlsl/snowCard.fxh"), "onThisSheet += (IsNamed(name[k], partner) && partner.y >= sheetsFirst && partner.y < sheetsFirst + Size.y - 0.5f) ? 1.0f : 0.0f;"),
 			"a ghost is the read picture's third number at 0.5, written by the read pass for a cell paired with a place of its own sheet under a cover (a picture of one number reads 1 there: no ghost)");
 		Check(Has(pools, "away.w = saturate(2.0f * max(max(highX, highZ), 0.0f));") && Has(pools, "float4 each = lerp(1.0f, away, ghost * saturate(nearness));")
 			&& Has(pools, "return across * lerp(own, 1.0f, ghost);"), "the join's sum: the cells that are no ghost keep none of their share on a ghost's square and all of it half a cell off, the ghosts keep theirs");

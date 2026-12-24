@@ -777,10 +777,11 @@ int main()
 				}
 			}
 
-			// and what is no name: under 0, not a number, endless, a texel past the map's last cell across, a row past the picture's last
-			float const noName[6] = { -1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), 1.0e30f, (float)(kAvPxTallNameAcross + cellsX), (float)(rows * kAvPxTallNameAcross) };
+			// and what is no name: under 0, not a number, endless, a texel past the map's last cell across, a row past the picture's last, a texel and a half
+			float const noName[7] = { -1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), 1.0e30f, (float)(kAvPxTallNameAcross + cellsX), (float)(rows * kAvPxTallNameAcross),
+				(float)kAvPxTallNameAcross + 1.5f };
 
-			for (int n = 0; n < 6; n++)
+			for (int n = 0; n < 7; n++)
 			{
 				settings["c1"] = ListingNumbers{ noName[n], 0.0f, 0.0f, 0.0f };
 
@@ -795,7 +796,7 @@ int main()
 			+ " runs, both readings): wrong in " + Num((double)rowsWrong, 0));
 		Check(listed && namesRun == 4LL * (4103 + 1375 + 31) && namesWrong == 0, "a place's name taken apart, the first two and the last two of every row of the same pictures (" + Num((double)namesRun, 0)
 			+ " names): not its own texel in " + Num((double)namesWrong, 0));
-		Check(listed && noNames == 18 && noNamesWrong == 0, "and a name under 0, one that is no number, an endless one, a cell past the map across and a row past the picture's last name nothing: taken for a cell in "
+		Check(listed && noNames == 21 && noNamesWrong == 0, "and a name under 0, one that is no number, an endless one, a cell past the map across, a row past the picture's last and a texel and a half name nothing: taken for a cell in "
 			+ Num((double)noNamesWrong, 0) + " of " + Num((double)noNames, 0));
 	}
 
@@ -1048,6 +1049,87 @@ int main()
 
 		Check(have && tries == 600 && noGhost == 0 && apart == 0 && running > 60, Num((double)tries, 0) + " tries of any water and grounds, both readings: the ghost is marked (0.5) and the first sheet's cell is not in all but "
 			+ Num((double)noGhost, 0) + "; its water and its second number are not the first sheet's own pixel's, to the bit, in " + Num((double)apart, 0) + " (in " + Num((double)running, 0) + " the cell's water runs off: a second number under 1)");
+	}
+
+	printf("a ghost is made only by a name that is one (snowCard.fxh CardGhostAt asks IsNamed), in the read and in the flow\n");
+	{
+		// A cell with no ground on the second sheet, over a first-sheet cell with one: a ghost when that cell's table names a place of the second sheet, on any
+		// of its four sides alone; and none when the one name is no name at all, or names anything else. The table is the game's own, and still not trusted: a
+		// name whose row is the second sheet's but whose column lies past the map made a ghost once (found by a run of hostile names). Two sheets of a 4 by 4
+		// map (rows 0 to 3, the empty row 4, rows 5 to 8); the cell (1, 1) and the texel under it, (1, 6)
+		ShaderListing readCode, flowCode;
+		bool const have = CompiledListing("#include \"snowCardRead.psh\"\n", "ps_main", "ps_3_0", &readCode) && CompiledListing("#include \"snowCardFlow.psh\"\n", "ps_main", "ps_3_0", &flowCode);
+		float const across = (float)kAvPxTallNameAcross, none = std::numeric_limits<float>::quiet_NaN();
+		// (a name, and whether it makes the ghost)
+		struct AName { float name; bool ghost; char const *what; };
+		AName const names[] = { { 5.0f * across + 0.0f, true, "the second sheet's first texel" }, { 8.0f * across + 3.0f, true, "its last" }, { 6.0f * across + 2.0f, true, "one in its middle" },
+			{ -1.0f, false, "no name" }, { 1.0f * across + 2.0f, false, "a first-sheet texel" }, { 4.0f * across + 2.0f, false, "a texel of the empty row" }, { 9.0f * across + 1.0f, false, "a row past the picture" },
+			{ 6.0f * across + 600.0f, false, "a second-sheet row, a column past the map" }, { 6.0f * across + 4.0f, false, "a second-sheet row, the first column past the map" },
+			{ 6.0f * across + 1.5f, false, "a texel and a half" }, { 1.0e9f, false, "a thousand million" }, { none, false, "no number" }, { std::numeric_limits<float>::infinity(), false, "an endless one" } };
+		int runs = 0, wrong = 0;
+		std::string first;
+
+		for (AName const &n : names)
+		{
+			for (int side = 0; have && side < 4; side++)
+			{
+				for (int pass = 0; pass < 2; pass++)   // the read, then the flow
+				{
+					int const tableAt = pass == 0 ? 3 : 2;   // the stage of the table of neighbours in each
+					float const name = n.name;
+					ListingSample const pictures = [=](int sampler, float u, float v, float out[4])
+					{
+						int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+
+						out[0] = out[1] = out[2] = out[3] = 7.0f;   // (water)
+
+						if (sampler == 0 && row < 4)   // (the flow's first picture: what the first sheet's cells sent, a net of 7 along x and 4 along z; the read's: their water)
+						{
+							out[0] = 9.0f; out[1] = 2.0f; out[2] = 5.0f; out[3] = 1.0f;
+						}
+
+						if (sampler == 1)   // the cells: every cell a ground, but the texel (1, 6) and the empty row
+						{
+							out[0] = (row == 4 || (x == 1 && row == 6)) ? 0.0f : 1.0f;
+							out[2] = 2000.0f;
+							out[3] = row == 4 ? 1.0e9f : 1000.0f;
+						}
+						else if (sampler == tableAt)   // the table: no cell is paired, but the first sheet's (1, 1) on one side
+						{
+							out[0] = out[1] = out[2] = out[3] = -1.0f;
+							out[side] = (x == 1 && row == 1) ? name : -1.0f;
+						}
+					};
+
+					for (int hard = 0; hard < 2; hard++)
+					{
+						std::map<std::string, ListingNumbers> settings, registers;
+						std::string why;
+
+						settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+						settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+						settings["c1"] = ListingNumbers{ 1.0f, 0.0f, 0.0f, 0.0f };   // the flow: the ghosts asked
+						settings["c2"] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 0.0f };   // the read: the second ring, the second number, the ghosts
+						settings["vPos"] = ListingNumbers{ 1.5f, 6.5f, 0.0f, 0.0f };
+
+						bool const ran = ShaderListing_Run(pass == 0 ? readCode : flowCode, settings, pictures, &registers, &why, hard == 1, hard == 1);
+						// (the read marks a ghost 0.5 in its third number; the flow gives a ghost the first sheet's cell's net flow, and a cell with no ground nothing)
+						bool const isGhost = ran && (pass == 0 ? registers["oC0"][2] == 0.5f : (registers["oC0"][0] == 7.0f && registers["oC0"][1] == 4.0f));
+
+						runs++;
+
+						if (!ran || isGhost != n.ghost)
+						{
+							wrong++;
+							first = first.empty() ? std::string(" (the first: ") + n.what + ", side " + std::to_string(side) + (pass == 0 ? ", the read" : ", the flow") + ")" : first;
+						}
+					}
+				}
+			}
+		}
+
+		Check(have && runs == 13 * 4 * 2 * 2 && wrong == 0, Num((double)runs, 0) + " runs (13 names, each on one side alone, the read and the flow, both readings): a ghost made by what is no name of the second sheet, or not made by one that is, in "
+			+ Num((double)wrong, 0) + first);
 	}
 
 	printf("no pass of the card writes a number that is none, whatever one of its pictures holds\n");
