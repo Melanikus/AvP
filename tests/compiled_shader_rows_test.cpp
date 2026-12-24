@@ -2040,7 +2040,8 @@ int main()
 
 		static Whole const wholes[] = { { "floodSnowGround.vsh", "vs_main", "vs_3_0" }, { "floodSnowSnow.psh", "ps_main", "ps_3_0" }, { "floodSnowWall.psh", "ps_main", "ps_3_0" },
 			{ "floodSnow.vsh", "vs_main", "vs_3_0" }, { "floodSnowBalls.vsh", "vs_main", "vs_3_0" }, { "floodSnowCornice.vsh", "vs_main", "vs_3_0" }, { "floodSnowCurtain.vsh", "vs_main", "vs_3_0" },
-			{ "floodSnowVolume.vsh", "vs_main", "vs_3_0" }, { "floodSnowWall.vsh", "vs_main", "vs_3_0" }, { "floodSnowWater.vsh", "vs_main", "vs_3_0" } };
+			{ "floodSnowVolume.vsh", "vs_main", "vs_3_0" }, { "floodSnowWall.vsh", "vs_main", "vs_3_0" }, { "floodSnowWater.vsh", "vs_main", "vs_3_0" },
+			{ "waterSurface.vsh", "vs_main", "vs_3_0" }, { "waterSurface.psh", "ps_main", "ps_3_0" } };
 
 		for (Whole const &whole : wholes)
 		{
@@ -2391,6 +2392,69 @@ int main()
 					+ Num((double)wrong, 0) + " wrong");
 				Check(plainWrong > 0, "and the row can fail: the sum without the half, as it was first written, is wrong at " + Num((double)plainWrong, 0) + " of them");
 			}
+		}
+	}
+
+	printf("the one water surface's pixels: a number from the corner that is none\n");
+	{
+		// waterSurface.psh takes the water's depth and its flow from the corner (its last input, TEXCOORD5: x the depth, y and z the flow). The corner read them
+		// off card pictures that nothing reads back, so a number that is none there reaches the pixel. Each is taken only inside the range a real one can lie in,
+		// by a real pick: fed a none in each of the three in turn, on any other settings and pictures, the pixel must write numbers on both readings of a card
+		ShaderListing pixels;
+		bool const listed = FileListing("waterSurface.psh", "ps_main", "ps_3_0", &pixels);
+		int inputs = 0, last = -1;
+
+		for (ListingOp const &op : pixels.ops)
+		{
+			for (ListingOperand const &from : op.src)
+			{
+				if (from.reg.size() == 2 && from.reg[0] == 'v' && from.reg[1] >= '0' && from.reg[1] <= '9')
+				{
+					inputs |= 1 << (from.reg[1] - '0');
+					last = from.reg[1] - '0' > last ? from.reg[1] - '0' : last;
+				}
+			}
+		}
+
+		// (its inputs are TEXCOORD0, 1, 2, 3 and 5, in that order: the corner's numbers are the last register, v4. A shader that grew or lost an input fails here,
+		// so the none below is never fed to another number by mistake)
+		Check(listed && inputs == 31 && last == 4, "the surface's pixel shader reads five inputs, the corner's water the last (v4)");
+
+		if (listed && last == 4)
+		{
+			// (the fourth: the water standing at the corner as it was lifted, TEXCOORD3, the register before: v3)
+			static char const *const which[4] = { "its depth", "its flow along x", "its flow along z", "the water the corner stands at" };
+
+			for (int number = 0; number < 4; number++)
+			{
+				int const kTries = 200;
+				int byThePlain = 0, withNothing = 0;
+				int const harder = NoneOnAHarderCard(pixels, kTries, &byThePlain, &withNothing, [number](int, std::map<std::string, ListingNumbers> &settings)
+				{
+					settings[number < 3 ? "v4" : "v3"][number < 3 ? (size_t)number : 0u] = std::numeric_limits<float>::quiet_NaN();
+				});
+
+				Check(harder == 0 && byThePlain == 0, std::string("a none for ") + which[number] + ", " + Num((double)kTries, 0) + " tries of any other settings and pictures: a number that is none is written in "
+					+ Num((double)harder, 0) + " by the harder reading and in " + Num((double)byThePlain, 0) + " by the plain one");
+			}
+
+			// THE CONTROL: a pixel shader that takes the corner's numbers with no guard writes the none straight out, so the rows above can fail. (It takes that one
+			// input alone, so its register is v0: the compiler numbers only the inputs a shader uses)
+			static char const *const kNoGuard =
+				"float4 ps_main(float4 water : TEXCOORD5) : COLOR0\n"
+				"{\n"
+				"    return float4(water.x, water.y, water.z, 1.0f);\n"
+				"}\n";
+			ShaderListing noGuard;
+			int byThePlain = 0, withNothing = 0;
+			bool const made = CompiledListing(kNoGuard, "ps_main", "ps_3_0", &noGuard);
+			int const harder = made ? NoneOnAHarderCard(noGuard, 50, &byThePlain, &withNothing, [](int, std::map<std::string, ListingNumbers> &settings)
+			{
+				settings["v0"][0] = std::numeric_limits<float>::quiet_NaN();
+			}) : 0;
+
+			Check(made && byThePlain == 50, "and the row can fail: a shader that takes the same number with no guard writes a none in " + Num((double)byThePlain, 0) + " of 50 tries (the harder reading alone: "
+				+ Num((double)harder, 0) + ")");
 		}
 	}
 
