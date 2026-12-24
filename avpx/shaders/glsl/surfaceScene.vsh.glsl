@@ -74,7 +74,8 @@ void main()
 				{
 					float turned = dot(Normal.xyz, toLight);
 
-					strength *= (turned > 0.0) ? (turned / howFar + 0.25) * 0.5 : 0.125;
+					// (the distance held to a thousandth of a unit, as the HLSL file does and says why: a compiler may work this out even when the `if` says no)
+					strength *= (turned > 0.0) ? (turned / max(howFar, 0.001) + 0.25) * 0.5 : 0.125;
 				}
 
 				added += strength * colour.rgb;
