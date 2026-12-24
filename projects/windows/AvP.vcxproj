@@ -973,6 +973,7 @@
     <ClInclude Include="..\..\avpx\engine\files\shader_folder.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_include.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_model.h" />
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_refuse.h" />
     <ClInclude Include="..\..\avpx\platform\windows\resource.h" />
   </ItemGroup>
   <ItemGroup>

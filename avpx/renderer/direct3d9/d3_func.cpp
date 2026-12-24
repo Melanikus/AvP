@@ -83,6 +83,7 @@
 #include "shader_model.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built (TakeTheBuiltInShader)
 #include "shader_folder.h"   // which shaders folder this exe reads: its own shaders-<name> beside the game, or shaders (added 2026-12-23 for the AvP port)
+#include "shader_refuse.h"   // the developer's word that makes the game take some shaders as refused by the card (-rendershaderrefuse=; added 2026-12-23 for the AvP port)
 #include "shader_include.h"   // what a shader compiled from the shaders folder may #include (FileInclude; added 2026-12-18 for the AvP port)
 #include "FileStream.h"   // a picture file read by name (R_CreateTextureFromFile; added 2026-12-18 for the AvP port)
 #include "sha256_stream.h"
@@ -1884,10 +1885,13 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 		return false;
 	}
 
-	LastError = d3d.lpD3DDevice->CreateVertexShader((DWORD*)pCode->GetBufferPointer(), &vertexShader.shader);
+	// -dev -rendershaderrefuse= (shader_refuse.h): a shader on the developer's list is not asked of the device, and what follows is what a card that refuses it
+	// gets (the failure, the log line and the two things let go of below), so a run can show the level drawn without what the shader makes
+	bool const refusedByTheWord = ShaderRefuse_Asks(ShaderRefuse_Asked(), fileName);
+	LastError = refusedByTheWord ? D3DERR_NOTAVAILABLE : d3d.lpD3DDevice->CreateVertexShader((DWORD*)pCode->GetBufferPointer(), &vertexShader.shader);
 	if (FAILED(LastError))
 	{
-		LogErrorString("CreateVertexShader failed for '" + actualPath + "'", __LINE__, kThisFile);
+		LogErrorString(refusedByTheWord ? "CreateVertexShader refused for '" + actualPath + "' (the developer's -rendershaderrefuse= word: the device was not asked)" : "CreateVertexShader failed for '" + actualPath + "'", __LINE__, kThisFile);
 
 		// A card with no shader model 3 ends up here, once for each shader that needs it, so these two are given back.
 		pCode->Release();
@@ -1996,10 +2000,12 @@ bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader
 		return false;
 	}
 
-	LastError = d3d.lpD3DDevice->CreatePixelShader((DWORD*)pCode->GetBufferPointer(), &pixelShader.shader);
+	// as for the vertex shader above
+	bool const refusedByTheWord = ShaderRefuse_Asks(ShaderRefuse_Asked(), fileName);
+	LastError = refusedByTheWord ? D3DERR_NOTAVAILABLE : d3d.lpD3DDevice->CreatePixelShader((DWORD*)pCode->GetBufferPointer(), &pixelShader.shader);
 	if (FAILED(LastError))
 	{
-		LogErrorString("CreatePixelShader failed for '" + actualPath + "'", __LINE__, kThisFile);
+		LogErrorString(refusedByTheWord ? "CreatePixelShader refused for '" + actualPath + "' (the developer's -rendershaderrefuse= word: the device was not asked)" : "CreatePixelShader failed for '" + actualPath + "'", __LINE__, kThisFile);
 
 		// the same as for a vertex shader, above
 		pCode->Release();
