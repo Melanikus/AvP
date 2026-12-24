@@ -124,6 +124,7 @@
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
 #include "card_material.h"   // -rendercardmaterial=water | snow: the card build-up's material (card_material.h)
+#include "shader_refuse.h"   // -rendershaderrefuse=: shaders the game takes as refused by the card (shader_refuse.h)
 #include "height_fog.h"    // -renderfog=height: the height fog over the snow (height_fog.h)
 #include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
 #include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
@@ -995,6 +996,33 @@ int Game_Main(char *lpCmdLine)
 			else
 			{
 				LogString(std::string("side snow wall pattern: -rendersnowwallpattern= takes world or old, so it stays ") + (kAvPxSnowWallPatternWorldByDefault ? "world" : "old"));
+			}
+		}
+		// THE DEVELOPER'S REFUSED SHADERS, -dev -rendershaderrefuse=<file>[,<file>...] (shader_refuse.h): the game takes those shaders as refused by the card, so a run shows
+		// the level drawn without what they make, as on a card too small for them. The list is the person's own text and is read as input: plain file names only, 16 at most,
+		// each 64 letters at most; anything else refuses the whole word and nothing is refused (added 2026-12-23 for the AvP port)
+		if (char const *const refuseSwitch = devNumber("-rendershaderrefuse="))
+		{
+			ShaderRefuseList refused;
+			int const why = ShaderRefuse_Read(refuseSwitch + strlen("-rendershaderrefuse="), &refused);
+
+			if (why == kShaderRefuseOk)
+			{
+				ShaderRefuse_Asked() = refused;
+				std::string names;
+
+				for (int i = 0; i < refused.count; i++)
+				{
+					names += (i ? ", " : "");
+					names += refused.names[i];
+				}
+
+				LogString("shader refuse: the card is made to refuse " + std::to_string(refused.count) + " shader" + (refused.count == 1 ? "" : "s") + " (-rendershaderrefuse=): " + names);
+			}
+			else
+			{
+				LogString(std::string("shader refuse: -rendershaderrefuse= takes plain file names (letters, digits, _ and .) with a ',' between two, at most 16, each at most 64 letters; ") +
+					ShaderRefuse_WhyText(why) + ", so no shader is refused");
 			}
 		}
 		// THE CARD BUILD-UP'S MATERIAL, -dev -rendercardmaterial=water | waterpairs | snow (card_material.h; snow when not said). Only those words, whole; anything else leaves snow and says so
