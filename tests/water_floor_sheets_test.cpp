@@ -1,0 +1,240 @@
+// The test for avpx/game/weather-water/water_floor_sheets.h: THE WATER'S SHEETS BY FLOORS. What must hold: every floor under a cell with a metre of room
+// over it is found, highest first, and the highest is the one the older rule picked alone; floor faces joined edge to edge are one part, and a face that
+// would lay its part over itself starts a new one, the same way every time; two parts with floors over one cell never share a sheet; taken by height, the
+// sheets come to the tallest stack's own number where another order makes one more; a part past the most sheets is left out and counted; and lists that
+// are not what they say (Tao 3: a level makes them) put nothing on a sheet. Written 2026-12-24 for the AvP port. tests/build.ps1 compiles every
+// tests/*_test.cpp file by itself and runs it; main() returns a non-zero result if any check failed. It runs none of the game.
+
+#include <math.h>
+#include <stdio.h>
+
+#include <limits>
+#include <string>
+#include <vector>
+
+#include "water_floor_sheets.h"
+
+static int checksRun = 0, checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+static AvPxSheetsOver Over(double y, bool up, int face = 0)
+{
+	AvPxSheetsOver o;
+
+	o.y = y;
+	o.up = up;
+	o.face = face;
+	return o;
+}
+
+// a level square floor face over the cell (x, z) of a map of 1000 mm cells, at the height y
+static AvPxSheetsFace Square(int x, int z, int y)
+{
+	AvPxSheetsFace f;
+
+	f.corners = 4;
+	f.x[0] = x * 1000;       f.z[0] = z * 1000;
+	f.x[1] = x * 1000 + 1000; f.z[1] = z * 1000;
+	f.x[2] = x * 1000 + 1000; f.z[2] = z * 1000 + 1000;
+	f.x[3] = x * 1000;       f.z[3] = z * 1000 + 1000;
+	f.y[0] = f.y[1] = f.y[2] = f.y[3] = y;
+	return f;
+}
+
+static AvPxSheetsPlace Place(int cell, int face, double y)
+{
+	AvPxSheetsPlace p;
+
+	p.cell = cell;
+	p.face = face;
+	p.y = y;
+	return p;
+}
+
+int main()
+{
+	printf("the floors of a cell (y grows down: the first face at 0, floors under it at larger numbers)\n");
+	{
+		int floors[8] = {};
+		bool lowRoom = true, crowded = true;
+
+		std::vector<AvPxSheetsOver> two = { Over(6000.0, true), Over(3000.0, true) };
+		Check(AvPxSheets_FloorsOfACell(two, 0.0, floors, 8, &lowRoom, &crowded) == 2 && floors[0] == 1 && floors[1] == 0 && !lowRoom && !crowded,
+			"two floors 3 m and 6 m under the first face: both are floors, the higher first (the older rule kept that one and dropped the other)");
+		Check(AvPxSheets_FloorsOfACell(two, 0.0, floors, 1) == 1 && floors[0] == 1, "asked for one, the highest: the older rule's own pick");
+
+		std::vector<AvPxSheetsOver> lowCeiling = { Over(3000.0, true), Over(6000.0, true), Over(5500.0, false) };
+		Check(AvPxSheets_FloorsOfACell(lowCeiling, 0.0, floors, 8) == 1 && floors[0] == 0, "a ceiling half a metre over the lower floor: it has no room, and is no floor");
+
+		std::vector<AvPxSheetsOver> shelf = { Over(700.0, true), Over(5000.0, true) };
+		Check(AvPxSheets_FloorsOfACell(shelf, 0.0, floors, 8, &lowRoom) == 1 && floors[0] == 1 && !lowRoom, "a shelf 700 mm under the first face has no room; the floor 5 m down has (4.3 m to the shelf)");
+
+		std::vector<AvPxSheetsOver> onlyShelf = { Over(700.0, true) };
+		Check(AvPxSheets_FloorsOfACell(onlyShelf, 0.0, floors, 8, &lowRoom) == 1 && floors[0] == 0 && lowRoom, "a cell whose one floor has 700 mm of room keeps it by the second look (150 mm), and says so");
+
+		std::vector<AvPxSheetsOver> twoShelves = { Over(900.0, true), Over(300.0, true) };
+		Check(AvPxSheets_FloorsOfACell(twoShelves, 0.0, floors, 8, &lowRoom) == 1 && floors[0] == 1 && lowRoom, "two low floors, neither with a metre: the second look keeps the HIGHEST alone, as the older rule did");
+
+		std::vector<AvPxSheetsOver> crawl = { Over(100.0, true) };
+		Check(AvPxSheets_FloorsOfACell(crawl, 0.0, floors, 8) == 0, "100 mm under the first face is no floor by either look");
+
+		std::vector<AvPxSheetsOver> seam = { Over(3000.0, true, 7), Over(3001.0, true, 8), Over(-500.0, true), Over(1.0, true) };
+		Check(AvPxSheets_FloorsOfACell(seam, 0.0, floors, 8) == 1 && floors[0] == 0, "two faces a millimetre apart are one floor (the first given); a face over the first face, and one at its own height, are none");
+
+		std::vector<AvPxSheetsOver> down = { Over(3000.0, false) };
+		Check(AvPxSheets_FloorsOfACell(down, 0.0, floors, 8) == 0, "a face that looks down is no floor");
+
+		std::vector<AvPxSheetsOver> many(65u, Over(3000.0, true));
+		Check(AvPxSheets_FloorsOfACell(many, 0.0, floors, 8, nullptr, &crowded) == 0 && crowded, "65 faces over one cell are more than are looked through: no floors, and said");
+
+		std::vector<AvPxSheetsOver> bad = { Over(std::numeric_limits<double>::quiet_NaN(), true), Over(4000.0, true) };
+		Check(AvPxSheets_FloorsOfACell(bad, 0.0, floors, 8) == 1 && floors[0] == 1 && AvPxSheets_FloorsOfACell(two, std::numeric_limits<double>::quiet_NaN(), floors, 8) == 0
+			&& AvPxSheets_FloorsOfACell(two, 0.0, nullptr, 8) == 0 && AvPxSheets_FloorsOfACell(two, 0.0, floors, 0) == 0, "a height that is no number is no floor; a first face that is none, nowhere to write, or none asked: nothing");
+	}
+
+	printf("parts: floor faces joined edge to edge\n");
+	{
+		// a strip of three squares, and a fourth that touches the strip's end by one corner only
+		std::vector<AvPxSheetsFace> faces = { Square(0, 0, 0), Square(1, 0, 0), Square(2, 0, 0), Square(3, 1, 0) };
+		std::vector<AvPxSheetsPlace> places = { Place(0, 0, 0.0), Place(1, 1, 0.0), Place(2, 2, 0.0), Place(7, 3, 0.0) };   // (a map 4 by 2: the cell is z x 4 + x)
+		AvPxSheetsMade made;
+
+		Check(AvPxSheets_Make(8, faces, places, kAvPxSheetsMost, &made) && made.parts == 2 && made.partOfFace[0] == made.partOfFace[1] && made.partOfFace[1] == made.partOfFace[2]
+			&& made.partOfFace[3] != made.partOfFace[0], "three squares in a row are one part; a square that touches by one corner is another");
+		Check(made.sheets == 1 && made.sheetOfPlace[0] == 0 && made.sheetOfPlace[3] == 0 && made.tallestStack == 1 && made.cuts == 0 && made.placesLeftOut == 0 && made.placesRefused == 0,
+			"both on the one sheet: no cell has two floors");
+
+		// a face with no place of its own still joins the faces beside it; and three faces on one edge are one part
+		std::vector<AvPxSheetsFace> bridge = { Square(0, 0, 0), Square(1, 0, 0), Square(2, 0, 0) };
+		std::vector<AvPxSheetsPlace> ends = { Place(0, 0, 0.0), Place(2, 2, 0.0) };
+
+		Check(AvPxSheets_Make(3, bridge, ends, kAvPxSheetsMost, &made) && made.parts == 1 && made.sheetOfPlace[0] == 0 && made.sheetOfPlace[1] == 0, "a face that is no cell's floor (too small for a cell's middle) still joins its neighbours into one part");
+
+		AvPxSheetsFace fin = Square(1, 0, 0);   // a third face on the edge between the first two squares, standing off it
+		fin.x[2] = 1000; fin.z[2] = 1000; fin.y[2] = -500;
+		fin.x[3] = 1000; fin.z[3] = 0; fin.y[3] = -500;
+		fin.x[0] = 1000; fin.z[0] = 0; fin.y[0] = 0;
+		fin.x[1] = 1000; fin.z[1] = 1000; fin.y[1] = 0;
+
+		std::vector<AvPxSheetsFace> tee = { Square(0, 0, 0), Square(1, 0, 0), fin };
+
+		Check(AvPxSheets_Make(3, tee, ends, kAvPxSheetsMost, &made) && made.partOfFace[0] == made.partOfFace[1] && made.partOfFace[1] == made.partOfFace[2], "three faces on one edge are one part");
+	}
+
+	printf("two storeys, and the order of the sheets\n");
+	{
+		// the lower storey given FIRST: the higher one still takes the first sheet
+		std::vector<AvPxSheetsFace> faces = { Square(0, 0, 4000), Square(0, 0, 0) };
+		std::vector<AvPxSheetsPlace> places = { Place(0, 0, 4000.0), Place(0, 1, 0.0) };
+		AvPxSheetsMade made;
+
+		Check(AvPxSheets_Make(1, faces, places, kAvPxSheetsMost, &made) && made.parts == 2 && made.sheets == 2 && made.sheetOfPlace[1] == 0 && made.sheetOfPlace[0] == 1 && made.tallestStack == 2,
+			"two floors over one cell are two parts on two sheets, the higher on the first whatever the order they are given in");
+
+		// FOUR PARTS IN A CHAIN, each over the next at one cell (heights 0, 3, 6 and 9 m), given in the order first, last, second, third. By height they need
+		// TWO sheets, the tallest stack's own number; taken in the order given, the first and the last would share a sheet and the third would need a third
+		std::vector<AvPxSheetsFace> chain = { Square(0, 0, 0), Square(2, 0, 9000), Square(0, 0, 3000), Square(1, 0, 3000), Square(1, 0, 6000), Square(2, 0, 6000) };
+		std::vector<AvPxSheetsPlace> chainPlaces = { Place(0, 0, 0.0), Place(2, 1, 9000.0), Place(0, 2, 3000.0), Place(1, 3, 3000.0), Place(1, 4, 6000.0), Place(2, 5, 6000.0) };
+
+		Check(AvPxSheets_Make(3, chain, chainPlaces, kAvPxSheetsMost, &made) && made.parts == 4 && made.tallestStack == 2 && made.sheets == 2
+			&& made.sheetOfPlace[0] == 0 && made.sheetOfPlace[2] == 1 && made.sheetOfPlace[3] == 1 && made.sheetOfPlace[4] == 0 && made.sheetOfPlace[5] == 0 && made.sheetOfPlace[1] == 1,
+			"four parts each over the next: by height two sheets, the tallest stack's own number (0, 1, 0, 1 going down), whatever order the level gives them in");
+
+		// a tie in height: the part whose first face comes first in the level takes the lower sheet... two parts at one height never lie over one cell,
+		// so a tie shows only in which is asked first: both end on the first sheet
+		std::vector<AvPxSheetsFace> level = { Square(0, 0, 0), Square(2, 0, 0) };
+		std::vector<AvPxSheetsPlace> levelPlaces = { Place(0, 0, 0.0), Place(2, 1, 0.0) };
+
+		Check(AvPxSheets_Make(3, level, levelPlaces, kAvPxSheetsMost, &made) && made.sheets == 1 && made.parts == 2, "two parts at one height that share no cell are on the one sheet");
+	}
+
+	printf("a part that would pass over itself is cut where it first does\n");
+	{
+		// a ramp: a flat square over cell 0, a sloping one over cell 1 joined to it, and a third joined to the slope's far edge that comes back OVER cell 0,
+		// three metres under the first (the faces need only say which edges they share and which cell's floor they are)
+		AvPxSheetsFace slope = Square(1, 0, 0), back = Square(1, 0, 1500);
+
+		slope.y[1] = slope.y[2] = 1500;                                  // its far edge (x 2000) is 1.5 m down
+		back.x[0] = 2000; back.x[3] = 2000; back.x[1] = 3000; back.x[2] = 3000;   // joined on that edge
+		back.y[1] = back.y[2] = 3000;
+
+		std::vector<AvPxSheetsFace> faces = { Square(0, 0, 0), slope, back };
+		std::vector<AvPxSheetsPlace> places = { Place(0, 0, 0.0), Place(1, 1, 750.0), Place(0, 2, 3000.0) };
+		AvPxSheetsMade made, again;
+
+		Check(AvPxSheets_Make(2, faces, places, kAvPxSheetsMost, &made) && made.parts == 2 && made.cuts == 1 && made.partOfFace[0] == made.partOfFace[1] && made.partOfFace[2] != made.partOfFace[0],
+			"the face that comes back over the part's own first cell is not taken in: it starts a part of its own (1 cut)");
+		Check(made.sheets == 2 && made.sheetOfPlace[0] == 0 && made.sheetOfPlace[1] == 0 && made.sheetOfPlace[2] == 1, "and lies on the next sheet, under the part it was cut from");
+		Check(AvPxSheets_Make(2, faces, places, kAvPxSheetsMost, &again) && again.partOfFace == made.partOfFace && again.sheetOfPlace == made.sheetOfPlace && again.cuts == made.cuts,
+			"the same level gives the same parts and sheets twice");
+	}
+
+	printf("more floors over a cell than there are sheets\n");
+	{
+		std::vector<AvPxSheetsFace> faces;
+		std::vector<AvPxSheetsPlace> places;
+
+		for (int k = 0; k < 9; k++)
+		{
+			faces.push_back(Square(0, 0, k * 3000));
+			places.push_back(Place(0, k, (double)(k * 3000)));
+		}
+
+		AvPxSheetsMade made;
+		bool const done = AvPxSheets_Make(1, faces, places, kAvPxSheetsMost, &made);
+		bool inOrder = done;
+
+		for (int k = 0; done && k < 8; k++)
+		{
+			inOrder = inOrder && made.sheetOfPlace[(size_t)k] == k;
+		}
+
+		Check(done && inOrder && made.sheets == 8 && made.sheetOfPlace[8] == -1 && made.placesLeftOut == 1 && made.tallestStack == 9,
+			"nine floors over one cell and eight sheets: the eight highest take them in order, the lowest is left out and counted");
+		Check(AvPxSheets_Make(1, faces, places, 2, &made) && made.sheets == 2 && made.placesLeftOut == 7, "with two sheets allowed, the two highest, and seven left out");
+	}
+
+	printf("lists that are not what they say (Tao 3)\n");
+	{
+		AvPxSheetsFace two, nine = Square(0, 0, 0);
+
+		two.corners = 2;
+		nine.corners = 9;
+
+		std::vector<AvPxSheetsFace> faces = { Square(0, 0, 0), two, nine };
+		std::vector<AvPxSheetsPlace> places = { Place(0, 0, 0.0), Place(-1, 0, 0.0), Place(4, 0, 0.0), Place(1, 3, 0.0), Place(1, 0, std::numeric_limits<double>::quiet_NaN()), Place(2, 1, 0.0), Place(3, 2, 0.0), Place(1, -1, 0.0) };
+		AvPxSheetsMade made;
+
+		Check(AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, &made) && made.placesRefused == 7 && made.sheetOfPlace[0] == 0 && made.parts == 1 && made.partOfFace[1] == -1 && made.partOfFace[2] == -1,
+			"a place with a cell under 0 or past the map, a face past the last or under 0, a height that is no number, or on a face of two corners or nine: on no sheet (7 counted); the one good place is");
+
+		bool none = true;
+
+		for (size_t p = 1; p < places.size(); p++)
+		{
+			none = none && made.sheetOfPlace[p] == -1;
+		}
+
+		Check(none, "and none of the seven has a sheet");
+		Check(!AvPxSheets_Make(0, faces, places, kAvPxSheetsMost, &made) && !AvPxSheets_Make(4, faces, places, 9, &made) && !AvPxSheets_Make(4, faces, places, 0, &made)
+			&& !AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, nullptr) && made.sheetOfPlace.empty(), "a map of no cells, nine sheets or none allowed, nowhere to write: nothing made");
+
+		// more places over one cell than are looked through: the 65th is refused
+		std::vector<AvPxSheetsPlace> crowd(65u, Place(0, 0, 0.0));
+
+		Check(AvPxSheets_Make(4, faces, crowd, kAvPxSheetsMost, &made) && made.placesRefused == 1, "a 65th place over one cell is refused");
+	}
+
+	printf("%d checks, %d failed\n", checksRun, checksFailed);
+	return checksFailed ? 1 : 0;
+}
