@@ -365,6 +365,8 @@ effectID_t EffectManager::Add(const std::string &effectName, const std::string &
 	vertexID = vsPool.GetShaderByName(vertexShaderName);
 
 	// load a vertex shader if required
+	bool vertexMadeHere = false;   // made for this effect just now: let go of again if the effect's pixel shader can't be made (below)
+
 	if (vertexID == kNullShaderID) // we have no slot or we don't already exist
 	{
 		r_VertexShader newVertexShader;
@@ -378,6 +380,7 @@ effectID_t EffectManager::Add(const std::string &effectName, const std::string &
 			newVertexShader.shaderName = vertexShaderName;
 
 			vertexID = vsPool.Add(newVertexShader);
+			vertexMadeHere = true;
 		}
 		else
 		{
@@ -406,7 +409,14 @@ effectID_t EffectManager::Add(const std::string &effectName, const std::string &
 		}
 		else
 		{
-			// we errored out in R_CreatePixelShader()
+			// we errored out in R_CreatePixelShader(). A vertex shader made just now for this effect has no use: it is let go of, not left on the list
+			// until the game ends (a card that takes a vertex shader and refuses its pixel shader, as one that is too long for it). One that another
+			// effect uses stays
+			if (vertexMadeHere)
+			{
+				vsPool.Remove(vertexID);
+			}
+
 			return kNullShaderID;
 		}
 	}

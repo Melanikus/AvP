@@ -67,8 +67,16 @@ static int setPixel = 0;
 static int setVertexConstant = 0;
 static int setPixelConstant = 0;
 
+// (a shader the stand-in card REFUSES, by its file's name: none while this is empty)
+static std::string refusedShader;
+
 bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexShader, VertexDeclaration *)
 {
+	if (!refusedShader.empty() && fileName == refusedShader)
+	{
+		return false;
+	}
+
 	vertexShader.isValid = true;
 	vertexShader.shaderName = fileName;
 	return true;
@@ -76,6 +84,11 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 
 bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader)
 {
+	if (!refusedShader.empty() && fileName == refusedShader)
+	{
+		return false;
+	}
+
 	pixelShader.isValid = true;
 	pixelShader.shaderName = fileName;
 	return true;
@@ -200,6 +213,34 @@ int main()
 		Check(id == 0 && releasedVertex == 0 && vertexPool.shaderList[0].refCount == 1, "a shader with two uses, one let go of: still kept");
 		vertexPool.Remove(id);
 		Check(releasedVertex == 1 && !vertexPool.shaderList[0].isValid, "and let go of with its last");
+	}
+
+	// A CARD THAT REFUSES A SHADER (one too long for it, 2026-12-23: six of the snow's are over the 512 slots every card must take): the effect is not on the
+	// list, its id is the one every setter refuses, nothing of it reaches the card, the effects made before it still work, and a vertex shader made for it
+	// just before its pixel shader was refused is let go of (it was left on the list, unused, until the game ended)
+	{
+		EffectManager effects;
+		int const vertexSetBefore = setVertex, pixelSetBefore = setPixel, releasedBefore = releasedVertex, releasedPixelBefore = releasedPixel;
+		effectID_t const first = effects.Add("first", "shared.vsh", "first.psh", nullptr);
+
+		refusedShader = "long.psh";
+		effectID_t const refusedPixel = effects.Add("second", "second.vsh", "long.psh", nullptr);
+		Check(first != kNullEffectID && refusedPixel == kNullEffectID, "an effect whose pixel shader the card refuses is not on the list: its id is the one that names none");
+		Check(releasedVertex == releasedBefore + 1 && releasedPixel == releasedPixelBefore, "and the vertex shader made for it a moment before is let go of, once");
+		Check(!effects.SetActive(refusedPixel) && !effects.SetVertexShaderConstant(refusedPixel, 0, CONST_VECTOR4, constant) && !effects.SetPixelShaderConstant(refusedPixel, 0, CONST_VECTOR4, constant)
+			&& setVertex == vertexSetBefore && setPixel == pixelSetBefore, "setting it, or a constant of it, is refused, and nothing reaches the card");
+
+		effectID_t const sharesAVertex = effects.Add("third", "shared.vsh", "long.psh", nullptr);
+		Check(sharesAVertex == kNullEffectID && releasedVertex == releasedBefore + 1, "a refused pixel shader beside a vertex shader ANOTHER effect uses: no effect, and that vertex shader is kept");
+
+		refusedShader = "long.vsh";
+		effectID_t const refusedVertex = effects.Add("fourth", "long.vsh", "first.psh", nullptr);
+		Check(refusedVertex == kNullEffectID && releasedVertex == releasedBefore + 1 && releasedPixel == releasedPixelBefore, "an effect whose vertex shader the card refuses: no effect, and nothing let go of");
+		Check(effects.SetActive(first) && setVertex == vertexSetBefore + 1 && setPixel == pixelSetBefore + 1, "and the effect made before the refusals still passes its two shaders to the card");
+
+		refusedShader.clear();
+		effectID_t const later = effects.Add("second", "second.vsh", "long.psh", nullptr);
+		Check(later != kNullEffectID && later != first && effects.SetActive(later), "the same effect asked again of a card that takes it is made, and set");
 	}
 
 	// WHERE A SHADER IS MADE (avpx/renderer/direct3d9/d3_func.cpp; it needs a card, so its text is read): each of the two functions takes the answer of the
