@@ -1,7 +1,7 @@
 // The test for avpx/game/weather-water/water_corner_places.h: THE PLACES A CORNER OF THE WATER'S SURFACE READS. What must hold: a corner's own place is its
 // floor's place in its cell; the places beside it are found through the table of neighbours and never through a wall; across a way in a corner reads the
 // place on the other sheet, because the table pairs the two; the fourth place is the one both ways round agree on; a floor that is no cell's ground takes the
-// nearest place within a metre, and carries the running film only within 450 mm; what two neighbouring cells blend at the line between them is the same
+// nearest place within a metre, and carries the running film unless it stands more than 450 mm over that place's ground; what two neighbouring cells blend at the line between them is the same
 // from either side; and lists that are not what they say (Tao 3: a level makes them) give no places. Written 2026-12-24 for the AvP port.
 // tests/build.ps1 compiles every tests/*_test.cpp file by itself and runs it; main() returns a non-zero result if any check failed. It runs none of the game.
 
@@ -261,6 +261,15 @@ int main()
 		found = AvPxCorner_Places(s.Field(), 1200.0, 500.0, -798.0, 0.0, 0.0, &p);
 		Check(found && p.place[0] == 1 && !p.film, "a rail's top 798 mm over the bed: the bed's place, wet only by what stands over it (no film of its own)");
 
+		found = AvPxCorner_Places(s.Field(), 1200.0, 500.0, 500.0, 0.0, 0.0, &p);
+		Check(found && p.place[0] == 1 && p.film, "a stair's lowest tread 500 mm UNDER its cell's ground: that ground's place, and the film (the water runs down onto it)");
+
+		found = AvPxCorner_Places(s.Field(), 1200.0, 500.0, 900.0, 0.0, 0.0, &p);
+		Check(found && p.place[0] == 1 && p.film, "900 mm under it: the film still (the reach holds upward only)");
+
+		found = AvPxCorner_Places(s.Field(), 1200.0, 500.0, -451.0, 0.0, 0.0, &p);
+		Check(found && p.place[0] == 1 && !p.film, "451 mm OVER it: no film of its own");
+
 		found = AvPxCorner_Places(s.Field(), 1200.0, 500.0, -1001.0, 0.0, 0.0, &p);
 		Check(!found, "a ledge more than a metre from every place round it: no places");
 
@@ -285,7 +294,8 @@ int main()
 		AvPxCornerPlaces p = {};
 
 		Check(AvPxCorner_Places(s.Field(), 500.0, 500.0, -3010.0, 0.0, 0.0, &p) && p.place[0] == 1, "the middle floor's corner: the middle floor's place");
-		Check(AvPxCorner_Places(s.Field(), 500.0, 500.0, -2400.0, 0.0, 0.0, &p) && p.place[0] == 1 && !p.film, "600 mm over the middle floor: still its place, the nearest");
+		Check(AvPxCorner_Places(s.Field(), 500.0, 500.0, -3600.0, 0.0, 0.0, &p) && p.place[0] == 1 && !p.film, "600 mm over the middle floor (the smaller y): still its place, the nearest, and no film of its own");
+		Check(AvPxCorner_Places(s.Field(), 500.0, 500.0, -2400.0, 0.0, 0.0, &p) && p.place[0] == 1 && p.film, "600 mm under the middle floor: its place, with the film");
 		Check(AvPxCorner_Places(s.Field(), 500.0, 500.0, -10.0, 0.0, 0.0, &p) && p.place[0] == 2, "the lowest floor's corner: the lowest floor's place");
 	}
 

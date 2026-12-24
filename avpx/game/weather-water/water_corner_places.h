@@ -19,8 +19,12 @@
 //      only one way reaches a place, that one (the way round a wall's end); when they reach different places, or none, the corner's own.
 //   4. THE SHARES: how far the corner stands from its own cell's middle toward each side, 0 to a half of a cell. On the line between two cells both cells'
 //      corners so blend the same two places half and half: one number from either side.
-//   5. THE FILM: a corner within 450 mm of its own place's ground (kAvPxCornerFilmReach: the most step the ground's mesh closes) carries water that runs
-//      over it as a film; further off it is wet only by what stands over it (a rail's top floods when the pool tops it).
+//   5. THE FILM. y grows DOWN, so a floor OVER its place's ground has the smaller y. A corner whose floor stands more than 450 mm OVER its own place's
+//      ground (kAvPxCornerFilmReach: the most step the ground's mesh closes) carries no film of its own: it is wet only by what stands over it (a
+//      rail's top floods when the pool tops it). Every other corner carries the water that runs over it as a film, and a floor UNDER its place's ground
+//      always does: a stair's lowest tread in a cell lies half a metre under the cell's ground, and the water runs down onto it. (Such a floor is
+//      never under that place's pool: the place's water stands over the place's ground, which is over this floor. The surface's sum takes that from
+//      the two heights, which it has.)
 //
 // A LEVEL IS OUTSIDE INPUT (Tao 3): the lists are checked for their lengths once (AvPxCorner_FieldIsWhole, asked by every call), every name read from the
 // table is checked before it is used, and a number that is no number gives no places. The game is built with /fp:fast, so a number is told to be one by
@@ -37,7 +41,7 @@
 
 int32_t const kAvPxCornerNoPlace = -1;     // the table's own "no partner on that side" (water_under_cover.h kAvPxUnderCoverNone)
 int const kAvPxCornerOwnReach = 1000;      // mm, ours: how far in height a corner's floor may lie from the ground of the place it is given
-int const kAvPxCornerFilmReach = 450;      // mm, ours: within this of its place's ground a corner carries the running film
+int const kAvPxCornerFilmReach = 450;      // mm, ours: a corner whose floor stands further than this OVER its place's ground (the smaller y) carries no film of its own
 int const kAvPxCornerMostSheets = 8;       // as the tall picture's (water_tall.h kAvPxTallMostSheets)
 long long const kAvPxCornerMostCells = 1LL << 21;   // as the build-up's map at most (avpx_weather_buildup.h kAvPxBuildUpMostCells)
 
@@ -117,7 +121,7 @@ inline bool AvPxCorner_Places(AvPxCornerField const &f, double x, double z, doub
 	// 1. its own place: the nearest ground in height in its cell, else in the eight cells round it (the cell itself first, then z by z, x by x: the same
 	// corner always gets the same place)
 	int32_t own = kAvPxCornerNoPlace;
-	double ownApart = (double)kAvPxCornerOwnReach;
+	double ownApart = (double)kAvPxCornerOwnReach, ownOver = 0.0;
 	int ownX = 0, ownZ = 0;
 
 	for (int ring = 0; ring < 2 && own == kAvPxCornerNoPlace; ring++)
@@ -153,6 +157,7 @@ inline bool AvPxCorner_Places(AvPxCornerField const &f, double x, double z, doub
 					{
 						own = (int32_t)place;
 						ownApart = apart;
+						ownOver = (double)f.ground[place] - floorY;   // how far the corner's floor stands over this ground (under it: less than nothing)
 						ownX = cx;
 						ownZ = cz;
 					}
@@ -219,8 +224,8 @@ inline bool AvPxCorner_Places(AvPxCornerField const &f, double x, double z, doub
 	out->place[3] = across;
 	out->shareX = (float)shareX;
 	out->shareZ = (float)shareZ;
-	// 5. (the corner's floor at its own place's cell's middle, as it was measured above)
-	out->film = ownApart <= (double)kAvPxCornerFilmReach;
+	// 5. (the corner's floor at its own place's cell's middle, as it was measured above; one-sided: a floor under its place's ground always has the film)
+	out->film = ownOver <= (double)kAvPxCornerFilmReach;
 	return true;
 }
 
