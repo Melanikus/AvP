@@ -50,6 +50,8 @@ struct Line
 {
 	std::vector<float> ground, depth;   // y down, mm; mm
 	std::vector<float> flow;            // one more than the cells: the two ends are walls (always 0)
+	std::vector<float> width;           // each pair's share of its side that is open (1 unless a row says); as long as flow
+	bool keptReadAsItIs = false;        // FOR A CONTROL ONLY: the kept flow of a narrow pair read without its width (what the width's row must turn red on)
 };
 
 static Line MakeLine(size_t cells)
@@ -59,6 +61,7 @@ static Line MakeLine(size_t cells)
 	line.ground.assign(cells, 0.0f);
 	line.depth.assign(cells, 0.0f);
 	line.flow.assign(cells + 1, 0.0f);
+	line.width.assign(cells + 1, 1.0f);
 
 	return line;
 }
@@ -87,9 +90,12 @@ static void Step(Line *line, AvPxStepNumbers const &n)
 		float const headBefore = e >= 2 ? fabsf(standsBefore) : (line->flow[0] != 0.0f ? AvPxStep_Head(CellOf(*line, 0), CellOf(*line, 1)) : 0.0f);
 		float const headAfter = e + 1 < cells ? fabsf(standsAfter) : (line->flow[cells] != 0.0f ? AvPxStep_Head(CellOf(*line, cells - 2), CellOf(*line, cells - 1)) : 0.0f);
 
-		next[e] = AvPxStep_Pair(CellOf(*line, e - 1), CellOf(*line, e), line->flow[e], line->flow[e - 1], line->flow[e + 1], headBefore, headAfter, inLine, n, standsBefore < 0.0f, standsAfter < 0.0f);
+		// (each pair's kept flow for a mm of its OPEN side, and what the pair sends through its width: water_step.h A WAY IS AS WIDE AS ITS CLEAR LINES)
+		auto const kept = [line](size_t pair) { return line->keptReadAsItIs ? line->flow[pair] : AvPxStep_PerOpenSide(line->flow[pair], line->width[pair]); };
 
-		if (inLine && AvPxStep_JumpWeight(AvPxStep_ToFlow(line->flow[e], n), AvPxStep_ToFlow(line->flow[e - 1], n), AvPxStep_ToFlow(line->flow[e + 1], n), headBefore, headAfter, n) > 0.0f)
+		next[e] = AvPxStep_ThroughWidth(AvPxStep_Pair(CellOf(*line, e - 1), CellOf(*line, e), kept(e), kept(e - 1), kept(e + 1), headBefore, headAfter, inLine, n, standsBefore < 0.0f, standsAfter < 0.0f), line->width[e]);
+
+		if (inLine && AvPxStep_JumpWeight(AvPxStep_ToFlow(kept(e), n), AvPxStep_ToFlow(kept(e - 1), n), AvPxStep_ToFlow(kept(e + 1), n), headBefore, headAfter, n) > 0.0f)
 		{
 			jumpPairSteps++;
 		}
@@ -211,11 +217,14 @@ static double SlopeFromStill(float fall, float deep, int seconds, double *firstP
 
 // A DOORWAY: two pools of 1400 and 1250 mm on one level floor, joined by a line of cells and kept full from back cells off the middle pair on each side (0: at
 // the pair itself). The middle pair's flow after 180 s, m2/s a metre of side; *speed: that flow over the water standing at the pair, mm a second
-static double Doorway(int back, double *speed, int stepsAFrame = 1)
+static double Doorway(int back, double *speed, int stepsAFrame = 1, float doorWidth = 1.0f, bool keptReadAsItIs = false)
 {
 	Line line = MakeLine((size_t)(2 * back + 22));
 	AvPxStepNumbers n = Numbers(0.1f);
 	size_t const door = line.ground.size() / 2;
+
+	line.width[door] = doorWidth;   // (the pair at the door: its side open by this share)
+	line.keptReadAsItIs = keptReadAsItIs;
 
 	n.stepSeconds /= (float)stepsAFrame;   // (the card's launch word for more steps a frame: each step that much shorter)
 
@@ -747,6 +756,21 @@ int main()
 
 		Check(fromThin == fromThin && fromThin >= 0.0f && fromThin <= ceilingOfIt * 1.001f && fromThinner == -fromThin,
 			"a pair said to have run at 40 mm a step with 0.02 mm now standing at it gives a number, keeps its way, and passes no more than the ceiling's flow of that water (" + Num(fromThin * 1000.0f, 4) + " thousandths of a mm a step, the ceiling " + Num(ceilingOfIt * 1000.0f, 4) + "), from both ends");
+	}
+
+	printf("a way is as wide as its clear lines\n");
+	{
+		// the same doorway with a third of its side open, and with two thirds: each passes about that share of what the whole doorway does (a little more for
+		// each mm of it: a narrower door draws its pool down less). And the control: with a narrow pair's kept flow read as it was kept, it never gets up to speed
+		double speed = 0.0;
+		double const whole = Doorway(5, &speed), third = Doorway(5, &speed, 1, 1.0f / 3.0f), twoThirds = Doorway(5, &speed, 1, 2.0f / 3.0f), control = Doorway(5, &speed, 1, 1.0f / 3.0f, true);
+
+		Check(third > 0.30 * whole && third < 0.50 * whole && twoThirds > 0.62 * whole && twoThirds < 0.85 * whole && twoThirds > third,
+		      "a doorway a third open passes " + Num(third, 2) + " m2/s and one two thirds open " + Num(twoThirds, 2) + ", of the whole door's " + Num(whole, 2) + ": about their shares");
+		Check(control < 0.15 * whole, "and with the kept flow of the narrow pair read as it was kept (not over its width) the same door passes " + Num(control, 3) + " m2/s: it never gets up to speed, which is why the width stands at both ends of the sums");
+		Check(AvPxStep_Width(0.5f) == 0.5f && AvPxStep_Width(7.0f) == 1.0f && AvPxStep_Width(0.0f) == 0.0f && AvPxStep_Width(-1.0f) == 0.0f && AvPxStep_Width(sqrtf(-1.0f)) == 0.0f
+		      && AvPxStep_ThroughWidth(6.0f, 0.5f) == 3.0f && AvPxStep_PerOpenSide(3.0f, 0.5f) == 6.0f && AvPxStep_PerOpenSide(3.0f, 0.0f) == 0.0f && AvPxStep_ThroughWidth(sqrtf(-1.0f), 1.0f) == 0.0f,
+		      "a width is held from nothing to all; none, under nothing or no number is no way; through half a side passes half, and what was kept of it reads double");
 	}
 
 	printf("a fall is a weir\n");

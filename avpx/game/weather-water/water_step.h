@@ -152,6 +152,31 @@ inline float AvPxStep_Clean(float v)
 	return (!IsNaN(v) && v > -1.0e30f && v < 1.0e30f) ? v : 0.0f;
 }
 
+// A WAY IS AS WIDE AS ITS CLEAR LINES (2026-12-24). A pair's side may be partly closed (a wall over half of it, a post): the table gives each way a WIDTH, the
+// share of its side the water has: a third, two thirds, or all of it (water_under_cover.h AvPxUnderCover_OfThreeLines). The step's sums are told for a mm of
+// OPEN side, so nothing in them changes; the width stands at their two ends:
+//   - what a cell SENDS through a side is the pair's flow times the width (AvPxStep_ThroughWidth);
+//   - what the card KEPT of a pair is what was sent (less what came back): over the width again, it is the flow the sums take as the pair's own of the last
+//     step (AvPxStep_PerOpenSide). Read as it was kept, a narrow pair would be told each step that it had run slower than it did, and it would never get up
+//     to its speed (a row holds that: a third as wide must pass about a third, not a twentieth).
+// Both ends of a pair hold the same width, so both still come to the same number. A width that is no number, or under nothing, is no way at all; over 1, all
+inline float AvPxStep_Width(float width)
+{
+	return (IsNaN(width) || !(width > 0.0f)) ? 0.0f : (width < 1.0f ? width : 1.0f);
+}
+
+inline float AvPxStep_ThroughWidth(float sends, float width)
+{
+	return AvPxStep_Clean(sends) * AvPxStep_Width(width);
+}
+
+inline float AvPxStep_PerOpenSide(float kept, float width)
+{
+	float const open = AvPxStep_Width(width);
+
+	return open > 0.0f ? AvPxStep_Clean(kept) / open : 0.0f;
+}
+
 // mm of depth a step, from mm2 a second across a cell's side, and back
 inline float AvPxStep_ToSends(float flow, AvPxStepNumbers const &n)
 {
