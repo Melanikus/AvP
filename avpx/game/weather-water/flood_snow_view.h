@@ -1416,15 +1416,17 @@ namespace FloodSnow
 	// WHAT IS MADE: for every floor of `area` not yet cut (cut 0: laid from its outline), its outline with those corners in it, as the cut's pieces: one
 	// piece, or, past kConformMostCorners, split along a line between two of its corners into parts of area (never along one of its own edges). A floor
 	// already cut (a ceiling's back: cut 1 with no piece) is left as it is, and its corners are given to no one.
-	// THE CAPS (Tao 3: the floors come from a level's file): an edge takes at most kConformMostOnAnEdge corners; one whose box covers more than
-	// kConformMostBuckets squares of a metre is left as it was; and the whole level has kConformMostTests corners to ask, past which every edge still
-	// to come is left as it was (a level that stacks its floors in one square cannot stall the start). All counted. Nothing is done at all for an area
-	// that already holds pieces
+	// THE CAPS (Tao 3: the floors come from a level's file): an edge takes at most kConformMostOnAnEdge corners; only the squares of a metre the edge
+	// PASSES are asked (a long slanted edge passes few), and one that passes more than kConformMostBuckets is left as it was; the whole level has
+	// kConformMostTests corners to ask and kConformMostGiven to give, past which every edge still to come is left as it was (a level that stacks its
+	// floors in one square cannot stall the start, nor fill the memory with pieces). All counted. A floor's split into parts is told from running sums of
+	// its ring, so it walks the ring a few times a split and never once for every corner of it. Nothing is done at all for an area that already holds pieces
 	static const float kOnOutline = 0.75f;          // mm, seen from above: a corner this near another floor's edge lies on it (a whole-millimetre corner is at most 0.71 off)
 	static const int kConformMostCorners = 11;      // a piece's most corners: the cell's square adds up to four, and ClipToSquare holds sixteen
 	static const int kConformMostOnAnEdge = 256;
 	static const int kConformMostBuckets = 4096;
 	static const long long kConformMostTests = 1LL << 26;   // corners asked of edges, for the whole level
+	static const long long kConformMostGiven = 1LL << 20;   // corners given to edges, for the whole level
 
 	struct ConformStats
 	{
@@ -1433,9 +1435,12 @@ namespace FloodSnow
 		long long pieces = 0;            // pieces made
 		long long edgesPastTheMost = 0;  // edges left as they were for a cap
 		long long tests = 0;             // corners asked of edges
+		long long splitSteps = 0;        // corners walked to split the floors of more than kConformMostCorners corners into parts
 	};
 
-	inline void ConformFloors(const FloodSnowFloorView *floors, int floorCount, SnowCutArea *area, ConformStats *stats = nullptr)
+	// (mostTests, mostGiven: the level's two budgets; the game gives none and has the most, a test gives small ones to reach them)
+	inline void ConformFloors(const FloodSnowFloorView *floors, int floorCount, SnowCutArea *area, ConformStats *stats = nullptr, long long mostTests = kConformMostTests,
+	                          long long mostGiven = kConformMostGiven)
 	{
 		if (!floors || !area || floorCount < 1 || floorCount > kFloodSnowMostFloors || !CutIsExact(area, floorCount) || !area->pieces.empty())
 		{
@@ -1460,31 +1465,12 @@ namespace FloodSnow
 			double x, z;
 		};
 
-		// twice the area of the corners from `from` round to `to` (the list is a ring)
-		auto const twiceArea = [](std::vector<Point> const &ring, size_t from, size_t to)
-		{
-			double twice = 0.0;
-			size_t const n = ring.size();
-
-			for (size_t k = from;; k = (k + 1) % n)
-			{
-				size_t const next = k == to ? from : (k + 1) % n;
-
-				twice += ring[k].x * ring[next].z - ring[next].x * ring[k].z;
-
-				if (k == to)
-				{
-					break;
-				}
-			}
-
-			return twice < 0.0 ? -twice : twice;
-		};
-
 		std::vector<SnowPoly> pieces;
 		std::vector<Point> ring;
 		std::vector<std::pair<double, Point> > onEdge;
-		long long testsLeft = kConformMostTests;
+		std::vector<uint64_t> squares;   // the squares of a metre an edge passes
+		std::vector<double> sums;        // a ring's running sums, for its split
+		long long testsLeft = mostTests < kConformMostTests ? mostTests : kConformMostTests, givenLeft = mostGiven < kConformMostGiven ? mostGiven : kConformMostGiven;
 
 		for (int fi = 0; fi < floorCount; fi++)
 		{
@@ -1511,10 +1497,46 @@ namespace FloodSnow
 					continue;
 				}
 
+				// THE SQUARES THE EDGE PASSES, a column of squares along x at a time: the stretch of the edge inside the column (grown a millimetre each
+				// way, so a corner 0.75 mm off the edge is in a square that is asked), and the squares along z that stretch reaches
 				long long const bx0 = (long long)floor((fmin(ax, ax + ex) - 1.0) / kBucket), bx1 = (long long)floor((fmax(ax, ax + ex) + 1.0) / kBucket);
-				long long const bz0 = (long long)floor((fmin(az, az + ez) - 1.0) / kBucket), bz1 = (long long)floor((fmax(az, az + ez) + 1.0) / kBucket);
+				bool pastTheMost = testsLeft <= 0 || givenLeft <= 0 || bx1 - bx0 + 1 > (long long)kConformMostBuckets;
 
-				if ((bx1 - bx0 + 1) * (bz1 - bz0 + 1) > (long long)kConformMostBuckets || testsLeft <= 0)
+				squares.clear();
+
+				for (long long bx = bx0; !pastTheMost && bx <= bx1; bx++)
+				{
+					double from = 0.0, to = 1.0;   // how far along the edge, 0 at its start to 1 at its end
+
+					if (fabs(ex) > 1.0e-9)
+					{
+						double const one = ((double)bx * kBucket - 1.0 - ax) / ex, other = ((double)(bx + 1) * kBucket + 1.0 - ax) / ex;
+
+						from = fmax(0.0, fmin(one, other));
+						to = fmin(1.0, fmax(one, other));
+
+						if (from > to)
+						{
+							continue;
+						}
+					}
+
+					double const zFrom = az + from * ez, zTo = az + to * ez;
+					long long const bz0 = (long long)floor((fmin(zFrom, zTo) - 1.0) / kBucket), bz1 = (long long)floor((fmax(zFrom, zTo) + 1.0) / kBucket);
+
+					if ((long long)squares.size() + (bz1 - bz0 + 1) > (long long)kConformMostBuckets)
+					{
+						pastTheMost = true;
+						break;
+					}
+
+					for (long long bz = bz0; bz <= bz1; bz++)
+					{
+						squares.push_back(keyOf(bx, bz));
+					}
+				}
+
+				if (pastTheMost)
 				{
 					if (stats)
 					{
@@ -1526,32 +1548,29 @@ namespace FloodSnow
 
 				onEdge.clear();
 
-				for (long long bz = bz0; bz <= bz1; bz++)
+				for (uint64_t const square : squares)
 				{
-					for (long long bx = bx0; bx <= bx1; bx++)
+					auto const list = corners.find(square);
+
+					if (list == corners.end())
 					{
-						auto const list = corners.find(keyOf(bx, bz));
+						continue;
+					}
 
-						if (list == corners.end())
+					testsLeft -= (long long)list->second.size();
+
+					if (stats)
+					{
+						stats->tests += (long long)list->second.size();
+					}
+
+					for (std::pair<int, int> const &q : list->second)
+					{
+						double const px = (double)q.first - ax, pz = (double)q.second - az, along = (px * ex + pz * ez) / length, off = fabs(px * ez - pz * ex) / length;
+
+						if (off <= (double)kOnOutline && along > (double)kOnOutline && along < length - (double)kOnOutline)
 						{
-							continue;
-						}
-
-						testsLeft -= (long long)list->second.size();
-
-						if (stats)
-						{
-							stats->tests += (long long)list->second.size();
-						}
-
-						for (std::pair<int, int> const &q : list->second)
-						{
-							double const px = (double)q.first - ax, pz = (double)q.second - az, along = (px * ex + pz * ez) / length, off = fabs(px * ez - pz * ex) / length;
-
-							if (off <= (double)kOnOutline && along > (double)kOnOutline && along < length - (double)kOnOutline)
-							{
-								onEdge.push_back({ along, { (double)q.first, (double)q.second } });
-							}
+							onEdge.push_back({ along, { (double)q.first, (double)q.second } });
 						}
 					}
 				}
@@ -1561,7 +1580,7 @@ namespace FloodSnow
 					return l.first != r.first ? l.first < r.first : (l.second.x != r.second.x ? l.second.x < r.second.x : l.second.z < r.second.z);
 				});
 
-				int taken = 0;
+				int givenHere = 0;
 
 				for (size_t k = 0; k < onEdge.size(); k++)
 				{
@@ -1570,7 +1589,7 @@ namespace FloodSnow
 						continue;   // (one place, a corner of several floors)
 					}
 
-					if (taken >= kConformMostOnAnEdge)
+					if (givenHere >= kConformMostOnAnEdge || givenLeft <= 0)
 					{
 						if (stats)
 						{
@@ -1581,7 +1600,8 @@ namespace FloodSnow
 					}
 
 					ring.push_back(onEdge[k].second);
-					taken++;
+					givenHere++;
+					givenLeft--;
 
 					if (stats)
 					{
@@ -1590,7 +1610,9 @@ namespace FloodSnow
 				}
 			}
 
-			// the outline as pieces: whole, or split in two along the line between two of its corners that leaves the larger smaller part, again and again
+			// the outline as pieces: whole, or split in two along the line between two of its corners that leaves the larger smaller part, again and again.
+			// A part's area is one subtraction of the ring's running sums (sums[k]: the cross products of the ring's sides before corner k, added up) and
+			// the closing line's own
 			std::vector<std::vector<Point> > parts(1, ring);
 
 			while (!parts.empty())
@@ -1627,13 +1649,36 @@ namespace FloodSnow
 					continue;
 				}
 
+				sums.assign(n + 1, 0.0);
+
+				for (size_t k = 0; k < n; k++)
+				{
+					size_t const next = (k + 1) % n;
+
+					sums[k + 1] = sums[k] + part[k].x * part[next].z - part[next].x * part[k].z;
+				}
+
+				// twice the area of the corners from `from` round to `to`, closed by the line back
+				auto const twiceArea = [&](size_t from, size_t to)
+				{
+					double const along = from <= to ? sums[to] - sums[from] : sums[n] - sums[from] + sums[to];
+					double const twice = along + part[to].x * part[from].z - part[from].x * part[to].z;
+
+					return twice < 0.0 ? -twice : twice;
+				};
+
+				if (stats)
+				{
+					stats->splitSteps += 3 * (long long)n;   // (the sums, the search, and the two parts copied below: each a walk of the ring)
+				}
+
 				size_t bestFrom = 0, bestTo = n / 2;
 				double best = -1.0;
 
 				for (size_t from = 0; from < n; from++)
 				{
 					size_t const to = (from + n / 2) % n;
-					double const one = twiceArea(part, from, to), other = twiceArea(part, to, from), least = one < other ? one : other;
+					double const one = twiceArea(from, to), other = twiceArea(to, from), least = one < other ? one : other;
 
 					if (least > best)
 					{
@@ -1731,6 +1776,20 @@ namespace FloodSnow
 			return ((double)x[b] - (double)x[a]) * ((double)z[c] - (double)z[a]) - ((double)z[b] - (double)z[a]) * ((double)x[c] - (double)x[a]);
 		};
 
+		// THE WAY THE PIECE GOES ROUND, by its whole area: a corner is cut off only where the ring turns that same way. (A neighbour's corner can lie a
+		// hair INSIDE a side, a dent: cut off there, the triangle would lie the other way up, over its neighbours.)
+		double around = 0.0;
+
+		for (size_t k = 1; k + 1 < wholeCount; k++)
+		{
+			around += turn(whole[0], whole[k], whole[k + 1]);
+		}
+
+		if (around == 0.0)
+		{
+			return;   // no area
+		}
+
 		uint32_t best[3 * kMostPoly], made[3 * kMostPoly];
 		size_t bestCount = 0;
 		int bestFlat = -1;
@@ -1752,9 +1811,9 @@ namespace FloodSnow
 					size_t const at = (start + k) % count;
 					int const before = ring[(at + count - 1) % count], here = ring[at], after = ring[(at + 1) % count];
 
-					if (turn(before, here, after) == 0.0)
+					if (!(turn(before, here, after) * around > 0.0))
 					{
-						continue;   // (on the line through its neighbours: no triangle)
+						continue;   // (on the line through its neighbours, or a dent: no triangle is cut off here)
 					}
 
 					forced = forced == count ? at : forced;
@@ -1770,7 +1829,7 @@ namespace FloodSnow
 
 				if (pick == count)
 				{
-					break;   // every corner left lies on one line: no area
+					break;   // every corner left lies on one line, or in a dent: no area to cut off
 				}
 
 				made[madeCount++] = ids[ring[(pick + count - 1) % count]];
