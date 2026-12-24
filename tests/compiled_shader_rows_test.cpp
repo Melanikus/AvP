@@ -7,7 +7,8 @@
 // is written out as a listing, the listing is RUN on numbers (tests/shader_listing_run.h), and the result is held against the C++ sums at the same place:
 //   - at a join, a ghost on each side of the place in turn and at ten places across a cell (the fault of 2026-12-23 was one side of four);
 //   - at 400 places of any water, ground, ghost and floor (the level's tiers, a run, a pool, a cell with no ground);
-//   - and the row is shown able to fail: the sums told a wrong scene differ from the code.
+//   - and the row is shown able to fail: the sums told a wrong scene differ from the code;
+//   - and the runner itself: a number that is none, 1 over nothing, an instruction it does not know.
 // The readers are functions, not shaders, so each is compiled through a few lines that only hand it its numbers (the two wrappers below).
 //
 // Like tests/shader_test.cpp this loads D3DX once it is running, from where the build puts it, and must be run from the top of the repository.
@@ -206,12 +207,17 @@ static ListingSample PicturesOf(AvPxLevelCell const cells[4])
 			out[2] = c.ghost ? 0.5f : 0.0f;
 			out[3] = 0.0f;
 		}
-		else
+		else if (sampler == 1)
 		{
 			out[0] = c.hasGround ? 1.0f : 0.0f;
 			out[1] = 0.0f;
 			out[2] = 10000.0f;
 			out[3] = c.ground;
+		}
+		else
+		{
+			// (a picture these two do not stand in for: numbers that are none, which no check takes for right, so a reader that grows a third picture fails here)
+			out[0] = out[1] = out[2] = out[3] = std::numeric_limits<float>::quiet_NaN();
 		}
 	};
 }
@@ -281,6 +287,29 @@ int main()
 	{
 		puts("The library has not D3DXCompileShader and D3DXDisassembleShader");
 		return 1;
+	}
+
+	printf("the runner itself: what it does with a number that is none, with 1 over nothing, and with an instruction it does not know\n");
+	{
+		// a listing written by hand: the greater and the lesser of c0's first two numbers, asked both ways round, and 1 over its third
+		char const *const byHand = "ps_3_0\nmax r0.x, c0.x, c0.y\nmax r0.y, c0.y, c0.x\nmin r0.z, c0.x, c0.y\nmin r0.w, c0.y, c0.x\nrcp r1.x, c0.z\nmov oC0, r0\nmov oC1, r1.x\n";
+		ShaderListing listing, refused;
+		std::string why, whyRefused;
+		std::map<std::string, ListingNumbers> settings, plain, hard;
+		float const none = std::numeric_limits<float>::quiet_NaN();
+		ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
+
+		settings["c0"] = ListingNumbers{ none, 5.0f, 0.0f, 0.0f };
+
+		bool const ran = ShaderListing_Read(byHand, &listing, &why) && ShaderListing_Run(listing, settings, noPictures, &plain, &why) && ShaderListing_Run(listing, settings, noPictures, &hard, &why, true, true);
+
+		Check(ran && plain["oC0"][0] == 5.0f && plain["oC0"][1] == 5.0f && plain["oC0"][2] == 5.0f && plain["oC0"][3] == 5.0f,
+			"the greater and the lesser of a none and 5 are 5, whichever of the two the none is (the plain reading)");
+		Check(ran && hard["oC0"][0] != hard["oC0"][0] && hard["oC0"][1] != hard["oC0"][1] && hard["oC0"][2] != hard["oC0"][2] && hard["oC0"][3] != hard["oC0"][3],
+			"and all four are none by the harder reading");
+		Check(ran && plain["oC1"][0] == FLT_MAX && hard["oC1"][0] > FLT_MAX, "1 over nothing is the largest number there is, and endless by the harder reading");
+		Check(!ShaderListing_Read("ps_3_0\nnrm r0, c0\nmov oC0, r0\n", &refused, &whyRefused) && whyRefused.find("nrm r0, c0") != std::string::npos,
+			"a listing with an instruction the runner does not know is refused, and the line is said");
 	}
 
 	float const kGround = 1000.0f;   // one flat floor's y for the join's rows

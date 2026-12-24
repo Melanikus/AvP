@@ -16,8 +16,8 @@
 // log of 0 is the largest number with a minus). The compilers lean on that: they turn "sum / weight, or a fallback when the weight is 0" into a plain
 // sum x (1 / weight) where the sum is 0 whenever the weight is, which is right with the largest number (0 x it is 0) and is NONE with endless (0 x endless).
 // Two things that description does not settle are offered as harder readings (ShaderListing_Run's last two words), for testing a guard against a card,
-// or a layer translating Direct3D 9 to something newer, that does otherwise: noneSpreads (min and max of a number that is none give none; else the other
-// number wins), and nothingDividesEndless (1 over nothing is endless).
+// or a layer translating Direct3D 9 to something newer, that does otherwise: noneSpreads (a number that is none in EITHER number of a min or a max gives
+// none; else it gives the other number, whichever of the two the none is), and nothingDividesEndless (1 over nothing is endless).
 
 #ifndef SHADER_LISTING_RUN_H
 #define SHADER_LISTING_RUN_H
@@ -320,7 +320,7 @@ inline bool ShaderListing_Read(std::string const &text, ShaderListing *out, std:
 
 // Runs a listing. settings: the registers the test sets, by name ("c0", "vPos", "v0"). *registers: every register after the run, by name (a pixel shader's
 // colour is "oC0", a vertex shader's first output "o0"). noneSpreads: a number that is none in either number of a min or a max gives none (false: the other
-// number wins). nothingDividesEndless: 1 over 0 is endless (false: the largest number, as Microsoft describes it). False, with *why, when the listing runs longer than any pass of ours could (a loop that never ends)
+// number, whichever of the two the none is). nothingDividesEndless: 1 over 0 is endless (false: the largest number, as Microsoft describes it). False, with *why, when the listing runs longer than any pass of ours could (a loop that never ends)
 inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string, ListingNumbers> const &settings, ListingSample const &sample,
 	std::map<std::string, ListingNumbers> *registers, std::string *why, bool noneSpreads = false, bool nothingDividesEndless = false)
 {
@@ -435,11 +435,14 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 			for (int i = 0; i < 4; i++)
 			{
 				float const a = s[0][i], b = s[1][i], c = s[2][i];
-				bool const none = noneSpreads && (a != a || b != b);
+				bool const aIsNone = a != a, bIsNone = b != b;
+				// min and max: with a none among the two, the other number (or none, by the harder reading); the same whichever of the two it is
+				float const none = std::numeric_limits<float>::quiet_NaN(), greater = (aIsNone || bIsNone) ? (noneSpreads ? none : (aIsNone ? b : a)) : (a >= b ? a : b),
+					lesser = (aIsNone || bIsNone) ? (noneSpreads ? none : (aIsNone ? b : a)) : (a < b ? a : b);
 
 				v[i] = op.name == "mov" ? a : op.name == "abs" ? fabsf(a) : op.name == "add" ? a + b : op.name == "sub" ? a - b : op.name == "mul" ? a * b
-					: op.name == "mad" ? a * b + c : op.name == "max" ? (none ? std::numeric_limits<float>::quiet_NaN() : (a >= b ? a : b))
-					: op.name == "min" ? (none ? std::numeric_limits<float>::quiet_NaN() : (a < b ? a : b)) : op.name == "frc" ? a - floorf(a) : op.name == "rcp" ? (a == 0.0f ? most : 1.0f / a)
+					: op.name == "mad" ? a * b + c : op.name == "max" ? greater
+					: op.name == "min" ? lesser : op.name == "frc" ? a - floorf(a) : op.name == "rcp" ? (a == 0.0f ? most : 1.0f / a)
 					: op.name == "rsq" ? (a == 0.0f ? most : 1.0f / sqrtf(fabsf(a))) : op.name == "pow" ? powf(fabsf(a), b) : op.name == "log" ? (a == 0.0f ? -most : log2f(fabsf(a))) : op.name == "exp" ? powf(2.0f, a)
 					: op.name == "sge" ? (a >= b ? 1.0f : 0.0f) : op.name == "slt" ? (a < b ? 1.0f : 0.0f) : op.name == "cmp" ? (a >= 0.0f ? b : c)
 					: /* lrp */ a * (b - c) + c;
