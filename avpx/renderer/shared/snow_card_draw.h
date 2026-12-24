@@ -12,6 +12,11 @@ struct IDirect3DTexture9;
 // without the formats, a level without snow, or before its first step); the drawing then reads the map's picture as before. It is made again after a lost
 // device, and stays the card's own: never read back.
 IDirect3DTexture9 *AvPxSnowCard_Read();
+// HOW MANY OF THE WATER'S SHEETS THE DRAWING'S PICTURES HOLD THIS FRAME: 0 none (the card made no picture to read), 1 the ground under the sky alone, 2 the
+// ground under a cover too. And THE ROWS of those pictures (water_tall.h: every sheet's rows, an empty row between two; the map's own cells along z while
+// each sheet still has pictures of its own). For whoever reads a card picture: which sheets are there, and how tall the pictures are
+int AvPxSnowCard_SheetsReady();
+int AvPxSnowCard_TallRows();
 
 // THE TRAILS THE DRAWING READS: the prints and the objects' places on the card, the change to the snow's top in mm (32-bit numbers, D3DFMT_R32F: below
 // 0 pressed in, above it a rim, 0 none; NOT offset as the processor's AvPxTrail.top is), a texel a 6 cm square of the trails' window (AvPxTrail: its

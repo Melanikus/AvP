@@ -855,6 +855,16 @@ IDirect3DTexture9 *AvPxSnowCard_Read()
 	return (AvPxSnowCard_On() && card.readMade) ? card.read : nullptr;
 }
 
+int AvPxSnowCard_SheetsReady()
+{
+	return (AvPxSnowCard_On() && card.readMade) ? ((card.sheet1On && card.read1Made) ? 2 : 1) : 0;
+}
+
+int AvPxSnowCard_TallRows()
+{
+	return (AvPxSnowCard_On() && card.readMade) ? card.cellsZ : 0;   // (each sheet still has pictures of its own: the map's cells along z)
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Cells()
 {
 	return (AvPxSnowCard_On() && card.readMade) ? card.cells : nullptr;
