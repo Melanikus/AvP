@@ -396,31 +396,19 @@ static const float kRunReach = 1500.0f, kRunPast = 2000.0f;   // mm (ours): a ce
 // wherever along the tread that falls, so the line through them can run along the top of the steps as well as through their middle, and "the line plus any
 // water" would lift a whole stair onto a ramp in a drizzle on the one stair and a step late on another.
 // tests/water_level_read_test.cpp runs these sums (water_level_read.h has them again for the processor, line for line) and holds the numbers the two share
-float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float4 rows, float floorY, float reach, out float pooled)
+// THE SUM OF A PLACE'S FOUR CELLS (split out 2026-12-24, unchanged, for the one water surface): everything ReadCardWaterTopWithin works out once it HAS its four
+// cells: the level, the run's incline and which of them decides (the long note above). Whoever gathers the four hands them over: read by the map's uv and a
+// sheet's rows, with the ghosts (ReadCardWaterTopWithin, below), or by the names of a corner's own places (waterSurface.fxh). One sum, so the two cannot differ.
+// depth, stands, ground: each cell's water (mm), how much a pool may stand there (0 to 1) and its ground's y; itsOwn: 1 where the cell is one this place may read;
+// across: the four weights; nearItsFloor: how much each cell's ground is the place's own floor; itsCellHasAGround: 1 when the cell the place lies in is one of them
+float WaterTopOfFour(float4 depth, float4 stands, float4 ground, float4 itsOwn, float4 across, float4 nearItsFloor, float itsCellHasAGround, float floorY, float reach, out float pooled)
 {
-    float2 t = uv * size.xy - 0.5f;
-    float2 f = frac(t);
-    float2 low = (t - f + 0.5f) * size.zw;
-    float vLow = HoldToSheet(low.y, rows), vHigh = HoldToSheet(low.y + size.w, rows);   // (each tap held to the sheet: HoldToSheet says why)
-    float4 at[4] = { float4(low.x, vLow, 0.0f, 0.0f), float4(low.x + size.z, vLow, 0.0f, 0.0f), float4(low.x, vHigh, 0.0f, 0.0f), float4(low.x + size.z, vHigh, 0.0f, 0.0f) };
-    float4 read0 = tex2Dlod(pic, at[0]), read1 = tex2Dlod(pic, at[1]), read2 = tex2Dlod(pic, at[2]), read3 = tex2Dlod(pic, at[3]);
-    float4 depth = float4(read0.r, read1.r, read2.r, read3.r);
-    float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));   // 1 where a pool may stand, 0 where the water runs off, between while the pool below rises past the cell's ground (the picture's second number)
-    float4 cell0 = tex2Dlod(cells, at[0]), cell1 = tex2Dlod(cells, at[1]), cell2 = tex2Dlod(cells, at[2]), cell3 = tex2Dlod(cells, at[3]);
-    float4 ground = float4(cell0.a, cell1.a, cell2.a, cell3.a);
-    float4 ghost = GhostCells(float4(read0.b, read1.b, read2.b, read3.b));     // THE JOIN (above): the other sheet's cell across a way in
-    float4 itsOwn = max(step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r)), ghost);   // 1 where the cell has a ground on this sheet, or is a ghost
-    float4 nearItsFloor = saturate(2.0f - abs(floorY - ground) / kPoolOwn);
-    float4 across = AcrossAtAJoin(float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y), f, ghost, nearItsFloor);
     float4 under = max(floorY - ground, 0.0f);   // how far the corner's floor lies under each cell's ground (y grows down: under is a larger y)
     float4 holdsAPool = across * itsOwn * stands * smoothstep(kPoolFrom, kPoolWhole, depth);
     float4 onItsOwnFloor = holdsAPool * nearItsFloor;
     float itsOwnFloorIsHere = dot(across * itsOwn, nearItsFloor);   // pooled or not
     float4 noHigherThanIt = holdsAPool * saturate(2.0f - under / kPoolOwn);
     float4 withinTheReach = holdsAPool * saturate(2.0f - under / max(reach, 1.0f));
-    float2 inTheHigher = step(0.5f, f);   // along x and along z: 1 where the place lies in the higher of the two cells read that way
-    float4 liesIn = float4((1.0f - inTheHigher.x) * (1.0f - inTheHigher.y), inTheHigher.x * (1.0f - inTheHigher.y), (1.0f - inTheHigher.x) * inTheHigher.y, inTheHigher.x * inTheHigher.y);
-    float itsCellHasAGround = dot(liesIn, itsOwn);
     float4 weight = dot(onItsOwnFloor, 1.0f) > 0.0001f ? onItsOwnFloor : (itsOwnFloorIsHere > 0.0001f ? noHigherThanIt : withinTheReach * itsCellHasAGround);
     pooled = dot(weight, 1.0f);
 
@@ -450,6 +438,28 @@ float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 s
 
     pooled = rides ? 1.0f : pooled;
     return rides ? floorY - lift : top;
+}
+
+float ReadCardWaterTopWithin(sampler2D pic, sampler2D cells, float2 uv, float4 size, float4 rows, float floorY, float reach, out float pooled)
+{
+    float2 t = uv * size.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * size.zw;
+    float vLow = HoldToSheet(low.y, rows), vHigh = HoldToSheet(low.y + size.w, rows);   // (each tap held to the sheet: HoldToSheet says why)
+    float4 at[4] = { float4(low.x, vLow, 0.0f, 0.0f), float4(low.x + size.z, vLow, 0.0f, 0.0f), float4(low.x, vHigh, 0.0f, 0.0f), float4(low.x + size.z, vHigh, 0.0f, 0.0f) };
+    float4 read0 = tex2Dlod(pic, at[0]), read1 = tex2Dlod(pic, at[1]), read2 = tex2Dlod(pic, at[2]), read3 = tex2Dlod(pic, at[3]);
+    float4 depth = float4(read0.r, read1.r, read2.r, read3.r);
+    float4 stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));   // 1 where a pool may stand, 0 where the water runs off, between while the pool below rises past the cell's ground (the picture's second number)
+    float4 cell0 = tex2Dlod(cells, at[0]), cell1 = tex2Dlod(cells, at[1]), cell2 = tex2Dlod(cells, at[2]), cell3 = tex2Dlod(cells, at[3]);
+    float4 ground = float4(cell0.a, cell1.a, cell2.a, cell3.a);
+    float4 ghost = GhostCells(float4(read0.b, read1.b, read2.b, read3.b));     // THE JOIN (above): the other sheet's cell across a way in
+    float4 itsOwn = max(step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r)), ghost);   // 1 where the cell has a ground on this sheet, or is a ghost
+    float4 nearItsFloor = saturate(2.0f - abs(floorY - ground) / kPoolOwn);
+    float4 across = AcrossAtAJoin(float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y), f, ghost, nearItsFloor);
+    float2 inTheHigher = step(0.5f, f);   // along x and along z: 1 where the place lies in the higher of the two cells read that way
+    float4 liesIn = float4((1.0f - inTheHigher.x) * (1.0f - inTheHigher.y), inTheHigher.x * (1.0f - inTheHigher.y), (1.0f - inTheHigher.x) * inTheHigher.y, inTheHigher.x * inTheHigher.y);
+    float itsCellHasAGround = dot(liesIn, itsOwn);
+    return WaterTopOfFour(depth, stands, ground, itsOwn, across, nearItsFloor, itsCellHasAGround, floorY, reach, pooled);
 }
 
 // (the ground's corners: a cell counts up to kPoolUnder over the corner's floor)
