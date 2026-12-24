@@ -1,5 +1,8 @@
-// level_sky.h: A LEVEL'S OWN SUN, PUT ON (added 2026-12-06 for the AvP port, as ruled that night: a level's choices go on through the
-// game's own setters when it loads, the launch words stay on top of them choice by choice, and the log names each one they override).
+// level_sky.h: a level's own sun, turned into a plan for the sun's setters, with the launch words kept on top of the level's choices.
+//
+// WHAT IT IS FOR. A level can choose its own sun (its AVPXSUNS record). The choices go on through the game's own setters when the level loads, the
+// launch words the player gave stay on top of them choice by choice, and the log names each choice they override. This file decides which choices
+// are used and what each setter is to be given; without it every setter call in the loader would decide for itself who wins.
 //
 // What a level chose (SunSettings::Settings, read from its AVPXSUNS record by SunSettings::Read alone, sun_settings.h) is turned here into
 // a PLAN: what each of the sun's setters is to be given, and which choices the launch words keep instead. projload.cpp carries the plan
@@ -16,8 +19,8 @@
 //   - THE STAR: a kind's colour (SunSums::StarNumber), the pulsar's (kPulsarRed, Green, Blue) and its turns, a black hole in the human
 //     sun's colour, or a colour of its own. A star that isn't a pulsar, or isn't a hole, stops either from before.
 //   - ITS STRENGTH: strength x share / 100, never under 1 (0 would be no sun), and the level's own sky left the same share
-//     (SunLight_SetSkyLeft), as -rendersunshare= does. A black hole lights nothing at any share (ruled 2026-12-06; sun_light.cpp,
-//     SunLight_ForThisFrame): its share and strength are how bright it is DRAWN.
+//     (SunLight_SetSkyLeft), as -rendersunshare= does. A black hole lights nothing at any share (sun_light.cpp, SunLight_ForThisFrame): its share
+//     and strength are how bright it is DRAWN.
 //   - ITS PATH: a day that runs (SunLight_RunDay), the sun standing at an hour (SunSums::SunByTheClock: an hour with it down is night, and
 //     no sun), or standing where put. A day or a show running from before is stopped first.
 //   - the air, the lattice's thickness and kind, the dots (only under CDSE-QDOT), the banks, a pulsar's jets, the label.
@@ -30,10 +33,13 @@
 
 #include "sun_settings.h"
 
-// Each launch word that took, as the sun's launch words are read (winmain.cpp), kept for the level's own sun (projload.cpp)
+// Each launch word that took, as the sun's launch words are read (winmain.cpp), kept for the level's own sun (projload.cpp, which defines both): the first
+// adds one word (an empty word or none is ignored), the second gives the list in the order they were taken.
 void LevelSky_LaunchWordTook(const char *word);
 const std::vector<std::string> &LevelSky_LaunchWordsTaken();
 
+// Everything the plan needs is in this namespace: the word match, the table lookup, the Plan and the sum that makes it. No game state is read or
+// written.
 namespace LevelSky
 {
 	// The first of a row's launch words (one, or several between ", ") that took at this run's launch, or "" for none
@@ -83,7 +89,8 @@ namespace LevelSky
 		return nullptr;
 	}
 
-	// What putting a level's sun on does. Each part is done only when its "Set" is true; the rest is left as it was
+	// What putting a level's sun on does: for each part of the sun, a `...Set` flag (done only when true; the rest is left as it was) and the numbers its
+	// setter is to be given. `overridden` and `notDrawn` are the texts for the log. A plan with putOn false puts nothing on and says why.
 	struct Plan
 	{
 		bool putOn;                // false: nothing is put on, and nothing kept. why says why
@@ -122,8 +129,9 @@ namespace LevelSky
 		std::string notDrawn;      // a black hole's numbers the game doesn't draw yet, when they aren't its own
 	};
 
-	// The plan for a level's choices (as SunSettings::Read gave them), the launch words that took, the sun as it is now and its sky's share
-	// left now (for a share a launch word keeps), and whether the show of suns runs
+	// The plan for a level's choices (as SunSettings::Read gave them), given the launch words that took, the sun as it is now (live), its sky's share left
+	// now (for a share a launch word keeps), and whether the show of suns runs. Gives the whole plan; a star that is no sun, or a show that runs, gives
+	// a plan that puts nothing on.
 	inline Plan PlanFor(const SunSettings::Settings &level, const std::vector<std::string> &taken, const SunSums::Sun &live, float liveSkyLeft, bool showRuns)
 	{
 		using namespace SunSettings;

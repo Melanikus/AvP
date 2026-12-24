@@ -1,4 +1,8 @@
-// The gas that turns round a black hole: a picture made in code, read by shaders/holeGas.fxh. Written 2026-12-06 for the AvP port.
+// hole_gas.h: the gas that turns round a black hole, as a picture made in code, read by shaders/holeGas.fxh.
+//
+// WHAT IT IS FOR. A black hole's disc of gas should look like gas falling in and going round, with streaks and knots that never make the whole hole
+// flash as they turn. The picture is made once from this code, the same on every run, so no image is stored and its size, rings and look are named in
+// one place. READ FIRST: WHAT IT IS, THE PICTURE, WHY RINGS and NO BLINKING, below.
 //
 // WHAT IT IS. Round a black hole, gas falls in on a flat disc and glows. It goes round, and the gas near the hole goes round far
 // faster than the gas further out (as the planets near the sun do). So any lump in it is torn out round the disc into long thin
@@ -36,6 +40,8 @@
 #include <stdint.h>
 #include <vector>
 
+// Everything about the gas picture is in this namespace: its size, its limits and the sums that make it. It holds no game state; the one entry point
+// is Make.
 namespace HoleGas
 {
 	int const kAround = 256;                      // texels round the disc
