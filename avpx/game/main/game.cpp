@@ -22,6 +22,7 @@
 #include "alien_ways.h"
 #include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (Drake 2026-11-29)
 #include "avpx_weather_buildup.h"   // the rain and snow proof: how deep the water and the snow lie on each open cell (2026-12-22)
+#include "weather_look_switches.h"   // the looks the level's weather record sets, made afresh at a level's start (2026-12-24)
 #include "sky_volumes.h"   // the sky's shadow volumes, for the snow's cover by the stencil (2026-12-22)
 #include "snow_area.h"     // the exact cut of the snowed ground, and its mesh (2026-12-22)
 #include "snow_cover.h"    // whether the stencil decides where the snow lies
@@ -283,6 +284,8 @@ void StartGame(void)
 	AlienWays_LevelStart();
 	// AvPx's rain (avpx_rain_roofs.h): where it can fall in each ticked module, from the same list of the level's polygons the alien ways make
 	AvPxRain_BuildRoofs();
+	// the looks the level's weather record sets (floods, the water's looks, the height fog...) made afresh from the launch words and the record, before the build-up reads them (weather_look_switches.h)
+	AvPxLook_Put();
 	// the rain and snow proof (avpx_weather_buildup.h): a build-up map on every weathered module's roof map, all dry, when the launch words asked for weather
 	AvPxBuildUp_Make();
 

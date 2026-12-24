@@ -4912,6 +4912,7 @@ const std::vector<std::string> &LevelSky_LaunchWordsTaken()
 // The level's AVPXSUNS record, as SunSettings::Read gave it, until it is put on once every record is read
 static SunSettings::Settings levelSun;
 static bool levelWeatherRead = false;   // the level's AVPXWTHR was read (TakeWeather)
+static WeatherSettings::Settings levelWeather;   // its settings, as WeatherSettings::Read gave them (AvPxData_WeatherRecord)
 static bool levelSunRead = false;
 
 // An AVPXSUNS record: read by SunSettings::Read alone, which takes its bytes as hostile and holds every choice real (a bad one takes its
@@ -4944,10 +4945,22 @@ static void TakeWeather(char const *file, int record, char const *body, int byte
 	ask.buildUp = read.buildUp;
 	ask.density = read.density;
 	ask.crystalShare = read.crystalShare;
+	levelWeather = read;
 	levelWeatherRead = true;
 	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + (read.kind == WeatherSettings::kSnow ? "snow" : (read.kind == WeatherSettings::kRain ? "rain" : "none"))
 	          + " on every module, build-up x" + std::to_string(read.buildUp) + ", " + std::to_string(read.crystalShare) + " in every hundred flakes single crystals, " + std::to_string(reading.fellBack)
 	          + " of its choices took their default" + (reading.fellBack ? std::string(" (the first: ") + reading.firstBad + ")" : std::string()));
+}
+
+bool AvPxData_WeatherRecord(WeatherSettings::Settings *out)
+{
+	if (!levelWeatherRead || !out)
+	{
+		return false;
+	}
+
+	*out = levelWeather;
+	return true;
 }
 
 static void TakeSun(char const *file, int record, char const *body, int bytes)
@@ -5357,6 +5370,7 @@ void AvPxData_ForgetLevel()
 	SunLight_GiveBackSky();
 	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
 	levelWeatherRead = false;   // and its weather (TakeWeather reads the next one's)
+	levelWeather = WeatherSettings::Settings();
 	AvPxWeather_LevelToSet() = AvPxWeatherAsk();
 	levelSystemRead = false;   // and its star system (TakeSystem reads the next one's), taken off the sky
 	ForgetTheShips();          // and its ships (TakeShip reads the next one's)

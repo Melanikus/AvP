@@ -129,6 +129,7 @@
 #include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
 #include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
 #include "snow_card.h"     // -rendersnowcard: the snow builds up on the card too (snow_card.h)
+#include "weather_look_switches.h"   // the level's weather record sets these looks too, and a launch word wins (weather_look.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -898,6 +899,7 @@ int Game_Main(char *lpCmdLine)
 			{
 				// 0: no balls drawn (avpx_snow_balls.h AvPxSnowBallsDrawn); the list is still made, as dense as without the knob, so nothing else changes
 				AvPxSnowBallsDrawn() = false;
+				AvPxLook_WordGiven(WeatherLook::kSnowBalls);
 				LogString("snow balls: none drawn (-rendersnowballs=0): the snow's edge without its balls; the console's SNOWBALLS draws them again");
 			}
 			else if (whole && asked >= kAvPxSnowBallsLeastPerMetre && asked <= kAvPxSnowBallsMostPerMetre)
@@ -926,11 +928,13 @@ int Game_Main(char *lpCmdLine)
 			if (length == 7 && strncmp(value, "stencil", 7) == 0)
 			{
 				AvPxSnowCover_Stencil() = true;
+				AvPxLook_WordGiven(WeatherLook::kCover);
 				LogString("snow cover: the stencil (-rendersnowcover=stencil): the level's polygons, pushed down as shadow volumes, say where the sky reaches");
 			}
 			else if (length == 3 && strncmp(value, "cut", 3) == 0)
 			{
 				AvPxSnowCover_Cut() = true;
+				AvPxLook_WordGiven(WeatherLook::kCover);
 				LogString("snow cover: the cut (-rendersnowcover=cut): each floor less the straight-down shadow of the polygons above it is where the snow lies");
 				// and the snow builds up on the card (snow_card.h), whose own pictures the cut's ground reads (flood_snow_draw.cpp): nothing is read back
 				AvPxSnowCard_On() = true;
@@ -939,6 +943,7 @@ int Game_Main(char *lpCmdLine)
 			else if (length == 3 && strncmp(value, "map", 3) == 0)
 			{
 				LogString("snow cover: the map (-rendersnowcover=map): the open-to-the-sky maps say where the sky reaches");
+				AvPxLook_WordGiven(WeatherLook::kCover);
 			}
 			else
 			{
@@ -1040,16 +1045,19 @@ int Game_Main(char *lpCmdLine)
 			if (length == 5 && strncmp(value, "water", 5) == 0)
 			{
 				AvPxCardMaterial_Asked() = kAvPxCardMaterialWater;
+				AvPxLook_WordGiven(WeatherLook::kMaterial);
 				LogString("card material: water asked (-rendercardmaterial=water): the card's field is water when the weather is rain and the card and the cut are on");
 			}
 			else if (length == 10 && strncmp(value, "waterpairs", 10) == 0)
 			{
 				AvPxCardMaterial_Asked() = kAvPxCardMaterialWaterPairs;
+				AvPxLook_WordGiven(WeatherLook::kMaterial);
 				LogString("card material: waterpairs asked (-rendercardmaterial=waterpairs): water without the flux, the pair rule (the control for water)");
 			}
 			else if (length == 4 && strncmp(value, "snow", 4) == 0)
 			{
 				LogString("card material: snow (-rendercardmaterial=snow), as before");
+				AvPxLook_WordGiven(WeatherLook::kMaterial);
 			}
 			else
 			{
@@ -1102,6 +1110,7 @@ int Game_Main(char *lpCmdLine)
 		if (devSwitch("-rendercardfloors"))
 		{
 			AvPxCardFloors_Asked() = true;
+			AvPxLook_WordGiven(WeatherLook::kFloors);
 			LogString("card material: a sheet a floor (-rendercardfloors): the card's water is laid on the level's own floors; the drawing still has two meshes, so what is drawn under cover may read the wrong sheet");
 		}
 		// ONE SHEET'S WATER ALONE, FOR A TEST, -dev -rendercardsheet=N (card_material.h: a single figure, 0 to 7; anything else leaves every sheet drawn, and says so)
@@ -1175,6 +1184,7 @@ int Game_Main(char *lpCmdLine)
 			if (AvPxCardMaterial_ReadClear(clearSwitch + strlen("-rendercardclear="), &clear))
 			{
 				AvPxCardMaterial_ClearAsked() = clear;
+				AvPxLook_WordGiven(WeatherLook::kClear);
 				LogString("card material: the shallowest water hides " + std::to_string((int)clear) + "% of its floor (-rendercardclear=), not the table's");
 			}
 			else
@@ -1190,6 +1200,7 @@ int Game_Main(char *lpCmdLine)
 			if (AvPxCardMaterial_ReadShake(shakeSwitch + strlen("-rendercardshake="), &shake))
 			{
 				AvPxCardMaterial_ShakeAsked() = shake;
+				AvPxLook_WordGiven(WeatherLook::kShake);
 				LogString("card material: the floor seen through moving water shakes by " + std::to_string((int)shake) + " pixels at a metre (-rendercardshake=), not the table's");
 			}
 			else
@@ -1220,6 +1231,7 @@ int Game_Main(char *lpCmdLine)
 			if (AvPxCardMaterial_ReadMirror(mirrorSwitch + strlen("-rendercardmirror="), &mirror))
 			{
 				AvPxCardMaterial_MirrorAsked() = mirror;
+				AvPxLook_WordGiven(WeatherLook::kMirror);
 				LogString("card material: " + std::to_string((int)mirror) + "% of the sky's mirror is laid over the floor seen through the water (-rendercardmirror=), not the table's");
 			}
 			else
@@ -1235,6 +1247,7 @@ int Game_Main(char *lpCmdLine)
 			if (AvPxCardMaterial_ReadWave(waveSwitch + strlen("-rendercardwave="), &wave))
 			{
 				AvPxCardMaterial_WaveAsked() = wave;
+				AvPxLook_WordGiven(WeatherLook::kWave);
 				LogString("card material: a body moving through the water carries a bump of " + std::to_string((int)wave) + " mm (-rendercardwave=), not the table's");
 			}
 			else
@@ -1308,6 +1321,7 @@ int Game_Main(char *lpCmdLine)
 			if (length == 6 && strncmp(value, "height", 6) == 0)
 			{
 				HeightFog_On() = true;
+				AvPxLook_WordGiven(WeatherLook::kHeightFog);
 				LogString("height fog: on from the start (-renderfog=height): a thin fog everywhere, thick in the top tenth of each raining module and solid above it");
 			}
 			else
@@ -1587,6 +1601,7 @@ int Game_Main(char *lpCmdLine)
 		if (devSwitch("-renderwaterline"))
 		{
 			UnderwaterLine_Set(true);
+			AvPxLook_WordGiven(WeatherLook::kEdgeLine);
 			LogString("AvPx under the water: the bright line on the water's edge from the start (-renderwaterline; the console's UNDERWATERLINE switches it)");
 		}
 		// the look under the water off from the start (added 2026-12-05 for the AvP port), for a test run's picture of a frame without it; the
@@ -1594,6 +1609,7 @@ int Game_Main(char *lpCmdLine)
 		if (devSwitch("-renderunderwateroff"))
 		{
 			Underwater_Set(false);
+			AvPxLook_WordGiven(WeatherLook::kUnderwater);
 			LogString("AvPx under the water: the look off from the start (-renderunderwateroff; the console's UNDERWATER switches it)");
 		}
 		// the wind from the start with its sea's size too, -renderwaterwind=<direction>,<strength>,<size> like -renderwaterwind=90,50,200, for a

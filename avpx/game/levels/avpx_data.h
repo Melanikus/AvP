@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "ship_record.h"   // a level's ships in the sky (AvPxData_Ships)
+#include "weather_settings.h"   // a level's weather record (AvPxData_WeatherRecord)
 
 // The most water surfaces a level can have; past this, the rest are left out
 int const kAvPxWaterMostSurfaces = 64;
@@ -174,6 +175,10 @@ void AvPxData_ReadShipsAgain(char const *data, int bytes);
 // limits, its parent a body of the level's star system that its orbit clears, in the records' order; empty with none, or with no star
 // system. For the sky's drawing: their places and facing from ShipRecord::OffsetKm and FacingFor, at the sky's clock
 std::vector<ShipRecord::Ship> const &AvPxData_Ships();
+
+// THE LEVEL'S WEATHER RECORD (AVPXWTHR, weather_settings.h) AS IT WAS READ: true, and its settings in *out, when the level has one the game took; false, and *out as it was, when the
+// level has none or its record was left out. It is what the look's switches are made from at each level's start (weather_look_switches.h). Taken off at a level's end
+bool AvPxData_WeatherRecord(WeatherSettings::Settings *out);
 
 // A PICTURE THE LEVEL EDITOR ADDED TO THE LEVEL'S LIST after the load (Texture Map's import, a picker's pick; Frost's NIT 3 on afaa0a1a): its name, as the list
 // names it, and the image it was loaded as, kept with the level's own (projload.cpp KeepLevelPictures), so the read again finds it as a picture of the level's,
