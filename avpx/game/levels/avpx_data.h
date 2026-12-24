@@ -232,12 +232,14 @@ void AvPxDrips_DrawOnCard();   // the drips at edges (d3d_render.cpp), drawn rig
 #ifdef USE_D3D9
 void AvPxFloodSnow_DrawOnCard();
 void AvPxFloodSnow_MakeOnCard();
+bool AvPxFloodSnow_CanDraw();   // whether the card's flood, snow and water can be drawn at all (flood_snow_draw.cpp: asked before their water is read for a look)
 void AvPxSnowCard_Step();
 void AvPxSnowCard_DrawCheck();
 bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ);
 #else
 inline void AvPxFloodSnow_DrawOnCard() {}
 inline void AvPxFloodSnow_MakeOnCard() {}
+inline bool AvPxFloodSnow_CanDraw() { return false; }
 inline void AvPxSnowCard_Step() {}
 inline void AvPxSnowCard_DrawCheck() {}
 inline bool AvPxSnowCard_TellWaterFlow(bool, double, double) { return false; }

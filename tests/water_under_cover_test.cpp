@@ -434,6 +434,15 @@ int main()
 			&& look.find("CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, eyeUnderCover);") != std::string::npos
 			&& look.find("CardWaterPictures(depth, cells, mapPlace, mapSize, false);") != std::string::npos,
 			"the look asks the sheet the eye is in, by the ground's own unevenness and not the reader's reach; the rain keeps the first sheet");
+
+		// A LOOK ONLY OVER WATER THAT IS DRAWN: the card steps its water whether or not it can draw it (a card that refuses the ground's shaders draws none);
+		// the two looks that read the card's water (under the water, the rain's end) both ask through CardWaterPictures, which asks the draw first
+		std::string const draw = ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp");
+		std::string::size_type const pictures = look.find("bool CardWaterPictures("), asks = look.find("if (!AvPxFloodSnow_CanDraw())", pictures), reads = look.find("AvPxSnowCard_Read()", pictures);
+		Check(pictures != std::string::npos && asks != std::string::npos && reads != std::string::npos && asks < reads
+			&& draw.find("return d3d.lpD3DDevice != nullptr && d3d.floodEffect != kNullEffectID && d3d.groundSnowEffect != kNullEffectID && d3d.stripEffect != kNullEffectID;") != std::string::npos
+			&& draw.find("if (!AvPxFloodSnow_CanDraw())\n\t{\n\t\tif (!toldNoEffect)") != std::string::npos,
+			"the card's water is read for a look only where it is drawn: the pictures' asker asks the draw before it reads them, and the frame's draw returns by the same question");
 	}
 
 	printf("a fall is carried by the flux's own sums (snowCardFlux.psh, read as text)\n");
