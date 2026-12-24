@@ -448,7 +448,7 @@ namespace
 	// noCell, this picture's numbers for a cell that is not there, BEFORE the places are named, so no name is worked out from such a number. laid is added the
 	// texels that were. nullptr when a list is not the map's size, the map does not fit, or the card won't take the picture
 	// (namesMayBeFalls: the table of neighbours, where a number under -1 is a fall of its own and keeps its mark on the name: water_tall.h)
-	IDirect3DTexture9 *SendTall(LPDIRECT3DDEVICE9 device, std::initializer_list<std::vector<float> const *> lists, size_t numbersACell, std::vector<float> const &filler, unsigned names,
+	IDirect3DTexture9 *SendTall(LPDIRECT3DDEVICE9 device, std::vector<std::vector<float> const *> const &lists, size_t numbersACell, std::vector<float> const &filler, unsigned names,
 		const float *noCell, long long &laid, bool namesMayBeFalls = false)
 	{
 		std::vector<float> tall;
@@ -861,42 +861,45 @@ namespace
 			ReleaseAll(card);
 			card.cellsX = inputs.cellsX;
 			card.cellsZ = inputs.cellsZ;
-			// HOW MANY SHEETS: two when the level has grounds under cover (the second sheet's cells and table are both there) and the water runs by the flux on this
-			// card (nothing else steps a second sheet), and the card makes a picture that tall; else one, as for snow
-			bool const under = inputs.cells1.size() == inputs.cells.size() && inputs.next1.size() == inputs.cells.size() && inputs.next.size() == inputs.cells.size();
+			// HOW MANY SHEETS: the level's own, when it has more than one (its lists are a list a sheet, with a table a sheet) and the water runs by the flux on
+			// this card (nothing else steps more than one), and the card makes a picture that tall; else one, as for snow
+			size_t const count = (size_t)card.cellsX * (size_t)card.cellsZ;
+			int const levelSheets = (int)inputs.cells.size();
+			bool const table = !inputs.next.empty();
+			bool const under = table && levelSheets > 1;
 			bool const byTheFlux = inputs.flux && !card.fluxRefused && d3d.snowCardFluxEffect != kNullEffectID && CanDrawFlux(device);
-			int const rowsOfTwo = AvPxTall_Rows(card.cellsZ, 2), mostRows = MostRows(device);
+			int const rowsOfAll = AvPxTall_Rows(card.cellsZ, levelSheets), mostRows = MostRows(device);
 
 			card.sheets = 1;
 
 			if (under && byTheFlux && card.sheetsRefusedFor != inputs.version)
 			{
-				if (rowsOfTwo > 0 && rowsOfTwo <= mostRows)
+				if (rowsOfAll > 0 && rowsOfAll <= mostRows)
 				{
-					card.sheets = 2;
+					card.sheets = levelSheets;
 				}
 				else
 				{
 					card.sheetsRefusedFor = inputs.version;
-					LogString("AvPx card material: water under cover: two sheets of this map need pictures " + std::to_string(rowsOfTwo) + " rows tall and this card makes them " + std::to_string(mostRows)
-						+ " at most, so on this level the water stays under the sky");
+					LogString("AvPx card material: water under cover: the " + std::to_string(levelSheets) + " sheets of this map need pictures " + std::to_string(rowsOfAll) + " rows tall and this card makes them "
+						+ std::to_string(mostRows) + " at most, so on this level the water stays under the sky");
 				}
 			}
 
-			bool const two = card.sheets == 2;
+			size_t const sheets = (size_t)card.sheets;
+			bool const stacked = sheets > 1u;
+			// (a door's cell is the first sheet's ground over the second's: with a sheet a floor a door's two places are the build-up's to name, which it does not yet)
+			bool const doors = sheets == 2u && levelSheets == 2 && inputs.doors.size() == count;
 			// (an empty row's cells: no ground, the most they hold under nothing (their mark: snowCard.fxh), a ground's y far from any floor; no neighbour, no
 			// lip, no landing, no door, no source)
 			std::vector<float> const rowCells = { 0.0f, 0.0f, -1.0f, 1.0e9f }, rowNone = { -1.0f, -1.0f, -1.0f, -1.0f }, rowLanding = { -1.0f, -1.0f, -1.0f, 0.0f },
 				rowDoor = { 0.0f, -1.0f, 0.0f, 0.0f }, rowSource = { -1.0f };
-			size_t const count = (size_t)card.cellsX * (size_t)card.cellsZ;
-			bool const table = inputs.next.size() == inputs.cells.size();
-			bool const doors = two && inputs.doors.size() * 4u == inputs.cells.size();
 			// THE MAP'S NUMBERS ARE LOOKED AT BEFORE THE CARD HAS THEM (card_sent_sound.h; a level is hostile input). The build-up's lists are copied, and the copies
 			// made sound together: a place with a number that is none, endless or OUTSIDE WHAT THE LEVEL CAN HOLD in ANY of its lists is NO CELL in ALL of them (no
 			// ground, no neighbours, no lip, no door), and no other cell's list names it. What the level can hold: a ground between its own lowest and highest
 			// corner, a hold within the cap, a table and a lip that name a place of the map, a door the game keeps.
-			// The lists are looked at in the LEVEL'S OWN SHAPE, two sheets where it has grounds under cover, whether or not this card steps the second: the first
-			// sheet's table names places of both, and they are places of the level.
+			// The lists are looked at in the LEVEL'S OWN SHAPE, every sheet it has, whether or not this card steps them all: the first sheet's table names places
+			// of the others, and they are places of the level.
 			// MORE THAN THE PICTURES IS MADE OF THE MAP'S NUMBERS HERE (the doors' two cells, the ghosts' sources, the ghosts' grounds): EVERYTHING BELOW IS MADE
 			// FROM THE COPIES, never from the build-up's own lists
 			AvPxSentLists lists;
@@ -910,12 +913,10 @@ namespace
 			level.water = inputs.water;
 			level.mostDoors = AvPxRainDoors::kMost;
 			level.fallsOfTheirOwn = true;   // (this line's table may mark a fall of its own: water_under_cover.h)
-			lists.cells.push_back(inputs.cells);
+			lists.cells = inputs.cells;
 			lists.lips = inputs.lips;
 
-			if (under) { lists.cells.push_back(inputs.cells1); }
-			if (table) { lists.next.push_back(inputs.next); }
-			if (under) { lists.next.push_back(inputs.next1); }
+			if (table) { lists.next = inputs.next; }
 			if (doors) { lists.doors = inputs.doors; }
 
 			if (!AvPxSent_MakeSound(level, &lists, &found, &noCells))
@@ -926,19 +927,28 @@ namespace
 				return false;
 			}
 
-			std::vector<float> const noList;
-			std::vector<float> const &cells0 = lists.cells[0], &lips0 = lists.lips, &next0 = table ? lists.next[0] : noList, &cells1 = under ? lists.cells[1] : noList,
-				&next1 = under ? lists.next[1] : noList, &doors0 = lists.doors;
+			// (the sheets this card steps, of a list a sheet: what the tall sender lays, a sheet at its own rows)
+			auto sent = [&](std::vector<std::vector<float> > const &listsOfSheets)
+			{
+				std::vector<std::vector<float> const *> these;
+
+				for (size_t s = 0; s < sheets && s < listsOfSheets.size(); s++)
+				{
+					these.push_back(&listsOfSheets[s]);
+				}
+
+				return these;
+			};
 			long long laid = 0;
 
 			// (each picture's sender looks once more at what it is given, with that picture's numbers for no cell, so a number that may not be sent made on the way,
 			// of which there is none today, is stopped there too)
 			// The tables name a cell by its texel (water_tall.h A PLACE'S NAME ON THE CARD): every number of the table of neighbours; of the lips' table the high
 			// cells that land in a cell, and for water the low cell a lip falls to as well (for snow that number is a hold in mm, and stays)
-			card.cells = SendTall(device, { &cells0, two ? &cells1 : nullptr }, 4u, rowCells, 0u, kAvPxSentNoCell, laid);
-			card.lips = SendTall(device, { &lips0 }, 4u, rowNone, inputs.water ? 15u : 14u, kAvPxSentNone, laid);
+			card.cells = SendTall(device, sent(lists.cells), 4u, rowCells, 0u, kAvPxSentNoCell, laid);
+			card.lips = SendTall(device, { &lists.lips }, 4u, rowNone, inputs.water ? 15u : 14u, kAvPxSentNone, laid);
 			// (no table for snow; a flux without it is refused, below)
-			card.next = table ? SendTall(device, { &next0, two ? &next1 : nullptr }, 4u, rowNone, 15u, kAvPxSentNone, laid, true) : nullptr;
+			card.next = table ? SendTall(device, sent(lists.next), 4u, rowNone, 15u, kAvPxSentNone, laid, true) : nullptr;
 			// each cell's landings, beside the table: three names and their sides. No list is made of them yet, so every cell's is none (a fall of its own in
 			// the table would then land nowhere: the fall pass adds only what a landing names)
 			card.landings = card.next ? SendTall(device, {}, 4u, rowLanding, 7u, rowLanding.data(), laid) : nullptr;
@@ -953,9 +963,9 @@ namespace
 
 				for (size_t c = 0; c < count; c++)
 				{
-					bool const aDoor = doors0[c] >= 0.5f && doors0[c] <= (float)AvPxRainDoors::kMost + 0.5f;
+					bool const aDoor = lists.doors[c] >= 0.5f && lists.doors[c] <= (float)AvPxRainDoors::kMost + 0.5f;
 
-					faces[c * 4u + 0u] = unders[c * 4u + 0u] = aDoor ? doors0[c] : 0.0f;
+					faces[c * 4u + 0u] = unders[c * 4u + 0u] = aDoor ? lists.doors[c] : 0.0f;
 					faces[c * 4u + 1u] = aDoor ? (float)(count + c) : -1.0f;   // (a place's number: sheet x cells + cell; made a name as it is sent)
 					unders[c * 4u + 1u] = aDoor ? (float)c : -1.0f;
 					faces[c * 4u + 2u] = aDoor ? 1.0f : 0.0f;
@@ -971,7 +981,6 @@ namespace
 
 			if (card.next)
 			{
-				size_t const sheets = (size_t)card.sheets;
 				AvPxUnderCoverFloors floors;
 				std::vector<int32_t> partners(count * sheets * 4u, kAvPxUnderCoverNone), sources;
 				std::vector<std::vector<float> > named(sheets, std::vector<float>(count, -1.0f));
@@ -979,28 +988,32 @@ namespace
 				floors.sheets = card.sheets;
 				floors.has.assign(sheets, std::vector<uint8_t>(count, 0));
 				floors.ground.assign(sheets, std::vector<float>(count, 0.0f));
-				floors.part.assign(sheets, std::vector<int32_t>(count, -1));   // (two sheets know no parts: none is larger than another)
+				floors.part.assign(sheets, std::vector<int32_t>(count, -1));   // (the build-up names no parts yet: none is larger than another)
 				floors.sky.assign(count, -1);
 
-				for (size_t c = 0; c < count; c++)
+				for (size_t s = 0; s < sheets; s++)
 				{
-					floors.has[0][c] = cells0[c * 4u] > 0.5f ? 1 : 0;
-					floors.ground[0][c] = cells0[c * 4u + 3u];
-					floors.sky[c] = floors.has[0][c] ? 0 : -1;   // (two sheets: the first is the ground under the sky's)
-
-					if (two)
+					for (size_t c = 0; c < count; c++)
 					{
-						floors.has[1][c] = cells1[c * 4u] > 0.5f ? 1 : 0;
-						floors.ground[1][c] = cells1[c * 4u + 3u];
+						float const share = lists.cells[s][c * 4u + 1u];
+
+						floors.has[s][c] = lists.cells[s][c * 4u] > 0.5f ? 1 : 0;
+						floors.ground[s][c] = lists.cells[s][c * 4u + 3u];
+
+						// (the cell's first face under the sky is its ground with a share of the rain: 1 on real ground, -1 on a ceiling's back; under cover it is 0)
+						if (floors.has[s][c] && floors.sky[c] < 0 && !(share >= -0.5f && share <= 0.5f))
+						{
+							floors.sky[c] = (int32_t)s;
+						}
 					}
-				}
 
-				for (size_t i = 0; i < partners.size(); i++)
-				{
-					float const partner = i < count * 4u ? next0[i] : next1[i - count * 4u];
+					for (size_t i = 0; i < count * 4u; i++)
+					{
+						float const partner = lists.next[s][i];
 
-					// (a partner only: a fall of its own, none, or a number that is no place of these sheets is none here)
-					partners[i] = (partner >= 0.0f && partner < (float)(count * sheets)) ? (int32_t)partner : kAvPxUnderCoverNone;
+						// (a partner only: a fall of its own, none, or a number that is no place of these sheets is none here)
+						partners[s * count * 4u + i] = (partner >= 0.0f && partner < (float)(count * sheets)) ? (int32_t)partner : kAvPxUnderCoverNone;
+					}
 				}
 
 				// (the limit is the pipe's: a source within it is taken before one past it; and held to at least a millimetre, so a level with none still has sources)
@@ -1018,18 +1031,18 @@ namespace
 					}
 				}
 
-				card.ghosts = two ? SendTall(device, { &named[0], &named[1] }, 1u, rowSource, 1u, kAvPxSentNone, laid) : SendTall(device, { &named[0] }, 1u, rowSource, 1u, kAvPxSentNone, laid);
+				card.ghosts = SendTall(device, sent(named), 1u, rowSource, 1u, kAvPxSentNone, laid);
 
 				// A GHOST'S GROUND IS ITS SOURCE'S (water_under_cover.h AvPxUnderCover_GhostGrounds): the cells are sent again with it where the game's own
 				// lists do not hold it already (with two sheets they do: the build-up writes the first sheet's ground into the second sheet's cells with none)
-				if (two && sources.size() == count * sheets)
+				if (stacked && sources.size() == count * sheets)
 				{
-					std::vector<std::vector<float> > withGrounds = { cells0, cells1 };
+					std::vector<std::vector<float> > withGrounds(lists.cells.begin(), lists.cells.begin() + (ptrdiff_t)sheets);
 					long long changed = 0;
 
 					if (AvPxUnderCover_GhostGrounds(count, sources, &withGrounds, &changed) && changed > 0)
 					{
-						IDirect3DTexture9 *const again = SendTall(device, { &withGrounds[0], &withGrounds[1] }, 4u, rowCells, 0u, kAvPxSentNoCell, laid);
+						IDirect3DTexture9 *const again = SendTall(device, sent(withGrounds), 4u, rowCells, 0u, kAvPxSentNoCell, laid);
 
 						if (again)
 						{
@@ -1041,6 +1054,7 @@ namespace
 					}
 				}
 			}
+
 			card.inputsVersion = inputs.version;
 
 			if (found.numbers > 0 || laid > 0)
@@ -1050,11 +1064,11 @@ namespace
 					+ std::to_string(laid) + " more texels laid as they were sent), so nothing stands there and nothing is sent there");
 			}
 
-			// (two sheets' pictures refused: let go, and sent again next frame as one sheet's)
-			if (two && (!card.cells || !card.lips || !card.next))
+			// (the sheets' pictures refused: let go, and sent again next frame as one sheet's)
+			if (stacked && (!card.cells || !card.lips || !card.next))
 			{
 				card.sheetsRefusedFor = inputs.version;
-				LogString("AvPx card material: water under cover: the card wouldn't take the two sheets' pictures (" + std::to_string(card.cellsX) + " x " + std::to_string(TallRows())
+				LogString("AvPx card material: water under cover: the card wouldn't take the " + std::to_string(card.sheets) + " sheets' pictures (" + std::to_string(card.cellsX) + " x " + std::to_string(TallRows())
 					+ "), so on this level the water stays under the sky");
 				ReleaseAll(card);
 				return false;
@@ -1127,8 +1141,7 @@ void AvPxSnowCard_Step()
 	AvPxBuildUpCard &inputs = AvPxBuildUpCardInputs;
 	card.readMade = false;
 
-	if (!AvPxSnowCard_On() || !device || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1
-		|| inputs.cells.size() != (size_t)inputs.cellsX * (size_t)inputs.cellsZ * 4u || inputs.lips.size() != inputs.cells.size())
+	if (!AvPxSnowCard_On() || !device || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1 || !AvPxBuildUpCard_ListsWhole(inputs))
 	{
 		return;
 	}
@@ -1494,9 +1507,8 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	}
 
 	// (the card's pictures are tall and hold every sheet: copied off whole, and each sheet's numbers taken out for the sums: water_tall.h)
-	// (the level's own lists are two sheets' at most today: the ground under the sky's and the ground under cover's)
-	std::vector<float> const *const levelCells[2] = { &inputs.cells, &inputs.cells1 }, *const levelNext[2] = { &inputs.next, &inputs.next1 };
-	int const sheets = (card.sheets > 1 && !inputs.cells1.empty()) ? 2 : 1, rows = TallRows();
+	// (as many sheets as the card steps and the level's own lists hold)
+	int const sheets = (card.sheets > 1 && (int)inputs.cells.size() >= card.sheets && inputs.next.size() == inputs.cells.size()) ? card.sheets : 1, rows = TallRows();
 	std::vector<float> water, flux;
 	AvPxFlowSheets held;
 	bool taken = ReadBack(device, card.state, card.cellsX, rows, 1, &water) && ReadBack(device, card.flux[card.fluxNow], card.cellsX, rows, 4, &flux);
@@ -1506,8 +1518,8 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 		std::vector<float> sheetsWater, sheetsFlux;
 
 		taken = AvPxTall_Take(water, card.cellsX, card.cellsZ, card.sheets, s, 1u, &sheetsWater) && AvPxTall_Take(flux, card.cellsX, card.cellsZ, card.sheets, s, 4u, &sheetsFlux);
-		held.cells.push_back(*levelCells[s]);
-		held.next.push_back(*levelNext[s]);
+		held.cells.push_back(inputs.cells[(size_t)s]);
+		held.next.push_back(inputs.next[(size_t)s]);
 		held.water.push_back(sheetsWater);
 		held.flux.push_back(sheetsFlux);
 	}
@@ -1603,7 +1615,7 @@ void AvPxSnowCard_DrawCheck()
 	bool const waterView = inputs.water;   // WATER: the card's depth by intensity, no twin to check against (card_material.h)
 
 	if (!AvPxSnowMap_On() || !device || AvPxBuildUpModules.size() != 1 || !inputs.made || inputs.cellsX < 1 || inputs.cellsZ < 1
-		|| inputs.cells.size() != (size_t)inputs.cellsX * (size_t)inputs.cellsZ * 4u || inputs.lips.size() != inputs.cells.size() || !Ready(device, inputs))
+		|| !AvPxBuildUpCard_ListsWhole(inputs) || !Ready(device, inputs))
 	{
 		return;
 	}

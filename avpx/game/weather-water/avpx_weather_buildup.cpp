@@ -2336,23 +2336,23 @@ namespace
 		card.cellMm = (float)m.cellSize;
 		card.leastY = (double)levelLeastY;
 		card.mostY = (double)levelMostY;
-		card.cells.resize(cells * 4u);
+		card.cells.assign(1u, std::vector<float>(cells * 4u));   // (the first sheet's: the ground under the sky)
 		card.lips.assign(cells * 4u, -1.0f);
 
 		long long rained = 0, backs = 0;   // WATER: the cells the rain is made on, and the ceilings' backs it is not made on
 
 		for (size_t c = 0; c < cells; c++)
 		{
-			card.cells[c * 4u + 0u] = m.open[c] ? 1.0f : 0.0f;
+			card.cells[0][c * 4u + 0u] = m.open[c] ? 1.0f : 0.0f;
 			// WATER (card_material.h): every open cell of REAL GROUND gets the rain alike, a ceiling's back gets none and drains (RAIN ONLY WHERE THERE IS SKY); each
 			// holds the material's cap, and its ground carries the small unevenness the old flood runs over too, so water gathers in round puddles on a flat floor
 			bool const back = waterMaterial && m.open[c] && c < m.floor.size() && AvPxBuildUp_FloorIsACeilingsBack(m.floor[c]);
 
 			rained += (waterMaterial && m.open[c] && !back) ? 1 : 0;
 			backs += back ? 1 : 0;
-			card.cells[c * 4u + 1u] = waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];
-			card.cells[c * 4u + 2u] = waterMaterial ? (float)numbers.capMm : std::max(1.0f, snowCap[0][c]);   // never 0: the spread divides by it
-			card.cells[c * 4u + 3u] = (float)m.groundY[c] + (waterMaterial ? relief[0][c] : 0.0f);
+			card.cells[0][c * 4u + 1u] = waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];
+			card.cells[0][c * 4u + 2u] = waterMaterial ? (float)numbers.capMm : std::max(1.0f, snowCap[0][c]);   // never 0: the spread divides by it
+			card.cells[0][c * 4u + 3u] = (float)m.groundY[c] + (waterMaterial ? relief[0][c] : 0.0f);
 		}
 
 		if (waterMaterial)
@@ -2366,8 +2366,6 @@ namespace
 		// under cover: underCover) the table is the one made then, over both sheets, and the second sheet's cells and its own table are sent with it: a yard's cell beside
 		// a bridge then has the ground under the deck for its neighbour
 		card.next.clear();
-		card.cells1.clear();
-		card.next1.clear();
 
 		if (card.flux)
 		{
@@ -2383,7 +2381,7 @@ namespace
 
 				for (size_t c = 0; c < cells; c++)
 				{
-					ground[c] = card.cells[c * 4u + 3u];
+					ground[c] = card.cells[0][c * 4u + 3u];
 				}
 
 				if (AvPxUnderCover_Link(m.cellsX, m.cellsZ, m.open, ground, noCover, groundUnder, numbers.pipeLimit, [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverClear; }, &oneSheet))
@@ -2394,11 +2392,11 @@ namespace
 
 			if (links)
 			{
-				card.next.assign(cells * 4u, -1.0f);
+				card.next.assign(1u, std::vector<float>(cells * 4u, -1.0f));
 
 				for (size_t i = 0; i < cells * 4u; i++)
 				{
-					card.next[i] = (float)links->next[i];   // the first sheet's part of the table: a place (sheet x cells + cell), or none
+					card.next[0][i] = (float)links->next[i];   // the first sheet's part of the table: a place (sheet x cells + cell), or none
 				}
 			}
 			else
@@ -2409,20 +2407,21 @@ namespace
 
 			if (twoSheets && card.flux)
 			{
-				card.cells1.assign(cells * 4u, 0.0f);
-				card.next1.assign(cells * 4u, -1.0f);
+				// THE SECOND SHEET's cells and its part of the table: the grounds under cover
+				card.cells.push_back(std::vector<float>(cells * 4u, 0.0f));
+				card.next.push_back(std::vector<float>(cells * 4u, -1.0f));
 
 				for (size_t c = 0; c < cells; c++)
 				{
-					card.cells1[c * 4u + 0u] = underCover.has1[c] ? 1.0f : 0.0f;
-					card.cells1[c * 4u + 1u] = 0.0f;                     // no rain under cover: it only receives
-					card.cells1[c * 4u + 2u] = (float)numbers.capMm;     // (never 0)
-					card.cells1[c * 4u + 3u] = underCover.has1[c] ? underCover.ground1[c] : card.cells[c * 4u + 3u];
+					card.cells[1][c * 4u + 0u] = underCover.has1[c] ? 1.0f : 0.0f;
+					card.cells[1][c * 4u + 1u] = 0.0f;                     // no rain under cover: it only receives
+					card.cells[1][c * 4u + 2u] = (float)numbers.capMm;     // (never 0)
+					card.cells[1][c * 4u + 3u] = underCover.has1[c] ? underCover.ground1[c] : card.cells[0][c * 4u + 3u];
 				}
 
 				for (size_t i = 0; i < cells * 4u; i++)
 				{
-					card.next1[i] = (float)underCover.links.next[cells * 4u + i];
+					card.next[1][i] = (float)underCover.links.next[cells * 4u + i];
 				}
 
 				// THE DOORS' CELLS (water_under_cover.h AvPxUnderCover_DoorOfCell): where a door's moving face is the ground under the sky and a ground lies under it
@@ -2474,7 +2473,7 @@ namespace
 				{
 					walkedKept++;
 				}
-				else if ((double)std::fabs(card.cells[(size_t)lip.lowCell * 4u + 3u] - card.cells[(size_t)lip.highCell * 4u + 3u]) > numbers.pipeLimit - 1.0)
+				else if ((double)std::fabs(card.cells[0][(size_t)lip.lowCell * 4u + 3u] - card.cells[0][(size_t)lip.highCell * 4u + 3u]) > numbers.pipeLimit - 1.0)
 				{
 					keptAtTheLimit++;
 				}
@@ -4631,6 +4630,26 @@ bool AvPxBuildUp_TellUnderCoverAtPlayer()
 bool AvPxBuildUp_GroundAt(double x, double z, double *groundY)
 {
 	return GroundAtIn(keptGround, x, z, groundY);
+}
+
+bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)
+{
+	size_t const cells = (size_t)(card.cellsX > 0 ? card.cellsX : 0) * (size_t)(card.cellsZ > 0 ? card.cellsZ : 0);
+
+	if (cells < 1 || card.cells.empty() || card.cells.size() > 8u || (!card.next.empty() && card.next.size() != card.cells.size()) || card.lips.size() != cells * 4u)
+	{
+		return false;
+	}
+
+	for (size_t s = 0; s < card.cells.size(); s++)
+	{
+		if (card.cells[s].size() != cells * 4u || (!card.next.empty() && card.next[s].size() != cells * 4u))
+		{
+			return false;
+		}
+	}
+
+	return true;
 }
 
 int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin)

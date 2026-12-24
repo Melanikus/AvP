@@ -209,6 +209,11 @@ extern double AvPxBuildUpTime;   // seconds of build-up so far in this level (pa
 // print's profile (the processor's StampFoot); an OBJECT is a rectangle, halfA along (ax, az) and halfB along (bx, bz), its place kept clear (StampObject).
 // Each is pressed in by pressShare x the snow there + pressAdd mm, with a rim of rimShare x the snow there, at most rimMost mm, and only where the snow
 // there is deeper than least mm: the numbers the processor's own presses use, so the card's prints match them
+struct AvPxBuildUpCard;
+
+// Whether a card's lists are whole for their map: one to eight sheets of cells, each the map's size; a table for every sheet or for none; the lips the map's size
+bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card);
+
 struct AvPxBuildUpCardStamp
 {
 	int kind;                    // 0 a foot, 1 an object
@@ -240,19 +245,18 @@ struct AvPxBuildUpCard
 {
 	bool made = false;            // a map the card can step: snow, one map, within the caps; false: the card has nothing to do this level
 	int cellsX = 0, cellsZ = 0;
-	std::vector<float> cells;     // four numbers a cell: open to the sky (1 or 0), its share of the snowfall, the most it holds (mm), its ground's y
+	std::vector<std::vector<float> > cells;   // A LIST A SHEET (one sheet for snow and for a level with no ground under cover; the water's sheets are to become one a floor:
+	                              // water_floor_sheets.h). Four numbers a cell: whether it has a ground on that sheet (1 or 0), its share of the rain or the snowfall (WATER: 1 on real
+	                              // ground under the sky, -1 on a ceiling's back, 0 under cover, which only receives), the most it holds (mm), its ground's y (a sheet with no ground
+	                              // in a cell holds a y a read blended across its edge can stay on: today the first sheet's)
 	std::vector<float> lips;      // four numbers a cell: the snow it holds at most when it is a lip's high cell (else -1), then up to three high cells
 	                              // (a cell's number, z x cellsX + x; else -1) whose snow past their hold falls onto it
-	std::vector<float> next;      // WATER by the flux: four numbers a cell: the cell its water passes to toward +x, -x, +z, -z (a cell's number; -1 for none): the table
-	                              // of neighbours (water_under_cover.h), which the flux and the fall read in place of "the cell beside". Empty for snow and the pair rule.
-	                              // With a second sheet (below) a neighbour's number is sheet x cells + cell, in both tables
+	std::vector<std::vector<float> > next;    // WATER by the flux: THE TABLE OF NEIGHBOURS (water_under_cover.h), a list a sheet as `cells`, four numbers a cell: the PLACE its water passes to
+	                              // toward +x, -x, +z, -z (a place is sheet x cells + cell; -1 for none), which the flux and the fall read in place of "the cell beside". No lists at
+	                              // all for snow and the pair rule
 	std::vector<float> doors;     // WATER UNDER COVER: one number a cell: the door (1 to AvPxRainDoors::kMost) whose moving face is the cell's ground under the sky, where the
 	                              // cell has a second ground under it (water_under_cover.h AvPxUnderCover_DoorOfCell); 0 for every other cell. Empty: no such cell this level.
 	                              // While that door is open the card moves the face's water to the ground under it (snowCardDoors.psh)
-	std::vector<float> cells1;    // WATER UNDER COVER (water_under_cover.h), with the flux: THE SECOND SHEET's cells, four numbers a cell as `cells`: 1 where the cell has a
-	                              // ground under cover (else 0), 0 (no rain falls there), the most it holds (mm), its ground's y (the first sheet's where it has none, so a
-	                              // read blended across its edge stays on one ground). Empty: one sheet, as before
-	std::vector<float> next1;     // and the second sheet's table of neighbours, four numbers a cell as `next`
 	float addedPerStep = 0.0f;    // mm of snow a step adds where the share is 1 (the snowfall's rate x the step)
 	float spread = 0.0f;          // the share of a difference a step moves to a neighbour (the steps' kSnowSpread)
 	float stepUp = 0.0f;          // the most two neighbours' grounds may differ and still pass snow (kAvPxBuildUpStep)
