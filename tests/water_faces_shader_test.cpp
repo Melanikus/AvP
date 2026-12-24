@@ -5,7 +5,8 @@
 // (tests/shader_listing_run.h), and each result is held against water_film.h's own sum: as a vertex shader and as a pixel shader, under the plain reading of
 // what a card does and under the two harder ones (a none spreads through min and max; 1 over nothing is endless). Then what the code does with nothing coming
 // over the brink, with the largest numbers, and with a flow that is no number. Last, the water surface's whole vertex shader (waterSurface.vsh) on corners of a
-// face: where it puts them against the same sums, and that a corner whose sums came out as no number is drawn where it rests.
+// face: where it puts them against the same sums, and that a corner whose sums came out as no number is drawn where it rests; and a RISER's row, which is
+// never drawn under the water standing at its foot.
 // Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this; it must be run from the top of the repository (it loads D3DX from where the build puts
 // it), and it gives back a non-zero result if any check failed.
 
@@ -292,6 +293,7 @@ int main()
 		{
 			float x, y, z, names[4], shareX, shareZ, outX, outZ, kind, sends[4], roughness, cap;
 			float stands;   // the water standing at its places, mm (0 unless said)
+			float foot;     // how far under the corner its places' ground lies, mm (0, unsaid: 8, the builder's lift over a floor)
 		};
 
 		float const kCell = 1000.0f, kStep = 1.0f / 60.0f;
@@ -319,7 +321,7 @@ int main()
 				else if (sampler == 3)   // a ground is there, at the corner's floor
 				{
 					texel[0] = 1.0f;
-					texel[3] = c.y + 8.0f;
+					texel[3] = c.y + (c.foot > 0.0f ? c.foot : 8.0f);
 				}
 			};
 
@@ -471,6 +473,67 @@ int main()
 		Check(atRest, "A NONE in what a place sends, or in the water standing there: on a plain card and on the harder one the corner is drawn exactly where it rests");
 		Check(held, "a place that sends an endless flow: the corner's place is a number within the world, on either card");
 		Check(branches, "and the compiled code holds a real branch for it (a test and an if: mixing the two sides by 0 or 1 would let the none through)");
+
+		// A RISER'S ROW IS NEVER DRAWN UNDER THE WATER AT ITS FOOT (water_faces.h, 4): a row marked for it (its first share 1) lies no lower than the top of the
+		// water of the place it lands in, and its thickness and its stand-out are those of the fall down to there. The same row unmarked (a free fall's), or
+		// with no landing place, stays where it rests
+		int const kRows = 600;
+		int rowsRan = 0, heldRows = 0, apartHeld = 0, movedFree = 0;
+
+		for (int t = 0; t < kRows; t++)
+		{
+			float const turn = 6.2831853f * Chance(), below = 3000.0f * Chance();
+			Corner c = { 20000.0f * Chance() - 10000.0f, 6000.0f * Chance() - 3000.0f, 20000.0f * Chance() - 10000.0f, { 5.0f, 5.0f, 2057.0f, 2057.0f }, 1.0f, below, cosf(turn), sinf(turn), 2.0f,
+			             { 40.0f * Chance() * Chance(), 40.0f * Chance() * Chance(), 40.0f * Chance() * Chance(), 40.0f * Chance() * Chance() }, 0.01f + 0.05f * Chance(), 2000.0f + 8000.0f * Chance() };
+
+			c.foot = 8.0f + 3000.0f * Chance() * Chance();
+			c.stands = t % 3 == 0 ? 0.0f : 4000.0f * Chance() * Chance();
+
+			// by the sums: the landing's top is the ground under the row less the water standing on it; the row is held up to it, never over its brink
+			float const top = c.y + c.foot - c.stands, room = top - (c.y - below) > 0.0f ? top - (c.y - below) : 0.0f, heldUp = below - (below < room ? below : room);
+			float const over = AvPxFilm_BrinkFlow(c.sends, c.outX, c.outZ, kCell, kStep);
+			float const standsOut = AvPxFilm_StandsOut(over, below - heldUp, 1.0f, 1.0f, c.roughness, c.cap), thick = AvPxFilm_ThickAt(over, below - heldUp, 1.0f, 1.0f, c.roughness, c.cap);
+			float const freeOut = AvPxFilm_StandsOut(over, below, 1.0f, 1.0f, c.roughness, c.cap);
+			Corner free = c, noLanding = c;
+
+			free.shareX = 0.0f;
+			noLanding.names[2] = noLanding.names[3] = -1.0f;
+			heldRows += heldUp > 1.0f ? 1 : 0;
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				float world[4], water[4], pool = -1.0f, freeWorld[4], freeWater[4], bareWorld[4], bareWater[4];
+
+				if (!run(c, hard == 1, world, water, &pool) || !run(free, hard == 1, freeWorld, freeWater) || !run(noLanding, hard == 1, bareWorld, bareWater))
+				{
+					continue;
+				}
+
+				rowsRan++;
+				apartHeld += (fabsf(world[1] - (c.y - heldUp)) <= 0.01f + 0.00001f * fabsf(c.y) && fabsf(world[0] - (c.x + c.outX * standsOut)) <= 0.01f + 0.0002f * standsOut &&
+				              fabsf(world[2] - (c.z + c.outZ * standsOut)) <= 0.01f + 0.0002f * standsOut && Same(water[0], thick) && Same(pool, thick)) ? 0 : 1;
+				movedFree += (freeWorld[1] == c.y && bareWorld[1] == c.y && fabsf(freeWorld[0] - (c.x + c.outX * freeOut)) <= 0.01f + 0.0002f * freeOut &&
+				              fabsf(bareWorld[0] - (c.x + c.outX * freeOut)) <= 0.01f + 0.0002f * freeOut) ? 0 : 1;
+			}
+		}
+
+		Check(rowsRan == kRows * 2 && heldRows > kRows / 4, "a riser's rows run, on a plain card and on a harder one, and the water at their foot stands over " + Num((double)heldRows, 0) + " of the " + Num((double)kRows, 0));
+		Check(apartHeld == 0, "A RISER'S ROW lies no lower than the top of the water it lands in, and its thickness and its stand-out are the fall's down to there: apart in " + Num((double)apartHeld, 0));
+		Check(movedFree == 0, "the same row unmarked (a free fall's), or with no landing place, stays at its own height and stands out by its whole fall: moved in " + Num((double)movedFree, 0));
+
+		Corner riserNone = { 1000.0f, 500.0f, 2000.0f, { 5.0f, 5.0f, 2057.0f, 2057.0f }, 1.0f, 3000.0f, 1.0f, 0.0f, 2.0f, { 30.0f, 0.0f, 0.0f, 0.0f }, 0.025f, 10000.0f };
+		bool riserAtRest = true;
+
+		riserNone.stands = std::numeric_limits<float>::quiet_NaN();
+
+		for (int hard = 0; hard < 2; hard++)
+		{
+			float world[4], water[4];
+
+			riserAtRest = riserAtRest && run(riserNone, hard == 1, world, water) && IsRealNumberFrom(world[0], -1.0e9f, 1.0e9f) && IsRealNumberFrom(world[1], -1.0e9f, 1.0e9f) && IsRealNumberFrom(world[2], -1.0e9f, 1.0e9f);
+		}
+
+		Check(riserAtRest, "a riser's row whose landing's water is no number: its place is a number within the world, on either card");
 	}
 
 	if (checksFailed)

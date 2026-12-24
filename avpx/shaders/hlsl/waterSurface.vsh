@@ -115,6 +115,18 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float onAFace = step(0.0001f, slope);
     float below = In.Shares.y * (1.0f - surface);                 // a fall's row: how far it lies under its brink, mm; a surface corner: 0
     float hasWall = step(In.Kind, 2.5f) * (1.0f - surface);       // a fall's row with a wall under its brink
+
+    // A RISER'S ROW IS NEVER DRAWN UNDER THE WATER AT ITS FOOT (water_faces.h, 4). A riser's rows hang from the high floor's corner down to the low floor's
+    // own corner, and that corner rises with the water standing on the low floor. A row left under that water's top would be seen through it: a sheet
+    // going on down inside a pool. So a row marked for it (In.Shares.x 1: a riser's; a free fall's is 0, and it ends on the ground under its pool) lies no
+    // lower than the top of the water of the place it lands in (its third name), and its fall is counted to there. The rows under a pool's top then
+    // all lie on one line beside the low floor's corner and their triangles have no area: a drowned step is just two floors' water meeting
+    float landTop = four.ground.z - four.depth.z;                 // the landing place's water's top (y grows down)
+    float room = max(landTop - (In.Position.y - below), 0.0f);    // from the brink's rest place down to that top
+    float heldUp = (below - min(below, room)) * In.Shares.x * (1.0f - surface) * four.isOne.z;
+
+    below -= heldUp;
+    place.y -= heldUp;
     float over = WaterBrinkFlow(WaterSendsOf(Flux, In.Names.x, TallSize.xy), wayOut, MapPlace.z, Film.x) * onAFace;
     float standsOut = WaterFaceStandsOut(over, below, slope, hasWall, Film.y, Film.z) * onAFace;
     float thick = WaterFaceThickAt(over, below, slope, hasWall, Film.y, Film.z) * onAFace;

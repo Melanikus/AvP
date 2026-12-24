@@ -179,7 +179,8 @@ struct FloodSnowCorner
 // A corner names its own places (water_corner_places.h), so the drawing knows no sheet. 36 bytes.
 //   name: the places it reads, each as the card names a place (water_tall.h: its texel's row x 1024 + x), -1 for none. A SURFACE corner: its own place, the
 //         place toward x, the place toward z, the place across. A FALL's row (water_faces.h): 0 and 1 the brink's place, 2 and 3 the landing's.
-//   shareX, shareZ: a surface corner: how far toward x and toward z it stands, 0 to 0.5. A fall's row: 0, and its height below its brink in mm.
+//   shareX, shareZ: a surface corner: how far toward x and toward z it stands, 0 to 0.5. A fall's row: 1 for a riser's row, which is never drawn under the
+//         water standing at its foot (waterSurface.vsh), 0 for a free fall's; and its height below its brink in mm.
 //   outX, outZ: the flat way out of the face that hangs from, or stands on, this corner's edge; its length is the face's slope (1 upright); 0, 0 for none.
 //   kind: kFloodSnowWaterDry a surface corner wet only by what stands over it; kFloodSnowWaterFilm one that also carries the water running over it;
 //         kFloodSnowWaterFallOnWall a fall's row with a wall under its brink; kFloodSnowWaterFallFree one with none
