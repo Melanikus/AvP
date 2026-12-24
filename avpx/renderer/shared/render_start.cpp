@@ -1,4 +1,7 @@
-// render_start.cpp: see render_start.h. The blocks below were avpx/renderer/direct3d9/d3_func.cpp's InitialiseDirect3D and CreateVolatileResources, moved here (2026-12-15, for the
+// render_start.cpp: what every renderer makes once at the game's start, after the card is ready: the matrices (SetTransforms), the corner layouts (the
+// vertex declarations), every effect by name (a vertex and a pixel shader paired: ShaderManager.cpp) and the shared buffers. A start without one of its six
+// needed effects (main, ortho, decal, particle, the films', the tall text's) stops; any other effect a folder or a card lacks is left out, and what it draws
+// is drawn without it or not at all, each saying so in the log. READ FIRST: RenderStart_Make, at the end. See render_start.h. The blocks below were avpx/renderer/direct3d9/d3_func.cpp's InitialiseDirect3D and CreateVolatileResources, moved here (2026-12-15, for the
 // AvP port) with nothing changed in them but the names of what they ask for: whether the shaders must load is a word given, no longer the run's own Headless, and the
 // size of a corner in each list is sizeof the corner's struct (render_common.h).
 

@@ -16,6 +16,7 @@
 // SAFETY. Every box is a level's own (avpx_data.h AvPxRainModules, from the level file: hostile, Tao 3), so each is checked and its size held before use, and the
 // picture is held at 512 a side. Everything the card makes is checked as made; what it refuses turns the fog off for the run and says so once. Nothing is read
 // back from the card. What lives on the card alone (our depth buffer) is let go before a reset (device_reset_hooks.h) and made again after.
+// READ FIRST: HeightFog_BeforeClear (each frame's start), then DrawThePass (the fog itself).
 
 #ifndef USE_D3D9
 // no other renderer draws the fog yet

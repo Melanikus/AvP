@@ -4,6 +4,10 @@
 // download back". The processor's steps of the snow (avpx_weather_buildup.cpp StepNow: it falls, it spreads, it falls off the lips) are taken again here on
 // the card, as passes over pictures a texel a cell of the build-up's one map (snowCard.fxh says how they are laid out):
 //   SENT ONCE A LEVEL (AvPxBuildUpCard, made by the build-up): each cell's open, share, hold and ground (cells), and the lips' table (lips).
+//   (For WATER BY THE FLUX a step is more passes than the two below: what each cell knows of its pairs, twice (snowCardPairs.psh), the flux
+//   (snowCardFlux.psh), the fall that adds up what was sent (snowCardFall.psh), the open doors (snowCardDoors.psh), the lips and the shed (FluxAndFall,
+//   OneStep); after the steps the read, the flow the drawing reads (snowCardFlow.psh) and the bodies' waves (snowCardWaves.psh). The sent pictures are then
+//   the table of neighbours, its landings and widths, the doors' cells and the ghosts' sources too. READ FIRST: AvPxSnowCard_Step, then Ready and OneStep.)
 //   EACH FRAME: only how many steps to take (the build-up counts them by the same clock as its own). For each step, two passes: the fall and the spread
 //   (snowCardFall.psh) from state into scratch, then the lips (snowCardLips.psh) from scratch back into state. Then the picture the drawing reads, the
 //   snow carried two cells under the cover, in two passes (snowCardRead.psh) through scratch into read.

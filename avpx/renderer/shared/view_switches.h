@@ -17,6 +17,11 @@
 //
 // This file holds only the decisions, with nothing of the game in it, so that tests/view_switches_test.cpp can run them.
 //
+// IT ALSO HOLDS the console's other view commands for this run of the game (the weather's, the water's, the sun's and the sky's, the shoulder lamp's,
+// the pixel look's and the relief's), each defined in d3d_render.cpp; the readers of the words each command takes, which refuse anything but their own
+// words (a line typed or read from a file is outside input); and the developer's two key rounds (THE VIEW KEYS' ROUNDS, below): J and Shift+J walk the
+// developer's views, H and Shift+H the shadow views, so the J paragraph above describes the round as it was before the shadow views moved to H.
+//
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   a new player starts with the lighting per pixel and the shadows on, not with everything off (view_settings_start.h)
 
