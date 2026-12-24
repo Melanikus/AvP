@@ -375,7 +375,7 @@ static int NoneOnAHarderCard(ShaderListing const &code, int tries, int *noneByTh
 			}
 
 			// a setting asked by the address register is one of a row of them: every one of the row is given a number (the listing's own table says how many)
-			std::map<std::string, int>::const_iterator const row = code.sizes.find(from.reg);
+			const std::map<std::string, int>::const_iterator row = code.sizes.find(from.reg);
 
 			for (int more = 1; setting && from.askedFrom >= 0 && row != code.sizes.end() && more < row->second && more < 256; more++)
 			{
