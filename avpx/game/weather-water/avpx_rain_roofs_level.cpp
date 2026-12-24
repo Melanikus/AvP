@@ -13,6 +13,7 @@
 #include "avpx_rain_roofs.h"
 #include "avpx_weather_buildup.h"   // AvPxBuildUpLips: the lips the dusty stream is made from
 #include "flood_snow_view.h"   // the build-up's floors, for the ground under a polygon (FloodSnow_Source)
+#include "real_numbers.h"   // IsRealNumber: a number told from a none or an endless one by its bits (the game is built with /fp:fast)
 #include "sky_volumes.h"
 #include "snow_area.h"
 #include "snow_cover.h"   // AvPxSnowWallFoot_Keep: whether the snow keeps its height at a wall's foot
@@ -510,7 +511,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 			continue;
 		}
 
-		if (!(lip.fallSeconds > 0.0f) || !std::isfinite(lip.fallSeconds))
+		if (!IsRealNumber(lip.fallSeconds) || !(lip.fallSeconds > 0.0f))
 		{
 			leftOut++;
 			badFall++;

@@ -48,6 +48,8 @@
 #define UseLocalAssert FALSE
 #include "ourasert.h"
 #include <assert.h>
+
+#include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
 #include "menus.h"
 #include "user_profile.h"
 #include "menu_gfx.hpp"
@@ -854,7 +856,7 @@ namespace
 			float const dx = r.bx - r.ax, dz = r.bz - r.az, length = sqrtf(dx * dx + dz * dz);
 			float const outLength = sqrtf(r.outX * r.outX + r.outZ * r.outZ);
 
-			if (!(length > 1.0f) || !(outLength > 0.0f) || samples >= kMostSamples)
+			if (IsNaN(length) || !(length > 1.0f) || IsNaN(outLength) || !(outLength > 0.0f) || samples >= kMostSamples)
 			{
 				continue;
 			}
@@ -1594,8 +1596,8 @@ static void WallFeetKept(FloodSnowSource const *source, std::vector<unsigned cha
 		AvPxSnowOutlineSeg const &s = AvPxSnowCutOutline[k];
 
 		// (a place out past a billion mm is no level's: skipped before it is turned into a square's number, which it would overflow)
-		if (s.kind != kAvPxOutlineWallFoot || !(s.wallHeight >= FloodSnow::kWallHidesSnowFrom) || !(std::fabs(s.ax) < kFarthest) || !(std::fabs(s.az) < kFarthest) ||
-		    !(std::fabs(s.bx) < kFarthest) || !(std::fabs(s.bz) < kFarthest))
+		if (s.kind != kAvPxOutlineWallFoot || IsNaN(s.wallHeight) || !(s.wallHeight >= FloodSnow::kWallHidesSnowFrom) || !IsRealNumber(s.ax) || !(std::fabs(s.ax) < kFarthest) || !IsRealNumber(s.az) || !(std::fabs(s.az) < kFarthest) ||
+		    !IsRealNumber(s.bx) || !(std::fabs(s.bx) < kFarthest) || !IsRealNumber(s.bz) || !(std::fabs(s.bz) < kFarthest))
 		{
 			continue;
 		}
@@ -1648,7 +1650,7 @@ static void WallFeetKept(FloodSnowSource const *source, std::vector<unsigned cha
 
 		float const mx = 0.5f * ((float)wall.x[lowest] + (float)wall.x[highest]), mz = 0.5f * ((float)wall.z[lowest] + (float)wall.z[highest]);
 
-		if (!(std::fabs(mx) < kFarthest) || !(std::fabs(mz) < kFarthest))
+		if (!IsRealNumber(mx) || !(std::fabs(mx) < kFarthest) || !IsRealNumber(mz) || !(std::fabs(mz) < kFarthest))
 		{
 			continue;
 		}
@@ -2289,7 +2291,7 @@ namespace
 
 			double const flat = sqrt((double)wayX * (double)wayX + (double)wayZ * (double)wayZ);
 
-			if (corners < 3 || corners > kAvPxBuildUpFloorMostCorners || !(flat >= 500.0))
+			if (corners < 3 || corners > kAvPxBuildUpFloorMostCorners || IsNaN(flat) || !(flat >= 500.0))
 			{
 				return false;
 			}
@@ -2311,7 +2313,7 @@ namespace
 
 			double const length = sqrt(x * x + y * y + z * z);
 
-			if (!(length > 1.0))
+			if (IsNaN(length) || !(length > 1.0))
 			{
 				return false;
 			}
@@ -2372,7 +2374,7 @@ namespace
 							groundY = (double)top.groundA + here * ((double)top.groundB - (double)top.groundA);
 							double const endY = std::min(bottom, groundY);
 
-							if (!(endY > pieceY[faces] + 1.0))
+							if (IsNaN(endY) || !(endY > pieceY[faces] + 1.0))
 							{
 								break;
 							}
@@ -2730,7 +2732,7 @@ namespace
 
 			for (float const n : numbers)
 			{
-				finite = finite && std::isfinite(n) && fabsf(n) < 1.0e8f;
+				finite = finite && IsRealNumber(n) && fabsf(n) < 1.0e8f;
 			}
 
 			float const length = finite ? sqrtf((l.bx - l.ax) * (l.bx - l.ax) + (l.bz - l.az) * (l.bz - l.az)) : 0.0f;
@@ -2740,7 +2742,7 @@ namespace
 				notNumbers++;
 				curtainKind[i] = kStreamLipNotANumber;
 			}
-			else if (!(length >= 1.0f))
+			else if (IsNaN(length) || !(length >= 1.0f))
 			{
 				noLength++;
 				curtainKind[i] = kStreamLipNoLength;
@@ -2750,12 +2752,12 @@ namespace
 				offMap++;
 				curtainKind[i] = kStreamLipOffMap;
 			}
-			else if (!(l.fallSeconds > 0.0f && l.fallSeconds <= 30.0f))
+			else if (IsNaN(l.fallSeconds) || !(l.fallSeconds > 0.0f && l.fallSeconds <= 30.0f))
 			{
 				noFall++;
 				curtainKind[i] = kStreamLipNoFall;
 			}
-			else if (!(l.footY > 0.5f * (l.ay + l.by)))
+			else if (IsNaN(l.footY) || !(l.footY > 0.5f * (l.ay + l.by)))
 			{
 				notBelow++;
 				curtainKind[i] = kStreamLipNotBelow;
@@ -2765,7 +2767,7 @@ namespace
 				notHard++;   // no hard angle there (snow_stream.h): the snow moves on the card, no curtain hangs
 				curtainKind[i] = kStreamLipNoHardAngle;
 			}
-			else if (!(l.drift > 0.0f && l.drift <= kStreamMostDrift))
+			else if (IsNaN(l.drift) || !(l.drift > 0.0f && l.drift <= kStreamMostDrift))
 			{
 				badDrift++;
 				curtainKind[i] = kStreamLipBadDrift;
@@ -2955,7 +2957,7 @@ namespace
 				float const mx = 0.5f * (l.ax + l.bx) - camera[0], my = 0.5f * (l.ay + l.by) - camera[1], mz = 0.5f * (l.az + l.bz) - camera[2];
 				float const away = sqrtf(mx * mx + my * my + mz * mz);
 
-				if (std::isfinite(away) && away <= kStreamFarthest && l.fallSeconds > 0.0f && l.fallSeconds <= 30.0f)
+				if (IsRealNumber(away) && away <= kStreamFarthest && l.fallSeconds > 0.0f && l.fallSeconds <= 30.0f)
 				{
 					nearby.push_back(std::make_pair(-l.fallSeconds, i));
 				}
@@ -2986,7 +2988,7 @@ namespace
 				float const mx = 0.5f * (l.ax + l.bx) - camera[0], my = 0.5f * (l.ay + l.by) - camera[1], mz = 0.5f * (l.az + l.bz) - camera[2];
 				float const away = sqrtf(mx * mx + my * my + mz * mz);
 
-				if (std::isfinite(away) && away <= 8000.0f)
+				if (IsRealNumber(away) && away <= 8000.0f)
 				{
 					close.push_back(std::make_pair(away, i));
 				}
