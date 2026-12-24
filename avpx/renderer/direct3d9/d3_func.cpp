@@ -1900,11 +1900,22 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 	pCode->Release();
 
 	// now find out how many constant registers our shader uses
-	D3DXCONSTANTTABLE_DESC constantTableDesc;
+	// (the count starts at 0 and the call's answer is read: the list below is sized by that count. A table that can't describe itself: the shader isn't used,
+	// and what was made of it is let go of, as when the card refuses it)
+	D3DXCONSTANTTABLE_DESC constantTableDesc = {};
 	LastError = vertexShader.constantTable->GetDesc(&constantTableDesc);
 	if (FAILED(LastError))
 	{
 		LogErrorString("CreateVertexShader failed getting constant table description for '" + actualPath + "'", __LINE__, kThisFile);
+
+		if (vertexShader.shader)
+		{
+			vertexShader.shader->Release();
+			vertexShader.shader = 0;
+		}
+
+		vertexShader.constantTable->Release();
+		vertexShader.constantTable = 0;
 		return false;
 	}
 
@@ -2003,11 +2014,22 @@ bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader
 	Hudson_SayWhichShaderWasCompiled(actualPath.c_str());
 
 	// now find out how many constant registers our shader uses
-	D3DXCONSTANTTABLE_DESC constantTableDesc;
-	pixelShader.constantTable->GetDesc(&constantTableDesc);
+	// (as for a vertex shader, above. Until 2026-12-23 this call's answer was never taken: the test under it read the answer of the call BEFORE it, which had
+	// succeeded, so a table that couldn't describe itself went on to size the list by a count nothing had set)
+	D3DXCONSTANTTABLE_DESC constantTableDesc = {};
+	LastError = pixelShader.constantTable->GetDesc(&constantTableDesc);
 	if (FAILED(LastError))
 	{
 		LogErrorString("CreatePixelShader failed getting constant table description for '" + actualPath + "'", __LINE__, kThisFile);
+
+		if (pixelShader.shader)
+		{
+			pixelShader.shader->Release();
+			pixelShader.shader = 0;
+		}
+
+		pixelShader.constantTable->Release();
+		pixelShader.constantTable = 0;
 		return false;
 	}
 
