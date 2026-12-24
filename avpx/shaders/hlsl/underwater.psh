@@ -1,5 +1,6 @@
-// UNDER THE WATER: how the screen looks when the eye is in AvPx's water, or the water's line crosses the eye. Written 2026-12-05 for the AvP port.
-// See underwater_view.cpp for when it is drawn and where every number comes from.
+// underwater.psh: UNDER THE WATER: how the screen looks when the eye is in AvPx's water, or the water's line crosses the eye. Without it the water would be
+// seen from inside as if it were air. See avpx/game/weather-water/underwater_view.cpp for when it is drawn and where every number comes from.
+// READ FIRST: this head. The vertex half is underwater.vsh; underwaterTone.psh is the same look with the water's colour taken from the place.
 //
 // The game copies the finished frame (the level, the people and the gun, before the HUD) and draws it back through this. Each pixel is
 // either above the water's line or below it:
