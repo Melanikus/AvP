@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "alien_ways_level.h"   // AlienWaysLevelDoor: the doors the roofs' making keeps
+#include "avpx_rain_doors.h"
 #include "avpx_rain_roofs.h"
 #include "avpx_weather_ask.h"
 #include "avpx_weather_buildup.h"
@@ -23,8 +25,16 @@ namespace
 		AvPxWeatherAsk ask;
 		bool cut, card, floors;
 		int material;
+		std::vector<AvPxRoofMap> roofs;   // what AvPxRain_BuildRoofs fills: the rain's roof maps, its sky and the doors it follows (its sky's polygon list is given back by AvPxSkyLevel_Forget)
+		long long sky;
+		bool skyKnown;
+		std::vector<AlienWaysLevelDoor> doors;
 
-		KeptGlobals() : ask(AvPxWeather_AskToSet()), cut(AvPxSnowCover_Cut()), card(AvPxSnowCard_On()), floors(AvPxCardFloors_Asked()), material(AvPxCardMaterial_Asked()) {}
+		KeptGlobals() : ask(AvPxWeather_AskToSet()), cut(AvPxSnowCover_Cut()), card(AvPxSnowCard_On()), floors(AvPxCardFloors_Asked()), material(AvPxCardMaterial_Asked()),
+			sky(AvPxRainSky), skyKnown(AvPxRainSkyKnown), doors(AvPxRainDoors_Kept())
+		{
+			roofs.swap(AvPxRainRoofs);   // (the roofs' making starts by clearing them)
+		}
 
 		~KeptGlobals()
 		{
@@ -33,6 +43,10 @@ namespace
 			AvPxSnowCard_On() = card;
 			AvPxCardFloors_Asked() = floors;
 			AvPxCardMaterial_Asked() = material;
+			AvPxRainRoofs.swap(roofs);
+			AvPxRainSky = sky;
+			AvPxRainSkyKnown = skyKnown;
+			AvPxRainDoors_Keep(doors);
 		}
 	};
 
@@ -145,6 +159,7 @@ bool AvPxFlood_Survey(WeatherSettings::Settings const &asked, AvPxFloodSurvey *o
 				out->cellsZ = m.cellsZ;
 				out->skyPercent.assign((size_t)cells, 0);
 				out->firstFloor.assign((size_t)cells + 1, 0);
+				out->leftOff.assign((size_t)cells, 0);
 
 				int sheets = 0;
 				uint8_t const *has = nullptr;
@@ -158,6 +173,14 @@ bool AvPxFlood_Survey(WeatherSettings::Settings const &asked, AvPxFloodSurvey *o
 				if (byFloors)
 				{
 					AvPxBuildUp_FloorsLeftOut(&out->floorsLeftOut, &out->floorsRefused);
+
+					size_t counted = 0;
+					uint8_t const *const byCell = AvPxBuildUp_FloorsLeftOffByCell(&counted);
+
+					if (byCell && counted == (size_t)cells)
+					{
+						out->leftOff.assign(byCell, byCell + counted);
+					}
 				}
 
 				for (int z = 0; z < m.cellsZ; z++)

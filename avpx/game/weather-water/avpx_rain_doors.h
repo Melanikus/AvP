@@ -123,6 +123,9 @@ struct AlienWaysLevelDoor;
 // stale list.
 void AvPxRainDoors_Keep(std::vector<AlienWaysLevelDoor> const &doors);
 
+// The doors as kept now, to put them back after something else asked for the roof maps and kept its own (the flood survey)
+std::vector<AlienWaysLevelDoor> AvPxRainDoors_Kept();
+
 // Each frame: how shut each kept door is, into the rain's constants: constants[s - 1][0] for slot s, the other three numbers 0. Slots with no door,
 // and a door whose block can't be trusted, read 1, shut. Writes `most` float4s (at most kMost); gives back how many doors there are
 int AvPxRainDoors_Fill(float (*constants)[4], int most);

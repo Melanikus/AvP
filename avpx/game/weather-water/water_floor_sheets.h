@@ -469,4 +469,21 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 	return true;
 }
 
+// HOW MANY FLOORS EACH CELL HAS LEFT OFF, for a map maker's view: the places the sheets gave no sheet (past the most sheets, or refused), counted by their cell, to 255. A place with a cell that is
+// none or past the cells counts for no cell (the total of them is made.placesRefused)
+inline std::vector<uint8_t> AvPxSheets_LeftOffByCell(size_t cells, std::vector<AvPxSheetsPlace> const &places, AvPxSheetsMade const &made)
+{
+	std::vector<uint8_t> perCell(cells, 0);
+
+	for (size_t i = 0; i < places.size() && i < made.sheetOfPlace.size(); i++)
+	{
+		if (made.sheetOfPlace[i] < 0 && places[i].cell >= 0 && (size_t)places[i].cell < cells && perCell[(size_t)places[i].cell] < 255)
+		{
+			perCell[(size_t)places[i].cell]++;
+		}
+	}
+
+	return perCell;
+}
+
 #endif

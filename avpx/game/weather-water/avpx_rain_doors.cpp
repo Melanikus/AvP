@@ -63,6 +63,11 @@ void AvPxRainDoors_Keep(std::vector<AlienWaysLevelDoor> const &listed)
 	doors = listed;
 }
 
+std::vector<AlienWaysLevelDoor> AvPxRainDoors_Kept()
+{
+	return doors;
+}
+
 int AvPxRainDoors_Fill(float (*constants)[4], int most)
 {
 	if (!constants)

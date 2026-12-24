@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "avpx_data.h"
+#include "avpx_rain_doors.h"
 #include "alien_ways_level.h"
 #include "alien_ways_map.h"
 #include "avpx_rain_roofs.h"
@@ -44,6 +45,8 @@ displayblock *Player = nullptr;
 strategyblock *ActiveStBlockList[1] = { nullptr };
 int NumActiveStBlocks = 0;
 AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
+std::vector<AvPxRoofMap> AvPxRainRoofs;
+static std::vector<AlienWaysLevelDoor> keptDoors;
 int AvPxRainModuleCount = 0;
 int AvPxRainModulesByRecord = 0;
 long long AvPxRainSky = 0;
@@ -96,9 +99,26 @@ std::vector<AlienWaysPolygon> const &AvPxSkyLevelPolygons()
 }
 
 // (the roofs are made by the level's start in the game; here the level is set by hand, so asking for them is counted and does nothing)
+// the doors the roofs' making keeps (the game's is avpx_rain_doors.cpp)
+void AvPxRainDoors_Keep(std::vector<AlienWaysLevelDoor> const &doors)
+{
+	keptDoors = doors;
+}
+
+std::vector<AlienWaysLevelDoor> AvPxRainDoors_Kept()
+{
+	return keptDoors;
+}
+
 void AvPxRain_BuildRoofs()
 {
 	roofsBuilt++;
+
+	// what the game's makes: the roof maps (it starts by clearing them), the sky and the doors
+	AvPxRainRoofs.assign(1, AvPxRoofMap());
+	AvPxRainSky = -9000;
+	AvPxRainSkyKnown = true;
+	AvPxRainDoors_Keep(std::vector<AlienWaysLevelDoor>(1, AlienWaysLevelDoor{ 3, (AlienWaysDoorKind)0 }));
 }
 
 void AvPxSkyLevel_Forget()
@@ -223,7 +243,14 @@ int main()
 		Check(first.skyPercent[(size_t)oz * (size_t)first.cellsX + (size_t)ox] == 100, "and the sky sees all of it");
 		Check(FloorsIn(first, cx, cz) == 2 && FloorOf(first, cx, cz, 0).y == -3000 && FloorOf(first, cx, cz, 0).underSky == 1 && FloorOf(first, cx, cz, 1).y == 0 && FloorOf(first, cx, cz, 1).underSky == 0,
 			"a covered cell holds two floors, the roof (y -3000, which the rain falls on) over the floor (y 0, under cover), highest first");
-		Check(first.floorsLeftOut == 0 && first.floorsRefused == 0, "and none was left off or refused");
+		bool noneLeftOff = first.leftOff.size() == first.skyPercent.size();
+
+		for (uint8_t n : first.leftOff)
+		{
+			noneLeftOff = noneLeftOff && n == 0;
+		}
+
+		Check(first.floorsLeftOut == 0 && first.floorsRefused == 0 && noneLeftOff, "and none was left off or refused, by cell too");
 
 		int const ex = (11000 - first.x0) / first.cellMm, ez = (5000 - first.z0) / first.cellMm;   // and a cell with no floor at all
 
@@ -241,6 +268,27 @@ int main()
 		Check(!AvPxSnowCover_Cut() && !AvPxSnowCard_On() && !AvPxCardFloors_Asked() && AvPxCardMaterial_Asked() == kAvPxCardMaterialSnow && AvPxWeather_AskToSet().kind == AvPxWeatherAsk::None,
 			"and every global it set reads as before");
 		Check(roofsBuilt == 2 && skyForgotten == 2, "and each asking made the roofs once and gave the sky's list back once (" + std::to_string(roofsBuilt) + ", " + std::to_string(skyForgotten) + ")");
+	}
+
+	printf("what the roofs' making fills is given back\n");
+	{
+		// as a level in the editor might hold them: three roof maps, a sky, two doors
+		AvPxRainRoofs.assign(3, AvPxRoofMap());
+		AvPxRainRoofs[1].cellsX = 7;
+		AvPxRainSky = 777;
+		AvPxRainSkyKnown = true;
+		keptDoors.assign(2, AlienWaysLevelDoor{ 9, (AlienWaysDoorKind)0 });
+
+		AvPxFloodSurvey again;
+
+		AvPxFlood_Survey(rain, &again, &why);
+
+		Check(again.made && AvPxRainRoofs.size() == 3 && AvPxRainRoofs[1].cellsX == 7 && AvPxRainSky == 777 && AvPxRainSkyKnown && keptDoors.size() == 2 && keptDoors[0].module == 9,
+			"after the survey the rain's roof maps, its sky and its doors are as they were, though the survey asked for the roofs and the stand-in for them wrote its own");
+		AvPxRainRoofs.clear();
+		AvPxRainSky = 0;
+		AvPxRainSkyKnown = false;
+		keptDoors.clear();
 	}
 
 	printf("the game's own floors, to the digit\n");

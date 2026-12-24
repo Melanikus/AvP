@@ -363,6 +363,10 @@ bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, 
 // number. Both 0 when no floors were made. For whoever tells a map maker what the water does not hold
 void AvPxBuildUp_FloorsLeftOut(long long *pastTheMost, long long *refused);
 
+// The same by cell: how many floors under each cell (z x cellsX + x of the one map) the sheets left off, to 255; null, and *cells 0, when no floors were made. The list lasts until the
+// next level's map is made
+uint8_t const *AvPxBuildUp_FloorsLeftOffByCell(size_t *cells);
+
 // WHAT THE GAME HAS TO TELL A MAP MAKER about the level it just made a map of, as a short list of kinds (not the log's lines, which name launch words, sheets and pipes, and may be
 // reworded): when the making leaves something off or does it the plainer way, it says so here as well as in the log. A kind stays; its words are the map maker's, kept in this table, and
 // the log's own line goes along as the detail. Made by each AvPxBuildUp_Make, given back by AvPxBuildUp_Forget

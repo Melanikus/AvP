@@ -205,6 +205,42 @@ int main()
 		Check(AvPxSheets_Make(1, faces, places, 2, &made) && made.sheets == 2 && made.placesLeftOut == 7, "with two sheets allowed, the two highest, and seven left out");
 	}
 
+	printf("what each cell has left off\n");
+	{
+		// nine floors over cell 0, and one floor over cell 1; with two sheets allowed the cell with nine has seven left off, the other none
+		std::vector<AvPxSheetsFace> faces;
+		std::vector<AvPxSheetsPlace> places;
+
+		for (int k = 0; k < 9; k++)
+		{
+			faces.push_back(Square(0, 0, k * 3000));
+			places.push_back(Place(0, k, (double)(k * 3000)));
+		}
+
+		faces.push_back(Square(9000, 0, 0));
+		places.push_back(Place(1, 9, 0.0));
+
+		AvPxSheetsMade made;
+		bool const done = AvPxSheets_Make(2, faces, places, 2, &made);
+		std::vector<uint8_t> const left = AvPxSheets_LeftOffByCell(2, places, made);
+
+		Check(done && left.size() == 2 && left[0] == 7 && left[1] == 0 && made.placesLeftOut == 7, "nine floors over one cell, two sheets: that cell has seven left off, its neighbour none, and the total is the same seven");
+
+		AvPxSheetsMade all;
+
+		Check(AvPxSheets_Make(2, faces, places, kAvPxSheetsMost, &all) && AvPxSheets_LeftOffByCell(2, places, all)[0] == 1, "with eight sheets allowed it is one");
+
+		// a place with a cell that is none or past the cells counts for no cell
+		places.push_back(Place(5, 9, 0.0));
+		places.push_back(Place(-1, 9, 0.0));
+
+		AvPxSheetsMade bad;
+		bool const made2 = AvPxSheets_Make(2, faces, places, 2, &bad);
+		std::vector<uint8_t> const left2 = AvPxSheets_LeftOffByCell(2, places, bad);
+
+		Check(made2 && left2[0] == 7 && left2[1] == 0 && AvPxSheets_LeftOffByCell(0, places, bad).empty(), "a place on no cell, or past them, is counted for none; with no cells there is no list");
+	}
+
 	printf("lists that are not what they say (Tao 3)\n");
 	{
 		AvPxSheetsFace two, nine = Square(0, 0, 0);

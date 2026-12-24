@@ -7,9 +7,10 @@
 // THE ANSWER holds only what a map maker can see, in whole numbers: the grid it is given on, and for each cell the sky's share and the floors the game holds water
 // on, highest first. No sheet, step or weight of the game's sums is in it, so the game's sums can be rewritten and the editor does not change.
 //
-// WHAT THE CALL DOES, all of it inside it: it keeps every global it is about to set (the weather ask, the cut, the card, the water material and the floors), sets them
-// from the settings it was given, makes the level's roofs and then the build-up exactly as the game's level start does, copies out the answer, gives the build-up
-// back (AvPxBuildUp_Forget, AvPxSkyLevel_Forget) and puts every global back as it found it. It is for the editor, and for a developer's check: it refuses when the
+// WHAT THE CALL DOES, all of it inside it: it keeps every global it is about to set (the weather ask, the cut, the card, the water material and the floors) and what the
+// roofs' making fills (the rain's roof maps, its sky, its doors), sets them from the settings it was given, makes the level's roofs and then the build-up exactly as the game's
+// level start does, copies out the answer, gives the build-up and the sky's list back (AvPxBuildUp_Forget, AvPxSkyLevel_Forget) and puts every global back as it found it. It writes
+// the log's lines as the making does (about fifty on a large level): a quiet word for the log is for later. It is for the editor, and for a developer's check: it refuses when the
 // game's own build-up is made, because giving that back would take the level's weather away from the game that is playing it.
 #pragma once
 
@@ -48,6 +49,7 @@ struct AvPxFloodSurvey
 	std::vector<uint32_t> firstFloor;     // cellsX x cellsZ + 1 numbers: cell c holds floors[firstFloor[c]] to floors[firstFloor[c + 1] - 1], highest first
 	std::vector<AvPxFloodFloor> floors;
 	long long floorsLeftOut = 0;  // floors the game left off its sheets (more under a cell than the most it holds, 8): counted, not listed
+	std::vector<uint8_t> leftOff;         // a cell: how many floors under it the game left off (more than it holds, or refused), to 255; as long as skyPercent when made
 	long long floorsRefused = 0;  // floors with a cell or a height that is no number: counted, not listed
 	std::vector<AvPxFloodWarning> warnings;   // what the game said while it made the map, with a map not made too (kinds, not log lines)
 	long long warningsPast = 0;   // and how many more it said past the most it keeps
