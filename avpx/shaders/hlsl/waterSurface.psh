@@ -1,0 +1,574 @@
+// waterSurface.psh: THE ONE WATER SURFACE, how it looks, PER PIXEL. Written 2026-12-24 for the AvP port (the rain and snow proof of concept; asked for in these
+// words, relayed: "we need to unify a single shader for falling walls, ground and specially a covered+uncovered ground shader").
+//
+// THE WATER'S LOOK IS THE GROUND'S OWN (floodSnowSnow.psh: the puddle pattern that shapes thin water, the one law that hides its floor by its depth, the ripples
+// of running water, the sky's mirror, the floor shaking through it, the lights' glints, the bodies' waves). What is new is where its numbers come from: THE
+// PIXELS READ NO CARD PICTURE. The water's depth over this floor and its flow come down from the corner (waterSurface.vsh, which reads the four places the
+// corner names), so nothing here knows a sheet, and the look cannot step along any line where two floors meet.
+// UNTIL THE GROUND'S OWN WATER LINES ARE TAKEN OUT (the same branch, once this is seen right): this file still holds the snow's sides of the ground's sums, which
+// the compiler drops (the material is held to water below); they go from here, and the water's go from floodSnowSnow.psh, in one commit.
+//
+// A NUMBER FROM THE CORNER THAT IS NO NUMBER (a none in a card picture the corner read) is met first, by a range and with a real pick: such a pixel is dry.
+
+#include "snowLight.fxh"   // the water's look as lit (WaterLook), shared with the rain
+
+struct PS_INPUT
+{
+    float4 Tex0  : TEXCOORD0;   // on the ground, u: the snow's hold on the slope (0 to 1); v: how far the nearest rim is, mm (the shoulder); the place in the map's picture
+    float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
+    float2 Down  : TEXCOORD2;   // on the ground, the floor's change of y over a metre along x and z (on a drape: the way out over the lip, not used)
+    float  Pool  : TEXCOORD3;   // with the cut, the snow standing here as the vertex shader lifts it (mm, before the slope's hold): under 1 mm the pixel is left out
+    float  FloorY : TEXCOORD4;  // the floor's own y here (mm, y down; the vertex shader's). World.y is the LIFTED place
+    float4 Water  : TEXCOORD5;  // from the corner (waterSurface.vsh): x the water's depth over this floor, mm (a fall's row: its thickness); y, z its flow along x and along z, mm of depth a step; w the corner's kind
+};
+
+float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
+float4 Eye   : register(c1);
+sampler2D Map : register(s0);   // the map's picture
+float4 Kind  : register(c2);    // x: 1 for the ground, 0 for a drape (flood_snow_draw.cpp sets it for each pass)
+float4 Trail : register(c3);    // FOOTPRINTS AND TRAILS (the build-up's trail map): xy the world x, z of texel 0's corner, z 1 over its width in mm, w 1 when there is one
+sampler2D Prints : register(s1);   // the trail map: the change to the snow's top in mm, + 1000 (1000: none), 16 bits
+float4 MapSize   : register(c4);   // the map's picture: its texels across and along; 1 over each
+float4 TrailSize : register(c5);   // the trail map: x its texels across (and along), y 1 over that
+
+// The map's picture at uv, blended from its four nearest texels here by hand (as floodSnowGround.vsh does), so it is smooth whatever the card's filter
+// openRed: the depth from the open cells alone, for the CUT (floodSnowGround.vsh's readMap says why; keep the two the same)
+float4 readMap(float2 uv, out float openRed)
+{
+    float2 t = uv * MapSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * MapSize.zw;
+    float4 a = tex2Dlod(Map, float4(low, 0.0f, 0.0f));
+    float4 b = tex2Dlod(Map, float4(low + float2(MapSize.z, 0.0f), 0.0f, 0.0f));
+    float4 c = tex2Dlod(Map, float4(low + float2(0.0f, MapSize.w), 0.0f, 0.0f));
+    float4 d = tex2Dlod(Map, float4(low + MapSize.zw, 0.0f, 0.0f));
+    float4 plain = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    float4 weight = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y) * float4(a.g, b.g, c.g, d.g);
+    float opens = dot(weight, 1.0f);
+    openRed = opens > 0.001f ? dot(weight, float4(a.r, b.r, c.r, d.r)) / opens : plain.r;
+    return plain;
+}
+
+// The weights of a smooth (cubic B-spline) blend of four texels in a row, at f (0 to 1) between the second and the third
+float4 splineWeights(float f)
+{
+    float f2 = f * f;
+    float f3 = f2 * f;
+    return float4((1.0f - f) * (1.0f - f) * (1.0f - f), 4.0f - 6.0f * f2 + 3.0f * f3, 1.0f + 3.0f * f + 3.0f * f2 - 3.0f * f3, f3) / 6.0f;
+}
+
+// The trail map at uv, blended SMOOTHLY from its sixteen nearest texels (a cubic B-spline). With four texels blended straight, a print's slope changed
+// at every texel's edge, so up close its dent was lit as little square facets; with this, its slope turns smoothly and a print is a round soft dent.
+float readPrint(float2 uv)
+{
+    float2 t = uv * TrailSize.x - 0.5f;
+    float2 f = frac(t);
+    float2 at = (t - f + 0.5f) * TrailSize.y;   // the middle of the texel at or below uv
+    float4 wx = splineWeights(f.x);
+    float4 wz = splineWeights(f.y);
+    float sum = 0.0f;
+
+    for (int j = 0; j < 4; j++)
+    {
+        float row = 0.0f;
+
+        for (int i = 0; i < 4; i++)
+        {
+            row += wx[i] * tex2Dlod(Prints, float4(at + float2((float)(i - 1), (float)(j - 1)) * TrailSize.y, 0.0f, 0.0f)).r;
+        }
+
+        sum += wz[j] * row;
+    }
+
+    return sum;
+}
+
+// THE SNOW'S EDGE AT 25 CM (the build-up's fine open mask, flood_snow_draw.cpp WriteOpenFine): open to the sky, 0 to 1, read the same way. It spans
+// the same ground as the map's picture, so the same place (uv) is read in it.
+sampler2D Fine   : register(s2);
+float4 FineSize  : register(c6);   // its texels across and along; 1 over each
+float4 FineOn    : register(c7);   // x: 1 when there is one (else the edge is read from the picture's green, a cell's 1 m); y: 1 with the stencil's cover; z: 1 when s2 holds the taper; w: 1 when the depth is read from the card's own build-up (DepthRead)
+sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
+sampler2D Flux : register(s5);       // the flow the drawing reads (snowCardFlow.psh; AvPxSnowCard_Flow): each cell's net outflow in the last step along x and along z, mm of depth; a ghost's cell holds the first sheet's
+float4 FluxLook : register(c10);   // x: 1 when Flux is there (water with momentum); y: the cell over the step, mm a second for the whole depth sent in a step; z: moving from, mm a second
+float4 FluxMore : register(c11);   // x: the sheen's own floor, mm a second: a thin sheet flowing at least this fast is drawn (card_material.h sheenFromMms; 0: none); y: the most water a cell holds, mm (card_material.h capMm): the top of the colour view's depth ramp; z: how much of its floor the shallowest water hides, 0 to 1 (card_material.h shallowPercent, or -rendercardclear=)
+sampler2D BodyWaves : register(s6);   // the waves bodies make in the water (snowCardWaves.psh): x how far the surface stands off its level, mm (up is more), a texel a 6 cm square round the player
+float4 WavesPlace : register(c12);   // x, y: the world x and z of that picture's low corner; z: 1 over its side in mm (0: none); w: one texel of it, of its own 0 to 1
+float4 Material : register(c9);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm; w 1 for the water's flow view
+float4 GroundRead : register(c8);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); z: the map's cell, mm
+sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD (its read target): the snow's depth in mm, a texel a cell of the map, the same size as the map's picture
+float4 CardRows : register(c31);   // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): DepthRead, Cells and Flux hold every sheet, one under the other: x the map's cells along z; y this draw's sheet's first row; z 1 over the rows; w the rows
+
+// THE FLOOR SHAKES THROUGH MOVING WATER (asked for in these words, relayed 2026-12-23: "In real clear water, unless it's really fast or muddy, we don't see the water
+// movement in the surface itself", "The shaky trhough the water is what shwos it's speed at low alpha/high transparency", "When I see through moving water I want to see
+// the fresnel effect"). Thin clear water hides a twentieth of its floor, so nothing drawn ON it can show that it runs. What shows it is the floor seen THROUGH it,
+// moving with the ripples. So the frame as it stood before the water is handed in as a picture (flood_snow_draw.cpp copies it), and where water is drawn the floor
+// is read from that picture a little to the side: by what the ripples and the bodies' waves ADD to the water's normal (still water adds nothing, on a slope too),
+// turned to the screen. Then the water is laid over it here, by its alpha, in place of the card's blend. Still water is the picture it was. It is a sign of the
+// water's speed, not the bending of light (through 2 mm of real water a floor moves a quarter of a millimetre): its size is a look's number (card_material.h
+// shakePixels, -rendercardshake=).
+// THE SKY ON TOP (asked for in these words, relayed 2026-12-23: "When I see through moving water I want to see the fresnel effect"; put to him as "keep the 5%
+// see-through when looking down and add a Fresnel reflection on top, growing at low angles and rippling with the flow", answered "Cool, tell me when I can see
+// it"). Looking down the water still hides its floor by its depth alone. Looking ACROSS it, what it mirrors is laid over the shaken floor, as much as the angle
+// shows, rippling with the flow: so from a way off moving water shows by its rippling reflection. A film under kMirrorWholeMm is too thin to lie smooth over its
+// floor and mirrors less (ours). How much of it is laid on is a look's number too (card_material.h mirrorPercent, -rendercardmirror=)
+// WHAT THE MIRROR SHOWS, AND HOW MUCH (said in these words, relayed 2026-12-23, of a first version that mirrored one pale sky by the ripples' own normal:
+// "Chek latest marks, fresnel really killed the transparency huh").
+// - HOW MUCH: water's own curve: 2% looking straight down, a tenth at 22 degrees over the surface, half at 8, all of it along the surface. The angle is taken
+//   from the mirror's OWN normal: the ripples' look-normal leans up to 40 degrees so that the ripples show, and on the half of every ripple leaning away from
+//   the eye that would make the mirror whole at any angle (white blotches looking down). Real ripples on thin water lean a few degrees, so the mirror's normal
+//   takes kMirrorLean of the look's lean.
+// - WHAT: THE FRAME ITSELF. The picture behind the water is read where the mirrored way lands on the screen, as if everything mirrored were far away (right for
+//   the sky and far cliffs; a near thing is mirrored a little out of place). So a night sky mirrors dark, a cliff as a cliff, a roof as a roof, with no number
+//   for the sky's colour to keep true. A way that leaves the frame reads the frame's nearest edge, and never below the pixel itself.
+// - The water's own colour under the mirror is its body alone, and the sparkle is the mirrored light gathered at a ripple's point: as bright as what is
+//   mirrored, none under a black sky.
+// WHAT IT DOESN'T DO: the moved read is not tested for depth, so something standing in front of the water beside a shaken pixel can smear in by the shake's few
+// pixels; and the picture is the frame BEFORE any water, so water seen through water (two pieces of the ground's mesh one behind the other) shows the nearer alone
+sampler2D Behind : register(s7);   // the frame as it stood before the ground was drawn, smoothed between its pixels
+float4 BehindOn  : register(c13);  // x: 1 when Behind is there (water, the cut, the normal view), else the card blends as before; y, z: one over the frame's width and
+                                   // height, pixels; w: the shake's size: pixels at a metre from the eye, for a ripple at its steepest, on this frame's height
+float4 EyeAcross : register(c14);  // x, y, z: the way that is across the screen, to the right, in the world (unit); w: how much of the sky's mirror is laid on top, 0 to 1
+float4 EyeDown   : register(c15);  // x, y, z: the way that is down the screen, in the world (unit); w: the projection's scale down the screen
+float4 EyeAhead  : register(c16);  // x, y, z: the way the eye looks, in the world (unit); w: the projection's scale across the screen
+// THE LIGHTS' OWN GLINTS (asked about in these words, relayed 2026-12-23: "Why don't I see like the flare reflection then?"). The mirror above reads the frame as
+// it stood before the water was drawn. A flare's own glow and smoke are drawn after the world, so they are not in it (the walls it lights are), and a light off the
+// screen is in no picture. So the game sends up to four lights each frame (water_glints.h: the burning flares nearest the player), and each glints where the
+// rippled surface mirrors it to the eye: one small bright point on still water, a streak broken by the ripples on running water, in the light's colour, fading
+// with the distance from the light. A light under the water's own plane mirrors nothing on it. Laid on as much as the mirror is (the same share and thin-film rule)
+float4 GlintAt[4]     : register(c17);  // x, y, z: a light's place in the world, mm; w: how far its glint reaches, mm (all 0: no light)
+float4 GlintColour[4] : register(c21);  // x, y, z: its colour times its strength, 0 to 1 each
+static const float kOnPictureShare = 0.6f;   // (ours; card_material.h kAvPxCardOnPictureShare is the same number) how much of a water pixel is its motion colour in the on-picture view
+static const float kGlintSharp = 220.0f;     // (ours) how small the bright point is: the power its mirror angle is raised to
+static const float kGlintGain = 2.5f;        // (ours) how bright a full-strength light's point is, against 1 for white
+static const float kShakeNearest = 250.0f;   // mm: nearer than this the shake grows no more (it grows as one over the distance)
+static const float kShakeMost = 24.0f;       // pixels, on a frame 1080 high: the most any pixel is moved
+static const float kMirrorWholeMm = 2.0f;    // mm (ours): water this deep or deeper mirrors the sky whole; a thinner film less, none at none
+static const float kMirrorLean = 0.15f;      // (ours) how much of the ripples' look-lean the mirror's own normal takes: 40 degrees of look are 6 of mirror
+static const float kUprightFrom = 0.5f;      // (ours) the up share of a drawn face's own normal under which the water on it starts to be water on a wall (60 degrees from flat),
+static const float kUprightWhole = 0.26f;    // and under which it is wholly that (75 degrees). The ground's own floors are never laid steeper than about 55, so only a step's side is
+static const float kUprightSlides = 3.0f;    // ripples a cycle the water slides down a step's side: the most the scroll is held to (420 mm), a fall being fast
+static const float kUprightStrength = 0.85f; // how strongly it ripples there (1: the fastest flat water's)
+static const float kSparkleGathers = 3.0f;   // (ours) a ripple's bright point is this many times what it mirrors
+
+float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour
+
+float readFine(float2 uv)
+{
+    float2 t = uv * FineSize.xy - 0.5f;
+    float2 f = frac(t);
+    float2 low = (t - f + 0.5f) * FineSize.zw;
+    float a = tex2Dlod(Fine, float4(low, 0.0f, 0.0f)).r;
+    float b = tex2Dlod(Fine, float4(low + float2(FineSize.z, 0.0f), 0.0f, 0.0f)).r;
+    float c = tex2Dlod(Fine, float4(low + float2(0.0f, FineSize.w), 0.0f, 0.0f)).r;
+    float d = tex2Dlod(Fine, float4(low + FineSize.zw, 0.0f, 0.0f)).r;
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
+// THE SNOW'S SPOTS AND MOUNDS, AND THE SHOULDER: snowPools.fxh, the same file the vertex shader reads, so the two work out the same sums
+#include "snowPools.fxh"
+
+float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
+{
+    float openRed;
+    float4 map = readMap(In.Tex0.zw, openRed);
+    // red is 0 to 600 mm (flood_snow_draw.cpp kSnowPictureTop: a drift grows past the ground's 300); with the build-up on the card (FineOn.w), its own depth in mm;
+    // with the cut (FineOn.y 2), from the open cells alone (readMap)
+    // THE WATER HERE, FROM THE CORNER: its depth over this floor and its flow. Each is taken only when it lies in the range a real one can (0 to 100 m of water; a
+    // flow of no more than that a step): a number that is none lies in no range, and the pixel is then dry and still
+    bool depthIsSound = In.Water.x >= 0.0f && In.Water.x <= 100000.0f;
+    bool flowIsSound = In.Water.y >= -100000.0f && In.Water.y <= 100000.0f && In.Water.z >= -100000.0f && In.Water.z <= 100000.0f;
+    float depth = depthIsSound ? In.Water.x : 0.0f;
+    float2 cornerFlow = (depthIsSound && flowIsSound) ? In.Water.yz : float2(0.0f, 0.0f);
+
+    // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
+    // texels (readPrint), and weighed by Trail.w (0: none). A print is a DENT in the snow, shaded by its own walls and a little greyer: it never cuts the
+    // snow away down to the ground, where the trail map's 6 cm texels would show as a hole with square edges. So the snow lying here (its depth, its
+    // spot, its mound) is the snow before the print, and only its top is lowered.
+    // (the processor's trail map holds the change + 1000 in 16 bits; the card's own, with the cut (TrailSize.z 1), the change in mm as it is)
+    float printRead = readPrint((In.World.xz - Trail.xy) * Trail.z);
+    float change = Trail.w * (TrailSize.z > 0.5f ? printRead : printRead * 65535.0f - 1000.0f);
+    float sky = FineOn.x > 0.5f ? readFine(In.Tex0.zw) : map.g;   // open to the sky here: from the 25 cm mask when there is one, else the cells' 1 m
+    // where the sky closes, the snow ends in a smooth curve; WITH THE STENCIL (FineOn.y 1) the stencil says where, so here only the taper's thinning (FineOn.z)
+    // WITH THE CUT (FineOn.y 2) the snow's ground is exactly the open area: the snow fades in over its first 2 cm from an edge (the corner's exact
+    // distance v), so nothing on an edge shows as a white strip under a roof's edge (the cut's pieces are not grown: they share their corners)
+    float edgeDistance = In.Tex0.y - step(2048.0f, In.Tex0.y) * 4096.0f;
+    float open  = FineOn.y > 1.5f ? saturate(edgeDistance / 20.0f) : (FineOn.y > 0.5f ? (FineOn.z > 0.5f ? readFine(In.Tex0.zw) : 1.0f) : smoothstep(0.3f, 0.7f, sky));
+    float level = map.b;                            // the level's light here
+
+    // the spot: where the depth is over the noise, with a soft edge
+    // ON A SLOPE ONE CONTINUOUS COAT: on a steep floor (past about 22 degrees) the spots give way to an even thin coat as soon as any snow lies there,
+    // so a sloped roof is never left bare between spots (hold: 1 on flat ground, 0 past 45 degrees; the same as the mound's below)
+    float hold = Kind.x > 0.5f ? saturate(In.Tex0.x) : 1.0f;   // the ground's hold, per place (flood_snow_view.h PlaceHold)
+    float2 xz = In.World.xz;
+    float noise = spotNoise(xz);
+    bool water = true;   // (this shader draws water alone)
+    // THE WATER'S SPEED, read first: from the flux at this place, the net outflow over the depth, read only over 0.1 mm of water
+    float waterSpeed = 0.0f;
+    float2 flow = float2(0.0f, 0.0f);
+
+    if (water && FluxLook.x > 0.5f && depth > 0.1f)
+    {
+        flow = cornerFlow;
+        waterSpeed = length(flow) / depth * FluxLook.y;
+    }
+
+    // THE PUDDLE PATTERN SHAPES WHERE THIN WATER GATHERS; NOTHING IS PAINTED ON THE WATER (asked in these words, relayed 2026-12-23: "the pattern we created to make
+    // puddle visibility, it should dictate water shape, not look"; before that "Puddles need to form" and "What are the round shapes in white on my shader?"). The
+    // pattern is the ground's own unevenness (spotNoise: fixed in the world, as the snow's pools are): thin water stands in its low places first, as puddles that
+    // grow and join as it deepens, and that outline is all the pattern gives. Inside the outline water is drawn as any water: no lighter rim at a puddle's edge, and
+    // its floor hidden by the one law of its depth (below). SNOW keeps its pools and their edges, which show its depth as it builds.
+    // RUNNING OR STILL, THE SAME SHAPE: the pattern holds by the water's depth and the floor's slope alone (hold: a steep floor sheds it and takes a whole sheet), never
+    // by its speed. While it rains thin water runs nearly everywhere (by its friction, 1 mm on a slope of one in a thousand already passes 10 mm a second), so a
+    // pattern that gave way to running water would show no puddle while they form. The corners (floodSnowGround.vsh) work out the same shape
+    float poolScale = water ? Material.z : kSnowPoolDepth;
+    float over = PoolOverScaled(depth, noise, hold, poolScale);
+    float spots = smoothstep(-0.06f, 0.06f, over);
+    float cover = spots * open;
+
+    // LIGHTING THAT SHOWS THE HEIGHT (asked in these words, relayed: "What about lighting so we can vizualize height better?"). The snow's top at this pixel is the
+    // drawn surface (the floor lifted at its corners) plus the spot's own mound here, the height the coverage uses. Its slope is read from how that top
+    // changes from this pixel to the next (ddx, ddy: the card works on pixels in fours), so every spot has a lit side and a shaded side at the screen's
+    // own fineness, with no more noise to work out.
+    // On the GROUND (Kind.x 1) the top is the smooth slope of the level there (Down) with the mound on it (below). On a DRAPE (Kind.x 0) the drawn
+    // surface is the shape, so it is read as drawn.
+    // on the ground, In.Tex0.y is the distance to the nearest rim, mm, plus 4096 for a corner of the fine cut (the vertex shader takes it away the same way)
+    float rimDistance = In.Tex0.y - step(2048.0f, In.Tex0.y) * 4096.0f;
+    float moundRaw = water ? FilmHeight(depth, PoolOverScaled(depth, noise, 1.0f, poolScale), Material.y) : MoundHeight(depth, PoolOver(depth, noise, 1.0f), xz);
+    float mound = moundRaw * hold * (Kind.x > 0.5f ? shoulder(rimDistance) : 1.0f);
+    // above is less y. A print lowers the top for the light by four tenths of its depth: by all of it, a print's steep walls were lit near black as a hard dark flake
+    // DEEP SNOW BURIES THE FLOOR'S OWN FACETS: on many small sloped pieces (a hatch's frame) each piece's own plane lit it as a separate flat facet. The
+    // deeper the snow's mound, the less of the floor's tilt it takes for its light (up to seven tenths less at 40 cm), so a buried shape reads as one.
+    float bury = 0.7f * saturate(mound / 400.0f);
+    // THE GROUND'S SLOPE IS A SMOOTH ONE: In.Down is the level's slope at this place blurred over a few metres (flood_snow_view.h SnowSlopeAt, a value per
+    // place, so it runs on smoothly from one triangle to the next). Taken from each floor's own plane, a slope of many triangles (a hill of many faces)
+    // was lit as flat triangles of different brightness. The snow's own detail on it (the mound and the prints) is read from how it changes between
+    // this pixel and the next (ddx, ddy), turned into a change over the world's x and z.
+    // (both ways are worked out and one is taken, so the card's change-to-the-next-pixel reads are never inside a branch)
+    // The detail's change is the per-pixel mound's change times what the corners hand down (the slope's hold and the shoulder), plus the print's. The
+    // corners' part is interpolated straight across each triangle, so its own change is the same over a triangle and jumps at its edges: taken into the
+    // light, every triangle (and every band of a shoulder) was lit as a flat facet of its own. So it scales the mound's slope but adds none of its own.
+    float handedDown = moundRaw > 0.01f ? mound / moundRaw : 0.0f;   // hold x shoulder here
+    float2 acrossX = ddx(In.World.xz), acrossY = ddy(In.World.xz);
+    float hx = ddx(moundRaw) * handedDown + ddx(change) * 0.4f, hy = ddy(moundRaw) * handedDown + ddy(change) * 0.4f;
+    // ONLY WHERE THE PIXEL'S PATCH OF FLOOR IS NOT A SLIVER (measured: grey static on a near-upright face, the snow over a beam's break, one random
+    // shade per 2 x 2 pixels, the card's ddx/ddy groups). Seen nearly edge-on, a pixel and its neighbours cover a sliver of the world's x and z, the
+    // turn from screen to world (det) is near 0, and dividing by it blew each group's small differences up into a random slope. So the snow's own
+    // detail is read only where the sliver is no thinner than about 1 to 20 against its own size; elsewhere the smooth slope (In.Down) lights it. And
+    // a slope is never taken steeper than 2 (about 63 degrees), as a last guard
+    float det = acrossX.x * acrossY.y - acrossX.y * acrossY.x;
+    bool wellSeen = abs(det) > 0.05f * (dot(acrossX, acrossX) + dot(acrossY, acrossY));
+    float2 grad = wellSeen ? float2(hx * acrossY.y - hy * acrossX.y, acrossX.x * hy - acrossY.x * hx) / det : float2(0.0f, 0.0f);
+    grad *= min(1.0f, 2.0f / max(length(grad), 0.0001f));
+    float2 fall = In.Down * 0.001f * (1.0f - bury) - grad;       // the top's change of y over the world's x and z (y grows down: above is less y)
+    float3 groundNormal = normalize(float3(fall.x, -1.0f, fall.y));   // the upper side
+
+    float3 drawn = normalize(cross(ddx(In.World.xyz), ddy(In.World.xyz)));   // a drape: its slope read as drawn
+    drawn = drawn.y > 0.0f ? -drawn : drawn;                       // the upper side
+
+    float3 normal = Kind.x > 0.5f ? groundNormal : drawn;
+
+    // the snow's fine grain on it
+    float2 uv = In.World.xz * 0.001f;   // the world in metres, for the grain
+    float grain = valueNoise(uv * 9.0f);
+    float grainAcross = valueNoise(uv * 9.0f + float2(5.3f, 9.1f));   // a second smooth noise for the other way (a frac of the first cut it into rings)
+    normal = normalize(normal + float3((grain - 0.5f) * 0.08f, 0.0f, (grainAcross - 0.5f) * 0.08f));
+
+    // HOLLOWS DARKER: where the mound is low against the spot round it (the noise is high there: the last places to fill), a little greyer and bluer;
+    // and a thin darker rim at a spot's edge, so its thickness shows against the bare ground
+    // 0 at a spot's edge, 1 well inside it
+    float inside = saturate(over / 0.3f);
+    // (with the cut the snow is solid everywhere, so a place between the spots is drawn as a hollow, greyer and bluer, not left out: the spots shade it)
+    bool byCut = FineOn.y > 1.5f;
+    float hollowness = byCut ? 1.0f - inside : (1.0f - inside) * cover;
+    float edge = byCut ? spots * (1.0f - spots) * 4.0f : cover * (1.0f - cover) * 4.0f;   // 1 at the middle of a spot's edge, 0 inside a spot and outside it
+
+    // THE LIGHT: snowLight.fxh's, the same for every shader that draws snow, so where two meet no seam shows
+    float3 toEye = normalize(Eye.xyz - In.World.xyz);
+    // RUNNING OR STILL (intent: "Running water looks like it runs, still water looks still, and the colour view counts them apart."): by the water's speed (read above). Moving water has ripples scrolled along its flow, two copies half a period apart and cross-faded so they never
+    // stretch, stronger with the speed and fading out with the depth. Still water is calm and flat
+    bool waterMoving = FluxLook.x > 0.5f && FluxLook.z > 0.0f && waterSpeed >= FluxLook.z;   // (no flux or no line, no moving: the waterpairs control has neither, and 0 >= 0 would pass)
+    // THE WATER'S FLOW VIEW (-rendercardview=flow; intent, ours: "The water's own texture flows at the field's speed, with nothing else on it."): opaque, drawn wherever the card has 0.1 mm or more
+    bool flowMode = water && Material.w > 0.5f && Material.w < 1.5f;
+    bool speedMode = water && Material.w > 1.5f && Material.w < 2.5f;
+    bool motionMode = water && Material.w > 2.5f;   // THE WATER'S MOTION MAP (-rendercardview=motion, J's WATER MOTION place): below, where the colour view's water gets its colour
+    bool chevronMode = water && Material.w > 3.5f;  // and with a chevron in each cell (-rendercardview=chevrons, J's WATER MOTION CHEVRONS place): the motion map is drawn too
+    bool onPictureMode = water && Material.w > 4.5f;   // and both laid over the water's real look in the normal view (-rendercardview=onpicture, J's WATER MOTION ON THE PICTURE place): at the end
+    bool onAChevron = false;
+    bool flowView = flowMode && depth >= 0.1f;
+    // THE COLOUR VIEW'S WATER (flat, no distance shade): red 255; green 96 still and drawn, 224 moving and drawn, 160 in the texture only (not drawn by the normal view); blue 64 to 255 by the
+    // card's depth, logarithmic (64 + 191 x log2(1 + mm) / log2(1 + the most a cell holds, FluxMore.y): 0.1 mm is 64+, the most is 255), so the map tool can read both the class and the millimetres from a pixel
+    float mostWater = max(FluxMore.y, 1.0f);
+    float waterIntensity = (64.0f + floor(191.0f * log2(1.0f + clamp(depth, 0.0f, mostWater)) / log2(1.0f + mostWater) + 0.5f)) / 255.0f;
+    // (the speed view, -rendercardview=speed: the same blue ramp, its number the water's speed, 0 to 10000 mm/s, instead of the depth)
+    if (speedMode)
+    {
+        waterIntensity = (64.0f + floor(191.0f * log2(1.0f + clamp(waterSpeed, 0.0f, 10000.0f)) / log2(10001.0f) + 0.5f)) / 255.0f;
+    }
+    // THE WATER'S SURFACE (asked in these words, relayed 2026-12-23: "the wall part falls and the ground part doesn't"; "the ground shader join to wall shader messes it up").
+    // ON THE SURFACE, NOT FROM ABOVE: the floor's own up, from its slope (Down: its change of y a metre along x and z; y grows down, so up is -y). Thin water lies on
+    // its floor, so a bank's film is lit as the bank; deep water lies level
+    float3 faceUp = Kind.x > 0.5f ? normalize(float3(In.Down.x * 0.001f, -1.0f, In.Down.y * 0.001f)) : float3(0.0f, -1.0f, 0.0f);
+    float3 waterNormal = normalize(lerp(faceUp, float3(0.0f, -1.0f, 0.0f), saturate((depth - 5.0f) / 40.0f)));
+
+    // WATER ON A STEP'S SIDE RUNS DOWN IT, AND IS NO MIRROR (2026-12-23; asked about in these words, relayed: "it should be a stream using a raised water floor shader
+    // continuous on the steps, following them on a light rain"). The ground's mesh joins two floors across a step with a SKIRT (flood_snow_view.h JoinSteps): a face
+    // standing up the step's side, whose corners are the two floors' own. So its pixels came with a FLOOR's numbers: a normal looking up, and a flow lying flat.
+    // From a stair's foot the eye meets a step's side nearly square on, and a surface taken to look up is then seen edge-on: its mirror was whole, every side of a
+    // step a strip of sky, and its ripples slid INTO the face, not down it. So where the face AS DRAWN stands up (drawn, above: its own normal, from the pixels'
+    // places), the water's normal is the face's own, toward the eye, and its flow is the way down the face. Between kUprightFrom and kUprightWhole the floor's and
+    // the wall's are blended: when the water is deep the skirts lie down into the one sloping sheet that rides over the steps, and are a floor's water again.
+    float3 drawnToEye = dot(drawn, toEye) < 0.0f ? -drawn : drawn;
+    float upright = (water && Kind.x > 0.5f) ? 1.0f - smoothstep(kUprightWhole, kUprightFrom, abs(drawn.y)) : 0.0f;
+    float3 downTheFace = float3(0.0f, 1.0f, 0.0f) - drawnToEye * drawnToEye.y;   // (y grows down) the way down, laid in the face
+
+    downTheFace /= max(length(downTheFace), 0.0001f);
+    faceUp = normalize(lerp(faceUp, drawnToEye, upright));
+    waterNormal = normalize(lerp(waterNormal, drawnToEye, upright));
+
+    float3 calmNormal = waterNormal;   // as it lies with nothing moving it: what the ripples and the bodies' waves add to this is what shakes the floor (below)
+
+    // THE RIPPLES run from the sheen's own floor, not the moving line, so a slow sheet shows that it flows. Without a sheen floor (0) the moving line decides
+    float ripplesFrom = FluxMore.x > 0.0f ? FluxMore.x : FluxLook.z;
+    bool waterRipples = waterMoving || (FluxLook.x > 0.5f && FluxMore.x > 0.0f && waterSpeed >= FluxMore.x) || upright > 0.01f;   // (water on a step's side falls, whatever the card says of the cell)
+
+    if (waterRipples)
+    {
+        // the flow along the SURFACE: the card's flow is seen from above (x, z); down a slope it also falls by the floor's slope, and runs that much further
+        float2 along = flow / max(length(flow), 0.0001f);
+        float3 alongFace = lerp(float3(along.x, dot(In.Down * 0.001f, along) * step(0.5f, Kind.x), along.y), downTheFace, upright);   // (on a step's side: down it)
+        float phase = frac(Clock.x * 1.2f);
+        float weightA = 1.0f - abs(2.0f * phase - 1.0f);
+        // the ripples: the world's noise in three ways at the pixel's own place (so they lie on a bank as on a floor: read from above they stretched into streaks down
+        // every slope), scrolled along the flow at the water's speed, two copies half a period apart and cross-faded so they never stretch
+        float3 p = In.World.xyz / 140.0f;
+        float3 slopeA, slopeB;
+        // THE SCROLL IS HELD TO THREE RIPPLES A CYCLE. Each copy is slid along the flow by the water's speed, and the flow's speed and way change from place to place: slid
+        // by many ripples, places a hand apart read the noise ripples apart, and the pattern is torn into thin bands along the lines of equal speed. Three ripples'
+        // width (420 mm) at most keeps it whole: seen in a run beside one ripple's, at a roof's falling sheet and a flooded slope, neither torn, and fast water
+        // drifting three times as far. Water faster than about 525 mm/s then drifts at that rate, and its strength tells the rest
+        float slides = lerp(min(waterSpeed * 0.8f, 420.0f) / 140.0f, kUprightSlides, upright);
+        float3 slideA = alongFace * (phase * slides), slideB = alongFace * (frac(phase + 0.5f) * slides);
+        float noiseA = valueNoise3AndSlope(p - slideA, slopeA);
+        float noiseB = valueNoise3AndSlope(p + float3(31.0f, 7.0f, 17.0f) - slideB, slopeB);
+        float3 change3 = lerp(slopeB, slopeA, weightA);
+        float3 inFace = change3 - faceUp * dot(change3, faceUp);   // the noise's change along the surface: what tilts it
+        // SLOW WATER SHOWS THAT IT FLOWS: under a slope the same water lies deeper and runs slower (60 to 100 mm/s measured where the slope ran 600), and with a
+        // strength of the speed over 1.5 m/s it showed a twentieth of its ripples and read as a mirror. Most of the strength now comes in by 150 mm/s; the scroll
+        // tells fast from slow
+        float strength = lerp(smoothstep(ripplesFrom, 150.0f, waterSpeed) * lerp(0.7f, 1.0f, saturate(waterSpeed / 1500.0f)), kUprightStrength, upright);
+        waterNormal = normalize(waterNormal - inFace * strength * saturate((depth - 0.1f) / 3.0f) * 0.9f);
+        // NO FOAM STREAKS (asked about in these words, relayed 2026-12-23: "What are the round shapes in white on my shader?", "Mark 40 too, all over"). The white
+        // arcs, rings and long parallel lines all over fast water were the streaks' own pattern: a noise read at the pixel's world place measured ALONG THE FLOW, less
+        // the time times the speed. The flow's way turns from cell to cell, and a place tens of metres from the world's middle measured along a way that turns a
+        // little lands many streaks further on, so the streaks bent into rings and into steps a cell wide; and the time's part grew without end, pulling them into
+        // ever thinner lines across any change of speed. Seen in a still marine's pictures on two builds (no body moving, so not the bodies' waves). Until a pattern
+        // is made that rides the flow as the ripples do, fast water has no foam: the ripples' strength shows it
+    }
+
+    // THE WAVES BODIES MAKE (asked in these words, relayed 2026-12-23: "we can use it to pass water deformation from player/creatures?"): rings and a wake round who
+    // walks through the water, from the card's fine picture round the player. Here they tilt the water's light by the surface's rise across the picture's
+    // texels (a rise of a mm a mm is 45 degrees). The corners move with them too (floodSnowGround.vsh), on the cut's 25 cm pieces; the finer rings are this light
+    if (water && WavesPlace.z > 0.0f)
+    {
+        float2 onWaves = (In.World.xz - WavesPlace.xy) * WavesPlace.z;
+
+        if (onWaves.x > 0.0f && onWaves.y > 0.0f && onWaves.x < 1.0f && onWaves.y < 1.0f)
+        {
+            float one = WavesPlace.w;
+            float east = tex2Dlod(BodyWaves, float4(onWaves + float2(one, 0.0f), 0.0f, 0.0f)).x, west = tex2Dlod(BodyWaves, float4(onWaves - float2(one, 0.0f), 0.0f, 0.0f)).x;
+            float south = tex2Dlod(BodyWaves, float4(onWaves + float2(0.0f, one), 0.0f, 0.0f)).x, north = tex2Dlod(BodyWaves, float4(onWaves - float2(0.0f, one), 0.0f, 0.0f)).x;
+            float2 rises = float2(east - west, south - north) * (0.5f * WavesPlace.z / max(one, 0.000001f));   // mm a mm: over two texels' sides
+            waterNormal = normalize(waterNormal - float3(rises.x, 0.0f, rises.y));   // (up is -y: a surface rising along x leans its up toward -x)
+        }
+    }
+
+    // THE WATER STANDING HERE, for its look: the card's depth, or in a pool the height the corners were lifted to its level (In.Pool: the pool is as deep as its floor lies under it)
+    float column = water ? max(depth, In.Pool) : depth;
+    float3 colour = water ? WaterLook(waterNormal, toEye, column, level, Clock.y) : SnowLight(normal, toEye, hollowness, edge, level, Clock.y);
+
+    // THE FLOW VIEW'S COLOUR: flat blue by the card's depth (the colour view's log ramp, 0 to 1) times a pattern of the world's own noise slid along the flow at the TRUE speed (the water's speed,
+    // not the look's 0.8 of it): two copies half a period apart (one second), cross-faded so they never stretch; still water has the same pattern, not moving. No light, no fresnel, no gloss,
+    // no ripples, no foam
+    if (flowView)
+    {
+        float depth01 = saturate(log2(1.0f + clamp(depth, 0.0f, mostWater)) / log2(1.0f + mostWater));
+        float phaseA = frac(Clock.x);
+        float weightA = 1.0f - abs(2.0f * phaseA - 1.0f);
+        float2 slideDirection = waterMoving ? flow / max(length(flow), 0.0001f) : float2(0.0f, 0.0f);
+        float2 slideA = slideDirection * (phaseA * waterSpeed), slideB = slideDirection * (frac(phaseA + 0.5f) * waterSpeed);
+        float patternA = smoothstep(0.35f, 0.65f, valueNoise((In.World.xz - slideA) / 400.0f));
+        float patternB = smoothstep(0.35f, 0.65f, valueNoise((In.World.xz + float2(31.0f, 17.0f) * 400.0f - slideB) / 400.0f));
+        float pattern = waterMoving ? lerp(patternB, patternA, weightA) : patternA;
+        colour = float3(0.20f, 0.45f, 0.85f) * (0.45f + 0.55f * depth01) * (0.6f + 0.4f * pattern);
+    }
+    colour *= 1.0f - 0.2f * saturate(-change / 150.0f);   // a print a little greyer, as trodden snow is
+
+    // a spot's edge broken up by the grain, so it is not a smooth curve; a covered place is solid
+    // WITH THE CUT, THE SNOW IS OPAQUE (asked for in these words, relayed: "We should see no pink at all right, the alpha was a temp solution for bad
+    // extrusions because AVP polygons don't share vertices"). The cut's mesh is welded and its T-joins closed, and the shoulder brings its height to the
+    // floor at every edge, so no fade is needed: alpha 1 everywhere, and the pass is drawn with blending and the alpha test off (flood_snow_draw.cpp).
+    // No depth, spot or grain term and no distance touches it (the height fog gives the far look). The map's way keeps its alpha.
+    // THE POOLS (asked for in these words, relayed: "We lost the cool pools on the ground as they were (incorrectly) based on transparency", "Right we
+    // want to pixel shade smooth those triangle edges on surfaces not add balls"): a pixel is snow or bare floor, never a mix. It is snow where its own
+    // place is over its pool's line (over, worked out here at the pixel: a smooth curve, not a triangle's straight side) or where the vertex shader's
+    // Pool, laid straight across the triangle, is 1 mm or more; else it is left out and the floor shows. Pool goes on smoothly from one triangle to the
+    // next, so at any edge of what is drawn it is at most 1 mm, and the lift (never over it) too: a pool's edge always lies on the floor, on any size of
+    // triangle (the vertex shader's gate keeps the triangles' own straight sides inside the curve)
+    // WATER IS SEEN THROUGH in the normal view (intent: "The ground shows through the water."): thin water mostly clear (0.15 at none, about 0.2 at 8 mm), deep water less so (0.75 at 100 mm), and the
+    // sky's reflection takes over along the surface (the look's own fresnel); in the colour views it is solid, alpha 1, so no see-through band can pass for it. The pool clip below stays
+    // HOW MUCH THE WATER HIDES ITS FLOOR (asked in these words, relayed 2026-12-23: "we want to make shallow watter more transparent instead never 0%, at most down to 30%
+    // visibility and 90% on deep water"; then, asked whether the angle should count: "Alpha", "It is from any angle"): by the water standing here ALONE, from the shallowest's cover
+    // (FluxMore.z: 5%, after "But 30% might be too much?" and then "the down to 5% alpha thin water", or -rendercardclear=; held here from 1% to 90%) rising evenly to 90% at a metre (the metre is ours), the same from any angle. The sky's reflection along the surface stays in the colour (WaterLook), not here: with it in,
+    // shallow water seen low hid 70% of its floor. The colour's own darkening with depth is left as it was
+    float waterAlpha = lerp(clamp(FluxMore.z, 0.01f, 0.90f), 0.90f, saturate(column / 1000.0f));
+    // THE MOVING SHEEN: real sheets are a fraction of a millimetre, under the pool line, so no pool draws them. Moving water over 0.1 mm where the normal view draws no pool is a sheen: no clip, no lift
+    // (the corner's own 8 mm off the floor), a low alpha with the ripples along its flow
+    float clipValue = max(over - kPoolLine, In.Pool - 1.0f);
+    bool drawnPool = clipValue >= 0.0f && mound > 0.0f;
+    // (the sheen's own floor, FluxMore.x, not the moving line: a sheet of 10 to 300 mm/s is no "moving" water and still draws as a sheen; the moving line (FluxLook.z) decides only the class colour, the
+    // ripples' strength and the flow view's pattern)
+    // THE SHEEN FILLS NOTHING THE PATTERN HOLDS BACK: only where the pattern holds less than the pool's own line (a steep floor, where the hold is 0, and the pattern's
+    // lowest places), or a running sheet would be drawn whole between the puddles and the pattern would shape nothing
+    bool sheenWould = water && FluxMore.x > 0.0f && FluxLook.x > 0.5f && waterSpeed >= FluxMore.x && depth >= 0.1f && !drawnPool && !flowMode && noise * hold < kPoolLine;
+    bool sheen = sheenWould && SnowTint.x < 0.5f;
+    bool drawnNormally = drawnPool || sheenWould;   // the colour view counts a sheen as DRAWN (G 96 or 224), G 160 stays "in the texture, not drawn at all"
+    float sheenAlpha = waterAlpha;   // (one law for all water: a sheen that topped out at 50% beside puddles at 90% is what drew the round shapes)
+    float alpha = byCut ? (sheen ? sheenAlpha : (water && SnowTint.x < 0.5f && !flowMode ? waterAlpha : 1.0f)) : saturate(cover + (grain - 0.5f) * 0.6f * edge) * saturate((70000.0f - In.World.w) / 20000.0f);
+
+    // WATER BY INTENSITY, IN THE COLOUR VIEW (asked for in these words, relayed: "We need water by "intensity" how much water is in the texture versus on the actual ground"): the card's depth at this
+    // pixel as the ground reads it (depth, mm), and whether the normal view draws water here at all: where its pool clip passes and the film has a height here (lift over 0: hold and shoulder
+    // let it). In the colour view EVERY pixel the card has 0.1 mm or more under is drawn, so the water that is in the texture but not on the ground shows too
+    bool intensityView = water && SnowTint.x > 1.5f && depth >= 0.1f;
+    // (the flow view, above, is drawn wherever the card has 0.1 mm or more, as the colour view does: the pool clip skipped)
+    if (byCut && !intensityView && !flowView && !sheen)
+    {
+        clip(clipValue);
+    }
+
+    float3 waterClass = float3(1.0f, (drawnNormally ? (waterMoving ? 224.0f : 96.0f) : 160.0f) / 255.0f, waterIntensity);   // the colour view's water: drawn still, drawn moving, or in the texture only
+
+    // THE WATER'S MOTION MAP (card_material.h says the colours in full): the water flat, coloured by the card's flux alone. Still water (under the sheen's own floor,
+    // or with no flux) grey. Running water: its hue the way it runs seen from above (the colour wheel, red toward +x and a quarter turn on toward +z), its brightness
+    // its speed on the speed view's scale, three quarters full so that its smallest number is never 0 (the level round it is red alone)
+    if (motionMode)
+    {
+        bool runs = FluxLook.x > 0.5f && waterSpeed >= max(FluxMore.x, 1.0f);
+        float hue = frac(atan2(flow.y, flow.x) / 6.2831853f + 1.0f);
+        float3 wheel = saturate(abs(frac(hue + float3(1.0f, 2.0f / 3.0f, 1.0f / 3.0f)) * 6.0f - 3.0f) - 1.0f);
+        float bright = (64.0f + floor(191.0f * log2(1.0f + clamp(waterSpeed, 0.0f, 10000.0f)) / log2(10001.0f) + 0.5f)) / 255.0f;
+
+        waterClass = runs ? bright * lerp(float3(1.0f, 1.0f, 1.0f), wheel, 0.75f) : float3(128.0f, 128.0f, 128.0f) / 255.0f;
+
+        // A CHEVRON IN EACH CELL WHOSE WATER RUNS (card_material.h says what was asked): the cell is the map's own (a texel of the flux), and the chevron is drawn from
+        // that cell's ONE flux and depth, read at its middle, so it points one way across the whole cell. It lies in the water's surface (drawn on the ground's own
+        // pixels), so it is seen in perspective with the floor. In the cell, from its middle (-0.5 to 0.5 along x and z): `along` the way the water runs, `across`
+        // to its side, both over the chevron's size; a chevron is the two strokes where along + |across| is its point's place, as far out as its span.
+        // ITS COLOUR IS THE OPPOSITE OF ITS CELL'S MOTION COLOUR (asked in these words, relayed: "Draw them invering the clors they don't have (i.e. green max/aligend
+        // direction has a chevron of color red+blue)"): one less each of the cell's three numbers, the cell's colour worked out as the map's is above but from the
+        // cell's own flux, so a chevron is one colour from end to end and stands out from the water it lies on
+        if (chevronMode && FluxLook.x > 0.5f)
+        {
+            float2 onCells = In.Tex0.zw * MapSize.xy;
+            float2 cellFlow = cornerFlow;   // (the pixel's own flow and depth, from the corner: no card picture is read here)
+            float cellDepth = depth;
+            float cellSpeed = cellDepth > 0.1f ? length(cellFlow) / cellDepth * FluxLook.y : 0.0f;
+
+            if (cellSpeed >= max(FluxMore.x, 1.0f))
+            {
+                float2 way = cellFlow / max(length(cellFlow), 0.000001f);
+                float2 from = frac(onCells) - 0.5f;
+                float fast = saturate(log2(1.0f + min(cellSpeed, 10000.0f)) / log2(10001.0f));   // the speed view's scale, 0 to 1
+                float size = 0.45f + 0.55f * fast;   // of a cell: larger the faster
+                float along = dot(from, way) / size;
+                float across = (from.y * way.x - from.x * way.y) / size;
+                float offStroke = abs(along + abs(across) - 0.2f);   // 0 on the two strokes that meet at the point, 0.2 ahead of the cell's middle
+
+                if (abs(across) < 0.3f && offStroke < 0.09f)
+                {
+                    onAChevron = true;
+                    float cellHue = frac(atan2(cellFlow.y, cellFlow.x) / 6.2831853f + 1.0f);
+                    float3 cellWheel = saturate(abs(frac(cellHue + float3(1.0f, 2.0f / 3.0f, 1.0f / 3.0f)) * 6.0f - 3.0f) - 1.0f);
+                    float cellBright = (64.0f + floor(191.0f * fast + 0.5f)) / 255.0f;
+
+                    waterClass = 1.0f - cellBright * lerp(float3(1.0f, 1.0f, 1.0f), cellWheel, 0.75f);
+                }
+            }
+        }
+    }
+
+    // THE DEVELOPER TINT (-rendersnowtint): a flat colour for this layer instead of its look, so a picture says which layer draws what; on the ground a
+    // steep floor orange and a footprint yellow. Nothing changes when it is off.
+    if (SnowTint.x > 0.5f)
+    {
+        // (x 2: the alpha test, one flat colour: blue, or GREEN where the snow is seen from below, its upper side turned away from the eye)
+        // (a near-upright face, |drawn.y| under 0.05, a skirt at a step, counts as front: its upper side can't be told by rounding)
+        // (the front's blue is shaded by its distance from the eye, 1 near down to 0.3 at 5 m and past, so the picture carries a depth map; the back's
+        // green stays full bright)
+        colour = SnowTint.x > 1.5f ? (dot(drawn, toEye) < 0.0f && drawn.y < -0.05f ? float3(0.0f, 1.0f, 0.0f) : (water ? waterClass : SnowTint.yzw * lerp(1.0f, 0.3f, saturate(In.World.w / 5000.0f)))) : (change < -5.0f ? float3(1.0f, 0.9f, 0.1f) : (hold < 0.999f && Kind.x > 0.5f ? float3(1.0f, 0.5f, 0.05f) : SnowTint.yzw));
+    }
+
+    // THE FLOOR SHAKES THROUGH MOVING WATER (the top of this file says what and why). The lean is what moved the normal off its calm; it fades in from a puddle's
+    // outline (inside: 0 at the pattern's edge, so no line shows where the shake starts; a sheen has no outline and its ripples already fade with its depth), and
+    // it grows as the eye comes nearer. Then the water over the floor, by its alpha
+    if (water && BehindOn.x > 0.5f)
+    {
+        float3 lean = waterNormal - calmNormal;
+        float scale = BehindOn.w * (sheen ? 1.0f : inside) * (1000.0f / max(In.World.w, kShakeNearest));
+        float most = kShakeMost / max(1080.0f * BehindOn.z, 0.0001f);   // (the most, in this frame's own pixels)
+        float2 moved = float2(dot(lean, EyeAcross.xyz), dot(lean, EyeDown.xyz)) * scale;
+        moved = clamp(float2(Sound(moved.x), Sound(moved.y)), -most, most);   // (a number that is none moves nothing: snowSound.fxh)
+        float3 behind = tex2Dlod(Behind, float4((pixel + 0.5f + moved) * BehindOn.yz, 0.0f, 0.0f)).rgb;
+
+        // the water's own body over the floor, by its alpha (its body alone: what it mirrors is laid on below, once)
+        float3 body, sky, glint;
+        float shown;
+
+        WaterParts(waterNormal, toEye, column, level, Clock.y, body, sky, glint, shown);
+        colour = body * alpha + behind * (1.0f - alpha);
+        alpha = 1.0f;
+
+        // THE MIRROR ON TOP (the top of this file: WHAT THE MIRROR SHOWS, AND HOW MUCH). Its own normal, the curve, then the frame read along the mirrored way
+        float3 mirrorNormal = normalize(calmNormal + lean * kMirrorLean);
+        float amount = 0.02f + 0.98f * pow(1.0f - saturate(dot(mirrorNormal, toEye)), 5.0f);
+        float3 away = reflect(-toEye, mirrorNormal);
+        float ahead = dot(away, EyeAhead.xyz);
+        float2 onScreen = float2(dot(away, EyeAcross.xyz) * EyeAhead.w, dot(away, EyeDown.xyz) * EyeDown.w) / max(ahead, 0.05f);
+        float2 here = (pixel + 0.5f) * BehindOn.yz;
+        // (a way that points back past the eye has no place on the screen: straight up the screen from the pixel, at the frame's top)
+        float2 place = ahead > 0.05f ? 0.5f + 0.5f * onScreen : float2(here.x, 0.0f);
+        place = (place.x >= -kSoundMost && place.x <= kSoundMost && place.y >= -kSoundMost && place.y <= kSoundMost) ? place : float2(here.x, 0.0f);   // (a number that is none: the same; told by its range)
+        place = float2(clamp(place.x, 0.5f * BehindOn.y, 1.0f - 0.5f * BehindOn.y), clamp(place.y, 0.5f * BehindOn.z, here.y));
+        float3 mirrored = tex2Dlod(Behind, float4(place, 0.0f, 0.0f)).rgb;
+
+        float mirrors = (sheen ? 1.0f : inside) * saturate(column / kMirrorWholeMm) * saturate(EyeAcross.w);   // (fading in from a puddle's outline, as the shake does)
+
+        colour = lerp(colour, mirrored, mirrors * amount) + mirrored * (WaterSparkle(waterNormal, toEye) * kSparkleGathers * mirrors);
+
+        // THE LIGHTS' OWN GLINTS (the top of this file): each light's bright point where the rippled surface mirrors it to the eye
+        for (int g = 0; g < 4; g++)
+        {
+            float3 toLight = GlintAt[g].xyz - In.World.xyz;
+            float lightAway = length(toLight);
+            float3 way = toLight / max(lightAway, 1.0f);
+            float fades = saturate(1.0f - lightAway / max(GlintAt[g].w, 1.0f));
+            float above = saturate(dot(way, calmNormal) * 20.0f);
+            float brightPoint = pow(saturate(dot(waterNormal, normalize(way + toEye))), kGlintSharp);
+
+            colour += GlintColour[g].rgb * (brightPoint * fades * above * kGlintGain * mirrors);
+        }
+    }
+
+    // THE MOTION MAP AND ITS CHEVRONS OVER THE REAL PICTURE (card_material.h says what was asked): the pixel is the water as it is really drawn, its height and waves
+    // and outline as in the normal view; over it the motion colour worked out above is laid at kOnPictureShare of full (card_material.h kAvPxCardOnPictureShare: the
+    // water's own look and the floor behind it show through the rest), and a chevron whole. Only in the normal view: the colour views have their own
+    if (onPictureMode && SnowTint.x < 0.5f)
+    {
+        float share = onAChevron ? 1.0f : kOnPictureShare;
+
+        colour = lerp(colour, waterClass, share);
+        alpha = lerp(alpha, 1.0f, share);   // (where the card itself blends the water over the floor, thin water still carries its motion colour)
+    }
+
+    return float4(colour, alpha);
+}
