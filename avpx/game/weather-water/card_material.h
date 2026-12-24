@@ -2,7 +2,7 @@
 //
 // Asked for in these words, relayed: "the water version of our current system with faster flowing water instead of snow". The card's build-up (snow_card_draw.cpp, snowCard*.psh)
 // steps a field a cell a texel, and every pass reads it; what makes it SNOW or WATER is a few numbers and one rule, kept here and chosen by one launch word:
-//   -dev -rendercardmaterial=water | waterpairs | snow   (snow when not said; with snow every number below is the one the build-up always had, so nothing changes)
+//   -dev -rendercardmaterial=water | snow   (snow when not said; with snow every number below is the one the build-up always had, so nothing changes)
 // Water needs the card (-rendersnowcard), the cut (-rendersnowcover=cut) and rain (-renderweather=rain); asked without them it is left as snow and the log says why.
 // SNOW spreads by how FULL each cell is of what it holds (a smoothing: it never pools or runs downhill). WATER spreads by the SURFACE (ground and its small unevenness
 // less the depth): from the higher surface to the lower, so it runs downhill and fills hollows; each pair moves the spread's share of the surface's difference, held to a quarter of what
@@ -11,7 +11,7 @@
 // WATER BY THE FLUX ("water"): each cell keeps what it sends toward each of its four neighbours (the FLUX, a picture on the card), by ONE step (water_step.h; snowCardFlux.psh):
 // each pair of cells keeps its flow from step to step, gravity pushes it by the water standing at the pair, friction (Manning's, with the roughness below) holds it, a fall
 // carries the edge's own flow, and all four sends are scaled so a cell never sends more than it has. Both cells of a pair read the one number, so nothing is made or lost. That
-// step crosses a ground difference up to pipeLimit (one 1 m cell at 45 degrees), and a lip is only past it, so each drop has ONE way. "waterpairs" is the water without it (the pair rule: no flux, 300 mm pipes, every lip as the snow has them): the control. The flux is
+// step crosses a ground difference up to pipeLimit (one 1 m cell at 45 degrees), and a lip is only past it, so each drop has ONE way. The flux is
 // read by the ground's pixel shader to tell running water from still, and the colour view counts them apart.
 // The drawing takes water's look from the same table (a thin flat film, a pool line that a few mm of water passes, a dark glossy surface).
 
@@ -20,11 +20,11 @@
 
 #include <math.h>   // pow: what a ceiling's back keeps over a step (AvPxCardMaterial_BackKeeps)
 
-enum AvPxCardMaterialKind { kAvPxCardMaterialSnow = 0, kAvPxCardMaterialWater = 1, kAvPxCardMaterialWaterPairs = 2 };
+enum AvPxCardMaterialKind { kAvPxCardMaterialSnow = 0, kAvPxCardMaterialWater = 1 };
 
 inline bool AvPxCardMaterial_IsWater(int kind)
 {
-	return kind == kAvPxCardMaterialWater || kind == kAvPxCardMaterialWaterPairs;
+	return kind == kAvPxCardMaterialWater;
 }
 
 // What the launch word asked (winmain.cpp); the build-up decides at the level's start whether it can be had (AvPxCardWater_On, avpx_weather_buildup.h)
@@ -75,11 +75,6 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 	if (kind == kAvPxCardMaterialWater)
 	{
 		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 500.0, 0.025, 10000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0, 100.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
-	}
-
-	if (kind == kAvPxCardMaterialWaterPairs)
-	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, false, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 0.0, 5.0, 40.0, 100.0 };   // the pair rule: the control (the same rain as the water's, so the two compare)
 	}
 
 	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before

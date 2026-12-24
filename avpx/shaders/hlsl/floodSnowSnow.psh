@@ -284,7 +284,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float3 toEye = normalize(Eye.xyz - In.World.xyz);
     // RUNNING OR STILL (intent: "Running water looks like it runs, still water looks still, and the colour view counts them apart."): by the water's speed (read above). Moving water has ripples scrolled along its flow, two copies half a period apart and cross-faded so they never
     // stretch, stronger with the speed and fading out with the depth. Still water is calm and flat
-    bool waterMoving = FluxLook.x > 0.5f && FluxLook.z > 0.0f && waterSpeed >= FluxLook.z;   // (no flux or no line, no moving: the waterpairs control has neither, and 0 >= 0 would pass)
+    bool waterMoving = FluxLook.x > 0.5f && FluxLook.z > 0.0f && waterSpeed >= FluxLook.z;   // (no flux or no line, no moving: without them 0 >= 0 would pass)
     // THE WATER'S FLOW VIEW (-rendercardview=flow; intent, ours: "The water's own texture flows at the field's speed, with nothing else on it."): opaque, drawn wherever the card has 0.1 mm or more
     bool flowMode = water && Material.w > 0.5f && Material.w < 1.5f;
     bool speedMode = water && Material.w > 1.5f && Material.w < 2.5f;

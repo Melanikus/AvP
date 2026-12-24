@@ -131,7 +131,6 @@ int main()
 	{
 		int const before = AvPxCardMaterial_StepsAsked();
 		AvPxCardMaterialNumbers const water = AvPxCardMaterial_Numbers(kAvPxCardMaterialWater);
-		AvPxCardMaterialNumbers const pairs = AvPxCardMaterial_Numbers(kAvPxCardMaterialWaterPairs);
 		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);
 
 		AvPxCardMaterial_StepsAsked() = 0;
@@ -158,7 +157,6 @@ int main()
 
 		AvPxCardMaterial_StepsAsked() = 16;
 		Check(AvPxCardMaterial_MostStepsOf(water, kAvPxCardMaterialWater) <= kAvPxCardMostStepsAFrame && kAvPxCardMostStepsAFrame == 256, "the cap is named and held: 256 steps a frame at most");
-		Check(Near(AvPxCardMaterial_StepSecondsOf(pairs, kAvPxCardMaterialWaterPairs), pairs.stepSeconds / 16.0), "the water pairs control takes the asked step as water does");
 		Check(Near(AvPxCardMaterial_StepSecondsOf(snow, kAvPxCardMaterialSnow), snow.stepSeconds) && AvPxCardMaterial_MostStepsOf(snow, kAvPxCardMaterialSnow) == snow.mostSteps,
 		      "snow's card is not touched at any N");
 		Check(Near(AvPxCardMaterial_StepSecondsOf(snow, 99), snow.stepSeconds) && AvPxCardMaterial_MostStepsOf(snow, 99) == snow.mostSteps, "nor is a kind that is none of them");
@@ -239,7 +237,6 @@ int main()
 	{
 		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);
 		AvPxCardMaterialNumbers const water = AvPxCardMaterial_Numbers(kAvPxCardMaterialWater);
-		AvPxCardMaterialNumbers const pairs = AvPxCardMaterial_Numbers(kAvPxCardMaterialWaterPairs);
 
 		Check(Near(snow.stepSeconds, 1.0 / 30.0) && snow.mostSteps == 8, "snow: steps of 1/30 s, at most 8 a frame, as the build-up always had");
 		Check(Near(snow.lipHold, 150.0) && snow.spread < 0.0 && Near(snow.capMm, 0.0), "snow: the lip holds 150 mm, the spread and the cap are the build-up's own (below 0 and 0)");
@@ -250,9 +247,9 @@ int main()
 		Check(Near(water.movingMms, 500.0) && Near(water.sheenFromMms, 10.0), "water: the moving line 500 mm/s, the sheen's floor 10 mm/s");
 		Check(water.sheenFromMms > 0.0 && water.sheenFromMms < water.movingMms && water.speedCapMms > water.movingMms && water.speedCapMms > water.sheenFromMms, "water: the sheen's floor is over 0 and under the moving line, the speed cap over both");
 		Check(Near(water.lipHold, 0.0) && Near(water.pipeLimit, 1000.0) && Near(water.capMm, 10000.0), "water: a lip holds none, a pipe crosses 1000 mm, a cell holds 10 m");
-		Check(Near(pairs.movingMms, 0.0) && Near(pairs.roughness, 0.0) && Near(pairs.speedCapMms, 0.0) && Near(pairs.rainMmPerHour, 50.0) && Near(snow.roughness, 0.0) && Near(snow.speedCapMms, 0.0)
+		Check(Near(snow.movingMms, 0.0) && Near(snow.roughness, 0.0) && Near(snow.speedCapMms, 0.0) && Near(snow.rainMmPerHour, 0.0)
 			&& Near(water.roughness, 0.025) && Near(water.rainMmPerHour, 50.0) && Near(water.sheenFromMms, 10.0) && Near(water.pipeLimit, 1000.0),
-			"each number of the three rows is in its own place (a number taken out of the table moved every one after it: the control's and the snow's speeds are 0, the rain 50 where it rains, the water's roughness 0.025)");
+			"each number of the two rows is in its own place (a number taken out of the table moved every one after it: the snow's speeds and rain are 0, the water's rain 50 and its roughness 0.025)");
 		Check(Near(water.speedCapMms, 10000.0) && water.speedCapMms * water.stepSeconds / 1000.0 <= kAvPxCardMostSpeedShare && Near(water.speedCapMms * water.stepSeconds / 1000.0, 1.0 / 6.0),
 			"water: the speed's ceiling is 10 m/s, and at it a pipe sends a sixth of a 1 m cell in a step: under the quarter at which a cell's four pipes could ask for all of it");
 		{
@@ -266,14 +263,12 @@ int main()
 		}
 		Check(water.roughness > 0.0 && water.rainMmPerHour > 0.0, "water: a roughness for the step's friction, and rain");
 
-		Check(Near(water.waveMm, 40.0) && water.waveMm <= (double)kAvPxCardMostWaveMm && Near(pairs.waveMm, 0.0) && Near(snow.waveMm, 0.0), "water: a moving body carries a 40 mm bump, within the most; none for the control or for snow");
-		Check(Near(water.shallowPercent, 5.0) && Near(pairs.shallowPercent, 5.0) && Near(snow.shallowPercent, 0.0) && water.shallowPercent >= (double)kAvPxCardLeastClear && water.shallowPercent <= (double)kAvPxCardMostClear, "water and the control: the shallowest water hides 5% of its floor, within the word's range; none for snow");
-		Check(Near(water.shakePixels, 40.0) && Near(pairs.shakePixels, 40.0) && Near(snow.shakePixels, 0.0) && water.shakePixels <= (double)kAvPxCardMostShake, "water and the control: the floor through moving water shakes by 40 pixels at a metre, within the word's range; none for snow");
-		Check(Near(water.mirrorPercent, 100.0) && Near(pairs.mirrorPercent, 100.0) && Near(snow.mirrorPercent, 0.0) && water.mirrorPercent <= (double)kAvPxCardMostMirror, "water and the control: all of the sky's mirror the angle shows lies over the floor, within the word's range; none for snow");
-		Check(!pairs.flux && Near(pairs.sheenFromMms, 0.0) && Near(pairs.movingMms, 0.0), "waterpairs (the control): no flux, no sheen floor, no moving line");
-		Check(Near(pairs.pipeLimit, 0.0) && Near(pairs.rainMmPerHour, water.rainMmPerHour) && Near(pairs.stepSeconds, water.stepSeconds), "waterpairs: the build-up's own step for its pairs, the water's rain and steps (so the two compare)");
+		Check(Near(water.waveMm, 40.0) && water.waveMm <= (double)kAvPxCardMostWaveMm && Near(snow.waveMm, 0.0), "water: a moving body carries a 40 mm bump, within the most; none for snow");
+		Check(Near(water.shallowPercent, 5.0) && Near(snow.shallowPercent, 0.0) && water.shallowPercent >= (double)kAvPxCardLeastClear && water.shallowPercent <= (double)kAvPxCardMostClear, "water: the shallowest water hides 5% of its floor, within the word's range; none for snow");
+		Check(Near(water.shakePixels, 40.0) && Near(snow.shakePixels, 0.0) && water.shakePixels <= (double)kAvPxCardMostShake, "water: the floor through moving water shakes by 40 pixels at a metre, within the word's range; none for snow");
+		Check(Near(water.mirrorPercent, 100.0) && Near(snow.mirrorPercent, 0.0) && water.mirrorPercent <= (double)kAvPxCardMostMirror, "water: all of the sky's mirror the angle shows lies over the floor, within the word's range; none for snow");
 
-		Check(AvPxCardMaterial_IsWater(kAvPxCardMaterialWater) && AvPxCardMaterial_IsWater(kAvPxCardMaterialWaterPairs) && !AvPxCardMaterial_IsWater(kAvPxCardMaterialSnow), "water and waterpairs are water; snow is not");
+		Check(AvPxCardMaterial_IsWater(kAvPxCardMaterialWater) && !AvPxCardMaterial_IsWater(kAvPxCardMaterialSnow) && !AvPxCardMaterial_IsWater(2), "water is water; snow is not, and neither is the number a deleted kind once had");
 	}
 
 	printf("\nThe rain seen follows the rain the card fills with\n");

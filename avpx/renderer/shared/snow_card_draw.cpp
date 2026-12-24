@@ -1293,7 +1293,7 @@ void AvPxSnowCard_Step()
 
 			card.fluxRefused = true;
 			LogString(std::string("AvPx card material: the water's flux is refused (") + (!loaded ? "snowCardFlux.psh or snowCardPairs.psh didn't load" : (!card.next ? "the card has no table of neighbours for it" : !can ? "this card can't draw into a four-number 32-bit picture" : "the card wouldn't make the pictures")) +
-			          "), so the water runs the pair rule on the 1000 mm pipes with the lips already pruned (a third behaviour: neither the flux nor the waterpairs control), with no momentum and no running-or-still reading");
+			          "), so the water runs the pair rule on the 1000 mm pipes with the lips already pruned, with no momentum and no running-or-still reading");
 
 			// (nothing steps a sheet under a cover without the flux: everything let go, and made again next frame for one sheet)
 			if (card.sheets > 1)
