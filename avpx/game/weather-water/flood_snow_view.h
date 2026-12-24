@@ -143,9 +143,17 @@ struct FloodSnowSource
 	int underGroundCorners;
 	const uint32_t *underGroundIndices;         // three a triangle, each under underGroundCorners
 	int underGroundIndexCount;
+	int underSheetCount;                        // the later sheets' ranges of those indices: one entry a sheet, sheet 0's (the first's) empty; 0 when there is no under ground. Each range lies inside the indices, three to a triangle
+	const struct FloodSnowSheetRange *underSheets;
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer
+};
+
+// Where one later water sheet's triangles lie in the under ground's indices: indexCount indices (a multiple of three) from firstIndex, each under underGroundCorners
+struct FloodSnowSheetRange
+{
+	unsigned firstIndex, indexCount;
 };
 
 // A corner of what is drawn: where, and what the pixel shader needs. 12 bytes of place, 16 of texture 0 (u and v in metres of world, the depth in mm,

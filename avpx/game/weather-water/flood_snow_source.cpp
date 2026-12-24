@@ -33,6 +33,7 @@ namespace
 	};
 	std::vector<WaterCover::TwoGroundSheets> sheetStore;
 	std::vector<SheetKey> sheetKeys;
+	std::vector<FloodSnowSheetRange> sheetRanges;   // the under ground's ranges a sheet, as handed on
 	std::vector<FloodSnowDoorBoxView> doorBoxViews;
 	const AvPxBuildUpWall *wallsCopiedFrom = nullptr;   // the wall list the views were copied from, and its length: the walls are made once a level,
 	size_t wallsCopied = 0;                             // so they are copied again only when the list is a new one
@@ -56,6 +57,8 @@ const FloodSnowSource *FloodSnow_Source()
 	source.underGroundCorners = 0;
 	source.underGroundIndices = nullptr;
 	source.underGroundIndexCount = 0;
+	source.underSheetCount = 0;
+	source.underSheets = nullptr;
 	source.cutGround = nullptr;
 	source.cutGroundCorners = 0;
 	source.cutGroundIndices = nullptr;
@@ -308,7 +311,7 @@ const FloodSnowSource *FloodSnow_Source()
 			checkedFor = AvPxWaterUnderIndices.data();
 			checkedSize = AvPxWaterUnderIndices.size();
 			checkedVersion = AvPxSnowCutVersion;
-			checkedGood = true;
+				checkedGood = true;
 
 			for (uint32_t index : AvPxWaterUnderIndices)
 			{
@@ -318,10 +321,25 @@ const FloodSnowSource *FloodSnow_Source()
 					break;
 				}
 			}
+
+			// each later sheet's range lies inside the indices and is whole triangles (a level is hostile input: one range that is not, and nothing of the under ground is drawn); a list
+			// with indices and no ranges is none either
+			checkedGood = checkedGood && AvPxWaterUnderRanges.size() >= 2 && AvPxWaterUnderRanges.size() <= (size_t)WaterCover::kMostSheetsSplit && AvPxWaterUnderRanges[0].indexCount == 0;
+			sheetRanges.clear();
+
+			for (size_t s = 0; checkedGood && s < AvPxWaterUnderRanges.size(); s++)
+			{
+				const AvPxWaterSheetRange &r = AvPxWaterUnderRanges[s];
+
+				checkedGood = r.firstIndex % 3 == 0 && r.indexCount % 3 == 0 && (size_t)r.firstIndex <= AvPxWaterUnderIndices.size() && (size_t)r.indexCount <= AvPxWaterUnderIndices.size() - (size_t)r.firstIndex;
+				sheetRanges.push_back({ r.firstIndex, r.indexCount });
+			}
 		}
 
 		if (checkedGood)
 		{
+			source.underSheetCount = (int)sheetRanges.size();
+			source.underSheets = sheetRanges.data();
 			source.underGround = AvPxWaterUnderCorners.data();
 			source.underGroundCorners = (int)AvPxWaterUnderCorners.size();
 			source.underGroundIndices = AvPxWaterUnderIndices.data();
