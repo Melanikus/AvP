@@ -343,10 +343,10 @@ namespace
 
 	// A sent picture of x by z texels of `numbers` 32-bit numbers each (1 or 4), filled from from (x by z by numbers of them, row by row).
 	// EVERY NUMBER IS LOOKED AT AS IT GOES IN (card_sent_sound.h: the numbers come from the level's file, which is input from outside): a texel holding a number
-	// that is none or endless, and every texel the caller marked (mark: one byte a texel, or null for no marks), gets noCell: that picture's own numbers for a cell
-	// that is not there. *laid is added the texels that were. THIS IS THE ONLY WAY a picture of 32-bit numbers is sent to the card, so no pass and no drawing can
-	// read such a number from a sent picture (tests/card_sent_sound_test.cpp reads this file for that)
-	IDirect3DTexture9 *Send(LPDIRECT3DDEVICE9 device, int x, int z, int numbers, const float *from, const float *noCell, const uint8_t *mark, long long *laid)
+	// that is none, endless or past the largest anything sent can be gets noCell: that picture's own numbers for a cell that is not there. *laid is added the
+	// texels that were. THIS IS THE ONLY WAY a picture of 32-bit numbers is sent to the card, so no pass and no drawing can read such a number from a sent
+	// picture (tests/card_sent_sound_test.cpp reads this file for that). The map's own lists are made sound together before they come here (Ready, below)
+	IDirect3DTexture9 *Send(LPDIRECT3DDEVICE9 device, int x, int z, int numbers, const float *from, const float *noCell, long long *laid)
 	{
 		IDirect3DTexture9 *made = nullptr;
 
@@ -373,7 +373,7 @@ namespace
 			float *const to = (float *)((uint8_t *)locked.pBits + (size_t)row * (size_t)locked.Pitch);
 
 			memcpy(to, from + (size_t)row * (size_t)x * (size_t)numbers, (size_t)x * (size_t)numbers * sizeof(float));
-			*laid += AvPxSent_LayNoCell(to, (size_t)x, numbers, noCell, mark ? mark + (size_t)row * (size_t)x : nullptr);
+			*laid += AvPxSent_LayNoCell(to, (size_t)x, numbers, noCell, nullptr);
 		}
 
 		made->UnlockRect(0);
@@ -437,12 +437,11 @@ namespace
 
 	// A PICTURE OF THE MAP SENT, TALL (water_tall.h): each sheet's list laid at its own rows (a sheet given no list keeps the filler), an empty row's cells
 	// the filler. names: which of a cell's numbers are places' numbers (bit k: the k-th): those are sent as the card's names for the places (their texels).
-	// THE NUMBERS ARE LOOKED AT HERE (card_sent_sound.h): marks holds, a sheet a list as lists does, one byte a cell: 1 where the cell is to be sent as NO CELL
-	// (noCell: this picture's numbers for a cell that is not there); a cell that itself holds a number that is none or endless is laid so too. That is done
-	// BEFORE the places are named, so no name is worked out from such a number. laid is added the texels that were.
-	// nullptr when a list is not the map's size, the map does not fit, or the card won't take the picture
+	// THE NUMBERS ARE LOOKED AT HERE ONCE MORE (card_sent_sound.h; the map's lists come sound from Ready): a cell holding a number that may not be sent gets
+	// noCell, this picture's numbers for a cell that is not there, BEFORE the places are named, so no name is worked out from such a number. laid is added the
+	// texels that were. nullptr when a list is not the map's size, the map does not fit, or the card won't take the picture
 	IDirect3DTexture9 *SendTall(LPDIRECT3DDEVICE9 device, std::initializer_list<std::vector<float> const *> lists, size_t numbersACell, std::vector<float> const &filler, unsigned names,
-		const float *noCell, std::initializer_list<std::vector<uint8_t> const *> marks, long long &laid)
+		const float *noCell, long long &laid)
 	{
 		std::vector<float> tall;
 		int sheet = 0;
@@ -450,19 +449,6 @@ namespace
 		if (!noCell || numbersACell != filler.size() || !AvPxTall_Start(card.cellsX, card.cellsZ, card.sheets, filler, &tall))
 		{
 			return nullptr;
-		}
-
-		std::vector<uint8_t> tallMarks(tall.size() / numbersACell, 0);
-		int markSheet = 0;
-
-		for (std::vector<uint8_t> const *mark : marks)
-		{
-			if (mark && markSheet < card.sheets && !AvPxTall_LayMarks(*mark, card.cellsX, card.cellsZ, card.sheets, markSheet, &tallMarks))
-			{
-				return nullptr;
-			}
-
-			markSheet++;
 		}
 
 		for (std::vector<float> const *list : lists)
@@ -475,14 +461,14 @@ namespace
 			sheet++;
 		}
 
-		laid += AvPxSent_LayNoCell(tall.data(), tallMarks.size(), (int)numbersACell, noCell, tallMarks.data());
+		laid += AvPxSent_LayNoCell(tall.data(), tall.size() / numbersACell, (int)numbersACell, noCell, nullptr);
 
 		if (names != 0u && !AvPxTall_NameThePlaces(card.cellsX, card.cellsZ, card.sheets, numbersACell, names, &tall))
 		{
 			return nullptr;
 		}
 
-		return Send(device, card.cellsX, TallRows(), (int)numbersACell, tall.data(), noCell, nullptr, &laid);
+		return Send(device, card.cellsX, TallRows(), (int)numbersACell, tall.data(), noCell, &laid);
 	}
 
 	// THE MOST ROWS THIS CARD MAKES A PICTURE (0: it would not say)
@@ -867,9 +853,12 @@ namespace
 			ReleaseAll(card);
 			card.cellsX = inputs.cellsX;
 			card.cellsZ = inputs.cellsZ;
-			// HOW MANY SHEETS: two when the level has grounds under cover (the second sheet's cells and table are both there) and the water runs by the flux on this
-			// card (nothing else steps a second sheet), and the card makes a picture that tall; else one, as for snow
-			bool const under = inputs.cells1.size() == inputs.cells.size() && inputs.next1.size() == inputs.cells.size() && inputs.next.size() == inputs.cells.size();
+			// HOW MANY SHEETS: two when the level has grounds under cover (the second sheet's cells and table are both there, with the first sheet's table) and the
+			// water runs by the flux on this card (nothing else steps a second sheet), and the card makes a picture that tall; else one, as for snow
+			size_t const count = (size_t)card.cellsX * (size_t)card.cellsZ;
+			bool const table = inputs.next.size() == inputs.cells.size();
+			bool const under = table && inputs.cells1.size() == inputs.cells.size() && inputs.next1.size() == inputs.cells.size();
+			bool const doors = under && inputs.doors.size() * 4u == inputs.cells.size();
 			bool const byTheFlux = inputs.flux && !card.fluxRefused && d3d.snowCardFluxEffect != kNullEffectID && CanDrawFlux(device);
 			int const rowsOfTwo = AvPxTall_Rows(card.cellsZ, 2), mostRows = MostRows(device);
 
@@ -892,52 +881,47 @@ namespace
 			bool const two = card.sheets == 2;
 			// (an empty row's cells: no ground, a ground's y far from any floor, no neighbour, no lip, no door)
 			std::vector<float> const rowCells = { 0.0f, 0.0f, 0.0f, 1.0e9f }, rowNone = { -1.0f, -1.0f, -1.0f, -1.0f }, rowDoor = { 0.0f };
-			size_t const count = (size_t)card.cellsX * (size_t)card.cellsZ;
-			bool const table = inputs.next.size() == inputs.cells.size();
-			bool const doors = two && inputs.doors.size() * 4u == inputs.cells.size();
-			// THE MAP'S NUMBERS ARE LOOKED AT BEFORE THE CARD HAS THEM (card_sent_sound.h; a level is hostile input). A cell with a number that is none or endless in ANY
-			// of its lists is sent as NO CELL in ALL of them: no ground, no neighbours, no lip, no door, so no pass stands water on it or sends water to it. Each
-			// sheet's ground is told by itself (a cell's ground under cover may be sound where its ground under the sky is not); a door's cell goes with either
-			std::vector<uint8_t> none(count, 0), none1(two ? count : 0, 0), noneDoor;
-			long long badNumbers = AvPxSent_Mark(inputs.cells.data(), count, 4, none.data()) + AvPxSent_Mark(inputs.lips.data(), count, 4, none.data());
+			// THE MAP'S NUMBERS ARE LOOKED AT BEFORE THE CARD HAS THEM (card_sent_sound.h; a level is hostile input). The build-up's lists are copied, and the copies
+			// made sound together: a place with a number that is none, endless or OUTSIDE WHAT THE LEVEL CAN HOLD in ANY of its lists is NO CELL in ALL of them (no
+			// ground, no neighbours, no lip, no door), and no other cell's list names it. What the level can hold: a ground between its own lowest and highest
+			// corner, a hold within the cap, a table and a lip that name a place of the map, a door the game keeps. ONLY THE COPIES ARE SENT.
+			// The lists are looked at in the LEVEL'S OWN SHAPE, two sheets where it has grounds under cover, whether or not this card steps the second: the first
+			// sheet's table names places of both, and they are places of the level
+			AvPxSentLists lists;
+			AvPxSentLevel level;
+			AvPxSentFound found;
 
-			badNumbers += table ? AvPxSent_Mark(inputs.next.data(), count, 4, none.data()) : 0;
-			badNumbers += doors ? AvPxSent_Mark(inputs.doors.data(), count, 1, none.data()) : 0;
-			badNumbers += two ? AvPxSent_Mark(inputs.cells1.data(), count, 4, none1.data()) + AvPxSent_Mark(inputs.next1.data(), count, 4, none1.data()) : 0;
+			level.cells = count;
+			level.leastY = inputs.leastY;
+			level.mostY = inputs.mostY;
+			level.water = inputs.water;
+			level.mostDoors = AvPxRainDoors::kMost;
+			lists.cells.push_back(inputs.cells);
+			lists.lips = inputs.lips;
 
-			if (doors)
-			{
-				noneDoor = none;
+			if (under) { lists.cells.push_back(inputs.cells1); }
+			if (table) { lists.next.push_back(inputs.next); }
+			if (under) { lists.next.push_back(inputs.next1); }
+			if (doors) { lists.doors = inputs.doors; }
 
-				for (size_t c = 0; c < count; c++)
-				{
-					noneDoor[c] = (uint8_t)(noneDoor[c] | none1[c]);
-				}
-			}
-
+			bool const sound = AvPxSent_MakeSound(level, &lists, &found);
 			long long laid = 0;
 
 			// the tables name a cell by its texel (water_tall.h A PLACE'S NAME ON THE CARD): every number of the table of neighbours; of the lips' table the high
 			// cells that land in a cell, and for water the low cell a lip falls to as well (for snow that number is a hold in mm, and stays)
-			card.cells = SendTall(device, { &inputs.cells, two ? &inputs.cells1 : nullptr }, 4u, rowCells, 0u, kAvPxSentNoCell, { &none, two ? &none1 : nullptr }, laid);
-			card.lips = SendTall(device, { &inputs.lips }, 4u, rowNone, inputs.water ? 15u : 14u, kAvPxSentNone, { &none }, laid);
+			card.cells = sound ? SendTall(device, { &lists.cells[0], two ? &lists.cells[1] : nullptr }, 4u, rowCells, 0u, kAvPxSentNoCell, laid) : nullptr;
+			card.lips = sound ? SendTall(device, { &lists.lips }, 4u, rowNone, inputs.water ? 15u : 14u, kAvPxSentNone, laid) : nullptr;
 			// (no table for snow; a flux without it is refused, below)
-			card.next = table ? SendTall(device, { &inputs.next, two ? &inputs.next1 : nullptr }, 4u, rowNone, 15u, kAvPxSentNone, { &none, two ? &none1 : nullptr }, laid) : nullptr;
+			card.next = sound && table ? SendTall(device, { &lists.next[0], two ? &lists.next[1] : nullptr }, 4u, rowNone, 15u, kAvPxSentNone, laid) : nullptr;
 			// the doors' cells, when the level has any (a card that won't take it has no door's fall: the water stays on the face, as before)
-			card.doors = (doors && card.next) ? SendTall(device, { &inputs.doors }, 1u, rowDoor, 0u, kAvPxSentNothing, { &noneDoor }, laid) : nullptr;
+			card.doors = (sound && two && doors && card.next) ? SendTall(device, { &lists.doors }, 1u, rowDoor, 0u, kAvPxSentNothing, laid) : nullptr;
 			card.inputsVersion = inputs.version;
 
-			if (badNumbers > 0 || laid > 0)
+			if (found.numbers > 0 || laid > 0)
 			{
-				long long badCells = 0;
-
-				for (size_t c = 0; c < count; c++)
-				{
-					badCells += (none[c] ? 1 : 0) + ((two && none1[c]) ? 1 : 0);
-				}
-
-				LogString("AvPx snow card: THE MAP'S NUMBERS HELD " + std::to_string(badNumbers) + " THAT ARE NO NUMBER OR ENDLESS, in " + std::to_string(badCells)
-					+ " of its grounds: each of those is sent to the card as no cell (" + std::to_string(laid) + " texels of its pictures), so nothing stands there and nothing is sent there");
+				LogString("AvPx snow card: THE MAP'S NUMBERS HELD " + std::to_string(found.numbers) + " THAT ARE NO NUMBER, ENDLESS OR PAST WHAT THE LEVEL CAN HOLD, in " + std::to_string(found.grounds)
+					+ " of its grounds: each of those is sent to the card as no cell, and " + std::to_string(found.names) + " names of them in other cells' lists as none ("
+					+ std::to_string(laid) + " more texels laid as they were sent), so nothing stands there and nothing is sent there");
 			}
 
 			// (two sheets' pictures refused: let go, and sent again next frame as one sheet's)
@@ -1525,12 +1509,12 @@ void AvPxSnowCard_DrawCheck()
 
 		long long laid = 0;
 
-		card.twin = Send(device, card.cellsX, card.cellsZ, 1, snow.data(), kAvPxSentNothing, nullptr, &laid);
+		card.twin = Send(device, card.cellsX, card.cellsZ, 1, snow.data(), kAvPxSentNothing, &laid);
 		card.twinVersion = m.version;
 
 		if (laid > 0 && card.noneToldFor != inputs.version)
 		{
-			LogString("AvPx snow card: the processor's snow, sent for the check, held " + std::to_string(laid) + " cells that are no number or endless: each is sent as no snow (said once a level)");
+			LogString("AvPx snow card: the processor's snow, sent for the check, held " + std::to_string(laid) + " cells that are no number, endless or past any real one: each is sent as no snow (said once a level)");
 			card.noneToldFor = inputs.version;
 		}
 
@@ -1642,12 +1626,12 @@ void AvPxSnowCard_DrawCheck()
 
 			long long laid = 0;
 
-			card.trailTwin = Send(device, trailSize, trailSize, 1, change.data(), kAvPxSentNothing, nullptr, &laid);
+			card.trailTwin = Send(device, trailSize, trailSize, 1, change.data(), kAvPxSentNothing, &laid);
 			card.trailTwinVersion = AvPxTrail.version;
 
 			if (laid > 0 && card.noneToldFor != inputs.version)
 			{
-				LogString("AvPx snow card: the processor's trail, sent for the check, held " + std::to_string(laid) + " cells that are no number or endless: each is sent as no change (said once a level)");
+				LogString("AvPx snow card: the processor's trail, sent for the check, held " + std::to_string(laid) + " cells that are no number, endless or past any real one: each is sent as no change (said once a level)");
 				card.noneToldFor = inputs.version;
 			}
 		}

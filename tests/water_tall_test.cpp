@@ -182,46 +182,28 @@ int main()
 		Check(!AvPxTall_NameThePlaces(5, 3, 2, 4u, 15u, &odd) && odd == kept && !AvPxTall_NameThePlaces(5, 3, 9, 1u, 1u, &odd) && !AvPxTall_NameThePlaces(5, 3, 2, 4u, 15u, nullptr), "a list that is not whole cells, or a map that does not fit, is left as it is");
 	}
 
-	// THE CELLS TO BE SENT AS NO CELL (card_sent_sound.h), laid a sheet at a time as the numbers are: a map of 3 by 2 and two sheets (5 rows, the third empty)
+	// THE WAY A PICTURE IS SENT (snow_card_draw.cpp SendTall): the sheets' numbers laid, a cell holding a number that may not be sent made no cell, THEN the places
+	// named. A table of 3 by 2 cells and two sheets (5 rows, the third empty); the second sheet's last cell holds a number that is none
 	{
-		std::vector<uint8_t> tall(15u, 0), first = { 0, 1, 0, 0, 0, 0 }, second = { 0, 0, 0, 0, 0, 1 };
-		std::vector<uint8_t> const empty(15u, 0);
-
-		Check(AvPxTall_LayMarks(first, 3, 2, 2, 0, &tall) && AvPxTall_LayMarks(second, 3, 2, 2, 1, &tall)
-			&& tall == std::vector<uint8_t>({ 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 }), "each sheet's marks lie at its own rows, and the empty row between has none");
-
-		std::vector<uint8_t> kept = tall, shortTall(14u, 0), shortMarks(5u, 0);
-
-		Check(!AvPxTall_LayMarks(first, 3, 2, 2, 2, &tall) && !AvPxTall_LayMarks(first, 3, 2, 2, -1, &tall) && !AvPxTall_LayMarks(shortMarks, 3, 2, 2, 0, &tall) && !AvPxTall_LayMarks(first, 3, 2, 2, 0, &shortTall)
-			&& !AvPxTall_LayMarks(first, 3, 2, 2, 0, nullptr) && !AvPxTall_LayMarks(first, 513, 2, 2, 0, &tall) && tall == kept, "a sheet that is none, marks or a picture of another size, or a map that does not fit: nothing is laid");
-
-		// THE WHOLE WAY A PICTURE IS SENT (snow_card_draw.cpp SendTall): the sheets' numbers laid, the marked cells made no cell, THEN the places named. The second
-		// sheet's last cell holds a number that is none in its table; the first sheet's cell 1 is marked from another of its lists
 		float const none = std::numeric_limits<float>::quiet_NaN();
 		std::vector<float> next0(24u, -1.0f), next1(24u, -1.0f), picture;
 
 		next0[0] = 1.0f; next0[4] = 0.0f; next0[5] = 2.0f; next0[8] = 1.0f; next0[9] = 11.0f;   // (cell 2 names the second sheet's last cell: place 11)
 		next1[20] = 2.0f; next1[21] = none;
 
-		std::vector<uint8_t> marks0(6u, 0), marks1(6u, 0), tallMarks(15u, 0);
-		long long const found = AvPxSent_Mark(next0.data(), 6u, 4, marks0.data()) + AvPxSent_Mark(next1.data(), 6u, 4, marks1.data());
-
-		marks0[1] = 1;
-
-		bool const laidOut = AvPxTall_Start(3, 2, 2, { -1.0f, -1.0f, -1.0f, -1.0f }, &picture) && AvPxTall_Lay(next0, 3, 2, 2, 0, 4u, &picture) && AvPxTall_Lay(next1, 3, 2, 2, 1, 4u, &picture)
-			&& AvPxTall_LayMarks(marks0, 3, 2, 2, 0, &tallMarks) && AvPxTall_LayMarks(marks1, 3, 2, 2, 1, &tallMarks);
-		long long const laid = AvPxSent_LayNoCell(picture.data(), 15u, 4, kAvPxSentNone, tallMarks.data());
+		bool const laidOut = AvPxTall_Start(3, 2, 2, { -1.0f, -1.0f, -1.0f, -1.0f }, &picture) && AvPxTall_Lay(next0, 3, 2, 2, 0, 4u, &picture) && AvPxTall_Lay(next1, 3, 2, 2, 1, 4u, &picture);
+		long long const laid = AvPxSent_LayNoCell(picture.data(), 15u, 4, kAvPxSentNone, nullptr);
 		bool const named = AvPxTall_NameThePlaces(3, 2, 2, 4u, 15u, &picture);
 		bool sound = true;
 
 		for (float number : picture)
 		{
-			sound = sound && AvPxSent_IsANumber(number);
+			sound = sound && AvPxSent_MayBeSent(number);
 		}
 
-		Check(laidOut && named && found == 1 && laid == 2 && sound, "a table of two sheets with a number that is none in one cell and another cell marked: 1 number found, 2 cells laid as no cell, and the picture holds numbers only");
-		Check(picture[4] == -1.0f && picture[5] == -1.0f && picture[(4u * 3u + 2u) * 4u] == -1.0f && picture[(4u * 3u + 2u) * 4u + 1u] == -1.0f, "both of those cells name no neighbour on any side: the sound number beside the one that is none went with it");
-		Check(picture[0] == 0.0f * 1024.0f + 1.0f && picture[8] == 1.0f && picture[9] == 4.0f * 1024.0f + 2.0f, "and the other cells' places are named as ever (the second sheet's last cell is row 4, x 2)");
+		Check(laidOut && named && laid == 1 && sound, "a table of two sheets with a number that is none in one cell, sent the way the card sends it: 1 cell laid as no cell, and the picture holds only numbers fit to send");
+		Check(picture[(4u * 3u + 2u) * 4u] == -1.0f && picture[(4u * 3u + 2u) * 4u + 1u] == -1.0f, "that cell names no neighbour on any side: the sound number beside the one that is none went with it");
+		Check(picture[0] == 0.0f * 1024.0f + 1.0f && picture[4] == 0.0f && picture[5] == 2.0f && picture[8] == 1.0f && picture[9] == 4.0f * 1024.0f + 2.0f, "and the other cells' places are named as ever (the second sheet's last cell is row 4, x 2)");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
