@@ -177,6 +177,29 @@ static bool Sound(Field const &f, AvPxUnderCoverLinks const &links)
 	return true;
 }
 
+// TODAY'S TWO GROUNDS THROUGH THE TABLE OVER ANY SHEETS: a field's lists as two sheets (sheet 0 the open ground, sheet 1 the ground under cover, each one part),
+// handed to AvPxUnderCover_LinkFloors. On two grounds a cell it makes the very table and counts the two-ground maker made (the 4000 maps below hold that), so
+// the scenes keep their answers through the one maker the game keeps
+template <class Between>
+static bool TwoGroundLink(int cellsX, int cellsZ, std::vector<uint8_t> const &open0, std::vector<float> const &ground0, std::vector<uint8_t> const &has1,
+	std::vector<float> const &ground1, double limit, Between between, AvPxUnderCoverLinks *links)
+{
+	AvPxUnderCoverFloors floors;
+
+	floors.sheets = 2;
+	floors.has = { open0, has1 };
+	floors.ground = { ground0, ground1 };
+	floors.part = { std::vector<int32_t>(open0.size(), 0), std::vector<int32_t>(has1.size(), 1) };
+	floors.sky.assign(open0.size(), -1);
+
+	for (size_t c = 0; c < open0.size(); c++)
+	{
+		floors.sky[c] = open0[c] ? 0 : -1;
+	}
+
+	return AvPxUnderCover_LinkFloors(cellsX, cellsZ, floors, limit, between, links, nullptr);
+}
+
 int main()
 {
 	printf("the sides\n");
@@ -188,7 +211,7 @@ int main()
 		f.open0[5] = 0;            // one closed cell in the middle
 		f.ground0[2] = -5000.0f;   // one open cell 5 m up: a step far past the limit
 		AvPxUnderCoverLinks links;
-		bool const made = AvPxUnderCover_Link(f.cellsX, f.cellsZ, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
+		bool const made = TwoGroundLink(f.cellsX, f.cellsZ, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
 		bool today = made;
 		int const stepX[4] = { 1, -1, 0, 0 }, stepZ[4] = { 0, 0, 1, -1 };
 
@@ -216,7 +239,7 @@ int main()
 		Deck(&f, 2, -3000.0f, 0.0f);
 		Deck(&f, 3, -3000.0f, 20.0f);
 		AvPxUnderCoverLinks links;
-		bool const made = AvPxUnderCover_Link(6, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
+		bool const made = TwoGroundLink(6, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
 		Check(made && Sound(f, links), "the table is made and sound");
 		Check(Next(f, links, 0, 1, 0) == Place(f, 1, 2) && Next(f, links, 1, 2, 1) == Place(f, 0, 1), "the yard's cell beside the bridge passes to the ground UNDER the deck, and back");
 		Check(Next(f, links, 1, 2, 0) == Place(f, 1, 3) && Next(f, links, 1, 3, 0) == Place(f, 0, 4), "under the deck the water passes on, and out the other side to the yard");
@@ -242,7 +265,7 @@ int main()
 				return (a != b && ((ca == 0 && cb == 1) || (ca == 1 && cb == 0))) ? stands : (int)kAvPxUnderCoverClear;   // only between the yard and the room's first cell
 			};
 			AvPxUnderCoverLinks links;
-			bool const made = AvPxUnderCover_Link(3, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, doorway, &links);
+			bool const made = TwoGroundLink(3, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, doorway, &links);
 			bool const in = Next(f, links, 0, 0, 0) == Place(f, 1, 1);
 			bool const passes = stands == kAvPxUnderCoverClear || stands == kAvPxUnderCoverKerb;
 			std::string const name = stands == kAvPxUnderCoverClear ? "nothing" : (stands == kAvPxUnderCoverKerb ? "something low" : (stands == kAvPxUnderCoverWall ? "a wall" : "a shut door"));
@@ -260,7 +283,7 @@ int main()
 		Field f = Flat(2, 1);
 		Deck(&f, 1, -900.0f, 200.0f);
 		AvPxUnderCoverLinks links;
-		bool const made = AvPxUnderCover_Link(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
+		bool const made = TwoGroundLink(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
 		Check(made && Sound(f, links) && Next(f, links, 0, 0, 0) == Place(f, 0, 1), "the yard's partner stays the platform's top, within the limit, though the ground under it is nearer");
 		Check(Next(f, links, 1, 1, 1) == kAvPxUnderCoverNone && AvPxUnderCover_Alone(links, f.has1) == 1 && links.crossPairs == 0, "the ground under the platform has no partner: counted alone");
 	}
@@ -272,12 +295,12 @@ int main()
 		Deck(&f, 0, -6000.0f, 0.0f);
 		Deck(&f, 1, -6000.0f, 1500.0f);
 		AvPxUnderCoverLinks links;
-		bool made = AvPxUnderCover_Link(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
+		bool made = TwoGroundLink(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
 		Check(made && Sound(f, links) && Next(f, links, 1, 0, 0) == Place(f, 1, 1) && Next(f, links, 1, 1, 1) == Place(f, 1, 0) && links.underPastLimit == 1 && links.underFalls == 1 && links.underPairs == 0,
 			"floors under cover further apart than the limit ARE a pair, each the other's partner: a fall, counted as one");
 
 		auto wallThere = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverWall; };
-		made = AvPxUnderCover_Link(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, wallThere, &links);
+		made = TwoGroundLink(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, wallThere, &links);
 		Check(made && Sound(f, links) && Next(f, links, 1, 0, 0) == kAvPxUnderCoverNone && links.underPastLimit == 1 && links.underFalls == 0 && links.stoppedByWall >= 1,
 			"with a wall between them they are no pair: a fall is asked for a wall as any pair under cover is");
 	}
@@ -288,7 +311,7 @@ int main()
 		Field f = Flat(2, 1);
 		Deck(&f, 1, f.ground0[0] - 2000.0f, f.ground0[0] + 3000.0f);
 		AvPxUnderCoverLinks links;
-		bool made = AvPxUnderCover_Link(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
+		bool made = TwoGroundLink(2, 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links);
 		Check(made && Sound(f, links) && Next(f, links, 0, 0, 0) == Place(f, 1, 1) && Next(f, links, 1, 1, 1) == Place(f, 0, 0) && links.fallsIn == 1 && links.fallsOut == 0 && links.crossPairs == 0,
 			"open ground with a ground far under it beside, under a cover 2 m over the yard: a pair, the yard's water falls in under the cover");
 		Check(links.openFarLost == 1 && links.openFarPairs == 0 && Next(f, links, 0, 1, 1) == kAvPxUnderCoverNone, "the far open pair it took the yard's side from (the yard and the deck's top) is counted as given up");
@@ -296,27 +319,27 @@ int main()
 		// NO HEADROOM: the same, but the neighbour's ground under the sky lies 3 m BELOW the yard (the yard's water falls onto it by its lip), with a floor 2 m under that
 		Field g = Flat(2, 1);
 		Deck(&g, 1, g.ground0[0] + 3000.0f, g.ground0[0] + 5000.0f);
-		made = AvPxUnderCover_Link(2, 1, g.open0, g.ground0, g.has1, g.ground1, 1000.0, NothingBetween, &links);
+		made = TwoGroundLink(2, 1, g.open0, g.ground0, g.has1, g.ground1, 1000.0, NothingBetween, &links);
 		Check(made && Sound(g, links) && links.noHeadroom == 1 && links.fallsIn == 0 && Next(g, links, 1, 1, 1) == kAvPxUnderCoverNone && Next(g, links, 0, 0, 0) == Place(g, 0, 1) && links.openFarPairs == 1,
 			"a cover that does not stand over the yard gives no way in under it: refused for headroom, counted, and the yard keeps its far pair with that cover's top");
 
 		// and exactly at the headroom, no; just over it, yes (the cover's top further than the limit over the yard, or the two would be a pair by rule 1)
 		Field h = Flat(2, 1);
 		Deck(&h, 1, h.ground0[0] - 1500.0f, h.ground0[0] + 3000.0f);
-		made = AvPxUnderCover_Link(2, 1, h.open0, h.ground0, h.has1, h.ground1, 1000.0, NothingBetween, &links);
+		made = TwoGroundLink(2, 1, h.open0, h.ground0, h.has1, h.ground1, 1000.0, NothingBetween, &links);
 		Check(made && links.fallsIn == 1 && kAvPxUnderCoverHeadroom == 500.0, "a cover 1.5 m over the yard has the headroom (over 500 mm)");
 
 		// OUT: a ledge under a roof (its floor at the yard's old height), and beside it open ground 3 m below with nothing under it
 		Field k = Flat(2, 1);
 		Deck(&k, 0, k.ground0[0] - 6000.0f, k.ground0[0]);
 		k.ground0[1] = k.ground1[0] + 3000.0f;
-		made = AvPxUnderCover_Link(2, 1, k.open0, k.ground0, k.has1, k.ground1, 1000.0, NothingBetween, &links);
+		made = TwoGroundLink(2, 1, k.open0, k.ground0, k.has1, k.ground1, 1000.0, NothingBetween, &links);
 		Check(made && Sound(k, links) && Next(k, links, 1, 0, 0) == Place(k, 0, 1) && Next(k, links, 0, 1, 1) == Place(k, 1, 0) && links.fallsOut == 1 && links.fallsIn == 0 && links.noHeadroom == 0,
 			"a ground under cover with open ground far below beside it: a pair, its water falls out, and no headroom is asked (the low ground is under the sky)");
 		Check(links.openFarLost == 1, "and the far open pair it took the low cell's side from (the roof's top and the yard) is counted as given up: the roof still sheds by its own lip");
 
 		auto wallThere = [](int, size_t, int, size_t) { return (int)kAvPxUnderCoverWall; };
-		made = AvPxUnderCover_Link(2, 1, k.open0, k.ground0, k.has1, k.ground1, 1000.0, wallThere, &links);
+		made = TwoGroundLink(2, 1, k.open0, k.ground0, k.has1, k.ground1, 1000.0, wallThere, &links);
 		Check(made && Sound(k, links) && links.fallsOut == 0 && Next(k, links, 1, 0, 0) == kAvPxUnderCoverNone && links.openFarPairs == 1 && links.openFarLost == 0,
 			"with a wall between, no fall, and the far open pair stays as it always was");
 	}
@@ -346,7 +369,7 @@ int main()
 			return (int)(mix % 5u == 0 ? kAvPxUnderCoverWall : (mix % 7u == 0 ? kAvPxUnderCoverDoor : (mix % 11u == 0 ? kAvPxUnderCoverKerb : kAvPxUnderCoverClear)));
 		};
 		AvPxUnderCoverLinks links;
-		bool const made = AvPxUnderCover_Link(40, 30, f.open0, f.ground0, f.has1, f.ground1, 1000.0, someWalls, &links);
+		bool const made = TwoGroundLink(40, 30, f.open0, f.ground0, f.has1, f.ground1, 1000.0, someWalls, &links);
 		Check(made && Sound(f, links), "sound: every partner is a ground that is there, beside, and looks back");
 		Check(links.underPairs > 0 && links.crossPairs > 0 && links.stoppedByWall > 0 && links.stoppedByDoor > 0 && links.kerbsOver > 0 && links.openFarLost > 0,
 			"and the field tried every kind of pair (each count is over 0)");
@@ -357,7 +380,7 @@ int main()
 		Field g = f;
 		g.has1.assign(g.has1.size(), 0);
 		AvPxUnderCoverLinks plain;
-		bool const madePlain = AvPxUnderCover_Link(40, 30, g.open0, g.ground0, g.has1, g.ground1, 1000.0, someWalls, &plain);
+		bool const madePlain = TwoGroundLink(40, 30, g.open0, g.ground0, g.has1, g.ground1, 1000.0, someWalls, &plain);
 		Check(madePlain && plain.openPairs == links.openPairs && plain.openFarPairs == links.openFarPairs + links.openFarLost,
 			"the pairs within the limit are the same with and without the cover; the far ones differ by exactly those given up");
 	}
@@ -367,14 +390,14 @@ int main()
 		Field f = Flat(3, 2);
 		AvPxUnderCoverLinks links;
 		links.openPairs = 7;
-		Check(!AvPxUnderCover_Link(0, 2, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && links.next.empty() && links.openPairs == 0, "no cells across: refused, the table empty and the counts 0");
-		Check(!AvPxUnderCover_Link(3, -1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && links.next.empty(), "fewer than no cells along: refused");
-		Check(!AvPxUnderCover_Link(4, 2, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && links.next.empty(), "arrays shorter than the map: refused");
-		Check(!AvPxUnderCover_Link(1 << 11, (1 << 10) + 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && links.next.empty(), "more cells than the most: refused before any array is read");
-		Check(!AvPxUnderCover_Link(3, 2, f.open0, f.ground0, f.has1, f.ground1, 0.0, NothingBetween, &links) && !AvPxUnderCover_Link(3, 2, f.open0, f.ground0, f.has1, f.ground1, nan(""), NothingBetween, &links)
-			&& !AvPxUnderCover_Link(3, 2, f.open0, f.ground0, f.has1, f.ground1, 1e12, NothingBetween, &links), "a limit of 0, of no number, or past any level: refused");
+		Check(!TwoGroundLink(0, 2, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && links.next.empty() && links.openPairs == 0, "no cells across: refused, the table empty and the counts 0");
+		Check(!TwoGroundLink(3, -1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && links.next.empty(), "fewer than no cells along: refused");
+		Check(!TwoGroundLink(4, 2, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && links.next.empty(), "arrays shorter than the map: refused");
+		Check(!TwoGroundLink(1 << 11, (1 << 10) + 1, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && links.next.empty(), "more cells than the most: refused before any array is read");
+		Check(!TwoGroundLink(3, 2, f.open0, f.ground0, f.has1, f.ground1, 0.0, NothingBetween, &links) && !TwoGroundLink(3, 2, f.open0, f.ground0, f.has1, f.ground1, nan(""), NothingBetween, &links)
+			&& !TwoGroundLink(3, 2, f.open0, f.ground0, f.has1, f.ground1, 1e12, NothingBetween, &links), "a limit of 0, of no number, or past any level: refused");
 		f.ground0[1] = (float)nan("");
-		Check(AvPxUnderCover_Link(3, 2, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && Sound(f, links) && links.openPairs == 4 && links.openFarPairs == 3,
+		Check(TwoGroundLink(3, 2, f.open0, f.ground0, f.has1, f.ground1, 1000.0, NothingBetween, &links) && Sound(f, links) && links.openPairs == 4 && links.openFarPairs == 3,
 			"a height that is no number is within no limit: its cell's three pairs are far ones (the card decides them), the table still sound");
 		AvPxUnderCoverLinks other;
 		Check(AvPxUnderCover_Alone(other, f.has1) == 0, "counting the alone ones on a table of another size gives 0 and reads nothing");
@@ -477,6 +500,7 @@ int main()
 		unsigned seed = 20261224u;
 		auto Chance = [&seed]() { seed = seed * 1664525u + 1013904223u; return (double)((seed >> 8) & 0xFFFFu) / 65536.0; };
 		int maps = 0, tablesDiffer = 0, countsDiffer = 0, ghostsDiffer = 0;
+		unsigned long long tablesPrint = 0xCBF29CE484222325ULL;   // (FNV-1a over every map's table, the one the game keeps: written down below)
 		long long pairs = 0, across = 0, falls = 0, ghosts = 0;
 
 		for (int m = 0; m < 4000; m++)
@@ -533,6 +557,14 @@ int main()
 				&& older.noHeadroom == newer.noHeadroom) ? 0 : 1;
 			pairs += older.openPairs + older.openFarPairs + older.underPairs + older.crossPairs + older.underFalls + older.fallsIn + older.fallsOut;
 
+			for (int32_t const to : newer.next)
+			{
+				for (int k = 0; k < 4; k++)
+				{
+					tablesPrint = (tablesPrint ^ (((uint32_t)to >> (8 * k)) & 0xFFu)) * 0x100000001B3ULL;
+				}
+			}
+
 			// THE GHOSTS, as the card's read pass told them for two sheets: a cell with no ground under cover whose open ground is paired with a place of the
 			// second sheet is the second sheet's copy of that open ground; the first sheet has none. The sources found for any sheets must be those
 			std::vector<int32_t> sources;
@@ -566,6 +598,11 @@ int main()
 		Check(maps == 4000 && tablesDiffer == 0 && countsDiffer == 0, "4000 maps of two grounds a cell (" + std::to_string(pairs) + " pairs, " + std::to_string(across) + " of them ways in, " + std::to_string(falls)
 			+ " falls): the table differs on " + std::to_string(tablesDiffer) + ", a count on " + std::to_string(countsDiffer));
 		Check(pairs > 40000 && across > 2000 && falls > 2000, "and the maps have what the rule is about: pairs, ways in and falls by the thousand");
+		char printed[24];
+		snprintf(printed, sizeof printed, "%016llx", tablesPrint);
+		Check(pairs == 89054 && across == 5819 && falls == 11423 && ghosts == 5848 && std::string(printed) == "539dcd9068e32eee",
+			"and what the table over any sheets makes of them is WRITTEN DOWN, taken while the two makers agreed on every map: " + std::to_string(pairs) + " pairs, "
+			+ std::to_string(across) + " ways in, " + std::to_string(falls) + " falls, " + std::to_string(ghosts) + " ghosts, the tables' fingerprint " + printed);
 		Check(ghostsDiffer == 0 && ghosts > 1000, "the ghosts' sources on those maps (" + std::to_string(ghosts) + " ghosts) are the ones the card's read pass told for two sheets: they differ on " + std::to_string(ghostsDiffer) + " maps");
 	}
 
