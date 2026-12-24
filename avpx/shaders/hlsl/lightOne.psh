@@ -1,4 +1,9 @@
-// Pixel shader input structure
+// lightOne.psh: the light of ONE light on each pixel it reaches, added to the picture, for the lights that are lit per pixel (the Desc below says
+// how it shares the pixel's light with the other lights). Nothing here comes from outside the game but the registers and the surface pictures,
+// read as they come; every division is held off 0, and the console words that change Look (see avpx/renderer/shared/pixel_look.h) are the one
+// number a player can set, which this file does not limit.
+
+// What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -12,10 +17,10 @@ sampler2D Mask   : register(s4);       // where this light is blocked, 0 to 1
 float4    Light  : register(c1);       // this light: x y z, and one over its range
 float4    Colour : register(c2);       // its colour in x y z
 float4    Soft   : register(c3);       // x: how wide the soft edge is, in pixels, up close. y: how far away it stays that wide
-float4    Look   : register(c5);       // how a lamp's light looks: x the part with no texture, y the power on dim tones, z its strength. The game sends 0.25, 1 and 1 unless a console word changes them: see 3dc/pixel_look.h
+float4    Look   : register(c5);       // how a lamp's light looks: x the part with no texture, y the power on dim tones, z its strength. The game sends 0.25, 1 and 1 unless a console word changes them: see avpx/renderer/shared/pixel_look.h
 float4    Mine   : register(c4);       // x: how bright it is. y: 0 for a flare, 1 for any other. z: 1 for the marine's shoulder lamp, which is lit like any other but has its own shape
 
-// where to look around a pixel: spread evenly over a circle of radius 1
+// kPlaces: where to look around a pixel, in pixels times the soft edge's width (Soft.x): twelve places spread over a disc of radius 1 (not all on its edge)
 static const float2 kPlaces[12] =
 {
     float2(-0.326f, -0.406f), float2(-0.840f, -0.074f), float2(-0.696f,  0.457f), float2(-0.203f,  0.621f),
@@ -24,8 +29,8 @@ static const float2 kPlaces[12] =
 };
 
 
-// How much of this light is blocked here, softened by averaging the mask around the pixel. A neighbour on a different
-// surface is left out, so a shadow doesn't bleed from a wall onto something in front of it.
+// BlockedHere: how much of this light is blocked here, 0 to 1, softened by averaging the mask around the pixel. A neighbour on a different
+// surface is left out, so a shadow doesn't bleed from a wall onto something in front of it. Takes the pixel's place on the pictures and its depth.
 float BlockedHere(float2 place, float here)
 {
     float wide  = Soft.x * min(1.0f, Soft.y / max(here, 1.0f));
@@ -56,9 +61,11 @@ float BlockedHere(float2 place, float here)
 // light has used up the room, a pixel lit by one light looks the same as one lit by two, so the far light's shadow can't be seen. With
 // shares, blocking a light always takes out exactly its part, so each one shows.
 //
-// A flare is the dim red the user chose: all of them together light a pixel up to its own texture, in the flare's own colour. Any other
+// A flare is the dim red chosen for flares: all of them together light a pixel up to its own texture, in the flare's own colour. Any other
 // light gives what the game would give: the texture lit by it, each colour stopping at full, plus Look.x of it again with no texture,
 // which is the glow.
+// ps_main: gives this light's share of the pixel's light (with its glint on top), alpha 0, to be added to the picture; a pixel with no surface
+// gets nothing (clip).
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {

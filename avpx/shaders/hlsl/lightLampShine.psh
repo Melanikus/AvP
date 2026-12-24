@@ -1,4 +1,8 @@
-// Pixel shader input structure
+// lightLampShine.psh: the wet glint where the marine's shoulder lamp lands (see Desc below), a pass over the screen added on top.
+// Nothing here comes from outside the game but the registers and the surface pictures, read as they come; the one division is held off 0 (it
+// adds 1 to the distance's square).
+
+// What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -9,22 +13,22 @@ struct PS_INPUT
 // Global variables. c0 is Screen: see lightShapes.fxh
 float4 Lamp      : register(c1);    // .x is how strong the lamp is at this moment, which is where the flicker comes in. .w is how wide the screen is for its height
 float4 Swing     : register(c2);    // .xy is how far the lamp's aim is from the middle of the screen, as a place on the screen
-float4 Spot      : register(c3);    // .x is how far the spot reaches from its middle. .z is how strong it is, where 1 is as built. .w is one over the spot's half-distance, or 0 for no fall (LAMPSPOTHALFDISTANCE). See shaders/shoulderLamp.psh
+float4 Spot      : register(c3);    // .x is how far the spot reaches from its middle. .z is how strong it is, where 1 is as built. .w is one over the spot's half-distance, or 0 for no fall (LAMPSPOTHALFDISTANCE). See avpx/shaders/hlsl/shoulderLamp.psh
 float4 LampPlace : register(c4);    // .xyz is where the lamp is, in the same space as the light list
 
-// Where the spot's aimed, and its colour. These match shaders/shoulderLamp.psh, which is full, and that's why this is a shader of its own.
-static const float2 kAim = float2(0.50f, 0.50f);
-static const float3 kLampGlint = float3(1.0f, 0.92f, 0.78f);
+// Where the spot's aimed, and its colour. These match avpx/shaders/hlsl/shoulderLamp.psh, which is full, and that's why this is a shader of its own.
+static const float2 kAim = float2(0.50f, 0.50f);                 // the middle of the screen, as a place from 0 to 1 across and down
+static const float3 kLampGlint = float3(1.0f, 0.92f, 0.78f);     // the glint's colour: red, green, blue
 
-// How much of the way in from its edge the glint takes to reach its full strength. Soft, so that it has no edge of its own.
+// kGlintEdge: how much of the way in from its edge the glint takes to reach its full strength. Soft, so that it has no edge of its own.
 static const float kGlintEdge = 0.6f;
 
 
 // Name: Lamp glint pixel shader
 // Type: Pixel shader
 // Desc: The wet glint where the marine's shoulder lamp lands. The painted lamp isn't a light: it's drawn over the finished picture, so no other pass knows about it. This works out the glint from the way each pixel
-// faces, as the lights do, so it slides over the bumps as he moves, and only inside the spot. Nothing blocks it, because a painted lamp has no shadows. How it looks is at the top of lightShapes.fxh.
-
+// faces, as the lights do, so it slides over the bumps as the marine moves, and only inside the spot. Nothing blocks it, because a painted lamp has no shadows. How it looks is at the top of lightShapes.fxh.
+// ps_main: gives the glint's light at this pixel (0 where no surface is drawn, or outside the spot), alpha 0, to be added over the frame.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 place = PlaceOnPicture(In.ScreenPlace);
@@ -38,7 +42,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float2 wide    = float2(Lamp.w, 1.0f);
     float  fromAim = distance(place.xy * wide, (kAim + Swing.xy) * wide);
     float  inSpot  = smoothstep(0.0f, 1.0f, saturate((Spot.x - fromAim) / (Spot.x * kGlintEdge)));
-    // It falls away with distance the same way as its spot does (Modified 2026-11-14 by Melanikus (Dietrich): it used the real light's half-distance, which is the game's now)
+    // It falls away with distance the same way as its spot does, by the game's half-distance (Spot.w)
     float  away    = howFar * Spot.w;
     float  shine   = ShineHere(LampPlace.xyz - position, position, normal);
 

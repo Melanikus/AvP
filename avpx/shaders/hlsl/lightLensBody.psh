@@ -1,18 +1,17 @@
-// lightLensBody.psh: THE PULSAR'S OWN LENS (2026-12-08; 3dc/sun_light.cpp, THE PULSAR'S OWN LENS). The pulsar of the black hole
-// and pulsar pair, bent round the hole by its OWN lens and added to the frame, over the sky. Asked: "the curve jumps from a straight line to
-// bent in 1 frame ... I would expect a linear transfer". Two parts:
+// lightLensBody.psh: THE PULSAR'S OWN LENS (avpx/game/weather-water/sun_light.cpp, THE PULSAR'S OWN LENS). The pulsar of the black hole
+// and pulsar pair, bent round the hole by its OWN lens and added to the frame, over the sky. The bend grows smoothly with how far behind the
+// hole the pulsar is, so the curve does not jump from a straight line to bent in one frame. Two parts:
 //   - THE BALL (its disc and glow) is drawn on a picture of its own (lightSkyPulsar.psh, OwnPicture), and that picture is bent here, read once
 //     where the bend says, with the pulsar's own distance behind the hole (Body.x).
-//   - ITS TWO BEAMS are drawn HERE, as a line, each point of it at its own distance behind the hole (asked: "I want the transtion from behind
-//     it to the front", "That's where we see it sucks": with one distance for the whole pulsar, a beam was hidden behind the hole in one frame
-//     and drawn over it, straight, the next). A beam that points away from us goes deeper behind the hole along its length, one that points
-//     at us comes out in front of it.
+//   - ITS TWO BEAMS are drawn HERE, as a line, each point of it at its own distance behind the hole (with one distance for the whole pulsar, a
+//     beam would be hidden behind the hole in one frame and drawn over it, straight, the next, with no transition from behind it to the
+//     front). A beam that points away from us goes deeper behind the hole along its length, one that points at us comes out in front of it.
 //
 // WHAT IS REAL. Light from a source behind a hole is bent by an amount that goes as the square root of how far behind the hole the source is:
 // a source at the hole's own distance is not bent at all, and the bending grows smoothly as it goes farther behind. WHAT IS PICKED: a point's
 // ring is the hole's own ring (lightBend.fxh, the ring of the far sky) times the square root of its f, how far behind the hole it is over the
-// most the pulsar reaches on the map (3dc/sun_light.cpp): so the pulsar at its farthest is bent as the far sky is, the look already asked for,
-// and at the hole's distance not at all. The real ring would be smaller still (at most about half of it on the far map it was first drawn on). The bend here never
+// most the pulsar reaches on the map (avpx/game/weather-water/sun_light.cpp): so the pulsar at its farthest is bent as the far sky is,
+// and at the hole's distance not at all. The real ring would be smaller still. The bend here never
 // fades out with the distance from the hole, as real bending doesn't (the far sky's, lightBend.fxh, fades so its read stays on the screen).
 //
 // HOW THE BEAMS ARE FOUND. The lens works backwards: from each sky pixel, to the place behind the hole its light came from. A beam is a
@@ -26,7 +25,10 @@
 // What is behind the hole is hidden by its shadow, and covered by the gas by its density, with lightHole.psh's sums and numbers (copied
 // here). What this pass gives is added to the frame: STATED LIMIT, it hides nothing behind it (the hole's disc when the pulsar is in
 // front of it, or the sky). The ball keeps one distance for all of it (it is small: one is right for it).
+// Nothing here comes from outside the game but the registers and the two pictures, read as they come; every division is held off 0 (a max, a
+// least, or a fixed number), and the pictures are read at places held on them (saturate).
 
+// What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -59,7 +61,7 @@ static const float kBodyLightBent = 1.15f;
 static const float kBodyGasThick  = 1.5f;
 
 // how far behind the hole a point must be (f) for the shadow and gas to hide it all: they hide from nothing at f 0 to all of it here
-// (3dc/pulsar_lens.h, PulsarLens::kCoverRamp: the same number)
+// (avpx/game/weather-water/pulsar_lens.h, PulsarLens::kCoverRamp: the same number)
 static const float kBodyCoverRamp = 0.05f;
 
 // sunPass.fxh's A PULSAR'S JETS, its numbers (as lightSkyPulsar.psh draws them): how long a jet is (in the pulsar's distances from the eye,
@@ -68,9 +70,8 @@ static const float kBeamLength = 0.6f;
 static const float kBeamThin   = 0.003f;
 static const float kBeamBright = 1.5f;
 
-// THE JETS AS CONES (picked 2026-12-08, from the look asked for: "make them look like relativistic jets in 3d, even if small and far", and the
-// picture chosen: two narrow glowing cones, a white-hot core along each axis fading to a blue-violet sheath, the one toward us wider and
-// brighter, the one away thinner and dimmer). All picked for the look:
+// THE JETS AS CONES (picked for the look of relativistic jets in 3d, even if small and far: two narrow glowing cones, a white-hot core along each
+// axis fading to a blue-violet sheath, the one toward us wider and brighter, the one away thinner and dimmer). All picked for the look:
 //   - kConeTan: how fast a jet widens, the tangent of its half angle: 0.105 is 6 degrees, a cone 12 degrees across.
 //   - kCoreSharp: how narrow the white core is: its light falls to a third (one over e) a quarter of the way out to the cone's edge.
 //   - kSheathBright and kSheath: the sheath's light against the core's, and its colour, a lavender blue-violet (0.62, 0.55, 1.0).
@@ -92,8 +93,8 @@ static const float  kChurnAcross  = 3.0f;
 static const float  kChurnFlow    = 0.06f;
 static const float  kBeaming      = 0.6f;
 
-// The noise at a place, 0 to 1 with no pattern the eye finds: its square's four corners' numbers, blended on a smooth curve. lightSkyPulsar.psh's
-// BallNoise (the 12-06 kept star's MadeRandom sums), copied here
+// JetNoise: the noise at a place, 0 to 1 with no pattern the eye finds: its square's four corners' numbers, blended on a smooth curve.
+// pulsarLook.fxh's BallNoise (lightSun.psh's MadeRandom sums), copied here
 float JetNoise(float2 place)
 {
     float2 corner  = floor(place);
@@ -106,6 +107,8 @@ float JetNoise(float2 place)
     return lerp(lerp(numbers.x, numbers.y, eased.x), lerp(numbers.z, numbers.w, eased.x), eased.y);
 }
 
+// ps_main: gives the pulsar's light for this sky pixel (its ball read where the bend says, and its beams found by the lens's sums), hidden by the
+// hole's shadow and gas as far as the pulsar is behind the hole; alpha 0, to be added to the frame. A wall pixel gives nothing.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 place  = PlaceOnPicture(In.ScreenPlace);
@@ -201,13 +204,12 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  length1  = kBeamLength * BeamWay.w + kBodyLeast;
     float  falls    = exp(-outAlong / length1) * (1.0f - smoothstep(kJetEndsFrom * length1, kJetEndsAt * length1, outAlong));
     float  beaming  = 1.0f - kBeaming * clamp(awayNow, -1.0f, 1.0f);
-    // ONLY ON THE HOLE'S SIDE (side; fixed 2026-12-14, asked of "two sets are being drawn (still)"): raw, the place
-    // a look falls on the hole's sky, is the same for a look and its opposite, so without it the beams were drawn a second time half a turn
-    // from the hole, on empty sky. The bend and the shadow were already kept to that side
-    // THE HORIZON CUTS THE BEAMS (fixed 2026-12-15, asked of the pulsar setting by the hole: its jets went all at once): a beam is drawn on
-    // the sky above the horizon only, cut at its line as the pulsar's own drawing cuts it (lightSkyPulsar.psh, above), so it sinks under the
-    // line a part at a time and is gone only when all of it is under. HoleUp.xyz is the sky's up. From a ship, with no horizon, Body.w is 0
-    // and the whole beam is drawn wherever it is
+    // ONLY ON THE HOLE'S SIDE (side): raw, the place a look falls on the hole's sky, is the same for a look and its opposite, so without it the
+    // beams would be drawn a second time half a turn from the hole, on empty sky. The bend and the shadow are kept to that side too.
+    // THE HORIZON CUTS THE BEAMS: a beam is drawn on the sky above the horizon only, cut at its line as the pulsar's own drawing cuts it
+    // (lightSkyPulsar.psh), so it sinks under the line a part at a time and is gone only when all of it is under (the pulsar setting by the
+    // hole does not lose its jets all at once). HoleUp.xyz is the sky's up. From a ship, with no horizon, Body.w is 0 and the whole beam is
+    // drawn wherever it is
     float  above    = saturate(smoothstep(-0.01f, 0.01f, dot(ray, HoleUp.xyz)) + 1.0f - Body.w);
     float  jetsOn   = step(kBodyLeast, BeamWay.w) * kBeamBright * falls * beaming * side * above;
     float3 beams    = jetsOn * (BeamColour.rgb * core + kSheath * (kSheathBright * sheath * (1.0f - core)));

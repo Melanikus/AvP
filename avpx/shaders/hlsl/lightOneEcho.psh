@@ -1,4 +1,4 @@
-// THE ECHO MODE'S LIGHT (3dc/echo_sense.h, the Alien's third vision mode). Written 2026-12-03 for the AvP port.
+// THE ECHO MODE'S LIGHT (avpx/game/player/echo_sense.h, the Alien's third vision mode).
 // The sounds' waves, the way she "sees" by them, like a blind man's radar sense. The world is black. From each sound a wave spreads over the
 // surfaces (her call's, lighting the whole place while she calls; her heartbeat's, long and far, from three sources round her eyes whose
 // rings cross and break into a lattice; a room's ambient sound's slow, as drips in a pool): its front rippling at the sound's own
@@ -12,7 +12,11 @@
 // ones later. It's drawn once a frame, whole, on the frame's first light pass. It's lightOne.psh's place in the frame, used only in the
 // echo mode. The waves are added up first, once a pixel, into a picture of their own (lightOneEchoWaves.psh), and this pass reads them
 // there.
+// Nothing here comes from a file: the registers are the game's own numbers (the speed of sound can be set by a developer's launch word, which the
+// game holds to 0 to 100000 metres a second before it sends it). The loop runs a fixed 37 times over two tables of exactly 37 entries, and every
+// division is held off 0.
 
+// What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -21,17 +25,17 @@ struct PS_INPUT
 #include "lightShapes.fxh"
 
 // Global variables. c0 is Screen: see lightShapes.fxh
-float4 Echo   : register(c6);    // x: how many pixels a layer pulsing off a wall goes out in one heartbeat, in this room; y: not used;
+float4 Echo   : register(c6);    // x: how many pixels one step of a layer pulsing off a wall is, in this room (a layer goes kOutSteps steps in all, over kLayers heartbeats); y: not used;
                                  // z: the wave pass's (lightOneEchoWaves.psh); w: how far through her heartbeat it is, 0 to 1
 float4 Sound  : register(c7);    // x: the speed of sound, as how many heartbeats each mm from her eyes holds a wall's throb back
                                  // (-renderechosoundspeed); 0: every wall throbs at once
 sampler2D WavePicture : register(s4);   // the wave picture (lightOneEchoWaves.psh): red, how strong the waves are on the surface at
                                         // each pixel, 0 to 1 (0 where there's no surface); green, their notes there (0 where no wave is)
 
-// The pale blue everything shows in
+// kTint: the pale blue everything shows in (red, green, blue)
 static const float3 kTint = float3(0.55f, 0.78f, 1.0f);
 
-// How much of each: a surface's own texture (faint), its edges and outlines (bright), and the walls' texture pulsing off them
+// How much of each (shares of full light): a surface's own texture (faint), its edges and outlines (bright), and the walls' texture pulsing off them
 static const float kTexture = 0.3f;
 static const float kOutline = 1.3f;
 static const float kPulsing = 0.12f;
@@ -155,6 +159,8 @@ float SeenAt(float2 screenPlace, out float notes, out float3 colour, out float3 
     return waves.r;
 }
 
+// ps_main: gives the echo's pale-blue light for this pixel: where no wave's notes reach it, black; else its faint texture, the outlines where the
+// surface turns or steps, and the walls' layers pulsing off, alpha 1. Takes the pixel's place on the screen (VPOS).
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float3 colour   = float3(0.0f, 0.0f, 0.0f);

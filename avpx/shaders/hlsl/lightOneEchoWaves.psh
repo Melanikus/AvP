@@ -1,4 +1,4 @@
-// THE ECHO MODE'S WAVES (3dc/echo_sense.h, the Alien's third vision mode). Written 2026-12-03 for the AvP port.
+// THE ECHO MODE'S WAVES (avpx/game/player/echo_sense.h, the Alien's third vision mode).
 // The first of the echo's two passes. It adds up all the frame's sound waves once at each pixel, into a picture of their own, the wave
 // picture: two numbers a pixel, how strong the waves are on the surface there and their notes. The echo itself (lightOneEcho.psh) then
 // reads that picture at the pixel and at the 36 places round it that it looks at, instead of adding up every wave again at each one: the
@@ -9,7 +9,10 @@
 // ripple much shorter than the blur fades into the wave's own glow, a long one keeps most of its swell, and far away the blur widens to a
 // few pixels, so no fine rings show. All the waves at a point are added up, each with its sign, so they interfere as waves in water do:
 // brighter where crests meet, dark where a crest meets a trough.
+// Nothing here comes from a file: the registers are the game's own numbers (the count of waves is cut to 12 here and by the game, and the 36
+// registers are exactly 12 waves of three). Every division is held off 0 (a max, or the size's own least).
 
+// What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -25,10 +28,10 @@ float4 Waves[36] : register(c32);   // for each wave, three: its place (x y z) a
 
 // THE SMOOTH PASS: every wave is smoothed as a blur this wide would smooth it (in mm, one standard deviation), or over this many pixels on
 // the screen where that is wider (far away)
-static const float kSmoothLeast = 750.0f;
-static const float kSmoothPixels = 4.0f;
+static const float kSmoothLeast = 750.0f;    // the least blur, in millimetres of the world
+static const float kSmoothPixels = 4.0f;     // the blur where it is wider than that: this many pixels' worth of the world at the pixel's distance
 
-// One wave at a point, with its sign, smoothed by a blur this wide (mm): its strength, fading out to its reach, times how much of the wave
+// WaveHere: one wave (its number, 0 to 11) at a point, with its sign, smoothed by a blur this wide (mm): its strength, fading out to its reach, times how much of the wave
 // is there (its front's band, widened by the blur, and the trail behind it), times its ripple, a crest every wavelength from the front
 // back. A blur keeps exp(-2 pi^2 (blur / wavelength)^2) of a ripple: a short one fades into the wave's own glow, a long one keeps most of
 // its swell.
@@ -52,7 +55,7 @@ float WaveHere(int wave, float3 position, float blur)
     return shape.w * fade * saturate(front + trail) * ripple;
 }
 
-// All the waves at a point, added with their signs, 0 to 1; and the notes there: each wave's light's notes, weighed by how strong that
+// WavesHere: all the waves at a point, added with their signs, 0 to 1; and the notes there: each wave's light's notes, weighed by how strong that
 // wave is here, and 0 where no wave is (the echo draws nothing on such a point). Each wave smoothed by a blur this wide (mm).
 float WavesHere(float3 position, float blur, out float notes)
 {
@@ -76,7 +79,7 @@ float WavesHere(float3 position, float blur, out float notes)
     return saturate(abs(total));
 }
 
-// The wave picture's pixel: red, how strong the waves are on the surface here, 0 to 1; green, their notes. Both 0 where there's no surface.
+// ps_main: the wave picture's pixel: red, how strong the waves are on the surface here, 0 to 1; green, their notes. Both 0 where there's no surface.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 place = PlaceOnPicture(In.ScreenPlace);

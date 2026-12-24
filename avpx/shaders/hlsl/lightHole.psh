@@ -1,20 +1,20 @@
-// lightHole.psh: the sun's light when the star is a black hole (3dc/sun_light.h, A BLACK HOLE FOR A SUN), drawn in place of
+// lightHole.psh: the sun's light when the star is a black hole (avpx/game/weather-water/sun_light.h, A BLACK HOLE FOR A SUN), drawn in place of
 // lightSun.psh with the same numbers and pictures, and one line more, c20 Hole: how far the gas has turned (0 to 1), the disc's tilt
 // on the sky, a spare, and how strongly the sky is bent (0 for not at all). Everything but the star itself is in sunPass.fxh, shared
 // with lightSun.psh: the numbers both read, the ring round the star, the sky round it and the sun's light on the walls (lightSun.psh's
 // header says what the pass works out). The star itself is THE BLACK HOLE below, its own look in holeLook.fxh (shared with the level
-// editor's Sky Map since 2026-12-08). Of the sky round it, the sparkle, the rings of colour, the colour across the sky, the jets and
+// editor's Sky Map). Of the sky round it, the sparkle, the rings of colour, the colour across the sky, the jets and
 // the point halo are left out, to make room.
 //
-// This file was first made from lightSun.psh by a script (sun-hole-make.js, 2026-12-06, kept outside the repository), which copied all
-// but the star. Since the two share sunPass.fxh (2026-12-06, modified for the AvP port), the script is out of use: what they share is
-// changed once, in sunPass.fxh. It has almost no room left for more: see THE ROOM LEFT there.
+// What this file and lightSun.psh share is changed once, in sunPass.fxh. This pass has almost no room left for more instructions: see THE
+// ROOM LEFT there. Nothing here comes from outside the game but the registers and pictures, read as they come; every division is held off 0
+// (a max) or by a fixed number.
 
 #include "sunPass.fxh"
 
 // THE BLACK HOLE's numbers this pass keeps (see THE BLACK HOLE in ps_main); the hole's own look and its numbers are in holeLook.fxh.
 // Picked for the look.
-static const float kHoleShadow = 2.20f;   // picked for the look; last set 2026-12-06 as asked
+static const float kHoleShadow = 2.20f;   // how wide the shadow is, as times the disc a star of this width would have; picked for the look
 static const float kGasThick     = 1.5f;    // how much the gas hides what is behind it, at its densest (THE GAS COVERS, below)
 
 float4 Hole : register(c20);    // .x: how far the gas has turned, 0 to 1. .y: the disc's tilt, its rise for one unit across. .z: spare. .w: how strongly the sky is bent
@@ -24,6 +24,8 @@ float4 Hole : register(c20);    // .x: how far the gas has turned, 0 to 1. .y: t
 // Name: The sun's light
 // Type: Pixel shader
 // Desc: Adds the sun to one pixel, or nothing where a wall stands between it and the sun
+// ps_main: where nothing is drawn (the sky) it gives the black hole as the sun: shadow, gas, glow, the sky round it and the sky behind it bent
+// round it, with alpha how much of the frame it hides; on a wall, the sun's light on that surface (sunPass.fxh), alpha 0.
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
@@ -35,18 +37,18 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  toward = dot(ray, SunWay.xyz);
     float  up     = dot(ray, SkyUp.xyz);
 
-    // NO RING OR MOCK SUNS ROUND A BLACK HOLE (2026-12-08): sunPass.fxh's CrystalsHere, the ring and mock suns an icy air throws
+    // NO RING OR MOCK SUNS ROUND A BLACK HOLE: sunPass.fxh's CrystalsHere, the ring and mock suns an icy air throws
     // round a star, is left out of the hole's pass to make room for the gas that covers what is behind it and the lens that shows nothing
     // where it can't see (THE GAS COVERS, below; lightBend.fxh, NOTHING WHERE IT CAN'T SEE): 18 of the 512 slots. A STATED LIMIT: a hole under
-    // an icy air shows no ring. Under the gold standard's Earth air the ring was never drawn (SkyUp.w is 0 there), so that look is unchanged
+    // an icy air shows no ring. Under the Earth-like air the ring is never drawn (SkyUp.w is 0 there), so that look has no ring either way
     float3 crystals = float3(0.0f, 0.0f, 0.0f);
 
-    // Nothing drawn here: the sky, which has its own colour, and in it the sun itself. A wall, or anything drawn after this pass (his
+    // Nothing drawn here: the sky, which has its own colour, and in it the sun itself. A wall, or anything drawn after this pass (the player's
     // weapon), hides the disc without being asked, and a hole in a texture shows it.
     if (colour.a < 0.5f)
     {
         float  diffuse = saturate(Lattice.x * kDiffuseByThick);
-        // THE BLACK HOLE (asked for 2026-12-06): its shadow, its disc of glowing gas and its glow, what is real in it and what is picked,
+        // THE BLACK HOLE: its shadow, its disc of glowing gas and its glow, what is real in it and what is picked,
         // are holeLook.fxh's. onHole is this pixel's place from the hole's middle, in times the shadow's radius, across and up the sky;
         // the shadow is kHoleShadow of the disc a star of this width would have.
         float3 holeX, holeY;
@@ -67,14 +69,13 @@ float4 ps_main(in PS_INPUT In) : COLOR0
         float3 bentRay;
         float4 bentSky = SkyBentByHole(ray, toward, holeX, holeY, shadowWide, Hole.y, Hole.w, inShadow, bentRay);
 
-        // THE GAS COVERS WHAT IS BEHIND IT (2026-12-08, asked of a second image of a beam: "over the acression disk", trimmed). The disc's
-        // gas is thick in its own plane, so the sky behind it, bent or not, shows through it only as far as the gas is thin: the bent sky is
-        // taken times one less the gas, and the frame behind is hidden as much. The gas's own light is added as before, so the disc itself
-        // looks as it did (the gold standard); only what lies behind the gas is dimmed by it. BY HOW DENSE IT IS (asked: "shouldn't it be
-        // showing continuously behind the accretion disk?"): the share hidden is one less e to the minus its thickness, the gas's own density
-        // (gas, 0 to 1, densest at its inner edge) times kGasThick. So the dense inner band hides most of what is behind it, the faint outer gas
-        // only a little, and nothing is hidden all or nothing: a beam behind the disc runs on, dimmed. kGasThick is picked: 1.5 hides 78% behind
-        // the densest gas, 43% where it is a third as dense, 19% at a seventh
+        // THE GAS COVERS WHAT IS BEHIND IT. The disc's gas is thick in its own plane, so the sky behind it, bent or not, shows through it only
+        // as far as the gas is thin: the bent sky is taken times one less the gas, and the frame behind is hidden as much. The gas's own light
+        // is added on top, so the disc itself looks the same; only what lies behind the gas is dimmed by it. BY HOW DENSE IT IS: the share
+        // hidden is one less e to the minus its thickness, the gas's own density (gas, 0 to 1, densest at its inner edge) times kGasThick. So
+        // the dense inner band hides most of what is behind it, the faint outer gas only a little, and nothing is hidden all or nothing: a beam
+        // behind the disc runs on, dimmed. kGasThick is picked: 1.5 hides 78% behind the densest gas, 39% where it is a third as dense, 19%
+        // at a seventh
         float  covers = 1.0f - exp(-kGasThick * saturate(gas));
 
         // a hole has no jets and no point halo here
@@ -85,6 +86,6 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float open;
     float sunHere = SunOnTheSurface(In.ScreenPlace, place, open);
 
-    // a black hole lights nothing, so no ring of light reaches the ground either (ruled 2026-12-06)
+    // a black hole lights nothing, so no ring of light reaches the ground either
     return float4(colour.rgb * SunColour.rgb * sunHere, 0.0f);
 }

@@ -1,4 +1,7 @@
-// Pixel shader input structure
+// lightShare.psh: one light's share of all the light on a pixel, written in grey for the mask to add up (the Desc below says why). Nothing here
+// comes from a file: the registers are the game's own numbers, and the one division is held off 0.
+
+// What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -7,7 +10,7 @@ struct PS_INPUT
 #include "lightShapes.fxh"
 
 // Global variables. c0 is Screen: see lightShapes.fxh
-sampler2D Totals : register(s3);       // from lightTotal.psh
+sampler2D Totals : register(s3);       // from lightTotal.psh (this shader reads its red)
 float4 ThisLight  : register(c1);      // the light this pass is for: x y z, and one over its range
 float4 ThisWeight : register(c2);      // x: how bright it is. y: its shape. z: how much of its share to take, 1 for an ordinary shadow
 
@@ -17,6 +20,7 @@ float4 ThisWeight : register(c2);      // x: how bright it is. y: its shape. z: 
 // Desc: Runs on pixels one light can't reach. Works out that light's share of all the light on this spot, and writes it down. The mask adds
 // these up, one pass for each light, so it ends up holding the part of this pixel's light that is blocked. The shares of all the lights add
 // up to 1, so that can't go over 1, and a spot lit by a second light keeps exactly that light.
+// ps_main: gives the light's share (0 to 1, times ThisWeight.z) as grey, alpha 1; a pixel with no surface gives nothing (clip).
 
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
