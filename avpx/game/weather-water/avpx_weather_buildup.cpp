@@ -5264,6 +5264,11 @@ void AvPxBuildUp_FloorsLeftOut(long long *pastTheMost, long long *refused)
 
 uint8_t const *AvPxBuildUp_FloorsLeftOffByCell(size_t *cells)
 {
+	if (!cells)
+	{
+		return nullptr;
+	}
+
 	*cells = floorsKept.made ? floorsKept.leftOffByCell.size() : 0;
 	return *cells ? floorsKept.leftOffByCell.data() : nullptr;
 }

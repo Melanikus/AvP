@@ -457,6 +457,7 @@ int main()
 		Check(AvPxBuildUpWarnings.size() == (size_t)kAvPxBuildUpMostWarnings && AvPxBuildUpWarningsPast == 6 && AvPxBuildUpWarnings[0].count == 0, "the list holds the most it may and counts what is past it");
 		AvPxBuildUp_Forget();
 		Check(AvPxBuildUpWarnings.empty() && AvPxBuildUpWarningsPast == 0, "and Forget gives it back");
+		Check(AvPxBuildUp_FloorsLeftOffByCell(nullptr) == nullptr, "and the left-off list, asked for with nowhere to say how long it is, gives none and writes nothing");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

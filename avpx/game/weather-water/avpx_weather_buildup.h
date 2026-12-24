@@ -363,7 +363,7 @@ bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, 
 // number. Both 0 when no floors were made. For whoever tells a map maker what the water does not hold
 void AvPxBuildUp_FloorsLeftOut(long long *pastTheMost, long long *refused);
 
-// The same by cell: how many floors under each cell (z x cellsX + x of the one map) the sheets left off, to 255; null, and *cells 0, when no floors were made. The list lasts until the
+// The same by cell: how many floors under each cell (z x cellsX + x of the one map) the sheets left off, to 255; null, and *cells 0, when no floors were made, and null when no place for the count is given. The list lasts until the
 // next level's map is made
 uint8_t const *AvPxBuildUp_FloorsLeftOffByCell(size_t *cells);
 
