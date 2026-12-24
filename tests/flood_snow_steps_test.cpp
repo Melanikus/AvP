@@ -210,7 +210,7 @@ int main()
 		Check(points == 0, "and in none of them is an open edge of no length left within a seam's height: no point for the outline to bring the snow down round");
 	}
 
-	printf("\nAn edge along a wall's foot (the snow's outline keeps its height there; the water hangs no fall from it)\n");
+	printf("\nAn edge along a wall's foot (the snow's outline keeps its height there)\n");
 	{
 		// a wall 2 m tall on the line z = 0 from x = 0 to 3000, and a kerb 40 mm tall on the line x = 5000 from z = 0 to 1000
 		std::vector<FloodSnow::SnowWallFoot> const feet = { { 0.0f, 0.0f, 3000.0f, 0.0f, 0, 2000.0f }, { 5000.0f, 0.0f, 5000.0f, 1000.0f, 1, 40.0f } };
@@ -224,7 +224,7 @@ int main()
 		Check(any.Along(2900.0f, 0.0f, 100.0f, 0.0f), "whichever end comes first, and across the squares the foot is listed in");
 		Check(!any.Along(500.0f, 3.0f, 2500.0f, 0.0f), "3 mm off at one end: not along it");
 		Check(!any.Along(2500.0f, 0.0f, 3500.0f, 0.0f), "an edge that runs on half a metre past the foot's end is not along it (a doorway beside the wall)");
-		Check(any.Along(5000.0f, 100.0f, 5000.0f, 900.0f) && !tall.Along(5000.0f, 100.0f, 5000.0f, 900.0f), "a kerb's foot is one for the asker who takes any height (the water), and none for the one who asks for a wall that hides the snow");
+		Check(any.Along(5000.0f, 100.0f, 5000.0f, 900.0f) && !tall.Along(5000.0f, 100.0f, 5000.0f, 900.0f), "a kerb's foot is one for an asker who takes any height, and none for the one who asks for a wall that hides the snow");
 		Check(tall.Along(500.0f, 0.0f, 2500.0f, 0.0f), "the tall wall's foot is one for both");
 		Check(!none.Along(500.0f, 0.0f, 2500.0f, 0.0f) && !any.Along(500.0f, 9000.0f, 2500.0f, 9000.0f), "with no list, or in a square no foot is listed in: none");
 	}

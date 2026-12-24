@@ -914,11 +914,12 @@ static std::string MeshFingerprintLine(char const *which, int map, FloodSnow::Sn
 //   - the builder runs ONCE, so one weld and one closing of T-joins cover every line where two floors meet, a step of any height is joined, and the
 //     outline pulls nothing down (flood_snow_view.h BuildSnowGround, waterSurface);
 //   - beside each corner goes what it reads of the field: the names of its places, found through the table of neighbours (water_corner_places.h);
-//   - THE FALLS are rows of this same mesh (water_faces.h): a floor's end with lower ground outside, or none, is a BRINK, and a sheet of rows hangs from the
-//     brink's own corners down to the ground it lands on, resting on the wall under the brink where one stands (the build-up's walk down a wall:
-//     AvPxBuildUp_WallDown, the walk the snow's veil runs down). A floor's end at the FOOT of a wall is no brink: the open edges along a listed wall foot
-//     are left out by the very test the snow's outline keeps its height by (FloodSnow::WallFeetBySquare), any listed foot, whatever its height. A fall's row
-//     reads the brink's place and the landing's (FloodSnowWaterCorner says how), and every corner carries the way out of the face it is on.
+//   - THE FALLS are rows of this same mesh (water_faces.h). A BRINK is a floor's end that the water's FIELD sends water over: the floor really ends there
+//     (no ground at its height goes on outside), and the card's own table of neighbours passes that floor's water, on the side the end looks to, to a place
+//     that lies lower. The field decides where water goes, so it decides where a fall hangs: a floor's end at a wall's foot, at the level's end or over
+//     ground the field has no way to hangs none. A sheet of rows hangs from the brink's own corners down to the floor at the place the table names, resting
+//     on the wall under the brink where one stands (the build-up's walk down a wall: AvPxBuildUp_WallDown, the walk the snow's veil runs down). A fall's
+//     row reads the brink's place and that landing's (FloodSnowWaterCorner says how), and every corner carries the way out of the face it is on.
 // Made only when the level's floors are (AvPxBuildUp_FloorSheets); else nothing is made here. UNTIL THE WATER'S OWN SHADER DRAWS IT, the grounds a sheet are
 // still made beside it and are what is drawn: this mesh is made and counted, and drawn by nobody.
 // (ours, 2026-12-24) A wall's top edge this near a brink's corner is the wall under it. A brink is the floor's own end, and the wall under it shares that
@@ -1036,34 +1037,9 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	// THE FALLS, hung from the mesh's brinks (the top of this function, and water_faces.h)
 	size_t const surfaceCorners = mesh.corners.size(), surfaceIndices = mesh.indices.size();
 	float const winding = FloodSnow::GroundWinding(mesh.corners.data(), surfaceCorners, mesh.indices.data(), surfaceIndices);
-	std::vector<FloodSnow::SnowOpenEdge> open, mayBeBrinks;
-	FloodSnow::WallFeetBySquare feet;
-	long long alongWallFeet = 0;
-	float lowestY = 0.0f;
-	bool anyY = false;
+	std::vector<FloodSnow::SnowOpenEdge> open;
 
 	FloodSnow::FindOpenEdges(mesh, &open);
-	feet.Make(&walls, 0.0f);
-
-	for (FloodSnow::SnowOpenEdge const &o : open)
-	{
-		if ((size_t)o.a < surfaceCorners && (size_t)o.b < surfaceCorners && feet.Along(mesh.corners[o.a].x, mesh.corners[o.a].z, mesh.corners[o.b].x, mesh.corners[o.b].z))
-		{
-			alongWallFeet++;   // a floor's end at a wall's foot: the wall holds the water, nothing falls here
-			continue;
-		}
-
-		mayBeBrinks.push_back(o);
-	}
-
-	for (FloodSnowCorner const &corner : mesh.corners)
-	{
-		if (IsRealNumberFrom((double)corner.y, -1.0e9, 1.0e9) && (!anyY || corner.y > lowestY))
-		{
-			lowestY = corner.y;   // (y grows down) where a fall with no ground under it ends: the level's lowest ground
-			anyY = true;
-		}
-	}
 
 	// the ground under a place, as the MESH has it: a floor's water lies kLiftOffFloor over the floor, so both heights are the mesh's. Asked of EVERY floor
 	// of the level in the place's cell, not only of those the mesh lays: where the mesh stops at the line of a cell the field has no place in, the floor
@@ -1088,13 +1064,76 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		*y = floorY - FloodSnow::kLiftOffFloor;
 		return true;
 	};
+	// WHERE THE FIELD SENDS THE WATER THAT GOES OVER AN EDGE: asked of THE CARD'S OWN TABLE, the very numbers the card's step runs on (AvPxBuildUpCard next:
+	// a list a sheet, four a cell: a partner's place, under nothing for none, and a fall of its own written -(the low place + 2): water_under_cover.h). A
+	// number that is no place of these lists, or names a cell with no floor there, is no way
+	AvPxBuildUpCard const &card = AvPxBuildUpCardInputs;
+	auto const slotOf = [&](int32_t place, int side, int32_t *to) -> bool
+	{
+		size_t const sheet = (size_t)place / cells, cell = (size_t)place % cells, at = cell * 4u + (size_t)side;
+
+		if (place < 0 || side < 0 || side > 3 || sheet >= card.next.size() || at >= card.next[sheet].size())
+		{
+			return false;
+		}
+
+		float const said = card.next[sheet][at];
+
+		if (!IsRealNumberFrom(said, -1.0e8f, 1.0e8f))
+		{
+			return false;
+		}
+
+		long long const named = said >= -0.5f ? (long long)(said + 0.5f) : (said <= -1.5f ? (long long)(-said + 0.5f) - 2 : -1);
+
+		if (named < 0 || (size_t)named >= field.places || !has[(size_t)named])
+		{
+			return false;
+		}
+
+		*to = (int32_t)named;
+		return true;
+	};
+
+	// The edge's own place is the place of its floor a little way IN from its middle (a corner on the edge may stand on a line between cells; the floor
+	// inside it does not). Which of that place's sides is the way down, and to which place, is water_faces.h's AvPxFaces_WayDown, asked of the card's table
+	long long edgesWithNoPlace = 0;
+	auto const tableSends = [&](uint32_t ia, uint32_t ib, float edgeOutX, float edgeOutZ, float edgeY, AvPxFacesLanding *landing) -> bool
+	{
+		if ((size_t)ia >= surfaceCorners || (size_t)ib >= surfaceCorners)
+		{
+			return false;
+		}
+
+		FloodSnowCorner const &a = mesh.corners[ia], &b = mesh.corners[ib];
+		double const slopeX = 0.5 * ((double)a.downX + (double)b.downX) / 1000.0, slopeZ = 0.5 * ((double)a.downZ + (double)b.downZ) / 1000.0;
+		double const inX = 0.5 * ((double)a.x + (double)b.x) - (double)edgeOutX * (double)kAvPxFacesProbe, inZ = 0.5 * ((double)a.z + (double)b.z) - (double)edgeOutZ * (double)kAvPxFacesProbe;
+		double const edgeFloor = (double)edgeY + (double)FloodSnow::kLiftOffFloor;
+		double const floorIn = edgeFloor - (slopeX * (double)edgeOutX + slopeZ * (double)edgeOutZ) * (double)kAvPxFacesProbe;
+		AvPxCornerPlaces own = {};
+
+		if (!AvPxCorner_Places(field, inX, inZ, floorIn, slopeX, slopeZ, &own) || own.place[0] < 0)
+		{
+			edgesWithNoPlace++;
+			return false;
+		}
+
+		if (!AvPxFaces_WayDown(own.place[0], edgeOutX, edgeOutZ, (float)edgeFloor, slotOf, [&](int32_t place) { return groundY[(size_t)place]; }, landing))
+		{
+			return false;
+		}
+
+		landing->groundY -= FloodSnow::kLiftOffFloor;   // (the mesh's heights: its water lies that much over each floor)
+		return true;
+	};
+
 	// (for the log: whether the ground a fall lands on is a ceiling's back, whose water the mesh does not draw: the sheet's foot then ends on a bare floor)
 	auto const landsOnACeilingsBack = [&](AvPxFallCorner const &f) -> bool
 	{
 		float floorY = 0.0f;
 		int which = -1;
 
-		return f.hasLanding && FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, f.landX, f.landZ, f.landY + FloodSnow::kLiftOffFloor - 1.0f, &floorY, &which) && which >= 0 &&
+		return FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, f.landX, f.landZ, f.landY + FloodSnow::kLiftOffFloor - 1.0f, &floorY, &which) && which >= 0 &&
 			AvPxBuildUp_FloorIsACeilingsBack(which);
 	};
 
@@ -1115,7 +1154,7 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	std::vector<AvPxFallCorner> falls;
 	AvPxFacesStats faces;
 
-	AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, mayBeBrinks, groundUnder, wallUnder, anyY ? lowestY : 0.0f, (size_t)AvPxSnowCutMostCorners(), (size_t)AvPxSnowCutMostIndices(), &falls, &faces);
+	AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, open, groundUnder, tableSends, wallUnder, (size_t)AvPxSnowCutMostCorners(), (size_t)AvPxSnowCutMostIndices(), &falls, &faces);
 
 	long long onCeilingsBacks = 0;
 
@@ -1128,84 +1167,6 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	std::vector<float> outX, outZ;
 
 	AvPxFaces_WaysOut(mesh.corners, mesh.indices, winding, &outX, &outZ, &faces);
-
-	// A MEASURE (water_faces.h AvPxFaces_WallRisesAt says what and why): the brinks with a wall of the level RISING at them, which the list of wall feet
-	// missed: each is a fall hung down the back of a wall. 0 is right. Asked of the level's own polygons (no door's: a door is no wall), listed by square
-	long long behindWalls = 0;
-	double behindMm = 0.0;
-	std::vector<std::array<float, 3> > behindSaid;
-	{
-		std::vector<AlienWaysPolygon> const &level = AvPxSkyLevelPolygons();
-		std::unordered_map<uint64_t, std::vector<uint32_t> > uprightBy;
-
-		for (size_t p = 0; p < level.size() && p < 0xFFFFFFFFu; p++)
-		{
-			AlienWaysPolygon const &polygon = level[p];
-
-			if (polygon.corners < 3 || polygon.corners > kAlienWaysMostCorners || polygon.door != 0 || IsNaN(polygon.up) || !(std::fabs(polygon.up) <= 2.0f * kAvPxFacesWallUpright))
-			{
-				continue;   // (twice the measure's own angle: the level's stored number only chooses who is asked; the measure tells a wall by its corners)
-			}
-
-			int x0 = polygon.x[0], x1 = polygon.x[0], z0 = polygon.z[0], z1 = polygon.z[0];
-
-			for (int c = 1; c < polygon.corners; c++)
-			{
-				x0 = std::min(x0, polygon.x[c]);
-				x1 = std::max(x1, polygon.x[c]);
-				z0 = std::min(z0, polygon.z[c]);
-				z1 = std::max(z1, polygon.z[c]);
-			}
-
-			long long const cx0 = (long long)std::floor(((double)x0 - (double)kAvPxFacesHand) / 1000.0), cx1 = (long long)std::floor(((double)x1 + (double)kAvPxFacesHand) / 1000.0);
-			long long const cz0 = (long long)std::floor(((double)z0 - (double)kAvPxFacesHand) / 1000.0), cz1 = (long long)std::floor(((double)z1 + (double)kAvPxFacesHand) / 1000.0);
-
-			for (long long cz = cz0; cz <= cz1 && (cz1 - cz0) < 4096 && (cx1 - cx0) < 4096; cz++)
-			{
-				for (long long cx = cx0; cx <= cx1; cx++)
-				{
-					uprightBy[FloodSnow::WallFeetBySquare::KeyOf((int)cx, (int)cz)].push_back((uint32_t)p);
-				}
-			}
-		}
-
-		uint32_t ia = 0, ib = 0;
-
-		for (size_t sheet = 0; AvPxFaces_BrinkOfSheet(mesh.indices, surfaceIndices, sheet, &ia, &ib); sheet++)
-		{
-			if ((size_t)ia >= surfaceCorners || (size_t)ib >= surfaceCorners)
-			{
-				continue;
-			}
-
-			FloodSnowCorner const &a = mesh.corners[ia], &b = mesh.corners[ib];
-			float const mx = 0.5f * (a.x + b.x), mz = 0.5f * (a.z + b.z);
-
-			if (!IsRealNumberFrom((double)mx, -1.0e9, 1.0e9) || !IsRealNumberFrom((double)mz, -1.0e9, 1.0e9))
-			{
-				continue;
-			}
-
-			auto const list = uprightBy.find(FloodSnow::WallFeetBySquare::KeyOf((int)std::floor((double)mx / 1000.0), (int)std::floor((double)mz / 1000.0)));
-			bool rises = false;
-
-			for (size_t k = 0; list != uprightBy.end() && k < list->second.size() && !rises; k++)
-			{
-				rises = AvPxFaces_WallRisesAt(level[list->second[k]], kAlienWaysMostCorners, a.x, a.y, a.z, b.x, b.y, b.z);
-			}
-
-			if (rises)
-			{
-				behindWalls++;
-				behindMm += std::sqrt(((double)b.x - a.x) * ((double)b.x - a.x) + ((double)b.z - a.z) * ((double)b.z - a.z));
-
-				if (behindSaid.size() < 8)
-				{
-					behindSaid.push_back({ mx, 0.5f * (a.y + b.y), mz });
-				}
-			}
-		}
-	}
 
 	// what each corner reads: its floor is 8 mm under it (the builder's lift off the floor), and its slope is the corner's own (mm a metre)
 	std::vector<FloodSnowWaterCorner> records(mesh.corners.size());
@@ -1237,10 +1198,9 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		records[i] = record;
 	}
 
-	// a fall's row reads two places twice each: the brink's (the brink corner's own, where its water comes from) and the landing's (whose water its foot
-	// meets; none where the water leaves the level, or lands where the field has no place: the row hangs and fades). Its height under its brink goes where a
-	// surface corner keeps its share toward z
-	long long fallsNoBrinkPlace = 0, fallsNoLandingPlace = 0;
+	// a fall's row reads two places twice each: the brink's (the brink corner's own, where its water comes from) and the landing's (the place the table
+	// sends that water to, whose water its foot meets). Its height under its brink goes where a surface corner keeps its share toward z
+	long long fallsNoBrinkPlace = 0;
 
 	for (AvPxFallCorner const &f : falls)
 	{
@@ -1250,17 +1210,10 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		}
 
 		FloodSnowWaterCorner record = { { -1.0f, -1.0f, -1.0f, -1.0f }, 0.0f, f.below, 0.0f, 0.0f, f.hasWall ? kFloodSnowWaterFallOnWall : kFloodSnowWaterFallFree };
-		AvPxCornerPlaces landing = {};
 
 		record.name[0] = record.name[1] = records[f.brink].name[0];
+		record.name[2] = record.name[3] = AvPxTall_NameOfPlace(view.cellsX, view.cellsZ, sheets, (long long)f.landPlace);
 		fallsNoBrinkPlace += record.name[0] < 0.0f ? 1 : 0;
-
-		if (f.hasLanding && AvPxCorner_Places(field, (double)f.landX, (double)f.landZ, (double)f.landY + (double)FloodSnow::kLiftOffFloor, 0.0, 0.0, &landing))
-		{
-			record.name[2] = record.name[3] = AvPxTall_NameOfPlace(view.cellsX, view.cellsZ, sheets, (long long)landing.place[0]);
-		}
-
-		fallsNoLandingPlace += record.name[2] < 0.0f ? 1 : 0;
 		records[f.corner] = record;
 	}
 
@@ -1270,23 +1223,14 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		records[i].outZ = outZ[i];
 	}
 
-	std::string behindPlaces;
-
-	for (std::array<float, 3> const &at : behindSaid)
-	{
-		behindPlaces += " (" + std::to_string((long long)at[0]) + ", " + std::to_string((long long)at[1]) + ", " + std::to_string((long long)at[2]) + ")";
-	}
-
-	LogString("AvPx water surface: the falls: of " + std::to_string(open.size()) + " open edges, " + std::to_string(alongWallFeet) + " lie along a listed wall's foot (no brink), "
-		+ std::to_string(faces.brinks) + " are brinks (" + std::to_string(faces.brinkMm / 1000) + " m), " + std::to_string(faces.openEdges - faces.brinks - faces.refused)
-		+ " are neither (the ground goes on or steps up outside: an edge the mesh did not close, or the line of a cell the field has no place in), " + std::to_string(faces.refused) + " refused, and "
-		+ std::to_string(groundNotLaid) + " times the ground asked for was a floor the mesh does not lay; " + std::to_string(faces.columns) + " columns of "
-		+ std::to_string(kAvPxFacesRows) + " rows, " + std::to_string(faces.onWalls) + " rest on a wall under their brink, " + std::to_string(faces.noLanding) + " have no ground under them (they end at the level's lowest ground), "
-		+ std::to_string(onCeilingsBacks) + " land on a ceiling's back (a floor whose water is not drawn); "
+	LogString("AvPx water surface: the falls: of " + std::to_string(open.size()) + " open edges, " + std::to_string(faces.brinks) + " are brinks (" + std::to_string(faces.brinkMm) + " mm in all): the floor ends there and the card's table sends its water over to a lower place; at "
+		+ std::to_string(faces.notSent) + " the floor ends and the table sends none over (a wall's foot, the level's end, ground the field has no way to; " + std::to_string(edgesWithNoPlace) + " of them have no place of their own); at "
+		+ std::to_string(faces.openEdges - faces.brinks - faces.notSent - faces.refused) + " the ground goes on or steps up outside (an edge the mesh did not close, or the line of a cell the field has no place in); "
+		+ std::to_string(faces.refused) + " refused; " + std::to_string(groundNotLaid) + " times the ground asked for was a floor the mesh does not lay; " + std::to_string(faces.columns) + " columns of "
+		+ std::to_string(kAvPxFacesRows) + " rows, " + std::to_string(faces.onWalls) + " rest on a wall under their brink, " + std::to_string(faces.endOnThePlace)
+		+ " end at their landing place's ground for want of a floor of the level within a metre of it, " + std::to_string(onCeilingsBacks) + " land on a ceiling's back (a floor whose water is not drawn); "
 		+ std::to_string(faces.corners) + " corners and " + std::to_string(faces.triangles) + " triangles added, " + std::to_string(faces.capped) + " brinks left with no fall for the ground's caps; "
-		+ std::to_string(faces.faceTriangles) + " triangles are a face's (the risers' and the falls'); of the falls' corners " + std::to_string(fallsNoBrinkPlace) + " have no brink's place and "
-		+ std::to_string(fallsNoLandingPlace) + " no landing's place; MEASURED: " + std::to_string(behindWalls) + " brinks (" + std::to_string((long long)(behindMm / 1000.0))
-		+ " m) have a wall of the level rising at them that the wall feet's list missed (a fall behind a wall: 0 is right)" + (behindSaid.empty() ? std::string() : ", the first at" + behindPlaces));
+		+ std::to_string(faces.faceTriangles) + " triangles are a face's (the risers' and the falls'); of the falls' corners " + std::to_string(fallsNoBrinkPlace) + " have no brink's place");
 
 	AvPxWaterSurfaceCorners.swap(mesh.corners);
 	AvPxWaterSurfaceIndices.swap(mesh.indices);

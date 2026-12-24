@@ -2521,9 +2521,9 @@ namespace FloodSnow
 		DropCollapsedTriangles(mesh);
 	}
 
-	// THE WALL FEET, LISTED BY SQUARE, and whether an edge lies along one: both its ends within kAlongWallFoot of it seen from above. Two ask it, so it is one
-	// test: the snow's outline leaves such an edge out (SetOutlineDistances: the snow keeps its height against the wall), and the one water surface hangs no
-	// fall from one (a floor's end at a wall's foot is no brink: avpx_rain_roofs_level.cpp MakeWaterSurface)
+	// THE WALL FEET, LISTED BY SQUARE, and whether an edge lies along one: both its ends within kAlongWallFoot of it seen from above. The snow's outline
+	// leaves such an edge out (SetOutlineDistances: the snow keeps its height against the wall). A piece of its own so that its rows can ask it alone
+	// (tests/flood_snow_steps_test.cpp)
 	static const float kWallFootSquare = 1000.0f;   // mm: the squares the feet are listed in
 	static const float kAlongWallFoot = 2.0f;       // mm
 

@@ -124,8 +124,13 @@ struct Made
 	size_t cornersBefore = 0, indicesBefore = 0;
 };
 
+// WHAT THE WATER'S FIELD SAYS OF AN EDGE, for these rows. kTableAsTheLevel: the field agrees with the level's shape: it sends the water to the highest ground
+// under a point a little way out from the edge's middle (its place numbered 100 + that floor's place in the list), and nowhere when there is none.
+// kTableSendsNowhere: no edge has a way of the field over it. Any other number: every edge is sent over, to place 7, whose ground is at that height
+float const kTableAsTheLevel = -1.0e9f, kTableSendsNowhere = 1.0e9f;
+
 // (walls: whether a wall stands under every brink; lean: how far out it lies for each mm below the brink, as one piece 100 m tall; 0 a plumb wall)
-static Made Falls(Mesh mesh, std::vector<Floor> const &floors, float lowestY = 50000.0f, size_t mostCorners = 100000, size_t mostIndices = 100000, bool walls = true, float lean = 0.0f)
+static Made Falls(Mesh mesh, std::vector<Floor> const &floors, float table = kTableAsTheLevel, size_t mostCorners = 100000, size_t mostIndices = 100000, bool walls = true, float lean = 0.0f)
 {
 	Made made;
 
@@ -133,6 +138,35 @@ static Made Falls(Mesh mesh, std::vector<Floor> const &floors, float lowestY = 5
 	made.cornersBefore = mesh.corners.size();
 	made.indicesBefore = mesh.indices.size();
 	AvPxFaces_AddFalls(&made.mesh.corners, &made.mesh.indices, OpenEdges(mesh), [&](float x, float z, float underY, float *y) { return GroundUnder(floors, x, z, underY, y); },
+	                   [&](uint32_t a, uint32_t b, float outX, float outZ, float edgeY, AvPxFacesLanding *landing)
+	                   {
+		                   if (table == kTableSendsNowhere)
+		                   {
+			                   return false;
+		                   }
+
+		                   if (table != kTableAsTheLevel)
+		                   {
+			                   landing->place = 7;
+			                   landing->groundY = table;
+			                   return true;
+		                   }
+
+		                   float const x = 0.5f * (mesh.corners[a].x + mesh.corners[b].x) + outX * kAvPxFacesProbe, z = 0.5f * (mesh.corners[a].z + mesh.corners[b].z) + outZ * kAvPxFacesProbe;
+		                   bool found = false;
+
+		                   for (size_t f = 0; f < floors.size(); f++)
+		                   {
+			                   if (x >= floors[f].x0 && x <= floors[f].x1 && z >= floors[f].z0 && z <= floors[f].z1 && floors[f].y > edgeY - 3000.0f && (!found || floors[f].y < landing->groundY))
+			                   {
+				                   landing->place = 100 + (int32_t)f;
+				                   landing->groundY = floors[f].y;
+				                   found = true;
+			                   }
+		                   }
+
+		                   return found;
+	                   },
 	                   [walls, lean](float, float y, float, float, float, AvPxFacesWall *wall)
 	                   {
 		                   wall->pieces = 1;
@@ -142,7 +176,7 @@ static Made Falls(Mesh mesh, std::vector<Floor> const &floors, float lowestY = 5
 		                   wall->y[1] = (double)y + 100000.0;
 		                   return walls;
 	                   },
-	                   lowestY, mostCorners, mostIndices, &made.falls, &made.stats);
+	                   mostCorners, mostIndices, &made.falls, &made.stats);
 	return made;
 }
 
@@ -188,14 +222,14 @@ int main()
 			squares = squares && fabsf(f.below - 3000.0f * share * share) < 0.01f && fabsf(c.y - (top.y + f.below)) < 0.01f;
 			feet = feet && (row != kAvPxFacesRows || fabsf(c.y - 3000.0f) < 0.01f);
 			copies = copies && c.mark == top.mark;
-			lands = lands && f.hasLanding && f.hasWall && fabsf(f.landY - 3000.0f) < 0.01f && (f.landX < 0.0f || f.landX > 2000.0f || f.landZ < 0.0f || f.landZ > 2000.0f);
+			lands = lands && f.landPlace == 101 && f.hasWall && fabsf(f.landY - 3000.0f) < 0.01f;
 		}
 
 		Check(rests, "every row's corner rests plumb under its brink corner, which is a corner of the floor's own" + which);
 		Check(squares, "the rows' heights go by the square of the row (closer together at the top)" + which);
 		Check(feet, "every foot is on the yard's ground" + which);
 		Check(copies, "a fall's corner is a copy of its brink's corner, with its own height" + which);
-		Check(lands, "each knows its landing's point (outside the platform, at the yard's height), that it lands, and the wall under its brink" + which);
+		Check(lands, "each knows the place the field sends its water to (the yard's), where its column ends (the yard's height), and the wall under its brink" + which);
 
 		// the way out at every corner, and the sheet's front
 		std::vector<float> outX, outZ;
@@ -222,21 +256,8 @@ int main()
 
 	printf("a column stands the way its corner looks, and rests on the wall under it\n");
 	{
-		Made const plumb = Falls(Platform(true), PlatformAndYard());
-		bool diagonal = true;
-
-		for (AvPxFallCorner const &f : plumb.falls)
-		{
-			Corner const &top = plumb.mesh.corners[f.brink];
-
-			// each of the platform's corners is a bend of 90 degrees: its landing lies out along the diagonal, the same distance along x and along z
-			diagonal = diagonal && fabsf(fabsf(f.landX - top.x) - fabsf(f.landZ - top.z)) < 0.01f && fabsf(f.landX - top.x) > 50.0f;
-		}
-
-		Check(diagonal, "at a bend the column looks between its two brink edges: its landing is asked for out along the diagonal, whichever edge was found first");
-
 		// a wall that leans out 100 mm for each metre down: every row rests that far out along its corner's way
-		Made const leaning = Falls(Platform(true), PlatformAndYard(), 50000.0f, 100000, 100000, true, 0.1f);
+		Made const leaning = Falls(Platform(true), PlatformAndYard(), kTableAsTheLevel, 100000, 100000, true, 0.1f);
 		bool onTheWall = true;
 
 		for (AvPxFallCorner const &f : leaning.falls)
@@ -249,8 +270,8 @@ int main()
 
 		Check(onTheWall, "under a brink whose wall leans out, each row rests on the wall at its own height, not inside it");
 
-		Made const wild = Falls(Platform(true), PlatformAndYard(), 50000.0f, 100000, 100000, true, 1000.0f);
-		Made const back = Falls(Platform(true), PlatformAndYard(), 50000.0f, 100000, 100000, true, -3.0f);
+		Made const wild = Falls(Platform(true), PlatformAndYard(), kTableAsTheLevel, 100000, 100000, true, 1000.0f);
+		Made const back = Falls(Platform(true), PlatformAndYard(), kTableAsTheLevel, 100000, 100000, true, -3.0f);
 		bool held = true, never = true;
 
 		for (size_t i = 0; i < wild.falls.size(); i++)
@@ -264,7 +285,7 @@ int main()
 
 		Check(held, "a wall said to lie a kilometre out is held to the most a row may rest out");
 		Check(never, "and one said to lean back under its floor rests plumb: a row is never put behind its brink");
-		Check(leaning.stats.onWalls == 4 && Falls(Platform(true), PlatformAndYard(), 50000.0f, 100000, 100000, false, 0.1f).stats.onWalls == 0, "the brink corners with a wall under them are counted: all four, or none");
+		Check(leaning.stats.onWalls == 4 && Falls(Platform(true), PlatformAndYard(), kTableAsTheLevel, 100000, 100000, false, 0.1f).stats.onWalls == 0, "the brink corners with a wall under them are counted: all four, or none");
 
 		// a wall of two pieces under each corner: plumb for the first metre, then stepping out 300 mm over the next two (the yard is 3 m down)
 		// and one told with more pieces than a wall has, or with none: no wall, and the rows hang plumb
@@ -274,6 +295,7 @@ int main()
 
 			made.mesh = Platform(true);
 			AvPxFaces_AddFalls(&made.mesh.corners, &made.mesh.indices, OpenEdges(made.mesh), [&](float x, float z, float underY, float *y) { return GroundUnder(PlatformAndYard(), x, z, underY, y); },
+			                   [](uint32_t, uint32_t, float, float, float, AvPxFacesLanding *landing) { landing->place = 101; landing->groundY = 3000.0f; return true; },
 			                   [pieces](float, float y, float, float, float, AvPxFacesWall *wall)
 			                   {
 				                   wall->pieces = pieces;
@@ -285,7 +307,7 @@ int main()
 				                   wall->y[2] = (double)y + 3000.0;
 				                   return true;
 			                   },
-			                   50000.0f, 100000, 100000, &made.falls, &made.stats);
+			                   100000, 100000, &made.falls, &made.stats);
 			return made;
 		};
 
@@ -324,6 +346,10 @@ int main()
 
 		Check(made.stats.brinks == 2 && made.stats.brinkMm == 4000, "an edge with the floor going on outside is no brink, and neither is one at a step up: two of the four are left");
 		Check(made.stats.columns == 3, "the two brinks meet at one corner: three columns, not four");
+
+		Made const sentAnyway = Falls(Platform(true), floors, 3000.0f);
+
+		Check(sentAnyway.stats.brinks == 2 && sentAnyway.stats.notSent == 0, "and a field that sends water over EVERY edge makes no brink of those two: the floor does not end there (an edge the mesh did not close hangs no fall)");
 	}
 
 	{
@@ -334,33 +360,139 @@ int main()
 		Check(Falls(Platform(true), nearly).stats.brinks == 0 && Falls(Platform(true), lower).stats.brinks == 4, "ground 2 mm under an edge is the floor going on; 20 mm under it is a brink");
 	}
 
-	printf("no ground under a brink\n");
+	printf("the field decides where water goes: no way of the table, no fall\n");
 	{
-		std::vector<Floor> const alone = { { 0.0f, 0.0f, 2000.0f, 2000.0f, 0.0f } };
-		Made const made = Falls(Platform(true), alone, 7000.0f);
-		bool feet = true;
+		// the platform over its yard, and a field with no way over any of its edges (a wall's foot, the level's end): the level's shape alone hangs no fall
+		Made const noWay = Falls(Platform(true), PlatformAndYard(), kTableSendsNowhere);
 
-		for (size_t i = (size_t)kAvPxFacesRows - 1u; i < made.falls.size(); i += (size_t)kAvPxFacesRows)
+		Check(noWay.stats.brinks == 0 && noWay.stats.notSent == 4 && noWay.falls.empty() && noWay.mesh.corners.size() == noWay.cornersBefore && noWay.mesh.indices.size() == noWay.indicesBefore,
+		      "lower ground outside all four edges, and no way of the field over them: no brink, nothing added, four edges counted as not sent over");
+
+		// a floor with nothing under its edges, and a field that agrees (no ground, no place to send to): nothing falls into nothing
+		std::vector<Floor> const alone = { { 0.0f, 0.0f, 2000.0f, 2000.0f, 0.0f } };
+		Made const intoNothing = Falls(Platform(true), alone);
+
+		Check(intoNothing.stats.brinks == 0 && intoNothing.stats.notSent == 4 && intoNothing.falls.empty(), "a floor with nothing under its edges: no fall into nothing");
+
+		// the field sends to a place that is NOT lower (at the edge's own height, 2 mm under it, over it): no brink; 20 mm under it: a brink
+		Check(Falls(Platform(true), alone, 0.0f).stats.brinks == 0 && Falls(Platform(true), alone, 2.0f).stats.brinks == 0 && Falls(Platform(true), alone, -800.0f).stats.brinks == 0
+		      && Falls(Platform(true), alone, 0.0f).stats.notSent == 4 && Falls(Platform(true), alone, 20.0f).stats.brinks == 4,
+		      "a way of the field to a place at the edge's height, 2 mm under it or over it is no fall; to one 20 mm under it, it is");
+
+		unsigned const bits = 0x7FC00000u;
+		float none;
+
+		memcpy(&none, &bits, sizeof(none));
+		Check(Falls(Platform(true), alone, none).stats.brinks == 0, "and a place whose ground is no number is no place to fall to");
+	}
+
+	printf("which way down an edge's water goes, by the table\n");
+	{
+		// the edge's floor is place 10, at height 0. Toward +x the table passes its water to place 20, toward -x to 21, toward +z to 30, toward -z nowhere
+		auto const slotOf = [](int32_t place, int side, int32_t *to) { *to = side == 0 ? 20 : (side == 1 ? 21 : (side == 2 ? 30 : -1)); return place == 10 && side != 3; };
+		float ground20 = 3000.0f, ground21 = 0.0f, ground30 = 5000.0f;
+		auto const groundOf = [&](int32_t place) { return place == 20 ? ground20 : (place == 21 ? ground21 : (place == 30 ? ground30 : 0.0f)); };
+		AvPxFacesLanding landing;
+
+		Check(AvPxFaces_WayDown(10, 1.0f, 0.0f, 0.0f, slotOf, groundOf, &landing) && landing.place == 20 && landing.groundY == 3000.0f, "an end that looks along +x asks that side alone: its water goes to the place the table names there, 3 m lower");
+		Check(AvPxFaces_WayDown(10, 0.9397f, 0.3420f, 0.0f, slotOf, groundOf, &landing) && landing.place == 20, "20 degrees off the line it still asks one side (the other part is under a half)");
+		Check(AvPxFaces_WayDown(10, 0.8f, 0.6f, 0.0f, slotOf, groundOf, &landing) && landing.place == 20, "an end that runs askew asks both sides, and lands on the side with the larger part of its way out");
+		Check(AvPxFaces_WayDown(10, 0.6f, 0.8f, 0.0f, slotOf, groundOf, &landing) && landing.place == 30, "the other way round, the other side's place");
+		Check(AvPxFaces_WayDown(10, 0.70711f, 0.70711f, 0.0f, slotOf, groundOf, &landing) && landing.place == 30 && landing.groundY == 5000.0f, "at 45 degrees the two tie, and the lower ground is the landing");
+
+		AvPxFacesLanding kept;
+
+		kept.place = 77;
+		Check(!AvPxFaces_WayDown(10, -1.0f, 0.0f, 0.0f, slotOf, groundOf, &kept) && kept.place == 77, "a side whose place lies at the edge's own height is no way down: the water goes on there, and nothing is written");
+		Check(!AvPxFaces_WayDown(10, 0.0f, -1.0f, 0.0f, slotOf, groundOf, &kept) && !AvPxFaces_WayDown(11, 1.0f, 0.0f, 0.0f, slotOf, groundOf, &kept) && kept.place == 77,
+		      "a side the table passes nothing over, and a place the table does not know: no way down");
+
+		// askew toward -x and +z: -x is no way down (level), +z is: the fall hangs, toward +z, though -x has the larger part
+		Check(AvPxFaces_WayDown(10, -0.8f, 0.6f, 0.0f, slotOf, groundOf, &landing) && landing.place == 30, "with two sides asked and only one a way down, that one is the landing, whichever has the larger part");
+
+		ground20 = 2.0f;
+		Check(!AvPxFaces_WayDown(10, 1.0f, 0.0f, 0.0f, slotOf, groundOf, &kept), "a place 2 mm lower is the same floor going on");
+		ground20 = 20.0f;
+		Check(AvPxFaces_WayDown(10, 1.0f, 0.0f, 0.0f, slotOf, groundOf, &landing) && landing.place == 20, "20 mm lower is a way down");
+
+		unsigned const bits = 0x7FC00000u;
+		float none;
+
+		memcpy(&none, &bits, sizeof(none));
+		ground20 = none;
+		Check(!AvPxFaces_WayDown(10, 1.0f, 0.0f, 0.0f, slotOf, groundOf, &kept) && !AvPxFaces_WayDown(10, none, 0.0f, 0.0f, slotOf, groundOf, &kept) && !AvPxFaces_WayDown(10, 1.0f, 0.0f, none, slotOf, groundOf, &kept)
+		      && !AvPxFaces_WayDown(-1, 1.0f, 0.0f, 0.0f, slotOf, groundOf, &kept) && !AvPxFaces_WayDown(10, 1.0f, 0.0f, 0.0f, slotOf, groundOf, nullptr) && kept.place == 77,
+		      "a ground, a way out or a floor that is no number, no place, nowhere to write: no way down, and nothing is written");
+	}
+
+	printf("where a fall's rows end\n");
+	{
+		// the field's place for the water lies at 7 m, and no floor of the level is under the columns: they end at that place's ground
+		std::vector<Floor> const alone = { { 0.0f, 0.0f, 2000.0f, 2000.0f, 0.0f } };
+		Made const onThePlace = Falls(Platform(true), alone, 7000.0f);
+		bool feet = onThePlace.falls.size() == 4u * (size_t)kAvPxFacesRows;
+
+		for (size_t i = (size_t)kAvPxFacesRows - 1u; i < onThePlace.falls.size(); i += (size_t)kAvPxFacesRows)
 		{
-			feet = feet && !made.falls[i].hasLanding && fabsf(made.mesh.corners[made.falls[i].corner].y - 7000.0f) < 0.01f;
+			feet = feet && onThePlace.falls[i].landPlace == 7 && fabsf(onThePlace.mesh.corners[onThePlace.falls[i].corner].y - 7000.0f) < 0.01f && fabsf(onThePlace.falls[i].landY - 7000.0f) < 0.01f;
 		}
 
-		Check(made.stats.brinks == 4 && made.stats.noLanding == 4 && feet, "a floor with nothing under its edges: four brinks, each column ending at the lowest height given, marked as having no landing");
+		Check(onThePlace.stats.brinks == 4 && onThePlace.stats.endOnThePlace == 4 && feet, "with no floor under a column near its landing place's ground, the column ends at that ground: four of four, counted");
 
-		Made const lowestOver = Falls(Platform(true), alone, -500.0f);
+		// the place's ground is told at 3 m, and the level's own floor under the columns lies at 3.4 m (the cell's ground is another tread): they end on the floor
+		std::vector<Floor> const treads = { { 0.0f, 0.0f, 2000.0f, 2000.0f, 0.0f }, { -10000.0f, -10000.0f, 12000.0f, 12000.0f, 3400.0f } };
+		Made const onTheFloor = Falls(Platform(true), treads, 3000.0f);
+		bool onIt = onTheFloor.falls.size() == 4u * (size_t)kAvPxFacesRows;
 
-		Check(lowestOver.falls.size() == 4u * (size_t)kAvPxFacesRows && lowestOver.mesh.corners[lowestOver.falls[(size_t)kAvPxFacesRows - 1u].corner].y > 0.0f,
-		      "a lowest height that is over the brink still gives a column that goes down");
+		for (size_t i = (size_t)kAvPxFacesRows - 1u; i < onTheFloor.falls.size(); i += (size_t)kAvPxFacesRows)
+		{
+			onIt = onIt && fabsf(onTheFloor.mesh.corners[onTheFloor.falls[i].corner].y - 3400.0f) < 0.01f;
+		}
+
+		Check(onIt && onTheFloor.stats.endOnThePlace == 0, "a floor of the level under the column within a metre of the place's ground is where the rows end: on the floor that is really there");
+
+		// a ledge 2 m over the place's ground, between the brink and the landing, is another floor's: passed by; and a floor 1.5 m UNDER the place's ground is not it either
+		std::vector<Floor> const ledge = { { 0.0f, 0.0f, 2000.0f, 2000.0f, 0.0f }, { -10000.0f, -10000.0f, 12000.0f, 12000.0f, 1000.0f }, { -10000.0f, -10000.0f, 12000.0f, 12000.0f, 3000.0f } };
+		std::vector<Floor> const farUnder = { { 0.0f, 0.0f, 2000.0f, 2000.0f, 0.0f }, { -10000.0f, -10000.0f, 12000.0f, 12000.0f, 4500.0f } };
+		Made const pastTheLedge = Falls(Platform(true), ledge, 3000.0f), notThatFar = Falls(Platform(true), farUnder, 3000.0f);
+
+		Check(pastTheLedge.falls.size() == 4u * (size_t)kAvPxFacesRows && fabsf(pastTheLedge.mesh.corners[pastTheLedge.falls[(size_t)kAvPxFacesRows - 1u].corner].y - 3000.0f) < 0.01f,
+		      "a ledge 2 m over the landing place's ground is passed by: the rows end at the landing's own floor");
+		Check(notThatFar.falls.size() == 4u * (size_t)kAvPxFacesRows && fabsf(notThatFar.mesh.corners[notThatFar.falls[(size_t)kAvPxFacesRows - 1u].corner].y - 3000.0f) < 0.01f
+		      && notThatFar.stats.endOnThePlace == 4, "a floor a metre and a half under the place's ground is not the landing's: the rows end at the place's ground");
+	}
+
+	printf("where two brinks meet at a corner\n");
+	{
+		// a platform whose +x edge is sent to a place at 3 m and whose other edges to one at 5 m: the corners the +x edge shares take the deeper landing
+		Mesh const mesh = Platform(true);
+		Made made;
+
+		made.mesh = mesh;
+		made.cornersBefore = mesh.corners.size();
+		made.indicesBefore = mesh.indices.size();
+		AvPxFaces_AddFalls(&made.mesh.corners, &made.mesh.indices, OpenEdges(mesh), [](float, float, float, float *) { return false; },
+		                   [](uint32_t, uint32_t, float outX, float, float, AvPxFacesLanding *landing) { landing->place = outX > 0.5f ? 3 : 5; landing->groundY = outX > 0.5f ? 3000.0f : 5000.0f; return true; },
+		                   [](float, float, float, float, float, AvPxFacesWall *) { return false; }, 100000, 100000, &made.falls, &made.stats);
+
+		bool deeper = made.falls.size() == 4u * (size_t)kAvPxFacesRows;
+
+		for (AvPxFallCorner const &f : made.falls)
+		{
+			deeper = deeper && f.landPlace == 5 && fabsf(f.landY - 5000.0f) < 0.01f;
+		}
+
+		Check(made.stats.brinks == 4 && deeper, "a corner two brinks meet at has one column, and it is the deeper fall's: its landing is the place whose ground is the lower");
 	}
 
 	printf("the caps\n");
 	{
-		Made const noRoom = Falls(Platform(true), PlatformAndYard(), 50000.0f, 4 + 2 * (size_t)kAvPxFacesRows + 1);
+		Made const noRoom = Falls(Platform(true), PlatformAndYard(), kTableAsTheLevel, 4 + 2 * (size_t)kAvPxFacesRows + 1);
 
 		Check(noRoom.stats.capped > 0 && noRoom.mesh.corners.size() <= 4 + 2 * (size_t)kAvPxFacesRows + 1, "past the corners' cap no column is made, and the brinks left with no fall are counted (" +
 		      std::to_string(noRoom.stats.capped) + ")");
 
-		Made const noIndices = Falls(Platform(true), PlatformAndYard(), 50000.0f, 100000, 6 + 6 * (size_t)kAvPxFacesRows);
+		Made const noIndices = Falls(Platform(true), PlatformAndYard(), kTableAsTheLevel, 100000, 6 + 6 * (size_t)kAvPxFacesRows);
 
 		Check(noIndices.stats.capped == 3 && noIndices.mesh.indices.size() == 6 + 6 * (size_t)kAvPxFacesRows, "past the indices' cap no sheet is made: one of the four, three counted");
 
@@ -406,7 +538,8 @@ int main()
 
 		named.mesh = pastEnd;
 		AvPxFaces_AddFalls(&named.mesh.corners, &named.mesh.indices, edges, [&](float x, float z, float underY, float *y) { return GroundUnder(PlatformAndYard(), x, z, underY, y); },
-		                   [](float, float, float, float, float, AvPxFacesWall *) { return false; }, 50000.0f, 100000, 100000, &named.falls, &named.stats);
+		                   [](uint32_t, uint32_t, float, float, float, AvPxFacesLanding *landing) { landing->place = 101; landing->groundY = 3000.0f; return true; },
+		                   [](float, float, float, float, float, AvPxFacesWall *) { return false; }, 100000, 100000, &named.falls, &named.stats);
 		Check(named.stats.refused == 3 && named.stats.brinks == 4, "an edge that names a corner past the end, one of no length, and one of a triangle past the end are refused; the rest are made");
 
 		Mesh thin;
@@ -515,67 +648,6 @@ int main()
 		      !AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, nullptr) && !AvPxFaces_WallAlongWay(2, nullptr, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, &kept) &&
 		      kept.pieces == 7,
 		      "no pieces, more than a wall has, a piece, a place or a way that is no number, nowhere to write, no list: no wall, and nothing is written");
-	}
-
-	printf("the brink a fall's sheet hangs from\n");
-	{
-		Made const made = Falls(Platform(true), PlatformAndYard());
-		std::vector<Edge> const open = OpenEdges(Platform(true));
-		bool each = true;
-		uint32_t a = 0, b = 0;
-		size_t sheets = 0;
-
-		for (; AvPxFaces_BrinkOfSheet(made.mesh.indices, made.indicesBefore, sheets, &a, &b); sheets++)
-		{
-			each = each && sheets < open.size() && a == open[sheets].a && b == open[sheets].b;
-		}
-
-		Check(sheets == 4 && each, "a platform's four sheets name its four open edges, each with its two corners in the edge's own order");
-		Check(!AvPxFaces_BrinkOfSheet(made.mesh.indices, made.indicesBefore, 4, &a, &b) && !AvPxFaces_BrinkOfSheet(made.mesh.indices, made.mesh.indices.size() + 9, 0, &a, &b) &&
-		      !AvPxFaces_BrinkOfSheet(made.mesh.indices, made.indicesBefore, 0, nullptr, &b) && !AvPxFaces_BrinkOfSheet(made.mesh.indices, made.mesh.indices.size() - 6, 0, &a, &b),
-		      "past the last sheet, a start past the mesh's end, nowhere to write, or less than a whole sheet left: none");
-	}
-
-	printf("a wall rising at a brink (the measure of what the wall feet's list missed)\n");
-	{
-		struct Wall
-		{
-			int corners;
-			int x[8], y[8], z[8];
-		};
-
-		// the brink: an edge along z at x = 1000, 2 m long, at height 0 (y grows down: a wall that rises has smaller y)
-		auto const rises = [](Wall const &w) { return AvPxFaces_WallRisesAt(w, 8, 1000.0f, 0.0f, 0.0f, 1000.0f, 0.0f, 2000.0f); };
-		// an upright rectangle in the plane x = at, from z0 to z1, from the height `bottom` up to `top`
-		auto const along = [](int at, int z0, int z1, int bottom, int top) { return Wall{ 4, { at, at, at, at }, { bottom, bottom, top, top }, { z0, z1, z1, z0 } }; };
-
-		Check(rises(along(1000, 0, 2000, 0, -2500)), "a wall 2.5 m tall standing on the brink's edge rises at it");
-		Check(rises(along(1060, 0, 2000, 0, -2500)) && rises(along(940, 0, 2000, 120, -2500)) && !rises(along(1150, 0, 2000, 0, -2500)),
-		      "60 mm out from the edge, or 60 mm in and sunk into the ground: it still stands at the brink; 150 mm out it does not");
-		Check(!rises(along(1000, 0, 2000, 3000, 0)), "the wall UNDER the brink, the one the fall runs down, does not rise at it");
-		Check(!rises(along(1000, 0, 2000, 0, -30)) && rises(along(1000, 0, 2000, 0, -50)), "a lip of paint 30 mm tall is no wall; 50 mm is");
-		Check(!rises(along(1000, 0, 2000, -2000, -2500)), "a lintel 2 m over the brink (a doorway's top) is no wall standing at it");
-		Check(!rises(along(1000, 0, 800, 0, -2500)) && rises(along(1000, 900, 5000, 0, -2500)), "a wall that ends before the brink's middle does not stand at it; one that starts before it and goes on does");
-		Check(!rises(Wall{ 4, { 500, 1500, 1500, 500 }, { 0, 0, -2500, -2500 }, { 1000, 1000, 1000, 1000 } }), "a wall ACROSS the brink (a pillar's side, a wall the brink runs into) does not");
-		Check(!rises(Wall{ 4, { 1000, 1000, 1900, 1900 }, { 0, 0, -2500, -2500 }, { 0, 2000, 2000, 0 } }), "a face leaning 20 degrees is no wall");
-		Check(rises(Wall{ 4, { 1000, 1000, 1200, 1200 }, { 0, 0, -2500, -2500 }, { 0, 2000, 2000, 0 } }), "one leaning under 5 degrees is");
-
-		unsigned const bits = 0x7FC00000u;
-		float none;
-
-		memcpy(&none, &bits, sizeof(none));
-
-		Wall const good = along(1000, 0, 2000, 0, -2500);
-		Wall two = good, many = good, flat = good;
-
-		two.corners = 2;
-		many.corners = 900;
-		flat.y[2] = flat.y[3] = 0;   // (all its corners at one height and on one line seen from above: no area)
-
-		Check(!rises(two) && !rises(many) && !rises(flat), "a polygon of two corners, of more than a polygon has, or of no area: no wall");
-		Check(!AvPxFaces_WallRisesAt(good, 8, none, 0.0f, 0.0f, 1000.0f, 0.0f, 2000.0f) && !AvPxFaces_WallRisesAt(good, 8, 1000.0f, 0.0f, 0.0f, 1000.0f, none, 2000.0f) &&
-		      !AvPxFaces_WallRisesAt(good, 8, 1000.0f, 0.0f, 1000.0f, 1000.0f, 0.0f, 1000.2f),
-		      "a brink with an end that is no number, or half a millimetre long: none");
 	}
 
 	if (checksFailed)
