@@ -2456,6 +2456,7 @@ namespace
 
 				card.cells = byCells;
 				card.next = byTable;
+				card.parts = floorsKept.floors.part;   // (a sheet each, a cell each: checked for its size where it is read)
 				card.doors.assign(cells, 0.0f);
 				card.doorUnder.assign(cells, -1.0f);
 

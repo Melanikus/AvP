@@ -249,6 +249,9 @@ struct AvPxBuildUpCard
 	                              // water_floor_sheets.h). Four numbers a cell: whether it has a ground on that sheet (1 or 0), its share of the rain or the snowfall (WATER: 1 on real
 	                              // ground under the sky, -1 on a ceiling's back, 0 under cover, which only receives), the most it holds (mm), its ground's y (a sheet with no ground
 	                              // in a cell holds a y a read blended across its edge can stay on: today the first sheet's)
+	std::vector<std::vector<int32_t> > parts;   // a sheet each, one number a cell: THE PART the cell's floor on that sheet belongs to (water_floor_sheets.h: floor faces joined edge to
+	                              // edge), -1 for none. Only with a sheet a floor; no lists: no parts are known (two sheets), and no part is larger than another. Read by the card's
+	                              // choice of which sheet copies which across a way in (water_under_cover.h AvPxUnderCover_GhostSources); never sent to the card
 	std::vector<float> doorUnder; // one a cell, beside `doors`: THE SHEET of the ground under a door's face (the highest floor under it: the floors', a sheet a floor); -1 where
 	                              // the cell is no door's. Empty: the second sheet, as it is with two sheets
 	std::vector<float> lips;      // four numbers a cell: the snow it holds at most when it is a lip's high cell (else -1), then up to three high cells

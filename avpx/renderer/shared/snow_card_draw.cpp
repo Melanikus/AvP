@@ -1030,7 +1030,16 @@ namespace
 				floors.sheets = card.sheets;
 				floors.has.assign(sheets, std::vector<uint8_t>(count, 0));
 				floors.ground.assign(sheets, std::vector<float>(count, 0.0f));
-				floors.part.assign(sheets, std::vector<int32_t>(count, -1));   // (the build-up names no parts yet: none is larger than another)
+				floors.part.assign(sheets, std::vector<int32_t>(count, -1));   // (no parts known: none is larger than another)
+
+				// (with a sheet a floor the build-up names each floor's part; a list that is not the map's is no list)
+				for (size_t s = 0; s < sheets && inputs.parts.size() >= sheets; s++)
+				{
+					if (inputs.parts[s].size() == count)
+					{
+						floors.part[s] = inputs.parts[s];
+					}
+				}
 				floors.sky.assign(count, -1);
 
 				for (size_t s = 0; s < sheets; s++)
