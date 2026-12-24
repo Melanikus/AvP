@@ -566,10 +566,10 @@ int main()
 	printf("the bodies' waves at the line where the two sheets meet (flood_snow_draw.cpp, read as text)\n");
 	{
 		std::string const draw = ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp");
-		size_t const from = draw.find("// THE GROUND UNDER COVER (water under cover: water_under_cover.h)"), to = draw.find("static bool toldUnder = false;");
+		size_t const from = draw.find("// THE GROUND UNDER COVER (water under cover: water_under_cover.h)"), to = draw.find("if (!toldUnder[sheet])");
 		std::string const under = (from != std::string::npos && to != std::string::npos && to > from) ? draw.substr(from, to - from) : std::string();
 
-		Check(!under.empty() && Has(under, "Draw(device, underGroundLayer);"), "the part that draws the ground under cover is found");
+		Check(!under.empty() && Has(under, "DrawRange(device, underGroundLayer, range.firstIndex, range.indexCount);"), "the part that draws the ground under cover (each later sheet by its range) is found");
 		Check(!Has(under, "noWaves") && !Has(under, "SetTexture(6,") && !Has(under, "SetPixelShaderConstantF(12,") && !Has(under, "SetVertexShaderConstantF(19,"),
 			"it leaves the waves' picture and its two places as the first sheet's draw set them: a corner of either sheet on the line reads the same rise, so a wave does not tear the surface there");
 	}

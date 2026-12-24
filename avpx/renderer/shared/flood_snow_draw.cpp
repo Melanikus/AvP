@@ -60,6 +60,7 @@
 #include "snow_tint.h"   // the snow's developer tint: each layer a colour of its own (-rendersnowtint)
 #include "snow_cover.h"  // whether the stencil decides where the snow lies (-rendersnowcover=stencil)
 #include "card_material.h"   // the card build-up's material: snow or water (the ground draws the field as water)
+#include "water_tall.h"   // the tall picture's rows: where each sheet's first row lies (AvPxTall_FirstRow)
 #include "avpx_weather_buildup.h"   // AvPxCardWater_On: whether this level's card field is water; kAvPxEdgeDropsFrom: the hard angle's drop (the curtain is whole from it)
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
@@ -1213,6 +1214,21 @@ namespace
 		}
 	}
 
+	// ONE RANGE of an indexed layer: indexCount indices from firstIndex (the water's later sheets share one layer, a range each). Nothing is drawn for a layer that is not indexed or a range outside it
+	void DrawRange(LPDIRECT3DDEVICE9 device, LayerBuffer const &b, unsigned firstIndex, unsigned indexCount)
+	{
+		if (!b.buffer || b.used < 3 || !b.indices || indexCount < 3 || indexCount % 3 != 0 || firstIndex > b.indexUsed || indexCount > b.indexUsed - firstIndex)
+		{
+			return;
+		}
+
+		if (SUCCEEDED(device->SetStreamSource(0, b.buffer, 0, sizeof(FloodSnowCorner))) && SUCCEEDED(device->SetIndices(b.indices)))
+		{
+			device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, b.used, firstIndex, indexCount / 3);
+			cornersDrawn += indexCount;
+		}
+	}
+
 	long long TrianglesOf(LayerBuffer const &b)
 	{
 		return !b.buffer || b.used < 3 ? 0 : (b.indices && b.indexUsed >= 3 ? (long long)(b.indexUsed / 3) : (long long)(b.used / 3));
@@ -1840,7 +1856,8 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 
 		// THE GROUND UNDER COVER (water), the same way and under the same checks; with none this level the layer is let go
 		bool const haveUnder = source->underGround && source->underGroundIndices && source->underGroundCorners >= 3 && source->underGroundCorners <= FloodSnow::Grid().groundVertices
-			&& source->underGroundIndexCount >= 3 && source->underGroundIndexCount % 3 == 0 && source->underGroundIndexCount <= FloodSnow::Grid().groundIndices;
+			&& source->underGroundIndexCount >= 3 && source->underGroundIndexCount % 3 == 0 && source->underGroundIndexCount <= FloodSnow::Grid().groundIndices
+			&& source->underSheets && source->underSheetCount >= 2;   // (and the later sheets' ranges of it: one layer holds them all, each drawn by its own)
 
 		if (underGroundOnCard != source->cutGroundVersion || (haveUnder && !underGroundLayer.made))
 		{
@@ -3840,39 +3857,48 @@ void AvPxFloodSnow_DrawOnCard()
 					// the surface tore along the line whenever a body moved nearby. The picture is one, laid round the player by the world's x and z, so a corner of
 					// either sheet on the line reads the same rise: the stage and the two constants are left as the first sheet's draw set them. (The waves themselves
 					// are still made from the first sheet's water alone: a body walking under cover makes none yet.)
-					if (water && depthFromCard && underGroundLayer.made && underGroundLayer.used >= 3 && underGroundOnCard == source->cutGroundVersion && (onlySheet < 0 || onlySheet == 1))
+					// EACH LATER SHEET, by its range of the one layer, with ITS rows of the tall picture: the sheet's first row is water_tall.h's, and it is drawn only when the card has that
+					// sheet this frame (its pictures are as tall as the sheets lie) and the picture is tall enough for it
+					static bool toldUnder[kAvPxTallMostSheets] = {};
+					int const sheetsReady = AvPxSnowCard_SheetsReady();
+
+					for (int sheet = 1; water && depthFromCard && underGroundLayer.made && underGroundLayer.used >= 3 && underGroundOnCard == source->cutGroundVersion && source->underSheets
+						&& sheet < source->underSheetCount && sheet < kAvPxTallMostSheets; sheet++)
 					{
-						// (drawn only when the card has both sheets this frame: its pictures are as tall as the two lie, and the second sheet's rows start after the first's and an empty row)
-						if (AvPxSnowCard_SheetsReady() == 2 && groundCells && cardRowsAll >= 2 * view.cellsZ + 1)
+						int const firstRow = AvPxTall_FirstRow(view.cellsZ, sheetsReady, sheet);
+						FloodSnowSheetRange const range = source->underSheets[sheet];
+
+						if (!(onlySheet < 0 || onlySheet == sheet) || range.indexCount < 3 || sheetsReady <= sheet || !groundCells || firstRow < 0 || cardRowsAll < firstRow + view.cellsZ)
 						{
-							float const underCardRows[4] = { (float)view.cellsZ, (float)(view.cellsZ + 1), cardRows[2], cardRows[3] };
-							IDirect3DTexture9 *const underFlux = groundFlux;
-							float const underFluxLook[4] = { underFlux ? 1.0f : 0.0f, fluxLook[1], fluxLook[2], 0.0f };
+							continue;
+						}
 
-							device->SetVertexShaderConstantF(20, underCardRows, 1);
-							device->SetPixelShaderConstantF(31, underCardRows, 1);
-							device->SetPixelShaderConstantF(10, underFluxLook, 1);
-							// (the depth read's rule for a floor standing over its cell's ground: snowPools.fxh ReadCardDepthOnGround, use 2: under cover a cell's
-							// other floors are laid too, and a rail's top is wet only by what stands over it)
-							float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };
-							device->SetVertexShaderConstantF(13, underGroundRead, 1);
-							device->SetPixelShaderConstantF(8, underGroundRead, 1);
-							Draw(device, underGroundLayer);
-							device->SetVertexShaderConstantF(13, groundRead, 1);
-							device->SetPixelShaderConstantF(8, groundRead, 1);
-							// (put back for whatever the ground's shader draws next with these: the first sheet's rows; the pictures are the same ones)
-							device->SetVertexShaderConstantF(20, cardRows, 1);
-							device->SetPixelShaderConstantF(31, cardRows, 1);
-							device->SetPixelShaderConstantF(10, fluxLook, 1);
+						float const underCardRows[4] = { (float)view.cellsZ, (float)firstRow, cardRows[2], cardRows[3] };
+						IDirect3DTexture9 *const underFlux = groundFlux;
+						float const underFluxLook[4] = { underFlux ? 1.0f : 0.0f, fluxLook[1], fluxLook[2], 0.0f };
 
-							static bool toldUnder = false;
+						device->SetVertexShaderConstantF(20, underCardRows, 1);
+						device->SetPixelShaderConstantF(31, underCardRows, 1);
+						device->SetPixelShaderConstantF(10, underFluxLook, 1);
+						// (the depth read's rule for a floor standing over its cell's ground: snowPools.fxh ReadCardDepthOnGround, use 2: under cover a cell's
+						// other floors are laid too, and a rail's top is wet only by what stands over it)
+						float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };
+						device->SetVertexShaderConstantF(13, underGroundRead, 1);
+						device->SetPixelShaderConstantF(8, underGroundRead, 1);
+						DrawRange(device, underGroundLayer, range.firstIndex, range.indexCount);
+						device->SetVertexShaderConstantF(13, groundRead, 1);
+						device->SetPixelShaderConstantF(8, groundRead, 1);
+						// (put back for whatever the ground's shader draws next with these: the first sheet's rows; the pictures are the same ones)
+						device->SetVertexShaderConstantF(20, cardRows, 1);
+						device->SetPixelShaderConstantF(31, cardRows, 1);
+						device->SetPixelShaderConstantF(10, fluxLook, 1);
 
-							if (!toldUnder)
-							{
-								toldUnder = true;
-								LogString("AvPx under cover: the second sheet's ground is drawn (" + std::to_string(TrianglesOf(underGroundLayer)) + " triangles), reading the tall picture's second sheet: its depth, cells"
-									+ std::string(underFlux ? " and flux" : " (no flux: all still)") + " (said once)");
-							}
+						if (!toldUnder[sheet])
+						{
+							toldUnder[sheet] = true;
+							LogString(std::string("AvPx under cover: the ") + (sheet == 1 ? std::string("second sheet's") : "sheet number " + std::to_string(sheet + 1) + "'s") + " ground is drawn (" + std::to_string(range.indexCount / 3)
+								+ " triangles), reading the tall picture's " + (sheet == 1 ? std::string("second") : "number " + std::to_string(sheet + 1)) + " sheet: its depth, cells"
+								+ std::string(underFlux ? " and flux" : " (no flux: all still)") + " (said once)");
 						}
 					}
 					TellPassOnce(kSnowPassGround, TrianglesOf(cutGroundLayer), std::string("the CUT's one mesh (each corner's exact distance to the edge); its depth from ") +
