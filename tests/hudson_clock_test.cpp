@@ -107,7 +107,7 @@ static void TestTheUse()
 
 	Check(hudson.find("static DWORD HudsonRunClock()") != std::string::npos, "hudson.cpp has HudsonRunClock, which is HudsonClock::Now");
 	Check(hudson.find("HudsonClock::Now(RenderSeam_FixedTime, GlobalFrameCounter,") != std::string::npos, "and gives it the fixed-time switch and the game's frame count");
-	Check(CountOf(hudson, "DWORD const now = HudsonRunClock();") == 2, "the gun= run's steps and the crouch's read it");
+	Check(CountOf(hudson, "DWORD const now = HudsonRunClock();") == 3, "the gun= run's steps, the crouch's and the walk's (WalkHim) read it");
 	Check(CountOf(hudson, "DWORD const clock = HudsonRunClock();") == 1, "and the mirror pictures");
 	Check(CountOf(hudson, "holdStartedAt = HudsonRunClock();") == 1, "a hold starts by it");
 	Check(CountOf(hudson, "HudsonRunClock() - holdStartedAt >= (DWORD)plan.holdSeconds") == 3, "and ends, and takes its picture and its vision check by it");

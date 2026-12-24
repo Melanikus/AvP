@@ -1331,6 +1331,48 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkburststep=1000 walkdwell=60 walklook=63", kHudsonRefusedWalkDwellPastLook);
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkburststep=1000 walkdwell=60 walklook=64", &plan) == 0, "a row of 5 pictures a second apart ends 4 s after its first: 64 is enough");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkdwell=60 walklook=61", &plan) == 0, "a row's default 200 ms step: 5 pictures end 0.8 s after the first, 61 is enough");
+
+	// walkwait=: the walk starts this many seconds after the level starts, not 3. A hidden walk can wait N seconds after the level starts before the marine moves, so he walks through water that has had time to stand
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190", &plan) == 0 && plan.walkWaitSeconds == 190 && plan.walkWaitSaid, "the walk can wait 190 seconds");
+	Check(HudsonPlan_WalkStartsAfterMs(&plan) == 190000, "and starts at 190 seconds, not at 3");
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && !plan.walkWaitSaid && plan.walkWaitSeconds == 0 && HudsonPlan_WalkStartsAfterMs(&plan) == 3000, "with no word the walk starts at 3000 ms, as before");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 seconds=10 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && HudsonPlan_WalkStartsAfterMs(&plan) == 3000, "and a short plan with no word is not held to anything new");
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=0", &plan) == 0 && plan.walkWaitSaid && HudsonPlan_WalkStartsAfterMs(&plan) == 0, "walkwait=0 starts the walk at once");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkwait=0", &plan) == 0, "and asks nothing of a short run");
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=600 seconds=700", &plan) == 0 && plan.walkWaitSeconds == 600 && HudsonPlan_WalkStartsAfterMs(&plan) == 600000, "600 is the most");
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=601", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=-1", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=2.5", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=abc", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=1000000000", kHudsonRefusedWalkWaitNotANumber);
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=abc", &plan) != 0 && plan.walkWaitSeconds == 0 && !plan.walkWaitSaid && HudsonPlan_WalkStartsAfterMs(&plan) == 3000, "a refused number leaves the walk its 3 seconds");
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=10 walkwait=10", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=0 walkwait=10", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=100000 walkwait=10", kHudsonRefusedWalkWaitWithoutWalk);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=10 dieat=30", kHudsonRefusedWalkWaitWithDieAt);
+	// the run has to be long enough for the wait, a walk of up to 30 s and the look: 190 + 30 + 6 (no walklook=, no dwell) = 226
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 seconds=226", &plan) == 0, "226 seconds hold 190 s of wait, 30 of walk and 6 of looking");
+	{
+		const char *const got = HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 seconds=225", &plan);
+		Check(got != 0 && strstr(got, "walkwait= 190 s") && strstr(got, "a walk of up to 30 s") && strstr(got, "6 s of looking") && strstr(got, "take 226 s") && strstr(got, "seconds= is 225") && strstr(got, "at least 226"), "one second short is refused, with the wait, the walk, the look, the total and seconds= said");
+	}
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 walklook=20 seconds=240", &plan) == 0, "with walklook= 20 the total is 240, and 240 seconds hold it");
+	{
+		const char *const got = HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 walklook=20 seconds=239", &plan);
+		Check(got != 0 && strstr(got, "20 s of looking") && strstr(got, "take 240 s") && strstr(got, "seconds= is 239"), "and 239 do not");
+	}
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 record=pictures walkburst=12 walkburststep=1000 seconds=233", &plan) == 0, "a row of 12 pictures a second apart looks 12 + 1 s: 190 + 30 + 13 = 233");
+	{
+		const char *const got = HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 record=pictures walkburst=12 walkburststep=1000 seconds=232", &plan);
+		Check(got != 0 && strstr(got, "13 s of looking") && strstr(got, "take 233 s"), "and 232 do not");
+	}
+	{
+		const char *const got = HudsonPlan_Read("-hudson level=a frames=1000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190", &plan);
+		Check(got != 0 && strstr(got, "frames= is 1000") && strstr(got, "13560 frames at 60 a second"), "frames= under the total at 60 a second is refused, with its numbers: 226 s is 13560 frames");
+	}
+	Check(HudsonPlan_Read("-hudson level=a frames=13560 walkfrom=1,2,3 walkto=4,5,6 walkwait=190", &plan) == 0, "13560 frames hold it");
+	Check(HudsonPlan_Read("-hudson level=a frames=2000 fps=uncapped walkfrom=1,2,3 walkto=4,5,6 walkwait=190", &plan) == 0, "an uncapped run says nothing of frames a second, so only seconds= is held");
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=5", kHudsonRefusedWalkLookNotANumber);
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=601", kHudsonRefusedWalkLookNotANumber);
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=ten", kHudsonRefusedWalkLookNotANumber);
@@ -1750,6 +1792,8 @@ static void TestTheRealGame()
 		Check(Has(Between(watchCode, "bool Hudson_PressesAKeyAfterHeDied()", "\n}\n"), "if (pressedThisTime || now - sawHimOutAt < 3000)"), "SOURCE: one key press each time he goes out");
 		Check(Has(Between(watchCode, "bool Hudson_PressesAKeyAfterHeDied()", "\n}\n"), "if (lastAsked == 0 || now - lastAsked > 1000)\n\t{\n\t\tsawHimOutAt = now;\n\t\tpressedThisTime = false;"), "SOURCE: and a gap in the asking is a new time out");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "if (walkMayStartAt == 0 && plan.dieAtSeconds == 0)"), "SOURCE: which is soon after the start without dieat=");
+		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "(DWORD)HudsonPlan_WalkStartsAfterMs(&plan)"), "SOURCE: and the walk's wait is the plan's own, 3 seconds or walkwait=");
+		Check(!Has(watchCode, "kWalkWaitAfterAStart") && Has(watchCode, "static const DWORD kWalkLongest = (DWORD)kHudsonWalkLongestMs;"), "SOURCE: the 3 seconds are the plan's number and the longest walk is the plan's too, not a second copy");
 		Check(Has(watchCode, "if (plan.walkSaid && plan.dieAtSeconds != 0)\n\t{\n\t\twalkMayStartAt = Platform_TickCount() + 3000;"), "SOURCE: and after the restart with it");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? \"middle\" : \"2s\");"), "SOURCE: a picture 2 seconds after he gets there, or at the middle of a look at the sun");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? \"low\" : \"5s\");"), "SOURCE: and 5, or with the sun low");
