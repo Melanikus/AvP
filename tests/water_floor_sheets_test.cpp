@@ -265,6 +265,60 @@ int main()
 		Check(AvPxSheets_Make(4, faces, crowd, kAvPxSheetsMost, &made) && made.placesRefused == 1, "a 65th place over one cell is refused");
 	}
 
+	printf("the first faces keep the first sheet\n");
+	{
+		// a yard and a room side by side on one slab, the room under a roof: cells 0 and 1 the yard (the slab is their first face), cells 2 and 3 the room
+		// (the roof 3 m up is their first face, the slab under it). ONE part for the slab, one for the roof
+		std::vector<AvPxSheetsFace> faces = { Square(0, 0, 0), Square(1, 0, 0), Square(2, 0, 0), Square(3, 0, 0), Square(2, 0, -3000), Square(3, 0, -3000) };
+		std::vector<AvPxSheetsPlace> places = { Place(0, 0, 0.0), Place(1, 1, 0.0), Place(2, 2, 0.0), Place(3, 3, 0.0), Place(2, 4, -3000.0), Place(3, 5, -3000.0) };
+		AvPxSheetsMade byParts, firstFirst;
+
+		places[0].first = places[1].first = places[4].first = places[5].first = true;
+
+		bool const made = AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, &byParts) && AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, &firstFirst, true);
+
+		Check(made && byParts.sheets == 2 && byParts.sheetOfPlace[4] == 0 && byParts.sheetOfPlace[5] == 0 && byParts.sheetOfPlace[0] == 1 && byParts.sheetOfPlace[1] == 1 && byParts.sheetOfPlace[2] == 1,
+			"by parts alone the roof takes the first sheet and the whole slab, yard and room, the second: the yard's ground under the sky is on sheet 1");
+		Check(made && firstFirst.sheets == 2 && firstFirst.sheetOfPlace[0] == 0 && firstFirst.sheetOfPlace[1] == 0 && firstFirst.sheetOfPlace[4] == 0 && firstFirst.sheetOfPlace[5] == 0
+			&& firstFirst.sheetOfPlace[2] == 1 && firstFirst.sheetOfPlace[3] == 1 && firstFirst.parts == 2 && firstFirst.partOfFace[0] == firstFirst.partOfFace[3] && firstFirst.placesLeftOut == 0,
+			"with the first faces first, every first face is on sheet 0 (the yard and the roof) and the slab under the roof on sheet 1: today's lay, and the slab is still one part");
+
+		// three floors over the room's cells: the roof, a gallery 1.5 m under it, the slab. The gallery and the slab are two parts under cover: sheets 1 and 2,
+		// the higher first, and each is one sheet along its length
+		faces.push_back(Square(2, 0, -1500));
+		faces.push_back(Square(3, 0, -1500));
+		places.push_back(Place(2, 6, -1500.0));
+		places.push_back(Place(3, 7, -1500.0));
+
+		AvPxSheetsMade three;
+
+		Check(AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, &three, true) && three.sheets == 3 && three.sheetOfPlace[6] == 1 && three.sheetOfPlace[7] == 1 && three.sheetOfPlace[2] == 2 && three.sheetOfPlace[3] == 2
+			&& three.sheetOfPlace[0] == 0 && three.sheetOfPlace[4] == 0 && three.tallestStack == 3,
+			"a third floor: the first faces on sheet 0, the gallery under the roof on sheet 1 and the slab under it on sheet 2, each floor on one sheet along its length");
+
+		// a part with no place but first faces takes no sheet from the floors under cover: the cap of sheets is theirs alone. Two sheets allowed: the roof and
+		// yard on 0, ONE floor under cover on 1, the second left out and counted
+		AvPxSheetsMade capped;
+
+		Check(AvPxSheets_Make(4, faces, places, 2, &capped, true) && capped.sheets == 2 && capped.sheetOfPlace[0] == 0 && capped.sheetOfPlace[4] == 0 && capped.sheetOfPlace[6] == 1 && capped.sheetOfPlace[2] == -1
+			&& capped.placesLeftOut == 2, "past the most sheets a floor under cover is left out and counted; a first face never is");
+
+		// two places marked first in one cell: the second is refused, on no sheet
+		std::vector<AvPxSheetsPlace> twice = { Place(0, 0, 0.0), Place(0, 4, -3000.0) };
+		AvPxSheetsMade refused;
+
+		twice[0].first = twice[1].first = true;
+
+		Check(AvPxSheets_Make(4, faces, twice, kAvPxSheetsMost, &refused, true) && refused.placesRefused == 1 && refused.sheetOfPlace[0] == 0 && refused.sheetOfPlace[1] == -1,
+			"a second place marked as its cell's first face is refused: one cell has one first face");
+
+		// not asked for, the mark is not read: the lay is the one by parts
+		AvPxSheetsMade plain;
+
+		Check(AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, &plain) && plain.sheetOfPlace[4] == 0 && plain.sheetOfPlace[6] == 1 && plain.sheetOfPlace[0] == 2 && plain.sheetOfPlace[2] == 2 && plain.sheets == 3,
+			"without the asking the marks are not read: the roof, the gallery and the slab take sheets 0, 1 and 2 by their heights, the yard with the slab");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
 }

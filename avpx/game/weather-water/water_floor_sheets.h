@@ -137,6 +137,7 @@ struct AvPxSheetsPlace
 	int cell = -1;
 	int face = -1;
 	double y = 0.0;
+	bool first = false;   // it is the cell's FIRST FACE UNDER THE SKY (one a cell at most): read only when the first faces are asked to keep the first sheet
 };
 
 // WHAT IS MADE: each face's part and each place's sheet, and the counts for the log
@@ -154,8 +155,12 @@ struct AvPxSheetsMade
 };
 
 // THE PARTS AND THE SHEETS: the top of this file. cells: the map's cells; faces: the level's floor faces, in the level's own order; places: every floor of
-// every cell (the first face under the sky too). False, and nothing made, for a map or lists past the most
-inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces, std::vector<AvPxSheetsPlace> const &places, int mostSheets, AvPxSheetsMade *made)
+// every cell (the first face under the sky too). False, and nothing made, for a map or lists past the most.
+// firstFacesFirst: THE FIRST FACES KEEP THE FIRST SHEET. Every place marked `first` lies on sheet 0, whatever its part, and stands in nobody's way; the parts
+// are given their sheets by their OTHER places alone (the floors under cover), from sheet 1 up, highest first by the highest of those. So the ground under
+// the sky stays one sheet, as it is with two sheets today, and a floor that runs from under the sky in under a cover changes sheet on the cover's line. A
+// second place marked first in one cell is refused (on no sheet, counted). On a map of two grounds a cell this is today's lay: first faces 0, seconds 1
+inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces, std::vector<AvPxSheetsPlace> const &places, int mostSheets, AvPxSheetsMade *made, bool firstFacesFirst = false)
 {
 	if (!made)
 	{
@@ -243,6 +248,9 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 	std::vector<std::vector<int> > placesOfFace(faceCount);
 	std::vector<int> floorsOverCell((size_t)cells, 0);
 	std::vector<char> given(places.size(), 0);   // the places that are given right
+	std::vector<char> hasFirst((size_t)cells, 0);   // (with the first faces first: the cells that have theirs)
+	// whether a place lies on the first sheet by being its cell's first face
+	auto onFirst = [&](size_t p) { return firstFacesFirst && places[p].first; };
 
 	made->sheetOfPlace.assign(places.size(), -1);
 
@@ -250,7 +258,8 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 	{
 		AvPxSheetsPlace const &place = places[p];
 		bool const good = place.cell >= 0 && place.cell < cells && place.face >= 0 && (size_t)place.face < faceCount && faces[(size_t)place.face].corners >= 3
-			&& faces[(size_t)place.face].corners <= kAvPxSheetsMostCorners && place.y == place.y && floorsOverCell[(size_t)place.cell] < kAvPxSheetsMostFacesOverACell;
+			&& faces[(size_t)place.face].corners <= kAvPxSheetsMostCorners && place.y == place.y && floorsOverCell[(size_t)place.cell] < kAvPxSheetsMostFacesOverACell
+			&& !(onFirst(p) && hasFirst[(size_t)place.cell]);
 
 		if (!good)
 		{
@@ -259,6 +268,7 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 		}
 
 		given[p] = 1;
+		hasFirst[(size_t)place.cell] = onFirst(p) ? 1 : hasFirst[(size_t)place.cell];
 		placesOfFace[(size_t)place.face].push_back((int)p);
 		floorsOverCell[(size_t)place.cell]++;
 		made->tallestStack = std::max(made->tallestStack, floorsOverCell[(size_t)place.cell]);
@@ -334,7 +344,7 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 	// THE SHEETS: the parts with a place, highest first (the part's highest floor; y grows down), a tie by the part's first face
 	size_t const partCount = facesOfPart.size();
 	std::vector<double> top(partCount, 0.0);
-	std::vector<char> hasPlace(partCount, 0);
+	std::vector<char> hasPlace(partCount, 0), hasOther(partCount, 0);   // a part with any place; with one that is not on the first sheet by being a first face
 	std::vector<std::vector<int> > placesOverCell((size_t)cells);
 	std::vector<int> order;
 
@@ -347,9 +357,17 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 
 		int const part = made->partOfFace[(size_t)places[p].face];
 
-		top[(size_t)part] = hasPlace[(size_t)part] ? std::min(top[(size_t)part], places[p].y) : places[p].y;
 		hasPlace[(size_t)part] = 1;
 		placesOverCell[(size_t)places[p].cell].push_back((int)p);
+
+		if (onFirst(p))
+		{
+			made->sheets = std::max(made->sheets, 1);   // (the first sheet is in use; the place is no part's to lay)
+			continue;
+		}
+
+		top[(size_t)part] = hasOther[(size_t)part] ? std::min(top[(size_t)part], places[p].y) : places[p].y;
+		hasOther[(size_t)part] = 1;
 	}
 
 	for (size_t part = 0; part < partCount; part++)
@@ -370,12 +388,31 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 	{
 		bool taken[kAvPxSheetsMost] = {};
 
+		// (a part all of whose places are first faces lies on the first sheet and takes no other)
+		if (!hasOther[(size_t)part])
+		{
+			made->sheetOfPart[(size_t)part] = 0;
+			continue;
+		}
+
+		taken[0] = firstFacesFirst;   // (the first sheet is the first faces')
+
 		for (int f : facesOfPart[(size_t)part])
 		{
 			for (int p : placesOfFace[(size_t)f])
 			{
+				if (onFirst((size_t)p))
+				{
+					continue;
+				}
+
 				for (int other : placesOverCell[(size_t)places[(size_t)p].cell])
 				{
+					if (onFirst((size_t)other))
+					{
+						continue;
+					}
+
 					int const theirs = made->partOfFace[(size_t)places[(size_t)other].face];
 					int const sheet = theirs == part ? -1 : made->sheetOfPart[(size_t)theirs];
 
@@ -410,8 +447,8 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 		{
 			int const part = made->partOfFace[(size_t)places[(size_t)p].face];
 
-			made->sheetOfPlace[(size_t)p] = made->sheetOfPart[(size_t)part];
-			made->placesLeftOut += leftOut[(size_t)part] ? 1 : 0;
+			made->sheetOfPlace[(size_t)p] = onFirst((size_t)p) ? 0 : made->sheetOfPart[(size_t)part];
+			made->placesLeftOut += (leftOut[(size_t)part] && !onFirst((size_t)p)) ? 1 : 0;
 		}
 	}
 
