@@ -45,9 +45,10 @@ static std::string Hex(const unsigned char *bytes, int count)
 static std::string Written(WeatherSettings::Settings const &settings)
 {
 	unsigned char body[WeatherSettings::kBodyBytes];
-	int const held = WeatherSettings::Write(settings, body);
+	int layout = 0;
+	int const held = WeatherSettings::Write(settings, body, &layout);
 
-	return Hex(body, WeatherSettings::kBodyBytes) + " held " + std::to_string(held);
+	return Hex(body, WeatherSettings::BodyBytesOf(layout)) + " held " + std::to_string(held);
 }
 
 // what the reader makes of a body: read or not, why, how many fell back and the first one's key, and each setting
@@ -60,10 +61,20 @@ static std::string ReadOf(const unsigned char *body, int bytes)
 		+ " buildUp " + std::to_string(settings.buildUp) + " density " + std::to_string(settings.density) + " crystals " + std::to_string(settings.crystalShare);
 }
 
-static std::vector<unsigned char> Body(int version, int kind, int buildUp, int density, int crystals, int bytes = WeatherSettings::kBodyBytes)
+// a body of the layout `version` says (the default size is that layout's), every field of layout 2 at its default unless a row changes it
+static std::vector<unsigned char> Body(int version, int kind, int buildUp, int density, int crystals, int bytes = -1)
 {
 	std::vector<unsigned char> body(WeatherSettings::kBodyBytes, 0);
 
+	for (WeatherSettings::Field const &field : WeatherSettings::kFields)
+	{
+		if (field.sinceLayout > 1)
+		{
+			WeatherSettings::PutNumber(body.data(), field.at, field.byDefault);
+		}
+	}
+
+	bytes = bytes < 0 ? WeatherSettings::BodyBytesOf(version & 0xFFFF) : bytes;
 	WeatherSettings::PutNumber(body.data(), 0, version);
 	WeatherSettings::PutNumber(body.data(), 4, kind);
 	WeatherSettings::PutNumber(body.data(), 8, buildUp);
@@ -94,6 +105,65 @@ int main()
 			{ "build-up 3600 and density 1000 exactly (the ends are in)", 1, 3600, 1000, 100, "0100000001000000100e0000e80300006400000000000000 held 0" },
 			{ "build-up 3601 (one past the end)", 1, 3601, 1, 1, "010000000100000001000000010000000100000000000000 held 1" },
 		};
+
+		// the oldest layout that holds the settings: layout 2's fields at their defaults are a layout 1 record, any other value makes it layout 2
+		struct WriteLayoutCase { char const *name; int WeatherSettings::Settings::*field; int value; int layout; };
+		static WriteLayoutCase const layoutCases[] =
+		{
+			{ "no change: layout 1", nullptr, 0, 1 },
+			{ "floods", &WeatherSettings::Settings::floods, 1, 2 },
+			{ "hides floor 90", &WeatherSettings::Settings::hidesFloor, 90, 2 },
+			{ "mirror 0", &WeatherSettings::Settings::mirror, 0, 2 },
+			{ "floor shake 0", &WeatherSettings::Settings::floorShake, 0, 2 },
+			{ "wave 3000", &WeatherSettings::Settings::waveMm, 3000, 2 },
+			{ "edge line", &WeatherSettings::Settings::edgeLine, 1, 2 },
+			{ "underwater look off", &WeatherSettings::Settings::underwaterLook, 0, 2 },
+			{ "height fog", &WeatherSettings::Settings::heightFog, 1, 2 },
+			{ "snow edge balls off", &WeatherSettings::Settings::snowEdgeBalls, 0, 2 },
+			{ "a layout 2 value out of its range is held to its default, so it stays layout 1 (floods 7)", &WeatherSettings::Settings::floods, 7, 1 },
+		};
+
+		for (WriteLayoutCase const &c : layoutCases)
+		{
+			WeatherSettings::Settings s;
+			unsigned char body[WeatherSettings::kBodyBytes];
+			int layout = 0;
+
+			if (c.field)
+			{
+				s.*c.field = c.value;
+			}
+
+			WeatherSettings::Write(s, body, &layout);
+			Check(layout == c.layout && WeatherSettings::LayoutFor(s) == c.layout && (WeatherSettings::NumberAt(body, 0) & 0xFFFF) == c.layout, std::string("the oldest layout that holds it: ") + c.name + " is layout " + std::to_string(c.layout));
+		}
+
+		// a layout 2 record in full, written byte for byte (rain, x500, 150 drops, 30 percent; floods, hides 20, mirror 50, shake 250, wave 100, line on, underwater look off, fog on)
+		{
+			WeatherSettings::Settings s;
+
+			s.kind = 1;
+			s.buildUp = 500;
+			s.density = 150;
+			s.floods = 1;
+			s.hidesFloor = 20;
+			s.mirror = 50;
+			s.floorShake = 250;
+			s.waveMm = 100;
+			s.edgeLine = 1;
+			s.underwaterLook = 0;
+			s.heightFog = 1;
+			Same(Written(s), "0200000001000000f4010000960000001e00000000000000010000001400000032000000fa0000006400000001000000000000000100000001000000 held 0", "written: a layout 2 record, every byte");
+
+			unsigned char body[WeatherSettings::kBodyBytes];
+
+			WeatherSettings::Write(s, body);
+			WeatherSettings::Settings back;
+			WeatherSettings::Reading const reading = WeatherSettings::Read(body, WeatherSettings::kBodyBytes, &back);
+
+			Check(reading.read && reading.fellBack == 0 && back.floods == 1 && back.hidesFloor == 20 && back.mirror == 50 && back.floorShake == 250 && back.waveMm == 100 && back.edgeLine == 1
+				&& back.underwaterLook == 0 && back.heightFog == 1 && back.snowEdgeBalls == 1 && back.kind == 1 && back.buildUp == 500, "that layout 2 record reads back as it was written");
+		}
 
 		for (WriteCase const &c : cases)
 		{
@@ -133,13 +203,63 @@ int main()
 		cases.push_back({ "cut off at the end of the crystal share", Body(v1, 2, 500, 150, 60), 20, "read [] fell 0 first [] kind 2 buildUp 500 density 150 crystals 60" });
 		cases.push_back({ "layout 0: left out", Body(0, 2, 500, 150, 60), 24, "left out [its layout is 0] fell 0 first [] kind 0 buildUp 1 density 0 crystals 30" });
 		cases.push_back({ "a breaking number of 1: left out", Body(v1 | (1 << 16), 2, 500, 150, 60), 24, "left out [its breaking number is newer than this game knows] fell 0 first [] kind 0 buildUp 1 density 0 crystals 30" });
-		cases.push_back({ "a newer layout (2) with the same four fields: read as the four", Body(2, 2, 500, 150, 60), 24, "read [] fell 0 first [] kind 2 buildUp 500 density 150 crystals 60" });
+		cases.push_back({ "a layout 2 record cut off at layout 1's size: layout 2's nine fields take their default and are counted, the first is floods", Body(2, 2, 500, 150, 60), 24, "read [] fell 9 first [floods] kind 2 buildUp 500 density 150 crystals 60" });
+		cases.push_back({ "a layout 1 record that is 60 bytes long (what follows its four fields is no fault: the nine newer fields take their default, uncounted)", Body(v1, 2, 500, 150, 60, 60), 60, "read [] fell 0 first [] kind 2 buildUp 500 density 150 crystals 60" });
+		cases.push_back({ "a layout 1 record: the newer fields are the game's own look, uncounted", Body(v1, 1, 500, 150, 30), 24, "read [] fell 0 first [] kind 1 buildUp 500 density 150 crystals 30" });
+		cases.push_back({ "a layout 3 record (64 bytes): read as far as this game knows", Body(3, 1, 500, 150, 30, 64), 64, "read [] fell 0 first [] kind 1 buildUp 500 density 150 crystals 30" });
 		cases.push_back({ "a body of 3 bytes: too short for its version", Body(v1, 2, 500, 150, 60), 3, "left out [it is too short to hold its version] fell 0 first [] kind 0 buildUp 1 density 0 crystals 30" });
 		cases.push_back({ "no bytes", Body(v1, 2, 500, 150, 60), 0, "left out [it is too short to hold its version] fell 0 first [] kind 0 buildUp 1 density 0 crystals 30" });
 
 		for (ReadCase const &c : cases)
 		{
 			Same(ReadOf(c.body.data(), c.bytes), c.wanted, std::string("read: ") + c.name);
+		}
+
+		// layout 2's nine fields, as read (the first column of each row is the field's own number in the body, 0 = the record's default)
+		struct Read2Case { char const *name; int version; int bytes; int at; int value; char const *wanted; };
+		static Read2Case const rows2[] =
+		{
+			{ "layout 2, every field at its default", 2, 60, 0, 0, "fell 0 first [] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "floods yes", 2, 60, 24, 1, "fell 0 first [] floods 1 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "floods 2 is out of its range: its default, counted", 2, 60, 24, 2, "fell 1 first [floods] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "floods -1 is out of its range: its default, counted", 2, 60, 24, -1, "fell 1 first [floods] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "hides floor 0 is below its range", 2, 60, 28, 0, "fell 1 first [hidesFloor] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "hides floor 90 is the most", 2, 60, 28, 90, "fell 0 first [] floods 0 hides 90 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "hides floor 91 is past it", 2, 60, 28, 91, "fell 1 first [hidesFloor] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "mirror 0 is the least", 2, 60, 32, 0, "fell 0 first [] floods 0 hides 5 mirror 0 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "mirror 101 is past it", 2, 60, 32, 101, "fell 1 first [mirror] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "floor shake 500 is the most", 2, 60, 36, 500, "fell 0 first [] floods 0 hides 5 mirror 100 shake 500 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "floor shake 501 is past it", 2, 60, 36, 501, "fell 1 first [floorShake] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "wave 3000 is the most", 2, 60, 40, 3000, "fell 0 first [] floods 0 hides 5 mirror 100 shake 100 wave 3000 line 0 under 1 fog 0 balls 1" },
+			{ "wave 3001 is past it", 2, 60, 40, 3001, "fell 1 first [waveMm] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "edge line shown", 2, 60, 44, 1, "fell 0 first [] floods 0 hides 5 mirror 100 shake 100 wave 40 line 1 under 1 fog 0 balls 1" },
+			{ "the look under the water off", 2, 60, 48, 0, "fell 0 first [] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 0 fog 0 balls 1" },
+			{ "height fog on", 2, 60, 52, 1, "fell 0 first [] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 1 balls 1" },
+			{ "snow edge balls off", 2, 60, 56, 0, "fell 0 first [] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 0" },
+			{ "snow edge balls 2 is out of its range", 2, 60, 56, 2, "fell 1 first [snowEdgeBalls] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "cut off before the height fog (52 bytes): the fog and the balls take their default, counted, the first is heightFog", 2, 52, 0, 0, "fell 2 first [heightFog] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "cut off in the middle of the snow edge balls (59 bytes)", 2, 59, 0, 0, "fell 1 first [snowEdgeBalls] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "cut off at the end of the floods (28 bytes): the eight after it take their default, counted", 2, 28, 0, 0, "fell 8 first [hidesFloor] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+			{ "a layout 3 record: layout 2's numbers read from their places", 3, 64, 52, 1, "fell 0 first [] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 1 balls 1" },
+			{ "a layout 1 record with a number where layout 2's fog would be: not read", 1, 60, 52, 1, "fell 0 first [] floods 0 hides 5 mirror 100 shake 100 wave 40 line 0 under 1 fog 0 balls 1" },
+		};
+
+		for (Read2Case const &r : rows2)
+		{
+			std::vector<unsigned char> raw = Body(r.version, 1, 500, 150, 30, 64);
+
+			if (r.at > 0)
+			{
+				WeatherSettings::PutNumber(raw.data(), r.at, r.value);
+			}
+
+			WeatherSettings::Settings s;
+			WeatherSettings::Reading const reading = WeatherSettings::Read(raw.data(), r.bytes, &s);
+			std::string const got = "fell " + std::to_string(reading.fellBack) + " first [" + reading.firstBad + "] floods " + std::to_string(s.floods) + " hides " + std::to_string(s.hidesFloor) + " mirror "
+				+ std::to_string(s.mirror) + " shake " + std::to_string(s.floorShake) + " wave " + std::to_string(s.waveMm) + " line " + std::to_string(s.edgeLine) + " under " + std::to_string(s.underwaterLook)
+				+ " fog " + std::to_string(s.heightFog) + " balls " + std::to_string(s.snowEdgeBalls);
+
+			Same(reading.read ? got : std::string("left out"), r.wanted, std::string("read, layout 2's fields: ") + r.name);
 		}
 
 		Same(ReadOf(nullptr, 24), "left out [it is too short to hold its version] fell 0 first [] kind 0 buildUp 1 density 0 crystals 30", "read: no body at all");
@@ -149,14 +269,15 @@ int main()
 	{
 		int const n = WeatherSettings::kFieldCount;
 		std::vector<std::string> keys;
-		bool shape = n >= 4, places = true, words = true, ranges = true, choicesRight = true, helpSaysRange = true;
+		bool shape = n >= 13, places = true, words = true, ranges = true, choicesRight = true, helpSaysRange = true;
 
 		for (int k = 0; k < n; k++)
 		{
 			WeatherSettings::Field const &f = WeatherSettings::kFields[k];
 
 			shape = shape && f.key && f.key[0] && f.into && f.sinceLayout >= 1 && f.forKinds >= 1 && f.forKinds <= WeatherSettings::kForBoth;
-			places = places && f.at >= 4 && f.at + 4 <= WeatherSettings::kBodyBytes && f.at % 4 == 0;
+			places = places && f.at >= 4 && f.at + 4 <= WeatherSettings::kBodyBytes && f.at % 4 == 0 && f.at + 4 <= WeatherSettings::BodyBytesOf(f.sinceLayout) && f.sinceLayout <= WeatherSettings::kLayout
+				&& (f.sinceLayout == 1 ? f.at < WeatherSettings::kBodyBytesLayout1 : f.at >= WeatherSettings::kBodyBytesLayout1);
 			words = words && f.words && f.words[0] && f.help && f.help[0];
 			ranges = ranges && f.least <= f.byDefault && f.byDefault <= f.most && f.least <= f.most;
 
@@ -204,11 +325,15 @@ int main()
 				unsigned char body[WeatherSettings::kBodyBytes];
 
 				s.*f.into = value;
-				int const held = WeatherSettings::Write(s, body);
+				int layout = 0;
+				int const held = WeatherSettings::Write(s, body, &layout);
 				WeatherSettings::Settings back;
-				WeatherSettings::Reading const reading = WeatherSettings::Read(body, WeatherSettings::kBodyBytes, &back);
+				WeatherSettings::Reading const reading = WeatherSettings::Read(body, WeatherSettings::BodyBytesOf(layout), &back);
 
-				wroteOk += (held == 0 && WeatherSettings::NumberAt(body, f.at) == value) ? 1 : 0;
+				// a field of a newer layout than the one written (its default, in a layout 1 record) is not in the bytes, and reads back as its default
+				bool const there = f.sinceLayout <= layout;
+
+				wroteOk += (held == 0 && (!there || WeatherSettings::NumberAt(body, f.at) == value)) ? 1 : 0;
 				readOk += (reading.read && reading.fellBack == 0 && back.*f.into == value) ? 1 : 0;
 				first++;
 			}
@@ -220,9 +345,10 @@ int main()
 				unsigned char body[WeatherSettings::kBodyBytes];
 
 				s.*f.into = value;
-				bool const held = WeatherSettings::Write(s, body) == 1 && WeatherSettings::NumberAt(body, f.at) == f.byDefault;
+				int layout = 0;
+				bool const held = WeatherSettings::Write(s, body, &layout) == 1 && (f.sinceLayout > layout || WeatherSettings::NumberAt(body, f.at) == f.byDefault);
 
-				std::vector<unsigned char> raw = Body(1, 0, 1, 0, 30);
+				std::vector<unsigned char> raw = Body(WeatherSettings::kLayout, 0, 1, 0, 30);
 
 				WeatherSettings::PutNumber(raw.data(), f.at, value);
 
@@ -236,7 +362,7 @@ int main()
 
 			// a record cut off just before this field: it and every field after it take their default and are counted, the first named
 			{
-				std::vector<unsigned char> raw = Body(1, 2, 500, 150, 60);
+				std::vector<unsigned char> raw = Body(WeatherSettings::kLayout, 2, 500, 150, 60);
 				WeatherSettings::Settings back;
 				WeatherSettings::Reading const reading = WeatherSettings::Read(raw.data(), f.at, &back);
 				int after = 0;
