@@ -43,6 +43,7 @@ struct ListingOperand
 	int from[4] = { 0, 1, 2, 3 };   // reading: place i of the result comes from this place of the register
 	bool writes[4] = { true, true, true, true };   // writing: which places are written
 	bool negate = false, absolute = false;
+	int askedFrom = -1;   // reading a setting ASKED BY THE ADDRESS REGISTER (c9[a0.x]): the place of a0 that says how many registers past reg it is; -1: reg itself
 };
 
 struct ListingOp
@@ -61,6 +62,7 @@ struct ShaderListing
 {
 	std::vector<ListingOp> ops;
 	std::map<std::string, ListingNumbers> own;   // the numbers the listing sets itself (def, defi)
+	std::map<std::string, int> sizes;            // how many registers each setting takes, from the listing's own table ("Doors c9 32"): for an asker to fill them all
 };
 
 // The four numbers of sampler `sampler` at the place (u, v) of its picture, 0 to 1 each way
@@ -81,6 +83,22 @@ inline bool ShaderListing_Operand(std::string const &word, ListingOperand *out)
 	{
 		o.negate = true;
 		text = text.substr(1);
+	}
+
+	// a setting asked by the address register, "c9[a0.x]": the asking taken out, the place of a0 kept
+	size_t const asked = text.find("[a0.");
+
+	if (asked != std::string::npos)
+	{
+		char const *const place = asked + 5 < text.size() && text[asked + 5] == ']' ? strchr("xyzw", text[asked + 4]) : NULL;
+
+		if (!place || !*place || asked < 2 || text[0] != 'c' || text.find_first_not_of("0123456789", 1) != asked)
+		{
+			return false;
+		}
+
+		o.askedFrom = (int)(place - "xyzw");
+		text = text.substr(0, asked) + text.substr(asked + 6);
 	}
 
 	size_t const dot = text.find('.');
@@ -132,7 +150,7 @@ inline bool ShaderListing_Operand(std::string const &word, ListingOperand *out)
 inline bool ShaderListing_Read(std::string const &text, ShaderListing *out, std::string *why)
 {
 	static char const *const known[] = { "mov", "abs", "add", "sub", "mul", "mad", "max", "min", "frc", "rcp", "rsq", "pow", "log", "exp", "sge", "slt", "cmp", "lrp", "dp3", "dp4", "dp2add", "nrm",
-		"sincos", "dsx", "dsy", "texldl", "texld" };
+		"sincos", "dsx", "dsy", "texldl", "texld", "mova" };
 	ShaderListing listing;
 	std::vector<size_t> open;
 	size_t at = 0;
@@ -143,6 +161,26 @@ inline bool ShaderListing_Read(std::string const &text, ShaderListing *out, std:
 		std::string const line = ShaderListing_Trim(text.substr(at, lineEnd == std::string::npos ? std::string::npos : lineEnd - at));
 
 		at = lineEnd == std::string::npos ? text.size() : lineEnd + 1;
+
+		if (line.compare(0, 2, "//") == 0)
+		{
+			// the listing's own table of its settings, "//   Doors   c9   32": how many registers each takes (three words, the second a setting's register)
+			std::vector<std::string> said;
+
+			for (size_t from = line.find_first_not_of(" \t", 2); from != std::string::npos && said.size() < 4;)
+			{
+				size_t const to = line.find_first_of(" \t", from);
+
+				said.push_back(line.substr(from, to == std::string::npos ? std::string::npos : to - from));
+				from = to == std::string::npos ? to : line.find_first_not_of(" \t", to);
+			}
+
+			if (said.size() == 3 && said[1].size() >= 2 && said[1].size() <= 4 && said[1][0] == 'c' && said[1].find_first_not_of("0123456789", 1) == std::string::npos
+				&& !said[2].empty() && said[2].size() <= 3 && said[2].find_first_not_of("0123456789") == std::string::npos && atoi(said[2].c_str()) >= 1)
+			{
+				listing.sizes[said[1]] = atoi(said[2].c_str());
+			}
+		}
 
 		if (line.empty() || line.compare(0, 2, "//") == 0)
 		{
@@ -351,7 +389,19 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 
 	auto const read = [&r](ListingOperand const &o, float out[4])
 	{
-		ListingNumbers const &from = r[o.reg];   // (a register never written reads 0)
+		std::string reg = o.reg;
+
+		if (o.askedFrom >= 0)
+		{
+			// a setting asked by the address register: that many registers past the named one. What a card gives past the settings it has (256 for a vertex
+			// shader) is not defined: here a register never written, which reads 0
+			float const by = r["a0"][(size_t)o.askedFrom];
+			long const at = atol(o.reg.c_str() + 1) + ((by > -1.0e6f && by < 1.0e6f) ? lroundf(by) : 1000000L);
+
+			reg = (at >= 0 && at < 256) ? "c" + std::to_string(at) : std::string("c past the settings");
+		}
+
+		ListingNumbers const &from = r[reg];   // (a register never written reads 0)
 
 		for (int i = 0; i < 4; i++)
 		{
@@ -459,6 +509,14 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 			for (int i = 0; i < 4; i++)
 			{
 				v[i] = s[0][i] * scale;
+			}
+		}
+		else if (op.name == "mova")
+		{
+			// the address register takes whole numbers: the nearest one (a number that is none, or past any register there could be, counts as past the settings)
+			for (int i = 0; i < 4; i++)
+			{
+				v[i] = (s[0][i] > -1.0e6f && s[0][i] < 1.0e6f) ? (float)lroundf(s[0][i]) : 1.0e6f;
 			}
 		}
 		else if (op.name == "sincos")
