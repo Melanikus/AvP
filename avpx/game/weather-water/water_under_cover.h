@@ -53,8 +53,47 @@ enum AvPxUnderCoverBetween
 	kAvPxUnderCoverClear = 0,   // nothing: water passes
 	kAvPxUnderCoverKerb = 1,    // something low: water passes over it
 	kAvPxUnderCoverWall = 2,    // a wall: nothing passes
-	kAvPxUnderCoverDoor = 3     // a door's face where it stands shut: nothing passes (counted apart: a door can open)
+	kAvPxUnderCoverDoor = 3,    // a door's face where it stands shut: nothing passes (counted apart: a door can open)
+	kAvPxUnderCoverNotAsked = 4 // it could not be asked (the asker's budget of tests is spent): the pair keeps the answer it had before walls were asked of it: two
+	                            // first faces pass, and a pair with a floor under cover does not. Never a reason of its own to stop water, and counted by the asker
 };
+
+// WHAT A PAIR IS TOLD, OF THREE LINES ACROSS ITS SIDE (2026-12-24). Two places side by side share a side one cell wide. One line through the two cells'
+// middles says little of it: a wall that closes half the side and not its middle stopped nothing, and a post on the middles' line stopped the whole side. So
+// the asker draws three lines across the side (the middles', and one to either side of it), and this says what the pair is told of them:
+//   - a line is CLEAR where nothing stands on it, or only something low. Water passes where at least one line is clear, and the pair's WIDTH is the clear
+//     lines' share of the side: a third, two thirds, or all of it;
+//   - what stands: the middles' line's answer where that line is clear, else the first clear line's beside it; with no clear line, the middles' (a wall or
+//     a shut door);
+//   - a line beside that could not be asked settles nothing: the pair is told what the middles' line alone says, at the whole width where that is clear;
+//   - with the middles' line itself not asked, kAvPxUnderCoverNotAsked, and the whole width for a pair that is let pass so.
+// A value that is none of the five reads as a wall. width: the share of the side the water has, 0 where nothing passes
+inline int AvPxUnderCover_OfThreeLines(int middle, int oneSide, int otherSide, float *width)
+{
+	auto known = [](int v)
+	{
+		return (v == kAvPxUnderCoverClear || v == kAvPxUnderCoverKerb || v == kAvPxUnderCoverDoor || v == kAvPxUnderCoverNotAsked) ? v : (int)kAvPxUnderCoverWall;
+	};
+	auto clear = [](int v) { return v == kAvPxUnderCoverClear || v == kAvPxUnderCoverKerb; };
+	int const lines[3] = { known(middle), known(oneSide), known(otherSide) };
+
+	if (lines[0] == kAvPxUnderCoverNotAsked)
+	{
+		*width = 1.0f;
+		return kAvPxUnderCoverNotAsked;
+	}
+
+	if (lines[1] == kAvPxUnderCoverNotAsked || lines[2] == kAvPxUnderCoverNotAsked)
+	{
+		*width = clear(lines[0]) ? 1.0f : 0.0f;
+		return lines[0];
+	}
+
+	int const clearLines = (clear(lines[0]) ? 1 : 0) + (clear(lines[1]) ? 1 : 0) + (clear(lines[2]) ? 1 : 0);
+
+	*width = (float)clearLines / 3.0f;
+	return (clear(lines[0]) || clearLines == 0) ? lines[0] : (clear(lines[1]) ? lines[1] : lines[2]);
+}
 
 // A DOOR'S CELL (2026-12-23): a cell whose ground under the sky is a door's moving face, with a second ground under it. While that door is open the face is gone
 // and what stood on it falls to the ground under (snowCardDoors.psh). The door's number for such a cell, 1 to most; 0 for every other cell: one that is not open
@@ -75,6 +114,8 @@ struct AvPxUnderCoverLinks
 	long long openFarLost = 0;        // open pairs past the limit that rule 3 took a side from (see the top)
 	long long stoppedByWall = 0;      // pairs of rules 2 and 3 a wall stopped
 	long long stoppedByDoor = 0;      // and a shut door's face
+	long long openStoppedByWall = 0;  // pairs of two first faces (rules 1 and 4) a wall stopped: asked since 2026-12-24 (before, water passed through a wall under the sky)
+	long long openStoppedByDoor = 0;  // and a shut door's face
 	long long kerbsOver = 0;          // pairs of rules 2 and 3 made over something low
 	long long underPastLimit = 0;     // grounds under cover side by side, further apart than the limit, both free: a step inside a room (rule F asks for a wall, then pairs them)
 	long long underFalls = 0;         // rule F: of those, the pairs made: a fall under cover
@@ -266,15 +307,17 @@ bool AvPxUnderCover_Link(int cellsX, int cellsZ, std::vector<uint8_t> const &ope
 
 // THE SAME TABLE OVER ANY NUMBER OF SHEETS: SHEETS BY FLOORS (2026-12-24; water_floor_sheets.h says why and gives each floor its sheet). A cell has a stack
 // of floors, each on a sheet of its own; the first face under the sky is one of them (sky[cell] names its sheet), and every other one lies UNDER COVER. The
-// rule is the one at the top of this file, said of stacks, and on a map of two grounds a cell it makes the very table AvPxUnderCover_Link makes, pair for
-// pair and count for count (tests/water_under_cover_test.cpp holds that on maps by the thousand). For two cells side by side, in this order:
-//   1. the two first faces, within the limit: a pair (no wall asked: today's water is never rerouted);
+// rule is the one at the top of this file, said of stacks, with one thing more: A WALL IS ASKED OF EVERY PAIR, the two first faces' too (the older maker
+// asks none of those, so its water passes through a wall under the sky). On a map of two grounds a cell with nothing standing between two first faces it
+// makes the very table AvPxUnderCover_Link makes, pair for pair and count for count (tests/water_under_cover_test.cpp holds that on maps by the thousand).
+// For two cells side by side, in this order:
+//   1. the two first faces, within the limit: a pair, unless a wall or a shut door's face stands between;
 //   2. the floors under cover of the one with those of the other: the pairs of ONE PART first (a floor from wall to wall), then the nearest in height; a
 //      pipe within the limit, a fall past it. ONE PART EXCUSES THE HEIGHT, NEVER THE WALL: one slab runs under several rooms, with the walls standing on it;
 //   3. a first face with a floor under cover, within the limit, the nearest first: the ways in;
 //   F. the falls between a first face and a floor under cover, the nearest first. The first face high: only with headroom, where a floor's COVER is the
 //      floor over it in its own cell (for the highest floor under cover, the cell's first face: as it always was);
-//   4. the two first faces past the limit.
+//   4. the two first faces past the limit, where rules 3 and F took neither side and no wall or shut door's face stands between.
 // A PLACE HAS ONE PARTNER A SIDE, and every pair is made from both ends at once, never asked of each end by itself: with a limit as large as a floor's room
 // two floors of the next cell can lie within it, and each end asked alone could answer differently. So a partner always names the place back.
 // MORE FALLS THAN A FOOT HAS SIDES. A cell of three floors beside an atrium's one sends three waters to one side of that floor, which has one partner
@@ -436,7 +479,7 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 				{
 					int const stands = between(a, c, b, n);
 
-					if (stands == kAvPxUnderCoverWall)
+					if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverNotAsked)   // (not asked: nothing passes untested under cover, as it never did)
 					{
 						links->stoppedByWall++;
 						return false;
@@ -461,12 +504,33 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 					});
 				};
 
-				// 1. the two first faces within the limit: today's pair
+				// a pair of two first faces: made unless a wall or a shut door stands between. (Until 2026-12-24 no wall was asked of these, so water passed through a
+				// wall under the sky. A pair that could not be asked keeps that older answer and passes: kAvPxUnderCoverNotAsked says why)
+				auto joinOpen = [&](int a, int b)
+				{
+					int const stands = between(a, c, b, n);
+
+					if (stands == kAvPxUnderCoverWall)
+					{
+						links->openStoppedByWall++;
+						return false;
+					}
+
+					if (stands == kAvPxUnderCoverDoor)
+					{
+						links->openStoppedByDoor++;
+						return false;
+					}
+
+					join(a, b);
+					return true;
+				};
+
+				// 1. the two first faces within the limit
 				bool const openNear = skyC >= 0 && skyN >= 0 && freeBoth(skyC, skyN) && within(skyC, skyN);
 
-				if (openNear)
+				if (openNear && joinOpen(skyC, skyN))
 				{
-					join(skyC, skyN);
 					links->openPairs++;
 				}
 
@@ -588,14 +652,13 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 				// 4. the two first faces past the limit: today's pair still, where rules 3 and F took neither side
 				if (skyC >= 0 && skyN >= 0 && !openNear)
 				{
-					if (freeBoth(skyC, skyN))
-					{
-						join(skyC, skyN);
-						links->openFarPairs++;
-					}
-					else
+					if (!freeBoth(skyC, skyN))
 					{
 						links->openFarLost++;
+					}
+					else if (joinOpen(skyC, skyN))
+					{
+						links->openFarPairs++;
 					}
 				}
 
@@ -636,7 +699,8 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 
 						int const stands = way == 0 ? between((int)a, c, low, n) : between(low, c, (int)a, n);
 
-						if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor)
+						// (not asked: one of the two lies under cover, where nothing passes untested)
+						if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor || stands == kAvPxUnderCoverNotAsked)
 						{
 							if (fallsStopped)
 							{
