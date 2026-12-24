@@ -1,4 +1,5 @@
-// AvPx's snow in the world, on the card (added 2026-12-22 for the AvP port; the rain and snow proof of concept). It takes the SAME buffer as the rain (rain.vsh: every drop is a fixed
+// snow.vsh: AvPx's snow in the world, on the card: the vertex shader that makes every flake fall and places it (the pixel half is snow.psh). Without it
+// AvPx's snow would not be drawn. READ FIRST: rain.vsh, whose buffer it takes. It takes the SAME buffer as the rain (rain.vsh: every drop is a fixed
 // slanted line from the level's sky, upwind of its landing, to the first surface its path crosses in the roof map, so it never falls under a roof), and draws a FLAKE where the rain
 // draws a drop: one small square with a crystal's picture on it (the atlas of 63 crystals, 8 by 8 slots of 128 pixels), made of three corners of a triangle big enough to hold the
 // square, with its place a way along its column by the time alone. Everything a flake does comes from its own two random numbers (its rank and its phase) and the clock: nothing is

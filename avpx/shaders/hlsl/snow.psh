@@ -1,7 +1,9 @@
-// A snow flake's crystal (added 2026-12-22 for the AvP port; the rain and snow proof of concept): snow.vsh gives each corner its place on the flake's square (-1 to 1 across
+// snow.psh: A SNOW FLAKE'S CRYSTAL, the pixel half of AvPx's snow in the world (the vertex half is snow.vsh). Without it the flakes would be
+// plain squares with no picture. READ FIRST: snow.vsh. snow.vsh gives each corner its place on the flake's square (-1 to 1 across
 // and up) and the flake's slot in the atlas of crystals (8 by 8 slots of 128 pixels, not premultiplied: the colour at an empty texel is the crystal's own, so a linear edge stays
 // white). The picture is the slot's, held half a texel in from its border; outside the square nothing is drawn. When the atlas isn't there (c0.x is 0) the flake is a soft white
 // dot, as the first look of the snow was.
+// Nothing here comes from outside the game but the atlas picture, which is read at places held inside a slot.
 
 struct PS_INPUT
 {
