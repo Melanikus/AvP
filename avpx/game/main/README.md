@@ -12,6 +12,22 @@ game can be: which species is played, how hard it is, and which mode it is in.
 | `avpx/game/main/gameflow.cpp` | What is left of the 1999 mission flow: the list of special objects in the story levels (lift overrides, the self destruct, data logs) and `InitGameFlowSystem`, which gives a new game its first mission for each species. The part that ran between two levels is switched off (`#if 0`), and no other file calls what remains. |
 | `avpx/game/main/gameflow.h` | The lists `gameflow.cpp` uses: each species' missions and the numbered lifts. |
 
+## How it runs
+
+`Game_Main` (`avpx/game/main/winmain.cpp`) does the same steps in the same order on every system. First `Hudson_ReadCommandLine` decides whether this is a test run, then the log is made, the game's edition is found (`DetermineGameVersion` in `avpx/game/main/game.cpp`), the settings are read, and every switch of the command line is read as a whole word. `InitGame` puts the game's state to its defaults; the window, the system, the network and the sound are started. The menus (`AvP_MainMenus`) run until a level is chosen, and then `StartGame` makes everything of the level that the game needs from its file. While the level is played, `UpdateGame` does one frame's work, the world is drawn, and `FlipBuffers` shows it. When the level ends the level is let go of (`Destroy_CurrentEnvironment`) and the menus come back. At the very end `Hudson_LastThingBeforeExit` gives the exit code, which is 0 in a normal game.
+
+```
+Game_Main
+   |-- Hudson_ReadCommandLine: a test run or not?   log, edition, settings, switches
+   |-- InitGame ------------> the game's state to its defaults   (game.cpp)
+   |-- window, system, network, sound started
+   |-- AvP_MainMenus -------> until a level is chosen
+   |      StartGame -------> the level made from its file   (game.cpp)
+   |      each frame: UpdateGame, draw the world, FlipBuffers
+   |      the level ends: Destroy_CurrentEnvironment, back to the menus
+   '-- Hudson_LastThingBeforeExit -> the exit code
+```
+
 ## Good to know
 
 - **Entry points.** On Windows the program starts at `WinMain` in `avpx/game/main/winmain.cpp`, which calls `Game_Main`. On other

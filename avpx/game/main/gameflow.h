@@ -1,4 +1,4 @@
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   the two types only GetMeThisStrategyBlock used go with it (#135)
 #ifndef _gameflow_h
 #define _gameflow_h 1
@@ -8,14 +8,17 @@
 #include "gamedef.h"
 #include "system.h"
 
+// Whether the flow of the game's missions is on. With it off, every security clearance is given.
 extern BOOL GameFlowOn;
 
+// How the game's flow starts: a new game or a game resumed.
 typedef enum
 {
 	IGFT_NewGame,
 	IGFT_ResumeGame,
 }INITGAMEFLOWTYPE;
 
+// The missions of each species: the marine's, the Predator's and the alien's.
 typedef enum
 {
 	MarineMission_NoneAsYet,
@@ -43,6 +46,7 @@ typedef enum
 
 } PLAYERMISSION;
 
+// The lifts that need a security clearance, one number each.
 typedef enum
 {
 	LS_Gen1_Entrance = 1,
@@ -68,6 +72,7 @@ typedef enum
 
 } LIFTSECURITYNUMBERS;
 
+// The things that change the state of the game when they are used: lift overrides, the self-destruct, the computer system, the Predator ships, some switches and datalogs, and the end of the level.
 typedef enum
 {
 	GOT_LIFTOVERRIDE1,
@@ -88,6 +93,7 @@ typedef enum
 	GOT_LASTGAMEOBJECT,
 } GAMESTATECHANGEOBJECTS;
 
+// One thing that changes the state of the game: which it is, and the two numbers of its name.
 typedef struct
 {
 	GAMESTATECHANGEOBJECTS StateChangeObjectNum;
@@ -102,6 +108,7 @@ struct player_status;
 extern int ChangingLevelGameFlowUpdate (I_AVP_ENVIRONMENTS current, I_AVP_ENVIRONMENTS next);
 // returns 1 if it is playing an FMV, or 0 otherwise
 
+// Sets the player's mission, state flags and security clearances for the start of a game, by species. With the flow off it gives every clearance.
 extern void InitGameFlowSystem (struct player_status * ps, INITGAMEFLOWTYPE igft);
 
 // Internal Platform dependent fns.

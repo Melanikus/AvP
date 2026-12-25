@@ -1,14 +1,14 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-19 for the AvP port:
 //   a Hudson lane probe (lanes=yes) keeps the hive still, as a Hudson run with a marine does (hudson_lanes.h)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   in a network game of the same-as-single-player mode, a level's end goes to the host, who moves everyone on
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   in a Hudson run with a marine, the hive and the squad don't run, unless the run asked for a fight
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   at a game's start the alien ways map is built for the level, and each frame the log hears once how that went (alien_ways.h);
 //   a level's start asks d3d_hud.cpp how big the HUD is drawn, for every species, in place of the motion tracker's width / 640
-//   (HUD-SCALE-1). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
+//   (HUD-SCALE-1). It follows the idea in Bobblen's avp-forever (commit a53f482), rewritten
 //   the lift's change of environment, which could never be asked for, is no longer looked for each frame (#135)
 #include "3dc.h"
 #include <math.h>
@@ -20,10 +20,10 @@
 #include "dynblock.h"
 #include "dynamics.h"
 #include "alien_ways.h"
-#include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (Drake 2026-11-29)
+#include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (2026-11-29)
 #include "avpx_water_edges.h"   // AvPx's water: where it meets the level, made at the level's start (added 2026-12-05 for the AvP port)
 #include "avpx_water_stream.h"  // and its per-corner stream, planned and made on the card at the level's start (added 2026-12-05 for the AvP port)
-#include "avpx_data.h"   // AvPx's rain: its buffer on the card, made at the level's start too (Frost 2026-11-30)
+#include "avpx_data.h"   // AvPx's rain: its buffer on the card, made at the level's start too (2026-11-30)
 #include "underwater_view.h"   // the look under AvPx's water: each water's own tone again at the level's start (added 2026-12-05 for the AvP port)
 #include "tables.h"
 #include "bh_types.h"
@@ -68,24 +68,39 @@
 
 // extern Varibles
 extern int VideoMode;
+// The frames a second the game is running at, defined elsewhere.
 extern int FrameRate;
+// The same declaration of FrameRate, a second time.
 extern int FrameRate;
+// The screen resolution setting, defined elsewhere.
 extern int Resolution;
+// Whether sounds are played, defined elsewhere. StartGame turns it off while a level loads and puts it back.
 extern int PlaySounds;
+// Fits the HUD to the screen, for every species (d3d_hud.cpp). With evenIfUnchanged it does it even when the screen is as it was.
 extern void HUD_FollowTheScreen(bool evenIfUnchanged);
+// How far the player's view leans, in ONE_FIXED, defined elsewhere.
 extern int LeanScale;
+// The game's description of the screen, defined elsewhere.
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 
 // extern functions
 extern void CreateGameSpecificConsoleVariables(void);
+// Makes the game's own console commands (game_commands.cpp).
 extern void CreateGameSpecificConsoleCommands(void);
+// Makes more of the game's console variables (cconvars.cpp).
 extern void CreateMoreGameSpecificConsoleVariables(void);
+// Makes the level's things from the list its file gives (object_setup.cpp).
 extern void create_strategies_from_list ();
+// Gives every strategy block of the level its name (bh_types.cpp).
 extern void AssignAllSBNames();
+// Whether the level needs the player's image in a mirror (pldnet.cpp).
 extern BOOL Current_Level_Requires_Mirror_Image();
+// At a level's start: lets go of the film of every video screen (FmvCutscenes.cpp).
 extern void InitialiseTriggeredFMVs();
+// Checks the level's rooms for decals that were placed in the level file (projload.cpp).
 void check_preplaced_decal_modules();
 
+// Which edition of the game is installed: the retail standard or gold edition, or the Predator, Marine or Alien demo.
 enum GameVersion
 {
 	eRetailStandard,
@@ -103,10 +118,14 @@ EXPORTED GLOBALS
 
 AVP_GAME_DESC AvP;		 /* game description */
 
+// The folder of the game's files inside the game folder, "avp/" (read by io.cpp).
 char projectsubdirectory[] = {"avp/"};
+// A place for the frame rate to be kept. Nothing else in the program reads or writes it.
 int SavedFrameRate;
+// A place for the frame time to be kept. Nothing else in the program reads or writes it.
 int SavedNormalFrameTime;
 
+// An eight-byte name of no thing, which creatures use to say that they have no target.
 unsigned char Null_Name[8];
 
 
@@ -121,20 +140,29 @@ int memoryInitialisationFailure = 0;
 
 /* start inits for the game*/
 
+// Loads the level's file and sets up its shapes, objects and rooms (system.cpp).
 void ProcessSystemObjects();
 
 /*runtime maintainance*/
 
+// Declared here and defined nowhere in the program.
 void FindObjectOfFocus();
+// Each frame: looks after the player (player.cpp).
 void MaintainPlayer(void);
+// Makes the player's image for a level with a mirror (pldnet.cpp).
 void CreatePlayersImageInMirror(void);
+// Makes the stars of the sky (kshape.cpp).
 void CreateStarArray(void);
+// Starts the history of the messages shown (messagehistory.cpp).
 void MessageHistory_Initialise();
+// Works out the game's time scale from the blocks of the level (particle.cpp).
 void TimeScaleThingy();
+// Each frame: looks after the history of the messages shown (messagehistory.cpp).
 void MessageHistory_Maintain(void);
 
 bool bTurnSpeedAdjust = true; // when true, players turn speed will half when crouched or walking
 
+// Finds out which edition of the game is installed, from which of its files are there, and says so in the console.
 void DetermineGameVersion()
 {
 	// test for demo versions first
@@ -162,6 +190,7 @@ void DetermineGameVersion()
 	}
 }
 
+// Whether the game found is one of the demos.
 bool IsDemoVersion()
 {
 	if ((gameVersion == eRetailStandard) || (gameVersion == eRetailGold)) {
@@ -183,6 +212,7 @@ Init Game and Start Game
 
 *********************************************/
 
+// Called once when the game starts: puts the game's settings (language, difficulty, player type, the starting level and the elapsed time) to their defaults, makes the console variables and commands, and sets the detail levels.
 void InitGame(void)
 {
 	/*
@@ -232,6 +262,7 @@ void InitGame(void)
 	SetConfigGameVariables();
 }
 
+// Called each time a level is loaded, after its file (winmain.cpp): with sounds off, makes everything of the level that the game needs from its file: its things and their names, its aliens' ways, rain and water, the particle and light systems, the HUD, the film screens and the message history, then sets the sounds back and brings the room visibilities up to date.
 void StartGame(void)
 {
 	/* called whenever we start a game (NOT when we change */
@@ -355,6 +386,7 @@ void StartGame(void)
 
 #define FIXED_MINUTE ONE_FIXED*60
 
+// Adds the last frame's time to the game's clock, moving over to minutes and hours when they are due.
 void DealWithElapsedTime()
 {
 	AvP.ElapsedSeconds += NormalFrameTime;
@@ -507,21 +539,25 @@ void UpdateGame(void)
 
 
 
+// Called when a room's object is made. It does nothing.
 void ModuleObjectJustAllocated(MODULE *mptr)
 {
 }
 
 
+// Called when a room's object is about to be let go of. It does nothing.
 void ModuleObjectAboutToBeDeallocated(MODULE *mptr)
 {
 }
 
+// Called when the player is in a different set of rooms: brings the visibility of the level's objects up to date.
 void NewAndOldModules(int num_new, MODULE **m_new, int num_old, MODULE **m_old, char *m_currvis)
 {
 	/* this is the important bit */
 	DoObjectVisibilities();
 }
 
+// Writes a line to the game's log, with how long it has been since the last such line.
 void TimeStampedMessage(char *stringPtr)
 {
 	static int time=0;
