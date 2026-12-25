@@ -6,6 +6,7 @@
  */
 #include "extents.h"
 
+// The body size of each kind of creature (marine, predator, alien, xenoborg, predator-alien, facehugger, queen, corpse), in the order of COLLISION_EXTENTS_ID: radius, feet, top of the head standing, top of the head crouching. Heights are negative because up is negative y.
 COLLISION_EXTENTS CollisionExtents[MAX_NO_OF_COLLISION_EXTENTS] =
 {
 	/* CE_MARINE */

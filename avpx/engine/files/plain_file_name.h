@@ -1,5 +1,5 @@
 // A PLAIN FILE NAME: is a name, given to the game to save or read a file in one of its own folders, only a file's name, and never a
-// way to another folder, a device, or a part of a file? Written 2026-11-23 by Melanikus (Drake) for the AvP port (card 6, Tao 1 and 3).
+// way to another folder, a device, or a part of a file? Written 2026-11-23 for the AvP port (Tao 1 and 3).
 //
 // WHY: the multiplayer settings are saved as <save folder>MPConfig/<name>.cfg, and the name comes from outside the code. The player types
 // it (any character the keyboard gives, and anything Ctrl+V pastes), and every multiplayer start saves "Previous Game" under a name read

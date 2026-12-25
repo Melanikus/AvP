@@ -1,4 +1,4 @@
-// Which way a polygon's texture runs across it. Written 2026-11-04 by Melanikus for the AvP port.
+// Which way a polygon's texture runs across it. Written 2026-11-04 for the AvP port.
 //
 // A relief picture says how each pixel of a texture leans: a little left or right in the picture, a little up or down. Before that can light a
 // wall, something has to say which way "right in the picture" points on that wall, and that depends on how the texture was laid on the polygon.
@@ -14,6 +14,7 @@
 #include <math.h>
 #include <string.h>
 
+// Works out which way a polygon's texture runs across it from three of its corners (their places in the world and on the texture); all zero for a polygon whose corners say nothing
 void SurfaceTangent_Work(const float *corners, const float *coordinates, SurfaceTangent *tangent)
 {
 	memset(tangent, 0, sizeof(*tangent));

@@ -1,4 +1,4 @@
-// The shoot tool, -shadowshoot. Written 2026-11-04 by Melanikus for the AvP port. See shadow_shoot.cpp. This is for finding problems, and it needs -dev and -shadowshoot.
+// The shoot tool, -shadowshoot. Written 2026-11-04 for the AvP port. See shadow_shoot.cpp. This is for finding problems, and it needs -dev and -shadowshoot.
 
 #ifndef SHADOW_SHOOT_H
 #define SHADOW_SHOOT_H
@@ -8,6 +8,7 @@
 #else
 // No Direct3D here: the card's things are named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
 struct IDirect3DDevice9;
+// LPDIRECT3DDEVICE9: Direct3D 9's name for a pointer to the device, named here only.
 typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
 struct IDirect3DSurface9;
 struct IDirect3DTexture9;
@@ -17,6 +18,7 @@ struct IDirect3DTexture9;
 extern int ShadowShootOn;          // -shadowshoot. With this at 0, nothing here runs
 extern bool ShadowShootFrame;      // true while a shot's frame is being drawn
 
+// kShootMostCorners: the most corners kept of a polygon the ray hits (its target, a stop and their tints).
 enum { kShootMostCorners = 16 };
 
 // What the ray hit. It's copied out of the game, so it can't go stale.
@@ -60,12 +62,16 @@ struct ShootFrameFacts
 // These three are in kshape.cpp, which knows the game's shapes. FindTarget sends a ray from the camera, along direction, a line 1 long in the world. ShapeNumber gives a shape's number
 // in the game's list, or -1. CrosshairPixel gives where the sight is drawn, or -1 and -1 if this player has none.
 void ShadowShoot_FindTarget(const float *direction, ShootTarget *target, const void *alsoIgnore = 0);
+// ShadowShoot_ShapeNumber: a shape's number in the game's list, or -1 (see above).
 int ShadowShoot_ShapeNumber(const void *shape);
+// ShadowShoot_CrosshairPixel: where the sight is drawn, or -1 and -1 (see above).
 void ShadowShoot_CrosshairPixel(int *x, int *y);
 
 // The keys. These two give back words for the screen. keptPrismsOn says whether a stop also moves its shape off the kept route.
 void ShadowShoot_AskForShot();
+// ShadowShoot_StopCasting: F10: the polygon last shot stops casting (see above).
 const char *ShadowShoot_StopCasting(bool keptPrismsOn);
+// ShadowShoot_UndoStop: F5: the newest stop is undone.
 const char *ShadowShoot_UndoStop();
 
 // This frame can't take a shot that was asked for. That press is dropped, so it can't go off later somewhere else. why is said in the log. Gives back words for the screen, or nothing if no shot was asked for.
@@ -74,8 +80,11 @@ const char *ShadowShoot_DropAskedShot(int frame, const char *why);
 // Every frame that gets as far as its prisms, at the end. It says whether a new stop stopped anything. Gives back words for the screen, or nothing.
 const char *ShadowShoot_EndOfEveryFrame();
 
+// ShadowShoot_IsStopped: whether that polygon of that shape is stopped from casting.
 bool ShadowShoot_IsStopped(const void *shape, int polygon);
+// ShadowShoot_ShapeHasStops: whether any polygon of that shape is.
 bool ShadowShoot_ShapeHasStops(const void *shape);
+// ShadowShoot_NumStopped: how many polygons are stopped.
 int ShadowShoot_NumStopped();
 
 // The level is ending: a polygon's number means nothing in the next one, so what's been shot and stopped goes.
@@ -107,6 +116,7 @@ void ShadowShoot_CrossInWorld(const float *corners, const float *ends, int numCo
 
 // Prisms that turned out not to be drawn take their crossings back with them.
 size_t ShadowShoot_CrossingMark();
+// ShadowShoot_ForgetCrossings: takes back the crossings past the mark (see above).
 void ShadowShoot_ForgetCrossings(size_t mark);
 
 // A kept prism was worked out again: does it have as many corners as the card's copy?
@@ -114,10 +124,12 @@ void ShadowShoot_NoteKeptGroup(int cornersOnCard, int cornersWorkedOut, bool who
 
 // After a pass marks the stencil, and after it puts its share in the mask. These only read, and everything the card was set to is put back.
 void ShadowShoot_AfterMarking(LPDIRECT3DDEVICE9 device);
+// ShadowShoot_AfterShading: after a pass puts its share in the mask (see above).
 void ShadowShoot_AfterShading(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *mask);
 
 // Either side of a light being added per pixel, so the log can say what it added.
 void ShadowShoot_BeforeAddingLight(LPDIRECT3DDEVICE9 device, int lightNumber);
+// ShadowShoot_AfterAddingLight: after a light is added per pixel (see above).
 void ShadowShoot_AfterAddingLight(LPDIRECT3DDEVICE9 device, int lightNumber);
 
 // The end of the frame: writes the shot's block to the log. It writes on the mask, so it has to come after everything that reads the mask. The caller puts the card's settings back after this.

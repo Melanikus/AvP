@@ -1,4 +1,4 @@
-// Tools for finding out what the shadows are doing. Written 2026-11-04 by Melanikus for the AvP port.
+// Tools for finding out what the shadows are doing. Written 2026-11-04 for the AvP port.
 // See shadow_debug.cpp for how they work. These are for finding problems. They're kept for whoever works on the shadows next, and they need -dev, so a player never meets them.
 
 #ifndef SHADOW_DEBUG_H
@@ -9,6 +9,7 @@
 #else
 // No Direct3D here: the card's things are named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
 struct IDirect3DDevice9;
+// A pointer to the Direct3D 9 device; here it is only named so the declarations below read
 typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
 struct IDirect3DSurface9;
 #endif
@@ -17,6 +18,7 @@ struct IDirect3DSurface9;
 
 // THE CAPTURE: one press saves the next 16 frames as images, with their numbers. frame is the number the frame has in the log.
 void ShadowCapture_Start(int frame);
+// True while a capture is saving frames
 bool ShadowCapture_IsOn();
 
 // This frame's numbers, as lines of text, for the capture's numbers.txt.
@@ -43,6 +45,7 @@ enum FlickerPicture
 // read, and then those pictures aren't counted by distance at all.
 void Flicker_SetDistances(const std::vector<float> &distances);
 
+// Adds one picture's samples to the flicker meters
 void Flicker_AddPicture(FlickerPicture picture, const std::vector<float> &samples);
 
 // The end of a frame. cameraPlace is three numbers, and cameraAxes is nine: together they say whether the camera moved.

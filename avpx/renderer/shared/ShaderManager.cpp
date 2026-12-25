@@ -28,6 +28,7 @@
 #include "console.h"
 #include <sstream>
 
+// VertexShaderPool::~VertexShaderPool: takes the vertex shader off the card.
 VertexShaderPool::~VertexShaderPool()
 {
 	R_UnsetVertexShader();
@@ -134,6 +135,7 @@ shaderID_t VertexShaderPool::GetShaderByName(const std::string &shaderName)
 	return kNullShaderID;
 }
 
+// VertexShaderPool::SetVertexShaderConstant: puts numbers (an int, a float, three, four or a matrix) in a register of the shader (R_SetVertexShaderConstant). False for an id not on the list or a shader let go of.
 bool VertexShaderPool::SetVertexShaderConstant(shaderID_t shaderID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
@@ -148,6 +150,7 @@ bool VertexShaderPool::SetVertexShaderConstant(shaderID_t shaderID, uint32_t reg
 	return R_SetVertexShaderConstant(shaderList[shaderID], registerIndex, type, constantData);
 }
 
+// PixelShaderPool::~PixelShaderPool: takes the pixel shader off the card.
 PixelShaderPool::~PixelShaderPool()
 {
 	R_UnsetPixelShader();
@@ -254,6 +257,7 @@ shaderID_t PixelShaderPool::GetShaderByName(const std::string &shaderName)
 	return kNullShaderID;
 }
 
+// PixelShaderPool::SetPixelShaderConstant: the same for a pixel shader (R_SetPixelShaderConstant).
 bool PixelShaderPool::SetPixelShaderConstant(shaderID_t shaderID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
@@ -274,6 +278,7 @@ EffectManager::EffectManager()
 {
 }
 
+// EffectManager::~EffectManager: lets go of every effect's use of its shaders.
 EffectManager::~EffectManager()
 {
 	// clear the list
@@ -283,12 +288,14 @@ EffectManager::~EffectManager()
 	}
 }
 
+// EffectManager::Reset: after the card is reset, both pools forget which shader is set, so the next effect sets its own.
 void EffectManager::Reset()
 {
 	vsPool.Unset();
 	psPool.Unset();
 }
 
+// EffectManager::SetActive: sets the effect's two shaders on the card and counts the effect for the frame's timing (FrameTiming_NoteEffectUsed). False for an id not on the list.
 bool EffectManager::SetActive(effectID_t effectID)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
@@ -306,6 +313,7 @@ bool EffectManager::SetActive(effectID_t effectID)
 	return true;
 }
 
+// EffectManager::SetVertexShaderConstant: puts numbers in a register of the effect's vertex shader. False for an id not on the list.
 bool EffectManager::SetVertexShaderConstant(effectID_t effectID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
@@ -319,6 +327,7 @@ bool EffectManager::SetVertexShaderConstant(effectID_t effectID, uint32_t regist
 	return vsPool.SetVertexShaderConstant(effectList[effectID].vertexShaderID, registerIndex, type, constantData);
 }
 
+// EffectManager::SetPixelShaderConstant: puts numbers in a register of the effect's pixel shader. False for an id not on the list.
 bool EffectManager::SetPixelShaderConstant(effectID_t effectID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
@@ -332,6 +341,7 @@ bool EffectManager::SetPixelShaderConstant(effectID_t effectID, uint32_t registe
 	return psPool.SetPixelShaderConstant(effectList[effectID].pixelShaderID, registerIndex, type, constantData);
 }
 
+// EffectManager::Remove: lets go of the effect's use of its two shaders.
 void EffectManager::Remove(effectID_t effectID)
 {
 	// An id that isn't on the list is refused, rather than reading its two shader ids from outside the list and letting go of what they
@@ -349,6 +359,7 @@ void EffectManager::Remove(effectID_t effectID)
 	psPool.Remove(effectList[effectID].pixelShaderID);
 }
 
+// EffectManager::Add: an effect already held under the name is given again. Otherwise each of its two shaders is found by its file's name in its pool, or made (R_CreateVertexShader, R_CreatePixelShader) and added; both are counted one more use, and the effect takes a free place on the list or the end. Gives kNullShaderID when either shader cannot be made.
 effectID_t EffectManager::Add(const std::string &effectName, const std::string &vertexShaderName, const std::string &pixelShaderName, VertexDeclaration *vertexDeclaration)
 {
 	shaderID_t vertexID = kNullShaderID;

@@ -1,5 +1,5 @@
 // A joiner and its host through a version 2 relay: handshake B over the joiner's relay port, its datagrams, resends and timers, and then
-// the sealed game datagrams (CRYPTO.md sections 8 and 9, in the AVPx-Dedicated-Server repository). Written 2026-11-09 by Melanikus for the
+// the sealed game datagrams (CRYPTO.md sections 8 and 9, in the AVPx-Dedicated-Server repository). Written 2026-11-09 for the
 // AvP port.
 //
 // WHAT IT DOES, in plain words. net_handshake_b.h knows the five messages of handshake B, and net_sealed_game.h how to seal a game datagram.
@@ -45,15 +45,15 @@
 #include "net_sealed_game.h"
 #include "net_v2_fragments.h"
 
-// B's kinds are named in net_handshake_b.h, and the fragments' file (Primary's) names the first and the last: they must agree
+// B's kinds are named in net_handshake_b.h, and the fragments' file names the first and the last: they must agree
 static_assert(kNetHandshakeBKindB1 == kNetV2KindB1 && kNetHandshakeBKindB5 == kNetV2KindB5, "handshake B's kinds are 16 to 20 in both files");
 
 // How long to wait for an answer before sending a message again, one wait after each send. After the last wait with no answer, it gives
 // up (CRYPTO.md sections 6 and 17: "after 0.5, 1, 2 and 4 s, then give up"). So a message goes at 0, again at 0.5, 1.5 and 3.5 s, and
 // at 7.5 s it's given up: three sends again, every time counted from the first send, so a late frame never pushes the rest later. That's
-// how Primary's handshake A does it too (agreed 2026-11-09).
+// how handshake A does it too (agreed 2026-11-09).
 static const uint32_t kNetPeerWaitsMs[] = { 500, 1000, 2000, 4000 };
-size_t const kNetPeerWaits = sizeof(kNetPeerWaitsMs) / sizeof(kNetPeerWaitsMs[0]);
+size_t const kNetPeerWaits = sizeof(kNetPeerWaitsMs) / sizeof(kNetPeerWaitsMs[0]);   // how many waits there are, so how many sends again
 uint32_t const kNetPeerKeepAnswerMs = 10000;   // how long the host keeps B2 and B4, to send again byte for byte (section 17)
 
 size_t const kNetPeerMostSends = 3;            // the most datagrams one message takes: B2 and B3 take 3
@@ -74,7 +74,7 @@ struct NetPeerDrops
 {
 	uint32_t notOurs;        // not a datagram of this handshake at all: another magic, size, version, id, or a broken fragment
 	uint32_t notNow;         // a message this side doesn't expect now, or one that came again past the time its answer was kept
-	uint32_t badCookie;      // an 'AVPE' datagram whose cookie isn't 16 zeros (refused as 5, agreed with Primary, 2026-11-09)
+	uint32_t badCookie;      // an 'AVPE' datagram whose cookie isn't 16 zeros (refused as 5, agreed 2026-11-09)
 	uint32_t sealedEarly;    // a sealed datagram before the keys
 	uint32_t sealedBad;      // a sealed datagram that didn't open
 };
@@ -83,7 +83,7 @@ struct NetPeerDrops
 class NetPeerOutbox
 {
 public:
-	NetPeerOutbox() : count(0), pending(false)
+	NetPeerOutbox() : count(0), pending(false)   // empty: nothing to send
 	{
 	}
 
@@ -120,12 +120,14 @@ public:
 		pending = count > 0;
 	}
 
+	// Nothing more is sent, or sent again.
 	void Clear()
 	{
 		count = 0;
 		pending = false;
 	}
 
+	// Takes the datagrams waiting, at most room of them, and they're then sent; the message stays, for Again to send it once more.
 	size_t Take(NetPeerSend *out, size_t room)
 	{
 		if (!pending)
@@ -182,20 +184,21 @@ inline int NetPeer_TakeFragment(const uint8_t *datagram, size_t size, uint8_t ki
 
 // ----- The joiner's side
 
+// THE JOINER'S SIDE: its one handshake B with its host, then the sealed game. Start, then hand every datagram from its relay port to Hear, call Tick each frame, and send what TakeSends gives.
 class NetPeerJoiner
 {
 public:
-	NetPeerJoiner()
+	NetPeerJoiner()   // starts empty
 	{
 		Reset();
 	}
 
-	~NetPeerJoiner()
+	~NetPeerJoiner()   // its keys are wiped as it goes
 	{
 		Reset();
 	}
 
-	NetPeerJoiner(const NetPeerJoiner &) = delete;
+	NetPeerJoiner(const NetPeerJoiner &) = delete;   // never copied: a copy would be a second set of the same keys
 	NetPeerJoiner &operator=(const NetPeerJoiner &) = delete;
 
 	// Starts handshake B with the host the listing named, on this joiner's port of that region's relay. identity lasts as long as this.
@@ -297,6 +300,7 @@ public:
 		outbox.Again();
 	}
 
+	// Takes the datagrams waiting to be sent to the joiner's port, at most room of them.
 	size_t TakeSends(NetPeerSend *out, size_t room)
 	{
 		return outbox.Take(out, room);
@@ -327,12 +331,12 @@ public:
 		return step == kSealed && sealed.Live();
 	}
 
-	bool Failed() const
+	bool Failed() const   // the handshake or the sealed game has ended for good: Why says why
 	{
 		return step == kFailed;
 	}
 
-	int Why() const
+	int Why() const   // why it ended: net_handshake_b.h's, net_sealed_game.h's or this file's reasons
 	{
 		return why;
 	}
@@ -343,12 +347,12 @@ public:
 		return code;
 	}
 
-	const NetPeerDrops &Drops() const
+	const NetPeerDrops &Drops() const   // the datagrams dropped, by why
 	{
 		return drops;
 	}
 
-	const NetSealedGame &Sealed() const
+	const NetSealedGame &Sealed() const   // the sealed game, for its counts
 	{
 		return sealed;
 	}
@@ -361,7 +365,7 @@ public:
 		outbox.Clear();
 		NetV2_AssemblyClear(&assembly);
 
-		// Modified 2026-11-09 by Melanikus for the AvP port (Snyk Code): what came of the handshake is wiped with NetCrypto_Wipe, which the
+		// Modified 2026-11-09 for the AvP port (Snyk Code): what came of the handshake is wiped with NetCrypto_Wipe, which the
 		// compiler must keep. A plain memset of memory that's never read again may be left out by an optimising compiler.
 		NetCrypto_Wipe(id, sizeof(id));
 		NetCrypto_Wipe(code, sizeof(code));
@@ -380,12 +384,14 @@ private:
 	static int const kSealed = 3;
 	static int const kFailed = 4;
 
+	// A message has gone: its waits start again from now.
 	void Sent(uint32_t now)
 	{
 		sentAt = now;
 		waits = 0;
 	}
 
+	// Ends for good: the handshake abandoned, the sealed game ended, nothing more sent, and why kept. Gives back false, for a caller to return.
 	bool Fail(int reason)
 	{
 		handshake.Abandon(reason);
@@ -397,6 +403,7 @@ private:
 		return false;
 	}
 
+	// A sealed game that has worn out (too many datagrams that didn't open, or its counter's end) ends the peer, with the sealed game's reason.
 	void EndIfWornOut()
 	{
 		if (step == kSealed && !sealed.Live())
@@ -405,6 +412,7 @@ private:
 		}
 	}
 
+	// B2 has come whole: it's read, the encapsulation to the host's ML-KEM key is drawn, and B3 goes; anything that fails ends the handshake.
 	void TakeB2(uint32_t now)
 	{
 		uint8_t b3[kNetHandshakeBB3Bytes];
@@ -438,6 +446,7 @@ private:
 		Sent(now);
 	}
 
+	// B4 has come whole: it's read, the keys come out, the check code is worked out, B5 goes, and from now on the game is sealed.
 	void TakeB4(uint32_t now)
 	{
 		uint8_t b5[kNetHandshakeBB5Bytes];
@@ -470,6 +479,7 @@ private:
 		Sent(now);
 	}
 
+	// A sealed 'AVPG' datagram: opened into out once the keys are in; one before them, or one that doesn't open, is dropped and counted. The host's first one that opens means it has B5, so B5 stops going again.
 	void HearSealed(const uint8_t *datagram, size_t size, uint8_t *out, size_t outRoom, size_t *written, uint32_t now)
 	{
 		if (step != kSealed)
@@ -509,20 +519,21 @@ private:
 
 // ----- The host's side, one for each joiner's port
 
+// THE HOST'S SIDE, one for each joiner's port: its handshake B with that joiner, then the sealed game. Start when the relay names the port, then as for the joiner.
 class NetPeerHostSide
 {
 public:
-	NetPeerHostSide()
+	NetPeerHostSide()   // starts empty
 	{
 		Reset();
 	}
 
-	~NetPeerHostSide()
+	~NetPeerHostSide()   // its keys are wiped as it goes
 	{
 		Reset();
 	}
 
-	NetPeerHostSide(const NetPeerHostSide &) = delete;
+	NetPeerHostSide(const NetPeerHostSide &) = delete;   // never copied: a copy would be a second set of the same keys
 	NetPeerHostSide &operator=(const NetPeerHostSide &) = delete;
 
 	// A joiner is coming on relayPort of this host's region's relay (NEW_JOINER). identity lasts as long as this.
@@ -598,6 +609,7 @@ public:
 		}
 	}
 
+	// Takes the datagrams waiting to be sent to the joiner's port, at most room of them.
 	size_t TakeSends(NetPeerSend *out, size_t room)
 	{
 		return outbox.Take(out, room);
@@ -622,22 +634,22 @@ public:
 		return false;
 	}
 
-	bool Ready() const
+	bool Ready() const   // the handshake is done and the sealed game is live
 	{
 		return step == kSealed && sealed.Live();
 	}
 
-	bool Failed() const
+	bool Failed() const   // the handshake or the sealed game has ended for good: Why says why
 	{
 		return step == kFailed;
 	}
 
-	int Why() const
+	int Why() const   // why it ended: net_handshake_b.h's, net_sealed_game.h's or this file's reasons
 	{
 		return why;
 	}
 
-	const char *CheckCode() const
+	const char *CheckCode() const   // the check code's six digits, once B5 has checked; "" before
 	{
 		return code;
 	}
@@ -648,21 +660,22 @@ public:
 		return joinerFingerprint;
 	}
 
-	const NetPeerDrops &Drops() const
+	const NetPeerDrops &Drops() const   // the datagrams dropped, by why
 	{
 		return drops;
 	}
 
-	const NetSealedGame &Sealed() const
+	const NetSealedGame &Sealed() const   // the sealed game, for its counts
 	{
 		return sealed;
 	}
 
-	uint16_t Port() const
+	uint16_t Port() const   // the joiner's port on the relay; 0 for a side that's free
 	{
 		return port;
 	}
 
+	// Ends everything: keys wiped, nothing more sent, and the side is free for another joiner.
 	void Reset()
 	{
 		handshake.Forget();
@@ -670,7 +683,7 @@ public:
 		outbox.Clear();
 		NetV2_AssemblyClear(&assembly);
 
-		// Modified 2026-11-09 by Melanikus for the AvP port (Snyk Code): what came of the handshake is wiped with NetCrypto_Wipe, which the
+		// Modified 2026-11-09 for the AvP port (Snyk Code): what came of the handshake is wiped with NetCrypto_Wipe, which the
 		// compiler must keep. A plain memset of memory that's never read again may be left out by an optimising compiler.
 		NetCrypto_Wipe(id, sizeof(id));
 		NetCrypto_Wipe(code, sizeof(code));
@@ -695,6 +708,7 @@ private:
 	static int const kSealed = 4;
 	static int const kFailed = 5;
 
+	// Ends for good: the handshake abandoned, the sealed game ended, nothing more sent, and why kept. Gives back false, for a caller to return.
 	bool Fail(int reason)
 	{
 		handshake.Abandon(reason);
@@ -706,6 +720,7 @@ private:
 		return false;
 	}
 
+	// A sealed game that has worn out (too many datagrams that didn't open, or its counter's end) ends the side, with the sealed game's reason.
 	void EndIfWornOut()
 	{
 		if (step == kSealed && !sealed.Live())
@@ -756,6 +771,7 @@ private:
 		}
 	}
 
+	// B1 has come whole: it's read (with this host's region, the joiner's port and the host's identity) and kept, to know it if it comes again; e's P-384 key and the encapsulation to the joiner's fresh ML-KEM key are drawn, and B2 goes.
 	void TakeB1(uint32_t now)
 	{
 		memcpy(id, assembly.id, sizeof(id));
@@ -805,6 +821,7 @@ private:
 		answeredAt = now;
 	}
 
+	// B3 has come whole: it's read and kept, to know it if it comes again; the encapsulation to the joiner's own ML-KEM key and nH are drawn, and B4 goes.
 	void TakeB3(uint32_t now)
 	{
 		bool const read = handshake.ReadB3(assembly.message, assembly.length);
@@ -853,6 +870,7 @@ private:
 		answeredAt = now;
 	}
 
+	// B5 has come whole: it's read, the keys come out, the check code is worked out and the joiner's fingerprint kept, nothing more of the handshake goes, and from now on the game is sealed.
 	void TakeB5(uint32_t now)
 	{
 		NetHandshakeBKeys keys;
@@ -885,6 +903,7 @@ private:
 		step = kSealed;
 	}
 
+	// A sealed 'AVPG' datagram: opened into out once the keys are in; one before them, or one that doesn't open, is dropped and counted.
 	void HearSealed(const uint8_t *datagram, size_t size, uint8_t *out, size_t outRoom, size_t *written, uint32_t now)
 	{
 		if (step != kSealed)
@@ -920,7 +939,7 @@ private:
 	uint32_t answeredAt;
 };
 
-// ----- How often a host starts a handshake. Added 2026-11-09 by Melanikus for the AvP port (Primary's read of the wiring, finding 1).
+// ----- How often a host starts a handshake. Added 2026-11-09 for the AvP port (a review of the wiring, finding 1).
 //
 // Each handshake a host starts costs it one B2 to work out (an ML-KEM encapsulation and two P-384 agreements), and a handshake that fails
 // frees its place for another. So without a limit one joiner could send a good B1, then a bad B3, and again, as fast as the relay passes
@@ -929,16 +948,17 @@ private:
 //     names it again (Forget, once it isn't named any more): an honest joiner needs one, and a second if a datagram went astray;
 //   - the host starts at most kNetPeerMostStartsPerSecond handshakes in any one second, from all ports together.
 // It's game-free, as the rest of this file: the caller gives the time, and asks Allow before each start. Its test is net_v2b_test's section 9.
-// What's left (Primary's read, 2026-11-09): 8 named ports at 3 starts each could use the host's 4 a second for about 6 seconds, and an
+// What's left (that review, 2026-11-09): 8 named ports at 3 starts each could use the host's 4 a second for about 6 seconds, and an
 // honest joiner starting then has its B1 refused; it sends B1 again (0.5, 1.5 and 3.5 s), so it only waits.
 uint32_t const kNetPeerMostStartsPerNaming = 3;
-uint32_t const kNetPeerMostStartsPerSecond = 4;
+uint32_t const kNetPeerMostStartsPerSecond = 4;   // and the most handshakes the host starts in any one second
 size_t const kNetPeerStartLimitPorts = 8;   // a room's joiners (net_relay.h's kNetRelayMostJoiners), so every named port has a place
 
+// How many handshakes a host starts (above): ask Allow before each start, and Forget a port the relay doesn't name any more.
 class NetPeerStartLimit
 {
 public:
-	NetPeerStartLimit()
+	NetPeerStartLimit()   // starts with no ports counted
 	{
 		Reset();
 	}
@@ -1013,11 +1033,12 @@ public:
 		return i < kNetPeerStartLimitPorts ? entries[i].port : 0;
 	}
 
-	uint32_t Refused() const
+	uint32_t Refused() const   // how many starts were refused, for the log
 	{
 		return refused;
 	}
 
+	// Back to the start: no ports counted, no second running, nothing refused.
 	void Reset()
 	{
 		memset(entries, 0, sizeof(entries));
@@ -1028,6 +1049,7 @@ public:
 	}
 
 private:
+	// A port the relay has named, and the handshakes started for it.
 	struct Entry
 	{
 		uint16_t port;     // 0 for none

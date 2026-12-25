@@ -1,8 +1,8 @@
 // The game's side of the relay (AVPx Dedicated Server): the messages it sends and hears, and what a host and a joiner do with them.
-// Written 2026-11-08 by Melanikus for the AvP port.
-// Modified 2026-11-08 by Melanikus for the AvP port: PROTOCOL.md 7014de1, a relay in each region: a message's pass, the rule that every field
+// Written 2026-11-08 for the AvP port.
+// Modified 2026-11-08 for the AvP port: PROTOCOL.md 7014de1, a relay in each region: a message's pass, the rule that every field
 // a kind of message doesn't use is 0, and the echoes a host timed the relays with (version 1's, gone since #175 PR 3a, 2026-11-10).
-// Modified 2026-11-08 by Melanikus for the AvP port: a pass time is at most 2^53 - 1, as the relay reads it (its shared test vectors).
+// Modified 2026-11-08 for the AvP port: a pass time is at most 2^53 - 1, as the relay reads it (its shared test vectors).
 //
 // WHY THERE'S A RELAY. Many players can't be reached from the internet at all: their provider puts many homes behind one address
 // (carrier-grade NAT), and no setting on their own router changes that. So a game can go through a relay, a server everyone can reach.
@@ -11,7 +11,7 @@
 // PROTOCOL.md in the AVPx-Dedicated-Server repository (at 7014de1, which this follows). That file is the single source both sides read.
 //
 // WHAT THIS FILE IS. Only the relays' own little messages, and two "state machines": the host's (NetRelayHost) and the joiner's
-// (NetRelayJoiner). (Modified 2026-11-10 by Melanikus for the AvP port, #175 PR 3a: the one that picked a relay with plain echoes,
+// (NetRelayJoiner). (Modified 2026-11-10 for the AvP port, #175 PR 3a: the one that picked a relay with plain echoes,
 // NetRelayPicker, went with version 1. Version 2 sends these machines' messages only sealed, through the channel, net_relay_v2.h.) A state machine here is a small object that is told the time and what arrived,
 // and says what to send. It never sends or reads anything itself. networking.cpp does that, from the game's own network socket, so a relay
 // sees each player's game through the same door in their router that the game itself uses. Nothing here knows about the game, so
@@ -60,8 +60,8 @@ size_t const kNetRelayMessageBytes = 64;      // every message, either way, is e
 size_t const kNetRelaySecretBytes = 16;       // a token, a ticket, a cookie, or an echo's bytes
 size_t const kNetRelayCodeLetters = 8;        // a game's code
 size_t const kNetRelayPassBytes = 16;         // a pass
-uint8_t const kNetRelayVersion = 1;
-uint16_t const kNetRelayDefaultControlPort = 27500;
+uint8_t const kNetRelayVersion = 1;   // the version, byte 4 of every message
+uint16_t const kNetRelayDefaultControlPort = 27500;   // a relay's control port by PROTOCOL.md; the game takes each relay's port from its servers.cfg line, so nothing here uses this
 
 // The letters a code is made of: 32 of them, with no 0, 1, I or O, so a code can be read out loud without mistakes
 static const char kNetRelayCodeAlphabet[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -82,7 +82,7 @@ int const kNetRelayRefused = 12;       // relay to whoever asked: no, and why (t
 int const kNetRelayCookie = 13;        // relay to whoever asked: the cookie, to ask again with
 int const kNetRelayEcho = 14;          // anyone to the control port: answer at once (16 bytes of the asker's, and a count)
 int const kNetRelayEchoBack = 15;      // relay to the asker: the same 16 bytes and count, back
-int const kNetRelayMostType = 15;
+int const kNetRelayMostType = 15;   // the highest kind NetRelay_Read takes
 
 // One message, as its fields
 struct NetRelayMessage
@@ -98,11 +98,12 @@ struct NetRelayMessage
 
 // Which fields each kind of message uses: PROTOCOL.md's table, row for row. Every other field of a message is 0.
 int const kNetRelayUsesSecret = 1;
-int const kNetRelayUsesCode = 2;
-int const kNetRelayUsesPort = 4;
-int const kNetRelayUsesNumber = 8;
+int const kNetRelayUsesCode = 2;   // the code
+int const kNetRelayUsesPort = 4;   // the port
+int const kNetRelayUsesNumber = 8;   // the number
 int const kNetRelayUsesPass = 16;   // the pass and its time
 
+// The fields a kind of message uses, as the kNetRelayUses bits above; 0 for a kind there isn't.
 inline int NetRelay_Uses(int type)
 {
 	switch (type)
@@ -136,7 +137,7 @@ int const kNetRelayNotZero = 5;          // a reserved or padding byte isn't 0
 int const kNetRelayNotCode = 6;          // a code that's neither 8 code letters nor all 0
 int const kNetRelayNotUnused = 7;        // a field its kind of message doesn't use isn't 0
 int const kNetRelayNotPassTime = 8;      // a pass time past kNetRelayMostPassTime
-int const kNetRelayNotKinds = 9;
+int const kNetRelayNotKinds = 9;   // how many reasons there are, for the counts kept by reason
 
 // Whether a letter is one of the code's
 inline bool NetRelay_IsCodeLetter(char c)
@@ -179,12 +180,12 @@ inline bool NetRelay_AllZero(const uint8_t *bytes, size_t n)
 
 // Where each field is in a message, byte by byte (PROTOCOL.md, section 2)
 size_t const kNetRelayAtSecret = 8;
-size_t const kNetRelayAtCode = 24;
-size_t const kNetRelayAtPort = 32;
-size_t const kNetRelayAtNumber = 34;
-size_t const kNetRelayAtPass = 36;
-size_t const kNetRelayAtPassTime = 52;
-size_t const kNetRelayAtPadding = 60;
+size_t const kNetRelayAtCode = 24;   // the code, 8 bytes
+size_t const kNetRelayAtPort = 32;   // the port, 2 bytes, low byte first
+size_t const kNetRelayAtNumber = 34;   // the number, 2 bytes, low byte first
+size_t const kNetRelayAtPass = 36;   // the pass, 16 bytes
+size_t const kNetRelayAtPassTime = 52;   // the pass time, 8 bytes, low byte first
+size_t const kNetRelayAtPadding = 60;   // 4 bytes that are always 0, to the end of the 64
 
 // The latest pass time there can be: 2^53 - 1 seconds. The list's pass time is a JSON number, and that's the most a JSON number holds
 // exactly (PROTOCOL.md, section 4), so a later one could never be listed. A message with one isn't a message (PROTOCOL.md, section 2,
@@ -319,7 +320,7 @@ inline void NetRelay_Write(const NetRelayMessage &m, uint8_t *out)
 int const kNetRelayPassword = 16;
 size_t const kNetRelayPasswordLeast = 12;   // the relay's RelayPassword.LEAST_CHARACTERS
 size_t const kNetRelayPasswordMost = 52;    // its MOST_CHARACTERS: bytes 8 to 59
-size_t const kNetRelayAtGuess = 8;
+size_t const kNetRelayAtGuess = 8;   // where the password starts in its message
 
 // Whether a password can be sent: length characters at password (none past them read), each printable ASCII
 inline bool NetRelay_PasswordIsGood(const char *password, size_t length)
@@ -383,7 +384,7 @@ inline bool NetRelay_GoesAfterPassword(const uint8_t *message)
 // after. (Modified 2026-12-04 for the AvP port: the game doesn't work an ID out yet, so it sends none, networking.cpp's PlayerIdForTheLine;
 // REMOVED-CODE.md says where the code that worked it out waits.)
 int const kNetRelayPlayerId = 17;
-size_t const kNetRelayAtPlayerId = 8;
+size_t const kNetRelayAtPlayerId = 8;   // where the ID starts in its message
 size_t const kNetRelayPlayerIdBytes = 48;   // an HMAC-SHA-384's size, as the ids the ban list and the alias take
 
 // Writes a PLAYER_ID message into exactly kNetRelayMessageBytes bytes: AVPR, version 1, type 17, bytes 6 and 7 zero, the ID from byte 8, then
@@ -468,6 +469,7 @@ int const kNetRelayNoRelay = 10;              // no relay answered the echoes, o
 int const kNetRelayGivenUp = 11;              // the player gave up waiting for the join (the menu's wait hook, networking.h)
 int const kNetRelayPasswordRefused = 12;      // a relay that asks for a password never answered after one went: see NetRelay_WhyAfterPassword
 
+// The game's own fixed words for each reason above, for the player: never a relay's words.
 inline const char *NetRelay_WhyText(int why)
 {
 	switch (why)
@@ -498,6 +500,7 @@ inline int NetRelay_WhyAfterPassword(int why, bool passwordSent)
 	return passwordSent && why == kNetRelayNoAnswer ? kNetRelayPasswordRefused : why;
 }
 
+// A REFUSED message's number as one of the reasons above: a relay's own reason, 1 to 4, or kNetRelayRefusedOther for any other number.
 inline int NetRelay_RefusedWhy(uint16_t number)
 {
 	return number >= kNetRelayRefusedNoGame && number <= kNetRelayRefusedTooMany ? number : kNetRelayRefusedOther;
@@ -533,18 +536,19 @@ size_t const kNetRelayEchoes = 3;                 // echoes to each relay
 // Why a message from a relay's control port was heard and then not used (each one is counted, by this reason, never with an address)
 int const kNetRelayUsed = 0;
 int const kNetRelayNotForNow = 1;      // a kind of message that isn't for this end, or not at this point of its life
-int const kNetRelayWrongSecret = 2;    // it names a room, a joiner or an echo, with a secret that isn't ours
+int const kNetRelayWrongSecret = 2;    // it names a room, a joiner or an echo, with a secret that isn't this end's
 int const kNetRelayBadPort = 3;        // a port that can't be a joiner's: 0, or the control port itself
 int const kNetRelayNoRoom = 4;         // NEW_JOINER with the host's hellos already full
 int const kNetRelayNoPass = 5;         // HOST_OPENED or HOST_KEPT without a pass, which every one has
-int const kNetRelayUnusedKinds = 6;
+int const kNetRelayUnusedKinds = 6;   // how many reasons there are, for the counts kept by reason
 
 // THE HOST. Start, then once a frame Hear each packet from the relay's address and Tick; take what to send with TakeSends.
 class NetRelayHost
 {
 public:
-	NetRelayHost() { Reset(); }
+	NetRelayHost() { Reset(); }   // starts idle
 
+	// Back to idle, as if just made: no room, nothing waiting to be sent, every count 0, and the token, the cookie and the pass wiped.
 	void Reset()
 	{
 		state = kIdle;
@@ -562,7 +566,7 @@ public:
 		keepMs = -1;
 		memset(hellos, 0, sizeof(hellos));
 		sendCount = 0;
-		memset(sends, 0, sizeof(sends));   // the messages still here hold the token and the cookie (added 2026-11-09 by Melanikus for the AvP port)
+		memset(sends, 0, sizeof(sends));   // the messages still here hold the token and the cookie (added 2026-11-09 for the AvP port)
 		sendsDropped = 0;
 		memset(notMessages, 0, sizeof(notMessages));
 		memset(unused, 0, sizeof(unused));
@@ -766,7 +770,7 @@ public:
 		}
 	}
 
-	// Added 2026-11-09 by Melanikus for the AvP port (protocol version 2, agreed with Primary): whether the relay has said a joiner is
+	// Added 2026-11-09 for the AvP port (protocol version 2, agreed with the relay's side): whether the relay has said a joiner is
 	// coming on relayPort (NEW_JOINER), and that joiner's game hasn't connected yet. It's the one moment a host starts handshake B for a
 	// port (networking.cpp): a datagram from any other port of the relay starts nothing. It only reads.
 	bool NamedJoinerPort(uint16_t relayPort) const
@@ -823,8 +827,8 @@ public:
 		return n;
 	}
 
-	bool Asking() const { return state == kAsking; }
-	bool Open() const { return state == kOpen; }
+	bool Asking() const { return state == kAsking; }   // it has asked for a room, and hasn't been given one yet
+	bool Open() const { return state == kOpen; }   // its room is open
 
 	// What the list is given, once the room is open: the code's 8 letters (no 0 after), the newest pass and its time. False, with nothing
 	// written, before. The room's token is never handed out: it's the host's proof to the relay alone.
@@ -845,11 +849,12 @@ public:
 	int Joiners() const { return joiners; }                // as the relay last counted them
 	int LostWhy() const { return lostWhy; }                // kNetRelayFine until the room is lost
 
-	// Added 2026-11-09 by Melanikus for the AvP port: the round trip of the last keep, in ms, from a HOST_KEEP going to the HOST_KEPT that
+	// Added 2026-11-09 for the AvP port: the round trip of the last keep, in ms, from a HOST_KEEP going to the HOST_KEPT that
 	// answers it, for the line on the host's screen (Net_RelayPlayStateNow). -1 before the first. At most kNetRelayMostKeepMs. A keep lost on
 	// the way is answered by none, so the next keep's answer is the one timed.
 	int KeepMs() const { return keepMs; }
 
+	// How many joiners' ports the host is saying hello on now.
 	size_t HellosWaiting() const
 	{
 		size_t n = 0;
@@ -865,12 +870,14 @@ public:
 	// The counts, for the log: packets from the control port that weren't messages, by NetRelay_Read's reason; messages not used, by
 	// reason; and sends dropped for want of room
 	uint32_t NotMessages(int why) const { return why >= 0 && why < kNetRelayNotKinds ? notMessages[why] : 0; }
-	uint32_t UnusedMessages(int why) const { return why >= 0 && why < kNetRelayUnusedKinds ? unused[why] : 0; }
-	uint32_t SendsDropped() const { return sendsDropped; }
+	uint32_t UnusedMessages(int why) const { return why >= 0 && why < kNetRelayUnusedKinds ? unused[why] : 0; }   // the messages not used, by reason
+	uint32_t SendsDropped() const { return sendsDropped; }   // the sends dropped for want of room
 
 private:
+	// Where the host is: idle, asking for a room, with its room open, or with its room lost (lostWhy says why).
 	enum State { kIdle, kAsking, kOpen, kLost };
 
+	// A joiner's port the host is saying hello on, until that joiner's game connects.
 	struct Hello
 	{
 		uint16_t port;      // 0 for none
@@ -878,6 +885,7 @@ private:
 		uint32_t lastSent;
 	};
 
+	// A HOST_OPENED's or HOST_KEPT's pass is the newest, for the list.
 	void KeepPass(const NetRelayMessage &m)
 	{
 		memcpy(pass, m.pass, sizeof(pass));
@@ -885,6 +893,7 @@ private:
 		passesHeard++;
 	}
 
+	// HOST_OPEN to the control port, with the cookie if the relay has given one.
 	void Ask(uint32_t now)
 	{
 		askedAt = now;
@@ -923,6 +932,7 @@ private:
 		return true;
 	}
 
+	// HOST_HELLO to a joiner's port, with the room's token.
 	void SendHello(Hello &h, uint32_t now)
 	{
 		h.lastSent = now;
@@ -932,6 +942,7 @@ private:
 		Queue(h.port, m);
 	}
 
+	// The room has gone: why is kept, and the hellos stop.
 	void Lose(int why)
 	{
 		state = kLost;
@@ -939,12 +950,14 @@ private:
 		memset(hellos, 0, sizeof(hellos));
 	}
 
+	// A message heard and not used is counted by its reason; true, as it was the relay's.
 	bool Unused(int why)
 	{
 		unused[why]++;
 		return true;
 	}
 
+	// A message waits to be sent to a port of the relay; past kNetRelayMostSends it's dropped, and counted.
 	void Queue(uint16_t port, const NetRelayMessage &m)
 	{
 		if (sendCount == kNetRelayMostSends)
@@ -985,8 +998,9 @@ private:
 class NetRelayJoiner
 {
 public:
-	NetRelayJoiner() { Reset(); }
+	NetRelayJoiner() { Reset(); }   // starts idle
 
+	// Back to idle, as if just made: no join, nothing waiting to be sent, every count 0, and the code, the cookie and the ticket wiped.
 	void Reset()
 	{
 		state = kIdle;
@@ -998,7 +1012,7 @@ public:
 		failedWhy = kNetRelayFine;
 		startedAt = askedAt = portAt = helloAt = 0;
 		sendCount = 0;
-		memset(sends, 0, sizeof(sends));   // the messages still here hold the ticket and the cookie (added 2026-11-09 by Melanikus for the AvP port)
+		memset(sends, 0, sizeof(sends));   // the messages still here hold the ticket and the cookie (added 2026-11-09 for the AvP port)
 		sendsDropped = 0;
 		memset(notMessages, 0, sizeof(notMessages));
 		memset(unused, 0, sizeof(unused));
@@ -1125,6 +1139,7 @@ public:
 		}
 	}
 
+	// Each frame: while it asks, JOIN goes again with no cookie every kNetRelayAskAgainMs, and the join fails with no answer after kNetRelayGiveUpAskingMs; while it says hello, the hello goes every kNetRelayJoinerHelloEveryMs, and the join fails with no READY after kNetRelayWaitForReadyMs.
 	void Tick(uint32_t now)
 	{
 		if (state == kAsking)
@@ -1152,6 +1167,7 @@ public:
 		}
 	}
 
+	// Takes up to most of the messages waiting to be sent, oldest first; the rest wait.
 	size_t TakeSends(NetRelaySend *out, size_t most)
 	{
 		size_t const n = sendCount < most ? sendCount : most;
@@ -1170,19 +1186,21 @@ public:
 		return n;
 	}
 
-	bool Ready() const { return state == kReady; }
-	bool Failed() const { return state == kFailed; }
+	bool Ready() const { return state == kReady; }   // READY has come: the game connects to Port()
+	bool Failed() const { return state == kFailed; }   // the join has failed: FailedWhy says why
 	bool Introducing() const { return state == kHello; }   // the relay has given it a port, and the two ends are saying hello
-	int FailedWhy() const { return failedWhy; }
+	int FailedWhy() const { return failedWhy; }   // why the join failed, one of the reasons above
 	uint16_t Port() const { return state == kReady ? port : 0; }   // the relay's port to connect the game to, once Ready
 
-	uint32_t NotMessages(int why) const { return why >= 0 && why < kNetRelayNotKinds ? notMessages[why] : 0; }
-	uint32_t UnusedMessages(int why) const { return why >= 0 && why < kNetRelayUnusedKinds ? unused[why] : 0; }
-	uint32_t SendsDropped() const { return sendsDropped; }
+	uint32_t NotMessages(int why) const { return why >= 0 && why < kNetRelayNotKinds ? notMessages[why] : 0; }   // packets from the control port that weren't messages, by NetRelay_Read's reason
+	uint32_t UnusedMessages(int why) const { return why >= 0 && why < kNetRelayUnusedKinds ? unused[why] : 0; }   // the messages not used, by reason
+	uint32_t SendsDropped() const { return sendsDropped; }   // the sends dropped for want of room
 
 private:
+	// Where the joiner is: idle, asking to join, saying hello on its port, ready, or failed.
 	enum State { kIdle, kAsking, kHello, kReady, kFailed };
 
+	// JOIN to the control port, with the game's code and the cookie if the relay has given one.
 	void Ask(uint32_t now)
 	{
 		askedAt = now;
@@ -1192,6 +1210,7 @@ private:
 		Queue(controlPort, m);
 	}
 
+	// JOINER_HELLO to its own port on the relay, with its ticket.
 	void SayHello(uint32_t now)
 	{
 		helloAt = now;
@@ -1200,18 +1219,21 @@ private:
 		Queue(port, m);
 	}
 
+	// The join has failed, and why is kept.
 	void Fail(int why)
 	{
 		state = kFailed;
 		failedWhy = why;
 	}
 
+	// A message heard and not used is counted by its reason; true, as it was the relay's.
 	bool Unused(int why)
 	{
 		unused[why]++;
 		return true;
 	}
 
+	// A message waits to be sent to a port of the relay; past kNetRelayMostSends it's dropped, and counted.
 	void Queue(uint16_t to, const NetRelayMessage &m)
 	{
 		if (sendCount == kNetRelayMostSends)

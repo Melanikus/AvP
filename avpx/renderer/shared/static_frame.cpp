@@ -1,4 +1,4 @@
-// One frame's use of the level's static buffer. Written 2026-11-04 by Melanikus for the AvP port.
+// One frame's use of the level's static buffer. Written 2026-11-04 for the AvP port.
 //
 // THE RANGES
 //
@@ -32,8 +32,11 @@
 
 // How much of a difference is only rounding, and not a real change.
 static const int kColourRounding = 2;
+// How far apart two direction numbers of eight bits may be and still count as the same
 static const int kEightBitNormalRounding = 2;
+// The same for a direction number of ten bits
 static const int kTenBitNormalRounding = 8;
+// How far apart two distances may be and still count as the same
 static const float kDistanceRounding = 0.5f;
 
 // Two-sided polygons first, because they need different card settings, then by texture, then in the order they sit in the buffer.
@@ -57,18 +60,21 @@ static bool DrawnBefore(const StaticRange &a, const StaticRange &b)
 	return a.firstIndex < b.firstIndex;
 }
 
+// Whether the next range carries straight on from the first (same texture, sides, base corner and no gap), and the two together stay within the most triangles one draw takes
 static bool FollowsOn(const StaticRange &first, const StaticRange &next, uint32_t mostTriangles)
 {
 	return first.texture == next.texture && first.twoSided == next.twoSided && first.baseVertex == next.baseVertex
 		&& first.firstIndex + first.triangles * 3 == next.firstIndex && next.triangles <= mostTriangles - first.triangles;
 }
 
+// Whether one range lies wholly inside another (same texture, sides and base)
 static bool IsInside(const StaticRange &part, const StaticRange &whole)
 {
 	return part.texture == whole.texture && part.twoSided == whole.twoSided && part.baseVertex == whole.baseVertex
 		&& part.firstIndex >= whole.firstIndex && part.firstIndex + part.triangles * 3 <= whole.firstIndex + whole.triangles * 3;
 }
 
+// Sorts the ranges (two-sided first, then by texture, then by place in the buffer), drops each one lying inside another and joins neighbours that carry on from one another; gives the new count
 int StaticFrame_SortAndJoin(StaticRange *ranges, int count, uint32_t mostTriangles)
 {
 	if (count <= 0)
@@ -108,21 +114,25 @@ int StaticFrame_SortAndJoin(StaticRange *ranges, int count, uint32_t mostTriangl
 	return kept;
 }
 
+// How far apart two numbers are
 static int Difference(int a, int b)
 {
 	return (a > b) ? a - b : b - a;
 }
 
+// Whether any of red, green or blue differs by more than rounding
 static bool ColoursDiffer(const uint8_t *a, const uint8_t *b)
 {
 	return Difference(a[0], b[0]) > kColourRounding || Difference(a[1], b[1]) > kColourRounding || Difference(a[2], b[2]) > kColourRounding;
 }
 
+// The largest step of red, green or blue between two colours
 static int LargestColourStep(const uint8_t *a, const uint8_t *b)
 {
 	return (std::max)(Difference(a[0], b[0]), (std::max)(Difference(a[1], b[1]), Difference(a[2], b[2])));
 }
 
+// Whether a direction differs by more than rounding on any of its three numbers, as eight or ten bits each
 static bool NormalsDiffer(const uint8_t *a, const uint8_t *b, bool tenBit)
 {
 	if (!tenBit)
@@ -145,6 +155,7 @@ static bool NormalsDiffer(const uint8_t *a, const uint8_t *b, bool tenBit)
 	return false;
 }
 
+// Counts how the two routes' pictures differ, pixel by pixel: holes, extras and changes to colour, direction and distance, each apart
 void StaticFrame_Compare(const SurfacePicturesInMemory &oldRoute, const SurfacePicturesInMemory &newRoute, uint32_t width, uint32_t height, bool normalIsTenBit, PictureDifferences *differences)
 {
 	memset(differences, 0, sizeof(*differences));
@@ -220,11 +231,13 @@ void StaticFrame_Compare(const SurfacePicturesInMemory &oldRoute, const SurfaceP
 	}
 }
 
+// The colour of a pixel of a set of pictures
 static uint8_t const *ColourAt(const SurfacePicturesInMemory &pictures, uint32_t x, uint32_t y)
 {
 	return pictures.colour + y * pictures.colourPitch + x * 4;
 }
 
+// The distance of a pixel of a set of pictures
 static float DistanceAt(const SurfacePicturesInMemory &pictures, uint32_t x, uint32_t y)
 {
 	float distance;
@@ -290,6 +303,7 @@ static void NotePixelThatDiffers(const SurfacePicturesInMemory &a, const Surface
 	}
 }
 
+// Finds where two sets of pictures differ: how many pixels, how many are solid, the box round them and the first one
 void StaticFrame_WhereTheyDiffer(const SurfacePicturesInMemory &before, const SurfacePicturesInMemory &after, uint32_t width, uint32_t height, bool normalIsTenBit, WhereTheyDiffer *where)
 {
 	memset(where, 0, sizeof(*where));
@@ -306,6 +320,7 @@ void StaticFrame_WhereTheyDiffer(const SurfacePicturesInMemory &before, const Su
 	}
 }
 
+// Splits the places the routes differ by whether the old route's own order of drawing changes that pixel (a tie) or not
 void StaticFrame_SplitByTies(const SurfacePicturesInMemory &oldRoute, const SurfacePicturesInMemory &newRoute, const SurfacePicturesInMemory &oldRouteBackwards, uint32_t width, uint32_t height, bool normalIsTenBit, TiesBetweenPolygons *ties)
 {
 	memset(ties, 0, sizeof(*ties));

@@ -1,5 +1,5 @@
-// Protocol version 2's replay window: which counters have come already, so no sealed message can be taken twice. Written 2026-11-09 by
-// Melanikus for the AvP port.
+// Protocol version 2's replay window: which counters have come already, so no sealed message can be taken twice. Written 2026-11-09
+// for the AvP port.
 //
 // WHY A WINDOW. Every sealed message carries a counter, one higher than the sender's last. Datagrams can come late, twice, or out of
 // order, so "only higher than the last one" would throw honest ones away. Instead the window remembers the highest counter taken, and
@@ -20,8 +20,9 @@
 #include <stdint.h>
 #include <string.h>
 
-uint64_t const kNetV2ReplayWindow = 1024;
+uint64_t const kNetV2ReplayWindow = 1024;   // how many counters below the highest are still taken once each
 
+// The counters taken: the highest so far, and a bit for each in the window below it.
 struct NetV2Replay
 {
 	uint64_t seen[kNetV2ReplayWindow / 64];   // one bit for each counter in the window, at counter mod 1,024
@@ -29,11 +30,13 @@ struct NetV2Replay
 	bool any;                                 // whether any has been taken yet
 };
 
+// Back to none taken.
 inline void NetV2_ReplayClear(NetV2Replay *r)
 {
 	memset(r, 0, sizeof(*r));
 }
 
+// The bit for a counter, at its place in the window.
 inline bool NetV2_ReplayBit(const NetV2Replay *r, uint64_t counter)
 {
 	uint64_t const slot = counter % kNetV2ReplayWindow;

@@ -1,4 +1,4 @@
-// Making the folder the game keeps its files in. Written 2026-11-05 by Melanikus for the AvP port.
+// Making the folder the game keeps its files in. Written 2026-11-05 for the AvP port.
 //
 // The game keeps its settings, its log and its saved games in a folder of its own: My Games/Aliens versus Predator, inside
 // the player's Documents. This makes that folder and the two folders inside it, and says what went wrong if it can't.
@@ -17,10 +17,14 @@
 // files in a folder of its own, so the two don't share a log, settings or saved games (-dev -secondcopy, winmain.cpp). Both names are fixed
 // here: no part of the command line, or of anything else from outside, ever becomes part of the path. (Added 2026-11-08.)
 static const char *const kSaveFolderGameName = "Aliens versus Predator";
+// The name of the game's folder for a second copy on the machine.
 static const char *const kSaveFolderSecondCopyName = "Aliens versus Predator (second copy)";
 
+// The words for the log: there is no folder to make the save folder in.
 static const char *const kSaveFolderNothingGiven = "there's no folder to make the save folder in";
+// The words for the log: a folder on the way to the save folder cannot be made.
 static const char *const kSaveFolderCantMake = "a folder on the way to the save folder can't be made";
+// The words for the log: the save folder's path is too long.
 static const char *const kSaveFolderTooLong = "the save folder's path is too long";
 
 // Makes one folder. A folder that's there already is fine, and so is any other answer from Windows except "the folder this
@@ -108,7 +112,7 @@ inline const char *SaveFolder_Make(const char *under, char *folder, size_t size,
 
 // A FOLDER OF THE CALLER'S CHOOSING (SaveFolder_UseThisFolder, utilities.h). The map editor keeps the game's files (its log, its
 // settings) in a folder of its own beside it, so it never writes into the player's My Games. The folder comes from outside the game, so
-// it's checked here, before the game uses it. (Added 2026-11-14 by Melanikus for the AvP port, SAVE-FOLDER-1.)
+// it's checked here, before the game uses it. (Added 2026-11-14 for the AvP port.)
 //
 // The longest name the game itself puts after the save folder's path, in letters, measured 2026-11-14 at afbf9545:
 //   MPConfig/<a network setting's name, at most 21 letters: MP_Config_Name[22], menu_data.cpp>.skirmish_cfg     43
@@ -119,17 +123,29 @@ inline const char *SaveFolder_Make(const char *under, char *folder, size_t size,
 // and then it isn't written, which the game's own log says (level_log.cpp).
 static const size_t kSaveFolderLongestName = 43;
 
+// The words for the log: no folder was given.
 static const char *const kSaveFolderGivenNothing = "no folder was given";
+// The words for the log: the folder is not a whole path, which has a drive letter, a colon and a slash.
 static const char *const kSaveFolderGivenNotWhole = "the folder isn't a whole path, starting with a drive letter, a colon and a slash";
+// The words for the log: the folder is a whole drive.
 static const char *const kSaveFolderGivenWholeDrive = "the folder is a whole drive";
+// The words for the log: the folder's path has a colon after its drive letter, which names a hidden stream and not a folder.
 static const char *const kSaveFolderGivenStream = "the folder's path has a colon after its drive letter, which names a hidden stream, not a folder";
+// The words for the log: the folder's path has a ".." part.
 static const char *const kSaveFolderGivenGoesUp = "the folder's path has a \"..\" part";
+// The words for the log: the folder's path has a control character in it, so the folder is not used.
 static const char *const kSaveFolderGivenControl = "the folder's path has a control character in it (a new-line, a tab, an escape ...), which never belongs in a folder's name: the folder is not used, and nothing in it is touched or deleted (files already there stay where they are; rename the folder to use it)";
+// The words for the log: a part of the folder's path ends in a dot or a space.
 static const char *const kSaveFolderGivenPartEnding = "a part of the folder's path ends in a dot or a space";
+// The words for the log: the folder's path ends in more than one slash.
 static const char *const kSaveFolderGivenTwoSlashes = "the folder's path ends in more than one slash";
+// The words for the log: the folder's path is too long to leave room for the game's file names.
 static const char *const kSaveFolderGivenTooLong = "the folder's path is too long to leave room for the game's file names";
+// The words for the log: there is no folder there.
 static const char *const kSaveFolderGivenNotThere = "there's no folder there";
+// The words for the log: that is a file, not a folder.
 static const char *const kSaveFolderGivenAFile = "that's a file, not a folder";
+// The words for the log: that is a link, or another reparse point, and not a plain folder.
 static const char *const kSaveFolderGivenLink = "that's a link, or another reparse point, not a plain folder";
 
 // Can the game keep its files in folder? It gives back 0 if it can, and then out (room for outSize letters) holds the folder, ending in

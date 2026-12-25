@@ -1,10 +1,10 @@
-// The list of servers the game may play online through: servers.cfg, in the game's folder beside bin. Written 2026-11-10 by Melanikus for
+// The list of servers the game may play online through: servers.cfg, in the game's folder beside bin. Written 2026-11-10 for
 // the AvP port (#175). This file only reads its text. Finding the file and using what it says is relay_list.cpp's.
 //
-// WHY A FILE: the owner's rulings, 2026-11-09 and 2026-11-10. "We'll ship a servers.cfg with plaintext IP so community can share 'add this
-// IP' for new servers", because "this has to be picked up years from now, may run in someone's box, we can't rely on real certificate".
-// One file only: "10 years from now someone may deploy it and say 'Ok replace the original v1.x config with new server ips'". And short:
-// "Must be something simple we can easily instruct ppl to switch/replace as there is no server discovery". So a server is one short line
+// WHY A FILE (2026-11-09 and 2026-11-10). A servers.cfg with plain addresses lets the community share a new server's line, and it needs
+// no real certificate, so it still works when it's picked up years from now, on whatever machine runs it. One file only, so a later
+// deployment replaces the original config's addresses with its own in one step. And short, as there is no server discovery: a player
+// must be able to be told simply what to put in it or replace. So a server is one short line
 // of plain text that a person can paste: where the server is, one number that proves it's the right one, and its name. Nothing in it
 // depends on a name service or a certificate authority still being there in twenty years, and whoever has the game can change the file
 // with Notepad.
@@ -24,7 +24,7 @@
 // A line that starts with # is a note for people, and the game skips it. So does an empty line.
 //
 // AN ADDRESS is four numbers from 0 to 255 with dots, no leading zeros, and never a name. A name is an address whoever holds the name
-// chooses on the day, so a lapsed name would send every player who has the line somewhere else (the owner's ruling, 2026-11-09). A server
+// chooses on the day, so a lapsed name would send every player who has the line somewhere else (since 2026-11-09). A server
 // that moves gets a new line. Some addresses can never be a server's: "this network" (0/8), broadcast, multicast, the reserved block
 // (240/4), and a carrier's own network (100.64/10), which isn't the player's network. The player's own machine (127/8) and their own
 // network (10/8, 172.16/12, 192.168/16, 169.254/16) may be, for a server run at home, and the game is to say so before it uses the line
@@ -57,11 +57,11 @@
 
 // The most the file may be: its size in bytes, and how many lines it has, notes and empty lines counted
 int const kServersCfgMostBytes = 16 * 1024;
-int const kServersCfgMostLines = 64;
+int const kServersCfgMostLines = 64;   // and its lines
 
 // The ports a line means when it names none
 int const kServersCfgListPort = 443;
-int const kServersCfgRelayPort = 27500;
+int const kServersCfgRelayPort = 27500;   // the relay's
 
 // A line's name, and its fingerprint's size
 int const kServersCfgNameLetters = 31;
@@ -118,6 +118,7 @@ struct ServersCfgLineNote
 	ServersCfgLineRefusal why;
 };
 
+// What servers.cfg said: whether the whole file was used, its good lines and its refused lines, each with its number and why.
 struct ServersCfgFileRead
 {
 	ServersCfgFileRefusal fileRefusal;
@@ -133,13 +134,13 @@ void ServersCfg_Read(const char *text, size_t bytes, ServersCfgFileRead *out);
 
 // The words for a refusal, for the log, in the game's own words: never anything from the line. Every refusal has words.
 const char *ServersCfg_FileWords(ServersCfgFileRefusal why);
-const char *ServersCfg_LineWords(ServersCfgLineRefusal why);
+const char *ServersCfg_LineWords(ServersCfgLineRefusal why);   // and for a line's refusal
 
 // Whether a line is one of the servers this game ships with: shipped is the game's own list (relay_list.cpp's kShippedServers, read with
 // ServersCfg_Read from text compiled into the game, never from servers.cfg, which anyone can change), and a line is one of them when its
 // address, both its ports and its fingerprint are one of theirs, byte for byte. Its name doesn't count. (These are exactly the fields a
-// line's yes is kept by, servers_trust.h.) Added 2026-12-02: the open servers (no more keys to join, and our own servers open): a line that
-// is one of ours needs no yes, and a line added by hand still asks once.
+// line's yes is kept by, servers_trust.h.) Added 2026-12-02: the open servers (no more keys to join, and the game's own servers open): a line that
+// is one of the game's own needs no yes, and a line added by hand still asks once.
 bool ServersCfg_IsShipped(const ServersCfgServer &line, const ServersCfgFileRead &shipped);
 
 #endif

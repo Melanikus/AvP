@@ -1,6 +1,6 @@
 // The words that go to and from the relay server's list. relay_list_text.h says what this is for, and what it refuses.
-// Written 2026-11-08 by Melanikus for the AvP port.
-// Modified 2026-11-10 by Melanikus for the AvP port (#175):
+// Written 2026-11-08 for the AvP port.
+// Modified 2026-11-10 for the AvP port (#175):
 //   a relay's keys come with their region from the list's own relay (GET /v1/relay-keys asked with no region), and the readers nothing
 //   calls once the server is a servers.cfg line are gone: the relays' list and its host field, the words for a refused relay address, and
 //   -dev's pin and shown name
@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 
+// The reader and the writer of the list's JSON: everything below is this file's own; the functions after it are relay_list_text.h's.
 namespace
 {
 	// ---- Reading an answer
@@ -22,6 +23,7 @@ namespace
 		const char *end;
 	};
 
+	// Whether a letter is JSON's white space.
 	bool IsSpace(char c)
 	{
 		return c == ' ' || c == '\t' || c == '\r' || c == '\n';
@@ -164,6 +166,7 @@ namespace
 		return kRelayListAccepted;
 	}
 
+	// A hex digit's value, 0 to 15; -1 for a letter that isn't one.
 	int HexValue(char c)
 	{
 		if (c >= '0' && c <= '9')
@@ -229,11 +232,11 @@ namespace
 		kKindGone          // a field only a server older than this game sends: it refuses the answer (added 2026-12-03, version 118)
 	};
 
-	// The longest hex a field can be: an ML-KEM-1024 public key's 1,568 bytes (added 2026-11-09 by Melanikus for the AvP port)
+	// The longest hex a field can be: an ML-KEM-1024 public key's 1,568 bytes (added 2026-11-09 for the AvP port)
 	size_t const kMostHexLetters = 2 * kNetPqKemPublicBytes;
 
 	// Whether text is exactly letters hex digits in small letters. Only then is it written into bytes, half as many, so a text that's
-	// refused leaves bytes as it was (added 2026-11-09 by Melanikus for the AvP port)
+	// refused leaves bytes as it was (added 2026-11-09 for the AvP port)
 	bool HexInto(const char *text, size_t letters, uint8_t *bytes)
 	{
 		if (letters % 2 != 0)
@@ -279,8 +282,9 @@ namespace
 
 	// The longest field names are 11 (levelNumber). A name longer than this is no field the protocol has.
 	const size_t kMostFieldNameLetters = 16;
-	const int kMostFields = 16;
+	const int kMostFields = 16;   // the most fields one entry may have
 
+	// One field's value by its rule: a text, region, code or secret in quotes, held to its own form and length, or a whole number in its rule's range. Anything else is refused, with why.
 	RelayListRefusal ReadValue(Reader &r, const FieldRule &rule)
 	{
 		size_t length = 0;
@@ -320,7 +324,7 @@ namespace
 
 			case kKindHexBytes:
 			{
-				// Added 2026-11-09 by Melanikus for the AvP port: exactly mostLetters hex digits, small letters, as the server writes them. A
+				// Added 2026-11-09 for the AvP port: exactly mostLetters hex digits, small letters, as the server writes them. A
 				// text one letter longer than that is read as too long, and anything not exactly right is refused, with nothing of it kept.
 				char hex[kMostHexLetters + 1];
 
@@ -535,7 +539,7 @@ namespace
 	// A list, [ entry, entry ... ], of at most `most` entries, each read by readEntry, which gets its place on the list
 	typedef RelayListRefusal (*EntryReader)(Reader &r, void *into, int place);
 
-	RelayListRefusal ReadList(Reader &r, int most, EntryReader readEntry, void *into, int *count)
+	RelayListRefusal ReadList(Reader &r, int most, EntryReader readEntry, void *into, int *count)   // the count is given only when every entry was good
 	{
 		char const open = Next(r);
 
@@ -598,12 +602,14 @@ namespace
 
 	// ---- The games
 
+	// Where ReadOneGame puts each game, and the one version a game may have.
 	struct GamesInto
 	{
 		RelayListGame *games;
 		int ourVersion;
 	};
 
+	// One game of GET /v1/games: every field the protocol gives a game, each by its rule, none missing; then no more players than room, the version asked for, and no game twice by its region and code.
 	RelayListRefusal ReadOneGame(Reader &r, void *into, int place)
 	{
 		GamesInto const &g = *static_cast<GamesInto *>(into);
@@ -670,11 +676,13 @@ namespace
 		return kRelayListAccepted;
 	}
 
+	// The answer's list of games, kRelayListMostGames at most.
 	RelayListRefusal ReadTheGames(Reader &r, void *into, int *count)
 	{
 		return ReadList(r, kRelayListMostGames, ReadOneGame, into, count);
 	}
 
+	// The answer's owner: 16 bytes, written as 32 hex digits.
 	RelayListRefusal ReadTheOwner(Reader &r, void *into, int *)
 	{
 		return ReadSecret(r, static_cast<uint8_t *>(into));
@@ -691,6 +699,7 @@ namespace
 		bool fits;
 	};
 
+	// Adds one letter, and keeps the body ended; one that doesn't fit, with its 0, marks the body as not fitting, and nothing more is added.
 	void AddChar(Writer &w, char c)
 	{
 		if (!w.fits || w.used + 1 >= w.room)
@@ -703,6 +712,7 @@ namespace
 		w.body[w.used] = '\0';
 	}
 
+	// Adds a text as it is, letter by letter.
 	void Add(Writer &w, const char *text)
 	{
 		for (size_t i = 0; text[i]; i++)
@@ -729,6 +739,7 @@ namespace
 		AddChar(w, '"');
 	}
 
+	// Adds a whole number in decimal digits.
 	void AddNumber(Writer &w, unsigned long long value)
 	{
 		char digits[24];
@@ -800,6 +811,7 @@ namespace
 		return true;
 	}
 
+	// Copies at most most letters, each that isn't printable ASCII as ?, and ends the copy; gives back how many were copied.
 	size_t FitInto(const char *from, char *to, size_t most)
 	{
 		size_t n = 0;
@@ -852,6 +864,7 @@ namespace
 	}
 }
 
+// The words for a refusal (relay_list_text.h): each reason's own fixed sentence.
 const char *RelayList_RefusalWords(RelayListRefusal why)
 {
 	switch (why)
@@ -886,6 +899,7 @@ const char *RelayList_RefusalWords(RelayListRefusal why)
 	return "the answer was refused for a reason with no words";
 }
 
+// Reads a GET /v1/games answer (relay_list_text.h): no games at all unless every one is good.
 RelayListRefusal RelayList_ReadGames(const char *body, size_t bytes, int ourVersion, RelayListGame *games, int *count)
 {
 	// No games until the whole list has been read: ReadList gives the count only when every game in it is good
@@ -902,6 +916,7 @@ RelayListRefusal RelayList_ReadGames(const char *body, size_t bytes, int ourVers
 	return why;
 }
 
+// Reads a POST's answer, {"owner"} (relay_list_text.h): owner is written only when the whole answer is good.
 RelayListRefusal RelayList_ReadOwner(const char *body, size_t bytes, uint8_t owner[kRelayListSecretBytes])
 {
 	int unused = 0;
@@ -917,7 +932,7 @@ RelayListRefusal RelayList_ReadOwner(const char *body, size_t bytes, uint8_t own
 	return why;
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port (protocol version 2's draft): see relay_list_text.h. Modified 2026-11-10 (#175): the
+// Added 2026-11-09 for the AvP port (protocol version 2's draft): see relay_list_text.h. Modified 2026-11-10 (#175): the
 // answer's region is given back, not compared with one asked about.
 RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char region[kRelayListRegionLetters + 1],
 	uint8_t p384[kNetCryptoP384PublicBytes], uint8_t kem[kNetPqKemPublicBytes], bool *password, bool *playerId)
@@ -1001,6 +1016,7 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 	return why;
 }
 
+// The body of a POST or PUT /v1/games (relay_list_text.h), every field held to the protocol's limits before it's written; false, with nothing to send, otherwise.
 bool RelayList_ListingBody(const RelayListListing &l, const uint8_t *owner, char *body, size_t room)
 {
 	Writer w = { body, room, 0, room > 0 };
@@ -1057,7 +1073,7 @@ bool RelayList_ListingBody(const RelayListListing &l, const uint8_t *owner, char
 	AddName(w, "version");
 	AddNumber(w, static_cast<unsigned long long>(l.version));
 
-	// The host's id (modified 2026-11-09 by Melanikus for the AvP port): "id", all 48 bytes, since 2026-11-10 (SERVER-BLOCKERS item 6)
+	// The host's id (modified 2026-11-09 for the AvP port): "id", all 48 bytes, since 2026-11-10
 	AddName(w, "id");
 	AddHostId(w, l.hostId);
 
@@ -1068,6 +1084,7 @@ bool RelayList_ListingBody(const RelayListListing &l, const uint8_t *owner, char
 	return Finish(w, kRelayListMostBodyBytes);
 }
 
+// The body of a DELETE /v1/games (relay_list_text.h): region, code and the "owner" proof; false, with nothing to send, if any is outside the protocol's limits.
 bool RelayList_EndingBody(const char *region, const char *code, const uint8_t owner[kRelayListSecretBytes], char *body, size_t room)
 {
 	Writer w = { body, room, 0, room > 0 };
@@ -1097,6 +1114,7 @@ bool RelayList_EndingBody(const char *region, const char *code, const uint8_t ow
 	return Finish(w, kRelayListMostBodyBytes);
 }
 
+// The game's own words made to fit a text on the list (relay_list_text.h): nothing at all becomes fallback, and nothing of that either becomes ?.
 void RelayList_FitText(const char *from, const char *fallback, char *to, size_t most)
 {
 	if (FitInto(from, to, most) == 0 && FitInto(fallback, to, most) == 0)
@@ -1106,6 +1124,7 @@ void RelayList_FitText(const char *from, const char *fallback, char *to, size_t 
 	}
 }
 
+// The words the list shows for a game's style (relay_list_text.h): "Co-op campaign" for a co-op campaign, and "Game" for a style that isn't one.
 const char *RelayList_ModeWords(int gameStyle, bool coopCampaign)
 {
 	// In the order of NETGAME_TYPE: Individual, CoopDeathmatch, LastManStanding, PredatorTag, Coop, AlienTag
@@ -1124,6 +1143,7 @@ const char *RelayList_ModeWords(int gameStyle, bool coopCampaign)
 	return kModes[gameStyle];
 }
 
+// Whether a text is a region (relay_list_text.h): 1 to 16 small letters, digits and -.
 bool RelayList_IsRegion(const char *region)
 {
 	if (!region)
@@ -1147,6 +1167,7 @@ bool RelayList_IsRegion(const char *region)
 	return n >= 1;
 }
 
+// The kind of an address (relay_list_text.h), by the block it's in: this network, everyone at once, many at once, set aside, this machine, a private network's, or usable.
 RelayAddressRefusal RelayList_AddressRefusal(uint32_t address)
 {
 	// Whether address is in the block that starts at first and has its leading `prefix` bits in common with it
@@ -1189,7 +1210,7 @@ RelayAddressRefusal RelayList_AddressRefusal(uint32_t address)
 	return kRelayAddressUsable;
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port: see relay_list_text.h, "An address written plainly"
+// Added 2026-11-09 for the AvP port: see relay_list_text.h, "An address written plainly"
 RelayIPv4Refusal RelayList_IPv4Refusal(const char *text, uint32_t *hostOrder)
 {
 	if (!text || !hostOrder || !text[0])
@@ -1255,14 +1276,16 @@ RelayIPv4Refusal RelayList_IPv4Refusal(const char *text, uint32_t *hostOrder)
 	return kRelayIPv4Read;
 }
 
+// Whether text is one plain IPv4 address (relay_list_text.h).
 bool RelayList_ReadIPv4(const char *text, uint32_t *hostOrder)
 {
 	return RelayList_IPv4Refusal(text, hostOrder) == kRelayIPv4Read;
 }
 
-// ---- A servers.cfg line's address, as a person reads it. Added 2026-11-10 by Melanikus for the AvP port (#175's last part): see
+// ---- A servers.cfg line's address, as a person reads it. Added 2026-11-10 for the AvP port (#175's last part): see
 // relay_list_text.h.
 
+// A servers.cfg line's address as a person reads it (relay_list_text.h), written whole or not at all.
 bool RelayList_ShownAddress(uint32_t address, int listPort, int relayPort, char *out, size_t room)
 {
 	if (!out || room == 0)
@@ -1302,7 +1325,7 @@ bool RelayList_ShownAddress(uint32_t address, int listPort, int relayPort, char 
 	return true;
 }
 
-// Added 2026-11-11 by Melanikus for the AvP port: see relay_list_text.h. A place is kept for the line in use until it's reached, so a ninth
+// Added 2026-11-11 for the AvP port: see relay_list_text.h. A place is kept for the line in use until it's reached, so a ninth
 // agreed line before it can't push it out.
 int RelayList_ChooseVisits(const bool *agreed, int count, int inUse, int *visits, int *states)
 {

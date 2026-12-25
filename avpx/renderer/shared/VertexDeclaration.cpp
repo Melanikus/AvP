@@ -22,20 +22,25 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+// VertexDeclaration.cpp: see VertexDeclaration.h. Add works out where each part of a corner starts; Create, Set and Release go to the renderer.
+
 #include "VertexDeclaration.h"
 #include <assert.h>
 
+// A new layout has no renderer copy and starts its parts at 0
 VertexDeclaration::VertexDeclaration()
 {
 	declaration = 0;
 	offset = 0;
 }
 
+// Lets the layout go
 VertexDeclaration::~VertexDeclaration()
 {
 	Release();
 }
 
+// Asks the renderer to make the layout from the parts added; false for none or a refusal. The parts are forgotten once it is made.
 bool VertexDeclaration::Create()
 {
 	if (elements.size() == 0)
@@ -54,6 +59,7 @@ bool VertexDeclaration::Create()
 	return false;
 }
 
+// Lets the renderer's copy go, once; a layout the card never made has nothing to let go
 bool VertexDeclaration::Release()
 {
 	// One the card never made (it refused: Create left it null) has nothing to let go of; asking the card to was a crash at the game's
@@ -69,11 +75,13 @@ bool VertexDeclaration::Release()
 	return released;
 }
 
+// Makes this the layout the next draws read corners by, through the renderer
 bool VertexDeclaration::Set()
 {
 	return R_SetVertexDeclaration(*this);
 }
 
+// Adds one part to the layout: how big it is comes from its kind (a kind with no size here stops a debug build), and where it starts from the parts before it in the same stream
 void VertexDeclaration::Add(uint16_t stream, VD_TYPE type, VD_METHOD method, VD_USAGE usage, uint8_t usageIndex)
 {
 	uint16_t elementSize = 0;

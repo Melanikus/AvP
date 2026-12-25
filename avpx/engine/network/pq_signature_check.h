@@ -1,4 +1,4 @@
-// Checking the post-quantum half of a signature, ML-DSA-87 (FIPS 204). Written 2026-11-09 by Melanikus for the AvP port.
+// Checking the post-quantum half of a signature, ML-DSA-87 (FIPS 204). Written 2026-11-09 for the AvP port.
 //
 // WHAT IT'S FOR. Network protocol version 2 signs what the game has to be able to trust (the list of games, the list of relays, a
 // release) twice: with ECDSA on P-384, the classical kind, and with ML-DSA-87, which a quantum computer isn't known to break. Both must
@@ -24,7 +24,7 @@
 
 // The sizes of ML-DSA-87, from FIPS 204 (and mldsa_native.h, which pq_signature_check.cpp checks they match)
 constexpr size_t kPqSignatureBytes = 4627;
-constexpr size_t kPqSignaturePublicKeyBytes = 2592;
+constexpr size_t kPqSignaturePublicKeyBytes = 2592;   // the public key
 
 // True only if signature is a good ML-DSA-87 signature, by the holder of publicKey, of message with context, where the context is the
 // short label that says what kind of thing was signed. Pure ML-DSA, as FIPS 204 section 5.2 has it. The message and the context may be

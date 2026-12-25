@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the log lines not yet written are kept in a list that cleans up after itself
 
 #include <string.h>
@@ -8,6 +8,7 @@
 #include "debuglog.hpp"
 #include "platform_time.h"
 
+// Makes a log: empties the file of this name in the save folder, or, if that cannot be done, in the TEMP folder. Where there is no Windows it opens nothing and keeps no name, so nothing is written.
 LogFile::LogFile(char const * const _fname) : fname(0) , ever_written(0)
 {
 #ifdef _WIN32
@@ -37,6 +38,7 @@ LogFile::LogFile(char const * const _fname) : fname(0) , ever_written(0)
 #endif
 }
 
+// Writes any lines still waiting, trying ten times a tenth of a second apart, and lets go of the file's name.
 LogFile::~LogFile()
 {
 	if (unwritten.size())
@@ -56,6 +58,7 @@ LogFile::~LogFile()
 	delete[] fname;
 }
 
+// Copies a log: its name, its waiting lines and whether it ever wrote, letting go of the name it had.
 LogFile & LogFile::operator = (LogFile const & l)
 {
 	if (&l != this)
@@ -75,6 +78,7 @@ LogFile & LogFile::operator = (LogFile const & l)
 	return *this;
 }
 
+// Makes a log: empties the file of this name in the save folder, or, if that cannot be done, in the TEMP folder. Where there is no Windows it opens nothing and keeps no name, so nothing is written.
 LogFile::LogFile(LogFile const & l)
 : unwritten(l.unwritten)
 , ever_written(l.ever_written)
@@ -88,6 +92,7 @@ LogFile::LogFile(LogFile const & l)
 		fname = 0;
 }
 
+// Writes the lines that were waiting to the open file, and forgets them.
 void LogFile::FlushOut(FILE * fp)
 {
 	for (size_t i = 0; i < unwritten.size(); ++i)
@@ -97,11 +102,13 @@ void LogFile::FlushOut(FILE * fp)
 	unwritten.clear();
 }
 
+// Writes a formatted line, with the arguments as a list, to a log file.
 int vlfprintf(LOGFILE * lfp, char const * format, va_list args )
 {
 	return lfp->vlprintf(format,args);
 }
 
+// Writes a formatted line to a log file.
 int lfprintf(LOGFILE * lfp, char const * format, ... )
 {
 	va_list ap;
@@ -111,16 +118,19 @@ int lfprintf(LOGFILE * lfp, char const * format, ... )
 	return rv;
 }
 
+// Writes text to a log file.
 int lfputs(LOGFILE * lfp, char const * str)
 {
 	return lfp->lputs(str);
 }
 
+// Opens a log file of this name in the save folder, and gives it, or none.
 LOGFILE * lfopen(char const * fname)
 {
 	return new LogFile(fname);
 }
 
+// Closes a log file and lets it go.
 void lfclose(LOGFILE * lfp)
 {
 	delete lfp;

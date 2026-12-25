@@ -22,7 +22,10 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// IndexBuffer.h: a buffer of index numbers (16 bits each, three to a triangle) for the renderer, with its room and how many are written. WITHOUT IT a list would have
+// nowhere to put the order its corners are drawn in. The renderer makes the real buffer (R_CreateIndexBuffer); this is the game's handle to it.
+//
+// Modified 2026-11-04 for the AvP port:
 //   a new buffer starts out holding no index numbers, instead of whatever number was in that memory
 
 #ifndef _indexBuffer_h_
@@ -31,6 +34,7 @@
 #include <stdint.h>
 #include "renderer.h"
 
+// A buffer of index numbers (16 bits each) the renderer keeps for a list: the game writes them by locking it, and the renderer draws from it. Holds no index numbers when made.
 class IndexBuffer
 {
 	public:
@@ -58,12 +62,19 @@ class IndexBuffer
 
 		// public functions
 		bool Create(uint32_t capacity, enum R_USAGE usage);
+		// Lets the renderer's buffer go
 		bool Release();
+		// Opens the whole buffer for writing and gives its place
 		bool Lock(uint16_t **data);
+		// Closes the buffer; what was written is sent on at the next draw that reads it
 		bool Unlock();
+		// Makes this the index buffer the next draws read from
 		bool Set();
+		// How many index numbers the buffer has room for
 		uint32_t GetCapacity() const { return _capacity; }
+		// How many index numbers have been written into it so far
 		uint32_t GetSize()     const { return _nIndices; }
+		// Sets how many index numbers the buffer holds
 		void SetSize(uint32_t size);
 
 	private:

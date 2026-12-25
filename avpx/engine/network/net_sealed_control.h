@@ -1,5 +1,5 @@
-// Protocol version 2's sealed control channel, the game's side: every one of the relay's small messages, sealed. Written 2026-11-09 by
-// Melanikus for the AvP port.
+// Protocol version 2's sealed control channel, the game's side: every one of the relay's small messages, sealed. Written 2026-11-09
+// for the AvP port.
 //
 // WHAT IT IS (CRYPTO.md section 7, in the AVPx-Dedicated-Server repository). Once handshake A is done (net_handshake_a.h), every control
 // message of version 1 (the 64-byte HOST_OPEN, JOIN, the hellos and the rest, PROTOCOL.md) goes sealed, as exactly 104 bytes:
@@ -38,12 +38,12 @@
 #include "net_v2_replay.h"
 #include "net_handshake_a.h"
 
-size_t const kNetSealedControlBytes = 104;
+size_t const kNetSealedControlBytes = 104;   // every sealed control datagram: its header, the 64-byte message and the tag
 size_t const kNetSealedControlMessageBytes = 64;   // version 1's message, as PROTOCOL.md has it
-size_t const kNetSealedControlAadBytes = 24;
-uint64_t const kNetSealedControlMostMessages = static_cast<uint64_t>(1) << 32;
+size_t const kNetSealedControlAadBytes = 24;   // what the tag covers besides the message: the header
+uint64_t const kNetSealedControlMostMessages = static_cast<uint64_t>(1) << 32;   // the most messages either way in one session
 uint32_t const kNetSealedControlMostMs = 24u * 60u * 60u * 1000u;   // 24 hours
-uint64_t const kNetSealedControlMostFailedTags = 65536;
+uint64_t const kNetSealedControlMostFailedTags = 65536;   // tags that fail before the session is over
 
 // Why a sealed message was refused: CRYPTO.md section 16's numbers
 int const kNetSealedOk = 0;
@@ -54,6 +54,7 @@ int const kNetSealedTag = 8;             // the tag fails
 int const kNetSealedReplayed = 9;        // a counter taken already, below the window, or past the most a session has
 int const kNetSealedOver = 16;           // the session is over (its messages, its 24 hours, or its failed tags)
 
+// One session's sealed control channel with the relay: its id, the keys and counters each way, the relay's counters taken, and when it started.
 struct NetSealedControl
 {
 	uint8_t sessionId[kNetHandshakeSessionIdBytes];
@@ -67,6 +68,7 @@ struct NetSealedControl
 	bool over;
 };
 
+// Every key and counter of the channel wiped.
 inline void NetSealedControl_Wipe(NetSealedControl *c)
 {
 	NetCrypto_Wipe(c, sizeof(*c));

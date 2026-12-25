@@ -1,5 +1,5 @@
 // A player's identity for protocol version 2: the keys that prove a host to its joiners, and a joiner to its host, in handshake B
-// (net_handshake_b.h). Written 2026-11-09 by Melanikus for the AvP port.
+// (net_handshake_b.h). Written 2026-11-09 for the AvP port.
 //
 // WHAT IT IS, in plain words. Every player has two key pairs: a classical one (ECDH on the P-384 curve) and a post-quantum one (ML-KEM-1024).
 // The public halves are like a name badge anyone may see; the private halves never leave this game. In handshake B each side proves it
@@ -10,7 +10,7 @@
 // key (97 bytes) and the ML-KEM public key (1,568 bytes), exactly as they travel: 48 bytes, written as 96 hex digits. The host's id goes
 // in its listing, so a joiner knows which host to expect before it says a word, and handshake B's prologue mixes it (CRYPTO.md section 8,
 // and 5.1 point 17). A FINGERPRINT is the id's first 16 bytes, written as 32 hex digits: the short name people read, and what the access
-// code and an approval are made from. (Modified 2026-11-10 by Melanikus for the AvP port, SERVER-BLOCKERS item 6: until then the listing
+// code and an approval are made from. (Modified 2026-11-10 for the AvP port: until then the listing
 // and handshake B used the fingerprint, a key pair to match which takes about 2^64 tries for a quantum search, below the rest of the
 // design; the whole id takes far more: CRYPTO.md section 8.)
 //
@@ -33,13 +33,14 @@
 #include "net_pq.h"
 
 size_t const kNetIdentityStaticBytes = kNetCryptoP384PublicBytes + kNetPqKemPublicBytes;   // both public halves, as `s` sends them: 1,665
-size_t const kNetIdentityFingerprintBytes = 16;
+size_t const kNetIdentityFingerprintBytes = 16;   // a fingerprint, the id's first bytes
 size_t const kNetIdentityIdBytes = kNetCryptoHashBytes;                                  // the whole id: SHA-384's 48 bytes
 size_t const kNetIdentityIdHexBytes = 2 * kNetIdentityIdBytes + 1;                       // 96 hex digits and the 0 that ends the text
 static_assert(kNetIdentityFingerprintBytes <= kNetIdentityIdBytes, "a fingerprint is the id's first bytes");
 
-static const char kNetIdentityFingerprintWords[] = "AVPX-ID-2";
+static const char kNetIdentityFingerprintWords[] = "AVPX-ID-2";   // the label the id is hashed with, without its 0
 
+// An identity: its private keys, its public halves, its fingerprint and its whole id, made fresh for each game (NetIdentity_Make).
 struct NetIdentity
 {
 	NetEcdhKey *p384;                                  // the private P-384 key; it lives inside CNG (net_crypto_cng.cpp)
@@ -56,7 +57,7 @@ inline const uint8_t *NetIdentity_P384Public(const NetIdentity *id)
 	return id->statics;
 }
 
-inline const uint8_t *NetIdentity_KemPublic(const NetIdentity *id)
+inline const uint8_t *NetIdentity_KemPublic(const NetIdentity *id)   // the ML-KEM one, after the P-384 key
 {
 	return id->statics + kNetCryptoP384PublicBytes;
 }

@@ -1,4 +1,4 @@
-// Counts how much of a picture flickers from frame to frame. Written 2026-11-04 by Melanikus for the AvP port.
+// Counts how much of a picture flickers from frame to frame. Written 2026-11-04 for the AvP port.
 //
 // Flicker is hard to describe and hard to catch by eye, so this gives it a number, and a fix can then be proven without anyone having to watch.
 //
@@ -11,16 +11,19 @@
 
 #include <math.h>
 
+// Makes a meter that counts a change as anything above howMuch
 FlickerMeter::FlickerMeter(float howMuch) : howMuchCounts(howMuch)
 {
 }
 
+// Forgets the last two pictures
 void FlickerMeter::Forget()
 {
 	lastFrame.clear();
 	frameBefore.clear();
 }
 
+// Takes this frame's picture and counts how many places changed since the last frame, how many of those are back to what they were two frames ago, and the same by distance band; nothing is compared when the picture has another size than the last
 FlickerCounts FlickerMeter::Add(const std::vector<float> &samples, const std::vector<unsigned char> &bands)
 {
 	FlickerCounts counts = { (int)samples.size(), 0, 0, { 0 } };

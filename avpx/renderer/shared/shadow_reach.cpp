@@ -1,4 +1,4 @@
-// Could a shadow land on anything the camera can see? Written 2026-11-04 by Melanikus for the AvP port.
+// Could a shadow land on anything the camera can see? Written 2026-11-04 for the AvP port.
 //
 // WHY THIS IS HERE
 //
@@ -31,6 +31,7 @@ static const float kScreenEdgeMovedOut = 0.9f;
 // Numbers this big are rounded when they're stored, so a ball is made this much bigger to be sure that it holds its whole box.
 static const float kBallRoundedUp = 1.0f;
 
+// Adds one plane to the view; a sixth is left out
 static void AddPlane(ShadowReachView *view, float x, float y, float z, float distance)
 {
 	if (view->count == ShadowReachView::kMostPlanes)
@@ -46,11 +47,13 @@ static void AddPlane(ShadowReachView *view, float x, float y, float z, float dis
 	plane[3] = distance;
 }
 
+// Starts a view with no planes in it
 void ShadowReach_StartView(ShadowReachView *view)
 {
 	view->count = 0;
 }
 
+// Adds the camera: nothing behind it, and the four sides of the screen, each moved out a tenth so rounding cannot cut off a shadow just on screen
 void ShadowReach_AddCameraView(ShadowReachView *view, float scaleAcross, float scaleUp)
 {
 	// nothing behind the camera can be seen
@@ -69,6 +72,7 @@ void ShadowReach_AddCameraView(ShadowReachView *view, float scaleAcross, float s
 	AddPlane(view, 0.0f, -up / upLength, 1.0f / upLength, 0.0f);
 }
 
+// Works out the ball that holds a whole box: its middle and its radius, a little more than the box needs
 void ShadowReach_BallRoundBox(const float *smallest, const float *largest, float *ball)
 {
 	float const halfX = (largest[0] - smallest[0]) * 0.5f;
@@ -100,6 +104,7 @@ static bool ShapeMissesBox(const ShadowReachBox &box, const float *near, float n
 	return false;
 }
 
+// Whether a shadow thrown from this ball by this light could land on anything the camera can see: false only when it surely cannot
 bool ShadowReach_CanReach(const ShadowReachView &view, const ShadowReachBox *boxes, int numBoxes, const ShadowReachBall &ball, const float *light)
 {
 	float const range = light[3];

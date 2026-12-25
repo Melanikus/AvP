@@ -8,7 +8,7 @@
  *
  *******************************************************************/
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   a function with nothing to do no longer holds two empty blocks; the compiled code is the same
 
 /* Includes ********************************************************/
@@ -30,6 +30,7 @@
 
 /* Imported data ***************************************************/
 
+// Which Direct3D driver mode is set (the game's own record)
 extern int D3DDriverMode;
 
 /* Exported globals ************************************************/
@@ -58,6 +59,7 @@ r2pos r2pos :: FixP_Scale
 	);
 }
 
+// The two positions added, number by number
 r2pos operator+ (const r2pos& R2Pos_1, const r2pos& R2Pos_2)
 {
 	return r2pos
@@ -68,13 +70,16 @@ r2pos operator+ (const r2pos& R2Pos_1, const r2pos& R2Pos_2)
 }
 
 
+// Called before a screen mode change: nothing to do
 extern void R2BASE_ScreenModeChange_Setup(void)
 {
 	// nothing to do before the screen mode changes
 }
 
+// The game's record of the screen: its size is what R2BASE_ScreenModeChange_Cleanup reads
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 
+// Called after a screen mode change: the physical screen's rectangle takes the screen's new width and height
 extern void R2BASE_ScreenModeChange_Cleanup(void)
 {
 	/* PRECONDITION */

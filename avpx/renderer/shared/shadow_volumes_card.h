@@ -1,4 +1,4 @@
-// The graphics card's side of the kept shadow prisms. Written 2026-11-04 by Melanikus for the AvP port.
+// The graphics card's side of the kept shadow prisms. Written 2026-11-04 for the AvP port.
 // See shadow_volumes_card.cpp. The bookkeeping is in shadow_volumes.cpp.
 // Modified 2026-12-15 for the AvP port: Direct3D 9's header, and the one function that takes its types, only with Direct3D 9 (USE_D3D9), so
 // the drawing code that includes this file builds on any system
@@ -26,6 +26,7 @@ static const float kKeptCornerFarMark = 1000.0f;   // the same as kFarMark in vo
 
 // Makes the card's list, and takes it back. The card holds it, so it goes whenever the device resets, and everything kept goes with it.
 void ShadowVolumesCard_Create();
+// Takes the card's list back: everything kept goes with it
 void ShadowVolumesCard_Release();
 
 // Whether kept prisms can be used. If not, every prism goes the ordinary way.
@@ -51,6 +52,7 @@ bool ShadowVolumesCard_Write(int first, const float *corners, const float *ends,
 
 // Draws the store's list of runs, and then any corners that aren't kept, with whatever stencil and depth settings are on.
 #ifdef USE_D3D9
+// Windows only: draws the kept prisms in this colour, with the store's list of runs and then the world corners that are not kept
 HRESULT ShadowVolumesCard_Draw(LPDIRECT3DDEVICE9 device, D3DCOLOR colour, const KeptCorner *worldCorners, int numWorldCorners);
 #endif
 

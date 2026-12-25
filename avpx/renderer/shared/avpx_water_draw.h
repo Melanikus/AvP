@@ -3,7 +3,7 @@
 // d3d_render.cpp works out what a frame of water is: which surfaces and tiles are in view, each one's waves, ripples, picture and colour (AvPxWater_DrawOnCard), and
 // hands the numbers to whichever renderer draws. These are the numbers water.vsh takes, a surface's and then a tile's, one struct each, filled by the same functions for
 // both: Direct3D 9's draw is in d3d_render.cpp and sends them to the registers the HLSL names; OpenGL's is render_gl_water.cpp and sends them to the uniforms of the
-// same names in shaders/glsl/avpx/water.vsh.glsl.
+// same names in avpx/shaders/glsl/avpx/water.vsh.glsl.
 
 #ifndef AVPX_WATER_DRAW_H
 #define AVPX_WATER_DRAW_H
@@ -37,11 +37,12 @@ struct AvPxWaterTileNumbers
 
 // THE WATER LIT PER PIXEL (lightWater.vsh and lightWater.psh): what it takes beside the plain water's numbers. The frame's: how a light looks and the lamp's cone; each tile's: the lights
 // that reach it, the lamp's aim there and the floor's baked light at its four corners. d3d_render.cpp fills them (the same calls as Direct3D 9's draw) and OpenGL sends them to the
-// uniforms of the same names in shaders/glsl/avpx/lightWater.vsh.glsl and shaders/glsl/lightWater.psh.glsl.
+// uniforms of the same names in avpx/shaders/glsl/avpx/lightWater.vsh.glsl and avpx/shaders/glsl/lightWater.psh.glsl.
 int const kAvPxWaterDrawMostLights = 24;   // lightWater.psh's LightPlaces[24] and LightColours[24] (d3d_render.cpp kWaterMostLights)
 
 int const kAvPxWaterDrawSunNumbers = 40;   // the sun's numbers, ten registers of four (sun_light.h kSunNumbers)
 
+// The numbers of a frame of water lit per pixel: how a light looks, the lamp's cone, and the sun's numbers and pictures
 struct AvPxWaterLitFrame
 {
 	float look[4];                                       // c5: how a light looks (pixel_look.h)
@@ -56,6 +57,7 @@ struct AvPxWaterLitFrame
 	uint32_t sunSkyTexture;
 };
 
+// The numbers of one tile of water lit per pixel: the lights that reach it, the lamp's aim there and the floor's baked light at its corners
 struct AvPxWaterLitTile
 {
 	float places[kAvPxWaterDrawMostLights * 4];          // c30: each light's x y z, and one over its range
@@ -68,6 +70,7 @@ struct AvPxWaterLitTile
 // What the OpenGL renderer does (render_gl_water.cpp; the program with no screen has an empty answer of each, render_null_headless.cpp)
 bool AvPxWaterGL_MakeGrid(const int *squareOrder, int squaresAcross);                   // the tile's grid, once: its squares in this order. False when OpenGL will not have it
 uint32_t AvPxWaterGL_MakeStream(const void *bytes, size_t size);                        // a per-corner stream buffer (8 bytes a corner); 0 when refused
+// Lets a tile's stream buffer go
 void AvPxWaterGL_ReleaseStream(uint32_t stream);
 bool AvPxWaterGL_LitReady();                                                        // the lit water's program is made (tried the first time). False: the plain water only
 bool AvPxWaterGL_SunReady();                                                        // the lit water with the sun's program is made (tried the first time). False: the lit water without the sun

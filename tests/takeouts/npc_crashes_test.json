@@ -710,7 +710,7 @@
 			"changes": [
 				{
 					"file": "avpx/game/creatures/bh_near.cpp",
-					"from": "\t// Modified 2026-11-08 by Melanikus for the AvP port:\n\t//   this used to come before the check above, so an alien with no target read through an empty pointer and the game crashed\n\tdistanceToPlayer = VectorDistance(&(dynPtr->Position),&(alienStatusPointer->Target->DynPtr->Position));\n",
+					"from": "\t// Modified 2026-11-08 for the AvP port:\n\t//   this used to come before the check above, so an alien with no target read through an empty pointer and the game crashed\n\tdistanceToPlayer = VectorDistance(&(dynPtr->Position),&(alienStatusPointer->Target->DynPtr->Position));\n",
 					"to": ""
 				},
 				{

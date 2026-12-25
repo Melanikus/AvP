@@ -27,18 +27,21 @@
 #ifndef USE_D3D9
 #include "render_screen_passes.h"   // a black hole's pictures, and the ways a pass reads them (RenderSeam_FrameCopy and the rest)
 
-texID_t SkyCloudsPicture();   // avp/win95/d3d_hud.cpp: THE SKY'S CLOUDS, ours (d3d_hud.h)
+texID_t SkyCloudsPicture();   // avpx/game/hud/d3d_hud.cpp: THE SKY'S CLOUDS, ours (d3d_hud.h)
 #endif
 
 bool R_EditorLaterViewBox(int box[4]);   // d3d_render.cpp (renderer.h): the level editor's ground inset, while it is drawn
 
 #ifndef USE_D3D9
+// What the passes keep to themselves with any renderer but Direct3D 9: the samplers past the five, and the copy of the frame for the bodies.
 namespace
 {
 	// The stages the sun's pass reads past the five in light_passes.h, as pixel_lights.cpp puts them there for Direct3D 9: the sky's clouds
 	// (sunPass.fxh), the copy of the frame (lightBend.fxh) and a black hole's gas (holeGas.fxh)
 	const uint32_t kSamplerSunClouds = kNumSamplers;
+	// kSamplerFrameNow: the copy of the frame, for a black hole's bending (lightBend.fxh).
 	const uint32_t kSamplerFrameNow = kSamplerSunClouds + 1;
+	// kSamplerHoleGas: a black hole's gas (holeGas.fxh).
 	const uint32_t kSamplerHoleGas = kSamplerFrameNow + 1;
 	// and the second sun's shadow picture, which the sky's bodies read (lightSkyBody.psh, s8), as pixel_lights.cpp puts it there
 	const uint32_t kSamplerSecondSun = 8;
@@ -47,12 +50,15 @@ namespace
 	// hole, or one it made after it for a body in front of the sun or of another body; 0 for none on this frame. The bodies' pass reads it, and
 	// sets it back to 0 when it is done.
 	void *frameNowForBodies = 0;
+	// frameNowForBodiesToldNo: the log has been told the bodies' copy could not be made (said once).
 	bool frameNowForBodiesToldNo = false;
 }
 #endif
 
+// The helpers every renderer's passes share.
 namespace
 {
+	// Largest: the largest of three numbers.
 	float Largest(float a, float b, float c)
 	{
 		float const larger = (a > b) ? a : b;
@@ -101,6 +107,8 @@ namespace
 		renderer.ScreenConstants(26, look, 2);
 	}
 
+	// SayTheLightsGoThrough: says once in the log that the per-pixel lights go through the seam (and that every other light is left out, with
+	// -renderdroplight).
 	void SayTheLightsGoThrough()
 	{
 		static bool said = false;
@@ -114,6 +122,7 @@ namespace
 	}
 }
 
+// LightPasses_DrawTotal: see light_passes.h.
 float LightPasses_DrawTotal(RenderBackend &renderer, const LightPassPictures &pictures, const float *lights, int numLights, const RECT *reach,
 	const bool *reachesScreen)
 {
@@ -183,6 +192,7 @@ float LightPasses_DrawTotal(RenderBackend &renderer, const LightPassPictures &pi
 	return (float)(pixelsAsked / ((double)pictures.width * (double)pictures.height));
 }
 
+// LightPasses_AddShareToMask: see light_passes.h.
 long LightPasses_AddShareToMask(RenderBackend &renderer, const LightPassPictures &pictures, const float *light, float strength)
 {
 	// see lightShare.psh for what each of these is
@@ -208,6 +218,7 @@ long LightPasses_AddShareToMask(RenderBackend &renderer, const LightPassPictures
 	return result;
 }
 
+// LightPasses_AddLight: see light_passes.h.
 void LightPasses_AddLight(RenderBackend &renderer, const LightPassPictures &pictures, void *mask, const float *light, float softWidth,
 	float softStaysWideTo)
 {
@@ -244,6 +255,7 @@ void LightPasses_AddLight(RenderBackend &renderer, const LightPassPictures &pict
 	renderer.ScreenStopReading(kNumSamplers);
 }
 
+// LightPasses_AddLampGlint: see light_passes.h.
 void LightPasses_AddLampGlint(RenderBackend &renderer, const LightPassPictures &pictures, const float *lampSwingSpotPlace)
 {
 	if (d3d.lightLampShineEffect == kNullEffectID)

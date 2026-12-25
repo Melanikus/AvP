@@ -5,9 +5,13 @@
 
 #if debug
 
+// Would log a Direct3D error. It opens the log and writes nothing.
 void dx_err_log(HRESULT error, int line, char const * file);
+// Writes a line to dx_error.log: the line and the file it was found in, and the words.
 void dx_str_log(char const * str, int line, char const * file);
+// Writes the line and the file it was found in to dx_error.log.
 void dx_line_log(int line, char const * file);
+// Writes a formatted line to dx_error.log, followed by a blank line.
 void dx_strf_log(char const * fmt, ...);
 
 #define LOGDXERR(error) dx_err_log(error,__LINE__,__FILE__)

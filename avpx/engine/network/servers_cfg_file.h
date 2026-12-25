@@ -1,5 +1,5 @@
-// Finding and reading servers.cfg, the game's list of servers (servers_cfg.h says what it holds and every rule). Written 2026-11-10 by
-// Melanikus for the AvP port (#175).
+// Finding and reading servers.cfg, the game's list of servers (servers_cfg.h says what it holds and every rule). Written 2026-11-10
+// for the AvP port (#175).
 //
 // WHERE IT IS: in the game's folder, the one that holds bin\, where the game's program is. So it's found from the program's own path,
 // never from a setting, the command line or the folder the game was started in: nothing outside the game's folder can say where the

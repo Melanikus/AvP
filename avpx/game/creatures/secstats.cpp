@@ -65,6 +65,7 @@ HITLOCATIONTABLEENTRY MWPRCL[] = {
 	{NULL,		centre_aspect,	0},
 };
 
+// The parts of a marine's (the same table is used for the marine with the pulse rifle, the smart gun and the flame thrower) body that can be hit when the shot lands in the top of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MWPRTL[] = {
 	/* Top locs */
 	{"chest",	centre_aspect,	ONE_FIXED/11},
@@ -81,6 +82,7 @@ HITLOCATIONTABLEENTRY MWPRTL[] = {
 	{NULL,		centre_aspect,	0},
 };
 
+// The parts of a marine's (the same table is used for the marine with the pulse rifle, the smart gun and the flame thrower) body that can be hit when the shot lands in the base of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MWPRBL[] = {
 	/* Base locs */
 	{"pelvis",	centre_aspect,	ONE_FIXED/9},
@@ -95,6 +97,7 @@ HITLOCATIONTABLEENTRY MWPRBL[] = {
 	{NULL,		centre_aspect,	0},
 };
 
+// The parts of a marine's (the same table is used for the marine with the pulse rifle, the smart gun and the flame thrower) body that can be hit when the shot lands in the left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MWPRLL[] = {
 	/* Left locs */
 	{"pelvis",	centre_aspect,	ONE_FIXED/16},
@@ -116,6 +119,7 @@ HITLOCATIONTABLEENTRY MWPRLL[] = {
 	{NULL,		centre_aspect,	0},
 };
 
+// The parts of a marine's (the same table is used for the marine with the pulse rifle, the smart gun and the flame thrower) body that can be hit when the shot lands in the right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MWPRRL[] = {
 	/* Right locs */
 	{"pelvis",	centre_aspect,	ONE_FIXED/16},
@@ -137,6 +141,7 @@ HITLOCATIONTABLEENTRY MWPRRL[] = {
 	{NULL,		centre_aspect,	0},
 };
 
+// The parts of a marine's (the same table is used for the marine with the pulse rifle, the smart gun and the flame thrower) body that can be hit when the shot lands in the top left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MWPRTLL[] = {
 	/* TopLeft locs */
 	{"chest",	centre_aspect,	ONE_FIXED/7},
@@ -149,6 +154,7 @@ HITLOCATIONTABLEENTRY MWPRTLL[] = {
 	{NULL,		centre_aspect,	0},
 };
 
+// The parts of a marine's (the same table is used for the marine with the pulse rifle, the smart gun and the flame thrower) body that can be hit when the shot lands in the top right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MWPRTRL[] = {
 	/* TopRight locs */
 	{"chest",	centre_aspect,	ONE_FIXED/7},
@@ -161,6 +167,7 @@ HITLOCATIONTABLEENTRY MWPRTRL[] = {
 	{NULL,		centre_aspect,	0},
 };
 
+// The parts of a marine's (the same table is used for the marine with the pulse rifle, the smart gun and the flame thrower) body that can be hit when the shot lands in the base left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MWPRBLL[] = {
 	/* BaseLeft locs */
 	{"pelvis",	centre_aspect,	ONE_FIXED/5},
@@ -171,6 +178,7 @@ HITLOCATIONTABLEENTRY MWPRBLL[] = {
 	{NULL,		centre_aspect,	0},
 };
 
+// The parts of a marine's (the same table is used for the marine with the pulse rifle, the smart gun and the flame thrower) body that can be hit when the shot lands in the base right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MWPRBRL[] = {
 	/* BaseRight locs */
 	{"pelvis",	centre_aspect,	ONE_FIXED/5},
@@ -183,6 +191,7 @@ HITLOCATIONTABLEENTRY MWPRBRL[] = {
 
 /* Civvies */
 
+// The parts of a male civilian's body that can be hit when the shot lands in the centre of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MCCL[] = {
 	/* Centre locs */
 	{"pelvis presley",		centre_aspect,	ONE_FIXED/23},
@@ -211,6 +220,7 @@ HITLOCATIONTABLEENTRY MCCL[] = {
 	{NULL,					centre_aspect,	0},
 };
 
+// The parts of a male civilian's body that can be hit when the shot lands in the top of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MCTL[] = {
 	/* Top locs */
 	{"chest",				centre_aspect,	ONE_FIXED/9},
@@ -225,6 +235,7 @@ HITLOCATIONTABLEENTRY MCTL[] = {
 	{NULL,					centre_aspect,	0},
 };
 
+// The parts of a male civilian's body that can be hit when the shot lands in the base of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MCBL[] = {
 	/* Base locs */
 	{"pelvis presley",		centre_aspect,	ONE_FIXED/8},
@@ -238,6 +249,7 @@ HITLOCATIONTABLEENTRY MCBL[] = {
 	{NULL,					centre_aspect,	0},
 };
 
+// The parts of a male civilian's body that can be hit when the shot lands in the left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MCLL[] = {
 	/* Left locs */
 	{"pelvis presley",		centre_aspect,	ONE_FIXED/11},
@@ -254,6 +266,7 @@ HITLOCATIONTABLEENTRY MCLL[] = {
 	{NULL,					centre_aspect,	0},
 };
 
+// The parts of a male civilian's body that can be hit when the shot lands in the right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MCRL[] = {
 	/* Right locs */
 	{"pelvis presley",		centre_aspect,	ONE_FIXED/11},
@@ -270,6 +283,7 @@ HITLOCATIONTABLEENTRY MCRL[] = {
 	{NULL,					centre_aspect,	0},
 };
 
+// The parts of a male civilian's body that can be hit when the shot lands in the top left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MCTLL[] = {
 	/* Top Left locs */
 	{"chest",				centre_aspect,	ONE_FIXED/6},
@@ -281,6 +295,7 @@ HITLOCATIONTABLEENTRY MCTLL[] = {
 	{NULL,					centre_aspect,	0},
 };
 
+// The parts of a male civilian's body that can be hit when the shot lands in the top right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MCTRL[] = {
 	/* Top Right locs */
 	{"chest",				centre_aspect,	ONE_FIXED/6},
@@ -292,6 +307,7 @@ HITLOCATIONTABLEENTRY MCTRL[] = {
 	{NULL,					centre_aspect,	0},
 };
 
+// The parts of a male civilian's body that can be hit when the shot lands in the base left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MCBLL[] = {
 	/* Base Left locs */
 	{"pelvis presley",		centre_aspect,	ONE_FIXED/4},
@@ -301,6 +317,7 @@ HITLOCATIONTABLEENTRY MCBLL[] = {
 	{NULL,					centre_aspect,	0},
 };
 
+// The parts of a male civilian's body that can be hit when the shot lands in the base right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY MCBRL[] = {
 	/* Base Right locs */
 	{"pelvis presley",		centre_aspect,	ONE_FIXED/4},
@@ -312,6 +329,7 @@ HITLOCATIONTABLEENTRY MCBRL[] = {
 
 /* ALIENS */
 
+// The parts of an alien's body that can be hit when the shot lands in the centre of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY AlCL[] = {
 	/* Centre Locs */
 	{"abdom",		centre_aspect,	ONE_FIXED/21},
@@ -338,6 +356,7 @@ HITLOCATIONTABLEENTRY AlCL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of an alien's body that can be hit when the shot lands in the top of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY AlTL[] = {
 	/* Top Locs */
 	{"left bicep",	centre_aspect,	ONE_FIXED/7},
@@ -350,6 +369,7 @@ HITLOCATIONTABLEENTRY AlTL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of an alien's body that can be hit when the shot lands in the base of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY AlBL[] = {
 	/* Base Locs */
 	{"left thigh",	centre_aspect,	ONE_FIXED/8},
@@ -363,6 +383,7 @@ HITLOCATIONTABLEENTRY AlBL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of an alien's body that can be hit when the shot lands in the left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY AlLL[] = {
 	/* Left Locs */
 	{"abdom",		centre_aspect,	ONE_FIXED/13},
@@ -381,6 +402,7 @@ HITLOCATIONTABLEENTRY AlLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of an alien's body that can be hit when the shot lands in the right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY AlRL[] = {
 	/* Right Locs */
 	{"abdom",		centre_aspect,	ONE_FIXED/13},
@@ -399,6 +421,7 @@ HITLOCATIONTABLEENTRY AlRL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of an alien's body that can be hit when the shot lands in the top right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY AlTRL[] = {
 	/* Top Right Locs */
 	{"right bicep",	centre_aspect,	ONE_FIXED/5},
@@ -409,6 +432,7 @@ HITLOCATIONTABLEENTRY AlTRL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of an alien's body that can be hit when the shot lands in the top left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY AlTLL[] = {
 	/* Top Left Locs */
 	{"left bicep",	centre_aspect,	ONE_FIXED/5},
@@ -419,6 +443,7 @@ HITLOCATIONTABLEENTRY AlTLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of an alien's body that can be hit when the shot lands in the base left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY AlBLL[] = {
 	/* Base Left Locs */
 	{"left thigh",	centre_aspect,	ONE_FIXED/5},
@@ -429,6 +454,7 @@ HITLOCATIONTABLEENTRY AlBLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of an alien's body that can be hit when the shot lands in the base right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY AlBRL[] = {
 	/* Base Right Locs */
 	{"right thigh",	centre_aspect,	ONE_FIXED/5},
@@ -441,6 +467,7 @@ HITLOCATIONTABLEENTRY AlBRL[] = {
 
 /* PRED-ALIENS */
 
+// The parts of a predalien's body that can be hit when the shot lands in the centre of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PrdAlCL[] = {
 	/* Centre Locs */
 	{"arse",		centre_aspect,	ONE_FIXED/18},
@@ -464,6 +491,7 @@ HITLOCATIONTABLEENTRY PrdAlCL[] = {
 	{NULL,			centre_aspect,	0},		   
 };
 
+// The parts of a predalien's body that can be hit when the shot lands in the top of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PrdAlTL[] = {
 	/* Top Locs */
 	{"left bicep",	centre_aspect,	ONE_FIXED/5},
@@ -474,6 +502,7 @@ HITLOCATIONTABLEENTRY PrdAlTL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predalien's body that can be hit when the shot lands in the base of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PrdAlBL[] = {
 	/* Base Locs */
 	{"left thigh",	centre_aspect,	ONE_FIXED/8},
@@ -487,6 +516,7 @@ HITLOCATIONTABLEENTRY PrdAlBL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predalien's body that can be hit when the shot lands in the left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PrdAlLL[] = {
 	/* Left Locs */
 	{"arse",		centre_aspect,	ONE_FIXED/11},
@@ -503,6 +533,7 @@ HITLOCATIONTABLEENTRY PrdAlLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predalien's body that can be hit when the shot lands in the right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PrdAlRL[] = {
 	/* Right Locs */
 	{"arse",		centre_aspect,	ONE_FIXED/11},
@@ -519,6 +550,7 @@ HITLOCATIONTABLEENTRY PrdAlRL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predalien's body that can be hit when the shot lands in the top right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PrdAlTRL[] = {
 	/* Top Right Locs */
 	{"right bicep",	centre_aspect,	ONE_FIXED/4},
@@ -528,6 +560,7 @@ HITLOCATIONTABLEENTRY PrdAlTRL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predalien's body that can be hit when the shot lands in the top left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PrdAlTLL[] = {
 	/* Top Left Locs */
 	{"left bicep",	centre_aspect,	ONE_FIXED/4},
@@ -537,6 +570,7 @@ HITLOCATIONTABLEENTRY PrdAlTLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predalien's body that can be hit when the shot lands in the base left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PrdAlBLL[] = {
 	/* Base Left Locs */
 	{"left thigh",	centre_aspect,	ONE_FIXED/5},
@@ -547,6 +581,7 @@ HITLOCATIONTABLEENTRY PrdAlBLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predalien's body that can be hit when the shot lands in the base right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PrdAlBRL[] = {
 	/* Base Right Locs */
 	{"right thigh",	centre_aspect,	ONE_FIXED/5},
@@ -559,6 +594,7 @@ HITLOCATIONTABLEENTRY PrdAlBRL[] = {
 
 /* PRAETORIAN GUARD */
 
+// The parts of a praetorian's body that can be hit when the shot lands in the centre of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PraetCL[] = {
 	/* Centre Locs */
 	{"abdom",		centre_aspect,	ONE_FIXED/19},
@@ -583,6 +619,7 @@ HITLOCATIONTABLEENTRY PraetCL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a praetorian's body that can be hit when the shot lands in the top of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PraetTL[] = {
 	/* Top Locs */
 	{"left bicep",	centre_aspect,	ONE_FIXED/5},
@@ -593,6 +630,7 @@ HITLOCATIONTABLEENTRY PraetTL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a praetorian's body that can be hit when the shot lands in the base of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PraetBL[] = {
 	/* Base Locs */
 	{"left thigh",	centre_aspect,	ONE_FIXED/10},
@@ -608,6 +646,7 @@ HITLOCATIONTABLEENTRY PraetBL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a praetorian's body that can be hit when the shot lands in the left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PraetLL[] = {
 	/* Left Locs */
 	{"abdom",		centre_aspect,	ONE_FIXED/12},
@@ -625,6 +664,7 @@ HITLOCATIONTABLEENTRY PraetLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a praetorian's body that can be hit when the shot lands in the right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PraetRL[] = {
 	/* Right Locs */
 	{"abdom",		centre_aspect,	ONE_FIXED/12},
@@ -642,6 +682,7 @@ HITLOCATIONTABLEENTRY PraetRL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a praetorian's body that can be hit when the shot lands in the top right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PraetTRL[] = {
 	/* Top Right Locs */
 	{"right bicep",	centre_aspect,	ONE_FIXED/4},
@@ -651,6 +692,7 @@ HITLOCATIONTABLEENTRY PraetTRL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a praetorian's body that can be hit when the shot lands in the top left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PraetTLL[] = {
 	/* Top Left Locs */
 	{"left bicep",	centre_aspect,	ONE_FIXED/4},
@@ -660,6 +702,7 @@ HITLOCATIONTABLEENTRY PraetTLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a praetorian's body that can be hit when the shot lands in the base left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PraetBLL[] = {
 	/* Base Left Locs */
 	{"left thigh",	centre_aspect,	ONE_FIXED/6},
@@ -671,6 +714,7 @@ HITLOCATIONTABLEENTRY PraetBLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a praetorian's body that can be hit when the shot lands in the base right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PraetBRL[] = {
 	/* Base Right Locs */
 	{"right thigh",	centre_aspect,	ONE_FIXED/6},
@@ -710,6 +754,7 @@ HITLOCATIONTABLEENTRY PCL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predator's body that can be hit when the shot lands in the top of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PTL[] = {
 	/* Top locs */
 	{"chest",		centre_aspect,	ONE_FIXED/13},
@@ -728,6 +773,7 @@ HITLOCATIONTABLEENTRY PTL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predator's body that can be hit when the shot lands in the base of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PBL[] = {
 	/* Base locs */
 	{"Pelvis",		centre_aspect,	ONE_FIXED/7},
@@ -740,6 +786,7 @@ HITLOCATIONTABLEENTRY PBL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predator's body that can be hit when the shot lands in the left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PLL[] = {
 	/* Left locs */
 	{"Pelvis",		centre_aspect,	ONE_FIXED/12},
@@ -757,6 +804,7 @@ HITLOCATIONTABLEENTRY PLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predator's body that can be hit when the shot lands in the right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PRL[] = {
 	/* Right locs */
 	{"Pelvis",		centre_aspect,	ONE_FIXED/12},
@@ -774,6 +822,7 @@ HITLOCATIONTABLEENTRY PRL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predator's body that can be hit when the shot lands in the top left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PTLL[] = {
 	/* TopLeft locs */
 	{"chest",		centre_aspect,	ONE_FIXED/8},
@@ -787,6 +836,7 @@ HITLOCATIONTABLEENTRY PTLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predator's body that can be hit when the shot lands in the top right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PTRL[] = {
 	/* TopRight locs */
 	{"chest",		centre_aspect,	ONE_FIXED/8},
@@ -800,6 +850,7 @@ HITLOCATIONTABLEENTRY PTRL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predator's body that can be hit when the shot lands in the base left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PBLL[] = {
 	/* BaseLeft locs */
 	{"Pelvis",		centre_aspect,	ONE_FIXED/4},
@@ -809,6 +860,7 @@ HITLOCATIONTABLEENTRY PBLL[] = {
 	{NULL,			centre_aspect,	0},
 };
 
+// The parts of a predator's body that can be hit when the shot lands in the base right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY PBRL[] = {
 	/* BaseRight locs */
 	{"Pelvis",		centre_aspect,	ONE_FIXED/4},
@@ -850,6 +902,7 @@ HITLOCATIONTABLEENTRY XBCL[] = {
 	{NULL,				centre_aspect,	0},
 };
 
+// The parts of a xenoborg's body that can be hit when the shot lands in the top of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY XBTL[] = {
 	/* Top locs */
 	{"left bicep",		centre_aspect,	ONE_FIXED/16},
@@ -871,6 +924,7 @@ HITLOCATIONTABLEENTRY XBTL[] = {
 	{NULL,				centre_aspect,	0},
 };
 
+// The parts of a xenoborg's body that can be hit when the shot lands in the base of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY XBBL[] = {
 	/* Base locs */
 	{"pelvis presley",	centre_aspect,	ONE_FIXED/9},
@@ -885,6 +939,7 @@ HITLOCATIONTABLEENTRY XBBL[] = {
 	{NULL,				centre_aspect,	0},
 };
 
+// The parts of a xenoborg's body that can be hit when the shot lands in the left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY XBLL[] = {
 	/* Left locs */
 	{"pelvis presley",	centre_aspect,	ONE_FIXED/18},
@@ -908,6 +963,7 @@ HITLOCATIONTABLEENTRY XBLL[] = {
 	{NULL,				centre_aspect,	0},
 };
 
+// The parts of a xenoborg's body that can be hit when the shot lands in the right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY XBRL[] = {
 	/* Right locs */
 	{"pelvis presley",	centre_aspect,	ONE_FIXED/17},
@@ -930,6 +986,7 @@ HITLOCATIONTABLEENTRY XBRL[] = {
 	{NULL,				centre_aspect,	0},
 };
 
+// The parts of a xenoborg's body that can be hit when the shot lands in the top left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY XBTLL[] = {
 	/* TopLeft locs */
 	{"left bicep",		centre_aspect,	ONE_FIXED/11},
@@ -946,6 +1003,7 @@ HITLOCATIONTABLEENTRY XBTLL[] = {
 	{NULL,				centre_aspect,	0},
 };
 
+// The parts of a xenoborg's body that can be hit when the shot lands in the top right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY XBTRL[] = {
 	/* TopRight locs */
 	{"right bicep",		centre_aspect,	ONE_FIXED/10},
@@ -961,6 +1019,7 @@ HITLOCATIONTABLEENTRY XBTRL[] = {
 	{NULL,				centre_aspect,	0},
 };
 
+// The parts of a xenoborg's body that can be hit when the shot lands in the base left of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY XBBLL[] = {
 	/* BaseLeft locs */
 	{"pelvis presley",	centre_aspect,	ONE_FIXED/6},
@@ -972,6 +1031,7 @@ HITLOCATIONTABLEENTRY XBBLL[] = {
 	{NULL,				centre_aspect,	0},
 };
 
+// The parts of a xenoborg's body that can be hit when the shot lands in the base right of it: one row for each part of its model with the name of the part, the side of the body it is on, and the chance that it is the one hit, as a share of ONE_FIXED. The list ends with a row with no name.
 HITLOCATIONTABLEENTRY XBBRL[] = {
 	/* BaseRight locs */
 	{"pelvis presley",	centre_aspect,	ONE_FIXED/6},
@@ -992,6 +1052,7 @@ HITLOCATIONTABLEENTRY SGGL[] = {
 	{NULL,		centre_aspect,	0},
 };
 
+// The hit location tables: for each kind of creature (the marine with a pulse rifle, a smart gun or a flame thrower, the male civilian, the alien, the predalien, the praetorian, the predator and the xenoborg) its name, its index (saved with a corpse), and the nine lists of parts that can be hit, for a shot that lands in the centre, top, base, left, right, top left, top right, base left or base right of it. The list ends with a table that has no name.
 HITLOCATIONTABLE Global_Hitlocation_Tables[] = {
 	{
 		/* MARINE */
@@ -1149,6 +1210,7 @@ HITLOCATIONTABLE Global_Hitlocation_Tables[] = {
 	},
 };
 
+// The damage block and flags a part of a model has when no row of Global_Section_Attachments names it: 10000 health, 5000 armour, resistant to acid, fire and electricity, perfect armour, not sensitive to electricity, not able to burn, not indestructible; and the flags section_flag_doesnthurtsb and section_flag_passdamagetoparent.
 SECTION_ATTACHMENT Default_Stats = {
 	NULL,
 	NULL,
@@ -1170,6 +1232,7 @@ SECTION_ATTACHMENT Default_Stats = {
 	section_flag_doesnthurtsb|section_flag_passdamagetoparent,
 };
 
+// The names of the models (hierarchies) of the androids: Android shotgun, Android Shotgun Special, Android Pistol Special and Android template. The rows of Global_Section_Attachments for the android parts name this list.
 char *Android_Hierarchy_Names[] = {
 	"Android shotgun",
 	"Android Shotgun Special",
@@ -1178,6 +1241,7 @@ char *Android_Hierarchy_Names[] = {
 	NULL,
 };
 
+// What each part of each creature's model is made of, one row for each: the name of the model file (the riff name), the name of the part, the models it applies to (none means all of that file's), its starting damage block (health, armour, burning, resistances) and its flags (what it sprays when hit, whether it can come off, and so on). GetThisSectionAttachment looks a part up.
 SECTION_ATTACHMENT Global_Section_Attachments[] = {
 	/* FACEHUGGERS! */
 	{
@@ -10251,6 +10315,7 @@ SECTION_ATTACHMENT Global_Section_Attachments[] = {
 	},
 };
 
+// GetThisSectionAttachment: Looks up the row of Global_Section_Attachments for the part section_name of the model file riffname. When hierarchy_name is given the row has to list that model too; without it the first row for the part is taken. Gives 0 if there is none or either name is 0.
 SECTION_ATTACHMENT *GetThisSectionAttachment(char *riffname,char *section_name,char *hierarchy_name) {
 	
 	int a;

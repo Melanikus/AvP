@@ -1,11 +1,11 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
-//   a module's AI slave chunk that names no master has its link left out, and the level loads, with the log saying so (R-RIF-2): it
+//   a module's AI slave chunk that names no master has its link left out, and the level loads, with the log saying so: it
 //   was refused
 // Modified 2026-12-06 for the AvP port:
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   text is copied using its exact measured length, so it always fits
 //   a module's master and slave chunks are only made inside a module's data
 //   counted lists are measured against their chunks before they're made
@@ -15,7 +15,7 @@
 //   what comes after a name or a list is only read while it's still inside the chunk
 //   a waypoint chunk no longer reads two spare numbers after its list: the code that writes one never wrote them, so it was reading past its end, and nothing used them
 //   a waypoint's box and centre have to be inside the level, as CheckPlace in chunk.hpp says (2026-11-14)
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   a slave module has to name a master module that isn't a slave itself, or the level is refused
 //   a waypoint's box has to give room on every axis at the level's scale, or the level is refused (waypoint_room.h)
 
@@ -40,16 +40,19 @@ ChunkWaypoint::ChunkWaypoint()
 	flags=0;
 	spare2=0;
 }
+// ChunkWaypoint::~ChunkWaypoint: Frees the two lists of links.
 ChunkWaypoint::~ChunkWaypoint()
 {
 	delete[] WayLinks;
 	delete[] ModLinks;
 }
+// ModuleLink::~ModuleLink: Frees the module's name.
 ModuleLink::~ModuleLink()
 {
 	delete[] module_name;
 }
 
+// The reader of WAYPOINT chunks, Module_Waypoint_Chunk, inside any chunk. Reads the waypoints from the chunk's bytes: the count is measured against the bytes left (ReadListCount), and each waypoint is read only while the smallest possible one still fits, else the level is refused and the list stops there. Each corner has to stay inside the level (CheckPlace), the names of modules are copied only as far as the end of the chunk, and a link to another waypoint that leads outside its list refuses the level.
 RIF_IMPLEMENT_DYNCREATE("WAYPOINT",Module_Waypoint_Chunk)
 
 Module_Waypoint_Chunk::Module_Waypoint_Chunk(Chunk_With_Children* parent,const char* data,size_t size)
@@ -209,7 +212,7 @@ static bool LevelScale(Chunk_With_Children * file, double * scale)
 // (waypoint_room.h). A room of 0 refuses the level, and so does a scale that isn't a finite number, or a corner too big for the game's
 // whole numbers at that scale. This waits until the whole file has been read, because the scale is in the level's environment, which can
 // come after the waypoints. All 5,528 waypoints in the game's own levels have room, at scale 1 and at each level's own scale: 9 of them, in
-// three level files, have a room of -1 on an axis, which is allowed. Added 2026-11-14 by Melanikus for the AvP port.
+// three level files, have a room of -1 on an axis, which is allowed. Added 2026-11-14 for the AvP port.
 void Module_Waypoint_Chunk::post_input_processing()
 {
 	double scale;
@@ -235,7 +238,7 @@ void Module_Waypoint_Chunk::post_input_processing()
 	}
 }
 
-Module_Waypoint_Chunk::Module_Waypoint_Chunk(Chunk_With_Children* parent)
+Module_Waypoint_Chunk::Module_Waypoint_Chunk(Chunk_With_Children* parent)   // Module_Waypoint_Chunk::Module_Waypoint_Chunk: Makes a chunk with no waypoints.
 :Chunk(parent,"WAYPOINT")
 {
 	NumWaypoints=0;
@@ -248,12 +251,14 @@ Module_Waypoint_Chunk::Module_Waypoint_Chunk(Chunk_With_Children* parent)
 	GroundWaypoints=0;
 }
 
+// Module_Waypoint_Chunk::~Module_Waypoint_Chunk: Frees the waypoints.
 Module_Waypoint_Chunk::~Module_Waypoint_Chunk()
 {
 	delete[] Waypoints;
 	Waypoints = 0;
 }
 
+// Module_Waypoint_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Module_Waypoint_Chunk::size_chunk()
 {
 	chunk_size=16;
@@ -270,6 +275,7 @@ size_t Module_Waypoint_Chunk::size_chunk()
 	return chunk_size;
 }
 
+// Module_Waypoint_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Module_Waypoint_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -328,6 +334,7 @@ void Module_Waypoint_Chunk::fill_data_block(char* data_start)
 	}
 }
 
+// Module_Waypoint_Chunk::TransferWaypointData: Moves the waypoints of mwc_from into this chunk, the aliens' first and then the marines', changes the places the links lead to to match, and deletes mwc_from. Nothing happens for 0, for a chunk with no waypoints, or for this chunk itself.
 void Module_Waypoint_Chunk::TransferWaypointData(Module_Waypoint_Chunk* mwc_from)
 {
 	if(!mwc_from)return;	
@@ -426,18 +433,21 @@ AI_Module_Master_Chunk::AI_Module_Master_Chunk(Chunk_With_Children* parent,const
 {
 }
 
+// AI_Module_Master_Chunk::AI_Module_Master_Chunk: Makes the chunk inside a module's data, with an empty list of modules.
 AI_Module_Master_Chunk::AI_Module_Master_Chunk(Object_Module_Data_Chunk* parent)
 :Chunk(parent,"AIMODMAS")
 {
 }
 
 
+// AI_Module_Master_Chunk::size_chunk: The chunk always takes 12 bytes: just its header. Keeps that in chunk_size.
 size_t AI_Module_Master_Chunk::size_chunk()
 {
 	chunk_size=12;
 	return chunk_size;
 }
 
+// AI_Module_Master_Chunk::fill_data_block: Writes the chunk's header into the block at data_start: the 8-byte name and the size in chunk_size. The chunk has no data.
 void AI_Module_Master_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -446,6 +456,7 @@ void AI_Module_Master_Chunk::fill_data_block(char* data_start)
 	data_start += 4;
 }
 
+// Gives the object oc a slave chunk that names master as its master: makes its module data if it has none and deletes any slave chunk it had. Gives the new chunk.
 AI_Module_Slave_Chunk* AddModuleSlaveChunk(Object_Chunk* oc,Object_Chunk* master)
 {
 	Object_Module_Data_Chunk* omdc=0;
@@ -461,6 +472,7 @@ AI_Module_Slave_Chunk* AddModuleSlaveChunk(Object_Chunk* oc,Object_Chunk* master
 	return new AI_Module_Slave_Chunk(omdc,master);
 }
 
+// AI_Module_Master_Chunk::AddModule: Makes the module of oc a slave of this master. If oc is a master itself, its slaves become this master's slaves and its master chunk is deleted. The module of oc gets a slave chunk that names this master, and its waypoints are moved into this module's waypoints. Nothing happens if oc is already in the list or is this master's own module.
 void AI_Module_Master_Chunk::AddModule(Object_Chunk* oc)
 {
 	if(ModuleList.contains(oc)) return;
@@ -511,6 +523,7 @@ void AI_Module_Master_Chunk::AddModule(Object_Chunk* oc)
 	}
 }
 
+// AI_Module_Master_Chunk::get_my_object_chunk: Gives the object (the module) this chunk belongs to: the parent of its module data.
 Object_Chunk* AI_Module_Master_Chunk::get_my_object_chunk()
 {
 	return (Object_Chunk*)((Object_Module_Data_Chunk*)parent)->parent;	
@@ -518,6 +531,7 @@ Object_Chunk* AI_Module_Master_Chunk::get_my_object_chunk()
 
 ///////////////////////////////////////////////////////////////////////////////
 
+// The reader of AIMODSLA chunks, AI_Module_Slave_Chunk, made only inside a MODULEDT chunk (Object_Module_Data_Chunk), holding at least 4 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes. Reads the one number, the index of the master module; the master itself is found when the whole level has been read (post_input_processing).
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("AIMODSLA",AI_Module_Slave_Chunk,"MODULEDT",Object_Module_Data_Chunk,4)
 
 AI_Module_Slave_Chunk::AI_Module_Slave_Chunk(Chunk_With_Children* parent,const char* data,size_t)
@@ -527,6 +541,7 @@ AI_Module_Slave_Chunk::AI_Module_Slave_Chunk(Chunk_With_Children* parent,const c
 	MasterModuleIndex=*(int*)data;
 }
 
+// AI_Module_Slave_Chunk::AI_Module_Slave_Chunk: Makes the chunk inside a module's data, naming the object _MasterModule as its master.
 AI_Module_Slave_Chunk::AI_Module_Slave_Chunk(Object_Module_Data_Chunk* parent,Object_Chunk* _MasterModule)
 :Chunk(parent,"AIMODSLA")
 {
@@ -534,16 +549,19 @@ AI_Module_Slave_Chunk::AI_Module_Slave_Chunk(Object_Module_Data_Chunk* parent,Ob
 	MasterModuleIndex=MasterModule->object_data.index_num;
 }
 
+// AI_Module_Slave_Chunk::~AI_Module_Slave_Chunk: Has nothing to free.
 AI_Module_Slave_Chunk::~AI_Module_Slave_Chunk()
 {
 }
 
+// AI_Module_Slave_Chunk::size_chunk: The chunk always takes 16 bytes: its 12-byte header and the index of the master. Keeps that in chunk_size.
 size_t AI_Module_Slave_Chunk::size_chunk()
 {
 	chunk_size=16;
 	return chunk_size;
 }
 
+// AI_Module_Slave_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void AI_Module_Slave_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -558,8 +576,8 @@ void AI_Module_Slave_Chunk::fill_data_block(char* data_start)
 // module left with no place is still linked to by the modules beside it (the AI setup in projload.cpp). So a slave has to name a module
 // that is a master, with a master chunk of its own, and isn't a slave itself. A link to anything else is left out. All 1,711 slaves in
 // the game's own levels name such a master, and none of their 285 masters is a slave. A link that leads to a slave is fine, and stays so:
-// 5,331 in the game's own levels do. Modified 2026-11-14 by Melanikus for the AvP port.
-// A slave that names anything else was refused with its level. Now its link is left out (R-RIF-2): this marks it (NoMaster) and the log
+// 5,331 in the game's own levels do. Modified 2026-11-14 for the AvP port.
+// A slave that names anything else was refused with its level. Now its link is left out: this marks it (NoMaster) and the log
 // says why, and its module's data then takes the chunk out (Object_Module_Data_Chunk::post_input_processing, chunk_object.cpp), so the
 // module is what every module with no slave chunk is, an AI room of its own, and never a module with no place. A community map has one:
 // SUBWAY2 Crash Site's only slave names a number two objects give, the module it reads as having no master chunk (measured 2026-12-12).
@@ -601,6 +619,7 @@ void AI_Module_Slave_Chunk::post_input_processing()
 	}
 }
 
+// AI_Module_Slave_Chunk::get_my_object_chunk: Gives the object (the module) this chunk belongs to: the parent of its module data.
 Object_Chunk* AI_Module_Slave_Chunk::get_my_object_chunk()
 {
 	return (Object_Chunk*)((Object_Module_Data_Chunk*)parent)->parent;	

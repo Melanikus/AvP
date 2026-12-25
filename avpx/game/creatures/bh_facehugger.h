@@ -1,4 +1,4 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a facehugger keeps which player it is after
 /* Patrick 27/2/97 --------------------------------------------
   Header file for facehugger support functions
@@ -20,6 +20,7 @@ typedef enum FhugSequence
 	FhSQ_Jump,
 }FHUG_SEQUENCE;
 
+// The first five animations of the facehugger's model (set HMSQT_Hugger), numbered from 0: stand, run, dies, jump and attack (HuggerSubSequences in sequences.h has the whole list).
 typedef enum FhugHModelSequence {
 	FhSSQ_Stand	= 0,
 	FhSSQ_Run,
@@ -30,6 +31,7 @@ typedef enum FhugHModelSequence {
 
 #include "sequences.h"
 
+// What a facehugger is doing: approaching the player, attacking (it is on the player's face), waiting, getting round something, dying, floating (before it is woken), jumping (in the air), or about to jump (turning to face its target first).
 typedef enum facehugger_near_bhstate
 {
 	FHNS_Approach,
@@ -67,6 +69,7 @@ typedef struct facehuggerStatusBlock
 	int death_target_request;
 }FACEHUGGER_STATUS_BLOCK;
 
+// What the level file holds for one facehugger: its place, its shape, its name, whether it starts inactive (floating), and the name and request of its death target.
 typedef struct tools_data_facehugger
 {
 	struct vectorch position;
@@ -98,10 +101,15 @@ typedef struct tools_data_facehugger
   Some prototypes
   -------------------------------------------------------------*/
 void InitFacehuggerBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+// Runs a facehugger each frame: with no module it destroys itself; it has only near behaviour, so, when it is drawn, it runs the function for its state (approach, attack, wait, avoidance, dying, float, jumping or about to jump). A fire on it hurts it and plays the fire sound. When it has died (its dying time has run out) it is destroyed, and one that has lived longer than FACEHUGGER_EXPIRY_TIME seconds is killed.
 void FacehuggerBehaviour(STRATEGYBLOCK *sbPtr);
+// Makes the facehugger drawn: a display block for it, at its place and turn, with its model and a velocity of 0. Unless it is floating it chooses a target (Hugger_ChooseTarget): with one, it approaches (running), without, it waits (standing). If no display block can be made it stays far.
 void MakeFacehuggerNear(STRATEGYBLOCK *sbPtr);
+// Takes the facehugger's display block away and sets its velocity to 0.
 void MakeFacehuggerFar(STRATEGYBLOCK *sbPtr);
+// Deals with a hit on a facehugger: a floating one wakes up; and when its health has run out and it is not dying, the kill is counted for the game's statistics and it is killed (KillFaceHugger).
 void FacehuggerIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);
+// Wakes a floating facehugger: it starts approaching, with gravity on and its running animation. Any other state is left alone.
 void Wake_Hugger(STRATEGYBLOCK *sbPtr);
 
 #endif

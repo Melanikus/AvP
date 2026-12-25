@@ -1,15 +1,20 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
+//
+// TextureManager.cpp: see TextureManager.h. The list of pictures itself (textureList) and what is done to it: making a picture (from a size, a .RIM file, an image file, a
+// .BMP or the game's own data) and filling in its record, finding a free slot, locking and unlocking, letting go, and holding the card-only pictures across a device reset.
+// WITHOUT IT no picture would have a number. READ FIRST: Tex_GetFreeID, Tex_Create, then CreateFromRIM.
+//
+// Modified 2026-11-18 for the AvP port:
 //   Tex_CreateFromBMP: a .BMP picture read and checked by bmp_picture.h, for the level editor's Prefer .BMP over .RIM (the game never asks for one)
-// Modified 2026-11-11 by Melanikus for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   on a sheet of small pictures, a see-through texel takes colour only from its own small picture, so the light flare's glow has no
 //   white line along its bottom
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   a picture's see-through texels take their solid neighbours' colour, so smooth filtering draws no outline round its holes (#148)
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a square picture with all its smaller copies, for a hand-made relief map
 //   a level past its limit for pictures gets one line in the log, not one for every picture it names
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a texture's size can be asked for with a number that isn't trusted
 // Copyright (C) 2010 Barry Duncan. All Rights Reserved.
 // The original author of this code can be contacted at: bduncan22@hotmail.com
@@ -35,14 +40,14 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   releasing the textures is safe if the game stops before Direct3D has started
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a picture whose texture can't be locked lets go of the texture
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a picture that ends before it should isn't kept, and one that's refused says why;
 //   letting a texture go also lets go of its relief pictures, so a number used again doesn't bring them with it
-// Modified 2026-11-23 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-23 for the AvP port:
 //   a texture number never comes to mean another texture across a lost device (tests/texture_manager_test.cpp): a slot released only for the reset is kept
 //   apart from a free one (Texture::heldForReset), never given to another texture, and made again only while its owner keeps it; the reset makes every
 //   such texture again even when one of them can't be
@@ -57,10 +62,14 @@
 #include "FileStream.h"
 #include "texture_relief.h"
 
+// Every picture the game knows, by number: a number is a place in this list
 std::vector<Texture> textureList;
+// A place in the list, used while the loops below go through it
 std::vector<Texture>::iterator texIt;
 
+// The total bytes of valid pictures at the last look (Tex_CheckMemoryUsage)
 size_t lastBytesUsed = 0;
+// Declared here so the creating functions can call it before it is defined below
 void Tex_CheckMemoryUsage();
 
 // THE STAND-IN ENTRY: what the getters that hand back a reference into the list (Tex_GetName, Tex_GetTexture, Tex_GetTextureDetails) give for
@@ -69,12 +78,14 @@ void Tex_CheckMemoryUsage();
 // (tests/texture_manager_test.cpp, (H)).
 static Texture standInEntry;
 
+// Gives the stand-in entry, made empty again each time, so nothing written into it earlier is seen
 static Texture &StandInEntry()
 {
 	standInEntry = Texture();
 	return standInEntry;
 }
 
+// Opens a picture for writing. False for a number that is not on the list, a picture drawn into by the card, a picture not valid or one with nothing made; *data is then 0.
 bool Tex_Lock(texID_t textureID, uint8_t **data, uint32_t *pitch, enum TextureLock lockType)
 {
 	// A number that isn't on the list is refused, rather than read past the list's end (a 1-pixel picture the card wouldn't lock kept a
@@ -111,6 +122,7 @@ bool Tex_Lock(texID_t textureID, uint8_t **data, uint32_t *pitch, enum TextureLo
 	return R_LockTexture(textureList[textureID], data, pitch, lockType);
 }
 
+// Closes a picture opened with Tex_Lock and sends its bytes on. False for a number that is not on the list, a picture not valid or one with nothing made.
 bool Tex_Unlock(texID_t textureID)
 {
 	// a number that isn't on the list (Tex_Lock says why)
@@ -161,6 +173,7 @@ void Tex_GetNamesAndIDs(std::vector<Tex_NamedTexture> &named)
 	}
 }
 
+// The number the next picture takes: the first slot that is not valid and not held for a reset, else the end of the list
 static texID_t Tex_GetFreeID()
 {
 	for (size_t i = 0; i < textureList.size(); i++)
@@ -176,6 +189,7 @@ static texID_t Tex_GetFreeID()
 	return textureList.size();
 }
 
+// The number of the valid picture of this name, or MISSING_TEXTURE when there is none
 texID_t Tex_CheckExists(const std::string &textureName)
 {
 	for (uint32_t i = 0; i < textureList.size(); i++)
@@ -188,6 +202,7 @@ texID_t Tex_CheckExists(const std::string &textureName)
 	return MISSING_TEXTURE;
 }
 
+// Puts a Texture already filled in on the list, in the first free slot or at the end, and gives its number
 texID_t Tex_AddExistingTexture(Texture &texture)
 {
 	// get the next available ID
@@ -206,6 +221,7 @@ texID_t Tex_AddExistingTexture(Texture &texture)
 	return textureID;
 }
 
+// Puts a picture the renderer has made on the list as valid, named and sized as given, and gives its number
 texID_t Tex_AddTexture(const std::string &textureName, r_Texture texture, uint32_t width, uint32_t height, uint32_t bitsPerPixel, enum TextureUsage usage)
 {
 	// get the next available ID
@@ -233,6 +249,7 @@ texID_t Tex_AddTexture(const std::string &textureName, r_Texture texture, uint32
 	return textureID;
 }
 
+// Makes the tall font's picture from the game's own texture data, once: a valid picture of that name is given back as it is; MISSING_TEXTURE when the renderer cannot
 texID_t Tex_CreateTallFontTexture(const std::string &textureName, AVPTEXTURE &AvPTexure, enum TextureUsage usageType)
 {
 	Texture newTexture;
@@ -305,6 +322,7 @@ static bool SquareWithCopies(uint32_t width, uint32_t height, uint32_t levels, T
 	return width == height && R_CreateTextureWithCopies(width, levels, texture);
 }
 
+// Makes a square picture with all its smaller copies and puts it on the list
 texID_t Tex_CreateWithCopies(const std::string &textureName, uint32_t side, uint32_t levels)
 {
 	return Tex_AddWithCopies(textureName, side, side, levels, SquareWithCopies);
@@ -316,6 +334,7 @@ texID_t Tex_CreateDxt5WithCopies(const std::string &textureName, uint32_t width,
 	return Tex_AddWithCopies(textureName, width, height, levels, R_CreateDxt5TextureWithCopies);
 }
 
+// Opens one smaller copy of a picture for writing. False for a number that is not on the list, a picture not valid or one with nothing made.
 bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *pitch)
 {
 	// a number that isn't on the list (Tex_Lock says why)
@@ -327,6 +346,7 @@ bool Tex_LockCopy(texID_t textureID, uint32_t level, uint8_t **data, uint32_t *p
 	return R_LockTextureCopy(textureList[textureID], level, data, pitch);
 }
 
+// Closes a smaller copy and sends its bytes on. False for a number that is not on the list, a picture not valid or one with nothing made.
 bool Tex_UnlockCopy(texID_t textureID, uint32_t level)
 {
 	// a number that isn't on the list (Tex_Lock says why)
@@ -397,10 +417,10 @@ static texID_t CreateFromRIM(const std::string &path, const std::string &name, c
 
 	bool const decoded = newRim.Decode(dest, pitch);
 
-	// Modified 2026-11-08 by Melanikus for the AvP port: each see-through texel takes its solid neighbours' colour, so smooth filtering
+	// Modified 2026-11-08 for the AvP port: each see-through texel takes its solid neighbours' colour, so smooth filtering
 	// doesn't draw a line of the picture's hidden "transparent colour" round every hole and cut-out (#148). In memory only. See rim_edges.h
 	// A film's texture is drawn over by every frame of the film, so it's left as it is.
-	// Modified 2026-11-11 by Melanikus for the AvP port: on a sheet of small pictures (edgeCell), a see-through texel takes colour only from
+	// Modified 2026-11-11 for the AvP port: on a sheet of small pictures (edgeCell), a see-through texel takes colour only from
 	// its own small picture, never the next one's: across that line, the light flare's glow had taken a white line (rim_edges.h).
 	if (decoded && usage == TextureUsage_Normal)
 	{
@@ -436,18 +456,20 @@ static texID_t CreateFromRIM(const std::string &path, const std::string &name, c
 	return textureID;
 }
 
+// Makes a picture from a .RIM file by name (edgeCell: the squares of a sheet of small pictures, 0 for a single one)
 texID_t Tex_CreateFromRIM(const std::string &fileName, uint32_t edgeCell)
 {
 	return CreateFromRIM(fileName, fileName, fileName, edgeCell);
 }
 
-// Added 2026-12-14 by Melanikus for the AvP port (TextureManager.h says why)
+// Added 2026-12-14 for the AvP port (TextureManager.h says why)
 texID_t Tex_CreateFromRIMAt(const std::string &path, const std::string &name, const std::string &said)
 {
 	return CreateFromRIM(path, name, said, 0);
 }
 
 #if 0
+// Not built: inside #if 0, the way the game once made a picture from its own texture data
 texID_t Tex_CreateFromAvPTexture(const std::string &textureName, AVPTEXTURE &AvPTexure, enum TextureUsage usageType)
 {
 	Texture newTexture;
@@ -479,6 +501,7 @@ texID_t Tex_CreateFromAvPTexture(const std::string &textureName, AVPTEXTURE &AvP
 }
 #endif
 
+// Makes a picture of the size and bits given and puts it on the list, valid, under its name; MISSING_TEXTURE when the renderer refuses. A name with a backslash stops a debug build.
 texID_t Tex_Create(const std::string &textureName, uint32_t width, uint32_t height, uint32_t bitsPerPixel, enum TextureUsage usageType)
 {
 	Texture newTexture;
@@ -600,6 +623,7 @@ texID_t Tex_CreateFromBMP(const std::string &fileName)
 	return textureID;
 }
 
+// Makes a picture from an image file named by a path, with the path as its name; MISSING_TEXTURE when the renderer cannot
 texID_t Tex_CreateFromFile(const std::string &filePath)
 {
 	// get the next available ID
@@ -637,6 +661,7 @@ texID_t Tex_CreateFromFile(const std::string &filePath)
 	return textureID;
 }
 
+// The name of a picture; a number that is not on the list gives the stand-in entry's (empty) name
 std::string& Tex_GetName(texID_t textureID)
 {
 	// a number that isn't on the list: the stand-in entry's name, which is none
@@ -648,6 +673,7 @@ std::string& Tex_GetName(texID_t textureID)
 	return textureList[textureID].name;
 }
 
+// The renderer's handle of a picture. A number that is not on the list or not valid gives the missing picture's handle, or the stand-in's (none) when that is not on the list either.
 const r_Texture& Tex_GetTexture(texID_t textureID)
 {
 	// if the texture requested isn't valid, return a reference to our "missing texture" texture. A number that isn't on the list counts as one
@@ -665,6 +691,7 @@ const r_Texture& Tex_GetTexture(texID_t textureID)
 	return (textureList[textureID].texture);
 }
 
+// The record of a picture; a number that is not on the list gives the stand-in entry, which is not valid
 const Texture& Tex_GetTextureDetails(texID_t textureID)
 {
 	// a number that isn't on the list: the stand-in entry, not valid
@@ -720,6 +747,7 @@ void Tex_ReloadDynamicTextures()
 	}
 }
 
+// The size the game asked for; 0 x 0 for a number that is not on the list
 void Tex_GetDimensions(texID_t textureID, uint32_t &width, uint32_t &height)
 {
 	// a number that isn't on the list: 0 x 0, as the stand-in entry is (added 2026-12-03 for the AvP port)
@@ -748,6 +776,7 @@ bool Tex_GetRealSize(texID_t textureID, uint32_t *width, uint32_t *height)
 	return true;
 }
 
+// Does nothing: it returns at once, and the sum of the pictures' bytes under that line is never reached
 void Tex_CheckMemoryUsage()
 {
 	return;
@@ -778,6 +807,7 @@ void Tex_CheckMemoryUsage()
 	lastBytesUsed = bytesUsed;
 }
 
+// Lets a picture go and frees its slot: its renderer picture, its place on the stages and its relief picture. The missing picture and the white one are kept (Tex_DeInit lets them go). A number not on the list is refused with a message.
 void Tex_Release(texID_t textureID)
 {
 	if ((textureID == MISSING_TEXTURE) || (textureID == NO_TEXTURE))
@@ -816,6 +846,7 @@ void Tex_Release(texID_t textureID)
 	}
 }
 
+// Lets every picture go, then the missing and the white ones (when they were made)
 void Tex_DeInit()
 {
 	for (size_t i = 0; i < textureList.size(); i++)

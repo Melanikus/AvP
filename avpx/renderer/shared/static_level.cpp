@@ -1,4 +1,4 @@
-// The level's still polygons, sent to the graphics card once. Written 2026-11-04 by Melanikus for the AvP port.
+// The level's still polygons, sent to the graphics card once. Written 2026-11-04 for the AvP port.
 //
 // WHY THIS IS HERE
 //
@@ -42,15 +42,21 @@ static_assert(sizeof(float) * 3 == sizeof(int) * 3, "corners are read as whole n
 
 // A polygon's record has five places for corner numbers: four corners and the mark that ends them.
 static const int kCornerPlaces = 5;
+// The fewest corners a polygon may have
 static const int kFewestCorners = 3;
 
 // Limits, far above anything in a stock level. The largest stock level has about 105,000 corners, counting all its shapes.
 static const uint64_t kMostCorners = 1000000;
+// The most polygons a level may have; a level with more is refused
 static const uint64_t kMostPolygons = 4000000;
+// The most module numbers a level may have; a level with more is refused
 static const int kMostModuleNumbers = 1 << 20;
+// The most items one shape may hold
 static const int kMostItemsInShape = 1 << 20;
+// The most lists of texture coordinates one shape may hold
 static const int kMostUVLists = 1 << 20;
 static const int kMostTextureCoordinate = 1 << 24;   // the largest in stock is 4,715
+// The largest size a number may have to be taken as sensible: a larger one, or not-a-number, refuses the level
 static const float kLargestNumber = 1.0e9f;
 
 // One polygon on its way into the lists.
@@ -66,6 +72,7 @@ struct PolygonToPlace
 	float recipHeight;
 };
 
+// Whether the first polygon is placed before the second: two-sided first, then by texture, then by module, then by the polygon's number
 static bool ComesBefore(const PolygonToPlace &a, const PolygonToPlace &b)
 {
 	if (a.twoSided != b.twoSided)
@@ -92,6 +99,7 @@ static inline bool IsSensible(float number)
 	return fabsf(number) <= kLargestNumber;
 }
 
+// Refuses the whole level: keeps why, and where, in the data and gives false
 static bool Refuse(StaticLevelData *data, const char *why, int module, int polygon)
 {
 	data->refused = why;
@@ -106,11 +114,13 @@ static inline bool GameDrawsType(int type)
 	return type == I_ZB_GouraudPolygon || type == I_ZB_Gouraud2dTexturedPolygon || type == I_ZB_Gouraud3dTexturedPolygon;
 }
 
+// Whether polygons of this type have a texture
 static inline bool HasTexture(int type)
 {
 	return type != I_ZB_GouraudPolygon;
 }
 
+// Whether a shape has a baked colour for every point (one with no baked colours at all is fine)
 bool StaticLevel_ShapeHasItsColours(const shapeheader *shape)
 {
 	return !(shape->shapeflags & ShapeFlag_PreLit) || (shape->sh_extraitemdata && shape->sh_numextraitems >= shape->numpoints);
@@ -398,6 +408,7 @@ static void FindAnimatedLists(const SHAPEHEADER *shape, std::vector<char> *anima
 	}
 }
 
+// Writes one triangle's three index numbers after the ones already written, each counted from the range's first corner
 static inline void AddTriangle(std::vector<uint32_t> *indices, uint32_t first, uint32_t a, uint32_t b, uint32_t c)
 {
 	indices->push_back(first + a);
@@ -405,6 +416,7 @@ static inline void AddTriangle(std::vector<uint32_t> *indices, uint32_t first, u
 	indices->push_back(first + c);
 }
 
+// Builds the lists of corners and index numbers for all the modules, checking everything as it goes; false, with the reason kept, when it refuses
 static bool Work(const StaticLevelSetup &setup, StaticLevelData *data)
 {
 	if (setup.numModules < 0 || setup.moduleNumbers < 0 || setup.moduleNumbers > kMostModuleNumbers || (setup.numModules > 0 && !setup.modules)
@@ -626,11 +638,13 @@ static bool Work(const StaticLevelSetup &setup, StaticLevelData *data)
 	return true;
 }
 
+// True when the module sits exactly where its points plus its place say: not turned by an arbitrary rotation, and no angle
 bool StaticLevel_ModuleSitsStill(int flags, int angleX, int angleY, int angleZ)
 {
 	return !(flags & ObFlag_ArbRot) && angleX == 0 && angleY == 0 && angleZ == 0;
 }
 
+// Builds the list from the level's modules, in memory only; a refusal empties the lists and keeps why. Not enough memory is a refusal too.
 bool StaticLevel_Work(const StaticLevelSetup &setup, StaticLevelData *data)
 {
 	data->Clear();
@@ -661,6 +675,7 @@ bool StaticLevel_Work(const StaticLevelSetup &setup, StaticLevelData *data)
 	return built;
 }
 
+// Empties every list and count, and forgets why it was refused
 void StaticLevelData::Clear()
 {
 	std::vector<StaticVertex>().swap(vertices);
@@ -678,6 +693,7 @@ void StaticLevelData::Clear()
 	polygonsLeftOut = 0;
 }
 
+// The ranges of a module, in the order they sit, with how many in *count; none for a module not in the list
 const StaticRange *StaticLevelData::RangesOf(int moduleNumber, int *count) const
 {
 	*count = 0;
@@ -693,11 +709,13 @@ const StaticRange *StaticLevelData::RangesOf(int moduleNumber, int *count) const
 	return &ranges[(size_t)entry.firstRange];
 }
 
+// True when everything of the module that the game draws is in the list
 bool StaticLevelData::ModuleIsWhole(int moduleNumber) const
 {
 	return moduleNumber >= 0 && (size_t)moduleNumber < moduleEntries.size() && moduleEntries[(size_t)moduleNumber].whole;
 }
 
+// True when this polygon of the module is in the list: its bit is set
 bool StaticLevelData::PolygonIsIn(int moduleNumber, int polygonNumber) const
 {
 	if (moduleNumber < 0 || (size_t)moduleNumber >= moduleEntries.size())

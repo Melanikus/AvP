@@ -19,6 +19,7 @@
 #include "render_math.h"
 #include "vdb.h"   // ScreenDescriptorBlock
 
+// RenderListInit: makes the render lists (avpx/renderer/shared/d3d_render.cpp).
 extern void RenderListInit();
 
 // The matrices every renderer draws with, worked out from the screen's size and the field of view: the identity, the screen's orthographic one, the game's projection,
@@ -57,6 +58,7 @@ void SetTransforms()
 }
 
 
+// RenderStart_MakeDeclarationsAndEffects: see render_start.h.
 bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool shadersMustLoad)
 {
 	// the matrices first, from the size and the field of view the start has put in d3d
@@ -101,7 +103,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.surfaceSceneDecl->Add(1, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
 	d3d.surfaceSceneDecl->Create();
 
-	// AvPx's water on the card (Frost, 2026-11-29, a proof): one stream, a corner's place in its tile; water.vsh does the rest
+	// AvPx's water on the card (2026-11-29, a proof): one stream, a corner's place in its tile; water.vsh does the rest
 	d3d.waterDecl = new VertexDeclaration;
 	d3d.waterDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.waterDecl->Create();
@@ -114,7 +116,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.waterEdgeDecl->Add(1, VDTYPE_SHORT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
 	d3d.waterEdgeDecl->Create();
 
-	// AvPx's rain in the world on the card (Frost, 2026-11-30, a proof): one stream, a drop's column (x, z, its top, its stop) and its fall (speed,
+	// AvPx's rain in the world on the card (2026-11-30, a proof): one stream, a drop's column (x, z, its top, its stop) and its fall (speed,
 	// phase, rank and corner, slant); rain.vsh does the rest
 	d3d.rainDecl = new VertexDeclaration;
 	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
@@ -196,7 +198,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 #else
 	d3d.tintEffect = d3d.effectSystem->Add("tint", "vertex.vsh", "tint.psh", d3d.mainDecl);   // the level editor's tint pass: the main vertex shader, and a pixel shader that writes the tint; a folder without it draws no tint, and the log says so
 #endif
-	// the normals view's pair (avpx/renderer/shared/debug_view.h, Drake 11-20): the main list's declaration; a folder without them only goes without the view
+	// the normals view's pair (avpx/renderer/shared/debug_view.h, 2026-11-20): the main list's declaration; a folder without them only goes without the view
 	d3d.debugNormalsEffect = d3d.effectSystem->Add("debugNormals", "debugNormals.vsh", "debugNormals.psh", d3d.mainDecl);
 	d3d.orthoEffect = d3d.effectSystem->Add("ortho", "orthoVertex.vsh", "orthoPixel.psh", d3d.orthoDecl);
 	d3d.shoulderLampEffect = d3d.effectSystem->Add("shoulderLamp", "orthoVertex.vsh", "shoulderLamp.psh", d3d.orthoDecl);
@@ -223,7 +225,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	// the look under AvPx's water (added 2026-12-05 for the AvP port): underwater.vsh with underwater.psh; a folder without them goes without it, and the log says so
 	Underwater_LoadEffect();
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
-	// AvPx's waterfall sheets on the card (Frost, 2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
+	// AvPx's waterfall sheets on the card (2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
 	d3d.fallEffect = d3d.effectSystem->Add("waterfall", "waterfall.vsh", "pixel.psh", d3d.waterDecl);
 	d3d.surfaceSceneReplayEffect = d3d.effectSystem->Add("surfaceSceneReplay", "surfaceSceneReplay.vsh", "surfaceSceneCompare.psh", d3d.surfaceDecl);
 	d3d.surfaceStaticReliefEffect = kNullEffectID;
@@ -290,6 +292,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	return true;
 }
 
+// RenderStart_MakeTheBuffers: see render_start.h.
 void RenderStart_MakeTheBuffers(void (*afterTheMainVertexBuffer)(void))
 {
 	// main
@@ -328,6 +331,7 @@ void RenderStart_MakeTheBuffers(void (*afterTheMainVertexBuffer)(void))
 	d3d.decalIB->Create(12288 * 2, USAGE_DYNAMIC);
 }
 
+// RenderStart_Make: see render_start.h.
 bool RenderStart_Make(void (*makeThePictures)(void), bool shadersMustLoad)
 {
 	if (!RenderStart_MakeDeclarationsAndEffects(makeThePictures, shadersMustLoad))

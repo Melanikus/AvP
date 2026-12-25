@@ -1,14 +1,14 @@
-// The classical half of the relay's protocol version 2 cryptography: what the game asks for, and nothing more. Written 2026-11-09 by
-// Melanikus for the AvP port.
+// The classical half of the relay's protocol version 2 cryptography: what the game asks for, and nothing more. Written 2026-11-09
+// for the AvP port.
 //
 // WHAT THIS IS. Version 2 (CRYPTO.md, in the AVPx-Dedicated-Server repository) seals everything the game says to the relay, and later
 // everything a joiner and a host say to each other. It uses one fixed suite, with no choices (CRYPTO.md section 2): a classical half,
 // here, and a post-quantum half (net_pq.h). Every key that seals anything depends on both halves, so a session holds unless both are
 // broken. This file is the classical half (ECDSA's signature check isn't here: nothing in the game checks a signature until the signed
-// relays directory, CRYPTO.md section 12, and it comes back with that and its caller. Removed 2026-11-09 by Melanikus for the AvP port,
+// relays directory, CRYPTO.md section 12, and it comes back with that and its caller. Removed 2026-11-09 for the AvP port,
 // by Tao 2's "dead code goes"; git keeps it, with its test):
 //   - SHA-384 and HMAC-SHA-384, for the transcript and the keys;
-//   - SHA-256, for one thing only: a server's servers.cfg fingerprint (net_server_fingerprint.h; added 2026-11-10 by Melanikus for the
+//   - SHA-256, for one thing only: a server's servers.cfg fingerprint (net_server_fingerprint.h; added 2026-11-10 for the
 //     AvP port, #175);
 //   - HKDF-SHA-384 (RFC 5869), written below over HMAC;
 //   - ECDH on the P-384 curve, the classical key agreement;
@@ -20,7 +20,7 @@
 // mistake.
 //
 // WHERE IT'S DONE. Windows' own cryptography, CNG (bcrypt.dll), in net_crypto_cng.cpp: Microsoft's, in every Windows since 7, with no
-// library of ours (AVP Tao 1). This file only declares the calls, so the code that uses them (net_noise.h and the handshakes) never needs
+// library added to the game (AVP Tao 1). This file only declares the calls, so the code that uses them (net_noise.h and the handshakes) never needs
 // Windows' headers, and its tests can try every case.
 //
 // SECRETS. Anything that held a key or a secret is wiped with NetCrypto_Wipe as soon as it's done with (CRYPTO.md section 9). Nothing here
@@ -83,6 +83,7 @@ void NetCrypto_EcdhFree(NetEcdhKey *key);
 // proves that the bytes, the aad and the nonce are exactly as sealed. On false, out is wiped. text and out may be the same bytes.
 bool NetCrypto_AesGcmSeal(const uint8_t key[kNetCryptoAesKeyBytes], const uint8_t nonce[kNetCryptoNonceBytes], const uint8_t *aad, size_t aadSize,
 	const uint8_t *text, size_t size, uint8_t *out, uint8_t tag[kNetCryptoTagBytes]);
+// Open: the same backwards, true only if the tag proves the bytes, the aad and the nonce; out is wiped on false.
 bool NetCrypto_AesGcmOpen(const uint8_t key[kNetCryptoAesKeyBytes], const uint8_t nonce[kNetCryptoNonceBytes], const uint8_t *aad, size_t aadSize,
 	const uint8_t *sealed, size_t size, const uint8_t tag[kNetCryptoTagBytes], uint8_t *out);
 

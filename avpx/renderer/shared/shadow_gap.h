@@ -1,4 +1,4 @@
-// How far behind a polygon its shadow starts. Written 2026-11-04 by Melanikus for the AvP port.
+// How far behind a polygon its shadow starts. Written 2026-11-04 for the AvP port.
 //
 // A polygon's shadow has to start a little way behind it, or the polygon would be inside its own shadow, and shadow itself in speckles. The start is found by going
 // along the line from the light through each corner, until that line is far enough behind the polygon's flat surface.

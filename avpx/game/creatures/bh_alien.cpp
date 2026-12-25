@@ -1,22 +1,22 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a save can't turn the level's walls or its gravity off for an alien, as only the alien ways' slide does, and it isn't saved
 //   (Save_RestoreDynamics, save_checks.h)
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
 //   a saved curve of no length is worked out again, because the game divides by its length
 //   a value a save has refused is counted for the log
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   in a network game a placed alien can still be found by the name it has in the level
 //   when this dies on the host, its death target reaches the other machines
 /*------------------------Patrick 6/11/96-----------------------------
   Source file for alien AI behaviour functions....
   --------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   an alien type the game does not know would play as a standard alien, so no path uses a pointer that was never set
-// Modified 2026-11-07 by Melanikus for the AvP port:
-//   an alien whose model isn't loaded isn't made, and the log says which model (MODEL-NULL-1; found through Bobblen's
+// Modified 2026-11-07 for the AvP port:
+//   an alien whose model isn't loaded isn't made, and the log says which model (found through Bobblen's
 //   avp-forever, commit 207704e); the two copies of "which model for which kind" are one function, AlienModel
 //   ALIENBOT, PREDALIENBOT and PRAETORIANBOT are refused in a network game again, as MARINEBOT is
 #include "3dc.h"
@@ -59,24 +59,38 @@
 
 /* external global variables used in this file */
 extern int ModuleArraySize;
+// Defined in view.cpp: one byte for each module, not 0 when that module can be seen this frame.
 extern char *ModuleCurrVisArray;
+// Defined in game.cpp: an eight-byte name of no thing, which creatures use to say they have no target.
 extern unsigned char Null_Name[8];
+// Defined in the sound code (openal_audio.cpp): the table of the sounds that are playing.
 extern ACTIVESOUNDSAMPLE ActiveSounds[];
 
+// GetNamedHierarchyFromLibrary: Defined in the level loader (projload.cpp): the root of the model hierarchy called hier_name in the hierarchies of the level file rif_name, or 0 if it is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// StartAlienAttackSequence: Defined in bh_near.cpp: starts an alien's attack: picks an attack animation that fits its wounds and posture and plays it.
 extern void StartAlienAttackSequence(STRATEGYBLOCK *sbPtr);
 
+// Defined in bh_generator.cpp: how many aliens are near the player (drawn).
 extern int NearAliens;
+// Defined in bh_generator.cpp: the same count, for the alternative generators.
 extern int Alt_NearAliens;
+// Defined in bh_generator.cpp: how many aliens are far from the player (out of sight).
 extern int FarAliens;
+// Defined in bh_generator.cpp: the same count, for the alternative generators.
 extern int Alt_FarAliens;
+// Defined in bh_generator.cpp: a debugging switch; when it is on, text about the aliens is shown.
 extern int ShowHiveState;
 
 /* prototypes for this file */
 
+// KillAlien: Defined further down in this file.
 void KillAlien(STRATEGYBLOCK *sbPtr, int wounds, DAMAGE_PROFILE *damage, int multiple,VECTORCH *incoming);
+// Execute_Alien_Dying: Runs a dying alien: if it is drawn, it melts into the ground as its dying time (NearStateTimer) counts down, then the time is counted down (defined further down).
 void Execute_Alien_Dying(STRATEGYBLOCK *sbPtr);
+// Alien_GetNewTarget: Picks the nearest target for an alien at alienpos (defined further down).
 STRATEGYBLOCK *Alien_GetNewTarget(VECTORCH *alienpos, STRATEGYBLOCK *me);
+// CreateAlienBot: Makes an alien at Position, as the game's command does: type 0 a standard alien, 1 a predalien, 2 a praetorian (defined further down).
 void CreateAlienBot(VECTORCH *Position,int type);
 
 /*----------------------Patrick 15/11/96-----------------------------
@@ -87,6 +101,7 @@ void CreateAlienBot(VECTORCH *Position,int type);
 /* KJL 17:16:34 11/25/96 - I've wrapped the necessary fields in the
 mapblock with #if StandardStrategyAndCollisions */
 
+// The map block of an alien, used when an alien is drawn: a sprite-type object with a cube for a shape that is replaced by the alien's own, and lighting from several sources and not from an infinite one.
 MODULEMAPBLOCK AlienDefaultMap =
 {
 	MapType_Sprite,
@@ -109,6 +124,7 @@ MODULEMAPBLOCK AlienDefaultMap =
 
 /* CDF 12/2/98 */
 
+// CastAlienBot: Makes a standard alien 2000 units in front of the player, in the direction the player faces. In a multiplayer game it makes none and the screen says so.
 void CastAlienBot(void) {
 
 	#define BOTRANGE 2000
@@ -128,6 +144,7 @@ void CastAlienBot(void) {
 
 }
 
+// CastPredAlienBot: Makes a predalien 2000 units in front of the player, in the direction the player faces. In a multiplayer game it makes none and the screen says so.
 void CastPredAlienBot(void) {
 
 	#define BOTRANGE 2000
@@ -147,6 +164,7 @@ void CastPredAlienBot(void) {
 
 }
 
+// CastPraetorianBot: Makes a praetorian 2000 units in front of the player, in the direction the player faces. In a multiplayer game it makes none and the screen says so.
 void CastPraetorianBot(void) {
 
 	#define BOTRANGE 2000
@@ -166,6 +184,7 @@ void CastPraetorianBot(void) {
 
 }
 
+// CreateAlienBot: Makes an alien at Position, as the game's command does: type 0 a standard alien, 1 a predalien, 2 a praetorian. It is a strategy block with a dynamics block of the alien NPC kind, the NPC data of its type, starting hunting, with its model from the library; then it is made near. If anything fails, the strategy block is removed again and a message on the screen says which.
 void CreateAlienBot(VECTORCH *Position,int type)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -850,6 +869,7 @@ void InitAlienBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 }
 
 
+// PlayerIsDeadAndNoLivingNetghosts: Whether the player is dead and, in a network game, so is every ghost of a marine or predator player (alien players do not count).
 static BOOL PlayerIsDeadAndNoLivingNetghosts()
 {
 	if(AvP.Network == I_No_Network)
@@ -897,6 +917,7 @@ for the alien's module.  This will, in due course, be invoked by a
 call back function from the module handler.
 --------------------------------------------------------------------*/
 
+// AlienBehaviour: Runs an alien each frame: with no module it destroys itself; it keeps its incident flag (set for one frame each time a random timer runs out); an alien on fire is hurt, and one that has been gibbed or has no health left is killed (KillAlien); a living alien with no target looks for one when it is near or on an incident (Alien_GetNewTarget) and changes between hunting and wandering from what the hive and the target's module say; it then runs its near behaviour (NearAlienBehaviour) when it is drawn and its far behaviour (FarAlienBehaviour) when it is not; and a dead alien whose dying time has run out is destroyed.
 void AlienBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	/* get the alien's status block */
@@ -1196,6 +1217,7 @@ void MakeAlienNear(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// MakeAlienFar: Takes the alien's display block away, so it is no longer drawn: its state becomes hunting if it has a target, else wandering (a dying alien stays dying and a waiting one waiting), its timers are set and its velocity is 0.
 void MakeAlienFar(STRATEGYBLOCK *sbPtr)
 {
 	/* get the alien's status block */
@@ -1246,6 +1268,7 @@ void MakeAlienFar(STRATEGYBLOCK *sbPtr)
 }
 
 
+// DoAlienAIHiss: Plays the alien's hurt scream (for its type), at its place, pitched at random, unless one of its sounds is already playing; in a network game the others are told.
 static void DoAlienAIHiss(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -1278,6 +1301,7 @@ static void DoAlienAIHiss(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// DoAlienDeathScream: Plays the alien's dying scream (for its type), at its place, unless one of its sounds is already playing; in a network game the others are told.
 static void DoAlienDeathScream(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -1305,6 +1329,7 @@ static void DoAlienDeathScream(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// DoAlienDeathSound: Plays the alien's death sound (for its type) at its place.
 static void DoAlienDeathSound(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -1334,6 +1359,7 @@ static void DoAlienDeathSound(STRATEGYBLOCK *sbPtr) {
 	#endif
 }
 
+// DoAlienLimbLossSound: Plays the sound of an alien losing a limb, at position.
 extern void DoAlienLimbLossSound(VECTORCH *position) 
 {
 	/* This one is for ALIEN LIMBLOSS SOUND. */
@@ -1354,6 +1380,7 @@ Handle weapon impact on an alien
 // ChrisF 20/11/98 rewritten again again again again again again, added hit delta support.
 // ChrisF 15/2/99 rewritten again again again again again again again, added fragging noise.
 
+// AlienIsDamaged: Deals with a hit on an alien: the damage is worked out, the alien loses health (a hit that leaves it none kills it, KillAlien), and one that survives is slowed by its wounds (RecomputeAlienSpeed) and plays a hit animation from the side it was hit on. wounds are the parts of the body that were hit; Section is the part, incoming the direction of the hit, and frag a piece that has flown off.
 void AlienIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int wounds,SECTION_DATA *Section,VECTORCH *incoming, DISPLAYBLOCK *frag)
 {
 	int tkd;
@@ -1738,6 +1765,7 @@ void KillAlien(STRATEGYBLOCK *sbPtr,int wounds,DAMAGE_PROFILE *damage, int multi
 	}
 }
 
+// Execute_Alien_Dying: Runs a dying alien: if it is drawn, it melts into the ground as its dying time (NearStateTimer) counts down, then the time is counted down.
 void Execute_Alien_Dying(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -1767,6 +1795,7 @@ void Execute_Alien_Dying(STRATEGYBLOCK *sbPtr)
 	alienStatusPointer->NearStateTimer -= NormalFrameTime;
 }
 
+// RecomputeAlienSpeed: Works out the fastest an alien may move now (MaxSpeed): its type's base speed (praetorians are faster when walking and much faster when crawling) times the speed factor of its running animation.
 void RecomputeAlienSpeed(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -1803,6 +1832,7 @@ void RecomputeAlienSpeed(STRATEGYBLOCK *sbPtr) {
 
 /* Wounding effect function... */
 
+// GetAlienSpeedFactor: How fast the alien's present animation lets it move, as a fraction of the full speed (65536 is all of it): the answer of GetAlienSpeedFactor_ForSequence for the sequence its model is playing now.
 int GetAlienSpeedFactor(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -1821,6 +1851,7 @@ int GetAlienSpeedFactor(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// GetAlienSpeedFactor_ForSequence: How fast an alien may move while playing an animation, as a fraction (65536 is the full speed): 1 for the animations that are not slowed, for a running or crawling alien its type's speed factor (predalien and praetorian are slower), and for the animations that depend on health its type's factor times its health relative to its starting health, with wounds (a missing leg or foot) slowing it more; 0 for the ones that do not move it (dying).
 int GetAlienSpeedFactor_ForSequence(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES sequence_type,int subsequence) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2044,6 +2075,7 @@ int GetAlienSpeedFactor_ForSequence(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES 
 
 }
 
+// Alien_TargetFilter: Whether an alien may go for candidate: it goes for the player (unless the player is an alien, in the observer's view, or in a network game dead), for a dummy that is not an alien, for predators, xenoborgs, marines, seals and predator-aliens, and for the ghost of a marine or predator player on another machine; never for another alien, a queen or a facehugger.
 int Alien_TargetFilter(STRATEGYBLOCK *candidate) {
 
 	switch (candidate->I_SBtype) {
@@ -2142,6 +2174,7 @@ int Alien_TargetFilter(STRATEGYBLOCK *candidate) {
 
 }
 
+// Alien_GetNewTarget: Picks the nearest target for an alien at alienpos: of the creatures that are active and pass Alien_TargetFilter (predators count as four times further), the nearest within 65536 units that is alive and whose module is visible from the alien's. Gives 0 if there is none.
 STRATEGYBLOCK *Alien_GetNewTarget(VECTORCH *alienpos, STRATEGYBLOCK *me) {
 
 	int neardist;
@@ -2205,6 +2238,7 @@ STRATEGYBLOCK *Alien_GetNewTarget(VECTORCH *alienpos, STRATEGYBLOCK *me) {
 
 }
 
+// Alien_Awaken: Wakes a dormant alien: its state becomes awakening and its animation unfurling (the standing animation if the model has no unfurl), not looping.
 void Alien_Awaken(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2225,6 +2259,7 @@ void Alien_Awaken(STRATEGYBLOCK *sbPtr) {
 }
 
 
+// Alien_GoToApproach: Sends an alien to approach its target: its movement memory and waypoints are cleared, its state is approaching, its animation is running (or crawling if it is crouched), its speed is recomputed, and its timers are cleared.
 void Alien_GoToApproach(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2247,6 +2282,7 @@ void Alien_GoToApproach(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// AlienIsCrawling: Whether the alien is crawling on a surface (it does not use standard gravity): for the aliens only, 0 for any other kind of creature.
 int AlienIsCrawling(STRATEGYBLOCK *sbPtr) {
 
 	/* For external calls. */
@@ -2272,6 +2308,7 @@ int AlienIsCrawling(STRATEGYBLOCK *sbPtr) {
 **--------------------*/
 #include "savegame.h"
 #include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
+// The alien as a saved game keeps it: the header, its type, health, gibbing, wounds, state, pounce and jump flags, incident flag and timer, mission, curve and state timers, whether it is crouched, the index of the module it hunts in, the code of its attack, its wander data, the names of its target and its generator, its strategy block's integrity and damage block, and its dynamics block. Its model and sounds follow it in the save.
 typedef struct alien_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -2325,14 +2362,18 @@ static_assert(sizeof(ALIEN_SAVE_BLOCK) == (sizeof(void *) == 4 ? 480 : 488), "AL
 // the damage block's bit-fields (inside kSaveLayoutDamageKind). Offsets: MSVC x86, /d1reportSingleClassLayout of alien_save_block (the save-layout probe tool).
 // where the padding is, from the struct's own members (the gap between Health and the next member), so a map that sits on a member's byte does not build
 static constexpr size_t kAlienPadAt = offsetof(ALIEN_SAVE_BLOCK, Health) + sizeof(((ALIEN_SAVE_BLOCK *)0)->Health);
+// The number of bytes of padding after the alien's health in the saved block (the gap before the next number).
 static constexpr size_t kAlienPadBytes = offsetof(ALIEN_SAVE_BLOCK, GibbFactor) - kAlienPadAt;
+// The regions of the alien's save block that are not plain numbers: that padding, the damage block and the dynamics block.
 static constexpr SaveLayoutRegion kAlienRegions[] =
 {
 	SAVE_LAYOUT_PAD(kAlienPadAt, 25, kAlienPadBytes),
 	SAVE_LAYOUT_NEST(ALIEN_SAVE_BLOCK, SBDamageBlock, 136, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(ALIEN_SAVE_BLOCK, dynamics, 152),
 };
+// The layout of the alien block in a save file (save_layout_map.h): the 32-bit Windows layout, 480 bytes, on every build.
 static constexpr SaveLayoutKind kSaveLayoutAlienLocal = SAVE_LAYOUT_KIND(ALIEN_SAVE_BLOCK, 480, kAlienRegions);
+// kSaveLayoutAlien is kSaveLayoutAlienLocal, named here so that the code that checks the save format can use it.
 extern const SaveLayoutKind kSaveLayoutAlien = kSaveLayoutAlienLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutAlienLocal), "ALIEN_SAVE_BLOCK's save layout map is not sound");
 
@@ -2343,6 +2384,7 @@ static_assert(SaveLayout_KindIsSound(kSaveLayoutAlienLocal), "ALIEN_SAVE_BLOCK's
 #define SAVELOAD_BEHAV alienStatusPointer
 
 
+// LoadStrategy_Alien: Puts a saved alien back: a block of the wrong size is ignored. If the alien is in the level it must be a real alien; if not, one is made at its saved place (which has to be a real place, in a module) from its saved type, as the level would. It takes the saved numbers, finds its target (only one with a place in the world is kept) and its generator by name, its hunting module by index (none if it is not in the list), its attack from the saved code, restores its dynamics and damage block, then its model and sounds from the blocks that follow. A curve with no length makes the alien work out a new one.
 void LoadStrategy_Alien(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -2464,6 +2506,7 @@ void LoadStrategy_Alien(SAVE_BLOCK_STRATEGY_HEADER* header)
 }
 
 
+// SaveStrategy_Alien: Saves an alien: its numbers, the index of its hunting module, the code of its attack, the names of its target and generator, its damage and dynamics blocks (without the collision list), then its model and sounds.
 void SaveStrategy_Alien(STRATEGYBLOCK* sbPtr)
 {
 	ALIEN_SAVE_BLOCK *block;

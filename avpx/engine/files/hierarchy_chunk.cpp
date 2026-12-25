@@ -4,7 +4,7 @@
 // Modified 2026-12-06 for the AvP port:
 //   a Debug build no longer stops on what a level file holds: a model's bounding box with bytes after its corners
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   text is copied using its exact measured length, so it always fits; a level with a hierarchy section that
 //   has no name is refused
 //   counted lists are measured against their chunks before they're made
@@ -13,9 +13,9 @@
 //   what comes after a name or a list is only read while it's still inside the chunk
 //   a hierarchy the game couldn't build refuses the level
 //   a hierarchy's box has to be inside the level, as CheckPlace in chunk.hpp says
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   every sequence in a hierarchy's first section's long list has to have its header, even beside a compact list
-// Modified 2026-12-01 by Melanikus for the AvP port:
+// Modified 2026-12-01 for the AvP port:
 //   a model's list of detail-level distances gives its distances only when it holds exactly ten
 // Modified 2026-12-06 for the AvP port:
 //   while a file loads, a section finds its object in the file's objects sorted by name, not by walking the file's whole list
@@ -150,7 +150,7 @@ bool Object_Hierarchy_Chunk::can_be_built()
 	// Before it builds the model, the game reads the header of every sequence in the first section's long list, for its time
 	// (build_time_list in projload.cpp). It does that even when the section has a compact list, which it builds from instead, and
 	// which is all section_can_be_built looks at then. So each sequence in that long list has to have its header. None of the game's
-	// own first sections has both lists. Added 2026-11-14 by Melanikus for the AvP port.
+	// own first sections has both lists. Added 2026-11-14 for the AvP port.
 	{
 		List <Object_Animation_Sequence_Chunk *> sequences;
 		ListLongSequences(first, &sequences);
@@ -167,18 +167,21 @@ bool Object_Hierarchy_Chunk::can_be_built()
 	return first->section_can_be_built();
 }
 
+// Object_Hierarchy_Chunk::get_data: its data chunk, or none.
 Object_Hierarchy_Data_Chunk * Object_Hierarchy_Chunk::get_data ()
 {
   	return((Object_Hierarchy_Data_Chunk *)lookup_single_child ("OBJHIERD"));
 	
 }
 
+// Object_Hierarchy_Chunk::get_name: its name chunk, or none.
 Object_Hierarchy_Name_Chunk * Object_Hierarchy_Chunk::get_name ()
 {
  	return((Object_Hierarchy_Name_Chunk *)lookup_single_child ("OBHIERNM"));
 }
 //////////////////////////////////////////////////////
 
+// The reader of OBJHIERD chunks, Object_Hierarchy_Data_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("OBJHIERD",Object_Hierarchy_Data_Chunk)
 
 Object_Hierarchy_Data_Chunk::Object_Hierarchy_Data_Chunk (Object_Hierarchy_Chunk * parent, const char * obname)
@@ -211,6 +214,7 @@ Object_Hierarchy_Data_Chunk::Object_Hierarchy_Data_Chunk (Object_Hierarchy_Chunk
 
 }
 
+// Object_Hierarchy_Data_Chunk::~Object_Hierarchy_Data_Chunk: lets what it holds go.
 Object_Hierarchy_Data_Chunk::~Object_Hierarchy_Data_Chunk()
 {
 	delete[] ob_name;
@@ -218,6 +222,7 @@ Object_Hierarchy_Data_Chunk::~Object_Hierarchy_Data_Chunk()
 }
 
 
+// Object_Hierarchy_Data_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Object_Hierarchy_Data_Chunk::size_chunk ()
 {
 	if (ob_name)
@@ -233,6 +238,7 @@ size_t Object_Hierarchy_Data_Chunk::size_chunk ()
 }
 
 
+// Object_Hierarchy_Data_Chunk::fill_data_block: writes its bytes into a block.
 void Object_Hierarchy_Data_Chunk::fill_data_block (char *data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -262,6 +268,7 @@ void Object_Hierarchy_Data_Chunk::fill_data_block (char *data_start)
 	}
 }
 
+// Object_Hierarchy_Data_Chunk::Object_Hierarchy_Data_Chunk: reads a section's data from its bytes in the file: its list of extra numbers, whose count has to fit inside the chunk (ReadListCount), then its object's name, if it has one, read no further than the chunk's end.
 Object_Hierarchy_Data_Chunk::Object_Hierarchy_Data_Chunk (Chunk_With_Children * parent, const char * data_start, size_t size)
 : Chunk (parent, "OBJHIERD"), object(0), ob_name (0)
 {
@@ -282,11 +289,13 @@ Object_Hierarchy_Data_Chunk::Object_Hierarchy_Data_Chunk (Chunk_With_Children * 
 	ob_name = CopyOptionalNameFromChunk(start, size, data_start);
 }
 
+// Object_Hierarchy_Data_Chunk::post_input_processing: finishes once the whole file is read.
 void Object_Hierarchy_Data_Chunk::post_input_processing ()
 {
 	find_object_for_this_section();
 }
 
+// Object_Hierarchy_Data_Chunk::find_object_for_this_section: finds the object chunk that has this section's object name.
 void Object_Hierarchy_Data_Chunk::find_object_for_this_section ()
 {
 	*((Object_Chunk **)&object) = NULL;
@@ -332,6 +341,7 @@ void Object_Hierarchy_Data_Chunk::find_object_for_this_section ()
 }
 //////////////////////////////////////
 
+// The reader of OBHIERNM chunks, Object_Hierarchy_Name_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("OBHIERNM",Object_Hierarchy_Name_Chunk)
 
 Object_Hierarchy_Name_Chunk::Object_Hierarchy_Name_Chunk (Object_Hierarchy_Chunk * parent, const char * hname)
@@ -349,11 +359,13 @@ Object_Hierarchy_Name_Chunk::Object_Hierarchy_Name_Chunk (Object_Hierarchy_Chunk
 	}
 }
 
+// Object_Hierarchy_Name_Chunk::~Object_Hierarchy_Name_Chunk: lets what it holds go.
 Object_Hierarchy_Name_Chunk::~Object_Hierarchy_Name_Chunk()
 {
 	delete[] hierarchy_name;
 }
 
+// Object_Hierarchy_Name_Chunk::fill_data_block: writes its bytes into a block.
 void Object_Hierarchy_Name_Chunk::fill_data_block (char *data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -368,6 +380,7 @@ void Object_Hierarchy_Name_Chunk::fill_data_block (char *data_start)
 	
 }
 
+// Object_Hierarchy_Name_Chunk::Object_Hierarchy_Name_Chunk: reads the hierarchy's name from its bytes in the file, no further than the chunk's end.
 Object_Hierarchy_Name_Chunk::Object_Hierarchy_Name_Chunk (Chunk_With_Children * parent, const char * data, size_t const chunk_bytes)
 : Chunk (parent, "OBHIERNM")
 {
@@ -387,6 +400,7 @@ Object_Hierarchy_Alternate_Shape_Set_Chunk::Object_Hierarchy_Alternate_Shape_Set
 	flags=0;
 	spare[0]=spare[1]=spare[2]=0;
 }
+// Object_Hierarchy_Alternate_Shape_Set_Chunk::Object_Hierarchy_Alternate_Shape_Set_Chunk: a new one with a name and the next free number.
 Object_Hierarchy_Alternate_Shape_Set_Chunk::Object_Hierarchy_Alternate_Shape_Set_Chunk(Chunk_With_Children* parent,const char* name)
 :Chunk(parent,"OBHALTSH")
 {
@@ -418,6 +432,7 @@ Object_Hierarchy_Alternate_Shape_Set_Chunk::Object_Hierarchy_Alternate_Shape_Set
 
 }
 
+// Object_Hierarchy_Alternate_Shape_Set_Chunk::Object_Hierarchy_Alternate_Shape_Set_Chunk: reads a set of other shapes from its bytes in the file: its number and name, then its list of pairs of names, whose count has to fit inside the chunk, then its flags. Every read stays inside the chunk.
 Object_Hierarchy_Alternate_Shape_Set_Chunk::Object_Hierarchy_Alternate_Shape_Set_Chunk(Chunk_With_Children* parent,const char* data,size_t size)
 :Chunk(parent,"OBHALTSH")
 {
@@ -457,6 +472,7 @@ Object_Hierarchy_Alternate_Shape_Set_Chunk::Object_Hierarchy_Alternate_Shape_Set
 	
 }
 
+// Object_Hierarchy_Alternate_Shape_Set_Chunk::~Object_Hierarchy_Alternate_Shape_Set_Chunk: lets what it holds go.
 Object_Hierarchy_Alternate_Shape_Set_Chunk::~Object_Hierarchy_Alternate_Shape_Set_Chunk()
 {
 	delete[] Shape_Set_Name;
@@ -469,6 +485,7 @@ Object_Hierarchy_Alternate_Shape_Set_Chunk::~Object_Hierarchy_Alternate_Shape_Se
 
 }
 
+// Object_Hierarchy_Alternate_Shape_Set_Chunk::fill_data_block: writes its bytes into a block.
 void Object_Hierarchy_Alternate_Shape_Set_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -508,6 +525,7 @@ void Object_Hierarchy_Alternate_Shape_Set_Chunk::fill_data_block(char* data_star
 
 }
 
+// Object_Hierarchy_Alternate_Shape_Set_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Object_Hierarchy_Alternate_Shape_Set_Chunk::size_chunk()
 {
 	chunk_size=36;
@@ -535,6 +553,7 @@ Hierarchy_Shape_Set_Collection_Chunk::Hierarchy_Shape_Set_Collection_Chunk(Chunk
 }
 
 
+// Hierarchy_Shape_Set_Collection_Chunk::Hierarchy_Shape_Set_Collection_Chunk: reads a collection of shape sets from its bytes in the file: its number and name, its list of set numbers, whose count has to fit inside the chunk, then its type and flags.
 Hierarchy_Shape_Set_Collection_Chunk::Hierarchy_Shape_Set_Collection_Chunk(Chunk_With_Children* parent,const char* data,size_t size)
 :Chunk(parent,"HSETCOLL")
 {
@@ -559,11 +578,13 @@ Hierarchy_Shape_Set_Collection_Chunk::Hierarchy_Shape_Set_Collection_Chunk(Chunk
 	flags=ReadFromChunk<int>(start,size,data);
 }
 
+// Hierarchy_Shape_Set_Collection_Chunk::~Hierarchy_Shape_Set_Collection_Chunk: lets what it holds go.
 Hierarchy_Shape_Set_Collection_Chunk::~Hierarchy_Shape_Set_Collection_Chunk()
 {
 	delete[] Set_Collection_Name;
 }
 
+// Hierarchy_Shape_Set_Collection_Chunk::fill_data_block: writes its bytes into a block.
 void Hierarchy_Shape_Set_Collection_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -596,6 +617,7 @@ void Hierarchy_Shape_Set_Collection_Chunk::fill_data_block(char* data_start)
 	
 }
 
+// Hierarchy_Shape_Set_Collection_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Hierarchy_Shape_Set_Collection_Chunk::size_chunk()
 {
 	chunk_size=12+16;
@@ -607,6 +629,7 @@ size_t Hierarchy_Shape_Set_Collection_Chunk::size_chunk()
 
 ///////////////////////////////////////////////////
 
+// The reader of HIDEGDIS chunks, Hierarchy_Degradation_Distance_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("HIDEGDIS",Hierarchy_Degradation_Distance_Chunk)
 
 Hierarchy_Degradation_Distance_Chunk::Hierarchy_Degradation_Distance_Chunk(Chunk_With_Children* parent,int _num_detail_levels)
@@ -629,6 +652,7 @@ Hierarchy_Degradation_Distance_Chunk::Hierarchy_Degradation_Distance_Chunk(Chunk
 
 }
 
+// Hierarchy_Degradation_Distance_Chunk::Hierarchy_Degradation_Distance_Chunk: reads a model's detail-level distances from its bytes in the file; the count has to fit inside the chunk (ReadListCount).
 Hierarchy_Degradation_Distance_Chunk::Hierarchy_Degradation_Distance_Chunk(Chunk_With_Children* parent,const char* data,size_t size)
 :Chunk(parent,"HIDEGDIS")
 {
@@ -652,6 +676,7 @@ Hierarchy_Degradation_Distance_Chunk::Hierarchy_Degradation_Distance_Chunk(Chunk
 	
 }
 
+// Hierarchy_Degradation_Distance_Chunk::~Hierarchy_Degradation_Distance_Chunk: lets what it holds go.
 Hierarchy_Degradation_Distance_Chunk::~Hierarchy_Degradation_Distance_Chunk()
 {
 	delete[] distance_array;
@@ -659,7 +684,7 @@ Hierarchy_Degradation_Distance_Chunk::~Hierarchy_Degradation_Distance_Chunk()
 
 // The game reads a distance for each of a model's ten detail levels, 0 to 9 (copy_rif_data_as_hierarchy in projload.cpp), but the
 // list holds as many as the file says. So the list is used only when it holds exactly ten, as every stock model's list does. Any other
-// count gives 0, and the game uses its own distances, as for a model with no list. (Added 2026-12-01 by Melanikus for the AvP port.)
+// count gives 0, and the game uses its own distances, as for a model with no list. (Added 2026-12-01 for the AvP port.)
 int const * Hierarchy_Degradation_Distance_Chunk::distances_for_ten_levels() const
 {
 	if (num_detail_levels != 10)
@@ -670,6 +695,7 @@ int const * Hierarchy_Degradation_Distance_Chunk::distances_for_ten_levels() con
 	return distance_array;
 }
 
+// Hierarchy_Degradation_Distance_Chunk::fill_data_block: writes its bytes into a block.
 void Hierarchy_Degradation_Distance_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -690,6 +716,7 @@ void Hierarchy_Degradation_Distance_Chunk::fill_data_block(char* data_start)
 	}
 }
 
+// Hierarchy_Degradation_Distance_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Hierarchy_Degradation_Distance_Chunk::size_chunk()
 {
 	chunk_size=16+num_detail_levels*4;
@@ -700,6 +727,7 @@ size_t Hierarchy_Degradation_Distance_Chunk::size_chunk()
 
 ///////////////////////////////////////////////////
 
+// The reader of HIERBBOX chunks, Hierarchy_Bounding_Box_Chunk, inside any chunk: holding at least 24 bytes. A chunk that breaks a rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("HIERBBOX",Hierarchy_Bounding_Box_Chunk,24)
 
 Hierarchy_Bounding_Box_Chunk::Hierarchy_Bounding_Box_Chunk(Chunk_With_Children* parent,const char* data,size_t datasize)
@@ -716,6 +744,7 @@ Hierarchy_Bounding_Box_Chunk::Hierarchy_Bounding_Box_Chunk(Chunk_With_Children* 
 	CheckPlace(max);
 }
 
+// Hierarchy_Bounding_Box_Chunk::fill_data_block: writes its bytes into a block.
 void Hierarchy_Bounding_Box_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);

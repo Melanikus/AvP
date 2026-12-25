@@ -42,8 +42,11 @@ static const float kKindAddedPerPixel = 2.0f;
 
 // What a light's look says: 0 is a flare, 1 is any other light, and this is the marine's shoulder lamp
 static const float kLookCone = 2.0f;
+// kShapeGame: lightShapes.fxh's shape for a light of the game's own kind.
 static const float kShapeGame = 1.0f;
+// kShapeFlare: its shape for a flare.
 static const float kShapeFlare = 2.0f;
+// kShapeCone: its shape for the marine's shoulder lamp, a cone.
 static const float kShapeCone = 3.0f;
 
 // Which sampler each picture goes on, as lightShapes.fxh, lightShare.psh and lightOne.psh expect. The sun's pass reads its two pictures on
@@ -108,6 +111,7 @@ void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictur
 void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &pictures, const float *lines, int count, void *skyPicture,
 	const float *skyNumbers, void *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt,
 	unsigned int lookAfter, const texID_t *wraps, const texID_t *clouds, unsigned int holesAt, const float *holeNumbers);
+// LightPasses_AddAurora: the aurora on the sky (see above).
 void LightPasses_AddAurora(RenderBackend &renderer, const LightPassPictures &pictures, const float *numbers);
 // THE PULSAR'S OWN LENS (added 2026-12-15 for the AvP port), as pixel_lights.cpp's PixelLights_LensBody draws it, which says what is read:
 // the pulsar's own picture (render_screen_passes.h, RenderSeam_BodyPictureEnd) bent round the black hole, and its jets drawn, ADDED onto what

@@ -1,25 +1,25 @@
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a save can't turn the level's walls or its gravity off for a predator (Save_RestoreDynamics, save_checks.h)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a predator's self-destruct reaches players on other machines;
 //   an NPC's voice is heard on other machines in a game that plays as single player;
 //   a network game that plays the same as single player has predators, on the host
 //   when this dies on the host, its death target reaches the other machines
 //   a predator targets a player on another machine by his species
 //   a far predator goes after a player on another machine as he does the one on this machine, and can be hit by one
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   a predator's weapon named by a level or save file is checked: a level's gets his wristblade, a save's part is left out
-//   a predator whose model isn't loaded isn't made, and the log says which model (MODEL-NULL-1; found through Bobblen's
+//   a predator whose model isn't loaded isn't made, and the log says which model (found through Bobblen's
 //   avp-forever, commit 207704e)
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   a dormant predator that wakes is still kept until the level ends, as everything placed in a level is
 /* Patrick 4/7/97 ---------------------------------------------------
 Source file for predator AI
 ---------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the debug text names an unknown state "Unknown", instead of using a pointer that was never set
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a dormant predator keeps its own copy of its level data, not a pointer to it
 //   a predator with no muzzle in its model fires no plasma bolt, energy bolt or spear
 //   a save file can no longer give a predator a weapon that does not exist
@@ -78,98 +78,175 @@ Source file for predator AI
 
 /* external global variables used in this file */
 extern int ModuleArraySize;
+// Defined in view.cpp: one byte for each module, not 0 when that module can be seen this frame.
 extern char *ModuleCurrVisArray;
 extern SECTION_DATA* LOS_HModel_Section;        /* Section of HModel hit */
+// HandleWeaponImpact: Defined in the weapons code (weapons.cpp): what happens where a shot of the ammunition AmmoID hits sbPtr at positionPtr, coming along directionPtr, multiple times over.
 extern void HandleWeaponImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *section_pointer);
+// HandleSpearImpact: Defined in the weapons code (weapons.cpp): what happens where a spear of the ammunition AmmoID hits sbPtr at positionPtr.
 extern void HandleSpearImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *this_section_data);
+// GetNamedHierarchyFromLibrary: Defined in the level loader (projload.cpp): the root of the model hierarchy called hier_name in the hierarchies of the level file rif_name, or 0 if it is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// Defined in io.cpp: the number of frames played so far.
 extern int GlobalFrameCounter;
+// Defined in io.cpp: how many route searches have been made this frame.
 extern int RouteFinder_CallsThisFrame;
+// Defined in player.cpp: a debugging switch; when it is on, text about the predators is shown.
 extern int ShowPredoStats;
+// Defined in game.cpp: an eight-byte name of no thing, which creatures use to say they have no target.
 extern unsigned char Null_Name[8];
 
+// The damage a predator's weapon does (filled in as it fires).
 static DAMAGE_PROFILE Pred_Weapon_Damage;
 
+// NPC_GetBimbleTarget: Defined in the marine code (bh_marine.cpp): a place a creature can wander to in its module, for a creature with no waypoints to follow.
 extern void NPC_GetBimbleTarget(STRATEGYBLOCK *sbPtr,VECTORCH *output);
+// InitialiseEnergyBoltBehaviourKernel: Defined in the weapons code: makes an energy bolt at position, along orient, with the given damage and factor; gives its strategy block.
 extern STRATEGYBLOCK* InitialiseEnergyBoltBehaviourKernel(VECTORCH *position,MATRIXCH *orient, int player, DAMAGE_PROFILE *damage, int factor);
+// CreatePPPlasmaBoltKernel: Defined in the weapons code: makes the predator pistol's plasma bolt at position, along orient; gives its strategy block.
 extern STRATEGYBLOCK* CreatePPPlasmaBoltKernel(VECTORCH *position,MATRIXCH *orient, int player);
+// HtoHDamageToHModel: Defined in the weapons code: hurts the part of the model of sbPtr that an attack reaches, by damage (multiple times over), as a hand-to-hand attack by source from the direction attack_dir; gives the display block of anything that comes off.
 extern DISPLAYBLOCK *HtoHDamageToHModel(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, STRATEGYBLOCK *source, VECTORCH *attack_dir);
+// PrintDebuggingText: Defined in io.cpp: writes a formatted line to the debugging text.
 int PrintDebuggingText(const char* t, ...);
+// CurrentGameStats_CreatureKilled: Defined in the game statistics code: counts the kill of the creature sbPtr (and the part sectionDataPtr that was hit) in the game's statistics.
 extern void CurrentGameStats_CreatureKilled(STRATEGYBLOCK *sbPtr,SECTION_DATA *sectionDataPtr);
 
 /* prototypes for this file */
 static void ProcessFarPredatorTargetAIModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetModule);
 
+// Execute_PFS_Wander: Defined further down in this file.
 static PRED_RETURN_CONDITION Execute_PFS_Wander(STRATEGYBLOCK *sbPtr);
+// Execute_PFS_Hunt: Runs a predator out of sight that is hunting (defined further down).
 static PRED_RETURN_CONDITION Execute_PFS_Hunt(STRATEGYBLOCK *sbPtr);
+// Execute_PFS_Retreat: Runs a predator out of sight that is withdrawing: it moves to a module away from the player's smell, and recovers when it has got away (defined further down).
 static PRED_RETURN_CONDITION Execute_PFS_Retreat(STRATEGYBLOCK *sbPtr);
+// Execute_PFS_Avoidance: Runs a predator out of sight that was avoiding something: far predators meet no obstacles, so it goes back to the state it came from (defined further down).
 static PRED_RETURN_CONDITION Execute_PFS_Avoidance(STRATEGYBLOCK *sbPtr);
+// Execute_PFS_Pathfinder: Runs a predator out of sight that is following its path from the level: it moves to the next module of the path (defined further down).
 static PRED_RETURN_CONDITION Execute_PFS_Pathfinder(STRATEGYBLOCK *sbPtr);
+// Execute_PFS_Return: Runs a predator out of sight that is going back to its route: it moves to the closest module of its path (defined further down).
 static PRED_RETURN_CONDITION Execute_PFS_Return(STRATEGYBLOCK *sbPtr);
+// Execute_PFS_Engage: Runs a predator out of sight that is engaging: it goes back to hunting (defined further down).
 static PRED_RETURN_CONDITION Execute_PFS_Engage(STRATEGYBLOCK *sbPtr);
 
+// Execute_PNS_Approach: Runs a drawn predator that is approaching its target (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_Approach(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_Avoidance: Runs a drawn predator that is getting round something that blocked it (the avoidance kernel) (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_Avoidance(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_StandGround: Runs a drawn predator that stands its ground: it attacks when its time between ranged attacks has run out (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_StandGround(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_Wander: Runs a drawn predator that is wandering (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_Wander(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_Hunt: Runs a drawn predator that is hunting (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_Hunt(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_Retreat: Runs a drawn predator that is withdrawing (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_Retreat(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_EngageWithPistol: Runs a drawn predator that is engaging its target with the pistol (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_EngageWithPistol(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_DischargePistol: Runs a drawn predator that is firing its pistol (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_DischargePistol(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_EngageWithPlasmaCaster: Runs a drawn predator that is engaging its target with the plasma caster (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_EngageWithPlasmaCaster(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_AttackWithPlasmaCaster: Runs a drawn predator that is firing its plasma caster (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_AttackWithPlasmaCaster(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_EngageWithWristblade: Runs a drawn predator that is engaging its target with the wristblades (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_EngageWithWristblade(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_AttackWithWristblade: Runs a drawn predator that is attacking with its wristblades (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_AttackWithWristblade(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_SwapWeapon: Runs a drawn predator that is swapping weapons (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_SwapWeapon(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_EngageWithStaff: Runs a drawn predator that is engaging with the staff (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_EngageWithStaff(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_AttackWithStaff: Runs a drawn predator that is attacking with the staff (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_AttackWithStaff(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_Pathfinder: Runs a drawn predator that is following its path from the level (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_Pathfinder(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_Return: Runs a drawn predator that is going back to its route: it walks to the closest module of its path (GetClosestStepInPath), then follows the path (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_Return(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_Recover: Runs a drawn predator that is recovering: it stays still and regains health over PRED_REGEN_TIME (and its parts grow back); when it is fully healed it asks to swap weapons (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_Recover(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_Taunting: Runs a drawn predator that is taunting: it plays the taunt, and when the animation has finished it goes back to engaging (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_Taunting(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_DischargeSpeargun: Runs a drawn predator that is firing the speargun, the fire function of the speargun row in NPC_Predator_Weapons (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_DischargeSpeargun(STRATEGYBLOCK *sbPtr);
+// Execute_PNS_AttackBrutallyWithPlasmaCaster: Runs a drawn predator that is firing the strong plasma caster, the fire function of that row in NPC_Predator_Weapons (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_AttackBrutallyWithPlasmaCaster(STRATEGYBLOCK *sbPtr);
 
+// Execute_PNS_SelfDestruct: Runs a drawn predator that is self-destructing (defined further down).
 static PRED_RETURN_CONDITION Execute_PNS_SelfDestruct(STRATEGYBLOCK *sbPtr);
 
+// Execute_Dying: Runs a dying predator: it keeps still; its cloak is switched off; and as its dying time counts down it melts into the ground (defined further down).
 static void Execute_Dying(STRATEGYBLOCK *sbPtr);
 
+// SetPredatorAnimationSequence: Starts the predator's animation: sequence set type, animation subtype, of length length, tweened over tweeningtime (none if it is 0 or less) (defined further down).
 static void SetPredatorAnimationSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweening);
+// PredatorShouldBeCrawling: Whether the predator should crawl, when it cannot stand or the way needs it (defined further down).
 static int PredatorShouldBeCrawling(STRATEGYBLOCK *sbPtr);
+// PredatorShouldAttackPlayer: Whether the predator should attack: it should when its health is above the level below which it uses defensive behaviour (its personal defenceHealth) (defined further down).
 static int PredatorShouldAttackPlayer(STRATEGYBLOCK *sbPtr);
 
+// InitPredatorCloak: Defined further down in this file.
 static void InitPredatorCloak(PREDATOR_STATUS_BLOCK *predStatus);
+// PredatorCloakOn: Starts the cloak coming on: from off, activating from the start; from deactivating, activating from where it is; already on or activating, nothing (defined further down).
 static void PredatorCloakOn(PREDATOR_STATUS_BLOCK *predStatus);
+// PredatorCloakOff: Starts the cloak going off: from on, deactivating from the start; from activating, deactivating from where it is; already off or deactivating, nothing (defined further down).
 static void PredatorCloakOff(PREDATOR_STATUS_BLOCK *predStatus);
+// DoPredatorCloak: Moves the cloak on a frame (defined further down).
 static void DoPredatorCloak(PREDATOR_STATUS_BLOCK *predStatus,DYNAMICSBLOCK *dynPtr);
 
+// PredatorCanSeeTarget: Whether the predator can see its target: not when the target is a cloaked predator that has not given itself away; otherwise by the creatures' sight (NPCCanSeeTarget) (defined further down).
 static int PredatorCanSeeTarget(STRATEGYBLOCK *sbPtr);
+// PredatorCanSeeObject: Whether the predator can see the creature target: not when it is a cloaked predator; otherwise by the creatures' sight (NPCCanSeeTarget) (defined further down).
 static int PredatorCanSeeObject(STRATEGYBLOCK *sbPtr,STRATEGYBLOCK *target);
+// PredatorIsAwareOfTarget: Whether the predator knows where its target is: it can see it, or it is in a module the predator can see (defined further down).
 static int PredatorIsAwareOfTarget(STRATEGYBLOCK *sbPtr);
 
+// Predator_Enter_Swapping_State: Puts the predator in the weapon-swapping state (defined further down).
 void Predator_Enter_Swapping_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Avoidance_State: Puts the predator in the avoidance state to get round something in its way (defined further down).
 void Predator_Enter_Avoidance_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Attacking_State: Puts the predator in the attacking state (defined further down).
 void Predator_Enter_Attacking_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Engaged_State: Puts the predator in the engaging state, in which it closes in with the weapon it holds (defined further down).
 void Predator_Enter_Engaged_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Withdrawal_State: Puts the predator in the withdrawing state (defined further down).
 void Predator_Enter_Withdrawal_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Recover_State: Puts the predator in the recovering state (defined further down).
 void Predator_Enter_Recover_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Wander_State: Puts the predator in the wandering state (defined further down).
 void Predator_Enter_Wander_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Hunt_State: Puts the predator in the hunting state (defined further down).
 void Predator_Enter_Hunt_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Return_State: Puts the predator in the returning state, in which it goes back to its route (defined further down).
 void Predator_Enter_Return_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Pathfinder_State: Puts the predator in the pathfinding state, in which it follows its path from the level (defined further down).
 void Predator_Enter_Pathfinder_State(STRATEGYBLOCK *sbPtr);
+// Predator_Enter_Taunt_State: Puts the predator in the taunting state if its model has the taunt animation (defined further down).
 void Predator_Enter_Taunt_State(STRATEGYBLOCK *sbPtr);
 
+// Predator_SwitchState: Does what a state function asked for (defined further down).
 void Predator_SwitchState(STRATEGYBLOCK *sbPtr,PRED_RETURN_CONDITION state_result);
+// Predator_GetNewTarget: Picks the nearest target for a predator: of the creatures that are active and pass Predator_TargetFilter, the nearest within 65536 units that it can see and that is alive (defined further down).
 STRATEGYBLOCK *Predator_GetNewTarget(STRATEGYBLOCK *me);
+// DoPredatorLaserTargeting: Works out where the predator's laser sight falls (defined further down).
 int DoPredatorLaserTargeting(STRATEGYBLOCK *sbPtr);
+// PredatorHandleMovingAnimation: Makes sure a moving predator plays the animation for moving (crawling or running, by how it stands), at the speed it is really moving at, or the standing one when it is hardly moving (defined further down).
 void PredatorHandleMovingAnimation(STRATEGYBLOCK *sbPtr);
+// DoPredatorHitSound: Plays a sound of a predator being hit, at its place, chosen at random (defined further down).
 void DoPredatorHitSound(STRATEGYBLOCK *sbPtr);
+// DoPredatorAcidSound: Plays a sound of a predator being hit by acid, at its place, chosen at random (defined further down).
 void DoPredatorAcidSound(STRATEGYBLOCK *sbPtr);
+// DoPredatorRandomSound: Plays a sound of a predator at random, at its place (defined further down).
 void DoPredatorRandomSound(STRATEGYBLOCK *sbPtr);
+// DoPredatorTauntSound: Plays a taunt sound of a predator, at its place, chosen at random (defined further down).
 void DoPredatorTauntSound(STRATEGYBLOCK *sbPtr);
+// DoPredatorDeathSound: Plays a sound of a predator dying, at its place, chosen at random (defined further down).
 void DoPredatorDeathSound(STRATEGYBLOCK *sbPtr);
+// DoPredatorAISwipeSound: Plays a swipe sound of a predator attacking, at its place, chosen at random (defined further down).
 void DoPredatorAISwipeSound(STRATEGYBLOCK *sbPtr);
 
+// CreatePredoBot: Makes a predator with the weapon at position, as the game's command does (defined further down).
 void CreatePredoBot(VECTORCH *position, int weapon);
 
 // One of his voice's sounds, here and, in a game that plays as single player, on every other machine, where only a ghost of him is.
@@ -183,6 +260,7 @@ static void PredatorSoundOnEveryMachine(int voice, int category, int pitch, int 
 
 	PlayPredatorSound(voice, category, pitch, handle, place);
 }
+// Predator_Enter_SelfDestruct_State: Puts the predator in the self-destruct state: it plays the self-destruct animation, switches its cloak off and starts to count down to the explosion (defined further down).
 void Predator_Enter_SelfDestruct_State(STRATEGYBLOCK *sbPtr);
 /* Patrick 21/8/97 --------------------------------------------------
 Predator personalisation parameters:
@@ -199,6 +277,7 @@ static PREDATOR_PERSONALPARAMETERS predatorCV[] =
         {1000,9000,100,1,(ONE_FIXED),1,(ONE_FIXED>>1),35,400,6},
 };
 
+// The weapons a computer-played predator can hold, one row each: the pistol, wristblades, plasma caster, staff, medicomp, speargun and the strong plasma caster; each row names the function that fires it and the one that engages with it, its model (the file and the hierarchy), the gun and the elevation parts of the model, the table of body parts that can be hit, its ranges (nearest it fires at, range inside which it fires at once, furthest), its firing rate, volley, swapping time and whether it elevates. The list ends with PNPCW_End.
 PREDATOR_WEAPON_DATA NPC_Predator_Weapons[] = {
         {
                 PNPCW_Pistol,                                           /* ID */
@@ -346,6 +425,7 @@ static void NoteRefusedFromAFile(char const *why)
 	LogString(std::string("npc: refused: ") + why);
 }
 
+// GetThisNPCPredatorWeapon: Gives the row of NPC_Predator_Weapons for this weapon, or 0 if there is none.
 PREDATOR_WEAPON_DATA *GetThisNPCPredatorWeapon(PREDATOR_NPC_WEAPONS this_id)
 {
 	int a = 0;
@@ -362,6 +442,7 @@ PREDATOR_WEAPON_DATA *GetThisNPCPredatorWeapon(PREDATOR_NPC_WEAPONS this_id)
 	return NULL;
 }
 
+// GetPredatorAttackDamageType: Gives the ammunition that the attack animation flag flagnum of the predator's current attack hurts with, or AMMO_NONE when it has no attack.
 static enum AMMO_ID GetPredatorAttackDamageType(STRATEGYBLOCK *sbPtr,int flagnum) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -379,6 +460,7 @@ static enum AMMO_ID GetPredatorAttackDamageType(STRATEGYBLOCK *sbPtr,int flagnum
 
 }
 
+// PredatorNearDamageShell: Does the damage of the predator's attack: for each attack flag the animation has set this frame, a swipe sound is played, and if the target is within PRED_CLOSE_ATTACK_RANGE (or, with the staff, PRED_STAFF_ATTACK_RANGE), the target is hurt with the ammunition for that flag, by body part when it has a model that can be hit by part.
 static void PredatorNearDamageShell(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -480,6 +562,7 @@ static void PredatorNearDamageShell(STRATEGYBLOCK *sbPtr)
 
 }
 
+// StartWristbladeAttackSequence: Starts a wristblade attack: picks an attack animation that fits the predator's posture (GetWristbladeAttackSequence), plays it and remembers it in current_attack.
 static void StartWristbladeAttackSequence(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -501,6 +584,7 @@ static void StartWristbladeAttackSequence(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// StartPredStaffAttackSequence: Starts a staff attack: picks an attack animation that fits the predator's posture (GetPredStaffAttackSequence), plays it and remembers it in current_attack.
 static void StartPredStaffAttackSequence(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -524,6 +608,7 @@ static void StartPredStaffAttackSequence(STRATEGYBLOCK *sbPtr) {
 
 /* ChrisF 11/6/98 - Bot functions. */
 
+// CastPredoBot: Makes a predator with the weapon 2000 units in front of the player, in the direction the player faces. In a multiplayer game it makes none and the screen says so.
 void CastPredoBot(int weapon) {
 
         #define BOTRANGE 2000
@@ -544,6 +629,7 @@ void CastPredoBot(int weapon) {
 
 }
 
+// CreatePredoBot: Makes a predator with the weapon at position, as the game's command does: a strategy block with a dynamics block, the NPC data of a predator, hunting, the weapons chosen, its model from the library, its cloak and laser sight; it must be inside a module. If anything fails, the strategy block is removed again and a message on the screen says which.
 void CreatePredoBot(VECTORCH *position, int weapon)
 {
 
@@ -939,6 +1025,7 @@ void InitPredatorBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
         }
 }
 
+// InitDormantPredatorBehaviour: Sets up a predator that sleeps until woken: the strategy block becomes a dormant predator that keeps its own copy of the level's data for it (DORMANT_PREDATOR_STATUS_BLOCK).
 void InitDormantPredatorBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 {
         DORMANT_PREDATOR_STATUS_BLOCK* pred_bhv;
@@ -952,6 +1039,7 @@ void InitDormantPredatorBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 
 }
 
+// ActivateDormantPredator: Wakes a dormant predator: the data it kept is turned into a real predator (InitPredatorBehaviour), which starts out of sight.
 void ActivateDormantPredator(STRATEGYBLOCK* sbPtr)
 {
         DORMANT_PREDATOR_STATUS_BLOCK* pred_bhv;
@@ -993,6 +1081,7 @@ void ActivateDormantPredator(STRATEGYBLOCK* sbPtr)
 }
 
 
+// SetPredatorElevation: Aims the predator's weapon up or down at weaponTarget with the Elevation animation, for weapons that elevate (UseElevation); weapons that do not are left alone.
 void SetPredatorElevation(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -1067,6 +1156,7 @@ void SetPredatorElevation(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// CentrePredatorElevation: Brings the elevation of the predator's weapon back to the middle (the Elevation animation), for weapons that elevate.
 void CentrePredatorElevation(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -1087,6 +1177,7 @@ void CentrePredatorElevation(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// PredatorBehaviour: Runs a predator each frame: with no module it destroys itself; it looks after its cloak (DoPredatorCloak), drops a target that is gone and looks for a new one (Predator_GetNewTarget); a gibbed one is dead; then the function for its state is run, the near one when it is drawn and the far one when it is not (wandering, hunting, avoidance, dying, withdrawing, recovering, swapping weapon, engaging, attacking, returning, pathfinding, taunting, self-destruct), and what it asks for is done by Predator_SwitchState. A predator in a proximity door opens it, and one that has died is destroyed.
 void PredatorBehaviour(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -1492,6 +1583,7 @@ void PredatorBehaviour(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// PredatorHandleMovingAnimation: Makes sure a moving predator plays the animation for moving (crawling or running, by how it stands), at the speed it is really moving at, or the standing one when it is hardly moving.
 void PredatorHandleMovingAnimation(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -1628,6 +1720,7 @@ void PredatorHandleMovingAnimation(STRATEGYBLOCK *sbPtr)
 
 }
 
+// MakePredatorNear: Makes the predator drawn: a display block for it, at its place and turn, with its model and a velocity of 0, sized as a predator (CollisionExtents); its state starts as hunting or wandering by what it is doing. If no display block can be made it stays far.
 void MakePredatorNear(STRATEGYBLOCK *sbPtr)
 {
         extern MODULEMAPBLOCK AlienDefaultMap;
@@ -1721,6 +1814,7 @@ void MakePredatorNear(STRATEGYBLOCK *sbPtr)
 
 }
 
+// MakePredatorFar: Takes the predator's display block away, with a velocity of 0; its state is chosen for being out of sight (a dying one stays dying).
 void MakePredatorFar(STRATEGYBLOCK *sbPtr)
 {
         /* get the predator's status block */
@@ -1768,6 +1862,7 @@ void MakePredatorFar(STRATEGYBLOCK *sbPtr)
         #endif
 }
 
+// PredatorIsDamaged: Deals with a hit on a predator: the damage is worked out and the predator loses health; one with none left dies (the kill is counted for the game's statistics, its cloak goes off, a death is chosen from its wounds and the side of the hit, and it turns into a corpse); one that survives plays a hit sound and a hit animation, and may decloak or go to another state if it is badly hurt.
 void PredatorIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple,SECTION_DATA *Section, VECTORCH *incoming)
 {
 
@@ -2181,6 +2276,7 @@ static PRED_RETURN_CONDITION Execute_PFS_Wander(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PFS_Hunt: Runs a predator out of sight that is hunting: every so often it picks the AI module to move to (towards the player's smell) and moves there (ProcessFarPredatorTargetAIModule); it wanders if there is none.
 static PRED_RETURN_CONDITION Execute_PFS_Hunt(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -2227,6 +2323,7 @@ static PRED_RETURN_CONDITION Execute_PFS_Hunt(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PFS_Engage: Runs a predator out of sight that is engaging: it goes back to hunting.
 static PRED_RETURN_CONDITION Execute_PFS_Engage(STRATEGYBLOCK *sbPtr)
 {
         /* If we're far, we should be hunting, surely? */
@@ -2235,6 +2332,7 @@ static PRED_RETURN_CONDITION Execute_PFS_Engage(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_PFS_Retreat: Runs a predator out of sight that is withdrawing: it moves to a module away from the player's smell, and recovers when it has got away.
 static PRED_RETURN_CONDITION Execute_PFS_Retreat(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -2308,6 +2406,7 @@ static PRED_RETURN_CONDITION Execute_PFS_Retreat(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PFS_Avoidance: Runs a predator out of sight that was avoiding something: far predators meet no obstacles, so it goes back to the state it came from.
 static PRED_RETURN_CONDITION Execute_PFS_Avoidance(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -2342,6 +2441,7 @@ static PRED_RETURN_CONDITION Execute_PFS_Avoidance(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// ProcessFarPredatorTargetAIModule: Acts on how the predator can get into targetModule (GetTargetAIModuleStatus): it moves into a normal room, an air duct or an open door (LocateFarNPCInAIModule), opens a closed proximity door by triggering it, and does nothing at a lift or a closed door.
 static void ProcessFarPredatorTargetAIModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetModule)
 {
         NPC_TARGETMODULESTATUS targetStatus;
@@ -2430,6 +2530,7 @@ static void ProcessFarPredatorTargetAIModule(STRATEGYBLOCK *sbPtr, AIMODULE* tar
         }
 }
 
+// Execute_PNS_DischargePistol: Runs a drawn predator that is firing its pistol: it faces the target, and each time the firing timer runs out it fires a plasma bolt from the muzzle (CreatePPPlasmaBoltKernel) with the pistol sound, until the volley is done; it asks to wander when it has no target, to swap weapons or engage when the target is out of the weapon's range.
 static PRED_RETURN_CONDITION Execute_PNS_DischargePistol(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -2619,6 +2720,7 @@ static PRED_RETURN_CONDITION Execute_PNS_DischargePistol(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PNS_AttackWithPlasmaCaster: Runs a drawn predator that is firing its plasma caster: it faces the target, and each time the firing timer runs out it fires an energy bolt (InitialiseEnergyBoltBehaviourKernel) from the muzzle; it asks to wander when it has no target, to engage when the target is too far or too near, to taunt after a volley, and to withdraw when it is badly hurt.
 static PRED_RETURN_CONDITION Execute_PNS_AttackWithPlasmaCaster(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -2830,6 +2932,7 @@ static PRED_RETURN_CONDITION Execute_PNS_AttackWithPlasmaCaster(STRATEGYBLOCK *s
         return(PRC_No_Change);
 }
 
+// Execute_PNS_Avoidance: Runs a drawn predator that is getting round something that blocked it (the avoidance kernel): it moves in the direction found, and when the avoiding is over it goes back to attacking, engaging, hunting, wandering or withdrawing, by the state it came from.
 static PRED_RETURN_CONDITION Execute_PNS_Avoidance(STRATEGYBLOCK *sbPtr)
 {
         int terminateState = 0;
@@ -2906,6 +3009,7 @@ static PRED_RETURN_CONDITION Execute_PNS_Avoidance(STRATEGYBLOCK *sbPtr)
 }
 
 #if 0
+// Execute_PNS_Approach: Runs a drawn predator that is approaching its target: it plays an approach sound now and then, walks to the target, and attacks when it is near enough; it withdraws if it should no longer attack the player.
 static PRED_RETURN_CONDITION Execute_PNS_Approach(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -3010,6 +3114,7 @@ static PRED_RETURN_CONDITION Execute_PNS_Approach(STRATEGYBLOCK *sbPtr)
 }
 #endif
 
+// Execute_PNS_EngageWithPistol: Runs a drawn predator that is engaging its target with the pistol: it hunts if it has no target; it attacks when it can see the target in range; otherwise it moves towards it, going to avoidance when blocked, damaging a destructible object in its way.
 static PRED_RETURN_CONDITION Execute_PNS_EngageWithPistol(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -3168,6 +3273,7 @@ static PRED_RETURN_CONDITION Execute_PNS_EngageWithPistol(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PNS_EngageWithPlasmaCaster: Runs a drawn predator that is engaging its target with the plasma caster: it swaps weapon or hunts when it has no target or weapon to use; it attacks when it can see the target in range; otherwise it moves towards it, going to avoidance when blocked, damaging a destructible object in its way.
 static PRED_RETURN_CONDITION Execute_PNS_EngageWithPlasmaCaster(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -3336,6 +3442,7 @@ static PRED_RETURN_CONDITION Execute_PNS_EngageWithPlasmaCaster(STRATEGYBLOCK *s
         return(PRC_No_Change);
 }
 
+// Execute_PNS_EngageWithWristblade: Runs a drawn predator that is engaging its target with the wristblades: it swaps weapon or hunts when it has no target; it attacks when the target is within PRED_CLOSE_ATTACK_RANGE; otherwise it runs at it, going to avoidance when blocked, damaging a destructible object in its way.
 static PRED_RETURN_CONDITION Execute_PNS_EngageWithWristblade(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -3509,6 +3616,7 @@ static PRED_RETURN_CONDITION Execute_PNS_EngageWithWristblade(STRATEGYBLOCK *sbP
         return(PRC_No_Change);
 }
 
+// Execute_PNS_AttackWithWristblade: Runs a drawn predator that is attacking with its wristblades: it turns to the target; when the attack animation has finished and the target is still close it starts another (StartWristbladeAttackSequence); when it is not it goes back to engaging; each time the animation sets a damage flag the target is hurt (PredatorNearDamageShell).
 static PRED_RETURN_CONDITION Execute_PNS_AttackWithWristblade(STRATEGYBLOCK *sbPtr)
 {
         VECTORCH orientationDirn;
@@ -3580,6 +3688,7 @@ static PRED_RETURN_CONDITION Execute_PNS_AttackWithWristblade(STRATEGYBLOCK *sbP
 }
 
 #if 0
+// Execute_PNS_StandGround: Runs a drawn predator that stands its ground: it attacks when its time between ranged attacks has run out. Nothing calls it.
 static PRED_RETURN_CONDITION Execute_PNS_StandGround(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -3622,6 +3731,7 @@ static PRED_RETURN_CONDITION Execute_PNS_StandGround(STRATEGYBLOCK *sbPtr)
 }
 #endif
 
+// Execute_PNS_SwapWeapon: Runs a drawn predator that is swapping weapons: it plays the animation of getting the weapon (when the model has one), takes the weapon it was asked for (ChangeToWeapon) and then goes back to hunting.
 static PRED_RETURN_CONDITION Execute_PNS_SwapWeapon(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -3895,6 +4005,7 @@ static PRED_RETURN_CONDITION Execute_PNS_SwapWeapon(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_PNS_Wander: Runs a drawn predator that is wandering: it engages as soon as it knows of a target; otherwise it moves to a place to wander to (NPC_FindAIWanderTarget, or NPC_GetBimbleTarget in a module without waypoints) and goes to avoidance when it is blocked.
 static PRED_RETURN_CONDITION Execute_PNS_Wander(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -3971,6 +4082,7 @@ static PRED_RETURN_CONDITION Execute_PNS_Wander(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PNS_Hunt: Runs a drawn predator that is hunting: it engages when it knows of a target, wanders when it has none to hunt, recovers when it is badly hurt, picks the module to hunt in and walks there (along the waypoints or the direction finding), and goes to avoidance when it is blocked, damaging a destructible object in its way.
 static PRED_RETURN_CONDITION Execute_PNS_Hunt(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4091,6 +4203,7 @@ static PRED_RETURN_CONDITION Execute_PNS_Hunt(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PNS_Retreat: Runs a drawn predator that is withdrawing: it walks away from the smell of the player to a module that is safer, recovering when it gets there or can go no further, and going to avoidance when it is blocked, damaging a destructible object in its way.
 static PRED_RETURN_CONDITION Execute_PNS_Retreat(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4235,6 +4348,7 @@ static PRED_RETURN_CONDITION Execute_PNS_Retreat(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_Dying: Runs a dying predator: it keeps still; its cloak is switched off; and as its dying time counts down it melts into the ground.
 static void Execute_Dying(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predStatusPointer;
@@ -4264,6 +4378,7 @@ Behaviour support functions
 ---------------------------------------------------------------------*/
 #define PRED_PLASMASPEED 30000
 #define PRED_DISCSPEED 30000
+// CreateNPCPredatorPlasBolt: Makes a plasma bolt from startingPosition along targetDirection, as the predator's plasma caster fires one, with the damage of AMMO_PRED_ENERGY_BOLT.
 static void CreateNPCPredatorPlasBolt(VECTORCH *startingPosition, VECTORCH *targetDirection)
 {
         DISPLAYBLOCK *dPtr;
@@ -4310,6 +4425,7 @@ static void CreateNPCPredatorPlasBolt(VECTORCH *startingPosition, VECTORCH *targ
     dynPtr->LinVelocity.vz = MUL_FIXED(targetDirection->vz,PRED_PLASMASPEED);
 }
 
+// CreateNPCPredatorDisc: Makes a disc from startingPosition along targetDirection, as the predator throws one.
 static void CreateNPCPredatorDisc(VECTORCH *startingPosition, VECTORCH *targetDirection)
 {
         DISPLAYBLOCK *dPtr;
@@ -4354,6 +4470,7 @@ static void CreateNPCPredatorDisc(VECTORCH *startingPosition, VECTORCH *targetDi
 }
 #endif
 
+// SetPredatorAnimationSequence: Starts the predator's animation: sequence set type, animation subtype, of length length, tweened over tweeningtime (none if it is 0 or less).
 static void SetPredatorAnimationSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweening)
 {
 
@@ -4372,6 +4489,7 @@ static void SetPredatorAnimationSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TY
         }
 }
 
+// PredatorShouldAttackPlayer: Whether the predator should attack: it should when its health is above the level below which it uses defensive behaviour (its personal defenceHealth).
 static int PredatorShouldAttackPlayer(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predStatusPointer;
@@ -4387,6 +4505,7 @@ static int PredatorShouldAttackPlayer(STRATEGYBLOCK *sbPtr)
                 return 0;
 }
 
+// PredatorShouldBeCrawling: Whether the predator should crawl, when it cannot stand or the way needs it.
 static int PredatorShouldBeCrawling(STRATEGYBLOCK *sbPtr)
 {
         if(sbPtr->containingModule->m_flags & MODULEFLAG_AIRDUCT) return 1;
@@ -4403,6 +4522,7 @@ static void InitPredatorCloak(PREDATOR_STATUS_BLOCK *predStatus)
         predStatus->CloakTimer = 0;
 }
 
+// PredatorCloakOn: Starts the cloak coming on: from off, activating from the start; from deactivating, activating from where it is; already on or activating, nothing.
 static void PredatorCloakOn(PREDATOR_STATUS_BLOCK *predStatus)
 {
         LOCALASSERT(predStatus);
@@ -4428,6 +4548,7 @@ static void PredatorCloakOn(PREDATOR_STATUS_BLOCK *predStatus)
         #endif
 }
 
+// PredatorCloakOff: Starts the cloak going off: from on, deactivating from the start; from activating, deactivating from where it is; already off or deactivating, nothing.
 static void PredatorCloakOff(PREDATOR_STATUS_BLOCK *predStatus)
 {
         LOCALASSERT(predStatus);
@@ -4449,6 +4570,7 @@ static void PredatorCloakOff(PREDATOR_STATUS_BLOCK *predStatus)
 }
 
 
+// DoPredatorCloak: Moves the cloak on a frame: while activating, the timer counts down, and when it reaches 0 the cloak is on; while deactivating, it counts up, and when it reaches ONE_FIXED the cloak is off.
 static void DoPredatorCloak(PREDATOR_STATUS_BLOCK *predStatus,DYNAMICSBLOCK *dynPtr)
 {
         LOCALASSERT(predStatus);
@@ -4522,6 +4644,7 @@ static void DoPredatorCloak(PREDATOR_STATUS_BLOCK *predStatus,DYNAMICSBLOCK *dyn
 
 }
 
+// NPCPredatorIsCloaked: Whether the predator counts as cloaked: yes when its cloak is on, activating, or deactivating but still mostly there.
 int NPCPredatorIsCloaked(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4556,6 +4679,7 @@ int NPCPredatorIsCloaked(STRATEGYBLOCK *sbPtr) {
         return(0);
 }
 
+// PredatorCanSeeTarget: Whether the predator can see its target: not when the target is a cloaked predator that has not given itself away; otherwise by the creatures' sight (NPCCanSeeTarget).
 static int PredatorCanSeeTarget(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4592,6 +4716,7 @@ static int PredatorCanSeeTarget(STRATEGYBLOCK *sbPtr)
         return(1);
 }
 
+// PredatorCanSeeObject: Whether the predator can see the creature target: not when it is a cloaked predator; otherwise by the creatures' sight (NPCCanSeeTarget).
 static int PredatorCanSeeObject(STRATEGYBLOCK *sbPtr,STRATEGYBLOCK *target)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4628,6 +4753,7 @@ static int PredatorCanSeeObject(STRATEGYBLOCK *sbPtr,STRATEGYBLOCK *target)
         return(1);
 }
 
+// PredatorIsAwareOfTarget: Whether the predator knows where its target is: it can see it, or it is in a module the predator can see.
 static int PredatorIsAwareOfTarget(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4654,6 +4780,7 @@ static int PredatorIsAwareOfTarget(STRATEGYBLOCK *sbPtr)
         return(1);
 }
 
+// Predator_Enter_Wander_State: Puts the predator in the wandering state: clears its movement, wander and waypoint memory and its volley, remembers the state it was in (lastState), turns its laser sight off; its timer is set to PRED_NEAR_CLOSEATTACK_TIME and it plays the crawl or the run, as its posture says.
 void Predator_Enter_Wander_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4681,6 +4808,7 @@ void Predator_Enter_Wander_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_Enter_Hunt_State: Puts the predator in the hunting state: clears its movement, wander and waypoint memory and its volley, remembers the state it was in (lastState), turns its laser sight off; its timer is set to PRED_NEAR_CLOSEATTACK_TIME and it plays the crawl or the run, as its posture says.
 void Predator_Enter_Hunt_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4708,6 +4836,7 @@ void Predator_Enter_Hunt_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_Enter_Recover_State: Puts the predator in the recovering state: if it is not holding the medicomp it first changes to it (the weapon-swapping state, with its cloak off); otherwise, clears its movement, wander and waypoint memory and its volley, remembers the state it was in (lastState), turns its laser sight off; its timer is set to PRED_NEAR_CLOSEATTACK_TIME and it plays the primary attack animation of its posture.
 void Predator_Enter_Recover_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4750,6 +4879,7 @@ void Predator_Enter_Recover_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_Enter_Withdrawal_State: Puts the predator in the withdrawing state: clears its movement, wander and waypoint memory and its volley, remembers the state it was in (lastState), turns its laser sight off; its timer is set to PRED_NEAR_CLOSEATTACK_TIME and it plays the crawl or the run, as its posture says.
 void Predator_Enter_Withdrawal_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4781,6 +4911,7 @@ void Predator_Enter_Withdrawal_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_Enter_Engaged_State: Puts the predator in the engaging state, in which it closes in with the weapon it holds: clears its movement, wander and waypoint memory and its volley, remembers the state it was in (lastState), turns its laser sight off; its timer is set to PRED_NEAR_CLOSEATTACK_TIME and it plays the crawl or the run, as its posture says.
 void Predator_Enter_Engaged_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4808,6 +4939,7 @@ void Predator_Enter_Engaged_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_Enter_Attacking_State: Puts the predator in the attacking state: its timer is set to the firing rate of the weapon it holds, its patience is renewed, and it starts the attack animation: a wristblade or staff attack for those weapons, otherwise the primary attack animation of its posture.
 void Predator_Enter_Attacking_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4841,6 +4973,7 @@ void Predator_Enter_Attacking_State(STRATEGYBLOCK *sbPtr) {
         }
 }
 
+// Predator_Enter_Avoidance_State: Puts the predator in the avoidance state to get round something in its way: it works out the direction to avoid in (NPCGetAvoidanceDirection), clears its waypoint memory and volley, remembers the state it was in (lastState), and moves with a timer of NPC_AVOIDTIME, with the crawl or the run.
 void Predator_Enter_Avoidance_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4873,6 +5006,7 @@ void Predator_Enter_Avoidance_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_Enter_Swapping_State: Puts the predator in the weapon-swapping state: the weapon to change to is its secondary if it holds its primary, its primary otherwise, or the default; its movement and waypoint memory and volley are cleared and the state it was in is remembered.
 void Predator_Enter_Swapping_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4909,6 +5043,7 @@ void Predator_Enter_Swapping_State(STRATEGYBLOCK *sbPtr) {
         PredatorCloakOff(predatorStatusPointer);
 }
 
+// Predator_Enter_Return_State: Puts the predator in the returning state, in which it goes back to its route: clears its movement, wander and waypoint memory and its volley, remembers the state it was in (lastState), turns its laser sight off; its timer is set to PRED_NEAR_CLOSEATTACK_TIME and it plays the crawl or the run, as its posture says.
 void Predator_Enter_Return_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4939,6 +5074,7 @@ void Predator_Enter_Return_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_Enter_Pathfinder_State: Puts the predator in the pathfinding state, in which it follows its path from the level: clears its movement, wander and waypoint memory and its volley, remembers the state it was in (lastState), turns its laser sight off; its timer is set to PRED_NEAR_CLOSEATTACK_TIME and it plays the crawl or the run, as its posture says.
 void Predator_Enter_Pathfinder_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -4969,6 +5105,7 @@ void Predator_Enter_Pathfinder_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_Enter_Taunt_State: Puts the predator in the taunting state if its model has the taunt animation: the state it was in is remembered, its timer is NPC_AVOIDTIME, its patience is renewed, a taunt animation (not looping) and a taunt sound play; without that animation it engages instead.
 void Predator_Enter_Taunt_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -5007,6 +5144,7 @@ void Predator_Enter_Taunt_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_Enter_SelfDestruct_State: Puts the predator in the self-destruct state: it plays the self-destruct animation, switches its cloak off and starts to count down to the explosion.
 void Predator_Enter_SelfDestruct_State(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -5043,6 +5181,7 @@ void Predator_Enter_SelfDestruct_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Predator_SwitchState: Does what a state function asked for: each request (engage, attack, wander, avoidance, hunt, withdraw, recover, swap weapons, pathfind, return, taunt, self-destruct) puts the predator in that state; a request to wander becomes pathfinding when the predator has a path and step from the level and was not returning or pathfinding; no change does nothing.
 void Predator_SwitchState(STRATEGYBLOCK *sbPtr,PRED_RETURN_CONDITION state_result) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -5135,6 +5274,7 @@ void Predator_SwitchState(STRATEGYBLOCK *sbPtr,PRED_RETURN_CONDITION state_resul
 
 }
 
+// Predator_TargetFilter: Whether a predator may attack candidate: the player when the player is an alien or a marine (not in the observer's view, and in a network game not when dead), a dummy that is a marine or an alien, a living alien, a sentry gun that is not disabled, a queen, facehugger, marine, xenoborg, seal or predator-alien, another predator, and the ghost of a marine or alien player on another machine; never a predator player.
 int Predator_TargetFilter(STRATEGYBLOCK *candidate) {
 
         switch (candidate->I_SBtype) {
@@ -5260,6 +5400,7 @@ int Predator_TargetFilter(STRATEGYBLOCK *candidate) {
 }
 
 
+// Predator_GetNewTarget: Picks the nearest target for a predator: of the creatures that are active and pass Predator_TargetFilter, the nearest within 65536 units that it can see and that is alive.
 STRATEGYBLOCK *Predator_GetNewTarget(STRATEGYBLOCK *sbPtr) {
 
         #if 0
@@ -5340,6 +5481,7 @@ STRATEGYBLOCK *Predator_GetNewTarget(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// DoPredatorLaserTargeting: Works out where the predator's laser sight falls: three dots are cast from the plasma muzzle and each is put where it hits (with the normal there); it gives whether the sight is on the target.
 int DoPredatorLaserTargeting(STRATEGYBLOCK *sbPtr) {
 
         int i,hits;
@@ -5465,6 +5607,7 @@ int DoPredatorLaserTargeting(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_PNS_EngageWithStaff: Runs a drawn predator that is engaging with the staff: it swaps weapon or hunts when it has no target; it attacks when the target is within the staff's range; otherwise it runs at it, going to avoidance when blocked.
 static PRED_RETURN_CONDITION Execute_PNS_EngageWithStaff(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -5607,6 +5750,7 @@ static PRED_RETURN_CONDITION Execute_PNS_EngageWithStaff(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PNS_AttackWithStaff: Runs a drawn predator that is attacking with the staff: it turns to the target; when the attack has finished and the target is still in range it starts another (StartPredStaffAttackSequence); each time the animation sets a damage flag the target is hurt (PredatorNearDamageShell).
 static PRED_RETURN_CONDITION Execute_PNS_AttackWithStaff(STRATEGYBLOCK *sbPtr)
 {
         VECTORCH orientationDirn;
@@ -5699,6 +5843,7 @@ static PRED_RETURN_CONDITION Execute_PNS_AttackWithStaff(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_PFS_Pathfinder: Runs a predator out of sight that is following its path from the level: it moves to the next module of the path.
 static PRED_RETURN_CONDITION Execute_PFS_Pathfinder(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -5769,6 +5914,7 @@ static PRED_RETURN_CONDITION Execute_PFS_Pathfinder(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PNS_Pathfinder: Runs a drawn predator that is following its path from the level: it walks to the next module of the path (GetNextModuleInPath), the way a drawn one does, and goes to avoidance when blocked.
 static PRED_RETURN_CONDITION Execute_PNS_Pathfinder(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -5909,6 +6055,7 @@ static PRED_RETURN_CONDITION Execute_PNS_Pathfinder(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PFS_Return: Runs a predator out of sight that is going back to its route: it moves to the closest module of its path.
 static PRED_RETURN_CONDITION Execute_PFS_Return(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -5953,6 +6100,7 @@ static PRED_RETURN_CONDITION Execute_PFS_Return(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PNS_Return: Runs a drawn predator that is going back to its route: it walks to the closest module of its path (GetClosestStepInPath), then follows the path.
 static PRED_RETURN_CONDITION Execute_PNS_Return(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -6075,6 +6223,7 @@ static PRED_RETURN_CONDITION Execute_PNS_Return(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PNS_Recover: Runs a drawn predator that is recovering: it stays still and regains health over PRED_REGEN_TIME (and its parts grow back); when it is fully healed it asks to swap weapons.
 static PRED_RETURN_CONDITION Execute_PNS_Recover(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -6127,6 +6276,7 @@ static PRED_RETURN_CONDITION Execute_PNS_Recover(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_PNS_Taunting: Runs a drawn predator that is taunting: it plays the taunt, and when the animation has finished it goes back to engaging.
 static PRED_RETURN_CONDITION Execute_PNS_Taunting(STRATEGYBLOCK *sbPtr)
 {
 
@@ -6165,6 +6315,7 @@ static PRED_RETURN_CONDITION Execute_PNS_Taunting(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_PNS_DischargeSpeargun: Runs a drawn predator that is firing the speargun, the fire function of the speargun row in NPC_Predator_Weapons: it keeps still, goes to wandering when it has no target, always faces the target, turns its aim to the firing point and fires.
 static PRED_RETURN_CONDITION Execute_PNS_DischargeSpeargun(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -6358,6 +6509,7 @@ static PRED_RETURN_CONDITION Execute_PNS_DischargeSpeargun(STRATEGYBLOCK *sbPtr)
         return(PRC_No_Change);
 }
 
+// Execute_PNS_AttackBrutallyWithPlasmaCaster: Runs a drawn predator that is firing the strong plasma caster, the fire function of that row in NPC_Predator_Weapons: it keeps still, goes to wandering when it has no target, never taunts or decloaks, always faces the target, turns its aim to the firing point and fires.
 static PRED_RETURN_CONDITION Execute_PNS_AttackBrutallyWithPlasmaCaster(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -6592,6 +6744,7 @@ static PRED_RETURN_CONDITION Execute_PNS_AttackBrutallyWithPlasmaCaster(STRATEGY
 }
 
 #if 0
+// Predator_ThreatAnalysis: Decides what a predator should do about a threat: with no target it withdraws if it is below half its health, else wanders; with a target it asks to swap weapons. Nothing calls it.
 static PRED_RETURN_CONDITION Predator_ThreatAnalysis(STRATEGYBLOCK *sbPtr) {
 
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -6625,6 +6778,7 @@ static PRED_RETURN_CONDITION Predator_ThreatAnalysis(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_PNS_NewDischargePistol: Runs a drawn predator that is firing the pistol, a newer version of Execute_PNS_DischargePistol: it keeps still, goes to wandering when it has no target, always faces the target and fixes where the weapon aims. Nothing calls it.
 static PRED_RETURN_CONDITION Execute_PNS_NewDischargePistol(STRATEGYBLOCK *sbPtr)
 {
         PREDATOR_STATUS_BLOCK *predatorStatusPointer;
@@ -6818,6 +6972,7 @@ static PRED_RETURN_CONDITION Execute_PNS_NewDischargePistol(STRATEGYBLOCK *sbPtr
 }
 #endif
 
+// Execute_PNS_SelfDestruct: Runs a drawn predator that is self-destructing: it keeps still; it plays the self-destruct animation then the laughing one, starts the countdown (PRED_SELF_DESTRUCT_TIMER) at the keyframe that says so, and when it ends it is set to explode (GibbFactor at its largest, Explode). There is no way out of it but death.
 static PRED_RETURN_CONDITION Execute_PNS_SelfDestruct(STRATEGYBLOCK *sbPtr)
 {
 
@@ -6876,6 +7031,7 @@ static PRED_RETURN_CONDITION Execute_PNS_SelfDestruct(STRATEGYBLOCK *sbPtr)
 
 }
 
+// StartPredatorSelfDestructExplosion: Makes the self-destruct explosion: it plays the explosion sound and makes a huge explosion at the place of the player on this machine (not at the predator's), sets that player on fire, and kills with certain-death damage every alien, queen, facehugger, predator, xenoborg, marine, seal, predator-alien and player in the level, and the ghost of every player on another machine.
 void StartPredatorSelfDestructExplosion(STRATEGYBLOCK *sbPtr) {
 
         /* So it can be easily altered.  Also referenced by bh_corpse.c. */
@@ -6927,6 +7083,7 @@ void StartPredatorSelfDestructExplosion(STRATEGYBLOCK *sbPtr) {
 	#endif
 }
 
+// DoPredatorHitSound: Plays a sound of a predator being hit, at its place, chosen at random.
 void DoPredatorHitSound(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -6953,6 +7110,7 @@ void DoPredatorHitSound(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// DoPredatorAcidSound: Plays a sound of a predator being hit by acid, at its place, chosen at random.
 void DoPredatorAcidSound(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -6979,6 +7137,7 @@ void DoPredatorAcidSound(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// DoPredatorDeathSound: Plays a sound of a predator dying, at its place, chosen at random.
 void DoPredatorDeathSound(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -7005,6 +7164,7 @@ void DoPredatorDeathSound(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// DoPredatorRandomSound: Plays a sound of a predator at random, at its place.
 void DoPredatorRandomSound(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -7031,6 +7191,7 @@ void DoPredatorRandomSound(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// DoPredatorTauntSound: Plays a taunt sound of a predator, at its place, chosen at random.
 void DoPredatorTauntSound(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -7057,6 +7218,7 @@ void DoPredatorTauntSound(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// DoPredatorAISwipeSound: Plays a swipe sound of a predator attacking, at its place, chosen at random.
 void DoPredatorAISwipeSound(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -7080,6 +7242,7 @@ void DoPredatorAISwipeSound(STRATEGYBLOCK *sbPtr) {
 **--------------------*/
 #include "savegame.h"
 #include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
+// The predator as a saved game keeps it: the header, its health, states, timers, internal state, patience, the switches for swapping weapon and taunting, where its weapon aims, the volley, its obstruction report, its wander data, whether it is crouched, its personal number, speed and gibbing, the incident flag and timer, its three weapons (primary, secondary and the one it changes to), its cloak, its laser sight, whether it explodes, its path and step, the id of its selected weapon, the code of its attack, the name of its target, the indexes of its mission and fear modules, the integrity and damage block of its strategy block, and its dynamics block. Its model and sounds follow it in the save.
 typedef struct predator_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -7148,8 +7311,10 @@ static_assert(sizeof(PREDATOR_SAVE_BLOCK) == (sizeof(void *) == 4 ? 616 : 624), 
 // report and of the damage block (inside their own maps). Offsets: MSVC x86, /d1reportSingleClassLayout of predator_save_block.
 // The laser sight's padding: from the end of DotIsOnPlayer to TargetID, both places from the compiler, so a map can't name a member's byte as padding
 static constexpr size_t kLaserDotPadAt = offsetof(THREE_LASER_DOT_DESC, DotIsOnPlayer) + sizeof(((THREE_LASER_DOT_DESC *)0)->DotIsOnPlayer);
+// The number of bytes of padding at the end of the three laser dots in the save, beyond the part the save keeps.
 static constexpr size_t kLaserDotPadBytes = offsetof(THREE_LASER_DOT_DESC, TargetID) - kLaserDotPadAt;
 static_assert(kLaserDotPadAt == 85 && kLaserDotPadBytes == 3, "the laser sight's 3 padding bytes are at 85 to 87, as the file offset 221 below says");
+// The regions of the predator's save block that are not plain numbers: the laser dots' padding, the damage block and the dynamics block.
 static constexpr SaveLayoutRegion kPredatorRegions[] =
 {
 	SAVE_LAYOUT_NEST(PREDATOR_SAVE_BLOCK, obstruction, 68, kSaveLayoutObstructionKind, kSaveLayoutObstructionFileSize),
@@ -7158,7 +7323,9 @@ static constexpr SaveLayoutRegion kPredatorRegions[] =
 	SAVE_LAYOUT_NEST(PREDATOR_SAVE_BLOCK, SBDamageBlock, 272, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(PREDATOR_SAVE_BLOCK, dynamics, 288),
 };
+// The layout of the predator block in a save file (save_layout_map.h): the 32-bit Windows layout, on every build.
 static constexpr SaveLayoutKind kSaveLayoutPredatorLocal = SAVE_LAYOUT_KIND(PREDATOR_SAVE_BLOCK, 616, kPredatorRegions);
+// kSaveLayoutPredator is kSaveLayoutPredatorLocal, named here so that the code that checks the save format can use it.
 extern const SaveLayoutKind kSaveLayoutPredator = kSaveLayoutPredatorLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutPredatorLocal), "PREDATOR_SAVE_BLOCK's save layout map is not sound");
 
@@ -7167,7 +7334,7 @@ static_assert(SaveLayout_KindIsSound(kSaveLayoutPredatorLocal), "PREDATOR_SAVE_B
 #define SAVELOAD_BLOCK block
 #define SAVELOAD_BEHAV predatorStatusPointer
 
-// THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port, the second sweep): the laser sight's three dots
+// THE LEVEL'S REACH (save_checks.h; added 2026-11-30 for the AvP port, the second sweep): the laser sight's three dots
 // and its light are places and the dots' normals directions, held to the level; a sight with one past it keeps the predator's own, counted
 static void HoldLaserSight(THREE_LASER_DOT_DESC *live, THREE_LASER_DOT_DESC const *saved)
 {
@@ -7187,6 +7354,7 @@ static void HoldLaserSight(THREE_LASER_DOT_DESC *live, THREE_LASER_DOT_DESC cons
 	Save_NoteRefused("a place");
 }
 
+// LoadStrategy_Predator: Puts a saved predator back: a block of the wrong size is ignored. If the predator is in the level it must be a real predator; if not, one is made at its saved place from the saved data, as the level would. It takes the saved numbers, finds its target by name, its weapons and attack, restores its dynamics and damage block, its cloak and laser sight, then its model and sounds from the blocks that follow.
 void LoadStrategy_Predator(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -7303,6 +7471,7 @@ void LoadStrategy_Predator(SAVE_BLOCK_STRATEGY_HEADER* header)
 
 }
 
+// SaveStrategy_Predator: Saves a predator: its numbers, the name of its target, its weapons and attack, its damage and dynamics blocks (without the collision list), then its model and sounds.
 void SaveStrategy_Predator(STRATEGYBLOCK* sbPtr)
 {
 	PREDATOR_SAVE_BLOCK *block;

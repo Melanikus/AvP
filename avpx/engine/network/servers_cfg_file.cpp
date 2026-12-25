@@ -1,4 +1,4 @@
-// Finding and reading servers.cfg (servers_cfg_file.h says where it is and how it's read). Written 2026-11-10 by Melanikus for the AvP port
+// Finding and reading servers.cfg (servers_cfg_file.h says where it is and how it's read). Written 2026-11-10 for the AvP port
 // (#175).
 
 #define WIN32_LEAN_AND_MEAN
@@ -9,11 +9,13 @@
 
 #include "servers_cfg_file.h"
 
+// The path rules the game's folder is found by.
 namespace
 {
 	// The longest path Windows has (with its \\?\ form), in characters, its 0 counted
 	size_t const kMostPathLetters = 32768;
 
+	// Whether a letter separates two parts of a path.
 	bool IsSeparator(wchar_t letter)
 	{
 		return letter == L'\\' || letter == L'/';
@@ -26,6 +28,7 @@ namespace
 	}
 }
 
+// The game's folder from the program's path (servers_cfg_file.h): the folder above bin.
 bool ServersCfg_GameFolderOf(const wchar_t *programPath, wchar_t *folder, size_t room)
 {
 	if (!folder || room == 0)
@@ -87,6 +90,7 @@ bool ServersCfg_GameFolderOf(const wchar_t *programPath, wchar_t *folder, size_t
 	return true;
 }
 
+// Reads folder\servers.cfg into out (servers_cfg_file.h): through one handle, a file on the disk, read up to one byte past the most the reader takes, so a bigger one is refused.
 ServersCfgOpening ServersCfg_ReadFolder(const wchar_t *folder, ServersCfgFileRead *out)
 {
 	ServersCfg_Read(NULL, 0, out);
@@ -167,6 +171,7 @@ ServersCfgOpening ServersCfg_ReadFolder(const wchar_t *folder, ServersCfgFileRea
 	return kServersCfgOpened;
 }
 
+// The game's own servers.cfg (servers_cfg_file.h): its folder from its program's path, then ReadFolder.
 ServersCfgOpening ServersCfg_ReadTheGames(ServersCfgFileRead *out)
 {
 	ServersCfg_Read(NULL, 0, out);
@@ -189,6 +194,7 @@ ServersCfgOpening ServersCfg_ReadTheGames(ServersCfgFileRead *out)
 	return ServersCfg_ReadFolder(folder.data(), out);
 }
 
+// The words for each way of opening the file (servers_cfg_file.h), for the log.
 const char *ServersCfg_OpeningWords(ServersCfgOpening opening)
 {
 	switch (opening)
