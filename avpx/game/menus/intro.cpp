@@ -30,7 +30,7 @@ void WeWantAnIntro(void)
 	IntroHasAlreadyBeenPlayed = false;
 }
 
-// The intro, once when asked for: the copyright screen, the logos film, then the presents words, a Rebellion game, and the game's title, over the menus' music (a key skips them only where ALLOW_SKIP_INTRO is on). Otherwise only the menus' music starts.
+// The intro, once after WeWantAnIntro: the copyright screen, the logos film, then the presents words, a Rebellion game, and the game's title, over the menus' music (a key skips them only where ALLOW_SKIP_INTRO is on). Otherwise only the menus' music starts.
 extern void PlayIntroSequence(void)
 {
 	if (IntroHasAlreadyBeenPlayed)

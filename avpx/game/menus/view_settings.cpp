@@ -1,4 +1,4 @@
-// The rendering page of the menus, and the settings it keeps. Written 2026-11-05 by Melanikus for the AvP port.
+// The rendering page of the menus, and the settings it keeps. Written 2026-11-05 for the AvP port.
 //
 // WHAT THE PLAYER GETS: five lines in the menus: how the world is lit, whether things cast shadows, whether maps are worked out for textures with none, whether marines' lamps cast shadows, and whether other
 // marines' lamps show their beam in the air. A new player starts with the lighting per pixel and the shadows on, and a settings file from an earlier build gets them switched on
@@ -17,10 +17,10 @@
 // THE HUD SIZE: the last line is a slider for how big the HUD is drawn, 50% to 150% of the usual size, kept in the same file as HUDSize. The rules are in hud_scale.h. The HUD takes
 // a new size from the next frame of a level: HUD_FollowTheScreen, in d3d_hud.cpp, asks ViewSettings_HUDSize every frame.
 //
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   the HUD size line, its slider and its word in the settings file (HUD-SCALE-1). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
 //   a new player starts with the lighting per pixel and the shadows on, and a file from an earlier build gets them switched on once, which its new VideoSettingsVersion
-//   line remembers (the user's ruling for beta.1). A Rendering line that isn't a choice is now taken as PERPIXEL, the new start
+//   line remembers (for beta.1). A Rendering line that isn't a choice is now taken as PERPIXEL, the new start
 
 #include "3dc.h"
 #include "module.h"

@@ -146,7 +146,7 @@ extern void MakePredatorKeyConfigMenu(void);   // writes the key set-up page for
 extern void MakeAlienKeyConfigMenu(void);   // writes the key set-up page for the alien: Save, Reset, then one row for each of its keys
 extern void MakeUserProfileSelectMenu(void);   // sets the profile page's rows to the profiles there are, the first selected (or the New Profile row when there are none)
 extern void SaveKeyConfiguration(void);   // Defined in user_io.cpp: saves the keys to avpkey.cfg
-extern void PlayIntroSequence(void);   // the intro, once when asked for; otherwise only the menus' music starts
+extern void PlayIntroSequence(void);   // the intro, once after WeWantAnIntro; otherwise only the menus' music starts
 extern void MinimalNetCollectMessages(void);   // Defined in pldnet.cpp: reads the network messages that have come, while the game waits
 extern void ShowSplashScreens(void);   // a demo's five splash screens, about five seconds each, the last fading out; a key ends each
 extern void Show_WinnerScreen(void);   // a demo's winner screen for ten seconds, fading out at its end; a key ends it

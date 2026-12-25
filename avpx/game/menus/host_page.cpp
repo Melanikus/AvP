@@ -1,4 +1,4 @@
-// The host page (beta.2). Written 2026-11-11 by Melanikus for the AvP port. host_page.h says why, and what it never does;
+// The host page (beta.2). Written 2026-11-11 for the AvP port. host_page.h says why, and what it never does;
 // host_page_rules.h has its layout and its rules, game-free, which host_page_test checks.
 
 #include "3dc.h"
@@ -120,7 +120,7 @@ bool HostPage_Opened(AVPMENU_ELEMENT *rows, int room)
 		return false;
 	}
 
-	// Nothing is chosen for the player, ever: the page opens with no line to host on (the owner: "No auto choice, they choose")
+	// Nothing is chosen for the player, ever: the page opens with no line to host on
 	(void)RelayList_HostOn(-1);
 
 	int const count = RelayList_LineCount();
@@ -291,8 +291,8 @@ void HostPage_DrawRow(const AVPMENU_ELEMENT *row, int brightness, int chosenElem
 	char name[kServersCfgNameLetters + 1];
 	SafeNameOf(now, name, sizeof(name));
 
-	// Every line: its name and its own ping, whether or not it has games, and whether or not it can be chosen (modified 2026-11-11 by
-	// Melanikus for the AvP port, the owner's "We should show the server ping to the user if no games are up"). A line that can't be chosen
+	// Every line: its name and its own ping, whether or not it has games, and whether or not it can be chosen (modified 2026-11-11
+	// for the AvP port: a line shows its ping even with no games up). A line that can't be chosen
 	// is dimmed.
 	int const light = says == kHostPageSaysCanHost ? brightness : brightness / 2;
 	char ping[48];

@@ -1,5 +1,5 @@
 // The online-play screens, drawn with the game's own fonts and its menu glow, and the games page's rows kept steady while it refreshes.
-// Written 2026-11-09 by Melanikus for the AvP port.
+// Written 2026-11-09 for the AvP port.
 //
 // online_screens.h has the sums and the fixed words, and its test checks them. This file is the part that needs the game: it draws them,
 // and it reads the networking code's list of games found (SessionData). menus.cpp calls it, from the games page and the join's wait.
@@ -13,7 +13,7 @@
 
 #include "relay_list_text.h"
 
-// ---- The games page (the user's design): J1, the tail while the open sessions are fetched from the server the game dialled, then
+// ---- The games page: J1, the tail while the open sessions are fetched from the server the game dialled, then
 // "Connected: N sessions open", then J2, the list, with a Search box and a Refresh row. A failure to connect, or to fetch, stays on J1,
 // and Enter tries again.
 
@@ -24,7 +24,7 @@ void OnlinePage_Opened(void);
 // answer, or the list code's own fixed words for one that failed (RelayList_FoundGames), which J1's failure shows, dim.
 void OnlinePage_RelayGamesCame(const RelayListGame *games, int count, const char *why);
 
-// Where one servers.cfg line stands, in words, for the games page's lines under the list (added 2026-11-11 by Melanikus for the AvP port)
+// Where one servers.cfg line stands, in words, for the games page's lines under the list (added 2026-11-11 for the AvP port)
 bool OnlineScreens_LineStandsWords(int place, char *out, size_t size);
 
 // Each frame of the page, before OnlinePage_Frame: whether to fetch again, because Refresh was pressed or Enter on a failure. menus.cpp
@@ -65,7 +65,7 @@ void OnlinePage_JoinGivenUp(void);
 
 // The check code's two grey help lines under its own line at codeTop, each wrapped to the words' box and spaced by its height, nothing
 // below limit (online_screens.h, OnlineScreens_HelpLines): for the joining page here, and for the host's "asks to join" rows in
-// menus.cpp. Added 2026-11-10 by Melanikus for the AvP port, after the two lines were drawn on top of each other.
+// menus.cpp. Added 2026-11-10 for the AvP port, after the two lines were drawn on top of each other.
 void OnlinePage_DrawCheckCodeHelp(const char *first, const char *second, int codeTop, int limit);
 
 // Two of the online pages' own measures, shared with the yes page (server_yes_page.cpp) since 2026-11-10, so neither is copied:
@@ -118,7 +118,7 @@ bool OnlineHost_AskWaiting(char *safeName, size_t size, int *secondsLeft);
 
 // The check code for that request, as "Check code: 123 456" (OnlineScreens_CheckCodeWords), once the joiner's handshake through the relay
 // is done. False, with "" in line, before then, for a joiner on this network (no handshake), or with no request waiting. Asked after
-// OnlineHost_AskWaiting, each frame. Added 2026-11-09 by Melanikus for the AvP port (CRYPTO.md section 8).
+// OnlineHost_AskWaiting, each frame. Added 2026-11-09 for the AvP port (CRYPTO.md section 8).
 bool OnlineHost_AskCheckCode(char *line, size_t size);
 
 // The host's answer, from the menu's row. An answer for a request that's gone does nothing (Net_AnswerJoinRequest).
@@ -131,7 +131,7 @@ void OnlineHost_Answer(bool yes);
 // - on the host, the relay's news as it comes (H2): finding the nearest relay, on the list through which relay, no relay, the room gone;
 // - on both, for as long as the game is played through a relay, a line kept at the top right, in the HUD's font and at its size: "HOST,
 //   Relay: nyc3, 145 ms (round trip, host to server)" or "CLIENT, Relay: nyc3, 290 ms (round trip, client to host through server)",
-//   its time refreshed from the measured round trip (the user: "I want the Hudsons showing server name and ping"; the owner's words and
+//   its time refreshed from the measured round trip (so the Hudson runs show the server's name and ping; the words and
 //   "Larger text", 2026-11-09). A line too wide for the picture goes on two, split before its bracket.
 // - (added 2026-12-03 for the AvP port) in a test run, or with -dev -syncline, while the game goes through a relay, a line at the top
 //   left: HOST or JOIN, the game's frame number and its round trip to the relay, so two games' films can be lined up frame by frame.
@@ -144,7 +144,7 @@ void OnlinePlay_ReadCommandLine(const char *commandLine, bool developer);
 // The relay's latest news for the co-op lobby page, where the host waits before play: true for 8 s after it came, with its words.
 // held: a join request's rows are up. Then it's false, and the 8 s start again, so news that came meanwhile is shown in full once they've
 // gone. The request's check code is drawn just there, and it's what the host must read then (CRYPTO.md section 8). Modified 2026-11-09
-// by Melanikus for the AvP port: the news used to be drawn over it.
+// for the AvP port: the news used to be drawn over it.
 bool OnlineHost_NewsLine(char *line, size_t size, bool held);
 
 // ---- -dev -findgames: the page of games found with nobody at the keyboard

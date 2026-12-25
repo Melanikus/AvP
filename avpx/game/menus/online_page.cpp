@@ -1,4 +1,4 @@
-// The Online page (beta.2). Written 2026-11-11 by Melanikus for the AvP port. online_page.h says why there's one page for every
+// The Online page (beta.2). Written 2026-11-11 for the AvP port. online_page.h says why there's one page for every
 // servers.cfg line and what Enter does; online_page_rules.h has its layout, its words and its decisions, game-free, and online_page_test
 // tries them. This is the part that needs the game: the rows, the drawing and the clipboard. (Modified 2026-12-03 for the AvP port,
 // version 118: no identity is kept on this PC, so the page holds none.)
@@ -324,7 +324,7 @@ void OnlineLines_DrawTop(int chosen)
 	}
 
 	// A build that plays no online games: one line that says so, true whether or not a servers.cfg is there, as it isn't read at all.
-	// Online is off in beta.2 (the owner's ruling R-GOAL-9); PO's words, 2026-11-11. Added 2026-11-11 by Melanikus for the AvP port.
+	// Online is off in beta.2 (2026-11-11). Added 2026-11-11 for the AvP port.
 	if (!RelayList_PlaysOnline())
 	{
 		SmallLine(GetTextString(TEXTSTRING_ONLINE_OFF), kOnlinePageRefusedTop, ONE_FIXED / 2);

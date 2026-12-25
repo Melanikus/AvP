@@ -1,6 +1,6 @@
 // The pages of the co-op campaign: the host's, where a game is chosen while others gather, the joiner's, which shows the same rows and
-// can't change them, and a plain one for a joiner who is out of the game. Written 2026-11-07 by Melanikus for the AvP port. Credit: Melanikus and Bobblen (the co-op campaign system
-// follows Bobblen's avp-forever, rewritten).
+// can't change them, and a plain one for a joiner who is out of the game. Written 2026-11-07 for the AvP port. Credit: the co-op campaign system
+// follows Bobblen's avp-forever, rewritten.
 //
 // coop_lobby.h has the rules, and pldnet.cpp the messages. This is only what the pages do with them.
 
@@ -60,7 +60,7 @@ void CoopMenu_InGameMenuOpens(void);
 // Each frame of the Players page: fills in its rows. True if the number of rows changed.
 bool CoopMenu_PlayersPageFrame(void);
 
-// One player's line, "Hicks: alive". False if nobody is at that place on the list.
+// One player's line, "Ann: alive". False if nobody is at that place on the list.
 bool CoopMenu_PlayerLine(int place, char *line, size_t room);
 
 // A level's name in a campaign, as the Start at row shows it

@@ -1,5 +1,5 @@
-// The pages of the co-op campaign: see coop_menu.h. Written 2026-11-07 by Melanikus for the AvP port. Credit: Melanikus and Bobblen
-// (the co-op campaign system follows Bobblen's avp-forever, rewritten).
+// The pages of the co-op campaign: see coop_menu.h. Written 2026-11-07 for the AvP port. Credit: the co-op
+// campaign system follows Bobblen's avp-forever, rewritten.
 
 #include "3dc.h"
 #include "inline.h"
@@ -325,7 +325,7 @@ bool CoopMenu_HostPageOpens(void)
 	netGameData.coopCampaign = kCampaignMarine;
 	netGameData.coopCampaignLevel = 0;
 
-	// Online, through the server servers.cfg names, or not at all (modified 2026-11-10 by Melanikus for the AvP port, the owner's ruling for beta.2: "Everything over nyc3")
+	// Online, through the server servers.cfg names, or not at all (modified 2026-11-10 for the AvP port: for beta.2, every game goes over a server's relay)
 	uint16_t const firstLevel = (uint16_t)LevelList_PlaceOf(MAX_NO_OF_COOPERATIVE_EPISODES, kCampaignMarine, 0);
 	NetResult const hosted = Net_HostGame(MP_PlayerName, MP_SessionName, 0, NGT_Coop, firstLevel);
 

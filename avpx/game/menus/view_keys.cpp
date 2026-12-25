@@ -1,4 +1,4 @@
-// The rules for the keys on the rendering page of the menus. Written 2026-11-05 by Melanikus for the AvP port. See view_keys.h.
+// The rules for the keys on the rendering page of the menus. Written 2026-11-05 for the AvP port. See view_keys.h.
 #include "view_keys.h"
 
 // ViewKey_IsInList: Whether this key is one of the first count keys of the list.

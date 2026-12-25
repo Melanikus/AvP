@@ -1,8 +1,8 @@
-// The host page: where a host chooses the server their game is hosted on (beta.2). Written 2026-11-11 by Melanikus for the AvP port.
+// The host page: where a host chooses the server their game is hosted on (beta.2). Written 2026-11-11 for the AvP port.
 //
-// WHY. servers.cfg can name many servers, and a player hosts for friends near them, on their friends' server. The owner, 2026-11-11:
-// "Their friends will make servers and they will choose their friends' server", "Not 'least'" [ping], "No auto choice, they choose", and
-// "Yes 'host' <ny - ping>, <eu - ping>, <we - ping> on host screen". So Start game and Co-op campaign open this page every time, with
+// WHY. servers.cfg can name many servers, and a player hosts for friends near them, on their friends' server (2026-11-11):
+// friends make servers and players choose their friends', never the one with the least ping; nothing is chosen for them; and the host
+// page shows each server with its ping. So Start game and Co-op campaign open this page every time, with
 // nothing chosen. It lists every line, each with its round trip, its games, their players and its relay's region, and only Enter on a line
 // that can be hosted on chooses it.
 //

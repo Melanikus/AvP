@@ -1,4 +1,4 @@
-// The yes page: the player's yes to one servers.cfg line. Written 2026-11-10 by Melanikus for the AvP port (#175's last part).
+// The yes page: the player's yes to one servers.cfg line. Written 2026-11-10 for the AvP port (#175's last part).
 // server_yes_page.h says why, what it shows and how it's reached.
 
 #include "3dc.h"
@@ -10,7 +10,7 @@
 #include "relay_list.h"
 #include "server_yes_page.h"
 #include "hud_layout.h"
-// The names made safe and cut to a width, and the online pages' own measures (modified 2026-11-10 by Melanikus for the AvP port: these
+// The names made safe and cut to a width, and the online pages' own measures (modified 2026-11-10 for the AvP port: these
 // headers in place of the one name this file used to repeat)
 #include "online_screens.h"
 #include "online_screens_page.h"
@@ -26,7 +26,7 @@ static_assert(kServerYesLeft == MENU_LEFTXEDGE && kServerYesRight == MENU_RIGHTX
 // What the page knows, and the helper it uses; only the game's main thread touches them.
 namespace
 {
-	// The line the page is for: its place among servers.cfg's good lines (modified 2026-11-11 by Melanikus for the AvP port: one model
+	// The line the page is for: its place among servers.cfg's good lines (modified 2026-11-11 for the AvP port: one model
 	// for every line), or -1 for none
 	int linePlace = -1;
 
@@ -94,8 +94,8 @@ bool ServerYesPage_Pressed(int row, enum AVPMENU_ID *page)
 	return false;
 }
 
-// Modified 2026-11-10 by Melanikus for the AvP port: each part in its place (server_yes_rules.h, THE PAGE'S LAYOUT). The name was drawn in
-// the big font on top of the page's title, and the owner's words ended with a last word alone.
+// Modified 2026-11-10 for the AvP port: each part in its place (server_yes_rules.h, THE PAGE'S LAYOUT). The name was drawn in
+// the big font on top of the page's title, and the words about the server's owner ended with a last word alone.
 void ServerYesPage_Draw(int rowsTop)
 {
 	if (!haveShown)
@@ -126,7 +126,7 @@ void ServerYesPage_Draw(int rowsTop)
 	ServerYes_KeyLine(GetTextString(TEXTSTRING_SERVERYES_KEY), shown.keyStart, shown.keyEnd, key, sizeof(key));
 	RenderSmallMenuText(key, MENU_CENTREX, at.keyTop, ONE_FIXED, AVPMENUFORMAT_CENTREJUSTIFIED);
 
-	// The owner's words, in a box exactly as tall as the lines that fit above the rows, in the middle of the menus' edges
+	// The words about the server's owner, in a box exactly as tall as the lines that fit above the rows, in the middle of the menus' edges
 	if (at.ownerLines > 0)
 	{
 		int x = 0;

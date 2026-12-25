@@ -1,9 +1,9 @@
-// The online-play screens, drawn. Written 2026-11-09 by Melanikus for the AvP port. online_screens_page.h says what each part is for.
+// The online-play screens, drawn. Written 2026-11-09 for the AvP port. online_screens_page.h says what each part is for.
 //
 // Everything here is in the menus' own 640 by 480 (the drawing code scales it to the screen), in the game's small font, with the tail
 // lit by the menus' own highlight glow (Menus/glowy_middle.RIM), drawn the way the HUD draws the motion tracker's turning disc.
 //
-// Modified 2026-11-09 by Melanikus for the AvP port: the check code on the joiner's asking screen and for the host's waiting request
+// Modified 2026-11-09 for the AvP port: the check code on the joiner's asking screen and for the host's waiting request
 // (CRYPTO.md section 8). (The words for a host that's another v2 test build, JBLD, went on 2026-11-10 with the v2 draft's same-commit
 // rule, #175 PR 3a.)
 
@@ -99,7 +99,7 @@ static OnlineRow shownRows[kOnlineMostRows];
 // How many rows of shownRows are in use.
 static int shownCount = 0;
 
-// What the page is showing (the user's design): the tail while the open sessions are fetched, the count once connected, a failure that
+// What the page is showing: the tail while the open sessions are fetched, the count once connected, a failure that
 // stays until Enter tries again, or the list itself, with its Search box and Refresh row
 enum PageState
 {
@@ -170,7 +170,7 @@ static bool joinedKeyKept = false;
 // The game the selection was last on while the list was shown, and its row among the games shown then. To press Refresh the player moves
 // the selection up onto the Refresh row, so this is what it goes back to when the list comes back (OnlineScreens_SelectAgain). A page
 // just opened has none, and starts on its first game.
-// Added 2026-11-09 by Melanikus for the AvP port.
+// Added 2026-11-09 for the AvP port.
 static OnlineGameKey lastGame;
 // The place of lastGame among the games the search let through when it was last selected.
 static int lastGameRow = 0;
@@ -201,7 +201,7 @@ static void Put(char *to, size_t size, const char *from)
 	to[size - 1] = '\0';
 }
 
-// Whether this game has a list of games to ask: whenever servers.cfg has a line (modified 2026-11-11 by Melanikus for the AvP port, one
+// Whether this game has a list of games to ask: whenever servers.cfg has a line (modified 2026-11-11 for the AvP port, one
 // model for every line). Without one, the page says there's nothing to ask.
 static bool ThereIsAList(void)
 {
@@ -282,7 +282,7 @@ static void PlayersWords(const SESSION_DESC &session, const char *bracket, char 
 }
 
 // The servers.cfg line a game came from (SESSION_DESC's serverLine), as it stands now. False when there's no such line. Added 2026-11-11
-// by Melanikus for the AvP port.
+// for the AvP port.
 static bool LineOfTheGame(int line, RelayListLineNow *out)
 {
 	return line >= 0 && RelayList_LineNow(line, out);
@@ -290,8 +290,8 @@ static bool LineOfTheGame(int line, RelayListLineNow *out)
 
 // "Games from New York", "Games from New York and Frankfurt", "Games from New York, Frankfurt and Sydney": every good line whose server
 // answered the last find, each by its own name in servers.cfg, made safe, and only ever a %s's argument. Before any has answered, the
-// name of the line this run uses, as before. False with no server named at all. Added 2026-11-11 by Melanikus for the AvP port (the
-// owner's ruling: every server in servers.cfg goes through the same page).
+// name of the line this run uses, as before. False with no server named at all. Added 2026-11-11 for the AvP port (every
+// server in servers.cfg goes through the same page).
 static bool ServersTheGamesComeFrom(char *out, size_t size)
 {
 	char names[kRelayListMostVisits][kServersCfgNameLetters + 1];
@@ -332,7 +332,7 @@ static const int kLinesBottom = 460;
 // Where a line stands, in words, when its games aren't simply on the list: "<its name>: <why>", its name made safe and the words the
 // game's own (the why of a line that didn't answer is the list code's fixed words, made safe too, as anything drawn here is), then its ping
 // when one was measured. False for a line whose server answered and listed games, which are the list's rows. Added
-// 2026-11-11 by Melanikus for the AvP port; modified the same day: an approved line with no games up says so, with its ping.
+// 2026-11-11 for the AvP port; modified the same day: an approved line with no games up says so, with its ping.
 // Modified 2026-12-03 for the AvP port (version 118: approval is gone): a line that answered is read by its games alone.
 static_assert(kRelayListMostVisits == 8, "the not-asked words say the first 8 servers");
 
@@ -359,8 +359,8 @@ bool OnlineScreens_LineStandsWords(int place, char *out, size_t size)
 		case kRelayLineAsking: words = TEXTSTRING_FINDGAMES_LINE_ASKING; break;
 		case kRelayLineNoAnswer: words = TEXTSTRING_FINDGAMES_LINE_NOANSWER; break;
 		case kRelayLineNotAsked: words = TEXTSTRING_FINDGAMES_LINE_NOTASKED; break;
-		// An approved line whose server has no games up says so, with its ping (modified 2026-11-11 by Melanikus for the AvP port, the
-		// owner's "We should show the server ping to the user if no games are up"); one with games is the list's rows, with their own pings
+		// An approved line whose server has no games up says so, with its ping (modified 2026-11-11 for the AvP port: a line
+		// shows its ping even with no games up); one with games is the list's rows, with their own pings
 		// (modified 2026-12-03 for the AvP port, version 118: approval is gone, so a line that answered is read by its games alone)
 		default:
 			words = now.games > 0 ? -1 : TEXTSTRING_FINDGAMES_LINE_NOGAMES;
@@ -414,7 +414,7 @@ static int LiveRows(OnlineRow *rows, int most)
 
 		OnlineScreens_SplitName(session.Name, sizeof(session.Name), row.name, sizeof(row.name), bracket, sizeof(bracket));
 
-		// Modified 2026-11-10 by Melanikus for the AvP port (PO's ruling): a co-op game on one of the 32 campaign places is named by its
+		// Modified 2026-11-10 for the AvP port: a co-op game on one of the 32 campaign places is named by its
 		// place, in the game's own words, never by the name its host sent. An honest host sends no name for a campaign level (mp_config.cpp's
 		// GetCustomMultiplayerLevelName), so the column said "-", and a dishonest one could send any. Every other game keeps the host's name,
 		// made safe.
@@ -430,7 +430,7 @@ static int LiveRows(OnlineRow *rows, int most)
 		if (session.throughRelay)
 		{
 			OnlineScreens_SafeName(session.relayRegion, sizeof(session.relayRegion), row.region, sizeof(row.region));
-			// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): the joiner's round trip is the channel's, once a
+			// Modified 2026-11-11 for the AvP port (one model for every line): the joiner's round trip is the channel's, once a
 			// join has made one, or else the list's own last visit to the game's line (relay_list.h's pingMs)
 			RelayListLineNow gameLine;
 			bool const lineKnown = LineOfTheGame(session.serverLine, &gameLine);
@@ -438,7 +438,7 @@ static int LiveRows(OnlineRow *rows, int most)
 			int const joinerMs = channelMs >= 0 ? channelMs : lineKnown ? gameLine.pingMs : -1;
 			OnlineScreens_PingWords(true, joinerMs, HostMsFor(session.relayCode), row.ping, sizeof(row.ping));
 
-			// Modified 2026-11-11 by Melanikus for the AvP port (the owner's ruling: every server in servers.cfg goes through the same page): the
+			// Modified 2026-11-11 for the AvP port (every server in servers.cfg goes through the same page): the
 			// column names the server whose line listed the game, by the line's own name in servers.cfg, made safe, never by anything a server
 			// sent. The region above only chose the relay to time.
 			if (lineKnown)
@@ -490,7 +490,7 @@ static void UpdateAndAdd(const OnlineRow *live, int liveCount)
 // ---- The games page
 
 // The servers being asked, for the page's "asking" words: the one line with a yes by its own name, made safe, or, with several, the
-// first such line's name and how many more. Never a name a server sent (AVP Tao 3). Modified 2026-11-11 by Melanikus for the AvP port
+// first such line's name and how many more. Never a name a server sent (AVP Tao 3). Modified 2026-11-11 for the AvP port
 // (one model for every line).
 static void ServerName(char *name, size_t size)
 {
@@ -858,7 +858,7 @@ static void Words(const char *text, int x, int y, int alpha, enum AVPMENUFORMAT_
 }
 
 // Words in the small font wrapped between the menus' edges, in at most the lines given from top: one line is centred, more are lined
-// up on the left. Added 2026-11-10 by Melanikus for the AvP port, for words longer than a line (#188's refusals).
+// up on the left. Added 2026-11-10 for the AvP port, for words longer than a line (#188's refusals).
 static void WrappedWords(const char *text, int top, int lines, int alpha)
 {
 	char words[256];
@@ -873,7 +873,7 @@ static_assert(kOnlineHelpLineHeight == HUD_FONT_HEIGHT, "the check code's help l
 static_assert(kOnlineHelpLeft == MENU_LEFTXEDGE && kOnlineHelpRight == MENU_RIGHTXEDGE, "the help lines' widest box is the menus' own edges");
 
 // The narrowest width, at most widest, that keeps the text to as many lines as widest gives it: so a text of two lines is cut into two of
-// about the same length, never a full line and a last word on its own (the owner, 2026-11-10). A narrower box can only give it as many
+// about the same length, never a full line and a last word on its own (2026-11-10). A narrower box can only give it as many
 // lines or more, so the narrowest that keeps the count is found by halving the gap between a width too narrow and one that keeps it.
 int OnlinePage_BalancedWidth(const char *text, int widest)
 {
@@ -922,7 +922,7 @@ static void HelpText(const char *text, int width, int top, int lines)
 	RenderSmallFontString_Wrapped(words, &area, ONE_FIXED / 2, &x, &y);
 }
 
-// Added 2026-11-10 by Melanikus for the AvP port (online_screens_page.h says why)
+// Added 2026-11-10 for the AvP port (online_screens_page.h says why)
 void OnlinePage_DrawCheckCodeHelp(const char *first, const char *second, int codeTop, int limit)
 {
 	int const widest = kOnlineHelpRight - kOnlineHelpLeft;
@@ -1056,7 +1056,7 @@ void OnlinePage_DrawTop(void)
 
 	DrawHeadings();
 
-	// Which servers the games come from (#175 2b, PO's ruling A; added 2026-11-10 by Melanikus for the AvP port; modified 2026-11-11: every
+	// Which servers the games come from (#175 2b; added 2026-11-10 for the AvP port; modified 2026-11-11: every
 	// line whose server answered, ServersTheGamesComeFrom)
 	char from[192];
 
@@ -1081,7 +1081,7 @@ void OnlinePage_DrawTop(void)
 	}
 
 	// Every line that has no games on the list says why, by its own name: no yes yet, being asked, no answer and why, not asked, or not
-	// approved yet (added 2026-11-11 by Melanikus for the AvP port: "Nobody blocked silently", and every server through the same page)
+	// approved yet (added 2026-11-11 for the AvP port: "Nobody blocked silently", and every server through the same page)
 	// (modified 2026-12-03 for the AvP port, version 118: no line is "not approved" any more; one that answered with no games says so)
 	for (int place = 0; place < RelayList_LineCount() && linesTop + HUD_FONT_HEIGHT <= kLinesBottom; place++)
 	{
@@ -1147,7 +1147,7 @@ static void JoiningLine(int step, const char *region, char *line, size_t size)
 // wait is over (OnlinePage_JoinWaitOver)
 static bool joinDrewFrames = false;
 
-// Whether the wait closed a frame that was open when it began. Added 2026-11-10 by Melanikus for the AvP port (#202): a player's Enter
+// Whether the wait closed a frame that was open when it began. Added 2026-11-10 for the AvP port (#202): a player's Enter
 // starts the join inside the menus' open frame, which the wait closes and gives back after; but a Hudson run presses the row between
 // frames, with none open, and giving it one back then left a frame open that nobody finished, so the run's next frame couldn't begin
 // (D3DERR_INVALIDCALL from BeginScene, once a join). So the wait gives back only what it closed.
@@ -1244,7 +1244,7 @@ void OnlinePage_Joining(int menuRow)
 }
 
 // This joiner's check code, under the two lines, once its handshake with the host is done (CRYPTO.md section 8: always shown on the join
-// screen). Nothing is drawn before then, or in a game on this network, which has no handshake. Added 2026-11-09 by Melanikus for the AvP
+// screen). Nothing is drawn before then, or in a game on this network, which has no handshake. Added 2026-11-09 for the AvP
 // port.
 static void DrawTheCheckCode(void)
 {
@@ -1260,7 +1260,7 @@ static void DrawTheCheckCode(void)
 
 	if (line[0])
 	{
-		// Modified 2026-11-10 by Melanikus for the AvP port: the two help lines wrapped and spaced, never on each other (online_screens.h)
+		// Modified 2026-11-10 for the AvP port: the two help lines wrapped and spaced, never on each other (online_screens.h)
 		Words(line, MENU_CENTREX, kWordsTop + 50, ONE_FIXED, AVPMENUFORMAT_CENTREJUSTIFIED);
 		OnlinePage_DrawCheckCodeHelp(OnlineScreens_Words(kOnlineWordsCheckCodeMeans), OnlineScreens_Words(kOnlineWordsCheckCodeSkipped),
 			kWordsTop + 50, kOnlineHelpPageBottom);
@@ -1361,7 +1361,7 @@ bool OnlineHost_AskWaiting(char *safeName, size_t size, int *secondsLeft)
 	return true;
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port: see online_screens_page.h
+// Added 2026-11-09 for the AvP port: see online_screens_page.h
 bool OnlineHost_AskCheckCode(char *line, size_t size)
 {
 	if (size == 0)
@@ -1485,7 +1485,7 @@ bool OnlineHost_NewsLine(char *line, size_t size, bool held)
 		return false;
 	}
 
-	// Modified 2026-11-09 by Melanikus for the AvP port: while a join request's rows are up, the news waits, its 8 s starting again each
+	// Modified 2026-11-09 for the AvP port: while a join request's rows are up, the news waits, its 8 s starting again each
 	// frame, so it never covers the check code (online_screens_page.h)
 	if (held)
 	{
@@ -1528,10 +1528,9 @@ static void LineAtTheTopRight(char *words, int y, int margin)
 	D3D_RenderHUDString_Centred(words, (uint32_t)centreX, (uint32_t)y, (uint32_t)RCOLOR_ARGB(255, 220, 220, 220));
 }
 
-// The line kept up in play, large, at the HUD's own size, so it can be read in a film, even with two films side by side (the owner,
-// 2026-11-09: "Larger text"). Before, it was drawn at the font's own size whatever the screen's, which is tiny on a big one. A line too
+// The line kept up in play, large, at the HUD's own size, so it can be read in a film, even with two films side by side (2026-11-09). Before, it was drawn at the font's own size whatever the screen's, which is tiny on a big one. A line too
 // wide for the picture goes on two, split before its first bracket, which is where its explaining starts. line is cut there to do that.
-// Modified 2026-11-09 by Melanikus for the AvP port: the HUD's size, the split, and the start under the -dev tag.
+// Modified 2026-11-09 for the AvP port: the HUD's size, the split, and the start under the -dev tag.
 static void PlayLineAtTheTopRight(char *line)
 {
 	int const margin = MUL_FIXED(HUDScaleFactor, 12);
@@ -1539,7 +1538,7 @@ static void PlayLineAtTheTopRight(char *line)
 	char *const bracket = strstr(line, " (");
 
 	// With -dev, the developers' tag is at the top right too (d3d_render.cpp), so the line starts under the most the tag can ever reach,
-	// whatever it says and whatever the window's size: the two never overlap (the owner saw the tag drawn over this line, in the first
+	// whatever it says and whatever the window's size: the two never overlap (the tag was drawn over this line in the first
 	// footage), and the line doesn't jump about as the tag's lines change. While the tag is off, that's 0, and the line is at the top.
 	int const top = ShadowStatus_Bottom() + margin;
 
@@ -1566,11 +1565,11 @@ static void RelayLineInPlay(void)
 		return;
 	}
 
-	// The server by the name people see for it (its servers.cfg line's name: modified 2026-11-10 by Melanikus for the AvP port, #175) when it
+	// The server by the name people see for it (its servers.cfg line's name: modified 2026-11-10 for the AvP port, #175) when it
 	// has one, otherwise by the relay's region, made safe either way, as anything drawn here is
 	char place[kRelayListShownNameLetters + 1];
 	char line[160];
-	// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): the line this game is played through, by its own name
+	// Modified 2026-11-11 for the AvP port (one model for every line): the line this game is played through, by its own name
 	RelayListLineNow playedOn;
 
 	if (state.line >= 0 && RelayList_LineNow(state.line, &playedOn))

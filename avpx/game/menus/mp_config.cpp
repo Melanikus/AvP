@@ -239,7 +239,7 @@ static void ReplaceBytesBelowSpace(char *text)
 	}
 }
 
-// The description of configuration index, for the load page: the language file's for a stock one, else read from the file (at most 202 bytes, letters below a space made spaces); kept until another is asked for; 0 for none.
+// The description of configuration index, for the load page: the language file's for a stock one, else read from the file (at most 202 bytes, letters below a space made spaces); kept until another configuration's is wanted; 0 for none.
 const char* GetMultiplayerConfigDescription(int index)
 {
 	if (index < 0 || index >= ConfigurationFilenameList.size()) {

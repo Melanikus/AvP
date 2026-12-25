@@ -1,5 +1,5 @@
-// The Online page's rules, with nothing of the game's in them, so a test can try every case (online_page_test). Written 2026-11-11 by
-// Melanikus for the AvP port (beta.2, the owner's "UNIFY THE UI" and "SAME CODE, FOR 2 OR MORE SERVERS"). online_page.h says what the
+// The Online page's rules, with nothing of the game's in them, so a test can try every case (online_page_test). Written 2026-11-11
+// for the AvP port (beta.2: one way of showing every server, and the same code for two or more). online_page.h says what the
 // page is for.
 //
 // ONE PAGE, EVERY LINE THE SAME WAY. Every servers.cfg line the game can use has a row here, the lines the game ships with too, and every
@@ -383,8 +383,8 @@ inline void OnlineLines_NameLine(const char *safeName, bool ours, int pingMs, co
 	out[room - 1] = 0;
 }
 
-// What a line's first line says in its ping's place while it has no ping (added 2026-11-11 by Melanikus for the AvP port, the owner:
-// "show the server ping to the user if no games are up"; the same words as the host page's and Find games'): nothing for a line
+// What a line's first line says in its ping's place while it has no ping (added 2026-11-11 for the AvP port: a
+// line shows its ping even with no games up; the same words as the host page's and Find games'): nothing for a line
 // never visited (no yes, or past the first kRelayListMostVisits), its second line says why; "no answer" for one that didn't answer;
 // "Asking..." only while it's really being asked. A line with a ping shows the ping, whatever its games.
 enum OnlinePagePingSays

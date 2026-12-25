@@ -1,4 +1,4 @@
-// The online-play screens' own sums and words. Written 2026-11-09 by Melanikus for the AvP port. online_screens.h says what each one is for.
+// The online-play screens' own sums and words. Written 2026-11-09 for the AvP port. online_screens.h says what each one is for.
 //
 // Nothing here draws or touches the network, so tests/online_screens_test.cpp builds this file alone and checks every function in it.
 
@@ -437,7 +437,7 @@ void OnlineScreens_CantFetchWords(const char *safeServer, char *words, size_t si
 	words[size - 1] = '\0';
 }
 
-// ---- The level column (added 2026-11-10 by Melanikus for the AvP port)
+// ---- The level column (added 2026-11-10 for the AvP port)
 
 // OnlineScreens_LevelWords: Writes the level column: the game's own name for a campaign level when there is one, otherwise the name the host sent, made safe either way; an empty name shows as "-".
 void OnlineScreens_LevelWords(const char *campaignName, const char *hostsName, size_t hostsNameBytes, char *words, size_t size)
@@ -543,7 +543,7 @@ static const char *const kWords[] =
 	"Your game is on the list",                                   // kOnlineWordsRelayListed
 	"No relay answered: your game is open on this network only",  // kOnlineWordsRelayNone
 	"Your game's room on the relay has gone",                     // kOnlineWordsRelayGone
-	// The check code, for friends and for strangers (the owner's ruling, 2026-11-09: always shown on both screens; friends compare it
+	// The check code, for friends and for strangers (2026-11-09: always shown on both screens; friends compare it
 	// outside the game; a stranger may go on without, told what that means; the game's own chat is never the way to compare, since it runs
 	// over the very connection the code checks)
 	"Friends compare it by voice or Discord, never in the game's chat: the same 6 digits means nobody is in between",  // kOnlineWordsCheckCodeMeans
@@ -660,7 +660,7 @@ void OnlineScreens_PlayLineWords(bool isHost, const char *safeRegion, int ms, in
 
 	OnlineWords const start = isHost ? kOnlineWordsHostingThrough : kOnlineWordsJoinedThrough;
 
-	// Each time says what it measures (the owner, 2026-11-09): the host's is to the relay server and back; a joiner's goes to the host and
+	// Each time says what it measures (2026-11-09): the host's is to the relay server and back; a joiner's goes to the host and
 	// back, through the server, and its own time to the server and back, measured on the games page, follows when it has one
 	if (ms < 0)
 	{
@@ -706,7 +706,7 @@ void OnlineScreens_RoomGoneWords(const char *safeWhy, char *words, size_t size)
 	words[size - 1] = '\0';
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port: see online_screens.h
+// Added 2026-11-09 for the AvP port: see online_screens.h
 void OnlineScreens_CheckCodeWords(const char *digits, char *words, size_t size)
 {
 	if (size == 0)

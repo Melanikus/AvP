@@ -1,13 +1,13 @@
-// The host page's rules, with nothing of the game's in them, so a test can try every case (host_page_test). Written 2026-11-11 by
-// Melanikus for the AvP port (beta.2). host_page.h says what the page is for.
+// The host page's rules, with nothing of the game's in them, so a test can try every case (host_page_test). Written 2026-11-11
+// for the AvP port (beta.2). host_page.h says what the page is for.
 //
-// THE OWNER'S RULINGS IT CARRIES (his own words, as PO keeps them):
-//   R-SRV-5 "Their friends will make servers and they will choose their friends' server", "Not 'least'" [ping]: the player chooses, and
-//           the rows are in servers.cfg's order, never sorted by ping.
-//   R-SRV-6 "No auto choice, they choose": the page opens with nothing chosen, its first row is the page's own question, which chooses
-//           nothing, and the cursor starts there. Only Enter on a server's row chooses it.
-//   R-SRV-7 "Yes 'host' <ny - ping>, <eu - ping>, <we - ping> on host screen": each server with its round trip.
-//   R-SRV-1 "Each server should show": every servers.cfg line has a row, even one that can't be chosen, which says why.
+// WHAT IT KEEPS TO:
+//   - friends make servers and players choose their friends': the player chooses, and
+//     the rows are in servers.cfg's order, never sorted by ping.
+//   - nothing is chosen for the player: the page opens with nothing chosen, its first row is the page's own question, which chooses
+//     nothing, and the cursor starts there. Only Enter on a server's row chooses it.
+//   - each server is shown with its round trip.
+//   - each server shows: every servers.cfg line has a row, even one that can't be chosen, which says why.
 //
 // EVERY LINE THE SAME WAY. Every row is decided by the same functions below from what relay_list.cpp says of its line (RelayList_LineNow):
 // nothing here asks which line it is.
@@ -99,16 +99,16 @@ inline HostPageColumn HostPage_Column(int column)
 // Where a line that can't be chosen says why: from the ping column to the right edge
 inline HostPageColumn HostPage_WhyColumn(void)
 {
-	// From the games column on: the ping column shows every line's own round trip, whatever else is true of it (modified 2026-11-11, the
-	// owner's "We should show the server ping to the user if no games are up")
+	// From the games column on: the ping column shows every line's own round trip, whatever else is true of it (modified 2026-11-11: a line
+	// shows its ping even with no games up)
 	HostPageColumn const games = HostPage_Column(kHostPageColumnGames);
 	HostPageColumn const region = HostPage_Column(kHostPageColumnRegion);
 	HostPageColumn const why = { games.x, region.x + region.width - games.x };
 	return why;
 }
 
-// A line's ping, on every row, games or none (the owner, 2026-11-11: "We should show the server ping to the user if no games are up"): the
-// round trip of its last visit ("42 ms", taken as 9999 above that), or askingWords ("Asking...", PO's word) while its first answer is still
+// A line's ping, on every row, games or none (2026-11-11: shown even with no games up): the
+// round trip of its last visit ("42 ms", taken as 9999 above that), or askingWords ("Asking...") while its first answer is still
 // to come, or "-" for a line that has no number and isn't being asked (no yes, not asked, or no answer: its row says why). Always ended.
 inline void HostPage_PingWords(int pingMs, int lineState, const char *msWords, const char *askingWords, char *out, size_t room)
 {
