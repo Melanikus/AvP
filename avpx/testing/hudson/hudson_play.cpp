@@ -23,12 +23,12 @@
 #include "gamedef.h"
 #include "logstring.h"
 #include "bh_types.h"
-#include "bh_lift_door.h"     // doorwalls=yes: a lift door's state (Frost 2026-11-20)
+#include "bh_lift_door.h"     // doorwalls=yes: a lift door's state
 #include "bh_switch_door.h"   // and a switch door's
 #include "dynblock.h"
 #include "dynamics.h"
 #include "bh_alien.h"
-#include "bh_facehugger.h"   // facehuggers as targets, and one on his face (Frost 2026-11-20)
+#include "bh_facehugger.h"   // facehuggers as targets, and one on his face
 #include "pvisible.h"
 #include "weapons.h"
 #include "pldghost.h"
@@ -49,6 +49,7 @@
 #include "platform_time.h"
 #include "render_seam.h"   // RenderSeam_FixedTime
 
+// The game's own count of frames since the level started.
 extern int GlobalFrameCounter;
 
 // The clock every one of his timers runs on (how long a step has taken, how long he has looked for a way, how long an alien has been after him). It is the wall clock, except
@@ -70,16 +71,23 @@ static DWORD HisClock()
 	return last;
 }
 
+// The game's record of the player's body in the level.
 extern DISPLAYBLOCK *Player;
+// How long the last frame took, in the game's own units, where 65536 is a second.
 extern int NormalFrameTime;
+// How many things (creatures, doors, switches and the like) are active in the level now: the length of ActiveStBlockList.
 extern int NumActiveStBlocks;
+// The game's list of every active thing in the level, each as a strategy block.
 extern STRATEGYBLOCK *ActiveStBlockList[];
+// The game's description of the view being drawn: where the camera is and which way it looks.
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
+// The game's test of whether an object can be seen from a position within maxRange, with one other object not counted as being in the way.
 extern int IsThisObjectVisibleFromThisPosition_WithIgnore(DISPLAYBLOCK *objectPtr, DISPLAYBLOCK *ignoredObjectPtr, VECTORCH *positionPtr, int maxRange);
 extern void GetTargetingPointOfObject_Far(STRATEGYBLOCK *sbPtr, VECTORCH *targetPtr); // targeting.cpp: where the game's own soldiers aim at someone, the chest if there is one
 extern void Hudson_MoveHimOnFoot(const VECTORCH &place); // hudson.cpp
 extern DAMAGE_PROFILE certainDeath; // equipment.cpp: more damage than anything can take
 extern bool Coop_LevelChangeIsDue(void); // pldnet.cpp
+// The game's co-op code (pldnet.cpp): tells it that the change to the next level has begun.
 extern void Coop_LevelChangeHasStarted(void);
 
 // pmove.cpp's TURNSCALE: how fast he turns with the control at full
@@ -90,25 +98,40 @@ static const int kUseKeyReachesAhead = 3000;
 
 // How close counts as there, in mm
 static const int kPickedUpFrom = 400;
+// How near, in millimetres, he has to be to shoot at what a step names, with it in sight.
 static const int kShootFrom = 6000;
+// How far, in millimetres, he looks for something that can hurt him, which he deals with before the step.
 static const int kFightsFrom = 12000;
+// How near, in millimetres, he walks up to something before he uses claws or blades on it.
 static const int kClawsReach = 2500;
 
 // How long each thing gets, in milliseconds
 static const DWORD kWaitForTheLevelToEnd = 60000;
+// How long, in milliseconds, a kill step may go on shooting before he gives it up. It is the patience DoTheShooting is given for a kill step.
 static const DWORD kGiveUpOnAKill = 30000;
+// How long, in milliseconds, he fights one thing before it is killed for him, a cheat the log names.
 static const DWORD kGiveUpOnAFight = 30000;
+// How long, in milliseconds, a step that shoots at something may go on before he gives it up. It is the patience DoTheShooting is given for such a step.
 static const DWORD kGiveUpOnShootingSomething = 20000;
+// How long, in milliseconds, one step may take before he is moved to it, which is a cheat. stepseconds= can change it (aStepHasTakenTooLong).
 static const DWORD kAStepHasTakenTooLong = 180000;
 static DWORD aStepHasTakenTooLong = kAStepHasTakenTooLong;   // the same, or stepseconds='s (HudsonPlay_SetStepSeconds)
+// The least time, in milliseconds, between two times his health is filled when it has run out, each of which is a cheat.
 static const DWORD kLeastTimeBetweenFillingHisHealth = 1000;
+// How long, in milliseconds, he stands on the place of a walk-into step for its switch to go off.
 static const DWORD kStandOnAPlaceFor = 1500;
+// How long, in milliseconds, a pick-up step waits for the thing to be picked up.
 static const DWORD kWaitToPickUp = 6000;
+// The time, in milliseconds, between two presses of the use key on the same switch.
 static const DWORD kTimeBetweenPresses = 2000;
+// How many times he presses the same switch before he goes on, whatever state it is in.
 static const int kMostPresses = 3;
+// How long, in milliseconds, a rescue move for a stuck marine goes on, other than a nudge, which has its own time.
 static const DWORD kRescueLasts = 500;
-static const DWORD kNudgeLasts = 150;   // a nudge left or right, or a back-up, at half his speed: about half a metre (Frost 2026-11-20, the owner: "move backward less")
+static const DWORD kNudgeLasts = 150;   // a nudge left or right, or a back-up, at half his speed: about half a metre 
+// How often, in milliseconds, the log says where he is while he plays.
 static const DWORD kSayWhereHeIsEvery = 10000;
+// How many places of the grid a search for a way looks at in one frame, so that a long search is spread over many frames.
 static const int kPlacesToSearchEachFrame = 3000;
 
 // How far above the floor he's put when he's moved, in mm, so that he's never put through it. He drops the rest of the way.
@@ -116,43 +139,61 @@ static const int kPutAboveTheFloor = 100;
 
 // How far off his way he has to be, in mm, before he looks for a new way from where he is, and how often he does that. A fight or a fall can leave him far from it.
 static const int kLookAgainIfThisFarOff = 3000;
+// The most often, in milliseconds, that he may look for a new way because he is far off the one he has.
 static const DWORD kLookAgainNoMoreOftenThan = 2000;
 
 // The game's angle for a quarter of a circle, and for an eighth: past the first he's turned a long way from where he's going, and it's over when he's back within the second
 static const int kBigTurnIsOver = 1024;
+// A big turn is over once he is back within this much of where he is going: an eighth of a circle in the game's angle.
 static const int kBigTurnEndsWithin = 512;
 
 // What the ribbon shows. hudson_play_ribbon.h says what it is. The route is where he means to walk and the trail is where he's been. A step he's done goes dark.
 static const HudsonPlayRibbonColour kRouteColour = { 255, 170, 30 };
+// The colour of the trail on the ribbon: where he has been.
 static const HudsonPlayRibbonColour kTrailColour = { 40, 200, 255 };
+// The colour of the block that marks a step still to do.
 static const HudsonPlayRibbonColour kStepToDoColour = { 60, 255, 90 };
+// The colour of the block that marks a step that is done.
 static const HudsonPlayRibbonColour kStepDoneColour = { 30, 110, 50 };
+// The colour of the post that marks where a cheat was used.
 static const HudsonPlayRibbonColour kCheatColour = { 255, 30, 30 };
 static const int kRouteOffTheFloor = 90;   // above the trail, so that the route shows where they lie together
 static const int kTrailOffTheFloor = 50;   // high enough off the floor that the two never fight over which is in front
+// How far he walks, in millimetres, between two points of the trail.
 static const int kTrailPointEvery = 500;
+// The most points the trail keeps. A long run does not grow it past this.
 static const size_t kTrailMostPoints = 8000;
+// Half the width, in millimetres, of the block the ribbon shows at a step's place.
 static const int kStepBlockHalfWidth = 300;
+// The height, in millimetres, of the block the ribbon shows at a step's place.
 static const int kStepBlockHeight = 1000;
+// Half the width, in millimetres, of the post the ribbon shows where a cheat was used.
 static const int kCheatPostHalfWidth = 200;
+// The height, in millimetres, of the post the ribbon shows where a cheat was used.
 static const int kCheatPostHeight = 2500;
 
-// A second Hudson, following the first, side by side, as the user asked: "2 players side by side completing the map". How close is close enough, in mm, how often he looks for him again,
+// A second Hudson, following the first, side by side: two players side by side completing the map. How close is close enough, in mm, how often he looks for him again,
 // and how far behind he has to be before he can be moved up to him, which is a cheat. When the first is moved, by a cheat of his own, the second comes too at once: a jump in where the first is,
 // further than anyone runs in a frame, is that.
 static const int kCloseEnoughToHim = 2500;
+// How far behind the first, in millimetres, the second may be before he can be moved up to him, which is a cheat.
 static const int kTooFarBehind = 12000;
+// How often, in milliseconds, the second looks for where the first is.
 static const DWORD kLookForHimEvery = 1500;
 // A message that comes late, or several that come at once, makes the first Hudson jump on this machine as well, by as far as he ran meanwhile. In the first lift pair a stall made one of
 // 8.7 m, and a hop of 18 m came after he'd stood still, so neither speed nor a small distance tells the two apart. Only a jump bigger than any stall makes counts.
 static const int kHeWasMovedFurtherThan = 15000;
 
-// The user's rule for the two: "the follower getting close but never on top of him". The second aims for a spot this far behind the first and this far to one side, so that he can see past
+// The follower stays close but never on top of the first. The second aims for a spot this far behind the first and this far to one side, so that he can see past
 // him. He stops walking when he's at that spot or this near the first, and if he's ever nearer than kNeverNearerThan, he steps back. A hop puts him at the same spot, on floor the grid has.
 static const int kBehindHimBy = 2000;
+// How far to one side of the first, in millimetres, the second aims to stand.
 static const int kToOneSideBy = 800;
+// How near, across the floor and in millimetres, the second has to be to the spot he aims for to count as there.
 static const int kAtTheSpotWithin = 600;
+// How near the first, in millimetres, the second stops walking.
 static const int kStopsWithin = 1500;
+// The nearest, in millimetres, the second may be to the first before he steps back.
 static const int kNeverNearerThan = 1000;
 
 // On a lift's car the two keep a metre between their squares. The first stands on the far side of the middle from where he got on, and the second gets on only if there's room for that.
@@ -164,16 +205,21 @@ static const int kJoinTheRideFromWithin = 3000;
 
 // When the grid knows no way from the second to the first, but the first is this near and on much the same level, the second walks straight at him, as a player would. A lift's car is such a place.
 static const int kWalkStraightAtHimWithin = 8000;
+// How near in height, in millimetres, two places have to be to count as the same level.
 static const int kSameLevelWithin = 1000;
 
-// Waiting for each other, the user's rule: "They should cheat the least amount possible, and if not hard, make them wait for each other". The first stops for the second when the second is
+// Waiting for each other, with the rule that they cheat the least amount possible and, if not hard, wait for each other. The first stops for the second when the second is
 // far behind, and before a switch, until the second is beside him, so that both go through together. He waits this long at most and then goes on. The second is only moved up to him after
 // being too far behind for longer than that, so that a wait always comes first.
 static const int kWaitWhenFurtherThan = 8000;
-static const int kBesideHim = 4000;    // the user's "within about 4 m", before each new leg
+static const int kBesideHim = 4000;    // within about 4 m, before each new leg
+// How near, in millimetres, the first must be to a press or walk-into step for the wait for the second before its switch to apply.
 static const int kWaitBeforeTheStepWithin = 6000;
+// The longest, in milliseconds, the first waits for the second before he goes on.
 static const DWORD kWaitAtMost = 20000;
+// How long, in milliseconds, after a wait ran out the first may wait again.
 static const DWORD kWaitAgainAfter = 10000;
+// How long, in milliseconds, the second may be too far behind before he is moved up to the first: longer than the first waits, so that a wait always comes first.
 static const DWORD kCatchUpAfter = kWaitAtMost + 5000;
 
 // How often each machine looks at the step's switches and the lifts, to say when one changes. The two logs say the same if the two games agree.
@@ -185,15 +231,22 @@ static const int kSayAFallOfMoreThan = 2000;
 // Riding a lift. See "Riding a lift" further down for how it goes.
 static const int kMostLifts = 64;                    // more than any stock level has: invasion has 5
 static const int kLandingWithin = 500;               // how near in height a landing's floor has to be to where the top of the car stops
+// How far past the edge of a lift's car, in millimetres, the landing beside it is looked for.
 static const int kLookForTheLandingPastTheEdge = 700;
 static const int kLandingClearOfTheCar = 200;        // between his square and the car's, on a landing
 static const int kTheCarIsLevelWithin = 60;          // how near its end the car has to be to count as stopped there. It snaps to its end when it stops
 static const int kMostLiftsInARow = 3;               // how many lifts one plan can chain together
+// The most rides on lifts one step may take.
 static const int kMostRidesForAStep = 6;
+// The longest, in milliseconds, he waits for a lift's car to come before he gives up the ride.
 static const DWORD kWaitForTheCarAtMost = 40000;
+// The longest, in milliseconds, he takes to get onto the car before he waits for it again.
 static const DWORD kGetOnAtMost = 6000;
+// The longest, in milliseconds, a ride may take before he gives it up.
 static const DWORD kRideAtMost = 30000;
+// The longest, in milliseconds, he takes to get off the car before he gives the ride up.
 static const DWORD kGetOffAtMost = 6000;
+// How often, in milliseconds, the second looks again for a lift that helps him.
 static const DWORD kTheSecondPlansNoMoreOftenThan = 5000;
 
 // The lift test's lines: one for each body near a lift this often. Near is above its shaft with this much to spare on every side, and from this far over its top stop to this far
@@ -202,9 +255,12 @@ static const DWORD kTheSecondPlansNoMoreOftenThan = 5000;
 // his landing, and the car stops at the same heights on both machines. That reader isn't in the repository yet: tools/hudson/read-play-pair.js reads the other lift lines and
 // leaves these out.
 static const DWORD kSayWhereEachIsNearALiftEvery = 100;
+// How far past the sides of a lift's shaft, in millimetres, a body counts as near it.
 static const int kNearALiftAcross = 3000;
+// How far above the car's top stop and below its bottom one, in millimetres, a body counts as near the lift.
 static const int kNearALiftUpOrDown = 2000;
 
+// What he is doing with the step he is on: waiting for the grid, starting a step, finding the way, walking, doing the step, having finished the list, or stopped.
 enum Phase
 {
 	kWaitingForTheGrid,
@@ -216,30 +272,52 @@ enum Phase
 	kStopped
 };
 
+// The level's list of steps, in the order he does them.
 static std::vector<HudsonPlayStep> steps;
+// Which of the steps he is on.
 static size_t stepAt = 0;
+// Which Phase he is in.
 static Phase phase = kWaitingForTheGrid;
+// The way he follows now: the points of the grid from where he was to where the step is, or as far as the grid knows.
 static std::vector<HudsonGridPoint> way;
+// How far along way he has got.
 static size_t wayAt = 0;
+// True when way reaches the step's place, and false when it only goes as far as the grid knows a way.
 static bool wayGoesAllTheWay = false;
+// When the present phase began, by his clock.
 static DWORD phaseStartedAt = 0;
+// When he began to shoot at what the step names, or 0 before.
 static DWORD shootingStartedAt = 0;
+// How the thing the step is about was before he did the step, in words, to say whether it changed.
 static std::string stateBefore;
+// How many times he has pressed the use key for this step.
 static int pressesTried = 0;
+// When he last pressed the use key, by his clock.
 static DWORD lastPressAt = 0;
+// How many steps have worked so far, for the result.
 static int stepsThatWorked = 0;
 
+// Where he was when he was last seen to move any distance, so that standing still can be told.
 static VECTORCH placeLastSeenAt = { 0, 0, 0 };
+// When he last moved far enough from placeLastSeenAt, by his clock.
 static DWORD placeLastChangedAt = 0;
+// How many times in a row he has been stuck at the same place, which decides how the next rescue goes.
 static int timesStuckHere = 0;
+// The move that is being used to get him unstuck now.
 static HudsonPlayRescue rescue = kHudsonPlayFindTheWayAgain;
+// When the present rescue move ends, by his clock.
 static DWORD rescueUntil = 0;
+// When the log last said where he is.
 static DWORD saidWhereAt = 0;
 
+// True for the second of two Hudsons, who follows the first and has no steps of his own.
 static bool following = false;
+// The other Hudson's body, when this one is the second and has found it, or 0.
 static const STRATEGYBLOCK *otherPlayer = 0;
+// When the second last looked for the first, by his clock.
 static DWORD lookedForHimAt = 0;
 static DWORD farBehindSince = 0;      // 0 while he isn't too far behind
+// True while the second walks straight at the first because the grid has no way to him.
 static bool walkingStraightAtHim = false;
 static bool lookAgainNextFrame = false;   // he's been moved, at the end of this frame, and the way on is looked for from where he lands
 
@@ -249,47 +327,63 @@ static bool legWaitIsDue = false;        // the first waits for the second to be
 static bool switchWaitIsDue = false;     // and before the step's switch, once
 static DWORD firstLastMovedAt = 0;       // when the first Hudson last moved, as this machine sees him
 static VECTORCH rideSpot = { 0, 0, 0 };  // where on the car he stands to ride
+// False after a wait ran out, until the second has been beside him, so that the first does not wait for ever.
 static bool mayWaitAgain = true;
+// When the last wait for the second ran out, by his clock.
 static DWORD waitRanOutAt = 0;
+// How many times the first has waited for the second, for the result.
 static int waitsDone = 0;
+// How long the first has waited for the second in all, in milliseconds, for the result.
 static DWORD waitedMilliseconds = 0;
 
 // What each machine watches, to say when it changes: the switch or whatever else each step is about, and every lift. The second Hudson has the list only for this.
 static std::vector<HudsonPlayStep> watchedSteps;
+// How each thing that is watched was the last time anyone looked, by its name, so that a change is said once.
 static std::map<std::string, std::string> watchedStates;
+// When the watched things were last looked at, by the tick clock.
 static DWORD lookedAtWhatsWatchedAt = 0;
+// True once the log has said that he is on a lift, so it is said once for each time.
 static bool saidHesOnALift = false;
 static bool heWasJustMoved = false;   // the first Hudson was moved by a cheat, and the second hasn't done anything about it yet
 static int gunToHold = 0;             // playgun=: the slot of the gun he's given, or 0
-static bool holdingFire = false;      // HudsonPlay_HoldFire: under the lane probe's watch he never fights (probe v3, Frost 2026-11-20)
-static bool throwingFlares = false;   // HudsonPlay_ThrowFlares: flares=yes (Frost 2026-11-20)
+static bool holdingFire = false;      // HudsonPlay_HoldFire: under the lane probe's watch he never fights (probe v3)
+static bool throwingFlares = false;   // HudsonPlay_ThrowFlares: flares=yes
 static int flaresAtAliens = 0;        // the flares that went, at aliens
-static bool aimingAtTheNearest = false;      // HudsonPlay_AimAtTheNearest: aimnearest=yes (Frost 2026-11-20)
-static bool holdingHisGround = false;        // HudsonPlay_HoldHisGround: holdground=yes (Frost 2026-11-20)
-static bool crouchingAnywhere = false;       // HudsonPlay_CrouchAnywhere: crouchanywhere=yes (Frost 2026-11-20)
-static bool doorWalls = false;               // HudsonPlay_DoorWalls: doorwalls=yes (Frost 2026-11-20)
+static bool aimingAtTheNearest = false;      // HudsonPlay_AimAtTheNearest: aimnearest=yes
+static bool holdingHisGround = false;        // HudsonPlay_HoldHisGround: holdground=yes
+static bool crouchingAnywhere = false;       // HudsonPlay_CrouchAnywhere: crouchanywhere=yes
+static bool doorWalls = false;               // HudsonPlay_DoorWalls: doorwalls=yes
 static bool ribbonOff = false;               // HudsonPlay_RibbonOff: ribbon=off
-static bool showingStatus = false;           // HudsonPlay_ShowStatus: status=on (Frost 2026-11-20)
-static int rearGuardWithin = 0;              // HudsonPlay_RearGuard: rearguard=MM (Frost 2026-11-20)
+static bool showingStatus = false;           // HudsonPlay_ShowStatus: status=on
+static int rearGuardWithin = 0;              // HudsonPlay_RearGuard: rearguard=MM
 static char statusLine[200] = "";            // what it says this frame
 static DWORD waitingForAWayAt = 0;           // the last frame WaitForAWay ran, for the status line
 static std::string shutDoorsSaid;           // the shut doors as last given to his grid, so a change is seen
 static STRATEGYBLOCK const *aimedAt = 0;     // the alien his view is on, for the lane probe's AIM line
+// How far, in millimetres, the alien his view is on is from him, for the lane probe's AIM line.
 static int aimedAtDistance = 0;
+// Whether he sees the alien his view is on, for the lane probe's AIM line.
 static bool aimedAtSeen = false;
 static char const *holdWord = "-";           // "-", "stand" or "back", for the AIM line
+// How many times he has held his ground against an alien ahead of him (holdground=).
 static int holdsMade = 0;
-static int shootingWithin = 0;               // HudsonPlay_ShootWithin: shootwithin= (Frost 2026-11-20)
+static int shootingWithin = 0;               // HudsonPlay_ShootWithin: shootwithin=
 static unsigned long shootingDelay = 0;      // shootdelay=
 static bool bursting = false, burstWaiting = false;   // a burst going on; one ended and not yet taken for the SHOT line
+// The thing the present or last burst of fire was at.
 static STRATEGYBLOCK const *burstAt = 0;
 static char burstName[SB_NAME_LENGTH];         // its strategy name: SB_NAME_LENGTH bytes, not text, compared as bytes only
 static std::string burstTitle;                // what the log calls it (HudsonStrategies_Title), taken when the burst began
-static bool burstAtAHugger = false;           // and whether it was at a facehugger, for the SHOT line (Frost 2026-11-20)
+static bool burstAtAHugger = false;           // and whether it was at a facehugger, for the SHOT line
+// The present or last burst: how far, in millimetres, the thing was when it began, and its health then and at the burst's last frame (the game's 16.16).
 static int burstDistance = 0, burstHealthBefore = 0, burstHealthAfter = 0;
+// True when the thing the last burst was at died.
 static bool burstDied = false;
+// True once the gun that playgun= names has been given to him.
 static bool gunGiven = false;
+// True once that gun is the one he holds.
 static bool gunInHand = false;
+// The weapon slot the log last said he holds, so that a change is said once.
 static int gunSlotSaid = -2;
 
 // Each platform lift in the level, as the riding needs it. Its car's x and z never change, only its height (bh_platform_lift.cpp). The end at the top is 0 and the bottom 1.
@@ -301,6 +395,7 @@ struct LiftEnd
 	HudsonGridPoint landing;      // the floor beside the shaft at this end
 };
 
+// A platform lift in the level as riding needs it: its car, where the car's middle is, its size, and what each end of the shaft is like.
 struct Lift
 {
 	STRATEGYBLOCK const *car;
@@ -310,15 +405,20 @@ struct Lift
 	LiftEnd ends[2];
 };
 
+// Every lift in the level, found once.
 static std::vector<Lift> lifts;
 
 // Further down, with the rest of the lifts
 static bool OverTheCar(Lift const &lift, VECTORCH const &place, int toSpare = 0);
+// Whether a place is over a lift's car that is not level with the given height of feet. Declared here, defined further down.
 static bool OverACarThatIsntLevelWith(VECTORCH const &place, int feetY);
+// Whether he is standing on a car that is moving. Declared here, defined further down.
 static bool OnACarThatsMoving();
+// True once the level's lifts have been found.
 static bool liftsAreKnown = false;
 static std::map<int, std::vector<uint8_t> > reachedFromALanding;   // what can be walked to from each landing, by lift number times 2 plus the end. The grid never changes, so neither does this
 
+// Where a ride on a lift has got to: not riding, walking to the lift, waiting for the car, getting on, riding, or getting off.
 enum RideStage
 {
 	kNotRiding,
@@ -329,64 +429,98 @@ enum RideStage
 	kGettingOff
 };
 
+// Which RideStage he is in.
 static RideStage rideStage = kNotRiding;
+// Which of the lifts he rides, or -1 for none.
 static int rideLift = -1;
 static int rideFrom = 0;              // the end he gets on at
+// When the present RideStage began, by his clock.
 static DWORD rideStageAt = 0;
 static bool noLiftHelps = false;      // the last plan found none. The first doesn't plan again on this step, and the second waits a while
+// When a ride was last planned, by his clock, so that a plan is not made again at once.
 static DWORD plannedARideAt = 0;
+// How many rides this step has taken so far.
 static int ridesThisStep = 0;
+// How many rides he has finished in all, for the result.
 static int ridesDone = 0;
 
+// True when the ribbon is shown: the route he means to walk, the trail he has walked and the blocks for the steps.
 static bool ribbonIsOn = false;
+// Where he has been, as points on the grid, for the ribbon.
 static std::vector<HudsonGridPoint> trail;
+// Where each cheat was used, for the ribbon's posts.
 static std::vector<HudsonGridPoint> cheatPlaces;
 
+// True when he walked on the last frame, which is what the count of straying counts from.
 static bool walkedLastFrame = false;
+// How far, in millimetres, he is now from the way he follows.
 static int offTheWayNow = 0;
+// True when he is on the way he follows, and not on the other side of something from it.
 static bool onTheWayNow = true;
+// How many big turns (more than a quarter of a circle off where he is going) he has made, for the result.
 static int bigTurns = 0;
+// True while a big turn is going on.
 static bool inABigTurn = false;
+// When he last looked for a new way because he was far off his way, by his clock.
 static DWORD lookedAgainBecauseOffAt = 0;
 // How well he's following his way, for the run's result
 static double strayAdded = 0.0;
+// How many frames he has been walking, for the average of how far he strays.
 static int strayFrames = 0;
+// The farthest, in millimetres, he has been from his way.
 static int strayMost = 0;
+// How many times he has been stuck, for the result.
 static int stuckTimes = 0;
+// How long he has been stuck in all, in milliseconds, for the result.
 static DWORD stuckMilliseconds = 0;
+// When the last frame was, by his clock, so that a frame's length can be told.
 static DWORD lastFrameAt = 0;
 
+// When the log last said something every second, by his clock.
 static DWORD saidThisSecondAt = 0;
+// How many of those once-a-second lines have been said.
 static int secondsSaid = 0;
-static int movedEachWay[3] = { 0, 0, 0 };     // SayHisSpeeds: mm walked forwards, sideways and backwards of his facing, by HudsonPlayMoveKind (Frost 2026-11-20)
+static int movedEachWay[3] = { 0, 0, 0 };     // SayHisSpeeds: mm walked forwards, sideways and backwards of his facing, by HudsonPlayMoveKind
 static int secondsEachWay[3] = { 0, 0, 0 };   // and the seconds of it
-static int secondsBackTurning = 0, movedBackTurning = 0;   // the backward seconds with a turn over 90 degrees, and how far they went (inertia; Bishop on 235943)
+static int secondsBackTurning = 0, movedBackTurning = 0;   // the backward seconds with a turn over 90 degrees, and how far they went (inertia; the run 235943)
 static int facingXASecondAgo = 0, facingZASecondAgo = 65536;   // his facing at the last second's line, for its turn
+// Where he was at the last of those lines, for how far he moved in a second.
 static VECTORCH placeASecondAgo = { 0, 0, 0 };
 
+// How many cheats have been used, for the result.
 static int cheatsUsed = 0;
+// When the present step began, by his clock.
 static DWORD stepStartedAt = 0;
-static int targetHealthAtStart = 0;   // the step's target's health when the step began (HudsonPlay_TargetIsGone; Frost 2026-11-20)
+static int targetHealthAtStart = 0;   // the step's target's health when the step began (HudsonPlay_TargetIsGone)
+// True when he has been moved to this step by a cheat.
 static bool movedToThisStep = false;
+// True when he is to be moved, at the end of this frame, to moveHimTo.
 static bool moveIsWanted = false;
+// Where he is to be moved at the end of the frame.
 static VECTORCH moveHimTo = { 0, 0, 0 };
+// His health when he started, which is what is filled back when it runs out.
 static int healthAtTheStart = 0;
+// When his health was last filled, by his clock.
 static DWORD filledHisHealthAt = 0;
 
+// The exit code he stopped with.
 static int endCode = 0;
+// The words that say why he stopped.
 static const char *endWords = "";
 
+// The name of the room a thing is in, or a word that says it is in none.
 static std::string RoomOf(const STRATEGYBLOCK *block)
 {
 	return block && block->containingModule && block->containingModule->name ? block->containingModule->name : "(no room)";
 }
 
-// A place in the log's words, millimetres, y down. Frost 2026-11-20
+// A place in the log's words, millimetres, y down
 static std::string PlaceWords(VECTORCH const &v)
 {
 	return std::to_string(v.vx) + " " + std::to_string(v.vy) + " " + std::to_string(v.vz);
 }
 
+// Writes one line in the log about the step he is on: its number, where he is, and what is said.
 static void SayAboutTheStep(std::string const &what)
 {
 	char line[300];
@@ -406,6 +540,7 @@ static void SayAboutTheStep(std::string const &what)
 	LogString(std::string(line) + RoomOf(Player->ObStrategyBlock));
 }
 
+// The words for a kind of step, as the log says it (press, walk into, pick up, destroy and so on).
 static char const *KindWord(HudsonPlayKind kind)
 {
 	switch (kind)
@@ -422,6 +557,7 @@ static char const *KindWord(HudsonPlayKind kind)
 	}
 }
 
+// The words for the step he is on, for the log: its kind and its name. For the second, the other Hudson.
 static std::string StepTitle()
 {
 	if (following)
@@ -432,6 +568,7 @@ static std::string StepTitle()
 	return std::string(KindWord(steps[stepAt].kind)) + " " + steps[stepAt].name;
 }
 
+// Stops him: remembers the exit code and the words that say why.
 static void Stop(int code, const char *words)
 {
 	phase = kStopped;
@@ -439,6 +576,7 @@ static void Stop(int code, const char *words)
 	endWords = words;
 }
 
+// Goes on to the next step, counting the one just finished as having worked if it did.
 static void NextStep(bool itWorked)
 {
 	if (itWorked)
@@ -451,6 +589,7 @@ static void NextStep(bool itWorked)
 	phaseStartedAt = HisClock();
 }
 
+// The straight distance, in millimetres, between two places.
 static int DistanceTo(VECTORCH const &from, VECTORCH const &to)
 {
 	double const x = (double)to.vx - from.vx, y = (double)to.vy - from.vy, z = (double)to.vz - from.vz;
@@ -458,6 +597,7 @@ static int DistanceTo(VECTORCH const &from, VECTORCH const &to)
 	return (int)sqrt(x * x + y * y + z * z);
 }
 
+// The place of the step he is on, as a point.
 static VECTORCH StepPlace()
 {
 	HudsonPlayStep const &step = steps[stepAt];
@@ -484,6 +624,7 @@ static VECTORCH WhereItIs(const STRATEGYBLOCK *target, VECTORCH const &fromTheLi
 
 // ---- Cheats. Each one is counted and logged, with where he was and why.
 
+// Counts and logs a cheat, with where he was and why, and keeps the place for the ribbon.
 static void SayTheCheat(std::string const &what, std::string const &why)
 {
 	char number[20];
@@ -537,7 +678,7 @@ static bool FindTheFloorNear(VECTORCH const &place, HudsonGridPoint *floor)
 
 // Puts him on the floor nearest the step, once for each step. If there's none, he's left where he is, because being put at the place on the list could put him inside a wall. A walk-in
 // switch is different: it's a box of air, and that place is inside it, as long as it's in a room. He just falls from there.
-// Is there floor behind him to back up onto: a grid floor about 700 mm behind him, at his height (a step up or down at most)? Frost 2026-11-20
+// Is there floor behind him to back up onto: a grid floor about 700 mm behind him, at his height (a step up or down at most)?
 static bool FloorBehindHim()
 {
 	DYNAMICSBLOCK const *const dyn = Player->ObStrategyBlock->DynPtr;
@@ -557,7 +698,7 @@ static bool FloorBehindHim()
 }
 
 // A floor of his grid by a switch, within the use key's reach and not under or on it: of 8 places 1.2 m round it, the floors 0.5 to 2.5 m across from it and
-// at or under its height (2.5 m at most), the nearest to him. The 22:26 run's step limit put him at opslev01's own point, in its console. Frost 2026-11-20
+// at or under its height (2.5 m at most), the nearest to him. The 22:26 run's step limit put him at opslev01's own point, in its console
 static bool NearTheSwitchNotOnIt(VECTORCH const &place, HudsonGridPoint *best)
 {
 	static const int kRound[8][2] = { { 10, 0 }, { -10, 0 }, { 0, 10 }, { 0, -10 }, { 7, 7 }, { 7, -7 }, { -7, 7 }, { -7, -7 } };
@@ -598,6 +739,7 @@ static bool NearTheSwitchNotOnIt(VECTORCH const &place, HudsonGridPoint *best)
 	return found;
 }
 
+// A cheat: moves him to the place of the step, or to where the thing it names is, on a floor point of his grid, and says why.
 static void MoveHimToTheStep(std::string const &why, DWORD now)
 {
 	movedToThisStep = true;
@@ -648,7 +790,7 @@ static void KillItForHim(STRATEGYBLOCK *target, std::string const &name, std::st
 }
 
 // Is a facehugger on his face (FHNS_Attack, after him)? It kills him there, again each FACEHUGGER_NEARATTACKTIME, and in the real game that's his death whatever his
-// health (the owner 22:51: "we died to face huggers, we're cheating"). For the refill's cause and the lane probe's LATCH line. Frost 2026-11-20
+// health. For the refill's cause and the lane probe's LATCH line
 bool HudsonPlay_AHuggerIsOnHim()
 {
 	if (!Player || !Player->ObStrategyBlock)
@@ -699,6 +841,7 @@ static void KeepHimAlive(PLAYER_STATUS *status, DWORD now)
 
 // ---- What he does with his hands and feet. These are the fields the keyboard and mouse fill in.
 
+// Turns him a little towards a place across the floor, with the turning control the keyboard and mouse would fill in.
 static void TurnTowards(PLAYER_STATUS *status, DYNAMICSBLOCK const *dyn, int toX, int toZ)
 {
 	int const angle = HudsonPlay_AngleToTurn(dyn->OrientMat.mat31, dyn->OrientMat.mat33, toX, toZ);
@@ -727,10 +870,11 @@ static void LookUpOrDownAt(PLAYER_STATUS *status, VECTORCH const &point)
 }
 
 // He crouches where only a crouched marine fits, measured on his grid (HudsonGrid::OnlyCrouchedFits) where he is and a stride ahead, the way he's going. Not by a room's
-// airduct flag: the owner 11-20, watching the lane probe on test levels whose rooms are marked as ducts: "he's crouching like aliens", "hudson doesn't need to follow
-// that flag". The game's own marines still crawl by it (bh_marine.cpp, unchanged). Changed 2026-11-20 by Melanikus (Frost) for the AvP port.
+// airduct flag:, "hudson doesn't need to follow
+// that flag". The game's own marines still crawl by it (bh_marine.cpp, unchanged). Changed 2026-11-20 for the AvP port.
 static const int kLowCeilingLookAhead = 600;   // mm
 
+// Makes him crouch where only a crouched marine fits, at his place or a little way ahead of him.
 static void CrouchWhereItsLow(PLAYER_STATUS *status)
 {
 	HudsonGrid const &grid = HudsonNav_TheGrid();
@@ -790,7 +934,7 @@ static void SteerAlongTheWay(PLAYER_STATUS *status, DYNAMICSBLOCK const *dyn, Hu
 	int const bend = HudsonPlay_AngleToTurn((int)(toX * 65536.0 / length), (int)(toZ * 65536.0 / length), aim.furtherX - aim.x, aim.furtherZ - aim.z);
 	int forwardControl = 0, sideControl = 0;
 
-	// rearguard=: he sprints, with no slowing for bends (the owner 22:24: "sprint to the end")
+	// rearguard=: he sprints, with no slowing for bends 
 	HudsonPlay_WalkControls(ahead, side, rearGuardWithin > 0 ? ONE_FIXED : HudsonPlay_WalkControl(bend), &forwardControl, &sideControl);
 
 	status->Mvt_MotionIncrement = forwardControl;
@@ -857,6 +1001,7 @@ static AVP_BEHAVIOUR_TYPE WhatItReallyIs(const STRATEGYBLOCK *block)
 	return block->I_SBtype == I_BehaviourNetGhost && block->SBdataptr ? ((NETGHOSTDATABLOCK const *)block->SBdataptr)->type : block->I_SBtype;
 }
 
+// True when a thing is something that can hurt him: an alien, a facehugger, a queen and so on, as the thing really is even when it is a ghost.
 static bool IsAgainstHim(const STRATEGYBLOCK *block)
 {
 	switch (WhatItReallyIs(block))
@@ -883,6 +1028,7 @@ static bool IsAgainstHim(const STRATEGYBLOCK *block)
 	}
 }
 
+// True when a thing is gone, or has no health left, or is an alien that is dormant or awakening. A ghost counts as up for as long as it is there, because how it is doing is known on the host.
 static bool IsAsleepOrDead(const STRATEGYBLOCK *block)
 {
 	if (block->SBflags.please_destroy_me)
@@ -911,7 +1057,7 @@ static bool IsAsleepOrDead(const STRATEGYBLOCK *block)
 	return false;
 }
 
-// A facehugger he can shoot: not one on his face already (bh_facehugger.cpp stops drawing it there), dying or gone (the owner 22:51). Frost 2026-11-20
+// A facehugger he can shoot: not one on his face already (bh_facehugger.cpp stops drawing it there), dying or gone
 static bool HuggerHeCanShoot(STRATEGYBLOCK const *block)
 {
 	if (block->I_SBtype != I_BehaviourFaceHugger || !block->SBdataptr || IsAsleepOrDead(block))
@@ -968,6 +1114,7 @@ static STRATEGYBLOCK *NearestThreat(const STRATEGYBLOCK *leftAlone, const STRATE
 	return nearest;
 }
 
+// True when the weapon he holds fires by claws or blades and not by shooting.
 static bool GunInHandIsMelee(PLAYER_STATUS const *status)
 {
 	PLAYER_WEAPON_DATA const *const weapon = &status->WeaponSlot[status->SelectedWeaponSlot];
@@ -1096,6 +1243,7 @@ static int AcrossBetween(VECTORCH const &one, VECTORCH const &other)
 	return (int)sqrt(acrossX * acrossX + acrossZ * acrossZ);
 }
 
+// Starts a search for the way from where he is to the step, or to a lift's landing when he is on his way to a lift.
 static void StartFindingTheWay(VECTORCH const &here)
 {
 	// On his way to a lift's landing, that's where the way goes, whoever he is
@@ -1127,6 +1275,7 @@ static void StartFindingTheWay(VECTORCH const &here)
 	phase = kFindingTheWay;
 }
 
+// Writes in the log what his body is touching, up to four things, when he is stuck.
 static void SayWhatsHoldingHim()
 {
 	DYNAMICSBLOCK const *const dyn = Player->ObStrategyBlock->DynPtr;
@@ -1150,12 +1299,16 @@ static void SayWhatsHoldingHim()
 
 // Has he got anywhere lately? He's stuck if he hasn't, and what he tries next depends how many times that's happened here.
 // The steps he couldn't get onto, left out of his grid with the shut doors (LookAtTheDoors), and the way point he's been stuck at (HudsonPlay_ShutsTheStepAhead).
-// Frost 2026-11-20
+//
 static std::vector<HudsonGridBox> learnedShut;
+// The words the log last said about the shut places it has learned, so that a change is said once.
 static std::string learnedShutSaid;
+// The point of the way where he has been stuck.
 static HudsonGridPoint stuckPoint = { 0, 0, 0 };
+// How many times he has been stuck at that point.
 static int stucksAtThePoint = 0;
 
+// After he has been stuck at the same point of his way several times, makes a box round that point that his grid leaves out, and looks for the way again.
 static void LearnAShutStep(HudsonGridPoint const &point, DWORD now)
 {
 	HudsonGridBox const box = { point.x - 350, point.y - 300, point.z - 350, point.x + 350, point.y + 300, point.z + 350 };
@@ -1177,6 +1330,7 @@ static void LearnAShutStep(HudsonGridPoint const &point, DWORD now)
 		" in " + std::to_string(kHudsonPlayStucksBeforeShutting) + " tries, so his grid leaves it out (a learned shut box) and he looks for the way again");
 }
 
+// Looks at whether he has moved far enough since the last look. When he has not for long enough he is stuck: it counts it and chooses the next rescue move, and a step he keeps getting stuck at is left out of his grid.
 static void CheckHesGettingSomewhere(DWORD now)
 {
 	VECTORCH const here = Player->ObStrategyBlock->DynPtr->Position;
@@ -1326,6 +1480,7 @@ static bool ItsInSightAndRange(STRATEGYBLOCK *target)
 	return DistanceTo(Player->ObStrategyBlock->DynPtr->Position, place) <= kShootFrom && IsThisObjectVisibleFromThisPosition_WithIgnore(Player, target->SBdptr, &place, kShootFrom);
 }
 
+// He has got to the step: starts doing it, and says why.
 static void GetToDoingTheStep(DWORD now, std::string const &why)
 {
 	phase = kDoingTheStep;
@@ -1335,13 +1490,13 @@ static void GetToDoingTheStep(DWORD now, std::string const &why)
 	SayAboutTheStep(why + StepTitle());
 }
 
-// Is this alien attacking him: in its Attack state (bh_near.cpp's, the one that claws)? The owner 21:33: only those are shot, and only those hold him
+// Is this alien attacking him: in its Attack state (bh_near.cpp's, the one that claws)? Only those are shot, and only those hold him
 static bool AttackingHim(STRATEGYBLOCK const *alien)
 {
 	return alien && alien->I_SBtype == I_BehaviourAlien && alien->SBdataptr && ((ALIEN_STATUS_BLOCK const *)alien->SBdataptr)->BehaviourState == ABS_Attack;
 }
 
-// HOLD HIS GROUND (holdground=yes; hudson_play_steps.h says when; added 2026-11-20 by Melanikus (Frost), Bishop for the owner, the snowplow): an alien close ahead on his
+// HOLD HIS GROUND (holdground=yes; hudson_play_steps.h says when; added 2026-11-20, the snowplow): an alien close ahead on his
 // way, and he stands, or backs off straight away from it, instead of walking through it. True: he held this frame and his feet are set here. Hudson's code only: nothing
 // of the game or of an alien changes.
 static bool HoldingHisGround(PLAYER_STATUS *status, DYNAMICSBLOCK const *dyn, HudsonPlayAim const &aim, DWORD now)
@@ -1435,14 +1590,16 @@ static bool HoldingHisGround(PLAYER_STATUS *status, DYNAMICSBLOCK const *dyn, Hu
 
 // The drop step's start (DoTheDrop)
 static DWORD dropStartedAt = 0;
+// The height he was at when a drop step began, to tell how far he has fallen.
 static int dropStartY = 0;
 
 // The jump step's start, and his last jump (DoTheJump)
 static DWORD jumpStartedAt = 0;
+// When he last jumped, by his clock.
 static DWORD jumpedAt = 0;
 
 // His grid knows no way to the step yet: he stands at the end of the way it has, and looks again every 10 s (a door can open: doorwalls=yes looks again at once).
-// Not being stuck. Frost 2026-11-20, in place of the lift rescue's long moves
+// Not being stuck, in place of the lift rescue's long moves
 static void WaitForAWay(DWORD now)
 {
 	static DWORD lookedAt = 0;
@@ -1506,7 +1663,7 @@ static bool WalkOn(PLAYER_STATUS *status, DWORD now)
 		return true;
 	}
 
-	// On a platform lift's car while it moves, he stays put on it: walking would take him off it part way (the full Genshd1 run, Frost 2026-11-20: he steered
+	// On a platform lift's car while it moves, he stays put on it: walking would take him off it part way (the full Genshd1 run: he steered
 	// off liftplt's moving car into hole02, a vent halfway up its shaft). Riding isn't being stuck
 	if (OnACarThatsMoving())
 	{
@@ -1529,6 +1686,7 @@ static bool WalkOn(PLAYER_STATUS *status, DWORD now)
 // Further down, with the rest of the waiting and the lifts
 static bool WaitingForTheOther(PLAYER_STATUS *status, DWORD now, bool wantsHimBeside);
 
+// Walks him along the way for this frame: he finds where he is along it and heads for a place further on, with forward and sidestep together, so that his feet go where the line goes.
 static void WalkAlongTheWay(PLAYER_STATUS *status, DWORD now)
 {
 	HudsonPlayStep const &step = steps[stepAt];
@@ -1580,7 +1738,7 @@ static void WalkAlongTheWay(PLAYER_STATUS *status, DWORD now)
 
 	if (!wayGoesAllTheWay && !movedToThisStep)
 	{
-		// No way on his grid: he doesn't go to a lift he never walked to (the owner: "he's using lifts as teleports to advance the map"). He waits at the end of
+		// No way on his grid: he doesn't go to a lift he never walked to. He waits at the end of
 		// his way and looks again, every 10 s and at a door's change; the 90 s step limit above is the one long move
 		WaitForAWay(now);
 		return;
@@ -1593,6 +1751,7 @@ static void WalkAlongTheWay(PLAYER_STATUS *status, DWORD now)
 // would leave the second Hudson behind, and a catch-up past it would hide that, so every catch-up says this. It's only what lies along a straight line: the way round can be longer.
 static const int kADoorIsOnTheLineWithin = 3000;
 
+// The name of the door nearest to the straight line between two places, so that a catch-up can say what lay between. It is only what lies along the line: the way round can be longer.
 static std::string TheDoorBetween(VECTORCH const &from, VECTORCH const &to)
 {
 	double const lineX = (double)to.vx - from.vx, lineZ = (double)to.vz - from.vz;
@@ -1642,6 +1801,7 @@ static std::string TheDoorBetween(VECTORCH const &from, VECTORCH const &to)
 // waits at that end, and it never stops part way (bh_platform_lift.cpp). He only walks onto it while it's stopped level with his landing, so he never walks into the shaft. On a joiner's
 // machine his copy of the car can lag the host's, or be at the wrong end, and then he just waits. Every lift line also goes in the log as "lift:", for the lift test.
 
+// The words for a lift car's state: stopped, about to move, going up or going down.
 static char const *LiftStateWords(int state)
 {
 	switch (state)
@@ -1654,6 +1814,7 @@ static char const *LiftStateWords(int state)
 	}
 }
 
+// How far across the floor, in millimetres, he is from a place.
 static int AcrossTo(int x, int z)
 {
 	DYNAMICSBLOCK const *const dyn = Player->ObStrategyBlock->DynPtr;
@@ -1662,11 +1823,13 @@ static int AcrossTo(int x, int z)
 	return (int)sqrt(acrossX * acrossX + acrossZ * acrossZ);
 }
 
+// "top" or "bottom" for an end of a lift's shaft.
 static char const *EndWord(int end)
 {
 	return end == 0 ? "top" : "bottom";
 }
 
+// Writes one line in the log about a lift, with the time and the lift's name.
 static void SayAboutTheLift(Lift const &lift, std::string const &what)
 {
 	char line[60];
@@ -1773,11 +1936,13 @@ static void FindTheLifts()
 	}
 }
 
+// The behaviour record of a lift's car.
 static PLATFORMLIFT_BEHAVIOUR_BLOCK const *CarOf(Lift const &lift)
 {
 	return (PLATFORMLIFT_BEHAVIOUR_BLOCK const *)lift.car->SBdataptr;
 }
 
+// True when the lift's car is at rest, or about to move, and level with the given end of its shaft to within kTheCarIsLevelWithin.
 static bool CarIsStoppedAt(Lift const &lift, int end)
 {
 	PLATFORMLIFT_BEHAVIOUR_BLOCK const *const car = CarOf(lift);
@@ -1786,6 +1951,7 @@ static bool CarIsStoppedAt(Lift const &lift, int end)
 	return (car->state == PLBS_AtRest || car->state == PLBS_Activating) && off <= kTheCarIsLevelWithin && off >= -kTheCarIsLevelWithin;
 }
 
+// True when the game's collision report for his body names the lift's car.
 static bool TouchingTheCar(Lift const &lift)
 {
 	for (COLLISIONREPORT const *report = Player->ObStrategyBlock->DynPtr->CollisionReportPtr; report; report = report->NextCollisionReportPtr)
@@ -1823,7 +1989,7 @@ static int TheLiftHesOn()
 
 // Is he standing on a platform lift's car while it goes up or down?
 // Is he on this lift's car now: touching it, or over it with his feet within 600 mm of its top? A frame can come with no collision report with the car (the full
-// run's try 5: that read as "the car went before he was on it", and he walked off the rising car into hole02). Frost 2026-11-20
+// run's try 5: that read as "the car went before he was on it", and he walked off the rising car into hole02)
 static bool OnTheCarNow(Lift const &lift)
 {
 	VECTORCH const here = Player->ObStrategyBlock->DynPtr->Position;
@@ -1832,6 +1998,7 @@ static bool OnTheCarNow(Lift const &lift)
 	return TouchingTheCar(lift) || (OverTheCar(lift, here) && here.vy - carTop <= 600 && carTop - here.vy <= 600);
 }
 
+// Whether he is standing on a car that is moving. Declared here, defined further down.
 static bool OnACarThatsMoving()
 {
 	for (Lift const &lift : lifts)
@@ -1869,6 +2036,7 @@ static bool OverACarThatIsntLevelWith(VECTORCH const &place, int feetY)
 	return false;
 }
 
+// What can be walked to from a lift's landing at an end: the grid never changes, so this is worked out once for each landing and kept.
 static std::vector<uint8_t> const &ReachedFromTheLanding(int liftNumber, int end)
 {
 	int const key = liftNumber * 2 + end;
@@ -1980,6 +2148,7 @@ static bool PlanARide(VECTORCH const &here, VECTORCH const &there, std::string *
 	return false;
 }
 
+// Moves the ride to another RideStage, and says what in the lift lines of the log.
 static void SetRideStage(RideStage stage, std::string const &what, DWORD now)
 {
 	rideStage = stage;
@@ -1988,11 +2157,14 @@ static void SetRideStage(RideStage stage, std::string const &what, DWORD now)
 }
 
 // Starts a ride that's been planned: first, the way to the landing
-// THE LIFT RULE (hudson_play_steps.h, HudsonPlay_RideFailed; Frost 2026-11-20, the owner: "have him not teleport until he fails to get in the lift")
+// THE LIFT RULE (hudson_play_steps.h, HudsonPlay_RideFailed)
 static int boardFailures = 0;
+// When he got to the lift, by his clock.
 static DWORD atTheLiftSince = 0;
+// True once he has ridden the lift since he got to it.
 static bool rodeOnce = false;
 
+// Starts a ride that has been planned: counts it, notes when he got to the lift, sets the stage to walking to the landing at the end he gets on at, and starts finding the way there.
 static void StartTheRide(VECTORCH const &here, DWORD now)
 {
 	boardFailures = 0;
@@ -2027,6 +2199,7 @@ static void MoveHimPastTheLift(std::string const &why, DWORD now)
 	}
 }
 
+// Gives up the ride for a reason the log says. When the other end has a landing he is put on it, as a failed lift. Otherwise the ride ends, no lift is thought to help, and he finds the way again from where he is.
 static void GiveUpTheRide(std::string const &why, DWORD now)
 {
 	// the lift rule: a give-up is a failed lift, so he's put on the landing he needed
@@ -2370,6 +2543,7 @@ static void SayOneNearALift(STRATEGYBLOCK const *body, char const *who, bool min
 	}
 }
 
+// For the lift test: once in a while, says where each body near a lift is.
 static void SayWhereEachIsNearALift(DWORD now)
 {
 	static DWORD saidAt = 0;
@@ -2647,6 +2821,7 @@ static bool CarIsStoppedLevelWith(Lift const &lift, int feetY)
 	return false;
 }
 
+// One frame of the second Hudson: follows the first, stopping when he is near enough, and being moved up behind him if he stays too far behind for too long.
 static void FollowHim(PLAYER_STATUS *status, DWORD now)
 {
 	if (!otherPlayer)
@@ -2968,6 +3143,7 @@ static void SayWhenOneChanges(std::string const &what, std::string const &state,
 	watchedStates[what] = state;
 }
 
+// Every kLookAtWhatsWatchedEvery milliseconds: says what has become of each switch the steps are about and of each lift, when one changes.
 static void LookAtWhatsWatched(DWORD now)
 {
 	if (now - lookedAtWhatsWatchedAt < kLookAtWhatsWatchedEvery)
@@ -2987,9 +3163,9 @@ static void LookAtWhatsWatched(DWORD now)
 
 // ---- Doing the step, once he's there
 
-// The drop step (Frost 2026-11-20): straight at the place, no grid, till he has fallen 2 m or is within 600 mm of it across; 20 s at most, then he goes on
+// The drop step: straight at the place, no grid, till he has fallen 2 m or is within 600 mm of it across; 20 s at most, then he goes on
 // Walks him straight at a place whichever way he's facing, with forward and sidestep together, as SteerAlongTheWay does, so his aim can be on a chaser meanwhile
-// (a jump or a drop step; Bishop 23:4x). Frost 2026-11-20
+// (a jump or a drop step)
 static void WalkStraightAt(PLAYER_STATUS *status, DYNAMICSBLOCK const *dyn, int toX, int toZ, int howHard)
 {
 	double const length = sqrt((double)toX * toX + (double)toZ * toZ);
@@ -3014,6 +3190,7 @@ static void WalkStraightAt(PLAYER_STATUS *status, DYNAMICSBLOCK const *dyn, int 
 	CrouchWhereItsLow(status);
 }
 
+// The drop step: he walks on towards the step's place and the step is done once he has fallen 2000 mm or is within 600 mm across of the place.
 static void DoTheDrop(PLAYER_STATUS *status, DWORD now)
 {
 	HudsonPlayStep const &step = steps[stepAt];
@@ -3040,7 +3217,7 @@ static void DoTheDrop(PLAYER_STATUS *status, DWORD now)
 	WalkStraightAt(status, dyn, toX, toZ, ONE_FIXED);
 }
 
-// JUMP (Frost 2026-11-20; Drake 23:2x: bypass rests on a dais in med02, 780 mm tall with four vertical faces and no ramp, and a player jumps up onto it; every full
+// JUMP (bypass rests on a dais in med02, 780 mm tall with four vertical faces and no ramp, and a player jumps up onto it; every full
 // run ended that step with the 90 s move): straight at the place, no grid, jumping when he's within 1.2 m of it across and on the floor (once a second at most), till
 // he's up there: within 600 mm across, on the floor, a step or less under its height. 15 s at most
 static void DoTheJump(PLAYER_STATUS *status, DWORD now)
@@ -3081,6 +3258,7 @@ static void DoTheJump(PLAYER_STATUS *status, DWORD now)
 	}
 }
 
+// The press step: faces the switch and presses the use key, up to kMostPresses times, and says what state it was in before and after.
 static void DoThePress(PLAYER_STATUS *status, DWORD now)
 {
 	HudsonPlayStep const &step = steps[stepAt];
@@ -3150,6 +3328,7 @@ static void DoThePress(PLAYER_STATUS *status, DWORD now)
 	}
 }
 
+// The destroy or kill step: faces what the step names and shoots at it until it is gone, with patience as how long that may take. When it is gone the step has worked, and with doorwalls= a new grid is built without it.
 static void DoTheShooting(PLAYER_STATUS *status, DWORD now, DWORD patience)
 {
 	HudsonPlayStep const &step = steps[stepAt];
@@ -3196,7 +3375,7 @@ static void DoTheShooting(PLAYER_STATUS *status, DWORD now, DWORD patience)
 }
 
 // A pickup that has gone while he's on his way to it: he walked over it or landed on it (the medlab section run 2026-11-20-234549: bypass went as he landed on the
-// dais, and his way, with nothing there to walk onto, took him off it and away until the 90 s move). Done, as DoThePickUp says once he's there. Frost 2026-11-20
+// dais, and his way, with nothing there to walk onto, took him off it and away until the 90 s move). Done, as DoThePickUp says once he's there
 static bool PickedUpOnHisWay()
 {
 	if (following || stepAt >= steps.size() || steps[stepAt].kind != kHudsonPlayPickUp)
@@ -3216,6 +3395,7 @@ static bool PickedUpOnHisWay()
 	return true;
 }
 
+// The pick-up step: he keeps walking at the thing, because walking onto it picks it up. The step is done when it is gone from where it was, and after kWaitToPickUp it is given up.
 static void DoThePickUp(PLAYER_STATUS *status, DWORD now)
 {
 	HudsonPlayStep const &step = steps[stepAt];
@@ -3255,6 +3435,7 @@ static void DoThePickUp(PLAYER_STATUS *status, DWORD now)
 	}
 }
 
+// Does the step he is on, according to its kind.
 static void DoTheStep(PLAYER_STATUS *status, DWORD now)
 {
 	HudsonPlayStep const &step = steps[stepAt];
@@ -3351,8 +3532,7 @@ static void MeasureHowWellHesFollowing(DWORD now)
 	}
 }
 
-// His speeds so far, walked forwards, backwards and sideways of his facing, against what's asked: the marine's 15000 mm/s every way while he sprints (the owner
-// 22:41: "he should move looking at aliens as fast as he can run forward"). Frost 2026-11-20
+// His speeds so far, walked forwards, backwards and sideways of his facing, against what's asked: the marine's 15000 mm/s every way while he sprints (he should move looking at aliens as fast as he can run forward)
 static void SayHisSpeeds()
 {
 	static char const *const kWays[3] = { "forwards", "sideways", "backwards" };
@@ -3393,7 +3573,7 @@ static void SayThisSecond(PLAYER_STATUS const *status, DWORD now)
 
 	placeASecondAgo = placeNow;
 
-	// how far his facing turned this second (Bishop on 235943: "Inertia on turns, or steering?")
+	// how far his facing turned this second (is it inertia on turns, or steering? run 235943)
 	int const turned = abs(HudsonPlay_AngleToTurn(dyn->OrientMat.mat31, dyn->OrientMat.mat33, facingXASecondAgo, facingZASecondAgo)) * 360 / kHudsonPlayWholeTurn;
 
 	facingXASecondAgo = dyn->OrientMat.mat31;
@@ -3451,11 +3631,13 @@ static void SayThisSecond(PLAYER_STATUS const *status, DWORD now)
 
 // ---- Each frame
 
+// True when the ribbon is shown (hudson_play.h).
 bool HudsonPlay_RibbonIsOn()
 {
 	return HudsonRunIsOn && ribbonIsOn;
 }
 
+// Makes the corners of the ribbon's shapes for this frame: the route, the trail and the blocks for steps and cheats (hudson_play.h).
 void HudsonPlay_RibbonCorners(std::vector<HudsonPlayRibbonCorner> &corners)
 {
 	if (!HudsonRunIsOn)
@@ -3511,6 +3693,7 @@ static bool ReadTheList(const char *levelName, std::vector<HudsonPlayStep> *into
 	return true;
 }
 
+// Reads the level's list of steps. False means it is not there or was refused, and the log says why (hudson_play.h).
 bool HudsonPlay_Start(const char *levelName)
 {
 	if (!ReadTheList(levelName, &steps))
@@ -3532,6 +3715,7 @@ bool HudsonPlay_Start(const char *levelName)
 	return true;
 }
 
+// For the second of two Hudsons: he has no steps to do. He follows the first, and fights what he sees. The level's list is read only so that his machine can say what becomes of each step (hudson_play.h).
 void HudsonPlay_StartFollowing(const char *levelName)
 {
 	LogString("play: this is the second Hudson, so he follows the first and fights what he sees");
@@ -3549,7 +3733,7 @@ void HudsonPlay_StartFollowing(const char *levelName)
 	HudsonNav_StartTheGrid();
 }
 
-// FLARES (flares=yes; added 2026-11-20 by Melanikus (Frost), the owner: "hudson to walk with lamp on, throwing flares when aliens approach him"). An alien he can see
+// FLARES (flares=yes; added 2026-11-20). An alien he can see
 // within kHudsonPlayFlareWithin, and no flare for a while (HudsonPlay_FlareIsDue): he turns his view to it, his feet still on his way (forward and sidestep go wherever
 // he faces), and once he faces it (HudsonPlay_FacesItToThrow) he throws one with the player's own flare action, pmove.cpp's ThrowAFlare, which the key calls. The game
 // keeps 4 flares in the world at most, so a throw may make none: it's counted only when one went. Hudson's code only: nothing of the game or of an alien changes.
@@ -3628,11 +3812,10 @@ static void FlareAtAnAlien(PLAYER_STATUS *status, DWORD now)
 		std::to_string(nearestDistance) + " mm from him, t=" + std::to_string((unsigned long)Platform_Milliseconds()) + ", " + RoomOf(Player->ObStrategyBlock));
 }
 
-// AIM AT THE NEAREST (aimnearest=yes; hudson_play_steps.h says which; added 2026-11-20 by Melanikus (Frost), the owner: "I want hudson to run backwards pointing (but not
-// firing) always at the nearest alien"): his view, and so his gun, on the nearest alien each frame, his feet still on his way (forward and sidestep go wherever he faces,
+// AIM AT THE NEAREST (aimnearest=yes; hudson_play_steps.h says which; added 2026-11-20, so that he runs backwards pointing at the nearest alien without firing): his view, and so his gun, on the nearest alien each frame, his feet still on his way (forward and sidestep go wherever he faces,
 // so he backpedals or strafes as it needs). It turns him and tilts his view a share of the way each frame, as his view goes after his way, so a recording isn't jittery.
 // AimAtTheNearest never fires: his fire stays held (lanes=watch) and nothing here asks for it. Hudson's code only: nothing of the game or of an alien changes.
-// rearguard=: the distance of each alien near him half a second ago and now, for HudsonPlay_IsChasing. Frost 2026-11-20
+// rearguard=: the distance of each alien near him half a second ago and now, for HudsonPlay_IsChasing
 struct HudsonChaseSample
 {
 	int older;       // the distance at the reading before: half a second to a second ago (0: none yet)
@@ -3640,9 +3823,10 @@ struct HudsonChaseSample
 	DWORD newerAt;   // when that was
 };
 
+// For each alien near him, two readings of how far it was (HudsonChaseSample), so that it can be told whether the alien is chasing him.
 static std::map<STRATEGYBLOCK const *, HudsonChaseSample> chaseSamples;
 
-// Is this alien chasing him: after him (Approach, Hunt or Attack with him its target), or closing in over the last half second? (the owner 22:36)
+// Is this alien chasing him: after him (Approach, Hunt or Attack with him its target), or closing in over the last half second?
 static bool IsChasingHim(STRATEGYBLOCK const *block, int distance)
 {
 	DWORD const now = HisClock();
@@ -3669,6 +3853,7 @@ static bool IsChasingHim(STRATEGYBLOCK const *block, int distance)
 	return HudsonPlay_IsChasing(afterHim, distance, sample.older);
 }
 
+// Turns his view and gun on the nearest alien within reach, with his feet still on his way (aimnearest=).
 static void AimAtTheNearest(PLAYER_STATUS *status)
 {
 	static float tilt = 0.0f;   // his view's tilt, eased toward the alien's chest, in the game's 4096ths of a turn
@@ -3689,7 +3874,7 @@ static void AimAtTheNearest(PLAYER_STATUS *status)
 	{
 		STRATEGYBLOCK *const block = ActiveStBlockList[i];
 
-		// a facehugger within 10 m comes first, before any alien (the owner 22:51: "He must kill facehuggers")
+		// a facehugger within 10 m comes first, before any alien 
 		bool const hugger = block && block->SBdptr && block->DynPtr && HuggerHeCanShoot(block);
 
 		if (!block || (block->I_SBtype != I_BehaviourAlien && !hugger) || !block->SBdptr || !block->DynPtr || IsAsleepOrDead(block))
@@ -3704,7 +3889,7 @@ static void AimAtTheNearest(PLAYER_STATUS *status)
 			continue;
 		}
 
-		// rearguard=: only an alien that's chasing him is faced; with none, he faces along his way and sprints (the owner 22:36)
+		// rearguard=: only an alien that's chasing him is faced; with none, he faces along his way and sprints
 		if (rearGuardWithin > 0 && !hugger && !IsChasingHim(block, distance))
 		{
 			continue;
@@ -3729,7 +3914,7 @@ static void AimAtTheNearest(PLAYER_STATUS *status)
 		blocks.push_back(block);
 	}
 
-	// rearguard=: the nearest on a ceiling first, then a wall, then the floor (the owner 22:27); else the aim's own pick
+	// rearguard=: the nearest on a ceiling first, then a wall, then the floor; else the aim's own pick
 	int const pick = rearGuardWithin > 0 ? HudsonPlay_PickTheRearTarget(rear) : HudsonPlay_PickTheNearest(candidates, current);
 
 	if (pick < 0)
@@ -3794,6 +3979,7 @@ static bool StillThere(STRATEGYBLOCK const *block)
 	return false;
 }
 
+// Ends a burst of fire: reads the thing's health after it, says whether it died, and says so in the log, ready for the lane probe's SHOT line.
 static void EndTheBurst()
 {
 	bool const there = StillThere(burstAt);
@@ -3806,11 +3992,10 @@ static void EndTheBurst()
 		std::to_string(burstHealthBefore >> ONE_FIXED_SHIFT) + " -> " + std::to_string(burstHealthAfter >> ONE_FIXED_SHIFT) + (burstDied ? ", and it died" : ""));
 }
 
-// SHOOTING (shootwithin=, shootdelay=; hudson_play_steps.h says when; added 2026-11-20 by Melanikus (Frost), the owner 21:33): the nearest alien nearer than
+// SHOOTING (shootwithin=, shootdelay=; hudson_play_steps.h says when; added 2026-11-20): the nearest alien nearer than
 // shootwithin that is attacking him. He turns his crosshair to it, and once it has been on it for more than shootdelay he fires (the fight's own FireAt). He holds
 // his fire otherwise, as lanes=watch has him, and keeps moving and observing. Hudson's code only.
-// rearguard=: a frame he isn't aimed, with a chaser near (an alien chasing him within the rear guard, or a facehugger within 10 m), once a second, with why (Bishop
-// 23:4x: "Log any frame he's unaimed with a chaser near, and its reason"). Frost 2026-11-20
+// rearguard=: a frame he isn't aimed, with a chaser near (an alien chasing him within the rear guard, or a facehugger within 10 m), once a second, with why
 static void SayIfUnaimedWithAChaser(DWORD now, std::string const &why)
 {
 	static DWORD saidAt = 0;
@@ -3851,11 +4036,13 @@ static void SayIfUnaimedWithAChaser(DWORD now, std::string const &why)
 	}
 }
 
-// The shot's crosshair, for the lane probe's AIM line (Bishop 22:4x: "Why no shot?"): how far off the alien's chest, in tenths of a degree (-1 with none in
-// shooting range), and how long it's been on it (HudsonPlay_AimedWell), in ms. Frost 2026-11-20
+// The shot's crosshair, for the lane probe's AIM line: how far off the alien's chest, in tenths of a degree (-1 with none in
+// shooting range), and how long it's been on it (HudsonPlay_AimedWell), in ms
 static int crosshairOffBy = -1;
+// How long, in milliseconds, the shot's crosshair has been on the thing it is aimed at, for the lane probe's SHOT line.
 static int crosshairOnFor = 0;
 
+// For the lane probe's SHOT line: how far off the shot's crosshair is in tenths of a degree (-1 for none in range), for how many milliseconds it has been on it, and the delay (hudson_play.h).
 void HudsonPlay_CrosshairFacts(int *offBy, int *onFor, int *delay)
 {
 	*offBy = shootingWithin > 0 ? crosshairOffBy : -1;
@@ -3863,7 +4050,7 @@ void HudsonPlay_CrosshairFacts(int *offBy, int *onFor, int *delay)
 	*delay = (int)shootingDelay;
 }
 
-// Half a target's width, from its display block's extents (the probe's ext=), for HudsonPlay_OnTarget; 200 mm with none. Frost 2026-11-20
+// Half a target's width, from its display block's extents (the probe's ext=), for HudsonPlay_OnTarget; 200 mm with none
 static int HalfWidthOf(STRATEGYBLOCK const *block)
 {
 	if (!block || !block->SBdptr)
@@ -3877,6 +4064,7 @@ static int HalfWidthOf(STRATEGYBLOCK const *block)
 	return half < 100 ? 100 : half > 600 ? 600 : half;
 }
 
+// Fires at the nearest alien once one has been nearer than shootwithin= for shootdelay= milliseconds, and holds his fire otherwise.
 static void ShootTheCloseOne(PLAYER_STATUS *status, DWORD now)
 {
 	static DWORD crosshairOnSince = 0;
@@ -3891,12 +4079,12 @@ static void ShootTheCloseOne(PLAYER_STATUS *status, DWORD now)
 	STRATEGYBLOCK *nearest = 0;
 	int nearestDistance = -1;
 
-	// rearguard=: the one his view is on, attacking him or not (the owner 22:24: "if an alien comes within 5 meters ... shoot him in 300ms")
+	// rearguard=: the one his view is on, attacking him or not 
 	if (rearGuardWithin > 0 && aimedAt && StillThere(aimedAt) && !IsAsleepOrDead(aimedAt) && aimedAt->DynPtr)
 	{
 		int const distance = DistanceTo(dyn->Position, aimedAt->DynPtr->Position);
 
-		// a facehugger from 10 m (the owner 22:51)
+		// a facehugger from 10 m
 		if (distance < HudsonPlay_ShootsFrom(aimedAt->I_SBtype == I_BehaviourFaceHugger, shootingWithin))
 		{
 			nearest = (STRATEGYBLOCK *)aimedAt;
@@ -3995,17 +4183,20 @@ static void ShootTheCloseOne(PLAYER_STATUS *status, DWORD now)
 	FireAt(status, chest);
 }
 
+// shootwithin= and shootdelay=: he fires at the nearest alien once one has been nearer than within for delay milliseconds. 0 means never (hudson_play.h).
 void HudsonPlay_ShootWithin(int within, int delay)
 {
 	shootingWithin = within;
 	shootingDelay = delay > 0 ? (unsigned long)delay : 0;
 }
 
+// True when the burst that HudsonPlay_TakeTheBurst gives was at a facehugger.
 bool HudsonPlay_LastBurstWasAtAHugger()
 {
 	return burstAtAHugger;
 }
 
+// For the lane probe's SHOT line: true once for each burst that has ended, with its alien's name, how far it was when the burst began, its health then and at the burst's last frame, and whether it died.
 bool HudsonPlay_TakeTheBurst(char const **name, int *distance, int *healthBefore, int *healthAfter, bool *died)
 {
 	if (!burstWaiting)
@@ -4022,7 +4213,7 @@ bool HudsonPlay_TakeTheBurst(char const **name, int *distance, int *healthBefore
 	return true;
 }
 
-// DOORS AS WALLS (doorwalls=yes; added 2026-11-20 by Melanikus (Frost), the full Genshd1 run: his way to the levers ran through shdr01 and his way to opslev01
+// DOORS AS WALLS (doorwalls=yes; added 2026-11-20, the full Genshd1 run: his way to the levers ran through shdr01 and his way to opslev01
 // through shftdr02, doors that only those switches open). Twice a second: every lift or switch door that isn't open, and every locked proximity door (an unlocked
 // one opens as he comes), is a shut box on his grid, its module's extents and 300 mm round. When the list changes, his grid is told and his way looked for again.
 static bool InTheBox(HudsonGridBox const &box, VECTORCH const &place)
@@ -4030,6 +4221,7 @@ static bool InTheBox(HudsonGridBox const &box, VECTORCH const &place)
 	return place.vx >= box.minX && place.vx <= box.maxX && place.vy >= box.minY && place.vy <= box.maxY && place.vz >= box.minZ && place.vz <= box.maxZ;
 }
 
+// doorwalls=yes: twice a second, gives his grid the doors that are shut as walls, leaving out one that holds the step's own place, and looks for his way again when one changes.
 static void LookAtTheDoors(DWORD now)
 {
 	static DWORD lookedAt = 0;
@@ -4115,16 +4307,19 @@ static void LookAtTheDoors(DWORD now)
 	}
 }
 
+// doorwalls=yes: a shut door is a wall on his grid until it opens (hudson_play.h).
 void HudsonPlay_DoorWalls(bool walls)
 {
 	doorWalls = walls;
 }
 
+// ribbon=off: his route is not drawn on the floor (hudson_play.h).
 void HudsonPlay_RibbonOff(bool off)
 {
 	ribbonOff = off;
 }
 
+// rearguard=: he sprints his way and turns fast to any alien within the given distance (hudson_play.h). 0 is off.
 void HudsonPlay_RearGuard(int within)
 {
 	rearGuardWithin = within > 0 ? within : 0;
@@ -4142,14 +4337,15 @@ void HudsonPlay_RearGuard(int within)
 	}
 }
 
+// status=on: one line is drawn on the screen saying what he is doing (hudson_play.h).
 void HudsonPlay_ShowStatus(bool show)
 {
 	showingStatus = show;
 }
 
 // The game's drawing asks for this every frame (d3d_render.cpp DrawTheStatusLineOfHudsonsPlay), so it starts asleep like every way into Hudson the game
-// names (tools/check-hudson-asleep.ps1, rule 4): with no run it gives "" before it reads anything of Hudson's. (Modified 2026-11-21 by
-// Melanikus (Frost): it read showingStatus first, which only a run can set, but the check rightly refused a way in that doesn't say so itself.)
+// names (tools/check-hudson-asleep.ps1, rule 4): with no run it gives "" before it reads anything of Hudson's. (Modified 2026-11-21:
+// it read showingStatus first, which only a run can set, but the check rightly refused a way in that doesn't say so itself.)
 char const *HudsonPlay_StatusLine()
 {
 	if (!HudsonRunIsOn || !showingStatus || (steps.empty() && !following))
@@ -4160,7 +4356,7 @@ char const *HudsonPlay_StatusLine()
 	return statusLine;
 }
 
-// THE STATUS LINE (status=on; Frost 2026-11-20, the owner: "He got stuck now and I have no feedback why"): his step of the list, its kind and target, and what he's
+// THE STATUS LINE (status=on): his step of the list, its kind and target, and what he's
 // doing now, with the time left before the step limit moves him
 static void SayTheStatus(DWORD now)
 {
@@ -4214,26 +4410,31 @@ static void SayTheStatus(DWORD now)
 	statusLine[sizeof(statusLine) - 1] = 0;
 }
 
+// aimnearest=yes: his view and gun go to the nearest alien within 20 m while his feet follow his way (hudson_play.h).
 void HudsonPlay_AimAtTheNearest(bool aim)
 {
 	aimingAtTheNearest = aim;
 }
 
+// holdground=yes: with an alien close ahead on his way he stands, or backs off, and does not walk through it (hudson_play.h).
 void HudsonPlay_HoldHisGround(bool hold)
 {
 	holdingHisGround = hold;
 }
 
+// crouchanywhere=yes: his grid has a place wherever a crouched marine fits, and he crouches there (hudson_play.h).
 void HudsonPlay_CrouchAnywhere(bool crouch)
 {
 	crouchingAnywhere = crouch;
 }
 
+// True when aiming at the nearest, or holding his ground, is on (hudson_play.h).
 bool HudsonPlay_AimsOrHolds()
 {
 	return aimingAtTheNearest || holdingHisGround;
 }
 
+// For the lane probe's AIM line: the alien his view is on (0 for none), how far it is, whether he sees it, and his hold, "-", "stand" or "back" (hudson_play.h).
 void const *HudsonPlay_AimedAt(int *distance, bool *seen, char const **hold)
 {
 	*distance = aimedAt ? aimedAtDistance : 0;
@@ -4242,6 +4443,7 @@ void const *HudsonPlay_AimedAt(int *distance, bool *seen, char const **hold)
 	return aimedAt;
 }
 
+// Once a frame, straight after the game has read the keyboard: decides what he does this frame (hudson_play.h). theOtherPlayer is the other Hudson's body, or null.
 void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 {
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
@@ -4352,7 +4554,7 @@ void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 			ridesThisStep = 0;
 			SayAboutTheStep(StepTitle());
 
-			// TELEPORT (the full Genshd1 run, Frost 2026-11-20; Bishop: "ride it if he can, otherwise teleport to its far stop, and log it"): he's put on the floor
+			// TELEPORT (the full Genshd1 run): he's put on the floor
 			// nearest the place, a logged cheat, and goes on; its name says why (liftcar01's car has no landing at its foot, so he can't board it)
 			if (step.kind == kHudsonPlayMoveTo)
 			{
@@ -4365,7 +4567,7 @@ void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 				break;
 			}
 
-			// DROP (Frost 2026-11-20, the full run: the drop through Genshd1's glass, which his grid didn't join even after its new grid): straight at the place, no
+			// DROP (the full run: the drop through Genshd1's glass, which his grid didn't join even after its new grid): straight at the place, no
 			// grid, till he has fallen 2 m or is there (DoTheDrop)
 			if (step.kind == kHudsonPlayDrop)
 			{
@@ -4375,7 +4577,7 @@ void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 				break;
 			}
 
-			// JUMP (Frost 2026-11-20, the bypass dais): straight at the place, no grid, jumping up onto it (DoTheJump)
+			// JUMP (the bypass dais): straight at the place, no grid, jumping up onto it (DoTheJump)
 			if (step.kind == kHudsonPlayJumpUp)
 			{
 				jumpStartedAt = now;
@@ -4395,7 +4597,7 @@ void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 			stateBefore = target ? HudsonStrategies_State(target) : std::string();
 			targetHealthAtStart = target ? target->SBDamageBlock.Health : 0;   // for HudsonPlay_TargetIsGone (a one-hit Static has none)
 
-			// a pickup: where it really is, against the list's place (Bishop on 235943: the 90 s move put him 15 m from bypass's listed place)
+			// a pickup: where it really is, against the list's place (run 235943: the 90 s move put him 15 m from bypass's listed place)
 			if (step.kind == kHudsonPlayPickUp && target && target->DynPtr)
 			{
 				VECTORCH const where = target->DynPtr->Position;
@@ -4480,8 +4682,8 @@ void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 	// aimnearest=yes: his view on the nearest alien, except while he's doing a step (a press waits until he faces its switch: the full run's try 2 stood at genlev04
 	// for 240 s); then a flare that's due turns it to the one it's thrown at, for those frames
 	// and not while he gets on a lift's car, rides it or gets off: he has to face the landing. Everywhere else it's on: stuck, unsticking, waiting at a door, walking
-	// to a lift or waiting for its car (Bishop 22:4x: the 22:36 run's aim was off for the whole walk to liftplt's landing, and 35 of 46 hits on him came then)
-	// and through every step but a press's or a destroy's even seconds, when it faces its switch or its glass (HudsonPlay_StepTakesHisView; Bishop 23:4x)
+	// to a lift or waiting for its car (the 22:36 run's aim was off for the whole walk to liftplt's landing, and 35 of 46 hits on him came then)
+	// and through every step but a press's or a destroy's even seconds, when it faces its switch or its glass (HudsonPlay_StepTakesHisView)
 	bool const pressOrDestroy = phase == kDoingTheStep && !following && stepAt < steps.size() &&
 		(steps[stepAt].kind == kHudsonPlayPress || steps[stepAt].kind == kHudsonPlayDestroy);
 
@@ -4496,13 +4698,14 @@ void HudsonPlay_Input(void *playerStatus, const void *theOtherPlayer)
 		SayIfUnaimedWithAChaser(now, rideStage != kNotRiding ? std::string("he's on a lift's car") : "this second is the step's, to face " + steps[stepAt].name);
 	}
 
-	// shootwithin=: he fires at the close one, after its reaction delay (the owner 21:27)
+	// shootwithin=: he fires at the close one, after its reaction delay
 	ShootTheCloseOne(status, now);
 
 	// last, so that turning to an alien for a flare is what this frame does with his view; his feet still go along his way
 	FlareAtAnAlien(status, now);
 }
 
+// Once a frame at its end: has this come to an end? Gives back 0 to carry on, or one of the run's exit codes with the words about it (hudson_play.h).
 int HudsonPlay_EndOfFrame(const char **howItEnded)
 {
 	PLAYER_STATUS const *const status = Player && Player->ObStrategyBlock ? (PLAYER_STATUS const *)Player->ObStrategyBlock->SBdataptr : NULL;
@@ -4563,6 +4766,7 @@ int HudsonPlay_EndOfFrame(const char **howItEnded)
 	return 0;
 }
 
+// Once a frame from the moment the level is loaded: says what has become of each step's switch and of each lift, what is near a lift, and any fall. It changes nothing he does (hudson_play.h).
 void HudsonPlay_WatchTheLevel(const void *theOtherPlayer)
 {
 	DWORD const now = HisClock();
@@ -4575,7 +4779,7 @@ void HudsonPlay_WatchTheLevel(const void *theOtherPlayer)
 	otherPlayer = (const STRATEGYBLOCK *)theOtherPlayer;
 	LookAtWhatsWatched(now);
 
-	// The user's rule: never on top of each other. Every frame the two bodies touch is said, with the time and whether it's near a lift, and the reader counts them.
+	// The two are never on top of each other. Every frame the two bodies touch is said, with the time and whether it's near a lift, and the reader counts them.
 	if (otherPlayer)
 	{
 		for (COLLISIONREPORT const *report = Player->ObStrategyBlock->DynPtr->CollisionReportPtr; report; report = report->NextCollisionReportPtr)
@@ -4604,6 +4808,7 @@ void HudsonPlay_WatchTheLevel(const void *theOtherPlayer)
 	}
 }
 
+// While a Hudson in a pair waits for the other he may not fight, so he is kept alive the same way as while he plays, and each time is a cheat (hudson_play.h).
 void HudsonPlay_KeepHimAliveWhileHeWaits(void *playerStatus)
 {
 	PLAYER_STATUS *const status = (PLAYER_STATUS *)playerStatus;
@@ -4614,22 +4819,25 @@ void HudsonPlay_KeepHimAliveWhileHeWaits(void *playerStatus)
 	}
 }
 
+// lanes=watch with play=yes: he holds his fire, so nothing he sees is a fight (hudson_play.h).
 void HudsonPlay_HoldFire(bool hold)
 {
 	holdingFire = hold;
 }
 
+// flares=yes: he throws a flare at an alien he sees coming within 8 m (hudson_play.h).
 void HudsonPlay_ThrowFlares(bool throwThem)
 {
 	throwingFlares = throwThem;
 }
 
+// True once he has been down his whole list of steps (hudson_play.h).
 bool HudsonPlay_FinishedTheList()
 {
 	return phase == kFinishedTheList;
 }
 
-// The k-th place of his grid's way ahead of him, and how far along the way it is from where he stands (supplyat=ahead, the moving full-run supply). Frost 2026-11-21
+// The k-th place of his grid's way ahead of him, and how far along the way it is from where he stands (supplyat=ahead, the moving full-run supply)
 bool HudsonPlay_WayPointAhead(int k, int *x, int *y, int *z, int *along)
 {
 	if (k < 0 || !Player || !Player->ObStrategyBlock || !Player->ObStrategyBlock->DynPtr || phase == kStopped || phase == kFinishedTheList || wayAt + (size_t)k >= way.size())
@@ -4656,6 +4864,7 @@ bool HudsonPlay_WayPointAhead(int k, int *x, int *y, int *z, int *along)
 	return true;
 }
 
+// The place of the step k after the one he is on now (0 is the one he walks to). False past his list (hudson_play.h).
 bool HudsonPlay_PlaceAhead(int k, int *x, int *y, int *z)
 {
 	size_t const at = stepAt + (size_t)(k < 0 ? 0 : k);
@@ -4671,17 +4880,20 @@ bool HudsonPlay_PlaceAhead(int k, int *x, int *y, int *z)
 	return true;
 }
 
+// stepseconds=: how long one step may take before he is moved to it, from 10 to 600 seconds (hudson_play.h).
 void HudsonPlay_SetStepSeconds(int seconds)
 {
 	// The plan reader only takes 10 to 600; anything else here keeps the usual limit, so a mistake can't make a step endless or instant
 	aStepHasTakenTooLong = seconds >= 10 && seconds <= 600 ? (DWORD)seconds * 1000 : kAStepHasTakenTooLong;
 }
 
+// playgun=: the slot of the gun he is given and holds, from 1 to 14 (hudson_play.h).
 void HudsonPlay_HoldGun(int slot)
 {
 	gunToHold = slot;
 }
 
+// One line for the run's result: how many steps there were, how many worked, and how many cheats it took, with the counts of straying, stuck times and waits (hudson_play.h).
 void HudsonPlay_ForTheResult(char *line, int size)
 {
 	_snprintf(line, size - 1, "play_steps=%d play_steps_worked=%d play_cheats=%d play_stray_most=%d play_stray_average=%d play_big_turns=%d play_stuck_times=%d play_stuck_seconds=%.1f play_waits=%d play_waited_seconds=%.1f play_rides=%d play_flares=%d", (int)steps.size(), stepsThatWorked, cheatsUsed, strayMost, strayFrames ? (int)(strayAdded / strayFrames) : 0, bigTurns, stuckTimes, stuckMilliseconds / 1000.0, waitsDone, waitedMilliseconds / 1000.0, ridesDone, flaresAtAliens);

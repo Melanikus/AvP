@@ -1,13 +1,13 @@
-// Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
+// Modified 2026-12-01 for the AvP port:
 //   exits 24 and 25 retired: a run no longer waits for nobody to be at the machine, nor ends when someone touches it
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a run's window goes on the second screen by the game's own doing, with a part of it for each game
 //   a run can play a level's own films, and say how the connection fared under one
 //   a run can start a level as the level row does, say what the player meets, die, and ask for a difficulty
 //   class= starts a gun= run as a skirmish as that marine class
 //   gun= tries a marine's gun
 //   species=predator lets a gun= run play as a Predator
-// Hudson: a marine the camera follows, so that the game can be measured with nobody at the keyboard. Written 2026-11-04 by Melanikus for the AvP port. See hudson.cpp.
+// Hudson: a marine the camera follows, so that the game can be measured with nobody at the keyboard. Written 2026-11-04 for the AvP port. See hudson.cpp.
 
 #ifndef HUDSON_H
 #define HUDSON_H
@@ -18,8 +18,11 @@
 struct vectorch;
 struct matrixch;
 struct strategyblock;
+// The game's own name for a point or direction in the world (three whole numbers). Only its name is needed here.
 typedef struct vectorch VECTORCH;
+// The game's own name for a turn in the world (a 3 by 3 matrix). Only its name is needed here.
 typedef struct matrixch MATRIXCH;
+// The game's own name for the record that holds one thing in a level, such as a creature or a door. Only its name is needed here.
 typedef struct strategyblock STRATEGYBLOCK;
 
 // True only when the command line asked for a run, with -dev and -hudson. In a normal game this is false for the whole of the game, and everything that asks it carries on as if none of this were here.
@@ -51,7 +54,7 @@ void Hudson_HeWasHit(STRATEGYBLOCK *block, int kind);
 
 // An alien's claw is about to land (alien, just before its CauseDamageToObject in bh_near.cpp), or has (NULL, just after), so a blow can be
 // put down to the alien that struck it, by its own name, and never to whichever alien a run happens to be watching. Nothing outside a run.
-// Added 2026-11-11 by Melanikus (Third) for the AvP port: a run's watch had counted a level alien's claw as its own alien's first blow.
+// Added 2026-11-11 for the AvP port: a run's watch had counted a level alien's claw as its own alien's first blow.
 void Hudson_AlienStrikes(const STRATEGYBLOCK *alien);
 
 // A marine has come down after falling, at this speed, and wouldKillHim is what the game's own rule says about that speed. Nothing's hurt in a run, so this is how a walk finds out.
@@ -65,7 +68,7 @@ enum HudsonExitCode
 	kHudsonExitNoSuchLevel = 22,
 	kHudsonExitWrongFolder = 23,       // this copy of the game is one a run must not touch. Nothing is written, so this number is all there is to read
 	// 24 and 25 are given no more. They said someone had touched the machine: too recently for a run to start (24), or during it (25). Since 2026-12-01 a run
-	// doesn't wait for the machine to be left alone, and a touch doesn't end it (the owner: "JUST RUN THE TESTS"). The two numbers aren't used again, so an
+	// doesn't wait for the machine to be left alone, and a touch doesn't end it. The two numbers aren't used again, so an
 	// older script that still looks for them can never read a new meaning into them.
 	kHudsonExitOutOfTime = 26,
 	kHudsonExitMessageBox = 27,        // the game wanted to ask someone something, and nobody's there
@@ -118,7 +121,7 @@ void Hudson_SayWhichShaderWasCompiled(const char *path);
 bool Hudson_StaysOutOfTheWay();
 
 // Puts the player at place as a fight run moves him: his world place, the rooms he is in, and the view's place (the lane probe's standat=, hudson_lanes.cpp). Nothing outside a run.
-// Added 2026-11-19 by Melanikus (Frost)
+// Added 2026-11-19
 void Hudson_MoveThePlayerTo(const VECTORCH &place);
 
 // A run's window goes on the second screen, where it covers nothing anyone's using, if there is one and the run didn't say screen=main. If so, this changes where it goes and how big it is, and says true. Outside a run it does nothing and says false.
@@ -139,7 +142,9 @@ void Hudson_TakePictureIfDue();
 
 // In a gun test with pictures: is this a frame to save with and without the painted lamp? The picture before it, the picture after it, and the surface picture it reads, all from one frame, show what the lamp does to a pixel. See hudson.cpp.
 bool Hudson_LampCompareIsDue();
+// The picture of the screen for one stage of the present lamp comparison (before or after the painted lamp).
 void Hudson_SaveLampCompareScreen(const char *stage);
+// The picture of the surface the lamp reads, for the present lamp comparison.
 void Hudson_SaveLampCompareSurface(struct IDirect3DTexture9 *surface);
 
 // Which marine level this run is for. Only asked once the run's been checked.
@@ -150,46 +155,49 @@ int Hudson_Environment();
 // custommap=: the place in the custom maps' list of the one this run plays instead of level=, or -1 for none
 int Hudson_CustomMapPlace();
 // custommap=, the Custom maps page shown as a player would see it (menus.cpp): with menuread=all, every map it lists is read as the page reads it,
-// its size and sum and its picture, and the run says each. Added 2026-11-27 by Melanikus (Frost) for #229 (RIF-HOSTILE-1)
+// its size and sum and its picture, and the run says each. Added 2026-11-27 for #229 (RIF-HOSTILE-1)
 void Hudson_ReadTheCustomMapsPage();
-// The menus have started the level: for the result's custommap_stage, and levelstart= (hudson_plan.h). Added 2026-11-27 by Melanikus (Frost)
+// The menus have started the level: for the result's custommap_stage, and levelstart= (hudson_plan.h). Added 2026-11-27
 void Hudson_LevelIsStarting();
 // A picture of what's about to be shown, for a page of the menus
 void Hudson_SaveThePage(const char *name);
 // custommap= with coopend=: has the map been finished? And each frame of the menus after that: is the Custom maps page back?
 bool Hudson_CustomMapHasEnded();
+// Each frame of the menus after the map has ended: says whether the Custom maps page is back.
 void Hudson_LooksForThePageAfterAMap(bool thePageIsBack);
 
 // The presses a player makes on the Online access page and on the host's answer (hudson_plan.h's access= and answer=). Added 2026-11-09
-// by Melanikus for the AvP port.
+// for the AvP port.
 // access=: kHudsonAccess..., 0 for none, and accesswait='s seconds
 int Hudson_AccessPress();
+// accesswait=: how many seconds an access run waits before it presses on the Online access page, or 0.
 int Hudson_AccessWaitSeconds();
 // answer=: kHudsonAnswer..., 0 for none, and answerafter='s seconds
 int Hudson_AnswerPress();
+// answerafter=: how many seconds an access run waits before it answers the host, or 0.
 int Hudson_AnswerAfterSeconds();
 // pagehold= (with film=menus): the seconds each page the menus picture is held first, so the film shows it; 0 for none. Added 2026-11-10
-// by Melanikus (Third) for the AvP port
+// for the AvP port
 int Hudson_PageHoldSeconds();
 // findgames=yes: a joiner through the relay joins by Find Games and the list's game's row, as a player does
 bool Hudson_JoinsThroughFindGames();
-// yespage= (hudson_plan.h, kHudsonYesPage...): the yes page's row an access run presses; none outside a run. Added 2026-11-10 by
-// Melanikus (Third) for the AvP port
+// yespage= (hudson_plan.h, kHudsonYesPage...): the yes page's row an access run presses; none outside a run. Added 2026-11-10 for the AvP port
 int Hudson_YesPagePress();
 // hostrow= (hudson_plan.h, kHudsonHostRow...): where a host through the Multiplayer page's Host row hosts; none outside a run, or for a
-// host from the code. Added 2026-11-10 by Melanikus (Third) for the AvP port
+// host from the code. Added 2026-11-10 for the AvP port
 int Hudson_HostRow();
 // hoston= and joinon= (hudson_plan.h): the servers.cfg line name a host through the rows chooses on the Host on row, and the one whose
 // game a Find games run joins, each as servers.cfg keeps it (one space for each _ the plan wrote); "" outside a run or when none is named.
-// Added 2026-11-11 by Melanikus (Third) for the AvP port
+// Added 2026-11-11 for the AvP port
 const char *Hudson_HostOnName();
+// The servers.cfg name of the game a Find Games run joins (see the comment above Hudson_HostOnName).
 const char *Hudson_JoinOnName();
 // A picture of this frame, named name, taken once it's drawn whole (Hudson_TakePictureIfDue). Only one waits at a time; a second asked for
 // before the first is taken replaces it.
 void Hudson_PictureThisFrame(const char *name);
 // An access run is over: what happened, in fixed words, and whether it went as asked. A menus=pictures run ends the same way.
 void Hudson_AccessRunEnds(const char *howItEnded, bool asAsked);
-// menus=pictures: the run pictures five of the menus' pages and ends (hudson_plan.h). Added 2026-11-10 by Melanikus for the AvP port.
+// menus=pictures: the run pictures five of the menus' pages and ends (hudson_plan.h). Added 2026-11-10 for the AvP port.
 bool Hudson_MenuPictures();
 
 // Whether the run plays as a Predator: species=predator on a gun= run. A marine otherwise.
@@ -203,6 +211,7 @@ int Hudson_ListPlace();
 
 // difficulty=: the game's number for it. Medium unless asked.
 int Hudson_Difficulty();
+// True when the plan asks for friendly fire to be off.
 bool Hudson_NoFriendlyFire();
 
 // siege=: a pair of games stands in one room of a level, played the way a campaign is, whichever level it is.
@@ -216,6 +225,7 @@ bool Hudson_PlaysLevelFilms();
 
 // For the log: a film has started, and it has ended. Outside a run they do nothing.
 void Hudson_FilmStarts(const char *film);
+// A film has ended: the log says how long it ran and the longest the connection went without being looked after.
 void Hudson_FilmEnded();
 
 // Asked for each frame of a film in a network game. False stops the film, as a key would (filmskip=). Always true outside a run.
@@ -233,6 +243,7 @@ void Hudson_TheLevelStartedAgain();
 void Hudson_TrackSoundPlaced(STRATEGYBLOCK const *sb, VECTORCH const *place);
 // net=: is this run one of two games on this machine, and is it the host? See hudson_plan.h.
 bool Hudson_NetIsOn();
+// True when this run is the host of the pair.
 bool Hudson_NetIsHost();
 
 // coop=yes: this net= run plays a campaign.
@@ -272,6 +283,7 @@ void Hudson_NetSayARefusedGhost(int kind, int subtype);
 
 // Once in the level: says who it can see and how it's doing, and the joiner goes over to the host, shoots it, and leaves. Called each frame with the player's status.
 void Hudson_NetInput(void *playerStatus);
+// play=yes: presses the player's keys for this frame as a player playing the level would. The game calls it straight after reading the real keys.
 void Hudson_PlayInput(void *playerStatus);
 
 // It can't get any further, so the run ends here, before a level has started.

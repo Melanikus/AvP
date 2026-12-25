@@ -1,4 +1,4 @@
-// Hudson's navigation: how he walks through a level by himself. Written 2026-11-05 by Melanikus for the AvP port.
+// Hudson's navigation: how he walks through a level by himself. Written 2026-11-05 for the AvP port.
 //
 // WHAT THIS IS. With nav= on the command line, Hudson starts in the middle of the room, standing on its floor, and walks out of it, one module after another, until he's reached as many new ones as he
 // was asked to. This only ever runs in a Hudson run, which is a test copy of the game with nobody at the keyboard, and it refuses a network game.
@@ -86,12 +86,18 @@
 #include <mmsystem.h>
 #include "platform_time.h"
 
+// The game's own damage profile for a fall. The test where the player dies on purpose uses it.
 extern DAMAGE_PROFILE FallingDamage;
 
+// How many AI modules the level has, from the game.
 extern int AIModuleArraySize;
+// How long the last frame took, in the game's own units, where 65536 is a second.
 extern int NormalFrameTime;
+// The game's record of the player's body in the level.
 extern DISPLAYBLOCK *Player;
+// The game's list of the objects that are on the screen this frame.
 extern DISPLAYBLOCK *OnScreenBlockList[];
+// How many objects are in OnScreenBlockList.
 extern int NumOnScreenBlocks;
 
 static int const kMostModules = 8192;            // a level with more than this has something wrong with it
@@ -102,12 +108,15 @@ static int const kEyeAboveHisFeet = 1500;        // where he looks from
 static int const kLookFarthest = 20000;          // past this, in millimetres, a ray counts as finding nothing
 static int const kStepAhead = 1000;              // how far in front of him the drop is looked for
 static int const kLowestStep = 500;              // floor lower than this under that spot is a drop, and not a step down
+// How many frames go between two looks round with the lidar.
 static long const kFramesBetweenLooks = 60;
 static int const kMostSecondsToFace = 4 * kHudsonNavOneWhole;      // turning to face what he's pressing: long enough for a half turn, in the game's time
 static int const kSecondsToWatchAPress = 2 * kHudsonNavOneWhole;   // how long he looks at it afterwards, so that someone can see it, and it has time to change
 static int const kCloseEnoughToPress = 2200;                       // how close he walks to a thing to press it. It's in reach from 3000, and he doesn't stop dead
 static int const kPressReachesFront = 3000;                        // what the player's use key allows: ACTIVATION_Z_RANGE, ACTIVATION_X_RANGE and ACTIVATION_Y_RANGE in triggers.cpp
+// How far to either side, in millimetres, the player's use key reaches (ACTIVATION_X_RANGE in triggers.cpp).
 static int const kPressReachesAcross = 1000;
+// How far up or down, in millimetres, the player's use key reaches (ACTIVATION_Y_RANGE in triggers.cpp).
 static int const kPressReachesUpOrDown = 1000;
 static int const kThicknessOfAWall = 300;                          // something on a wall can be a little way into it, so a ray that stops this close to it has got there
 static int const kNearEnoughToARouteSpot = 3000;                   // a step of a route is done when he's in its room and this near its spot, because one room can have more than one level
@@ -122,6 +131,7 @@ static int const kMostStepsAside = 2;                               // how many 
 static int const kMostStepsAsideWithNoWay = 1;                      // and if the map couldn't find a way from where he was: a step to the side doesn't often change that
 static int const kPushedOutIsOver = 1000;                           // further than this sideways from where he was put, a few frames later, and it's the game that moved him
 static int const kFloorIsNoFurtherDownThan = 40000;                 // how far under a route's spot the map's goal can be
+// The most kills still ahead on the route that are named in the log when a level ends before the route does.
 static int const kMostKillsToSayAbout = 20;
 static int const kHardlyMoved = 300;                                // less than this in that time, while he's meant to be walking, is worth saying why
 static int const kFallWorthSaying = 1000;                          // landing from less than this, in millimetres, isn't worth a line in the log
@@ -132,43 +142,68 @@ static int const kMostDoorWaits = 4;                               // how many t
 static int const kDoorIsWithin = 3000;                             // a door this close, on his way, is what he's waiting for
 static int const kWorthAnotherLook = 2000;                         // the map found no way, but he's got this much nearer by what it did find, so more of the level is loaded now, and it can look again
 static int const kRaysForTheMapEachFrame = 260;                    // enough for about two spots a frame, so that it can't hold a frame up. The game's log says how long they really take
+// How many frames go between two times he is steered again on the way to where he is going.
 static long const kFramesBetweenSteers = 10;
+// How long a frame lasts when a walk is held at 60 frames a second.
 static double const kSecondsForAFrame = 1.0 / 60.0;
 static int const kMostRoomChangesOnAStep = 8;                      // a route's step that goes from room to room more than this is going round in circles
 static int const kMostSecondsOnAStep = 120 * kHudsonNavOneWhole;   // and one that takes longer than this isn't getting there
 static int const kMostPointsAhead = 12;                            // how far along the way he looks for somewhere he can see: 12 strides
 static int const kLeadOfHisSpot = 2200;                            // how far ahead of him his spot is kept, because a guard stops about 1500 from it
 static char const kRouteFolder[] = "hudson-routes";                // beside the game, and not in the run's own folder, because that's emptied before each run
+// The most lines the lidar's looks may add to the log in a run.
 static int const kMostLookLines = 2000;
 
 static std::vector<std::vector<int> > links;     // for each module, the numbers of the modules he can walk to from it
+// For each module, whether he has been in it. The next place to go is chosen from the ones he has not.
 static std::vector<char> beenThere;
+// How many new modules the run wants him to reach.
 static int modulesWanted = 0;
+// How many new modules he reached on his own feet.
 static int walkedInto = 0;
+// How many new modules he reached by being put in them.
 static int putInto = 0;
+// How many times he had to be moved on because he was stuck.
 static int movedOn = 0;
+// How many lines the lidar's looks have added to the log so far.
 static int lookLines = 0;
 static int moduleHere = -1;                      // the module he was in at the end of the last frame
 static int goingTo = -1;                         // the module he's walking to, or -1 if he isn't walking to one
 static bool goingToTheMiddle = false;            // he's walking to the middle of the room he's in, and not to the next one
 static bool justPutDown = false;                 // he was put down last frame, so the module he's in now isn't one he walked into
+// Where he is going now, as a place.
 static VECTORCH target = { 0, 0, 0 };
+// The middle of the room he is in, where he stands to look round it.
 static VECTORCH middleOfTheRoom = { 0, 0, 0 };
+// The measure of whether he is getting anywhere, by staying within a small distance of one spot.
 static HudsonNavProgress progress;
+// The measure of whether he is getting nearer to where he is going.
 static HudsonNavTowards towards;
+// True when the map's last search found a way all the way to where he is going.
 static bool lastSearchFoundAWay = false;
 static bool goingOverTheEdgeOnPurpose = false;   // the test where he falls: feeling his way would stop him
+// How long he has been walking aside to where there is room, in the game's units.
 static int timeSteppingAside = 0;
+// How many times he has stepped aside on this step of the route.
 static int stepsAsideOnThisStep = 0;
+// How many times he has felt his way, for the log.
 static int waysFelt = 0;
+// How many times he had to turn from the way he was asked, for the log.
 static int waysTurned = 0;
+// How many times there was no way at all, for the log.
 static int waysBlocked = 0;
+// How many times he has stepped aside in all, for the log.
 static int stepsAside = 0;
+// How many times a rescue put him somewhere he could not stay and he was put back.
 static int rescuesRefused = 0;
+// How far, in millimetres, he was from where he was going when the map last searched.
 static double howFarAtTheLastSearch = 0.0;
 static int floorOfTheSpot = 0;     // the height he's looking for at the spot he's going to: see LookForAWay
+// How many things he has pressed with the game's own use key.
 static int pressed = 0;
+// How many things had to be asked directly because the use key did nothing.
 static int pressedByAsking = 0;
+// How many of all those presses changed what they were aimed at.
 static int pressesThatDidSomething = 0;
 
 // The map, and what he's doing about the leg he's on
@@ -181,18 +216,24 @@ enum WayState
 	kWayFollowing     // his spot is being kept ahead of him, along the way the map found
 };
 
+// The map of the places he has looked at, which is searched for ways when map=grid is not used.
 static HudsonNavGraph theMap;
+// The 3D grid of the level, built once and searched for ways when map=grid is used.
 static HudsonGrid theGrid;
+// True when the next walk finds its way with the 3D grid (map=grid).
 static bool navUsesTheGrid = false;
 
 // What this run keeps: see hudson_nav_save.h
 static HudsonNavSaveFile savedMap, savedWays, savedTrail;
+// How many planned ways have been written to the ways file.
 static int waysSaved = 0;
 static int const kFramesBetweenTrailPoints = 15;     // about four a second
 static int const kFramesBetweenSavingToDisk = 300;   // so that a run that dies part way still leaves nearly all of it
 
+// The words for the kinds of place in the saved map: flat, slope, stair and drop, in the order of HudsonGridKind.
 static const char *const kSavedKinds[] = { "flat", "slope", "stair", "drop" };
 
+// Opens one of the run's saved files in the save folder, up to a size.
 static void OpenASavedFile(HudsonNavSaveFile *file, const char *name, long mostBytes)
 {
 	char const *const folder = GetSaveFolderPath();
@@ -247,10 +288,14 @@ static void SaveTheRaysMap()
 // Building the grid takes seconds on a big level, so it has a thread of its own, and the game's frames go on meanwhile. Only that thread touches the grid until it says it's done. He just
 // stands where he is until then, because walking off without a map is how he'd get lost. If the thread can't start, the build happens right here, which only holds up one frame.
 static std::vector<HudsonGridPolygon> gridPolygons;
+// 1 once the grid's build has finished, set by the thread that builds it.
 static volatile LONG gridIsDone = 0;
+// True while the grid's build is going on.
 static bool gridIsBuilding = false;
+// The thread that builds the grid.
 static HANDLE gridThread = 0;
 
+// Builds the grid from the polygons listed, saves it if the build worked, lets go of the polygons, and says it is done.
 static void BuildTheGridAndSaveIt()
 {
 	if (!HudsonGridLevel_Build(&theGrid, gridPolygons))
@@ -262,13 +307,18 @@ static void BuildTheGridAndSaveIt()
 	InterlockedExchange(&gridIsDone, 1);
 }
 
-// doorwalls=yes: the next grid, built beside the one in use and swapped in (Frost 2026-11-20)
+// doorwalls=yes: the next grid, built beside the one in use and swapped in
 static HudsonGrid nextGrid;
+// The polygons of the level as it is now, for a new grid.
 static std::vector<HudsonGridPolygon> nextGridPolygons;
+// 1 once the new grid's build has finished.
 static volatile LONG nextGridIsDone = 0;
+// True while a new grid is being built.
 static bool nextGridIsBuilding = false;
+// When the new grid's build began, by the tick clock, to say how long it took.
 static DWORD nextGridStartedAt = 0;
 
+// The thread that builds the new grid from the polygons listed.
 static unsigned __stdcall NextGridThread(void *)
 {
 	HudsonGridLevel_Build(&nextGrid, nextGridPolygons);
@@ -277,6 +327,7 @@ static unsigned __stdcall NextGridThread(void *)
 	return 0;
 }
 
+// doorwalls=yes: starts a new grid of the level as it is now, built on its own thread while the game goes on. False if one is building already or there is no grid yet.
 bool HudsonNav_StartANewGrid()
 {
 	if (nextGridIsBuilding || !theGrid.Ready() || HudsonGridLevel_ListPolygons(&nextGridPolygons))
@@ -310,11 +361,13 @@ bool HudsonNav_StartANewGrid()
 	return true;
 }
 
+// True while a new grid is being built.
 bool HudsonNav_NewGridIsBuilding()
 {
 	return nextGridIsBuilding;
 }
 
+// Swaps in the new grid once it is built: true once, with how long it took in milliseconds. The crouch setting is kept.
 bool HudsonNav_TookTheNewGrid(unsigned long *milliseconds)
 {
 	if (!nextGridIsBuilding || !nextGridIsDone)
@@ -335,12 +388,14 @@ bool HudsonNav_TookTheNewGrid(unsigned long *milliseconds)
 	return true;
 }
 
+// The thread that builds the grid.
 static unsigned __stdcall GridThread(void *)
 {
 	BuildTheGridAndSaveIt();
 	return 0;
 }
 
+// Starts building the grid on its own thread, or uses the one that is already built.
 static void StartBuildingTheGrid()
 {
 	if (theGrid.Ready())
@@ -460,23 +515,37 @@ static void FinishSaving()
 		savedMap.WhyItStopped() ? savedMap.WhyItStopped() : "all of it", savedWays.WhyItStopped() ? savedWays.WhyItStopped() : "all of them", savedTrail.WhyItStopped() ? savedTrail.WhyItStopped() : "all of it");
 	LogString(line);
 }
+// What he is doing about the leg he is on: leaving his spot alone, going straight, stepping aside, searching, or following the way the map found.
 static WayState wayState = kWayLeftAlone;
 static bool mapHasHadItsTurn = false;     // on this leg. The stuck rule comes after that
+// The AI module of the leg he is on.
 static AIMODULE *legModule = 0;
+// How many legs were done by the map's way.
 static int legsByMap = 0;
+// How many legs the map could not find a way for.
 static int legsMapCouldntDo = 0;
+// How long the map's searches have taken in all, in milliseconds.
 static double mapMilliseconds = 0.0;
+// The longest one frame's share of the map's work took, in milliseconds.
 static double mapLongestFrame = 0.0;
 
 // How fast he really went, on his own feet. Being put down, standing still to think and turning to face something don't count.
 static VECTORCH placeLastFrame = { 0, 0, 0 };
+// How far he has walked on the leg, on his own feet, in metres.
 static double legMetres = 0.0;
+// How long he has walked on the leg, in seconds.
 static double legSeconds = 0.0;
+// How far he has walked on his own feet in the run, in metres.
 static double allMetres = 0.0;
+// How long he has walked on his own feet in the run, in seconds.
 static double allSeconds = 0.0;
+// When the last frame ended, in seconds, to hold a walk to 60 frames a second.
 static double lastFrameEnded = 0.0;
+// How many times he has gone from room to room on this step of the route.
 static int roomChangesOnThisStep = 0;
+// The count the speed line in the log calls loops on a route.
 static int loops = 0;
+// How long he has been on this step of the route, in the game's units.
 static int timeOnThisStep = 0;
 
 // Following a route
@@ -488,44 +557,69 @@ enum RouteStage
 	kRouteWatching        // pressed it, and looking at what it does
 };
 
+// The route he follows: its steps, as read from the route file.
 static std::vector<HudsonNavStep> route;
+// Which step of the route he is on.
 static size_t routeStep = 0;
+// Which stage of the step he is in: starting it, walking, facing what he presses, or watching what it does.
 static RouteStage routeStage = kRouteStartTheStep;
+// How long he has been in this stage, in the game's units.
 static int timeInThisStage = 0;
+// The thing he is to press, found by name.
 static STRATEGYBLOCK *thingToPress = 0;
+// Where that thing is.
 static VECTORCH thingIsAt = { 0, 0, 0 };
+// How the thing was before he pressed it, in words.
 static std::string stateBeforePress;
+// How many times the stuck rule has given way to a door on this leg.
 static int doorWaits = 0;
+// How long he has stood at the end of the route, so that what it set off has time to happen.
 static int timeAtTheEnd = 0;
+// Whether the player was alive on the last frame, to see a death.
 static bool playerWasAlive = true;
 
 // A fall. How far he fell is from the last floor he stood on, because the game's own rule only knows how fast he was going.
 static bool fellTooFar = false;
+// The speed of the fall that would kill him, in millimetres a second, when there was one.
 static int fatalFallSpeed = 0;
+// The height he fell from in that fall.
 static int fatalFallFromY = 0;
+// The height of the last floor he stood on.
 static int lastFloorHeight = 0;
+// The height at which his present fall began.
 static int topOfHisFall = 0;
+// True when he was on the floor on the last frame.
 static bool wasOnTheFloor = true;
+// How long he has been in the air in this fall, in the game's units.
 static int timeInTheAir = 0;
+// The frame the walk is on now.
 static long frameNow = 0;
+// How the walk ended, once it has.
 static HudsonNavEnding howItEnded = kHudsonNavEndingNothingSpecial;
 
 // For saying what's going on when he's meant to be walking and isn't getting anywhere
 static VECTORCH placeAtTheLastCheck = { 0, 0, 0 };
+// How many times his box caught on the lip of a stair and he was moved forward.
 static int shuffled = 0;
+// His height on the last frame, to see a fall.
 static int heightLastFrame = 0;
 
 // A rescue that hasn't been checked yet, and where he was before it
 static int framesToCheckTheRescue = 0;
+// Where he was before a rescue put him somewhere else.
 static VECTORCH wherePutFrom = { 0, 0, 0 };
+// The room he was in before that rescue.
 static MODULE *roomPutFrom = 0;
+// How many rays of each kind of result the lidar has had in the room he is in.
 static int raysInThisRoom[kHudsonNavRayKinds];
 
+// The name of a room, or "(no name)".
 static const char *NameOfModule(const MODULE *module)
 {
 	return (module && module->name) ? module->name : "(no name)";
 }
 
+// The name of an AI module, from its number.
 static const char *NameOfAIModule(int number)
 {
 	if (number < 0 || number >= AIModuleArraySize || !AIModuleArray[number].m_module_ptrs || !*AIModuleArray[number].m_module_ptrs)
@@ -536,6 +630,7 @@ static const char *NameOfAIModule(int number)
 	return NameOfModule(*AIModuleArray[number].m_module_ptrs);
 }
 
+// Where to stand in a room: as near its middle as there is a floor with space to stand on it, by the game's own test, which reads the room's polygons so it works for a room that is not loaded yet. False if there is nowhere in that room.
 bool HudsonNav_MiddleOfRoom(int room, VECTORCH *place, int *away)
 {
 	if (room < 0 || room >= AIModuleArraySize)
@@ -686,6 +781,7 @@ class RaysOfTheGame : public HudsonNavRays
 public:
 	explicit RaysOfTheGame(const STRATEGYBLOCK *who) : marine(who) {}
 
+	// Sends one ray with the game's own line of sight, leaving out the marine and the player, and says what it hit and how far.
 	HudsonNavRayAnswer Cast(int x, int y, int z, int directionX, int directionY, int directionZ, int longest)
 	{
 		VECTORCH place = { x, y, z };
@@ -764,7 +860,9 @@ static void LookForAWay(STRATEGYBLOCK *marine, long frame)
 	LogString(line);
 }
 
+// Steers him towards a place across the floor. Declared here, defined further down.
 static void SteerAt(STRATEGYBLOCK *marine, int x, int z);
+// Steers him towards a place, feeling the way with rays and turning from walls (hudson_nav_feel.h). Declared here, defined further down.
 static void SteerFeelingHisWay(STRATEGYBLOCK *marine, int x, int z);
 
 // Tells him where to go, and starts measuring whether he's getting there. If the line isn't clear, the map has its turn straight away. stopsShort is how far before the spot the line has to be clear: something on a
@@ -1032,6 +1130,7 @@ static bool ChooseWhereNext(STRATEGYBLOCK *marine, long frame)
 	return true;
 }
 
+// Sends one ray from a place in a direction and says what kind of thing it found and how far. Declared here, defined further down.
 static HudsonNavRayKind OneRay(const STRATEGYBLOCK *marine, const VECTORCH &from, const VECTORCH &direction, int *distance);
 
 // Sends him to the middle of the room he's in. False if it hasn't got one he can stand in, or he can't see it from here, or he's already there.
@@ -1308,6 +1407,7 @@ void HudsonNav_HoldTheFrameRate()
 	lastFrameEnded = now;
 }
 
+// Starts him walking. route is the name of a route to follow, or empty to go wherever is new. run is for the marine's combat speed. False if he cannot: a network game, he is not in a module with links, or the route cannot be used. The log says which.
 bool HudsonNav_Start(STRATEGYBLOCK *marine, int wanted, const char *routeName, bool run)
 {
 	if (AvP.Network != I_No_Network)
@@ -1619,6 +1719,7 @@ static bool PutHimDown(STRATEGYBLOCK *marine, long frame)
 	return true;
 }
 
+// Goes on to the next step of the route and starts it afresh. Declared here, defined further down.
 static void NextStep();
 
 // A route's spot can be in mid-air, because it's only where two rooms join, or somewhere he doesn't fit, such as an air duct, and the game then pushes him out to somewhere else altogether. A rescue that left him in the air would drop him
@@ -1723,6 +1824,7 @@ static AIMODULE *ModuleOfSpot(const VECTORCH &spot, const STRATEGYBLOCK *marine)
 	return marine->containingModule ? marine->containingModule->m_aimodule : 0;
 }
 
+// Goes on to the next step of the route and starts it afresh. Declared here, defined further down.
 static void NextStep()
 {
 	routeStep++;
@@ -2290,6 +2392,7 @@ static std::string WhereTheRouteHadGotTo()
 	return words;
 }
 
+// A marine who is walking has come down after falling: works out how far he fell and whether that is a real fall and a fatal one, and notes it.
 void HudsonNav_MarineLanded(const STRATEGYBLOCK *marine, int fallingSpeed, bool wouldKillHim)
 {
 	int const distanceFallen = marine->DynPtr->Position.vy - topOfHisFall;
@@ -2391,6 +2494,7 @@ static bool ItsOverWhateverHeWasDoing(const STRATEGYBLOCK *marine, long frame)
 	return true;
 }
 
+// At the end of each frame: sees where he has got to, decides where he goes next, and looks around with the lidar. False when there is nothing more for him to do.
 bool HudsonNav_EndOfFrame(STRATEGYBLOCK *marine, long frame)
 {
 	frameNow = frame;
@@ -2636,96 +2740,115 @@ bool HudsonNav_EndOfFrame(STRATEGYBLOCK *marine, long frame)
 	return true;
 }
 
+// How many new modules he reached on his own feet.
 int HudsonNav_ModulesWalkedInto()
 {
 	return walkedInto;
 }
 
+// How many new modules he reached by being put in them.
 int HudsonNav_ModulesPutInto()
 {
 	return putInto;
 }
 
+// How many times his box caught on the lip of a stair and he had to shuffle forward.
 int HudsonNav_TimesShuffled()
 {
 	return shuffled;
 }
 
+// How many times he was stuck and tried a step to one side before anyone moved him.
 int HudsonNav_TimesSteppedAside()
 {
 	return stepsAside;
 }
 
+// map=grid: the next walk finds its way with the 3D grid. Called before HudsonNav_Start.
 void HudsonNav_UseTheGrid()
 {
 	navUsesTheGrid = true;
 }
 
+// Starts building the grid on its own thread, for anything else that walks by the grid.
 void HudsonNav_StartTheGrid()
 {
 	StartBuildingTheGrid();
 }
 
+// True while the grid is still being built.
 bool HudsonNav_TheGridIsStillBuilding()
 {
 	return StillWaitingForTheGrid();
 }
 
+// The grid a search is to use, which can be changed.
 HudsonGrid &HudsonNav_TheGridToSearch()
 {
 	return theGrid;
 }
 
+// The grid, for anything that wants to draw it. It is empty unless the run said map=grid.
 const HudsonGrid &HudsonNav_TheGrid()
 {
 	return theGrid;
 }
 
+// How many times a rescue put him somewhere he could not stay and he was put back.
 int HudsonNav_RescuesRefused()
 {
 	return rescuesRefused;
 }
 
+// Which step of the route he is on, counting from 1, or 0 with no route.
 int HudsonNav_StepNow()
 {
 	return route.empty() ? 0 : (int)((routeStep < route.size()) ? routeStep + 1 : route.size());
 }
 
+// How many steps the route has, or 0 with no route.
 int HudsonNav_StepsInTheRoute()
 {
 	return (int)route.size();
 }
 
+// How far he has walked on his own feet, in metres.
 int HudsonNav_MetresWalked()
 {
 	return (int)allMetres;
 }
 
+// How the walk ended, once HudsonNav_EndOfFrame has said it is over. Until then it is the ending that says nothing.
 HudsonNavEnding HudsonNav_HowItEnded()
 {
 	return howItEnded;
 }
 
+// How many times he had to be moved on because he was stuck.
 int HudsonNav_TimesMovedOn()
 {
 	return movedOn;
 }
 
+// How many things he has pressed with the game's own use key.
 int HudsonNav_ThingsPressed()
 {
 	return pressed;
 }
 
+// How many of those had to be asked directly because the use key did nothing.
 int HudsonNav_ThingsPressedByAsking()
 {
 	return pressedByAsking;
 }
 
+// How many of all the presses changed what they were aimed at.
 int HudsonNav_PressesThatDidSomething()
 {
 	return pressesThatDidSomething;
 }
 
+// Makes his turn matrix a clean one, so that neither he nor the camera slowly stretches (see HudsonNav_UprightTurn).
 void HudsonNav_TidyHisTurn(STRATEGYBLOCK *marine)
 {
 	MATRIXCH &turn = marine->DynPtr->OrientMat;

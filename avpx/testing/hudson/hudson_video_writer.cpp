@@ -1,4 +1,4 @@
-// See hudson_video_writer.h. Written 2026-11-05 by Melanikus for the AvP port. This file knows nothing about the game or the graphics card, so a test can make real films with it.
+// See hudson_video_writer.h. Written 2026-11-05 for the AvP port. This file knows nothing about the game or the graphics card, so a test can make real films with it.
 
 // The video writer's headers only show what's needed here to a program that says it's for a recent Windows. Nothing here links to anything newer: all of it is found by name when a film starts.
 #undef WINVER
@@ -23,6 +23,7 @@
 
 #pragma comment(lib, "ole32.lib")
 
+// What the film writer keeps for itself: the lock-and-release helper, the calls taken from Windows' video libraries, and the one recording.
 namespace
 {
 	// Hands something back to Windows when it's no longer needed, however the function ends
@@ -30,6 +31,7 @@ namespace
 	{
 	public:
 		Held() : it(0) {}
+		// Gives the thing back to Windows.
 		~Held() { if (it) { it->Release(); } }
 		T *it;
 
@@ -41,12 +43,19 @@ namespace
 	// The few things needed from the video writer's DLLs
 	struct VideoDlls
 	{
+		// Media Foundation's start-up call, found in its library when the film starts.
 		HRESULT (WINAPI *Startup)(ULONG version, DWORD flags);
+		// Media Foundation's shut-down call.
 		HRESULT (WINAPI *Shutdown)();
+		// Media Foundation's call that makes a set of attributes.
 		HRESULT (WINAPI *CreateAttributes)(IMFAttributes **made, UINT32 howMany);
+		// Media Foundation's call that makes a media type.
 		HRESULT (WINAPI *CreateMediaType)(IMFMediaType **made);
+		// Media Foundation's call that makes a buffer in memory.
 		HRESULT (WINAPI *CreateMemoryBuffer)(DWORD bytes, IMFMediaBuffer **made);
+		// Media Foundation's call that makes a sample of the film.
 		HRESULT (WINAPI *CreateSample)(IMFSample **made);
+		// Media Foundation's call that makes the writer of the film file.
 		HRESULT (WINAPI *CreateSinkWriter)(LPCWSTR path, IMFByteStream *stream, IMFAttributes *attributes, IMFSinkWriter **made);
 	};
 
@@ -79,9 +88,13 @@ namespace
 	};
 }
 
+// The few calls taken from the video writer's libraries.
 static VideoDlls dll;
+// True once the libraries have been loaded.
 static bool dllsAreLoaded = false;
+// The one film being recorded.
 static Recording video;
+// True once the film's lock has been made.
 static bool lockIsMade = false;
 
 // LOAD_LIBRARY_SEARCH_SYSTEM32 means Windows' own folder and nowhere else, so that a file planted beside the game can't be picked up instead.
@@ -113,6 +126,7 @@ static bool LoadTheDlls()
 	return dllsAreLoaded;
 }
 
+// Stops the film for a reason, as one word for the result and the words for the log. The run goes on without it.
 void HudsonVideoWriter_StopBecause(const char *word, const char *why)
 {
 	if (lockIsMade)
@@ -134,6 +148,7 @@ void HudsonVideoWriter_StopBecause(const char *word, const char *why)
 	InterlockedExchange(&video.goingOn, 0);
 }
 
+// Stops the film because a Media Foundation call failed, with the result it gave.
 static void StopBecauseOf(const char *word, const char *what, HRESULT hr)
 {
 	char why[256] = { 0 };
@@ -142,6 +157,7 @@ static void StopBecauseOf(const char *word, const char *what, HRESULT hr)
 	HudsonVideoWriter_StopBecause(word, why);
 }
 
+// How big the film's file is now, in bytes, or 0 if Windows will not say.
 static long long BytesInTheFile()
 {
 	WIN32_FILE_ATTRIBUTE_DATA facts;
@@ -320,6 +336,7 @@ static bool WriteOnePicture(IMFSinkWriter *sink, DWORD stream, int place)
 	return true;
 }
 
+// Looks at the file's size and notes it, and gives it.
 static long long NoteTheSizeOfTheFile()
 {
 	long long const bytes = BytesInTheFile();
@@ -358,6 +375,7 @@ static void StopIfThereIsNoRoom()
 	}
 }
 
+// The film writer's own thread: takes the pictures from the ring and writes them, until the film is finished or stopped.
 static unsigned __stdcall WriterThread(void *)
 {
 	HRESULT const com = CoInitializeEx(NULL, COINIT_MULTITHREADED);
@@ -454,6 +472,7 @@ static unsigned __stdcall WriterThread(void *)
 	return 0;
 }
 
+// Starts a film and waits a limited time for the writer to be ready. False if it did not start, and the facts say why. breakAtPicture makes that picture fail in the encoder for real, to prove that a run survives it.
 bool HudsonVideoWriter_Start(const char *path, int width, int height, int breakAtPicture, long long mostBytes)
 {
 	// A film whose thread hasn't finished could still be using all of this, so another can't start
@@ -562,6 +581,7 @@ static void ReachedSlot(int slot)
 	video.lastSlot = slot;
 }
 
+// Whether the film wants a picture for this moment, in seconds: not when no film is going or it is finishing, nor for a slot that already has one.
 bool HudsonVideoWriter_WantsPictureFor(double seconds)
 {
 	if (!video.goingOn || video.finishAsked)
@@ -590,6 +610,7 @@ bool HudsonVideoWriter_WantsPictureFor(double seconds)
 	return true;
 }
 
+// Gives the film a picture for this moment, to go in the ring at the slot of its moment. Nothing is done when no film is going, when it is finishing, or when the slot already has a picture.
 void HudsonVideoWriter_Add(const uint8_t *picture, int pitch, double seconds)
 {
 	if (!video.goingOn || video.finishAsked)
@@ -632,6 +653,7 @@ void HudsonVideoWriter_Add(const uint8_t *picture, int pitch, double seconds)
 	SetEvent(video.wake);
 }
 
+// Writes what is waiting and finishes the file, waiting at most this long. Any thread can call it, more than once, whether a film was started or not.
 void HudsonVideoWriter_Finish(unsigned long mostMilliseconds)
 {
 	if (!video.started || InterlockedExchange(&video.finishAsked, 1) != 0)
@@ -653,6 +675,7 @@ void HudsonVideoWriter_Finish(unsigned long mostMilliseconds)
 	}
 }
 
+// The facts of the film so far, for the log and the result: how many pictures were written and dropped, the file's size, why it stopped.
 void HudsonVideoWriter_GetFacts(HudsonVideoFacts *facts)
 {
 	memset(facts, 0, sizeof(*facts));

@@ -1,6 +1,6 @@
 #pragma once
 
-// Writes a run's film, using Media Foundation, the video writer that comes with Windows. See hudson_video.h for what it promises. Written 2026-11-05 by Melanikus for the AvP port.
+// Writes a run's film, using Media Foundation, the video writer that comes with Windows. See hudson_video.h for what it promises. Written 2026-11-05 for the AvP port.
 //
 // HOW IT WORKS: whoever has a picture copies it into a place in a small queue, and a thread of the writer's own takes pictures out and hands them to the encoder. So when the encoder is slow, only that thread waits. If the queue is
 // full, the picture is dropped and counted.
@@ -42,4 +42,5 @@ void HudsonVideoWriter_StopBecause(const char *word, const char *why);
 // Writes what's waiting and finishes the file, waiting at most this long. Any thread can call it, more than once, and whether a film was started or not.
 void HudsonVideoWriter_Finish(unsigned long mostMilliseconds);
 
+// The facts of the film so far, for the log and the result: how many pictures were written and dropped, the file's size, why it stopped.
 void HudsonVideoWriter_GetFacts(HudsonVideoFacts *facts);
