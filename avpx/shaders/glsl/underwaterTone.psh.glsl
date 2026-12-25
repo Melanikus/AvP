@@ -1,6 +1,7 @@
-// underwaterTone.psh.glsl: shaders/underwaterTone.psh in GLSL, the look under AvPx's water with the water's colour from the place (3dc/render_gl_underwater.cpp). Written
-// 2026-12-15 for the AvP port. The HLSL file says the same maths and says what every number is; this is it word for word, with the registers as names. With no place counted
-// (ToneMix.x and ToneMix.y both 0) it is the plain look of shaders/underwater.psh to the number, so OpenGL has this one only.
+// underwaterTone.psh.glsl: The look under the water, with the water's colour taken from the place (what is behind the water, and the water's own picture); on OpenGL it is the one look that is drawn.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/underwaterTone.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the OpenGL renderer would draw no look under the water (with no place counted this look is the plain one, to the number).
+// Loaded by avpx/renderer/opengl/render_gl_underwater.cpp (the card layer, avpx/renderer/opengl/render_gl_card.cpp), drawn with avpx/shaders/glsl/avpx/underwater.vsh.glsl.
 //
 // WHICH WAY IS UP. The pictures are the card's own: the frame's copy and the place's tone are drawn into, and their first row is the BOTTOM (render_gl_targets.h). Screen here is
 // Direct3D's, 0, 0 at the top left, because the line's depths (Under) are spread down it; the pictures are read at Down(Screen), 1 less its v.
@@ -8,8 +9,10 @@
 // The pictures: Tex3 is the frame's copy, Tex4 the distance picture (Direct3D's SceneDepth: the surface pictures' first output, R32F, the card's own too, so read at Down(Screen); a frame with
 // none gets a stand-in that is never used, as Edge.x is not below 0 then), Tex5 the place's tone.
 
+// vTexture0: where this corner is on the picture, from the vertex shader, blended across the triangle.
 in vec2 vTexture0;
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
 uniform sampler2D Tex3;   // Scene
@@ -24,6 +27,7 @@ uniform vec4 Strip;         // x: where this strip starts across the screen, 0 t
 uniform vec4 ToneMix;       // x: 1 when what is behind the water counts; y: 1 when the water's own picture counts; z: how much of the fixed colour is added; w: how much of the tone far things fade into
 uniform vec4 PictureTone;   // red, green, blue: the water's own picture's average colour; w: how bright it is under the place's light
 
+// kTurn: a whole turn, in radians.
 const float kTurn = 6.28318530718;
 const float kHueBrightness = 0.75;   // what is seen under the water is multiplied by the tone's hue at this brightness
 
@@ -33,6 +37,7 @@ vec2 Down(vec2 at)
 	return vec2(at.x, 1.0 - at.y);
 }
 
+// main: gives the pixel's colour under or over the water's line: above it the frame as it was; below it the frame wobbled, tinted by the tone's hue and faded by distance into the tone (the murk); on the line a thin bright edge. Needs shader model 3.
 void main()
 {
 	vec2 Screen = vTexture0;

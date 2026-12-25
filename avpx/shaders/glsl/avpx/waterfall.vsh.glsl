@@ -1,5 +1,7 @@
-// waterfall.vsh.glsl: shaders/waterfall.vsh in GLSL, for the OpenGL renderer's own drawing of AvPx's waterfall sheets (3dc/render_gl_fall.cpp). Written 2026-12-15 for
-// the AvP port. The HLSL file says the same maths and says why; this is it word for word, with the registers as names.
+// waterfall.vsh.glsl: Lays out AvPx's waterfall sheets on the card: one 16 by 16 grid made once, placed per sheet by its own grid of squares and given the sheet's picture run down by its scroll.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/waterfall.vsh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, waterfalls would not be drawn on the card.
+// Loaded by avpx/renderer/opengl/render_gl_fall.cpp (the card layer), drawn with pixel.psh.glsl.
 //
 // One small grid of 16 x 16 corners is the only shape, made once. Each sheet is one draw of it: this puts each corner where the sheet's own grid of cols x rows squares
 // puts it, and gives it the sheet's picture, run down by its scroll. A sheet with fewer squares than the grid uses only its first cols x rows of them: every corner past
@@ -14,10 +16,14 @@ uniform vec4 Size;                // x: the lip's length; y: the sheet's height;
 uniform vec4 Picture;             // x, y: the picture's u and v at the sheet's first corner; z, w: how much u and v grow for each unit along and down
 uniform vec4 Colour;              // red, green, blue (0 to 1) and the sheet's see-through, its alpha (0 to 1)
 
+// vDiffuse: the corner's colour, the game's light on it, handed on to the pixel shader.
 out vec4 vDiffuse;
+// vSpecular: the corner's glint (its specular colour), handed on to the pixel shader.
 out vec4 vSpecular;
+// vTexture0: where this corner is on the picture, handed on to the pixel shader.
 out vec2 vTexture0;
 
+// main: Lays out AvPx's waterfall sheets on the card: one 16 by 16 grid made once, placed per sheet by its own grid of squares and given the sheet's picture run down by its scroll.
 void main()
 {
 	// The corner, from the sheet's first corner: along the lip and down. Past the sheet's own last column or row it stays on that last one

@@ -1,6 +1,8 @@
-// lightSkyAurora.psh.glsl: the aurora over a world with a magnetic field, and a shield's threads, on the sky, for the OpenGL 3.3 core renderer.
-// Written 2026-12-15 for the AvP port. It is shaders/lightSkyAurora.psh (HLSL) line for line, and that file says what it draws, how and why:
-// change a number there and here together.
+// lightSkyAurora.psh.glsl: Draws the aurora over a world with a magnetic field: gathers the light of curtains in a shell round the world along each sky pixel's look, added to the sky; on a world whose air is the pulsar's shield also draws thin crawling lines of light over the whole sky.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightSkyAurora.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, a world with a magnetic field would have a plain night sky and a shield's threads could not be seen.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightSkyAurora.psh.glsl for the effect lightSkyAurora (made in avpx/renderer/shared/render_start.cpp).
+// Written 2026-12-15 for the AvP port.
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - Only on sky. The HLSL throws a pixel of wall away first (clip) and works out the threads' slope across the screen (fwidth) after. OpenGL
@@ -14,7 +16,7 @@
 
 #include "lightShapes.fxh"
 
-// THE REGISTERS (3dc/sun_light.cpp, DrawTheAurora), every way as the camera sees it, one unit long
+// THE REGISTERS (avpx/game/weather-water/sun_light.cpp, DrawTheAurora), every way as the camera sees it, one unit long
 uniform vec4 SkyUp;      // register(c1): .xyz which way is up. .w the world's radius, in km
 uniform vec4 Pole;       // register(c2): .xyz the way to the field's north pole. .w the clock, in seconds, 0 to under 1000
 uniform vec4 Noon;       // register(c3): .xyz square to the pole, toward the star. .w how bright the aurora is drawn
@@ -26,35 +28,50 @@ uniform vec4 Threads;    // register(c8): .x how thin, .y where the lit pockets 
 
 // THE KNOBS
 const float kBrightness = 1.0;
+// kSpeed: how many times faster everything drifts (a whole number, so the clock's round still joins up).
 const float kSpeed      = 1.0;
+// kReachKm: how high the curtains reach, the shell's top, in km (aurora_sums.h's kTopKm).
 const float kReachKm    = 250.0;
 
 // The shell's heights, and how bright each height's colour is drawn
 const float kFringeKm     = 100.0;
+// kMiddleKm: the shell's middle height in km, where the middle colour is (aurora_sums.h's kMiddleKm).
 const float kMiddleKm     = 150.0;
+// kFringeBright: how bright the lower edge's colour is drawn.
 const float kFringeBright = 0.55;
+// kMiddleBright: how bright the middle's colour is drawn (the brightest).
 const float kMiddleBright = 1.00;
+// kTopBright: how bright the top's colour is drawn.
 const float kTopBright    = 0.45;
 
 // HOW THE LIGHT GOES UP THE SHELL
 const float kEdgeSoftKm = 8.0;
+// kFadeKm: above the brightest height the light falls to about a third every this many km.
 const float kFadeKm     = 70.0;
 
 // THE GATHERING
 const int   kSteps  = 40;
+// kStepKm: the km one step stands for in a look straight up; each step counts for the km it stands for over this.
 const float kStepKm = 25.0;
 
 // THE SHEETS
 const float kSheetsAcross = 3.0;
+// kSheetsSharp: how thin the sheets are (the wave to this power).
 const float kSheetsSharp  = 12.0;
+// kSheetsGap: how much light is left between the sheets.
 const float kSheetsGap    = 0.05;
 
 // THE RAYS
 const float kRaysA     = 97.0;
+// kRaysB: how many turns round the pole the second ray wave makes (a whole number, not in step with kRaysA).
 const float kRaysB     = 173.0;
+// kRaysSharp: how sharp the rays are (the wave to this power).
 const float kRaysSharp = 2.5;
+// kRaysFloor: the light left between the rays.
 const float kRaysFloor = 0.35;
+// kRaysLift: how much brighter the streaks are drawn, so the ribbon's light on the whole stays about what it was.
 const float kRaysLift  = 2.4;
+// kRaysApart: the golden angle, in radians: no two sheets' rays start alike.
 const float kRaysApart = 2.39996;
 
 // THE CURTAINS' DRIFT
@@ -62,27 +79,41 @@ const float kTurnsTo1000 = 6.2831853 / 1000.0;
 
 // THE SHIELD'S THREADS and THE SHIELD'S HEIGHT
 const float kThreadsKm      = 1500.0;
+// kThreadCellKm: how wide one cell of the threads' noise is on the shell, in km (9 km at 150 km up, scaled to kThreadsKm).
 const float kThreadCellKm   = 9.0 * kThreadsKm / 150.0;
+// kThreadBend: how far the finer noise bends the lines, in cells.
 const float kThreadBend     = 0.22;
+// kThreadGlow: how much wider the glow is than the thread.
 const float kThreadGlow     = 2.5;
+// kThreadGlowPart: how bright the glow is against the thread.
 const float kThreadGlowPart = 0.6;
+// kPocketSoft: over how much of the pockets' noise a pocket's edge fades in.
 const float kPocketSoft     = 0.12;
+// kPocketsKm: how wide one cell of the pockets' noise is, in km: as wide as when the threads were drawn ten times coarser, so a pocket holds many threads (260 km at 150 km up).
 const float kPocketsKm      = 260.0 * kThreadsKm / 150.0;
+// kOutsidePockets: how bright the threads are outside the pockets, against inside: dimmer, never gone, so the net covers the whole sky with no gaps or cuts.
 const float kOutsidePockets = 0.35;
+// kRidgeACell: the net covers the whole sky with no gaps or cuts about how much the ridge climbs over one cell, near its top.
 const float kRidgeACell     = 3.0;
+// kThreadsFarFrom: from how many cells a pixel spans the threads fade into their own average glow (kFarThread, kFarGlow), all of it at twice that: past it they would be finer than a pixel.
 const float kThreadsFarFrom = 0.25;
 // THE DOME DOWN TO THE HORIZON
 const float kFarThread      = 0.12;
+// kFarGlow: how bright the average glow of far threads is.
 const float kFarGlow        = 0.25;
+// kFarLit: how much of the far threads' average glow is lit, as the pockets are on the whole.
 const float kFarLit         = 0.6;
+// kSlantMost: the most a slantwise look multiplies the glow.
 const float kSlantMost      = 2.0;
 // THE THREADS' COLOUR
 const vec3  kArcCore        = vec3(1.60, 1.85, 2.00);
+// kArcGlow: the threads' glow colour, an electric blue (red, green, blue, over 1 for white-hot).
 const vec3  kArcGlow        = vec3(0.20, 0.60, 1.50);
 // THE SECOND LAYER: the HLSL's nine numbers in its order, used as v * M (above)
 const mat3  kTurnedGrid     = mat3(0.7828, -0.4820, 0.3937,
                                    0.5488, 0.8329, -0.0715,
                                    -0.2935, 0.2721, 0.9164);
+// kTurnedFiner: how much finer the second noise grid is than the first.
 const float kTurnedFiner    = 1.13;
 
 // A number with no pattern the eye finds, 0 to 1, for four corners at once
@@ -185,8 +216,10 @@ float OvalAt(vec3 there)
 	return band * rays * (0.25 + 0.75 * night);
 }
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
+// main: gives the aurora's light for one sky pixel (alpha 0, added to the frame): gathers the oval's light along the look through the shell, and, on a world with a shield, the threads' arc light; a pixel that is not sky (something was drawn there) gives nothing (clip), and one under the horizon fades out.
 void main()
 {
 	vec2 screenPlace = ScreenPlace();

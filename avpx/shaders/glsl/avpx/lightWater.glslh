@@ -1,7 +1,8 @@
-// lightWater.glslh: the body of AvPx's water LIT PER PIXEL, for the OpenGL renderer's own drawing of it (3dc/render_gl_water.cpp). Written 2026-12-15 for the AvP port. It is
-// shaders/lightWater.psh (HLSL) word for word, with the registers as names; that file says the same maths and says why. Two pixel files take it in, as the HLSL has two:
-// shaders/glsl/lightWater.psh.glsl (no sun) and shaders/glsl/lightWaterSun.psh.glsl (which says WATER_WITH_THE_SUN first and takes in sunLook.fxh too), after lightShapes.fxh,
-// because an included file can't take in another here (3dc/render_gl_card.cpp).
+// lightWater.glslh: Lights the water per pixel: every light that reaches its tile with the same sums as on a wall, its wet glint, the floor's baked light under it, and (with the sun, via lightWaterSun.psh) the sun's light, its glint, the sky and the star's light in the water.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightWater.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the water would be lit only by the game's own per-vertex light, and would not take the lights added per pixel, its glint or (in lightWaterSun.
+// Taken in by #include in lightWater.psh.glsl, lightWaterSun.psh.glsl.
+// Written 2026-12-15 for the AvP port.
 //
 // The water can be seen through, so it isn't in the surface pictures the light passes read, and it has no light baked into it as a wall has. So it is lit here, on its own, by a
 // table of the lights that reach its tile (LightPlaces, LightColours, LightCount), each the same sum as on a wall (lightShapes.fxh LightShape), with its wet glint (ShineHere) on
@@ -21,7 +22,7 @@ in float vAbove;      // 1 when the eye is above the water, 0 when it is under i
 
 out vec4 Color;
 
-uniform vec4 Look;              // register(c5): how a light looks: x the part with no texture, y the power on dim tones, z its strength (3dc/pixel_look.h)
+uniform vec4 Look;              // register(c5): how a light looks: x the part with no texture, y the power on dim tones, z its strength (avpx/renderer/shared/pixel_look.h)
 uniform vec4 LightPlaces[24];   // register(c30): each light: x y z, and one over its range
 uniform vec4 LightColours[24];  // register(c54): each light: red green blue, times its brightness; and its shape (lightShapes.fxh kShape...)
 uniform int LightCount;         // register(i0): how many
@@ -29,7 +30,7 @@ uniform int LightCount;         // register(i0): how many
 #ifdef WATER_WITH_THE_SUN
 // THE SUN ON THE WATER. The water is seen through, so it isn't in the surface pictures the sun's pass over the screen reads (lightSun.psh), and that pass never lights it. Here the water
 // does the same sum itself, at its own place and the way its waves face. The numbers are the ones lightSun.psh reads at c1 to c10, in the same order and the same space, the light
-// list's (3dc/sun_light.h SunLight_ForThisFrame); the sun's two pictures come on units 4 and 5, read point by point.
+// list's (avpx/game/weather-water/sun_light.h SunLight_ForThisFrame); the sun's two pictures come on units 4 and 5, read point by point.
 uniform sampler2D Tex4;   // SunShadows, register(s4): the sun's shadow picture: how far along its ray each spot's first wall is, from 0 to 1
 uniform sampler2D Tex5;   // SunSky, register(s5): the sky picture: how far down from the level's top each spot's first roof or ground is, from 0 to 1
 

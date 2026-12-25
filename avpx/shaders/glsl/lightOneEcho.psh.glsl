@@ -1,7 +1,7 @@
-// lightOneEcho.psh.glsl: THE ECHO MODE'S LIGHT (3dc/echo_sense.h, the Alien's third vision mode), for the OpenGL 3.3 core renderer. Written
-// 2026-12-15 for the AvP port. It is shaders/lightOneEcho.psh (HLSL) line for line, and that file says what the echo is and what every number does
-// and why it looks as it does: change a number there and here together. It draws once a frame, whole, on the frame's first light pass, in
-// lightOne.psh's place, and reads the wave picture lightOneEchoWaves.psh.glsl made.
+// lightOneEcho.psh.glsl: The Alien's echo mode: a black world seen as pale-blue outlines and faint texture where a sound's wave has reached, with layers of the walls' texture throbbing off with her heartbeat.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightOneEcho.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the Alien's echo mode would have no picture: the world is black in that mode.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightOneEcho.psh.glsl for the effect lightOneEcho (made in avpx/renderer/shared/render_start.cpp).
 //
 // WHAT DIFFERS FROM THE HLSL: see lightShapes.fxh.glsl for where a pixel is (ScreenPlace) and how a picture is read (Picture). Besides that:
 // - Pictures by register: the HLSL's WavePicture (s4) is Tex4; Depth, Normals and Colours (s0, s1, s2) are Tex0, Tex1, Tex2, which the shared file declares.
@@ -15,6 +15,7 @@
 
 #include "lightShapes.fxh"
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
 uniform sampler2D Tex4;   // WavePicture, register(s4): from lightOneEchoWaves.psh. Red, how strong the waves are on the surface at each pixel, 0 to 1 (0 where there's no surface); green, their notes there (0 where no wave is)
@@ -27,7 +28,9 @@ const vec3 kTint = vec3(0.55, 0.78, 1.0);
 
 // How much of each: a surface's own texture (faint), its edges and outlines (bright), and the walls' texture pulsing off them
 const float kTexture = 0.3;
+// kOutline: how bright the outlines are, as a share of full light.
 const float kOutline = 1.3;
+// kPulsing: how bright the walls' pulsing texture is, as a share of full light.
 const float kPulsing = 0.12;
 
 // THE WALLS PULSING: this many layers at once, each going out over as many heartbeats
@@ -35,6 +38,7 @@ const int kLayers = 4;
 
 // How far a layer goes in all, in steps, and how it goes: logarithmically
 const float kOutSteps = 3.0;
+// kOutFast: how quick the throb off the wall is: after a time a layer is log(1 + kOutFast x the beats) of the way out, so the larger, the quicker the throb and the slower the drift after it.
 const float kOutFast = 3.0;
 
 // Its opacity, logarithmic too: this much on the wall, falling as it goes out, quickly at first, to nothing at the end of its way
@@ -141,6 +145,7 @@ float SeenAt(vec2 screenPlace, out float notes, out vec3 colour, out vec3 normal
 	return waves.r;
 }
 
+// main: gives the echo's pale-blue light for this pixel: where no wave's notes reach it, black; else its faint texture, the outlines where the surface turns or steps, and the walls' layers pulsing off, alpha 1. Takes the pixel's place on the screen (VPOS).
 void main()
 {
 	vec2  screenPlace = ScreenPlace();

@@ -1,5 +1,8 @@
-// lightGunSun.psh.glsl: the sun on the gun and the hands, for the OpenGL 3.3 core renderer. Written 2026-12-15 for the AvP port. It is
-// shaders/lightGunSun.psh (HLSL) line for line, and that file says why the gun needs a shader of its own for the sun, and where it stands.
+// lightGunSun.psh.glsl: Lights the gun and the hands with the sun: the game's own pixel sum plus the sun's light where the gun stands in the sun, from the sun's own two pictures at the eye.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightGunSun.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the gun and the hands would not be lit by the sun.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightGunSun.psh.glsl for the effect lightGunSun (made in avpx/renderer/shared/render_start.cpp).
+// Written 2026-12-15 for the AvP port.
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - It doesn't take in lightShapes.fxh.glsl, as the HLSL doesn't take in lightShapes.fxh: that file's Tex0 is the surface pictures' depth, and
@@ -11,8 +14,10 @@
 
 in vec4 vDiffuse;    // the game's own light at the corner, as pixel.psh.glsl has it
 in vec4 vSpecular;   // .rgb: the game's own shine, added as pixel.psh.glsl adds it. .a: how squarely the corner faces the sun, 0 to 1
+// vTexture0: where this corner is on the picture, from the vertex shader, blended across the triangle.
 in vec2 vTexture0;
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
 uniform sampler2D Tex0;   // register(s0): the gun's own picture
@@ -27,6 +32,7 @@ uniform vec4 PictureSizes;   // register(c6)
 uniform vec4 ToSky[3];       // register(c7)
 uniform vec4 Sky;            // register(c10)
 
+// main: gives the gun's pixel colour: the picture times the game's own light, plus the game's own shine, plus the sun's light where the gun is in the sun.
 void main()
 {
 	vec4 texel  = texture(Tex0, vTexture0);

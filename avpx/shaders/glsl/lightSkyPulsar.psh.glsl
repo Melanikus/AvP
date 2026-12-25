@@ -1,6 +1,8 @@
-// lightSkyPulsar.psh.glsl: a star system's pulsar on the sky, for the OpenGL 3.3 core renderer. Written 2026-12-15 for the AvP port. It is
-// shaders/lightSkyPulsar.psh (HLSL) line for line, and that file says what the pass draws and why, with every register of it: change a
-// number there and here together.
+// lightSkyPulsar.psh.glsl: Draws a star system's pulsar on the sky (disc, glow, two turning beams, on a small ball the cells of its face) and, for a star, its light on the lit map; the pulsar has its own shader because it would not fit with the eclipse's look in one.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightSkyPulsar.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the pulsar would be drawn by lightSkyBody.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightSkyPulsar.psh.glsl for the effect lightSkyPulsar (made in avpx/renderer/shared/render_start.cpp).
+// Written 2026-12-15 for the AvP port.
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - Pictures by register: the HLSL's Depth and Colours (s0, s2) are Tex0 and Tex2 (lightShapes.fxh.glsl), SkyPicture (s4) Tex4, and
@@ -28,7 +30,9 @@ uniform sampler2D Tex4;    // SkyPicture, register(s4)
 uniform vec4 ToSky[3];     // register(c8)
 uniform vec4 Sky;          // register(c11)
 
+// kSoftWrap: SOFT: the light wraps round a surface past where it stops facing the star, so there is no hard line between the lit side and the dark one, as under a light that comes from a wide part of the sky. kSoftWrap is how far: a surface turned square away from the star still gets nothing, one edge-on gets kSoftWrap / (1 + kSoftWrap) of it. Picked. A surface with no direction of its own gets kNoDirectionSoft.
 const float kSoftWrap        = 0.5;
+// kNoDirectionSoft: the share of a star's light a surface with no direction of its own gets.
 const float kNoDirectionSoft = 0.5;
 
 // THE SECOND SUN CASTS SHADOWS
@@ -39,15 +43,19 @@ uniform vec4 SecondSunPicture;   // register(c15)
 // THE PULSAR'S OWN LENS: .x 1 on the pulsar's own picture; .y the least radius, in pixels, a star is drawn at there
 uniform vec4 OwnPicture;   // register(c16)
 
+// kEdgeSoft: How soft a body's edge is, as a part of its radius: enough to hide the steps of the pixels, no more.
 const float kEdgeSoft = 0.03;
 
 // THE PULSAR'S OWN LOOK
 #include "pulsarLook.fxh"
 
+// kDayHides: How much of a body the sky's light in front of it hides by day: all of it. The sky's light by day is the air's own glow between the eye and the body, and behind the body is only dark space, so a body takes nothing of the sky away: its dark side is the sky's own colour, as our Moon's is by day, and only its lit side shows, adding its light. Real. (At 0.85, the first proof drew the dark side as a grey disc darker than the sky.) Not yet done: a sun behind a body by day shows through it, since its light here is the sky's; a later step.
 const float kDayHides = 1.0;
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
+// main: Draws a star system's pulsar on the sky (disc, glow, two turning beams, on a small ball the cells of its face) and, for a star, its light on the lit map; the pulsar has its own shader because it would not fit with the eclipse's look in one.
 void main()
 {
 	vec2 screenPlace = ScreenPlace();
