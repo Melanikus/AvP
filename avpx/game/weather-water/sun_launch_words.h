@@ -1,18 +1,15 @@
-// The sun's launch words, read in one place. Written 2026-12-07 for the AvP port, from winmain.cpp, where each word was read on its own
-// (the words were added there 2026-12-05 and 2026-12-06).
+// sun_launch_words.h: the sun's launch words, read in one place.
 //
-// Five words put a sun up, or change it, before the first level loads, for a test run's pictures (a run can't type the console's SUN):
+// WHAT IT IS FOR. Five words put a sun up, or change it, before the first level loads, for a test run's pictures (a run can't type the console's SUN):
 //   -rendersun                    a human's sun
 //   -rendersuntime=HHMMLL         a human's sun where the clock puts it, at the hour, the minutes and the latitude given
 //   -rendersunat=<direction>,<height>   a human's sun where it is wanted
 //   -rendersuncolour=RRRGGGBBB    the star's own colour
 //   -rendersunshare=<1 to 100>    a share of the star's light, in hundredths
 //
-// THE ORDER THEY ARE READ IN, so that no word undoes another (fixed 2026-12-07 for the AvP port). The first three PUT A SUN UP, each in
-// place of the one before, so with two of them the later one's place stands: -rendersunat='s over -rendersuntime='s. The last two CHANGE
-// the sun that is up, so they are read after all three and keep what those did. Until 2026-12-07 -rendersunat= was read last of all, after
-// the colour and the share, and put a human's sun up in their place: a run with -rendersunat= and -rendersunshare= lost the share's light,
-// and a colour was lost the same way. Where the words stand on the launch line makes no difference: they are read in this file's order.
+// THE ORDER THEY ARE READ IN, so that no word undoes another. The first three PUT A SUN UP, each in place of the one before, so with two of them the later one's
+// place stands: -rendersunat= over -rendersuntime=. The last two CHANGE the sun that is up, so they are read after all three and keep what those did. Where the
+// words stand on the launch line makes no difference: they are read in this file's order.
 //
 // Nothing here touches the graphics card or the game: Read gives back what the words ask for, and winmain.cpp puts it up. That way a test
 // (tests/sun_launch_words_test.cpp) can try the words, alone and together, with no game running.
@@ -30,6 +27,7 @@
 #include "command_line_word.h"
 #include "sun_light.h"
 
+// Everything about the sun's launch words is in this namespace: what they ask for (Answer) and the one function that reads them. No game state is held.
 namespace SunLaunchWords
 {
 	// What the words ask for
@@ -51,7 +49,7 @@ namespace SunLaunchWords
 		Answer answer;
 		answer.sun = before;
 
-		// -rendersun: a human's sun up from the start (avpx/game/weather-water/sun_light.h; added 2026-12-05 for the AvP port); the console's SUN changes it
+		// -rendersun: a human's sun up from the start (avpx/game/weather-water/sun_light.h); the console's SUN changes it
 		if (find("-rendersun"))
 		{
 			answer.sun = SunSums::HumanSun();
@@ -59,9 +57,8 @@ namespace SunLaunchWords
 			answer.lines.push_back("sun: a human's sun up from the start (-rendersun; the console's SUN changes it)");
 		}
 
-		// -rendersuntime=<HHMMLL>, the sun by the clock: the hour, the minutes and the latitude north, two digits each, like
-		// -rendersuntime=073032 for half past seven at latitude 32 (the console's SUNTIME; added 2026-12-05 for the AvP port). Anything
-		// else, or a time with the sun down, leaves the sun as it was and says so
+		// -rendersuntime=<HHMMLL>, the sun by the clock: the hour, the minutes and the latitude north, two digits each, like -rendersuntime=073032 for half past
+		// seven at latitude 32 (the console's SUNTIME). Anything else, or a time with the sun down, leaves the sun as it was and says so
 		if (char const *const timeSwitch = find("-rendersuntime="))
 		{
 			char const *const digits = timeSwitch + strlen("-rendersuntime=");
@@ -99,11 +96,10 @@ namespace SunLaunchWords
 			}
 		}
 
-		// -rendersunat=<direction>,<height> like -rendersunat=270,55: the sun up where it is wanted, with a human's sun's strength and
-		// colour, for a run's pictures of a shadow's edge or a glint where the human's sun puts none (added 2026-12-05 for the AvP port).
-		// It is read here, with the words that put a sun up and before the two that change it, so -rendersuncolour= and -rendersunshare=
-		// change the sun it puts up (moved here 2026-12-07; it was read last, and undid them). SunSums::PlaceFromLaunchWord checks the
-		// numbers: anything else puts no sun up, and the log says so. The console's SUN changes it
+		// -rendersunat=<direction>,<height> like -rendersunat=270,55: the sun up where it is wanted, with a human's sun's strength and colour, for a run's pictures
+		// of a shadow's edge or a glint where the human's sun puts none. It is read here, with the words that put a sun up and before the two that change it, so
+		// -rendersuncolour= and -rendersunshare= change the sun it puts up. SunSums::PlaceFromLaunchWord checks the numbers: anything else puts no sun up, and the
+		// log says so. The console's SUN changes it
 		if (char const *const sunSwitch = find("-rendersunat="))
 		{
 			char const *const switchName = "-rendersunat=";
@@ -128,10 +124,9 @@ namespace SunLaunchWords
 			}
 		}
 
-		// -rendersuncolour=<RRRGGGBBB>, the star's own colour: red, green and blue, three digits each from 000 to 255, like
-		// -rendersuncolour=090255110 for a green star (the colour the console's SUN takes; added 2026-12-05 for the AvP port). It colours
-		// the sun the words above put up; with none, it puts up a human's sun in this colour. Anything else leaves the sun as it was and
-		// says so
+		// -rendersuncolour=<RRRGGGBBB>, the star's own colour: red, green and blue, three digits each from 000 to 255, like -rendersuncolour=090255110 for a green
+		// star (the colour the console's SUN takes). It colours the sun the words above put up; with none, it puts up a human's sun in this colour. Anything else
+		// leaves the sun as it was and says so
 		if (char const *const colourSwitch = find("-rendersuncolour="))
 		{
 			char const *const digits = colourSwitch + strlen("-rendersuncolour=");
@@ -161,10 +156,9 @@ namespace SunLaunchWords
 			}
 		}
 
-		// -rendersunshare=<1 to 100>, a share of the star's light, in hundredths (added 2026-12-06 for the AvP port; asked for: a black
-		// hole shown at "10% of its light"). It leaves the sun the words above put up that share of its strength, never under 1, since 0
-		// is no sun, and the level's own sky the same share of its colour. With no sun up it does nothing and says so; so does anything
-		// that is not a whole number from 1 to 100
+		// -rendersunshare=<1 to 100>, a share of the star's light, in hundredths (so a black hole can be shown at a tenth of its light). It leaves the sun the words
+		// above put up that share of its strength, never under 1, since 0 is no sun, and the level's own sky the same share of its colour. With no sun up it does
+		// nothing and says so; so does anything that is not a whole number from 1 to 100
 		if (char const *const shareSwitch = find("-rendersunshare="))
 		{
 			long share = 0;

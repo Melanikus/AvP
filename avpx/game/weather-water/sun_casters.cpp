@@ -1,8 +1,10 @@
-// What casts the sun's shadows, built from the level's modules and sent to the card. Written 2026-12-05 for the AvP port.
-// See sun_casters.h for what goes in and why the sun has a list of its own.
+// sun_casters.cpp: what casts the sun's shadows, built from the level's modules and sent to the card (sun_casters.h says what goes in and why the sun has a
+// list of its own).
 //
-// WITH A RENDERER OTHER THAN DIRECT3D 9 (added 2026-12-15 for the AvP port): the list is built the same way, and its corners are kept in
-// memory instead of on Direct3D 9's card (SunCasters_CornersInMemory), for that renderer to send to its own (sun_pictures.h).
+// WHAT IT IS FOR. The sun's shadow picture needs every wall of the level that stands still, including the modules the level's fixed buffer leaves out. This file
+// walks the level's modules once, checks every number it reads from a shape (the level file is hostile), turns each drawn polygon into triangles, and puts the
+// corners on the card (or keeps them in memory with a renderer other than Direct3D 9, for that renderer to send to its own: sun_pictures.h). READ FIRST: Build, then
+// AddModule.
 
 #include "sun_casters.h"
 #include "static_level.h"
@@ -40,6 +42,8 @@ struct CasterTriangle
 	StaticVertex corners[3];
 };
 
+// The built list and what goes with it: the corners (on the card with Direct3D 9, else in memory), the runs of triangles that share a texture, the box of every
+// corner, a number that changes each build, whether the list is ready, and whether this level has been tried.
 #ifdef USE_D3D9
 static IDirect3DVertexBuffer9 *cornerBuffer = 0;
 #else
@@ -408,6 +412,7 @@ static void Build()
 	ready = true;
 }
 
+// Builds the list the first time it is asked for after a level loads (a level that fails stays without a sun); gives whether there is a list.
 bool SunCasters_Ready()
 {
 	if (!ready && !triedThisLevel)
@@ -419,6 +424,7 @@ bool SunCasters_Ready()
 	return ready;
 }
 
+// Lets it all go (the level's shapes go): the card's buffer, the memory, the runs. Safe to call with nothing held. The next level is tried again.
 void SunCasters_Release()
 {
 #ifdef USE_D3D9
@@ -437,11 +443,13 @@ void SunCasters_Release()
 }
 
 #ifdef USE_D3D9
+// The corners on the card (Direct3D 9), or null when there is no list.
 IDirect3DVertexBuffer9 *SunCasters_Corners()
 {
 	return ready ? cornerBuffer : 0;
 }
 #else
+// With any other renderer: the corners in memory, for it to send to its card, and how many (three for each triangle); null and 0 when there is no list.
 const StaticVertex *SunCasters_CornersInMemory(uint32_t *count)
 {
 	*count = ready ? (uint32_t)cornersInMemory.size() : 0;
@@ -450,6 +458,7 @@ const StaticVertex *SunCasters_CornersInMemory(uint32_t *count)
 }
 #endif
 
+// Every run and how many (0 and null when there is no list).
 const SunCasterRun *SunCasters_Runs(int *count)
 {
 	*count = ready ? (int)runs.size() : 0;
@@ -457,6 +466,7 @@ const SunCasterRun *SunCasters_Runs(int *count)
 	return (ready && !runs.empty()) ? &runs[0] : 0;
 }
 
+// The smallest and largest x, y and z of every corner into low and high (three floats each); gives the build's number, or 0 when there is no list.
 int SunCasters_Box(float *low, float *high)
 {
 	if (!ready)
