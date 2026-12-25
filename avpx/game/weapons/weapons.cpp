@@ -116,81 +116,81 @@
 *  										G L O B A L S 	            					    *
 ****************************************************************************************KJL*/
 
-static int WBStrikeTime=(ONE_FIXED>>1);
-static int ACStrikeTime=(ONE_FIXED/6);
-int AutoSwap=-1;
+static int WBStrikeTime=(ONE_FIXED>>1);   // how long the wristblade's strike animation takes (StrikeTime sets it)
+static int ACStrikeTime=(ONE_FIXED/6);   // how long the alien's claw strike animation takes (FixAlienStrikeSpeed sets it)
+int AutoSwap=-1;   // the slot the player is to swap to at the next frame (AutoSwapToDisc), or -1 for none
 
 int PredPistol_ShotCost=120000;  /* Changed from 60000 (Fox value), 1/3/99 */
-int Caster_Jumpstart=10000;
-int Caster_Chargetime=150000;
-int Caster_ChargeRatio=400000;
-int Caster_TrickleRate=0;
-int Caster_TrickleLevel=16384;
-int Caster_MinCharge=0;
+int Caster_Jumpstart=10000;   // the plasma caster's charge it is given at once from the field charge, when it has less (THE PREDATOR'S CHARGE: these are the in-game console's variables, cconvars.cpp)
+int Caster_Chargetime=150000;   // how long the caster takes to charge fully while charging
+int Caster_ChargeRatio=400000;   // how much field charge one unit of caster charge costs
+int Caster_TrickleRate=0;   // how fast the caster trickles up to Caster_TrickleLevel on its own; 0 is not at all
+int Caster_TrickleLevel=16384;   // the charge the trickle stops at
+int Caster_MinCharge=0;   // the least charge the caster fires with; below it, it clicks empty
 
-int Caster_NPCKill=16384;
-int Caster_PCKill=49151;
+int Caster_NPCKill=16384;   // the charge from which a shot's damage grows from the NPC-killing damage towards the player-killing one
+int Caster_PCKill=49151;   // the charge at which a shot does the player-killing damage
 
-static int AC_Speed_Factor=ONE_FIXED;
-int Alien_Visible_Weapon;
-static int Alien_Tail_Clock;
-static int Wristblade_StrikeType;
-STRATEGYBLOCK *Alien_Tail_Target;
-char Alien_Tail_Target_SBname[SB_NAME_LENGTH];
+static int AC_Speed_Factor=ONE_FIXED;   // the alien's claw strike's speed, which ACStrikeTime is scaled by (AlienStrikeTime sets it)
+int Alien_Visible_Weapon;   // which of the alien's weapons shows on the HUD: 0 the claws, and the HUD draws them only then
+static int Alien_Tail_Clock;   // the time into a tail or wristblade strike's move, or below 0 while the strike is held and counting down to its timeout
+static int Wristblade_StrikeType;   // which of the wristblade's strikes the move has reached, from its animation's key frames; -1 while it's held
+STRATEGYBLOCK *Alien_Tail_Target;   // the alien tail's target, if it has one
+char Alien_Tail_Target_SBname[SB_NAME_LENGTH];   // and its name, to tell whether it is still there (Validate_Target)
 
-static DAMAGE_PROFILE Player_Weapon_Damage;
+static DAMAGE_PROFILE Player_Weapon_Damage;   // the damage the player's present hand weapon does, worked out at each strike
 
-extern SOUND3DDATA Explosion_SoundData;
+extern SOUND3DDATA Explosion_SoundData;   // the sound of an explosion (bh_weapon.cpp)
 
-extern DISPLAYBLOCK* Player;
-extern unsigned char Null_Name[8];
-extern int ShowPredoStats;
-extern int playerNoise;
-extern int PlayerDamagedOverlayIntensity;
-extern int NumOnScreenBlocks;
-extern int NumActiveBlocks;
-extern DISPLAYBLOCK *OnScreenBlockList[];
-extern DISPLAYBLOCK *ActiveBlockList[];
-extern DISPLAYBLOCK *SmartTarget_Object;
-extern int HtoHStrikes;
-extern int weaponHandle;
-extern int predHUDSoundHandle;
-extern ACTIVESOUNDSAMPLE ActiveSounds[];
-extern NETGAME_GAMEDATA netGameData;
+extern DISPLAYBLOCK* Player;   // the player's display block (map.cpp)
+extern unsigned char Null_Name[8];   // an eight-byte name of no thing (game.cpp)
+extern int ShowPredoStats;   // a debugging switch: predator figures in the debugging text (player.cpp)
+extern int playerNoise;   // set when the player makes a noise others can hear (psndproj.cpp)
+extern int PlayerDamagedOverlayIntensity;   // how strongly the HUD shows that the player was hurt (hud.cpp)
+extern int NumOnScreenBlocks;   // how many objects are drawn this frame (view.cpp)
+extern int NumActiveBlocks;   // how many objects are active (object.cpp)
+extern DISPLAYBLOCK *OnScreenBlockList[];   // the objects drawn this frame (view.cpp)
+extern DISPLAYBLOCK *ActiveBlockList[];   // the active objects (object.cpp)
+extern DISPLAYBLOCK *SmartTarget_Object;   // the smart gun's target (targeting.cpp)
+extern int HtoHStrikes;   // how many hand-to-hand strikes landed, for the debugging text (player.cpp)
+extern int weaponHandle;   // the sound handle of the player's looping weapon sound (psndproj.cpp)
+extern int predHUDSoundHandle;   // the sound handle of the predator HUD's sound (hud.cpp)
+extern ACTIVESOUNDSAMPLE ActiveSounds[];   // the table of playing sounds (openal_audio.cpp)
+extern NETGAME_GAMEDATA netGameData;   // the network game's settings and players (pldnet.cpp)
 
-int WeaponFidgetPlaying;
-int Old_Minigun_SpinSpeed;
-int Minigun_SpinSpeed;
-int Weapon_ThisBurst;
-EULER Minigun_MaxHeadJolt;
-EULER Minigun_HeadJolt;
-int Flamethrower_Timer;
+int WeaponFidgetPlaying;   // a weapon's fidget animation is playing (weapon_staff.cpp reads it)
+int Old_Minigun_SpinSpeed;   // the minigun's spin speed in the last frame, to tell when its sound changes
+int Minigun_SpinSpeed;   // the minigun's spin speed now, from MINIGUN_IDLE_SPEED up
+int Weapon_ThisBurst;   // how many rounds the present burst has fired; -1 once it's over (the minigun and pulse rifle fire a least burst)
+EULER Minigun_MaxHeadJolt;   // the most the minigun shakes the player's head
+EULER Minigun_HeadJolt;   // how far it shakes it now
+int Flamethrower_Timer;   // the flamethrower's timer, which FireFlameThrower keeps between frames
 
-int StaffAttack=-1;
-STRATEGYBLOCK *Biting;
-char Biting_SBname[SB_NAME_LENGTH];
-int Bit=0;
+int StaffAttack=-1;   // which staff attack is playing, or -1 for none
+STRATEGYBLOCK *Biting;   // what the alien player is biting, or none
+char Biting_SBname[SB_NAME_LENGTH];   // and its name, to tell whether it is still there
+int Bit=0;   // whether the bite has landed
 
-extern int Validate_Target(STRATEGYBLOCK *target,char *SBname);
+extern int Validate_Target(STRATEGYBLOCK *target,char *SBname);   // says whether target (a strategy block that was kept, with its name in SBname) can still be a marine's target (1) or not (0)
 
 extern MODULEMAPBLOCK * MakeDefaultModuleMapblock();
 extern void InitialiseEnergyBoltBehaviour(DAMAGE_PROFILE *damage,int factor);
 extern void PredDisc_GetFirstTarget(PC_PRED_DISC_BEHAV_BLOCK *bptr, DISPLAYBLOCK *target, VECTORCH *position);
 extern void InitialiseDiscBehaviour(STRATEGYBLOCK *target,SECTION_DATA *disc_section);
-extern int Validate_Target(STRATEGYBLOCK *target,char *SBname);
+extern int Validate_Target(STRATEGYBLOCK *target,char *SBname);   // says whether target (a strategy block that was kept, with its name in SBname) can still be a marine's target (1) or not (0)
 extern int playerNoise;
 extern int SlotForThisWeapon(enum WEAPON_ID weaponID);
 extern void MakeBloodExplosion(VECTORCH *originPtr, int creationRadius, VECTORCH *blastPositionPtr, int noOfParticles, enum PARTICLE_ID particleID);
 extern HIERARCHY_SHAPE_REPLACEMENT* GetHierarchyAlternateShapeSetFromLibrary(const char* rif_name,const char* shape_set_name);
 extern void Crunch_Position_For_Players_Weapon(VECTORCH *position);
-extern DISPLAYBLOCK *MakePistolCasing(VECTORCH *position,MATRIXCH *orient);
+extern DISPLAYBLOCK *MakePistolCasing(VECTORCH *position,MATRIXCH *orient);   // a spent pistol casing at the place given
 void VideoScreenIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);
 void TrackObjectIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);
 int PrintDebuggingText(const char* t, ...);
 
-int FriendlyFireDamageFilter(DAMAGE_PROFILE *damage);
-static void MarineZeroAmmoFunctionality(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);
-static void PredatorZeroAmmoFunctionality(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);
+int FriendlyFireDamageFilter(DAMAGE_PROFILE *damage);   // 0 when this damage can't hurt the player
+static void MarineZeroAmmoFunctionality(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);   // what a marine does when the gun in hand is empty
+static void PredatorZeroAmmoFunctionality(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);   // what a predator does when the weapon in hand is empty
 
 SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
 
@@ -206,24 +206,25 @@ SECTION_DATA*	LOS_HModel_Section;	/* Section of HModel hit */
 /* very useful when considering sprites, which lie in a z-plane in view space */
 VECTORCH GunMuzzleDirectionInVS;
 
-VECTORCH PlayerGunBarrelOffset;
+VECTORCH PlayerGunBarrelOffset;   // where the barrel's end is, from the weapon's camera; kept in a saved game
 
 /* dir gun is pointing, normalised and in world space */
 VECTORCH GunMuzzleDirectionInWS;
 
-DISPLAYBLOCK PlayersWeapon;
-DISPLAYBLOCK PlayersWeaponMuzzleFlash;
-HMODELCONTROLLER PlayersWeaponHModelController;
+DISPLAYBLOCK PlayersWeapon;   // the HUD weapon's display block
+DISPLAYBLOCK PlayersWeaponMuzzleFlash;   // and its muzzle flash's
+HMODELCONTROLLER PlayersWeaponHModelController;   // the HUD weapon's model
 SECTION_DATA *PWMFSDP; /* PlayersWeaponMuzzleFlashSectionDataPointer */
-VECTORCH PlayersWeaponCameraOffset;
+VECTORCH PlayersWeaponCameraOffset;   // where the model's camera section is, which the weapon is placed from
 
-struct Target PlayersTarget;
+struct Target PlayersTarget;   // what the player aims at, and where (targeting.cpp fills it)
 
-int GrenadeLauncherSelectedAmmo;
+int GrenadeLauncherSelectedAmmo;   // the grenade launcher's ammunition in use; kept in a saved game
 int LastHand;  // For alien claws and two pistols
 
 int AllowGoldWeapons = 0; // flag to indicate the Gold version weapons should be allowed
 
+// The names of the grenade launcher's six bullet sections, which show how many grenades are left in its drum.
 char *GrenadeLauncherBulletNames[6] = {
 	"bulletF",	//05_
 	"bulletA",	//_
@@ -233,6 +234,7 @@ char *GrenadeLauncherBulletNames[6] = {
 	"bulletE",	//04_
 };
 
+// The marine's weapons in the order of their slots, ended by NULL_WEAPON.
 enum WEAPON_ID MarineWeaponHierarchy[] = {
 	
 	WEAPON_PULSERIFLE,
@@ -253,6 +255,7 @@ enum WEAPON_ID MarineWeaponHierarchy[] = {
 
 };
 
+// The predator's weapons, ended by NULL_WEAPON.
 enum WEAPON_ID PredatorWeaponHierarchy[] = {
 	
 	WEAPON_PRED_RIFLE,
@@ -261,8 +264,9 @@ enum WEAPON_ID PredatorWeaponHierarchy[] = {
 
 };
 
-extern void CastLOSSpear(STRATEGYBLOCK *sbPtr, VECTORCH *muzzlepos, VECTORCH *in_shotvector, enum AMMO_ID AmmoID, int multiple, int inaccurate);
+extern void CastLOSSpear(STRATEGYBLOCK *sbPtr, VECTORCH *muzzlepos, VECTORCH *in_shotvector, enum AMMO_ID AmmoID, int multiple, int inaccurate);   // fires a spear as a creature's shot from muzzlepos along in_shotvector, as CastLOSProjectile does; the first thing hit other than the shooter is struck by the ammunition AmmoID through HandleSpearImpact
 
+// Where each spear of the spread-fire shot goes, as offsets in the gun's space, 600 units out; a vz of -1 ends the list.
 VECTORCH SpreadfireSpears[] = {
 	{0,0,	600,},
 	{100,0,	600,},
@@ -280,7 +284,7 @@ VECTORCH SpreadfireSpears[] = {
 	{-1,-1,-1,},
 };
 
-SECTION_DATA *GrenadeLauncherSectionPointers[6];
+SECTION_DATA *GrenadeLauncherSectionPointers[6];   // the grenade launcher's six bullet sections, shown or hidden for the grenades left
                       
 /* Used to calculate the damage of one projectile due to FRI
    Only used by the flamethrower at the moment */
@@ -290,39 +294,39 @@ int ProjectilesFired;
 *                                    P R O T O T Y P E S	                                *
 ****************************************************************************************KJL*/
 extern void DoShapeAnimation (DISPLAYBLOCK * dptr);
-void FindHitArea(DISPLAYBLOCK *dptr);
-DISPLAYBLOCK *HtoHDamageToHModel(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, STRATEGYBLOCK *source, VECTORCH *attack_dir);
-DISPLAYBLOCK *AlienTail_TargetSelect(void);
-STRATEGYBLOCK *GetBitingTarget(void);
-SECTION_DATA *CheckBiteIntegrity(void);
+void FindHitArea(DISPLAYBLOCK *dptr);   // which of the hit areas of dptr is nearest the player (HitZone), and whether front, back or centre is (HitAspect)
+DISPLAYBLOCK *HtoHDamageToHModel(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, STRATEGYBLOCK *source, VECTORCH *attack_dir);   // a hand-to-hand blow on sbPtr: the section it lands on (Get_Sublocation) takes the damage (CauseDamageToHModel)
+DISPLAYBLOCK *AlienTail_TargetSelect(void);   // the thing the alien's tail strikes
+STRATEGYBLOCK *GetBitingTarget(void);   // the thing the alien bites
+SECTION_DATA *CheckBiteIntegrity(void);   // the head the bite lands on
 /* Yes, whatever, but this was LESS TEDIOUS! */
 STRATEGYBLOCK *GetTrophyTarget(SECTION_DATA **head_section_data);
 
 extern void PlayerIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiplier,VECTORCH* incoming);
 
-void UpdateWeaponStateMachine(void);
-void HandleSpearImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *this_section_data);
-static void WeaponStateIdle(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr,TEMPLATE_WEAPON_DATA *twPtr, int justfiredp,int justfireds, int ps);
-static int RequestChangeOfWeapon(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);
+void UpdateWeaponStateMachine(void);   // runs the player's weapon for one frame
+void HandleSpearImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *this_section_data);   // what a spear does where it lands
+static void WeaponStateIdle(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr,TEMPLATE_WEAPON_DATA *twPtr, int justfiredp,int justfireds, int ps);   // the weapon is idle: a fire key held starts firing, if the weapon may fire now (not while the vision changes or the player is cloaked, for weapons that can't; the minigun, pulse rifle and smart gun finish their least burst first)
+static int RequestChangeOfWeapon(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);   // takes the player's request to change weapon (previous, next, or a slot's number, held to the slots there are) into SwapToWeaponSlot; 1 if a change is wanted
 // Whether he's pressed the reload key since the state machine last looked
 static bool ReloadKeyIsWaiting = false;
-static void Weapon_StartReloadFromTheKey(void *playerStatus);
-void ChangeHUDToAlternateShapeSet(char *riffname,char *setname);
+static void Weapon_StartReloadFromTheKey(void *playerStatus);   // the reload itself
+void ChangeHUDToAlternateShapeSet(char *riffname,char *setname);   // puts the shapes of riffname's alternate set setname on the HUD weapon's sections of the same names, with their texture animations; nothing when the file has no such set
 
 
 
-static void StateDependentMovement(PLAYER_STATUS *playerStatusPtr, PLAYER_WEAPON_DATA *weaponPtr);
+static void StateDependentMovement(PLAYER_STATUS *playerStatusPtr, PLAYER_WEAPON_DATA *weaponPtr);   // moves the HUD weapon on the screen for its state, for weapons that use state movement
 
-int FireAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr);
-int FireNonAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr);
-int FireNonAutomaticSecondaryAmmo(PLAYER_WEAPON_DATA *weaponPtr);
-int GrenadeLauncherChangeAmmo(PLAYER_WEAPON_DATA *weaponPtr);
-int PredDiscChangeMode(PLAYER_WEAPON_DATA *weaponPtr);
-int SmartgunSecondaryFire(PLAYER_WEAPON_DATA *weaponPtr);
-int DamageObjectInLineOfSight(PLAYER_WEAPON_DATA *weaponPtr);
-int MeleeWeapon_180Degree_Front(PLAYER_WEAPON_DATA *weaponPtr);
-int MeleeWeapon_90Degree_Front(PLAYER_WEAPON_DATA *weaponPtr);
-int FireEmptyMinigun(PLAYER_WEAPON_DATA *weaponPtr);
+int FireAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr);   // fires an automatic weapon for one frame
+int FireNonAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr);   // fires one round of the weapon's primary ammunition: a projectile or a line-of-sight shot
+int FireNonAutomaticSecondaryAmmo(PLAYER_WEAPON_DATA *weaponPtr);   // fires one round of the weapon's secondary ammunition: a projectile or a line-of-sight shot
+int GrenadeLauncherChangeAmmo(PLAYER_WEAPON_DATA *weaponPtr);   // the grenade launcher's change of grenades
+int PredDiscChangeMode(PLAYER_WEAPON_DATA *weaponPtr);   // the predator disc's second fire: changing the disc's mode, left out (#if 0), so it does nothing
+int SmartgunSecondaryFire(PLAYER_WEAPON_DATA *weaponPtr);   // the smart gun's second fire: it switches between tracking and free aim, says which on the screen with a sound, and waits
+int DamageObjectInLineOfSight(PLAYER_WEAPON_DATA *weaponPtr);   // a melee hit on whatever is drawn just in front of the player
+int MeleeWeapon_180Degree_Front(PLAYER_WEAPON_DATA *weaponPtr);   // a 180-degree melee strike with the weapon's primary ammunition (MeleeWeapon_180Degree_Front_Core)
+int MeleeWeapon_90Degree_Front(PLAYER_WEAPON_DATA *weaponPtr);   // a 90-degree melee strike with the weapon's primary ammunition (MeleeWeapon_90Degree_Front_Core)
+int FireEmptyMinigun(PLAYER_WEAPON_DATA *weaponPtr);   // the minigun with no rounds
 
 int Staff_Manager(DAMAGE_PROFILE *damage,SECTION_DATA *section1,SECTION_DATA *section2,SECTION_DATA *section3,
 	STRATEGYBLOCK *wielder);
@@ -330,45 +334,45 @@ int Staff_Manager(DAMAGE_PROFILE *damage,SECTION_DATA *section1,SECTION_DATA *se
 static void PlayerFireLineOfSightAmmo(enum AMMO_ID AmmoID, int multiple);
 extern void FireProjectileAmmo(enum AMMO_ID AmmoID);
 
-void HandleWeaponImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *section_pointer); 
+void HandleWeaponImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *section_pointer);   // a shot of AmmoID has hit sbPtr (or the level, with sbPtr NULL) at positionPtr
 
 
-void FireAutoGun(STRATEGYBLOCK *sbPtr);
-void FindEndOfShape(VECTORCH* endPositionPtr, int shapeIndex);
-static void CalculateTorque(EULER *rotationPtr, VECTORCH *directionPtr, STRATEGYBLOCK *sbPtr);
-static void CalculateTorqueAtPoint(EULER *rotationPtr, VECTORCH *pointPtr, STRATEGYBLOCK *sbPtr);
+void FireAutoGun(STRATEGYBLOCK *sbPtr);   // does nothing: its body is left out
+void FindEndOfShape(VECTORCH* endPositionPtr, int shapeIndex);   // where a shape's end is: the average of its points at its front (within 5 of its greatest z); the shape's centre if it can't be read
+static void CalculateTorque(EULER *rotationPtr, VECTORCH *directionPtr, STRATEGYBLOCK *sbPtr);   // how a hit at the world point directionPtr (a point, despite its name) turns sbPtr
+static void CalculateTorqueAtPoint(EULER *rotationPtr, VECTORCH *pointPtr, STRATEGYBLOCK *sbPtr);   // the same for a hit at pointPtr, with the turn from the point's two other offsets themselves (the older way, in the #if 0, is left out)
 
-void PositionPlayersWeaponMuzzleFlash(void);
+void PositionPlayersWeaponMuzzleFlash(void);   // places the muzzle flash at the end of the weapon (its flash section, or the shape's end for a weapon with none), aligned with the gun and turned by a random multiple of 60 degrees
 
-void MeleeWeaponNullTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+void MeleeWeaponNullTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // a melee weapon with nothing to show: it is moved far out of sight
 
-void AlienClawTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
-void AlienClawEndTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
-void AlienTailTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+void AlienClawTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // the alien claw's swipe, on the HUD
+void AlienClawEndTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // the end of the alien claw's swipe: it keeps pointing forward and moves back to where it started
+void AlienTailTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // the alien tail's strike, on the HUD
 
-void PredWristbladeTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
-void PredDiscThrowTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+void PredWristbladeTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // the predator wristblade's strike, on the HUD
+void PredDiscThrowTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // the predator's disc being thrown, on the HUD: it moves from the right to the left and back, and turns, as the state's time passes
 
-void ParticleBeamSwapping(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
-void ParticleBeamReadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
-void ParticleBeamUnreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+void ParticleBeamSwapping(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // the particle beam's swap: its shape animation starts, forwards, once, at 36 frames a second
+void ParticleBeamReadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // the particle beam readying: its shape animation runs on
+void ParticleBeamUnreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // the particle beam unreadying: its shape animation starts backwards, once, then runs on
 
-void InitThisWeapon(PLAYER_WEAPON_DATA *pwPtr);
+void InitThisWeapon(PLAYER_WEAPON_DATA *pwPtr);   // sets up a weapon slot's animations
 
-static int RequestChangeOfWeaponWhilstSwapping(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);
+static int RequestChangeOfWeaponWhilstSwapping(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);   // the same as RequestChangeOfWeapon while a swap is already going on: previous and next count from the slot being swapped to
 
-static void DamageDamageBlock(DAMAGEBLOCK *DBPtr, DAMAGE_PROFILE *damage, int multiple);
-DISPLAYBLOCK *CauseDamageToHModel(HMODELCONTROLLER *HMC_Ptr, STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, SECTION_DATA *this_section_data,VECTORCH *incoming, VECTORCH *position, int FromHost);
+static void DamageDamageBlock(DAMAGEBLOCK *DBPtr, DAMAGE_PROFILE *damage, int multiple);   // takes damage times multiple (fixed point) off a damage block's health and armour
+DISPLAYBLOCK *CauseDamageToHModel(HMODELCONTROLLER *HMC_Ptr, STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, SECTION_DATA *this_section_data,VECTORCH *incoming, VECTORCH *position, int FromHost);   // damages one section of a model
 #if 0
-void WeaponCreateStartFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+void WeaponCreateStartFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);   // left out of the build (#if 0, with its one call): it put the old shape animation's first frame on the weapon
 #endif
-int PC_Alien_Eat_Attack(int hits);
-int FirePredatorDisc(PLAYER_WEAPON_DATA *weaponPtr,SECTION_DATA *disc_section);
+int PC_Alien_Eat_Attack(int hits);   // the eating hit: counts the things drawn in front within EAT_ATTACK_RANGE that move, spraying blood from each one that can be eaten (Target_IsEdible); hits isn't used
+int FirePredatorDisc(PLAYER_WEAPON_DATA *weaponPtr,SECTION_DATA *disc_section);   // throws the disc from the hand's disc: at the smart target, if there is one, else at none (InitialiseDiscBehaviour); one disc taken
 
-void BiteAttack_AwardHealth(STRATEGYBLOCK *sbPtr,AVP_BEHAVIOUR_TYPE pre_bite_type);
-void LimbRip_AwardHealth(void);
-void GrenadeLauncher_EmergencyChangeAmmo(PLAYER_WEAPON_DATA *weaponPtr);
-int AccuracyStats_TargetFilter(STRATEGYBLOCK *sbPtr);
+void BiteAttack_AwardHealth(STRATEGYBLOCK *sbPtr,AVP_BEHAVIOUR_TYPE pre_bite_type);   // what a head bite gives the alien
+void LimbRip_AwardHealth(void);   // health for the alien that tears a limb off: 5, 2, 1 or none by the difficulty, up to the alien's most
+void GrenadeLauncher_EmergencyChangeAmmo(PLAYER_WEAPON_DATA *weaponPtr);   // the grenade launcher has run out of the grenades in use
+int AccuracyStats_TargetFilter(STRATEGYBLOCK *sbPtr);   // 1 when a shot at this counts as a hit in the accuracy figures
 
 #define Random16BitNumber (FastRandom()&65535)
 
@@ -376,6 +380,7 @@ int AccuracyStats_TargetFilter(STRATEGYBLOCK *sbPtr);
 *                                     F U N C T I O N S	                                    *
 ****************************************************************************************KJL*/
 
+// Whether the predator should change weapon: a weapon out of rounds and magazines (but the wristblade, staff and medicomp, which need none), the shoulder cannon when the field charge can't jump-start it, or the pistol when the field charge is below one shot.
 int Predator_WantToChangeWeapon(PLAYER_STATUS *playerStatusPtr, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if ((
@@ -401,6 +406,7 @@ int Predator_WantToChangeWeapon(PLAYER_STATUS *playerStatusPtr, PLAYER_WEAPON_DA
 	}
 }
 
+// Whether the predator's weapon in slot can be used now: the wristblade and staff always; the medicomp with enough field charge to heal or to put out fire; the rifle and disc with rounds or magazines left; the pistol with a shot's charge; the shoulder cannon when it has charge or can be jump-started. 0 for slot -1 or any other weapon.
 int Predator_WeaponHasAmmo(PLAYER_STATUS *playerStatusPtr, int slot) {
 
 	if (slot!=-1) {
@@ -465,6 +471,7 @@ int Predator_WeaponHasAmmo(PLAYER_STATUS *playerStatusPtr, int slot) {
 	return(0);
 }
 
+// Whether the marine should change weapon: his weapon has no primary or secondary rounds or magazines left, or it is the cudgel.
 int Marine_WantToChangeWeapon(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (((weaponPtr->SecondaryRoundsRemaining==0 && weaponPtr->SecondaryMagazinesRemaining==0)
@@ -475,6 +482,7 @@ int Marine_WantToChangeWeapon(PLAYER_WEAPON_DATA *weaponPtr) {
 	return(0);
 }
 
+// Whether the marine's weapon in slot has anything to fire: rounds or magazines of either kind, rounds left over, any of the grenade launcher's three kinds of grenades, or it is the cudgel. 0 for slot -1.
 int WeaponHasAmmo(int slot) {
 	
 	if (slot!=-1) {
@@ -503,6 +511,7 @@ int WeaponHasAmmo(int slot) {
 	return(0);
 }
 
+// Whether two of the predator's weapons are different ones of the three on the wrist (wristblade, shoulder cannon, medicomp), which change without the full swap.
 int SimilarPredWeapons(PLAYER_WEAPON_DATA *nwp,PLAYER_WEAPON_DATA *owp) {
 
 	if ((nwp->WeaponIDNumber==WEAPON_PRED_WRISTBLADE)
@@ -523,6 +532,7 @@ int SimilarPredWeapons(PLAYER_WEAPON_DATA *nwp,PLAYER_WEAPON_DATA *owp) {
 
 }
 
+// The kind of blood that sbPtr bleeds: a creature's, a corpse's, a piece's or a spear's, by its kind and whether it is an android; PARTICLE_NULL for anything that doesn't bleed, or none.
 enum PARTICLE_ID GetBloodType(STRATEGYBLOCK *sbPtr) {
 
 	enum PARTICLE_ID blood_type=PARTICLE_NULL;
@@ -687,8 +697,9 @@ enum PARTICLE_ID GetBloodType(STRATEGYBLOCK *sbPtr) {
 	return(blood_type);
 }
 
-static int FirePrimaryLate,FireSecondaryLate;
+static int FirePrimaryLate,FireSecondaryLate;   // a weapon that fires late (its template's FirePrimaryLate or FireSecondaryLate) fires this frame once it has been put in place (PositionPlayersWeapon)
 
+// Runs the player's weapon for one frame. Nothing happens while a facehugger has the player, and a weapon of a dead player goes idle. Otherwise: the target is worked out (CalculatePlayersTarget); the timer of the weapon's state runs down by the weapon's rate, and when it's out the state moves on (firing, reloading, swapping, recoil, waiting, unreadying, readying), as the gun's own hooks or the common code says; a waiting reload key is taken; then the keys are acted on for the state (WeaponStateIdle when idle), or the gun's hooks take the frame; and the weapon moves with the player and is put on the screen.
 void UpdateWeaponStateMachine(void)
 {
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -1194,6 +1205,7 @@ void UpdateWeaponStateMachine(void)
 	PositionPlayersWeapon();
 }
 
+// The weapon is idle: a fire key held starts firing, if the weapon may fire now (not while the vision changes or the player is cloaked, for weapons that can't; the minigun, pulse rifle and smart gun finish their least burst first). A melee weapon strikes; a weapon with rounds may jam (ProbabilityOfJamming), or fires (one that fires late is fired once it has been put in place); one with none clicks, or does what its function does with none. With no key held, a weapon that was firing goes to its recoil. A weapon with no rounds but a magazine reloads (two pistols may change to one); a marine's with nothing left changes to the pulse rifle, or to the cudgel when that is empty, and back once it has ammunition; a predator's goes to the wristblade.
 static void WeaponStateIdle(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr,TEMPLATE_WEAPON_DATA *twPtr, int justfiredp, int justfireds, int ps)
 {
 	int CanFirePrimary, CanFireSecondary;
@@ -1650,6 +1662,7 @@ static int Weapon_NextSlotToChangeTo(PLAYER_STATUS *playerStatusPtr, int from, i
 	return Slots_NextToChangeTo(slots, MAX_NO_OF_WEAPON_SLOTS, from, step, AvP.PlayerType == I_Marine);
 }
 
+// Takes the player's request to change weapon (previous, next, or a slot's number, held to the slots there are) into SwapToWeaponSlot; 1 if a change is wanted. Not while a facehugger has the player; never to the gold weapons without AllowGoldWeapons, to an empty disc or to the cudgel, and the pulse rifle with no ammunition becomes the cudgel.
 static int RequestChangeOfWeapon(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr)
 {
 	playerStatusPtr->SwappingIsDebounced = 0;
@@ -1749,6 +1762,7 @@ static int RequestChangeOfWeapon(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DA
 
    	return 0;
 }
+// The reload key was pressed: the reload starts at the next frame, after the weapon's timers (Weapon_StartReloadFromTheKey).
 void Weapon_ReloadKeyPressed(void *playerStatus)
 {
 	ReloadKeyIsWaiting = true;
@@ -1812,6 +1826,7 @@ static void Weapon_StartReloadFromTheKey(void *playerStatus)
 	weaponPtr->StateTimeOutCounter = WEAPONSTATE_INITIALTIMEOUTCOUNT;
 }
 
+// Whether the player wants another weapon (a gun's hook asks it): a new request, or a swap already chosen to another slot.
 int Weapon_AskedForAnotherWeapon(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	PLAYER_STATUS *const playerStatusPtr = (PLAYER_STATUS *)playerStatus;
@@ -1825,6 +1840,7 @@ int Weapon_AskedForAnotherWeapon(void *playerStatus, PLAYER_WEAPON_DATA *weaponP
 	return playerStatusPtr->SwapToWeaponSlot != WEAPON_FINISHED_SWAPPING && playerStatusPtr->SwapToWeaponSlot != playerStatusPtr->SelectedWeaponSlot;
 }
 
+// Starts putting the weapon away for the one chosen (it unreadies), and the screen names the new weapon.
 void Weapon_StartChangingGun(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	PLAYER_STATUS *const playerStatusPtr = (PLAYER_STATUS *)playerStatus;
@@ -1834,6 +1850,7 @@ void Weapon_StartChangingGun(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	NewOnScreenMessage(GetTextString(TemplateWeapon[playerStatusPtr->WeaponSlot[playerStatusPtr->SwapToWeaponSlot].WeaponIDNumber].Name));
 }
 
+// The same as RequestChangeOfWeapon while a swap is already going on: previous and next count from the slot being swapped to.
 static int RequestChangeOfWeaponWhilstSwapping(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr)
 {
     enum WEAPON_SLOT currentSlot;
@@ -1943,6 +1960,7 @@ int FireBurstWeapon(PLAYER_WEAPON_DATA *weaponPtr)
 	return 1;
 }
 
+// Fires an automatic weapon for one frame: as many rounds go as its firing rate gives in the frame's time, the rounds kept as a 16.16 number; each whole round makes a projectile or a line-of-sight shot. Gives the number fired.
 int FireAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	TEMPLATE_WEAPON_DATA *twPtr=&TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -2000,6 +2018,7 @@ int FireAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// Fires one round of the weapon's primary ammunition: a projectile or a line-of-sight shot. Gives 1.
 int FireNonAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	TEMPLATE_WEAPON_DATA *twPtr=&TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -2020,6 +2039,7 @@ int FireNonAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr)
 	return(1);	
 }	
 
+// Fires one round of the weapon's secondary ammunition: a projectile or a line-of-sight shot. Gives 1.
 int FireNonAutomaticSecondaryAmmo(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	TEMPLATE_WEAPON_DATA *twPtr=&TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -2065,6 +2085,7 @@ static void PlayerFireLineOfSightAmmo(enum AMMO_ID AmmoID, int multiple)
 	}
 }
 
+// A shot of AmmoID has hit sbPtr (or the level, with sbPtr NULL) at positionPtr: a hit on a model takes a decal and damages that section (CauseDamageToHModel), any other thing is damaged whole (CauseDamageToObject), with the hit's direction in the thing's own space; a moving thing is knocked about by the hit (CalculateTorqueAtPoint). A hit on the level's walls leaves a bullet hole, and sparks fly one time in eight, and off the queen too. multiple is in fixed point.
 void HandleWeaponImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *this_section_data) 
 {
 	VECTORCH incoming,*invec;
@@ -2244,6 +2265,7 @@ void HandleWeaponImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_I
 
 }
 
+// A damage's kinetic part: its impact, penetrative and cutting damage added up.
 int TotalKineticDamage(DAMAGE_PROFILE *damage) {
 	
 	int tkd;
@@ -2255,6 +2277,7 @@ int TotalKineticDamage(DAMAGE_PROFILE *damage) {
 	return(tkd);
 }
 
+// The direction of an attack from WorldVector, turned into sbPtr's own space and made one unit long; all 0 for a thing with no dynamics block.
 void GetDirectionOfAttack(STRATEGYBLOCK *sbPtr,VECTORCH *WorldVector,VECTORCH *Output) {
 
 	MATRIXCH WtoLMat;
@@ -2277,9 +2300,10 @@ void GetDirectionOfAttack(STRATEGYBLOCK *sbPtr,VECTORCH *WorldVector,VECTORCH *O
 
 }
 
-extern void Hudson_NoteDamage(STRATEGYBLOCK *target, int ammunition);
-extern bool Hudson_SiegeTurnsAwayHit(STRATEGYBLOCK const *player, DAMAGE_PROFILE const *damage, int multiple);
+extern void Hudson_NoteDamage(STRATEGYBLOCK *target, int ammunition);   // a test run notes what hit what (hudson.cpp)
+extern bool Hudson_SiegeTurnsAwayHit(STRATEGYBLOCK const *player, DAMAGE_PROFILE const *damage, int multiple);   // a test run's siege turns a hit on its players away (hudson.cpp)
 
+// Damages sbPtr by damage times multiple (fixed point), by the kind of thing it is: each kind's own IsDamaged function. Not a dummy, an NPC predator by splash, or a player still invulnerable or in a test run's siege; with friendly fire off in a co-op game a teammate's hit is filtered (FriendlyFireDamageFilter). incoming is the hit's direction in the thing's own space, or NULL.
 void CauseDamageToObject(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple,VECTORCH *incoming)
 {
 	int use_multiple;
@@ -2479,6 +2503,7 @@ void CauseDamageToObject(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multi
 }
 
 
+// An explosion at centrePtr: every object within maxRange that is in sight of it, but objectToIgnorePtr, is damaged by maxDamage scaled down with its distance (or not, when flat), bleeds if it died, and is pushed away; then the explosion's look and sound, by its ExplosivePower, and in a network game the others are told.
 void HandleEffectsOfExplosion(STRATEGYBLOCK *objectToIgnorePtr, VECTORCH *centrePtr, int maxRange, DAMAGE_PROFILE *maxDamage, int flat)
 {
 	DISPLAYBLOCK *ignoreDispPtr;
@@ -2641,6 +2666,7 @@ void HandleEffectsOfExplosion(STRATEGYBLOCK *objectToIgnorePtr, VECTORCH *centre
 }
 
 
+// Does nothing: its body is left out.
 void FireAutoGun(STRATEGYBLOCK *sbPtr)
 {
 	#if 0
@@ -2652,6 +2678,7 @@ void FireAutoGun(STRATEGYBLOCK *sbPtr)
 }
 
 
+// A matrix whose z axis is directionPtr (a direction one unit long), with an x axis at right angles to it and y from the two; the identity for a direction of all 0.
 void MakeMatrixFromDirection(VECTORCH *directionPtr, MATRIXCH *matrixPtr)
 {
 	VECTORCH XVector;
@@ -2714,8 +2741,9 @@ void MakeMatrixFromDirection(VECTORCH *directionPtr, MATRIXCH *matrixPtr)
 *************KJL*/
 /* values which are evaluated at runtime */
 VECTORCH CentreOfMuzzleOffset;
-int MuzzleFlashLength;
+int MuzzleFlashLength;   // the length of the muzzle flash's shape, from its front (GrabMuzzleFlashShape)
 
+// Places the HUD weapon for the frame, from the camera, the weapon's state offsets and how the player looks, kept upright for the alien; a weapon that fires late fires now that it's in place (FirePrimaryLate, FireSecondaryLate).
 void PositionPlayersWeapon(void)
 {
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -2853,6 +2881,7 @@ void PositionPlayersWeapon(void)
 	 * condition of the fire function, and won't work for melee weapons. */
 }
 
+// Places the muzzle flash at the end of the weapon (its flash section, or the shape's end for a weapon with none), aligned with the gun and turned by a random multiple of 60 degrees.
 void PositionPlayersWeaponMuzzleFlash(void)
 {
 	int size = 65536*3/4 - (FastRandom()&16383);
@@ -2932,6 +2961,7 @@ void PositionPlayersWeaponMuzzleFlash(void)
 
 
 
+// Moves the HUD weapon on the screen for its state, for weapons that use state movement: the state's own function if it has one; otherwise it scrolls down and up while swapping, jiggles while firing rapidly, kicks in recoil, and comes back to the middle.
 static void StateDependentMovement(PLAYER_STATUS *playerStatusPtr, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	TEMPLATE_WEAPON_DATA *twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -3099,6 +3129,7 @@ static void SayTheWeaponModelIsRefused(char const *riffname, char const *hierarc
 	}
 }
 
+// Makes the HUD weapon's model from the hierarchy hierarchyname of riffname and starts it on that sequence; finds its muzzle flash section (any of its three spellings) and its camera's place. Nothing is made if the model isn't there or can't play (the log says why).
 void GetHierarchicalWeapon(char *riffname, char *hierarchyname, int sequence_type, int sub_sequence)
 {
 	extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
@@ -3167,6 +3198,7 @@ void GetHierarchicalWeapon(char *riffname, char *hierarchyname, int sequence_typ
 	}
 }
 
+// Gets the HUD weapon's shape (or model) ready for weaponPtr, and runs the weapon's own start function if it has one.
 void GrabWeaponShape(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -3214,6 +3246,7 @@ void GrabWeaponShape(PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// Gets the muzzle flash's shape ready for the weapon, and its length (MuzzleFlashLength).
 void GrabMuzzleFlashShape(TEMPLATE_WEAPON_DATA *twPtr)
 {
 	#if 0
@@ -3238,6 +3271,7 @@ void GrabMuzzleFlashShape(TEMPLATE_WEAPON_DATA *twPtr)
 }
 
 
+// Where a shape's end is: the average of its points at its front (within 5 of its greatest z); the shape's centre if it can't be read.
 void FindEndOfShape(VECTORCH* endPositionPtr, int shapeIndex)
 {
 	extern int SetupPolygonAccessFromShapeIndex(int shapeIndex);
@@ -3304,6 +3338,7 @@ void FindEndOfShape(VECTORCH* endPositionPtr, int shapeIndex)
     return;
 }
 
+// How a hit at the world point directionPtr (a point, despite its name) turns sbPtr: the point is taken into sbPtr's own space, which face it hit is chosen from its offsets, and the other two offsets, divided by the first, give the turn.
 static void CalculateTorque(EULER *rotationPtr, VECTORCH *directionPtr, STRATEGYBLOCK *sbPtr)
 {
 	VECTORCH point,absPoint;
@@ -3387,6 +3422,7 @@ static void CalculateTorque(EULER *rotationPtr, VECTORCH *directionPtr, STRATEGY
 }
 
 
+// The same for a hit at pointPtr, with the turn from the point's two other offsets themselves (the older way, in the #if 0, is left out).
 static void CalculateTorqueAtPoint(EULER *rotationPtr, VECTORCH *pointPtr, STRATEGYBLOCK *sbPtr)
 {
 	#if 0
@@ -3546,6 +3582,7 @@ static void CalculateTorqueAtPoint(EULER *rotationPtr, VECTORCH *pointPtr, STRAT
 
 
 
+// The alien tail's strike, on the HUD: from pointing down to forward and to the side, and pushed out and forward, as the state's time passes (and back, after it).
 void AlienTailTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 //    TEMPLATE_WEAPON_DATA *twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -3574,11 +3611,13 @@ void AlienTailTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// A melee weapon with nothing to show: it is moved far out of sight.
 void MeleeWeaponNullTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	weaponPtr->PositionOffset.vz = -100000;
 }
 
+// The alien claw's swipe, on the HUD: from pointing sideways to forward, moving out, down and forward as the state's time passes; turned round to face the other way.
 void AlienClawTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 //    TEMPLATE_WEAPON_DATA *twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -3614,6 +3653,7 @@ void AlienClawTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	PlayersWeapon.ObMat.mat13 = -PlayersWeapon.ObMat.mat13;
 }
 
+// The end of the alien claw's swipe: it keeps pointing forward and moves back to where it started.
 void AlienClawEndTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 //    TEMPLATE_WEAPON_DATA *twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -3648,6 +3688,7 @@ void AlienClawEndTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	PlayersWeapon.ObMat.mat13 = -PlayersWeapon.ObMat.mat13;
 }
 
+// The predator wristblade's strike, on the HUD: from pointing forward to forward, up and to the side, pushed forward as the state's time passes (and back, after it).
 void PredWristbladeTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 //    TEMPLATE_WEAPON_DATA *twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -3686,6 +3727,7 @@ void PredWristbladeTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 #define ACTIVATION_X_RANGE 2000
 #define ACTIVATION_Y_RANGE 2000
 
+// A melee hit on whatever is drawn just in front of the player: each object drawn within the activation ranges is pushed along the player's facing by the weapon's cutting damage and its mass, and damaged by the weapon's primary ammunition. Gives 1.
 int DamageObjectInLineOfSight(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	int numberOfObjects = NumOnScreenBlocks;
@@ -3732,6 +3774,7 @@ int DamageObjectInLineOfSight(PLAYER_WEAPON_DATA *weaponPtr)
 }
 
 
+// The predator's disc being thrown, on the HUD: it moves from the right to the left and back, and turns, as the state's time passes.
 void PredDiscThrowTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 //  TEMPLATE_WEAPON_DATA *twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -3762,6 +3805,7 @@ void PredDiscThrowTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// Takes damage times multiple (fixed point) off a damage block's health and armour: the fraction first, then each whole time, so a hit that lands several times in a frame does the same whatever the frame rate. Each kind of damage passes the armour its own way and wears it its own way; perfect armour isn't worn, and an indestructible block takes nothing.
 static void DamageDamageBlock(DAMAGEBLOCK *DBPtr, DAMAGE_PROFILE *damage, int multiple) 
 {
 	/* Separate function to ease writing clarity. */
@@ -4022,6 +4066,7 @@ static void DamageDamageBlock(DAMAGEBLOCK *DBPtr, DAMAGE_PROFILE *damage, int mu
 	}
 }
 
+// Sets up a weapon slot's animations: for a weapon with texture animation, a control block for each animated polygon of its shape; for one with shape animation, the shape's controller; and both cleared otherwise, or for no weapon. A shape no loaded file holds is said in the log once (ShapeMissing_Say).
 void InitThisWeapon(PLAYER_WEAPON_DATA *pwPtr) 
 {
 
@@ -4176,6 +4221,7 @@ void InitThisWeapon(PLAYER_WEAPON_DATA *pwPtr)
 	}
 }
 
+// The particle beam's swap: its shape animation starts, forwards, once, at 36 frames a second.
 void ParticleBeamSwapping(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -4191,11 +4237,13 @@ void ParticleBeamSwapping(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The particle beam readying: its shape animation runs on.
 void ParticleBeamReadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	DoShapeAnimation(&PlayersWeapon);
 }
 
+// The particle beam unreadying: its shape animation starts backwards, once, then runs on.
 void ParticleBeamUnreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -4215,6 +4263,7 @@ void ParticleBeamUnreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 }
 
+// Shows as many of the grenade launcher's six bullets as it has rounds, and keeps its rounds and magazines in the place of the kind of grenade in use (GrenadeLauncherData).
 void GrenadeLauncher_UpdateBullets(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	int a;	
@@ -4269,11 +4318,13 @@ void GrenadeLauncher_UpdateBullets(PLAYER_WEAPON_DATA *weaponPtr) {
 
 }
 
+// Fires one grenade (FireNonAutomaticWeapon).
 int GrenadeLauncherFire(PLAYER_WEAPON_DATA *weaponPtr) 
 {
 	return FireNonAutomaticWeapon(weaponPtr);
 }
 
+// The grenade launcher has run out of the grenades in use: it changes to another kind it has, in an order that depends on the kind it had; nothing happens if it has no other.
 void GrenadeLauncher_EmergencyChangeAmmo(PLAYER_WEAPON_DATA *weaponPtr) 
 {
 	enum AMMO_ID change_to_ammo,original_ammo;
@@ -4419,6 +4470,7 @@ void GrenadeLauncher_EmergencyChangeAmmo(PLAYER_WEAPON_DATA *weaponPtr)
 	return;
 }
 
+// The grenade launcher's change of grenades: the next kind round the list that it has rounds or magazines of; nothing happens if it has none of any other.
 int GrenadeLauncherChangeAmmo(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	enum AMMO_ID change_to_ammo,original_ammo,temp_ammo;
@@ -4591,6 +4643,7 @@ int GrenadeLauncherChangeAmmo(PLAYER_WEAPON_DATA *weaponPtr) {
 	return 1;
 }
 
+// The smart gun's second fire: it switches between tracking and free aim, says which on the screen with a sound, and waits.
 int SmartgunSecondaryFire(PLAYER_WEAPON_DATA *weaponPtr) 
 {
 	switch (SmartgunMode) {
@@ -4615,6 +4668,7 @@ int SmartgunSecondaryFire(PLAYER_WEAPON_DATA *weaponPtr)
 	return 0;
 }
 
+// The predator disc's second fire: changing the disc's mode, left out (#if 0), so it does nothing. Gives 0.
 int PredDiscChangeMode(PLAYER_WEAPON_DATA *weaponPtr) 
 {
 	#if 0
@@ -4642,6 +4696,7 @@ int PredDiscChangeMode(PLAYER_WEAPON_DATA *weaponPtr)
 }
 
 
+// A melee strike in front of the player: every object drawn in front within range that the camera can see is pushed along the player's facing and damaged by damage times multiple, twice as hard from behind; with none hit, the player's target is hit if it is within range. Gives the number hit.
 int MeleeWeapon_180Degree_Front_Core(DAMAGE_PROFILE *damage, int multiple, int range)
 {
 	int numberOfObjects = NumOnScreenBlocks;
@@ -4879,6 +4934,7 @@ int MeleeWeapon_180Degree_Front_Core(DAMAGE_PROFILE *damage, int multiple, int r
 	return numhits;
 }
 
+// A 180-degree melee strike with the weapon's primary ammunition (MeleeWeapon_180Degree_Front_Core).
 int MeleeWeapon_180Degree_Front(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	enum AMMO_ID AmmoID=TemplateWeapon[weaponPtr->WeaponIDNumber].PrimaryAmmoID;
@@ -4886,6 +4942,7 @@ int MeleeWeapon_180Degree_Front(PLAYER_WEAPON_DATA *weaponPtr)
 	return MeleeWeapon_180Degree_Front_Core(&TemplateAmmo[AmmoID].MaxDamage[AvP.Difficulty],ONE_FIXED,TemplateAmmo[AmmoID].MaxRange);
 }
 
+// A melee strike in a narrower cone in front of the player: every object in it within range that the player can see is pushed along the player's facing and damaged by damage times multiple, harder from behind. Gives the number hit.
 int MeleeWeapon_90Degree_Front_Core(DAMAGE_PROFILE *damage,int multiple,int range)
 {
 	int numberOfObjects = NumOnScreenBlocks;
@@ -5095,6 +5152,7 @@ int MeleeWeapon_90Degree_Front_Core(DAMAGE_PROFILE *damage,int multiple,int rang
 	return numhits;
 }
 
+// A 90-degree melee strike with the weapon's primary ammunition (MeleeWeapon_90Degree_Front_Core).
 int MeleeWeapon_90Degree_Front(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	enum AMMO_ID AmmoID=TemplateWeapon[weaponPtr->WeaponIDNumber].PrimaryAmmoID;
@@ -5103,6 +5161,7 @@ int MeleeWeapon_90Degree_Front(PLAYER_WEAPON_DATA *weaponPtr)
 }
 
 #if 0
+// Left out of the build (#if 0, with its one call): it put the old shape animation's first frame on the weapon.
 void WeaponCreateStartFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	extern void CopyAnimationFrameToShape (SHAPEANIMATIONCONTROLDATA *sacd, DISPLAYBLOCK * dptr);
@@ -5123,6 +5182,7 @@ void WeaponCreateStartFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 }
 #endif
+// Does nothing: its old shape animation body is left out (#if 0).
 void WeaponSetStartFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	#if 0 //old shape animation stuff
@@ -5142,6 +5202,7 @@ void WeaponSetStartFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 }
 
+// The pulse rifle being brought out: its HUD model plays its coming animation, once, and a new burst starts.
 void PulseRifleSwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5152,6 +5213,7 @@ void PulseRifleSwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	Weapon_ThisBurst=-1;
 }
 
+// The pulse rifle being put away: its HUD model plays its going animation, once.
 void PulseRifleSwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5160,6 +5222,7 @@ void PulseRifleSwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The pulse rifle's grenade: its HUD model plays its second fire animation, once.
 void PulseRifleGrenadeRecoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5168,6 +5231,7 @@ void PulseRifleGrenadeRecoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 	}
 }
 
+// The pulse rifle reloading: its HUD model plays its reload animation, once.
 void PulseRifleReloadClip(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5176,6 +5240,7 @@ void PulseRifleReloadClip(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The minigun being readied: it spins at its idle speed, a new burst starts, the head's jolt is cleared, and its HUD model plays its firing animation at the idle spin.
 void MinigunStartSpin(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	GLOBALASSERT(PlayersWeaponHModelController.Sequence_Type==HMSQT_MarineHUD);
@@ -5201,6 +5266,7 @@ void MinigunStartSpin(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The minigun spinning down: the spin slows each frame and the state holds until it reaches the idle speed; the animation's speed follows the spin, and the wind-down sound plays, or no sound once it has stopped.
 void MinigunStopSpin(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	GLOBALASSERT(PlayersWeaponHModelController.Sequence_Type==HMSQT_MarineHUD);
@@ -5263,6 +5329,7 @@ void MinigunStopSpin(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 #define MINIGUN_MOVING_IMPULSE	(-36000)
 #define MINIGUN_JOLTTIME_SHIFT	(2)
 
+// Fires the minigun for one frame: it spins up while the player stands on the floor (it spins down, firing nothing, while the player moves); at full speed it fires (FireAutomaticWeapon), pushes a moving player back and jolts the head. Gives 1 when it fired.
 int FireMinigun(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	#if FORCE_MINIGUN_STOP
@@ -5330,6 +5397,7 @@ int FireMinigun(PLAYER_WEAPON_DATA *weaponPtr) {
 	return 0;
 }
 
+// The minigun with no rounds: it spins up and down as when firing, firing nothing; at full speed it gives 1, and the burst and the head's jolt are cleared otherwise.
 int FireEmptyMinigun(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	#if FORCE_MINIGUN_STOP
@@ -5376,6 +5444,7 @@ int FireEmptyMinigun(PLAYER_WEAPON_DATA *weaponPtr) {
 }
 
 
+// Keeps the minigun up each frame when it isn't firing: it spins down, the burst and the jolt end, and the wind-down sound plays until it has stopped.
 void Maintain_Minigun(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->CurrentState!=WEAPONSTATE_FIRING_PRIMARY) {
@@ -5560,6 +5629,7 @@ void Maintain_Minigun(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	textprint("Minigun Spin Speed = %d\n",Minigun_SpinSpeed);
 }
 
+// The grenade launcher's recoil: its HUD model plays its firing animation, once.
 void GrenadeLauncherRecoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5568,6 +5638,7 @@ void GrenadeLauncherRecoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The grenade launcher reloading: its HUD model plays its reload animation; at the animation's key frame the drum is filled ahead of the state's end, a magazine is used, and the bullets shown match.
 void GrenadeLauncherReload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	GLOBALASSERT(PlayersWeaponHModelController.Sequence_Type==HMSQT_MarineHUD);
@@ -5589,6 +5660,7 @@ void GrenadeLauncherReload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The grenade launcher reloading for a change of grenades: the same, but the drum is filled only when it's empty.
 void GrenadeLauncherReload_Change(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	GLOBALASSERT(PlayersWeaponHModelController.Sequence_Type==HMSQT_MarineHUD);
@@ -5616,6 +5688,7 @@ void GrenadeLauncherReload_Change(void *playerStatus, PLAYER_WEAPON_DATA *weapon
 	}
 }
 
+// The grenade launcher's state with nothing to do: the round in the breach is hidden (it's shown again at the next update), and the model stands still.
 void GrenadeLauncherNull(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* A bit of a hack - for resetting position. */
@@ -5631,6 +5704,7 @@ void GrenadeLauncherNull(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The grenade launcher idle: the bullets shown match its rounds, and the model stands still.
 void GrenadeLauncherIdle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	GLOBALASSERT(PlayersWeaponHModelController.Sequence_Type==HMSQT_MarineHUD);
@@ -5645,6 +5719,7 @@ void GrenadeLauncherIdle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The grenade launcher's fidget: the model stands still, and now and then plays its fidget animation, if it has one, and comes back.
 void GrenadeLauncherFidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	GLOBALASSERT(PlayersWeaponHModelController.Sequence_Type==HMSQT_MarineHUD);
@@ -5674,6 +5749,7 @@ void GrenadeLauncherFidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The grenade launcher being brought out: its HUD model plays its coming animation, once.
 void GrenadeLauncher_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5682,6 +5758,7 @@ void GrenadeLauncher_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The grenade launcher being put away: its HUD model plays its going animation, once.
 void GrenadeLauncher_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5690,6 +5767,7 @@ void GrenadeLauncher_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 	}
 }
 
+// Finds the grenade launcher's six bullet sections in its HUD model and shows those its rounds fill.
 void GrenadeLauncherInit(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	/* Setup grenades. */
@@ -5702,6 +5780,7 @@ void GrenadeLauncherInit(PLAYER_WEAPON_DATA *weaponPtr)
 	GrenadeLauncher_UpdateBullets(weaponPtr);
 }
 
+// The pulse rifle's fidget: the model stands still, and now and then plays its fidget animation, if it has one, and comes back.
 void PulseRifleFidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	GLOBALASSERT(PlayersWeaponHModelController.Sequence_Type==HMSQT_MarineHUD);
@@ -5728,6 +5807,7 @@ void PulseRifleFidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The wristblade idle: its HUD model stands, runs while the player moves (if it has a running animation), and now and then fidgets.
 void WristBlade_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5776,6 +5856,7 @@ void WristBlade_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The predator's hands being put away: the model changes to pred_HUD's template, to have the right sections, and plays its going animation.
 void TemplateHands_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 {
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) 
@@ -5794,6 +5875,7 @@ void TemplateHands_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// The wristblade being brought out: the model changes to its own hierarchy and plays its coming animation.
 void WristBlade_Readying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5811,6 +5893,7 @@ void WristBlade_Readying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The wristblade being put away: its going animation plays.
 void WristBlade_Unreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -5820,6 +5903,7 @@ void WristBlade_Unreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// Sets how long the wristblade's strike takes (WBStrikeTime); below 1 only says it on the screen.
 void StrikeTime(int time) {
 
 	char mbuf[128];
@@ -5838,6 +5922,7 @@ void StrikeTime(int time) {
 	WBStrikeTime=time;
 }
 
+// Starts one of the cudgel's two swings at random (about a third the first, then half the rest the second, else the first), if the model has it, and sets StaffAttack by whether the player is standing, for the other machines.
 void GoGoGadgetCudgelPrimaryAttackAnimation(void) {
 
 	/* Standard_Fire is the default. */
@@ -5876,6 +5961,7 @@ void GoGoGadgetCudgelPrimaryAttackAnimation(void) {
 	}
 }
 
+// The cudgel's strike: its swing plays, the state held until the swing ends; at its key frame it hits what's in front (MeleeWeapon_90Degree_Front_Core) with its sound.
 void Cudgel_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* Let's cut'n'paster the wristblade code. */
@@ -5923,6 +6009,7 @@ void Cudgel_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// Starts one of the wristblade's three strikes at random (the primary, the secondary or the jab), if the model has it, and sets StaffAttack by whether the player is standing, for the other machines.
 void GoGoGadgetWristbladePrimaryAttackAnimation(void) {
 
 	/* Attack_Jab is the default. */
@@ -5960,6 +6047,7 @@ void GoGoGadgetWristbladePrimaryAttackAnimation(void) {
 	}
 }
 
+// The wristblade's strike: its animation plays (GoGoGadgetWristbladePrimaryAttackAnimation), the state held until it ends; at its key frame it hits what's in front with the slash's sound. The older body in the #if 0 is left out.
 void WristBlade_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	#if 0
@@ -6040,6 +6128,7 @@ void WristBlade_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	#endif
 }
 
+// The wristblade's second strike: the primary or secondary animation at random, then the same as the strike.
 void WristBlade_Strike_Secondary(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -6093,6 +6182,7 @@ void WristBlade_Strike_Secondary(void *playerStatus, PLAYER_WEAPON_DATA *weaponP
 	}
 }
 
+// The predator pistol being brought out: its coming animation plays, the state held until it ends.
 void PredPistol_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -6109,6 +6199,7 @@ void PredPistol_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The predator pistol being put away: its going animation plays, the state held until it ends.
 void PredPistol_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -6124,6 +6215,7 @@ void PredPistol_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The predator pistol idle: its model stands, runs while the player moves, and now and then fidgets.
 void PredPistol_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -6174,6 +6266,7 @@ void PredPistol_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	Flamethrower_Timer=0;
 }
 
+// The predator pistol firing: its firing animation plays.
 void PredPistol_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -6182,6 +6275,7 @@ void PredPistol_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 }
 
+// Fires the flamethrower for one frame: its rounds go at its firing rate; with a muzzle flash section and the target further than 2500, the flame goes from the muzzle, and otherwise from just in front of the player. Gives 1.
 int PlayerFireFlameThrower(PLAYER_WEAPON_DATA *weaponPtr) 
 {
 	VECTORCH *firingpos;
@@ -6282,6 +6376,7 @@ int PlayerFireFlameThrower(PLAYER_WEAPON_DATA *weaponPtr)
 
 #define ALWAYS_EXIT_WOUNDS 1
 
+// Damages one section of a model: a ghost is hurt only by its owner's word (FromHost), a dummy never, a player still invulnerable or in a test run's siege not. A section that passes damage up gives it to its parent. The section takes the damage, and the creature its health and armour (but from a section that doesn't hurt it); in a network game the others are told. The wound sprays what the section sprays (blood by its kind, acid, sparks); a section with no health left is blown off whole or falls off as a piece (never the root), and taking off the spark of life kills the creature. Gives the piece that fell, or NULL.
 DISPLAYBLOCK *CauseDamageToHModel(HMODELCONTROLLER *HMC_Ptr, STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, SECTION_DATA *this_section_data,VECTORCH *incoming, VECTORCH *position, int FromHost) {
 	
 	DAMAGEBLOCK tempdamage;
@@ -6606,6 +6701,7 @@ DISPLAYBLOCK *CauseDamageToHModel(HMODELCONTROLLER *HMC_Ptr, STRATEGYBLOCK *sbPt
 	return frag;
 }
 
+// The eleven places of the hit areas around a creature, in its own space, 1000 out: the centre, front and back, up and down, the sides, and the four corners up and down.
 VECTORCH HitAreaArray[HAM_end] = {
 	{0,0,0},
 	{0,0,1000},
@@ -6620,9 +6716,10 @@ VECTORCH HitAreaArray[HAM_end] = {
 	{1000,1000,0},
 };
 
-VECTORCH Local_HitAreaArray[HAM_end];
-HITAREAMATRIX HitZone,HitAspect;
+VECTORCH Local_HitAreaArray[HAM_end];   // those places in the space of the creature being looked at (FindHitArea)
+HITAREAMATRIX HitZone,HitAspect;   // the area of the creature nearest the player (any but front and back), and whether the player is in front or behind
 
+// Which of the hit areas of dptr is nearest the player (HitZone), and whether front, back or centre is (HitAspect).
 void FindHitArea(DISPLAYBLOCK *dptr) {
 
 	int a;
@@ -6711,6 +6808,7 @@ void FindHitArea(DISPLAYBLOCK *dptr) {
 	}
 }
 
+// The hit location table named id, from Global_Hitlocation_Tables; NULL if there is none.
 HITLOCATIONTABLE *GetThisHitLocationTable(char *id) {
 	
 	int a;
@@ -6726,6 +6824,7 @@ HITLOCATIONTABLE *GetThisHitLocationTable(char *id) {
 	return(NULL);
 }
 
+// Picks where a hand-to-hand blow lands on sbPtr: the table for its kind (a marine's or predator's from its weapon, the alien by its kind, xenoborg, sentry gun, a corpse by what it was), then an entry from the hit area and aspect the player is in (FindHitArea), at random by each entry's chance. NULL with no table.
 HITLOCATIONTABLEENTRY *Get_Sublocation(STRATEGYBLOCK *sbPtr) {
 
 	HITLOCATIONTABLE *hltable;
@@ -6884,6 +6983,7 @@ HITLOCATIONTABLEENTRY *Get_Sublocation(STRATEGYBLOCK *sbPtr) {
 	return entry;
 }
 
+// The section a hand-to-hand blow on sbPtr lands on (Get_Sublocation), or NULL: for one not drawn, not a model, or with no such section.
 SECTION_DATA *HitLocationRoll(STRATEGYBLOCK *sbPtr, STRATEGYBLOCK *source) {
 
 	HITLOCATIONTABLEENTRY *entry;
@@ -6928,6 +7028,7 @@ SECTION_DATA *HitLocationRoll(STRATEGYBLOCK *sbPtr, STRATEGYBLOCK *source) {
 	return(NULL);
 }
 
+// A hand-to-hand blow on sbPtr: the section it lands on (Get_Sublocation) takes the damage (CauseDamageToHModel). NULL for one not drawn, or with no section found; otherwise the piece that fell, if any.
 DISPLAYBLOCK *HtoHDamageToHModel(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, STRATEGYBLOCK *source, VECTORCH *attack_dir) {
 
 	HITLOCATIONTABLEENTRY *entry;
@@ -6975,6 +7076,7 @@ DISPLAYBLOCK *HtoHDamageToHModel(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, i
 	return(NULL);
 }
 
+// The alien's claws being brought out: the left swipe is made ready on the HUD model without playing, the left hand strikes next, and the claws are the weapon shown.
 void AlienClaw_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -6987,6 +7089,7 @@ void AlienClaw_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	Alien_Visible_Weapon=0; //Claws
 }
 
+// The alien's claws being put away: nothing to do.
 void AlienClaw_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* ...Nothing? */
@@ -7000,6 +7103,7 @@ static void CentreTailDelta(DELTA_CONTROLLER *delta)
 	}
 }
 
+// The alien's claws idle: the claw repeats while the alien is on the floor, not while it jumps or falls; with the tail shown, the tail's two aiming animations are centred.
 void AlienClaw_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* ...Nothing? */
@@ -7026,6 +7130,7 @@ void AlienClaw_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// After a claw swipe: each claw key frame passed is a hit on what is in front (MeleeWeapon_180Degree_Front_Core, 4000 out), with the swipe sound; then as when idle.
 void AlienClaw_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* Look for surplus claw keyframe flags. */
@@ -7075,6 +7180,7 @@ void AlienClaw_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// Sets the claw strike's time, scaled by AC_Speed_Factor, and the claw's firing time-out to match it.
 void FixAlienStrikeSpeed(int time) {
 
 	ACStrikeTime=MUL_FIXED(time,AC_Speed_Factor);
@@ -7083,6 +7189,7 @@ void FixAlienStrikeSpeed(int time) {
 		(DIV_FIXED(WEAPONSTATE_INITIALTIMEOUTCOUNT,ACStrikeTime));
 }
 
+// Sets the claw strike's speed factor (AC_Speed_Factor); a time under 1 is left out.
 void AlienStrikeTime(int time) {
 
 	if (time<1) return;
@@ -7091,6 +7198,7 @@ void AlienStrikeTime(int time) {
 
 }
 
+// The wristblade's wind-up: the pull-back starts and the base damage is set; each key frame passed in the pull-back counts one step further (Wristblade_StrikeType); at its end the blade is held, and after 4 seconds held it is let down again and the wind-up ends.
 void WristBlade_WindUp(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -7155,6 +7263,7 @@ void WristBlade_WindUp(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// Throws one of the wristblade's two strong strikes at random (the other when the model lacks the one picked), StaffAttack set by whether the player stands.
 void ThrowSecondaryStrongStrike(void) {
 
 	int attack=-1;	
@@ -7204,6 +7313,7 @@ void ThrowSecondaryStrongStrike(void) {
 	}
 }
 
+// Throws one of the wristblade's two weak strikes at random (the other when the model lacks the one picked), StaffAttack set by whether the player stands.
 void ThrowSecondaryWeakStrike(void) {
 
 	int attack=-1;	
@@ -7253,6 +7363,7 @@ void ThrowSecondaryWeakStrike(void) {
 	}
 }
 
+// The wristblade's strike once the fire key is let go after its wind-up. In the pull-back, a weak strike at half damage at the key frame of the step reached; at the pull-back's end or from the held stance, a strong strike at full damage, which can take a trophy (GetTrophyTarget). While the strike plays, its key frame hits what is in front (MeleeWeapon_90Degree_Front_Core); after a hold that timed out it only waits and ends.
 void WristBlade_WindUpStrike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* Eek!  Well, fire must have been released at this stage. */
@@ -7375,6 +7486,7 @@ void WristBlade_WindUpStrike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 	}
 }
 
+// The alien's tail being poised: the tail is brought out with its two aiming animations, centred; its damage is only penetrative, starting at 30 and growing while the poise move plays, about 65 a second, and held once the tail is poised.
 void AlienTail_Poise(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	GLOBALASSERT(TemplateWeapon[WEAPON_ALIEN_CLAW].SecondaryIsAutomatic);
@@ -7453,9 +7565,12 @@ void AlienTail_Poise(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// How far the tail's sideways aim moves for each step across the screen.
 int tail_xcal=120;
+// How far the tail's up and down aim moves for each step down the screen.
 int tail_ycal=220;
 
+// Aims the tail at its target: the target's point on the screen sets the two aiming animations (tail_xcal and tail_ycal per step from the middle), each held from 0 to 65535; nothing when either is missing, and centred when the target is level with the camera.
 void ComputeTailDeltaValues(DELTA_CONTROLLER *XDelta,DELTA_CONTROLLER *YDelta) 
 {
 	int temp_timer,screenX,screenY;
@@ -7515,6 +7630,7 @@ void ComputeTailDeltaValues(DELTA_CONTROLLER *XDelta,DELTA_CONTROLLER *YDelta)
 	textprint("Target Screen X,Y %d %d\n",screenX,screenY);
 }
 
+// The alien's tail strike: on its first frame the target is picked (AlienTail_TargetSelect) and aimed at, or the aim is centred; after that the target is dropped once gone or not drawn, the aim follows it, and at the key frame it takes the tail's damage, doubled from behind.
 void AlienTail_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	DELTA_CONTROLLER *XDelta,*YDelta;
@@ -7614,6 +7730,7 @@ void AlienTail_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// The alien's claw strike: a bite when something can be bitten (GetBitingTarget), landing halfway through the strike when its head is still in reach (CheckBiteIntegrity); otherwise the claws are brought out and a swipe picked by the alien's speed and stance: both claws standing still, a pounce with extra damage in a fast jump, else the hands in turn; the swipe's key frames are hits on what is in front.
 void AlienClaw_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT)
@@ -7824,6 +7941,7 @@ void AlienClaw_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// The alien's eating jaws being brought out: made ready as the claws are (AlienClaw_SwapIn).
 void AlienGrab_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* Same as for claws, ATM */
@@ -7838,16 +7956,19 @@ void AlienGrab_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	Alien_Visible_Weapon=0; //Claws
 }
 
+// The eating jaws being put away: nothing to do.
 void AlienGrab_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	/* ...Nothing? */
 }
 
+// The eating jaws idle: nothing to do.
 void AlienGrab_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	/* ...Nothing? */
 }
 
+// The alien's eating attack: only standing still on solid ground with gravity about straight down, the jaws are brought out and the eating animation plays; each of its two key frames passed is an eating hit (PC_Alien_Eat_Attack).
 void AlienGrab_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	/* Eating function. */
@@ -7932,6 +8053,7 @@ void AlienGrab_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// 1 when the alien can eat this: a dead predator, marine or seal (NPC_IsDead); never an alien, a xenoborg or another player.
 int Target_IsEdible(STRATEGYBLOCK *candidate)
 {
 	switch (candidate->I_SBtype) {
@@ -7978,6 +8100,7 @@ int Target_IsEdible(STRATEGYBLOCK *candidate)
 	}
 }
 
+// Sprays one particle of the body's own blood from its place, upwards in a random direction.
 void Placeholder_Eating_Effect(STRATEGYBLOCK *sbPtr)
 {
 	VECTORCH final_spray_direction;
@@ -7999,6 +8122,7 @@ void Placeholder_Eating_Effect(STRATEGYBLOCK *sbPtr)
 
 #define EAT_ATTACK_RANGE 1500
 
+// The eating hit: counts the things drawn in front within EAT_ATTACK_RANGE that move, spraying blood from each one that can be eaten (Target_IsEdible); hits isn't used.
 int PC_Alien_Eat_Attack(int hits)
 {
 	int numberOfObjects = NumOnScreenBlocks;
@@ -8043,6 +8167,7 @@ int PC_Alien_Eat_Attack(int hits)
 	return numhits;
 }
 
+// The plasma caster idle: its charge is topped up from the field charge, at once to Caster_Jumpstart when the field has enough for all of it, then slowly up to Caster_TrickleLevel; once any firing animation ends, the stand, run or an occasional fidget plays, and the weapon's sound is stopped.
 void PlasmaCaster_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	PLAYER_STATUS *playerStatusPtr= (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -8168,6 +8293,7 @@ void PlasmaCaster_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// The plasma caster's fire key, both keys (equipment.cpp): the aim animation starts and stops at its key frame, and while the key is held the caster charges from the field charge, fully in Caster_Chargetime, with the charging sound; the shot itself is PlasmaCaster_Recoil's.
 int SecondaryFirePCPlasmaCaster(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	PLAYER_STATUS *playerStatusPtr= (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -8244,6 +8370,7 @@ int SecondaryFirePCPlasmaCaster(PLAYER_WEAPON_DATA *weaponPtr) {
 	return 1;
 }
 
+// Nothing calls it: an older plasma caster shot, named only in a line left out of equipment.cpp's table; with at least Caster_Jumpstart of charge, a bolt whose damage grows with the charge, and the charge back to Caster_Jumpstart from the field charge.
 int FirePCPlasmaCaster(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	int jumpcharge;
@@ -8335,6 +8462,7 @@ int FirePCPlasmaCaster(PLAYER_WEAPON_DATA *weaponPtr) {
 	return 1;
 }
 
+// After the plasma caster's second key: the animation goes on and the weapon's sound is stopped.
 void Secondary_PlasmaCaster_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	/* Restart anim. */
 	PlayersWeaponHModelController.Playing=1;
@@ -8345,6 +8473,7 @@ void Secondary_PlasmaCaster_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weapo
 	}
 }
 
+// The plasma caster's shot: under Caster_MinCharge only the empty sound; else an energy bolt whose damage grows with the charge (up to the NPC-killing damage at Caster_NPCKill, then towards the player-killing one at Caster_PCKill), and the charge back to Caster_Jumpstart from the field charge, or what it holds.
 void PlasmaCaster_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	int jumpcharge;
@@ -8458,8 +8587,10 @@ void PlasmaCaster_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The field charge one predator pistol shot takes.
 #define FIREPREDPISTOL_FIELDCHARGE (ONE_FIXED>>2)
 
+// Nothing calls it: a predator pistol shot named only in a line left out of equipment.cpp's table; with enough field charge, a projectile, and the charge taken.
 int FirePredPistol(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	TEMPLATE_WEAPON_DATA *twPtr=&TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -8480,9 +8611,12 @@ int FirePredPistol(PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// The field charge one spear takes: none.
 #define FIRESPEARGUN_FIELDCHARGE (0)
+// How hard the speargun pushes the player back when it fires, unless they stand still on the floor.
 #define SPEAR_PLAYER_IMPULSE 	(-8000)
 
+// The speargun's shot: a spear taken (not in pig-sticking mode, which fires a spread of them instead); the thing aimed at is struck at once (HandleSpearImpact), and the player is pushed back unless they stand still on the floor.
 int FireSpeargun(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	TEMPLATE_WEAPON_DATA *twPtr=&TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -8556,6 +8690,7 @@ int FireSpeargun(PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// 1 when the alien's tail may strike this: predators, marines, xenoborgs, gun turrets, discs, objects and lights; another player by the network game's type (an alien player only in a free-for-all deathmatch and the tag games).
 int Tail_TargetFilter(STRATEGYBLOCK *candidate) {
 
 	switch (candidate->I_SBtype) {
@@ -8629,8 +8764,10 @@ int Tail_TargetFilter(STRATEGYBLOCK *candidate) {
 	}
 }
 
+// How far the alien's tail reaches.
 #define ALIEN_TAIL_RANGE (4000)
 
+// The thing the alien's tail strikes: the nearest drawn thing within ALIEN_TAIL_RANGE, near the middle of the view, that the tail may strike (Tail_TargetFilter) and the camera can see; else what the player aims at, if it is in reach; else none.
 DISPLAYBLOCK *AlienTail_TargetSelect(void)
 {
 	int numberOfObjects = NumOnScreenBlocks;
@@ -8708,6 +8845,7 @@ DISPLAYBLOCK *AlienTail_TargetSelect(void)
 
 /* Plasmacaster function set. */
 
+// The medicomp idle: the stand plays, the run when the player moves (if the model has it), and an occasional fidget when still.
 void WristConsole_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8756,6 +8894,7 @@ void WristConsole_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The predator's hands being brought out, for the wristblade, the plasma caster and the medicomp: the hands come, the predator HUD's sound is stopped, and the plasma caster's damage starts at none.
 void TemplateHands_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8782,6 +8921,7 @@ void TemplateHands_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	Player_Weapon_Damage.Special=0;
 }
 
+// The wrist display being brought up, for the plasma caster and the medicomp: the display's model from the predator HUD file, refused in words when the file has none or it can't play; the model is changed to it and it comes in over 2.1 seconds.
 void WristConsole_Readying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8824,6 +8964,7 @@ void WristConsole_Readying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The wrist display being put away: it goes in 1.6 seconds.
 void WristConsole_Unreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8838,6 +8979,7 @@ void WristConsole_Unreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 	}
 }
 
+// Nothing calls it: the wrist display's use animation, in a line left out of equipment.cpp's table.
 void WristConsole_Use(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8846,6 +8988,7 @@ void WristConsole_Use(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The rocket launcher being brought out (also the frisbee launcher): it comes in a second.
 void SADAR_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8854,6 +8997,7 @@ void SADAR_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The rocket launcher being put away: it goes in a second.
 void SADAR_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8862,6 +9006,7 @@ void SADAR_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The rocket launcher idle: it stands still, and now and then fidgets when idle for more than a second.
 void SADAR_Fidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if ((PlayersWeaponHModelController.Sub_Sequence!=MHSS_Stationary)&&(PlayersWeaponHModelController.Sub_Sequence!=MHSS_Fidget)) {
@@ -8886,6 +9031,7 @@ void SADAR_Fidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The rocket launcher's other states: it stands still.
 void SADAR_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8893,6 +9039,7 @@ void SADAR_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The rocket launcher's recoil: its firing animation plays in a sixth of a second.
 void SADAR_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8902,6 +9049,7 @@ void SADAR_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The rocket launcher being reloaded: its reload plays in 1.5 seconds.
 void SADAR_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -8909,6 +9057,7 @@ void SADAR_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The minigun being brought out: its readying sound, a new burst, and the flame timer cleared.
 void Minigun_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -8925,6 +9074,7 @@ void Minigun_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	Flamethrower_Timer=0;
 }
 
+// A marine weapon being brought out: it comes in its template's swap-in time; a new burst, the flame timer and the staff attack cleared.
 void GenericMarineWeapon_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -8949,6 +9099,7 @@ void GenericMarineWeapon_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPt
 	LastHand=1;
 }
 
+// A marine weapon being put away: it goes in its template's swap-out time.
 void GenericMarineWeapon_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -8966,6 +9117,7 @@ void GenericMarineWeapon_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponP
 	}
 }
 
+// A marine weapon idle: its own idle animation, and now and then a fidget when idle for more than a second; the flame timer and the staff attack cleared.
 void GenericMarineWeapon_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9003,6 +9155,7 @@ void GenericMarineWeapon_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	StaffAttack=-1;
 }
 
+// A marine weapon firing (the smartgun, the flamethrower): its firing animation loops.
 void GenericMarineWeapon_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9014,6 +9167,7 @@ void GenericMarineWeapon_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPt
 	}
 }
 
+// A marine weapon being reloaded: its reload plays in its template's reload time.
 void GenericMarineWeapon_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9032,6 +9186,7 @@ void GenericMarineWeapon_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPt
 	StaffAttack=-1;
 }
 
+// A predator weapon being brought out: it comes in its template's swap-in time; the flame timer cleared.
 void GenericPredatorWeapon_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9052,6 +9207,7 @@ void GenericPredatorWeapon_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weapon
 	Flamethrower_Timer=0;
 }
 
+// A predator weapon being put away: it goes in its template's swap-out time.
 void GenericPredatorWeapon_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9069,6 +9225,7 @@ void GenericPredatorWeapon_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weapo
 	}
 }
 
+// A predator weapon idle: its own idle animation, the run when the player moves (if the model has it), and an occasional fidget when still.
 void GenericPredatorWeapon_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9128,6 +9285,7 @@ void GenericPredatorWeapon_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPt
 	}
 }
 
+// The speargun firing: its firing animation loops in its template's firing time.
 void GenericPredatorWeapon_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9145,6 +9303,7 @@ void GenericPredatorWeapon_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weapon
 	}
 }
 
+// The speargun's recoil: its firing animation plays once in the recoil time.
 void SpearGun_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9162,6 +9321,7 @@ void SpearGun_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// Nothing calls it: a predator weapon's second firing animation, looped in its template's time.
 void GenericPredatorWeapon_Firing_Secondary(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9179,6 +9339,7 @@ void GenericPredatorWeapon_Firing_Secondary(void *playerStatus, PLAYER_WEAPON_DA
 	}
 }
 
+// The speargun being reloaded: the predator's wrist programming animation plays in the reload time.
 void GenericPredatorWeapon_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* Plays 'Program', actually... */
@@ -9198,6 +9359,7 @@ void GenericPredatorWeapon_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weapon
 }
 
 #if 0
+// Left out of the build (#if 0): an older throw of the predator's disc, timed by the firing state.
 void PredatorDisc_Throwing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9225,6 +9387,7 @@ void PredatorDisc_Throwing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 #else
+// The predator's disc being thrown: the throw plays to its end; at its key frame the disc leaves the hand (FirePredatorDisc) and the disc on the hand is hidden.
 void PredatorDisc_Throwing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9257,6 +9420,7 @@ void PredatorDisc_Throwing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 }
 #endif
 
+// After the disc's throw: as when a predator weapon is idle, and a disc still on the hand leaves it at the key frame.
 void PredatorDisc_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -9324,12 +9488,14 @@ void PredatorDisc_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The disc's and the frisbee launcher's fire key: nothing to do, the throw is the firing state's.
 int PredatorDisc_Prefiring(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	/* Hey ho. */
 	return 1;
 }
 
+// Throws the disc from the hand's disc: at the smart target, if there is one, else at none (InitialiseDiscBehaviour); one disc taken.
 int FirePredatorDisc(PLAYER_WEAPON_DATA *weaponPtr,SECTION_DATA *disc_section) {
 
 	#if 0
@@ -9357,6 +9523,7 @@ int FirePredatorDisc(PLAYER_WEAPON_DATA *weaponPtr,SECTION_DATA *disc_section) {
 	#endif
 }
 
+// The disc being reloaded: the hand goes, the disc shows on it again, and the hand comes back.
 void PredatorDisc_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* Right.  Go, recreate disc, then come. */
@@ -9404,6 +9571,7 @@ void PredatorDisc_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The medicomp's healing: the predator decloaks; at its first key frame a fire on the player is put out; at its second the player's health goes back to the start, with a roar and a green flash, and the weapon before it is taken up again (the wristblade if none).
 void SpikeyThing_Use(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	PLAYER_STATUS *playerStatusPtr= (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -9494,6 +9662,7 @@ void SpikeyThing_Use(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The medicomp putting out a fire: the predator decloaks, and at its key frame the fire on the player is put out.
 void Extinguisher_Use(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	PLAYER_STATUS *playerStatusPtr= (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -9527,6 +9696,7 @@ void Extinguisher_Use(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	/* That's all, folks. */
 }
 
+// The medicomp's first fire key, to heal: only with more than MEDICOMP_USE_THRESHOLD of field charge and the player hurt or burning; decloaks, takes MEDICOMP_DRAIN_BLOCK of the charge and starts the healing animation.
 int FireSpikeyThing(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -9599,6 +9769,7 @@ int FireSpikeyThing(PLAYER_WEAPON_DATA *weaponPtr) {
 	return 1;
 }
 
+// The medicomp's second fire key, to put out a fire: only with more than EXTINGUISHER_USE_THRESHOLD of field charge and the player on fire; decloaks, takes EXTINGUISHER_DRAIN_BLOCK and starts the animation that puts the fire out.
 int FireExtinguisher(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr = &TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -9638,6 +9809,7 @@ int FireExtinguisher(PLAYER_WEAPON_DATA *weaponPtr) {
 	return 1;
 }
 
+// 1 when the point is inside the player's own box (its shape's extents, turned with the player and moved to its place).
 int PointIsInPlayer(VECTORCH *point) {
 	/* Special case. */
 	VECTORCH max,min;
@@ -9670,6 +9842,7 @@ int PointIsInPlayer(VECTORCH *point) {
 	return 0;
 }
 
+// 1 when the point is inside the thing: the player by its box, a model by the section the point is in (given in hit_section), anything else within its shape's radius; never a thing not drawn or one with effects.
 int IsPointInsideObject(VECTORCH *point, STRATEGYBLOCK *sbPtr, SECTION_DATA **hit_section) {
 	
 	DISPLAYBLOCK *dPtr;
@@ -9728,6 +9901,7 @@ int IsPointInsideObject(VECTORCH *point, STRATEGYBLOCK *sbPtr, SECTION_DATA **hi
 	return 0;
 }
 
+// The NPC predator's staff (bh_predator.cpp): each thing, not the wielder, that the wielder can see and that one of the staff's three sections is inside takes the damage, scaled by the frame's time; gives how many were hit.
 int Staff_Manager(DAMAGE_PROFILE *damage, SECTION_DATA *section1, SECTION_DATA *section2, SECTION_DATA *section3, STRATEGYBLOCK *wielder)	
 {
 	SECTION_DATA *hit_section;
@@ -9803,12 +9977,17 @@ int Staff_Manager(DAMAGE_PROFILE *damage, SECTION_DATA *section1, SECTION_DATA *
 }
 
 /* Cheat mode in here! */
+// How far ahead the alien's bite reaches (much further in the sniper munch cheat).
 #define BITE_RANGE 	((SNIPERMUNCH_MODE)? 100000:3000)
+// How near the middle of the view a head must be to be bitten (wider in the sniper munch cheat).
 #define BITE_RADIUS	((SNIPERMUNCH_MODE)? 1500:200)
 
+// How far ahead the predator can take a trophy.
 #define TROPHY_RANGE 	(3000)
+// How near the middle of the view a head must be for its trophy.
 #define TROPHY_RADIUS	(200)
 
+// The head the bite lands on: the target picked (Biting) must still be there and drawn, within twice BITE_RANGE ahead and in sight, its head still on and within twice BITE_RADIUS of the middle of the view; else none.
 SECTION_DATA *CheckBiteIntegrity(void) 
 {
 	VECTORCH targetpos;
@@ -9876,6 +10055,7 @@ SECTION_DATA *CheckBiteIntegrity(void)
 	return(NULL);
 }
 
+// 1 when the alien may bite this: a live marine or seal that isn't an android; a fresh corpse of a marine, seal or predator; another player not just born again; a copy of a host's NPC, or its fresh corpse, by the same rules; a predator whose head or body one bite would kill.
 int AlienBite_TargetFilter(STRATEGYBLOCK *sbPtr) 
 {
 	/* Is it tasty, mm?  Is it... crunchable? */
@@ -9996,6 +10176,7 @@ int AlienBite_TargetFilter(STRATEGYBLOCK *sbPtr)
 	return 0;
 }
 
+// The thing the alien bites: the first one drawn that may be bitten (AlienBite_TargetFilter), within BITE_RANGE ahead and in sight, with its head on and within BITE_RADIUS of the middle of the view; else none.
 STRATEGYBLOCK *GetBitingTarget(void) {
 
 	/* Sweep OnScreenBlockList. */
@@ -10065,6 +10246,7 @@ STRATEGYBLOCK *GetBitingTarget(void) {
 	return(NULL);
 }
 
+// 1 when the predator may take a trophy from this: a fresh corpse of a marine, seal, alien or predator, or another machine's corpse of a player or NPC; or a cut-off part or speared part of one that still holds its head in view.
 int Trophy_TargetFilter(STRATEGYBLOCK *sbPtr) {
 
 	/* Only works on dead'uns. */
@@ -10186,6 +10368,7 @@ int Trophy_TargetFilter(STRATEGYBLOCK *sbPtr) {
 	return 0;
 }
 
+// The thing the predator takes a trophy from, and its head (head_section_data): the first one drawn that gives a trophy (Trophy_TargetFilter), within TROPHY_RANGE ahead, that the camera can see, its head on and within TROPHY_RADIUS of the middle of the view; else none.
 STRATEGYBLOCK *GetTrophyTarget(SECTION_DATA **head_section_data) {
 
 	/* Sweep OnScreenBlockList. */
@@ -10258,6 +10441,7 @@ STRATEGYBLOCK *GetTrophyTarget(SECTION_DATA **head_section_data) {
 	return(NULL);
 }
 
+// Asks for the disc to be taken up next (AutoSwap), if the player has one.
 extern void AutoSwapToDisc(void) {
 
 	int slot;
@@ -10279,6 +10463,7 @@ extern void AutoSwapToDisc(void) {
 	}
 }
 
+// The same as AutoSwapToDisc: the disc taken up next, if the player has one.
 extern void AutoSwapToDisc_OutOfSequence(void) 
 {
 	int slot;
@@ -10293,8 +10478,10 @@ extern void AutoSwapToDisc_OutOfSequence(void)
 	}
 }
 
+// How hard a spear pushes what it hits.
 #define SPEAR_NPC_IMPULSE	(20000)
 
+// What a spear does where it lands: the damage goes to the section it hit or the thing; the thing (not the queen) and any part cut off are pushed along the spear; a spear stays in a part cut off, or in the wall when it hit no thing or a thing of the level.
 void HandleSpearImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *this_section_data) 
 {
 	VECTORCH incoming,*invec;
@@ -10395,6 +10582,7 @@ void HandleSpearImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID
 	}
 }
 
+// Leaves a spear where it landed: in a part cut off (the part becomes the speared part, flying slowly along the spear), or else stuck in the wall for 20 seconds with sparks, and sent to the other machines.
 void CreateSpearPossiblyWithFragment(DISPLAYBLOCK *dispPtr, VECTORCH *spearPositionPtr, VECTORCH *spearDirectionPtr)
 {
 	if (dispPtr)
@@ -10563,6 +10751,7 @@ void CreateSpearPossiblyWithFragment(DISPLAYBLOCK *dispPtr, VECTORCH *spearPosit
 	}
 }
 
+// Health for the alien that tears a limb off: 5, 2, 1 or none by the difficulty, up to the alien's most.
 void LimbRip_AwardHealth(void) {
 
 	NPC_DATA *NpcData;
@@ -10595,6 +10784,7 @@ void LimbRip_AwardHealth(void) {
 	PlayerStatusPtr->Health=Player->ObStrategyBlock->SBDamageBlock.Health;
 }
 
+// What a head bite gives the alien: armour and health for a live marine, seal or predator, or a copy of a host's NPC; a little health for a corpse; for another player more, and at least an alien's starting health from their corpse; never above the alien's most.
 void BiteAttack_AwardHealth(STRATEGYBLOCK *sbPtr,AVP_BEHAVIOUR_TYPE pre_bite_type) {
 
 	NPC_DATA *NpcData;
@@ -10739,6 +10929,7 @@ void BiteAttack_AwardHealth(STRATEGYBLOCK *sbPtr,AVP_BEHAVIOUR_TYPE pre_bite_typ
 	}
 }
 
+// The predator pistol's flechettes, while the key is held: they take field charge for the frame's time and fly from the muzzle's flash point (or the gun's middle); none once the charge is gone.
 int PlayerFirePredPistolFlechettes(PLAYER_WEAPON_DATA *weaponPtr) 
 {
 	extern VECTORCH CentreOfMuzzleOffset;
@@ -10783,6 +10974,7 @@ int PlayerFirePredPistolFlechettes(PLAYER_WEAPON_DATA *weaponPtr)
 	return 1;
 }
 
+// The predator pistol's second fire key: with PredPistol_ShotCost of field charge, one projectile shot, and the charge taken.
 int PredPistolSecondaryFire(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr=&TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -10802,6 +10994,7 @@ int PredPistolSecondaryFire(PLAYER_WEAPON_DATA *weaponPtr) {
 	return 0;
 }
 
+// Puts the shapes of riffname's alternate set setname on the HUD weapon's sections of the same names, with their texture animations; nothing when the file has no such set.
 void ChangeHUDToAlternateShapeSet(char *riffname,char *setname) {
 
 	HIERARCHY_SHAPE_REPLACEMENT* replacement_array;
@@ -10832,6 +11025,7 @@ void ChangeHUDToAlternateShapeSet(char *riffname,char *setname) {
 	}
 }
 
+// 1 when a shot at this counts as a hit in the accuracy figures: a creature, dead or alive; a corpse just made; another player, their thrown things and the aliens they run.
 int AccuracyStats_TargetFilter(STRATEGYBLOCK *sbPtr) {
 
 	if (sbPtr==NULL) {
@@ -10911,6 +11105,7 @@ int AccuracyStats_TargetFilter(STRATEGYBLOCK *sbPtr) {
 	return 0;
 }
 
+// 0 when this damage can't hurt the player: aliens' damage for an alien, marines' for a marine, predators' for a predator, and the other species' too where the game makes it a friend (NetOtherSpeciesCanBeAFriend); 1 for all else.
 int FriendlyFireDamageFilter(DAMAGE_PROFILE *damage) {
 
 	BOOL VulnerableToAlienDamage = TRUE;
@@ -10994,6 +11189,7 @@ int FriendlyFireDamageFilter(DAMAGE_PROFILE *damage) {
 #include "savegame.h"
 #include "save_checks.h"   // THE LEVEL'S REACH: the HOLD..._LOAD macros and checks (added 2026-11-30 by Melanikus (Drake))
 
+// What a saved game keeps of this file's weapon state, in this order.
 typedef struct weapons_c_save_block
 {
 	SAVE_BLOCK_HEADER header;
@@ -11020,6 +11216,7 @@ typedef struct weapons_c_save_block
 }WEAPONS_C_SAVE_BLOCK;
 static_assert(sizeof(WEAPONS_C_SAVE_BLOCK) == 132, "WEAPONS_C_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
+// Takes the weapon state back from a saved game: a block of another size is left out; the angles and offsets go through Save_HoldAngles and Save_HoldDistance; the weapon's sound after them.
 void Load_WeaponsCGlobals(SAVE_BLOCK_HEADER* header)
 {
 	WEAPONS_C_SAVE_BLOCK* block = (WEAPONS_C_SAVE_BLOCK*) header;
@@ -11079,6 +11276,7 @@ static void PutWeaponDamage(DAMAGE_PROFILE *into, const DAMAGE_PROFILE *from)
 }
 static_assert(sizeof(DAMAGE_PROFILE) == 20, "PutWeaponDamage copies every member of a weapon's damage: a member added to it is added there too");
 
+// Puts the weapon state into the saved game, the weapon's damage member by member (PutWeaponDamage), the weapon's sound after it.
 void Save_WeaponsCGlobals()
 {
 	WEAPONS_C_SAVE_BLOCK* block;
@@ -11113,6 +11311,7 @@ void Save_WeaponsCGlobals()
 	Save_SoundState(&weaponHandle);
 }
 
+// The one pistol firing: its stock-back delta is taken away; the fire (or, with the last round, the other fire) plays, and a casing flies out.
 void MarinePistol_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -11146,6 +11345,7 @@ void MarinePistol_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The one pistol idle: the stock-back delta taken away; it stands still while it has rounds, and now and then fidgets when idle for more than a second.
 void MarinePistol_Fidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	DELTA_CONTROLLER *StockBack;
@@ -11182,6 +11382,7 @@ void MarinePistol_Fidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The one pistol being reloaded: the stock-back delta taken away; the reload plays in the template's time; in a network game with the pistol's endless rounds, a magazine is given back.
 void MarinePistol_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -11212,6 +11413,7 @@ void MarinePistol_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	StaffAttack=-1;
 }
 
+// A spent pistol casing at the place given: a small falling fragment, thrown out to the side and spinning, kept off the motion tracker; none when the level is nearly out of blocks.
 DISPLAYBLOCK *MakePistolCasing(VECTORCH *position,MATRIXCH *orient) {
 
 	DISPLAYBLOCK *dispPtr;
@@ -11287,6 +11489,7 @@ DISPLAYBLOCK *MakePistolCasing(VECTORCH *position,MATRIXCH *orient) {
 	return dispPtr;
 }
 
+// The two pistols firing the first key: the hand that just fired (LastHand) plays its fire, or its slide back on the last round, and throws a casing; then the stand.
 void MarineTwoPistols_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -11359,6 +11562,7 @@ void MarineTwoPistols_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 	}
 }
 
+// The two pistols firing the second key: as the first, then the crossover animation.
 void MarineTwoPistols_SecondaryFiring(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -11434,6 +11638,7 @@ void MarineTwoPistols_SecondaryFiring(void *playerStatus, PLAYER_WEAPON_DATA *we
 	}
 }
 
+// 1 while the two pistols are crossed over (the third fire), or while the one pistol fires.
 int AreTwoPistolsInTertiaryFire(void) {
 
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -11455,6 +11660,7 @@ int AreTwoPistolsInTertiaryFire(void) {
 	}
 }
 
+// Fires one of the two pistols: the hand that didn't fire last (LastHand), when its animation is done and it has rounds, else the other; a shot of the pistols' ammunition, and the firing state started again.
 int FireMarineTwoPistols(PLAYER_WEAPON_DATA *weaponPtr, int secondary)
 {
 	TEMPLATE_WEAPON_DATA *twPtr=&TemplateWeapon[weaponPtr->WeaponIDNumber];
@@ -11554,16 +11760,19 @@ int FireMarineTwoPistols(PLAYER_WEAPON_DATA *weaponPtr, int secondary)
 	return 1;
 }
 
+// The two pistols' first fire key (FireMarineTwoPistols).
 int FireMarineTwoPistolsPrimary(PLAYER_WEAPON_DATA *weaponPtr) 
 {
 	return (FireMarineTwoPistols(weaponPtr,0));
 }
 
+// The two pistols' second fire key (FireMarineTwoPistols).
 int FireMarineTwoPistolsSecondary(PLAYER_WEAPON_DATA *weaponPtr) 
 {
 	return (FireMarineTwoPistols(weaponPtr,1));
 }
 
+// The two pistols idle: nothing while a hand still fires or the crossover is still on; then the stand, and now and then a fidget when idle for more than a second.
 void MarineTwoPistols_Fidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	DELTA_CONTROLLER *FireRight;
@@ -11626,6 +11835,7 @@ void MarineTwoPistols_Fidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 	}
 }
 
+// The two pistols being reloaded: the reload plays in the template's time; in a network game with the pistols' endless rounds, a magazine each is given back.
 void MarineTwoPistols_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -11671,6 +11881,7 @@ void MarineTwoPistols_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 	StaffAttack=-1;
 }
 
+// What a marine does when the gun in hand is empty: the grenade launcher changes to another grenade it holds; else the first gun in MarineWeaponHierarchy that is held and has rounds is taken up, when it isn't this one.
 static void MarineZeroAmmoFunctionality(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr) {
 
 	int weaponNum;
@@ -11733,6 +11944,7 @@ static void MarineZeroAmmoFunctionality(PLAYER_STATUS *playerStatusPtr,PLAYER_WE
 	weaponPtr->StateTimeOutCounter = WEAPONSTATE_INITIALTIMEOUTCOUNT;
 }
 
+// The one pistol being put away: it goes in the template's time, its stock held back when empty; the two pistols' rounds and magazines set from it.
 void MarinePistol_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -11780,6 +11992,7 @@ void MarinePistol_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The two pistols being put away: they go in the template's time; the one pistol's magazines (at most 99) and rounds set from theirs.
 void MarineTwoPistols_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -11817,6 +12030,7 @@ void MarineTwoPistols_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// The one pistol being brought out: its stock held back when it is empty; it comes in the template's time; a new burst, the flame timer and the staff attack cleared.
 void MarinePistol_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -11855,6 +12069,7 @@ void MarinePistol_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	LastHand=1;
 }
 
+// The two pistols being brought out: they come in the template's time, an empty hand's slide held back; a new burst, the flame timer and the staff attack cleared.
 void MarineTwoPistols_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -11911,6 +12126,7 @@ void MarineTwoPistols_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 	LastHand=1;
 }
 
+// The frisbee launcher's recoil: the launch sound, the fire animation, and the frisbee fired (FireNonAutomaticWeapon).
 void Frisbee_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT) {
@@ -11925,6 +12141,7 @@ void Frisbee_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// The frisbee launcher firing: a muzzle flash on the player and its other fire animation.
 void Frisbee_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* Clumsy, but here we go. */
@@ -11936,6 +12153,7 @@ void Frisbee_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 	}
 }
 
+// What a predator does when the weapon in hand is empty: the first weapon in PredatorWeaponHierarchy that is held and has a use left is taken up, when it isn't this one.
 static void PredatorZeroAmmoFunctionality(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr) {
 
 	int weaponNum;
