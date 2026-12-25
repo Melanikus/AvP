@@ -1,4 +1,4 @@
-// The checks on numbers an NPC is given by a save file. Written 2026-11-07 by Melanikus for the AvP port.
+// The checks on numbers an NPC is given by a save file. Written 2026-11-07 for the AvP port.
 //
 // A save file is hostile input: anyone can hand someone a damaged one. These checks hold nothing but plain numbers, and need no
 // other part of the game, so tests/npc_crashes_test.cpp can try them with good and bad numbers. That test also reads the

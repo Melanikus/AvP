@@ -1,19 +1,19 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-20 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-20 for the AvP port:
 //   a Hudson lane probe is told what each waypoint search found (HudsonLanes_Searched, hudson_lanes.h); the call only reads
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a marine can ask whether a path can be followed before setting out on it
 //   an NPC with no movement data stops speeding up, instead of crashing
 //   a saved place on a path has to be a real path and a real step on it
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a death code nobody knows gives the first death on the list, because the code can come from another player's machine
 //   a queen's death is read from her own block; a player on another machine who has died counts as dead; and one standing right on a muzzle no longer divides by nothing
 
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a death code nobody knows gives the first death on the list, because the code can come from another player's machine
 /* CDF 11/6/98 - AI support functions moved out of bh_pred. */
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   a pointer the compiler could not prove was set now starts at a safe value; the game runs the same as before
 
 #include "3dc.h"
@@ -51,43 +51,68 @@
 #include "huddefs.h"
 #include "io.h"
 #include "tables.h"
-#include "hudson_lanes.h"   // the lane probe's call in NPCGetMovementDirection (added 2026-11-20 by Melanikus (Frost))
+#include "hudson_lanes.h"   // the lane probe's call in NPCGetMovementDirection (added 2026-11-20)
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 
 /* external global variables used in this file */
 extern int ModuleArraySize;
+// Defined in view.cpp: one byte for each module, not 0 when that module can be seen this frame.
 extern char *ModuleCurrVisArray;
 extern SECTION_DATA* LOS_HModel_Section;        /* Section of HModel hit */
+// HandleWeaponImpact: Defined in the weapons code (weapons.cpp): what happens where a shot of the ammunition AmmoID hits sbPtr at positionPtr, coming along directionPtr, multiple times over.
 extern void HandleWeaponImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *section_pointer); 
+// GetNamedHierarchyFromLibrary: Defined in the level loader (projload.cpp): the root of the model hierarchy called hier_name in the hierarchies of the level file rif_name, or 0 if it is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// Defined in io.cpp: the number of frames played so far.
 extern int GlobalFrameCounter;
+// Defined in io.cpp: how many route searches have been made this frame.
 extern int RouteFinder_CallsThisFrame;
+// Defined in deaths.cpp: the ways an alien can die; the list ends with a row whose Sequence_Type is below 0.
 extern DEATH_DATA Alien_Deaths[];
+// Defined in deaths.cpp: the ways a marine can die; the list ends with a row whose Sequence_Type is below 0.
 extern DEATH_DATA Marine_Deaths[];
+// Defined in deaths.cpp: the ways a predator can die; the list ends with a row whose Sequence_Type is below 0.
 extern DEATH_DATA Predator_Deaths[];
+// Defined in deaths.cpp: the ways a xenoborg can die; the list ends with a row whose Sequence_Type is below 0.
 extern DEATH_DATA Xenoborg_Deaths[];
+// Defined in deaths.cpp: the attacks an alien has; the list ends with a row whose Sequence_Type is below 0.
 extern ATTACK_DATA Alien_Attacks[];
+// Defined in deaths.cpp: the attacks a predator has with its wristblades; the list ends with a row whose Sequence_Type is below 0.
 extern ATTACK_DATA Wristblade_Attacks[];
+// Defined in deaths.cpp: the attacks a predator has with its staff; the list ends with a row whose Sequence_Type is below 0.
 extern ATTACK_DATA PredStaff_Attacks[];
+// SBIsEnvironment: Defined in the weapons code (bh_weapon.cpp): whether a strategy block is only the level's scenery: 1 for no block, or for one whose drawn object belongs to a module; else 0.
 extern int SBIsEnvironment(STRATEGYBLOCK *sbPtr);
 extern int HudsonWayOfDying; // hudson.cpp
 
 /* From HModel.c! */
 extern void QNormalise(QUAT *q);
+// IsAIModuleVisibleFromAIModule: Defined in module.cpp: whether the AI module source can see the AI module target: 0 if either is 0, 1 if they are the same.
 extern int IsAIModuleVisibleFromAIModule(AIMODULE *source,AIMODULE *target);
 
+// IsMyPolyRidiculous: Whether the floor polygon that NPCGetMovementDirection is working with is unfit: 1 if any of its sides is shorter than 1000 (defined further down).
 int IsMyPolyRidiculous(void);
+// New_GetAvoidanceDirection: Picks the direction for first avoidance from the sum of the surfaces the creature hit (aggregateNormal) (defined further down).
 int New_GetAvoidanceDirection(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manager, VECTORCH *aggregateNormal);
+// New_GetSecondAvoidanceDirection: Picks the direction for second avoidance from the sum of the surfaces the creature hit (aggregateNormal), as New_GetAvoidanceDirection does, and puts the best in manager->avoidanceDirection (defined further down).
 int New_GetSecondAvoidanceDirection(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manager, VECTORCH *aggregateNormal);
+// InitialiseThirdAvoidance: Starts third avoidance (defined further down).
 void InitialiseThirdAvoidance(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager);
+// ClearThirdAvoidance: Clears the working numbers of third avoidance in the manager: its vectors and point, the stage and the best direction found (defined further down).
 void ClearThirdAvoidance(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager);
+// ExecuteThirdAvoidance: Runs one frame of third avoidance (defined further down).
 int ExecuteThirdAvoidance(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager);
+// SimpleEdgeDetectionTest: Whether a marine is about to walk off an edge or into a rail (defined further down).
 int SimpleEdgeDetectionTest(STRATEGYBLOCK *sbPtr, COLLISIONREPORT *vcr);
+// AlignVelocityToGravity: Takes the part of velocity that runs along the creature's gravity out of it, so that it runs along the floor, and makes the result one unit long (defined further down).
 void AlignVelocityToGravity(STRATEGYBLOCK *sbPtr,VECTORCH *velocity);
+// PrintDebuggingText: Defined in io.cpp: writes a formatted line to the debugging text.
 int PrintDebuggingText(const char* t, ...);
 
+// The number of paths in the level (the length of PathArray); set when the level loads.
 int PathArraySize;
+// The paths of the level, each with its modules; made when the level loads.
 PATHHEADER* PathArray;
 /* Patrick 4/7/97 --------------------------------------------------
 
@@ -95,6 +120,7 @@ PATHHEADER* PathArray;
 
 ---------------------------------------------------------------------*/
 
+// CheckAdjacencyValidity: Whether a creature may go from the AI module source into the AI module target: 0 if there is no entry point between them, or if the only one is for aliens and the creature is not an alien (alien is 0), else 1.
 int CheckAdjacencyValidity(AIMODULE *target, AIMODULE *source, int alien) 
 {
 	FARENTRYPOINT *thisEp = GetAIModuleEP(target, source);
@@ -132,6 +158,7 @@ bool NPC_IsAPlayer(const STRATEGYBLOCK *sbPtr)
         return false;
 }
 
+// NPC_DistanceToNearestPlayer: How far the nearest player is from place: the distance to the player on this machine, and in a network game also to every player's ghost that is active here, whichever is least.
 int NPC_DistanceToNearestPlayer(const VECTORCH *place)
 {
         int nearest = VectorDistance(const_cast<VECTORCH *>(place), &Player->ObStrategyBlock->DynPtr->Position);
@@ -153,6 +180,7 @@ int NPC_DistanceToNearestPlayer(const VECTORCH *place)
         return nearest;
 }
 
+// NPC_IsDead: Whether the creature is dead: 1 for a block that is to be destroyed; for a player, when the player is not alive; for a predator, marine or seal, alien, queen and predator-alien, when it is in its dying (or, for the queen, dead) state; for a corpse and for the ghost of a player who has died on another machine; and for a sentry gun, when it is disabled. Any other kind gives 0.
 int NPC_IsDead(STRATEGYBLOCK *sbPtr)
 {       
         LOCALASSERT(sbPtr);
@@ -277,6 +305,7 @@ void NPC_InitMovementData(NPC_MOVEMENTDATA *moveData)
         moveData->lastModule=NULL;
 }
 
+// NPC_IsObstructed: Looks through the collisions the creature had this frame for one that blocks it and fills in details. A creature with no velocity is never blocked. Collisions with its own kind and with players are not walls (its own kind sets otherCharacter). A collision whose surface faces against its movement, or any collision with another object, counts, and when that has happened more than NPC_IMPEDING_COL_THRESHOLD frames in a row details says the environment is in the way: or, if it is an inanimate object that can be destroyed, that object is given in destructableObject. A frame with none starts the count again.
 void NPC_IsObstructed(STRATEGYBLOCK *sbPtr, NPC_MOVEMENTDATA *moveData, NPC_OBSTRUCTIONREPORT *details, STRATEGYBLOCK **destructableObject)
 {
         DYNAMICSBLOCK *dynPtr;
@@ -376,6 +405,7 @@ void NPC_IsObstructed(STRATEGYBLOCK *sbPtr, NPC_MOVEMENTDATA *moveData, NPC_OBST
         moveData->numObstructiveCollisions = 0;  
 }
 
+// NPC_CannotReachTarget: Whether the creature is stuck going to and fro: it compares the velocity it now wants with the last one it had for the same target, and when they point against each other (dot product below -56000) twice in a row the answer is 1. A new target, or a zero velocity, starts the count again.
 int NPC_CannotReachTarget(NPC_MOVEMENTDATA *moveData, VECTORCH* thisTarget, VECTORCH* thisVelocity)
 {
         LOCALASSERT(moveData);
@@ -585,6 +615,7 @@ void ProjectNPCShot(STRATEGYBLOCK *sbPtr, STRATEGYBLOCK *target, VECTORCH *muzzl
 
 }
 
+// CastLOSProjectile: Fires a shot from muzzlepos along in_shotvector, as a creature's shot: with inaccurate it is shaken by a random amount. The first thing it hits, other than the shooter (sbPtr, which may be 0), is struck by the ammunition AmmoID, multiple times over.
 void CastLOSProjectile(STRATEGYBLOCK *sbPtr, VECTORCH *muzzlepos, VECTORCH *in_shotvector, enum AMMO_ID AmmoID, int multiple, int inaccurate) {
         
         VECTORCH shotVector;
@@ -650,6 +681,7 @@ void CastLOSProjectile(STRATEGYBLOCK *sbPtr, VECTORCH *muzzlepos, VECTORCH *in_s
 
 }
 
+// VerifyHitShot: Checks that a shot would not be wasted: it is fired from muzzlepos along in_shotvector, ignoring only the shooter. The answer is 1 if nothing is hit within maxrange, or what it hits is the target or the level's scenery. If it hits anything else, the ammunition AmmoID strikes it (multiple times over) and the answer is 0.
 int VerifyHitShot(STRATEGYBLOCK *sbPtr, STRATEGYBLOCK *target, VECTORCH *muzzlepos, VECTORCH *in_shotvector, enum AMMO_ID AmmoID, int multiple, int maxrange) {
         
         VECTORCH shotVector;
@@ -1141,7 +1173,7 @@ void NPCGetMovementTarget(STRATEGYBLOCK *sbPtr, STRATEGYBLOCK *target, VECTORCH 
 
     if (target==Player->ObStrategyBlock)
 	{
-        // THE PLAYER (OR THIS NPC) IN NO MODULE (fixed 2026-11-26 by Melanikus (Vasquez) for the AvP port): the GLOBALASSERT that stood above is gone in a
+        // THE PLAYER (OR THIS NPC) IN NO MODULE (fixed 2026-11-26 for the AvP port): the GLOBALASSERT that stood above is gone in a
         // release build, and this read the player's room's m_aimodule through playerPherModule while it was NULL. XENA's run 195719 crashed here (C0000005 at
         // NPCGetMovementTarget +0x2a) while a marine targeted her: a slide with the level's walls off can leave the player between modules for a moment.
         // Then, as when no entry point is found below, the NPC heads for the player's own targeting point
@@ -1182,27 +1214,40 @@ void NPCGetMovementTarget(STRATEGYBLOCK *sbPtr, STRATEGYBLOCK *target, VECTORCH 
         NB works in 2d...
   -------------------------------------------------------------------------------*/
 static int FindMyFloorPoly(VECTORCH* currentPosition, MODULE* currentModule);
+// CheckMyFloorPoly: Defined further down in this file: like FindMyFloorPoly, but it gives up at once when the position is not inside the module: the number of the floor polygon of currentModule that currentPosition is over, or NPC_GMD_NOPOLY.
 static int CheckMyFloorPoly(VECTORCH* currentPosition, MODULE* currentModule);
+// VectorIntersects2dZVector: Defined further down in this file: whether the flat line from vecStart to vecEnd, already moved into a space where another line lies along the z axis from 0 to zExtent, crosses that line (the end points do not count).
 static int VectorIntersects2dZVector(VECTORCH *vecStart,VECTORCH *vecEnd, int zExtent);
+// SetupPolygonAccessFromShapeIndex: Defined in plat_shp.cpp: gets ready to read the polygons of the shape with this index.
 extern int SetupPolygonAccessFromShapeIndex(int shapeIndex);
+// SetupPointAccessFromShapeIndex: Defined in plat_shp.cpp: gets ready to read the points of the shape with this index.
 extern int SetupPointAccessFromShapeIndex(int shapeIndex);
 
 /* These globals are filled out by FindMyFloorPoly() */
 static VECTORCH GMD_myPolyPoints[4];
+// How many corners the floor polygon the creature stands on has, as FindMyFloorPoly found it.
 static int GMD_myPolyNumPoints;
 /* these Globals are used by NPCGetMovementDirection() */
 VECTORCH myPolyEdgePoints[4];
+// The direction from the creature to the middle of each edge of its floor polygon, flat and one unit long, filled in by NPCGetMovementDirection.
 VECTORCH myPolyEdgeDirections[4];
+// The flat direction pointing out of the floor polygon at each of its edges, one unit long, filled in by NPCGetMovementDirection.
 VECTORCH myPolyEdgeNormals[4];
+// The middle of the floor polygon in world space (only roughly, but always inside it), filled in by NPCGetMovementDirection.
 VECTORCH myPolyMidPoint;
+// How far the creature can move from the middle of its floor polygon through each edge before it meets something, filled in by NPCGetMovementDirection.
 int myPolyEdgeMoveDistances[4];
+// Defined in bh_marine.cpp: a debugging switch; when it is on, text about the squads of marines near the player is shown.
 extern int ShowNearSquad;
+// Defined in bh_marine.cpp: a debugging switch; when it is on, text about the state of every squad of marines is shown.
 extern int ShowSquadState;
+// Defined in player.cpp: a debugging switch; when it is on, text about the predators is shown.
 extern int ShowPredoStats;
 
 /* a quick prototype */
 static void NPCFindCurveToEdgePoint(STRATEGYBLOCK *sbPtr, int index, VECTORCH *velocityDirection);
 
+// NPCGetMovementDirection: Gives in velocityDirection the direction the creature should walk to get to targetPosition. First it asks the waypoints of its module (waypointManager, NPCGetWaypointDirection); if they have no answer it heads for the target on the flat. In stairs, in no module, or on the polygon the player is on, that is the whole answer. Elsewhere it works from the floor polygon it stands on: the middle of each edge, how far it can go through each, and picks an edge to curve towards (NPCFindCurveToEdgePoint) so it does not walk into a wall. A direction of 0 means it has none.
 void NPCGetMovementDirection(STRATEGYBLOCK *sbPtr, VECTORCH *velocityDirection, VECTORCH *targetPosition, WAYPOINT_MANAGER *waypointManager)
 {
 	VECTORCH targetDirection;
@@ -1854,6 +1899,7 @@ We take a random adjacent ep as our target, but reject the most 'backward' one
 (compared to our last velocity, as recorded in npc_movedata) as our last choice
 */
 
+// NPC_FindAIWanderTarget: Picks where a wandering creature goes next and fills in wanderData: of the visible modules next to the creature's, other than air ducts, it takes at random one that has an entry point it may use (alien says whether entry points for aliens only count), and puts the entry point in wanderData. The one that is most backwards, against the velocity in moveData, is only chosen if there is nothing else. If there is none, wanderData stays cleared.
 void NPC_FindAIWanderTarget(STRATEGYBLOCK *sbPtr, NPC_WANDERDATA *wanderData, NPC_MOVEMENTDATA *moveData, int alien)
 {
         AIMODULE* chosenModule = NULL;
@@ -1994,21 +2040,26 @@ void NPC_FindAIWanderTarget(STRATEGYBLOCK *sbPtr, NPC_WANDERDATA *wanderData, NP
 
 #define NEARLINK_QUEUE_LENGTH 100
 
+// One place in the queue of a route search: how many steps from the start it is (depth), the AI module reached, and the first module on the way to it from the start.
 typedef struct nl_route_queue {
         int depth;
         AIMODULE *aimodule;
         AIMODULE *first_step;
 } NL_ROUTE_QUEUE;
 
+// The queue of the route searches (GetNextModuleForLink_Core and General_GetRetreatModule_Core), NEARLINK_QUEUE_LENGTH places long.
 NL_ROUTE_QUEUE NearLink_Route_Queue[NEARLINK_QUEUE_LENGTH];
 
+// Where the route queue ends (NL_Queue_End) and which place is being looked at (NL_Queue_Exec).
 int NL_Queue_End,NL_Queue_Exec;
 
+// GetNextModuleForLink: Gives the module next to source to move into to get to target, within max_depth steps: the same as GetNextModuleForLink_Core with no check of visibility.
 AIMODULE *GetNextModuleForLink(AIMODULE *source, AIMODULE *target, int max_depth, int alien) 
 {
 	return (GetNextModuleForLink_Core(source,target, max_depth, 0, alien));
 }
 
+// GetNextModuleForLink_Core: Searches outwards from source, a module at a time up to a queue of 100 steps, through the modules next to each that can be walked in and take scent (and, if visibility_check is set, that source can see), and that the creature may enter (CheckAdjacencyValidity), until it reaches target. It gives the first module on the way, or target itself when it is next to source, or 0 if there is no way. It gives source when source is target.
 AIMODULE *GetNextModuleForLink_Core(AIMODULE *source,AIMODULE *target, int max_depth, int visibility_check, int alien) 
 {
 	AIMODULE **AdjModuleRefPtr;
@@ -2142,6 +2193,7 @@ void NPC_CheckSavedPath(int *path, int *stepnumber)
 	}
 }
 
+// GetNextModuleInPath: Gives the next step along a path after the module number current_module, going back to the first after the last.
 int GetNextModuleInPath(int current_module, int path) {
 
         GLOBALASSERT(path>=0 && path<PathArraySize);
@@ -2153,6 +2205,7 @@ int GetNextModuleInPath(int current_module, int path) {
 
 }
 
+// TranslatePathIndex: Gives the AI module at place current_module of path.
 AIMODULE *TranslatePathIndex(int current_module, int path) {
 
         GLOBALASSERT(path>=0 && path<PathArraySize);
@@ -2163,6 +2216,7 @@ AIMODULE *TranslatePathIndex(int current_module, int path) {
 
 }
 
+// GetClosestStepInPath: Gives the step of the path that is nearest to current_module: the step whose module is the one the creature is in, if there is one, else the step whose module is closest to it.
 int GetClosestStepInPath(int path,MODULE* current_module)
 {
         int i;
@@ -2215,6 +2269,7 @@ int GetClosestStepInPath(int path,MODULE* current_module)
 
 /* Death Shell */
 
+// CheckDeathValidity: Whether the death ThisDeath fits what happened to the creature, 1 if it does: it must be for a crouching creature when it is crouching and only then, the same for burning and electrical, for how hurt it was (hurtiness 0: neither explosion; 1: minor; 2: major), for the sides hit (facing has to hold all the sides the death names, and a death that names none needs no facing), for wounds (the creature's wound_flags have to hold all the death's; the death's priority_wounds have to hold all of the creature's priority_wounds), and the animation has to exist, in the template model or in the creature's own.
 int CheckDeathValidity(HMODELCONTROLLER *controller,SECTION *TemplateRoot,DEATH_DATA *ThisDeath,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching, int electrical) {
 
@@ -2337,6 +2392,7 @@ int CheckDeathValidity(HMODELCONTROLLER *controller,SECTION *TemplateRoot,DEATH_
         return(1);
 }
 
+// CountValidDeaths: How many of the deaths in the list that starts at FirstDeath fit what happened to the creature (CheckDeathValidity).
 int CountValidDeaths(HMODELCONTROLLER *controller,SECTION *TemplateRoot,DEATH_DATA *FirstDeath,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching, int electrical) {
 
@@ -2356,6 +2412,7 @@ int CountValidDeaths(HMODELCONTROLLER *controller,SECTION *TemplateRoot,DEATH_DA
         return(number_of_candidates);
 }
 
+// GetThisDeath: Gives the death number index among the deaths in the list that fit what happened to the creature (CheckDeathValidity), counting from 0.
 DEATH_DATA *GetThisDeath(HMODELCONTROLLER *controller,SECTION *TemplateRoot,DEATH_DATA *FirstDeath,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching, int electrical, int index) {
 
@@ -2385,6 +2442,7 @@ DEATH_DATA *GetThisDeath(HMODELCONTROLLER *controller,SECTION *TemplateRoot,DEAT
         return(retval);
 }
 
+// GetThisDeath_FromCode: Finds in the list that starts at FirstDeath the death with this multiplayer code. The code can come from another machine, so one that is not in the list gives the first death.
 DEATH_DATA *GetThisDeath_FromCode(HMODELCONTROLLER *controller,DEATH_DATA *FirstDeath,int code) {
 
         /* Extract 'code' from the valid deaths. */
@@ -2411,6 +2469,7 @@ DEATH_DATA *GetThisDeath_FromCode(HMODELCONTROLLER *controller,DEATH_DATA *First
 	return(retval);
 }
 
+// GetThisDeath_FromUniqueCode: Finds a death from the code a saved game kept: the code's top half picks one of the lists of deaths, and the death with that unique code is looked for in it. Gives 0 when the code is nowhere.
 DEATH_DATA *GetThisDeath_FromUniqueCode(int code) 
 {
 	extern DEATH_DATA Alien_Deaths[];
@@ -2455,6 +2514,7 @@ DEATH_DATA *GetThisDeath_FromUniqueCode(int code)
 }
 
 
+// GetDeathSequence: Chooses a way for a creature to die from the list that starts at FirstDeath. The deaths that fit (CheckDeathValidity: crouching, burning, electrical, how hurt it was, which sides were hit, the wounds, and that the animation exists in the model) are counted and one is chosen at random. If none fits, the conditions are given up one at a time, priority wounds first, then wound flags, facing, hurtiness, electrical, burning and crouching, and if none ever fits the first death is given. hurtiness is 0 for pain, 1 for a minor explosion and 2 for a major one. In a test run one way of dying can be forced (HudsonWayOfDying).
 DEATH_DATA *GetDeathSequence(HMODELCONTROLLER *controller,SECTION *TemplateRoot,DEATH_DATA *FirstDeath,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching,int electrical) 
 {
@@ -2540,6 +2600,7 @@ DEATH_DATA *GetDeathSequence(HMODELCONTROLLER *controller,SECTION *TemplateRoot,
                 use_hurtiness,use_facing,use_burning,use_crouching,use_electrical,index));
 }
 
+// GetAlienDeathSequence: Chooses an alien's death from Alien_Deaths (GetDeathSequence).
 DEATH_DATA *GetAlienDeathSequence(HMODELCONTROLLER *controller,SECTION *TemplateRoot,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching, int electrical) {
 
@@ -2547,6 +2608,7 @@ DEATH_DATA *GetAlienDeathSequence(HMODELCONTROLLER *controller,SECTION *Template
 
 }
 
+// GetMarineDeathSequence: Chooses a marine's death from Marine_Deaths (GetDeathSequence).
 DEATH_DATA *GetMarineDeathSequence(HMODELCONTROLLER *controller,SECTION *TemplateRoot,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching, int electrical) {
 
@@ -2554,6 +2616,7 @@ DEATH_DATA *GetMarineDeathSequence(HMODELCONTROLLER *controller,SECTION *Templat
 
 }
 
+// GetPredatorDeathSequence: Chooses a predator's death from Predator_Deaths (GetDeathSequence).
 DEATH_DATA *GetPredatorDeathSequence(HMODELCONTROLLER *controller,SECTION *TemplateRoot,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching,int electrical) {
 
@@ -2561,6 +2624,7 @@ DEATH_DATA *GetPredatorDeathSequence(HMODELCONTROLLER *controller,SECTION *Templ
 
 }
 
+// GetXenoborgDeathSequence: Chooses a xenoborg's death from Xenoborg_Deaths (GetDeathSequence).
 DEATH_DATA *GetXenoborgDeathSequence(HMODELCONTROLLER *controller,SECTION *TemplateRoot,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching,int electrical) {
 
@@ -2570,6 +2634,7 @@ DEATH_DATA *GetXenoborgDeathSequence(HMODELCONTROLLER *controller,SECTION *Templ
 
 /* Attack Shell */
 
+// CheckAttackValidity: Whether the attack ThisAttack fits: it must be for a crouching creature when it is crouching and only then, the same for pouncing, none of the attack's wound_flags may be among the creature's, and the animation has to exist in the creature's model.
 int CheckAttackValidity(HMODELCONTROLLER *controller,ATTACK_DATA *ThisAttack,int wound_flags,
         int crouching,int pouncing) {
 
@@ -2614,6 +2679,7 @@ int CheckAttackValidity(HMODELCONTROLLER *controller,ATTACK_DATA *ThisAttack,int
         return(1);
 }
 
+// CountValidAttacks: How many of the attacks in the list that starts at FirstAttack fit (CheckAttackValidity).
 int CountValidAttacks(HMODELCONTROLLER *controller,ATTACK_DATA *FirstAttack,int wound_flags,
         int crouching, int pouncing) {
 
@@ -2633,6 +2699,7 @@ int CountValidAttacks(HMODELCONTROLLER *controller,ATTACK_DATA *FirstAttack,int 
         return(number_of_candidates);
 }
 
+// GetThisAttack: Gives the attack number index among the attacks in the list that fit, counting from 0.
 ATTACK_DATA *GetThisAttack(HMODELCONTROLLER *controller,ATTACK_DATA *FirstAttack,int wound_flags,
         int crouching, int pouncing, int index) {
 
@@ -2662,6 +2729,7 @@ ATTACK_DATA *GetThisAttack(HMODELCONTROLLER *controller,ATTACK_DATA *FirstAttack
         return(retval);
 }
 
+// GetThisAttack_FromUniqueCode: Finds an attack from the code a saved game kept: looked for among the alien's, the wristblade, the staff and the alien's gripping attack. Gives 0 for a code below 0 or one that is nowhere.
 ATTACK_DATA *GetThisAttack_FromUniqueCode(int code)
 {
 	extern ATTACK_DATA Alien_Special_Gripping_Attack;
@@ -2713,6 +2781,7 @@ ATTACK_DATA *GetThisAttack_FromUniqueCode(int code)
 }
 
 
+// GetThisAttack_FromCode: Finds in the list that starts at FirstAttack the attack with this multiplayer code, or the first attack when there is none.
 ATTACK_DATA *GetThisAttack_FromCode(HMODELCONTROLLER *controller,ATTACK_DATA *FirstAttack,int code) {
 
         /* Extract 'code' from the valid attacks. */
@@ -2735,6 +2804,7 @@ ATTACK_DATA *GetThisAttack_FromCode(HMODELCONTROLLER *controller,ATTACK_DATA *Fi
         return(retval);
 }
 
+// GetAttackSequence: Chooses an attack from the list that starts at FirstAttack: the ones that fit (CheckAttackValidity: crouching, pouncing, none of the wounds the attack rules out, and that the animation exists) are counted and one is chosen at random. If none fits, the wound flags and then crouching are given up. A pounce is never given up: with none the answer is 0; otherwise the first attack is given.
 ATTACK_DATA *GetAttackSequence(HMODELCONTROLLER *controller,ATTACK_DATA *FirstAttack,int wound_flags,int crouching, int pouncing) {
 
         int number_of_candidates;
@@ -2782,30 +2852,35 @@ ATTACK_DATA *GetAttackSequence(HMODELCONTROLLER *controller,ATTACK_DATA *FirstAt
                 use_crouching,pouncing,index));
 }
 
+// GetAlienAttackSequence: Chooses an alien's attack from Alien_Attacks (not a pounce).
 ATTACK_DATA *GetAlienAttackSequence(HMODELCONTROLLER *controller,int wound_flags,int crouching) {
 
         return(GetAttackSequence(controller,Alien_Attacks,wound_flags,crouching,0));
 
 }
 
+// GetAlienPounceAttack: Chooses an alien's pounce attack from Alien_Attacks, or 0 if there is none.
 ATTACK_DATA *GetAlienPounceAttack(HMODELCONTROLLER *controller,int wound_flags,int crouching) {
 
         return(GetAttackSequence(controller,Alien_Attacks,wound_flags,crouching,1));
 
 }
 
+// GetWristbladeAttackSequence: Chooses a predator's wristblade attack from Wristblade_Attacks.
 ATTACK_DATA *GetWristbladeAttackSequence(HMODELCONTROLLER *controller,int wound_flags,int crouching) {
 
         return(GetAttackSequence(controller,Wristblade_Attacks,wound_flags,crouching,0));
 
 }
 
+// GetPredStaffAttackSequence: Chooses a predator's staff attack from PredStaff_Attacks.
 ATTACK_DATA *GetPredStaffAttackSequence(HMODELCONTROLLER *controller,int wound_flags,int crouching) {
 
         return(GetAttackSequence(controller,PredStaff_Attacks,wound_flags,crouching,0));
 
 }
 
+// NearNPC_GetTargetAIModuleForRetreat: Picks the module a creature near the player retreats to: of the modules next to its own that it has an entry point into, the one with the weakest smell of the player; between equal smells, the one most in the direction it was already going (moveData's last velocity). Gives 0 if it is in no module or has nowhere to go.
 AIMODULE *NearNPC_GetTargetAIModuleForRetreat(STRATEGYBLOCK *sbPtr, NPC_MOVEMENTDATA *moveData)
 {
         extern unsigned int PlayerSmell;
@@ -2898,6 +2973,7 @@ AIMODULE *NearNPC_GetTargetAIModuleForRetreat(STRATEGYBLOCK *sbPtr, NPC_MOVEMENT
         return targetModule;
 }
 
+// General_GetRetreatModule_Core: Searches outwards from the module source, through modules that can be walked in and take scent, down to max_depth steps, and gives the farthest module it reaches (the one a creature retreats to), or 0 if it cannot go anywhere. RouteFinder_CallsThisFrame has to be set before the call.
 AIMODULE *General_GetRetreatModule_Core(STRATEGYBLOCK *sbPtr,AIMODULE *source,int max_depth) {
         
         AIMODULE **AdjModuleRefPtr;
@@ -3001,6 +3077,7 @@ AIMODULE *General_GetRetreatModule_Core(STRATEGYBLOCK *sbPtr,AIMODULE *source,in
 
 }
 
+// General_GetAIModuleForRetreat: Picks a module to retreat to from fearModule. It first searches outwards from fearModule for the creature's own module, through the modules that can be walked in and take scent; if it finds it, it then searches outwards from the creature's module, back to a depth of max_depth, and gives the farthest module it reaches. Gives 0 if fearModule is 0, the creature is not found or there is nowhere to go. RouteFinder_CallsThisFrame has to be set before the call.
 AIMODULE *General_GetAIModuleForRetreat(STRATEGYBLOCK *sbPtr,AIMODULE *fearModule,int max_depth) {
         
         AIMODULE **AdjModuleRefPtr;
@@ -3131,6 +3208,7 @@ AIMODULE *General_GetAIModuleForRetreat(STRATEGYBLOCK *sbPtr,AIMODULE *fearModul
         }
 }
 
+// AIModuleIsVisible: Whether any of the modules that make up the AI module is in the list of modules seen this frame (ModuleCurrVisArray): 1 if one is, else 0.
 int AIModuleIsVisible(AIMODULE *aimodule) {
         
         MODULE **module_list;
@@ -3147,6 +3225,7 @@ int AIModuleIsVisible(AIMODULE *aimodule) {
         return(0);
 }
 
+// IsMyPolyRidiculous: Whether the floor polygon that NPCGetMovementDirection is working with is unfit: 1 if any of its sides is shorter than 1000.
 int IsMyPolyRidiculous(void) {
 
         int a,sideend,distance;
@@ -3179,6 +3258,7 @@ int IsMyPolyRidiculous(void) {
         return(0);
 }
 
+// Initialise_AvoidanceManager: Clears the avoidance memory of a creature: no direction, point, surface, distance, timer or first collision, not avoiding (AvSS_FreeMovement), and the third stage cleared (ClearThirdAvoidance). The damage it clears destructible objects with is AMMO_ALIEN_OBSTACLE_CLEAR for an alien or a facehugger (which also destroys explosive objects) and AMMO_NPC_OBSTACLE_CLEAR for the rest.
 void Initialise_AvoidanceManager(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manager) {
 
         DYNAMICSBLOCK *dynPtr;
@@ -3219,6 +3299,7 @@ void Initialise_AvoidanceManager(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *man
 		}
 }
 
+// New_NPC_IsObstructed: Looks for a collision this frame that blocks the creature and starts or moves on its avoidance (manager): it gives 1 if the creature is blocked and 0 if it is not. A creature with no velocity is never blocked, and a marine that is about to walk off an edge counts as blocked (SimpleEdgeDetectionTest). Of the collisions with a surface facing against its movement, the one with the environment takes priority, and a destructible inanimate object in the way is damaged by manager->ClearanceDamage instead (and the answer is 0), unless it is explosive and the damage would set it off. From free movement a collision picks a distance and a first direction (New_GetAvoidanceDirection); when blocked again in first avoidance, a second (New_GetSecondAvoidanceDirection); when blocked again after that, it goes to third avoidance.
 int New_NPC_IsObstructed(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manager)
 {
     DYNAMICSBLOCK *dynPtr;
@@ -3416,6 +3497,7 @@ int New_NPC_IsObstructed(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manager)
     }
 }
 
+// AllNewAvoidanceKernel: Runs one frame of avoiding for a creature and tells whether it is clear, still avoiding or has failed. In first and second avoidance it checks whether it has been blocked again (New_NPC_IsObstructed), is clear once it is further than recommendedDistance from where it was hit, and goes to third avoidance when the timer runs out; in third avoidance it carries on looking for a way out (ExecuteThirdAvoidance). On success or failure the manager is cleared.
 AVOIDANCE_RETURN_CONDITION AllNewAvoidanceKernel(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager) {
 
         DYNAMICSBLOCK *dynPtr;
@@ -3533,6 +3615,7 @@ AVOIDANCE_RETURN_CONDITION AllNewAvoidanceKernel(STRATEGYBLOCK *sbPtr,NPC_AVOIDA
 
 }
 
+// New_GetAvoidanceDirection: Picks the direction for first avoidance from the sum of the surfaces the creature hit (aggregateNormal): it takes the flat directions at right angles to it, looks how far the creature could go each way (and, for a marine or predator, not off an edge), and puts the best in manager->avoidanceDirection. Gives 0 when no direction is possible.
 int New_GetAvoidanceDirection(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manager, VECTORCH *aggregateNormal) {
 
         DYNAMICSBLOCK *dynPtr;
@@ -3641,6 +3724,7 @@ int New_GetAvoidanceDirection(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manage
         return(1);
 }
 
+// GetAvoidanceDirection: Not called by anything. An older way to pick a direction to avoid in: the creature's own x axis both ways, with a quarter of its z axis taken off, and the one with more room; it gives that direction in the manager.
 int GetAvoidanceDirection(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manager)
 {
         DYNAMICSBLOCK *dynPtr;
@@ -3716,6 +3800,7 @@ int GetAvoidanceDirection(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manager)
         return(1);
 }
 
+// New_GetSecondAvoidanceDirection: Picks the direction for second avoidance from the sum of the surfaces the creature hit (aggregateNormal), as New_GetAvoidanceDirection does, and puts the best in manager->avoidanceDirection. Gives 0 when no direction is possible.
 int New_GetSecondAvoidanceDirection(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *manager, VECTORCH *aggregateNormal) {
 
         DYNAMICSBLOCK *dynPtr;
@@ -3799,6 +3884,7 @@ int New_GetSecondAvoidanceDirection(STRATEGYBLOCK *sbPtr, NPC_AVOIDANCEMANAGER *
         return(1);
 }
 
+// AlignVelocityToGravity: Takes the part of velocity that runs along the creature's gravity out of it, so that it runs along the floor, and makes the result one unit long. If nothing is left, velocity is left at 0.
 void AlignVelocityToGravity(STRATEGYBLOCK *sbPtr,VECTORCH *velocity) {
 
         DYNAMICSBLOCK *dynPtr;
@@ -3830,6 +3916,7 @@ void AlignVelocityToGravity(STRATEGYBLOCK *sbPtr,VECTORCH *velocity) {
 
 }
 
+// ClearThirdAvoidance: Clears the working numbers of third avoidance in the manager: its vectors and point, the stage and the best direction found.
 void ClearThirdAvoidance(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager) {
 
         LOCALASSERT(manager);
@@ -3852,6 +3939,7 @@ void ClearThirdAvoidance(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager) {
         /* Er... ignore the rotmat for now... */
 }
 
+// InitialiseThirdAvoidance: Starts third avoidance: picks a base direction (along z, or along x if that is too near the direction of gravity), stops the creature, sets up the turn of 22.5 degrees about the direction of gravity, and sets the manager's substate to third avoidance.
 void InitialiseThirdAvoidance(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager) {
 
         DYNAMICSBLOCK *dynPtr;
@@ -3922,6 +4010,7 @@ void InitialiseThirdAvoidance(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager
         manager->substate=AvSS_ThirdAvoidance;
 }
 
+// ExecuteThirdAvoidance: Runs one frame of third avoidance. For 16 stages the creature stands still and looks in a direction, turning 22.5 degrees each stage, noting the direction in which it can go farthest; then it goes that way (stage 10 of the escape) until it has gone far enough, which is a success (1), or it is blocked again or has nothing, which is a failure (-1). It gives 0 while it is still at it.
 int ExecuteThirdAvoidance(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager) {
         
         DYNAMICSBLOCK *dynPtr;
@@ -4058,6 +4147,7 @@ int ExecuteThirdAvoidance(STRATEGYBLOCK *sbPtr,NPC_AVOIDANCEMANAGER *manager) {
 
 }
 
+// CastLOSSpear: Fires a spear as a creature's shot from muzzlepos along in_shotvector, as CastLOSProjectile does; the first thing hit other than the shooter is struck by the ammunition AmmoID through HandleSpearImpact. The only caller is the player's predator rifle (weapons.cpp).
 void CastLOSSpear(STRATEGYBLOCK *sbPtr, VECTORCH *muzzlepos, VECTORCH *in_shotvector, enum AMMO_ID AmmoID, int multiple, int inaccurate) {
         
         VECTORCH shotVector;
@@ -4101,6 +4191,7 @@ void CastLOSSpear(STRATEGYBLOCK *sbPtr, VECTORCH *muzzlepos, VECTORCH *in_shotve
 
 }
 
+// SimpleEdgeDetectionTest: Whether a marine is about to walk off an edge or into a rail: it casts a line from half a metre ahead of the marine downwards and says yes if that hits something within a metre of the marine's position in y.
 int SimpleEdgeDetectionTest(STRATEGYBLOCK *sbPtr, COLLISIONREPORT *vcr) {
 
 	VECTORCH alpha,beta,tvec;

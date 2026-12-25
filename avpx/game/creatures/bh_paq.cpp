@@ -2,7 +2,7 @@
   Source file for Predator-Alien and Queen AI behaviour functions....
   --------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   number conversions between signed and unsigned types are written out explicitly (the values are the same)
 #include "3dc.h"
 #include "inline.h"
@@ -28,28 +28,41 @@
 
 /* external global variables used in this file */
 extern int ModuleArraySize;
+// Defined in view.cpp: one byte for each module, not 0 when that module can be seen this frame.
 extern char *ModuleCurrVisArray;
 
 /* prototypes for this file */
 static void Execute_PAQNS_Wait(STRATEGYBLOCK *sbPtr);
+// Execute_PAQNS_Approach: Runs a near predator-alien or queen that is approaching the player (defined further down).
 static void Execute_PAQNS_Approach(STRATEGYBLOCK *sbPtr);
+// Execute_PAQNS_Attack: Runs a near predator-alien or queen that is attacking (defined further down).
 static void Execute_PAQNS_Attack(STRATEGYBLOCK *sbPtr);
+// Execute_PAQNS_Avoidance: Runs a near predator-alien or queen that is getting round something that blocked it (defined further down).
 static void Execute_PAQNS_Avoidance(STRATEGYBLOCK *sbPtr);
+// Execute_PAQNS_Wander: Runs a near predator-alien or queen that is wandering (defined further down).
 static void Execute_PAQNS_Wander(STRATEGYBLOCK *sbPtr);
+// Execute_Dying: Runs a dying predator-alien or queen: it keeps still and counts its timer down (defined further down).
 static void Execute_Dying(STRATEGYBLOCK *sbPtr);
 
+// Execute_PAQFS_Wait: Does nothing: a predator-alien or queen that is waiting out of sight stays where it is (defined further down).
 static void Execute_PAQFS_Wait(STRATEGYBLOCK *sbPtr);
+// Execute_PAQFS_Hunt: Moves a far predator-alien or queen that is hunting, when its timer has run out (defined further down).
 static void Execute_PAQFS_Hunt(STRATEGYBLOCK *sbPtr);
+// Execute_PAQFS_Wander: Moves a far predator-alien or queen that is wandering, when its timer has run out (defined further down).
 static void Execute_PAQFS_Wander(STRATEGYBLOCK *sbPtr);
+// ProcessFarPAQTargetModule: Acts on how the predator-alien can get into targetModule (GetTargetAIModuleStatus) (defined further down).
 static void ProcessFarPAQTargetModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetModule);
 
+// SetPAQAnimationSequence: Defined further down in this file.
 static void SetPAQAnimationSequence(STRATEGYBLOCK *sbPtr, PAQ_SEQUENCE seq, int rate);
+// PAQShouldAttackPlayer: Whether the predator-alien should go for the player: not when the player is cloaked and has not given away where he is (defined further down).
 static int PAQShouldAttackPlayer(void);
 
 /*------------------------Patrick 18/2/97-----------------------------
   Predator-Alien & Queen behaviour shell functions
   --------------------------------------------------------------------*/
 
+// InitPredAlBehaviour: Sets up a predator-alien from the level file's data (bhdata): not in a network game (the strategy block is removed); it takes its name from the data, gets a dynamics block of the sprite NPC kind and the health of a predator-alien (from the NPC data), and a data block that starts waiting, near and far, with its movement and wander data cleared and its shape animation set up. If the blocks cannot be made it is removed.
 void InitPredAlBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 {
 	TOOLS_DATA_PAQ *toolsData;
@@ -126,6 +139,7 @@ void InitPredAlBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// PAQBehaviour: Runs a predator-alien or queen each frame: with no module it destroys itself; its velocity is set to 0, then, according to its near state if it is drawn and its far state if it is not, it runs the function for that state; a predator-alien in a proximity door opens it; and a dead one (near state dying, timer run out) is destroyed.
 void PAQBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	/* get the paq status block */
@@ -261,6 +275,7 @@ void PAQBehaviour(STRATEGYBLOCK *sbPtr)
 		DestroyAnyStrategyBlock(sbPtr);
 }
 
+// MakePAQNear: Makes the creature drawn: a display block for it, at its place and turn, with a velocity of 0; its state becomes approaching (running) when it should attack the player, else waiting (standing) for a random one to two seconds. If no display block can be made it stays far.
 void MakePAQNear(STRATEGYBLOCK *sbPtr)
 {
 	extern MODULEMAPBLOCK AlienDefaultMap;
@@ -325,6 +340,7 @@ void MakePAQNear(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// MakePAQFar: Makes the creature not drawn: takes its display block away, with a velocity of 0; one that was dying is destroyed; otherwise its far state is hunting if it should attack the player, else wandering.
 void MakePAQFar(STRATEGYBLOCK *sbPtr)
 {
 	PAQ_STATUS_BLOCK *paqStatusPointer;
@@ -366,6 +382,7 @@ void MakePAQFar(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// PAQIsDamaged: Deals with a hit on a creature: one that is dying, or not drawn, is not affected (a creature not drawn is destroyed); a random sound of pain is played (the queen's are lower, and a predator-alien's mix a predator's with an alien's); and when its health is gone it starts dying (both states dying, DIE time on the timer, the dying animation), stops moving and stops colliding.
 void PAQIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple)
 {
 	int rand = FastRandom();
@@ -490,11 +507,13 @@ void PAQIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple)
   Predator-Alien & Queen far state behaviour functions
   --------------------------------------------------------------------*/
 
+// Execute_PAQFS_Wait: Does nothing: a predator-alien or queen that is waiting out of sight stays where it is.
 static void Execute_PAQFS_Wait(STRATEGYBLOCK *sbPtr)
 {
 	/* do absolutely nothing at all */
 }
 
+// Execute_PAQFS_Hunt: Moves a far predator-alien or queen that is hunting, when its timer has run out: if it should not attack the player (the player is cloaked and has not given away where he is) it wanders instead; otherwise it picks a module to hunt in (FarNPC_GetTargetAIModuleForHunt) and moves towards it (ProcessFarPAQTargetModule).
 static void Execute_PAQFS_Hunt(STRATEGYBLOCK *sbPtr)
 {
 	PAQ_STATUS_BLOCK *paqStatusPointer;
@@ -531,6 +550,7 @@ static void Execute_PAQFS_Hunt(STRATEGYBLOCK *sbPtr)
 	paqStatusPointer->stateTimer = PAQ_FAR_MOVE_TIME;
 }
 
+// Execute_PAQFS_Wander: Moves a far predator-alien or queen that is wandering, when its timer has run out: if it should attack the player it goes to hunting; otherwise it picks a module to wander to (FarNPC_GetTargetAIModuleForWander) and moves towards it (ProcessFarPAQTargetModule).
 static void Execute_PAQFS_Wander(STRATEGYBLOCK *sbPtr)
 {
 	PAQ_STATUS_BLOCK *paqStatusPointer;
@@ -570,6 +590,7 @@ static void Execute_PAQFS_Wander(STRATEGYBLOCK *sbPtr)
 
 
 
+// ProcessFarPAQTargetModule: Acts on how the predator-alien can get into targetModule (GetTargetAIModuleStatus): it moves into a normal room or an open door (LocateFarNPCInAIModule), triggers a closed proximity door, and can use neither air ducts nor lifts.
 static void ProcessFarPAQTargetModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetModule)
 {
 	NPC_TARGETMODULESTATUS targetStatus;
@@ -662,6 +683,7 @@ static void ProcessFarPAQTargetModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetModu
   Predator-Alien & Queen near state behaviour functions
   --------------------------------------------------------------------*/
 
+// Execute_PAQNS_Wait: Runs a near predator-alien or queen that is waiting: if it should attack the player it approaches; when its wait runs out it wanders.
 static void Execute_PAQNS_Wait(STRATEGYBLOCK *sbPtr)
 {
 	PAQ_STATUS_BLOCK *paqStatusPointer;
@@ -694,6 +716,7 @@ static void Execute_PAQNS_Wait(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Execute_PAQNS_Approach: Runs a near predator-alien or queen that is approaching the player: it waits if it should not attack the player; at less than PAQ_CLOSE_ATTACK_RANGE from the player it attacks; otherwise it makes an approach sound now and then, heads for the player (NPCGetMovementTarget, NPCGetMovementDirection, NPCSetVelocity), damages a destructible object that is in its way, and goes to avoidance when it is blocked or cannot reach its target.
 static void Execute_PAQNS_Approach(STRATEGYBLOCK *sbPtr)
 {
 	PAQ_STATUS_BLOCK *paqStatusPointer;
@@ -852,6 +875,7 @@ static void Execute_PAQNS_Approach(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Execute_PAQNS_Attack: Runs a near predator-alien or queen that is attacking: it turns to the player; if the player is further than PAQ_CLOSE_ATTACK_RANGE it approaches again; it makes the attack sound as the attack starts, and each time its attack timer (PAQ_NEAR_CLOSEATTACK_TIME) runs out it hurts the player with AMMO_NPC_PAQ_CLAW.
 static void Execute_PAQNS_Attack(STRATEGYBLOCK *sbPtr)
 {
 	VECTORCH orientationDirn;
@@ -1009,6 +1033,7 @@ static void Execute_PAQNS_Attack(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Execute_PAQNS_Avoidance: Runs a near predator-alien or queen that is getting round something that blocked it: it moves in the direction found, counts its timer down, and when the timer has run out or it is blocked again it goes back to approaching, or to wandering if it was not after the player.
 static void Execute_PAQNS_Avoidance(STRATEGYBLOCK *sbPtr)
 {
 	int terminateState = 0;
@@ -1061,6 +1086,7 @@ static void Execute_PAQNS_Avoidance(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Execute_PAQNS_Wander: Runs a near predator-alien or queen that is wandering: it approaches if it should attack the player; it picks a module to go to when it has none or has moved on (NPC_FindAIWanderTarget), waits if there is none, and heads for it, going to avoidance when it is blocked or cannot reach its target.
 static void Execute_PAQNS_Wander(STRATEGYBLOCK *sbPtr)
 {
 	PAQ_STATUS_BLOCK *paqStatusPointer;
@@ -1149,6 +1175,7 @@ static void Execute_PAQNS_Wander(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Execute_Dying: Runs a dying predator-alien or queen: it keeps still and counts its timer down.
 static void Execute_Dying(STRATEGYBLOCK *sbPtr)
 {
 	PAQ_STATUS_BLOCK *paqStatusPointer;
@@ -1198,6 +1225,7 @@ static void SetPAQAnimationSequence(STRATEGYBLOCK *sbPtr, PAQ_SEQUENCE seq, int 
 	}
 }
 
+// PAQShouldAttackPlayer: Whether the predator-alien should go for the player: not when the player is cloaked and has not given away where he is.
 static int PAQShouldAttackPlayer(void)
 {
 	/* test for player being cloaked */

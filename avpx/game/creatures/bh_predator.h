@@ -2,7 +2,7 @@
   Header file for predator AI & NPC support functions
   ---------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a dormant predator keeps its own copy of its level data, not a pointer to it
 
 #ifndef _bhpred_h_
@@ -39,6 +39,7 @@ typedef enum predatorsequence
 	PredSQ_BaseOfWristbladeAttacks=40,
 }PREDATOR_SEQUENCE;
 
+// What a computer-played predator is doing: wandering, hunting, avoiding something in its way, withdrawing (to recover), dying, recovering (its health), swapping its weapon, engaging (closing in), attacking, pathfinding (following its path from the level), returning to its route, taunting, or self-destructing.
 typedef enum pred_bhstate {
 	PBS_Wandering,
 	PBS_Hunting,
@@ -55,6 +56,7 @@ typedef enum pred_bhstate {
 	PBS_SelfDestruct,
 } PRED_BHSTATE;
 
+// What a predator's state function asks for when it runs: no change, or to engage, attack, wander, avoid something, hunt, withdraw, recover, swap weapons, return to its route, pathfind, taunt, or self-destruct. Predator_SwitchState does what was asked.
 typedef enum pred_return_condition {
 	PRC_No_Change,
 	PRC_Request_Engage,
@@ -80,6 +82,7 @@ typedef enum pred_cloakstate
 	PCLOAK_Deactivating,
 }PRED_CLOAKSTATE;
 
+// What differs from one predator to another (kept in the table predatorCV): its starting health, running speed, the health below which it defends, whether it shoots with the shoulder cannon or the disc, the time between ranged attacks and between shots, the most shots in a ranged attack, its close attack damage, the health it recovers when it is made visible, and its chance of cloaking (from 0 to 8, out of 8).
 typedef struct predatorPersonalParameters
 {
 	int startingHealth;				/* initial health */
@@ -94,6 +97,7 @@ typedef struct predatorPersonalParameters
 	int chanceOfCloaking;			/* 0-8, chance in 8 */
 } PREDATOR_PERSONALPARAMETERS;
 
+// The weapons a computer-played predator can hold: pistol, wristblade, plasma caster, staff, medicomp, speargun and the strong plasma caster. PNPCW_End ends a list of them.
 typedef enum predator_npc_weapons {
 
 	PNPCW_Pistol,
@@ -107,10 +111,13 @@ typedef enum predator_npc_weapons {
 
 } PREDATOR_NPC_WEAPONS;
 
+// One weapon of a computer-played predator: its id, the function that fires it and the one that engages with it, its model (the file and the hierarchy), the gun and elevation parts of the model, the table of the body parts that can be hit, its ranges (the nearest it fires at, the range inside which it fires at once, the furthest), its firing rate, volley size and swapping time, and whether it elevates.
 typedef struct predator_weapon_data {
 
 	PREDATOR_NPC_WEAPONS id;
+	// The function that fires the weapon: it runs while the predator attacks and says what the predator should do next.
 	PRED_RETURN_CONDITION (*WeaponFireFunction)(STRATEGYBLOCK *);
+	// The function that closes in with the weapon: it runs while the predator engages and says what the predator should do next.
 	PRED_RETURN_CONDITION (*WeaponEngageFunction)(STRATEGYBLOCK *);
 	char *Riffname;
 	char *HierarchyName;
@@ -127,6 +134,7 @@ typedef struct predator_weapon_data {
 
 }PREDATOR_WEAPON_DATA;
 
+// The data of a computer-played predator: its health, state and the state before it, timers, internal state, patience, the switches for swapping weapons and taunting, where its weapon aims, the volley, what blocked it, its movement, wander, avoidance and waypoint data, whether it is crouched, which predator it is (its personal number), speed and gibbing, the incident flag and timer, its weapons (the one it holds, its primary, its secondary and the one it changes to), its current attack, its target (the block and its name), its sound and model, the parts of the model that carry the gun and the elevation, its cloak (state, effectiveness and timer), its laser sight, whether it explodes, its path and step and the modules of its mission and fear, and its death target.
 typedef struct predatorStatusBlock
 {
 	signed int health;
@@ -243,14 +251,23 @@ typedef struct dormantPredatorStatusBlock
 #define PRED_FAR_MOVE_TIME			((24+(FastRandom()&0x07))*(ONE_FIXED>>4))
 #define PRED_NEAR_CLOSEATTACK_TIME	ONE_FIXED	   /* 1 second */
 
+// Sets up a predator from the level file's data (bhdata): it takes the name, place, weapons, path and step of the data, gets a dynamics block and the NPC data of a predator, a data block that is hunting or wandering, its personal numbers, its model from the library and its death target; it is removed in a network game unless that plays the same as single player, or if any part cannot be made.
 extern void InitPredatorBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+// Sets up a predator that sleeps until woken: it keeps its own copy of the level's data for it (see DORMANT_PREDATOR_STATUS_BLOCK).
 extern void InitDormantPredatorBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+// Runs a predator each frame: it looks after its cloak, its target, and runs the function for its state (near when it is drawn, far when it is not), and does what that asks (Predator_SwitchState).
 extern void PredatorBehaviour(STRATEGYBLOCK *sbPtr);
+// Makes the predator drawn: a display block for it, at its place and turn, with its model and a velocity of 0. If no display block can be made it stays far.
 extern void MakePredatorNear(STRATEGYBLOCK *sbPtr);
+// Takes the predator's display block away, with a velocity of 0.
 extern void MakePredatorFar(STRATEGYBLOCK *sbPtr);
+// Deals with a hit on a predator: it loses health; one with none left dies and turns into a corpse; one that survives plays a hit sound and animation, and may decloak or go to another state.
 extern void PredatorIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple,SECTION_DATA *Section, VECTORCH *incoming);
+// Wakes a dormant predator: the data it kept is turned into a real predator.
 extern void ActivateDormantPredator(STRATEGYBLOCK *sbPtr);
+// Whether the predator counts as cloaked: yes when its cloak is on, or activating or deactivating while still mostly there.
 extern int NPCPredatorIsCloaked(STRATEGYBLOCK *sbPtr);
+// Makes the self-destruct explosion: it plays the explosion sound and makes a huge explosion at the place of the player on this machine (not at the predator's), sets that player on fire, and kills with certain-death damage every alien, queen, facehugger, predator, xenoborg, marine, seal, predator-alien and player in the level, and the ghost of every player on another machine.
 extern void StartPredatorSelfDestructExplosion(STRATEGYBLOCK *sbPtr);
 
 #endif

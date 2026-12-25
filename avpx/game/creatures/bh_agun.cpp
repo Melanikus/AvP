@@ -1,19 +1,19 @@
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a save can't turn the level's walls or its gravity off for a sentry gun (Save_RestoreDynamics, save_checks.h)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the other machines hear when a sentry gun is destroyed, and draw its own model
 //   a network game that plays the same as single player has the level's sentry guns, on the host
 //   when this dies on the host, its death target reaches the other machines
 //   a sentry gun only shoots players on other machines who are its enemies, not everything they throw and leave behind
 //   in a Hudson siege only, a test rule: a sentry gun only takes targets in front of it, towards the canyon
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the other machines' copies of a destroyed sentry gun stop on the same animation as the real one
 //   a sentry gun's block starts cleared, and the pointers to its pan and tilt are set as soon as it's made, not on its first turn
 // RWH moved out here to provide easier access
 
 /* CDF 25/7/98 - A completely new file. */
 // AvP port by Barry Duncan.
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a sentry gun left without its animations by a save file is left out of the game
 //   the gun part is checked before use, because a save file can leave it out
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
@@ -70,20 +70,32 @@
 
 #define SENTRYGUN_DRAMA 0
 
+// How far a shot of a sentry gun can stray from where the gun points, in degrees each way, up and down and sideways; the game's variables (gamevars.cpp) can change it.
 int SentrygunSpread=5;
 
+// Defined in game.cpp: an eight-byte name of no thing, which creatures use to say they have no target.
 extern unsigned char Null_Name[8];
+// Defined in the sound code (openal_audio.cpp): the table of the sounds that are playing.
 extern ACTIVESOUNDSAMPLE ActiveSounds[];
+// GetNamedHierarchyFromLibrary: Defined in the level loader (projload.cpp): the root of the model hierarchy called hier_name in the hierarchies of the level file rif_name, or 0 if it is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// CreateSentrygun: Makes a sentry gun at Position, as the game's command does (defined further down).
 void CreateSentrygun(VECTORCH *Position,int type);
+// Autogun_VerifyDeltaControllers: Looks up the gun's two delta animations, GunPan and GunTilt, and keeps pointers to them in the gun's data (defined further down).
 static void Autogun_VerifyDeltaControllers(STRATEGYBLOCK *sbPtr);
 
+// AGunMovement_ScanLeftRight: Swings the gun's pan back and forth between its limits (gunpandir says which way it goes now), by NormalFrameTime shifted right by rate each frame, and brings the tilt back to the middle (defined further down).
 void AGunMovement_ScanLeftRight(STRATEGYBLOCK *sbPtr,int rate);
+// AGunMovement_Centre: Brings the gun's pan and tilt back to the middle, by NormalFrameTime shifted right by rate each frame (defined further down).
 void AGunMovement_Centre(STRATEGYBLOCK *sbPtr,int rate);
+// Execute_AGun_Target: Aims the gun at its target (defined further down).
 void Execute_AGun_Target(STRATEGYBLOCK *sbPtr);
+// AGun_MaintainGun: Fires the gun while it is firing: one volley (AGUN_VOLLEYSIZE rounds, at AGUN_ROF rounds a second) uses its ammunition; with none left it only clicks (defined further down).
 void AGun_MaintainGun(STRATEGYBLOCK *sbPtr);
+// Execute_AGun_Dying: Runs a disabled sentry gun: it droops its gun, and as its dying time counts down it sinks into the ground and stops bleeding (defined further down).
 void Execute_AGun_Dying(STRATEGYBLOCK *sbPtr);
 
+// Where a firing sentry gun's sound is heard from: its place is filled in as it plays; its inner range is 20000 and its outer range 40000.
 SOUND3DDATA SentryFire_SoundData={
 	{0,0,0,},
 	{0,0,0,},
@@ -91,6 +103,7 @@ SOUND3DDATA SentryFire_SoundData={
 	40000,
 };
 
+// Where the whirr of a sentry gun's motors is heard from: its place is filled in as it plays; its inner range is 0 and its outer range 32000.
 SOUND3DDATA SentryWhirr_SoundData={
 	{0,0,0,},
 	{0,0,0,},
@@ -100,10 +113,12 @@ SOUND3DDATA SentryWhirr_SoundData={
 
 /* Begin Code! */
 
+// CreatePlayerAutogun: Does nothing.
 void CreatePlayerAutogun(void) {
 	/* Yow, this actually gets called! */
 }
 
+// CastSentrygun: Makes a sentry gun 2000 units in front of the player, in the direction the player faces. In a multiplayer game it makes none and the screen says so.
 void CastSentrygun(void) {
 
 	#define BOTRANGE 2000
@@ -124,6 +139,7 @@ void CastSentrygun(void) {
 
 }
 
+// CreateSentrygun: Makes a sentry gun at Position, as the game's command does: a strategy block with a dynamics block (mass 10000), the NPC data of a sentry gun, 500 rounds, tracking, its model (the "gun" of the "sentry" hierarchy) with pan and tilt animations; then it is made near. If anything fails, the strategy block is removed again and a message on the screen says which.
 void CreateSentrygun(VECTORCH *Position,int type)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -287,6 +303,7 @@ void CreateSentrygun(VECTORCH *Position,int type)
 	}
 }
 
+// MakeSentrygunNear: Makes the gun drawn: a display block for it, at its place and turn, with its model, a velocity of 0 and the gun marked as near.
 void MakeSentrygunNear(STRATEGYBLOCK *sbPtr)
 {
 	extern MODULEMAPBLOCK AlienDefaultMap;
@@ -340,6 +357,7 @@ void MakeSentrygunNear(STRATEGYBLOCK *sbPtr)
 
 }
 
+// AutoGunBehaveInit: Sets up a sentry gun from the level's data (bhdata): it is removed in a network game unless that plays the same as single player; it takes its name and place from the data, gets a dynamics block of the sprite NPC kind (mass 10000), the NPC data of a sentry gun, its starting ammunition, its death target and whether it starts inactive; its model is the "gun" of the "sentry" hierarchy with two delta animations for pan and tilt. With no model, no module or no blocks, it is removed.
 void AutoGunBehaveInit(void *bhdata,STRATEGYBLOCK *sbPtr) {
 
 	AUTOGUN_TOOLS_TEMPLATE *toolsData;
@@ -494,6 +512,7 @@ void AutoGunBehaveInit(void *bhdata,STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// MakeSentrygunFar: Takes the gun's display block away, removes any gun flash, and marks the gun as far; a gun that is not disabled starts its state timer again; its velocity is set to 0.
 void MakeSentrygunFar(STRATEGYBLOCK *sbPtr)
 {
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -530,6 +549,7 @@ void MakeSentrygunFar(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Autogun_VerifyDeltaControllers: Looks up the gun's two delta animations, GunPan and GunTilt, and keeps pointers to them in the gun's data.
 static void Autogun_VerifyDeltaControllers(STRATEGYBLOCK *sbPtr) {
 
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -549,6 +569,7 @@ static void Autogun_VerifyDeltaControllers(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// AGun_ComputeDeltaValues: Turns the gun's pan and tilt (Gun_Pan and Gun_Tilt), kept to within the gun's limits, into the positions of its two animations; the whirr of the motors is switched on when either moved.
 static void AGun_ComputeDeltaValues(STRATEGYBLOCK *sbPtr)
 {
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -651,6 +672,7 @@ static void AGun_ComputeDeltaValues(STRATEGYBLOCK *sbPtr)
 
 }
 
+// AGun_UpdateTargetTrackPos: Records where the target is now (its targeting point) in targetTrackPos; with no target it leaves it.
 void AGun_UpdateTargetTrackPos(STRATEGYBLOCK *sbPtr) {
 
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -701,6 +723,7 @@ static bool Autogun_SiegeAllowsTarget(STRATEGYBLOCK *gun, STRATEGYBLOCK *target)
 	return inFront;
 }
 
+// Autogun_TargetFilter: Whether a sentry gun may shoot at candidate: only something drawn, and not a marine (living or dead) or seal. It shoots the player when the player is an alien or a predator (not when the player is a marine, or in the observer's view), a dummy of any kind, a living alien, queen, facehugger, predator or predator-alien, a xenoborg, and the ghost of an alien or predator player on another machine.
 int Autogun_TargetFilter(STRATEGYBLOCK *candidate) {
 
 	/* Reject NULLs and far targets. */
@@ -808,6 +831,7 @@ int Autogun_TargetFilter(STRATEGYBLOCK *candidate) {
 	}
 }
 
+// Autogun_GetNewTarget: Picks the nearest target for the sentry gun: of the creatures that are active and pass Autogun_TargetFilter (and, in a siege test, Autogun_SiegeAllowsTarget) and are within 65536 units, the nearest one that the gun can see (NPCCanSeeTarget), that is alive, and whose module is visible from the gun's. Gives 0 if there is none.
 STRATEGYBLOCK *Autogun_GetNewTarget(STRATEGYBLOCK *sbPtr) {
 
 	int neardist;
@@ -856,6 +880,7 @@ STRATEGYBLOCK *Autogun_GetNewTarget(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// AGunSight_FrustumReject: Whether a target is inside a sentry gun's cone of view: 1 if so, given the offset from the gun to the target in the gun's own directions; the view is 180 degrees across and 90 up and down.
 int AGunSight_FrustumReject(VECTORCH *localOffset) 
 {
 	VECTORCH fixed_offset;
@@ -874,6 +899,7 @@ int AGunSight_FrustumReject(VECTORCH *localOffset)
 	}
 }
 
+// AutoGunBehaveFun: Runs a sentry gun each frame: with no module it destroys itself; its velocity is set to 0; it drops a target that is gone, is no longer one to shoot at or cannot be seen, and, when it has none and is near, looks for one (Autogun_GetNewTarget). In its tracking state it swings its gun left and right while it has no target and aims at the target when it has one; when inactive it centres the gun and ignores targets; when disabled it counts its dying time down and is destroyed when it is over. It then moves the gun's pan and tilt to match, plays the whirr of the motors near the player, and fires (AGun_MaintainGun) with the firing sounds and animations.
 void AutoGunBehaveFun(STRATEGYBLOCK* sbPtr)
 {
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -1065,6 +1091,7 @@ void AutoGunBehaveFun(STRATEGYBLOCK* sbPtr)
 
 }
 
+// AGunMovement_ScanLeftRight: Swings the gun's pan back and forth between its limits (gunpandir says which way it goes now), by NormalFrameTime shifted right by rate each frame, and brings the tilt back to the middle.
 void AGunMovement_ScanLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 {
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -1112,6 +1139,7 @@ void AGunMovement_ScanLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 	}
 }
 
+// AGunMovement_Centre: Brings the gun's pan and tilt back to the middle, by NormalFrameTime shifted right by rate each frame.
 void AGunMovement_Centre(STRATEGYBLOCK *sbPtr,int rate)
 {
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -1161,6 +1189,7 @@ void AGunMovement_Centre(STRATEGYBLOCK *sbPtr,int rate)
 	}
 }
 
+// AGun_GetRelativeAngles: Works out the angles anglex (sideways) and angley (up) at which the target's tracking point lies from pivotPoint, as the gun, turned with its body, would point.
 void AGun_GetRelativeAngles(STRATEGYBLOCK *sbPtr, int *anglex, int *angley, VECTORCH *pivotPoint) {
 
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -1223,6 +1252,7 @@ void AGun_GetRelativeAngles(STRATEGYBLOCK *sbPtr, int *anglex, int *angley, VECT
 
 }
 
+// AGunMovement_TrackToAngles: Turns the gun's pan and tilt towards the angles in_anglex and in_angley, by NormalFrameTime shifted right by rate each frame, kept to the limits (the tilt goes only half as far as the pan). It gives 1 once the gun is on those angles, else 0.
 int AGunMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex,int in_angley)
 {
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -1320,6 +1350,7 @@ int AGunMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex,int i
 	}
 }
 
+// Execute_AGun_Target: Aims the gun at its target: it works out the angles from the gun section to the target (AGun_GetRelativeAngles) and turns to them (AGunMovement_TrackToAngles); when it is on target it renews its firing, after the delay Drama. A gun model with no gun section does nothing.
 void Execute_AGun_Target(STRATEGYBLOCK *sbPtr) {
 
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -1374,6 +1405,7 @@ void Execute_AGun_Target(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// AGun_MaintainGun: Fires the gun while it is firing: one volley (AGUN_VOLLEYSIZE rounds, at AGUN_ROF rounds a second) uses its ammunition; with none left it only clicks. Each round is fired along the gun's flash dummy, turned by a random error of up to SentrygunSpread degrees, and hits the first thing in line (not itself), except inanimate objects that have an event target; it strikes it with AMMO_AUTOGUN. The muzzle flash and the firing sound go on while it fires and stop when it does not. The gun drops its target at the end of a volley.
 void AGun_MaintainGun(STRATEGYBLOCK *sbPtr)
 {
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -1523,6 +1555,7 @@ void AGun_MaintainGun(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_AGun_Dying: Runs a disabled sentry gun: it droops its gun, and as its dying time counts down it sinks into the ground and stops bleeding.
 void Execute_AGun_Dying(STRATEGYBLOCK *sbPtr)
 {
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -1557,6 +1590,7 @@ void Execute_AGun_Dying(STRATEGYBLOCK *sbPtr)
 	agunStatusPointer->stateTimer -= NormalFrameTime;
 }
 
+// KillAGun: Kills the sentry gun: plays the explosion sound; in a network game tells the other machines (the way of dying is the animation it stops on); sets its state to disabled with AGUN_DYINGTIME on its timer; sets some of its parts sparking; asks its death target to change state, and tells the level's events; and stops its firing sound.
 static void KillAGun(STRATEGYBLOCK *sbPtr,int wounds,DAMAGE_PROFILE *damage, int multiple,VECTORCH *incoming)
 {
 	AUTOGUN_STATUS_BLOCK *agunStatusPointer;
@@ -1601,6 +1635,7 @@ static void KillAGun(STRATEGYBLOCK *sbPtr,int wounds,DAMAGE_PROFILE *damage, int
 
 }
 
+// AGunIsDamaged: Deals with a hit on a sentry gun: when its health has run out and it is not disabled yet, it is killed (the explosion sound, the network told, its state disabled for AGUN_DYINGTIME, sparks, and its death target asked to change state).
 void AGunIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int wounds,VECTORCH *incoming)
 {
 
@@ -1628,6 +1663,7 @@ void AGunIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, i
 #include "savegame.h"
 #include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 
+// The sentry gun as a saved game keeps it: the header, the state and timer, where it is tracking, the gun's pan and tilt, the incident flag and timer, ammunition, rounds and volley fired, firing, whirr and drama, its flags, the name of its target, its strategy block's integrity and damage block, and its dynamics block. Its model and sounds follow it in the save.
 typedef struct agun_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -1684,7 +1720,9 @@ static constexpr SaveLayoutRegion kAutogunRegions[] =
 	SAVE_LAYOUT_NEST(AGUN_SAVE_BLOCK, SBDamageBlock, 96, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(AGUN_SAVE_BLOCK, dynamics, 112),
 };
+// The layout of the sentry gun block in a save file (save_layout_map.h): the 32-bit Windows layout, 440 bytes, on every build.
 static constexpr SaveLayoutKind kSaveLayoutAutogunLocal = SAVE_LAYOUT_KIND(AGUN_SAVE_BLOCK, 440, kAutogunRegions);
+// kSaveLayoutAutogun is kSaveLayoutAutogunLocal, named here so that the code that checks the save format can use it.
 extern const SaveLayoutKind kSaveLayoutAutogun = kSaveLayoutAutogunLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutAutogunLocal), "AGUN_SAVE_BLOCK's save layout map is not sound");
 
@@ -1692,6 +1730,7 @@ static_assert(SaveLayout_KindIsSound(kSaveLayoutAutogunLocal), "AGUN_SAVE_BLOCK'
 #define SAVELOAD_BLOCK block
 #define SAVELOAD_BEHAV agunStatusPointer
 
+// LoadStrategy_Autogun: Puts a saved sentry gun back: a block of the wrong size is ignored, and so is one that names no sentry gun in the level. It takes the saved numbers, finds its target by name, restores its dynamics and damage block, its model and sounds from the blocks that follow, and finds its pan and tilt animations; a gun without them is destroyed.
 void LoadStrategy_Autogun(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -1765,6 +1804,7 @@ void LoadStrategy_Autogun(SAVE_BLOCK_STRATEGY_HEADER* header)
 	}
 }
 
+// SaveStrategy_Autogun: Saves a sentry gun: its numbers, the name of its target, its damage and dynamics blocks (without the collision list), then its model and sounds.
 void SaveStrategy_Autogun(STRATEGYBLOCK* sbPtr)
 {
 	AUTOGUN_STATUS_BLOCK* agunStatusPointer;
