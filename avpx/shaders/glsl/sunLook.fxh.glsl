@@ -1,6 +1,7 @@
-// sunLook.fxh.glsl: how the sun's shadows and the open sky are read, for every OpenGL shader that lights with the sun. Written 2026-12-15 for the
-// AvP port. It is shaders/sunLook.fxh (HLSL) line for line, and that file says what every number does and why: change a number there and here
-// together. lightSun.psh.glsl and lightGunSun.psh.glsl take it in (#include "sunLook.fxh").
+// sunLook.fxh.glsl: How the sun's shadows and the open sky are read, for every shader that lights with the sun: sixteen look-ups into the shadow picture and into the sky picture.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/sunLook.fxh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the walls and the water beside them could disagree about where the sun's shadows fall.
+// Taken in by #include in lightGunSun.psh.glsl, lightHole.psh.glsl, lightSkyBody.psh.glsl, lightSkyPulsar.psh.glsl, lightSun.psh.glsl, lightWaterSun.psh.glsl.
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - Reading the sun's two pictures. OpenGL drew them (sunDepth.vsh.glsl), so their first row is at the bottom, and the HLSL's places count
@@ -10,14 +11,20 @@
 
 // ---- HOW THE SUN'S SHADOWS LOOK
 
+// kSunLiftTexels: A surface the sun does see must not shadow itself: its own entry in the picture is a texel wide, and on a slanted surface that texel covers a little rise. So the place looked up is lifted off the surface by this many texels, along the way the surface faces,.
 const float kSunLiftTexels = 1.5;
+// kSunSlackTexels: and it may be this many texels farther along its ray than the picture says and still count as lit, more as the surface slants away.
 const float kSunSlackTexels = 1.0;
+// kSunSlackSlantTexels: how many more texels of slack a surface slanted away from the sun gets, at its most slanted.
 const float kSunSlackSlantTexels = 3.0;
 
 // ---- WHERE THE DAYLIGHT STOPS AT A ROOF'S EDGE
 
+// kSkySpreadTexels: The sky picture is read at sixteen spots too, but this many texels apart, so the daylight fades over a wide band at a doorway (about six texels times this) and doesn't draw a second shadow line there.
 const float kSkySpreadTexels = 2.0;
+// kSkyLiftTexels: The place looked up is lifted off its surface by this many sky texels, and may be this many texels lower than the picture says and still count as open: the spots reach out sideways, and on sloping ground the ones uphill would otherwise count as a roof. It must stay well under a room's height: a ceiling closer to the lifted place than this slack would not count as a roof at all.
 const float kSkyLiftTexels  = 1.5;
+// kSkySlackTexels: how many sky texels lower than the picture says a place may be and still count as open.
 const float kSkySlackTexels = 2.0;
 
 // A WIDER STAR'S SPOTS ON A SLANTED SURFACE

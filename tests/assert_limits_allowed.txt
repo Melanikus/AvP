@@ -38,8 +38,6 @@ avpx/engine/text/index_font.cpp | GLOBALASSERT( MaxChars >=0 ); | every caller p
 avpx/engine/text/strutil.cpp | GLOBALASSERT(LogCol<NUM_BASE_COLOURS); | every caller passes a constant
 avpx/engine/text/strutil.cpp | GLOBALASSERT(MaxSize > 0); | every caller passes a real size or a constant
 avpx/engine/text/strutil.cpp | GLOBALASSERT(MaxSize>0); | every caller passes a real size or a constant
-avpx/renderer/direct3d9/d3_func.cpp | assert(registerIndex < pixelShader.constantsArray.size()); | shader register numbers come from the code
-avpx/renderer/direct3d9/d3_func.cpp | assert(registerIndex < vertexShader.constantsArray.size()); | shader register numbers come from the code
 
 # ---- The number is checked, or made, before it gets here
 avpx/engine/world/hmodel.cpp | GLOBALASSERT(this_keyframe->Sequence_Length > 0); | projload.cpp gives every frame a length of at least 1 as it's read, and none of the 304,817 frames in the stock files has none

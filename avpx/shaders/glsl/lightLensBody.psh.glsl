@@ -1,6 +1,8 @@
-// lightLensBody.psh.glsl: the pulsar's own lens (its ball bent round the black hole, and its two jets, each point at its own distance behind
-// the hole), for the OpenGL 3.3 core renderer. Written 2026-12-15 for the AvP port. It is shaders/lightLensBody.psh (HLSL) line for line, and
-// that file says what is real and what is picked, how the beams are found, and every register: change a number there and here together.
+// lightLensBody.psh.glsl: The pulsar of the black hole and pulsar pair, bent round the hole by its own lens and added to the frame: its ball read where the bend says and its beams found point by point.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightLensBody.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the pulsar of the black hole pair would not be bent round the hole, and its beams would pop in front of or behind it.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightLensBody.psh.glsl for the effect lightLensBody (made in avpx/renderer/shared/render_start.cpp).
+// Written 2026-12-15 for the AvP port.
 //
 // HOW IT IS DRAWN (light_passes.cpp, LightPasses_LensBody, as pixel_lights.cpp's PixelLights_LensBody asks Direct3D 9): the colours' picture on
 // stage 2, the pulsar's own picture on 8, c1 to c7, ADDED onto the frame, red, green and blue only.
@@ -26,35 +28,55 @@ uniform vec4 BeamColour;   // register(c7): .rgb the pulsar's colour. .w its f b
 
 // lightBend.fxh's numbers, copied
 const float kBodyBendRing      = 2.0;
+// kBodyBendStrongest: the most the bend may be asked to be (a copy of lightBend.fxh's kBendStrongest).
 const float kBodyBendStrongest = 4.0;
+// kBodyBendEdge: the share of the screen over which the bend fades at its edge (a copy of lightBend.fxh's kBendEdge).
 const float kBodyBendEdge      = 0.03;
+// kBodyLeast: the least a sum divides by, so none divides by 0.
 const float kBodyLeast         = 0.0001;
 
 // lightHole.psh's numbers for the shadow and the gas, copied
 const float kBodyHoleFlat  = 0.17;
+// kBodyGasFrom: where the hole's gas starts, in shadow radii (a copy of holeLook.fxh's kGasFrom).
 const float kBodyGasFrom   = 1.3;
+// kBodyGasTo: where the hole's gas is gone, in shadow radii (a copy of holeLook.fxh's kGasTo).
 const float kBodyGasTo     = 5.6;
+// kBodyLightBent: how strongly a look is bent toward the hole (a copy of holeLook.fxh's kLightBent).
 const float kBodyLightBent = 1.15;
+// kBodyGasThick: how much the gas hides what is behind it, at its densest (a copy of lightHole.psh's kGasThick).
 const float kBodyGasThick  = 1.5;
 
+// kBodyCoverRamp: how far behind the hole a point must be (f) for the shadow and gas to hide it all: they hide from nothing at f 0 to all of it here (avpx/game/weather-water/pulsar_lens.h, PulsarLens::kCoverRamp: the same number).
 const float kBodyCoverRamp = 0.05;
 
 // sunPass.fxh's A PULSAR'S JETS, its numbers
 const float kBeamLength = 0.6;
+// kBeamThin: how thin a jet is at the star, in its own distances (as pulsarLook.fxh's kJetThin).
 const float kBeamThin   = 0.003;
+// kBeamBright: how bright a jet's core is, times the star's colour (as pulsarLook.fxh's kJetBright).
 const float kBeamBright = 1.5;
 
 // THE JETS AS CONES
 const float kConeTan      = 0.105;
+// kCoreSharp: how narrow the white core is: its light falls to a third a quarter of the way out to the cone's edge.
 const float kCoreSharp    = 16.0;
+// kSheathBright: the sheath's light against the core's.
 const float kSheathBright = 0.5;
+// kSheath: the sheath's colour, a lavender blue-violet (0.62, 0.55, 1.0), red, green, blue.
 const vec3  kSheath       = vec3(0.62, 0.55, 1.0);
+// kJetEndsFrom: the jet starts to fade out whole at this many of its lengths.
 const float kJetEndsFrom  = 2.0;
+// kJetEndsAt: the jet is gone at this many of its lengths.
 const float kJetEndsAt    = 4.0;
+// kChurnDeep: how far the noise moves the cone's edge in and out, as a share of its width.
 const float kChurnDeep    = 0.6;
+// kChurnAlong: noise cells along the jet for each pulsar distance.
 const float kChurnAlong   = 40.0;
+// kChurnAcross: noise cells across the jet.
 const float kChurnAcross  = 3.0;
+// kChurnFlow: how fast the streaming edge flows outward, in pulsar distances a second.
 const float kChurnFlow    = 0.06;
+// kBeaming: how much brighter the jet toward us is than the one away (a modest relativistic beaming, weaker than real).
 const float kBeaming      = 0.6;
 
 // The noise at a place (lightSkyPulsar.psh's BallNoise, copied)
@@ -70,8 +92,10 @@ float JetNoise(vec2 place)
 	return mix(mix(numbers.x, numbers.y, eased.x), mix(numbers.z, numbers.w, eased.x), eased.y);
 }
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
+// main: gives the pulsar's light for this sky pixel (its ball read where the bend says, and its beams found by the lens's sums), hidden by the hole's shadow and gas as far as the pulsar is behind the hole; alpha 0, to be added to the frame. A wall pixel gives nothing.
 void main()
 {
 	vec2 screenPlace = ScreenPlace();

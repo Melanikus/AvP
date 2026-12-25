@@ -1,10 +1,9 @@
-// hudson_lanes.cpp: the lane probe. hudson_lanes.h says what it is for and how it is asked for. Written 2026-11-19 by Melanikus (Frost)
-// for the AvP port. Modified 2026-11-20 by Melanikus (Frost): lanes=watch, and every alien's line from what its own code read (Bishop's order, Vasquez's fields).
+// hudson_lanes.cpp: the lane probe. hudson_lanes.h says what it is for and how it is asked for. Written 2026-11-19 for the AvP port. Modified 2026-11-20: lanes=watch, and every alien's line from what its own code read.
 //
 // Nothing here changes what the alien does: it reads the alien's blocks, the waypoint code's globals and each box's flags as the game's
 // own code left them at the end of the frame. The one alien is the only thing using the waypoint code (everything else that moves is
-// kept still), so Global_Route is its route. The rows (D1 ... D20, S3) are those of AvP-docs\engine\inteng\reassess\alien-drop-audit.md
-// (Vasquez, 2026-11-19), whose line numbers are at e313fe68.
+// kept still), so Global_Route is its route. The rows (D1... D20, S3) are those of the alien drop audit, a document kept outside this repository
+// whose line numbers are at e313fe68.
 
 #include "3dc.h"
 #include "plain_write.h"   // a file is written only through PlainWrite_FOpen, never through a link (card 6, Tao 1)
@@ -25,13 +24,13 @@
 #include "bh_ais.h"
 #include "pfarlocs.h"
 #include "alien_ways.h"
-#include "stock_flags.h"     // the MODE line: every AvPx flag that touches aliens (Vasquez 11-20)
-#include "debug_view.h"      // and the debug views, render only (Drake 11-20)
+#include "stock_flags.h"     // the MODE line: every AvPx flag that touches aliens
+#include "debug_view.h"      // and the debug views, render only
 #include "hudson_play.h"     // lanes=watch with play=yes: his list done (probe v3)
 #include "hudson_nav.h"      // supplyat=around: the middle of a room, where a marine can stand (HudsonNav_MiddleOfRoom)
 #include "hudson_supply.h"   // supplyat=around: which room, and which ones keep their slot (on his level, by his route ahead)
 #include "shoulder_lamp.h"   // the LAMP line
-#include "hudson_saymarks.h" // SAY marks: SayMarksAreOn, read only in the watch-only first checks below (Frost 2026-11-21)
+#include "hudson_saymarks.h" // SAY marks: SayMarksAreOn, read only in the watch-only first checks below
 #include "say_words.h"       // SAY marks: the MARK line and its limits
 
 #include <math.h>
@@ -45,20 +44,27 @@
 #include "platform_time.h"
 
 extern void CreateAlienBot(VECTORCH *Position, int type);   // bh_alien.cpp: the console's own way of making one
+// How long the last frame took, in the game's own units, where 65536 is a second.
 extern int NormalFrameTime;
 
 // The waypoint code's own globals (bh_waypoint.cpp), only read here
 extern WAYPOINT_ROUTE Global_Route;
+// The waypoint code's count of the waypoints it has found for the NPC (bh_waypoint.cpp). Only read here.
 extern int NPC_Waypoints;
+// The waypoint code's count of the waypoints it has found for the target (bh_waypoint.cpp). Only read here.
 extern int Num_Target_Waypoints;
 
 // bh_near.cpp's own questions, only asked here (they read the alien's kind and wounds)
 extern int AlienIsAbleToClimb(STRATEGYBLOCK *sbPtr);
+// The game's own question, from bh_near.cpp, of whether this alien is able to stand. Only asked here.
 extern int AlienIsAbleToStand(STRATEGYBLOCK *sbPtr);
+// The game's own question, from bh_near.cpp, of whether this alien has no arms. Only asked here.
 extern int AlienHasNoArms(STRATEGYBLOCK *sbPtr);
 
+// Everything of the lane probe's own, kept out of the names the rest of the program sees. The plain data here is all zero at the start, because nothing of Hudson's may run code before WinMain.
 namespace
 {
+	// The name of the file the probe writes in the save folder: a line a frame and a line for each event.
 	char const kLanesFileName[] = "hudson-lanes.txt";
 	long const kFramesBeforeTheAlien = 60;          // the player is put down at frame 1 and has a second to land
 	long const kFramesAfterTheFirstBlow = 120;      // the run goes on two seconds after the alien first attacks, for what it does then
@@ -69,29 +75,40 @@ namespace
 	                                                 // down without one; at 0 or below, a climber's down becomes straight down (dynamics.cpp ApplyGravity)
 	int const kCurveToPlayerDistance = 8000;         // ALIEN_CURVETOPLAYERDIST (bh_near.cpp): Approach's gravity rule changes here
 
+	// True once the plan has asked for a lane probe (HudsonLanes_Begin).
 	bool asked = false;
 	bool alienOnCeiling = false;                    // alienon=ceiling: the alien is made hanging from the ceiling at alienat=, for a run of the lane alone
+	// Where the plan says the alien is made (alienat=), and where the player stands while it is (standat=).
 	VECTORCH alienAt, standAt;
+	// The most frames the run goes on for (frames=).
 	long mostFrames = 0;
 	MODULE const *placedIn = nullptr;               // the room standat= is in, where he must still be when the alien is made
 
+	// The probe's file, open for the whole run, or null.
 	FILE *file = nullptr;
+	// True once the probe's alien has been made.
 	bool alienMade = false;
+	// The game's name for the probe's alien, to find it again in the level.
 	char alienName[SB_NAME_LENGTH] = { 0 };
+	// The frame the alien was made at.
 	long madeAtFrame = 0;
 	long long gameTime = 0;                          // 16.16 seconds since the alien was made, by the game's own frame times
 
-	// SAY MARKS (-dev -saymarks, hudson_saymarks.h; Frost 2026-11-21): the probe watches a game he plays himself. Its lines are kept here, the last
+	// SAY MARKS (-dev -saymarks, hudson_saymarks.h): the probe watches a game he plays himself. Its lines are kept here, the last
 	// kSayMarksSecondsBefore seconds of them (at most kSayMarksLinesKept), and written only with a mark, into say-marks.txt
 	bool sayMarks = false;
 	std::deque<std::pair<long long, std::string>> recentLines;   // game time, line
 	std::map<int, std::string> lastLineOf;                       // each watched alien's last A line, by its number
 	STRATEGYBLOCK const *sayPlayer = nullptr;                    // the player's block the watch started with: another means another level
 	int sayEnv = -2;                                             // and the level it started on
+	// How many frames of his play the SAY-marks watch has seen. It numbers the frame the alien code is in.
 	long sayFrames = 0;
+	// How many marks have been written so far; no more than kSayMarksMost are.
 	int marksMade = 0;
+	// When the last SAY mark was written, by the tick clock. A mark within a second of it is not written.
 	unsigned long lastMarkAt = 0;
 
+	// Keeps a line, with the game time, for the next SAY mark, dropping the oldest ones past the most that are kept and past the seconds before a mark that are wanted.
 	void Remember(std::string const &line)
 	{
 		recentLines.push_back(std::make_pair(gameTime, line));
@@ -112,95 +129,127 @@ namespace
 		}
 	}
 
-	// the run's end on an event (Bishop 11-20, see where they are used)
+	// the run's end on an event (see where they are used)
 	int const kRunMoved = 1000;                      // mm: moved at all, and headway toward him
 	long long const kRunMovedWithin = 5LL * 65536;   // a void run: no move in this long
 	long long const kRunNoHeadway = 15LL * 65536;    // no headway in this long
 	long long const kRunMost = 60LL * 65536;         // at most
+	// Where the alien was made. A run in a void is one where it never gets 1 metre from here.
 	VECTORCH madeSpot = { 0, 0, 0 };
+	// True once the alien has moved a metre from where it was made.
 	bool movedYet = false;
+	// The nearest the alien has come to the player, in millimetres, or -1 before any. Only a gain of a metre counts, so that a shuffle does not hold up the end of the run.
 	int closest = -1;
+	// The game time when the alien was last at a new nearest.
 	long long closestAt = 0;
 
 	// what was seen
 	bool climbing = false;                           // its gravity its own (UseStandardGravity 0) and its down not the floor's
+	// True once the alien has climbed at all, and once it has been on the ceiling.
 	bool everClimbed = false, everOnTheCeiling = false;
+	// The frame the alien first climbed, and the frame it was first on the ceiling, or -1 before.
 	long climbedAt = -1, ceilingAt = -1;
 	char climbedWhere[160] = { 0 }, ceilingWhere[160] = { 0 };   // plain buffers: nothing of Hudson's may have code that runs before WinMain (tools/check-hudson-asleep.ps1 rule 7)
+	// Whether the alien was near the player, in the sense of the game's near behaviour, on the last frame.
 	bool wasNear = false;
+	// The number of the AI module the alien was in on the last frame, or -1 before.
 	int lastAiModule = -1;
+	// How many doorways the alien crossed while it was climbing.
 	int doorwaysUp = 0;
+	// True once the alien dropped from where it climbed.
 	bool dropped = false;
+	// The frame the alien dropped at, or -1.
 	long droppedAt = -1;
+	// Where the alien dropped, in words, and why, for the verdict.
 	char dropWhere[160] = { 0 }, dropReason[400] = { 0 };
+	// True once the alien has come into the player's own module.
 	bool inPlayersModule = false;
+	// The frame it came into the player's module, or -1.
 	long inPlayersModuleAt = -1;
+	// True when it was still climbing when it came into the player's module.
 	bool upWhenItCameIn = false;
+	// True once the alien has attacked.
 	bool attacked = false;
+	// The frame of its first attack, or -1.
 	long attackedAt = -1;
 	char downInPlayersModule[560] = { 0 };            // how it came down there, once it was there
 
-	// THE STUTTER COUNT (Bishop 11-19 ~23:30, the owner's "the game is not dealing well with discreet squares": to compare v2d with the consolidated plot). While the alien is
+	// THE STUTTER COUNT (the game was not dealing well with discrete squares: to compare v2d with the consolidated plot). While the alien is
 	// near, in an AI module with waypoints and with a route this frame, a frame whose route starts from another box than the last frame's is a box switch, and one whose target is
 	// held by another box (the lowest box with contains_target) a target switch; a switch back to the box it left the switch before is a return (flicker). A new AI module starts
 	// the count afresh (crossing a doorway is not a switch). Over the run: the totals, per second of that time, and the busiest second.
 	long stutterBoxSwitches = 0, stutterBoxReturns = 0, stutterTargetSwitches = 0, stutterFrames = 0;
 	long long stutterTime = 0;                        // 16.16 seconds counted
+	// The stutter count's state: the AI module being counted, the box its route started from now and the frame before, and the box that holds its target.
 	int stutterAi = -1, stutterStart = -1, stutterStartBefore = -1, stutterTarget = -1;
+	// The game time at which the second being counted for the stutter began.
 	long long stutterSecondFrom = 0;
+	// How many box switches have been counted in the present second, and in the busiest second so far.
 	long stutterThisSecond = 0, stutterWorstSecond = 0;
 
-	// EVERY ALIEN'S LINE (Bishop 11-20: in the owner's Steam play of the whole-level auto-plot file, ae03c42d, the aliens ran at the walls, climbed only now and then
-	// when crawling, and he never saw one on a ceiling; Vasquez 11-20 named the fields). Each alien whose near state runs gets a line a frame, in both probes: lanes=yes
+	// EVERY ALIEN'S LINE (in a play of the whole-level auto-plot file, ae03c42d, the aliens ran at the walls, climbed only now and then
+	// when crawling, and none was seen on a ceiling). Each alien whose near state runs gets a line a frame, in both probes: lanes=yes
 	// (its one alien) and lanes=watch (the level as he plays it: nothing kept still, no alien made). The alien's own code tells the probe what it read at the moment it
 	// read it (HudsonLanes_AlienBefore and _AlienAfter around its near state, bh_near.cpp; HudsonLanes_Searched after each waypoint search, bh_ais.cpp), because
 	// Global_Route is one for every NPC: at the end of a frame it is the route of whichever NPC searched last. Why its gravity is as it is, is read from what its state
 	// saw, by the lines of Rebellion's code (AvP-assembla branches/reb 3dc/avp/Bh_near.c), and checked against the gravity the alien has: a reading that disagrees says so.
 	bool watching = false;                           // lanes=watch
-	long long const kWatchMost = 180LL * 65536;      // lanes=watch ends after 3 minutes of game time (Bishop: "for a few minutes"), or at frames=
+	long long const kWatchMost = 180LL * 65536;      // lanes=watch ends after 3 minutes of game time, or at frames=
+	// True once the lanes=watch run has started to watch.
 	bool watchStarted = false;
-	// lanes=watch with play=yes (probe v3, Bishop 11-20, the owner: "get hudson to walk it"): he plays from the level's start; the watch ends when his list is done,
+	// lanes=watch with play=yes (probe v3): he plays from the level's start; the watch ends when his list is done,
 	// when he makes no headway (kPlayHeadway) for kPlayNoHeadway, or at playMost (3 minutes, or watchmost=)
 	bool hePlays = false;
 	int const kPlayHeadway = 1000;                   // mm
+	// How long, in game time (65536 is a second), he may make no headway before a lanes=watch run with play=yes ends.
 	long long const kPlayNoHeadway = 15LL * 65536;
 	long long const kPlayNoHeadwayFull = 240LL * 65536;  // with watchmost= (the full run): past his own step limit (stepseconds=, 180 s at most by default), which moves him on
-	long long playMost = 180LL * 65536;               // laps of a stretch for at most 3 minutes (Bishop 11-20), or watchmost= (HudsonLanes_PlayMost: the full-level run)
+	long long playMost = 180LL * 65536;               // laps of a stretch for at most 3 minutes, or watchmost= (HudsonLanes_PlayMost: the full-level run)
 	VECTORCH headwayFrom = { 0, 0, 0 };              // where he was when he last made headway
+	// The game time at which he last made headway.
 	long long headwayAt = 0;
-	// THE SUPPLY (supply=, Bishop 11-20: "the probe makes a FIXED supply per run ... so two plots compare fairly in one run each"): supplyCount aliens made at supplyAt,
+	// THE SUPPLY (supply=): supplyCount aliens made at supplyAt,
 	// one every supplyEvery from the watch's start, with the console's own CreateAlienBot (awake, as the console makes one); the level's own NPCs, generators and hive
 	// are kept still (HudsonLanesAreOn, Hudson_KeepsStill), so these are the only aliens that move
 	int supplyCount = 0;
+	// Where the supply's aliens are made (supply=), unless they are made around him.
 	VECTORCH supplyAt = { 0, 0, 0 };
+	// How often, in game time, the supply makes another alien.
 	long long supplyEvery = 10LL * 65536;
+	// How many aliens the supply has made.
 	int supplyMade = 0;
 	std::vector<std::string> supplyNames;            // their strategy names (SB_NAME_LENGTH bytes each)
-	// AROUND HIM (supplyat=around, Bishop 11-20, the owner's second stretch: "while you guys spawn aliens around him"): one at a time, every supplyEvery while fewer than
+	// AROUND HIM (supplyat=around): one at a time, every supplyEvery while fewer than
 	// supplyCount of them hold a slot, at the middle of a room by hudson_supply.h's rule: out of his view (ModuleCurrVisArray, the game's own list of the rooms he can see),
 	// 15 to 25 m from him, on his level, by the places he walks to next, the one nearest 20 m, so the same walk makes the same aliens; a far-away (40 m) or dead one
 	// frees its slot. A room's middle is HudsonNav_MiddleOfRoom's (FarLoc_IsAPlaceToStand)
 	bool supplyAround = false;
 	bool supplyGate = false;                         // supplygate=ceiling (HudsonLanes_SupplyGate)
 	bool supplyGateHeld = false;                     // its last state, for one SUPPLY GATE line each time it changes
-	// AHEAD ON HIS WAY (supplyat=ahead, Bishop for the full run; Frost 2026-11-21): in rooms by his way 15 to 40 m along it (hudson_supply.h, HudsonSupply_PickAhead),
+	// AHEAD ON HIS WAY (supplyat=ahead, for the full run): in rooms by his way 15 to 40 m along it (hudson_supply.h, HudsonSupply_PickAhead),
 	// up to 10 times the cap made; and the gate's 30 s time-out with the last one in an open-sky room (supplyopensky=)
 	bool supplyAhead = false;
+	// The names of the rooms in the open sky where the supply gate's time-out applies (supplyopensky=).
 	std::vector<std::string> supplyOpenSkyNames;
 	long long supplyLastMadeAt = 0;                  // gameTime of the last one made, for the gate's time-out
-	// IN THE NAMED ROOMS (supplyin=, the owner 11-20: "We need the extra alien spawners on those corridors"): as around him, but only in these rooms (the corridors of his
+	// IN THE NAMED ROOMS (supplyin=): as around him, but only in these rooms (the corridors of his
 	// route), out of his sight, on his level, 10 to 40 m from him (hudson_supply.h, HudsonSupply_PickIn)
 	std::vector<std::string> supplyRoomNames;
+	// The game time at which the supply may make its next alien.
 	long long supplyNextAt = 0;
+	// True once the middles of the level's rooms have been worked out.
 	bool middlesMade = false;
+	// The middle of each room of the level, where an alien of the supply may be made.
 	std::vector<VECTORCH> roomMiddles;
-	// HITS ON HUDSON (Bishop 11-20, the owner: "more ceiling crawling aliens him faster", "hudson's getting more and more hurt"): his health and armour last frame
+	// HITS ON HUDSON: his health and armour last frame
 	bool healthSeen = false;
+	// His health and armour on the last frame, in the game's 16.16, so that a fall in either is seen as a hit on him.
 	int lastHealth = 0, lastArmour = 0;
 	int const kHitBy = 3000;                         // mm: the alien nearest him within this is named as the one that hit him
 	long thisFrame = 0;                              // the frame the alien code is in: the frame the next EndOfFrame is called with
 	int lastSearchBy = 0;                            // who searched last: an alien's number, -1 another NPC, 0 nobody yet (a number, never a pointer: the NPC can be gone)
 
+	// The reasons an alien's gravity is as it is, one for each way its near state of the game's code (Rebellion's) can leave it, and one for a reading that disagrees with the gravity it has.
 	enum Why
 	{
 		WhyNone, WhyWander, WhyAttack, WhyRetreat, WhyHuntStanding, WhyHuntCant, WhyHuntClimbs, WhyNearClimbs, WhyNearCant, WhyRippedOff, WhyNoTarget, WhyFarNoSearch,
@@ -208,6 +257,7 @@ namespace
 		WhyPounceJump, WhyDormant, WhyDying, WhyTaunting, WhyUnexplained, WhyCount
 	};
 
+	// One reason in words: its short code, which setting of the alien's gravity the reading says (1 on, 0 off, -1 either), and the words with the lines of Rebellion's code that say so.
 	struct WhyWords
 	{
 		char const *code;
@@ -215,6 +265,7 @@ namespace
 		char const *words;
 	};
 
+	// The table of reasons, in the order of Why.
 	WhyWords const kWhy[WhyCount] =
 	{
 		{ "-", -1, "no near state ran" },
@@ -249,6 +300,7 @@ namespace
 
 	int const kStates = 16;          // ALIEN_BHSTATE's values (ABS_Wait .. ABS_Taunting) are below this
 
+	// What the probe knows of one alien it watches: its name and number, what its near state read this frame, the route it searched, and the totals of the run.
 	struct Watched
 	{
 		char name[SB_NAME_LENGTH];
@@ -286,18 +338,23 @@ namespace
 		bool wasFar;
 	};
 
+	// The most aliens watched at once. A table of plain data, because nothing of Hudson's may run code before WinMain.
 	int const kMostWatched = 96;
 	Watched watched[kMostWatched];   // plain data, all zero at the start: nothing of Hudson's may have code that runs before WinMain
+	// How many places of the table of watched aliens are in use.
 	int watchedCount = 0;
+	// True once an alien came that the table had no place for, so the log says so once.
 	bool watchedFull = false;
 	long stateTotals[kStates][4];    // by the near state that ran: alien-frames, gravity on, climbing (gravity its own, not on the floor), on the ceiling
 
+	// Copies text into a fixed buffer, cut to fit.
 	void Keep(char *to, size_t size, std::string const &text)
 	{
 		_snprintf(to, size - 1, "%s", text.c_str());
 		to[size - 1] = 0;
 	}
 
+	// The words for an alien's state, as the log says them.
 	char const *StateName(ALIEN_BHSTATE state)
 	{
 		switch (state)
@@ -334,6 +391,7 @@ namespace
 		return out.empty() ? std::string("(none)") : out;
 	}
 
+	// The words for a room: its name and its index, or "(none)".
 	std::string ModuleWords(MODULE const *module)
 	{
 		if (!module)
@@ -344,6 +402,7 @@ namespace
 		return Clean(module->name, 64) + "#" + std::to_string(module->m_index);
 	}
 
+	// Writes one line to the probe's file. In a SAY-marks watch it is only kept for the next mark.
 	void Write(std::string const &line)
 	{
 		// SAY marks: a line is kept for the next mark, not written (only a mark writes, with the seconds before it)
@@ -360,6 +419,7 @@ namespace
 		}
 	}
 
+	// Writes one EVENT line for a frame and says it in the log too.
 	void Event(long frame, std::string const &words)
 	{
 		std::string const line = "EVENT f=" + std::to_string(frame) + " " + words;
@@ -368,6 +428,7 @@ namespace
 		LogString(("lanes: " + line).c_str());
 	}
 
+	// The probe's alien, found again in the level by its name, or null when it has not been made or is gone.
 	STRATEGYBLOCK *TheAlien()
 	{
 		if (!alienMade)
@@ -388,6 +449,7 @@ namespace
 		return nullptr;
 	}
 
+	// The alien in the level whose place is exactly the given spot, which is how the alien just made is found. Null if none.
 	STRATEGYBLOCK *TheAlienMadeAt(VECTORCH const &spot)
 	{
 		for (int i = 0; i < NumActiveStBlocks; i++)
@@ -500,6 +562,7 @@ namespace
 		return w;
 	}
 
+	// The straight distance, in millimetres, between two places.
 	int Apart(VECTORCH const &a, VECTORCH const &b)
 	{
 		double const dx = (double)a.vx - b.vx, dy = (double)a.vy - b.vy, dz = (double)a.vz - b.vz;
@@ -508,13 +571,14 @@ namespace
 	}
 
 	// An alien's own extents, as NPCContainsPoint reads them (bh_waypoint.cpp 392): its display block's ObMinX..ObMaxX, Y and Z of the current pose, relative to
-	// its place; "-" with no display block (a far one). Frost 2026-11-20, Bishop 23:3x: the body model under Drake's candidate 4, for the game to confirm
+	// its place; "-" with no display block (a far one): the body model of the fourth candidate, for the game to confirm
 	// Hunt's way this frame, in words (HudsonLanes_HuntWent)
 	std::string HuntWords(int way)
 	{
 		return way == kHudsonHuntArrived ? "arrived" : way == kHudsonHuntTarget ? "target" : way == kHudsonHuntWander ? "wander" : "-";
 	}
 
+	// The words for the box a creature fills in the world: its smallest and largest x, y and z, or "-".
 	std::string ExtentWords(STRATEGYBLOCK const *b)
 	{
 		if (!b || !b->SBdptr)
@@ -528,13 +592,14 @@ namespace
 			std::to_string(o->ObMinZ) + ".." + std::to_string(o->ObMaxZ);
 	}
 
+	// The words for a place: x, y and z with commas between.
 	std::string PlaceWords(VECTORCH const &v)
 	{
 		return std::to_string(v.vx) + "," + std::to_string(v.vy) + "," + std::to_string(v.vz);
 	}
 
 	// His view's tilt (PLAYER_STATUS ViewPanX, 4096 a turn, kept 0..4095) in degrees, down plus: the game's own look-down limit (pmove.cpp, AllowedLookDownAngle)
-	// lets it grow to +90 and the look-up one to -90 (Frost 2026-11-20, for the AIM line)
+	// lets it grow to +90 and the look-up one to -90 (for the AIM line)
 	std::string PitchWords(int viewPanX)
 	{
 		int const signedPan = (viewPanX & 4095) >= 2048 ? (viewPanX & 4095) - 4096 : (viewPanX & 4095);
@@ -545,7 +610,7 @@ namespace
 		return text;
 	}
 
-	// its surface by its down's y (down is +y): Vasquez's bands (11-20), FLOOR over 46000, WALL within 20000 of level, CEILING under -46000, a slope between
+	// its surface by its down's y (down is +y): the bands (11-20), FLOOR over 46000, WALL within 20000 of level, CEILING under -46000, a slope between
 	char const *SurfaceOf(DYNAMICSBLOCK const *d)
 	{
 		int const vy = d->GravityDirection.vy;
@@ -831,6 +896,7 @@ namespace
 		}
 	}
 
+	// What the alien's near state read on this frame about the route, its boxes and its target, which is what the reason for its gravity is worked out from.
 	struct Seen
 	{
 		bool isNear;
@@ -929,6 +995,7 @@ namespace
 		return d1 + "the first link is not one of this module's (stale)";
 	}
 
+	// Ends the probe: writes the aliens' lines and the verdict (or the end line for a watch), says so in the log, and closes the file.
 	void Finish(char const *why)
 	{
 		if (watching)
@@ -1069,15 +1136,15 @@ namespace
 
 				_snprintf(words, sizeof(words) - 1, "health %.1f -> %.1f, armour %.1f -> %.1f", lastHealth / 65536.0, health / 65536.0, lastArmour / 65536.0, armour / 65536.0);
 				words[sizeof(words) - 1] = 0;
-				// a facehugger on his face first: that's what kills him then (the owner 22:51)
+				// a facehugger on his face first: that's what kills him then
 				Write("HIT f=" + std::to_string(frame) + " " + words + " at " + PlaceWords(me->DynPtr->Position) + " in " + ModuleWords(me->containingModule) + ", by " +
 					(HudsonPlay_AHuggerIsOnHim() ? std::string("facehugger (on his face)") :
 					w ? "a" + std::to_string(w->number) + " (" + StateName(((ALIEN_STATUS_BLOCK *)nearest->SBdataptr)->BehaviourState) + ", " + std::to_string((int)nearestD) + " mm)" :
 					std::string("no alien within 3 m")));
 			}
 
-			// aimnearest= / holdground= (Frost 2026-11-20, Bishop: "Log the target alien per frame"): whom his view is on this frame, and his hold
-			// shootwithin= (Frost 2026-11-20, the owner: "start shooting only if he's less than 4m away with a delay of 500ms"): a SHOT line for each burst that ended
+			// aimnearest= / holdground=: whom his view is on this frame, and his hold
+			// shootwithin=: a SHOT line for each burst that ended
 			{
 				char const *shotName = nullptr;
 				int shotDistance = 0, shotBefore = 0, shotAfter = 0;
@@ -1107,10 +1174,10 @@ namespace
 				bool aimSeen = false;
 				char const *hold = "-";
 				STRATEGYBLOCK const *const aimed = (STRATEGYBLOCK const *)HudsonPlay_AimedAt(&aimDistance, &aimSeen, &hold);
-				bool const aimedHugger = aimed && aimed->I_SBtype == I_BehaviourFaceHugger;   // a facehugger isn't one of the probe's aliens (Frost 2026-11-20)
+				bool const aimedHugger = aimed && aimed->I_SBtype == I_BehaviourFaceHugger;   // a facehugger isn't one of the probe's aliens
 				Watched const *const aimedW = aimed && !aimedHugger ? Record(aimed, true) : nullptr;
 
-				// and the shot's crosshair: off=degrees off the alien's chest (- with none in shooting range), on=ms on it of the delay (Bishop 22:4x: "Why no shot?")
+				// and the shot's crosshair: off=degrees off the alien's chest (- with none in shooting range), on=ms on it of the delay
 				int offBy = -1, onFor = 0, delay = 0;
 
 				HudsonPlay_CrosshairFacts(&offBy, &onFor, &delay);
@@ -1132,7 +1199,7 @@ namespace
 				Write("REFILL f=" + std::to_string(frame) + " " + words + (HudsonPlay_AHuggerIsOnHim() ? " cause=facehugger" : ""));
 			}
 
-			// a facehugger onto his face: a death in the real game, whatever his health (the owner 22:51: "we died to face huggers, we're cheating")
+			// a facehugger onto his face: a death in the real game, whatever his health
 			{
 				static bool huggerWasOn = false;
 				bool const huggerOn = HudsonPlay_AHuggerIsOnHim();
@@ -1196,7 +1263,7 @@ namespace
 				}
 			}
 
-			// supplygate=ceiling (the owner 21:13: "if we don't have 1 alien crawling ceiling let's not spawn a second"): the next one only once the last one made has
+			// supplygate=ceiling: the next one only once the last one made has
 			// been on a ceiling (its on=ceiling frames), or is dead, so a run is never left with none
 			bool gateOpen = true;
 
@@ -1216,7 +1283,7 @@ namespace
 
 				gateOpen = dead || (lastMade && lastMade->ceilingFrames > 0);
 
-				// supplyopensky= (Bishop: "plus a 30 s time-out when the last alien is in a module with no ceiling lane"): held 30 s with the last one in an open-sky room,
+				// supplyopensky=: held 30 s with the last one in an open-sky room,
 				// it opens, with its own SUPPLY GATE line
 				bool timedOut = false;
 				std::string openSkyRoom;
@@ -1400,6 +1467,7 @@ namespace
 	}
 }
 
+// Before the level: stores what the plan asked for. Nothing else is done yet.
 void HudsonLanes_Begin(int alienAtX, int alienAtY, int alienAtZ, int standAtX, int standAtY, int standAtZ, int framesMost, bool onCeiling, bool watch)
 {
 	if (!HudsonRunIsOn)
@@ -1419,16 +1487,19 @@ void HudsonLanes_Begin(int alienAtX, int alienAtY, int alienAtZ, int standAtX, i
 	watching = watch;
 }
 
+// lanes=watch with play=yes: he plays the level from its own start and is neither put anywhere nor kept anywhere.
 void HudsonLanes_HePlays()
 {
 	hePlays = true;
 }
 
+// supplygate=ceiling: the supply makes its next alien only once the last one has been on a ceiling or is dead.
 void HudsonLanes_SupplyGate(bool gate)
 {
 	supplyGate = gate;
 }
 
+// watchmost=: his play is watched for at most this many seconds of game time instead of 3 minutes. 0 leaves it.
 void HudsonLanes_PlayMost(int seconds)
 {
 	if (seconds > 0)
@@ -1437,6 +1508,7 @@ void HudsonLanes_PlayMost(int seconds)
 	}
 }
 
+// supplyin=: the supply's aliens are made only in these rooms, given as names with commas between them.
 void HudsonLanes_SupplyIn(const char *names)
 {
 	supplyRoomNames.clear();
@@ -1466,6 +1538,7 @@ void HudsonLanes_SupplyIn(const char *names)
 	}
 }
 
+// supplyat=ahead: the supply is made in rooms along his way, 15 to 40 m ahead. openSky names the rooms where the supply gate times out (supplyopensky=).
 void HudsonLanes_SupplyAhead(bool ahead, const char *openSky)
 {
 	supplyAhead = ahead;
@@ -1488,6 +1561,7 @@ void HudsonLanes_SupplyAhead(bool ahead, const char *openSky)
 	}
 }
 
+// supply=: a fixed supply of aliens, count of them at the place, one every everySeconds of game time. With around it is made around him as he moves.
 void HudsonLanes_Supply(int count, int atX, int atY, int atZ, int everySeconds, bool around)
 {
 	supplyCount = count > 0 ? count : 0;
@@ -1498,11 +1572,13 @@ void HudsonLanes_Supply(int count, int atX, int atY, int atZ, int everySeconds, 
 	supplyEvery = (long long)(everySeconds > 0 ? everySeconds : 10) * 65536;
 }
 
+// True when the probe watches (lanes=watch): the level's own creatures then act as stock.
 bool HudsonLanes_Watching()
 {
 	return HudsonRunIsOn && asked && watching;
 }
 
+// True when this is the probe's alien, the one thing Hudson_KeepsStill lets move.
 bool HudsonLanes_IsTheAlien(const STRATEGYBLOCK *block)
 {
 	if (!HudsonRunIsOn || !asked || !block || block->I_SBtype != I_BehaviourAlien)
@@ -1573,13 +1649,14 @@ void HudsonLanes_AlienBefore(const STRATEGYBLOCK *block)
 	w->routeLength = -1;
 	Keep(w->link, sizeof(w->link), "-");
 	w->encSearch = 0;
-	// "?" until a search runs (Bishop 00:5x): a search that finds it in no box writes "-", so the two read apart
+	// "?" until a search runs: a search that finds it in no box writes "-", so the two read apart
 	Keep(w->in, sizeof(w->in), "?");
 	Keep(w->tgt, sizeof(w->tgt), "?");
 	Keep(w->headsFor, sizeof(w->headsFor), "-");
 	w->targetPoint = none;
 }
 
+// From the alien's Hunt state: which way its Hunt went this frame (a HudsonHuntWay). It only tells the probe.
 void HudsonLanes_HuntWent(const STRATEGYBLOCK *alien, int way)
 {
 	// a run of Hudson's, or SAY marks (watch only: this only notes which way Hunt went; tools/check-hudson-asleep.ps1 lists it)
@@ -1596,6 +1673,7 @@ void HudsonLanes_HuntWent(const STRATEGYBLOCK *alien, int way)
 	}
 }
 
+// After each creature's waypoint search: the point it headed for, the direction it found, and whether it steered. It only reads.
 void HudsonLanes_Searched(const STRATEGYBLOCK *npc, const VECTORCH *target, const VECTORCH *heading, int found)
 {
 	// a run of Hudson's, or SAY marks (watch only: this only notes what the search found; tools/check-hudson-asleep.ps1 lists it)
@@ -1665,6 +1743,7 @@ void HudsonLanes_Searched(const STRATEGYBLOCK *npc, const VECTORCH *target, cons
 	w->targetPoint = manager.current_target_point;
 }
 
+// From the alien's own code, after its near state ran this frame: what the state read and decided is noted. It only reads.
 void HudsonLanes_AlienAfter(const STRATEGYBLOCK *block)
 {
 	// a run of Hudson's, or SAY marks (watch only: this only reads the alien; tools/check-hudson-asleep.ps1 lists it)
@@ -1710,7 +1789,7 @@ void HudsonLanes_AlienAfter(const STRATEGYBLOCK *block)
 
 	// its contacts, from its last movement
 	int contacts = 0, withNpc = 0;
-	std::string touched;   // cn=: each report's normal and point (the first 6), for Vasquez's contact set (11-20: which faces the game counts)
+	std::string touched;   // cn=: each report's normal and point (the first 6), for the contact set (11-20: which faces the game counts)
 
 	for (COLLISIONREPORT const *r = d->CollisionReportPtr; r && contacts < 256; r = r->NextCollisionReportPtr)
 	{
@@ -1783,6 +1862,7 @@ void HudsonLanes_AlienAfter(const STRATEGYBLOCK *block)
 	w->wasClimbing = climbing;
 }
 
+// Each frame, from Hudson_EndOfFrame. True when the probe is over, with *howItEnded and *exitCode what to end the level with.
 bool HudsonLanes_EndOfFrame(long frame, const char **howItEnded, int *exitCode)
 {
 	if (!HudsonRunIsOn || !asked)
@@ -1813,7 +1893,7 @@ bool HudsonLanes_EndOfFrame(long frame, const char **howItEnded, int *exitCode)
 
 		file = PlainWrite_FOpen(path.c_str(), "w");
 
-		// THE MODE FIRST (probe v3, Bishop 11-20: "the run's first log line states the mode, and a run that isn't in stock mode stops itself"): every flag of
+		// THE MODE FIRST (probe v3): every flag of
 		// stock_flags.h as the game has it now, and the level's own alien-ways switch (alien_ways.cpp, set at the level's start)
 		std::string const flags = StockFlags_Words();
 		bool const stock = flags.size() >= 7 && flags.compare(flags.size() - 7, 7, "(stock)") == 0 && !AlienWaysSwitchedOn;
@@ -1972,7 +2052,7 @@ bool HudsonLanes_EndOfFrame(long frame, const char **howItEnded, int *exitCode)
 			return true;
 		}
 
-		// alienon=ceiling: a start no stock level gives, for a run of the lane alone (Drake, 11-19 ~21:25: the climb is tested apart). It hangs as one that has
+		// alienon=ceiling: a start no stock level gives, for a run of the lane alone (the climb is tested apart). It hangs as one that has
 		// climbed does: its own gravity (UseStandardGravity 0) pointing up, its contact counter as a contact sets it (dynamics.cpp ApplyGravity), so it has its
 		// quarter second to meet the ceiling, and turned half a turn, upside down. Everything after this frame is the game's own.
 		if (alienOnCeiling && made->DynPtr)
@@ -2241,7 +2321,7 @@ bool HudsonLanes_EndOfFrame(long frame, const char **howItEnded, int *exitCode)
 		fflush(file);
 	}
 
-	// THE RUN ENDS ON AN EVENT (Bishop 11-20, the owner watching: "most of them is marine sitting for 3 minutes doing nothing"): a void run (the alien hasn't moved 1 m in
+	// THE RUN ENDS ON AN EVENT: a void run (the alien hasn't moved 1 m in
 	// its first 5 s) costs his screen 5 s; no headway toward him (its distance not 1 m shorter) for 15 s ends it; 60 s at most; and the attack, 2 s after the first blow
 	if (!movedYet && Apart(at, madeSpot) >= kRunMoved)
 	{
@@ -2276,7 +2356,7 @@ bool HudsonLanes_EndOfFrame(long frame, const char **howItEnded, int *exitCode)
 	return false;
 }
 
-// ---- SAY MARKS (Frost 2026-11-21; hudson_saymarks.h says what they are). The probe watching a game he plays himself. Only hudson_saymarks.cpp
+// ---- SAY MARKS (hudson_saymarks.h says what they are). The probe watching a game he plays himself. Only hudson_saymarks.cpp
 // calls these two, each frame and at a mark, and they only read the game: the alien hooks above make the lines (kept in recentLines, not
 // written), and a mark writes them out. Nothing here moves, keeps, makes or changes anything of the game's: no immortality, no stock forcing,
 // no standat, no supply, no time end. Those are in HudsonLanes_EndOfFrame, which only a run of Hudson's calls.
@@ -2298,6 +2378,7 @@ static void SayMarks_StartAgain(STRATEGYBLOCK const *me, int env)
 	sayMarks = true;
 }
 
+// SAY marks: called each frame of his play by hudson_saymarks.cpp. Notes the frame and game time, notices a new level, and opens say-marks.txt once. It only watches.
 void HudsonLanes_SayMarksFrame()
 {
 	STRATEGYBLOCK const *const me = Player ? Player->ObStrategyBlock : nullptr;
@@ -2340,6 +2421,7 @@ void HudsonLanes_SayMarksFrame()
 	gameTime += NormalFrameTime;
 }
 
+// SAY marks: writes a mark of his words (made safe by say_words.h) to say-marks.txt, with every alien within 20 m and the lines of the seconds before it.
 void HudsonLanes_SayMark(const char *cleanWords)
 {
 	STRATEGYBLOCK const *const me = Player ? Player->ObStrategyBlock : nullptr;

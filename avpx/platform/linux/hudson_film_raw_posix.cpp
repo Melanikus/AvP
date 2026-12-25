@@ -42,6 +42,7 @@
 #include <stdio.h>
 #include <string.h>
 
+// What the film writer keeps for itself: the one recording, its queue and its numbers
 namespace
 {
 	// There's only ever one film, so there's only one of these. It is made once and never given back, because the end of a run can come from another
@@ -81,6 +82,7 @@ namespace
 		std::atomic<long> dropped;
 		std::atomic<long> noPicture;
 
+		// Starts a recording with nothing started, nothing queued and no room used
 		Recording() : file(0), lastSlot(-1), slotWritten(-1), picturesInFile(0), part(1), partsOnDisk(0), closedBytes(0), closedPictures(0), started(false), finishedInTime(false), done(false), goingOn(0), finishAsked(0), written(0), dropped(0), noPicture(0)
 		{
 			queue.first = queue.waiting = 0;
@@ -91,6 +93,7 @@ namespace
 		}
 	};
 
+	// The one recording, made once and never given back
 	Recording &video = *new Recording;
 
 	// Bytes free where the file goes, or -1 if the disk won't say
@@ -122,6 +125,7 @@ namespace
 	// The most pictures held for one moment the game drew nothing for: two seconds of film. A longer stop is shorter in the film than it was, and that is said.
 	static const int kMostHeld = 2 * kHudsonVideoFramesPerSecond;
 
+	// Writes bytes to the film's file; false, and the film stops (the run goes on), when the file cannot be written
 	bool WriteBytes(const uint8_t *bytes, size_t count)
 	{
 		if (fwrite(bytes, 1, count, video.file) != count)
@@ -336,6 +340,7 @@ namespace
 		return true;
 	}
 
+	// Stops the film when the disk would be left with less than hudson_video.h says to leave, or the file has reached the most it may hold (a part then starts when parts are on)
 	void StopIfThereIsNoRoom()
 	{
 		long long bytesSoFar;
@@ -364,6 +369,7 @@ namespace
 		}
 	}
 
+	// The writer's own thread: takes pictures from the queue and writes them, so a slow disk waits only here; ends when the film is finished
 	void WriterThread()
 	{
 		for (;;)
@@ -432,6 +438,7 @@ namespace
 	}
 }
 
+// Starts a film at the path: for a picture size, the picture to break at and the most bytes; refused when a film is not yet finished, the disk will not say how much room is left, or the file cannot be made as a new file
 bool HudsonVideoWriter_Start(const char *path, int width, int height, int breakAtPicture, long long mostBytes)
 {
 	// A film whose thread hasn't finished could still be using all of this, so another can't start
@@ -594,6 +601,7 @@ bool HudsonVideoWriter_Start(const char *path, int width, int height, int breakA
 	return video.goingOn != 0;
 }
 
+// Whether the film wants a picture now: false when it is not going on or is being finished; with parts on, the game waits for a place in the queue, else a picture for a time already had is not wanted
 bool HudsonVideoWriter_WantsPictureFor(double seconds)
 {
 	if (!video.goingOn || video.finishAsked)
@@ -630,6 +638,7 @@ bool HudsonVideoWriter_WantsPictureFor(double seconds)
 	return true;
 }
 
+// Copies a picture into the queue for the writer; a full queue drops it and counts it
 void HudsonVideoWriter_Add(const uint8_t *picture, int pitch, double seconds)
 {
 	if (!video.goingOn || video.finishAsked)
@@ -681,6 +690,7 @@ void HudsonVideoWriter_Add(const uint8_t *picture, int pitch, double seconds)
 	video.wake.notify_one();
 }
 
+// Stops the film with a word and a reason, the first time only
 void HudsonVideoWriter_StopBecause(const char *word, const char *reason)
 {
 	{
@@ -696,6 +706,7 @@ void HudsonVideoWriter_StopBecause(const char *word, const char *reason)
 	video.goingOn = 0;
 }
 
+// Asks the film to finish and waits up to the milliseconds given for the writer to end
 void HudsonVideoWriter_Finish(unsigned long mostMilliseconds)
 {
 	if (!video.started || video.finishAsked.exchange(1) != 0)
@@ -744,6 +755,7 @@ void HudsonVideoWriter_Finish(unsigned long mostMilliseconds)
 	}
 }
 
+// Gives the facts of the film: bytes, pictures, dropped pictures, whether it stopped and why
 void HudsonVideoWriter_GetFacts(HudsonVideoFacts *facts)
 {
 	memset(facts, 0, sizeof(*facts));

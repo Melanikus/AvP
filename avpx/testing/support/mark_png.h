@@ -31,13 +31,18 @@
 
 // The most text chunks one mark adds, and the longest key (PNG's own limit is 79) and value, in bytes. Together they keep what is added under 16 KB.
 static const size_t kMarkPngMostChunks = 16;
+// The longest key of a text chunk, in bytes. PNG's own limit is 79.
 static const size_t kMarkPngMostKeyBytes = 79;
+// The longest value of a text chunk, in bytes. Longer words are cut.
 static const size_t kMarkPngMostValueBytes = 900;
 
 // The XMP packet's caps: the title, each tag, the program name, and how many tags. The packet stays under 2 KB.
 static const size_t kMarkPngMostXmpTitleBytes = 300;
+// The longest tag of the XMP packet, in bytes.
 static const size_t kMarkPngMostXmpTagBytes = 120;
+// The longest program name of the XMP packet, in bytes.
 static const size_t kMarkPngMostXmpToolBytes = 120;
+// The most tags the XMP packet carries.
 static const size_t kMarkPngMostXmpTags = 8;
 
 // The biggest picture a mark is put into. A picture of a 2560 x 1440 screen is about 8 MB; the cap leaves room, and a surprise is left alone.
@@ -79,11 +84,13 @@ inline uint32_t MarkPng_Crc32(const uint8_t *bytes, size_t count)
 	return crc ^ 0xFFFFFFFFu;
 }
 
+// Reads four bytes at a place as one number, the biggest part first, as PNG writes its lengths and sums. The caller has checked that the four bytes are there.
 inline uint32_t MarkPng_ReadBigEndian(const uint8_t *at)
 {
 	return ((uint32_t)at[0] << 24) | ((uint32_t)at[1] << 16) | ((uint32_t)at[2] << 8) | (uint32_t)at[3];
 }
 
+// Adds a number to the end of a byte list as four bytes, the biggest part first, as PNG writes its lengths and sums.
 inline void MarkPng_WriteBigEndian(std::vector<uint8_t> *out, uint32_t value)
 {
 	out->push_back((uint8_t)(value >> 24));

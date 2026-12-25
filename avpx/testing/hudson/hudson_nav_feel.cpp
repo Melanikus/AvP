@@ -1,4 +1,4 @@
-// How Hudson feels his way as he walks. Written 2026-11-05 by Melanikus for the AvP port. hudson_nav_feel.h says what it is.
+// How Hudson feels his way as he walks. Written 2026-11-05 for the AvP port. hudson_nav_feel.h says what it is.
 
 #include "hudson_nav_feel.h"
 #include "hudson_nav_plan.h"
@@ -6,8 +6,11 @@
 #include <math.h>
 #include <stdlib.h>
 
+// How many radians make a degree.
 static double const kDegreesToRadians = 3.14159265358979 / 180.0;
+// How many places across his box a ray is sent from when feeling ahead.
 static int const kPlacesOnHisBox = 5;
+// Where across his box each of those places is, as a fraction of his width from the middle.
 static double const kAcrossHim[kPlacesOnHisBox] = { 0.0, -0.5, 0.5, -1.0, 1.0 };
 
 // Turns a way round, by this many degrees.
@@ -59,6 +62,7 @@ static void PlaceOnHisBox(double wayX, double wayZ, double across, double *place
 	*placeZ = sideZ + wayZ * forward;
 }
 
+// How much of the next metre he could walk this way, in millimetres, given the way he is going, one long.
 int HudsonNav_FreeAhead(HudsonNavRays &rays, int x, int y, int z, double wayX, double wayZ)
 {
 	double const reach = ReachOfHisBox(wayX, wayZ);
@@ -156,6 +160,7 @@ static int WallThisWay(HudsonNavRays &rays, int x, int y, int z, double wayX, do
 	return kHudsonNavFeelSides;
 }
 
+// Chooses which way to go, given where he would like to go. It turns away from a wall that is near, by no more than kHudsonNavMostTurnFromAWall degrees.
 HudsonNavFeel HudsonNav_FeelTheWay(HudsonNavRays &rays, int x, int y, int z, double wantX, double wantZ)
 {
 	// Nearest first, and this side and that in turn, so that the same place always gives the same answer
@@ -220,6 +225,7 @@ HudsonNavFeel HudsonNav_FeelTheWay(HudsonNavRays &rays, int x, int y, int z, dou
 	return best;
 }
 
+// The way with the most room, of the eight ways round, for getting out of somewhere he is stuck.
 HudsonNavFeel HudsonNav_MostRoom(HudsonNavRays &rays, int x, int y, int z, double wantX, double wantZ)
 {
 	HudsonNavFeel best = { false, 1.0, 0.0, -1, 0 };

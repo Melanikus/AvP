@@ -1,5 +1,7 @@
-// lightWater.vsh.glsl: shaders/lightWater.vsh in GLSL, for the OpenGL renderer's own drawing of AvPx's water LIT PER PIXEL (3dc/render_gl_water.cpp). Written 2026-12-15 for the
-// AvP port. The HLSL file says the same maths and says why; this is it word for word, with the registers as names.
+// lightWater.vsh.glsl: Vertex half of the per-pixel lit water: places the water's corners as water.vsh does and hands on where each is, which way the water faces there, the floor's baked light and whether the eye is above the water.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightWater.vsh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the lit water would not move with the swells and rings.
+// Loaded by avpx/renderer/opengl/render_gl_water.cpp (the card layer), when lights are added per pixel, drawn with lightWater.psh.glsl or lightWaterSun.psh.glsl.
 //
 // The same corners as water.vsh.glsl, by the same sums (waterWaves.glslh: one wave for both), and for lightWater.psh.glsl two things more: where the corner is, in the space the
 // light list's shaders use (lightShapes.fxh: the eye at 0 0 0), and which way the water faces there, from the waves' own slopes (SeaAt, RingSlope), so its light follows every
@@ -14,6 +16,7 @@ in vec4 Grid;   // the corner's place in its tile: 0 to 127 across (x) and deep 
 in vec4 Edge;   // its numbers from the level, as water.vsh.glsl's (stream 1): only w, its calm, is read
 
 out vec4 vDiffuse;    // alpha: stock's see-through
+// vSpecular: the corner's glint (its specular colour), handed on to the pixel shader.
 out vec4 vSpecular;
 out vec2 vTexture0;   // stock's picture, nudged by the waves
 out vec3 vPlace;      // where the corner is, in the light list's space
@@ -21,6 +24,7 @@ out vec3 vFacing;     // which way the water faces there, in the same space (not
 out vec3 vBase;       // the floor's baked light under it, 0 to 1
 out float vAbove;     // 1 when the eye is above the water, 0 when it is under it
 
+// main: Vertex half of the per-pixel lit water: places the water's corners as water.vsh does and hands on where each is, which way the water faces there, the floor's baked light and whether the eye is above the water.
 void main()
 {
 	// The corner, from the tile's first corner, and its waves and rings, as water.vsh.glsl: with each one's slope as well

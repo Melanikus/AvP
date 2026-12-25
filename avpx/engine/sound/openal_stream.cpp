@@ -1,9 +1,9 @@
 // The game's OpenAL sound streams: sound that comes in pieces while it plays, such as a level's music or a film's sound.
 // AvP port by Barry Duncan.
-// Moved here from openal_audio.cpp, as it was, on 2026-11-08 by Melanikus for the AvP port, so that tests/audio_stream_test.cpp can
+// Moved here from openal_audio.cpp, as it was, on 2026-11-08 for the AvP port, so that tests/audio_stream_test.cpp can
 // build it with a stand-in for OpenAL and two real threads.
 //
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   the list of free buffers is only ever looked at with its lock held. Before, its length was read without the lock in five places
 //   while the stream's own thread changed it, and C++ makes no promise about what reading a list while another thread changes it does.
 //   Whether the stream is playing or paused, and how much it has played and written, are atomics, because both threads use them;
@@ -11,10 +11,10 @@
 //   didn't start; SetVolume gives OpenAL the volume (a GetVolume that read it back went on 2026-12-01, below)
 //   GetNumSamplesWritten and GetWritableBufferSize, which the game never calls, are gone, and so is the count of samples written,
 //   which only the first of them read
-// Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port:
+// Modified 2026-12-01 for the AvP port:
 //   GetNumSamplesPlayed and GetVolume are gone, and so is the volume only GetVolume read: their only callers were the film and music
-//   players of Xiph's libraries, which left AvPx (the owner's ruling for alpha.0), and the release refuses a function nothing calls
-// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+//   players of Xiph's libraries, which left AvPx (for alpha.0), and the release refuses a function nothing calls
+// Modified 2026-11-30 for the AvP port:
 //   a stream whose source ran dry is played again when its next piece comes, once the pieces it had already played are taken back
 //   (QueueAndPlayAgainIfRanDry), and the log says when, and how long its pieces were held up; the source's queue has a lock of its own,
 //   so the stream's thread can't take a piece off it halfway through that; the stream says how much sound it was given and how much
@@ -43,8 +43,10 @@ static const DWORD kQuantum = 1000 / 60;
 // EVERY STREAM THAT HOLDS A SOURCE, so that when the sound system ends, each lets go of its source first (AudioStream_LetGoOfSources). A
 // stream goes on this list as Init gets its source, and off it first thing when it's let go of. Only with liveStreamsLock held.
 static std::mutex liveStreamsLock;
+// Every stream that holds a source, so that when the sound system ends each lets go of its source first. Only with liveStreamsLock held.
 static std::vector<AudioStream *> liveStreams;
 
+// Has every stream that holds a source let go of it, when the sound system ends.
 void AudioStream_LetGoOfSources()
 {
 	std::lock_guard<std::mutex> hold(liveStreamsLock);
@@ -100,6 +102,7 @@ void AudioStream::LetGoOfSource()
 	}
 }
 
+// Makes a stream with nothing made yet: no source, no buffers, no locks, no thread.
 AudioStream::AudioStream()
 {
 	_source = NULL;
@@ -128,6 +131,7 @@ AudioStream::AudioStream()
 	_bytesFed = 0;
 }
 
+// Makes a stream of nBuffers buffers of bufferSize bytes: the OpenAL buffers and the data they hold, a source, the locks, and the stream's thread. False if there is no sound, no memory, no free source, or a lock or the thread cannot be made. What was made is noted, so that letting go lets go only of what there is.
 bool AudioStream::Init(uint32_t nChannels, uint32_t rate, uint32_t bitsPerSample, uint32_t bufferSize, uint32_t nBuffers)
 {
 	if (!OpenAL_SoundIsOn()) {
@@ -203,6 +207,7 @@ bool AudioStream::Init(uint32_t nChannels, uint32_t rate, uint32_t bitsPerSample
 
 // ---- The list of free buffers. The only three things that look at it, each with the lock held for as long as it looks.
 
+// Takes the oldest free buffer, with the lock held, or says there is none.
 bool AudioStream::TakeFreeBuffer(ALuint *buffer)
 {
 	if (!_mutexMade) {
@@ -223,6 +228,7 @@ bool AudioStream::TakeFreeBuffer(ALuint *buffer)
 	return there;
 }
 
+// Gives back a buffer OpenAL has played, so it is free again.
 void AudioStream::GiveBackBuffer(ALuint buffer)
 {
 	if (!_mutexMade) {
@@ -234,6 +240,7 @@ void AudioStream::GiveBackBuffer(ALuint buffer)
 	pthread_mutex_unlock(&_bufferMutex);
 }
 
+// How many buffers are free, counted with the lock held. 0 if no lock was made.
 uint32_t AudioStream::CountFreeBuffers()
 {
 	if (!_mutexMade) {
@@ -294,7 +301,7 @@ uint32_t AudioStream::WriteData(uint8_t *audioData, uint32_t size, AudioStream_R
 
 // A STREAM THAT RAN DRY. Its source played out everything queued on it while its pieces were held up for longer than it holds (a hitch:
 // a film's 3 buffers of 4,096 bytes are 0.56 s of its sound), so OpenAL stopped it, and a piece queued onto a stopped source is never heard:
-// the film's picture went on, silent (the owner, 2026-11-30). So each piece is queued here, and if the source is then found stopped:
+// the film's picture went on, silent. So each piece is queued here, and if the source is then found stopped:
 //   - every piece on its queue before this one has been played (a source stops only once it has played all it has, or when Stop stops it),
 //     and they're taken back first, so they're free again. Playing a stopped source starts at the head of its queue, so OpenAL would
 //     play them all again before this one: a stutter of old sound (the editor's film preview takes them back first too: fmv_preview.cpp).
@@ -409,6 +416,7 @@ bool AudioStream::QueueAndPlayAgainIfRanDry(ALuint buffer, AudioStream_RanDry *r
 	return true;
 }
 
+// The log's words for a stream that ran dry: whether it was played again, how long after its last piece it was found stopped, and how many of the pieces it holds were on its queue.
 std::string AudioStream_RanDryWords(AudioStream_RanDry const &ranDry)
 {
 	std::string words = ranDry.playedAgain ? "its sound ran dry and was played again" : "its sound was found stopped, and stays stopped (it was stopped on purpose)";
@@ -503,16 +511,19 @@ void *CheckProcessedBuffers(void *args)
 	return 0;
 }
 
+// The size of one buffer, in bytes.
 uint32_t AudioStream::GetBufferSize()
 {
 	return _bufferSize;
 }
 
+// How many buffers are free to be written into.
 uint32_t AudioStream::GetNumFreeBuffers()
 {
 	return CountFreeBuffers();
 }
 
+// How many bytes the stream has been given in all.
 uint64_t AudioStream::GetBytesFed()
 {
 	return _bytesFed;
@@ -581,6 +592,7 @@ uint32_t AudioStream::GetTimesFoundStopped()
 	return times;
 }
 
+// How many times the source ran dry and was played again.
 uint32_t AudioStream::GetTimesPlayedAgain()
 {
 	if (!_sourceMutexMade)
@@ -595,6 +607,7 @@ uint32_t AudioStream::GetTimesPlayedAgain()
 	return times;
 }
 
+// Sets the stream's volume, with the source's lock held, so that the source cannot be let go of halfway.
 int32_t AudioStream::SetVolume(uint32_t volume)
 {
 	// the source only with its lock held, as everything that uses it, so it can't be let go of halfway (AudioStream_LetGoOfSources)
@@ -619,12 +632,14 @@ int32_t AudioStream::SetVolume(uint32_t volume)
 	return heard ? 1 : AUDIOSTREAM_OK;
 }
 
+// Would set the stream's pan. It does nothing.
 int32_t AudioStream::SetPan(uint32_t pan)
 {
 	// todo: implement this function
 	return AUDIOSTREAM_OK;
 }
 
+// Stops the stream, taking the locks in the order that keeps a piece written at the same moment from playing the source again after it has stopped.
 int32_t AudioStream::Stop()
 {
 	// the source's lock first, then the one QueueAndPlayAgainIfRanDry takes to play it again, so a piece written at the same moment can't
@@ -662,6 +677,7 @@ int32_t AudioStream::Stop()
 	return AUDIOSTREAM_OK;
 }
 
+// Starts the stream's source playing, or plays it again after a stop, under the locks.
 int32_t AudioStream::Play()
 {
 	if (_sourceMutexMade)
@@ -697,6 +713,7 @@ int32_t AudioStream::Play()
 	return AUDIOSTREAM_OK;
 }
 
+// Lets go of the stream: takes it off the list of streams that hold a source, stops its thread, and lets go of its source, buffers and locks, only of what Init got as far as making.
 AudioStream::~AudioStream()
 {
 	// off the list of streams that hold a source first, so the sound system's end can't reach it while it's being let go of

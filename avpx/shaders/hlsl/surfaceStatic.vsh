@@ -1,4 +1,5 @@
-// The surface pass for a polygon that lives on the card, in the buffer made when the level loads. See 3dc/surface_static.cpp.
+// surfaceStatic.vsh: the surface pass for a polygon that lives on the card, in the buffer made when the level loads (the vertex half; the pixel half is
+// surface.psh or surfaceRelief.psh). Without it the fixed buffer's walls would be missing from the surface pictures. See avpx/renderer/direct3d9/surface_static.cpp.
 //
 // It has to land on exactly the pixels the game drew it on, or a light would read a surface that isn't there. The game takes each corner from the world to
 // the view with its own sum, and then cuts each number down to a whole number, towards zero: that's what its (int) does. So a corner moves by up to a whole
@@ -32,6 +33,7 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 // Type: Vertex shader
 // Desc: Puts a corner where the game's own sums put it, and hands the pixel shader what the pictures need
 
+// vs_main: The surface pictures' vertex pass for polygons in the fixed buffer on the card: the game's own world-to-view sum and cut to whole numbers, so they land on exactly the pixels the game drew.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

@@ -1,5 +1,5 @@
-// The graphics card's side of the level's still polygons. Written 2026-11-04 by Melanikus for the AvP port.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// The graphics card's side of the level's still polygons. Written 2026-11-04 for the AvP port.
+// Modified 2026-11-06 for the AvP port:
 //   with -dev, keeps what it sent to the card, for the NORMAL LINES view
 //
 // static_level.cpp makes the lists, and knows nothing about the game or the card. This hands it the level's modules, and sends what comes back to the card.
@@ -25,16 +25,23 @@
 #include <stdio.h>
 #include <string.h>
 
+// ModuleNeverMoves: whether a module stays where it is for the whole level (avpx/renderer/shared/kshape.cpp).
 extern bool ModuleNeverMoves(const MODULE *module);
+// Global_Scene: the scene the level is in, which picks its list of modules.
 extern SCENE Global_Scene;
 
+// theLevel: what static_level.cpp made for this level: the corners, the indices, the colours and each module's runs.
 static StaticLevelData theLevel;
+// vertexBuffer, indexBuffer, colourBuffer: the card's managed copies of theLevel's corners, indices and baked colours; 0 until sent.
 static IDirect3DVertexBuffer9 *vertexBuffer = 0;
-static IDirect3DIndexBuffer9 *indexBuffer = 0;
-static IDirect3DVertexBuffer9 *colourBuffer = 0;
+static IDirect3DIndexBuffer9 *indexBuffer = 0;   // the indices (above)
+static IDirect3DVertexBuffer9 *colourBuffer = 0;   // the baked colours (above)
+// indicesAre32Bit: whether the card takes indices past 65,535, and so the indices go as 32 bits (else as 16).
 static bool indicesAre32Bit = false;
+// ready: true once all three are on the card; until then every polygon goes the old way.
 static bool ready = false;
 
+// RealTextureSize: a texture's real size in pixels, for static_level.cpp, which knows nothing of the card (TextureManager).
 static bool RealTextureSize(uint32_t texture, uint32_t *width, uint32_t *height)
 {
 	return Tex_GetRealSize(texture, width, height);
@@ -91,6 +98,7 @@ static void ListModules(std::vector<StaticLevelInput> *modules)
 	}
 }
 
+// SendVertices: makes the card's list of corners and copies theLevel's corners into it; false when the card won't.
 static bool SendVertices()
 {
 	UINT const bytes = (UINT)(theLevel.vertices.size() * sizeof(StaticVertex));
@@ -113,6 +121,7 @@ static bool SendVertices()
 	return true;
 }
 
+// SendColours: the same for the corners' baked colours.
 static bool SendColours()
 {
 	UINT const bytes = (UINT)(theLevel.colours.size() * sizeof(D3DCOLOR));
@@ -135,6 +144,7 @@ static bool SendColours()
 	return true;
 }
 
+// SendIndices: the same for the indices, as 32 bits or cut to 16 (each fits: static_level.cpp keeps them under the card's reach).
 static bool SendIndices()
 {
 	size_t const count = theLevel.indices.size();
@@ -174,6 +184,8 @@ static bool SendIndices()
 // Builds the list and sends it to the card, for StaticLevel_BuildThisLevel just below.
 static void BuildTheList();
 
+// StaticLevel_BuildThisLevel: when a level has loaded, lets go of the last level's lists and, if any of the switches that use them is on,
+// builds and sends this level's.
 void StaticLevel_BuildThisLevel()
 {
 	StaticLevel_Release();
@@ -191,6 +203,8 @@ void StaticLevel_BuildThisLevel()
 	BuildTheList();
 }
 
+// BuildTheList: asks the card what it can take, hands static_level.cpp the modules that never move, and sends what comes back. On any
+// refusal it says why in the log, keeps nothing, and the level stays on the old route.
 static void BuildTheList()
 {
 	char line[300] = { 0 };
@@ -270,6 +284,7 @@ static void BuildTheList()
 	StaticScene_StartLevel();
 }
 
+// StaticLevel_Release: lets go of the card's three lists and of theLevel, and writes the level's stall and flicker reports.
 void StaticLevel_Release()
 {
 	// the sun's own list is made from the same shapes, and goes when they do
@@ -301,11 +316,13 @@ void StaticLevel_Release()
 	theLevel.Clear();
 }
 
+// StaticLevel_Ready: whether this level's lists are on the card.
 bool StaticLevel_Ready()
 {
 	return ready;
 }
 
+// StaticLevel_RangesOf: a module's runs of the fixed buffer, and in *count how many; none while the lists are not ready.
 const StaticRange *StaticLevel_RangesOf(int moduleNumber, int *count)
 {
 	if (!ready)
@@ -317,43 +334,51 @@ const StaticRange *StaticLevel_RangesOf(int moduleNumber, int *count)
 	return theLevel.RangesOf(moduleNumber, count);
 }
 
+// StaticLevel_ModuleIsWhole: whether every polygon of the module is in the fixed buffer.
 bool StaticLevel_ModuleIsWhole(int moduleNumber)
 {
 	return ready && theLevel.ModuleIsWhole(moduleNumber);
 }
 
+// StaticLevel_PolygonIsIn: whether that polygon of the module is in the fixed buffer.
 bool StaticLevel_PolygonIsIn(int moduleNumber, int polygonNumber)
 {
 	return ready && theLevel.PolygonIsIn(moduleNumber, polygonNumber);
 }
 
+// StaticLevel_KeptVertices: the corners sent to the card, kept with -dev for the NORMAL LINES view (else none), and in *count how many.
 const StaticVertex *StaticLevel_KeptVertices(size_t *count)
 {
 	*count = theLevel.vertices.size();
 	return theLevel.vertices.empty() ? 0 : &theLevel.vertices[0];
 }
 
+// StaticLevel_KeptIndices: the same for the indices.
 const uint32_t *StaticLevel_KeptIndices(size_t *count)
 {
 	*count = theLevel.indices.size();
 	return theLevel.indices.empty() ? 0 : &theLevel.indices[0];
 }
 
+// StaticLevel_VertexBuffer, StaticLevel_ColourBuffer, StaticLevel_IndexBuffer: the card's lists, or 0 while they are not ready.
 IDirect3DVertexBuffer9 *StaticLevel_VertexBuffer()
 {
 	return ready ? vertexBuffer : 0;
 }
 
+// The card's list of baked colours, or 0 while not ready.
 IDirect3DVertexBuffer9 *StaticLevel_ColourBuffer()
 {
 	return ready ? colourBuffer : 0;
 }
 
+// The card's list of indices, or 0 while not ready.
 IDirect3DIndexBuffer9 *StaticLevel_IndexBuffer()
 {
 	return ready ? indexBuffer : 0;
 }
 
+// StaticLevel_IndicesAre32Bit: whether the indices on the card are 32 bits.
 bool StaticLevel_IndicesAre32Bit()
 {
 	return indicesAre32Bit;

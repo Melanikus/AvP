@@ -1,5 +1,5 @@
-// hudson_saymarks.h: SAY marks, the lane probe WATCHING a game the player plays himself. Written 2026-11-21 by Melanikus (Frost) for the AvP
-// port, Bishop for the owner: "if I say 'stuck' in SAY log do you see it".
+// hudson_saymarks.h: SAY marks, the lane probe WATCHING a game a person plays. Written 2026-11-21 for the AvP
+// port.
 //
 // ASKED FOR with -dev -saymarks, each as a word on its own on the command line (HudsonSayMarks_IsAskedFor). In a normal game none of it runs:
 // SayMarksAreOn starts false and only HudsonSayMarks_ReadCommandLine makes it true, once, when both words are there.
@@ -11,9 +11,9 @@
 //   NEAR a<n> dist=<mm> | <that alien's last A line>                   one for every alien within 20 m of him
 //   BEFORE <the A and EVENT lines of the 3 seconds before the mark>    oldest first
 //   MARK n END ...
-// AvP-docs/tools/frost/lanes/marks-report.cjs lists each mark with them.
+// A report tool (marks-report.cjs, in the lanes tools) lists each mark with them.
 //
-// WHAT IT NEVER DOES (Bishop's conditions; tools/check-hudson-asleep.ps1 holds the code to them): it only watches. No Hudson play, no supply, no
+// WHAT IT NEVER DOES (tools/check-hudson-asleep.ps1 holds the code to this): it only watches. No Hudson play, no supply, no
 // immortality, no stock forcing, no standat, no time end, no menu, window or video call: those start asleep on HudsonRunIsOn alone, and
 // SayMarksAreOn is read only in the first check of the functions the check lists as watch-only. In a Hudson run it does nothing (the run's
 // own probe writes hudson-lanes.txt). A normal game's SAY is untouched: its words still go to the network as before, and SAY marks only read

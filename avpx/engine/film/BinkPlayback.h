@@ -22,7 +22,7 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a film's handle starts out as not open
 
 #ifndef _BinkPlayback_h_
@@ -35,6 +35,7 @@
 #define HAVE_STRUCT_TIMESPEC
 #include <pthread.h>
 
+// A Bink film being played: the decoder, its sound (stream, ring and buffers), the textures its picture is copied into, and the threads that decode and play it.
 class BinkPlayback
 {
 	private:
@@ -84,6 +85,7 @@ class BinkPlayback
 		bool _soundOnly;          // a level's music: no picture, its frames by its own clock (Open, BinkDecodeThread)
 		uint32_t _filmStartMs;    // Platform_Milliseconds as its threads were started: the clock a level's music's frames are due by
 
+		// Makes a film that is not open yet: no decoder handle, no sound, no threads.
 		BinkPlayback() :
 			_decodeThreadInited(false),
 			_audioThreadInited(false),
@@ -111,14 +113,19 @@ class BinkPlayback
 				_handle.isValid = false;
 				_handle.instanceIndex = -1;
 			}
+		// Stops the film and lets go of everything: the sound stream first, then both threads are waited for, then the buffers, the textures and the decoder.
 		~BinkPlayback();
 
 		// functions
 		// soundOnly: a level's music (MusicPlayer.cpp), its sound only, at volume; no texture is made, and a file with no sound is refused
 		int	Open(const std::string &fileName, bool isLooped = false, bool soundOnly = false, uint32_t volume = 0);
+		// Asks the film to stop.
 		void Close();
+		// Whether the film is still playing.
 		bool IsPlaying();
+		// Copies the decoded picture's three planes, row by row under the frame lock, into the film's three textures, which the card turns into colour. False when the film is not playing.
 		bool ConvertFrame();
+		// Declared here and defined nowhere in the program.
 		bool ConvertFrame(uint32_t width, uint32_t height, uint8_t *bufferPtr, uint32_t pitch);
 };
 

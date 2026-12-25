@@ -1,21 +1,27 @@
-// The game's side of -dev -windowed: asking Windows for the screen and the window's frame. Written 2026-11-09 by Melanikus for the AvP
+// The game's side of -dev -windowed: asking Windows for the screen and the window's frame. Written 2026-11-09 for the AvP
 // port. window_slot.h says what it's for; window_slot.cpp does the choosing.
 
 #include "os_header.h"
 
 #include "window_slot.h"
 
+// Whether -dev -windowed was asked for, so windows are given slots
 static bool turnedOn = false;
+// Whether this is the second copy of the game started, which takes the other half of the screen
 static bool isTheSecondCopy = false;
+// Whether the last slot was worked out
 static bool worked = false;
+// The last slot worked out, which the window's sizing code reads
 static WindowSlot last;
 
+// Switches the slots on, and says whether this is the second copy
 void WindowSlot_TurnOn(bool secondCopy)
 {
 	turnedOn = true;
 	isTheSecondCopy = secondCopy;
 }
 
+// Asks Windows for the main screen's work area (without the taskbar) and the window frame's size, then works out this copy's slot with WindowSlot_Work. False when slots are off or Windows will not say.
 bool WindowSlot_ForThisScreen(unsigned long windowStyle, const int *modeWidths, const int *modeHeights, int count, WindowSlot *slot)
 {
 	if (!turnedOn || !slot)
@@ -50,6 +56,7 @@ bool WindowSlot_ForThisScreen(unsigned long windowStyle, const int *modeWidths, 
 	return true;
 }
 
+// The slot last worked out; false when slots are off or none was worked out
 bool WindowSlot_Last(WindowSlot *slot)
 {
 	if (!turnedOn || !worked || !slot)

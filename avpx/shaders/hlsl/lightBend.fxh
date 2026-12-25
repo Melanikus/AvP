@@ -1,6 +1,6 @@
-// THE SKY BENT ROUND A BLACK HOLE (asked for 2026-12-06: "time-warping distortions"; added for the AvP port), for the hole's pass over the
-// screen (lightHole.psh). Include it after lightShapes.fxh, whose Screen and Colours it reads. The game reads this file as it starts, so
-// changing one of these numbers needs no rebuild, only a restart. Nobody has judged them yet.
+// THE SKY BENT ROUND A BLACK HOLE, for the hole's pass over the
+// screen (lightHole.psh), which is the only shader that takes it in. Include it after lightShapes.fxh, whose Screen and Colours it reads. The game reads this file as it starts, so
+// changing one of these numbers needs no rebuild, only a restart. They have not been tuned by eye yet.
 //
 // WHAT IS REAL. A black hole's gravity bends the light that passes it. A look that passes the hole at some distance from its middle is
 // turned toward the middle by an amount that goes as one over that distance (the bend of light by a mass, measured at the Sun in 1919:
@@ -14,13 +14,13 @@
 //     squared is 4 / (3 root 3) times the shadow's angle (both in radians), so a shadow of radius 0.675 degrees (the disc as
 //     lightHole.psh draws it at a width of 1) has its ring 8 shadow radii out, 5.5 degrees, and the sky inside it comes from up to 43
 //     degrees away, mostly off the screen. Picked: 2, which is the real ring of a hole about 22 degrees across, so everything the bend
-//     needs is within 3 shadow radii of the middle, on the screen. The hole as the game draws it (sun_light.h, A BLACK HOLE FOR A SUN:
+//     needs is within 3 shadow radii of the middle, on the screen. The hole as the game draws it (avpx/game/weather-water/sun_light.h, A BLACK HOLE FOR A SUN:
 //     a width of 4, or 8 under a shielded air) has its real ring 4.0 shadow radii out, or 2.9: kBendReal at 1 puts it there.
 //   - Where the bend ends. Real bending never ends; here it fades out from kBendGoneFrom to kBendGoneAt rings out, where it moves the
 //     sky by half a ring or less.
 //   - That the sky is behind the hole at all. A real hole is far beyond the air: the air's blue, its clouds, the lattice's banks and
 //     the horizon's colours are all in front of it, so nothing real bends them, and in a blue sky its shadow would hardly show. Bending
-//     the level's own sky is the look asked for, not the physics, and is said so here.
+//     the level's own sky is the look wanted, not the physics, and is stated here.
 //
 // HOW. The frame as it stood before the hole's pass is on FrameNow (a copy: a picture can't be read while it is drawn on). For each sky
 // pixel, the look is moved toward the middle by the bend, the moved look is found on the screen, and the frame copy is read there. The
@@ -28,7 +28,10 @@
 // Where the moved look is off the screen, behind the eye, or on a wall (a wall is near the eye, never behind the hole), the bend fades
 // out and the frame's own sky stays. A wall is never bent: only sky pixels come here.
 
-sampler2D FrameNow : register(s6);    // the frame as it stood before the hole's pass, the same size: smoothed, clamped at its edges
+// FrameNow: the frame as it stood before the hole's pass, the same size: smoothed, clamped at its edges. The game makes this copy and
+// puts it on sampler 6 before the hole's pass (avpx/renderer/direct3d9/pixel_lights.cpp, avpx/renderer/shared/light_passes.cpp); it is read
+// only through tex2Dlod at a place held on the picture (SkyBentByHole), and not at all when strength is 0.
+sampler2D FrameNow : register(s6);
 
 // Where a star straight behind the hole shows as a ring, in radii of the shadow (see WHAT IS PICKED)
 static const float kBendRing        = 2.0f;
@@ -40,6 +43,7 @@ static const float kBendRealRing    = 0.7698004f;    // 4 / (3 root 3): the ring
 
 // The bend fades from this many rings out to nothing at the second, and goes no farther
 static const float kBendGoneFrom    = 2.0f;
+// kBendGoneAt: how many rings out the bend has faded to nothing.
 static const float kBendGoneAt      = 4.0f;
 
 // How strong the bend may be asked to be at the most, as times the ring squared: more would only send every look off the screen
@@ -52,14 +56,16 @@ static const float kBendEdge        = 0.03f;
 // The least each of these is taken as, so no sum below divides by 0: the shadow's radius (radians), how far ahead the moved look
 // goes, and how much the view widens. And the least squared length the hole's side may have before another way is taken for it
 static const float kBendLeastRadius = 0.0001f;
+// kBendLeastAhead: the least a moved look's forward part is taken as, so the view's widening is never divided by 0.
 static const float kBendLeastAhead  = 0.001f;
+// kBendLeastSide: the least squared length the hole's side may have before another way is taken for it.
 static const float kBendLeastSide   = 0.000001f;
 
 // How much of the bend there must be for the pass to show its one bent look (ONE LOOK, NOT TWO, in SkyBentByHole); under it, the frame
 // stays as it is. At that little pull the bent look is the pixel's own sky to well under a pixel, so the edge doesn't show
 static const float kBendLeastShown  = 0.0001f;
 
-// The hole's two ways across the sky, square to the way to it: holeX level with the ground, holeY up the sky. A hole straight overhead
+// HoleAxes: the hole's two ways across the sky, square to the way to it (toHole, up and east are each one long; the ways given back are too): holeX level with the ground, holeY up the sky. A hole straight overhead
 // has no level way from up (the cross of two ways along one line is nothing), so then east is used: it is level, so it is square to up.
 void HoleAxes(float3 toHole, float3 up, float3 east, out float3 holeX, out float3 holeY)
 {
@@ -70,7 +76,8 @@ void HoleAxes(float3 toHole, float3 up, float3 east, out float3 holeX, out float
     holeY = cross(holeX, toHole);
 }
 
-// The sky this pixel shows, bent round the hole. ray: the pixel's look, one long. towardHole: dot(ray, the way to the hole). holeX and
+// SkyBentByHole: the sky this pixel shows, bent round the hole. Takes only numbers the game works out itself (no file, no console word
+// reaches it); each division in it is held off 0 by one of the kBendLeast numbers or by a max. ray: the pixel's look, one long. towardHole: dot(ray, the way to the hole). holeX and
 // holeY: HoleAxes. shadowRadius: the shadow's radius, in radians. slant: how far up the shadow is pushed for each radius across (the
 // shadow is drawn slanted; the bend is worked out on the same slant, so its strongest is always at the shadow's edge). strength: how
 // strongly the sky is bent, 0 for not at all (and then FrameNow is never shown: it need not be there), 1 for the ring as kBendReal says.
@@ -112,15 +119,14 @@ float4 SkyBentByHole(float3 ray, float towardHole, float3 holeX, float3 holeY, f
     float3 sky     = tex2Dlod(FrameNow, there).rgb;
     float  wall    = tex2Dlod(Colours, there).a;
 
-    // ONE LOOK, NOT TWO (2026-12-08, asked: "fix the 'cut line' shader issue"): where the bend fades out, 2 to 4 rings out, only
-    // the PULL fades (pulled, above), and the one bent look is shown whole: at no pull it is the pixel's own sky, so the sky runs on
-    // unbroken. Until now the bent look was mixed with the unbent sky by the same fade, and a line of light crossing that zone showed twice,
-    // a second copy beside the first that came and went at the zone's edges. Past the zone (no pull) the pass leaves the frame as it is
-    // NOTHING WHERE IT CAN'T SEE (2026-12-08, asked: "part of the ray on top of the accretion disk is not applying the shader"). The
-    // copy holds only what the screen shows: where the bent look lands on a wall (a roof in front of the sky behind the hole) or off the
-    // screen, there is nothing to show from behind the hole. Until now the pass then left the pixel as the frame has it, and the frame there
-    // still held the unbent sky, a beam straight where the lens should have moved it. Now the whole reach of the bend is covered (reach),
-    // and only what the bent look truly finds is shown: where it finds nothing, the sky is empty, black under the gold's tenth of a sky
+    // ONE LOOK, NOT TWO: where the bend fades out, 2 to 4 rings out, only the PULL fades (pulled, above), and the one bent look is
+    // shown whole: at no pull it is the pixel's own sky, so the sky runs on unbroken. (Mixing the bent look with the unbent sky by the
+    // same fade would show a line of light crossing that zone twice, a second copy beside the first.) Past the zone (no pull) the pass
+    // leaves the frame as it is.
+    // NOTHING WHERE IT CAN'T SEE: the copy holds only what the screen shows. Where the bent look lands on a wall (a roof in front of the
+    // sky behind the hole) or off the screen, there is nothing to show from behind the hole, and the frame there still holds the unbent sky,
+    // a beam straight where the lens should have moved it. So the whole reach of the bend is covered (reach), and only what the bent look
+    // truly finds is shown: where it finds nothing, the sky is empty, black under the gold's tenth of a sky
     float  reach   = step(kBendLeastShown, fade) * step(kBendLeastRadius, strength);
     float  shown   = reach * inside * (1.0f - wall);
     float  open    = 1.0f - saturate(inShadow) * side;

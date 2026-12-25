@@ -1,4 +1,4 @@
-// See hudson_grid.h for what this is. Written 2026-11-05 by Melanikus for the AvP port. This file knows nothing about the game.
+// See hudson_grid.h for what this is. Written 2026-11-05 for the AvP port. This file knows nothing about the game.
 #include "hudson_grid.h"
 
 #include <algorithm>
@@ -6,6 +6,7 @@
 #include <new>
 #include <stdlib.h>
 
+// Names of this file's own: the sizes and costs the search uses, kept out of the names the rest of the program sees.
 namespace
 {
 	// How many columns either side count as being within his square. A column that any part of a polygon passes through might be within 450 of his middle, because
@@ -29,8 +30,10 @@ namespace
 
 	// Walking up or down counts for half its height, on top of the distance across. A drop counts as three times its height, so that he takes the stairs if there are any.
 	float const kRiseCosts = 0.5f;
+	// A drop counts as this many times its height in the cost of a way, so that the marine takes the stairs if there are any.
 	float const kDropCosts = 3.0f;
 
+	// The most places kept as what a spot could mean.
 	int const kMostPlacesKeptForASpot = 64;
 
 	// A spot's floor can be up to this much worse than the best one, and still be tried
@@ -39,13 +42,16 @@ namespace
 	// About how often the way keeps a point
 	int const kWayPointEvery = 900;
 
+	// One corner of a polygon while it is cut to a column, as x, height and z.
 	struct Corner
 	{
 		double x, h, z;
 	};
 
+	// Which way a polygon is cut: along x or along z.
 	enum Axis { kAxisX, kAxisZ };
 
+	// The part of a corner along the axis it is being cut by.
 	double Along(const Corner &c, Axis axis)
 	{
 		return axis == kAxisX ? c.x : c.z;
@@ -101,6 +107,7 @@ namespace
 		return outCount;
 	}
 
+	// The root of a place in the lists that join places into patches. It shortens the chain as it goes.
 	int Find(std::vector<int> &parent, int place)
 	{
 		while (parent[place] != place)
@@ -120,20 +127,26 @@ struct HudsonGrid::Bit
 	int low, high;       // heights, going up
 	uint32_t flags;
 
+	// Orders bits by column, and within a column by how low they are.
 	bool operator<(const Bit &other) const
 	{
 		return column != other.column ? column < other.column : low < other.low;
 	}
 };
 
+// Names of this file's own: the sizes and costs the search uses, kept out of the names the rest of the program sees.
 namespace
 {
 	uint32_t const kIsFloor = 1;       // the top of it can be stood on
+	// A span's flag: something in it blocks the marine.
 	uint32_t const kBlocks = 2;
+	// A span's flag: its floor is nearly flat, so it can be walked up as well as down.
 	uint32_t const kNearlyFlat = 4;
+	// A span's flag: it is in a room marked as an air duct, where the marine crawls.
 	uint32_t const kCrawl = 8;
 }
 
+// How much a polygon faces up, worked out from all its corners, from 1 (flat, facing up) to -1 (facing down).
 float HudsonGrid_HowMuchItFacesUp(const HudsonGridPolygon &polygon)
 {
 	double nx = 0.0, ny = 0.0, nz = 0.0;
@@ -157,11 +170,13 @@ float HudsonGrid_HowMuchItFacesUp(const HudsonGridPolygon &polygon)
 	return size > 0.0 ? (float)(-ny / size) : 0.0f;
 }
 
+// Makes an empty grid that will refuse anything past the given limits.
 HudsonGrid::HudsonGrid(HudsonGridLimits const &limits) : limitPolygons(limits.polygons), limitBits(limits.bits), limitPlaces(limits.places), limitMoves(limits.moves)
 {
 	Clear();
 }
 
+// Leaves out of every search and every reach the places inside these boxes, until it is asked again without them. A Build forgets them, because its places are new.
 void HudsonGrid::SetShut(const std::vector<HudsonGridBox> &boxes)
 {
 	shutPlaces = 0;
@@ -195,6 +210,7 @@ void HudsonGrid::SetShut(const std::vector<HudsonGridBox> &boxes)
 	}
 }
 
+// Forgets the whole map and everything kept for a search.
 void HudsonGrid::Clear()
 {
 	ready = false;
@@ -236,6 +252,7 @@ void HudsonGrid::Clear()
 	std::vector<HudsonGridPoint>().swap(way);
 }
 
+// How many bytes the map keeps, to say how big a level's grid is.
 size_t HudsonGrid::BytesKept() const
 {
 	return rowStart.size() * sizeof(int) + columnX.size() * sizeof(uint16_t) + columnFirstPlace.size() * sizeof(int)
@@ -479,6 +496,7 @@ bool HudsonGrid::CrawlingHere(int ix, int iz, int height) const
 	return false;
 }
 
+// Makes the places: each column at each height where the marine fits and there is a floor. False if there would be more than the limit.
 bool HudsonGrid::MakePlaces()
 {
 	columnFirstPlace.assign(columnX.size() + 1, 0);
@@ -513,7 +531,7 @@ bool HudsonGrid::MakePlaces()
 				}
 
 				// He crawls as soon as he's in a duct, so the last stretch before its mouth, where his square is already under its roof, has to count as well
-				// crouchanywhere=yes (Frost 2026-11-20): wherever crouched fits, whatever the mark (SetCrouchAnywhere)
+				// crouchanywhere=yes: wherever crouched fits, whatever the mark (SetCrouchAnywhere)
 				int const tall = crouchAnywhere || CrawlingHere(ix, row, span.high) ? kHudsonGridCrawlHeight : kHudsonGridMarineHeight;
 
 				if (InTheWay(ix, row, span.high + kHudsonGridStepUp, span.high + tall))
@@ -560,6 +578,7 @@ bool HudsonGrid::WalkableInto(int ix, int iz, int height) const
 	return false;
 }
 
+// Makes the moves between neighbouring places, in the eight ways round: a step, or a drop. False if there would be more than the limit.
 bool HudsonGrid::MakeMoves()
 {
 	static int const kWays[8][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } };
@@ -764,6 +783,7 @@ void HudsonGrid::WorkOutWhichPatchesAreSmall()
 	}
 }
 
+// Works out the whole map from the polygons. It gives back nothing if the map is ready, or the words that say why there is none. If there is none, nothing is left of it.
 const char *HudsonGrid::Build(const std::vector<HudsonGridPolygon> &polygons)
 {
 	Clear();
@@ -952,6 +972,7 @@ void HudsonGrid::PlacesNearSpot(int x, int y, int z, std::vector<int> *found, in
 	}
 }
 
+// How far across the floor a place is from where the search is going.
 float HudsonGrid::HowFarToGoal(int place) const
 {
 	float const dx = (float)(WorldX(placeX[(size_t)place]) - goalX), dz = (float)(WorldZ(placeZ[(size_t)place]) - goalZ);
@@ -959,6 +980,7 @@ float HudsonGrid::HowFarToGoal(int place) const
 	return sqrtf(dx * dx + dz * dz);
 }
 
+// Puts a place on the search's queue with its cost, so that the cheapest comes out first.
 void HudsonGrid::Push(float cost, int place)
 {
 	heapCost.push_back(cost);
@@ -984,6 +1006,7 @@ void HudsonGrid::Push(float cost, int place)
 	heapPlace[i] = place;
 }
 
+// Takes the cheapest place off the search's queue.
 int HudsonGrid::Pop()
 {
 	int const top = heapPlace[0];
@@ -1030,6 +1053,7 @@ int HudsonGrid::Pop()
 	return top;
 }
 
+// Starts looking for a way between two places. The nearest suitable floor is taken for each, and the goal can be in mid-air.
 void HudsonGrid::StartSearch(int fromX, int fromY, int fromZ, int toX, int toY, int toZ)
 {
 	way.clear();
@@ -1085,6 +1109,7 @@ void HudsonGrid::StartSearch(int fromX, int fromY, int fromZ, int toX, int toY, 
 	state = kHudsonGridSearching;
 }
 
+// Carries on looking at up to this many places and says how the search stands. Asked again after it has ended, it gives the same answer.
 HudsonGridSearch HudsonGrid::Work(int placesAllowed)
 {
 	if (state != kHudsonGridSearching)
@@ -1171,6 +1196,7 @@ HudsonGridSearch HudsonGrid::Work(int placesAllowed)
 	return state;
 }
 
+// Marks every place that can be walked to from a point, with the same moves a search uses, drops and all. False if the point has no floor near it.
 bool HudsonGrid::MarkWhatCanBeReachedFrom(int x, int y, int z, std::vector<uint8_t> *reached) const
 {
 	reached->assign(placeHeight.size(), 0);
@@ -1216,6 +1242,7 @@ bool HudsonGrid::MarkWhatCanBeReachedFrom(int x, int y, int z, std::vector<uint8
 	return true;
 }
 
+// Whether a point is one of the places marked. The point is taken the way a search takes where it is going, so a spot in the air counts as the floor under it.
 bool HudsonGrid::IsMarked(const std::vector<uint8_t> &marks, int x, int y, int z) const
 {
 	if (!ready || marks.size() != placeHeight.size())
@@ -1238,6 +1265,7 @@ bool HudsonGrid::IsMarked(const std::vector<uint8_t> &marks, int x, int y, int z
 	return false;
 }
 
+// Whether the floor at a point is one where only a crouched marine fits, measured from the level's polygons whatever the floor is marked as.
 bool HudsonGrid::OnlyCrouchedFits(int x, int y, int z) const
 {
 	if (!ready)
@@ -1340,7 +1368,7 @@ void HudsonGrid::MakeTheWay(int lastPlace, bool arrived)
 
 	// The last point is the goal itself, if it's near enough to where the floor is, so that arriving at the end of the way is arriving. Only where he could stand there:
 	// a place in the goal's own column at about the last place's height. A switch on a console isn't (the medlab section run 2026-11-20-231007: 753 mm from opslev01,
-	// his one-point way went onto the switch, and he walked into the console for 90 s). Frost 2026-11-20
+	// his one-point way went onto the switch, and he walked into the console for 90 s)
 	if (arrived && !way.empty())
 	{
 		HudsonGridPoint &last = way.back();
@@ -1355,6 +1383,7 @@ void HudsonGrid::MakeTheWay(int lastPlace, bool arrived)
 	}
 }
 
+// Fills a cell with what a place is: its middle, its kind and where a drop lands.
 void HudsonGrid::FillCell(int place, HudsonGridCell *cell) const
 {
 	cell->x = WorldX(placeX[(size_t)place]);
@@ -1383,6 +1412,7 @@ void HudsonGrid::FillCell(int place, HudsonGridCell *cell) const
 	}
 }
 
+// One place by its number, for anything drawing the map. False if there is no such place.
 bool HudsonGrid::CellAt(int number, HudsonGridCell *cell) const
 {
 	if (!ready || number < 0 || (size_t)number >= placeHeight.size())
@@ -1394,6 +1424,7 @@ bool HudsonGrid::CellAt(int number, HudsonGridCell *cell) const
 	return true;
 }
 
+// The places within a radius of a point, up to most of them, and how many it wrote. It never looks further than the radius, so it cannot take long.
 int HudsonGrid::CellsNear(int x, int y, int z, int radius, HudsonGridCell *cells, int most) const
 {
 	if (!ready || most <= 0 || radius <= 0)

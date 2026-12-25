@@ -1,10 +1,10 @@
-// The console's key: the one under Esc, found by its place on the keyboard, whatever the keyboard's layout. Written 2026-11-09 by Melanikus
+// The console's key: the one under Esc, found by its place on the keyboard, whatever the keyboard's layout. Written 2026-11-09
 // for the AvP port.
 //
 // WHY. In 1999 the game read the keyboard with DirectInput, which names each key by where it is (a scan code), and the console opened on
 // DIK_GRAVE: the key under Esc, left of 1, on every PC keyboard. The port reads keys from Windows' messages instead, which name a key by
 // what the layout says it is (a virtual key), and it opened the console on VK_OEM_8 alone. That's the key under Esc only on a UK keyboard.
-// A US keyboard calls the same key VK_OEM_3, and the owner's Brazilian ABNT2 does too, so on most players' keyboards the console never
+// A US keyboard calls the same key VK_OEM_3, and a Brazilian ABNT2 keyboard does too, so on most players' keyboards the console never
 // opened (GIVEALLWEAPONS, and #180's NEWDYNAMICCOLLISIONS switch). This puts back 1999's rule.
 //
 // HOW. Each key message (WM_KEYDOWN, WM_KEYUP and their WM_SYS... forms) carries the key's scan code in bits 16 to 23 of its lParam, and

@@ -26,6 +26,8 @@
 //
 // The OpenGL renderer (render_gl.cpp, render_gl_textures.cpp) has its own of all of these for avp_gl. This file is only built into avp_headless
 // (cmake/avp_sources.cmake, AVP_SOURCES_RENDERER_NULL); the Windows game builds its Direct3D 9 renderer instead.
+// Without it the headless game would have no answer to the renderer's calls (renderer.h) and could not start. READ FIRST: THE BUFFERS, below, then
+// renderer.h. The one value from outside the game is the screen's size, read from the settings file in InitialiseDirect3D.
 
 #include "3dc.h"
 #include "vdb.h"               // ScreenDescriptorBlock: the screen's size, which the game reads
@@ -137,16 +139,19 @@ void ReleaseDirect3D()
 
 // ---- THE CORNERS (VertexBuffer) ----
 
+// R_CreateVertexBuffer: makes the card's buffer for a vertex buffer of the game. Here: says no (false).
 bool R_CreateVertexBuffer(class VertexBuffer &)
 {
 	return false;
 }
 
+// R_ReleaseVertexBuffer: lets go of the card's buffer of a vertex buffer. Here: says yes (true).
 bool R_ReleaseVertexBuffer(class VertexBuffer &)
 {
 	return true;
 }
 
+// R_LockVertexBuffer: opens a part of a vertex buffer for writing and gives its place. Here: gives no place (the pointer is set to 0) and says no.
 bool R_LockVertexBuffer(class VertexBuffer &, uint32_t, uint32_t, void **data, enum R_USAGE)
 {
 	// Whoever asked gets no place to write to, not an old one
@@ -158,11 +163,13 @@ bool R_LockVertexBuffer(class VertexBuffer &, uint32_t, uint32_t, void **data, e
 	return false;
 }
 
+// R_UnlockVertexBuffer: closes a vertex buffer opened for writing. Here: says no (false).
 bool R_UnlockVertexBuffer(class VertexBuffer &)
 {
 	return false;
 }
 
+// R_SetVertexBuffer: makes a vertex buffer the one the card draws from. Here: says no (false).
 bool R_SetVertexBuffer(class VertexBuffer &)
 {
 	return false;
@@ -176,16 +183,19 @@ bool R_SetVertexStream(uint32_t stream, class VertexBuffer *)
 
 // ---- THE ORDER THE CORNERS ARE DRAWN IN (IndexBuffer) ----
 
+// R_CreateIndexBuffer: makes the card's buffer for an index buffer of the game. Here: says no (false).
 bool R_CreateIndexBuffer(class IndexBuffer &)
 {
 	return false;
 }
 
+// R_ReleaseIndexBuffer: lets go of the card's buffer of an index buffer. Here: says yes (true).
 bool R_ReleaseIndexBuffer(class IndexBuffer &)
 {
 	return true;
 }
 
+// R_LockIndexBuffer: opens a part of an index buffer for writing and gives its place. Here: gives no place (the pointer is set to 0) and says no.
 bool R_LockIndexBuffer(class IndexBuffer &, uint32_t, uint32_t, uint16_t **data, enum R_USAGE)
 {
 	if (data)
@@ -196,11 +206,13 @@ bool R_LockIndexBuffer(class IndexBuffer &, uint32_t, uint32_t, uint16_t **data,
 	return false;
 }
 
+// R_UnlockIndexBuffer: closes an index buffer opened for writing. Here: says no (false).
 bool R_UnlockIndexBuffer(class IndexBuffer &)
 {
 	return false;
 }
 
+// R_SetIndexBuffer: makes an index buffer the one the card draws from. Here: says no (false).
 bool R_SetIndexBuffer(class IndexBuffer &)
 {
 	return false;
@@ -208,16 +220,19 @@ bool R_SetIndexBuffer(class IndexBuffer &)
 
 // ---- THE LAYOUT OF A CORNER (VertexDeclaration) ----
 
+// R_CreateVertexDeclaration: makes the card's declaration of a vertex layout. Here: says no (false).
 bool R_CreateVertexDeclaration(class VertexDeclaration *)
 {
 	return false;
 }
 
+// R_SetVertexDeclaration: makes a vertex layout the one the card reads. Here: says no (false).
 bool R_SetVertexDeclaration(class VertexDeclaration &)
 {
 	return false;
 }
 
+// R_ReleaseVertexDeclaration: lets go of the card's declaration of a layout. Here: says yes (true).
 bool R_ReleaseVertexDeclaration(class VertexDeclaration &)
 {
 	return true;
@@ -228,49 +243,59 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &)
 // call still answers as the stand-in device does: making, setting and a number say no; unsetting says yes, as there is nothing to unset; letting
 // go lets go of nothing.
 
+// R_CreateVertexShader: makes a vertex shader from its file. Here: says no (false).
 bool R_CreateVertexShader(const std::string &, r_VertexShader &, VertexDeclaration *)
 {
 	return false;
 }
 
+// R_CreatePixelShader: makes a pixel shader from its file. Here: says no (false).
 bool R_CreatePixelShader(const std::string &, r_PixelShader &)
 {
 	return false;
 }
 
+// R_SetVertexShader: makes a vertex shader the one the card runs. Here: says no (false).
 bool R_SetVertexShader(r_VertexShader &)
 {
 	return false;
 }
 
+// R_SetPixelShader: makes a pixel shader the one the card runs. Here: says no (false).
 bool R_SetPixelShader(r_PixelShader &)
 {
 	return false;
 }
 
+// R_UnsetVertexShader: takes the vertex shader off the card. Here: says yes (true).
 bool R_UnsetVertexShader()
 {
 	return true;
 }
 
+// R_UnsetPixelShader: takes the pixel shader off the card. Here: says yes (true).
 bool R_UnsetPixelShader()
 {
 	return true;
 }
 
+// R_ReleaseVertexShader: lets go of a vertex shader. Here: does nothing.
 void R_ReleaseVertexShader(r_VertexShader &)
 {
 }
 
+// R_ReleasePixelShader: lets go of a pixel shader. Here: does nothing.
 void R_ReleasePixelShader(r_PixelShader &)
 {
 }
 
+// R_SetVertexShaderConstant: puts numbers in a vertex shader's registers. Here: says no (false).
 bool R_SetVertexShaderConstant(r_VertexShader &, uint32_t, enum SHADER_CONSTANT, const void *)
 {
 	return false;
 }
 
+// R_SetPixelShaderConstant: puts numbers in a pixel shader's registers. Here: says no (false).
 bool R_SetPixelShaderConstant(r_PixelShader &, uint32_t, enum SHADER_CONSTANT, const void *)
 {
 	return false;
@@ -281,20 +306,24 @@ bool R_SetPixelShaderConstant(r_PixelShader &, uint32_t, enum SHADER_CONSTANT, c
 // has buffers (above), so the game never asks, and a draw asked for anyway says no. The field of view is kept, because the game's own sums read it
 // (the projection SetTransforms makes), and a run with no screen must work them out as one with a screen does.
 
+// R_BeginScene: starts a frame on the card. Here: says yes (true).
 bool R_BeginScene()
 {
 	return true;
 }
 
+// R_EndScene: ends the frame the card was drawing. Here: says yes (true).
 bool R_EndScene()
 {
 	return true;
 }
 
+// R_ClearZBuffer: clears the depth buffer. Here: does nothing.
 void R_ClearZBuffer()
 {
 }
 
+// R_SetFov: sets the field of view of the game's projection, in degrees (the game reads it back, so it is kept). Here: the number is kept in the renderer's record, because the game reads it back.
 void R_SetFov(uint32_t fov)
 {
 	d3d.fieldOfView = fov;
@@ -306,11 +335,13 @@ uint32_t R_MostTrianglesInOneDraw()
 	return 65535;
 }
 
+// R_DrawIndexedPrimitive: draws triangles from the buffers set. Here: says no (false).
 bool R_DrawIndexedPrimitive(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t)
 {
 	return false;
 }
 
+// R_DrawStripFromMemory: draws a strip of triangles from the game's own memory, with the layout given. Here: says no (false).
 bool R_DrawStripFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
 {
 	return false;
@@ -318,92 +349,114 @@ bool R_DrawStripFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t
 
 // ---- STRAIGHT TO THE CARD ----
 
+// R_StraightSetPicture: sets a picture on a stage straight on the card, for the level editor's own drawing. Here: does nothing.
 void R_StraightSetPicture(uint32_t, texID_t, enum TEXTURE_ADDRESS_MODE)
 {
 }
 
+// R_StraightSetFiltering: sets the filtering of a stage straight on the card, for the editor. Here: does nothing.
 void R_StraightSetFiltering(uint32_t, enum FILTERING_MODE_ID)
 {
 }
 
+// R_StraightTakePictureOff: takes the picture off a stage straight on the card, for the editor. Here: does nothing.
 void R_StraightTakePictureOff(uint32_t)
 {
 }
 
+// R_StraightSetTint: sets the colour of the editor's tint pass. Here: does nothing.
 void R_StraightSetTint(uint32_t)
 {
 }
 
+// R_StraightTintFilled: sets whether the tint pass fills polygons or draws their lines. Here: does nothing.
 void R_StraightTintFilled(bool)
 {
 }
 
+// R_StraightTintLit: sets whether the tint pass keeps the corners' light. Here: does nothing.
 void R_StraightTintLit(bool)
 {
 }
 
+// R_BeginEditorTintPass: starts the editor's tint pass (the selected object drawn over the level). Here: does nothing.
 void R_BeginEditorTintPass(bool, float)
 {
 }
 
+// R_EndEditorTintPass: ends the editor's tint pass, putting the card's settings back. Here: does nothing.
 void R_EndEditorTintPass()
 {
 }
 
+// R_BeginEditorFlatPass: starts the editor's flat drawing, noting the card's settings. Here: does nothing.
 void R_BeginEditorFlatPass(float)
 {
 }
 
+// R_EndEditorFlatPass: ends the editor's flat drawing, putting the card's settings back. Here: does nothing.
 void R_EndEditorFlatPass()
 {
 }
 
+// R_BeginEditorOrthoPass: starts the editor's orthographic views, noting the card's settings. Here: does nothing.
 void R_BeginEditorOrthoPass(int, int, int, int)
 {
 }
 
+// R_EditorOrthoScissor: sets the box the editor's orthographic view may draw in. Here: does nothing.
 void R_EditorOrthoScissor(int, int, int, int)
 {
 }
 
+// R_EndEditorOrthoPass: ends the editor's orthographic views, putting the card's settings back. Here: does nothing.
 void R_EndEditorOrthoPass()
 {
 }
 
+// R_DrawLinesFromMemory: draws lines from the game's own memory, with the layout given. Here: says no (false).
 bool R_DrawLinesFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
 {
 	return false;
 }
 
+// R_DrawListFromMemory: draws a list of triangles from the game's own memory, with the layout given. Here: says no (false).
 bool R_DrawListFromMemory(VertexDeclaration &, const void *, uint32_t, uint32_t)
 {
 	return false;
 }
 
+// R_EditorGroupPixelsCollect: gives the editor the answers of the occlusion queries that have come back (how many pixels each triangle group showed). Here: does nothing.
 void R_EditorGroupPixelsCollect(void (*)(int, int))
 {
 }
 
+// R_EditorGroupPixelsBegin: starts the occlusion query of one of the editor's triangle groups. Here: does nothing.
 void R_EditorGroupPixelsBegin(int)
 {
 }
 
+// R_EditorGroupPixelsEnd: ends the occlusion query of one of the editor's triangle groups. Here: does nothing.
 void R_EditorGroupPixelsEnd()
 {
 }
 
+// R_StraightDrawLines: sets whether the editor's straight drawing draws lines. Here: does nothing.
 void R_StraightDrawLines(bool)
 {
 }
 
+// R_StraightBoxViewport: sets the card's viewport to the box of the editor's window. Here: does nothing.
 void R_StraightBoxViewport(int, int, int, int)
 {
 }
 
+// R_StraightWholeViewport: sets the card's viewport back to the whole window. Here: does nothing.
 void R_StraightWholeViewport()
 {
 }
 
+// R_StraightClearBox: clears the box of the editor's view. Here: does nothing.
 void R_StraightClearBox(int, int, int, int, unsigned int, bool)
 {
 }
@@ -422,28 +475,34 @@ bool R_SetEditorPictureOnStage(int, unsigned int, const unsigned int *, int, int
 
 // ---- THE SCREEN AS A WHOLE (render_gl_screen.cpp is the OpenGL renderer's) ----
 
+// ColourFillBackBuffer: fills the whole back buffer with one colour. Here: does nothing.
 void ColourFillBackBuffer(int)
 {
 }
 
+// CreateScreenShotImage: saves a picture of the screen. Here: says in the log that a run with no screen has no picture to take.
 void CreateScreenShotImage()
 {
 	LogErrorString("Couldn't make a screenshot: a run with no screen has no picture to take");
 }
 
+// R_GetNumVideoModes: says how many video modes the card offers. Here: says there are none (0).
 uint32_t R_GetNumVideoModes()
 {
 	return 0;
 }
 
+// R_NextVideoMode: steps the menu's choice to the next video mode. Here: does nothing.
 void R_NextVideoMode()
 {
 }
 
+// R_PreviousVideoMode: steps the menu's choice to the previous video mode. Here: does nothing.
 void R_PreviousVideoMode()
 {
 }
 
+// R_GetVideoModeDescription: gives the chosen video mode as text. Here: gives the text "no display mode".
 std::string& R_GetVideoModeDescription()
 {
 	static std::string none = "no display mode";
@@ -451,6 +510,7 @@ std::string& R_GetVideoModeDescription()
 	return none;
 }
 
+// R_GetDeviceName: gives the name of the card. Here: gives an empty name.
 char* R_GetDeviceName()
 {
 	static char none[1] = { 0 };
@@ -458,6 +518,7 @@ char* R_GetDeviceName()
 	return none;
 }
 
+// R_SetCurrentVideoMode: makes the chosen video mode the one in use. Here: prints that there is no display mode to change to.
 void R_SetCurrentVideoMode()
 {
 	Con_PrintError("No display mode to change to: a run with no screen lists none");
@@ -474,11 +535,15 @@ struct RendererThing
 	uint8_t *pixels;
 };
 
+// The pictures made in memory, and the numbers that count them: kept to this file.
 namespace
 {
 	uint32_t const kMostPictureSide = 16384;   // the most a card takes on a side: a picture asked bigger is refused, as a card refuses it (render_tripwire.cpp)
+	// kMaxTextureStages: how many texture stages the record of set pictures has.
 	uint32_t const kMaxTextureStages = 8;
+	// picturesMade: how many pictures have been made in memory, for the log's count.
 	uint64_t picturesMade = 0;
+	// picturesLetGo: how many pictures have been let go, for the log's count.
 	uint64_t picturesLetGo = 0;
 
 	// A picture of this size in memory, or 0 for a side of 0 or past 16384, a count of bytes a pixel that isn't 1, 2 or 4, or no memory. Nothing is held until it is locked.
@@ -571,10 +636,12 @@ void R_ForgetTexture(uint32_t)
 {
 }
 
+// R_UnsetTexture: takes a picture off every stage that holds it. Here: does nothing.
 void R_UnsetTexture(texID_t)
 {
 }
 
+// R_LockTexture: opens a picture for writing and gives its place and row length. Here: gives a buffer of width x height x bytes a pixel, in memory, for a normal or discard lock; refuses another kind.
 bool R_LockTexture(Texture &texture, uint8_t **data, uint32_t *pitch, enum TextureLock lockType)
 {
 	if (lockType != TextureLock_Normal && lockType != TextureLock_Discard)
@@ -603,6 +670,7 @@ bool R_LockTexture(Texture &texture, uint8_t **data, uint32_t *pitch, enum Textu
 	return true;
 }
 
+// R_UnlockTexture: closes a picture opened for writing. Here: takes the buffer away (the picture holds nothing); prints an error for a picture that was not locked.
 bool R_UnlockTexture(Texture &texture)
 {
 	if (!texture.texture || !texture.texture->pixels)
@@ -623,12 +691,14 @@ bool R_CreateTextureWithCopies(uint32_t, uint32_t, Texture &texture)
 	return false;
 }
 
+// R_CreateDxt5TextureWithCopies: makes a compressed (DXT5) picture with all its smaller copies. Here: makes none and says no, as a card that refused.
 bool R_CreateDxt5TextureWithCopies(uint32_t, uint32_t, uint32_t, Texture &texture)
 {
 	texture.texture = 0;
 	return false;
 }
 
+// R_LockTextureCopy: opens one of a picture's smaller copies for writing. Here: gives no place (the pointers are set to 0) and says no.
 bool R_LockTextureCopy(Texture &, uint32_t, uint8_t **data, uint32_t *pitch)
 {
 	if (data)
@@ -644,6 +714,7 @@ bool R_LockTextureCopy(Texture &, uint32_t, uint8_t **data, uint32_t *pitch)
 	return false;
 }
 
+// R_UnlockTextureCopy: closes one of a picture's smaller copies. Here: says no (false).
 bool R_UnlockTextureCopy(Texture &, uint32_t)
 {
 	return false;
@@ -713,6 +784,7 @@ bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enu
 	return true;
 }
 
+// R_ReleaseTexture: lets go of a picture. Here: lets go of the picture's memory, if there is one.
 void R_ReleaseTexture(Texture &texture)
 {
 	if (texture.texture)
@@ -725,6 +797,7 @@ void R_ReleaseTexture(Texture &texture)
 // The menu's big font picture: made at its size (the game's own, or the demo's), four bytes a pixel. Its letters are not written into it: nothing reads them back.
 extern bool IsDemoVersion();
 
+// R_CreateTallFontTexture: makes the picture of the menus' large font. Here: makes the picture in memory for the usages the game asks, and says yes; refuses another usage.
 bool R_CreateTallFontTexture(AVPTEXTURE &, enum TextureUsage usageType, Texture &texture)
 {
 	texture.texture = 0;
@@ -805,10 +878,12 @@ void AvPxRainGL_Make(int)
 {
 }
 
+// AvPxRainGL_Draw: draws AvPx's rain with the OpenGL renderer. Here: does nothing.
 void AvPxRainGL_Draw(const char *, size_t, int, double)
 {
 }
 
+// AvPxRainGL_Forget: forgets what the OpenGL rain made. Here: does nothing.
 void AvPxRainGL_Forget()
 {
 }
@@ -819,6 +894,7 @@ bool StarGlobe_Draw(IDirect3DDevice9 *, unsigned int, bool)
 	return false;
 }
 
+// StarGlobe_LetGo: lets go of the star globe's shader and pictures when the card's shaders go. Here: does nothing.
 void StarGlobe_LetGo()
 {
 }
@@ -829,118 +905,143 @@ void R_SetEditorStarGlobe(bool, unsigned int)
 {
 }
 
+// R_SetEditorBalls: takes the balls the editor's Sky Map draws. Here: does nothing.
 void R_SetEditorBalls(const EditorBall *, int)
 {
 }
 
+// R_SetEditorBallWrap: takes a planet's picture file for the Sky Map. Here: says no (false).
 bool R_SetEditorBallWrap(int, const unsigned char *, size_t)
 {
 	return false;
 }
 
+// R_EditorSkyMapDrawable: says whether the Sky Map's shader could be made on this card. Here: says no (false).
 bool R_EditorSkyMapDrawable(void)
 {
 	return false;
 }
 
+// EditorSkyMap_Draw: draws the editor's Sky Map in a frame's drawing. Here: does nothing.
 void EditorSkyMap_Draw(int)
 {
 }
 
+// AvPxFallGL_Draw: draws AvPx's waterfall sheets with the OpenGL renderer. Here: does nothing.
 void AvPxFallGL_Draw(const AvPxFallSheet *, size_t)
 {
 }
 
+// AvPxWaterGL_MakeGrid: makes the tile's grid of squares, once, in the order given. Here: says no (false).
 bool AvPxWaterGL_MakeGrid(const int *, int)
 {
 	return false;
 }
 
+// AvPxWaterGL_MakeStream: makes a per-corner stream buffer of a level's water numbers (8 bytes a corner). Here: gives nothing (0).
 uint32_t AvPxWaterGL_MakeStream(const void *, size_t)
 {
 	return 0;
 }
 
+// AvPxWaterGL_ReleaseStream: lets go of that stream. Here: does nothing.
 void AvPxWaterGL_ReleaseStream(uint32_t)
 {
 }
 
+// AvPxWaterGL_LitReady: says whether the lit water's program is made (tried the first time). Here: says no (false).
 bool AvPxWaterGL_LitReady()
 {
 	return false;
 }
 
+// AvPxWaterGL_SunReady: says whether the lit water with the sun's program is made (tried the first time). Here: says no (false).
 bool AvPxWaterGL_SunReady()
 {
 	return false;
 }
 
+// AvPxWaterGL_Begin: gets the card ready before the frame's water: the program, the view and the settings. Here: says no (false).
 bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *)
 {
 	return false;
 }
 
+// AvPxWaterGL_Surface: gives a water surface's numbers and its picture. Here: says no (false).
 bool AvPxWaterGL_Surface(const AvPxWaterSurfaceNumbers &)
 {
 	return false;
 }
 
+// AvPxWaterGL_Tile: gives a tile's numbers (and its lit ones, with the lit program) and its stream. Here: says no (false).
 bool AvPxWaterGL_Tile(uint32_t, const AvPxWaterTileNumbers &, const AvPxWaterLitTile *)
 {
 	return false;
 }
 
+// AvPxWaterGL_Area: draws a part of the tile with the rings that reach it. Here: says no (false).
 bool AvPxWaterGL_Area(const float *, int, uint32_t, uint32_t)
 {
 	return false;
 }
 
+// AvPxWaterGL_End: ends the water's drawing, putting the card's settings back. Here: does nothing.
 void AvPxWaterGL_End()
 {
 }
 
 // ---- THE LOOK UNDER THE WATER on the card: a run with no screen draws none (underwater_view.cpp asks Ready first and does nothing more while it is false) ----
 
+// UnderwaterGL: the OpenGL renderer's look under the water (render_gl_underwater.h); here every call answers as a run with no screen: nothing is drawn.
 namespace UnderwaterGL
 {
+	// Ready: says whether the look under the water can be drawn at all. Here: says no (false).
 	bool Ready()
 	{
 		return false;
 	}
 
+	// LookMade: says whether the look's pictures and shaders are made. Here: says no (false).
 	bool LookMade()
 	{
 		return false;
 	}
 
+	// CopyFrame: copies the finished frame for the look to read. Here: says no (false).
 	bool CopyFrame(int *, int *)
 	{
 		return false;
 	}
 
+	// MakePlaceTone: makes the picture of the place's tone. Here: says no (false).
 	bool MakePlaceTone(double)
 	{
 		return false;
 	}
 
+	// PictureAverage: gives the average colour of a picture. Here: says no (false).
 	bool PictureAverage(texID_t, float *)
 	{
 		return false;
 	}
 
+	// DepthUsable: says whether the frame's depth picture can be read. Here: says no (false).
 	bool DepthUsable(const void *)
 	{
 		return false;
 	}
 
+	// Draw: draws the look under the water over the frame. Here: does nothing.
 	void Draw(const Look &)
 	{
 	}
 
+	// LookStartsAgain: tells the look to start again from nothing. Here: does nothing.
 	void LookStartsAgain()
 	{
 	}
 
+	// LetGo: lets go of what the look made on the card. Here: does nothing.
 	void LetGo()
 	{
 	}
@@ -950,58 +1051,70 @@ namespace UnderwaterGL
 
 #include "surface_pictures.h"
 
+// SurfacePictures_CardCanDrawThem: says whether the card can draw the surface pictures at all. Here: says no (false).
 bool SurfacePictures_CardCanDrawThem(LPDIRECT3DDEVICE9)
 {
 	return false;
 }
 
+// SurfacePictures_Ready: says whether the surface pictures exist, making them the first time. Here: says no (false).
 bool SurfacePictures_Ready(LPDIRECT3DDEVICE9)
 {
 	return false;
 }
 
+// SurfacePictures_ReliefCouldRun: says whether what draws the relief pictures is there. Here: says no (false).
 bool SurfacePictures_ReliefCouldRun()
 {
 	return false;
 }
 
+// SurfacePictures_ReliefCanRun: says whether the relief pictures and what draws them are all there. Here: says no (false).
 bool SurfacePictures_ReliefCanRun()
 {
 	return false;
 }
 
+// SurfacePictures_LastDrawWasFromBuffer: says whether the last drawing of the pictures took its walls from the fixed buffer. Here: says no (false).
 bool SurfacePictures_LastDrawWasFromBuffer()
 {
 	return false;
 }
 
+// SurfacePictures_Release: gives the surface pictures back. Here: does nothing.
 void SurfacePictures_Release()
 {
 }
 
+// SurfacePictures_Draw: draws the frame's solid polygons into the three surface pictures. Here: says no (false).
 bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *, bool, bool, bool, bool, bool)
 {
 	return false;
 }
 
+// SurfacePictures_SetReliefConstants: sets the relief march's numbers in the pixel registers. Here: does nothing.
 void SurfacePictures_SetReliefConstants(LPDIRECT3DDEVICE9, const float *, bool)
 {
 }
 
+// SurfacePictures_ShowNormals: puts the picture of which way each pixel faces on the screen, for checking by eye. Here: does nothing.
 void SurfacePictures_ShowNormals(LPDIRECT3DDEVICE9)
 {
 }
 
+// SurfacePictures_DrawWalls: draws only the fixed buffer's walls into the pictures, for comparing the two routes. Here: says no (false).
 bool SurfacePictures_DrawWalls(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, bool)
 {
 	return false;
 }
 
+// SurfacePictures_Normal: gives the picture of which way each pixel faces. Here: gives nothing (0).
 IDirect3DTexture9 *SurfacePictures_Normal()
 {
 	return 0;
 }
 
+// SurfacePictures_Colour: gives the picture of each pixel's texture colour. Here: gives nothing (0).
 IDirect3DTexture9 *SurfacePictures_Colour()
 {
 	return 0;
@@ -1018,136 +1131,164 @@ const char *SurfacePictures_ShaderUsedLast()
 #include "render_gl_surface_pictures.h"
 #include "render_gl_passes.h"
 
+// GLTarget_Create: makes a target to draw into, its pictures filled with zeros. Here: makes none (0).
 GLTargetId GLTarget_Create(const GLTargetSpec &)
 {
 	return 0;
 }
 
+// GLTarget_CreateDistancePicture: makes the target of the picture of how far each pixel is, as Direct3D makes it. Here: gives nothing (0).
 GLTargetId GLTarget_CreateDistancePicture(int, int)
 {
 	return 0;
 }
 
+// GLTarget_CreateSurfacePictures: makes the targets of the three surface pictures, as Direct3D makes them. Here: gives nothing (0).
 GLTargetId GLTarget_CreateSurfacePictures(int, int, GLTargetId)
 {
 	return 0;
 }
 
+// GLTarget_CreateShadowMask: makes the target of the shadow mask, as Direct3D makes it. Here: gives nothing (0).
 GLTargetId GLTarget_CreateShadowMask(int, int)
 {
 	return 0;
 }
 
+// GLTarget_CreateLightTotal: makes the target of the total light, as Direct3D makes it. Here: gives nothing (0).
 GLTargetId GLTarget_CreateLightTotal(int, int)
 {
 	return 0;
 }
 
+// GLTarget_CanDrawInto: says whether a target can be drawn into. Here: says no (false).
 bool GLTarget_CanDrawInto(GLTargetColour)
 {
 	return false;
 }
 
+// GLTarget_Release: lets go of one target. Here: does nothing.
 void GLTarget_Release(GLTargetId)
 {
 }
 
+// GLTarget_ReleaseAll: lets go of every target. Here: does nothing.
 void GLTarget_ReleaseAll(void)
 {
 }
 
+// GLTarget_Bind: makes a target the one drawn into, with its viewport. Here: says yes only for the screen (id 0).
 bool GLTarget_Bind(GLTargetId id)
 {
 	return id == 0;
 }
 
+// GLTarget_BindScreen: makes the screen the one drawn into again. Here: does nothing.
 void GLTarget_BindScreen(void)
 {
 }
 
+// GLTarget_Bound: says which target is drawn into now (0 for the screen). Here: gives nothing (0).
 GLTargetId GLTarget_Bound(void)
 {
 	return 0;
 }
 
+// GLTarget_Colour: gives the picture of a target's colour output, to read in a shader. Here: gives nothing (0).
 unsigned int GLTarget_Colour(GLTargetId, int)
 {
 	return 0;
 }
 
+// GLTarget_PictureHandle: gives a target's colour picture as a pointer, for the game's code that passes pictures about as pointers. Here: gives nothing (0).
 void *GLTarget_PictureHandle(GLTargetId, int)
 {
 	return 0;
 }
 
+// GLTarget_TextureOfHandle: gives OpenGL's picture that such a pointer stands for. Here: gives nothing (0).
 unsigned int GLTarget_TextureOfHandle(const void *)
 {
 	return 0;
 }
 
+// GLTarget_WhichPicture: says which target and output such a pointer stands for. Here: says no (false).
 bool GLTarget_WhichPicture(const void *, GLTargetId *, int *)
 {
 	return false;
 }
 
+// GLTarget_Size: gives a target's size. Here: says no (false).
 bool GLTarget_Size(GLTargetId, int *, int *)
 {
 	return false;
 }
 
+// GLTarget_ClearColour: clears a target's colour. Here: says no (false).
 bool GLTarget_ClearColour(GLTargetId, int, float, float, float, float)
 {
 	return false;
 }
 
+// GLTarget_CopyWorldDepth: copies the world's depth into a target. Here: says no (false).
 bool GLTarget_CopyWorldDepth(GLTargetId)
 {
 	return false;
 }
 
+// GLTarget_CopyScreenToColour: copies the screen into a target's colour. Here: says no (false).
 bool GLTarget_CopyScreenToColour(GLTargetId, int, bool)
 {
 	return false;
 }
 
+// GLTarget_Copy: copies one target into another. Here: says no (false).
 bool GLTarget_Copy(GLTargetId, GLTargetId, bool)
 {
 	return false;
 }
 
+// GLSurfacePictures_Start: starts the surface pictures when the renderer starts. Here: does nothing.
 void GLSurfacePictures_Start(void)
 {
 }
 
+// GLSurfacePictures_End: ends the surface pictures when the renderer ends. Here: does nothing.
 void GLSurfacePictures_End(void)
 {
 }
 
+// GLSurfacePictures_MakeTargets: makes the two targets of the surface pictures if they are not there or not the screen's size. Here: says no (false).
 bool GLSurfacePictures_MakeTargets(void)
 {
 	return false;
 }
 
+// GLSurfacePictures_DistanceTarget: gives the target of the distance picture. Here: gives nothing (0).
 GLTargetId GLSurfacePictures_DistanceTarget(void)
 {
 	return 0;
 }
 
+// GLSurfacePictures_Target: gives the target of the surface pictures (distance, normals, colour). Here: gives nothing (0).
 GLTargetId GLSurfacePictures_Target(void)
 {
 	return 0;
 }
 
+// GLSurfacePictures_DistanceHandle: gives the handle of the distance picture. Here: gives nothing (0).
 IDirect3DTexture9 *GLSurfacePictures_DistanceHandle(void)
 {
 	return 0;
 }
 
+// GLSurfacePictures_ClearDistance: clears the distance picture to far. Here: says no (false).
 bool GLSurfacePictures_ClearDistance(void)
 {
 	return false;
 }
 
+// GLSurfacePictures_Empty: empties all three surface pictures (nothing in the normals and colour, far in the distance). Here: says no (false).
 bool GLSurfacePictures_Empty(void)
 {
 	return false;
@@ -1159,6 +1300,7 @@ bool RenderGL_SetVertexRegisters(uint32_t, const float *, uint32_t)
 	return false;
 }
 
+// RenderGL_SetStageReadsSmallerCopies: sets whether a stage reads a picture's smaller copies. Here: does nothing.
 void RenderGL_SetStageReadsSmallerCopies(uint32_t, bool)
 {
 }
@@ -1169,15 +1311,18 @@ bool CardClock_Make(int)
 	return false;
 }
 
+// CardClock_Mark: puts a "note the time" job in the card's list, for a frame-timing place. Here: does nothing.
 void CardClock_Mark(int)
 {
 }
 
+// CardClock_Read: reads the time of a place: 1 here, 0 not yet, -1 never. Here: says it never will (-1), so nothing is timed.
 int CardClock_Read(int, uint64_t *)
 {
 	return -1;
 }
 
+// CardClock_Release: gives the card's clock places back. Here: does nothing.
 void CardClock_Release()
 {
 }

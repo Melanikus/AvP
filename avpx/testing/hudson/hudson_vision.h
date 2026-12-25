@@ -1,4 +1,4 @@
-// What Hudson can tell by reading the pictures a frame was drawn from. Written 2026-11-05 by Melanikus for the AvP port.
+// What Hudson can tell by reading the pictures a frame was drawn from. Written 2026-11-05 for the AvP port.
 //
 // Each frame, the game draws its solid polygons once into three pictures the size of the screen: how far away each pixel is, which
 // way it faces, and what colour it is (surface_pictures.cpp). With vision=check, Hudson reads those three once a view and counts
@@ -17,6 +17,7 @@
 
 #include "static_frame.h"
 
+// The most pixels that get a ray sent through them in one view: samples of the pixels of nothing, and checks of those with a surface.
 enum
 {
 	kHudsonVisionMostSamples = 32,    // how many pixels of nothing get a ray sent through them, each view. A ray isn't free
@@ -35,6 +36,7 @@ struct HudsonVisionFinding
 	int firstX, firstY;               // the first, reading across and down
 };
 
+// What the vision check counted in one frame: pixels looked at, with a surface, the nearest and furthest, the three kinds of finding, and the pixels chosen for rays.
 struct HudsonVisionCounts
 {
 	int pixelsLookedAt;
@@ -62,6 +64,7 @@ struct HudsonVisionShadows
 	int corners;
 };
 
+// True when shadows are on, lights were chosen, polygons could cast a shadow, and still no corners were sent: a fault for the whole frame.
 bool HudsonVision_ShadowsAreMissing(const HudsonVisionShadows &shadows);
 
 // Whether a ray and the distance picture agree about a pixel. The picture holds how far away a surface is straight ahead of the camera, and a ray says how far along itself it went, so one has to be turned into the other
@@ -72,6 +75,7 @@ double HudsonVision_HowFarAhead(int rayDistance, const float *direction, const f
 // Did a ray going this way reach a polygon from behind? plane starts with an arrow out of the polygon's back, the way a shape keeps it, so a ray that meets it from the front is heading the same way as the arrow.
 bool HudsonVision_SeenFromBehind(const float *direction, const float *plane);
 
+// Whether a ray and the distance picture agree about a pixel, within 3 per cent or 20 units, whichever is more.
 bool HudsonVision_RayAgrees(float pictureDistance, int rayDistance, const float *direction, const float *view);
 
 // A pixel on the finished screen, against the eight round it, to tell whether a pixel missing from the surface pictures is missing from the screen as well. Red, green and blue.
@@ -84,6 +88,7 @@ struct HudsonVisionScreenPixel
 	bool tooDark;          // it and those round it are all so dark that nothing can be said either way
 };
 
+// How far a screen pixel may be from those round it (kHudsonVisionScreenDiffers) before it counts as differing, and how dark (kHudsonVisionScreenTooDark) before a difference could be rounding.
 enum
 {
 	kHudsonVisionScreenDiffers = 48,  // a crack in the game's own drawing shows what's behind it. Lighting that differs a little doesn't count

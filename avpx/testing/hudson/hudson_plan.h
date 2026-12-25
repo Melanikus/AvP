@@ -1,6 +1,6 @@
-// Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
+// Modified 2026-12-01 for the AvP port:
 //   idle= is gone: no run waits for the machine to be left alone, so an idle= word is refused as one the run doesn't know
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the players of a pair run face each other at each level's start, and a fight's idle player looks at the fight
 //   a run's window goes on the second screen by the game's own doing, with a part of it for each game
 //   killkind=, killat= and killer= have one machine really kill a level's own named NPC
@@ -16,22 +16,22 @@
 //   species=predator lets a gun= run play as a Predator
 //   botfight= has the host make an NPC beside the joiner in a network test
 //   friendlyfire=off has the host of a network test turn friendly fire off
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   floorislava=off has the run play 1999's aliens, as the console's FLOORISLAVA OFF does, for the other side of a film (#109's flip)
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   custommap= plays a custom map made for single player, by the name the Custom maps page lists it under
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   access= and accesswait= press the Online access page's rows, and answer= and answerafter= the host's answer to a player asking to join
-// Modified 2026-11-10 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-10 for the AvP port:
 //   yespage= shows an access run the yes page and presses one of its rows, and hostrow= hosts through the Multiplayer page's Host row
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   hoston= names the server a host through the rows chooses on the Host on row, and joinon= the server whose game a Find games run joins
-// Modified 2026-11-18 by Melanikus (Drake) for the AvP port:
+// Modified 2026-11-18 for the AvP port:
 //   meetsagain= has a meets=yes run say where he is a second time, that many seconds in
-// Modified 2026-11-27 by Melanikus (Frost) for the AvP port (#229, RIF-HOSTILE-1: broken copies of levels tried through a player's own custom-map path):
+// Modified 2026-11-27 for the AvP port (#229, RIF-HOSTILE-1: broken copies of levels tried through a player's own custom-map path):
 //   menuread=all, with custommap=, has the Custom maps page read every map it lists, as a player's menu does: its size and sum, and its picture
 //   levelstart= ends a run that hasn't reached its level's first frame within that many seconds (kHudsonExitNeverInLevel), saying how far it got
-// What a Hudson run has been asked to do, read from the command line. Written 2026-11-04 by Melanikus for the AvP port.
+// What a Hudson run has been asked to do, read from the command line. Written 2026-11-04 for the AvP port.
 //
 // Hudson is a marine the camera follows, so that the game can be measured with nobody at the keyboard: see hudson.cpp. A run is asked for like this:
 //
@@ -47,7 +47,7 @@
 //
 // A run that says machine=shared also makes a film of itself, an mp4 in its folder, unless it says film=no or record=numbers. record=pictures keeps a film as well. Taking a film's pictures slows the frames, so a run that measures time has no film,
 // and asking for one by name, with record=video, is refused. film=menus starts the film at the menus instead of the level, cut into a clip for each page the menus picture, and pagehold=4 holds each
-// of those pages 4 seconds first, so the film shows it (added 2026-11-10 by Melanikus (Third) for the AvP port):
+// of those pages 4 seconds first, so the film shows it (added 2026-11-10 for the AvP port):
 //
 //   AvPx.exe -dev -hudson level=derelict frames=400000 seconds=1200 rooms=40 views=2 holdseconds=2 machine=shared
 //
@@ -81,6 +81,7 @@
 
 #include "custom_map_name.h"
 
+// The limits and defaults of the plan's numbers: the longest level name, the most frames, the frame rates, seconds, rooms and views, and what each defaults to
 enum
 {
 	kHudsonLongestLevelName = 31,
@@ -130,6 +131,7 @@ enum HudsonLightingWord
 	kHudsonLightingRelief
 };
 
+// What shadows= says: leave them as they are, off or on
 enum HudsonShadowsWord
 {
 	kHudsonShadowsAsTheyAre,
@@ -169,7 +171,7 @@ enum
 // access=: an access run stays at the menus and presses the Online access page's rows as a player does: Multiplayer's Online access row,
 // then Request access (request), or the same and Check again after accesswait= (check). Each press
 // is one fixed line in the log, and the page is pictured once the server's answer is on it. For the local rehearsal of beta.2's flow
-// (Third's, 2026-11-09). Added 2026-11-09 by Melanikus for the AvP port.
+// (2026-11-09). Added 2026-11-09 for the AvP port.
 // (Modified 2026-12-03 for the AvP port, version 118: newid, Make a new identity and Yes, went with the identity file.)
 enum
 {
@@ -180,7 +182,7 @@ enum
 
 // answer=: a net=host run doesn't let every joiner in by itself, as runs do. When a player asks, it opens its menu, as a host presses
 // Esc, and after answerafter= seconds presses Let in (letin) or Say no (no), with a picture of the asking line, the check code and the
-// rows just before. Added 2026-11-09 by Melanikus for the AvP port.
+// rows just before. Added 2026-11-09 for the AvP port.
 enum
 {
 	kHudsonAnswerNone = 0,
@@ -191,7 +193,7 @@ enum
 // yespage=: an access run sees the yes page, as a player does the first time a way online would use servers.cfg's line. Hudson pictures it
 // (server-yes.png) and presses "Yes, use this server" (yes) or "No, not now" (no). The yes holds for that run alone and is never kept
 // anywhere (relay_list.h, HudsonTest_RelayListShowsTheYesPage). Without yespage=, a Hudson run's line needs no yes, as nobody is there to
-// give it. Added 2026-11-10 by Melanikus (Third) for the AvP port, for the owner's rehearsal of beta.2's screens.
+// give it. Added 2026-11-10 for the AvP port, for a rehearsal of beta.2's screens.
 enum
 {
 	kHudsonYesPageNone = 0,
@@ -199,32 +201,34 @@ enum
 	kHudsonYesPageNo
 };
 
-// hostrow=: a net=host run hosts as a player does, online (hostrow=online; athome went with the Host row, 2026-11-10, the owner's ruling):
+// hostrow=: a net=host run hosts as a player does, online (hostrow=online; athome went with the Host row, 2026-11-10):
 // the Multiplayer page
 // pictured (multiplayer.png), then Start game, the game's page (host-config.png), the species page (host-species.png) and its Start row. Online, a server that hasn't answered
 // yet is waited for on that page as a player's is: "Asking the server..." (host-asking.png), then hosted, or after 30 s the words for no
-// answer (host-gaveup.png), and the run stops there. Without hostrow=, a host hosts from the code, as before. Added 2026-11-10 by Melanikus
-// (Third) for the AvP port.
+// answer (host-gaveup.png), and the run stops there. Without hostrow=, a host hosts from the code, as before. Added 2026-11-10
+// for the AvP port.
 enum
 {
 	kHudsonHostRowNone = 0,
 	kHudsonHostRowOnline
 };
 
-// hoston= and joinon=: the server a run hosts on, or joins a game on, named as servers.cfg names its line. The owner's rulings, 2026-11-11:
-// "they will choose their friends' server" and "No auto choice, they choose". So a host through the rows (hostrow=online) must name its
+// hoston= and joinon=: the server a run hosts on, or joins a game on, named as servers.cfg names its line. Players choose their friends' server, and nothing is chosen for them. So a host through the rows (hostrow=online) must name its
 // server, and nothing is ever chosen for it. hoston= waits, up to kHudsonMostHostOnSeconds, for that server to be on the Multiplayer page's
 // Host on row (a server is there only once it has approved this copy), chooses it, and pictures the page. joinon= makes a Find games run
 // (findgames=yes) press a game listed by that server, and no other. A plan's words are split at spaces, so a space in the name is written
 // as _ (New_York for "New York"); the name is then compared with the line's own, letter for letter. So a name with an _ of its own can't be
 // named, and no line is chosen by a guess. The name is 1 to kHudsonLongestServerName letters, digits, - and ., with single _ between them.
-// Added 2026-11-11 by Melanikus (Third) for the AvP port, for the owner's picture of a New York and a Frankfurt game.
+// Added 2026-11-11 for the AvP port, for a picture of a New York and a Frankfurt game.
 int const kHudsonLongestServerName = 31;          // servers.cfg's own most (servers_cfg.h, kServersCfgNameLetters); menus.cpp checks they agree
 int const kHudsonMostHostOnSeconds = 90;          // past the list's first visit to every line, at the menus' start
 
 int const kHudsonDefaultAccessWaitSeconds = 70;   // past the list's one call a minute from one address
+// The least accesswait= may be: just past the list's one call a minute
 int const kHudsonLeastAccessWaitSeconds = 61;
+// The most accesswait= may be, in seconds
 int const kHudsonMostAccessWaitSeconds = 3600;
+// How many seconds the host takes to answer a player asking to join, when answerafter= does not say
 int const kHudsonDefaultAnswerAfterSeconds = 3;
 int const kHudsonMostAnswerAfterSeconds = 15;     // well inside the 20 s a Hudson joiner waits for the host's word (menus.cpp)
 int const kHudsonMostPageHoldSeconds = 10;        // pagehold=: well inside the joiner's 40 s for the host's word, and the list's 15 s patience
@@ -243,6 +247,7 @@ enum HudsonHostileKind
 	kHudsonHostileFlood
 };
 
+// What a run has been asked to do: every word read from the command line, with the numbers and flags each one sets
 struct HudsonPlan
 {
 	char level[kHudsonLongestLevelName + 1];
@@ -286,7 +291,7 @@ struct HudsonPlan
 	int sayAtSeconds;     // say=: with net=host, the host sends the other player one chat line this many seconds after the smoke test, once in the
 	                      // run, 1 to 600 (added 2026-12-03, for the two-player test). 0: nothing is said
 	int saveAtSeconds;    // save=: this many seconds in, once in the run, the game is saved as the console's QUICKSAVE saves it (1 to 3600), for trying
-	                      // what saving writes on the real game (Frost 2026-11-23, Bishop 2's card for #294's Hudson round). 0: nothing is saved
+	                      // what saving writes on the real game (for #294's round of runs). 0: nothing is saved
 	int loadAtSeconds;    // loadat=: this many seconds in, once in the run, the save save= made is loaded as the console's QUICKLOAD loads it (after
 	                      // save='s time, up to 3600), for trying a save's round trip, a custom map's included (AvP #419; added 2026-12-08 for the
 	                      // AvP port). 0: nothing is loaded
@@ -356,36 +361,36 @@ struct HudsonPlan
 	bool flareEachHold;   // flare=yes: he throws a flare as each hold starts, for seeing what a flare's light does. See hudson.cpp
 	bool cloakedPredator; // cloak=yes: a cloaked Predator is made in front of him as each hold starts, for a picture of one. See hudson.cpp
 	int plotFilm;         // plotfilm=: the number of a plot message the first hold fires, so the level's film screen plays its film: 1 to 999. 0 means none is fired. See hudson.cpp
-	bool playFlares;      // flares=yes: with play=yes, he throws a flare at an alien he sees coming within 8 m (hudson_play.h; the owner 11-20)
-	bool playAimNearest;  // aimnearest=yes: with play=yes, his view and gun on the nearest alien, never firing (hudson_play.h; the owner 11-20)
-	bool playHoldGround;  // holdground=yes: with play=yes, an alien close ahead on his way and he stands or backs off (hudson_play.h; Bishop 11-20, the snowplow)
-	bool playDoorWalls;   // doorwalls=yes: with play=yes, a shut door is a wall on his grid till it opens, and a prop he breaks gets him a new grid (hudson_play.h; Frost 11-20)
+	bool playFlares;      // flares=yes: with play=yes, he throws a flare at an alien he sees coming within 8 m (hudson_play.h)
+	bool playAimNearest;  // aimnearest=yes: with play=yes, his view and gun on the nearest alien, never firing (hudson_play.h)
+	bool playHoldGround;  // holdground=yes: with play=yes, an alien close ahead on his way and he stands or backs off (hudson_play.h, the snowplow)
+	bool playDoorWalls;   // doorwalls=yes: with play=yes, a shut door is a wall on his grid till it opens, and a prop he breaks gets him a new grid (hudson_play.h)
 	int rearGuard;        // rearguard=MM: with play=yes, he sprints his way, and with an alien within MM (1000 to 20000) turns 3x as fast to the nearest on a ceiling,
-	                      //   then a wall, then the floor, running his way backwards; shootwithin= then fires at that one (hudson_play.h; the owner 11-20, 22:24, 22:27)
-	bool playStatus;      // status=on: with play=yes, one line on the screen: his step, its kind and target, and what he's doing (hudson_play.h; Frost 11-20)
-	bool filmClockOff;    // filmclock=off: no machine clock stamped in the film's corner (it's for join-films; the public films; Frost 11-20)
-	bool playRibbonOff;   // ribbon=off: with play=yes, his route isn't drawn on the floor (the public films; Frost 11-20)
-	bool playCrouchAnywhere;  // crouchanywhere=yes: with play=yes, his grid has a place wherever a crouched marine fits (hudson_grid.h; Frost 11-20, shft21)
+	                      //   then a wall, then the floor, running his way backwards; shootwithin= then fires at that one (hudson_play.h)
+	bool playStatus;      // status=on: with play=yes, one line on the screen: his step, its kind and target, and what he's doing (hudson_play.h)
+	bool filmClockOff;    // filmclock=off: no machine clock stamped in the film's corner (it's for join-films; the public films)
+	bool playRibbonOff;   // ribbon=off: with play=yes, his route isn't drawn on the floor (the public films)
+	bool playCrouchAnywhere;  // crouchanywhere=yes: with play=yes, his grid has a place wherever a crouched marine fits (hudson_grid.h, shft21)
 	int shootWithin;      // shootwithin=MM: with play=yes, he fires at the nearest alien once one has been nearer than this (1000 to 20000) for shootdelay= (hudson_play.h;
-	int shootDelay;       //   the owner 11-20: "less than 4m away with a delay of 500ms"); shootdelay=MS, 0 to 5000. 0: he holds his fire as before
+	int shootDelay;       // shootdelay=MS: how long he waits before firing, 0 to 5000. 0: he holds his fire as before
 	bool shootDelayAsked;
 	int dieRoll;          // dieroll=N: the game's own QUANTUM_ROLL (QuantumObjectDieRollOveride) before the level loads, 0 to 65535: every alternate place N mod its count
-	bool dieRollAsked;    //   (Bishop 11-20: the same layout on every A/B and full run; Frost). Without it, the game's own random roll
-	int watchMost;        // watchmost=S: with lanes=watch, his play is watched for at most S s of game time, 60 to 7200, not 3 minutes (the full-level run; Frost 11-20). 0: 3 minutes
-	bool viewNormals;     // normals=yes: the normals view, each polygon coloured by its facing at full brightness (avpx/renderer/shared/debug_view.h; render only; the owner 11-20)
+	bool dieRollAsked;    //   (the same layout on every A/B and full run). Without it, the game's own random roll
+	int watchMost;        // watchmost=S: with lanes=watch, his play is watched for at most S s of game time, 60 to 7200, not 3 minutes (the full-level run). 0: 3 minutes
+	bool viewNormals;     // normals=yes: the normals view, each polygon coloured by its facing at full brightness (avpx/renderer/shared/debug_view.h; render only)
 	bool viewNormalColours; // normalcolours=yes: each polygon coloured by its facing at full brightness (avpx/renderer/shared/debug_view.h; render only)
 	bool viewWireframe;   // wireframe=yes: everything drawn as lines, Rebellion's own WIREFRAMEMODE 3 (avpx/renderer/shared/debug_view.h; render only)
 	int supply;           // supply=N: with lanes=watch play=yes, the probe makes N aliens (1 to 8) at supplyat=, one every supplyEvery seconds; the level's own are kept still
 	int supplyAtX, supplyAtY, supplyAtZ;
 	int supplyEvery;      // supplyevery=: seconds between them, 1 to 120; 10 when not said
-	bool supplyAhead;     // supplyat=ahead: made in rooms by his way 15 to 40 m along it, the room list moving with him (hudson_supply.h; Frost 11-21)
-	bool supplyAround;    // supplyat=around: made around him as he moves, each in a room he can't see 15 to 25 m from him, while fewer than supply= are alive (Frost 11-20)
-	bool supplyGate;      // supplygate=ceiling: the supply's next alien only once the last one made has been on a ceiling, or is dead (hudson_lanes.h; the owner 11-20)
-	char supplyOpenSky[512];   // supplyopensky=room,room,...: the open-sky rooms, where the supply gate times out at 30 s (hudson_supply.h; Frost 11-21)
-	char supplyIn[512];   // supplyin=room,room,...: made only in these rooms (the corridors of his route), out of his sight, on his level (hudson_supply.h; Frost 11-20)
+	bool supplyAhead;     // supplyat=ahead: made in rooms by his way 15 to 40 m along it, the room list moving with him (hudson_supply.h)
+	bool supplyAround;    // supplyat=around: made around him as he moves, each in a room he can't see 15 to 25 m from him, while fewer than supply= are alive
+	bool supplyGate;      // supplygate=ceiling: the supply's next alien only once the last one made has been on a ceiling, or is dead (hudson_lanes.h)
+	char supplyOpenSky[512];   // supplyopensky=room,room,...: the open-sky rooms, where the supply gate times out at 30 s (hudson_supply.h)
+	char supplyIn[512];   // supplyin=room,room,...: made only in these rooms (the corridors of his route), out of his sight, on his level (hudson_supply.h)
 	bool recordVideo;     // a film of what's drawn, in the run's folder. See hudson_video.h. machine=shared has one unless it says film=no or record=numbers. Nothing else can, because reading frames back slows them
 	bool filmMenus;       // film=menus: the film starts at the first frame drawn, the menus' too, not at the level's, and is cut into clips, one for each picture of the menus (hudson.cpp,
-	                      // TakeVideoFrame). It needs a run with a film. Added 2026-11-10 by Melanikus (Third) for the AvP port, for the owner's showcase
+	                      // TakeVideoFrame). It needs a run with a film. Added 2026-11-10 for the AvP port, for showcase films
 	int pageHoldSeconds;  // pagehold=: with film=menus, each page the menus picture is held this many seconds first, 1 to 10, so the film shows it. 0 for none
 	bool breakVideo;      // break=video: the encoder fails for real part way, to prove that a run survives it. It needs a run with a film
 	bool breakPrisms;     // break=prisms: don't send the shadow prisms to the card, so that vision=check can be seen to notice. It needs vision=
@@ -418,9 +423,9 @@ struct HudsonPlan
 	int alienAtMore[kHudsonMostTogether - 1][3];
 	bool standAtSaid;     // standat=x,y,z: he stands here, instead of where the level starts the player
 	int standAtX, standAtY, standAtZ;
-	bool alienOnCeiling;  // alienon=ceiling: with lanes=yes, the alien is made hanging from the ceiling at alienat=, its own gravity up, for a run of the lane alone. alienon=floor is the default. Added 2026-11-19 by Melanikus (Frost)
-	bool lanes;           // lanes=yes: the lane probe (hudson_lanes.h): the player stands still at standat=, one alien is made at alienat=, 1999's aliens, and hudson-lanes.txt has a line a frame of the alien's route and whether it stays on the ceiling. Added 2026-11-19 by Melanikus (Frost)
-	bool lanesWatch;      // lanes=watch: the lane probe on the level as he plays it: the player stands still at standat=, nothing is kept still and no alien is made, and hudson-lanes.txt has a line a frame for every near alien (what it read and why its gravity is as it is). Added 2026-11-20 by Melanikus (Frost)
+	bool alienOnCeiling;  // alienon=ceiling: with lanes=yes, the alien is made hanging from the ceiling at alienat=, its own gravity up, for a run of the lane alone. alienon=floor is the default. Added 2026-11-19
+	bool lanes;           // lanes=yes: the lane probe (hudson_lanes.h): the player stands still at standat=, one alien is made at alienat=, 1999's aliens, and hudson-lanes.txt has a line a frame of the alien's route and whether it stays on the ceiling. Added 2026-11-19
+	bool lanesWatch;      // lanes=watch: the lane probe on the level as he plays it: the player stands still at standat=, nothing is kept still and no alien is made, and hudson-lanes.txt has a line a frame for every near alien (what it read and why its gravity is as it is). Added 2026-11-20
 	char follow[kHudsonLongestStrategyName + 1];   // follow=: the name of one thing in the level, often an NPC, whose place and state the log says once a second. Nothing means none. For #126's floating facehugger
 	bool walkSaid;        // walkfrom=x,y,z and walkto=x,y,z: he's put at walkfrom= and walks to walkto= as a player does, with the forward key. With dieat=, only once the level has started again. See "A WALK" in hudson.cpp
 	int walkFromX, walkFromY, walkFromZ;
@@ -432,7 +437,7 @@ struct HudsonPlan
 	int answerPress;      // answer=: from kHudsonAnswer...: a net=host run answers a player asking to join with that row. 0 for none: every joiner is let in, as before
 	int answerAfterSeconds; // answerafter=: the seconds the host's answer rows are up before the press, 1 to 15. Unless asked, 3
 	bool findGames;       // findgames=yes: a net=join run through the relay joins as a player does: Find Games, then the list's game's row, with pictures of the joining page asking (its check code) and let in. Otherwise the list's game is joined from the code, as before
-	bool menuPictures;    // menus=pictures: a run that stays at the menus, pictures five pages (main, Multiplayer, Online access, Options, Load Game) and the intro's copyright screen and logo, and ends, pressing nothing that sends. For seeing how the menus are drawn at a screen size (menu_shape.h). Added 2026-11-10 by Melanikus for the AvP port
+	bool menuPictures;    // menus=pictures: a run that stays at the menus, pictures five pages (main, Multiplayer, Online access, Options, Load Game) and the intro's copyright screen and logo, and ends, pressing nothing that sends. For seeing how the menus are drawn at a screen size (menu_shape.h). Added 2026-11-10 for the AvP port
 	int yesPage;          // yespage=: from kHudsonYesPage...: an access run sees the yes page and presses that row. 0 for none: the line needs no yes, as before (added 2026-11-10)
 	int hostRow;          // hostrow=: from kHudsonHostRow...: a net=host run hosts through the Multiplayer page's Host row, as a player does. 0 for none: it hosts from the code, as before (added 2026-11-10)
 	char hostOn[kHudsonLongestServerName + 1];   // hoston=: the server's name, each _ turned back into a space; "" for none (added 2026-11-11)
@@ -449,7 +454,9 @@ struct HudsonCompareCase
 	bool noDepth;         // what RELIEFDEPTH 0 does. Otherwise it's the depth the game starts with
 };
 
+// How many cases the compare run goes through
 int HudsonPlan_CompareCaseCount();
+// One case of the compare run, by its number; a number past the end gives the last
 const HudsonCompareCase &HudsonPlan_CompareCase(int number);
 
 // Where to stand to look at a polygon, and how good a wall it is.
@@ -475,7 +482,9 @@ bool HudsonPlan_PictureIsNamed(const char *path, const char *word);
 // In front of a wall, where each view looks from, and which way. The first looks straight at it. The second is turned, to see it on the slant, where a depth map should shift more. The third looks straight at it again
 // from a step along the wall, because a depth map that's right holds still against the wall when the camera moves, and one that's wrong slides. The rest are the same again the other way round, and then further.
 int HudsonPlan_WallViewDegrees(int view);
+// How far along the wall, in millimetres, this wall view is from where he first stood
 int HudsonPlan_WallViewStep(int view);
+// Which way this wall view looks, as a distance along the world's two level directions, turned from the direction to the wall
 void HudsonPlan_WallViewDirection(int view, int towardsX, int towardsZ, int *x, int *z);
 
 // How far that view's step is from where he first stood, along the world's two level directions. It's square to the way to the wall, so he stays the same distance from it.
@@ -487,7 +496,7 @@ double HudsonPlan_OnePictureCovers(double wallLength, double pictureCoordinatesR
 // Is a run being asked for? It needs both words, each on its own. Without them, none of this exists.
 bool HudsonPlan_IsAskedFor(const char *commandLine);
 
-// #198, a clean early stop (added 2026-11-10 by Melanikus (Third) for the AvP port). A file of this name in the run's own folder
+// #198, a clean early stop (added 2026-11-10 for the AvP port). A file of this name in the run's own folder
 // (HudsonRun\My Games\Aliens versus Predator, or the second copy's) asks the run to end, as if it had reached its time: so its result is
 // written and its film finished, which closing the window doesn't promise. tools\hudson\stop-run.ps1 makes it.
 static const char *const kHudsonStopFileName = "hudson-stop";
@@ -502,39 +511,73 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan);
 
 // Why a plan was refused.
 extern const char *const kHudsonRefusedNotNameAndValue;
+// The words a run is refused with: "botfight= is alien, marine, flame, predator, plasma, xenoborg, queen, facehugger or sentry"
 extern const char *const kHudsonRefusedBotFightUnknown;
+// The words a run is refused with: "fps= is a number from 10 to 1000, or uncapped"
 extern const char *const kHudsonRefusedFramesPerSecond;
+// The words a run is refused with: "killkind= (marine, predator, xenoborg or queen), killat=x,y,z and killer= (host or join) go together, on a net= run with coop=yes"
 extern const char *const kHudsonRefusedKillWords;
+// The words a run is refused with: "pictures= can only be no, and only on a net= run"
 extern const char *const kHudsonRefusedPicturesWord;
+// The words a run is refused with: "ratetest= can only be fall or flame"
 extern const char *const kHudsonRefusedRateTest;
+// The words a run is refused with: "access= can only be request or check"
 extern const char *const kHudsonRefusedAccessWord;
+// The words a run is refused with: "access= stays at the menus to press the Online access page, so it can't be a net= run"
 extern const char *const kHudsonRefusedAccessWithNet;
+// The words a run is refused with: "accesswait= is a number of seconds"
 extern const char *const kHudsonRefusedAccessWaitNotANumber;
+// The words a run is refused with: "accesswait= is from 61 seconds, past the list's minute between calls, to 3600"
 extern const char *const kHudsonRefusedAccessWaitOutOfRange;
+// The words a run is refused with: "accesswait= says when Check again is pressed, so it needs access=check"
 extern const char *const kHudsonRefusedAccessWaitWithoutCheck;
+// The words a run is refused with: "menus= can only be pictures"
 extern const char *const kHudsonRefusedMenusWord;
+// The words a run is refused with: "menus=pictures stays at the menus and pictures them, so it can't be a net= or an access= run"
 extern const char *const kHudsonRefusedMenusWithOthers;
+// The words a run is refused with: "answer= can only be letin or no"
 extern const char *const kHudsonRefusedAnswerWord;
+// The words a run is refused with: "answer= is the host's answer to a player asking to join, so it needs net=host"
 extern const char *const kHudsonRefusedAnswerWithoutHost;
+// The words a run is refused with: "answerafter= is a number of seconds"
 extern const char *const kHudsonRefusedAnswerAfterNotANumber;
+// The words a run is refused with: "answerafter= is from 1 to 15 seconds, well inside the joiner's 20 s wait"
 extern const char *const kHudsonRefusedAnswerAfterOutOfRange;
+// The words a run is refused with: "answerafter= says when the host answers, so it needs answer="
 extern const char *const kHudsonRefusedAnswerAfterWithoutAnswer;
+// The words a run is refused with: "answer= presses the host's rows when a player asks to join, and -relayhost lets every joiner in without asking, so they'd never come: start the host with -askjoiners"
 extern const char *const kHudsonRefusedAnswerWithRelayHost;
+// The words a run is refused with: "findgames= can only be yes"
 extern const char *const kHudsonRefusedFindGamesWord;
+// The words a run is refused with: "findgames= is a joiner's way in, through Find Games, so it needs net=join"
 extern const char *const kHudsonRefusedFindGamesWithoutJoin;
+// The words a run is refused with: "yespage= can only be yes or no"
 extern const char *const kHudsonRefusedYesPageWord;
+// The words a run is refused with: "yespage= is the yes page an access run's first press opens, so it needs access=request or access=check"
 extern const char *const kHudsonRefusedYesPageWithoutAccess;
+// The words a run is refused with: "hostrow= can only be online: beta.2 hosts online only, through a server's relay"
 extern const char *const kHudsonRefusedHostRowWord;
+// The words a run is refused with: "hostrow= is a host's way in, through the Multiplayer page's Host row, so it needs net=host"
 extern const char *const kHudsonRefusedHostRowWithoutHost;
+// The words a run is refused with: "hostrow= hosts through the Multiplayer page's rows, and -relayhost or -askjoiners host by themselves as the menus start, so the rows would never be pressed"
 extern const char *const kHudsonRefusedHostRowWithRelayAuto;
+// The words a run is refused with: "hostrow= presses Start game, a deathmatch's way in, so it can't be a coop=yes run"
 extern const char *const kHudsonRefusedHostRowWithCoop;
+// The words a run is refused with: "hostrow=online needs hoston=, the server to choose on the Host on row: nothing is chosen for a player, so a run names its own"
 extern const char *const kHudsonRefusedHostRowWithoutHostOn;
+// The words a run is refused with: "hoston= is a servers.cfg line's name: 1 to 31 letters, digits, - and ., with a single _ for each space between them"
 extern const char *const kHudsonRefusedHostOnName;
+// The words a run is refused with: "hoston= chooses on the Multiplayer page's Host on row, which only hostrow=online goes through, so it needs hostrow=online"
 extern const char *const kHudsonRefusedHostOnWithoutHostRow;
+// The words a run is refused with: "joinon= is a servers.cfg line's name: 1 to 31 letters, digits, - and ., with a single _ for each space between them"
 extern const char *const kHudsonRefusedJoinOnName;
+// The words a run is refused with: "joinon= chooses among Find games' games, so it needs findgames=yes"
 extern const char *const kHudsonRefusedJoinOnWithoutFindGames;
+// The words a run is refused with: "botweapon= can only be blades or plasma"
 extern const char *const kHudsonRefusedBotWeapon;
+// The words a run is refused with: "deathway= has to be a number from 0 to 99"
 extern const char *const kHudsonRefusedDeathWay;
+// The words a run is refused with: "vsync= can only be off"
 extern const char *const kHudsonRefusedVsync;
 
 // When is the frame after this one due, given when this one was due and what the clock says now? It counts from when this frame was due, not from when it really went. A short sleep and the screen's own refresh can both make a frame late, and if each frame counted from when it really went, every late frame would be lost for good: a run asked for 60 on a 240 Hz screen comes out near 48. Counting this way, the next frame makes up for a late one, and the average holds. Very late is different, like a level loading: making that up would be a burst of frames as fast as they can go, so the count starts again from now.
@@ -544,278 +587,549 @@ inline long long HudsonNextFrameDue(long long thisFrameWasDue, long long now, lo
 
 	return now - next > ticksEachFrame ? now : next;
 }
+// The words a run is refused with: "botfight= is for a net= run with coop=yes"
 extern const char *const kHudsonRefusedBotFightWithoutCoop;
+// The words a run is refused with: "friendlyfire= can only be off"
 extern const char *const kHudsonRefusedFriendlyFireNotOff;
+// The words a run is refused with: "friendlyfire= is for a net= run with coop=yes"
 extern const char *const kHudsonRefusedFriendlyFireWithoutCoop;
+// The words a run is refused with: "stock= can only be yes: without it, every flag is on, as for every player"
 extern const char *const kHudsonRefusedStockNotYes;
+// The words a run is refused with: "floorislava= can only be off: without it, the alien ways are on, as for every player"
 extern const char *const kHudsonRefusedFloorIsLavaNotOff;
+// The words a run is refused with: "lanes= is yes (one alien made for the player standing still) or watch (the level as he plays it)"
 extern const char *const kHudsonRefusedLanesNotYes;
+// The words a run is refused with: "lanes=yes needs one alienat= place for its alien and a standat= place for the player"
 extern const char *const kHudsonRefusedLanesNeedsPlaces;
+// The words a run is refused with: "a lane probe (lanes=yes or watch) is the player standing still while aliens come for him: it can't go with rooms=, combat=, watch=, holdfire=, watchfrom=, together=, play= (lanes=yes; lanes=watch takes it: he plays from the level's start), net=, gun=, a walk, a nav, a route or a strategy"
 extern const char *const kHudsonRefusedLanesNotAlone;
+// The words a run is refused with: "lanes=watch needs a standat= place for the player, or play=yes (he plays from the level's own start)"
 extern const char *const kHudsonRefusedLanesWatchNeedsStand;
+// The words a run is refused with: "lanes=watch with play=yes has him play from the level's own start, so it can't go with standat="
 extern const char *const kHudsonRefusedLanesPlayNoStand;
+// The words a run is refused with: "lanes=watch is the level as he plays it: it makes no alien of its own, so it can't go with alienat= or alienon="
 extern const char *const kHudsonRefusedLanesWatchNoAlien;
+// The words a run is refused with: "alienon= is floor or ceiling"
 extern const char *const kHudsonRefusedAlienOnNotFloorOrCeiling;
+// The words a run is refused with: "alienon= says where the lane probe's alien is made, so it needs lanes=yes"
 extern const char *const kHudsonRefusedAlienOnWithoutLanes;
+// The words a run is refused with: "a word after -hudson has a name it doesn't know"
 extern const char *const kHudsonRefusedUnknownName;
+// The words a run is refused with: "something after -hudson is there twice"
 extern const char *const kHudsonRefusedAskedTwice;
+// The words a run is refused with: "level= is missing"
 extern const char *const kHudsonRefusedNoLevel;
+// The words a run is refused with: "level= is too long"
 extern const char *const kHudsonRefusedLevelTooLong;
+// The words a run is refused with: "level= has a character no level's name has"
 extern const char *const kHudsonRefusedLevelCharacter;
+// The words a run is refused with: "frames= is missing"
 extern const char *const kHudsonRefusedNoFrames;
+// The words a run is refused with: "frames= isn't a number"
 extern const char *const kHudsonRefusedFramesNotANumber;
+// The words a run is refused with: "frames= is out of its range"
 extern const char *const kHudsonRefusedFramesOutOfRange;
+// The words a run is refused with: "seconds= isn't a number"
 extern const char *const kHudsonRefusedSecondsNotANumber;
+// The words a run is refused with: "seconds= is out of its range"
 extern const char *const kHudsonRefusedSecondsOutOfRange;
+// The words a run is refused with: "rooms= isn't a number"
 extern const char *const kHudsonRefusedRoomsNotANumber;
+// The words a run is refused with: "rooms= is out of its range"
 extern const char *const kHudsonRefusedRoomsOutOfRange;
+// The words a run is refused with: "views= isn't a number"
 extern const char *const kHudsonRefusedViewsNotANumber;
+// The words a run is refused with: "views= is out of its range"
 extern const char *const kHudsonRefusedViewsOutOfRange;
+// The words a run is refused with: "views= means nothing without rooms="
 extern const char *const kHudsonRefusedViewsWithoutRooms;
+// The words a run is refused with: "hold= isn't a number"
 extern const char *const kHudsonRefusedHoldNotANumber;
+// The words a run is refused with: "hold= is out of its range"
 extern const char *const kHudsonRefusedHoldOutOfRange;
+// The words a run is refused with: "nav= isn't a number"
 extern const char *const kHudsonRefusedNavNotANumber;
+// The words a run is refused with: "nav= is out of its range"
 extern const char *const kHudsonRefusedNavOutOfRange;
+// The words a run is refused with: "nav= needs a marine who starts in one room: rooms=1"
 extern const char *const kHudsonRefusedNavWithoutOneRoom;
+// The words a run is refused with: "nav= walks away, so it can't go with wall="
 extern const char *const kHudsonRefusedNavWithWall;
+// The words a run is refused with: "route= is empty"
 extern const char *const kHudsonRefusedRouteEmpty;
+// The words a run is refused with: "route= is too long"
 extern const char *const kHudsonRefusedRouteTooLong;
+// The words a run is refused with: "route= can only have letters, digits, - and _"
 extern const char *const kHudsonRefusedRouteCharacter;
+// The words a run is refused with: "route= needs a marine who starts in one room: rooms=1"
 extern const char *const kHudsonRefusedRouteWithoutOneRoom;
+// The words a run is refused with: "route= walks away, so it can't go with wall="
 extern const char *const kHudsonRefusedRouteWithWall;
+// The words a run is refused with: "pace= can only be walk or run"
 extern const char *const kHudsonRefusedPaceUnknown;
+// The words a run is refused with: "pace= is how fast he walks, so it needs nav= or route="
 extern const char *const kHudsonRefusedPaceWithoutWalking;
+// The words a run is refused with: "map= can only be grid or rays"
 extern const char *const kHudsonRefusedMapUnknown;
+// The words a run is refused with: "map= is how he finds his way, so it needs nav= or route="
 extern const char *const kHudsonRefusedMapWithoutWalking;
+// The words a run is refused with: "framehold= can only be off"
 extern const char *const kHudsonRefusedFrameHoldNotOff;
+// The words a run is refused with: "framehold= is about a walk, so it needs nav= or route="
 extern const char *const kHudsonRefusedFrameHoldWithoutWalking;
+// The words a run is refused with: "hold= means nothing without rooms="
 extern const char *const kHudsonRefusedHoldWithoutRooms;
+// The words a run is refused with: "lighting= isn't gouraud, perpixel, normals or relief"
 extern const char *const kHudsonRefusedLightingUnknown;
+// The words a run is refused with: "shadows= isn't on or off"
 extern const char *const kHudsonRefusedShadowsUnknown;
+// The words a run is refused with: "record= isn't numbers, pictures or video"
 extern const char *const kHudsonRefusedRecordUnknown;
+// The words a run is refused with: "record=pictures means nothing without rooms=, a gun, a walk or looksun="
 extern const char *const kHudsonRefusedPicturesWithoutRooms;
+// The words a run is refused with: "holdseconds= isn't a number"
 extern const char *const kHudsonRefusedHoldSecondsNotANumber;
+// The words a run is refused with: "holdseconds= is out of its range"
 extern const char *const kHudsonRefusedHoldSecondsOutOfRange;
+// The words a run is refused with: "hold= and holdseconds= are two answers to one question"
 extern const char *const kHudsonRefusedHoldTwoWays;
+// The words a run is refused with: "tourfrom= has no name"
 extern const char *const kHudsonRefusedTourFromEmpty;
+// The words a run is refused with: "tourfrom= is too long"
 extern const char *const kHudsonRefusedTourFromTooLong;
+// The words a run is refused with: "tourfrom= has a character no room's name has"
 extern const char *const kHudsonRefusedTourFromCharacter;
+// The words a run is refused with: "tourfrom= means nothing without more than one room"
 extern const char *const kHudsonRefusedTourFromWithoutATour;
+// The words a run is refused with: "steam= can only be yes"
 extern const char *const kHudsonRefusedSteamNotYes;
+// The words a run is refused with: "strategy=, combat=, nav= and more than one room each take over what he does, so a run can only ask for one of them"
 extern const char *const kHudsonRefusedOneJobAtATime;
+// The words a run is refused with: "bright= can only be yes"
 extern const char *const kHudsonRefusedBrightNotYes;
+// The words a run is refused with: "bright= is for seeing what vision= finds, so it needs vision="
 extern const char *const kHudsonRefusedBrightWithoutVision;
+// The words a run is refused with: "gun= has to be a weapon slot, from 1 to 14, or 15 for each in turn"
 extern const char *const kHudsonRefusedGunNotASlot;
+// The words a run is refused with: "species= can only be predator or alien"
 extern const char *const kHudsonRefusedSpeciesNotPredator;
+// The words a run is refused with: "species= is for trying a gun in his own hands, so it needs gun="
 extern const char *const kHudsonRefusedSpeciesWithoutGun;
+// The words a run is refused with: "gunalien= can only be yes"
 extern const char *const kHudsonRefusedGunAlienNotYes;
+// The words a run is refused with: "gunmarine= can only be yes"
 extern const char *const kHudsonRefusedGunMarineNotYes;
+// The words a run is refused with: "gunmarine= shows the model for a gun, so it needs gun="
 extern const char *const kHudsonRefusedGunMarineWithoutGun;
+// The words a run is refused with: "gunalien= makes something for a gun to hit, so it needs gun="
 extern const char *const kHudsonRefusedGunAlienWithoutGun;
+// The words a run is refused with: "play= can only be yes"
 extern const char *const kHudsonRefusedPlayNotYes;
+// The words a run is refused with: "play= is him playing the level himself, so it can't go with rooms=, gun= or botfight="
 extern const char *const kHudsonRefusedPlayWithSomethingElse;
+// The words a run is refused with: "play= with net= is two Hudsons playing a level of a campaign together, so it needs coop=yes"
 extern const char *const kHudsonRefusedPlayNetWithoutCoop;
+// The words a run is refused with: "class= can only be shotgun, revolver or m79"
 extern const char *const kHudsonRefusedClassNotOne;
+// The words a run is refused with: "class= is for trying a gun as that class, so it needs gun="
 extern const char *const kHudsonRefusedClassWithoutGun;
+// The words a run is refused with: "class= is a marine's class, so it can't go with species=predator"
 extern const char *const kHudsonRefusedClassAsPredator;
+// The words a run is refused with: "coop= and coopend= are for a net= run"
 extern const char *const kHudsonRefusedCoopWithoutNet;
+// The words a run is refused with: "meets= can only be yes"
 extern const char *const kHudsonRefusedMeetsNotYes;
+// The words a run is refused with: "meetsagain= isn't a number of seconds from 1 to 3600"
 extern const char *const kHudsonRefusedMeetsAgainNotANumber;
+// The words a run is refused with: "meetsagain= needs meets=yes, whose first reading it is the second of"
 extern const char *const kHudsonRefusedMeetsAgainWithoutMeets;
+// The words a run is refused with: "dieat= isn't a number of seconds from 1 to 3600"
 extern const char *const kHudsonRefusedDieAtNotANumber;
+// The words a run is refused with: "say= isn't a number of seconds from 1 to 600"
 extern const char *const kHudsonRefusedSayAtNotANumber;
+// The words a run is refused with: "say= is the host's chat line to the other player, so it needs net=host"
 extern const char *const kHudsonRefusedSayAtWithoutHost;
+// The words a run is refused with: "save= isn't a number of seconds from 1 to 3600"
 extern const char *const kHudsonRefusedSaveNotANumber;
+// The words a run is refused with: "save= saves a single-player game: the game saves none in a network game (savegame.cpp, SaveGameAllowed)"
 extern const char *const kHudsonRefusedSaveInANetGame;
+// The words a run is refused with: "loadat= loads the save save= made: it needs save=, and a time after save='s, up to 3600 seconds"
 extern const char *const kHudsonRefusedLoadAtWithoutSave;
+// The words a run is refused with: "saveafterload= isn't a number of seconds from 1 to 3600"
 extern const char *const kHudsonRefusedSaveAfterLoadNotANumber;
+// The words a run is refused with: "saveafterload= saves again after loadat='s load: it needs loadat= (and so save=)"
 extern const char *const kHudsonRefusedSaveAfterLoadWithoutLoad;
+// The words a run is refused with: "restartat= isn't a number of seconds from 1 to 3600"
 extern const char *const kHudsonRefusedRestartAtNotANumber;
+// The words a run is refused with: "restartat= is single player's Restart Level, so it can't go with net="
 extern const char *const kHudsonRefusedRestartAtInANetGame;
+// The words a run is refused with: "save= saves a single-player game: class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost) and saves none in"
 extern const char *const kHudsonRefusedSaveInASkirmish;
+// The words a run is refused with: "levelfilms= can only be yes"
 extern const char *const kHudsonRefusedLevelFilmsNotYes;
+// The words a run is refused with: "screen= is second, main or away"
 extern const char *const kHudsonRefusedScreenWord;
+// The words a run is refused with: "windowslot= is a number from 0 to 3, and less than windowsof="
 extern const char *const kHudsonRefusedWindowSlot;
+// The words a run is refused with: "windowsof= is a number from 1 to 4"
 extern const char *const kHudsonRefusedWindowsOf;
+// The words a run is refused with: "windowslot= and windowsof= share out the second screen, so they mean nothing with screen=main"
 extern const char *const kHudsonRefusedWindowPartsOnMain;
 extern const char *const kHudsonRefusedWindowPartsAway;   // added 2026-12-05 for the AvP port
 extern const char *const kHudsonRefusedShowAway;          // added 2026-12-05 for the AvP port
+// The words a run is refused with: "windowbig= is the number of the window with the big part of the second screen, and it needs windowsof=2"
 extern const char *const kHudsonRefusedWindowBig;
+// The words a run is refused with: "look= is yes or no"
 extern const char *const kHudsonRefusedLookNotYesOrNo;
+// The words a run is refused with: "siege= has no room name"
 extern const char *const kHudsonRefusedSiegeEmpty;
+// The words a run is refused with: "siege= has a room name that's too long"
 extern const char *const kHudsonRefusedSiegeTooLong;
+// The words a run is refused with: "siege= has a character a room name can't have here"
 extern const char *const kHudsonRefusedSiegeCharacter;
+// The words a run is refused with: "siege= is for a pair of games with coop=yes, and it's a fight of its own, so it has no other fight, kill, walk or hostile test"
 extern const char *const kHudsonRefusedSiegeNeedsAPair;
+// The words a run is refused with: "siegefrom= has no room name"
 extern const char *const kHudsonRefusedSiegeFromEmpty;
+// The words a run is refused with: "siegefrom= has a room name that's too long"
 extern const char *const kHudsonRefusedSiegeFromTooLong;
+// The words a run is refused with: "siegefrom= has a character a room name can't have here: write a space as _"
 extern const char *const kHudsonRefusedSiegeFromCharacter;
+// The words a run is refused with: "siegefrom= says where a siege's enemies come from, so it needs siege="
 extern const char *const kHudsonRefusedSiegeFromWithoutSiege;
+// The words a run is refused with: "remoterelay= has no address"
 extern const char *const kHudsonRefusedRemoteRelayEmpty;
+// The words a run is refused with: "remoterelay= is longer than an IPv4 address can be"
 extern const char *const kHudsonRefusedRemoteRelayTooLong;
+// The words a run is refused with: "remoterelay= has a character an IPv4 address can't have: digits and . only"
 extern const char *const kHudsonRefusedRemoteRelayCharacter;
+// The words a run is refused with: "remoterelay= says which relay a network run may use, so it needs net="
 extern const char *const kHudsonRefusedRemoteRelayWithoutNet;
+// The words a run is refused with: "remoterelay= takes a run beyond this machine, where the other end could be anybody's game, so it can't be a hostile= run"
 extern const char *const kHudsonRefusedRemoteRelayHostile;
+// The words a run is refused with: "stepseconds= is a whole number of seconds, from 10 to 600"
 extern const char *const kHudsonRefusedStepSeconds;
+// The words a run is refused with: "stepseconds= is how long a step of play=yes may take, so it needs play=yes"
 extern const char *const kHudsonRefusedStepSecondsWithoutPlay;
+// The words a run is refused with: "siegefar= has no room name"
 extern const char *const kHudsonRefusedSiegeFarEmpty;
+// The words a run is refused with: "siegefar= has a room name that's too long"
 extern const char *const kHudsonRefusedSiegeFarTooLong;
+// The words a run is refused with: "siegefar= has a character a room name can't have here: write a space as _"
 extern const char *const kHudsonRefusedSiegeFarCharacter;
+// The words a run is refused with: "custommap= has no map name"
 extern const char *const kHudsonRefusedCustomMapEmpty;
+// The words a run is refused with: "custommap= isn't a name a custom map can have (see custom_map_name.h)"
 extern const char *const kHudsonRefusedCustomMapName;
+// The words a run is refused with: "menuread= can only be all"
 extern const char *const kHudsonRefusedMenuReadValue;
+// The words a run is refused with: "menuread=all reads the Custom maps page, so it needs custommap="
 extern const char *const kHudsonRefusedMenuReadWithoutCustomMap;
+// The words a run is refused with: "levelstart= is a whole number of seconds from 10 to 600"
 extern const char *const kHudsonRefusedLevelStart;
+// The words a run is refused with: "siegefar= says where a siege's xenoborgs come from, so it needs siege="
 extern const char *const kHudsonRefusedSiegeFarWithoutSiege;
+// The words a run is refused with: "look= is for a pair of games playing the campaign, with no walk or hostile test of its own"
 extern const char *const kHudsonRefusedLookNeedsAPair;
+// The words a run is refused with: "filmskip= isn't a number of seconds from 1 to 3600"
 extern const char *const kHudsonRefusedFilmSkipNotANumber;
+// The words a run is refused with: "filmskip= needs levelfilms=yes, or there's no film for it to stop"
 extern const char *const kHudsonRefusedFilmSkipWithoutFilms;
+// The words a run is refused with: "difficulty= can only be easy, medium or hard"
 extern const char *const kHudsonRefusedDifficultyUnknown;
+// The words a run is refused with: "listplace= isn't a place on the list"
 extern const char *const kHudsonRefusedListPlaceNotANumber;
+// The words a run is refused with: "listplace= chooses the species along with the level, so it can't go with species="
 extern const char *const kHudsonRefusedListPlaceWithSpecies;
+// The words a run is refused with: "listplace= chooses what he plays, so it can't go with class="
 extern const char *const kHudsonRefusedListPlaceWithClass;
+// The words a run is refused with: "listplace= is a skirmish, which is one machine, so it can't go with net="
 extern const char *const kHudsonRefusedListPlaceWithNet;
+// The words a run is refused with: "gun= tries a marine's or a Predator's gun, so it can't go with species=alien"
 extern const char *const kHudsonRefusedAlienWithGun;
+// The words a run is refused with: "gun= tries a gun in the player's own hands, so a run with a marine for the camera to follow can't do it too"
 extern const char *const kHudsonRefusedGunWithAMarine;
+// The words a run is refused with: "flare= can only be yes"
 extern const char *const kHudsonRefusedFlareNotYes;
+// The words a run is refused with: "a flare changes what's on the screen, so a run that compares it, with vision= or compare=, can't have flare="
 extern const char *const kHudsonRefusedFlareSpoilsComparing;
+// The words a run is refused with: "flare= throws one as each hold starts, so it needs a run that stands in rooms and looks round"
 extern const char *const kHudsonRefusedFlareWithoutHolds;
+// The words a run is refused with: "cloak= can only be yes"
 extern const char *const kHudsonRefusedCloakNotYes;
+// The words a run is refused with: "a cloaked Predator changes what's on the screen, so a run that compares it, with vision= or compare=, can't have cloak="
 extern const char *const kHudsonRefusedCloakSpoilsComparing;
+// The words a run is refused with: "cloak= makes one as each hold starts, so it needs a run that stands in rooms and looks round"
 extern const char *const kHudsonRefusedCloakWithoutHolds;
+// The words a run is refused with: "plotfilm= isn't a number"
 extern const char *const kHudsonRefusedPlotFilmNotANumber;
+// The words a run is refused with: "plotfilm= is out of its range"
 extern const char *const kHudsonRefusedPlotFilmOutOfRange;
+// The words a run is refused with: "plotfilm= fires its message as the first hold starts, so it needs a run that stands in rooms and looks round"
 extern const char *const kHudsonRefusedPlotFilmWithoutHolds;
+// The words a run is refused with: "flares= can only be yes"
 extern const char *const kHudsonRefusedFlaresNotYes;
+// The words a run is refused with: "flares= has him throw flares at aliens as he plays, so it needs play=yes"
 extern const char *const kHudsonRefusedFlaresWithoutPlay;
+// The words a run is refused with: "aimnearest= can only be yes"
 extern const char *const kHudsonRefusedAimNearestNotYes;
+// The words a run is refused with: "aimnearest= has his view on the nearest alien as he plays, so it needs play=yes"
 extern const char *const kHudsonRefusedAimNearestWithoutPlay;
+// The words a run is refused with: "holdground= can only be yes"
 extern const char *const kHudsonRefusedHoldGroundNotYes;
+// The words a run is refused with: "holdground= has him stand or back off from an alien close ahead as he plays, so it needs play=yes"
 extern const char *const kHudsonRefusedHoldGroundWithoutPlay;
+// The words a run is refused with: "crouchanywhere= can only be yes"
 extern const char *const kHudsonRefusedCrouchAnywhereNotYes;
+// The words a run is refused with: "crouchanywhere= lets his way go wherever he fits crouched as he plays, so it needs play=yes"
 extern const char *const kHudsonRefusedCrouchAnywhereWithoutPlay;
+// The words a run is refused with: "crouchat= isn't a number of seconds from 1 to 600"
 extern const char *const kHudsonRefusedCrouchAtNotANumber;
+// The words a run is refused with: "crouchat= holds crouch from then on, and play=yes crouches as his way needs, so they can't go together"
 extern const char *const kHudsonRefusedCrouchAtWithPlay;
+// The words a run is refused with: "walklook= isn't a number of seconds from 6 to 600"
 extern const char *const kHudsonRefusedWalkLookNotANumber;
+// The words a run is refused with: "walklook= is how long he looks once he has walked, so it needs walkfrom= and walkto="
 extern const char *const kHudsonRefusedWalkLookWithoutWalk;
+// The words a run is refused with: "watchmost= is the most seconds of game time the watch plays, from 60 to 7200"
 extern const char *const kHudsonRefusedWatchMostOutOfRange;
+// The words a run is refused with: "dieroll= is the game's QUANTUM_ROLL, a whole number from 0 to 65535"
 extern const char *const kHudsonRefusedDieRollOutOfRange;
+// The words a run is refused with: "watchmost= is how long the lane probe's watch plays, so it needs lanes=watch"
 extern const char *const kHudsonRefusedWatchMostWithoutWatch;
+// The words a run is refused with: "normals= can only be yes"
 extern const char *const kHudsonRefusedNormalsNotYes;
+// The words a run is refused with: "wireframe= can only be yes"
 extern const char *const kHudsonRefusedWireframeNotYes;
+// The words a run is refused with: "normalcolours= can only be yes"
 extern const char *const kHudsonRefusedNormalColoursNotYes;
+// The words a run is refused with: "supply= is the lane probe's own aliens while he plays, so it needs lanes=watch and play=yes"
 extern const char *const kHudsonRefusedSupplyWithoutPlay;
+// The words a run is refused with: "supply= and supplyat= go together: how many aliens, and the place they're made at"
 extern const char *const kHudsonRefusedSupplyNeedsPlace;
+// The words a run is refused with: "supply= is 1 to 8 aliens, supplyevery= 1 to 120 seconds"
 extern const char *const kHudsonRefusedSupplyOutOfRange;
+// The words a run is refused with: "supplygate= can only be ceiling"
 extern const char *const kHudsonRefusedSupplyGateNotCeiling;
+// The words a run is refused with: "doorwalls= can only be yes"
 extern const char *const kHudsonRefusedDoorWallsNotYes;
+// The words a run is refused with: "doorwalls= keeps his way to open doors as he plays, so it needs play=yes"
 extern const char *const kHudsonRefusedDoorWallsWithoutPlay;
+// The words a run is refused with: "ribbon= can only be off"
 extern const char *const kHudsonRefusedRibbonNotOff;
+// The words a run is refused with: "filmclock= can only be off"
 extern const char *const kHudsonRefusedFilmClockNotOff;
+// The words a run is refused with: "status= can only be on"
 extern const char *const kHudsonRefusedStatusNotOn;
+// The words a run is refused with: "rearguard= is how near an alien has to be for him to turn to it, from 1000 to 20000 mm"
 extern const char *const kHudsonRefusedRearGuardOutOfRange;
+// The words a run is refused with: "rearguard= has him look back at close aliens as he plays, so it needs play=yes"
 extern const char *const kHudsonRefusedRearGuardWithoutPlay;
+// The words a run is refused with: "shootwithin= is how near an alien has to be for him to fire, from 1000 to 20000 mm"
 extern const char *const kHudsonRefusedShootWithinOutOfRange;
+// The words a run is refused with: "shootdelay= is how long it has to be that near first, from 0 to 5000 ms"
 extern const char *const kHudsonRefusedShootDelayOutOfRange;
+// The words a run is refused with: "shootdelay= is the wait before he fires at a close alien, so it needs shootwithin="
 extern const char *const kHudsonRefusedShootDelayWithoutWithin;
+// The words a run is refused with: "shootwithin= has him fire at close aliens as he plays, so it needs play=yes"
 extern const char *const kHudsonRefusedShootWithinWithoutPlay;
+// The words a run is refused with: "supplygate= waits for the supply's last alien to reach a ceiling, so it needs supply="
 extern const char *const kHudsonRefusedSupplyGateWithoutSupply;
+// The words a run is refused with: "supplyin= and supplyat= both say where the supply's aliens are made: one of them"
 extern const char *const kHudsonRefusedSupplyInAndAt;
+// The words a run is refused with: "supplyin= is room names (letters, digits, _ - ?) with commas between them"
 extern const char *const kHudsonRefusedSupplyInName;
+// The words a run is refused with: "lamp= isn't on, off or blink"
 extern const char *const kHudsonRefusedLampUnknown;
+// The words a run is refused with: "the lamp changes what's on the screen, so a run that compares it, with vision= or compare=, can't have lamp=on or lamp=blink"
 extern const char *const kHudsonRefusedLampSpoilsComparing;
+// The words a run is refused with: "lampkind= isn't real or painted"
 extern const char *const kHudsonRefusedLampKindUnknown;
+// The words a run is refused with: "lampat= isn't shoulder or wide"
 extern const char *const kHudsonRefusedLampAtUnknown;
+// The words a run is refused with: "lampat= is about the real lamp, so it needs lampkind=real"
 extern const char *const kHudsonRefusedLampWordsWithoutReal;
+// The words a run is refused with: "record=video slows the frames it records, so a run that measures time can't have it: it needs machine=shared"
 extern const char *const kHudsonRefusedVideoMeasuresTime;
+// The words a run is refused with: "net= isn't host or join"
 extern const char *const kHudsonRefusedNetUnknown;
+// The words a run is refused with: "net= is two games at once on one machine, so it can't measure time: it needs machine=shared"
 extern const char *const kHudsonRefusedNetMeasuresTime;
+// The words a run is refused with: "net= can't go with rooms=, nav=, route=, strategies=, strategy=, wall=, vision=, compare= or combat=, which all need a game to themselves"
 extern const char *const kHudsonRefusedNetNotAlone;
+// The words a run is refused with: "film= can only say no or menus: a run that shares the machine has a film anyway, and one that measures time can't"
 extern const char *const kHudsonRefusedFilmUnknown;
+// The words a run is refused with: "record=video asks for a film and film=no says not to"
 extern const char *const kHudsonRefusedFilmBothWays;
+// The words a run is refused with: "film=menus starts the film at the menus, so it needs a run with a film: machine=shared, and not record=numbers"
 extern const char *const kHudsonRefusedFilmMenusWithoutFilm;
+// The words a run is refused with: "pagehold= is a number of seconds"
 extern const char *const kHudsonRefusedPageHoldNotANumber;
+// The words a run is refused with: "pagehold= is from 1 to 10 seconds, well inside what the joiner and the list wait for"
 extern const char *const kHudsonRefusedPageHoldOutOfRange;
+// The words a run is refused with: "pagehold= holds the menus' pages for the film, so it needs film=menus"
 extern const char *const kHudsonRefusedPageHoldWithoutFilmMenus;
+// The words a run is refused with: "break=video breaks the film, so the run has to have one"
 extern const char *const kHudsonRefusedBreakVideoWithoutVideo;
+// The words a run is refused with: "break= isn't prisms or video"
 extern const char *const kHudsonRefusedBreakUnknown;
+// The words a run is refused with: "break= is for seeing that vision= notices, so it needs vision="
 extern const char *const kHudsonRefusedBreakWithoutVision;
+// The words a run is refused with: "vision= isn't check"
 extern const char *const kHudsonRefusedVisionUnknown;
+// The words a run is refused with: "vision= means nothing without rooms="
 extern const char *const kHudsonRefusedVisionWithoutRooms;
+// The words a run is refused with: "vision= reads the pictures only perpixel, normals and relief draw, so it needs lighting= to say one of them"
 extern const char *const kHudsonRefusedVisionWithoutPictures;
+// The words a run is refused with: "vision= looks once in each view he holds still for, so it doesn't go with compare=, strategy=, combat=, nav= or route="
 extern const char *const kHudsonRefusedVisionWithoutViews;
+// The words a run is refused with: "size= isn't 320x240, 640x480, 1024x768, 1280x720, 1600x900, 1920x1080, 2560x1440 or 3440x1440"
 extern const char *const kHudsonRefusedSizeUnknown;
+// The words a run is refused with: "show= can only be yes"
 extern const char *const kHudsonRefusedShowNotYes;
+// The words a run is refused with: "show=yes takes the focus, so it needs machine=shared, a run whose timings mean nothing"
 extern const char *const kHudsonRefusedShowWithoutSharing;
+// The words a run is refused with: "machine= isn't alone or shared"
 extern const char *const kHudsonRefusedMachineUnknown;
+// The words a run is refused with: "wall= is one place, so it can't go with more than one room"
 extern const char *const kHudsonRefusedWallInManyRooms;
+// The words a run is refused with: "wall= has no name"
 extern const char *const kHudsonRefusedWallEmpty;
+// The words a run is refused with: "wall= is too long"
 extern const char *const kHudsonRefusedWallTooLong;
+// The words a run is refused with: "wall= has a character no picture's name has"
 extern const char *const kHudsonRefusedWallCharacter;
+// The words a run is refused with: "wall= means nothing without rooms="
 extern const char *const kHudsonRefusedWallWithoutRooms;
+// The words a run is refused with: "wallrank= isn't a number"
 extern const char *const kHudsonRefusedWallRankNotANumber;
+// The words a run is refused with: "wallrank= is out of its range"
 extern const char *const kHudsonRefusedWallRankOutOfRange;
+// The words a run is refused with: "wallrank= means nothing without wall="
 extern const char *const kHudsonRefusedWallRankWithoutWall;
+// The words a run is refused with: "wallroom= has no name"
 extern const char *const kHudsonRefusedWallRoomEmpty;
+// The words a run is refused with: "wallroom= is too long"
 extern const char *const kHudsonRefusedWallRoomTooLong;
+// The words a run is refused with: "wallroom= has a character no room's name has"
 extern const char *const kHudsonRefusedWallRoomCharacter;
+// The words a run is refused with: "wallroom= means nothing without wall="
 extern const char *const kHudsonRefusedWallRoomWithoutWall;
+// The words a run is refused with: "strategies= isn't list"
 extern const char *const kHudsonRefusedStrategiesUnknown;
+// The words a run is refused with: "strategies= means nothing without rooms="
 extern const char *const kHudsonRefusedStrategiesWithoutRooms;
+// The words a run is refused with: "strategy= has no name"
 extern const char *const kHudsonRefusedStrategyEmpty;
+// The words a run is refused with: "strategy= is too long"
 extern const char *const kHudsonRefusedStrategyTooLong;
+// The words a run is refused with: "strategy= has a character this can't take: write a space as _"
 extern const char *const kHudsonRefusedStrategyCharacter;
+// The words a run is refused with: "strategy= means nothing without rooms="
 extern const char *const kHudsonRefusedStrategyWithoutRooms;
+// The words a run is refused with: "strategy= and wall= each say where he stands"
 extern const char *const kHudsonRefusedStrategyWithWall;
+// The words a run is refused with: "strategylook= has no name"
 extern const char *const kHudsonRefusedStrategyLookEmpty;
+// The words a run is refused with: "strategylook= is too long"
 extern const char *const kHudsonRefusedStrategyLookTooLong;
+// The words a run is refused with: "strategylook= has a character this can't take: write a space as _"
 extern const char *const kHudsonRefusedStrategyLookCharacter;
+// The words a run is refused with: "strategylook= means nothing without strategy="
 extern const char *const kHudsonRefusedStrategyLookWithoutStrategy;
+// The words a run is refused with: "strategyseconds= isn't a number"
 extern const char *const kHudsonRefusedStrategySecondsNotANumber;
+// The words a run is refused with: "strategyseconds= is out of range"
 extern const char *const kHudsonRefusedStrategySecondsOutOfRange;
+// The words a run is refused with: "strategyseconds= means nothing without strategy="
 extern const char *const kHudsonRefusedStrategySecondsWithoutStrategy;
+// The words a run is refused with: "compare= isn't relief"
 extern const char *const kHudsonRefusedCompareUnknown;
+// The words a run is refused with: "compare= means nothing without record=pictures"
 extern const char *const kHudsonRefusedCompareWithoutPictures;
+// The words a run is refused with: "combat= isn't alien"
 extern const char *const kHudsonRefusedCombatUnknown;
+// The words a run is refused with: "combat= means nothing without rooms="
 extern const char *const kHudsonRefusedCombatWithoutRooms;
+// The words a run is refused with: "combat= is one fight where he stands, so it doesn't go with wall=, compare=, hold=, holdseconds=, more than one room or more than one view"
 extern const char *const kHudsonRefusedCombatNotAlone;
+// The words a run is refused with: "aliens= isn't a number"
 extern const char *const kHudsonRefusedAliensNotANumber;
+// The words a run is refused with: "aliens= is out of its range"
 extern const char *const kHudsonRefusedAliensOutOfRange;
+// The words a run is refused with: "aliens= means nothing without combat="
 extern const char *const kHudsonRefusedAliensWithoutCombat;
+// The words a run is refused with: "watch= isn't alien"
 extern const char *const kHudsonRefusedWatchUnknown;
+// The words a run is refused with: "holdfire= can only be yes"
 extern const char *const kHudsonRefusedHoldFireNotYes;
+// The words a run is refused with: "still= can only be yes"
 extern const char *const kHudsonRefusedStillNotYes;
+// The words a run is refused with: "looksun= takes the seconds he follows the sun, 1 to 1800"
 extern const char *const kHudsonRefusedLookSun;
+// The words a run is refused with: "looksystem= can only be pair: the middle a star system's two stars go round"
 extern const char *const kHudsonRefusedLookSystem;
+// The words a run is refused with: "looksystem= says what looksun= follows, so it needs looksun="
 extern const char *const kHudsonRefusedLookSystemWithoutLookSun;
+// The words a run is refused with: "still= keeps the level's creatures still on a walk or a look at the sun, so it needs walkfrom= and walkto=, or looksun="
 extern const char *const kHudsonRefusedStillWithoutWalk;
+// The words a run is refused with: "walklook= and looksun= both say how long he looks at the end of his walk: say one of them"
 extern const char *const kHudsonRefusedWalkLookWithLookSun;
+// The words a run is refused with: "alienat= and standat= are three whole numbers with commas between them, x,y,z in mm, as the level has them"
 extern const char *const kHudsonRefusedPlaceNotThreeNumbers;
+// The words a run is refused with: "watch=, holdfire=, alienat= and standat= are for a fight, so they need combat=alien"
 extern const char *const kHudsonRefusedWatchWordsWithoutCombat;
+// The words a run is refused with: "holdfire= is for watching where an alien goes, so it needs watch=alien: in a fight he isn't watching, an alien nobody hurts is taken away as stalled"
 extern const char *const kHudsonRefusedHoldFireWithoutWatch;
+// The words a run is refused with: "watch=alien follows one alien, and its first blow ends the run, so it doesn't go with aliens="
 extern const char *const kHudsonRefusedWatchWithAliens;
+// The words a run is refused with: "watchfrom= is side or eyes"
 extern const char *const kHudsonRefusedWatchFromUnknown;
+// The words a run is refused with: "watchfrom= says where the camera watches the alien from, so it needs watch=alien"
 extern const char *const kHudsonRefusedWatchFromWithoutWatch;
+// The words a run is refused with: "lampsize= is a number from 0.25 to 2, as LAMPSPOTSIZE takes it, written like 1.5"
 extern const char *const kHudsonRefusedLampSizeNotANumber;
+// The words a run is refused with: "lampsize= is the size of the lamp's spot, so it needs lamp=on or lamp=blink"
 extern const char *const kHudsonRefusedLampSizeWithoutLamp;
+// The words a run is refused with: "lampcone= is two numbers with a comma between them, inside then outside, as LAMPCONE takes them, written like 0.96,0.94"
 extern const char *const kHudsonRefusedLampConeNotTwoNumbers;
+// The words a run is refused with: "lampcone= is how wide the lamp is, so it needs lamp=on or lamp=blink"
 extern const char *const kHudsonRefusedLampConeWithoutLamp;
+// The words a run is refused with: "lamphalf= is millimetres from 1000 to 20000, as LAMPHALFDISTANCE takes them, written like 18000"
 extern const char *const kHudsonRefusedLampHalfNotANumber;
+// The words a run is refused with: "lamphalf= is how far the lamp's light carries, so it needs lamp=on or lamp=blink"
 extern const char *const kHudsonRefusedLampHalfWithoutLamp;
+// The words a run is refused with: "lamprange= is millimetres from 5000 to 40000, as LAMPRANGE takes them, written like 40000"
 extern const char *const kHudsonRefusedLampRangeNotANumber;
+// The words a run is refused with: "lamprange= is how far the lamp reaches, so it needs lamp=on or lamp=blink"
 extern const char *const kHudsonRefusedLampRangeWithoutLamp;
+// The words a run is refused with: "lampauto= is whole metres from 1 to 40, as LAMPAUTOBYRANGE takes them, written like 20"
 extern const char *const kHudsonRefusedLampAutoNotANumber;
+// The words a run is refused with: "lampauto= is the lamp's knob, so it needs lamp=on or lamp=blink"
 extern const char *const kHudsonRefusedLampAutoWithoutLamp;
+// The words a run is refused with: "follow= is a name from the level: 1 to 59 letters, digits, _ (for a space) or -"
 extern const char *const kHudsonRefusedFollowName;
+// The words a run is refused with: "walkfrom=, walkto= and lookat= are three whole numbers with commas between them, x,y,z in mm, as the level has them"
 extern const char *const kHudsonRefusedWalkPlaceNotThreeNumbers;
+// The words a run is refused with: "walkfrom= and walkto= go together: one says where he starts, the other where he walks to"
 extern const char *const kHudsonRefusedWalkNeedsBoth;
+// The words a run is refused with: "lookat= is where he looks once he has walked, so it needs walkfrom= and walkto="
 extern const char *const kHudsonRefusedLookAtWithoutWalk;
+// The words a run is refused with: "walkfrom= has the player walk, so it doesn't go with combat=, strategy=, nav=, route= or rooms=: with rooms= the camera goes to a marine who isn't the player"
 extern const char *const kHudsonRefusedWalkNotAlone;
+// The words a run is refused with: "together= is how many aliens at once, from 2 to 8"
 extern const char *const kHudsonRefusedTogetherNotANumber;
+// The words a run is refused with: "together= is how many aliens a watched fight has at once, so it needs watch=alien"
 extern const char *const kHudsonRefusedTogetherWithoutWatch;
+// The words a run is refused with: "every= is seconds from 0.1 to 10, with at most one figure after the dot, like 0.5"
 extern const char *const kHudsonRefusedEveryNotASecond;
+// The words a run is refused with: "every= is how long between the aliens of together=, so it needs together= or several places in alienat="
 extern const char *const kHudsonRefusedEveryWithoutTogether;
+// The words a run is refused with: "alienat= has at most 8 places, with / between them"
 extern const char *const kHudsonRefusedTooManyPlaces;
+// The words a run is refused with: "alienat= with more than one place is for the aliens of a watched fight, so it needs watch=alien"
 extern const char *const kHudsonRefusedPlacesWithoutWatch;
+// The words a run is refused with: "together= and the number of places in alienat= say different numbers of aliens"
 extern const char *const kHudsonRefusedTogetherNotThePlaces;
 
 // A run must never touch the player's own copy of the game. So it won't start from anything that looks like a Steam folder. This is against a slip, not against someone determined.
@@ -839,8 +1153,8 @@ void HudsonPlan_WindowPart(int areaLeft, int areaTop, int areaWidth, int areaHei
 // give a window (a 16-bit number), it goes the same gap past their left edge instead. Added 2026-12-05 for the AvP port.
 void HudsonPlan_WindowAway(int everyLeft, int everyTop, int everyRight, int width, int *left, int *top);
 
-// Whether a run may go in this folder. The one way into a refused folder is steam=yes, on a command line with nothing else wrong with it. The user asked for that on 2026-11-05, so that a run can be recorded
-// from their own copy of the game. A run's files all go in its own folder beside the game, wherever that is.
+// Whether a run may go in this folder. The one way into a refused folder is steam=yes, on a command line with nothing else wrong with it. It is there so that a run can be recorded
+// from a player's own copy of the game (2026-11-05). A run's files all go in its own folder beside the game, wherever that is.
 bool HudsonPlan_FolderIsAllowed(const char *folder, const char *refusal, const HudsonPlan &plan);
 
 // Which way this view looks, as a distance along the world's two level directions: kHudsonViewDistance away, spaced evenly from straight along z. The same view of the same number of views always gives the same answer.
@@ -866,6 +1180,7 @@ const unsigned char kHudsonStampFigures[10][5] =
 	{ 7, 5, 5, 5, 7 }, { 2, 2, 2, 2, 2 }, { 7, 1, 7, 4, 7 }, { 7, 1, 7, 1, 7 }, { 5, 5, 7, 1, 1 },
 	{ 7, 4, 7, 1, 7 }, { 7, 4, 7, 5, 7 }, { 7, 1, 1, 1, 1 }, { 7, 5, 7, 5, 7 }, { 7, 5, 7, 1, 7 }
 };
+// How many figures the stamped number has
 int const kHudsonStampFiguresInANumber = 10;
 int const kHudsonStampSquare = 4;       // pixels to a square
 int const kHudsonStampFromTheEdge = 8;  // pixels from the picture's top and left edges
@@ -882,6 +1197,7 @@ struct HudsonSmokeFacts
 	unsigned long millisecondsSeen;    // since its body first came
 };
 
+// The smoke test's three answers: still waiting, passed, failed
 enum
 {
 	kHudsonSmokeWaiting = 0,
@@ -889,6 +1205,7 @@ enum
 	kHudsonSmokeFailed
 };
 
+// The smoke test's limits: the shortest look, the longest look and the longest wait for the other player's body
 enum
 {
 	kHudsonSmokeLeastLook = 3000,  // they turn, and someone watching has time to see them look at each other
@@ -903,12 +1220,13 @@ int HudsonPlan_SmokeVerdict(const HudsonSmokeFacts &facts, const char **why);
 // A spot only did if the way to it was clear, and on jockey one put the joiner's eyes somewhere dark, where nothing was on the screen.
 // Now a spot also needs something to stand on not far below it, room for a body above it, and nothing between it and the other player's
 // middle. Distances are millimetres along a ray from the spot, at the other player's own height; a ray that hit nothing says hit = false.
-// Added 2026-11-10 by Melanikus (Third) for the AvP port.
+// Added 2026-11-10 for the AvP port.
 enum
 {
 	kHudsonSmokeMostDrop = 2500,      // the floor at most this far below the spot
 	kHudsonSmokeLeastHeadroom = 1000  // and nothing nearer than this above it
 };
+// Whether a spot beside the other player is good: there is a floor not too far below it, room above it, and nothing between it and the other player's middle
 bool HudsonPlan_SmokeSpotIsGood(bool floorHit, int floorBelow, bool ceilingHit, int ceilingAbove, bool wayClear);
 
 #endif

@@ -1,3 +1,8 @@
+// pixel.psh: the game's main pixel shader: a texture times the vertex colour, plus the vertex's specular (shine). It draws the level's polygons, the
+// aliens and the weapon, and is also the pixel half of the water, the waterfall and the shadow volumes' effects. Without it the game would draw
+// no polygons by the card's shaders. Its vertex half is vertex.vsh (or the effect's own, water.vsh, waterfall.vsh, volume.vsh, volumeCut.vsh);
+// the game makes them in avpx/renderer/shared/render_start.cpp. Nothing here comes from outside the game.
+
 // Pixel shader input structure
 struct PS_INPUT
 {

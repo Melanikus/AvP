@@ -1,4 +1,4 @@
-// render_gl_surface_pictures.h: the surface pictures on OpenGL (written 2026-12-15 by Melanikus for the AvP port). The file that does it is render_gl_surface_pictures.cpp.
+// render_gl_surface_pictures.h: the surface pictures on OpenGL (written 2026-12-15 for the AvP port). The file that does it is render_gl_surface_pictures.cpp.
 //
 // WHAT THEY ARE. One drawing of the frame's solid polygons into three pictures the size of the screen, for the lights to read: how far each pixel is (R32F), which way it faces (the
 // normals), and what colour its texture is (surface_pictures.cpp says why, and what is left out of them). Direct3D 9 does it in surface_pictures.cpp, with the device's own calls. OpenGL does it
@@ -22,6 +22,7 @@ struct IDirect3DTexture9;   // named, never Direct3D's (see THE POINTERS above)
 // The renderer's start and its end (render_gl.cpp). The start makes the list of normals the pictures' draw reads (one for each corner of the main list, as Direct3D 9's start does: avpx/renderer/direct3d9/d3_func.cpp
 // MakeTheSurfacePictures), when the card can draw the pictures at all; the end gives back the list, the two targets and every other target the frame made.
 void GLSurfacePictures_Start(void);
+// The renderer's end: gives back the list of normals and the two targets, and every other target the frame made
 void GLSurfacePictures_End(void);
 
 // Makes the two targets if they aren't there, or are not the screen's size now. True when both are. False when this card can't draw them (said once in the log) or the window is not there.
@@ -29,6 +30,7 @@ bool GLSurfacePictures_MakeTargets(void);
 
 // The distance picture's target (R32F and an own depth), and the surface target (distance, normals, colour). 0 when they are not made.
 GLTargetId GLSurfacePictures_DistanceTarget(void);
+// The surface target (distance, normals, colour); 0 when it is not made
 GLTargetId GLSurfacePictures_Target(void);
 
 // The distance picture as the pointer the game passes it by (toyDepthTexture in d3d_render.cpp): GLTarget_PictureHandle of the distance target's picture. NULL when it is not made.

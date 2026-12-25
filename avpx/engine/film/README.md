@@ -15,6 +15,23 @@ the pictures to the renderer and the sound to the sound system.
 
 A good file to start with is `avpx/engine/film/FmvCutscenes.cpp`.
 
+## How it runs
+
+A film is opened by its player class: `BinkPlayback::Open` or `SmackerPlayback::Open` (`avpx/engine/film/BinkPlayback.cpp`, `avpx/engine/film/SmackerPlayback.cpp`) has the decoder open the file, makes the sound stream, the ring and the buffers from the film's first sound track, and starts two threads. The decoding thread asks the decoder for each frame in turn, puts the frame's sound into the ring (`avpx/engine/film/RingBuffer.cpp`) and waits until the frame is due on the film's own clock (`FmvPlayback_FrameDueMs` in `avpx/engine/film/FmvPlayback.h`). The sound thread takes whole stream pieces out of the ring and gives them to the sound stream. The game's own thread then asks for the picture: `PlayFMV` and the menu's film copy a Bink picture into textures that the card turns into colour, and a video screen in a level copies a Smacker picture, through the film's palette, into the screen's own buffer (`NextFMVTextureFrame`). What a film file says about its size, its sound and its frames is hostile input: the decoder libraries check it, and the copies here are held to the sizes of what they copy into.
+
+```
+the game  --> PlayFMV / StartMenuBackgroundFmv / StartTriggerPlotFMV
+                |
+                v  Open: the decoder opens the file; stream, ring and buffers made
+  decoding thread                         sound thread
+  next frame from the decoder             a whole piece in the ring?
+  frame's sound --> RingBuffer ---------> piece --> AudioStream --> OpenAL
+  wait for the frame's own time
+                |
+                v  the game's thread, each frame
+  picture --> textures (Bink)  or  the screen's buffer (Smacker) --> drawn
+```
+
 ## Good to know
 
 - "FMV" in the names means full-motion video, the 1999 word for a film in a game.

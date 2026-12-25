@@ -27,10 +27,12 @@
 #include "renderer.h"   // texID_t
 #include "render_gl_volume.h"   // the bounds of a volume
 
+// Everything the card layer makes: programs, buffers of corners, volumes, colour writes and the water's grid
 namespace RenderGLCard
 {
 	// The most bytes of a GLSL file taken, and of one buffer made here
 	size_t const kMostGlslBytes = 256 * 1024;
+	// The most bytes one buffer made here may hold
 	size_t const kMostBufferBytes = 64u * 1024u * 1024u;
 
 	// Whether OpenGL can be called now: a context is made, and its functions are found
@@ -48,13 +50,16 @@ namespace RenderGLCard
 	class Program
 	{
 	public:
-		Program();
+		Program();   // a program not yet made, and not yet tried
+		// Lets its list of names go; the card's program is let go by Release, which whoever holds it calls
 		~Program();
 
 		// Makes the program from shaders/glsl/avpx/<vertexName>.vsh.glsl and shaders/glsl/<pixelName>.psh.glsl, with the vertex shader's inputs at places 0, 1, 2 ... in the
 		// order given. False, and the log says why once, when a file is missing or wrong or the program will not link.
 		bool Make(const char *vertexName, const char *pixelName, const Input *inputs, int inputCount);
+		// True when the program is made
 		bool IsMade() const { return program != 0; }
+		// Lets the program go; Make may be tried again after it
 		void Release();
 
 		// Makes it the program drawn with, and sends the pictures' places (Tex0 is unit 0)
@@ -63,10 +68,11 @@ namespace RenderGLCard
 		// A number or numbers by name. count is how many in an array (1 for one). A name the shader does not have is quietly left out, as D3DX leaves out what a shader does
 		// not use.
 		void SetInt(const char *name, int value);
+		// Sends count numbers of four floats each to the uniform of this name; a name the shader does not have is left out
 		void SetFloat4s(const char *name, const float *values, int count);
 
 	private:
-		int Place(const char *name);
+		int Place(const char *name);   // where a value of that name is in the program, from the names it has kept, or -1
 
 		uint32_t program;
 		bool tried;
@@ -78,12 +84,15 @@ namespace RenderGLCard
 	class Corners
 	{
 	public:
-		Corners();
+		Corners();   // corners not yet made
+		// Lets the buffer and its vertex array object go
 		~Corners();
 
 		// False for no bytes, too many, or nothing OpenGL could make
 		bool Make(const void *bytes, size_t size, uint32_t stride, const Input *inputs, int inputCount);
+		// True when the corners are made
 		bool IsMade() const { return array != 0; }
+		// Lets the corners go; Make may be called again after it
 		void Release();
 
 		// Triangles, three corners each, from corner first on. Refused (false) when they would read past the corners the buffer holds.
@@ -100,13 +109,17 @@ namespace RenderGLCard
 	class Volume
 	{
 	public:
-		Volume();
+		Volume();   // a volume not yet made
+		// Does nothing: the texture is let go by Release
 		~Volume();
 
 		// False for no bytes, a size or byte count VolumeSizeIsRight refuses, or nothing OpenGL could make
 		bool Make(uint32_t texels, const uint8_t *bytes, size_t size);
+		// True when the volume is made
 		bool IsMade() const { return texture != 0; }
+		// How many texels each way the volume has; 0 until it is made
 		uint32_t Texels() const { return texels; }
+		// Lets the volume go; Make may be called again after it
 		void Release();
 
 		// On a unit (0 to 7), for the shader's TexN to read. False for nothing made
@@ -122,7 +135,8 @@ namespace RenderGLCard
 	class ColourWrites
 	{
 	public:
-		ColourWrites(bool red, bool green, bool blue, bool alpha);
+		ColourWrites(bool red, bool green, bool blue, bool alpha);   // sets which colours are written, keeping how they were
+		// Puts the colour writes back as they were before this was made
 		~ColourWrites();
 
 	private:
@@ -135,18 +149,22 @@ namespace RenderGLCard
 	class GridWithStream
 	{
 	public:
-		GridWithStream();
+		GridWithStream();   // a grid not yet made
+		// Lets the grid, its index numbers and its vertex array object go
 		~GridWithStream();
 
 		// The grid's corners (two floats each) and index numbers (16 bits), as the vertex shader's first two inputs, at places 0 and 1. False for no corners, too many, or an
 		// index number that names no corner.
 		bool Make(const float *corners, size_t cornerCount, const uint16_t *indices, size_t indexCount);
+		// True when the grid is made
 		bool IsMade() const { return array != 0; }
+		// Lets the grid go; Make may be called again after it
 		void Release();
 
 		// A buffer of corners of the second stream, made from bytes in memory (eight bytes a corner, one per corner of the grid): its name, or 0 when refused. Let go of with
 		// ReleaseStream.
 		uint32_t MakeStream(const void *bytes, size_t size);
+		// Lets one second-stream buffer go; a number that is not one made here is left alone
 		void ReleaseStream(uint32_t stream);
 
 		// Triangles: indexCount index numbers from firstIndex on, with this second stream. Refused (false) when they would read past the indices, or the stream is not one made here.

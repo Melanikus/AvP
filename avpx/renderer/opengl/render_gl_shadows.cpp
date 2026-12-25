@@ -88,8 +88,10 @@ bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, u
 	X(PFNGLSTENCILMASKSEPARATEPROC, StencilMaskSeparate) \
 	X(PFNGLGETFRAMEBUFFERATTACHMENTPARAMETERIVPROC, GetFramebufferAttachmentParameteriv)
 
+// What the shadow marks keep for themselves: the OpenGL functions they call, the card's settings kept at Begin, and whether the mask is made for this frame
 namespace
 {
+	// The OpenGL functions this file calls, found by name
 	struct ShadowGLFunctions
 	{
 #define AVP_SHADOW_GL_MEMBER(type, name) type name;
@@ -97,8 +99,11 @@ namespace
 #undef AVP_SHADOW_GL_MEMBER
 	};
 
+	// The functions, filled in by LookForTheFunctions
 	ShadowGLFunctions gl;
+	// Whether the functions were looked for (once a run)
 	bool functionsLookedFor = false;
+	// Whether every one of them was found
 	bool functionsFound = false;
 
 	// The stencil marks are only right with 8 bits: Direct3D 9's pass asks for the same (a depth of 24 bits with a stencil of 8)
@@ -132,7 +137,9 @@ namespace
 		GLint stencilFail[2], stencilDepthFail[2], stencilPass[2];
 	};
 
+	// The card's settings as ShadowMarks_Begin read them, to be put back by ShadowMarks_End
 	CardSettings kept;
+	// Whether the settings are kept now: true from Begin to End, and every other call does nothing without it
 	bool settingsKept = false;
 	bool maskThisFrame = false;   // ShadowMarks_MaskBegin made the mask for this frame (until ShadowMarks_End)
 
@@ -148,6 +155,7 @@ namespace
 		}
 	}
 
+	// Finds the functions once a window is there; false for good, and the log says which, when one is missing
 	bool LookForTheFunctions()
 	{
 		if (functionsLookedFor)
@@ -245,6 +253,7 @@ namespace
 	}
 }
 
+// True when the marks can run: a window and the functions are there, volume.vsh and rhw.vsh/rhw.psh were made, and the picture drawn into has a stencil of 8 bits. Says once in the log why not.
 bool ShadowMarks_CanRun()
 {
 	if (!PlatformGL_IsReady() || !LookForTheFunctions())
@@ -267,6 +276,7 @@ bool ShadowMarks_CanRun()
 	return true;
 }
 
+// Starts the shadow pass: reads every setting of the card this file changes. False with no window or functions, or when it is already started.
 bool ShadowMarks_Begin()
 {
 	if (settingsKept || !PlatformGL_IsReady() || !LookForTheFunctions())
@@ -312,6 +322,7 @@ bool ShadowMarks_Begin()
 	return true;
 }
 
+// Marks one light's prisms in the stencil: clears the stencil (even for a light with no prisms), then draws the whole triangles of corners with no colour and no depth written, so the stencil counts what is hidden behind the world; stays inside the light's reach
 void ShadowMarks_Mark(const float *corners, int count, const LightReachBox &reach)
 {
 	if (!settingsKept)
@@ -368,6 +379,7 @@ void ShadowMarks_Mark(const float *corners, int count, const LightReachBox &reac
 	FrameTiming_Mark(kStagePrismsSent);
 }
 
+// Darkens every pixel whose stencil is not 0 by a square of this colour mixed in by its alpha, whatever its depth, inside the light's reach
 void ShadowMarks_DarkenMarked(uint32_t colour, const LightReachBox &reach)
 {
 	if (!settingsKept)
@@ -390,6 +402,7 @@ void ShadowMarks_DarkenMarked(uint32_t colour, const LightReachBox &reach)
 	DrawScreenSquare(colour, 0.0f);
 }
 
+// Dims the world: a square of this colour at the farthest depth, kept only where something nearer is drawn (so never the sky), multiplies what is there
 void ShadowMarks_DimWorld(uint32_t colour)
 {
 	if (!settingsKept)
@@ -412,6 +425,7 @@ void ShadowMarks_DimWorld(uint32_t colour)
 	DrawScreenSquare(colour, 1.0f);
 }
 
+// Ends the shadow pass: draws into the screen again if the mask was bound, and puts back every setting Begin read
 void ShadowMarks_End()
 {
 	if (!settingsKept)
@@ -597,6 +611,7 @@ void ShadowMarks_AddLight(const float *light, const LightReachBox &reach)
 // The same steps as Direct3D 9's pass, with the mask a target of its own that holds a copy of the world's depth and stencil (render_gl_shadow_mask.h says why). So everything the prisms are
 // marked with and every pass that reads those marks is drawn with the mask bound, and the screen is bound again to multiply the mask in and to add the lights.
 
+// The mask route's start: makes the mask for the frame (the world's depth copied into it, from the surface pictures of this frame when they hold it). True when it is made; asking again in the same frame gives the same answer.
 bool ShadowMarks_MaskBegin()
 {
 	if (!settingsKept || maskThisFrame)
@@ -610,6 +625,7 @@ bool ShadowMarks_MaskBegin()
 	return maskThisFrame;
 }
 
+// Chooses whether the next drawing goes into the mask (true) or to the screen (false), when the mask is made this frame
 void ShadowMarks_MaskDrawInto(bool mask)
 {
 	if (settingsKept && maskThisFrame)

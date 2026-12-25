@@ -40,6 +40,7 @@
 // The record of the card's settings that the whole game reads (d3_func.cpp has Direct3D 9's)
 RENDERSTATES CurrentRenderStates;
 
+// What the states' file keeps for itself: how many stages the record has and the way each kind of mixing is set
 namespace
 {
 	// How many stages the record has a filtering for (8)
@@ -112,6 +113,7 @@ namespace
 	}
 }
 
+// Sets how polygons mix with what is drawn: records the kind, then sends its two factors to the card (blending on or off). Does nothing when the record has that kind already; with no window only the record changes.
 void ChangeTranslucencyMode(enum TRANSLUCENCY_TYPE translucencyRequired)
 {
 	if (CurrentRenderStates.TranslucencyMode == translucencyRequired)
@@ -140,6 +142,7 @@ void ChangeTranslucencyMode(enum TRANSLUCENCY_TYPE translucencyRequired)
 	glBlendFunc(mixing.source, mixing.destination);
 }
 
+// Sets whether polygons write their depth: records it and sends it to the card. A number that is neither enabled nor disabled is only recorded, as Direct3D 9's file does.
 void ChangeZWriteEnable(enum ZWRITE_ENABLE zWriteEnable)
 {
 	if (CurrentRenderStates.ZWriteEnable == zWriteEnable)
@@ -163,6 +166,7 @@ void ChangeZWriteEnable(enum ZWRITE_ENABLE zWriteEnable)
 	CurrentRenderStates.ZWriteEnable = zWriteEnable;
 }
 
+// Sets whether polygons are drawn as lines (1, or any non-zero number) or filled (0): records it and sends it to the card
 void CheckWireFrameMode(int shouldBeOn)
 {
 	if (shouldBeOn)
@@ -189,12 +193,17 @@ void CheckWireFrameMode(int shouldBeOn)
 // depth buffer one step is 1 / 2^24, so 0.00002 is about 336 steps, and OpenGL's offset is in steps (negative: nearer), so a tinted polygon wins against the polygon it covers.
 namespace
 {
+	// The mixing the record had before the tint pass
 	enum TRANSLUCENCY_TYPE tintPassTranslucency = TRANSLUCENCY_OFF;
+	// The depth writes the record had before the tint pass
 	enum ZWRITE_ENABLE tintPassZWrite = ZWRITE_ENABLED;
+	// The lines-or-filled setting the record had before the tint pass
 	unsigned int tintPassWireFrame = 0;
+	// Whether the tint pass is on
 	bool tintPassOn = false;
 }
 
+// Starts the level editor's tint pass: remembers the record's mixing, depth writes and lines setting, draws selected things with no depth written, mixed by the tint's alpha (no mixing for lines) and a polygon offset of depthBias nearer. Does nothing with no window or when it is on already.
 void R_BeginEditorTintPass(bool lines, float depthBias)
 {
 	if (!PlatformGL_IsReady() || tintPassOn)
@@ -216,6 +225,7 @@ void R_BeginEditorTintPass(bool lines, float depthBias)
 	glPolygonOffset(0.0f, depthBias * 16777216.0f);   // (the range 0 to 1 in the steps of a 24-bit buffer: 2 to the 24th of them; the default bias is the -336 above)
 }
 
+// Ends the tint pass: switches the polygon offset off and puts the record's mixing, depth writes and lines setting back
 void R_EndEditorTintPass()
 {
 	if (!tintPassOn)
@@ -243,18 +253,29 @@ void R_EndEditorTintPass()
 // touched, only the viewport on the card, so the frame's main view comes back through the box as it was.
 namespace
 {
+	// Whether the editor's orthographic views are being drawn
 	bool orthoPassOn = false;
+	// The window's width when the views began
 	int orthoWindowWidth = 0;
+	// The window's height when the views began
 	int orthoWindowHeight = 0;
+	// The card's viewport before the views
 	GLint orthoViewportWas[4] = { 0, 0, 0, 0 };
+	// The card's scissor box before the views
 	GLint orthoScissorWas[4] = { 0, 0, 0, 0 };
+	// Whether the depth test was on before the views
 	bool orthoDepthTestWas = false;
+	// Whether culling was on before the views
 	bool orthoCullWas = false;
+	// Whether the scissor test was on before the views
 	bool orthoScissorTestWas = false;
+	// The mixing the record had before the views
 	enum TRANSLUCENCY_TYPE orthoTranslucencyWas = TRANSLUCENCY_OFF;
+	// The depth writes the record had before the views
 	enum ZWRITE_ENABLE orthoZWriteWas = ZWRITE_ENABLED;
 }
 
+// Starts the level editor's three orthographic views: remembers what they change, then draws flat with no mixing, no depth test or writes and no culling, inside the box's own viewport, with the scissor on. Does nothing with no window, a box that is not inside a window or when it is on already.
 void R_BeginEditorOrthoPass(int boxLeft, int boxTop, int boxWidth, int boxHeight)
 {
 	if (!PlatformGL_IsReady() || orthoPassOn || boxLeft < 0 || boxTop < 0 || boxWidth < 1 || boxHeight < 1 || !PlatformGL_Size(&orthoWindowWidth, &orthoWindowHeight) || orthoWindowWidth < 1 || orthoWindowHeight < 1)
@@ -280,6 +301,7 @@ void R_BeginEditorOrthoPass(int boxLeft, int boxTop, int boxWidth, int boxHeight
 	RenderGL_SetHalfPixelFor(boxWidth, boxHeight, orthoWindowWidth, orthoWindowHeight);
 }
 
+// Cuts the next drawing of the views to a quarter of the box (screen places, top left first). Does nothing when the views are not on or the size is under 1.
 void R_EditorOrthoScissor(int x, int y, int width, int height)
 {
 	if (!orthoPassOn || width < 1 || height < 1)
@@ -290,6 +312,7 @@ void R_EditorOrthoScissor(int x, int y, int width, int height)
 	glScissor(x, orthoWindowHeight - (y + height), width, height);
 }
 
+// Ends the views: puts back the scissor, depth test, culling, viewport and half pixel, and the record's mixing and depth writes
 void R_EndEditorOrthoPass()
 {
 	if (!orthoPassOn)
@@ -343,11 +366,15 @@ void R_EndEditorOrthoPass()
 // polygon offset (a step of a 24-bit depth buffer is 1 / 2^24 of the range 0 to 1, as the tint pass has it).
 namespace
 {
+	// The mixing the record had before the flat pass
 	enum TRANSLUCENCY_TYPE flatPassTranslucency = TRANSLUCENCY_OFF;
+	// The depth writes the record had before the flat pass
 	enum ZWRITE_ENABLE flatPassZWrite = ZWRITE_ENABLED;
+	// Whether the flat pass is on
 	bool flatPassOn = false;
 }
 
+// Starts the level editor's flat draws (light markers and stability flags): remembers the record's mixing and depth writes and switches on a polygon offset of depthBias. Does nothing with no window or when it is on already.
 void R_BeginEditorFlatPass(float depthBias)
 {
 	if (!PlatformGL_IsReady() || flatPassOn)
@@ -364,6 +391,7 @@ void R_BeginEditorFlatPass(float depthBias)
 	glPolygonOffset(0.0f, depthBias * 16777216.0f);
 }
 
+// Ends the flat draws: switches the polygon offset off and puts the record's mixing and depth writes back
 void R_EndEditorFlatPass()
 {
 	if (!flatPassOn)
@@ -390,25 +418,40 @@ void R_EndEditorFlatPass()
 // on a renderer that has no queries: the editor then draws no name, as for an icon that was not seen.
 namespace
 {
+	// The call that makes names for occlusion queries (glGenQueries)
 	typedef void (APIENTRY *GenQueriesFunction)(GLsizei count, GLuint *ids);
+	// The call that lets query names go (glDeleteQueries)
 	typedef void (APIENTRY *DeleteQueriesFunction)(GLsizei count, const GLuint *ids);
+	// The call that starts counting into a query (glBeginQuery)
 	typedef void (APIENTRY *BeginQueryFunction)(GLenum target, GLuint id);
+	// The call that stops counting (glEndQuery)
 	typedef void (APIENTRY *EndQueryFunction)(GLenum target);
+	// The call that reads a query's answer (glGetQueryObjectuiv)
 	typedef void (APIENTRY *GetQueryObjectuivFunction)(GLuint id, GLenum what, GLuint *result);
 
+	// glGenQueries, found by name; null until LookForTheQueryFunctions finds it
 	GenQueriesFunction genQueries = nullptr;
+	// glDeleteQueries, found by name
 	DeleteQueriesFunction deleteQueries = nullptr;
+	// glBeginQuery, found by name
 	BeginQueryFunction beginQuery = nullptr;
+	// glEndQuery, found by name
 	EndQueryFunction endQuery = nullptr;
+	// glGetQueryObjectuiv, found by name
 	GetQueryObjectuivFunction getQueryObjectuiv = nullptr;
+	// Whether the five functions were looked for (once a run)
 	bool queryFunctionsLookedFor = false;
+	// Whether every one of them was found
 	bool queryFunctionsFound = false;
 
 	// OpenGL's numbers (1.5), written here because this file takes the system's own gl.h, which does not hold them everywhere
 	GLenum const kSamplesPassed = 0x8914;
+	// The name of the answer of a query: the pixels that passed the depth test
 	GLenum const kQueryResult = 0x8866;
+	// The name of the question whether a query's answer is ready
 	GLenum const kQueryResultAvailable = 0x8867;
 
+	// One group's query: the group's number and the query's name on the card
 	struct GroupQuery
 	{
 		int group;
@@ -416,8 +459,10 @@ namespace
 	};
 
 	std::vector<GroupQuery> groupQueries;   // this frame's, answered at the next Collect
+	// Whether a query is open now (counting pixels)
 	bool queryOpen = false;
 
+	// Finds the five query functions once, through the window. True when all are there and the window is.
 	bool LookForTheQueryFunctions()
 	{
 		if (!queryFunctionsLookedFor)
@@ -435,6 +480,7 @@ namespace
 	}
 }
 
+// Gives each group's pixel count from the frame before to answer(group, pixels), for every query whose answer is ready, and lets every query go. With no queries on this card it only forgets them, so the editor draws no name.
 void R_EditorGroupPixelsCollect(void (*answer)(int group, int pixels))
 {
 	if (!LookForTheQueryFunctions())
@@ -467,6 +513,7 @@ void R_EditorGroupPixelsCollect(void (*answer)(int group, int pixels))
 	groupQueries.clear();
 }
 
+// Opens a query for a group of triangles: the pixels that pass the depth test from now until End are counted for it. Does nothing with no queries, or when one is open.
 void R_EditorGroupPixelsBegin(int group)
 {
 	if (!LookForTheQueryFunctions() || queryOpen)
@@ -489,6 +536,7 @@ void R_EditorGroupPixelsBegin(int group)
 	groupQueries.push_back(made);
 }
 
+// Closes the open query
 void R_EditorGroupPixelsEnd()
 {
 	if (queryOpen && LookForTheQueryFunctions())

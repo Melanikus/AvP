@@ -8,7 +8,8 @@
 // device, Tripwire_NoteTexture for the texture: which method, and its caller's return address), every interface out-pointer set to null, a
 // Get method's struct or single DWORD out-parameter zeroed, and a failure returned (D3DERR_INVALIDCALL), so code that checks never reads
 // garbage. A parameter the SDK leaves unnamed gets a name (unnamed<n>), so the body can mark it used. A test that wants one method to do
-// something else derives from the class and gives that method its own body.
+// something else derives from the class and gives that method its own body. Above each part it writes (the call names, each class, each
+// method) goes a comment that says what the part is, so the header explains itself.
 //
 // WHAT IT READS AND WRITES, and nothing else: it's given only the SDK's version, held to the form Microsoft numbers it with, and the path is
 // made from the SDK's own folder and that number alone (so nothing typed can lead it elsewhere); it writes only its one header, beside it in
@@ -87,11 +88,13 @@ const structOut = /^(D3D[A-Z0-9_]+|RECT|PALETTEENTRY)\s*\*$/;
 function writeClass(lines, className, baseName, methods, note, namesName, countName) {
   lines.push('#define ' + countName + ' ' + methods.length);
   lines.push('');
+  lines.push('// ' + namesName + ': the name of each counted call, by the number ' + note + ' is given for it');
   lines.push('static const char *const ' + namesName + '[' + countName + '] =');
   lines.push('{');
   methods.forEach((m, i) => lines.push('\t"' + m.name + '"' + (i < methods.length - 1 ? ',' : '')));
   lines.push('};');
   lines.push('');
+  lines.push('// ' + className + ': a stand-in ' + baseName + ' whose every method is counted (' + note + ') and refused');
   lines.push('class ' + className + ' : public ' + baseName);
   lines.push('{');
   lines.push('public:');
@@ -102,17 +105,22 @@ function writeClass(lines, className, baseName, methods, note, namesName, countN
     const lines2 = ['\t\t' + note + '(' + i + ', _ReturnAddress());'];
     const isGet = /^Get/.test(m.name);
     const touched = new Set();
+    const nulled = [];   // the out-pointers set to null, and the out-parameters zeroed, for the method's own comment
+    const zeroed = [];
     for (const p of m.params) {
       const t = p.type.replace(/\s+/g, ' ');
       if (/\*\s*\*$/.test(t)) {
         lines2.push('\t\tif (' + p.name + ') { *' + p.name + ' = NULL; }');
         touched.add(p.name);
+        nulled.push(p.name);
       } else if (isGet && !/CONST|const/.test(t) && structOut.test(t)) {
         lines2.push('\t\tif (' + p.name + ') { memset(' + p.name + ', 0, sizeof(*' + p.name + ')); }');
         touched.add(p.name);
+        zeroed.push(p.name);
       } else if (isGet && /^DWORD\s*\*$/.test(t) && !m.params.some((q) => /Count/.test(q.name))) {
         lines2.push('\t\tif (' + p.name + ') { *' + p.name + ' = 0; }');
         touched.add(p.name);
+        zeroed.push(p.name);
       }
     }
     // Every parameter not touched above is still named in the body, so the strictest warnings stay quiet
@@ -134,6 +142,16 @@ function writeClass(lines, className, baseName, methods, note, namesName, countN
     if (ret !== null) {
       lines2.push('\t\treturn ' + ret + ';');
     }
+    // The method's comment: its call number, what it clears, and what it gives back
+    const does = [m.name + ': counted as call ' + i];
+    if (nulled.length) {
+      does.push('sets ' + nulled.join(', ') + ' to null');
+    }
+    if (zeroed.length) {
+      does.push('zeroes ' + zeroed.join(', '));
+    }
+    does.push(ret === null ? 'gives back nothing' : 'gives back ' + ret);
+    lines.push('\t// ' + does.join('; '));
     lines.push('\t' + decl);
     lines.push('\t{');
     lines.push(...lines2);

@@ -1,6 +1,6 @@
-// The tester's mark key. Written 2026-11-07 by Melanikus for the AvP port. mark_files.h says what a mark is and why.
+// The tester's mark key. Written 2026-11-07 for the AvP port. mark_files.h says what a mark is and why.
 //
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   Mark_ThisPage, a mark of a menu page
 #ifndef MARK_KEY_H
 #define MARK_KEY_H
@@ -8,6 +8,7 @@
 // The Direct3D 9 device the renderer hands in, named only, so a file that includes this for the game's side of it needs no Direct3D
 // (Modified 2026-12-15 for the AvP port: this was #include <d3d9.h>)
 struct IDirect3DDevice9;
+// A pointer to the Direct3D 9 device, named only
 typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
 
 // The key: F2. No species' default controls use it, and the game uses it for nothing else. If a player has given F2 to one of their
