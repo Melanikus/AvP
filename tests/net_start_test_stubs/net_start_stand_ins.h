@@ -122,6 +122,13 @@ enum
 };
 
 #define NET_MESSAGEBUFFERSIZE 3072
+#define NET_MAXPLAYERS 8   // pldnet.h: the most players a game holds
+
+// One player's place in the game's list, as pldnet.h has it: only the id is read here (Net_NobodyElseCanBeHere counts the other players by it)
+struct FakeNetPlayer
+{
+	NetID playerId;
+};
 
 struct FakeNetGameData
 {
@@ -129,6 +136,7 @@ struct FakeNetGameData
 	int needGameDescription;
 	int levelNumber;
 	int joiningGameStatus;
+	FakeNetPlayer playerData[NET_MAXPLAYERS];   // the game's players, as pldnet.h's list (0 an empty place); last, so the test's { 0, 0, 0, 0 } still sets the four above
 };
 
 extern FakeNetGameData netGameData;
