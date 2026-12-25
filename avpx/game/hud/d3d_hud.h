@@ -1,5 +1,5 @@
 // Modified 2026-11-08 for the AvP port:
-//   HUD_FollowTheScreen and HUDScaleFactor are here, for hud.cpp (HUD scale). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
+//   HUD_FollowTheScreen and HUDScaleFactor are here, for hud.cpp (HUD scale). Reported by Bobblen; follows Bobblen's avp-forever (commit a53f482), rewritten
 #include "langenum.h"
 #include "TextureManager.h"
 #include "huddefs.h"   // GUNSIGHT_SHAPE (Modified 2026-12-15 for the AvP port: gcc refuses an enum named before it is declared, which Visual C++ lets through)

@@ -59,7 +59,7 @@ extern void NewOnScreenMessage(char *messagePtr);
 #include "menus.h"
 #include "detaillevels.h"
 #include "savegame.h"
-#include "hudson_saymarks.h"   // SAY marks: what he said, with -dev -saymarks only (2026-11-21)
+#include "hudson_saymarks.h"   // SAY marks: notes the player types in the console while a test watches the game, with -dev -saymarks only (2026-11-21)
 
 // Not 0 while the console's debugging commands are switched on.
 int DebuggingCommandsActive=0;

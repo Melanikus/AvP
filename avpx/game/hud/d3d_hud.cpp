@@ -8,7 +8,7 @@
 //   the HUD's size comes from the screen's height and the player's HUD size, for every species, and a change shows from the next frame
 //   (see hud_scale.h); the alien's health bar is as wide as a 4:3 screen; the gunsight is drawn at the HUD's size;
 //   DrawPredatorEnergyBar is gone, because nothing ever called it; the log says each new size the HUD is drawn at. Reported by Bobblen;
-//   follows his avp-forever (commit a53f482), rewritten
+//   follows Bobblen's avp-forever (commit a53f482), rewritten
 #include "3dc.h"
 #include "module.h"
 #include "strategy_def.h"

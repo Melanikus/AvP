@@ -1,5 +1,5 @@
 // What a player is told during a co-op campaign. Written 2026-11-07 for the AvP port. Credit: Bobblen (the co-op
-// campaign system follows his avp-forever, rewritten).
+// campaign system follows Bobblen's avp-forever, rewritten).
 //
 // The game already knows who is alive, who it's waiting for, and why a game ended. It just doesn't say so. This file works out what to say,
 // and nothing else. It touches nothing in the game, so tests/coop_in_game_test.cpp can try every case.

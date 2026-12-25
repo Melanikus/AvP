@@ -1,5 +1,5 @@
 // How big the HUD is drawn. Written 2026-11-08 for the AvP port (HUD scale). See hud_scale.h.
-// Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten.
+// Reported by Bobblen; follows Bobblen's avp-forever (commit a53f482), rewritten.
 #include "hud_scale.h"
 
 // The same as the game's MUL_FIXED (mathline.cpp): a whole number times a fixed-point one, with the fraction dropped. It's written out

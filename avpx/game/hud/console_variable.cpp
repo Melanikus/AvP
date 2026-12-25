@@ -541,7 +541,7 @@ void ConsoleVariable_Simple_Int :: SetValue(int Val_New)
 	theValue = Val_New;
 }
 
-// ConsoleVariable_Simple_Int::SetValue: Sets the whole number, kept between the smallest and the largest value.
+// ConsoleVariable_Simple_Int::SetValue: Sets the whole number from a decimal, kept between the smallest and the largest value; not a number leaves it as it was.
 void ConsoleVariable_Simple_Int :: SetValue(float Val_New_F )
 {
 	// Kept in range while it's still a decimal, then made whole. "Not a number" leaves the value as it was.
@@ -652,7 +652,7 @@ void ConsoleVariable_Simple_FixP :: SetValue(int Val_New)
 	theValue = ConsoleValue_WholeAsFixed(Val_New, MinVal, MaxVal);
 }
 
-// ConsoleVariable_Simple_FixP::SetValue: Sets the number to a whole number of units (times ONE_FIXED, worked out in numbers big enough for any whole number, then kept in range).
+// ConsoleVariable_Simple_FixP::SetValue: Sets the number from a decimal of units (times ONE_FIXED, kept in range while still a decimal, then made whole); not a number leaves it as it was.
 void ConsoleVariable_Simple_FixP :: SetValue(float Val_New_F )
 {
 	// Times ONE_FIXED and kept in range while it's still a decimal, then made whole. "Not a number" leaves the value as it was.

@@ -1,4 +1,4 @@
-// How big the HUD is drawn: the health, ammo, motion tracker and the other readings on the screen during a level. Written 2026-11-08 for the AvP port. Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten.
+// How big the HUD is drawn: the health, ammo, motion tracker and the other readings on the screen during a level. Written 2026-11-08 for the AvP port. Reported by Bobblen; follows Bobblen's avp-forever (commit a53f482), rewritten.
 //
 // WHAT CHANGED: in 1999 the HUD grew with the screen's width. Everything was drawn at width / 640 times its size on a 640 by 480 screen,
 // so a wide screen made it huge: 3 times at 1920 by 1080, and over 5 times at 3440 by 1440, where the Predator's column of symbols ran

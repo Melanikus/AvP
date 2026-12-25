@@ -22,7 +22,7 @@
 //   a gun can say not to draw it, and draw over the screen. See weapon_hooks.h
 // Modified 2026-11-08 for the AvP port:
 //   every frame asks how big the HUD is drawn, so a new screen size or HUD size shows at once, and the Predator's symbols are drawn at
-//   that size (see hud_scale.h). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
+//   that size (see hud_scale.h). Reported by Bobblen; follows Bobblen's avp-forever (commit a53f482), rewritten
 //   restarting a level forgets the target the sight had locked, as starting one does (ReInitHUD)
 //   RequestFadeToBlackLevel is no longer set here: the xenoborg morph room, the only thing that read it, is taken out (#135)
 
