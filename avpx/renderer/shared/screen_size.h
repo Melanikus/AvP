@@ -15,11 +15,11 @@
 
 // The smallest and largest side a screen from the settings may have, in pixels
 static const int kScreenSideSmallest = 320;
-static const int kScreenSideLargest = 16384;
+static const int kScreenSideLargest = 16384;   // the largest, as said above
 
 // The size used when the settings ask for none, or for one that cannot be a screen
 static const int kScreenWidthByDefault = 800;
-static const int kScreenHeightByDefault = 600;
+static const int kScreenHeightByDefault = 600;   // the height of that size
 
 // Whether one side, in pixels, can be a screen's
 inline bool ScreenSize_SideCanBe(int side)

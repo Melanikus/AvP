@@ -42,6 +42,7 @@ renderer.h R_ calls -> avpx/renderer/direct3d9, avpx/renderer/opengl or avpx/ren
 | `render_frustum.cpp` | The six planes that bound the view, and whether a point is inside them, for every renderer but Direct3D 9. |
 | `RenderList.cpp`, `RenderList.h` | The lists of polygons the game fills each frame and a renderer draws. |
 | `render_list_cap.h` | How much one drawn list may carry on the OpenGL renderer. |
+| `screen_size.h` | The screen size the settings file asks for, held to what a screen can be (320 to 16384 pixels a side, else 800 x 600). Every renderer asks it. |
 | `TextureManager.cpp`, `TextureManager.h` | The game's own list of its pictures. It asks the renderer to make each one through `renderer.h`. |
 | `ShaderManager.cpp`, `ShaderManager.h` | The game's own lists of its vertex and pixel shaders, and of the pairs of them it draws with. |
 | `shader_built_in.h` | The game's shaders, compiled while it was built. |
