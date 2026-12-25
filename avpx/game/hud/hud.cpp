@@ -1,28 +1,28 @@
-// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+// Modified 2026-12-01 for the AvP port:
 //   an alien's tooth whose shape isn't loaded is said in the log (and drawn as nothing, by AddShape)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the ghost of an alien lying in wait doesn't show on the motion tracker, as the real one doesn't;
 //   a campaign with everyone dead shows the failed level screen, as single player does
 /*KJL****************************************************************************************
 *                                         	hud.c                                           *
 ****************************************************************************************KJL*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a gun can draw its own ammunition panel in place of the usual one
 //   the number of rounds climbs at the same speed at any frame rate (see hud_rounds_number.h), and the
 //   pulse rifle's digits can ask what it says, so that they climb with it
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   angles read from a save file are kept between 0 and 4095 before a sine or cosine lookup, and the
 //   zoom-level search stops at the last zoom level
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   an Observer's world isn't drawn as if it were the gun
 //   a Hudson run has no messages on the screen, because they would be in its pictures
 //   asks for the marine's shoulder lamp on each frame of the game, and tells it where he's looking
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a gun can say not to draw it, and draw over the screen. See weapon_hooks.h
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   every frame asks how big the HUD is drawn, so a new screen size or HUD size shows at once, and the Predator's symbols are drawn at
-//   that size (HUD-SCALE-1, see hud_scale.h). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
+//   that size (see hud_scale.h). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
 //   restarting a level forgets the target the sight had locked, as starting one does (ReInitHUD)
 //   RequestFadeToBlackLevel is no longer set here: the xenoborg morph room, the only thing that read it, is taken out (#135)
 
@@ -86,42 +86,70 @@
 
 #include "RenderList.h"
 #include "hudson.h"
+// Defined in d3d_render.cpp: true while the gun's and the hands' polygons are being drawn (they go on the weapon list).
 extern bool gunLayer;
 
+// Defined in map.cpp: the display block of the player's own body, which the HUD reads the player's place and strategy block from.
 extern DISPLAYBLOCK* Player;
+// Defined in object.cpp: how many display blocks are in the active block list.
 extern int NumActiveBlocks;
+// Defined in object.cpp: the display blocks of everything that is active in the level.
 extern DISPLAYBLOCK *ActiveBlockList[];
+// Defined in view.cpp: how many display blocks are in the list of those in view this frame.
 extern int NumOnScreenBlocks;
+// Defined in view.cpp: the display blocks that are in view this frame.
 extern DISPLAYBLOCK *OnScreenBlockList[];
+// Defined in strategy_def.cpp: how many strategy blocks are in the active list.
 extern int NumActiveStBlocks;
+// Defined in strategy_def.cpp: the strategy blocks of everything that is active in the level; the motion tracker and the predator's threat display go through it.
 extern STRATEGYBLOCK *ActiveStBlockList[maxstblocks];
+// Defined in vdb.cpp: the size of the screen (SDB_Width and SDB_Height) and where the view sits on it.
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
+// Defined in view.cpp: the view being drawn.
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
+// Defined in openal_audio.cpp: the sounds that are playing, which the HUD looks in to see whether its own sound still plays.
 extern ACTIVESOUNDSAMPLE ActiveSounds[];
+// Defined in targeting.cpp: how far down the smart-targeting sight is on the screen, in fixed point; SmartTargetSightX is how far across.
 extern fixed_t SmartTargetSightX, SmartTargetSightY;
+// Defined in targeting.cpp: not 0 while the smart-targeting sight is following an object.
 extern char CurrentlySmartTargetingObject;
+// Defined in targeting.cpp: the object the smart-targeting sight follows now, or 0.
 extern DISPLAYBLOCK *SmartTarget_Object;
+// Defined in targeting.cpp: the object it followed the frame before, so that a new one can be noticed.
 extern DISPLAYBLOCK *Old_SmartTarget_Object;
+// Defined in weapons.cpp: which weapon of the alien is shown now (0 is the claws).
 extern int Alien_Visible_Weapon;
+// Defined in weapons.cpp: the model of the weapon the player holds, with its sections and animation.
 extern HMODELCONTROLLER PlayersWeaponHModelController;
 
 /* In 16.16 for smoothness. On-screen coords for the smart targeting system's sight */
 
+// How far down the gun's muzzle sight is on the screen, in fixed point; GunMuzzleSightX is how far across. It moves towards where the gun points at the gun's aiming speed (AimGunSight).
 fixed_t GunMuzzleSightX, GunMuzzleSightY;
 /* In 16.16 for smoothness. On-screen coords indicating to where the gun's muzzle is pointing */
 
 /* motion tracker info */
 static int MTScanLineSize=MOTIONTRACKER_SMALLESTSCANLINESIZE;
+// The size of the motion tracker's scan line on the frame before, so that a contact is blipped only on the frame the line passes it.
 static int PreviousMTScanLineSize=MOTIONTRACKER_SMALLESTSCANLINESIZE;
+// The time left before the motion tracker starts its next scan.
 static int MTDelayBetweenScans=0;
+// The blips the motion tracker shows this scan, up to MOTIONTRACKER_MAXBLIPS.
 static BLIP_TYPE MotionTrackerBlips[MOTIONTRACKER_MAXBLIPS];
+// How many of MotionTrackerBlips are in use.
 static int NoOfMTBlips=0;
+// The handle of the wheep the motion tracker plays when it finds something, or SOUND_NOACTIVEINDEX when none plays.
 static int MTSoundHandle=SOUND_NOACTIVEINDEX;
+// The handle of the sound the predator's sight plays (target found or locked), or SOUND_NOACTIVEINDEX when none plays.
 int predHUDSoundHandle=SOUND_NOACTIVEINDEX;
 
+// The number of rounds the screen shows for the primary weapon, which climbs to the real number after a reload instead of jumping.
 static int HUD_PrimaryRounds;
+// The number of rounds the screen shows for the secondary weapon, which climbs to the real number after a reload.
 static int HUD_SecondaryRounds;
+// The part of a frame's time not yet used up by climbing the primary rounds shown (HudRounds_Move).
 static int HUD_PrimaryRoundsTimeLeftOver;
+// The part of a frame's time not yet used up by climbing the secondary rounds shown.
 static int HUD_SecondaryRoundsTimeLeftOver;
 /* numerics buffer - the marine has more digits on his HUD than the other species */
 char ValueOfHUDDigit[MAX_NO_OF_COMMON_HUD_DIGITS];
@@ -129,26 +157,41 @@ char ValueOfHUDDigit[MAX_NO_OF_COMMON_HUD_DIGITS];
 
 #define PREDATOR_LOCK_ON_TIME (ONE_FIXED*5/3)
 #define PREDATOR_LOCK_ON_SPEED (3)
+// How long the predator's sight has been locked on a target; it is 0 when it has no lock.
 static int PredSight_LockOnTime;
+// The angle the predator's sight's triangles have turned to, 0 to 4095 for a full turn.
 static int PredSight_Angle;
 
+// How far the alien's teeth have closed on its target, in fixed point: 0 open, ONE_FIXED shut.
 int AlienTeethOffset;
+// How far the alien's tongue is out, in fixed point.
 int AlienTongueOffset;
 
+// Not 0 while the company logos are drawn; the console variable of that name sets it.
 int DrawCompanyLogos;
+// How strong the company logos are drawn, in fixed point; vision.cpp sets it.
 int LogosAlphaLevel;
+// How strong the flash of being hurt is on the screen, which fades away each frame.
 int PlayerDamagedOverlayIntensity;
 
+// How much of the fade from black is left after a level has loaded, in fixed point.
 int FadingGameInAfterLoading;
 
+// How fast the motion tracker's scan line moves, in fixed point; the console variable of that name sets it.
 int MotionTrackerSpeed = ONE_FIXED;
+// How loud the motion tracker's wheeps are, in fixed point; the console variable of that name sets it.
 int MotionTrackerVolume = ONE_FIXED;
 #define MOTIONTRACKERVOLUME (MUL_FIXED(VOLUME_MAX,MotionTrackerVolume))
 
+// Which of the predator's zoom levels (ZoomLevels) the player asked for.
 int CameraZoomLevel;
+// Defined in kshape.cpp: what the field of view is multiplied by: 1 for no zoom, smaller to zoom in.
 extern float CameraZoomScale;
+// Defined in view.cpp: true while the alien's jaw bite is being shown.
 extern bool AlienBiteAttackInProgress;
+// Not 0 while the predator's zoom is changing, when the scan lines are drawn over the screen.
 static int DrawScanlineOverlay;
+// How strong the zoom's scan lines are drawn, 0 to 1.
 static float ScanlineLevel;
 
 
@@ -157,44 +200,75 @@ static float ScanlineLevel;
 ****************************************************************************************KJL*/
 extern void SmartTarget(int speed,int projectile_speed);
 
+// DrawScanlinesOverlay: Defined in d3d_render.cpp: draws the zoom's scan lines over the screen, finer and stronger as level grows.
 extern void DrawScanlinesOverlay(float level);
+// RenderThisDisplayblock: Defined in kzsort.cpp: draws one display block now.
 extern void RenderThisDisplayblock(DISPLAYBLOCK *dbPtr);
+// PlotFaceHugger: Defined in bh_facehugger.cpp: draws the facehugger that is on the player's face.
 extern void PlotFaceHugger(STRATEGYBLOCK *sbPtr);
+// GetBitingTarget: Defined in weapons.cpp: gives the strategy block the alien is biting, or 0.
 extern STRATEGYBLOCK *GetBitingTarget(void);
+// DisplayPredatorHealthAndEnergy: Draws the predator's columns of health symbols and of field charge and, for the speargun, its rounds (defined further down).
 void DisplayPredatorHealthAndEnergy(void);
+// InitHUD: Sets up the HUD of the player's species: the marine's, the predator's or the alien's (defined further down).
 void InitHUD();
+// InitMarineHUD: Sets up the marine's HUD: loads its pictures, clears the digits and puts the sights in the middle of the screen (defined further down).
 static void InitMarineHUD();
+// InitAlienHUD: Sets up the alien's HUD: loads its pictures and puts the teeth and tongue away (defined further down).
 static void InitAlienHUD();
+// DisplayHealthAndArmour: Draws the marine's or the alien's health and armour as numbers, rounded down while the player is hurt, from the starting values of the difficulty the game is on (defined further down).
 static void DisplayHealthAndArmour(void);
+// DisplayMarinesAmmo: Draws the marine's rounds and magazines for the weapon in hand, the number climbing to the real one after a reload; a weapon can draw its own panel instead (defined further down).
 static void DisplayMarinesAmmo(void);
+// DoMotionTracker: Runs the marine's motion tracker for a frame: draws it with its scan line and picks up the blips, wheeps for the nearest contact and shows its distance (defined further down).
 static void DoMotionTracker(void);
+// DoMotionTrackerBlips: Looks through the active strategy blocks for contacts the motion tracker's scan line passes this frame, makes a blip for each, and gives the distance of the nearest (defined further down).
 static int DoMotionTrackerBlips(void);
+// HandleMarineWeapon: Draws the marine's weapon in front of the view, with its muzzle flash, and moves the sights; a weapon can decide not to be drawn, or to draw over the HUD (defined further down).
 static void HandleMarineWeapon(void);
+// AimGunSight: Moves the gun's muzzle sight towards where the gun is aimed at the speed given, keeping it inside the weapon's bounds (defined further down).
 static void AimGunSight(int aimingSpeed, TEMPLATE_WEAPON_DATA *twPtr);
+// DrawMarineSights: Draws the marine's crosshair and, for a smart-targeting weapon, the smart-targeting box (red while it follows an object, green when not), unless the gun is not drawn (defined further down).
 static void DrawMarineSights(void);
+// DrawPredatorSights: Draws the predator's sights: the crosshair and the targeting triangles, with the sounds of finding and losing a target (defined further down).
 static void DrawPredatorSights(void);
+// DrawWristDisplay: Draws the plasma caster's charge on the predator's wrist (defined further down).
 void DrawWristDisplay(void);
+// DrawAlienTeeth: Draws the alien's teeth and tongue when it bites: they close on the target and open again as AlienTeethOffset moves (defined further down).
 static void DrawAlienTeeth(void);
+// RenderInsideAlienTongue: Defined in kshape.cpp: draws the inside of the alien's mouth, with its tongue offset by the amount given.
 void RenderInsideAlienTongue(int offset);
+// RenderPredatorTargetingSegment: Defined in kshape.cpp: draws one triangle of the predator's targeting sight at the angle theta and size scale, red when drawInRed is not 0.
 void RenderPredatorTargetingSegment(int theta, int scale, int drawInRed);
+// RenderBriefingText: Defined in menus.cpp: draws the level's briefing text, centred on the row centreY, with the brightness given.
 void RenderBriefingText(int centreY, int brightness);
+// GetLoadedShapeMSL: Defined in chunk_load.cpp: gives the number of the loaded shape called shapename, or below 0 if there is none.
 int GetLoadedShapeMSL(char const * shapename);
 void ShapeMissing_Say(char const * shapename);   // chunk_load.h
+// D3D_PlayerDamagedOverlay: Defined in d3d_render.cpp: draws the flash of being hurt, as two turning layers of the effects picture over the screen, as strong as intensity.
 extern void D3D_PlayerDamagedOverlay(int intensity);
+// R_ClearZBuffer: Defined in d3_func.cpp: clears the depth buffer, so that what is drawn next, the weapon, goes in front of the world.
 void R_ClearZBuffer();
+// RenderPredatorPlasmaCasterCharge: Defined in kshape.cpp: draws the plasma caster's charge, as full as value, at worldOffsetPtr with the orientation orientationPtr.
 void RenderPredatorPlasmaCasterCharge(int value, VECTORCH *worldOffsetPtr, MATRIXCH *orientationPtr);
 
+// InitPredatorHUD: Sets up the predator's HUD: loads its pictures and sets up the grappling hook (defined further down).
 static void InitPredatorHUD();
 #if DO_PREDATOR_OVERLAY
+// UpdatePredatorStatusValues: Works out the predator's health and armour as 0 to 45 steps for its symbols (defined further down).
 static void UpdatePredatorStatusValues(void);
 #endif
+// HandlePredatorWeapon: Draws the predator's weapon and its muzzle flash in front of the view, and moves its sights and locks on a target (defined further down).
 static void HandlePredatorWeapon(void);
 
+// HandleAlienWeapon: Draws the alien's claws or tail with its muzzle flash, and moves its sights (defined further down).
 static void HandleAlienWeapon(void);
 #if DO_ALIEN_OVERLAY
+// UpdateAlienStatusValues: Works out the alien's health as the digits of its HUD (defined further down).
 static void UpdateAlienStatusValues(void);
 #endif
 
+// Fast2dMagnitude: Gives a quick guess of the length of the vector (dx, dy): the longer side plus a third of the shorter (defined further down).
 int Fast2dMagnitude(int dx, int dy);
 
 /*KJL****************************************************************************************
@@ -220,6 +294,7 @@ void InitHUD(void)
 	}
 }
 
+// InitMarineHUD: Sets up the marine's HUD: loads its pictures, clears the digits and puts the sights in the middle of the screen.
 void InitMarineHUD(void)
 {
 	/*KJL****************************************************************************************
@@ -251,6 +326,7 @@ void InitMarineHUD(void)
 }
 
 
+// InitAlienHUD: Sets up the alien's HUD: loads its pictures and puts the teeth and tongue away.
 static void InitAlienHUD(void)
 {
 	PlatformSpecificInitAlienHUD();
@@ -261,6 +337,7 @@ static void InitAlienHUD(void)
 	Old_SmartTarget_Object = NULL;
 }
 
+// ReInitHUD: Puts the HUD back as a level starts again: the teeth, the tongue, the sights, the rounds shown and the smart-targeting objects.
 void ReInitHUD(void)
 {
 	/* KJL 14:21:33 17/11/98 - Alien */
@@ -644,6 +721,7 @@ void MaintainHUD(void)
 	}
 }
 
+// DoCompletedLevelStatisticsScreen: Shows the statistics screen at the end of a level: Escape restarts the level, any other key ends the main loop.
 void DoCompletedLevelStatisticsScreen(void)
 {
 	if (DebouncedKeyboardInput[KEY_ESCAPE])
@@ -888,6 +966,7 @@ int ObjectShouldAppearOnMotionTracker(STRATEGYBLOCK *sbPtr)
 	return 1;
 }
 
+// DoMotionTrackerBlips: Looks through the active strategy blocks for contacts the motion tracker's scan line passes this frame, makes a blip for each, and gives the distance of the nearest.
 static int DoMotionTrackerBlips(void)
 {
 	DYNAMICSBLOCK *playerDynPtr = Player->ObStrategyBlock->DynPtr;
@@ -966,6 +1045,7 @@ static int DoMotionTrackerBlips(void)
 	return nearestDistance;
 }
 
+// DisplayHealthAndArmour: Draws the marine's or the alien's health and armour as numbers, rounded down while the player is hurt, from the starting values of the difficulty the game is on.
 static void DisplayHealthAndArmour(void)
 {
 	int health,armour;
@@ -1042,6 +1122,7 @@ int HUD_PrimaryRoundsShown(void)
 	return HUD_PrimaryRounds;
 }
 
+// DisplayMarinesAmmo: Draws the marine's rounds and magazines for the weapon in hand, the number climbing to the real one after a reload; a weapon can draw its own panel instead.
 static void DisplayMarinesAmmo(void)
 {
 	PLAYER_STATUS *playerStatusPtr= (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -1115,6 +1196,7 @@ static void DisplayMarinesAmmo(void)
 	}
 }
 
+// HandleMarineWeapon: Draws the marine's weapon in front of the view, with its muzzle flash, and moves the sights; a weapon can decide not to be drawn, or to draw over the HUD.
 static void HandleMarineWeapon(void)
 {
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -1198,6 +1280,7 @@ static void HandleMarineWeapon(void)
 	}
 }
 
+// DrawMarineSights: Draws the marine's crosshair and, for a smart-targeting weapon, the smart-targeting box (red while it follows an object, green when not), unless the gun is not drawn.
 static void DrawMarineSights(void)
 {
 	// A gun that's not drawn, because he's looking through its scope, has no crosshair either
@@ -1260,6 +1343,7 @@ static void DrawMarineSights(void)
 * ************** PREDATOR HUD ************* *
 ****************************************KJL*/
 
+// InitPredatorHUD: Sets up the predator's HUD: loads its pictures and sets up the grappling hook.
 static void InitPredatorHUD(void)
 {
 	PlatformSpecificInitPredatorHUD();
@@ -1271,6 +1355,7 @@ static void InitPredatorHUD(void)
 
 #if DO_PREDATOR_OVERLAY
 
+// UpdatePredatorStatusValues: Works out the predator's health and armour as 0 to 45 steps for its symbols.
 static void UpdatePredatorStatusValues(void)
 {
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -1409,6 +1494,7 @@ static void UpdatePredatorStatusValues(void)
 
 #endif
 
+// DisplayPredatorHealthAndEnergy: Draws the predator's columns of health symbols and of field charge and, for the speargun, its rounds.
 void DisplayPredatorHealthAndEnergy(void)
 {
 	PLAYER_WEAPON_DATA *weaponPtr = &(PlayerStatusPtr->WeaponSlot[PlayerStatusPtr->SelectedWeaponSlot]);
@@ -1508,6 +1594,7 @@ void DisplayPredatorHealthAndEnergy(void)
 
 }
 #if 0
+// DoPredatorThreatDisplay: Draws the predator's threat display: how near the nearest creature is, as a step of 0 to 8.
 static void DoPredatorThreatDisplay(void)
 {
 	/* evaluate the distance digits */
@@ -1609,6 +1696,7 @@ static void DoPredatorThreatDisplay(void)
 }
 
 
+// FindPredatorThreats: Gives the distance across the floor of the nearest other thing with dynamics in the active list, as seen from the player, and the motion tracker's range when none is nearer.
 static int FindPredatorThreats(void)
 {
 	DYNAMICSBLOCK *playerDynPtr = Player->ObStrategyBlock->DynPtr;
@@ -1641,6 +1729,7 @@ static int FindPredatorThreats(void)
 	return nearestDistance;
 }
 #endif
+// HandlePredatorWeapon: Draws the predator's weapon and its muzzle flash in front of the view, and moves its sights and locks on a target.
 static void HandlePredatorWeapon(void)
 {
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -1704,6 +1793,7 @@ static void HandlePredatorWeapon(void)
 
 }
 
+// DrawPredatorSights: Draws the predator's sights: the crosshair and the targeting triangles, with the sounds of finding and losing a target.
 static void DrawPredatorSights(void)
 {
 	/* access the extra data hanging off the strategy block */
@@ -1833,6 +1923,7 @@ static void DrawPredatorSights(void)
 	}
 }
 
+// DrawWristDisplay: Draws the plasma caster's charge on the predator's wrist.
 void DrawWristDisplay(void)
 {
 	SECTION_DATA *sectionPtr;
@@ -1896,6 +1987,7 @@ void DrawWristDisplay(void)
 	}
 	#endif
 }
+// RotateVertex: Turns the point vertexPtr about the origin by the angle theta, 0 to 4095 for a full turn.
 void RotateVertex(VECTOR2D *vertexPtr, int theta)
 {
 	int vx,vy;
@@ -1915,6 +2007,7 @@ void RotateVertex(VECTOR2D *vertexPtr, int theta)
 * ALIEN HUD *
 ********KJL*/
 
+// HandleAlienWeapon: Draws the alien's claws or tail with its muzzle flash, and moves its sights.
 static void HandleAlienWeapon(void)
 {
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -1961,6 +2054,7 @@ static void HandleAlienWeapon(void)
 
 #if DO_ALIEN_OVERLAY
 
+// UpdateAlienStatusValues: Works out the alien's health as the digits of its HUD.
 static void UpdateAlienStatusValues(void)
 {
     /* access the extra data hanging off the strategy block */
@@ -1978,6 +2072,7 @@ static void UpdateAlienStatusValues(void)
 
 #endif
 
+// DrawAlienTeeth: Draws the alien's teeth and tongue when it bites: they close on the target and open again as AlienTeethOffset moves.
 static void DrawAlienTeeth(void)
 {
 	/* KJL 14:51:00 08/10/98 - test if bite attack is possible */
@@ -2044,7 +2139,7 @@ static void DrawAlienTeeth(void)
 	   	displayblock.ObShape=GetLoadedShapeMSL("uppertuth@tongue");
 
 		// A tooth whose shape the alien's model file doesn't hold is drawn as nothing (AddShape), and the log says so once.
-		// (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+		// (Added 2026-12-01 for the AvP port.)
 		if (displayblock.ObShape < 0)
 		{
 			ShapeMissing_Say("uppertuth@tongue");
@@ -2111,6 +2206,7 @@ int Fast2dMagnitude(int dx, int dy)
 * On screen messaging system *
 *************************KJL*/
 
+// NewOnScreenMessage: Shows the text messagePtr on the screen for ON_SCREEN_MESSAGE_LIFETIME, in place of any message still showing.
 extern void NewOnScreenMessage(char *messagePtr)
 {
 	// Words on the screen would be in a run's pictures, so two pictures of the same thing wouldn't match. A hostile run is testing the words themselves.
@@ -2122,6 +2218,7 @@ extern void NewOnScreenMessage(char *messagePtr)
 	GADGET_NewOnScreenMessage(messagePtr);
 }
 
+// AimGunSight: Moves the gun's muzzle sight towards where the gun is aimed at the speed given, keeping it inside the weapon's bounds.
 static void AimGunSight(int aimingSpeed, TEMPLATE_WEAPON_DATA *twPtr)
 {
 	int dx,dy,mag;
@@ -2215,8 +2312,10 @@ int Fast3dMagnitude(VECTORCH *v)
 #define ZOOM_SCALE_2 0.1f
 #define ZOOM_SCALE_3 0.02f
 
+// The field-of-view scales of the predator's zoom levels, from no zoom to the most.
 static float ZoomLevels[] = {1.0f,0.4f,0.1f,0.02f};
 
+// MaintainZoomingLevel: Moves the camera's zoom (CameraZoomScale) towards the level the player asked for (CameraZoomLevel), with the zoom sounds and the scan lines while it moves.
 void MaintainZoomingLevel(void)
 {
 	int i;

@@ -1,4 +1,4 @@
-// How big the HUD is drawn. Written 2026-11-08 by Melanikus for the AvP port (card HUD-SCALE-1). See hud_scale.h.
+// How big the HUD is drawn. Written 2026-11-08 for the AvP port (HUD scale). See hud_scale.h.
 // Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten.
 #include "hud_scale.h"
 
@@ -26,6 +26,7 @@ static int NearestSize(int number)
 	return kHUDSizeSmallest + ((number - kHUDSizeSmallest + kHUDSizeStep / 2) / kHUDSizeStep) * kHUDSizeStep;
 }
 
+// HUDScale_ForScreen: Gives how big the HUD is drawn, in fixed point, on a screen this many rows tall with the player's HUD size (a percentage): the height over 480, times the usual size, times the percentage, in one sum so it is rounded once.
 int HUDScale_ForScreen(int screenHeight, int size)
 {
 	if (screenHeight < 1)
@@ -46,6 +47,7 @@ int HUDScale_ForScreen(int screenHeight, int size)
 	return static_cast<int>((static_cast<long long>(screenHeight) * kHUDUsualSize * size) / (480LL * 100));
 }
 
+// HUDSize_AtSliderPlace: Gives the HUD size at a place on the menu's slider; a place outside the slider is brought to the nearest end.
 int HUDSize_AtSliderPlace(int place)
 {
 	if (place < 0)
@@ -61,11 +63,13 @@ int HUDSize_AtSliderPlace(int place)
 	return kHUDSizeSmallest + place * kHUDSizeStep;
 }
 
+// HUDSize_SliderPlace: Gives the place on the menu's slider for a size; a size outside the sizes is brought to the nearest one there is.
 int HUDSize_SliderPlace(int size)
 {
 	return (NearestSize(size) - kHUDSizeSmallest) / kHUDSizeStep;
 }
 
+// HUDSize_FromSavedWord: Reads the settings file's word for the HUD size into *size: only 1 to 3 digits make a number, which is brought inside the sizes and to the nearest step; anything else gives the usual size. Says true only when the word was already that size written plainly.
 bool HUDSize_FromSavedWord(const char *word, int *size)
 {
 	*size = kHUDSizeUsual;
@@ -102,6 +106,7 @@ bool HUDSize_FromSavedWord(const char *word, int *size)
 	return number == *size && word[0] != '0';
 }
 
+// HUDAlienBar_Place: Works out where the alien's health bar goes on a screen of this width and height, at this scale (fixed point, 65536 is 1) and this health: its edges, length and thickness; a bar of no length when there is no screen or no bar to draw.
 HUDBar HUDAlienBar_Place(int screenWidth, int screenHeight, int scale, unsigned int health)
 {
 	HUDBar bar = { 0, 0, 0, 0 };

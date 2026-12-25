@@ -43,20 +43,26 @@
 
 /* Internal type definitions ***************************************/
 #if UseGadgets
+// The daemon that types a line out: each frame it covers more pixels of the line's width, at a fixed speed, and when it has covered all of it, it stops and tells the line.
 class TeletypeDaemon : public Daemon
 {
 public:
+	// TeletypeDaemon::TeletypeDaemon: Makes the daemon for a line: works out the line's width in pixels, starts at 0, and starts the typing sound when sound is switched on.
 	TeletypeDaemon
 	(
 		TeletypeGadget* pTeletypeGadg
 	);
+	// TeletypeDaemon::~TeletypeDaemon: Stops the typing sound, if it is playing (defined further down).
 	~TeletypeDaemon();
 
+	// TeletypeDaemon::Activity: Moves the typing on by the frame's share of the speed; when the whole line has been covered, it is finished: the daemon stops, the sound stops, and the line tells the message area (defined further down).
 	ACTIVITY_RETURN_TYPE Activity(ACTIVITY_INPUT);
 
+	// TeletypeDaemon::HasFinishedPrinting: Says whether the whole line has been typed (defined further down).
 	bool HasFinishedPrinting(void);
 		// so it can trigger next line to print...
 
+	// TeletypeDaemon::CursorXOffset: Gives how many pixels of the line have been typed, which is also where the cursor is (defined further down).
 	int CursorXOffset(void);
 
 private:
@@ -79,13 +85,16 @@ private:
 		// so it can trigger next line to print...
 		return fFinished_Val;
 	}
+	// TeletypeDaemon::CursorXOffset: Gives how many pixels of the line have been typed, which is also where the cursor is.
 	inline int TeletypeDaemon::CursorXOffset(void)
 	{
 		return OUR_FIXED_TO_INT( FixP_PixelsCovered );
 	}
 
+// The cursor drawn at the end of a line that is being typed out.
 namespace TeletypeCursor
 {
+	// Render: Draws the teletype cursor at a place, clipped, as strong as the alpha says.
 	void Render
 	(
 		const struct r2pos& R2Pos,
@@ -171,6 +180,7 @@ void TeletypeGadget :: Render
 	}
 }
 
+// TeletypeGadget::TeletypeGadget: Makes the line for a string, holding a reference to the string, and starts typing it out.
 TeletypeGadget :: TeletypeGadget
 (
 	TextReportGadget* pTextReportGadg,
@@ -203,6 +213,7 @@ TeletypeGadget :: TeletypeGadget
 	}
 }
 
+// TeletypeGadget::~TeletypeGadget: Lets go of the string.
 TeletypeGadget :: ~TeletypeGadget()
 {
 	pSCString_Val -> R_Release();
@@ -212,6 +223,7 @@ TeletypeGadget :: ~TeletypeGadget()
 	delete p666;
 }
 
+// TeletypeGadget::HasFinishedPrinting: Says whether the line has been typed out all the way, so that the next line knows when to begin.
 bool TeletypeGadget :: HasFinishedPrinting(void)
 {
 	// so that the next line knows when to begin
@@ -219,11 +231,13 @@ bool TeletypeGadget :: HasFinishedPrinting(void)
 	return p666 -> HasFinishedPrinting();
 }
 
+// TeletypeGadget::InformParentOfTeletypeCompletion: Tells the message area that this line has finished typing, so that it can start the next waiting line.
 void TeletypeGadget :: InformParentOfTeletypeCompletion(void)
 {
 	pTextReportGadg_Val -> TeletypeCompletionHook();
 }
 
+// TeletypeGadget::DirectRenderCursor: Draws the cursor of the line even when it has finished typing, so that the last message keeps a flashing cursor.
 void TeletypeGadget :: DirectRenderCursor
 (
 	const struct r2pos& R2Pos,
@@ -308,6 +322,7 @@ TeletypeDaemon :: TeletypeDaemon
     #endif //SupportTeletypeSound
 }
 
+// TeletypeDaemon::~TeletypeDaemon: Stops the typing sound, if it is playing.
 TeletypeDaemon :: ~TeletypeDaemon()
 {
     #if SupportTeletypeSound
@@ -323,6 +338,7 @@ TeletypeDaemon :: ~TeletypeDaemon()
     #endif // SupportTeletypeSound
 }
 
+// TeletypeDaemon::Activity: Moves the typing on by the frame's share of the speed; when the whole line has been covered, it is finished: the daemon stops, the sound stops, and the line tells the message area.
 ACTIVITY_RETURN_TYPE TeletypeDaemon :: Activity(ACTIVITY_INPUT)
 {
 	#if 0

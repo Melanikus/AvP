@@ -56,6 +56,7 @@ ConsoleSymbol :: ConsoleSymbol
     );
 }
 
+// ConsoleSymbol::~ConsoleSymbol: Lets go of the name and takes the symbol off the list.
 ConsoleSymbol :: ~ConsoleSymbol()
 {
 	pSCString_Symbol ->R_Release();

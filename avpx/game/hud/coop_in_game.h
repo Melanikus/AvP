@@ -1,5 +1,5 @@
-// What a player is told during a co-op campaign. Written 2026-11-07 by Melanikus for the AvP port. Credit: Melanikus and Bobblen (the co-op
-// campaign system follows Bobblen's avp-forever, rewritten).
+// What a player is told during a co-op campaign. Written 2026-11-07 for the AvP port. Credit: Bobblen (the co-op
+// campaign system follows his avp-forever, rewritten).
 //
 // The game already knows who is alive, who it's waiting for, and why a game ended. It just doesn't say so. This file works out what to say,
 // and nothing else. It touches nothing in the game, so tests/coop_in_game_test.cpp can try every case.
@@ -18,6 +18,7 @@ enum { kCoopMostPlayers = 8 };
 
 // ---- Who's in and alive
 
+// Where a player of a co-op game is: still joining, alive, or out (dead, and out until the next level).
 enum CoopPlayerState
 {
 	kCoopPlayerJoining,  // on the list, and still on their way into the level
@@ -67,7 +68,7 @@ inline void CoopLine_Add(char *line, size_t room, size_t *used, const char *piec
 	}
 }
 
-// Writes "Waiting for: Hicks, Vasquez" into the line. False, with an empty line, if there's nobody to name: a player never waits for
+// Writes "Waiting for: Ben, Cleo" into the line. False, with an empty line, if there's nobody to name: a player never waits for
 // themselves, and a place with nobody in it has no name (a null pointer in names). names has kCoopMostPlayers places.
 inline bool CoopWaiting_Line(char *line, size_t room, const char *words, unsigned char places, const char *const *names, size_t nameBytes, int myPlace)
 {
@@ -99,6 +100,7 @@ inline bool CoopWaiting_Line(char *line, size_t room, const char *words, unsigne
 
 // ---- Why a game ended, for the page after it
 
+// Why a game ended, for the page shown after it: the player left by themselves, was left behind (no map), was removed, the host left, the campaign is complete, or the map is complete.
 enum CoopLastWord
 {
 	kCoopLastWordNone,              // the player left by themselves, so there's nothing to tell them

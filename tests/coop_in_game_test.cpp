@@ -80,7 +80,7 @@ static void TestTheHostsList(void)
 
 static std::string Waiting(unsigned char places, int myPlace, size_t room = 64, const char *const *names = NULL, size_t nameBytes = 13)
 {
-	static const char *const everyone[kCoopMostPlayers] = { "Ripley", "Hicks", NULL, "Vasquez", NULL, NULL, NULL, "Bishop" };
+	static const char *const everyone[kCoopMostPlayers] = { "Ann", "Ben", NULL, "Cleo", NULL, NULL, NULL, "Dan" };
 
 	char line[128];
 
@@ -99,18 +99,18 @@ static void TestTheLine(void)
 {
 	puts("The Waiting for line:");
 
-	Check(Waiting(1u << 1, 0) == "Waiting for: Hicks", "one name");
-	Check(Waiting((1u << 1) | (1u << 3), 0) == "Waiting for: Hicks, Vasquez", "two, in order, with a comma between");
+	Check(Waiting(1u << 1, 0) == "Waiting for: Ben", "one name");
+	Check(Waiting((1u << 1) | (1u << 3), 0) == "Waiting for: Ben, Cleo", "two, in order, with a comma between");
 	Check(Waiting(0, 0).empty(), "nobody to wait for is no line at all");
 	Check(Waiting(1u << 0, 0).empty(), "a player never waits for themselves");
-	Check(Waiting((1u << 0) | (1u << 1), 0) == "Waiting for: Hicks", "themselves is left out of a longer list");
+	Check(Waiting((1u << 0) | (1u << 1), 0) == "Waiting for: Ben", "themselves is left out of a longer list");
 	Check(Waiting(1u << 2, 0).empty(), "a place with nobody in it names nobody");
-	Check(Waiting(0xff, -1) == "Waiting for: Ripley, Hicks, Vasquez, Bishop", "a list with every bit set only names the players there are");
-	Check(Waiting(0xff, 7) == "Waiting for: Ripley, Hicks, Vasquez", "the last place is looked at too");
+	Check(Waiting(0xff, -1) == "Waiting for: Ann, Ben, Cleo, Dan", "a list with every bit set only names the players there are");
+	Check(Waiting(0xff, 7) == "Waiting for: Ann, Ben, Cleo", "the last place is looked at too");
 
 	Check(Waiting(1u << 1, 0, 10).empty() == false, "a line too long for its room is cut, not lost");
 	Check(Waiting(1u << 1, 0, 10) == "Waiting f", "and it's cut to fit");
-	Check(Waiting((1u << 1) | (1u << 3), 0, 16) == "Waiting for: Hi", "wherever the room runs out");
+	Check(Waiting((1u << 1) | (1u << 3), 0, 16) == "Waiting for: Be", "wherever the room runs out");
 
 	// A name that fills its bytes and has no end: the letters after it must not be read
 	char noEnd[20];

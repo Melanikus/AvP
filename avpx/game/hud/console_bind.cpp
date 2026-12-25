@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed switched-off code; temporary text objects are let go automatically, not by hand;
 //   key bindings are made by a small function that hands them back (it works the same as before);
 //   UNBIND now really frees the key bindings it removes
@@ -49,6 +49,7 @@
 
 /* Imported data ***************************************************/
 		extern unsigned char KeyboardInput[];
+		// Defined in io.cpp: which keys went down this frame, one byte for each key.
 		extern unsigned char DebouncedKeyboardInput[];
 
 /* Exported globals ************************************************/
@@ -370,7 +371,7 @@ KeyBinding :: Process_WM_KEYDOWN
 		{
 			// Add _the_string_ to the pending list (with a reference)
 			// The reference is added by the RefList template, and this ensures
-			// the string stays alive whatever that pesky user does:
+			// the string stays alive whatever that pesky player does:
 			GLOBALASSERT( oi() -> pSCString_ToOutput );
 			PendingList . AddToEnd
 			(
@@ -446,7 +447,7 @@ KeyBinding :: Maintain(void)
 			{
 				// Add _the_string_ to the pending list (with a reference)
 				// The reference is added by the RefList template, and this ensures
-				// the string stays alive whatever that pesky user does:
+				// the string stays alive whatever that pesky player does:
 				GLOBALASSERT( oi() -> pSCString_ToOutput );
 				PendingList . AddToEnd
 				(
@@ -500,6 +501,7 @@ KeyBinding :: KeyBinding
 	List_pKeyBindings . add_entry(this);
 }
 
+// KeyBinding::~KeyBinding: Lets go of the console text the key was bound to.
 KeyBinding :: ~KeyBinding()
 {
 	List_pKeyBindings . delete_entry(this);
@@ -570,6 +572,7 @@ KeyBinding :: ErrorDontRecogniseKey( SCString* pSCString_Key )
 	pSCString_1 -> R_Release();
 }
 
+// KeyBinding::ListThis: Shows this binding on the screen, as the key's name and the text bound to it.
 void
 KeyBinding :: ListThis(void) const
 {
@@ -596,6 +599,7 @@ KeyBinding :: ListThis(void) const
 }
 
 
+// GetKeyLabel: Finds the text the game uses for a key's name (for the mouse buttons, the arrows and the like) and says whether there is one.
 static int GetKeyLabel(int inPhysicalKey, TextID& outTextID)
 {
 	// takes a physical method key and attempts to find a text
@@ -656,6 +660,7 @@ static int GetKeyLabel(int inPhysicalKey, TextID& outTextID)
 	#endif
 }
 
+// GetMethodString: Gives a string with the name of a key: the game's own text for it if it has one, or the letter or digit itself.
 static SCString* GetMethodString(BindableKey inPhysicalKey)
 {
 	TextID theTextID;
@@ -829,6 +834,7 @@ RefList<SCString> KeyBinding :: PendingList;
 // static
 int KeyBinding :: bEcho = FALSE;
 
+// CONSBIND_WriteKeyBindingsToConfigFile: Writes the key bindings to the file CONFIG.CFG, as console lines that bind them again, unless the build is a demo.
 void CONSBIND_WriteKeyBindingsToConfigFile(void)
 {
 	#if !(PREDATOR_DEMO|MARINE_DEMO||ALIEN_DEMO||DEATHMATCH_DEMO)

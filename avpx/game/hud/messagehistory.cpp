@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the message history text, which comes from the language file, is written with a size limit, so it always fits;
 //   the message history read from a save file is checked, and an unknown message shows as empty text
 #include "3dc.h"
@@ -14,8 +14,10 @@
 
 #define MAX_NO_OF_MESSAGES_IN_HISTORY 64
 
+// NewOnScreenMessage: Defined in hud.cpp: shows the text messagePtr on the screen for ON_SCREEN_MESSAGE_LIFETIME, in place of any message still showing.
 extern void NewOnScreenMessage(char *messagePtr);
 
+// One message in the history: which text it was, and the time of the game it appeared at (hours, minutes and seconds).
 typedef struct MessageHistory
 {
 	enum TEXTSTRING_ID StringID;
@@ -24,11 +26,16 @@ typedef struct MessageHistory
 	int Seconds;
 } MessageHistory;
 
+// The messages the level has shown, in order, up to MAX_NO_OF_MESSAGES_IN_HISTORY (64), so they can be shown again.
 static MessageHistory MessageHistoryStore[MAX_NO_OF_MESSAGES_IN_HISTORY];
+// How many messages the history holds.
 static int NumberOfEntriesInMessageHistory;
+// Which entry the player is shown next when going back through the history (the one before it); at the end of the history when nobody is looking.
 static int EntryToNextShow;
+// How long is left of the time during which the history is being read; when it runs out the next entry to show goes back to the end of the history.
 static int MessageHistoryAccessedTimer;
 
+// MessageHistory_Initialise: Empties the history for a new level.
 void MessageHistory_Initialise(void)
 {
 	NumberOfEntriesInMessageHistory=0;
@@ -36,6 +43,7 @@ void MessageHistory_Initialise(void)
 	MessageHistoryAccessedTimer=0;
 }
 
+// MessageHistory_Add: Adds a message to the history with the time of the game, unless the history is full.
 void MessageHistory_Add(enum TEXTSTRING_ID stringID)
 {
 	if (NumberOfEntriesInMessageHistory<MAX_NO_OF_MESSAGES_IN_HISTORY)
@@ -48,6 +56,7 @@ void MessageHistory_Add(enum TEXTSTRING_ID stringID)
 	}
 }
 
+// MessageHistory_DisplayPrevious: Shows the message before the one shown last as a new on-screen message, with its number and time, and goes back one more; after the first it wraps to the last.
 void MessageHistory_DisplayPrevious(void)
 {
 	if (EntryToNextShow) 
@@ -77,6 +86,7 @@ void MessageHistory_DisplayPrevious(void)
 	}
 }
 
+// MessageHistory_Maintain: Counts down the time the history is being read; when it has run out, the next message to show is the last one again.
 void MessageHistory_Maintain(void)
 {
 	if (MessageHistoryAccessedTimer)
@@ -99,6 +109,7 @@ void MessageHistory_Maintain(void)
 ** Load/Save message history **
 **---------------------------*/
 
+// The history as a saved game keeps it: the header, the number of entries, the next to show and the timer, followed by the entries.
 typedef struct message_history_save_block
 {
 	SAVE_BLOCK_HEADER header;
@@ -111,6 +122,7 @@ typedef struct message_history_save_block
 static_assert(sizeof(MESSAGE_HISTORY_SAVE_BLOCK) == 20, "MESSAGE_HISTORY_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 
+// Load_MessageHistory: Puts a saved history back: a block with more entries than fit, of the wrong size, or with a next entry that could not have been saved is ignored; an entry with a text number the game does not have shows as an empty message.
 void Load_MessageHistory(SAVE_BLOCK_HEADER* header)
 {
 	int i;
@@ -144,6 +156,7 @@ void Load_MessageHistory(SAVE_BLOCK_HEADER* header)
 	}
 }
 
+// Save_MessageHistory: Saves the history: the block with its counts, followed by the entries.
 void Save_MessageHistory()
 {
 	MESSAGE_HISTORY_SAVE_BLOCK* block;

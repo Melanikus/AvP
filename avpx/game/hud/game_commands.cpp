@@ -1,25 +1,25 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port:
-//   the LAMPSTRENGTH, LAMPHALFDISTANCE, LAMPCONE, LAMPSPILL, LAMPSHOULDER and LAMPSPOTHALFDISTANCE commands (R-LAMP-1)
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-14 for the AvP port:
+//   the LAMPSTRENGTH, LAMPHALFDISTANCE, LAMPCONE, LAMPSPILL, LAMPSHOULDER and LAMPSPOTHALFDISTANCE commands (the lamp settings)
+// Modified 2026-11-11 for the AvP port:
 //   the LAMPLOOK command
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the debug and cheat commands are there in a beta, for testers, and using them doesn't count as cheating (see beta_build.h)
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   the LIGHTING and SHADOWS commands
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   only a host can restart a network game
 //   the LAMPFOLLOW command
 //   the LAMPSPOTSIZE and LAMPINTENSITY commands
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the SHADOWAMBIENT command, which says whether the map's lights that show no corona cast shadows
 //   the SHADOWEVENGAP command, which says whether a shadow starts the same distance behind every part of its polygon
 //   the PIXELGLOW, PIXELCURVE and PIXELLEVEL commands, which change how a lamp's light looks per pixel
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   only a host can restart a network game
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   the NEWDYNAMICCOLLISIONS command, which says whether a slide along a wall goes on at any frame rate (#180)
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   the FLOORISLAVA command, which says whether standard aliens climb walls and ceilings to reach you, from the next level's start (#109)
 #include "3dc.h"
 #include "console_command.hpp"
@@ -32,6 +32,7 @@
 #include "underwater_view.h"   // UNDERWATER (added 2026-12-05 for the AvP port)
 #include "logstring.h"
 
+// NewOnScreenMessage: Defined in hud.cpp: shows the text messagePtr on the screen for ON_SCREEN_MESSAGE_LIFETIME, in place of any message still showing.
 extern void NewOnScreenMessage(char *messagePtr);
 #define UseLocalAssert TRUE
 #include "ourasert.h"
@@ -58,9 +59,11 @@ extern void NewOnScreenMessage(char *messagePtr);
 #include "menus.h"
 #include "detaillevels.h"
 #include "savegame.h"
-#include "hudson_saymarks.h"   // SAY marks: what he said, with -dev -saymarks only (Frost 2026-11-21)
+#include "hudson_saymarks.h"   // SAY marks: what he said, with -dev -saymarks only (2026-11-21)
 
+// Not 0 while the console's debugging commands are switched on.
 int DebuggingCommandsActive=0;
+// GimmeCharge: Defined in player.cpp: fills the predator's field charge to its most; for any other species it does nothing.
 extern void GimmeCharge(void);
 
 // just change these to prototypes etc.
@@ -69,12 +72,14 @@ extern void QuickLoad()
 	//set the load request
 	LoadGameRequest = 0; //(that's slot 0 - not false)
 }
+// QuickSave: Asks for the game to be saved in slot 0, which happens at the next safe moment.
 extern void QuickSave()
 {
 	//set the save request
 	SaveGameRequest = 0; //(that's slot 0 - not false)
 }
 
+// ConsoleCommandLoad: The console's command that asks for the game saved in slot (1 to the number of slots) to be loaded; any other number does nothing.
 void ConsoleCommandLoad(int slot)
 {
 	if(slot>=1 && slot<=NUMBER_OF_SAVE_SLOTS)
@@ -83,6 +88,7 @@ void ConsoleCommandLoad(int slot)
 	}
 }
 
+// ConsoleCommandSave: The console's command that asks for the game to be saved in slot (1 to the number of slots); any other number does nothing.
 void ConsoleCommandSave(int slot)
 {
 	if(slot>=1 && slot<=NUMBER_OF_SAVE_SLOTS)
@@ -90,84 +96,114 @@ void ConsoleCommandSave(int slot)
 		SaveGameRequest = slot-1;
 	}
 }
+// DisplaySavesLeft: Defined in savegame.cpp: says on the screen how many saves are left.
 extern void DisplaySavesLeft();
 
 
 
+// One switch for each kind of debugging text the game can show: the frame rate, the environment, the coordinates, the module, the target, networking, dynamics, the gun's place, tears, the polygon count and sounds.
 struct DEBUGGINGTEXTOPTIONS ShowDebuggingText;
 
+// ChangeNetGameType_Individual: Defined in pldnet.cpp: changes the network game to every player for himself.
 extern void ChangeNetGameType_Individual();
+// ChangeNetGameType_Coop: Defined in pldnet.cpp: changes the network game to the players working together.
 extern void ChangeNetGameType_Coop();
+// ChangeNetGameType_LastManStanding: Defined in pldnet.cpp: changes the network game to last man standing.
 extern void ChangeNetGameType_LastManStanding();
+// ChangeNetGameType_PredatorTag: Defined in pldnet.cpp: changes the network game to predator tag.
 extern void ChangeNetGameType_PredatorTag();
+// ShowNearestPlayersName: Defined in pldnet.cpp: shows the name of the nearest player on the screen.
 extern void ShowNearestPlayersName();
+// ScreenShot: Defined in screenshot.cpp: saves a picture of the screen.
 extern void ScreenShot(void);
+// CastAlienBot: Defined in bh_alien.cpp: makes an alien in front of the player.
 extern void CastAlienBot(void);
+// CastMarineBot: Defined in bh_marine.cpp: makes a marine with the weapon given in front of the player.
 extern void CastMarineBot(int weapon);
+// CastPredoBot: Defined in bh_predator.cpp: makes a predator with the weapon given in front of the player.
 extern void CastPredoBot(int weapon);
+// CastPredAlienBot: Defined in bh_alien.cpp: makes a predator-alien in front of the player.
 extern void CastPredAlienBot(void);
+// CastPraetorianBot: Defined in bh_alien.cpp: makes a praetorian alien in front of the player.
 extern void CastPraetorianBot(void);
+// CastXenoborg: Defined in bh_xeno.cpp: makes a xenoborg in front of the player.
 extern void CastXenoborg(void);
 
+// Defined in pldnet.cpp: how much longer the multiplayer scores are shown.
 extern int ShowMultiplayerScoreTimer;
 
+// ShowFPS: Switches the showing of the frame rate on and off.
 static void ShowFPS(void)
 {
 	ShowDebuggingText.FPS = ~ShowDebuggingText.FPS;
 }
+// ShowEnvironment: Switches the showing of the environment's debugging text on and off.
 static void ShowEnvironment(void)
 {
 	ShowDebuggingText.Environment = ~ShowDebuggingText.Environment;
 }
+// ShowCoords: Switches the showing of the player's coordinates on and off.
 static void ShowCoords(void)
 {
 	ShowDebuggingText.Coords = ~ShowDebuggingText.Coords;
 }
+// ShowModule: Switches the showing of the module the player is in on and off.
 static void ShowModule(void)
 {
 	ShowDebuggingText.Module = ~ShowDebuggingText.Module;
 }
+// ShowTarget: Switches the showing of the target on and off.
 static void ShowTarget(void)
 {
 	ShowDebuggingText.Target = ~ShowDebuggingText.Target;
 }
+// ShowNetworking: Switches the showing of the networking debugging text on and off.
 static void ShowNetworking(void)
 {
 	ShowDebuggingText.Networking = ~ShowDebuggingText.Networking;
 }
+// ShowDynamics: Switches the showing of the dynamics debugging text on and off.
 static void ShowDynamics(void)
 {
 	ShowDebuggingText.Dynamics = ~ShowDebuggingText.Dynamics;
 }
+// ShowGunPos: Switches the showing of the gun's place on and off.
 static void ShowGunPos(void)
 {
 	ShowDebuggingText.GunPos = ~ShowDebuggingText.GunPos;
 }
+// ShowTears: Switches the showing of the tears on and off.
 static void ShowTears(void)
 {
 	ShowDebuggingText.Tears = ~ShowDebuggingText.Tears;
 }
+// ShowPolyCount: Switches the showing of the polygon count on and off.
 static void ShowPolyCount(void)
 {
 	ShowDebuggingText.PolyCount = ~ShowDebuggingText.PolyCount;
 }
+// ShowSounds: Switches the showing of the sounds on and off.
 static void ShowSounds(void)
 {
 	ShowDebuggingText.Sounds = ~ShowDebuggingText.Sounds;
 }
 
 
+// ChangeToMarine: Defined in player.cpp: makes the player a marine.
 extern void ChangeToMarine();
+// ChangeToSpecialist_General: Makes the player a general marine of the network game's kinds, and a marine.
 static void ChangeToSpecialist_General()
 {
 	netGameData.myCharacterSubType=NGSCT_General;
 	ChangeToMarine();
 }
+// ChangeToSpecialist_PulseRifle: Makes the player a pulse rifle marine in a network game.
 static void ChangeToSpecialist_PulseRifle()
 {
 	netGameData.myCharacterSubType=NGSCT_PulseRifle;
 	ChangeToMarine();
 }
+// ChangeToSpecialist_Smartgun: Makes the player a smartgun marine in a network game, if the game allows one.
 static void ChangeToSpecialist_Smartgun()
 {
 	if(netGameData.allowSmartgun)
@@ -176,6 +212,7 @@ static void ChangeToSpecialist_Smartgun()
 	}
 	ChangeToMarine();
 }
+// ChangeToSpecialist_Flamer: Makes the player a flamethrower marine in a network game, if the game allows one.
 static void ChangeToSpecialist_Flamer()
 {
 	if(netGameData.allowFlamer)
@@ -184,6 +221,7 @@ static void ChangeToSpecialist_Flamer()
 	}
 	ChangeToMarine();
 }
+// ChangeToSpecialist_Sadar: Makes the player a SADAR marine in a network game, if the game allows one.
 static void ChangeToSpecialist_Sadar()
 {
 	if(netGameData.allowSadar)
@@ -192,6 +230,7 @@ static void ChangeToSpecialist_Sadar()
 	}
 	ChangeToMarine();
 }
+// ChangeToSpecialist_GrenadeLauncher: Makes the player a grenade launcher marine in a network game, if the game allows one.
 static void ChangeToSpecialist_GrenadeLauncher()
 {
 	if(netGameData.allowGrenadeLauncher)
@@ -200,6 +239,7 @@ static void ChangeToSpecialist_GrenadeLauncher()
 	}
 	ChangeToMarine();
 }
+// ChangeToSpecialist_Minigun: Makes the player a minigun marine in a network game, if the game allows one.
 static void ChangeToSpecialist_Minigun()
 {
 	if(netGameData.allowMinigun)
@@ -208,6 +248,7 @@ static void ChangeToSpecialist_Minigun()
 	}
 	ChangeToMarine();
 }
+// ChangeToSpecialist_Frisbee: Makes the player a smart disc marine in a network game, if the game allows one.
 static void ChangeToSpecialist_Frisbee()
 {
 	if(netGameData.allowSmartDisc)
@@ -217,6 +258,7 @@ static void ChangeToSpecialist_Frisbee()
 	ChangeToMarine();
 }
 
+// ChangeToSpecialist_Pistols: Makes the player a two-pistol marine in a network game, if the game allows one.
 static void ChangeToSpecialist_Pistols()
 {
 	if(netGameData.allowPistols)
@@ -226,13 +268,16 @@ static void ChangeToSpecialist_Pistols()
 	ChangeToMarine();
 }
 
+// ShowMultiplayerScores: Shows the multiplayer scores for five seconds.
 extern void ShowMultiplayerScores()
 {
 	ShowMultiplayerScoreTimer=5*ONE_FIXED;
 }
 
+// AddNetMsg_ChatBroadcast: Defined in pldnet.cpp: sends a chat line to the other players, to every player or only to those of the sender's species.
 extern void AddNetMsg_ChatBroadcast(char *string,BOOL same_species_only);
 
+// DoMultiplayerSay: Sends what the player typed to every player, and marks it for a test's log when a Hudson run asks for marks.
 static void DoMultiplayerSay(char* string)
 {
 	// SAY marks (-dev -saymarks only; hudson_saymarks.h): a MARK of his words in the probe's log. It only reads them; they go on as always.
@@ -240,11 +285,13 @@ static void DoMultiplayerSay(char* string)
 	AddNetMsg_ChatBroadcast(string,FALSE);
 }
 
+// DoMultiplayerSaySpecies: Sends what the player typed to the players of the player's own species.
 static void DoMultiplayerSaySpecies(char* string)
 {
 	AddNetMsg_ChatBroadcast(string,TRUE);
 }
 
+// ForceAssertionFailure: Stops the game with an assertion on purpose, to try the assertion handling.
 static void ForceAssertionFailure(void)
 {
 	LOCALASSERT("This assertion has been forced to stop the game"==0);
@@ -252,6 +299,7 @@ static void ForceAssertionFailure(void)
 
 
 		
+// CDCommand_Play: Plays a track of the music disc once; its code is commented out, so it does nothing.
 static void CDCommand_Play(int track)
 {
 /* FIXME
@@ -261,6 +309,7 @@ static void CDCommand_Play(int track)
 	CDDA_Play(track);
 */
 }
+// CDCommand_PlayLoop: Plays a track of the music disc over and over; its code is commented out, so it does nothing.
 void CDCommand_PlayLoop(int track)
 {
 /* FIXME
@@ -271,6 +320,7 @@ void CDCommand_PlayLoop(int track)
 */
 }
 
+// CDCommand_Stop: Stops the music disc; its code is commented out, so it does nothing.
 static void CDCommand_Stop(void)
 {
 /* FIXME
@@ -278,6 +328,7 @@ static void CDCommand_Stop(void)
 */
 }
 
+// CDCommand_Volume: Sets the music disc's volume, 0 to 127; its code is commented out, so it does nothing.
 static void CDCommand_Volume(int volume)
 {
 /* FIXME
@@ -293,6 +344,7 @@ static void CDCommand_Volume(int volume)
 }
 
 
+// GunX: Sets how far across the weapon in hand rests, to calibrate where it is drawn.
 static void GunX(int x)
 {
 	PLAYER_STATUS *playerStatusPtr= (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -301,6 +353,7 @@ static void GunX(int x)
 
 	twPtr->RestPosition.vx = x;
 }
+// GunY: Sets how far down the weapon in hand rests, to calibrate where it is drawn.
 static void GunY(int y)
 {
 	PLAYER_STATUS *playerStatusPtr= (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -309,6 +362,7 @@ static void GunY(int y)
 
 	twPtr->RestPosition.vy = y;
 }
+// GunZ: Sets how far forward the weapon in hand rests, to calibrate where it is drawn.
 static void GunZ(int z)
 {
 	PLAYER_STATUS *playerStatusPtr= (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -318,11 +372,13 @@ static void GunZ(int z)
 	twPtr->RestPosition.vz = z;
 }
 
+// MakeRotatingLight: Makes a rotating light where the player is.
 static void MakeRotatingLight(void)
 {
 	MakeLightElement(&Player->ObWorld,LIGHTELEMENT_ROTATING);
 }
 
+// RestartMultiplayer: Starts the network game again with a new random seed, sent to every player; only the host can do it.
 static void RestartMultiplayer(void)
 {
 	/* obviously have to be in a network game... */
@@ -336,6 +392,7 @@ static void RestartMultiplayer(void)
 	RestartNetworkGame(seed);
 }
 
+// CompleteLevel: Marks the level as completed, which ends it.
 static void CompleteLevel(void)
 {
 	AvP.LevelCompleted = 1;
@@ -364,7 +421,7 @@ static void NewDynamicCollisionsCommand(char *words)
 
 // FLOORISLAVA, the console command: see floor_is_lava.h. A player's setting, not a cheat, and there in a network game too, where only the
 // host's counts, as only the host moves the aliens. It counts from the next level's start, as the aliens' map is built then, so in a level
-// the screen says so too. It isn't kept in the settings. (Added 2026-11-11 by Melanikus (Third) for the AvP port, #109.)
+// the screen says so too. It isn't kept in the settings. (Added 2026-11-11 for the AvP port, #109.)
 static void FloorIsLavaCommand(char *words)
 {
 	bool const took = FloorIsLava_FromWords(words, &FloorIsLavaAsked);
@@ -400,6 +457,7 @@ static void FloorIsLavaCommand(char *words)
 	LogString(message);
 }
 
+// CreateGameSpecificConsoleCommands: Makes the game's console commands, with their help lines: after clearing the debugging text switches, one call of ConsoleCommand::Make for each. game.cpp calls it when a game starts, after DAVEHOOK_Init.
 void CreateGameSpecificConsoleCommands(void)
 {
 	ShowDebuggingText.FPS = 0;
@@ -456,7 +514,7 @@ void CreateGameSpecificConsoleCommands(void)
 		LampLookCommand
 	);
 
-	// The lamp's look (R-LAMP-1, shoulder_lamp.h): player settings, like the two above, for this run of the game, playing alone. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
+	// The lamp's look (shoulder_lamp.h): player settings, like the two above, for this run of the game, playing alone. Added 2026-11-14 for the AvP port.
 	ConsoleCommand::Make
 	(
 		"LAMPSTRENGTH",
