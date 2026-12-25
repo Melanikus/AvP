@@ -22,10 +22,10 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   colours are looked up in a way that can't go past the end of the colour table, a colour table too big
 //   to use is refused, and a file with no header reads as an empty picture
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a picture with more planes than a colour number has bits is refused, so is one packed in a way this can't read,
 //   and a no-op in a packed row no longer counts as the bytes of the run before it;
 //   a picture too large is refused, so is one that can't hold what its size says, and reading stops where its data does;
@@ -33,11 +33,11 @@
 //   the pictures one level opens have a limit in bytes
 //   every picture costs at least 64 KB of that limit, even one that's no use; one with no size is refused; and once the
 //   limit is reached, no more pictures are even opened
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   the colour table is a list that frees itself and knows its own size, so a copy of a loader can't free it twice
-// Modified 2026-11-23 by Melanikus (Vasquez) for the AvP port:
+// Modified 2026-11-23 for the AvP port:
 //   a tool's own allowance (RimLoaderToolAllowance), so a tool's pictures neither spend the open level's nor start it over
-// Modified 2026-11-23 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-23 for the AvP port:
 //   the packed data read kRimBodyRead bytes at a time (NextBodyByte) and the colour table in one read (HandleCMAP), never one byte a read: a 128 x 128
 //   picture took 17,174 reads, each a call into Windows, about 28 ms in the editor's placement picker (rim_test CheckFewReads)
 
@@ -46,9 +46,11 @@
 
 // How many bytes of pictures have been opened since the level started. See kMostRimBytesPerLevel.
 static uint64_t bytesThisLevel = 0;
+// True once the log has said that the level's pictures are over their allowance.
 static bool saidLevelIsFull = false;
 static uint64_t levelsStarted = 0;   // one more each time an allowance begins: a tool's allowance knows whether a level began while it lived
 
+// A level starts to load, or the menus do: gives it the whole allowance of picture bytes again.
 void RimLoader_NewLevel()
 {
 	bytesThisLevel = 0;
@@ -56,6 +58,7 @@ void RimLoader_NewLevel()
 	levelsStarted++;
 }
 
+// True the first time it is asked since the allowance began and false after, so that a level naming many pictures past its limit makes one line in the log.
 bool RimLoader_SayLevelIsFull()
 {
 	bool const say = !saidLevelIsFull;
@@ -63,6 +66,7 @@ bool RimLoader_SayLevelIsFull()
 	return say;
 }
 
+// How many bytes of pictures the level has opened so far, at four bytes a pixel, counted against kMostRimBytesPerLevel.
 uint64_t RimLoader_BytesThisLevel()
 {
 	return bytesThisLevel;
@@ -76,9 +80,10 @@ RimLoaderToolAllowance::RimLoaderToolAllowance() : levelBytes(bytesThisLevel), l
 	saidLevelIsFull = false;    // and its own line for a full allowance
 }
 
+// Ends the tool's allowance: puts back the level's count and whether it had been said to be full, unless a level began while it lived.
 RimLoaderToolAllowance::~RimLoaderToolAllowance()
 {
-	if (levelsStarted == levelNumber)   // no level began inside it (Drake's review of 3f6307a5: else the old count would let the new level past its limit)
+	if (levelsStarted == levelNumber)   // no level began inside it (else the old count would let the new level past its limit)
 	{
 		bytesThisLevel = levelBytes;          // the level's count, exactly as it was
 		saidLevelIsFull = levelSaidFull;      // and whether it was said to be full
@@ -107,6 +112,7 @@ RimLoader::RimLoader()
 	destPitch = 0;
 }
 
+// The words for the log for each reason a picture was not used.
 const char *RimLoader_ProblemWords(RimProblem problem)
 {
 	switch (problem)
@@ -130,6 +136,7 @@ const char *RimLoader_ProblemWords(RimProblem problem)
 	}
 }
 
+// Why Open or Decode said no, as a RimProblem.
 RimProblem RimLoader::Problem() const
 {
 	return problem;
@@ -150,12 +157,14 @@ bool RimLoader::Refuse(RimProblem why)
 	return false;
 }
 
+// Gives the picture's width and height from its header.
 void RimLoader::GetDimensions(uint32_t &width, uint32_t &height)
 {
 	width  = header.width;
 	height = header.height;
 }
 
+// Unpacks the picture's data into dest, a row at a time, destPitch bytes apart. False if there is no place to write or the data ran out before the picture was done.
 bool RimLoader::Decode(uint8_t *dest, uint32_t destPitch)
 {
 	if (!dest) {
@@ -171,6 +180,7 @@ bool RimLoader::Decode(uint8_t *dest, uint32_t destPitch)
 	return !ranOut;
 }
 
+// Skips the one byte that follows a chunk of odd size.
 void RimLoader::OddChunkSizeCheck()
 {
 	if (chunkSize % 2 != 0)
@@ -180,6 +190,7 @@ void RimLoader::OddChunkSizeCheck()
 	}
 }
 
+// Reads the picture's header chunk and checks it: size, planes and packing that are allowed.
 bool RimLoader::HandleBMHD()
 {
 	// read the rest of the header
@@ -228,6 +239,7 @@ bool RimLoader::HandleBMHD()
 	return true;
 }
 
+// Reads the picture's colour table chunk, refusing one with more colours than a pixel can name or that runs past the end of the file.
 bool RimLoader::HandleCMAP()
 {
 	// read the colour map size
@@ -269,6 +281,7 @@ bool RimLoader::HandleCMAP()
 	return true;
 }
 
+// Opens the picture's file and reads its parts, up to its data, checking each against its limits (at most kMostRimParts parts, a size, planes, packing and colour table that are allowed, data that fits in the file). False if the picture is not used: Problem says why.
 bool RimLoader::Open(const std::string &fileName)
 {
 	// With no room for even the smallest picture, nothing can fit, so there's no reason to spend any time on this one.
@@ -481,6 +494,7 @@ uint32_t RimLoader::GetUnpackedBytes()
 	return bytesDone;
 }
 
+// Unpacks the picture's whole data, row by row, and gives how many bytes it used.
 uint32_t RimLoader::GetBody()
 {
 	uint32_t bytesDone = 0;

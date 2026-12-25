@@ -15,6 +15,7 @@
 #include <string.h>
 #include <type_traits>
 
+// Copies the bytes at from into a number or a plain structure of type T and gives it. The caller makes sure that sizeof(T) bytes are there.
 template <class T>
 static inline T ReadFromBytes(const char *from)
 {

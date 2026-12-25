@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   adds a checked Huffman decoder for save games and text files: it refuses data that does not fit or
 //   decodes to fewer bytes than it claims; the room for compressed data allows for data that grows when compressed;
 //   the memory for compressing a save comes from AllocateMem, which stops the game with a message if there is none left;
@@ -16,11 +16,12 @@
 
 /* KJL 17:12:25 17/09/98 - Huffman compression/decompression routines */
 
+// HuffItem: one byte value (or the end mark, 256) and how often it is in the data.
 typedef struct
 {
     int          Symbol;
     unsigned int Count;
-} HuffItem;
+} HuffItem;   // its name
 
 typedef struct HuffNode // 16-byte node structure
 {
@@ -42,35 +43,38 @@ typedef struct HuffNode // 16-byte node structure
     unsigned int       bits;    // the bit pattern of this end node
 
 
-} HuffNode;
+} HuffNode;   // HuffNode: one node of the packer's tree (see each part)
 
+// HuffEncode: one byte value's code: how many bits it takes, and the bits.
 typedef struct
 {
 	long wid;
 	long bits;
 
-} HuffEncode;
+} HuffEncode;   // its name
 
-static HuffItem SymbolCensus[257];
-static HuffNode TreeNodes[2*257];
-static int Depths[MAX_DEPTH+1];
-static HuffEncode EncodingTable[257];
+static HuffItem SymbolCensus[257];   // the packer's count of each value
+static HuffNode TreeNodes[2*257];   // its tree
+static int Depths[MAX_DEPTH+1];   // how many codes there are of each length
+static HuffEncode EncodingTable[257];   // each value's code
 
 #define AllocateMemory malloc
 
 
 /* KJL 17:16:03 17/09/98 - Compression */
 static void PerformSymbolCensus(unsigned char *sourcePtr, int length);
-static int HuffItemsSortSub(const void *cmp1, const void *cmp2);
-static void SortCensusData(void);
-static void BuildHuffmanTree(void);
-static void MakeHuffTreeFromHuffItems(HuffNode *base, HuffItem *source, int count);
-static void MakeCodeLengthsFromHuffTree(int *dest, HuffNode *source, int maxdepth);
-static int HuffDepthsAdjust(int *depth, int maxdepth);
-static void MakeHuffmanEncodeTable(HuffEncode *encodetable, HuffItem *item, int *depths);
-static int HuffEncodeBytes(int *dest, unsigned char *source, int count, HuffEncode *table);
+static int HuffItemsSortSub(const void *cmp1, const void *cmp2);   // orders two counts (below)
+static void SortCensusData(void);   // sorts the counts, fewest first (below)
+static void BuildHuffmanTree(void);   // builds the tree from them (below)
+static void MakeHuffTreeFromHuffItems(HuffNode *base, HuffItem *source, int count);   // the tree, joining the two rarest each time (below)
+static void MakeCodeLengthsFromHuffTree(int *dest, HuffNode *source, int maxdepth);   // how many codes of each length the tree gives (below)
+static int HuffDepthsAdjust(int *depth, int maxdepth);   // no code longer than maxdepth (below)
+static void MakeHuffmanEncodeTable(HuffEncode *encodetable, HuffItem *item, int *depths);   // each value's code from the lengths (below)
+static int HuffEncodeBytes(int *dest, unsigned char *source, int count, HuffEncode *table);   // writes the data as codes (below)
 
 
+// HuffmanCompression: packs length bytes into a new package (its header, its code lengths and its data), in seven steps (see inside);
+// the room is set for the worst case, where packing makes data bigger.
 extern HuffmanPackage *HuffmanCompression(unsigned char *sourcePtr, int length)
 {
 	HuffmanPackage *outpackage;
@@ -108,6 +112,7 @@ extern HuffmanPackage *HuffmanCompression(unsigned char *sourcePtr, int length)
 	return outpackage;
 }
 
+// PerformSymbolCensus: counts how often each byte value is in the data.
 static void PerformSymbolCensus(unsigned char *sourcePtr, int length)
 {
 	// init array
@@ -125,6 +130,7 @@ static void PerformSymbolCensus(unsigned char *sourcePtr, int length)
 	while (--length);
 }
 
+// HuffItemsSortSub: the fewer first, for qsort.
 static int HuffItemsSortSub(const void *cmp1, const void *cmp2)
 {
 	if (((HuffItem *)cmp1)->Count > ((HuffItem *)cmp2)->Count) {
@@ -135,16 +141,19 @@ static int HuffItemsSortSub(const void *cmp1, const void *cmp2)
 	}
     return 0;
 }
+// SortCensusData: the counts sorted, fewest first.
 static void SortCensusData(void)
 {
 	qsort(SymbolCensus, 257, sizeof(HuffItem), HuffItemsSortSub);
 }
 
+// BuildHuffmanTree: the tree of all 257 values.
 static void BuildHuffmanTree(void)
 {
 	MakeHuffTreeFromHuffItems(TreeNodes,SymbolCensus,257);
 }
 
+// MakeHuffTreeFromHuffItems: the tree, made by joining the two least common nodes again and again, from count sorted items.
 static void MakeHuffTreeFromHuffItems(HuffNode *base, HuffItem *source, int count)
 {
     HuffNode *movdest, *temp;
@@ -201,6 +210,7 @@ static void MakeHuffTreeFromHuffItems(HuffNode *base, HuffItem *source, int coun
 	}
 }
 
+// MakeCodeLengthsFromHuffTree: how many end nodes the tree has at each depth, the deepest counted at maxdepth.
 static void MakeCodeLengthsFromHuffTree(int *dest, HuffNode *source, int maxdepth)
 {
     int n, depth;
@@ -242,6 +252,7 @@ static void MakeCodeLengthsFromHuffTree(int *dest, HuffNode *source, int maxdept
     }
 }
 
+// HuffDepthsAdjust: shortens the codes that are too long, so none is longer than maxdepth and they still fill the code space.
 static int HuffDepthsAdjust(int *depth, int maxdepth)
 {
     unsigned int n, m, items, sum, goal, gain, busts;
@@ -296,6 +307,7 @@ static int HuffDepthsAdjust(int *depth, int maxdepth)
     return 0;    // success
 }
 
+// MakeHuffmanEncodeTable: each value's code, from how many codes there are of each length, the commonest the shortest.
 static void MakeHuffmanEncodeTable(HuffEncode *encodetable, HuffItem *item, int *depths)
 {
     unsigned int d, bitwidth, depthbit, bt, cur;
@@ -332,6 +344,7 @@ static void MakeHuffmanEncodeTable(HuffEncode *encodetable, HuffItem *item, int 
     while (cur);                              // until cur exhausted
 }
 
+// HuffEncodeBytes: writes the data as codes, 32 bits at a time; gives how many bytes it wrote.
 static int HuffEncodeBytes(int *dest, unsigned char *source, int count, HuffEncode *table)
 {
     int          *start;
@@ -426,8 +439,8 @@ lpstart:        val  = *source++;
 // so nothing is shared between two decodes running at once (it was one static table for all, which two threads would both write).
 static int const DecodeTableSize = 1 << MAX_DEPTH;
 
-static void MakeHuffmanDecodeTable(const int *depth, int depthmax, const unsigned char *list, int *outtbl);
-static int HuffmanDecode(unsigned char *dest, const int *source, const int *sourceEnd, const int *table, int length);
+static void MakeHuffmanDecodeTable(const int *depth, int depthmax, const unsigned char *list, int *outtbl);   // the table a code is looked up in (below)
+static int HuffmanDecode(unsigned char *dest, const int *source, const int *sourceEnd, const int *table, int length);   // decodes the data, never past sourceEnd (below)
 
 
 /*
@@ -438,7 +451,7 @@ static int HuffmanDecode(unsigned char *dest, const int *source, const int *sour
 	- it isn't exactly its header plus CompressedDataSize bytes long (CompressedDataSize negative, or the sum not
 	  packageSize; the sum is worked out in 64 bits, so no CompressedDataSize can make it wrap). A package cut short
 	  used to be decoded with zero bits for what was gone, and those can decode to the right number of bytes: bytes
-	  the file never held (Frost's find, 2026-11-23). A package written by HuffmanCompression is exactly that long,
+	  the file never held (found 2026-11-23). A package written by HuffmanCompression is exactly that long,
 	  and so is every file this reads (measured 2026-11-23: the 63 stock levels, the 23 HUD files, language.txt and
 	  AvPx's own saves, each exactly 316 + CompressedDataSize);
 	- UncompressedDataSize is negative or larger than the data could hold (every code is at least one bit long,
@@ -511,6 +524,8 @@ extern char *HuffmanDecompressChecked(const HuffmanPackage *inpackage, int packa
 	return (char*)uncompressedData;
 }
 
+// MakeHuffmanDecodeTable: the decoding table: each possible code's length and value, from the package's code lengths and values. Its
+// caller has checked that the lengths fill the code space, so it stops once the table is full.
 static void MakeHuffmanDecodeTable(const int *depth, int depthmax, const unsigned char *list, int *outtbl)
 {
     int thisdepth, depthbit, repcount, repspace, lenbits, temp, count;

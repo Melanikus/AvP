@@ -1,16 +1,16 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   names saved into level data are copied, and stepped past, by the length measured from the name
 //   itself, and unused code for making new level files was removed;
 //   a placed hierarchy's name and lists are checked against the size of their chunk before they're read
 //   a placed hierarchy checks what kind of strategy it holds
 //   a placed hierarchy's name is copied by the length measured from the chunk, and the way of making one in code, which nothing used, is gone
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   a placed hierarchy with no data chunk refuses the level
 //   a placed hierarchy's place has to be inside the level, and its turn has to fit, as CheckPlace and CheckTurn in chunk.hpp say
-// Modified 2026-12-01 by Melanikus for the AvP port:
+// Modified 2026-12-01 for the AvP port:
 //   a placed hierarchy gives its strategy as the hierarchy kind only when it is that kind (get_hierarchy_strategy)
 #include "hierplace.hpp"
 #include "strategy_chunk.hpp"
@@ -32,7 +32,7 @@ void Placed_Hierarchy_Chunk::post_input_processing()
 {
 	// A placed hierarchy's data chunk (PLACHIDT) says which model it is, where it stands and its name, and the game reads it as soon as
 	// it sets the level up (setup_placed_hierarchies in projload.cpp, add_placed_hierarchy in object_setup.cpp). So a placed hierarchy
-	// without one refuses the level. All 3 in the game's own levels have exactly one. Added 2026-11-14 by Melanikus for the AvP port.
+	// without one refuses the level. All 3 in the game's own levels have exactly one. Added 2026-11-14 for the AvP port.
 	if (!get_data_chunk())
 	{
 		RefuseTheLevelFor(0, "a placed hierarchy (PLACHIER)", 0, "holds no data chunk (PLACHIDT), which every placed hierarchy must hold");
@@ -56,7 +56,7 @@ void Placed_Hierarchy_Chunk::post_input_processing()
 // The game sets a placed hierarchy up (add_placed_hierarchy in object_setup.cpp) from its strategy as the hierarchy kind. A level whose
 // placed hierarchy holds any other kind is refused as it's read (post_input_processing, above), and this checks the kind again where
 // the strategy is used, so nothing rests on the load alone: any other kind, or plain bytes, give 0, as no strategy does. (Added
-// 2026-12-01 by Melanikus for the AvP port.)
+// 2026-12-01 for the AvP port.)
 HierarchyStrategy* Placed_Hierarchy_Chunk::get_hierarchy_strategy()
 {
 	Chunk * const strategy = lookup_single_child ("AVPSTRAT");
@@ -173,12 +173,14 @@ Placed_Hierarchy_Data_Chunk::Placed_Hierarchy_Data_Chunk(Chunk_With_Children* pa
 	}
 }
 
+// Placed_Hierarchy_Data_Chunk::~Placed_Hierarchy_Data_Chunk: Frees the name and the extra numbers.
 Placed_Hierarchy_Data_Chunk::~Placed_Hierarchy_Data_Chunk()
 {
 	delete[] extra_data;
 	delete[] name;
 }
 
+// Placed_Hierarchy_Data_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Placed_Hierarchy_Data_Chunk::fill_data_block(char* data)
 {
 	strncpy (data, identifier, 8);
@@ -225,6 +227,7 @@ void Placed_Hierarchy_Data_Chunk::fill_data_block(char* data)
 
 }
 
+// Placed_Hierarchy_Data_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file and keeps that in chunk_size: its header and numbers, 4 for the count of extra numbers and 4 for each of them, and the name with its zero byte brought to a multiple of 4 (4 bytes when there is no name).
 size_t Placed_Hierarchy_Data_Chunk::size_chunk()
 {
 	chunk_size=12+4+sizeof(ChunkVectorInt)+sizeof(ChunkQuat)+sizeof(ObjectID);
@@ -331,6 +334,7 @@ Placed_Hierarchy_Sequence_Chunk::Placed_Hierarchy_Sequence_Chunk(Chunk_With_Chil
 	
 }
 
+// Placed_Hierarchy_Sequence_Chunk::Placed_Hierarchy_Sequence_Chunk: Makes a sequence with this index: sequence and sub-sequence 0, a time of 1000, no flags, no sounds and no extra numbers.
 Placed_Hierarchy_Sequence_Chunk::Placed_Hierarchy_Sequence_Chunk(Chunk_With_Children* parent,int _index)
 :Chunk(parent,"PLHISEQU")
 {
@@ -347,12 +351,14 @@ Placed_Hierarchy_Sequence_Chunk::Placed_Hierarchy_Sequence_Chunk(Chunk_With_Chil
 
 }
 
+// Placed_Hierarchy_Sequence_Chunk::~Placed_Hierarchy_Sequence_Chunk: Frees the extra numbers and the sounds.
 Placed_Hierarchy_Sequence_Chunk::~Placed_Hierarchy_Sequence_Chunk()
 {
 	delete[] extra_data;
 	delete[] sound_list;	
 }
 
+// Placed_Hierarchy_Sequence_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Placed_Hierarchy_Sequence_Chunk::fill_data_block(char* data)
 {
 	strncpy (data, identifier, 8);
@@ -394,6 +400,7 @@ void Placed_Hierarchy_Sequence_Chunk::fill_data_block(char* data)
 	}
 }
 
+// Placed_Hierarchy_Sequence_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file and keeps that in chunk_size: 36, plus 12 for each sound, plus 4 for the count of extra numbers and 4 for each of them.
 size_t Placed_Hierarchy_Sequence_Chunk::size_chunk()
 {
 	chunk_size=12+24;

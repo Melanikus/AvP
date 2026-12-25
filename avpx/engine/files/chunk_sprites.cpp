@@ -4,9 +4,9 @@
 // Modified 2026-12-06 for the AvP port:
 //   a sprite action with no yaws has no pitches or frames, and with no pitches no frames
 //   Sprite_Header_Chunk's constructor that read a sprite file by its name is gone: nothing called it, and it trusted the file's sizes
-// Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
+// Modified 2026-12-01 for the AvP port (AvP issue #255):
 //   Sprite_Header_Chunk::write_file is gone: nothing called it
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the PC, Saturn and PlayStation sprite parts of a level file are read by one shared loader, not three
 //   identical loops
 //   a child chunk whose size cannot be real is refused
@@ -22,6 +22,7 @@ FORCE_CHUNK_INCLUDE_IMPLEMENT(chunk_sprites)
 
 extern Chunk* Parent_File;
 
+// The reader of SPRACTIO chunks, Sprite_Action_Chunk, inside any chunk. The constructor reads six numbers (the action, the numbers of yaws, pitches and frames, the flags and the time of each frame), then the frames. A chunk smaller than its six numbers refuses the level, and so do counts whose frames are more than the chunk holds, or a list inside an empty list that is not empty; the lists are then empty.
 RIF_IMPLEMENT_DYNCREATE("SPRACTIO",Sprite_Action_Chunk)
 
 Sprite_Action_Chunk::Sprite_Action_Chunk(Chunk_With_Children* parent,const char* data,size_t size)
@@ -96,6 +97,7 @@ Sprite_Action_Chunk::Sprite_Action_Chunk(Chunk_With_Children* parent,const char*
 		}
 	}
 }
+// Sprite_Action_Chunk::Sprite_Action_Chunk: Makes an empty action: action -1, no yaws, pitches or frames, no flags, and 200 for the time of each frame.
 Sprite_Action_Chunk::Sprite_Action_Chunk(Chunk_With_Children* parent)
 : Chunk(parent, "SPRACTIO")
 {
@@ -107,12 +109,14 @@ Sprite_Action_Chunk::Sprite_Action_Chunk(Chunk_With_Children* parent)
    	Flags=0;
 	FrameTime=200;
 }
+// Sprite_Action_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Sprite_Action_Chunk::size_chunk()
 {
 	chunk_size=36+NumFrames*NumPitch*NumYaw*44;
 	return chunk_size;	
 }
 
+// Sprite_Action_Chunk::~Sprite_Action_Chunk: Frees the frames.
 Sprite_Action_Chunk::~Sprite_Action_Chunk()
 {
 	for(int i=0;i<NumYaw;i++)
@@ -127,6 +131,7 @@ Sprite_Action_Chunk::~Sprite_Action_Chunk()
 }
 
 
+// Sprite_Action_Chunk::output_chunk: Writes the chunk to the file with this handle: makes its data block (make_data_block_from_chunk), writes chunk_size bytes of it, frees the block, and says whether the write worked.
 BOOL Sprite_Action_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -144,6 +149,7 @@ BOOL Sprite_Action_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// Sprite_Action_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Sprite_Action_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -264,6 +270,7 @@ static void Load_Sprite_Child_Chunks(Chunk_With_Children * parent, const char * 
 	}
 }
 
+// The reader of SPRITEPC chunks, PC_Sprite_Chunk, made only inside a SPRIHEAD chunk. The constructor reads the chunks inside it with Load_Sprite_Child_Chunks (a child whose size cannot be real refuses the level and ends the list).
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SPRITEPC",PC_Sprite_Chunk,"SPRIHEAD",Sprite_Header_Chunk)
 
 PC_Sprite_Chunk::PC_Sprite_Chunk(Sprite_Header_Chunk* parent,const char* data,size_t datasize)
@@ -310,6 +317,7 @@ Sprite_Size_Chunk::Sprite_Size_Chunk(Chunk_With_Children* parent,const char* dat
 	data+=4;
 }
 
+// Sprite_Size_Chunk::Sprite_Size_Chunk: Makes the chunk with a scale of 15.625, a biggest y of 1000, a biggest x of 500, a radius of 0 and no flags.
 Sprite_Size_Chunk::Sprite_Size_Chunk(Chunk_With_Children* parent)
 : Chunk(parent, "SPRISIZE")
 {
@@ -320,6 +328,7 @@ Sprite_Size_Chunk::Sprite_Size_Chunk(Chunk_With_Children* parent)
 	Flags=0;
 }
 
+// Sprite_Size_Chunk::output_chunk: Writes the chunk to the file with this handle: makes its data block (make_data_block_from_chunk), writes chunk_size bytes of it, frees the block, and says whether the write worked.
 BOOL Sprite_Size_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -337,12 +346,14 @@ BOOL Sprite_Size_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// Sprite_Size_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Sprite_Size_Chunk::size_chunk()
 {
 	chunk_size=44;
 	return chunk_size;	
 }
 
+// Sprite_Size_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Sprite_Size_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -374,12 +385,14 @@ Sprite_Version_Number_Chunk::Sprite_Version_Number_Chunk(Chunk_With_Children* pa
 	data+=4;
 }
 
+// Sprite_Version_Number_Chunk::Sprite_Version_Number_Chunk: Makes the chunk with version 0.
 Sprite_Version_Number_Chunk::Sprite_Version_Number_Chunk(Chunk_With_Children* parent)
 : Chunk(parent, "SPRITVER")
 {
 	version_num=0;
 }
 
+// Sprite_Version_Number_Chunk::output_chunk: Writes the chunk to the file with this handle: makes its data block (make_data_block_from_chunk), writes chunk_size bytes of it, frees the block, and says whether the write worked.
 BOOL Sprite_Version_Number_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -397,12 +410,14 @@ BOOL Sprite_Version_Number_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// Sprite_Version_Number_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Sprite_Version_Number_Chunk::size_chunk()
 {
 	chunk_size=16;
 	return chunk_size;	
 }
 
+// Sprite_Version_Number_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Sprite_Version_Number_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -438,22 +453,26 @@ Sprite_Bitmap_Scale_Chunk::Sprite_Bitmap_Scale_Chunk(Chunk_With_Children* parent
 	else
 		Scale=0;
 }
+// Sprite_Bitmap_Scale_Chunk::Sprite_Bitmap_Scale_Chunk: The reader of SPRBMPSC chunks, inside any chunk. Reads the chunk from its bytes: the count of pictures (measured against the bytes left, ReadListCount), then that many scales.
 Sprite_Bitmap_Scale_Chunk::Sprite_Bitmap_Scale_Chunk(Chunk_With_Children* parent)
 : Chunk(parent, "SPRBMPSC")
 {
 	NumBitmaps=0;
 	Scale=0;
 }
+// Sprite_Bitmap_Scale_Chunk::~Sprite_Bitmap_Scale_Chunk: Frees the scales.
 Sprite_Bitmap_Scale_Chunk::~Sprite_Bitmap_Scale_Chunk()
 {
 	delete[] Scale;
 }
+// Sprite_Bitmap_Scale_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Sprite_Bitmap_Scale_Chunk::size_chunk()
 {
 	chunk_size=16+sizeof(float)*NumBitmaps;
 	return chunk_size;	
 }
 
+// Sprite_Bitmap_Scale_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Sprite_Bitmap_Scale_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -508,6 +527,7 @@ Sprite_Bitmap_Centre_Chunk::Sprite_Bitmap_Centre_Chunk(Chunk_With_Children* pare
 	}
 	spare=ReadFromChunk<int>(start,size,data);
 }
+// Sprite_Bitmap_Centre_Chunk::Sprite_Bitmap_Centre_Chunk: The reader of SPRBMPCE chunks, inside any chunk. Reads the chunk from its bytes: the count of pictures (measured against the bytes left, ReadListCount), then for each picture a centre x and y and an offset x and y, then the spare number.
 Sprite_Bitmap_Centre_Chunk::Sprite_Bitmap_Centre_Chunk(Chunk_With_Children* parent)
 : Chunk(parent, "SPRBMPCE")
 {
@@ -516,6 +536,7 @@ Sprite_Bitmap_Centre_Chunk::Sprite_Bitmap_Centre_Chunk(Chunk_With_Children* pare
 	OffsetX=OffsetY=0;
 	spare=0;
 }
+// Sprite_Bitmap_Centre_Chunk::~Sprite_Bitmap_Centre_Chunk: Frees the four lists of numbers.
 Sprite_Bitmap_Centre_Chunk::~Sprite_Bitmap_Centre_Chunk()
 {
 	delete[] CentreX;
@@ -523,12 +544,14 @@ Sprite_Bitmap_Centre_Chunk::~Sprite_Bitmap_Centre_Chunk()
 	delete[] OffsetX;
 	delete[] OffsetY;
 }
+// Sprite_Bitmap_Centre_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Sprite_Bitmap_Centre_Chunk::size_chunk()
 {
 	chunk_size=20+16*NumBitmaps;
 	return chunk_size;	
 }
 
+// Sprite_Bitmap_Centre_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Sprite_Bitmap_Centre_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -573,6 +596,7 @@ Sprite_Extent_Chunk::Sprite_Extent_Chunk(Chunk_With_Children* parent,const char*
 	spare2=*(int*)data;
 	data+=4;
 }
+// Sprite_Extent_Chunk::Sprite_Extent_Chunk: Makes the chunk reaching from -1000 to 1000 in x and in y, with the spare numbers 0.
 Sprite_Extent_Chunk::Sprite_Extent_Chunk(Chunk_With_Children* parent)
 : Chunk(parent, "SPREXTEN")
 {
@@ -580,12 +604,14 @@ Sprite_Extent_Chunk::Sprite_Extent_Chunk(Chunk_With_Children* parent)
 	maxx=maxy=1000;
 	spare1=spare2=0;
 }
+// Sprite_Extent_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Sprite_Extent_Chunk::size_chunk()
 {
 	chunk_size=12+40;
 	return chunk_size;	
 }
 
+// Sprite_Extent_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Sprite_Extent_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);

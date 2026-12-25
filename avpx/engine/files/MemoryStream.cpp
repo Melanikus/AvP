@@ -39,6 +39,7 @@
 	#define MEMORY_STREAM_SWAP64 __builtin_bswap64
 #endif
 
+// Makes a reader over size bytes from buffer, starting at the first.
 MemoryReadStream::MemoryReadStream(uint8_t *buffer, size_t size)
 {
 	_size  = size;
@@ -47,20 +48,24 @@ MemoryReadStream::MemoryReadStream(uint8_t *buffer, size_t size)
 	_currentOffset = _start;
 }
 
+// Does nothing: the stretch of memory belongs to the caller.
 MemoryReadStream::~MemoryReadStream()
 {
 }
 
+// Moves the place on by nBytes.
 void MemoryReadStream::SkipBytes(size_t nBytes)
 {
 	_currentOffset += nBytes;
 }
 
+// How many bytes the place is from the start.
 size_t MemoryReadStream::GetBytesRead()
 {
 	return _currentOffset - _start;
 }
 
+// Takes one byte from the place and moves on.
 uint8_t MemoryReadStream::GetByte()
 {
 	uint8_t ret;
@@ -69,6 +74,7 @@ uint8_t MemoryReadStream::GetByte()
 	return ret;
 }
 
+// Takes a 16-bit number stored with its smaller byte first and moves on.
 uint16_t MemoryReadStream::GetUint16LE()
 {
 	uint16_t ret;
@@ -77,6 +83,7 @@ uint16_t MemoryReadStream::GetUint16LE()
 	return ret;
 }
 
+// Takes a 16-bit number stored with its bigger byte first and moves on.
 uint16_t MemoryReadStream::GetUint16BE()
 {
 	uint16_t ret;
@@ -85,6 +92,7 @@ uint16_t MemoryReadStream::GetUint16BE()
 	return MEMORY_STREAM_SWAP16(ret);
 }
 
+// Takes a 32-bit number stored with its smallest byte first and moves on.
 uint32_t MemoryReadStream::GetUint32LE()
 {
 	uint32_t ret;
@@ -93,6 +101,7 @@ uint32_t MemoryReadStream::GetUint32LE()
 	return ret;
 }
 
+// Takes a 32-bit number stored with its biggest byte first and moves on.
 uint32_t MemoryReadStream::GetUint32BE()
 {
 	uint32_t ret;
@@ -101,6 +110,7 @@ uint32_t MemoryReadStream::GetUint32BE()
 	return MEMORY_STREAM_SWAP32(ret);
 }
 
+// Takes a 64-bit number stored with its smallest byte first and moves on.
 uint64_t MemoryReadStream::GetUint64LE()
 {
 	uint64_t ret;
@@ -109,6 +119,7 @@ uint64_t MemoryReadStream::GetUint64LE()
 	return ret;
 }
 
+// Takes a 64-bit number stored with its biggest byte first and moves on.
 uint64_t MemoryReadStream::GetUint64BE()
 {
 	uint64_t ret;
@@ -117,11 +128,13 @@ uint64_t MemoryReadStream::GetUint64BE()
 	return MEMORY_STREAM_SWAP64(ret);
 }
 
+// Gives the byte at the place without moving on.
 uint8_t MemoryReadStream::PeekByte()
 {
 	return *_currentOffset;
 }
 
+// Copies up to nBytes from the place into buffer, never more than are left to the end of the stretch, and gives how many it copied. 0 if there is no buffer.
 size_t MemoryReadStream::GetBytes(void *buffer, size_t nBytes)
 {
 	if (!buffer) {
@@ -144,22 +157,26 @@ MemoryWriteStream::MemoryWriteStream(uint8_t *buffer, size_t size)
 	_currentOffset = _start;
 }
 
+// Does nothing: the stretch of memory belongs to the caller.
 MemoryWriteStream::~MemoryWriteStream()
 {
 }
 
+// Puts one byte at the place and moves on.
 void MemoryWriteStream::PutByte(uint8_t v)
 {
 	memcpy(_currentOffset, &v, sizeof(v));
 	_currentOffset += sizeof(v);
 }
 
+// Puts a 16-bit number with its smaller byte first and moves on.
 void MemoryWriteStream::PutUint16LE(uint16_t v)
 {
 	memcpy(_currentOffset, &v, sizeof(v));
 	_currentOffset += sizeof(v);
 }
 
+// Puts a 16-bit number with its bigger byte first and moves on.
 void MemoryWriteStream::PutUint16BE(uint16_t v)
 {
 	uint16_t _v = MEMORY_STREAM_SWAP16(v);
@@ -167,12 +184,14 @@ void MemoryWriteStream::PutUint16BE(uint16_t v)
 	_currentOffset += sizeof(_v);
 }
 
+// Puts a 32-bit number with its smallest byte first and moves on.
 void MemoryWriteStream::PutUint32LE(uint32_t v)
 {
 	memcpy(_currentOffset, &v, sizeof(v));
 	_currentOffset += sizeof(v);
 }
 
+// Puts a 32-bit number with its biggest byte first and moves on.
 void MemoryWriteStream::PutUint32BE(uint32_t v)
 {
 	uint32_t _v = MEMORY_STREAM_SWAP32(v);
@@ -180,12 +199,14 @@ void MemoryWriteStream::PutUint32BE(uint32_t v)
 	_currentOffset += sizeof(_v);
 }
 
+// Puts a 64-bit number with its smallest byte first and moves on.
 void MemoryWriteStream::PutUint64LE(uint64_t v)
 {
 	memcpy(_currentOffset, &v, sizeof(v));
 	_currentOffset += sizeof(v);
 }
 
+// Puts a 64-bit number with its biggest byte first and moves on.
 void MemoryWriteStream::PutUint64BE(uint64_t v)
 {
 	uint64_t _v = MEMORY_STREAM_SWAP64(v);
@@ -193,11 +214,13 @@ void MemoryWriteStream::PutUint64BE(uint64_t v)
 	_currentOffset += sizeof(_v);
 }
 
+// How many bytes the place is from the start.
 size_t MemoryWriteStream::GetBytesWritten()
 {
 	return _currentOffset - _start;
 }
 
+// Copies up to nBytes from buffer to the place, never more than there is room for to the end of the stretch, and gives how many it copied. 0 if there is no buffer.
 size_t MemoryWriteStream::PutBytes(const void *buffer, size_t nBytes)
 {
 	if (!buffer) {

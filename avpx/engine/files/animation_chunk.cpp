@@ -3,11 +3,11 @@
 // Modified 2026-12-06 for the AvP port:
 //   a texture animation can no longer be made as a copy of another (TEXANIM(TEXANIM*), CopyAnimData and the FrameList that copied a
 //   sequence): nothing called them, and the FrameList copy took each frame's picture number as a place in a table, unchecked
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a chunk of texture animation has to fit its own size and the game's limits before any of it is believed, and an animation can
 //   say whether every picture it shows is a real one
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the polygon list is asked for by count, so a number from a level file cannot make the size sum wrap round
 #include "animation_chunk.hpp"
 
@@ -25,11 +25,13 @@ Animation_Chunk::Animation_Chunk(Chunk_With_Children* parent)
 // How a chunk of texture animation is laid out. It's lists inside lists: a count of polygons, then each polygon's six numbers and its
 // sequences, then each sequence's five numbers and its frames. A frame is one texture number, then two numbers for each corner.
 static size_t const animation_polygon_bytes = 24;
+// How many bytes each sequence takes in a TEXTANIM chunk before its frames: five numbers, 20 bytes.
 static size_t const animation_sequence_bytes = 20;
 
 // chunk_load.cpp goes straight to the six numbers of each frame, so every animated polygon has to be a triangle. Each of the 3552 in the
 // game's own levels is.
 static int const animation_corners = 3;
+// How many bytes each frame takes in a TEXTANIM chunk: a texture number and two numbers for each of three corners, 28 bytes.
 static size_t const animation_frame_bytes = sizeof(int) + 2 * sizeof(int) * animation_corners;
 
 // The game keeps a count of frames in the top half of a number (txa_maxframe, in chunk_load.cpp), so it can't count more than this. The most
@@ -106,6 +108,7 @@ static bool animation_fits_chunk (char const * data, size_t bytes_left)
 	return bytes_left == 0;
 }
 
+// Animation_Chunk::Animation_Chunk: The reader of TEXTANIM chunks, inside any chunk. The constructor first walks the whole chunk to check it (animation_fits_chunk): every polygon is a triangle with at least one sequence, every sequence has from 1 to 32767 frames that fit in the chunk, and the chunk ends exactly where its last frame ends. A chunk that does not fit refuses the level and has no polygons.
 Animation_Chunk::Animation_Chunk(Chunk_With_Children* parent,const char* data,size_t datasize)
 : Chunk(parent, "TEXTANIM")
 {
@@ -179,6 +182,7 @@ Animation_Chunk::Animation_Chunk(Chunk_With_Children* parent,const char* data,si
 	
 }
 
+// Animation_Chunk::~Animation_Chunk: Frees the animated polygons.
 Animation_Chunk::~Animation_Chunk()
 {
 	for(int i=0;i<NumPolys;i++)
@@ -189,6 +193,7 @@ Animation_Chunk::~Animation_Chunk()
 }
 
 
+// Animation_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Animation_Chunk::size_chunk()
 {
 	chunk_size=12+4;
@@ -205,6 +210,7 @@ size_t Animation_Chunk::size_chunk()
 	return chunk_size;
 }
 	
+// Animation_Chunk::output_chunk: Writes the chunk to the file with this handle: makes its data block (make_data_block_from_chunk), writes chunk_size bytes of it, frees the block, and says whether the write worked.
 BOOL Animation_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -222,6 +228,7 @@ BOOL Animation_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// Animation_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Animation_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -277,6 +284,7 @@ void Animation_Chunk::fill_data_block(char* data_start)
 	}
 }
 
+// FrameList::FrameList: Makes an empty sequence for the animated polygon p: a speed of 65536, no flags or frames, and not on any frame yet (CurFrame is -1).
 FrameList::FrameList(TEXANIM* p)
 {
 	Speed=65536;
@@ -288,12 +296,14 @@ FrameList::FrameList(TEXANIM* p)
 	UVCoords=0;
 	spare1=spare2=0;
 }
+// FrameList::~FrameList: Frees the texture numbers and the coordinates.
 FrameList::~FrameList()
 {
 	delete[] Textures;
 	delete[] UVCoords;
 }
 
+// TEXANIM::TEXANIM: Makes an animation of no polygon: three corners, no sequences, not on any sequence yet (CurSeq is -1), no flags.
 TEXANIM::TEXANIM()
 {
 	shape=0;
@@ -303,6 +313,7 @@ TEXANIM::TEXANIM()
 	NumVerts=3;
 	AnimFlags=Identifier=0;
 }
+// TEXANIM::~TEXANIM: Frees the sequences.
 TEXANIM::~TEXANIM()
 {
 	for(int i=0;i<NumSeq;i++)

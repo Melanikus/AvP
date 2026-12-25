@@ -1,4 +1,4 @@
-// SHA-256 (FIPS 180-4), fed in pieces as they arrive. Written 2026-11-17 by Melanikus for the AvP port.
+// SHA-256 (FIPS 180-4), fed in pieces as they arrive. Written 2026-11-17 for the AvP port.
 //
 // WHY: the level loader (File_Chunk, mishchnk.cpp) sums every byte it reads. MD5 is enough to tell two honest copies of a level apart in a
 // log, but the level editor (AVP_OpenInteng) uses the loader's sum to PROVE the loader read exactly the bytes the editor wrote, and for a
@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <string.h>
 
+// A SHA-256 sum being made: its eight words, the count of bytes, and the 64-byte block being filled.
 struct Sha256Stream
 {
 	uint32_t state[8];
@@ -23,6 +24,7 @@ struct Sha256Stream
 	size_t filled;           // how many of them there are
 };
 
+// Turns the bits of a 32-bit number right by a number of places.
 static inline uint32_t Sha256_Rotate(uint32_t x, int by)
 {
 	return (x >> by) | (x << (32 - by));
@@ -73,6 +75,7 @@ static inline void Sha256_Block(Sha256Stream *s, const uint8_t *block)
 	s->state[4] += e; s->state[5] += f; s->state[6] += g; s->state[7] += h;
 }
 
+// Starts a SHA-256 sum.
 static inline void Sha256_Start(Sha256Stream *s)
 {
 	static const uint32_t first[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
@@ -82,6 +85,7 @@ static inline void Sha256_Start(Sha256Stream *s)
 	s->filled = 0;
 }
 
+// Adds bytes to a SHA-256 sum, mixing in each block of 64 as it fills.
 static inline void Sha256_Add(Sha256Stream *s, const void *bytes, size_t size)
 {
 	const uint8_t *from = (const uint8_t *)bytes;

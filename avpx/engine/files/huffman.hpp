@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   declares the checked Huffman decoder (see huffman.cpp)
 #ifndef _huffman_hpp_included
 #define _huffman_hpp_included 1
@@ -10,6 +10,8 @@
 // look at their own size. A chunk can be anywhere in a file, and the reading only stops at a zero byte, or when the numbers run out, so
 // these bytes mean none of that can leave the block of memory. The longest fixed read is 32768 bytes (Coloured_Polygons_Lookup_Chunk).
 #define HUFFMAN_SPARE_BYTES 65536
+// HuffmanPackage: a packed block's header: its name, how many bytes of packed data follow it and how many they unpack to, how many
+// codes there are of each length, and the byte value of each code (the decoder reads them from the last, the shortest code's first). The data follows it.
 typedef struct
 {
 	char			Identifier[8];
@@ -17,7 +19,7 @@ typedef struct
     int				UncompressedDataSize;
     int				CodelengthCount[MAX_DEPTH];
     unsigned char	ByteAssignment[256];
-} HuffmanPackage;
+} HuffmanPackage;   // its name
 
 /* KJL 17:16:03 17/09/98 - Compression */
 extern HuffmanPackage *HuffmanCompression(unsigned char *sourcePtr, int length);
