@@ -1,14 +1,14 @@
 // editorHoleBall.psh: THE LEVEL EDITOR'S SKY MAP: A BLACK HOLE AS A LITTLE BALL, in the editor's view of the whole star system
-// (3dc/editor_sky_map.h). Written 2026-12-08 for the AvP port.
+// (avpx/renderer/shared/editor_sky_map.h).
 //
 // It is drawn on the same square facing the camera as every ball (editorBall.vsh, editorBall.psh), and gives the hole the look the sky
 // gives a black hole for a sun: its dark shadow, its disc of glowing, turning gas with the far half's arch over the top, the rim, the arch
 // under and the soft glow round it, all from holeLook.fxh, which lightHole.psh draws the sky's hole with. Only the place round the hole is
 // found differently: from where the pixel's look meets the ball's disc (skyBody.fxh BodyOnDisc), not from the sun's way on the sky.
 // The registers are editorBall.psh's (c1 to c10, the sky's body numbers worked out for the editor's camera, the ball, the depth sums and
-// which part), and c11, the hole's own four numbers (3dc/editor_sky_map.cpp gives them from the editor's EditorBall::extra).
+// which part), and c11, the hole's own four numbers (avpx/renderer/direct3d9/editor_sky_map.cpp gives them from the editor's EditorBall::extra).
 //
-// TWO PARTS, as a star's disc and its glow (3dc/editor_sky_map.cpp draws every disc first, then every glow):
+// TWO PARTS, as a star's disc and its glow (avpx/renderer/direct3d9/editor_sky_map.cpp draws every disc first, then every glow):
 //   - THE SHADOW (Part.x 0): the dark round middle, a ball of Extra.w of the ball's radius, drawn black with the depth of its round face,
 //     so an orbit drawn through it goes behind its far half and over its near half. Outside it nothing is drawn, not even its depth.
 //   - THE LIGHT (Part.x 1): the gas, the rim, the arches and the glow, which only add light, compared with the depth but writing none, so a
@@ -18,7 +18,10 @@
 // The glow fades out between the gas's outer edge (holeLook.fxh kGasTo) and kGlowEnd, so the square's edge never shows; that is picked,
 // for a ball that ends where the sky's glow runs on over the whole sky.
 //
-// NOT DRAWN HERE (a later step): the stars behind the hole bent round it (lightBend.fxh), which needs a copy of the frame drawn so far.
+// NOT DRAWN HERE: the stars behind the hole bent round it (lightBend.fxh), which needs a copy of the frame drawn so far.
+// Nothing here comes from a file; the one division is held off 0 (the depth, in ps_main), and normalize takes a look of any length but 0,
+// which this file does not hold: the look is a corner's place on a square in front of the camera.
+// Written 2026-12-08 for the AvP port.
 
 #include "lightShapes.fxh"   // skyBody.fxh's FindTheBodyHere names the surface pictures; nothing of them is read here
 #include "skyBody.fxh"
@@ -29,24 +32,28 @@ float4 DepthSums : register(c9);   // .x and .y: the projection's depth: a place
 float4 Part      : register(c10);  // .x: 0 for the shadow, 1 for the light round it (above)
 float4 Extra     : register(c11);  // .x: how far the gas has turned, 0 to under 1. .y: the disc's tilt, its rise for one unit across (the sky's
                                    // Hole.y). .z: how many times its colour the disc is drawn, less 1: the sky's DiscColour strength and its
-                                   // night's Hole.z in one (sky_map_balls.cpp). .w: the shadow's radius as a share of the ball's, more than 0
+                                   // night's Hole.z in one (the level editor's sky_map_balls.cpp, in the editor's own repository). .w: the shadow's radius as a share of the ball's, more than 0
                                    // and at most 1
 
-// Where the glow has faded out, in shadow radii: picked, past the gas's outer edge (kGasTo, 5.6); 3dc/editor_sky_map.cpp's square reaches
-// beyond it
+// kGlowEnd: where the glow has faded out, in shadow radii: picked, past the gas's outer edge (kGasTo, 5.6); the square that
+// avpx/renderer/direct3d9/editor_sky_map.cpp draws on reaches beyond it
 static const float kGlowEnd = 7.5f;
 
+// What editorBall.vsh hands on.
 struct PS_INPUT
 {
     float3 Look : TEXCOORD0;   // the way this pixel looks, in the camera's view (editorBall.vsh); any length
 };
 
+// What this shader gives: the pixel's colour (alpha: how much of what is behind it the shadow hides) and the depth of the shadow's face there.
 struct PS_OUTPUT
 {
     float4 Colour : COLOR0;
     float  Depth  : DEPTH;
 };
 
+// ps_main: takes the way the pixel looks; gives, for the shadow part (Part.x 0), black with the shadow's alpha and the depth of its round
+// face, and for the light part (Part.x 1), the gas, rim, arches and glow as added light (alpha 0).
 PS_OUTPUT ps_main(in PS_INPUT In)
 {
     PS_OUTPUT Out;
@@ -57,8 +64,8 @@ PS_OUTPUT ps_main(in PS_INPUT In)
     float2 onBall = BodyOnDisc(ray, toward);
 
     // the same place round the hole, in shadow radii, with the disc's tilt in it as the sky's. In the editor's view (its up turned over)
-    // BodyOnDisc counts across to the left and down the face, a half turn from the sky's, so both numbers are turned back: checked against
-    // the gold standard's film, 2026-12-08 (the near half low across the shadow, the disc rising to the right, its brighter side on the right)
+    // BodyOnDisc counts across to the left and down the face, a half turn from the sky's, so both numbers are turned back (so the near half is
+    // low across the shadow, the disc rises to the right and its brighter side is on the right, as in the sky)
     float  share  = clamp(Extra.w, 0.01f, 1.0f);
     float2 onHole = -onBall / share;
     onHole.y += Extra.y * onHole.x;

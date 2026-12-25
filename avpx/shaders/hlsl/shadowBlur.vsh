@@ -1,3 +1,7 @@
+// shadowBlur.vsh: the vertex shader for one rectangle over the whole screen, which every full-screen pass of the game uses (the lights, the sun, the black
+// hole, the sky's bodies, the aurora, the echo, the shadows' softening): the corners are already at the screen's edges, so it moves nothing. Without it none of those
+// passes could be drawn. Nothing here comes from outside the game.
+
 // Vertex shader input structure
 struct VS_INPUT
 {
@@ -19,6 +23,7 @@ struct VS_OUTPUT
 // Type: Vertex shader
 // Desc: For one rectangle over the whole screen. Its corners are already at the edges of the screen, so nothing moves them.
 
+// vs_main: Vertex shader for one rectangle over the whole screen (corners already at the screen's edges); used by every full-screen pass: the lights, the sun, the black hole, the sky's bodies, the aurora, the echo, the shadows' softening.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

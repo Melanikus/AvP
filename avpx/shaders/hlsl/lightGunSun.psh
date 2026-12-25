@@ -1,4 +1,4 @@
-// THE SUN ON THE GUN AND THE HANDS (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun").
+// THE SUN ON THE GUN AND THE HANDS: the weapon and the hands, which are drawn in screen space, are lit by the sun here.
 // The sun lights the walls in a pass over the screen (lightSun.psh), from the surface pictures, and the gun and the hands are drawn after
 // that pass, on a depth of their own, in none of those pictures, so the sun never reached them. This is the game's own pixel.psh with the
 // sun's sum added, the same sum the pass does for a wall (sunPass.fxh, SunOnTheSurface): the texture's colour times the sun's colour,
@@ -9,14 +9,16 @@
 // sun's picture the eye is taken as a place facing the sun square on: lifted a texel and a half toward the sun, into the open air it stands
 // in, and with no lean (sunLook.fxh, A WIDER STAR'S SPOTS: a place square to the sun has none). A place with no direction would have the
 // compiler work the lean out as a division by 0. For the sky's picture it has no direction, and isn't lifted.
-// WHICH WAY IT FACES: per corner, in the specular colour's alpha (3dc/kshape.cpp GunSunFacing), which the game never used.
+// WHICH WAY IT FACES: per corner, in the specular colour's alpha (avpx/renderer/shared/kshape.cpp GunSunFacing), which the game never used.
 // With no sun this frame the sun's colour is 0, and nothing is added. A black hole's colour is 0 too: it lights nothing. See
-// 3dc/d3d_render.cpp, THE SUN ON THE GUN.
+// avpx/renderer/shared/d3d_render.cpp, THE SUN ON THE GUN.
 // NOT ADDED: the ring round the star and its mock suns (sunPass.fxh, CrystalsHere, from c11 up), which the pass also lays over the walls
 // under the open sky. The gun gets only the sun's own light.
+// Nothing here comes from outside the game but the registers and pictures, read as they come; the divisions are by 16 (the number of spots).
 
 #include "sunLook.fxh"
 
+// What lightGun.vsh (the game's main vertex shader) hands on, per corner.
 struct PS_INPUT
 {
     float4 Diffuse  : COLOR0;      // the game's own light at the corner, as pixel.psh has it
@@ -28,7 +30,7 @@ sampler2D Tex0       : register(s0);   // the gun's own picture
 sampler2D SunShadows : register(s4);   // the sun's shadow picture: how far along its ray each spot's first wall is, from 0 to 1
 sampler2D SunSky     : register(s5);   // the sky picture: how far down from the level's top each spot's first roof or ground is, from 0 to 1
 
-// the sun's numbers, in the pass's own registers, c1 to c10, with their meanings there (sunPass.fxh; set by 3dc/sun_light.h,
+// the sun's numbers, in the pass's own registers, c1 to c10, with their meanings there (sunPass.fxh; set by avpx/game/weather-water/sun_light.h,
 // SunLight_ForThisFrame), all in the camera's space. They are declared again here, not included: sunPass.fxh brings lightShapes.fxh,
 // whose s0 to s2 would take the gun's own picture's s0, its two pictures are on s3 and s4 where these are on s4 and s5, and its PS_INPUT
 // is the pass's. A change to them there is made here too.
@@ -39,6 +41,8 @@ float4 Picture      : register(c6);   // the shadow picture's sizes, and the sta
 float4 ToSky[3]     : register(c7);   // the same three lines, to the sky picture
 float4 Sky          : register(c10);  // the same sizes, of the sky picture
 
+// ps_main: gives the gun's pixel colour: the picture times the game's own light, plus the game's own shine, plus the sun's light where the gun is
+// in the sun (see the head of this file).
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 texel  = tex2D(Tex0, In.Texture);
