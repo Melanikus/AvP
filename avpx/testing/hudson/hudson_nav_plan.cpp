@@ -112,8 +112,7 @@ static double HowFar(int dx, int dy, int dz)
 	return sqrt(x * x + y * y + z * z);
 }
 
-// Starts measuring whether he is getting nearer to where he is going, given how far he is from it now.
-void HudsonNav_StartTowards(HudsonNavTowards *towards, int dx, int dy, int dz)
+void HudsonNav_StartTowards(HudsonNavTowards *towards, int dx, int dy, int dz)   // starts measuring whether he is getting nearer to where he is going, from how far he is now
 {
 	towards->nearest = HowFar(dx, dy, dz);
 	towards->timeSinceThen = 0;

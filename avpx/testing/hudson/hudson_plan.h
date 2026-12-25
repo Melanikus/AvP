@@ -218,7 +218,7 @@ enum
 // Host on row (a server is there only once it has approved this copy), chooses it, and pictures the page. joinon= makes a Find games run
 // (findgames=yes) press a game listed by that server, and no other. A plan's words are split at spaces, so a space in the name is written
 // as _ (New_York for "New York"); the name is then compared with the line's own, letter for letter. So a name with an _ of its own can't be
-// named, and no line is chosen by a guess. The name is 1 to kHudsonLongestServerName letters, digits, - and., with single _ between them.
+// named, and no line is chosen by a guess. The name is 1 to kHudsonLongestServerName letters, digits, - and ., with single _ between them.
 // Added 2026-11-11 for the AvP port, for a picture of a New York and a Frankfurt game.
 int const kHudsonLongestServerName = 31;          // servers.cfg's own most (servers_cfg.h, kServersCfgNameLetters); menus.cpp checks they agree
 int const kHudsonMostHostOnSeconds = 90;          // past the list's first visit to every line, at the menus' start

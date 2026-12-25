@@ -10,7 +10,7 @@
 //   MARK n t= f= said="<his words>" me pos= facing= health= mod=      (say_words.h: his words are hostile input, kept printable, 250 at most)
 //   NEAR a<n> dist=<mm> | <that alien's last A line>                   one for every alien within 20 m of him
 //   BEFORE <the A and EVENT lines of the 3 seconds before the mark>    oldest first
-//   MARK n END...
+//   MARK n END ...
 // A report tool (marks-report.cjs, in the lanes tools) lists each mark with them.
 //
 // WHAT IT NEVER DOES (tools/check-hudson-asleep.ps1 holds the code to this): it only watches. No Hudson play, no supply, no

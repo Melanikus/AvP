@@ -499,7 +499,7 @@ const char *const kHudsonRefusedFilmClockNotOff = "filmclock= can only be off";
 const char *const kHudsonRefusedRearGuardOutOfRange = "rearguard= is how near an alien has to be for him to turn to it, from 1000 to 20000 mm";   //
 // The refusal for rear guard without play
 const char *const kHudsonRefusedRearGuardWithoutPlay = "rearguard= has him look back at close aliens as he plays, so it needs play=yes";
-const char *const kHudsonRefusedStatusNotOn = "status= can only be on";   // status=on 
+const char *const kHudsonRefusedStatusNotOn = "status= can only be on";   // status=on
 // supplygate=ceiling (added 2026-11-20 for the AvP port: no second alien is made until one has crawled on a ceiling)
 const char *const kHudsonRefusedSupplyGateNotCeiling = "supplygate= can only be ceiling";
 // The refusal for supply gate without supply

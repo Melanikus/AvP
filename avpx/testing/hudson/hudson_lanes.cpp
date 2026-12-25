@@ -1177,7 +1177,7 @@ namespace
 				bool const aimedHugger = aimed && aimed->I_SBtype == I_BehaviourFaceHugger;   // a facehugger isn't one of the probe's aliens
 				Watched const *const aimedW = aimed && !aimedHugger ? Record(aimed, true) : nullptr;
 
-				// and the shot's crosshair: off=degrees off the alien's chest (- with none in shooting range), on=ms on it of the delay 
+				// and the shot's crosshair: off=degrees off the alien's chest (- with none in shooting range), on=ms on it of the delay
 				int offBy = -1, onFor = 0, delay = 0;
 
 				HudsonPlay_CrosshairFacts(&offBy, &onFor, &delay);
@@ -1199,7 +1199,7 @@ namespace
 				Write("REFILL f=" + std::to_string(frame) + " " + words + (HudsonPlay_AHuggerIsOnHim() ? " cause=facehugger" : ""));
 			}
 
-			// a facehugger onto his face: a death in the real game, whatever his health 
+			// a facehugger onto his face: a death in the real game, whatever his health
 			{
 				static bool huggerWasOn = false;
 				bool const huggerOn = HudsonPlay_AHuggerIsOnHim();

@@ -128,7 +128,7 @@ static const DWORD kTimeBetweenPresses = 2000;
 static const int kMostPresses = 3;
 // How long, in milliseconds, a rescue move for a stuck marine goes on, other than a nudge, which has its own time.
 static const DWORD kRescueLasts = 500;
-static const DWORD kNudgeLasts = 150;   // a nudge left or right, or a back-up, at half his speed: about half a metre 
+static const DWORD kNudgeLasts = 150;   // a nudge left or right, or a back-up, at half his speed: about half a metre
 // How often, in milliseconds, the log says where he is while he plays.
 static const DWORD kSayWhereHeIsEvery = 10000;
 // How many places of the grid a search for a way looks at in one frame, so that a long search is spread over many frames.
@@ -934,7 +934,7 @@ static void SteerAlongTheWay(PLAYER_STATUS *status, DYNAMICSBLOCK const *dyn, Hu
 	int const bend = HudsonPlay_AngleToTurn((int)(toX * 65536.0 / length), (int)(toZ * 65536.0 / length), aim.furtherX - aim.x, aim.furtherZ - aim.z);
 	int forwardControl = 0, sideControl = 0;
 
-	// rearguard=: he sprints, with no slowing for bends 
+	// rearguard=: he sprints, with no slowing for bends
 	HudsonPlay_WalkControls(ahead, side, rearGuardWithin > 0 ? ONE_FIXED : HudsonPlay_WalkControl(bend), &forwardControl, &sideControl);
 
 	status->Mvt_MotionIncrement = forwardControl;
@@ -3874,7 +3874,7 @@ static void AimAtTheNearest(PLAYER_STATUS *status)
 	{
 		STRATEGYBLOCK *const block = ActiveStBlockList[i];
 
-		// a facehugger within 10 m comes first, before any alien 
+		// a facehugger within 10 m comes first, before any alien
 		bool const hugger = block && block->SBdptr && block->DynPtr && HuggerHeCanShoot(block);
 
 		if (!block || (block->I_SBtype != I_BehaviourAlien && !hugger) || !block->SBdptr || !block->DynPtr || IsAsleepOrDead(block))
@@ -4079,7 +4079,7 @@ static void ShootTheCloseOne(PLAYER_STATUS *status, DWORD now)
 	STRATEGYBLOCK *nearest = 0;
 	int nearestDistance = -1;
 
-	// rearguard=: the one his view is on, attacking him or not 
+	// rearguard=: the one his view is on, attacking him or not
 	if (rearGuardWithin > 0 && aimedAt && StillThere(aimedAt) && !IsAsleepOrDead(aimedAt) && aimedAt->DynPtr)
 	{
 		int const distance = DistanceTo(dyn->Position, aimedAt->DynPtr->Position);
