@@ -1,4 +1,4 @@
-// The level's still polygons, sent to the graphics card once. Written 2026-11-04 by Melanikus for the AvP port.
+// The level's still polygons, sent to the graphics card once. Written 2026-11-04 for the AvP port.
 //
 // WHY THIS IS HERE
 //

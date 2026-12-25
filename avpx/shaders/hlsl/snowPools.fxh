@@ -1,12 +1,15 @@
 // snowPools.fxh: THE SNOW'S POOLS AND MOUNDS, with their shoulder, gate and lift and the card's depth read, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
 // Thin snow lies in POOLS on the floor that grow and join as it deepens: a fixed noise over the world (spotNoise) against the snow's depth. Where the
-// depth is over the noise there is snow, so the lowest places of the noise are white first. The ground's vertex shader (floodSnowGround.vsh) works it
-// out at the corners for the snow's height; its pixel shader (floodSnowSnow.psh) works it out again at each pixel for the pool's outline and its light;
-// the side snow's pixel shader (floodSnowWall.psh) lays the same pools over a wall's face and finds the ground's top at its foot. All three read this
-// file, so they are the same sums.
-// The pool's outline is drawn at each pixel, not laid straight across the triangles (asked for in these words, relayed: "Right we want to pixel shade
-// smooth those triangle edges on surfaces not add balls"): the noise and the depth change smoothly, so the outline is a smooth curve wherever it runs.
+// depth is over the noise there is snow, so the lowest places of the noise are white first. The same file then says how the card's depth, flow and a
+// pool's level are read at a place, and how high the drawn snow or water stands there. Everything that must meet that top reads this one file, so they
+// are the same sums and no step or gap shows where two meet: the ground's corners (floodSnowGround.vsh) and pixels (floodSnowSnow.psh), the side snow
+// (floodSnowWall.psh), the curtain (floodSnowCurtain.psh, and its corners through snowStream.fxh), the one water surface (waterSurface.psh, and its
+// corners through waterSurface.fxh), the rain (rain.vsh) and the look under the water (underwaterTone.psh).
+// READ FIRST: the pools (PoolOver, MoundHeight, FilmHeight), then the card's depth on a place's own ground (ReadCardDepthOnGroundShares), then the
+// pool's level (WaterTopOfFour), then the drawn tops (GroundLift for snow, WaterGroundLift for water).
+// The pool's outline is drawn at each pixel, not laid straight across the triangles (the edges of what is
+// drawn are smoothed by the pixels, not by balls laid along them): the noise and the depth change smoothly, so the outline is a smooth curve wherever it runs.
 // The cornice's shader (floodSnowCornice.vsh) has its own copy of these sums (the same ones): the cornice is off (flood_snow_draw.cpp kDrawDrapes), and
 // it should read this file when it is turned on again.
 
@@ -62,8 +65,7 @@ float valueNoise3(float3 p)
 
 // THE FACES' FIXED SNOW NOISE at a world place (x, y, z in mm), 0 to 1: the side snow's patches on the walls and steep faces (floodSnowWall.psh). It is the
 // world's own, in three ways, not the face's (along it and up it): two faces that meet at a seam read the same noise there, so a wall's ice patch carries on
-// across the seam to the next face (asked for in these words, relayed: "it's like the next map was supposed to be displaying up there and sharing a puddle but
-// it's not"). Two sizes, about 3 m and 1.2 m, weighed as spotNoise's two largest (0.55 and 0.30, made to add up to 1), stretched to fill 0 to 1 the same
+// across the seam to the next face, as one puddle shared by two faces. Two sizes, about 3 m and 1.2 m, weighed as spotNoise's two largest (0.55 and 0.30, made to add up to 1), stretched to fill 0 to 1 the same
 // way; the ground's third size (0.5 m) is left out, as each size here takes eight reads, not four. Its spread is close to spotNoise's (one more blend,
 // one size less), so the patches are the same kind, in other places
 float faceNoise(float3 world)
@@ -127,7 +129,7 @@ float PoolOver(float depth, float noise, float hold)
 static const float kPoolLine = 0.05f;
 
 // HOW HIGH THE SNOW'S TOP STANDS over its floor (mm) where the depth is `depth` (mm) and the place is `over` its pool's line (PoolOver, with or without
-// the hold). A thin pool's middle stands about 2.4 times the depth (rounder and taller, as asked: "the mounds should accumulate more"); deep snow stands
+// the hold). A thin pool's middle stands about 2.4 times the depth (rounder and taller: the mounds gather more); deep snow stands
 // not much over its own depth (600 mm of drift: about 77 cm, where 2.4 times would be 1.4 m and push through the walls and the hulls next to it). It
 // rises from 0 at over 0 to its full height at 0.4, and deep snow lies in uneven heaps a few metres across
 float MoundHeight(float depth, float over, float2 xz)
@@ -187,8 +189,8 @@ float ReadCardDepth(sampler2D pic, float2 uv, float4 size, float4 rows)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
-// THE JOIN OF THE WATER'S TWO SHEETS (2026-12-23, asked for in these words, relayed, of a doorway and of a stair's top: "it looks great but disconnected", and
-// "This needs to be generic to work everywhere"). The water has two sheets (water_under_cover.h): the ground under the sky and the ground under a cover, each
+// THE JOIN OF THE WATER'S TWO SHEETS (2026-12-23: at a doorway and at a stair's top the two sheets looked
+// disconnected, and the join must work at every way in). The water has two sheets (water_under_cover.h): the ground under the sky and the ground under a cover, each
 // with its own pictures and its own mesh. Where the two meet (a doorway, a deck's edge, a stair's top: every way in) each mesh worked its height out from its
 // own sheet alone, the yard's pool on one side and the room's film on the other: a step along the line, whatever the floor.
 // So the SECOND sheet's read picture carries a GHOST in every cell that has no ground of its own there and whose first-sheet cell is a pair's partner of a
@@ -204,7 +206,7 @@ float ReadCardDepth(sampler2D pic, float2 uv, float4 size, float4 rows)
 // doorway's jamb the yard's own mesh also reads the yard's cell in front of the wall, which is no ghost: half the difference of two neighbouring yard cells, at
 // that one point. A picture of one number a texel reads 1 for the third number: no ghost, as before.
 // water_level_read.h AvPxLevel_AtAJoin is the same sum, run by tests/water_level_read_test.cpp
-static const float kPoolOwn = 250.0f;                         // mm (ours): a cell whose ground lies this near the place's own floor, and less by twice that, is on the place's OWN floor
+static const float kPoolOwn = 250.0f;                         // mm (chosen): a cell whose ground lies this near the place's own floor, and less by twice that, is on the place's OWN floor
 
 float4 GhostCells(float4 third)
 {
@@ -219,7 +221,7 @@ float4 AcrossAtAJoin(float4 across, float2 f, float4 ghost, float4 nearness)
     // distances and set the FOURTH's to nothing: read in its own listing of the code, in the corners' reader and in the pixels' alike; the newer compiler the
     // files are checked with makes all four. A ghost at the fourth cell (toward +x and +z) then counted as if the place lay on its square everywhere among the
     // four: the second sheet read the ghost alone from the cells' side right to its own cell's middle and dropped to its own water there, a cliff where a ramp
-    // was written (asked about in these words, relayed: "There is still a step though"). So the four are four separate sums, which that compiler keeps.
+    // was written: a step was still there. So the four are four separate sums, which that compiler keeps.
     float lowX = abs(f.x) - 0.5f, highX = abs(f.x - 1.0f) - 0.5f, lowZ = abs(f.y) - 0.5f, highZ = abs(f.y - 1.0f) - 0.5f;
     float4 away;                                                         // 0 on a cell's own square, 1 from half a cell off it
 
@@ -232,7 +234,7 @@ float4 AcrossAtAJoin(float4 across, float2 f, float4 ghost, float4 nearness)
     return across * lerp(own, 1.0f, ghost);
 }
 
-// THE CARD'S DEPTH ON ITS OWN GROUND (asked: "The ground's snow runs full up to a rock's foot"): ReadCardDepth blends four cells plain, so at a rock's foot it averages the floor's cell with
+// THE CARD'S DEPTH ON ITS OWN GROUND (the ground's snow runs full up to a rock's foot): ReadCardDepth blends four cells plain, so at a rock's foot it averages the floor's cell with
 // the rock's own cell, which sheds its snow, and the foot reads about half. Here each of the four texels counts only as much as its cell's GROUND lies near the place's own floor PLANE carried
 // to that cell: the cells picture's fourth number is each cell's ground y (snow_card_draw.cpp AvPxSnowCard_Cells; snowCard.fxh: r open, g share, b hold, a ground), the same units as the floors'
 // (mm, y down). The plane, not the place's own y alone, so on a uniform slope every cell is on it and the four blend as before (a 1 m step on a 26 to 45 degree floor is 0.5 to 1 m of y), while a
@@ -240,15 +242,15 @@ float4 AcrossAtAJoin(float4 across, float2 f, float4 ghost, float4 nearness)
 // over a metre along x and z (the corners' Down: mm of y a metre, y down, so its slope is Down x 0.001; a wall's foot and the stream's landing pass 0, a flat foot); cellMm: the map's cell
 // (mm). With none of the four on the plane (the weights come to nothing), or use under half (the picture isn't there, or isn't the map's size), the plain read.
 // Keep every shader that reads the card's depth on this one (the ground's corners and pixels, the side snow's, the stream's landing), or two of them lift to different heights.
-// A FLOOR STANDING OVER ITS CELL'S GROUND (use 2: the water's ground under cover; 2026-12-23, asked about in these words, relayed, of a rail: "once water raises over
-// the upside down lower part ot the T it floods"). Under cover a cell's ground is one floor and the cell's other floors of that ground are laid too: a stair's other
+// A FLOOR STANDING OVER ITS CELL'S GROUND (use 2: the water's ground under cover; 2026-12-23: a rail's top, a T upside down, flooded
+// as soon as the water rose over its lower part). Under cover a cell's ground is one floor and the cell's other floors of that ground are laid too: a stair's other
 // treads, and with them a rail's top or a kerb half a metre over the bed. A cell's depth is its water OVER ITS GROUND. Where a pool may stand in the cell (the read
 // picture's second number), a floor standing over that ground has only what stands over the floor too: the depth less the floor's height over the ground, nothing
 // until the pool has risen past it. Where the cell's water runs off (a stair), every floor in it has the running film, as it had. The ground's own small unevenness
 // (kGroundUneven: the water's relief, a few cm either way) is no height over it. Not asked of the ground under the sky (use 1), whose floors are their cells' own
 // grounds, nor of snow. tests/water_level_read_test.cpp runs these sums too (water_level_read.h AvPxLevel_DepthOnGround)
-static const float kSameGround = 500.0f;   // mm (ours): a cell whose ground is this far off the place's floor plane counts for nothing, half as far for half
-static const float kGroundUneven = 60.0f;  // mm (ours): a floor this little over its cell's ground is on it (the water's relief is 50 either way)
+static const float kSameGround = 500.0f;   // mm (chosen): a cell whose ground is this far off the place's floor plane counts for nothing, half as far for half
+static const float kGroundUneven = 60.0f;  // mm (chosen): a floor this little over its cell's ground is on it (the water's relief is 50 either way)
 
 // share, corner: THE SHARES THE FOUR CELLS WERE COUNTED BY (they add up to 1) and the first of the four's place on the picture: handed back so that the water's
 // FLOW is blended from the same four cells by the very same shares (ReadCardFlowByShares, below): where the depth comes from a ghost the flow does, where a
@@ -325,22 +327,22 @@ float2 ReadCardFlowByShares(sampler2D flow, float2 corner, float4 size, float4 r
     return share.x * a + share.y * b + share.z * c + share.w * d;
 }
 
-// THE POOL'S LEVEL (asked for in these words, relayed 2026-12-23: "just make our mesh follow the offset of the texture/uncap it", "Like snow that can grow up to the
-// level's height", "it needs to go meters not 1/2 meter"): the y of the water's SURFACE at uv, mm, y grows down. A cell's surface is its ground less its water, and
+// THE POOL'S LEVEL (2026-12-23: the mesh follows the water's depth with no cap, as snow that can grow to the level's own height, metres and
+// not half a metre): the y of the water's SURFACE at uv, mm, y grows down. A cell's surface is its ground less its water, and
 // across a pool that is one level whatever the floor under it does, so a corner lifted to it (floodSnowGround.vsh) makes the pool flat, rising as it fills, and its
 // shore is where the real floor comes up through that level. Blended from the four nearest cells, each counted only as much as it holds a pool's water (from
 // kPoolFrom, wholly at kPoolWhole: over the film's height and the ground's small unevenness). pooled: how much of the four counted, 0 to 1; with none, the floor's own y.
-// A CORNER FAR UNDER ITS CELLS' GROUND STILL RISES (2026-12-23, asked: "we're having some vertices of the mesh not floating"): a cell has ONE ground, the floor its
+// A CORNER FAR UNDER ITS CELLS' GROUND STILL RISES (2026-12-23: some corners of the mesh did not float): a cell has ONE ground, the floor its
 // line landed on, and a deep basin's steep sides and pits lie metres under it inside the same cell. The first rule here left out every cell whose ground stood
 // more than half a metre over the corner's own floor plane (to keep a low floor from rising to a pool on a ledge above it), so those corners stayed on their floor
 // while their neighbours rose: tall thin spikes down from the water. Such a ledge's pool can't stand beside a drop anyway (its edge cells are lips and shed all they
-// hold), so a cell now counts whole while its ground is up to kPoolUnder over the corner's floor, and fades out by twice that (ours: a bound, so that no corner is
+// hold), so a cell now counts whole while its ground is up to kPoolUnder over the corner's floor, and fades out by twice that (a chosen bound, so that no corner is
 // ever drawn up a whole cliff to a puddle on its top)
 static const float kPoolFrom = 40.0f, kPoolWhole = 120.0f;   // mm
 static const float kPoolUnder = 3000.0f;                      // mm
-static const float kSkimFrom = 100.0f, kSkimWhole = 300.0f;   // mm (ours): running water this deep starts to ride over the steps under it, and by the second rides wholly (THE RUN'S INCLINE, below)
+static const float kSkimFrom = 100.0f, kSkimWhole = 300.0f;   // mm (chosen): running water this deep starts to ride over the steps under it, and by the second rides wholly (THE RUN'S INCLINE, below)
 static const float kRunWater = 0.5f;                          // mm: a cell holding less gives nothing to a run's incline
-static const float kRunReach = 1500.0f, kRunPast = 2000.0f;   // mm (ours): a cell whose ground lies further than the first off the place's floor counts less for the place's run, and from the second not at all
+static const float kRunReach = 1500.0f, kRunPast = 2000.0f;   // mm (chosen): a cell whose ground lies further than the first off the place's floor counts less for the place's run, and from the second not at all
 
 // WITHIN A REACH: a cell counts whole while the place lies up to `reach` under that cell's ground, and fades out by twice that. The ground's corners ask with
 // kPoolUnder (ReadCardWaterTop, below). A FREE place asks with a short one (the look under the water asks where the eye is, underwaterTone.psh): an eye in a dry
@@ -352,7 +354,7 @@ static const float kRunReach = 1500.0f, kRunPast = 2000.0f;   // mm (ours): a ce
 // nothing at the edge. Such a cell's "ground" is not a ground of this sheet (on the second sheet it is the roof's own height, on the first whatever the map holds
 // for a closed cell), and water carried into it at a pool's depth gave a level metres off: the corners near it rose to the roof. Seen in a run under a deck and in
 // a bunker: slabs of water on end, and a sheet at the ceiling over a floor holding 2 mm.
-// THE PLACE'S OWN FLOOR FIRST (2026-12-23, asked about in these words, relayed: "Why does water "climb" like that on high flood rates?"). In a channel beside a
+// THE PLACE'S OWN FLOOR FIRST (2026-12-23: water climbed a wall at high flood rates). In a channel beside a
 // platform a metre higher, at a high rate, the platform's own cells hold a pool's depth too, and its ground is within the reach: a corner in the channel within a cell
 // of the platform read a blend of the two levels, and the channel's surface climbed to the platform's as a ramp one cell wide. So the cells with a pool whose ground
 // lies near the place's own floor (kPoolOwn) are asked first, and when any counts the level is theirs alone: the channel's water is flat to the platform's wall. Only
@@ -372,9 +374,9 @@ static const float kRunReach = 1500.0f, kRunPast = 2000.0f;   // mm (ours): a ce
 //      floor: asked by the reach it rose to the water on the roof of the next cell, a sheet from the floor to the lintel across a doorway.
 // What these do not reach: a place whose own cell HAS a ground on the sheet, and it is another floor's, over it (a room's floor in the cell a window's sill
 // took). By the cells alone that is a pit. The ground's meshes are made so that no such part is laid on that sheet (water_cover_area.h)
-// WATER THAT RUNS OFF IS NO POOL, AND A RUN HAS AN INCLINE (2026-12-23, asked about in these words, relayed: "it's discontinuous slabs of water", and of a stair:
-// "it should be a stream using a raised water floor shader continuous on the steps, following them on a light rain but becoming a slightly bump deeper "river" as it
-// moves down"). A stair's cell holds the water crossing it, tens of millimetres in a downpour, and by its depth alone it read as a pool: every tread in that metre
+// WATER THAT RUNS OFF IS NO POOL, AND A RUN HAS AN INCLINE (2026-12-23: the water was drawn as discontinuous slabs; on a stair it
+// is a stream, a raised water floor continuous on the steps, following them in light rain and becoming a slightly bumpy, deeper river as it moves down).
+// A stair's cell holds the water crossing it, tens of millimetres in a downpour, and by its depth alone it read as a pool: every tread in that metre
 // was drawn at the cell's ONE level, a flat slab cutting through four steps, and the next cell's slab a metre lower. So the picture read here carries a SECOND
 // number a cell (snowCardRead.psh works it out each frame from the water itself): 1 where a pool may stand, 0 where the water RUNS OFF: some neighbour's surface
 // lies under this cell's ground, so nothing holds the water here; between the two while the pool below is rising past that ground, so nothing changes in one
@@ -513,7 +515,7 @@ float GroundLift(float depth, float noise, float hold, float v, float gate, floa
 //   - A POOL STANDS LEVEL AND AS DEEP AS IT IS (ReadCardWaterTop says why): where the cells hold a pool's water, the place is lifted from its floor to the pool's
 //     level, with no cap, no slope's hold, no gate and NO SHOULDER (a level surface is the same over any floor), and nothing is lifted where the floor stands over
 //     the level: that is the shore. The thin film stays as it was under it, with its shoulder.
-//     WHY NO SHOULDER (2026-12-23, asked about in these words, relayed: "some vortexes still showing"): the shoulder brings a height to nothing at the mesh's own
+//     WHY NO SHOULDER (2026-12-23: funnels still showed in the water): the shoulder brings a height to nothing at the mesh's own
 //     outline, and the mesh has open edges in the middle of a floor too: two floors that meet with a step of a few millimetres leave a pair of open edges a hand
 //     long (named by the probe at two stands: pairs 5 to 6 mm apart in height, 4 to 25 cm long, exactly where the funnels hung). With the film that was a dip of
 //     millimetres; with a pool metres deep the surface dived to the floor round each one: a funnel as deep as the water. A pool needs no shoulder: where its floor

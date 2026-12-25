@@ -1,7 +1,8 @@
-// Which shader model a shader file needs. Written 2026-11-04 by Melanikus for the AvP port.
+// Which shader model a shader file needs. Written 2026-11-04 for the AvP port.
 //
-// This is on its own so that there's only one copy of the rule: the game uses it to compile its shaders, and the shader test and
-// tests/compile-shaders.ps1 use it to compile them the same way.
+// This is on its own so that there's only one copy of the rule: the game uses it to compile its shaders (renderer/direct3d9/d3_func.cpp), the
+// build bakes them with it (tools/shader_bake/shader_bake.cpp), and the shader test and tests/compile-shaders.ps1 use it to compile them the same
+// way. Without it a shader could be compiled for one model in the game and another in its test, and pass the test while failing on the card.
 
 #ifndef SHADER_MODEL_H
 #define SHADER_MODEL_H
@@ -9,7 +10,7 @@
 #include <string>
 
 // The game's shaders all fit shader model 2. The ones for shadows and lighting need 3, for their length and to draw on several pictures at
-// once. Those are told apart by the start of the file's name. The debug views' ("debug", Drake 2026-11-20: the normals view) need 3 for
+// once. Those are told apart by the start of the file's name. The debug views' ("debug", 2026-11-20: the normals view) need 3 for
 // ddx and ddy, and both halves of a pair are given it, as a card won't join a model 2 pixel shader to a model 3 vertex shader. The look under
 // AvPx's water with the water's colour from the place ("underwaterTone", added 2026-12-05 for the AvP port) needs 3 for its length; the plain
 // look ("underwater") and the tone's ease ("underwaterEase") stay at 2, so a card with model 2 only still draws the plain look. The level

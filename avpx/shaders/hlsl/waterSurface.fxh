@@ -1,6 +1,5 @@
 // waterSurface.fxh: THE ONE WATER SURFACE: what a corner reads of the card's field BY THE NAMES OF ITS OWN PLACES. Written 2026-12-24 for the AvP port (the rain and
-// snow proof of concept; asked for in these words, relayed: "we need to unify a single shader for falling walls, ground and specially a covered+uncovered ground
-// shader").
+// snow proof of concept): one shader for the water on floors, on falling walls and on covered and uncovered ground alike.
 //
 // The water lies on PLACES (a floor's ground in a cell of the map, on one of the tall picture's sheets). The ground's shaders found a place's water by its spot
 // on the map plus "this draw's sheet's rows" (snowPools.fxh ReadCardWaterTopWithin, ReadCardDepthOnGroundShares), so the surface was a mesh a sheet, and where

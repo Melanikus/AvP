@@ -1,4 +1,4 @@
-// The two things a player can change while playing: how the world is lit, and whether shadows are drawn. Written 2026-11-05 by Melanikus for the AvP port.
+// The two things a player can change while playing: how the world is lit, and whether shadows are drawn. Written 2026-11-05 for the AvP port.
 //
 // LIGHTING has four choices, and SHADOWS is on or off. Either can be set whatever the other says, so there are eight ways the world can look.
 // SHADOWAMBIENT is a third word, and only changes which lights cast those shadows: see light_choice.h. It goes the same way as the other two.
@@ -17,7 +17,12 @@
 //
 // This file holds only the decisions, with nothing of the game in it, so that tests/view_switches_test.cpp can run them.
 //
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// IT ALSO HOLDS the console's other view commands for this run of the game (the weather's, the water's, the sun's and the sky's, the shoulder lamp's,
+// the pixel look's and the relief's), each defined in d3d_render.cpp; the readers of the words each command takes, which refuse anything but their own
+// words (a line typed or read from a file is outside input); and the developer's two key rounds (THE VIEW KEYS' ROUNDS, below): J and Shift+J walk the
+// developer's views, H and Shift+H the shadow views, so the J paragraph above describes the round as it was before the shadow views moved to H.
+//
+// Modified 2026-11-08 for the AvP port:
 //   a new player starts with the lighting per pixel and the shadows on, not with everything off (view_settings_start.h)
 
 #ifndef VIEW_SWITCHES_H
@@ -96,12 +101,12 @@ void LampFollowCommand(char *words);
 void LampSpotSizeCommand(char *words);
 void LampIntensityCommand(char *words);
 
-// How the player's own lamp looks when it could be a real light, playing alone: see LAMPLOOK in shoulder_lamp.h. Added 2026-11-11 by
-// Melanikus (Third) for the AvP port.
+// How the player's own lamp looks when it could be a real light, playing alone: see LAMPLOOK in shoulder_lamp.h. Added 2026-11-11
+// for the AvP port.
 void LampLookCommand(char *words);
 
 // The lamp's look, playing alone: its strength, its half-distance, its cone, its spill, where the painted cone starts, and how the painted spot falls away. A network
-// game keeps them as built. See THE LAMP'S LOOK in shoulder_lamp.h (R-LAMP-1). Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
+// game keeps them as built. See THE LAMP'S LOOK in shoulder_lamp.h (R-LAMP-1). Added 2026-11-14 for the AvP port.
 void LampStrengthCommand(char *words);
 void LampHalfDistanceCommand(char *words);
 void LampRangeCommand(char *words);   // LAMPRANGE: how far the lamp reaches (added 2026-12-21 for the AvP port)
@@ -630,14 +635,14 @@ inline int View_AfterSwitches(int viewNow, int viewOff, bool wereAllOff, bool ar
 	return viewNow;
 }
 
-// THE VIEW KEYS' ROUNDS (2026-12-23; asked for in these words, relayed: "I want SHIFT+J to go back a vision mode", the shadow views moved "TO H shadow mode",
-// and of the snow's balls, the fog and the wall pattern: "should be console commands remove them from J").
+// THE VIEW KEYS' ROUNDS (2026-12-23: Shift+J goes back a view, the shadow views moved to H, and the snow's balls, the fog and the wall pattern
+// are console commands, no longer places of J).
 // A developer's view is ONE PLACE at a time, of the places below. Two keys walk them, each its own round, and with Shift held the same round the other way:
 //   THE DEV VIEWS' KEY (J): OFF, FINAL, NORMALS, NORMAL LINES, WATER/SNOW PASSES, WATER/SNOW ALPHA TEST, WATER MOTION, WATER MOTION CHEVRONS, WATER MOTION ON THE
-//     PICTURE (the real picture with the motion colours and chevrons over the water alone; asked for in these words, relayed 2026-12-23: "I need to see the normals and
-//     chevrons rendered on top of the real water mesh"), WATER/SNOW CUT, and
-//     round to OFF (the three named for both show the snow's and the water's passes alike; asked for in these words, relayed: "Change to WATER/SNOW ALPHA
-//     TEST please, anything that is related to both").
+//     PICTURE (the real picture with the motion colours and chevrons over the water alone, laid on the real water mesh; 2026-12-23),
+//     WATER/SNOW CUT, and
+//     round to OFF (the three named for both show the snow's and the water's passes alike: anything that is about both is named
+//     for both).
 //     FINAL is passed over when LIGHTING and SHADOWS are both off (the top of this file says why), and the three water places when the card's build-up is not water.
 //   THE SHADOWS KEY (H), for the developer alone: SHADOWS ON, SHADOWS OFF, EDGES, POLYGONS, RED VOLUMES, MASK, and round to ON. The first two are the key's own
 //     switch, which is all it does for everyone else; the other four are places like the dev views' and are reached under the same guard as theirs.

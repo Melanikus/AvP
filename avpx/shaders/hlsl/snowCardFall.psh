@@ -6,6 +6,11 @@
 //   of what it holds) passes the spread's share of the difference, times the smaller of the two holds. The processor works out what each cell gives
 //   and then moves it; here each cell adds up what it gets from and gives to its four, which is the same sum, since the rule is the same both ways.
 // A closed cell is left as it is. snowCard.fxh says how the pictures are laid out.
+// FOR WATER (Step.w), two ways, of which the second is the one in use:
+//   Step.w 2, THE STEP'S SECOND HALF: a cell's water is what it had, plus what its partners and its landings send it (snowCardFlux.psh wrote those sends),
+//   less what it sent, then the rain. Each send is one number that both cells read, so nothing is made or lost.
+//   Step.w 1, THE OLDER WAY: a pair moves a share of the difference of the two surfaces, here alone. It is what runs when the flux pass is refused or the card has no table of neighbours.
+// Without this pass nothing would fall on the card and nothing would move: it is where the rain and the snow arrive.
 
 #include "snowCard.fxh"
 

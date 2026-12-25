@@ -16,6 +16,7 @@
 // SAFETY. Every box is a level's own (avpx_data.h AvPxRainModules, from the level file: hostile, Tao 3), so each is checked and its size held before use, and the
 // picture is held at 512 a side. Everything the card makes is checked as made; what it refuses turns the fog off for the run and says so once. Nothing is read
 // back from the card. What lives on the card alone (our depth buffer) is let go before a reset (device_reset_hooks.h) and made again after.
+// READ FIRST: HeightFog_BeforeClear (each frame's start), then DrawThePass (the fog itself).
 
 #ifndef USE_D3D9
 // no other renderer draws the fog yet
@@ -44,8 +45,8 @@ namespace
 	const float kLayerStrength = 9.0f;
 	const float kLayerShare = 0.1f;          // the layer: this share of the module's height, under its top
 	// THE FOG'S COLOUR IS THE SKY'S (the backdrop's fill, d3d_render.cpp SkyLook_Colour: the sun's sky while a sun is up, else the level's black), never
-	// darker than this. With nothing in the sky it is NIGHT, and the fog is dark (asked for in these words, relayed: "Ok dark fog, not gray", "It's night if
-	// there is nothing in the sky"): a very dark night blue, so what is lit (a lamp, a flare, the snow's own light) shows through it by its distance and the
+	// darker than this. With nothing in the sky it is NIGHT, and the fog is dark, not grey (with nothing in the sky
+	// it is night): a very dark night blue, so what is lit (a lamp, a flare, the snow's own light) shows through it by its distance and the
 	// fog adds no grey veil of its own. The one knob for how dark a night fog is (it was a blue-grey 0.20, 0.22, 0.26: a grey veil)
 	const float kFogFloor[3] = { 0.025f, 0.03f, 0.045f };
 

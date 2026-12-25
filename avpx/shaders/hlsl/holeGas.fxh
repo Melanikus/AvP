@@ -1,8 +1,8 @@
 // holeGas.fxh: the gas turning round a black hole, for holeLook.fxh (the hole's own look, lightHole.psh's and the level editor's Sky
 // Map's). Written 2026-12-06 for the AvP port.
 //
-// The gas is a picture made in code (3dc/hole_gas.h says what is in it and why), put on sampler s7 (s6 is the copy of the frame the
-// sky's bending reads). HoleGasHere gives how bright the gas is at one pixel of the disc, about 1 on average, from nearly black in its
+// The gas is a picture made in code (avpx/game/weather-water/hole_gas.h says what is in it and why), put on sampler s7 (s6 is the copy of the
+// frame the sky's bending reads). HoleGasHere gives how bright the gas is at one pixel of the disc, about 1 on average, from nearly black in its
 // gaps to nearly twice as bright in its streaks and more in its knots: the gas's light is multiplied by it. It reads the picture once.
 //
 // WHERE ON THE DISC A PIXEL IS. holeLook.fxh has already found where this pixel's look, bent round the hole, meets the disc: bent.x
@@ -24,7 +24,7 @@
 
 sampler2D HoleGas : register(s7);    // the gas: red the streaks (128 for none), green the knots (0 for none), alpha 1. Tiled round, held across
 
-static const float kGasRings       = 12.0f;     // rings in the picture, from the inside out: 3dc/hole_gas.h's kRings, held to it by its test
+static const float kGasRings       = 12.0f;     // rings in the picture, from the inside out: avpx/game/weather-water/hole_gas.h's kRings, held to it by its test
 static const float kGasRingsUnder  = 11.999f;   // a hair under kGasRings, so the picture's outside edge still counts as its outside ring
 static const float kGasAcross      = 0.2326f;   // the picture across, for each shadow radius out from kGasFrom: it reaches 4.3 radii out, to kGasTo
 static const float kGasOuterAt     = 5.4201f;   // the outside ring's middle, in shadow radii: kGasFrom + 11.5 / 12 / kGasAcross, with 1.3
@@ -32,8 +32,11 @@ static const float kGasOuterTurns  = 3.0f;      // how many times the outside ri
 static const float kGasStreak      = 0.85f;     // how strong the streaks are: 0.85 makes the gas from 0.15 to 1.85 as bright
 static const float kGasKnot        = 1.2f;      // how much a full knot adds
 
-// bent and onDisc: holeLook.fxh's, the pixel's place on the disc's plane (bent.y not yet divided by kHoleFlat) and how far out it is.
-// turned: how far the gas has turned, 0 to under 1 (the sky's Hole.x). Needs holeLook.fxh's kHoleFlat and kGasFrom
+// HoleGasHere: how bright the gas is at one pixel of the black hole's disc, about 1 on average (see the head of this file), for the
+// hole's look to multiply the gas's light by. Takes bent and onDisc, holeLook.fxh's: the pixel's place on the disc's plane (bent.y not yet
+// divided by kHoleFlat) and how far out it is (in shadow radii); and turned, how far the gas has turned, 0 to under 1 (the sky's Hole.x).
+// Needs holeLook.fxh's kHoleFlat and kGasFrom, so holeLook.fxh must put them before it takes this file in. Nothing here comes from outside
+// the running game, and no input is refused: the position on the picture is held to its edges by saturate, where across is made.
 float HoleGasHere(float2 bent, float onDisc, float turned)
 {
     float  around = atan2(bent.y / kHoleFlat, bent.x) * 0.15915494f;

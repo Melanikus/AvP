@@ -18,7 +18,8 @@
 // compiler keeps there and which gave `instead` for a none, for an endless number either way and for one past the most, in the same run:
 //     float k = instead;
 //     [branch] if (v >= -kSoundMost && v <= kSoundMost) { k = v; }
-// No vertex shader takes this file's guard in: tests/compiled_shader_rows_test.cpp reads every one, and the files it takes in, for it.
+// No vertex shader calls this file's guard (two of them hold its text, through snowPools.fxh, and call nothing of it): tests/compiled_shader_rows_test.cpp
+// reads every vertex shader, and the files it takes in, for a call.
 
 #ifndef SNOW_SOUND_FXH
 #define SNOW_SOUND_FXH

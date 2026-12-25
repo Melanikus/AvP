@@ -37,7 +37,7 @@ float StreamWhole(sampler2D shed, float2 cells, float wholeFlow, float4 cardRows
 // its size along each (mm); mapSize: the card's pictures' texels across and along, and one over each; footV, footHold: the foot's distance to the cut's
 // outline (mm) and its hold (0 to 1), as a ground corner's; reach: the widest a piece of the cut is (mm, floodSnowGround.vsh's gate: the same).
 // material: the card's material as the ground's vertex shader takes it (x: 1 for WATER; y: the film's cap, mm; z: the pool's depth scale, mm).
-// WATER LANDS ON THE WATER (asked of the veils in these words, relayed 2026-12-23: "veils are perfect in snow but I still saw some triangular in water?"): the
+// WATER LANDS ON THE WATER (2026-12-23: the veils were right over snow but showed triangles over water): the
 // water's drawn top is a flat film or a pool's level, never the snow's mound. Read as snow, a veil over half a metre of water put its foot anywhere from 165 to
 // 993 mm up, by the heaps' noise, changing along the edge: columns ended in the air over the flat water, with slanted triangles between them
 float StreamLandY(sampler2D depthRead, sampler2D cells, float4 groundRead, float2 foot, float4 mapPlace, float4 mapSize, float footY, float liftOffFloor, float footV,

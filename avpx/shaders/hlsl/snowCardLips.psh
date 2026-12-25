@@ -4,6 +4,9 @@
 //   a lip's high cell holds its hold at most (kAvPxSnowLipHold): what is past it falls off;
 //   a lip's low cell gets what fell off each high cell whose snow lands on it (at most three, the table says which), up to the most it holds.
 // The processor's snow lands after its fall (well under a second); here it lands in the same step. What a person sees fall is the dusty stream (floodSnowCurtain.vsh), as thick as what each lip sheds here (worked out after this pass, snowCardShed.psh).
+// FOR WATER THIS IS THE OLDER WAY: the one step (snowCardFlux.psh, its sends added up in snowCardFall.psh) is to move all the water between cells, and this
+// pass is then to go for water. At this head it still runs for water, for the drops the step does not take (two cells under the sky further apart in
+// height than the step's limit, Weigh.w there). For snow it is the only way snow leaves a lip.
 
 #include "snowCard.fxh"
 

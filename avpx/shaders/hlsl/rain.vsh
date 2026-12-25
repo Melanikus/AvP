@@ -1,26 +1,25 @@
-// AvPx's rain in the world, on the card (Frost, 2026-11-30; the owner: "I want it absolute-space", up to 1000 drops per 100 m2).
-// See AvPxRain_DrawOnCard in d3d_render.cpp.
+// rain.vsh: AvPx's rain in the world, on the card: the vertex shader that makes every raindrop fall and places it. Without it AvPx's rain would
+// not be drawn (AvPxRain_DrawOnCard in avpx/renderer/shared/d3d_render.cpp draws it with this). READ FIRST: this head, then rain.psh (the colour).
 //
 // Every drop of every raining room lives in one buffer, made once at the level's start: a drop is a fixed slanted line in the world, from where it
-// starts at the level's sky, upwind of its landing, to the y it stops at, the first surface its path crosses (the room's roof map, Drake's), so it
+// starts at the level's sky, upwind of its landing, to the y it stops at, the first surface its path crosses (the room's roof map), so it
 // never falls under a roof. This moves it down its column by the time alone, and draws it as the game's own rain is drawn (D3D_DrawParticle_Rain):
 // three corners, its place a frame ago and two corners 20 units either side of its place now, seen through. Far from the camera the
 // rain thins out by each drop's rank and fades, so it never ends at a line.
-// ITS COLOUR IS THE WATER'S SKY (asked for in these words, relayed 2026-12-23: "Rain is dark and doesn't correspond to the flood, can we fix?", and to both readings,
-// colour and amount: "Both"). A drop is the sky the water mirrors, under the sky's light, in the open (snowLight.fxh: the numbers the water on the ground takes), where
-// it was flat white: the rain looks like the water it makes.
-// ITS AMOUNT FOLLOWS THE RAIN THE CARD FILLS WITH (the same words): heavier rain draws these same drops more than once, each time moved further down their own columns
-// (Sky.y), and less see-through (Look.w); card_material.h AvPxRain_LookFor has the numbers.
-// RAIN ENDS WHERE IT MEETS THE WATER (asked for in these words, relayed 2026-12-23: "It's raining underwater (latest mark) should stop at water line"). A drop's
-// stop is the ground its path lands on (the roof map), and the card's water can stand metres over that ground in a pool, so drops fell on through the water to
-// the pool's floor. The processor never learns the water's height (it is the card's alone), so this reads it, as the ground's corners and the veils do: the
-// pool's level at the drop's landing (snowPools.fxh ReadCardWaterTop, from the card's depth and cells pictures), and a drop that has fallen below that level is
-// not drawn. Only pools count: the thin film on a floor is millimetres. Reading a picture here takes shader model 3 (shader_model.h), and so the rain has its
-// own pixel shader (rain.psh).
+// ITS COLOUR IS THE WATER'S SKY: a drop is the sky the water mirrors, under the sky's light, in the open (snowLight.fxh: the numbers the water on
+// the ground takes), so the rain looks like the water it makes.
+// ITS AMOUNT FOLLOWS THE RAIN THE CARD FILLS WITH: heavier rain draws these same drops more than once, each time moved further down their own
+// columns (Sky.y), and less see-through (Look.w); avpx/game/weather-water/card_material.h AvPxRain_LookFor has the numbers.
+// RAIN ENDS WHERE IT MEETS THE WATER. A drop's stop is the ground its path lands on (the roof map), and the card's water can stand metres over that
+// ground in a pool, so drops would fall on through the water to the pool's floor. The processor never learns the water's height (it is the card's
+// alone), so this reads it, as the ground's corners and the veils do: the pool's level at the drop's landing (snowPools.fxh ReadCardWaterTop, from
+// the card's depth and cells pictures), and a drop that has fallen below that level is not drawn. Only pools count: the thin film on a floor is
+// millimetres. Reading a picture here takes shader model 3 (avpx/renderer/direct3d9/shader_model.h), and so the rain has its own pixel shader (rain.psh).
 
 #include "snowLight.fxh"   // the sky the water mirrors, and its light
 #include "snowPools.fxh"   // a pool's level from the card's pictures: the one the ground's corners rise to
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float4 Column : POSITION;    // x and z where the drop starts, at the sky, upwind of its landing; the sky's y; the y it stops at (y grows down)
@@ -30,6 +29,7 @@ struct VS_INPUT
                                  // z: its drift in z for each unit it falls (wind per room; Drop.w is its drift in x)
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
@@ -52,6 +52,7 @@ sampler2D CardDepth      : register(s0);    // the card's water, mm, a texel a c
 sampler2D CardCells      : register(s1);    // the cells' picture the card was sent: r, 1 where the cell is open; a, each cell's ground y
 float4 CardRows          : register(c44);   // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): CardDepth and CardCells hold every sheet, one under the other: x the map's cells along z; y the first row of the sheet read (the ground under the sky: 0); z 1 over the rows; w the rows
 
+// vs_main: Makes AvPx's rain fall on the card: each drop of every raining room moves down its fixed slanted line by the time alone, thins out far away, stops at the roof map, at a shut door and at the card's water, and takes the water's sky colour.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
@@ -70,7 +71,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float first = 1.0f - step(0.5f, corner);
     float second = step(0.5f, corner) - step(1.5f, corner);
     float third = step(1.5f, corner);
-    // DROPS FACING YOU (the owner, 2026-11-30): the streak's width is across both its fall line and the line to the camera, so it is never seen
+    // DROPS FACING YOU (2026-11-30): the streak's width is across both its fall line and the line to the camera, so it is never seen
     // edge-on (stock's was always along world z: edge-on looking north or south). Looking straight along the fall line it is world z, as stock's.
     // No ?: here: HLSL works out both sides, so the length is held above 0 before dividing and the two are blended
     float3 fallLine = normalize(float3(In.Drop.w, 1.0f, In.Door.z));
@@ -87,7 +88,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // Far away, fewer: a drop is drawn only while its rank is under the share for its distance, every one out to Look.y and none past Look.z.
     // Each of its three corners works this out from the same place, so a drop is drawn whole or not at all
-    // THE MORPH DOOR (the owner, 2026-11-30). Under a door at least half shut, a drop isn't drawn below the shut door: the rain ends on the door. Its fall never changes, so no drop
+    // THE MORPH DOOR (2026-11-30). Under a door at least half shut, a drop isn't drawn below the shut door: the rain ends on the door. Its fall never changes, so no drop
     // jumps when the door moves. HLSL works out both sides of ?:, so the index is clamped alone
     float slot   = clamp(floor(In.Door.y + 0.5f), 0.0f, 32.0f);
     int   index  = (int)clamp(slot - 1.0f, 0.0f, 31.0f);

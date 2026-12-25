@@ -1,9 +1,13 @@
-// floodSnowWater.vsh: the flood lying on the ground, where it is and how high. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
-// The corners are the same ground the snow lies on, made once (flood_snow_view.h BuildSnowGround), a little over the level's own floors. The map's
-// picture (flood_snow_draw.cpp WriteSnowMap) holds the water's depth in its alpha (0 to 500 mm) and whether the cell is open in its green; it is read
+// floodSnowWater.vsh: the flood lying on the ground, where it is and how high.
+// The corners are the same ground the snow lies on, made once (avpx/game/weather-water/flood_snow_view.h BuildSnowGround), a little over the level's own floors. The map's
+// picture (avpx/renderer/shared/flood_snow_draw.cpp WriteSnowMap) holds the water's depth in its alpha (0 to 500 mm) and whether the cell is open in its green; it is read
 // here bilinearly at each corner, and the corner is lifted to the water's surface: the ground plus that depth. Two floors that meet at a corner read
 // the same depth there, so the water's surface has no step between them. The rest goes on to the pixel shader as it came.
+// The one picture read is at the corner's place in the map, which the game gives (0 to 1); this file does not hold it, the sampler's own
+// addressing does. No division.
+// Written 2026-12-22 for the AvP port.
 
+// What the game gives for each corner.
 struct VS_INPUT
 {
     float3 Position : POSITION;    // world x, y, z (y grows down), on the floor
@@ -11,6 +15,7 @@ struct VS_INPUT
     float2 Down     : TEXCOORD1;   // the floor's change of y over a metre, along x and along z
 };
 
+// What goes on to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
@@ -24,6 +29,8 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 float4 Camera            : register(c7);    // the eye's x, y and z in the world; w: the time, in seconds
 sampler2D Map            : register(s0);    // the map's picture (the vertex shader's first sampler)
 
+// vs_main: lifts one corner of the ground to the water's surface (the water's depth, 0 to 500 mm, on open cells only), places it on the screen,
+// and hands on the world place (lifted) with its distance from the eye.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

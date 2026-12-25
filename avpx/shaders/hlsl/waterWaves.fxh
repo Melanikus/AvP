@@ -11,8 +11,8 @@ float4 Reach             : register(c8);    // x, z: how far the surface goes pa
                                             // since 2026-12-05 (stock's two waves' places, now the first two of Waves, below)
 float4 Picture           : register(c9);    // x, z: where the tile's first corner lies on the picture, in world units; z, w: stock's UScale, VScale
 float4 Colour            : register(c10);   // red, green, blue for the vision mode (0 to 1); w: 16 x the surface's y, inside one turn (4096)
-float4 Editor            : register(c11);   // x: 1 in the level editor's flat look (R_SetEditorWater), else 0. Added 2026-12-01 for the AvP port,
-                                            // asked for as "not deformable, just animated smoothly": the corner's height is the ripples' alone (the editor's
+float4 Editor            : register(c11);   // x: 1 in the level editor's flat look (R_SetEditorWater), else 0. Added 2026-12-01 for the AvP port:
+                                            // there the water is not deformed, only animated smoothly: the corner's height is the ripples' alone (the editor's
                                             // own dip and a waterfall's foot), while its picture and see-through stay stock's, waves and all, so they move
 float4 Ripples[200]      : register(c12);   // x, z from the tile's first corner; the ripple's radius; its amplitude
 float4 Height            : register(c212);  // x: the surface's height, its waves and ripples at this times stock's (1 is stock's); y: its FLOOR,

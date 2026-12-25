@@ -1,40 +1,40 @@
-// The marine's shoulder lamp, like the small spotlights the marines wear on the shoulder in the film Aliens. See 3dc/shoulder_lamp.h.
-// Written 2026-11-05 by Melanikus for the AvP port.
+// shoulderLamp.psh: THE MARINE'S SHOULDER LAMP, painted over the finished picture, like the small spotlights the marines wear on the shoulder in the film
+// Aliens (avpx/game/player/shoulder_lamp.h). Without it the lamp would have no spot and no beam on the screen. READ FIRST: this head, then the numbers
+// the game sends (Lamp, Swing, Spot, Beam, Middle, Edges, Spill) and shoulder_lamp.h.
 //
 // It's drawn over the finished picture, and works out from nothing but a pixel's place on the screen how much of the lamp falls there. There are two parts, and they do different things:
 // - The spot: a soft round pool in the middle of the screen, where the light lands. Only the spot lights anything. It brightens what's already in the picture, which works in every rendering mode, but anything times black is black. So it also adds
 //   each wall's own colour, read from the surface pictures, and that's what lights up a dark room. In Gouraud those pictures are drawn just for the lamp. There's also a little glow.
-// - The cone: a long soft beam coming in from the right of the screen, where his right shoulder would be, and widening until it reaches the spot. It's only a faint haze of light in the air. It lights nothing, and shows nothing of what's behind it.
-//   The user asked for that after seeing a version where the whole cone lit the walls: "looking through the cone gives you nightvision". In a pitch-dark room you should see a dim beam leading to one lit circle, and everything else stays black.
-// DrawShoulderLamp in d3d_render.cpp says how each of these is blended.
+// - The cone: a long soft beam coming in from the right of the screen, where the marine's right shoulder would be, and widening until it reaches the spot. It's only a faint haze of light in the air. It lights nothing, and shows nothing of what's behind it,
+//   so that looking through the cone does not give night vision. In a pitch-dark room you should see a dim beam leading to one lit circle, and everything else stays black.
+// DrawShoulderLamp in avpx/renderer/shared/d3d_render.cpp says how each of these is blended.
 //
-// WHY THE CONE LOOKS LIKE A CONE. The user judged two versions side by side, and this is what they liked, so please keep it. The look is saved as commit 9f7da0f, on branch lamp-look-bottom-right. What made it a cone with a direction and not a circle was:
-// - One shape, not two. The width grows steadily along the line, from 0.04 to 0.34 of the screen's height in that version, and the far end is simply where it stops. Its widest was over 8 times its narrowest. A version that didn't widen much would read as a tube.
-// - It's long. The line was about 0.87 of the screen's height, and it starts off the edge of the screen, so you never see where it begins.
-// - Its edge is very soft: the slope covered 60% of the way in. At 12% it looked like a mask.
+// WHY THE CONE LOOKS LIKE A CONE (the look to keep):
+// - One shape, not two. The width grows steadily along the line, from 0.04 to 0.34 of the screen's height, and the far end is simply where it stops. Its widest is over 8 times its narrowest. A cone that didn't widen much would read as a tube.
+// - It's long. The line is about 0.87 of the screen's height, and it starts off the edge of the screen, so you never see where it begins.
+// - Its edge is very soft: the slope covers 60% of the way in. At 12% it looks like a mask.
 // - It gets brighter along its length, from 0.3 at the shoulder to 1 at the far end, which is what says which way the light is going.
+// Written 2026-11-05 for the AvP port.
 
 // THIS SHADER IS FULL. It takes 62 of the 64 sums shader model 2 allows, with the game's own compiler. A number that used to be fixed here costs more when it comes from the
 // game, because the compiler can't work it out beforehand. So measure before adding anything: tests/shader_test.cpp is the one that counts, and it prints the number.
-// (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: R-LAMP-1's shoulder place cost 7 sums here, more than there was room for, so the game works out the beam
-// and one over its length squared, and sends them in Beam. That took it from 70 back to 62, where it was 63.)
-// (Modified 2026-12-08 for the AvP port, AvP #403: the spot lights only what the surface pictures show is a surface, never the sky. The game now sends where the spot's
-// middle is, in Middle, which this worked out from copies of the game's own numbers: that saved the 3 sums the mask costs, so it's still at 62.)
+// The game works out the cone's beam and one over its length squared and sends them in Beam, because working them out here cost 7 sums more than there is room for.
+// The spot lights only what the surface pictures show is a surface, never the sky: the game sends where the spot's middle is, in Middle, which saves the 3 sums the mask costs.
 //
 // THIS GOES WITH THE GAME. It reads the numbers in Spot and Middle, so a game too old to send them draws no spot at all. Copy this file and the exe together.
 //
 // ---- HOW IT LOOKS. All of it is these numbers. The game reads this file as it starts, so changing one needs no rebuild, only a restart.
 // Places on the screen go from (0, 0) at the top left to (1, 1) at the bottom right. Sizes are parts of the screen's height.
 
-// Where the cone starts comes from the game, in Swing.zw: the LAMPSHOULDER command, playing alone (R-LAMP-1, 3dc/shoulder_lamp.h). As built it's just above the top right
-// corner, (1.00, -0.10). (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: it was fixed here, at (1.05, 0.25).)
+// Where the cone starts comes from the game, in Swing.zw: the LAMPSHOULDER command, playing alone (R-LAMP-1, avpx/game/player/shoulder_lamp.h). As built it's just above the top right
+// corner, (1.00, -0.10). (Modified 2026-11-14 for the AvP port: it was fixed here, at (1.05, 0.25).)
 
 // Where it's aimed, and so where the spot is, comes from the game too, in Middle: the middle of the screen, which is what he's looking at, moved as the robot arm follows
-// (kShoulderLampPaintedAim and kShoulderLampPaintedFollowing in 3dc/shoulder_lamp.h, which is where a change goes; they need a rebuild). (Modified 2026-12-08 for the AvP
+// (kShoulderLampPaintedAim and kShoulderLampPaintedFollowing in avpx/game/player/shoulder_lamp.h, which is where a change goes; they need a rebuild). (Modified 2026-12-08 for the AvP
 // port: they were copied here, as kAim and kFollowing.)
 
 // THE SPOT'S SIZE comes from the game, in Edges and Spot.x: the cone's own size on the screen, from LAMPCONE and the field of view, so the painted spot and the real light are one
-// size (ShoulderLamp_SpotEdges in 3dc/shoulder_lamp.h). (Modified 2026-12-21 for the AvP port: it was a fixed number here, 0.21 of the screen's height, whatever the cone.)
+// size (ShoulderLamp_SpotEdges in avpx/game/player/shoulder_lamp.h). (Modified 2026-12-21 for the AvP port: it was a fixed number here, 0.21 of the screen's height, whatever the cone.)
 
 // How far the cone reaches from its line, where it leaves the shoulder.
 static const float kSizeAtShoulder = 0.02f;
@@ -62,11 +62,11 @@ static const float3 kGlow = float3(0.026f, 0.024f, 0.019f);
 static const float3 kOnWalls = float3(1.1f, 1.02f, 0.88f);
 
 // How far away the light on a wall has fallen to half comes from the game, in Spot.w, as one over that distance in millimetres: the LAMPSPOTHALFDISTANCE command, playing
-// alone (R-LAMP-1). It's what makes near walls brighter than far ones. As built it's 0, and the light doesn't fall away at all, as on 2026-11-05. (Modified 2026-11-14 by
-// Melanikus (Dietrich) for the AvP port: it was fixed here, at 7000.)
+// alone (R-LAMP-1). It's what makes near walls brighter than far ones. As built it's 0, and the light doesn't fall away at all, as on 2026-11-05. (Modified 2026-11-14 for the AvP port: it was fixed here, at 7000.)
 
 // ---- THE REST WORKS FROM THOSE
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float4 Diffuse : COLOR0;
@@ -82,33 +82,33 @@ sampler2D SurfaceDistance : register(s4);   // how far away it is
 float4 Lamp : register(c0);
 
 // .xy is how far the lamp's aim is from the middle of the screen, as a place on the screen. .zw is where the cone starts, already measured in screen heights across, the way
-// "here" is below: LAMPSHOULDER. (Modified 2026-11-14 by Melanikus (Dietrich): .zw was 0.)
+// "here" is below: LAMPSHOULDER. (Modified 2026-11-14: .zw was 0.)
 // .xy isn't read here any more: the game sends the spot's middle itself, in Middle. (Modified 2026-12-08 for the AvP port.)
 float4 Swing : register(c1);
 
 // See ShoulderLamp_SpotNumbers. .x is how far the spot reaches, where its light is gone, which is also how wide the cone is where it arrives. .y is where its light starts
 // to fall (not read here: Edges has it ready). .z is how strong the spot is, where 1 is as built: LAMPINTENSITY. (Modified 2026-12-21 for the AvP port: .x was LAMPSPOTSIZE,
 // .y 0.21 over it.)
-// .w is one over the spot's half-distance on walls, or 0 for no fall at all: LAMPSPOTHALFDISTANCE. (Modified 2026-11-14 by Melanikus (Dietrich): .w was 0.)
+// .w is one over the spot's half-distance on walls, or 0 for no fall at all: LAMPSPOTHALFDISTANCE. (Modified 2026-11-14: .w was 0.)
 float4 Spot : register(c2);
 
-// The cone's line, from the game (ShoulderLamp_PaintedBeam in 3dc/shoulder_lamp.h): .xy is the way from where it starts to where it's aimed, measured as "here" is, and .z is
+// The cone's line, from the game (ShoulderLamp_PaintedBeam in avpx/game/player/shoulder_lamp.h): .xy is the way from where it starts to where it's aimed, measured as "here" is, and .z is
 // one over that line's length squared. The game never takes that length as less than a ten-thousandth of the screen, so a shoulder put where the aim is can't make this
-// divide by nothing. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port (R-LAMP-1).
+// divide by nothing. Added 2026-11-14 for the AvP port (R-LAMP-1).
 float4 Beam : register(c3);
 
-// THE SPOT'S MIDDLE AND WHAT IT MAY LIGHT, from the game (ShoulderLamp_PaintedMiddle in 3dc/shoulder_lamp.h). .xy is where the spot's middle is, measured as "here" is.
+// THE SPOT'S MIDDLE AND WHAT IT MAY LIGHT, from the game (ShoulderLamp_PaintedMiddle in avpx/game/player/shoulder_lamp.h). .xy is where the spot's middle is, measured as "here" is.
 // .z is 0 when the surface pictures are this frame's, and then the spot lights only where they show a surface: never the sky, nor the sun, the planets and the stars in it,
 // which are drawn before the lamp and are no surface at all (AvP #403: the spot brightened them up to 4 times). It's 1 when there are no pictures to say so (a card that
 // can't draw them), and then the spot lights everything, as it always did. .w is 0. Added 2026-12-08 for the AvP port.
 float4 Middle : register(c4);
 
-// THE SPOT'S EDGES, from the game, ready to use (ShoulderLamp_SpotEdges in 3dc/shoulder_lamp.h): a distance from the spot's middle times .x plus .y is 0 where its light
+// THE SPOT'S EDGES, from the game, ready to use (ShoulderLamp_SpotEdges in avpx/game/player/shoulder_lamp.h): a distance from the spot's middle times .x plus .y is 0 where its light
 // starts to fall, at the cone's inside angle, and 1 where it's gone, at the outside angle; times .z plus .w is the same for the hot middle. Ready-made, because they cost
 // this full shader no more than fixed numbers did. Added 2026-12-21 for the AvP port.
 float4 Edges : register(c5);
 
-// THE SPILL, from the game, ready to use (ShoulderLamp_SpillNumbers in 3dc/shoulder_lamp.h): a distance from the spot's middle times .x plus .y is 1 inside the cone and
+// THE SPILL, from the game, ready to use (ShoulderLamp_SpillNumbers in avpx/game/player/shoulder_lamp.h): a distance from the spot's middle times .x plus .y is 1 inside the cone and
 // 0 at the spill's edge, in a straight line, and .z is how strong it is, LAMPSPILL: the faint light round the spot that the real light gives too. The spot is the brighter
 // of the two. Added 2026-12-21 for the AvP port, with the spill on as built.
 float4 Spill : register(c6);
@@ -126,6 +126,7 @@ float Falls(float along)
     return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
+// ps_main: Paints the marine's shoulder lamp over the finished picture: a soft round spot (the only part that lights anything, and adds the walls' own colour in a dark room) and a faint cone of haze from the shoulder; every size and strength comes from the game.
 float4 ps_main(in PS_INPUT In) : COLOR
 {
     // Measured in screen heights across as well as down, so that the spot stays round on a wide screen

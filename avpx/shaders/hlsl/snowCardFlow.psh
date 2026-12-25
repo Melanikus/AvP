@@ -1,7 +1,7 @@
 // snowCardFlow.psh: THE FLOW THE DRAWING READS. Written 2026-12-24 for the AvP port (the rain and snow proof of concept).
 //
-// WHY (asked about in these words, relayed 2026-12-23: "the water "underground" does not deform too?", and a mark of a covered corridor meeting a yard, where
-// the water's motion colour changed along a line in the doorway). The water has two sheets, the ground under the sky and the ground under a cover, each with its
+// WHY (2026-12-23: the water under cover did not move as the water outside did, and where a covered corridor met a yard the water's motion colour
+// changed along a line in the doorway). The water has two sheets, the ground under the sky and the ground under a cover, each with its
 // own rows of the card's pictures (snowCard.fxh THE TALL PICTURE) and its own mesh. Where they meet (a doorway, a deck's edge: every way in) the second sheet's read picture carries a GHOST, a copy of the first
 // sheet's cell across the way in, so that the two meshes are one surface on the line (snowPools.fxh THE JOIN). The copy carried the water's LEVEL and not its
 // FLOW: the drawing read the flow straight from the flux picture, where a ghost's cell holds nothing. So across the last half cell before a way in

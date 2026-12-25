@@ -1,14 +1,17 @@
-// lightLampGlass.psh: THE MARINE'S SHOULDER LAMP LIGHTING THE GLASS ITSELF. Written 2026-12-21 for the AvP port.
+// lightLampGlass.psh: THE MARINE'S SHOULDER LAMP LIGHTING THE GLASS ITSELF.
 //
 // WHY. The lamp lights a wall by adding the wall's own colour, read from a picture of the walls (shoulderLamp.psh), and the real lamp lights the walls in the light passes. Glass and the
 // other see-through polygons are in neither: they are drawn after both, over the lit wall behind them. So under the lamp the wall behind a pane was lit and the pane itself was not, and a
 // pane in a dark room could not be seen at all. This lights the pane: after the see-through polygons are drawn, each is drawn again with this shader, which adds the spot's light on it,
-// by the pane's own colour, and added on top, so the light goes on through it and the wall behind stays lit as it was (d3d_render.cpp, DrawTheLampOnTheGlass).
+// by the pane's own colour, and added on top, so the light goes on through it and the wall behind stays lit as it was (avpx/renderer/shared/d3d_render.cpp, DrawTheLampOnTheGlass).
 //
 // HOW MUCH. A pane takes the spot as a wall does, at kOnGlass of its own colour, where the spot is, and as much of it as the pane is solid: kGlassLeast for the clearest pane, rising to 1
 // for a solid one, so even clear glass shows clearly where the lamp falls on it. The spot is the painted lamp's own (the same sums and the same numbers as shoulderLamp.psh: where its
 // middle is, how big, how strong), so the pane is lit exactly where the walls are. Around the spot the pane also catches the lamp's spill (Spill, below), wider and fainter.
+// Nothing here comes from outside the game but the registers and the pane's picture, read as they come; there is no division.
+// Written 2026-12-21 for the AvP port.
 
+// What lightLampGlass.vsh hands on: the corner's colour, where it is on the pane's picture, and (VPOS) which pixel of the screen this is.
 struct PS_INPUT
 {
     float4 Diffuse     : COLOR0;
@@ -16,6 +19,7 @@ struct PS_INPUT
     float2 ScreenPlace : VPOS;
 };
 
+// Tex0: the pane's own picture, the one the game has set for the polygon being drawn.
 sampler2D Tex0;
 
 // .x is how strong the lamp is at this moment (its flicker). .w is how wide the screen is for its height. As shoulderLamp.psh's Lamp.
@@ -27,36 +31,40 @@ float4 Screen : register(c1);
 // As shoulderLamp.psh's Spot: .x how far the spot reaches, where its light is gone (the cone's outside angle), .z how strong the spot is
 float4 Spot : register(c2);
 
-// As shoulderLamp.psh's Edges: the spot's edges from the cone, ready to use (ShoulderLamp_SpotEdges)
+// As shoulderLamp.psh's Edges: the spot's edges from the cone, ready to use (ShoulderLamp_SpotEdges in avpx/game/player/shoulder_lamp.h)
 float4 Edges : register(c5);
 
-// .x is how strong the spill around the spot is on glass, where the spot's own strength is 1 (d3d_render.cpp, kGlassSpill: on as built, and stronger than the walls' LAMPSPILL)
+// .x is how strong the spill around the spot is on glass, where the spot's own strength is 1 (avpx/renderer/shared/d3d_render.cpp, kGlassSpill: on as built, and stronger than the walls' LAMPSPILL)
 float4 Spill : register(c3);
 
 // As shoulderLamp.psh's Middle: .xy where the spot's middle is, measured as "here" is below
 float4 Middle : register(c4);
 
-// How much of the spot's light is in its hot middle: shoulderLamp.psh's number, which has to stay the same as this
+// kLightInTheMiddle: how much of the spot's light is in its hot middle: shoulderLamp.psh's number, which has to stay the same as this
 static const float kLightInTheMiddle = 0.5f;
 
-// How much of the pane's own colour the spot shows on it, where it is strongest, as kOnWalls is for a wall
+// kOnGlass: how much of the pane's own colour the spot shows on it, where it is strongest, as kOnWalls is for a wall (red, green, blue)
 static const float3 kOnGlass = float3(1.1f, 1.02f, 0.88f);
 
-// How much of that the clearest pane takes. A solid one takes all of it.
+// kGlassLeast: how much of that the clearest pane takes. A solid one takes all of it.
 static const float kGlassLeast = 0.6f;
 
 // THE SPILL ON GLASS: the faint light around the spot, which glass catches more than a wall does. It is full out to kSpillFull times the spot's edge and fades to nothing at
 // kSpillReach times it, and inside the spot the spot itself wins (the brighter of the two is taken, so the middle is never lit twice).
+// (Both are shares of the spot's edge distance, Spot.x.)
 static const float kSpillFull = 0.6f;
+// kSpillReach: how far out the pane's spill fades to nothing, in times the spot's edge distance.
 static const float kSpillReach = 2.6f;
 
-// As shoulderLamp.psh's Falls: 1 at 0 or less, 0 at 1 or more, and a soft slope between
+// Falls: as shoulderLamp.psh's Falls: 1 at 0 or less, 0 at 1 or more, and a soft slope between
 float Falls(float along)
 {
     float t = saturate(along);
     return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
+// ps_main: gives the light the lamp adds on this pane's pixel (the pane's own colour times the spot or the spill, by how solid the pane is), alpha 1,
+// to be added on top of what is there.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float2 place = (In.ScreenPlace + 0.5f) * Screen.xy;

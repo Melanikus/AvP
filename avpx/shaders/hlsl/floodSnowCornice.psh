@@ -4,6 +4,8 @@
 //     a shaded underside, and no flat pieces show;
 //   - the underside is cooler and darker (it is under the nose, away from the sky), the more so the further under it is;
 //   - the underside is a smooth curl closing under the lip, with nothing cut out of it (teeth cut into it read as a saw blade).
+// NOT DRAWN AT THIS HEAD: the cornices are switched off (renderer/shared/flood_snow_draw.cpp, kDrawDrapes false), so nothing loads this pair today.
+// Its light copies the ground snow's numbers by hand; when it is turned on again it should take in snowLight.fxh, which holds them once.
 
 struct PS_INPUT
 {

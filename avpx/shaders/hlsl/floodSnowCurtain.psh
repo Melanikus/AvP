@@ -15,6 +15,8 @@
 // they run faster and stretch lower down as falling water does, a faint sheen between them, no grains and no haze, in the level's light with a cool tint.
 // In the colour test view and under the developer tint: pure yellow (255, 255, 0) and solid wherever the dust would show at least a tenth, so the stream is
 // counted in the same picture as the rest (no other class of the view is that colour).
+// FOR WATER THIS IS THE OLDER WAY: the one water surface hangs its own falls from the mesh's brinks (game/weather-water/water_faces.h, drawn by
+// waterSurface.vsh and waterSurface.psh), and at this head the curtain still draws for water beside them. For snow it is the only stream.
 
 #include "snowPools.fxh"   // hash: the numbers the snow's noise is made of
 #include "snowLight.fxh"   // the light that is there, as the snow lying takes it, and snow's own white

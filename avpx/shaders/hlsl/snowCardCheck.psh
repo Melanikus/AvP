@@ -5,7 +5,8 @@
 // card's snow (white at 60 cm), dark where it isn't open; RED where the card has more than the processor by past the tolerance, BLUE where it has less.
 // A run with no red or blue is a card that does what the processor does. The tolerance is the processor's own rounding for its readers (4 mm) and a
 // little more; the processor's snow still in the air over the lips is counted in its twin as landed, as the card lands it in the same step.
-// THE LITTLE MAP (kept, in these words: "I loved the little map, keep it"): the same view without the card (-dev -rendersnowmap) shows the processor's
+// A developer's view only (-dev): nothing a player sees depends on it; it is how the card is told right without being read back.
+// THE LITTLE MAP (kept on purpose): the same view without the card (-dev -rendersnowmap) shows the processor's
 // snow against itself, grey only; the player's place is a yellow dot.
 
 #include "snowCard.fxh"

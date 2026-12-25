@@ -1,5 +1,5 @@
-// waterSurface.vsh: THE ONE WATER SURFACE, where it stands. Written 2026-12-24 for the AvP port (the rain and snow proof of concept; asked for in these words,
-// relayed: "we need to unify a single shader for falling walls, ground and specially a covered+uncovered ground shader").
+// waterSurface.vsh: THE ONE WATER SURFACE, where it stands. Written 2026-12-24 for the AvP port (the rain and snow proof of concept):
+// one shader for the water on floors, on falling walls and on covered and uncovered ground alike.
 //
 // The corners are ONE mesh of every floor of the level, each laid whole (avpx_rain_roofs_level.cpp MakeWaterSurface), a little over the floors. Beside each
 // corner comes what it reads of the card's field: the names of its four places, how far toward each it stands, and what kind of corner it is
@@ -9,6 +9,9 @@
 //
 // A VERTEX SHADER HAS NO PICK: both sides of every choice are worked out and mixed by 0 or 1, so no side may divide by nothing or make a number that is none
 // (tests/compiled_shader_rows_test.cpp runs this code as the game's compiler makes it).
+// Without it the water is one mesh a sheet (floodSnowGround.vsh's water branch, the older way), and a step or a slit shows wherever two sheets meet.
+// READ FIRST: vs_main, in order: the depth over the floor, the lift to the water's top, the bodies' waves, the face's way out and stand-out (a riser, a
+// fall's row), the guard on a place that is no number, and what goes on to the pixels.
 
 struct VS_INPUT
 {
@@ -39,7 +42,7 @@ float4 GroundRead        : register(c13);   // y: how far the corners lie over t
 float4 Material          : register(c18);   // y: the film's most height, mm; z: the depth at which the pool's line is passed, mm
 float4 WavesPlace        : register(c19);   // the waves bodies make: x, y the world x and z of the picture's low corner; z 1 over its side, mm (0: none); w one texel of it
 float4 TallSize          : register(c21);   // the card's tall pictures: x 1 over their texels across; y 1 over their rows; z the rows from one sheet's first to the next's: the map's cells along z AND ONE (water_tall.h: an empty row lies between two sheets)
-float4 Film              : register(c23);   // the step's own numbers, as the card's step is sent them (snowCardFlux.psh Start and Flow): x the step's seconds; y Manning's roughness; z the fastest water runs, mm a second
+float4 Film              : register(c23);   // the step's own numbers, as the card's step is sent them (snowCardFlux.psh Step: its y, z and w): x the step's seconds; y Manning's roughness; z the fastest water runs, mm a second
 float4 MapPlace          : register(c22);   // the map: x, y the world x and z of its low corner; z its cell, mm
 
 sampler2D Flux           : register(s0);    // what each place sends through its four sides (snowCardFlux.psh), the vertex shader's first sampler

@@ -37,7 +37,7 @@ sampler2D Ghosts : register(s4);  // THE THIRD NUMBER: for each cell, the name o
 
 float4 Ring : register(c2);       // x: 0 for the first pass, 1 for the second; y: 1 to work out the second number (water, with the table of neighbours); z: 1 to write the ghosts (the second pass, into a picture of four numbers)
 
-static const float kStandsOver = 40.0f;   // mm (ours; water_level_read.h kAvPxLevelStandsOver)
+static const float kStandsOver = 40.0f;   // mm (chosen; water_level_read.h kAvPxLevelStandsOver)
 
 // how much a pool may stand in the cell: 1, down to 0 where its water runs off freely: the top of this file
 float Stands(float2 cell)

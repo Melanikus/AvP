@@ -4,6 +4,10 @@
 // nearest texels (readMap), and the corner is
 // lifted by the snow's mound there: the same sums as the pixel shader's (floodSnowSnow.psh), so a spot's height and its look agree, and two floors that
 // meet at a corner lift to the same height there. The rest goes on to the pixel shader as it came.
+// With the build-up on the card (FineOn.w) the depth is the card's own, read on the corner's own floor (snowPools.fxh ReadCardDepthOnGround), not the map's
+// red. Without this shader the snow would have no height: the floors would only be tinted white. READ FIRST: vs_main; the sums are snowPools.fxh's.
+// FOR WATER THIS IS THE OLDER WAY: the same corners lifted by the water's top (WaterGroundLift), one mesh a sheet. The one water surface
+// (waterSurface.vsh) is the newer way, and where it is made the water's grounds a sheet are not drawn; the branch is still here.
 
 struct VS_INPUT
 {
@@ -101,8 +105,8 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // WITH THE STENCIL (snow_cover.h; FineOn.y 1) the stencil says where the snow lies, per pixel; here only how high: the taper (FineOn.z 1: the
     // sampler then holds the distance to the nearest covered place, 0 to 1, so the coat thins to nothing before the cover line), else the full height
     float cover = FineOn.y > 0.5f ? (FineOn.z > 0.5f ? readFine(In.Tex0.zw) : 1.0f) : mapCover;
-    // THE POOLS (snowPools.fxh; asked for in these words, relayed: "there must be a zero as they build", "Right we want to pixel shade smooth those
-    // triangle edges on surfaces not add balls"). The pixel shader draws a pixel where its OWN place is over its pool's line (PoolOver at the pixel: a
+    // THE POOLS (snowPools.fxh: a pool starts from nothing as it builds, and the edges of what is drawn are smoothed by the pixels, not by balls
+    // laid along them). The pixel shader draws a pixel where its OWN place is over its pool's line (PoolOver at the pixel: a
     // smooth curve) OR where the corners' Pool, laid straight across the triangle, is 1 mm or more; anywhere else it leaves the pixel out and the floor
     // shows. So at any edge of what is drawn Pool is at most 1 mm, and the lift (never over Pool) too: the sheet's edge lies on its floor, never hanging,
     // on any size of triangle. Pool is the lift with the slope's hold in the noise (a steep floor keeps its thin coat).
@@ -123,7 +127,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
                                FineOn.w > 0.5f && GroundRead.x > 0.5f ? 1.0f : 0.0f, pool);
     }
 
-    // THE WAVES BODIES MAKE MOVE THE SURFACE ITSELF (asked in these words, relayed 2026-12-23: "siren me when we have bodies deforming water"): the corner rises and
+    // THE WAVES BODIES MAKE MOVE THE SURFACE ITSELF (2026-12-23: bodies deform the water): the corner rises and
     // falls by the wave picture's offset at its place (blended from its four nearest texels by hand), so a wake and its rings are shape, not only light. Only where
     // water already stands off its floor, and by less where that is thin (whole from 10 mm), so the sheet's edge still lies on its floor; never under the floor.
     // The cut's pieces are 25 cm, so what shows as shape is the swell round a body and the longer rings; the fine ones stay light (floodSnowSnow.psh)
@@ -143,7 +147,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     }
 
     float3 place = float3(In.Position.x, In.Position.y - lift, In.Position.z);   // above is less y
-    // THE OFFSET OFF THE FLOOR ALONG ITS OWN NORMAL (ours, 2026-12-23, for the rock: a face near upright). The corner lies GroundRead.y over its floor straight up y (the
+    // THE OFFSET OFF THE FLOOR ALONG ITS OWN NORMAL (2026-12-23, for the rock: a face near upright). The corner lies GroundRead.y over its floor straight up y (the
     // CPU's kLiftOffFloor): on a face near upright that is a fraction of a millimetre off it, and the snow z-fights with the face. The normal is the floor's: its
     // change of y over a metre along x and z (Down, mm) read as a slope; y grows down, so the open side is -1 in y. The offset's length stays GroundRead.y: what is added
     // here is the difference to the straight up one, and on a flat floor (Down 0) that is nothing, so a flat floor is exactly as it was

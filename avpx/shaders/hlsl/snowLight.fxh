@@ -1,7 +1,8 @@
 // snowLight.fxh: HOW SNOW IS LIT, in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// Every shader that draws snow (the lying snow, floodSnowSnow.psh; the balls along its edges) includes this and lights its snow with SnowLight, so where two of
-// them meet they are the same colour and no seam shows. What each one brings: its surface's normal (the upper side, y grows down), the way to the eye, how much
+// Every shader that draws snow or lit water takes this in (floodSnowSnow.psh, floodSnowBalls.psh, floodSnowCurtain.psh, waterSurface.psh and rain.vsh), so
+// where two of them meet they are the same colour and no seam shows; without it each would light by its own numbers. READ FIRST: SnowLight for snow,
+// WaterLook (and WaterParts, its four parts) for water. What each one brings: its surface's normal (the upper side, y grows down), the way to the eye, how much
 // of a hollow it is (0 to 1: greyer and bluer), how much of a thin edge it is (0 to 1: a little darker), the level's light there (0 to 1) and the sky's (0 to 1).
 // The snow casts no shadow: it only takes the light that is there.
 

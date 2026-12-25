@@ -1,6 +1,5 @@
-// floodSnowFlood.psh: the flood: see-through, darker and shiny water over the ground, in puddles that grow and join as it rains. Written 2026-12-22 for
-// the AvP port (the rain and snow proof of concept).
-// The map's picture (flood_snow_draw.cpp WriteSnowMap) is read here bilinearly: alpha the water's depth (0 to 500 mm), green open to the sky, blue the
+// floodSnowFlood.psh: the flood: see-through, darker and shiny water over the ground, in puddles that grow and join as it rains.
+// The map's picture (avpx/renderer/shared/flood_snow_draw.cpp WriteSnowMap) is read here bilinearly: alpha the water's depth (0 to 500 mm), green open to the sky, blue the
 // level's light. So:
 //   - where: water where its depth passes a small threshold of its own noise (0.7 m bumps), so a puddle's edge is a soft, uneven curve, not the
 //     map's squares; nothing where the sky closes;
@@ -8,7 +7,11 @@
 //     (the drop rings stay out: D3DX's x64 compiler stopped on them);
 //   - the look: darker and more there where it is deep, a thin gloss where it is shallow, the sky's glint off the tilted normal, all in the level's own
 //     light there (as the snow takes it).
+// Nothing here comes from outside the game but the map's picture and the registers, read as they come; every division is held off 0 or by a
+// fixed number.
+// Written 2026-12-22 for the AvP port.
 
+// What floodSnowWater.vsh hands on.
 struct PS_INPUT
 {
     float4 Tex0  : TEXCOORD0;   // u, v (metres of world); the place in the map's picture, 0 to 1 across and along
@@ -18,7 +21,7 @@ struct PS_INPUT
 
 float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light on it, 0 to 1 (a grey day)
 float4 Eye   : register(c1);    // the eye's x, y, z in the world (the glint is made from it)
-float4 SnowTint : register(c30);  // the developer tint (snow_tint.h): x 1 when on, y z w this layer's colour (cyan)
+float4 SnowTint : register(c30);  // the developer tint (avpx/game/weather-water/snow_tint.h): x 1 when on, y z w this layer's colour (cyan)
 sampler2D Map : register(s0);   // the map's picture
 
 // a number from 0 to 1 for a place, with no sine (one sine is many instructions in this model, and the old compiler is short of room)
@@ -29,6 +32,7 @@ float hash(float2 p)
     return frac((p3.x + p3.y) * p3.z);
 }
 
+// valueNoise: smooth noise from 0 to 1 at a place: the four corners' hashes blended on a smooth curve
 float valueNoise(float2 p)
 {
     float2 i = floor(p);
@@ -37,6 +41,8 @@ float valueNoise(float2 p)
     return lerp(lerp(hash(i), hash(i + float2(1.0f, 0.0f)), f.x), lerp(hash(i + float2(0.0f, 1.0f)), hash(i + float2(1.0f, 1.0f)), f.x), f.y);
 }
 
+// ps_main: gives the water's colour and its alpha (0 where there is no water: the flood's puddles and the sky closing, and far away), from the
+// map's picture, the surface's noise and the eye's glint.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 map = tex2D(Map, In.Tex0.zw);
