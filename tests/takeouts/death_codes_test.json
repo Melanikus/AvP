@@ -1,0 +1,39 @@
+{
+	"copy": [
+		"avpx",
+		"projects",
+		"tests"
+	],
+	"rows": [
+		{
+			"name": "a xenoborg's code is looked up in the predators' table again",
+			"changes": [
+				{
+					"file": "avpx/game/creatures/deaths.cpp",
+					"from": "case 3:\n\t\t\tthis_death = Xenoborg_Deaths;",
+					"to": "case 3:\n\t\t\tthis_death = Predator_Deaths;"
+				}
+			]
+		},
+		{
+			"name": "SOURCE: a saved corpse with a death that is in no table is no longer refused",
+			"changes": [
+				{
+					"file": "avpx/game/creatures/bh_corpse.cpp",
+					"from": "if (!death)\n\t{\n\t\tLogString(",
+					"to": "if (false)\n\t{\n\t\tLogString("
+				}
+			]
+		},
+		{
+			"name": "SOURCE: a corpse that has no death is drawn by reading one",
+			"changes": [
+				{
+					"file": "avpx/game/effects/sfx.cpp",
+					"from": "&& corpseDataPtr->This_Death && corpseDataPtr->This_Death->Electrical",
+					"to": "&& corpseDataPtr->This_Death->Electrical"
+				}
+			]
+		}
+	]
+}
