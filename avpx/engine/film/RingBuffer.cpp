@@ -27,6 +27,7 @@
 #include "os_header.h"
 #include "RingBuffer.h"
 
+// Makes the ring with room for size bytes, and its lock. False if the memory or the lock cannot be made.
 bool RingBuffer::Init(uint32_t size)
 {
 	_buffer = new(std::nothrow) uint8_t[size];
@@ -46,6 +47,7 @@ bool RingBuffer::Init(uint32_t size)
 	return true;
 }
 
+// Lets go of the ring's memory and its lock.
 RingBuffer::~RingBuffer()
 {
 	delete[] _buffer;
@@ -54,6 +56,7 @@ RingBuffer::~RingBuffer()
 	}
 }
 
+// How many bytes can be written now: the space between the write place and the read place, going round, with equal places meaning empty or full by the count.
 uint32_t RingBuffer::GetWritableSize()
 {
 	// load ring buffer
@@ -90,6 +93,7 @@ uint32_t RingBuffer::GetWritableSize()
 	return freeSpace;
 }
 
+// How many bytes can be read now: the data between the read place and the write place, going round.
 uint32_t RingBuffer::GetReadableSize()
 {
 	// find out how we need to read data. do we split into 2 memcpy-s or not?
@@ -126,6 +130,7 @@ uint32_t RingBuffer::GetReadableSize()
 	return readableSpace;
 }
 
+// Reads up to amountToRead bytes from the ring into destData, never more than are there, in two copies when the data wraps. Gives how many it read.
 uint32_t RingBuffer::ReadData(uint8_t *destData, uint32_t amountToRead)
 {
 	assert (_buffer);
@@ -171,6 +176,7 @@ uint32_t RingBuffer::ReadData(uint8_t *destData, uint32_t amountToRead)
 	return totalRead;
 }
 
+// Writes up to srcDataSize bytes from srcData into the ring, never more than there is room for, in two copies when it wraps. Gives how many it wrote.
 uint32_t RingBuffer::WriteData(uint8_t *srcData, uint32_t srcDataSize)
 {
 	assert (_buffer);

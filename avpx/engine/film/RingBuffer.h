@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <pthread.h>
 
+// A ring of bytes for sound: one thread writes the film's decoded sound in and another reads it out to play, each with the ring's lock held.
 class RingBuffer
 {
 	private:
@@ -47,10 +48,16 @@ class RingBuffer
 			_bufferCapacity(0),
 			_criticalSectionInited(false)
 			{}
+		// Makes the ring with room for size bytes. False if the memory or the lock cannot be made.
 		bool Init(uint32_t size);
+		// Lets go of the ring's memory and its lock.
 		~RingBuffer();
+		// How many bytes can be written now.
 		uint32_t GetWritableSize();
+		// How many bytes can be read now.
 		uint32_t GetReadableSize();
+		// Reads up to this many bytes out of the ring. Gives how many it read.
 		uint32_t ReadData(uint8_t *destData, uint32_t amountToRead);
+		// Writes up to this many bytes into the ring. Gives how many it wrote.
 		uint32_t WriteData(uint8_t *srcData, uint32_t srcDataSize);
 };
