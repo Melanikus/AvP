@@ -1,4 +1,4 @@
-// platform_sound_posix.cpp: which sound system the Linux game plays through (written 2026-12-15 by Melanikus for the AvP port). avpx/platform/linux/platform_sound_posix.h says what and why.
+// platform_sound_posix.cpp: which sound system the Linux game plays through (written 2026-12-15 for the AvP port). avpx/platform/linux/platform_sound_posix.h says what and why.
 //
 // HOW IT TELLS THAT ALSA HAS A PLAYBACK DEVICE. It asks ALSA the question OpenAL Soft's ALSA backend asks first: can the PCM named "default" be opened for playback?
 // libasound is opened here with dlopen, the same way OpenAL Soft opens it, so the game needs no ALSA header or library to be built, and a machine with no libasound
@@ -15,15 +15,21 @@
 #include <stdlib.h>
 #include <sstream>
 
+// What the sound choice keeps for itself: ALSA's own numbers and calls, found with dlopen
 namespace
 {
 	// ALSA's own numbers (alsa/pcm.h: SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK). They are part of ALSA's interface, which doesn't change.
 	int const kAlsaStreamPlayback = 0;
+	// ALSA's number for "don't wait" when opening a device
 	int const kAlsaOpenWithoutWaiting = 1;
 
+	// ALSA's call that opens a PCM device
 	typedef int (*AlsaPcmOpen)(void **pcm, const char *name, int stream, int mode);
+	// ALSA's call that closes it
 	typedef int (*AlsaPcmClose)(void *pcm);
+	// ALSA's error handler call
 	typedef void (*AlsaErrorHandler)(const char *file, int line, const char *function, int err, const char *format, ...);
+	// ALSA's call that sets the error handler
 	typedef int (*AlsaSetErrorHandler)(AlsaErrorHandler handler);
 
 	// ALSA says on stderr why each open failed, in several lines. For this question the answer is all that is wanted, and the line below says it.
@@ -73,6 +79,7 @@ namespace
 	}
 }
 
+// Whether the command line carries the run tool's word -hudson, as the game reads its words (split at spaces)
 bool PlatformSound_LineIsAHudsonRun(const std::string &commandLine)
 {
 	// A word of the line, as the game reads its words (avpx/engine/text/command_line_word.h): split at spaces. The words are read one after the other, so no place in the line is worked out by hand
@@ -90,6 +97,7 @@ bool PlatformSound_LineIsAHudsonRun(const std::string &commandLine)
 	return false;
 }
 
+// Chooses OpenAL Soft's sound system before the game's first sound call: keeps one already set in ALSOFT_DRIVERS, else the null one (no sound) for a run of the run tool or a machine whose ALSA has no playback device, else ALSA; says which on stderr
 void PlatformSound_ChooseDriver(const std::string &commandLine)
 {
 	char const *const already = getenv("ALSOFT_DRIVERS");

@@ -22,11 +22,13 @@
 
 #include <string>
 
+// The words for a refusal: what was refused and the error number
 inline std::string PlainWrite_Error(const char *what, DWORD error)
 {
 	return std::string(what) + " (error " + std::to_string((unsigned long long)error) + ")";
 }
 
+// Opens a file to write as plain_write.h asks: the folder is opened as itself and held, a new file is made only if nothing is there, a file that is there must be a plain file with one name and is cut with ftruncate, everything through the held folder. Gives a handle, or INVALID_HANDLE_VALUE with why.
 inline HANDLE PlainWrite_Open(const std::string &path, DWORD access, DWORD share, DWORD disposition, DWORD flags, std::string *why)
 {
 	(void)share;

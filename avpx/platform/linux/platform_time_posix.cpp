@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <time.h>
 
+// What the clocks share: the one that reads a clock in whole milliseconds
 namespace
 {
 	// The clock named, in whole milliseconds, wrapped round at 2^32 as the two Windows clocks wrap. 0 if the system can't say.
@@ -22,6 +23,7 @@ namespace
 	}
 }
 
+// Milliseconds from the coarse clock where the system has one (as GetTickCount is coarse), wrapped round at 2^32; 0 if the system cannot say
 uint32_t Platform_TickCount()
 {
 	// the coarse clock where the system has one (Linux), as GetTickCount is coarse; else the fine one
@@ -32,6 +34,7 @@ uint32_t Platform_TickCount()
 #endif
 }
 
+// The same clock, not wrapped round: 64 bits; 0 if the system cannot say
 uint64_t Platform_TickCount64()
 {
 	// the same clock as Platform_TickCount, whole: GetTickCount64 never wraps round. 0 if the system can't say
@@ -50,11 +53,13 @@ uint64_t Platform_TickCount64()
 	return (uint64_t)now.tv_sec * 1000u + (uint64_t)now.tv_nsec / 1000000u;
 }
 
+// Milliseconds from the fine monotonic clock, wrapped round at 2^32
 uint32_t Platform_Milliseconds()
 {
 	return MillisecondsOn(CLOCK_MONOTONIC);
 }
 
+// The monotonic clock in nanoseconds; 0 if the system cannot say
 int64_t Platform_Ticks()
 {
 	struct timespec now;
@@ -67,12 +72,14 @@ int64_t Platform_Ticks()
 	return (int64_t)now.tv_sec * 1000000000 + (int64_t)now.tv_nsec;
 }
 
+// How many ticks make a second: a billion, as Platform_Ticks counts nanoseconds
 int64_t Platform_TicksPerSecond()
 {
 	// Platform_Ticks counts nanoseconds
 	return 1000000000;
 }
 
+// Waits at least this many milliseconds; 0 gives up the rest of the turn
 void Platform_Sleep(uint32_t milliseconds)
 {
 	struct timespec left;
@@ -86,6 +93,7 @@ void Platform_Sleep(uint32_t milliseconds)
 	}
 }
 
+// Fills in the local date and time, to the millisecond
 void Platform_LocalTime(PlatformLocalTime *now)
 {
 	struct timespec real;

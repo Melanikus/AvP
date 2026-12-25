@@ -29,6 +29,7 @@
 #include <unordered_map>
 #include <vector>
 
+// Finds how a path is spelled on the disk when a file is asked for in other capitals, as the 1999 game and its levels do on Windows; keeps what it read of each folder until the folder changes
 class PlatformNameFinder
 {
 public:
@@ -38,6 +39,7 @@ public:
 	// Gives only the change mark; false if the folder can't be read.
 	typedef std::function<bool(const std::string &folder, uint64_t *changeMark)> MarkOfFolder;
 
+	// What Find found: the path as the disk spells it, a part missing, or two names that differ only in capitals
 	enum Answer
 	{
 		kFound,     // every part is there: the path is spelled as the disk spells it
@@ -45,10 +47,12 @@ public:
 		kRefused    // a part is two names that differ only in capitals: why says which
 	};
 
+	// Makes a finder over the two ways of looking at a folder
 	PlatformNameFinder(ReadFolder readFolder, MarkOfFolder markOfFolder) : readFolder(readFolder), markOfFolder(markOfFolder)
 	{
 	}
 
+	// Finds the path as the disk spells it, part by part (backslashes read as slashes), looking in each folder for the name in any capitals; says why when two names differ only in capitals
 	Answer Find(const std::string &path, std::string *spelled, std::string *why)
 	{
 		std::lock_guard<std::mutex> hold(lock);
@@ -160,6 +164,7 @@ private:
 		std::unordered_map<std::string, std::vector<std::string> > byLowerName;
 	};
 
+	// A text with its capital letters made small
 	static std::string Small(const std::string &text)
 	{
 		std::string made = text;

@@ -1,4 +1,4 @@
-// The small Windows calls the game still makes outside the platform files, for the Linux proof of concept (written 2026-12-15 by Melanikus for the AvP
+// The small Windows calls the game still makes outside the platform files, for the Linux proof of concept (written 2026-12-15 for the AvP
 // port). windows.h includes this at its end. Each is a stand-in: when its use moves behind a platform_*.h function, its line goes from here.
 //
 // What was here before is gone because each has its own home now: the byte swaps (platform_bytes.h), GetLocalTime and CompareFileTime (windows.h and
@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <malloc.h>
 
+// Writes the words to standard error: there is no debugger here
 static inline void OutputDebugStringA(const char *words)
 {
 	if (words)
