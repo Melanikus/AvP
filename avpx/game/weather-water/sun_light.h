@@ -25,6 +25,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "real_numbers.h"   // IsRealNumber: a number that is none, or endless, told by its bits
+
 namespace SunSums
 {
 	int const kMostStrength = 300;      // percent. 100 lights a wall facing the sun to its texture's own colour
@@ -781,7 +783,7 @@ namespace SunSums
 	{
 		double const rounds = windKmh * hours / (3.14159265358979 * (sizeKm > 1.0 ? sizeKm : 1.0));
 
-		return (rounds == rounds) ? (float)(rounds - floor(rounds)) : 0.0f;   // a number that is no number (NaN) gives 0
+		return IsRealNumber(rounds) ? (float)(rounds - floor(rounds)) : 0.0f;   // a number that is no number, or an endless one, gives 0 (told by its bits)
 	}
 
 	inline const Air &AirOf(int which)

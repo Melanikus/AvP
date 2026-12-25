@@ -279,6 +279,28 @@ jobs:
         shell: pwsh
         run: ./tests/build.ps1 -Jobs ([Math]::Min(8, [Environment]::ProcessorCount))
 
+      # THE NaN GUARDS AT 64 BITS (added 2026-12-24 for the AvP port). The game's release build compiles with the compiler's fast rules for fractions
+      # (/fp:fast), under which a guard against a number that is no number can hold at 32 bits and fail at 64: a saved game's sniper zoom that was
+      # none was taken as good by the 64-bit game only. A test whose .args carries /fp:fast tests such guards with the game's own flags; each is built
+      # here at 64 bits as well (tests/build.ps1 -Platform x64, its own folder) and run, and one that fails to build or to pass fails this check. The
+      # parts below run the 32-bit programs as before. A tree with no such test fails too: the step would test nothing.
+      - name: Build and run the NaN-guard tests at 64 bits
+        if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $names = @(Get-ChildItem -Path tests -Filter '*.args' -File | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName) -match '/fp:fast' } | ForEach-Object { $_.BaseName } | Sort-Object)
+          if ($names.Count -lt 1) { throw 'no test carries /fp:fast: the 64-bit NaN-guard step would test nothing' }
+          $failed = @()
+          foreach ($name in $names)
+          {
+            & ./tests/build.ps1 -Platform x64 -Only $name
+            if ($LASTEXITCODE -ne 0) { $failed += "$name (it did not build)"; continue }
+            & (Join-Path $env:RUNNER_TEMP "avp-tests-x64\$name.exe")
+            if ($LASTEXITCODE -ne 0) { $failed += $name }
+          }
+          if ($failed.Count -gt 0) { throw "at 64 bits: $($failed -join ', ')" }
+          "$($names.Count) NaN-guard tests built and passed at 64 bits: $($names -join ', ')"
+
       # What a part needs to run a test: its program, built.txt (the names built), the folder the shader tests load Microsoft's D3DX from
       # (vcpkg_installed\x86-windows\bin; every other library is linked into the test), and THE ONE COMPILER's own C++ runtime (VC\Redist\MSVC\<the pin>\x86\Microsoft.VC*.CRT,
       # beside the programs). A part installs no compiler, and a program looks in its own folder first, so each test runs on the runtime the game ships, at the pinned
