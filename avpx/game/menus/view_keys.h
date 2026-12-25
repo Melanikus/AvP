@@ -42,6 +42,7 @@ struct ViewKeyRules
 	int controlsCount;
 };
 
+// Whether this key is one of the first count keys of the list.
 bool ViewKey_IsInList(int key, const unsigned char *list, int count);
 
 // May this line have this key, given the keys the page's lines have now? Having no key is always allowed.

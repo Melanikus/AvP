@@ -43,46 +43,72 @@
 
 // In d3d_render.cpp, beside the rest of what happens to these two switches
 void ViewSwitches_AskLighting(int choice);
+// ViewSwitches_AskShadows: Defined in d3d_render.cpp: asks for the shadows to be turned on or off, which is made at the end of the frame's shadows.
 void ViewSwitches_AskShadows(int on);
+// ViewSwitches_SomethingAsked: Defined in d3d_render.cpp: whether the shadows or the lighting were requested and have not been made yet.
 bool ViewSwitches_SomethingAsked();
+// ViewSwitches_SetAtStart: Defined in d3d_render.cpp: at the game's start, before any frame, sets the lighting and the shadows together with the view that goes with them, so they can't disagree.
 void ViewSwitches_SetAtStart(int lighting, int volumes);
+// ViewSwitches_WhatsThere: Defined in d3d_render.cpp: says whether the relief maps, the lighting per pixel and the relief-marching effect can be drawn by this computer's graphics.
 void ViewSwitches_WhatsThere(bool *mapsThere, bool *perPixelThere, bool *marchThere);
+// ViewSwitches_DrawnForTheMenu: Defined in d3d_render.cpp: the lighting the menu shows, which is what is really being drawn.
 int ViewSwitches_DrawnForTheMenu();
+// ViewSwitches_ShadowsCanBeOn: Defined in d3d_render.cpp: whether the depth buffer has stencil bits, without which there are no shadows.
 bool ViewSwitches_ShadowsCanBeOn();
 void RenderingPage_SayWhatLinesDo(bool shadowsCanBeOn, bool mapsAreRead);   // menu_data.cpp
 void RenderingPage_SayWhatLampLineDoes(bool lampsCanBeReal);   // menu_data.cpp
 void RenderingPage_SayWhatBeamLineDoes(bool beamsCanBeLeftOut);   // menu_data.cpp
 void RenderingPage_SayWhatKeyLineDoes(int line, ViewKeyAnswer lastAnswer, bool heldByAControl);   // menu_data.cpp
 
+// The section of the settings file these settings are kept in.
 static const char kHeading[] = "[Video]";
+// The settings file's word for how the world is lit.
 static const char kRendering[] = "Rendering";
+// The settings file's word for whether things cast shadows.
 static const char kShadows[] = "Shadows";
+// The settings file's word for whether maps are worked out for textures with none.
 static const char kAutoGenerate[] = "AutoGenerateMaps";
+// The settings file's word for whether marines' lamps cast shadows.
 static const char kLampsReal[] = "LampsCastShadows";
+// The settings file's word for whether other marines' lamps show their beam in the air.
 static const char kLampBeams[] = "LampBeams";
+// The settings file's word for the HUD's size.
 static const char kHUDSizeSetting[] = "HUDSize";
+// The settings file's word for which version of these settings the file has had (view_settings_start.h).
 static const char kVersionSetting[] = "VideoSettingsVersion";
 
 // The HUD size the player chose, a percentage of the usual size, and where the page's slider shows it, from 0 to kHUDSizeSliderPlaces
 static int hudSize = kHUDSizeUsual;
+// Where the HUD size slider is, 0 to kHUDSizeSliderPlaces, which the menu moves; ViewSettings_MenuFrame notices the change.
 int MenuHUDSize = kHUDSizeUsualPlace;
+// The place the slider was at the end of the last menu frame.
 static int lastHUDSize = kHUDSizeUsualPlace;
 
+// Which way of lighting the world the page shows, one of the LightingChoice numbers, which the menu moves.
 int MenuRendering = kLightingGouraud;
+// Whether the page shows shadows on (0 or 1), which the menu moves.
 int MenuShadows = 0;
+// Whether the page shows maps worked out for textures with none (0 or 1), which the menu moves.
 int MenuAutoGenerate = 0;
+// Whether the page shows marines' lamps casting shadows (0 or 1), which the menu moves.
 int MenuLampsReal = 1;
+// Whether the page shows other marines' lamps showing their beam (0 or 1), which the menu moves.
 int MenuLampBeams = 1;
 
 // What the page was showing at the end of the last menu frame. Anything different has been changed by the player.
 static int lastRendering = kLightingGouraud;
+// Whether the page showed shadows on at the end of the last menu frame.
 static int lastShadows = 0;
+// Whether the page showed the maps being worked out at the end of the last menu frame.
 static int lastAutoGenerate = 0;
+// Whether the page showed the lamps casting shadows at the end of the last menu frame.
 static int lastLampsReal = 1;
+// Whether the page showed the lamps' beams at the end of the last menu frame.
 static int lastLampBeams = 1;
 
 // The three keys. Where each is kept in the settings file, and the one it has until the player says otherwise.
 static const char *const kKeySettings[kViewKeyLines] = { "RenderingKey", "ShadowsKey", "DevViewsKey" };
+// The key each line has until the player says otherwise: L for the lighting, H for the shadows and J for the developers' views.
 static const int kUsualKeys[kViewKeyLines] = { KEY_L, KEY_H, KEY_J };
 
 // The keys the game reads for itself, whatever the controls say, so a line can't have one. Pressing one of these would do its own job as well.
@@ -94,11 +120,13 @@ static const unsigned char kKeysTheGameKeeps[] =
 	KEY_F5, KEY_F7, KEY_F8, KEY_F9, KEY_F10                                             // the developers' tools, in ViewSwitches_ApplyAsked in d3d_render.cpp
 };
 
+// The key each line has now, or KEY_VOID for none.
 static int viewKeys[kViewKeyLines] = { KEY_L, KEY_H, KEY_J };
 
 // What became of the last key each line was asked to take, for the line's help to say
 static ViewKeyAnswer lastAnswer[kViewKeyLines] = { kViewKeyTaken, kViewKeyTaken, kViewKeyTaken };
 
+// TheRules: Fills in what the key rules need to know: that KEY_VOID is no key, the last real key, the keys the game keeps for itself, and the keys of the controls given.
 static ViewKeyRules TheRules(const unsigned char *controls, int controlsCount)
 {
 	ViewKeyRules rules;
@@ -116,6 +144,7 @@ static ViewKeyRules TheRules(const unsigned char *controls, int controlsCount)
 // A set of controls is 32 keys, one byte each. The menus' controls pages treat it that way too: see CheckForKeysWithMultipleAssignments.
 static_assert(sizeof(PLAYER_INPUT_CONFIGURATION) == 32, "a set of controls is a list of 32 keys");
 
+// How many keys a set of controls holds, one byte each.
 static const int kControlsInASet = sizeof(PLAYER_INPUT_CONFIGURATION);
 
 // The controls of all three species, each with its two columns. A key chosen in the menu mustn't clash with whichever of them is played next.
@@ -152,6 +181,7 @@ static void TheControlsInUse(unsigned char controls[kControlsInASet * 2])
 	}
 }
 
+// ViewSettings_Load: Reads the settings file once, before anything looks at how to draw: puts right any line that isn't one of its exact words and says so in the log, applies the one-time change for a file from an earlier build, and starts the game the way the player last chose.
 void ViewSettings_Load()
 {
 	// Asking for a setting that isn't there puts it there, with this as its value. That has to happen, because setting one later only changes one that's already there.
@@ -265,6 +295,7 @@ void ViewSettings_Load()
 	MenuHUDSize = lastHUDSize = HUDSize_SliderPlace(hudSize);
 }
 
+// ViewSettings_MenuFrame: Each frame a menu is showing: passes on what the player changed on the page, saves it, and otherwise shows what is really being drawn, because a key or a console command can change it too, and a saved choice may be one these graphics can't draw.
 void ViewSettings_MenuFrame()
 {
 	bool changed = false;
@@ -371,16 +402,19 @@ void ViewSettings_MenuFrame()
 	}
 }
 
+// ViewSettings_HUDSize: The HUD size the player chose, as a percentage of the usual size, kHUDSizeSmallest to kHUDSizeLargest.
 int ViewSettings_HUDSize()
 {
 	return hudSize;
 }
 
+// ViewSettings_KeyOnLine: The key a line has, as the game's number for it; KEY_VOID for none, or for a line that isn't one.
 int ViewSettings_KeyOnLine(int line)
 {
 	return (line < 0 || line >= kViewKeyLines) ? KEY_VOID : viewKeys[line];
 }
 
+// ViewSettings_ChoosingKey: The player has started choosing a key for a line, so what became of the last one no longer matters.
 void ViewSettings_ChoosingKey(int line)
 {
 	if (line >= 0 && line < kViewKeyLines)
@@ -389,6 +423,7 @@ void ViewSettings_ChoosingKey(int line)
 	}
 }
 
+// ViewSettings_PressedKeyForLine: The player pressed this key for this line, or KEY_VOID to have none: the rules decide, a key that is taken is saved at once, and the line's help says what happened.
 void ViewSettings_PressedKeyForLine(int line, int key)
 {
 	if (line < 0 || line >= kViewKeyLines)
@@ -409,6 +444,7 @@ void ViewSettings_PressedKeyForLine(int line, int key)
 	}
 }
 
+// ViewSettings_LineIsHeldByAControl: Whether a control of any species has this line's key, so that the key does nothing while that species is played.
 bool ViewSettings_LineIsHeldByAControl(int line)
 {
 	if (line < 0 || line >= kViewKeyLines || viewKeys[line] == KEY_VOID)
@@ -423,11 +459,13 @@ bool ViewSettings_LineIsHeldByAControl(int line)
 	return ViewKey_IsInList(viewKeys[line], controls, sizeof(controls));
 }
 
+// ViewSettings_KeyIsOnALine: Whether any of the lines has this key; the controls pages show that.
 bool ViewSettings_KeyIsOnALine(int key)
 {
 	return key != KEY_VOID && (key == viewKeys[kViewKeyRendering] || key == viewKeys[kViewKeyShadows] || key == viewKeys[kViewKeyDevViews]);
 }
 
+// ViewSettings_KeyPressed: During a level: whether this line's key was pressed just now and gets to do something; a control of the species being played wins.
 bool ViewSettings_KeyPressed(int line)
 {
 	if (line < 0 || line >= kViewKeyLines)

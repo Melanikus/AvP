@@ -62,6 +62,7 @@ int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row);
 // For a Hudson run pressing the rows (hudson_plan.h's access=): how many lines there are, and whether a line is being asked (modified
 // 2026-12-03 for the AvP port, version 118: its find, as no access request is sent)
 int OnlineLines_LineCount(void);
+// Whether a line is being asked now, for a Hudson run that presses the rows.
 bool OnlineLines_AskingOn(int place);
 
 // Whether a line still needs the player's yes (for a Hudson run's yespage=)

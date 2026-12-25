@@ -44,11 +44,13 @@ bool OnlinePage_ShowsTheList(void);
 
 // The Search box's own buffer, for the menus' text field, and how many letters it takes (it has room for those and a 0)
 char *OnlinePage_SearchBox(void);
+// How many letters the Search box takes (it has room for those and a 0).
 int OnlinePage_SearchLetters(void);
 
 // The games the search lets through, and each one's name for the menu's own row (made safe already). The menu's rows are the Search box
 // (row 0), the Refresh row (1), then these.
 int OnlinePage_RowCount(void);
+// The name to give the menu's row for a game, made safe already; an empty one for a row that isn't a game's.
 char *OnlinePage_RowName(int row);
 
 // Where the game on one of the menu's rows is in the networking code's list right now, found by its relay code or its address, never by
@@ -58,6 +60,7 @@ int OnlinePage_SessionForRow(int menuRow);
 // A join failed, for these words (the networking code's own fixed words, or the page's), or was given up with Esc. The page shows a
 // line saying so for a few seconds.
 void OnlinePage_JoinFailed(const char *why);
+// The player gave up a join with Esc: puts up the line that says so.
 void OnlinePage_JoinGivenUp(void);
 
 // The check code's two grey help lines under its own line at codeTop, each wrapped to the words' box and spaced by its height, nothing
@@ -70,13 +73,16 @@ void OnlinePage_DrawCheckCodeHelp(const char *first, const char *second, int cod
 // - the narrowest width, at most widest, that keeps text to as many lines of the small font as widest gives it, so a text of two lines
 //   comes out as two of about the same length, never a full line and a last word on its own.
 int OnlinePage_SmallWidth(int letter);
+// The narrowest width, at most widest, that keeps the text to as many lines of the small font as widest gives it, so that a text of two lines comes out as two of about the same length.
 int OnlinePage_BalancedWidth(const char *text, int widest);
 
 // The page's drawing, each frame: J1's tail and words, or on the list the column headings, "No open sessions" for an empty table, and a
 // failed join's line. Then each game's row of the menu, as bright as the menu has it (BRIGHTNESS_OF_HIGHLIGHTED_ELEMENT for the
 // selected one). The Search box and the Refresh row are drawn by the menus themselves, each at OnlinePage_ControlTop of its row.
 void OnlinePage_DrawTop(void);
+// Draws the game on a menu row, at the brightness the menu gives it; nothing for a row that isn't a game's.
 void OnlinePage_DrawRow(int menuRow, int brightness);
+// The height at which the menus draw the control on this row: the Search box for row 0 and the Refresh row for the other.
 int OnlinePage_ControlTop(int menuRow);
 
 // ---- Joining through a relay: J3
@@ -147,6 +153,7 @@ bool OnlineHost_NewsLine(char *line, size_t size, bool held);
 // so a test can show the listed games with nobody at the keyboard. winmain.cpp turns it on, only with -dev; the menus ask once, and it's
 // off from then on.
 void OnlinePage_FindGamesAtStart(void);
+// Whether the first menus are to go straight to the page of games found; true once, then the menus open as usual.
 bool OnlinePage_GoStraightToFindGames(void);
 
 // ---- -dev -onlinescreens: every screen, with made-up games and no network, for pictures

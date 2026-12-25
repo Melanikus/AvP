@@ -25,6 +25,7 @@ enum ServerYesChoice
 	kServerYesGoBack
 };
 
+// What a pressed row means: the yes, kept, and on to where the player was going; back where they came from, with nothing sent; or nothing, for a row that is not one of the two.
 inline ServerYesChoice ServerYes_Choice(int row)
 {
 	if (row == kServerYesRowYes)
@@ -83,8 +84,10 @@ int const kServerYesUnderSmall = 4;     // between two small lines
 int const kServerYesBeforeOwner = 12;   // before the owner's words, a paragraph of their own
 int const kServerYesAboveRows = 15;     // a small line, at least, above the first row
 int const kServerYesLeft = 30;          // the widest the words may be: the menus' own edges, MENU_LEFTXEDGE and MENU_RIGHTXEDGE
+// The right edge of the widest box the words may fill, with kServerYesLeft the left (the menus' own edges).
 int const kServerYesRight = 610;
 
+// Where each part of the page goes: the server's name, where it is, its key's two ends, the words about the server's operator (and how many of their lines are drawn), and the height under the last line.
 struct ServerYesLayout
 {
 	int nameTop;       // the server's name

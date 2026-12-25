@@ -39,17 +39,24 @@ int const kOnlinePageTitleTop = 70;           // every page's title (menus.cpp, 
 int const kOnlinePageTitleGap = 12;          // between the title and the page's first line (they were almost touching)
 int const kOnlinePageFirstLineTop = kOnlinePageTitleTop + kOnlinePageBigLine + kOnlinePageTitleGap;   // the first line under the title
 int const kOnlinePageStatusTop = kOnlinePageFirstLineTop;   // the page's answer to the last press: its first line, where the access code was
+// Where the first line's two small lines start: just under the page's answer line.
 int const kOnlinePageRowsTop = kOnlinePageStatusTop + kOnlinePageSmallLine + 4;
 int const kOnlinePageRowHeight = 2 * kOnlinePageSmallLine + 4;   // a line's two small lines and a gap
+// How many lines are shown at a time; the screenful follows the chosen row.
 int const kOnlinePageMostShown = 4;
+// Where the line that says which lines are shown ("5-8 / 9") goes, under the lines' room.
 int const kOnlinePageCountTop = kOnlinePageRowsTop + kOnlinePageMostShown * kOnlinePageRowHeight + 2;
+// Where the lines of servers.cfg that the game doesn't use start, under the count's line.
 int const kOnlinePageRefusedTop = kOnlinePageCountTop + kOnlinePageSmallLine + 3;
 int const kOnlinePageMostRefused = 1;        // one line, and "N more" past it: the room went to the title's gap (2026-11-11)
+// Where the page's own rows (Back) start, under the refused lines.
 int const kOnlinePageOwnRowsTop = kOnlinePageRefusedTop + kOnlinePageMostRefused * kOnlinePageSmallLine + 4;
 int const kOnlinePageOwnRows = 1;             // Back (version 118: the name to send and Make a new identity went)
+// How high each of the page's own rows is: the big font's height and a gap.
 int const kOnlinePageOwnRowHeight = kOnlinePageBigLine + 3;
 int const kOnlinePageHelpTop = 420;           // where the menus' help line starts
 int const kOnlinePageLeft = 30;               // the menus' edges (MENU_LEFTXEDGE, MENU_RIGHTXEDGE)
+// The right edge of the page's drawing (the menus' own, MENU_RIGHTXEDGE).
 int const kOnlinePageRight = 610;
 int const kOnlinePageRowNotChosenOutOf100 = 60;   // a row not chosen, brighter than the menus' quarter, so it's read against the starfield
 
@@ -191,6 +198,7 @@ inline int OnlineLines_RefusedShown(int refused)
 // refused the last one sent, its refusal's words.
 int const kOnlinePagePasswordMostStars = 52;   // net_relay.h's kNetRelayPasswordMost (online_page.cpp checks it)
 
+// The words a line's Password field is worded with: the label before it all, and what follows for nothing typed, for a password that can't be sent, and for one the relay refused.
 struct OnlinePagePasswordWords
 {
 	const char *label;     // before it all
@@ -199,6 +207,7 @@ struct OnlinePagePasswordWords
 	const char *refused;   // the relay refused the last one sent
 };
 
+// Writes a line's Password field into out: the label, then a * for each character typed (never the characters), a _ while it is being typed, and the rule's words when what is typed can't be sent; with nothing typed and no typing, the words for none, or the relay's refusal when it refused the last one.
 inline void OnlineLines_PasswordLine(const OnlinePagePasswordWords &words, size_t typed, bool good, bool refused, bool typing, char *out, size_t room)
 {
 	if (!out || room == 0)
@@ -239,6 +248,7 @@ enum OnlinePageSays
 	kOnlinePageSaysCount       // how many things a row can say
 };
 
+// What a line's row says for the line's state: no yes yet, being asked, no answer, answered (its games), or, for any other state, not asked.
 inline OnlinePageSays OnlineLines_Says(int lineState)
 {
 	if (lineState == kRelayLineNoYes)
@@ -275,6 +285,7 @@ enum OnlinePagePress
 	kOnlinePageNothing       // the line is being asked
 };
 
+// What Enter does on a row that says this: open the yes page for a line with no yes, nothing for a line being asked, and ask every line again for any other.
 inline OnlinePagePress OnlineLines_Pressed(OnlinePageSays says)
 {
 	if (says == kOnlinePageSaysNoYes)
@@ -383,6 +394,7 @@ enum OnlinePagePingSays
 	kOnlinePagePingNoAnswer
 };
 
+// What a line's first line says in its ping's place while it has no ping: nothing for a line never visited, "no answer" for one that didn't answer, and "Asking..." for any other.
 inline OnlinePagePingSays OnlineLines_PingSays(int lineState)
 {
 	if (lineState == kRelayLineNoYes || lineState == kRelayLineNotAsked)

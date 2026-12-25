@@ -23,6 +23,7 @@
 static_assert(kServerYesBigLine == MENU_FONT_HEIGHT && kServerYesSmallLine == HUD_FONT_HEIGHT, "the yes page's lines are spaced by the fonts' own heights");
 static_assert(kServerYesLeft == MENU_LEFTXEDGE && kServerYesRight == MENU_RIGHTXEDGE, "the yes page's widest box is the menus' own edges");
 
+// What the page knows, and the helper it uses; only the game's main thread touches them.
 namespace
 {
 	// The line the page is for: its place among servers.cfg's good lines (modified 2026-11-11 by Melanikus for the AvP port: one model
@@ -31,6 +32,7 @@ namespace
 
 	// What the page shows of the line, taken as it opens
 	RelayListLineToAgree shown;
+	// Whether the page has a line to show, taken when it opened.
 	bool haveShown = false;
 
 	// The game's own words for where a server is
@@ -47,6 +49,7 @@ namespace
 	}
 }
 
+// ServerYesPage_OpenFor: A line's row on the Online page was pressed and the line has no yes: remembers the line (its place among servers.cfg's good lines) for the page to open. False when there is nothing to ask, because there is no such line or its yes is already given.
 bool ServerYesPage_OpenFor(int place)
 {
 	RelayListLineToAgree waiting;
@@ -60,12 +63,14 @@ bool ServerYesPage_OpenFor(int place)
 	return true;
 }
 
+// ServerYesPage_Opened: The page has opened: takes what the line shows. False when its line has no yes waiting after all, and then menus.cpp goes back to the Online page.
 bool ServerYesPage_Opened(void)
 {
 	haveShown = linePlace >= 0 && RelayList_LineToAgreeAt(linePlace, &shown);
 	return haveShown;
 }
 
+// ServerYesPage_Pressed: A row was pressed. True, with page set to the Online page, after the yes (kept) or after the no (nothing sent).
 bool ServerYesPage_Pressed(int row, enum AVPMENU_ID *page)
 {
 	switch (ServerYes_Choice(row))

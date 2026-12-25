@@ -30,6 +30,7 @@ static_assert(kOnlinePageLeft == MENU_LEFTXEDGE && kOnlinePageRight == MENU_RIGH
 static_assert(kOnlinePageMostLines == kServersCfgMostLines, "a row for every line servers.cfg can have");
 static_assert(kOnlinePagePasswordMostStars == static_cast<int>(kNetRelayPasswordMost), "a * for each character a password can have");
 
+// What the page knows, and the small helpers it uses; only the game's main thread touches them.
 namespace
 {
 	// What the page knows. Only the game's main thread uses these.
@@ -42,9 +43,13 @@ namespace
 	// row) or lineCount (the page's own rows, past every line), and its kind: so the chosen row's line picks the screenful, and the chosen
 	// row is found again when the rows are written again. The passwords themselves are relay_list.cpp's.
 	enum RowKind { kRowLine, kRowPassword, kRowBack, kRowEnd };
+	// For each line, whether it has been found to ask for a password this run; kept for the run, so that a find that starts over never takes a row away.
 	bool linesAsk[kOnlinePageMostLines];
+	// For each line, whether its Password row was in the rows as they were last written, which the drawing follows.
 	bool writtenAsk[kOnlinePageMostLines];
+	// For each row, the line it is for (a line's row and its Password row), or lineCount for one of the page's own rows.
 	int rowLines[kOnlinePageRowRoom];
+	// For each row, its kind: a line's row, a Password row, Back, or the end.
 	RowKind rowKinds[kOnlinePageRowRoom];
 	AVPMENU_ELEMENT *pageRows = NULL;   // the rows OnlineLines_Opened was given, to write them again
 
@@ -212,6 +217,7 @@ namespace
 	}
 }
 
+// OnlineLines_Opened: The page has opened: writes its rows into rows, which has room for kOnlinePageRowRoom. False when there is no room, and then menus.cpp goes back to the Multiplayer page.
 bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)
 {
 	if (!rows || room < kOnlinePageRowRoom)
@@ -228,6 +234,7 @@ bool OnlineLines_Opened(AVPMENU_ELEMENT *rows, int room)
 	return true;
 }
 
+// OnlineLines_Frame: Each frame of the page: when a line has been found to ask for a password, writes the rows again and moves *chosen to the same row's new place (true, so the menus count the rows again); never while something is being typed (chosen is NULL then).
 bool OnlineLines_Frame(int *chosen)
 {
 	// Each line's answer is read from relay_list.cpp as its row is drawn (RelayList_LineNow). (An access request's answer came here too,
@@ -257,6 +264,7 @@ bool OnlineLines_Frame(int *chosen)
 	return true;
 }
 
+// OnlineLines_Pressed: A row was pressed: opens the yes page for a line with no yes, or asks every line again for one with it. True when the menus should go to another page, and then page says which.
 bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)
 {
 	int const place = PlaceOfRow(row);
@@ -295,6 +303,7 @@ bool OnlineLines_Pressed(int row, enum AVPMENU_ID *page)
 	return false;
 }
 
+// OnlineLines_DrawTop: Draws the page's words around its rows: the answer to the last press, which lines are shown, why the lines not used are not, or the line that says online play is off.
 void OnlineLines_DrawTop(int chosen)
 {
 	char line[260];
@@ -364,11 +373,13 @@ void OnlineLines_DrawTop(int chosen)
 	}
 }
 
+// OnlineLines_IsPasswordRow: Whether a row is a line's Password row, which the page draws itself, so the menus give it the room to type in that its own drawing would have worked out.
 bool OnlineLines_IsPasswordRow(const AVPMENU_ELEMENT *row)
 {
 	return PlaceOfPasswordRow(row) >= 0;
 }
 
+// OnlineLines_DrawLineRow: Draws a line's row, or its Password row, in its place in the screenful shown: its name, ping and state in words. True when the row is one of these (drawn, or not shown), false for one of the page's own rows. typing says the row is the one being typed into.
 bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int chosen, bool typing)
 {
 	OnlinePageView const view = OnlineLines_View(lineCount, LineOfRow(chosen), writtenAsk);
@@ -437,6 +448,7 @@ bool OnlineLines_DrawLineRow(const AVPMENU_ELEMENT *row, int brightness, int cho
 	return true;
 }
 
+// OnlineLines_OwnRowTopOf: Where one of the page's own rows (Back) goes; -1 for any other row.
 int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row)
 {
 	if (!row)
@@ -459,17 +471,20 @@ int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row)
 	return -1;
 }
 
+// OnlineLines_LineCount: How many lines the page has rows for.
 int OnlineLines_LineCount(void)
 {
 	return lineCount;
 }
 
+// OnlineLines_AskingOn: Whether a line is being asked now, for a Hudson run that presses the rows.
 bool OnlineLines_AskingOn(int place)
 {
 	RelayListLineNow now;
 	return place >= 0 && place < lineCount && RelayList_LineNow(place, &now) && now.state == kRelayLineAsking;
 }
 
+// OnlineLines_NeedsTheYes: Whether a line still needs the player's yes, for a Hudson run that presses the rows.
 bool OnlineLines_NeedsTheYes(int place)
 {
 	RelayListLineNow now;

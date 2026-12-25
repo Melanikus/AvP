@@ -34,16 +34,24 @@ int const kHostPageMostLines = 64;          // servers.cfg's own limit (servers_
 int const kHostPageSmallLine = 15;          // the small font's height (HUD_FONT_HEIGHT; host_page.cpp checks it)
 int const kHostPageBigLine = 21;            // the big font's (MENU_FONT_HEIGHT)
 int const kHostPageTitleTop = 70;           // every page's title (menus.cpp, RenderMenu)
+// Where the question "Choose the server to host on:" is drawn, a gap under the title.
 int const kHostPageChooseTop = kHostPageTitleTop + kHostPageBigLine + 14;
+// Where the column headings are drawn, under the question.
 int const kHostPageHeadingsTop = kHostPageChooseTop + kHostPageSmallLine + 14;
+// Where the first line's row is drawn, under the headings.
 int const kHostPageRowsTop = kHostPageHeadingsTop + kHostPageSmallLine + 5;
+// How far apart the lines' rows are: one small line and a gap.
 int const kHostPageRowStep = kHostPageSmallLine + 3;
 int const kHostPageMostShown = 8;           // the most lines a find asks (kRelayListMostVisits): all of them fit at once
+// Where the line that says which lines are shown ("9-16 / 20") goes, under the lines' room.
 int const kHostPageCountTop = kHostPageRowsTop + kHostPageMostShown * kHostPageRowStep + 4;
+// Where the page's answer to the last Enter starts, under the count's line.
 int const kHostPageWordsTop = kHostPageCountTop + kHostPageSmallLine + 8;
+// How many lines the answer may take.
 int const kHostPageWordsLines = 2;
 int const kHostPageHostLineTop = 390;       // MENU_BOTTOMYEDGE: a host's line goes from here to 420, where the help line starts
 int const kHostPageLeft = 30;               // the menus' edges (MENU_LEFTXEDGE, MENU_RIGHTXEDGE)
+// The right edge of the page's drawing (the menus' own, MENU_RIGHTXEDGE).
 int const kHostPageRight = 610;
 
 static_assert(kHostPageMostShown == kRelayListMostVisits, "a screenful holds every line one find asks");
@@ -55,6 +63,7 @@ static_assert(kHostPageWordsTop + kHostPageWordsLines * kHostPageSmallLine <= kH
 
 // The rows' MaxValue: the question's, then each line's, by its place. Far from every other page's rows (the Online page's start at 300).
 int const kHostPageChooseRow = 400;
+// The first line's row's MaxValue; each next line's is one more, by its place.
 int const kHostPageLineRowFirst = 401;
 int const kHostPageRowRoom = 1 + kHostPageMostLines + 1;   // the question, a row for each line, and the end
 static_assert(kHostPageChooseRow < kHostPageLineRowFirst, "the question's row is never a line's row");
@@ -67,13 +76,20 @@ struct HostPageColumn
 	int width;
 };
 
+// How many columns a line's row has: server, ping, games, players and region.
 int const kHostPageColumns = 5;
+// The place of the server's name among a row's columns.
 int const kHostPageColumnServer = 0;
+// The place of the ping among a row's columns.
 int const kHostPageColumnPing = 1;
+// The place of the games' count among a row's columns.
 int const kHostPageColumnGames = 2;
+// The place of the players' count among a row's columns.
 int const kHostPageColumnPlayers = 3;
+// The place of the region among a row's columns.
 int const kHostPageColumnRegion = 4;
 
+// Where one column of a line's row starts and how wide it is; a column outside the five is taken as the nearest.
 inline HostPageColumn HostPage_Column(int column)
 {
 	static const HostPageColumn columns[kHostPageColumns] = { { 35, 200 }, { 240, 80 }, { 325, 70 }, { 400, 80 }, { 485, 125 } };
@@ -125,6 +141,7 @@ struct HostPageView
 	int shown;
 };
 
+// Which lines are shown: a screenful of at most kHostPageMostShown, the one that holds the chosen line; the first with the question chosen, none with no lines.
 inline HostPageView HostPage_View(int count, int chosenPlace)
 {
 	HostPageView view = { 0, 0 };
@@ -166,6 +183,7 @@ enum HostPageSays
 	kHostPageSaysCount          // how many things a row can say
 };
 
+// What a line's row says for the line's state: can be chosen (it answered), no yes, no answer, not asked, or, for being asked and any other state, asking.
 inline HostPageSays HostPage_Says(int lineState)
 {
 	if (lineState == kRelayLineNoYes)
@@ -202,6 +220,7 @@ enum HostPagePress
 	kHostPageAskAgain      // a line whose server didn't answer: ask every line again
 };
 
+// What Enter does: on the question, say to choose below; on a line that can be hosted on, choose it; on a line whose server didn't answer, ask again; on any other line, say why it can't be chosen.
 inline HostPagePress HostPage_Pressed(bool onTheQuestion, HostPageSays says)
 {
 	if (onTheQuestion)
@@ -220,8 +239,10 @@ inline HostPagePress HostPage_Pressed(bool onTheQuestion, HostPageSays says)
 // The players a line's games have, added up from the find's games, each as its host said it. The host is hostile: a count below 0 counts
 // as 0, one above kHostPageMostPlayersAGame as that, and the sum stops at kHostPageMostPlayers, so no number can overflow or mislead much.
 int const kHostPageMostPlayersAGame = 64;
+// The most players one line's sum may reach, so that no number overflows.
 int const kHostPageMostPlayers = 9999;
 
+// Adds one game's players to a line's sum. The host is hostile: a count below 0 counts as 0, one above kHostPageMostPlayersAGame as that, and the sum stops at kHostPageMostPlayers.
 inline int HostPage_AddPlayers(int sum, int players)
 {
 	int const one = players < 0 ? 0 : players > kHostPageMostPlayersAGame ? kHostPageMostPlayersAGame : players;
@@ -285,6 +306,7 @@ struct HostPageCells
 	char region[kRelayListRegionLetters + 3];
 };
 
+// Writes the other cells of a line that can be chosen: how many games its server listed, how many players they have ("..." until the find's games have come), and its region in quotes, or "-" when it gave none.
 inline HostPageCells HostPage_Cells(int games, int players, bool playersKnown, const char *safeRegion)
 {
 	HostPageCells cells;

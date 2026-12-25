@@ -1,6 +1,7 @@
 // The rules for the keys on the rendering page of the menus. Written 2026-11-05 by Melanikus for the AvP port. See view_keys.h.
 #include "view_keys.h"
 
+// ViewKey_IsInList: Whether this key is one of the first count keys of the list.
 bool ViewKey_IsInList(int key, const unsigned char *list, int count)
 {
 	for (int i = 0; i < count; i++)
@@ -14,6 +15,7 @@ bool ViewKey_IsInList(int key, const unsigned char *list, int count)
 	return false;
 }
 
+// ViewKey_Judge: May this line have this key, given the keys the page's lines have now? Having no key is always allowed. Says what became of it: taken, not a key, kept by the game, on another line, or a control's.
 ViewKeyAnswer ViewKey_Judge(int line, int key, const int keys[kViewKeyLines], const ViewKeyRules &rules)
 {
 	if (key == rules.noKey)
@@ -47,6 +49,7 @@ ViewKeyAnswer ViewKey_Judge(int line, int key, const int keys[kViewKeyLines], co
 	return kViewKeyTaken;
 }
 
+// ViewKey_FromSavedWord: Reads a key's number from the settings file. Only plain digits count, with no spaces, no sign and no zeros in front, up to 255; anything else gives false and leaves key alone.
 bool ViewKey_FromSavedWord(const char *word, int *key)
 {
 	if (!word || word[0] == 0)
@@ -82,6 +85,7 @@ bool ViewKey_FromSavedWord(const char *word, int *key)
 	return true;
 }
 
+// ViewKey_SettleSaved: Works out every line's key from what the settings file holds, one line at a time from the top. A line whose word isn't a number, or whose key it may not have, goes back to its usual key, or to none if something above has taken that too; wasRefused says which lines were sent back.
 void ViewKey_SettleSaved(const char *const words[kViewKeyLines], const int usual[kViewKeyLines], const ViewKeyRules &rules, int keys[kViewKeyLines], bool wasRefused[kViewKeyLines])
 {
 	// Nothing has a key yet, so each line is only compared with the lines above it, which have been settled
@@ -106,6 +110,7 @@ void ViewKey_SettleSaved(const char *const words[kViewKeyLines], const int usual
 	}
 }
 
+// ViewKey_Acts: During a level: whether pressing this line's key does something. Not if the line has no key, and not if a control has the same key, because a player's control always wins.
 bool ViewKey_Acts(int key, bool pressed, const ViewKeyRules &rules)
 {
 	return pressed && key != rules.noKey && !ViewKey_IsInList(key, rules.controls, rules.controlsCount);

@@ -22,6 +22,7 @@
 
 // ---- The spinning tail
 
+// The tail's measures. kOnlineTailPieces is how many pieces it is made of (piece 0 the blade, the rest the bones behind it); kOnlineTailTurnMs how long one turn takes; kOnlineTailSmallest and kOnlineTailBiggest the sizes it is kept between; kOnlineTailFarthest how far from the screen's middle its middle may be.
 enum
 {
 	kOnlineTailPieces = 16,        // piece 0 is the blade at the tip, and 1 to 15 are the bones behind it, from the tip back
@@ -78,11 +79,13 @@ struct OnlineGameKey
 	uint16_t port;
 };
 
+// Whether two keys name the same game: the same relay code for a game through a relay, or the same address and port for one on this network.
 bool OnlineScreens_SameGame(const OnlineGameKey &a, const OnlineGameKey &b);
 
 // One row of the page, as it's drawn
 enum { kOnlineRowLetters = 40 };
 
+// One row of the page as it is drawn: the game's key, its place in the networking code's list (SessionData) or -1, whether it has gone or can be joined, and its cells' words.
 struct OnlineRow
 {
 	OnlineGameKey key;
@@ -96,6 +99,7 @@ struct OnlineRow
 	char ping[16];
 };
 
+// How many rows the page has room for.
 enum { kOnlineMostRows = 16 };
 
 // The page's rows after a refresh: every game now, in the order the networking code has them, then each game that was there before and
@@ -127,8 +131,11 @@ bool OnlineScreens_NameMatches(const char *safeName, const char *safeSearch);
 // "Connected to localhost, but couldn't fetch its open sessions". The server's name is the one this game dialled (its servers.cfg line's name, or
 // "this network"), never one a server sent, and comes made safe already; it's cut to a host name's 63 letters. words always ends with a 0.
 void OnlineScreens_FetchingWords(const char *safeServer, char *words, size_t size);
+// Writes "Connected: N sessions open" (or "1 session", or "no sessions") for the fetching screen.
 void OnlineScreens_ConnectedWords(int sessions, char *words, size_t size);
+// Writes "Couldn't connect to NAME" for a fetch that reached no server.
 void OnlineScreens_CantConnectWords(const char *safeServer, char *words, size_t size);
+// Writes "Connected to NAME, but couldn't fetch its open sessions" for a server that was reached but gave no games.
 void OnlineScreens_CantFetchWords(const char *safeServer, char *words, size_t size);
 
 // ---- The level column. Added 2026-11-10 by Melanikus for the AvP port (PO's ruling: a campaign level is named from its number).
@@ -147,6 +154,7 @@ void OnlineScreens_LevelWords(const char *campaignName, const char *hostsName, s
 // Modified 2026-11-10 by Melanikus for the AvP port (PO's ruling): "..." while the joiner's time is being measured (joinerMs is
 // kOnlineJoinerMsMeasuring: the games page's own timing of the relay, networking.h's Net_RelayBeingTimed).
 int const kOnlineJoinerMsMeasuring = -2;
+// Writes the ping column: "about N ms" for a game through a relay (the joiner's time to the relay plus the host's), "?" while the joiner's is not known, "..." while it is being measured, and "-" for a game on this network.
 void OnlineScreens_PingWords(bool throughRelay, int joinerMs, int hostMs, char *words, size_t size);
 
 // ---- Joining, and being asked (J3, J4, J5, H1)
@@ -207,7 +215,9 @@ void OnlineScreens_WordsWithSeconds(OnlineWords which, int secondsLeft, char *wo
 // "NAME asks to join (25 s)", "Let NAME in" and "Say no to NAME", with a name that has already been made safe. A name longer than a row's
 // is cut at kOnlineRowLetters - 1 letters. words always ends with a 0.
 void OnlineScreens_AskingWords(const char *safeName, int secondsLeft, char *words, size_t size);
+// Writes "Let NAME in", the row the host presses to say yes.
 void OnlineScreens_LetInWords(const char *safeName, char *words, size_t size);
+// Writes "Say no to NAME", the row the host presses to say no.
 void OnlineScreens_SayNoWords(const char *safeName, char *words, size_t size);
 
 // H2's two lines with more than fixed words: "Your game is on the list, through saopaulo, 41 ms" (the relay's region, made safe already, and
@@ -215,6 +225,7 @@ void OnlineScreens_SayNoWords(const char *safeName, char *words, size_t size);
 // relay didn't answer" (the networking code's own words for why, made safe already; none gives the line without them). words always
 // ends with a 0.
 void OnlineScreens_ListedWords(const char *safeRegion, int ms, char *words, size_t size);
+// Writes "Your game's room on the relay has gone", and after it why, made safe already, when given.
 void OnlineScreens_RoomGoneWords(const char *safeWhy, char *words, size_t size);
 
 // The line kept on the screen for as long as a game is played through a relay, in the owner's words (2026-11-09), each time saying what
@@ -249,6 +260,7 @@ int const kOnlineHelpLineHeight = 15;    // the small font's height, HUD_FONT_HE
 int const kOnlineHelpCodeGap = 5;        // between the check code's own line and the first help text
 int const kOnlineHelpGap = 4;            // between the two help texts
 int const kOnlineHelpLeft = 30;          // the widest both may be: the menus' own edges, MENU_LEFTXEDGE and MENU_RIGHTXEDGE
+// The right edge of the widest box the check code's help lines may fill, with kOnlineHelpLeft the left (the menus' own edges).
 int const kOnlineHelpRight = 610;
 int const kOnlineHelpPageBottom = 420;   // the joining page's limit: menus.cpp draws the help line from 420
 
@@ -260,6 +272,7 @@ inline int OnlineScreens_HelpBoxLeft(int width)
 	return width <= 0 || width >= widest ? kOnlineHelpLeft : kOnlineHelpLeft + (widest - width) / 2;
 }
 
+// Where the check code's two help texts go: the top of each, how many of its lines are drawn, and the height under the last.
 struct OnlineHelpLines
 {
 	int firstTop;      // the first help text's first line

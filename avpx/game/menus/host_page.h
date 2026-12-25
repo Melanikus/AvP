@@ -35,11 +35,13 @@ bool HostPage_PressedRow(int row);
 // The page's own words around its rows (the headings, which lines are shown, the answer to the last Enter), and one of its rows, drawn
 // where the page puts it. chosenElement is the menus' chosen row: 0 is the question, 1 the first line.
 void HostPage_DrawTop(int chosenElement);
+// Draws one row where the page puts it: the question centred, or a line's name and ping, and then its games, players and region when it can be chosen, or why it can't be across the columns after its ping.
 void HostPage_DrawRow(const AVPMENU_ELEMENT *row, int brightness, int chosenElement);
 
 // For a Hudson run (hoston=, hudson_plan.h): the row (its MaxValue) of the line whose servers.cfg name is exactly name, byte for byte, or
 // -1; and whether that row can be chosen now. Neither chooses anything: the run presses the row as a player does.
 int HostPage_RowNamed(const char *name);
+// For a Hudson run: whether the line on this row can be chosen now. It chooses nothing.
 bool HostPage_RowCanBeChosen(int row);
 
 #endif

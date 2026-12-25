@@ -25,24 +25,42 @@
 
 #include <vector>
 
+// Defined in menu_data.cpp: the rows of the co-op host's page.
 extern AVPMENU_ELEMENT AvPMenu_CoopHost[];
+// Defined in menu_data.cpp: the rows of the co-op joiner's page, the same as the host's but unable to change.
 extern AVPMENU_ELEMENT AvPMenu_CoopJoin[];
+// Defined in menu_data.cpp: the rows of the page for a player the co-op game has ended for.
 extern AVPMENU_ELEMENT AvPMenu_CoopOut[];
+// Defined in menu_data.cpp: the rows of the pause menu in a co-op campaign.
 extern AVPMENU_ELEMENT AvPMenu_InCoopGame[];
+// Defined in menu_data.cpp: the rows of the co-op Players page.
 extern AVPMENU_ELEMENT AvPMenu_CoopPlayers[];
+// MinimalNetCollectMessages: Defined in pldnet.cpp: reads the messages that have arrived from the other machines, with nothing else done.
 extern void MinimalNetCollectMessages(void);
+// SetDefaultMultiplayerConfig: Defined in pldnet.cpp: puts the multiplayer settings back to their defaults.
 extern void SetDefaultMultiplayerConfig();
+// Defined in d3_func.cpp (and render_null.cpp): the number a picture that can't be found is given.
 extern texID_t MISSING_TEXTURE;
+// Defined in menu_gfx.cpp: the picture of the marine's level 1; the next levels' pictures follow it.
 extern texID_t AVPMENUGFX_MARINE_EPISODE1;
+// Defined in menu_gfx.cpp: the picture of the marine's level 7, which the bonus levels share.
 extern texID_t AVPMENUGFX_MARINE_EPISODE7;
+// Defined in menu_gfx.cpp: the picture of the predator's level 1; the next levels' pictures follow it.
 extern texID_t AVPMENUGFX_PREDATOR_EPISODE1;
+// Defined in menu_gfx.cpp: the picture of the alien's level 1; the next levels' pictures follow it.
 extern texID_t AVPMENUGFX_ALIEN_EPISODE1;
 
+// Which campaign the page's campaign row shows: 0 the marine's, 1 the predator's, 2 the alien's, 3 a custom map.
 int CoopRowCampaign = 0;
+// Which place in the campaign the Start at row shows.
 int CoopRowPlace = 0;
+// Which species the page's species row shows; only a custom map leaves it to choose.
 int CoopRowSpecies = 0;
+// The words of the players row: how many have joined.
 char CoopRowPlayers[kCoopRowTextBytes] = "";
+// The words of the row that names who has not reported having the map.
 char CoopRowNoMap[kCoopRowTextBytes] = "";
+// The words of the map line on the joiner's page and the page for a player who is out: whether the map is here, or the map or campaign that ended.
 char CoopRowMapLine[kCoopRowTextBytes] = "";
 
 // The game's list of levels gives a custom level this number, so a game's description is the same for every custom level
@@ -50,6 +68,7 @@ static const uint16_t kLevelNumberOfACustomLevel = 100;
 
 // The names on the Start at row. It holds pointers, and everything it points at stays where it is while the page is open.
 static std::vector<char *> placeNames;
+// The campaign whose levels the Start at row lists now, so the list is made again only when the campaign changes.
 static int campaignOnTheRow = kCampaignNone;
 
 // What the page after a co-op game says, noted before the game is wiped. kCoopLastWordNone means nothing to say.
@@ -57,9 +76,12 @@ static CoopLastWord lastWord = kCoopLastWordNone;
 
 // The text of each joiner's row on the host's page
 static char removeRowText[NET_MAXPLAYERS - 1][kCoopRowTextBytes];
+// How many Remove rows the host's page has now, one for each joiner.
 static int removeRowsShown = 0;
+// Whether the game being played is a custom map played with others, which decides the page to go back to when it ends.
 static bool playingACustomMapWithOthers = false;
 
+// RowOf: The row of a page whose text is this one; the rows are in menu_data.cpp, and a test checks they are all there.
 static AVPMENU_ELEMENT *RowOf(AVPMENU_ELEMENT *page, int textOfTheRow)
 {
 	for (AVPMENU_ELEMENT *row = page; row->ElementID != AVPMENU_ELEMENT_ENDOFMENU; row++)
@@ -75,6 +97,7 @@ static AVPMENU_ELEMENT *RowOf(AVPMENU_ELEMENT *page, int textOfTheRow)
 	return page;
 }
 
+// CoopMenu_LevelName: A level's name in a campaign, as the Start at row shows it; a custom map's name for the custom campaign, and an empty text for a place outside the campaign.
 char *CoopMenu_LevelName(int campaign, int place)
 {
 	if (campaign == kCampaignCustom)
@@ -278,6 +301,7 @@ static bool HostRemoveRows(AVPMENU_ELEMENT *firstRow, int &rowsShownBefore)
 	return changed;
 }
 
+// CoopMenu_HostRemoves: The host has pressed a player's Remove row: the player is put out of the game. The number is their place on the list of players.
 void CoopMenu_HostRemoves(int place)
 {
 	if (place >= 0 && place < NET_MAXPLAYERS)
@@ -286,6 +310,7 @@ void CoopMenu_HostRemoves(int place)
 	}
 }
 
+// CoopMenu_HostPageOpens: The host's page opens the game: finds the custom maps again, sets the campaign's own settings, hosts the game and writes the rows from the choices. False if the game couldn't be opened.
 bool CoopMenu_HostPageOpens(void)
 {
 	campaignOnTheRow = kCampaignNone;
@@ -319,6 +344,7 @@ bool CoopMenu_HostPageOpens(void)
 	return true;
 }
 
+// HostEveryFrame: One frame of the host's page: reads the messages, writes the rows into the game's numbers, counts who has joined, tells anyone searching what is chosen, and sends. Says whether the Remove rows changed.
 static CoopPageAnswer HostEveryFrame(void)
 {
 	MinimalNetCollectMessages();
@@ -333,6 +359,7 @@ static CoopPageAnswer HostEveryFrame(void)
 	return HostRemoveRows(RowOf(AvPMenu_CoopHost, TEXTSTRING_LEVELSELECT_START) + 1, removeRowsShown) ? kCoopPageRowsChanged : kCoopPageStays;
 }
 
+// CoopMenu_HostStarts: The host has pressed Start: takes the choice and the campaign, tells the others, and starts. False if there is nothing to start, because a custom map's file has gone.
 bool CoopMenu_HostStarts(void)
 {
 	HostRowsToTheGame();
@@ -409,6 +436,7 @@ static void JoinerRowsFromTheChoice(void)
 	CoopRowPlayers[sizeof(CoopRowPlayers) - 1] = 0;
 }
 
+// CoopMenu_JoinPageOpens: The joiner's page opens: finds the custom maps again, the list a host's words are looked up in, and writes the rows from the host's choice.
 void CoopMenu_JoinPageOpens(void)
 {
 	campaignOnTheRow = -1;
@@ -428,6 +456,7 @@ struct CoopOutPage
 	enum TEXTSTRING_ID secondRow;  // TEXTSTRING_BLANK for none
 };
 
+// What each way of being out says: its sentence, its help line and its second row.
 static const CoopOutPage kOutPages[] =
 {
 	{kCoopLastWordLeftBehind, TEXTSTRING_COOP_LEFT_BEHIND, TEXTSTRING_COOP_MAP_LINE_HELP, TEXTSTRING_COOP_MAP_LINE},
@@ -437,6 +466,7 @@ static const CoopOutPage kOutPages[] =
 	{kCoopLastWordMapComplete, TEXTSTRING_COOP_MAP_COMPLETE, TEXTSTRING_BLANK, TEXTSTRING_COOP_MAP_LINE},
 };
 
+// CoopMenu_OutPageOpens: The page for a player the co-op game has ended for: works out what to say from how it ended, once. False if nothing did, and there is nothing to say.
 bool CoopMenu_OutPageOpens(void)
 {
 	// A removed player trying again comes straight here from the door, so that's asked first
@@ -465,6 +495,7 @@ bool CoopMenu_OutPageOpens(void)
 	return false;
 }
 
+// CoopMenu_TheGameIsEnding: Called as a network game ends, before anything is wiped: notes why it ended, and what the second row will name, for the page after it.
 void CoopMenu_TheGameIsEnding(void)
 {
 	int const campaign = netGameData.coopCampaign;
@@ -488,6 +519,7 @@ void CoopMenu_TheGameIsEnding(void)
 	CoopRowMapLine[sizeof(CoopRowMapLine) - 1] = 0;
 }
 
+// CoopMenu_HasALastWord: Whether there is something to tell the player about the game that just ended; the main menus go to that page first.
 bool CoopMenu_HasALastWord(void)
 {
 	return lastWord != kCoopLastWordNone;
@@ -495,6 +527,7 @@ bool CoopMenu_HasALastWord(void)
 
 // ---- During the game
 
+// CoopMenu_InGameMenuOpens: The pause menu in a campaign opens: on the host's machine Quit becomes a question, on any other it quits.
 void CoopMenu_InGameMenuOpens(void)
 {
 	AVPMENU_ELEMENT *quit = AvPMenu_InCoopGame;
@@ -515,6 +548,7 @@ void CoopMenu_InGameMenuOpens(void)
 	}
 }
 
+// CoopMenu_PlayerLine: One player's line, as "NAME: alive". False if nobody is at that place on the list.
 bool CoopMenu_PlayerLine(int place, char *line, size_t room)
 {
 	if (room == 0 || place < 0 || place >= NET_MAXPLAYERS || netGameData.playerData[place].playerId == 0)
@@ -539,8 +573,10 @@ bool CoopMenu_PlayerLine(int place, char *line, size_t room)
 
 // The text of each player's line on the Players page
 static char playerRowText[NET_MAXPLAYERS][100];
+// How many Remove rows the Players page has now.
 static int playerRemoveRowsShown = 0;
 
+// CoopMenu_PlayersPageFrame: Each frame of the Players page: fills in its rows, a line for each player and on the host's machine the Remove rows after them. True if the number of rows changed.
 bool CoopMenu_PlayersPageFrame(void)
 {
 	int rows = 0;
@@ -605,6 +641,7 @@ static CoopPageAnswer JoinerIsOut(void)
 	return kCoopPageJoinerIsOut;
 }
 
+// JoinerEveryFrame: One frame of the joiner's page: reads the messages, and says whether the page stays, the host has gone, the game starts for this joiner, or this joiner is out.
 static CoopPageAnswer JoinerEveryFrame(void)
 {
 	MinimalNetCollectMessages();
@@ -641,11 +678,13 @@ static CoopPageAnswer JoinerEveryFrame(void)
 
 // ---- Both
 
+// CoopMenu_EveryFrame: One frame of either page, after which menus.cpp does what the answer says.
 CoopPageAnswer CoopMenu_EveryFrame(bool isTheHostsPage)
 {
 	return isTheHostsPage ? HostEveryFrame() : JoinerEveryFrame();
 }
 
+// CoopMenu_PageLeft: Either page is being left, by the player or because the host has gone: closes or leaves the game and lets go of the custom maps' pictures.
 void CoopMenu_PageLeft(void)
 {
 	if (AvP.Network != I_No_Network)
@@ -656,6 +695,7 @@ void CoopMenu_PageLeft(void)
 	CustomMaps_ForgetPictures();
 }
 
+// CoopMenu_Picture: A picture for the chosen level: the episode's own, or the custom map's; the bonus levels share one. MISSING_TEXTURE if it has none.
 texID_t CoopMenu_Picture(void)
 {
 	int const campaign = netGameData.coopCampaign;
@@ -695,6 +735,7 @@ texID_t CoopMenu_Picture(void)
 	return place >= basicLevels ? AVPMENUGFX_MARINE_EPISODE7 : first + place;
 }
 
+// CoopMenu_PageAfterACustomMap: The page to go back to when a custom map ends, which depends on how it was started (an AVPMENU_ID): the multiplayer page for a map played with others, the custom maps page otherwise.
 int CoopMenu_PageAfterACustomMap(void)
 {
 	int const page = playingACustomMapWithOthers ? AVPMENU_MULTIPLAYER : AVPMENU_CUSTOMMAPS;
