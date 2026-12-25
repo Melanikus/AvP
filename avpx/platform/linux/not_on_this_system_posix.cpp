@@ -1,4 +1,4 @@
-// A few names the game calls that belong to things this system does not have yet, answered plainly. Written 2026-12-15 by Melanikus for the AvP port.
+// A few names the game calls that belong to things this system does not have yet, answered plainly. Written 2026-12-15 for the AvP port.
 //
 // Each one stands in for a function or a variable of a file the Linux build does not make (the file is named beside each), and says what it is: nothing here
 // pretends that a game pad, an online list, a Direct3D card or a snapshot exists. When the real thing is built on Linux, its stand-in goes from this file.

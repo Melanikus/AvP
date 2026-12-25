@@ -4,10 +4,9 @@
 // events (platform_x11.h), clears the window to one colour and shows it (PlatformGL_ClearAndSwap), and gives the renderer the swap, the size and the address of a GL function (the names of avpx/platform/shared/platform_gl.h, the same on every system).
 // Closing it frees the context, the window, the colour map and the connection to the X server, each once.
 //
-// WHAT IT USES. libX11 and libGL, the system's own, and no other library (the holder's choice, 12-15: "No dependencies other than opengl, we write our own
-// stuff to run in the most basic linux interface that can render possible"). The calls are Xlib's and GLX's.
+// WHAT IT USES. libX11 and libGL, the system's own, and no other library, so the game runs on the most basic Linux interface that can render. The calls are Xlib's and GLX's.
 //
-// THE CONTEXT IS OPENGL 3.3 CORE, and nothing older (the holder, 12-15: "Let's not do 1995 opengl"). It is asked for with GLX_ARB_create_context_profile
+// THE CONTEXT IS OPENGL 3.3 CORE, and nothing older (no fixed pipeline: shaders and buffers only). It is asked for with GLX_ARB_create_context_profile
 // (glXCreateContextAttribsARB, found through glXGetProcAddressARB) on a framebuffer configuration (glXChooseFBConfig, GLX 1.3), version 3.3, core profile. If the
 // server cannot give that, the window is not made: the reason is in words (X11Window_Why) with the version the server did give, and there is no fallback to an older
 // OpenGL, so a renderer written for 3.3 never runs on something it does not understand. A server that gives MORE (Mesa's llvmpipe gives 4.5 core) is taken: a core
@@ -46,8 +45,10 @@
 #include <atomic>
 #include <new>
 
+// What the window keeps for itself: its state, the drag and drop in progress, the events waiting, and the numbers of GLX and OpenGL it asks the server with
 namespace
 {
+	// The window's state: the connection to the server, the window, its colour map and OpenGL context, its size, whether it is open or shown, what the framebuffer really has, and the words about it
 	struct WindowState
 	{
 		Display *display = NULL;
@@ -71,6 +72,7 @@ namespace
 		char why[200] = "";
 	};
 
+	// The one window's state
 	WindowState state;
 
 	// ---- Files dropped on the window: X11's drag and drop protocol (XDND, version 5), taken only after X11Window_AcceptDrops(true)
@@ -92,13 +94,16 @@ namespace
 		std::string why;            // the first refusal's words, empty when there was none
 	};
 
+	// The drag that is being followed, if any
 	DndState dnd;
 	int const kMostTypeAtoms = 256;   // the types read from a drag that offers more than three
+	// How many seconds a list of dropped files is waited for before it is given up
 	long const kDropSecondsToWait = 5;
 
 	// What X11 sent, by kind (platform_x11.h, X11EventCounts)
 	X11EventCounts counts;
 
+	// Counts one event X11 sent, by its kind
 	void CountEvent(const XEvent &event)
 	{
 		counts.total++;
@@ -126,8 +131,11 @@ namespace
 
 	// Events waiting for the game's side: a few hundred, as many as one frame of a fast keyboard and mouse makes
 	int const kMostWaiting = 256;
+	// The events waiting for the game's side, a ring of a few hundred
 	X11Event waiting[kMostWaiting];
+	// Where the first waiting event is in the ring
 	int firstWaiting = 0;
+	// How many events are waiting
 	int countWaiting = 0;
 
 	// The most events taken from X11 in one call, so that a flood is spread over the frames and never held onto
@@ -137,6 +145,7 @@ namespace
 	// left out of the queue for want of room (a close, in particular, is never lost behind a flood): what is not read waits in X11's own queue.
 	int const kRoomOneEventNeeds = 24;
 
+	// Keeps the words that say why the last try at a window did not work
 	void SayWhy(const char *words)
 	{
 		snprintf(state.why, sizeof(state.why), "%s", words);
@@ -145,14 +154,22 @@ namespace
 	// The GLX tokens of GLX_ARB_create_context and GLX_ARB_create_context_profile, and OpenGL 3's own, as the Khronos headers (glxext.h, glcorearb.h) give them.
 	// They are here because the pinned folder of those headers has no glxext.h yet; the values are the standard's and are checked against the pinned download.
 	int const kGlxContextMajorVersion = 0x2091;
+	// GLX's number for the context's minor version (GLX_ARB_create_context)
 	int const kGlxContextMinorVersion = 0x2092;
+	// GLX's number for the context's profile mask
 	int const kGlxContextProfileMask = 0x9126;
+	// GLX's bit for a core profile
 	int const kGlxContextCoreProfileBit = 0x00000001;
+	// OpenGL's number for asking the context's major version
 	unsigned int const kGlMajorVersion = 0x821B;
+	// OpenGL's number for asking the context's minor version
 	unsigned int const kGlMinorVersion = 0x821C;
+	// OpenGL's number for asking the context's profile mask
 	unsigned int const kGlContextProfileMask = 0x9126;
+	// OpenGL's bit for a core profile
 	int const kGlContextCoreProfileBit = 0x00000001;
 
+	// The type of glXCreateContextAttribsARB, the call that makes a core profile context
 	typedef GLXContext (*CreateContextAttribsFunction)(Display *, GLXFBConfig, GLXContext, Bool, const int *);
 
 	// Text from a driver, held to what a person can read on a line: printable ASCII, at most 'room' bytes with the end, anything else a ?
@@ -233,6 +250,7 @@ namespace
 	// The X error of a request for a context that the server refuses comes later, not as the answer to the call: this notes that it came, for the call's caller
 	bool contextRequestFailed = false;
 
+	// Notes that the request for a context was refused by the server, whose error comes later than the call
 	int OnContextXError(Display *, XErrorEvent *)
 	{
 		contextRequestFailed = true;
@@ -253,6 +271,7 @@ namespace
 		return 0;
 	}
 
+	// Puts one event on the ring; a motion not yet taken is replaced by the next one, since only where the pointer is now matters
 	void Push(X11EventKind kind, unsigned int code, int x, int y, bool down)
 	{
 		// A motion that has not been taken yet is replaced by the next one: only where the pointer is now matters
@@ -282,6 +301,7 @@ namespace
 		countWaiting++;
 	}
 
+	// True when value lies between least and most
 	bool InRange(int value, int least, int most)
 	{
 		return value >= least && value <= most;
@@ -354,6 +374,7 @@ namespace
 		}
 	}
 
+	// A drag enters the window: follows it only when no list is being fetched, reading what it offers and the protocol version (3 to 5)
 	void OnDndEnter(const XClientMessageEvent &message)
 	{
 		if (dnd.converting)
@@ -410,6 +431,7 @@ namespace
 		dnd.offersFiles = offers;
 	}
 
+	// The drag's pointer moves: answers whether files are wanted, but only for the window the drag came from
 	void OnDndPosition(const XClientMessageEvent &message)
 	{
 		if (dnd.source == 0 || (Window)message.data.l[0] != dnd.source)
@@ -422,6 +444,7 @@ namespace
 		SendToSource(dnd.status, accept ? 1 : 0, 0, 0, accept ? (long)dnd.actionCopy : (long)None);
 	}
 
+	// The drag is dropped: asks for the list of files once, and waits for it for at most kDropSecondsToWait
 	void OnDndDrop(const XClientMessageEvent &message)
 	{
 		if (dnd.source == 0 || (Window)message.data.l[0] != dnd.source)
@@ -485,6 +508,7 @@ namespace
 		return true;
 	}
 
+	// The list of dropped files has come: reads it (at most kDropMostListBytes, no pieces) and checks it line by line with platform_drop_uri.h; keeps the names or the first refusal's words
 	void OnSelectionNotify(const XSelectionEvent &answer)
 	{
 		if (!dnd.converting || answer.requestor != state.window || answer.selection != dnd.selection)
@@ -715,40 +739,51 @@ namespace
 	}
 }
 
+// Whether the window is open
 bool X11Window_IsOpen(void)
 {
 	return state.open;
 }
 
+// Why the last try at a window did not work, in words
 const char *X11Window_Why(void)
 {
 	return state.why;
 }
 
+// The window's number as X11 gives it; 0 when there is none
 unsigned long X11Window_Id(void)
 {
 	return state.open ? (unsigned long)state.window : 0;
 }
 
+// The pointer picture and the desktop's settings the window keeps, forgotten with it
 namespace
 {
 	// THE WINDOW'S POINTER PICTURE (X11Window_SetBusyPointer, at the end of this file): X11's "watch" pointer, made once for the connection it was made on, and what the window was last given. Declared here
 	// because X11Window_Close forgets them: a window opened again in the same program is a new connection that may get the old one's address, and its first window may get the old one's number, so a
 	// cursor number or a "given already" kept from before would be used for a window it was never made for
 	Cursor busyCursor = 0;
+	// The connection the busy pointer was made on
 	Display *busyCursorOn = NULL;
+	// Whether the busy pointer is shown
 	bool busyShown = false;
+	// The window the busy pointer was last given to
 	Window busyShownOn = 0;
 	unsigned long pointerChanges = 0;   // how many times the pointer was really changed on the server (X11Window_PointerChanges): kept for the whole run
 
 	// THE DESKTOP'S SETTINGS, KEPT TWO SECONDS (X11Window_DesktopSettings, at the end of this file): declared here for the same reason, X11Window_Close forgets them. An answer kept from the window before
 	// would be given to a window opened again within two seconds (its connection may have the old one's address), whatever the desktop says now
 	X11DesktopSettings desktopKept = { 0, 0 };
+	// When the desktop's settings were last asked for
 	timespec desktopKeptAt = { 0, 0 };
+	// Whether they were asked for at all
 	bool desktopKeptOnce = false;
+	// The connection they were asked of
 	Display *desktopKeptFor = NULL;
 }
 
+// Closes the window, its OpenGL context and the connection to the server, each once; forgets the pointer pictures and the settings kept; safe to call again and when nothing was opened
 void X11Window_Close(void)
 {
 	busyCursor = 0;
@@ -828,6 +863,7 @@ bool X11Window_ContextIsEnough(int major, int minor, int profileMask)
 	return version && (profileMask & kGlContextCoreProfileBit) != 0;
 }
 
+// Opens a window of this size with an OpenGL 3.3 core context on it (made current), unmapped when show is false. Refused, with the reason in words, when the server will not give a core 3.3 or later context; there is no older one to fall back on.
 bool X11Window_Open(int width, int height, bool show, const char *title)
 {
 	if (state.open)
@@ -1085,6 +1121,7 @@ bool X11Window_Open(int width, int height, bool show, const char *title)
 	return true;
 }
 
+// Switches the taking of dropped files on or off (the editor asks; the game never does)
 void X11Window_AcceptDrops(bool accept)
 {
 	state.acceptDrops = accept;
@@ -1109,6 +1146,7 @@ void X11Window_AcceptDrops(bool accept)
 	XFlush(state.display);
 }
 
+// Gives the names of a dropped list of files, one to a line, in text; false when none came. why holds the first refusal's words.
 bool X11Window_TakeDrop(char *text, size_t room, size_t *bytes, char *why, size_t whyRoom)
 {
 	if (bytes != NULL)
@@ -1141,6 +1179,7 @@ bool X11Window_TakeDrop(char *text, size_t room, size_t *bytes, char *why, size_
 	return true;
 }
 
+// Takes the next event for the game's side from the ring, reading X11's own queue first when there is room; false when there is none
 bool X11Window_NextEvent(X11Event *event)
 {
 	if (event == NULL)
@@ -1166,6 +1205,7 @@ bool X11Window_NextEvent(X11Event *event)
 	return true;
 }
 
+// Resizes the window to this size, held between the least and most side
 void X11Window_Resize(int width, int height)
 {
 	if (!state.open)
@@ -1182,6 +1222,7 @@ void X11Window_Resize(int width, int height)
 	state.height = height;
 }
 
+// True when the window is open and its context is made
 bool PlatformGL_IsReady(void)
 {
 	return state.open && state.context != NULL;
@@ -1193,6 +1234,7 @@ bool PlatformGL_MakeContext(void)
 	return PlatformGL_IsReady() && glXGetCurrentContext() == state.context;
 }
 
+// What the GL functions share: finding an address by name
 namespace
 {
 	// A GL function's address by its name. The name is letters, digits and underscores, from a renderer that is ours: anything else is no function (NULL).
@@ -1218,6 +1260,7 @@ namespace
 	}
 }
 
+// The address of a GL function by name, for the window's context; NULL with no window or for a name that is not letters, digits and _
 void *PlatformGL_ProcAddress(const char *name)
 {
 	if (!PlatformGL_IsReady())
@@ -1228,6 +1271,7 @@ void *PlatformGL_ProcAddress(const char *name)
 	return FunctionAddress(name);
 }
 
+// The window's size in pixels; false when it is not open
 bool PlatformGL_Size(int *width, int *height)
 {
 	if (!state.open || width == NULL || height == NULL)
@@ -1240,6 +1284,7 @@ bool PlatformGL_Size(int *width, int *height)
 	return true;
 }
 
+// The desktop's size in pixels, from the server; false when the window is not open or the size is not one the game can use
 bool PlatformGL_DesktopSize(int *width, int *height)
 {
 	if (!state.open || width == NULL || height == NULL)
@@ -1262,6 +1307,7 @@ bool PlatformGL_DesktopSize(int *width, int *height)
 	return true;
 }
 
+// Clears the window to one colour and shows it (the first frame of the first sub-MVP): views it whole, clears, swaps
 void PlatformGL_ClearAndSwap(void)
 {
 	if (!state.open)
@@ -1276,6 +1322,7 @@ void PlatformGL_ClearAndSwap(void)
 	state.swaps++;
 }
 
+// Shows the frame: swaps the window's buffers
 bool PlatformGL_SwapBuffers(void)
 {
 	if (!state.open)
@@ -1288,11 +1335,13 @@ bool PlatformGL_SwapBuffers(void)
 	return true;
 }
 
+// How many times the buffers were swapped
 unsigned long X11Window_Swaps(void)
 {
 	return state.swaps;
 }
 
+// What X11 sent the window, counted by kind
 void X11Window_EventCounts(X11EventCounts *out)
 {
 	if (out != NULL)
@@ -1301,6 +1350,7 @@ void X11Window_EventCounts(X11EventCounts *out)
 	}
 }
 
+// In words, who has the keyboard focus just now (this window, another one, nobody, or the window the pointer is in); asks the server, so it is for the log every few seconds, not each frame
 const char *X11Window_FocusWords(void)
 {
 	static char words[96];
@@ -1334,21 +1384,25 @@ const char *X11Window_FocusWords(void)
 	return words;
 }
 
+// Says the renderer swaps the buffers itself
 void PlatformGL_RendererSwaps(bool yes)
 {
 	state.rendererSwaps = yes;
 }
 
+// Whether the renderer swaps the buffers itself
 bool PlatformGL_TheRendererSwaps(void)
 {
 	return state.rendererSwaps;
 }
 
+// One line about the context made, for the log
 const char *PlatformGL_Describe(void)
 {
 	return state.describe;
 }
 
+// Why the last try at a window or context did not work
 const char *PlatformGL_WhyNot(void)
 {
 	return X11Window_Why();
@@ -1360,10 +1414,12 @@ bool PlatformGL_Asked(void)
 	return true;
 }
 
+// Linux has one renderer chosen at build time: OpenGL was asked for, always
 void PlatformGL_Ask(void)
 {
 }
 
+// Does nothing: the context goes with the window (X11Window_Close)
 void PlatformGL_FreeContext(void)
 {
 }
@@ -1373,6 +1429,7 @@ void PlatformGL_FreeContext(void)
 // The worker has a connection of its own to the X server. An Xlib connection is used by one thread here, so the worker's calls never meet the main thread's on
 // the same connection. Its X errors go to the program's handler (OnXError, set when the window was opened): they are said, and the program goes on.
 
+// A context for a worker thread: its own connection to the server, a pbuffer surface and a core context
 struct PlatformGLWorkerContext
 {
 	Display *display = NULL;
@@ -1380,8 +1437,10 @@ struct PlatformGLWorkerContext
 	GLXContext context = NULL;
 };
 
+// What the worker's context keeps for itself: how it says why it could not be made
 namespace
 {
+	// Writes the words of the reason into the room the caller gave
 	void SayWorkerWhy(char *why, size_t whyRoom, const char *words)
 	{
 		if (why != NULL && whyRoom > 0)
@@ -1423,6 +1482,7 @@ namespace
 	}
 }
 
+// Opens a worker's context: its own connection to the X server, a 1 x 1 surface that is on no screen, a core 3.3 context made current on the calling thread; NULL, with the reason in why, when it cannot
 PlatformGLWorkerContext *PlatformGL_OpenWorkerContext(char *why, size_t whyRoom)
 {
 	SayWorkerWhy(why, whyRoom, "");
@@ -1523,6 +1583,7 @@ PlatformGLWorkerContext *PlatformGL_OpenWorkerContext(char *why, size_t whyRoom)
 	return made;
 }
 
+// Lets a worker's context, its surface and its connection go; does nothing for NULL
 void PlatformGL_CloseWorkerContext(PlatformGLWorkerContext *context)
 {
 	if (context == NULL)
@@ -1554,6 +1615,7 @@ void PlatformGL_CloseWorkerContext(PlatformGLWorkerContext *context)
 	delete context;
 }
 
+// A GL function's address for a worker's context, found the same way as for the window's
 void *PlatformGL_WorkerProcAddress(const char *name)
 {
 	return FunctionAddress(name);
@@ -1561,21 +1623,27 @@ void *PlatformGL_WorkerProcAddress(const char *name)
 
 // ---- THE POINTER'S GRAB (added 2026-12-15 for the AvP port: the mouse look of the Linux game; platform_x11.h says what it is for) ----
 
+// The pointer grab and the blank cursor it uses
 namespace
 {
 	// The cursor that shows nothing, made once for the connection it was made on (a window opened again is a new connection: the old number means nothing there)
 	Cursor blankCursor = 0;
+	// The connection the blank cursor was made on
 	Display *blankCursorOn = NULL;
 
+	// Whether the pointer is grabbed
 	bool pointerGrabbed = false;
+	// The connection the grab was made on
 	Display *pointerGrabbedOn = NULL;
 }
 
+// Whether the pointer is grabbed by this window now (a closed connection took its grab with it)
 bool X11Pointer_IsGrabbed(void)
 {
 	return pointerGrabbed && state.open && state.display != NULL && state.display == pointerGrabbedOn;
 }
 
+// Takes the pointer for the window with a blank cursor, so the mouse look is not stopped at the window's edge; true when it is held
 bool X11Pointer_Grab(void)
 {
 	if (X11Pointer_IsGrabbed())
@@ -1628,6 +1696,7 @@ bool X11Pointer_Grab(void)
 	return true;
 }
 
+// Gives the pointer back
 void X11Pointer_Release(void)
 {
 	// A connection already closed took its grab with it
@@ -1640,6 +1709,7 @@ void X11Pointer_Release(void)
 	pointerGrabbed = false;
 }
 
+// Puts the pointer in the middle of the window and says where; false when it is not grabbed
 bool X11Pointer_WarpToCentre(int *x, int *y)
 {
 	if (!X11Pointer_IsGrabbed() || state.width < 1 || state.height < 1)
@@ -1668,6 +1738,7 @@ bool X11Pointer_WarpToCentre(int *x, int *y)
 
 // ---- THE WINDOW'S POINTER PICTURE AND THE DESKTOP'S DOUBLE-CLICK TIME (added 2026-12-20 for the AvP port, for the Linux editor: platform_x11.h says what they are for) ----
 
+// Shows the busy (watch) pointer over the window, or the normal one; false with no window
 bool X11Window_SetBusyPointer(bool busy)
 {
 	if (!state.open || state.display == NULL || state.window == 0)
@@ -1708,6 +1779,7 @@ bool X11Window_SetBusyPointer(bool busy)
 	return true;
 }
 
+// Reads the desktop's settings (XSETTINGS) from any bytes: every read is checked against what is left, at most kX11SettingsMostCount settings; gives the double-click time and drag distance, or all zeros and false when it is not whole and well formed
 bool X11Settings_Parse(const unsigned char *data, unsigned long size, X11DesktopSettings *out)
 {
 	// What the XSETTINGS specification says (freedesktop's xsettings-spec): byte order (0 least significant first, 1 most), 3 unused, serial, number of settings; each setting: type (0 whole number, 1 text,
@@ -1826,6 +1898,7 @@ bool X11Settings_Parse(const unsigned char *data, unsigned long size, X11Desktop
 	return true;
 }
 
+// The desktop's settings, asked of the server (at most once in two seconds, the answer kept); zeros with no window or none kept
 void X11Window_DesktopSettings(X11DesktopSettings *out)
 {
 	out->doubleClickMilliseconds = 0;
@@ -1891,11 +1964,13 @@ void X11Window_DesktopSettings(X11DesktopSettings *out)
 	*out = desktopKept;
 }
 
+// How many times the busy pointer was really changed on the server, for tests
 unsigned long X11Window_PointerChanges(void)
 {
 	return pointerChanges;
 }
 
+// The double-click time from the server's resource database, or 0
 int X11Window_MultiClickMilliseconds(void)
 {
 	if (!state.open || state.display == NULL)
@@ -1906,6 +1981,7 @@ int X11Window_MultiClickMilliseconds(void)
 	return X11Window_ParseMultiClick(XGetDefault(state.display, "openinteng", "multiClickTime"));
 }
 
+// Reads a double-click time from the resource text: only a short plain number is taken (the database is the server's, so the text is not trusted)
 int X11Window_ParseMultiClick(const char *text)
 {
 	// the resource database is the server's (anyone who can set a property on the root window can put anything in it): only a short plain number is taken
