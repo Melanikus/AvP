@@ -1,6 +1,5 @@
-// The classical half of protocol version 2's cryptography (net_crypto.h), done by Windows' own CNG (bcrypt.dll). Written 2026-11-09 by
-// Melanikus for the AvP port.
-// Modified 2026-11-10 by Melanikus for the AvP port:
+// The classical half of protocol version 2's cryptography (net_crypto.h), done by Windows' own CNG (bcrypt.dll). Written 2026-11-09 for the AvP port.
+// Modified 2026-11-10 for the AvP port:
 //   SHA-256 too, for a server's servers.cfg fingerprint (#175): the one hash helper below is told which hash and how many bytes it gives
 // Modified 2026-12-04 for the AvP port:
 //   a key from fixed bytes went to the tests (tests/net_test_ecdh.h), as the game never makes one that way since network version 118;
@@ -44,6 +43,7 @@
 #define NT_SUCCESS(status) (((NTSTATUS)(status)) >= 0)
 #endif
 
+// What the cryptography keeps for itself: a public key as CNG takes it, and the helpers that turn keys between the wire and CNG, a hash and the sealing
 namespace
 {
 	// A P-384 public key as CNG takes and gives it: its header, then X, then Y
@@ -84,6 +84,7 @@ namespace
 		return true;
 	}
 
+	// True when every byte is 0 (a secret of all zeros is refused)
 	bool AllZero(const uint8_t *bytes, size_t size)
 	{
 		uint8_t any = 0;
@@ -209,6 +210,7 @@ namespace
 	}
 }
 
+// Wipes bytes so the compiler cannot leave them out; nothing is done for no bytes
 void NetCrypto_Wipe(void *bytes, size_t size)
 {
 	if (bytes && size > 0)
@@ -217,6 +219,7 @@ void NetCrypto_Wipe(void *bytes, size_t size)
 	}
 }
 
+// Fills out with size random bytes from the system's own generator; false (with out wiped) when Windows will not give them. Size 0 is true.
 bool NetCrypto_Random(uint8_t *out, size_t size)
 {
 	if (!out || size > 0xFFFFFFFFu)
@@ -238,21 +241,25 @@ bool NetCrypto_Random(uint8_t *out, size_t size)
 	return true;
 }
 
+// The SHA-384 hash of the pieces one after another
 bool NetCrypto_Sha384(const NetCryptoPiece *pieces, size_t count, uint8_t out[kNetCryptoHashBytes])
 {
 	return Hash(BCRYPT_SHA384_ALGORITHM, kNetCryptoHashBytes, false, NULL, 0, pieces, count, out);
 }
 
+// The SHA-256 hash of the pieces one after another, for a server's servers.cfg fingerprint
 bool NetCrypto_Sha256(const NetCryptoPiece *pieces, size_t count, uint8_t out[kNetCryptoSha256Bytes])
 {
 	return Hash(BCRYPT_SHA256_ALGORITHM, kNetCryptoSha256Bytes, false, NULL, 0, pieces, count, out);
 }
 
+// The HMAC-SHA-384 of the pieces one after another, with the key
 bool NetCrypto_HmacSha384(const uint8_t *key, size_t keySize, const NetCryptoPiece *pieces, size_t count, uint8_t out[kNetCryptoHashBytes])
 {
 	return Hash(BCRYPT_SHA384_ALGORITHM, kNetCryptoHashBytes, true, key, keySize, pieces, count, out);
 }
 
+// Makes a P-384 key pair; gives the public key on the wire (0x04, X, Y) in publicOut, and the pair's handle. NULL, with publicOut wiped, when it cannot.
 NetEcdhKey *NetCrypto_EcdhNew(uint8_t publicOut[kNetCryptoP384PublicBytes])
 {
 	if (!publicOut)
@@ -285,6 +292,7 @@ NetEcdhKey *NetCrypto_EcdhNew(uint8_t publicOut[kNetCryptoP384PublicBytes])
 	return kept;
 }
 
+// Works out the shared secret of our key and their public key: CNG checks their point is on the curve; the secret is turned round to the standard's byte order and refused if it is all zeros. False, with secretOut wiped, on any failure.
 bool NetCrypto_EcdhAgree(NetEcdhKey *mine, const uint8_t theirs[kNetCryptoP384PublicBytes], uint8_t secretOut[kNetCryptoP384ScalarBytes])
 {
 	if (!secretOut)
@@ -331,6 +339,7 @@ bool NetCrypto_EcdhAgree(NetEcdhKey *mine, const uint8_t theirs[kNetCryptoP384Pu
 	return ok;
 }
 
+// Lets a key pair go: destroys the key, closes the algorithm and wipes the record
 void NetCrypto_EcdhFree(NetEcdhKey *key)
 {
 	if (!key)
@@ -352,12 +361,14 @@ void NetCrypto_EcdhFree(NetEcdhKey *key)
 	delete key;
 }
 
+// Seals text with AES-GCM: gives the sealed bytes in out and the tag
 bool NetCrypto_AesGcmSeal(const uint8_t key[kNetCryptoAesKeyBytes], const uint8_t nonce[kNetCryptoNonceBytes], const uint8_t *aad, size_t aadSize,
 	const uint8_t *text, size_t size, uint8_t *out, uint8_t tag[kNetCryptoTagBytes])
 {
 	return AesGcm(true, key, nonce, aad, aadSize, text, size, out, tag);
 }
 
+// Opens sealed bytes with AES-GCM, checking the tag (a copy of it, so the caller's stays as it was); false when the tag does not fit
 bool NetCrypto_AesGcmOpen(const uint8_t key[kNetCryptoAesKeyBytes], const uint8_t nonce[kNetCryptoNonceBytes], const uint8_t *aad, size_t aadSize,
 	const uint8_t *sealed, size_t size, const uint8_t tag[kNetCryptoTagBytes], uint8_t *out)
 {
