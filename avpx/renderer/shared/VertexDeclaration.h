@@ -22,6 +22,10 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+// VertexDeclaration.h: how one corner of a buffer is laid out: which parts it has (place, colour, picture places, normal), of what kind, and where each starts.
+// WITHOUT IT the renderer could not tell what the bytes of a buffer mean. Parts are added one at a time (Add), then the renderer makes its own copy (Create).
+// READ FIRST: vertexElement, then Add.
+
 #ifndef _VertexDeclaration_h_
 #define _VertexDeclaration_h_
 
@@ -29,6 +33,7 @@
 #include <stdint.h>
 #include <vector>
 
+// The kinds of number a corner's part can be named as. VertexDeclaration::Add gives a size only to 1 to 4 floats, a colour and 4 whole 16-bit numbers; any other kind stops a debug build.
 enum VD_TYPE
 {
 	VDTYPE_FLOAT1,
@@ -54,11 +59,13 @@ enum VD_TYPE
 	VDTYPE_UNUSED
 };
 
+// How the card reads a part: only the default is used
 enum VD_METHOD
 {
 	VDMETHOD_DEFAULT
 };
 
+// What a part of a corner is for: its place, its normal, a picture place, a colour and the rest. A shader reads the part with the same use.
 enum VD_USAGE
 {
 	VDUSAGE_POSITION,
@@ -77,6 +84,7 @@ enum VD_USAGE
 	VDUSAGE_SAMPLE
 };
 
+// One part of a corner: which stream it is in, where it starts, what it is for (and which of that use), how the card reads it and its kind
 struct vertexElement
 {
 	uint16_t	stream;     // Stream index
@@ -87,13 +95,15 @@ struct vertexElement
 	uint8_t		usageIndex; // Semantic index
 };
 
+// The layout of a corner: its parts in order, made once and set before a draw. The renderer keeps its own copy, so the list here is forgotten when it is made.
 class VertexDeclaration
 {
 	private:
 		uint32_t offset;
 
 	public:
-		VertexDeclaration();
+		VertexDeclaration();   // an empty layout, not yet made
+		// Lets the layout go (the renderer's copy)
 		~VertexDeclaration();
 
 		// members
@@ -106,8 +116,11 @@ class VertexDeclaration
 
 		// functions
 		void Add(uint16_t stream, VD_TYPE type, VD_METHOD method, VD_USAGE usage, uint8_t usageIndex);
+		// Asks the renderer to make the layout from the parts added; false for none, or when the renderer refuses. The list of parts is then forgotten.
 		bool Create();
+		// Makes this the layout the next draws read corners by
 		bool Set();
+		// Lets the renderer's copy go; safe when the card never made it, and a second time
 		bool Release();
 };
 

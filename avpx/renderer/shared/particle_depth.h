@@ -1,5 +1,5 @@
 // How far out a particle "drawn at the back" is moved, so that everything the level draws is in front of it (#176).
-// Written 2026-11-09 by Melanikus for the AvP port. Reported by Bobblen147.
+// Written 2026-11-09 for the AvP port.
 //
 // THE 1999 GAME: particle.cpp's table marks some particles "drawn at the back" (IsDrawnAtBack). The only one is the star, PARTICLE_STAR:
 // the starry night sky on levels like Stranded and Orbital. The 1999 Direct3D code gave such a particle's corners the depth at the very

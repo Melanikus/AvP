@@ -22,7 +22,10 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// VertexBuffer.h: a buffer of corners (vertices) for the renderer, with its room and how many corners are written. WITHOUT IT a list would have nowhere to put the
+// corners the game finds. The renderer makes the real buffer (R_CreateVertexBuffer); this is the game's handle to it. READ FIRST: Create, Lock and SetSize.
+//
+// Modified 2026-11-04 for the AvP port:
 //   a new buffer starts out holding no corners, instead of whatever number was in that memory
 
 #ifndef _VertexBuffer_h_
@@ -30,6 +33,7 @@
 
 #include "renderer.h"
 
+// A buffer of corners (vertices) the renderer keeps for a list: the game writes corners into it by locking it, and the renderer draws from it. Holds no corners when made.
 class VertexBuffer
 {
 	public:
@@ -58,13 +62,21 @@ class VertexBuffer
 
 		// public functions
 		bool Create(uint32_t capacity, uint32_t stride, enum R_USAGE usage);
+		// Lets the renderer's buffer go
 		bool Release();
+		// Opens the whole buffer for writing and gives its place
 		bool Lock(void **data);
+		// Closes the buffer; what was written is sent on at the next draw that reads it
 		bool Unlock();
+		// Makes this the buffer the next draws read corners from
 		bool Set();
+		// Declared and never written: nothing defines it
 		bool Draw();
+		// How many corners the buffer has room for
 		uint32_t GetCapacity() const { return _capacity; }
+		// How many corners have been written into it so far
 		uint32_t GetSize()     const { return _nVerts; }
+		// Sets how many corners the buffer holds
 		void SetSize(uint32_t size);
 
 	private:

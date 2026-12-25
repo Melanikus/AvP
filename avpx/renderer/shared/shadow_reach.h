@@ -1,4 +1,4 @@
-// Could a shadow land on anything the camera can see? Written 2026-11-04 by Melanikus for the AvP port.
+// Could a shadow land on anything the camera can see? Written 2026-11-04 for the AvP port.
 // See shadow_reach.cpp for how it works. This file knows nothing about the game, so a test can check it on its own.
 
 #ifndef SHADOW_REACH_H
@@ -21,6 +21,7 @@ struct ShadowReachBox
 // number that makes (arrow times place) plus that number come to how far a place is inside the plane. Below zero means it's outside.
 struct ShadowReachView
 {
+	// The most planes a view holds: behind the camera, and the four sides of the screen
 	enum { kMostPlanes = 5 };
 
 	float planes[kMostPlanes][4];

@@ -1,4 +1,4 @@
-// Shadow prisms kept from one frame to the next. Written 2026-11-04 by Melanikus for the AvP port.
+// Shadow prisms kept from one frame to the next. Written 2026-11-04 for the AvP port.
 //
 // WHY THIS IS HERE
 //
@@ -27,9 +27,12 @@
 // Keys are kept in a table with this many places, and only this many are ever filled. A table that's kept part empty finds things quickly, and
 // a search for something that isn't there always ends, because it stops at the first empty place. The first number has to be a power of two.
 static const unsigned int kTablePlaces = 1 << 16;
+// kMostEntries: the most keys kept: three quarters of the table's places, so a search always meets an empty one.
 static const int kMostEntries = (1 << 16) / 4 * 3;
+// kMostRuns: the most runs one frame's list of what to draw holds.
 static const int kMostRuns = 8192;
 
+// Entry: one place in the table: a key, the run of corners kept for it, and whether the place is used.
 struct Entry
 {
 	ShadowVolumeKey key;
@@ -37,20 +40,29 @@ struct Entry
 	bool used;
 };
 
+// table: the keys kept, by PlaceInTable.
 static Entry table[kTablePlaces];
+// entriesInUse: how many places of the table are used.
 static int entriesInUse = 0;
+// cornersInUse: how many corners of the card's list are used: the next ones go after them.
 static int cornersInUse = 0;
 
+// runs: this frame's list of what to draw, numRuns of them.
 static ShadowVolumeRun runs[kMostRuns];
-static int numRuns = 0;
+static int numRuns = 0;   // how many of runs are filled
 
+// lastFrameLights, thisFrameLights: each light's kShadowVolumeNumbersEach numbers, last frame and this one, to tell a still light.
 static float lastFrameLights[kShadowVolumeMostLights * kShadowVolumeNumbersEach];
-static float thisFrameLights[kShadowVolumeMostLights * kShadowVolumeNumbersEach];
+static float thisFrameLights[kShadowVolumeMostLights * kShadowVolumeNumbersEach];   // this frame's lights' numbers
+// lightsLastFrame, lightsThisFrame: how many lights each holds.
 static int lightsLastFrame = 0;
-static int lightsThisFrame = 0;
+static int lightsThisFrame = 0;   // how many lights this frame holds
 
+// storeIsFull: something had no room, so the store is emptied at a later frame's start.
 static bool storeIsFull = false;
+// framesSinceEmptied: frames since the store was last emptied (it waits kShadowVolumeFramesBetweenEmptying).
 static int framesSinceEmptied = 0;
+// counts: what the store has done since the last report.
 static ShadowVolumeCounts counts;
 
 // Turns a key into a place in the table. The same key always gives the same place, and different keys are spread out evenly.
@@ -67,6 +79,7 @@ static unsigned int PlaceInTable(const ShadowVolumeKey &key)
 	return (number ^ (number >> 16)) & (kTablePlaces - 1);
 }
 
+// ShadowVolumes_Empty: see shadow_volumes.h.
 void ShadowVolumes_Empty()
 {
 	memset(table, 0, sizeof(table));
@@ -77,6 +90,8 @@ void ShadowVolumes_Empty()
 	framesSinceEmptied = 0;
 }
 
+// ShadowVolumes_StartFrame: see shadow_volumes.h. Keeps this frame's lights (at most kShadowVolumeMostLights), and empties a full
+// store once enough frames have gone by.
 void ShadowVolumes_StartFrame(const float *lightNumbers, int numLights)
 {
 	framesSinceEmptied++;
@@ -101,6 +116,7 @@ void ShadowVolumes_StartFrame(const float *lightNumbers, int numLights)
 	}
 }
 
+// ShadowVolumes_LightIsStill: see shadow_volumes.h.
 bool ShadowVolumes_LightIsStill(const float *numbers)
 {
 	for (int light = 0; light < lightsLastFrame; light++)
@@ -114,6 +130,7 @@ bool ShadowVolumes_LightIsStill(const float *numbers)
 	return false;
 }
 
+// ShadowVolumes_Find: see shadow_volumes.h.
 bool ShadowVolumes_Find(const ShadowVolumeKey &key, ShadowVolumeRun *run)
 {
 	unsigned int place = PlaceInTable(key);
@@ -133,6 +150,7 @@ bool ShadowVolumes_Find(const ShadowVolumeKey &key, ShadowVolumeRun *run)
 	return false;
 }
 
+// ShadowVolumes_PlaceFor: see shadow_volumes.h.
 int ShadowVolumes_PlaceFor(int corners)
 {
 	if (corners < 0 || corners > kShadowVolumeMostCorners - cornersInUse || entriesInUse >= kMostEntries)
@@ -145,6 +163,7 @@ int ShadowVolumes_PlaceFor(int corners)
 	return cornersInUse;
 }
 
+// ShadowVolumes_Keep: see shadow_volumes.h.
 void ShadowVolumes_Keep(const ShadowVolumeKey &key, int corners)
 {
 	// the caller has asked PlaceFor already, and this is the same test, because a mistake here would point past the end of the card's list
@@ -170,11 +189,13 @@ void ShadowVolumes_Keep(const ShadowVolumeKey &key, int corners)
 	counts.kept++;
 }
 
+// ShadowVolumes_StartRuns: see shadow_volumes.h.
 void ShadowVolumes_StartRuns()
 {
 	numRuns = 0;
 }
 
+// ShadowVolumes_AddRun: see shadow_volumes.h.
 bool ShadowVolumes_AddRun(const ShadowVolumeRun &run)
 {
 	if (run.corners == 0)
@@ -197,16 +218,19 @@ bool ShadowVolumes_AddRun(const ShadowVolumeRun &run)
 	return true;
 }
 
+// ShadowVolumes_NumRuns: how many runs this frame's list holds.
 int ShadowVolumes_NumRuns()
 {
 	return numRuns;
 }
 
+// ShadowVolumes_Run: the run at that place of the list, from 0 to ShadowVolumes_NumRuns() - 1 (the callers count up to it).
 const ShadowVolumeRun &ShadowVolumes_Run(int number)
 {
 	return runs[number];
 }
 
+// ShadowVolumes_TakeCounts: see shadow_volumes.h. The counts start again from 0.
 void ShadowVolumes_TakeCounts(ShadowVolumeCounts *taken)
 {
 	*taken = counts;

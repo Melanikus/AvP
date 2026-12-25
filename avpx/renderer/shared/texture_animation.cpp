@@ -1,7 +1,8 @@
-// Where an animated texture's corners are on its picture, between two of its frames. Written 2026-11-08 by Melanikus for the AvP port
-// (issue #97, reported by Bobblen). See texture_animation.h.
+// Where an animated texture's corners are on its picture, between two of its frames. Written 2026-11-08 for the AvP port
+// (issue #97). See texture_animation.h.
 #include "texture_animation.h"
 
+// True when every one of count texel numbers is inside what the sums below can take: from minus to plus kTextureAnimationFurthestTexel
 bool TextureAnimation_PlacesFit(const int *texels, long long count)
 {
 	if (!texels || count < 0)
@@ -20,6 +21,7 @@ bool TextureAnimation_PlacesFit(const int *texels, long long count)
 	return true;
 }
 
+// Works out where an animated texture's corners are between two of its frames, in 16.16, alpha (kept to 0 to 65536) of the way from the first to the second; with interpolate false it gives the first frame's places
 void TextureAnimation_Corners(const int *firstFrame, const int *secondFrame, int corners, int alpha, bool interpolate, int *out)
 {
 	// A texel is 65536 in 16.16. A place between two frames is the first frame's, times how much of the way is still to go, plus the

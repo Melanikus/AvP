@@ -1,11 +1,11 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   a light whose range is 0 or less has no brightness over its range, and nothing is divided by it
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   angles from a save file are kept between 0 and 4095 before a sine or cosine lookup, and an object's light
 //   list has room for every light;
 //   Global_ShapePoints is declared as what it holds, a list of VECTORCH
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   says when the weapon goes without a flare's light, now that LIGHTING can keep lights in the game's own sum
 //   in a Hudson run with a marine, the camera follows him
 #include "3dc.h"
@@ -41,35 +41,50 @@
  *	This is intended to be an AvP-specific streamlined version of view.c.
  */
 
+// AllNewModuleHandler: marks which modules can be seen this frame (avpx/engine/world/module.cpp).
 extern void AllNewModuleHandler(void);
+// ScreenDescriptorBlock: the screen's size and middle, as the game reads them.
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 
+// OnScreenBlockList: the objects to draw this frame, NumOnScreenBlocks of them (AVPGetInViewVolumeList).
 DISPLAYBLOCK *OnScreenBlockList[maxdisplayblocks];
-int NumOnScreenBlocks;
+int NumOnScreenBlocks;   // how many of OnScreenBlockList are filled
 
+// ActiveBlockList: every object in play, NumActiveBlocks of them.
 extern DISPLAYBLOCK *ActiveBlockList[];
-extern int NumActiveBlocks;
+extern int NumActiveBlocks;   // how many of ActiveBlockList are filled
 
+// MultiplayerObservedPlayer: the player a dead player is watching in a network game, or none.
 extern NetID MultiplayerObservedPlayer;
 
 #if SupportMorphing
+// MorphDisplay: the morph of the shape being drawn now, if it has one.
 MORPHDISPLAY MorphDisplay;
 #endif
 
 #if SupportModules
+// Global_ModulePtr: the level's scenes, each with its list of modules; 0 before a level loads.
 SCENEMODULE **Global_ModulePtr = 0;
+// Global_MotherModule: the module that holds the others.
 MODULE *Global_MotherModule;
+// ModuleCurrVisArray, ModulePrevVisArray: which modules can be seen this frame and the last, one byte a module, ModuleArraySize of them.
 char *ModuleCurrVisArray = 0;
-char *ModulePrevVisArray = 0;
+char *ModulePrevVisArray = 0;   // which modules could be seen last frame
+// ModuleTempArray: no code reads it now.
 char *ModuleTempArray = 0;
+// ModuleLocalVisArray: no code reads it now (avpx/engine/maths/plspecfn.cpp only names it).
 char *ModuleLocalVisArray = 0;
+// ModuleArraySize: how many modules the level has, and so how long each of those lists is.
 int ModuleArraySize = 0;
 #endif
 
 /* KJL 11:12:10 06/06/97 - orientation */
 MATRIXCH LToVMat;
+// LToVMat_Euler: LToVMat's angles.
 EULER LToVMat_Euler;
+// WToLMat: from the world to the shape being drawn's own space.
 MATRIXCH WToLMat = {1,};
+// LocalView: the camera's place in that space.
 VECTORCH LocalView;
 
 /* KJL 11:16:37 06/06/97 - lights */
@@ -77,39 +92,66 @@ int NumLightSourcesForObject;
 // room for every light that can reach an object: up to MaxLightsPerObject lights attached to objects (the first loop
 // of LightSourcesInRangeOfObject stops there) plus every light element (at most MAX_NO_OF_LIGHTELEMENTS are active)
 LIGHTBLOCK *LightSourcesForObject[MaxLightsPerObject + MAX_NO_OF_LIGHTELEMENTS];
+// GlobalAmbience: the level's ambient light, added to every polygon's.
 int GlobalAmbience;
+// LightScale: what every light is multiplied by, 1 (ONE_FIXED) as built.
 int LightScale = ONE_FIXED;
+// DrawingAReflection: the mirror's reflection is being drawn now, so a light is placed on the mirror's far side.
 int DrawingAReflection;
 
 // The shape being drawn. These two are lists of VECTORCH, one entry for each point in the shape. The shape's own data
 // keeps them as int **, so they are turned into what they really are once, where they are set, in kshape.cpp.
 VECTORCH *Global_ShapePoints = 0;
+// Global_ShapeItems: the shape being drawn's polygons.
 int **Global_ShapeItems = 0;
+// Global_ShapeNormals: its polygons' normals.
 int *Global_ShapeNormals = 0;
+// Global_ShapeVNormals: its corners' normals.
 VECTORCH *Global_ShapeVNormals = 0;
+// Global_ShapeTextures: its pictures.
 int **Global_ShapeTextures = 0;
+// Global_VDB_Ptr: the view being drawn (InitCameraValues makes it the first).
 VIEWDESCRIPTORBLOCK *Global_VDB_Ptr = 0;
+// Global_ODB_Ptr: the object being drawn now.
 DISPLAYBLOCK *Global_ODB_Ptr = 0;
+// Global_ShapeHeaderPtr: its shape.
 SHAPEHEADER *Global_ShapeHeaderPtr = 0;
+// Global_EID_Ptr: the shape's extra data for each polygon, if it has any.
 EXTRAITEMDATA *Global_EID_Ptr = 0;
+// Global_EID_IPtr: the same, read as numbers (a corner's packed light, kshape.cpp).
 int *Global_EID_IPtr = 0;
 
+// CameraZoomScale: how much the view is zoomed, 1 for none.
 extern float CameraZoomScale;
+// CameraZoomLevel: the zoom's step in avpx/game/hud/hud.cpp's ZoomLevels.
 extern int CameraZoomLevel;
+// AlienBiteAttackInProgress: the Alien's jaw bite is being shown (AlienBiteAttackHasHappened).
 bool AlienBiteAttackInProgress = false;
+// AlienTongueOffset: how far out the bite's tongue is.
 extern int AlienTongueOffset;
+// AlienTeethOffset: how far closed the bite's teeth are.
 extern int AlienTeethOffset;
+// deathFadeLevel: how far the screen has faded at the player's death.
 extern int deathFadeLevel;
+// LightElementStorage: the light elements (lights that are not an object's, such as a flash), NumActiveLightElements of them.
 extern LIGHTELEMENT LightElementStorage[];
-extern int NumActiveLightElements;
+extern int NumActiveLightElements;   // how many light elements are in play
+// NumberOfLandscapePolygons: the polygons of the level's shapes put on the lists to draw, added up (AVPGetInViewVolumeList); no code reads it now.
 extern int NumberOfLandscapePolygons;
+// LevelName: the level's file name, as CheckIfMirroringIsRequired reads it.
 extern char LevelName[];
+// LeanScale: how strongly the player's view leans (avpx/game/hud/gamevars.cpp sets it, 1 or 3 times ONE_FIXED).
 int LeanScale;
+// deathTargetOrientation: the way the dead player's view turns to.
 EULER deathTargetOrientation = {0,0,0};
 
+// CheckIfMirroringIsRequired: defined below.
 void CheckIfMirroringIsRequired(void);
+// ModifyHeadOrientation: defined below.
 static void ModifyHeadOrientation(void);
+// UpdateAllFMVTextures: the next frame of every film shown on a screen in the level.
 void UpdateAllFMVTextures();
+// D3D_DrawBackdrop: the sky behind the level (avpx/renderer/shared/d3d_render.cpp).
 void D3D_DrawBackdrop(void);
 int AVPViewVolumePlaneTest(CLIPPLANEBLOCK *cpb, DISPLAYBLOCK *dblockptr, int obr);   // (Modified 2026-12-15 for the AvP port: the last name was or, a word of C++ itself that gcc refuses)
 
@@ -119,6 +161,8 @@ int AVPViewVolumePlaneTest(CLIPPLANEBLOCK *cpb, DISPLAYBLOCK *dblockptr, int obr
 #define stricmp		_stricmp
 #endif
 
+// UpdateRunTimeLights: each frame, every object's lights moved to where it is (and a burning object given its fire's light), then the
+// light elements.
 void UpdateRunTimeLights(void)
 {
 	int numberOfObjects = NumActiveBlocks;
@@ -137,11 +181,17 @@ void UpdateRunTimeLights(void)
 	HandleLightElementSystem();
 }
 
+// ToyShadowsLightsByPixel: chosen lights are added per pixel this frame, not in the game's own sum.
 extern int ToyShadowsLightsByPixel;
+// ToyShadowsInMirror: the mirror's reflection is drawn with them too.
 extern int ToyShadowsInMirror;
+// gunLayer: the player's weapon is being drawn now.
 extern bool gunLayer;
+// ToyBlockIsFlare: whether an object is a flare (avpx/renderer/shared/d3d_render.cpp).
 bool ToyBlockIsFlare(const DISPLAYBLOCK *block);
+// ToyShadows_LightIsByPixel: whether a light is one of those added per pixel this frame.
 bool ToyShadows_LightIsByPixel(const LIGHTBLOCK *light);
+// ToyShadows_ChooseLights: chooses this frame's lights to add per pixel.
 void ToyShadows_ChooseLights();
 
 // Is this chosen light added per pixel on what's being drawn now, instead of here? The surface pictures come from the main list, so
@@ -226,6 +276,8 @@ int StaticScene_GatherLights(float *table, int mostLights, bool *passedLimit)
 	return count;
 }
 
+// LightSourcesInRangeOfObject: the lights that can reach an object (its own, other objects' and the light elements), into
+// LightSourcesForObject, never past its room; a light added per pixel is left out of the game's sum.
 void LightSourcesInRangeOfObject(DISPLAYBLOCK *dptr)
 {
 	DISPLAYBLOCK **aptr;
@@ -250,7 +302,7 @@ void LightSourcesInRangeOfObject(DISPLAYBLOCK *dptr)
 		dptr2 = *aptr++;
 
 		// While lights are added per pixel, the weapon gets no flare light at all: the shadow pass doesn't draw it, and the game's flare is a
-		// bright white, not the dim red the user chose. Everything else goes on below. A chosen flare leaves there, like any light
+		// bright white, not the dim red chosen for it. Everything else goes on below. A chosen flare leaves there, like any light
 		// added per pixel, and one that wasn't chosen stays, held to that dim red by ToyShadows_ChooseLights.
 		if (ToyShadowsLightsByPixel && gunLayer && ToyBlockIsFlare(dptr2))
 		{
@@ -354,8 +406,10 @@ void LightSourcesInRangeOfObject(DISPLAYBLOCK *dptr)
 	}
 }
 
+// HeadOrientation: how the player's head is turned from the body's way (a dead player's falls).
 EULER HeadOrientation = {0,0,0};
 
+// ModifyHeadOrientation: turns the head: a dead player's view sinks toward deathTargetOrientation.
 static void ModifyHeadOrientation(void)
 {
 	PLAYER_STATUS *playerStatusPtr;
@@ -435,6 +489,7 @@ static void ModifyHeadOrientation(void)
 	}
 }
 
+// InteriorType_Body: the camera inside the player's body: the eyes' place and the tilt as the body moves.
 void InteriorType_Body()
 {
 	DISPLAYBLOCK *subjectPtr = Player;
@@ -594,6 +649,7 @@ void InteriorType_Body()
 	}
 }
 
+// UpdateCamera: puts the view at the player's eyes: the place, the turn, and the look up or down.
 void UpdateCamera(void)
 {
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *) (Player->ObStrategyBlock->SBdataptr);
@@ -642,6 +698,7 @@ void UpdateCamera(void)
 	InteriorType_Body();
 }
 
+// AVPGetInViewVolumeList: makes this frame's list of objects to draw (OnScreenBlockList), from the objects in play that can be seen.
 void AVPGetInViewVolumeList(VIEWDESCRIPTORBLOCK *VDB_Ptr)
 {
 	DISPLAYBLOCK **activeblocksptr;
@@ -709,6 +766,7 @@ void AVPGetInViewVolumeList(VIEWDESCRIPTORBLOCK *VDB_Ptr)
 	}
 }
 
+// ReflectObject: mirrors an object across the mirror's axis (x), for the mirror's reflection.
 void ReflectObject(DISPLAYBLOCK *dPtr)
 {
 	dPtr->ObWorld.vx = MirroringAxis - dPtr->ObWorld.vx;
@@ -807,6 +865,7 @@ void AvpShowViews_TheLocalPlayersPart(void)
 	UpdateObjectLights(Player);
 }
 
+// InitCameraValues: the first view, the head straight, and no zoom.
 void InitCameraValues(void)
 {
 	Global_VDB_Ptr = ActiveVDBList[0];
@@ -828,6 +887,7 @@ void InitCameraValues(void)
 
 */
 
+// PrepareVDBForShowView: the view's matrix turned over and its angles, ready for drawing.
 void PrepareVDBForShowView(VIEWDESCRIPTORBLOCK *VDB_Ptr)
 {
 	/* Get the View Object Matrix, transposed */
@@ -854,6 +914,7 @@ void PrepareVDBForShowView(VIEWDESCRIPTORBLOCK *VDB_Ptr)
 
 */
 
+// UpdateObjectLights: works out where each of an object's lights is in the world this frame (a light fixed in the world stays put).
 void UpdateObjectLights(DISPLAYBLOCK *dptr)
 {
 	LIGHTBLOCK *lptr;
@@ -870,8 +931,8 @@ void UpdateObjectLights(DISPLAYBLOCK *dptr)
 			CopyVector(&dptr->ObWorld, &lptr->LightWorld);
      	}
 		// A light whose range is 0 or less reaches nothing, so it has no brightness over its range, and nothing is divided by it. A level
-		// that loads can have one: a level at a scale below 1 makes a range of 1 into 0 (R-RIF-2; the bounds trace, 2026-11-14). So it isn't
-		// a mistake to assert on any more. (Changed 2026-11-14 by Melanikus for the AvP port: it divided, and asserted in a debug build.)
+		// that loads can have one: a level at a scale below 1 makes a range of 1 into 0 (the bounds trace, 2026-11-14). So it isn't
+		// a mistake to assert on any more. (Changed 2026-11-14 for the AvP port: it divided, and asserted in a debug build.)
 		lptr->BrightnessOverRange = BrightnessOverRangeHeld(MUL_FIXED(lptr->LightBright,LightScale), lptr->LightRange); // held: mathline.cpp
 	}
 }
@@ -880,6 +941,7 @@ void UpdateObjectLights(DISPLAYBLOCK *dptr)
 	Initialise the Renderer
 */
 
+// InitialiseRenderer: makes the game's lists of objects, strategies, picture animations, lights and views, and the lights' stamps.
 void InitialiseRenderer(void)
 {
 	InitialiseObjectBlocks();
@@ -895,6 +957,7 @@ void InitialiseRenderer(void)
 }
 
 #if MIRRORING_ON
+// CheckIfMirroringIsRequired: the mirror is on only in the Derelict level's start rooms, with its axis there.
 void CheckIfMirroringIsRequired(void)
 {
 	MirroringActive = false;
@@ -914,6 +977,7 @@ void CheckIfMirroringIsRequired(void)
 }
 #endif
 
+// AlienBiteAttackHasHappened: the Alien's jaw bite: the view zooms to a quarter, and the tongue and teeth start.
 extern void AlienBiteAttackHasHappened(void)
 {
 	AlienBiteAttackInProgress = true;

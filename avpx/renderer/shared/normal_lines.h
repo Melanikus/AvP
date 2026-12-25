@@ -1,4 +1,4 @@
-// The sums behind the NORMAL LINES view, with nothing of the game in them, so that tests/normal_lines_test.cpp can run them. Written 2026-11-06 by Melanikus for the AvP port.
+// The sums behind the NORMAL LINES view, with nothing of the game in them, so that tests/normal_lines_test.cpp can run them. Written 2026-11-06 for the AvP port.
 //
 // A "normal" is an arrow saying which way a point of a surface faces. Lights go by it, so a wrong one can paint a patch dark. This view stands each arrow up in the
 // level as a real line, so that a person can walk up to a dark patch and see what the lights were told about it. Walls hide the lines, the same as anything else in the level.
@@ -29,8 +29,10 @@
 #include <algorithm>
 #include <vector>
 
+// The name the view is given on the screen and in the log
 static char const * const kNormalLinesName = "NORMAL LINES";
 
+// The kinds of line, in the order they are drawn: the normal agrees with its polygon, leans, leans past 45 degrees, is zero, or belongs to a polygon the surface pictures leave out
 enum NormalLineKind
 {
 	kNormalAgrees,
@@ -49,20 +51,25 @@ float const kNormalLineFurthest = 20000.0f;     // past 20 metres a line is a co
 double const kNormalLineAgreeCosine = 0.99619470;   // the cosine of 5 degrees
 double const kNormalLineBadCosine = 0.70710678;     // the cosine of 45 degrees
 double const kNormalLineNoArea = 0.000001;      // the same as WorkOutPolygon in surface_normals.cpp: 0.001 long, squared
+// The most lines kept of the kind that agrees; it has a limit of its own so it cannot push out the kinds that matter
 int const kNormalLinePlentyOfAgreeing = 40000;
+// The most lines kept of each other kind
 int const kNormalLinePlentyOfTheRest = 20000;
 
+// The most lines kept of a kind
 inline int NormalLines_MostOfKind(int kind)
 {
 	return (kind == kNormalAgrees) ? kNormalLinePlentyOfAgreeing : kNormalLinePlentyOfTheRest;
 }
 
+// One end of a line: its place in the level and its colour
 struct NormalLineEnd
 {
 	float x, y, z;
 	uint8_t red, green, blue;
 };
 
+// What one frame found: the ends of the lines of each kind (two for a line), the counts of corners and polygons of each kind, and the counts of what was left out and why
 struct NormalLinesList
 {
 	std::vector<NormalLineEnd> ends[kNormalLineKinds];   // two for each line
@@ -79,6 +86,7 @@ struct NormalLinesList
 	int pastNinety;                    // of the ones that lean badly, how many are past 90 degrees, so pointing away from their polygon
 };
 
+// Empties the list and every count
 inline void NormalLines_Clear(NormalLinesList &list)
 {
 	for (int kind = 0; kind < kNormalLineKinds; kind++)
@@ -99,6 +107,7 @@ inline void NormalLines_Clear(NormalLinesList &list)
 	list.pastNinety = 0;
 }
 
+// The colour of a kind of line: green, amber, red, cyan or magenta
 inline void NormalLines_KindColour(int kind, uint8_t *red, uint8_t *green, uint8_t *blue)
 {
 	static uint8_t const colours[kNormalLineKinds][3] =
@@ -153,6 +162,7 @@ inline void NormalLines_Facing(const float *corners, int count, double *facing)
 	}
 }
 
+// True when the polygon the sums describe covers any area: its facing is not too short to be told
 inline bool NormalLines_HasArea(const double *facing)
 {
 	return facing[0] * facing[0] + facing[1] * facing[1] + facing[2] * facing[2] >= kNormalLineNoArea;
@@ -415,8 +425,10 @@ struct NormalLinesShape
 	int leaning;           // 5 to 45 degrees
 };
 
+// The most shapes named in the log
 int const kNormalLinesShapesKept = 64;
 
+// The shapes that hold leaning corners, kept to name in the log: how many, and how many did not fit
 struct NormalLinesShapes
 {
 	NormalLinesShape list[kNormalLinesShapesKept];
@@ -424,6 +436,7 @@ struct NormalLinesShapes
 	int notKept;   // shapes with leaning corners after the list was full
 };
 
+// Forgets the shapes noted
 inline void NormalLines_ForgetShapes(NormalLinesShapes &shapes)
 {
 	shapes.count = 0;
@@ -515,6 +528,7 @@ inline void NormalLines_DescribeShapes(const NormalLinesShapes &shapes, const ch
 	}
 }
 
+// True when this frame's lines are not the whole story: polygons that did not fit on the list of what was drawn, or lines past their limit
 inline bool NormalLines_StoppedShort(const NormalLinesList &list, int notNoted)
 {
 	if (notNoted > 0)

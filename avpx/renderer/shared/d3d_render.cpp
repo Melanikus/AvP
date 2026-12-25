@@ -29,30 +29,30 @@
 //   such a list puts its walls into the surface pictures before it goes, after its solid polygons and before its see-through ones, and the
 //   frame's later drawings add to them (KeepTheWallsOfAnEarlyDrawing), so the sun's pass no longer takes those walls for the sky
 //   the gun and the hands are lit by the sun, a first look (THE SUN ON THE GUN)
-// Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-19 for the AvP port:
 //   the level editor's world lines: up to kEditorWorldLinesMost (524288, was 4096), drawn from a vertex buffer of their own with the view and projection on the card (DrawEditorWorldLines)
-// Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-18 for the AvP port:
 //   the level editor's polygon view distance (R_SetEditorFarPlane): the projection's far plane at the editor's view distance. The game never sets it
-// Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-17 for the AvP port:
 //   the level editor's No Textures (R_SetEditorFillUntextured, RenderList.cpp): after the list is drawn, its textured polygons are drawn again as lines in one plain colour, unlit
 //   (DrawTheTexturedAsPlainLines), over the lit lines and around the filled untextured polygons. The game never sets it, so nothing here runs there
 //   the level editor's line for a polygon whose picture can't be had (R_SetEditorDrawPolylines, kshape.cpp) is white, as inteng draws it
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   DrawFilledOutlines, the level editor's switch to draw each solid polygon's outline over it (DrawOutlinesOverTheSolids); 0, as the
 //   game always has it, changes nothing; DrawFilledOutlinesColour, their colour, white unless the editor asks for another; and
 //   DrawFilledOutlinesLit, whether that colour is shown in the level's own light
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   the stars are drawn behind everything the level draws again, as in 1999, instead of in front of any cliff further than 65 metres
 //   away (#176, particle_depth.h)
 //   the lights' coronas are drawn before the gun, on a screen list of their own, instead of last of all with the HUD, where they showed
 //   through the gun and over the HUD (#178)
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   a polygon's corners are put in the middle of the texels they name, as the 1999 Direct3D code had them, so a smoothly filtered
 //   edge no longer takes colour from the texture's other edge (#148, texel_centre.h); the same for particles, which share one sheet
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   a small menu letter is skipped when the font picture is missing or empty, instead of being drawn with
 //   broken picture coordinates
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   with the surface pictures, a shadow's start depends on the polygon and the light, not on where the camera is
 //   a still light and a still shape keep their shadow prisms on the graphics card, and the prisms are only worked out again if something moves
 //   the same for a polygon's flat surface worked out each frame
@@ -62,7 +62,7 @@
 //   stops when its list says it has no room, and rain makes room the way the level's other shapes do. A frame that
 //   couldn't start draws nothing, and an overlay in two parts goes whole or not at all
 //   -shadowshoot: a key sends a ray through the crosshair, and the log says every shadow prism it goes through. It needs -dev
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a comparison of the two routes for the walls says how many pixels had a surface, and an error if none did
 //   -staticcomparedrop leaves half the walls out of the new route on the frames it compares, to prove the comparison notices
 //   a network game puts back whatever the command line changed about how shadows and lights are drawn
@@ -83,14 +83,14 @@
 //   the LAMPFOLLOW command says how long the shoulder lamp takes to catch up with the view
 //   the keys for the lighting, the shadows and the developers' views can be changed on the rendering page. The first two now work for everyone, and a control with the same key wins
 //   the LAMPSPOTSIZE and LAMPINTENSITY commands say how big and how strong its spot is, playing alone. A network game keeps them as built
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   the LAMPLOOK command says how the player's own lamp looks when it could be a real light: the real light, the real light with the
 //   painted spot over it, or painted only. A network game keeps it as built
-// Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port (R-LAMP-1):
+// Modified 2026-11-14 for the AvP port (R-LAMP-1):
 //   the LAMPSTRENGTH, LAMPHALFDISTANCE, LAMPCONE, LAMPSPILL, LAMPSHOULDER and LAMPSPOTHALFDISTANCE commands change the lamp's look, playing
 //   alone. A network game keeps them as built, and they're put back before the painted lamp sends any of them
 //   the glint where the painted lamp lands falls away with distance as its spot does
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the shoulder lamp is drawn before the gun, because drawn over it the lamp added the colour of the wall behind the gun, and the gun looked see-through
 //   up to 20 steady and 12 brief lights can cast shadows, and each light adds itself to the light total in a pass of its own, on the part of the screen it can reach
 //   a card that can't add to a float picture draws shadows without the surface pictures, and -shadownofloatblend asks for that on any card, so it can be tried
@@ -102,31 +102,30 @@
 //   the NORMAL LINES view, after NORMALS on J, stands the normals the surface pass gets up as lines in the level. See normal_lines.h
 //   the painted lamp has a wet glint, worked out per pixel, where its spot lands
 //   the PIXELGLOW, PIXELCURVE and PIXELLEVEL commands change how a lamp's light looks per pixel, playing alone, and the tag shows them. A network game keeps them as built
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   other marines' lamp beams are added onto the finished picture of the world, before the gun, and nothing changes in a frame with none
 //   the beams are added up in a picture of their own first, so that where they cross they're hardly brighter than one
 
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   error messages name this file by hand, from the top of the repository, instead of with __FILE__, which put the whole folder
 //   it was built in, with the name of whoever built it, into the game
 //   a tester's mark has its picture taken once the frame is drawn, before it's shown (mark_key.h)
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   the ALIEN WAYS view: with -dev -alienways, each alien's way is drawn through the level, coloured floor, wall and ceiling, never in a network
 //   game (#109; alien_ways_view.h)
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   the tag on the top right, which says how the shadows and the lighting are set, is off until it's asked for (F7, or -dev
 //   -statuson), so it no longer covers the game and the relay's line in play; F7 says in the log each time it shows or hides it
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   a run of Hudson playing a level on foot draws the way he means to walk and where he's been as real shapes in the level, with walls
 //   hiding them (only in such a run: a normal game draws none of it)
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   an animated polygon's corners are read in 16.16, as CreateTxAnimUVArray now gives them, so flowing animated textures move smoothly
-//   (#97, reported by Bobblen). See texture_animation.h
-// Modified 2026-12-01 by Melanikus (Drake) for the AvP port:
+//   (#97). See texture_animation.h
+// Modified 2026-12-01 for the AvP port:
 //   a video screen's frame goes into its texture only through FMVTexture_CopyFrame (FmvCutscenes.h), which refuses a texture any row of it wouldn't fit
-//   (Bishop's FMV index card)
 #include "console.h"
-#include "debug_view.h"      // the normals view (Drake 11-20)
+#include "debug_view.h"      // the normals view (2026-11-20)
 #include "OnScreenKeyboard.h"
 #include "TextureManager.h"
 #include "r2base.h"
@@ -165,12 +164,12 @@
 #include "pheromone.h"
 #include "tables.h"
 #include "particle.h"
-#include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA (Frost 2026-11-29)
-#include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test (Frost 2026-11-29)
-#include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test (Frost 2026-11-30)
-#include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start (Drake 2026-11-29, a proof)
-#include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (Dietrich 2026-11-30)
-#include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (Frost 2026-11-30)
+#include "avpx_data.h"   // AvPx's own water surfaces, from the level's AVPXDATA (2026-11-29)
+#include "avpx_water_card.h"   // the sums AvPx's water on the card makes on the processor, tried by avpx_water_card_test (2026-11-29)
+#include "avpx_list_room.h"    // the room AvPx's rain and waterfalls leave the rest of the frame, tried by render_list_test (2026-11-30)
+#include "avpx_rain_roofs.h"   // where AvPx's rain can fall in each ticked module, a roof map made at the level's start (2026-11-29, a proof)
+#include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (2026-11-30)
+#include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
 #include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
 #include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
@@ -252,7 +251,9 @@
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
 static const char kThisFile[] = "avpx/renderer/shared/d3d_render.cpp";
 
+// frustumCull: no code reads it now.
 bool frustumCull = false;
+// gunLayer: the gun's and the hands' polygons are being drawn now (they go on weaponList).
 bool gunLayer = false;
 // THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look): set when a polygon of the gun goes on weaponList on a frame the sun
 // lights the gun, so the list is drawn with lightGunSun.psh, which reads the corners' facing; cleared with the list
@@ -261,21 +262,30 @@ static bool gunListFacesTheSun = false;
 #define FMV_ON 0
 #define FMV_SIZE 128
 
+// FMVTextureHandle, NoiseTextureHandle: no code reads them now.
 AVPTEXTURE FMVTextureHandle[4];
-AVPTEXTURE NoiseTextureHandle;
+AVPTEXTURE NoiseTextureHandle;   // see FMVTextureHandle
 
+// WaterXOrigin, WaterZOrigin: the corner of the stock water's mesh in the world, set where each level's water is drawn.
 int WaterXOrigin;
-int WaterZOrigin;
+int WaterZOrigin;   // see WaterXOrigin
+// WaterUScale, WaterVScale: how fast the water's picture repeats across the mesh.
 float WaterUScale;
-float WaterVScale;
+float WaterVScale;   // see WaterUScale
 
+// MeshZScale, MeshXScale: the size of one square of the water's or the waterfall's mesh, set for each level's water.
 int MeshZScale;
-int MeshXScale;
+int MeshXScale;   // see MeshZScale
+// WaterFallBase: the height at which the waterfall's spray stops (particle.cpp reads it).
 int WaterFallBase;
 
+// MeshWorldVertex: where each of the water mesh's 256 corners reads the water's picture, from its place in the world, waved by its
+// ripple.
 VECTORCH MeshWorldVertex[256];
+// MeshVertexColour: each corner's colour by the vision mode, and how see-through it is, less where a ripple lifts it.
 uint32_t MeshVertexColour[256];
 
+// WireFrameMode: the console's WIREFRAMEMODE: 0 off, 1 the level, 2 the objects, 3 everything drawn as lines.
 int WireFrameMode;
 
 // The level editor's Filled polyline switch (AVP_OpenInteng's View menu). At 0, the game's own way, each polygon is drawn once. At 1,
@@ -286,7 +296,7 @@ int DrawFilledOutlines = 0;
 
 // The outlines' one colour, 0xRRGGBB (red in the high byte, blue in the low one): white, unless the level editor asks for another (its
 // unlit wireframe is green). Only the editor sets it, like DrawFilledOutlines. Only the low 24 bits are read, so any number at all is a
-// colour, and the outlines are always fully opaque. (Modified 2026-11-14 by Melanikus for the AvP port: the colour can be chosen.)
+// colour, and the outlines are always fully opaque. (Modified 2026-11-14 for the AvP port: the colour can be chosen.)
 int DrawFilledOutlinesColour = 0xFFFFFF;
 
 // Whether the outlines' colour is shown in the level's own light (1: the colour times each corner's light, the editor's lit green
@@ -297,16 +307,21 @@ int DrawFilledOutlinesLit = 0;
 // only the editor changes it, for the hidden-line look, where a faint fight with the black faces shows as a dashed edge.
 float DrawFilledOutlinesDepthBias = -0.00001f;
 
+// FMVParticleColour: the colour of the flames over the screen while the player burns (D3D_PlayerOnFireOverlay), set by the vision
+// mode (vision.cpp).
 uint32_t FMVParticleColour;
 
+// kNumMeshVerts: the water mesh's corners: 16 by 16.
 const int kNumMeshVerts = 256;
 const uint32_t kNumMeshIndices = 15 * 15 * 6;   // the mesh's 15 x 15 squares, two triangles each (D3D_DrawMoltenMetalMesh_Unclipped): 1,350
+// MeshVertex: the water mesh's corners: placed and rippled in the world, then turned into the view.
 VECTORCH MeshVertex[kNumMeshVerts];
 
-extern void DrawParticles();
-extern void DrawCoronas();
-extern bool IsDemoVersion();
+extern void DrawParticles();   // defined below
+extern void DrawCoronas();   // defined below
+extern bool IsDemoVersion();   // avpx/game/main/game.cpp: whether this is the demo
 
+// NumberOfLandscapePolygons: view.cpp adds to it; no code reads it now.
 int NumberOfLandscapePolygons;
 
 // set to 'null' texture initially
@@ -322,68 +337,83 @@ const float zFar  = 8000000.0f;
 
 // extern variables
 #ifdef USE_D3D9
-extern D3DINFO    d3d;
+extern D3DINFO    d3d;   // the renderer's record (d3_func.cpp)
 #else
 // Without Direct3D 9 the renderer's record lives here, in the file that draws with it (render_common.h; added 2026-12-15 for the AvP port)
 RenderCommon d3d;
 #endif
-extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
-extern VIEWDESCRIPTORBLOCK* Global_VDB_Ptr;
-extern float CameraZoomScale;
-extern float p, o;
-extern DISPLAYBLOCK *Player;
-extern DISPLAYBLOCK *ActiveBlockList[];
-extern DISPLAYBLOCK *OnScreenBlockList[];
-extern int HUDScaleFactor;
-extern int NumOnScreenBlocks;
-extern char LevelName[];
-extern int NumActiveBlocks;
-extern unsigned char GammaValues[256];
-extern int GlobalAmbience;
-extern char CloakedPredatorIsMoving;
+extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;   // the screen's size
+extern VIEWDESCRIPTORBLOCK* Global_VDB_Ptr;   // the view being drawn (view.cpp)
+extern float CameraZoomScale;   // the zoom (kshape.cpp)
+extern float p, o;   // the projection's stretch up and across (kshape.cpp)
+extern DISPLAYBLOCK *Player;   // the player's object
+extern DISPLAYBLOCK *ActiveBlockList[];   // the objects in play
+extern DISPLAYBLOCK *OnScreenBlockList[];   // the objects on screen this frame
+extern int HUDScaleFactor;   // the HUD's scale (d3d_hud.cpp)
+extern int NumOnScreenBlocks;   // how many are on screen
+extern char LevelName[];   // the level's name
+extern int NumActiveBlocks;   // how many objects are in play
+extern unsigned char GammaValues[256];   // the brightness table each corner's colour goes through
+extern int GlobalAmbience;   // the level's ambient light
+extern char CloakedPredatorIsMoving;   // named only: no code reads or sets it
 
 // extern functions
 extern void BuildFrustum();
-extern BOOL LevelHasStars;
-extern void HandleRainShaft(MODULE *modulePtr, int bottomY, int topY, int numberOfRaindrops);
-extern void RenderMirrorSurface(void);
-extern void RenderMirrorSurface2(void);
-extern void RenderParticlesInMirror(void);
-extern void CheckForObjectsInWater(int minX, int maxX, int minZ, int maxZ, int averageY);
-extern void HandleRain(int numberOfRaindrops);
-extern void RenderSky(void);
-extern void RenderStarfield(void);
-extern void ScanImagesForFMVs();
-extern bool CheckPointIsInFrustum(R_VECTOR3 *point);
-extern bool CreateVolatileResources();
-extern bool ReleaseVolatileResources();
-void ColourFillBackBuffer(int FillColour);
+extern BOOL LevelHasStars;   // the level has a starfield (projload.cpp)
+extern void HandleRainShaft(MODULE *modulePtr, int bottomY, int topY, int numberOfRaindrops);   // particle.cpp: rain down one shaft
+extern void RenderMirrorSurface(void);   // kshape.cpp: dirt on the smaller mirror
+extern void RenderMirrorSurface2(void);   // kshape.cpp: dirt on the larger mirror
+extern void RenderParticlesInMirror(void);   // particle.cpp: the particles' reflections
+extern void CheckForObjectsInWater(int minX, int maxX, int minZ, int maxZ, int averageY);   // particle.cpp: the rings where things touch the water
+extern void HandleRain(int numberOfRaindrops);   // particle.cpp: the rain round the player
+extern void RenderSky(void);   // kshape.cpp: the level's clouds
+extern void RenderStarfield(void);   // kshape.cpp: the stars
+extern void ScanImagesForFMVs();   // FmvCutscenes.cpp: finds the level's pictures that show films
+extern bool CheckPointIsInFrustum(R_VECTOR3 *point);   // whether a point is inside the frustum
+extern bool CreateVolatileResources();   // d3_func.cpp: makes again what lives on the card alone
+extern bool ReleaseVolatileResources();   // d3_func.cpp: lets go of it, before a reset
+void ColourFillBackBuffer(int FillColour);   // clears the back buffer to one colour (d3_func.cpp)
 
-int LightIntensityAtPoint(VECTORCH *pointPtr);
+int LightIntensityAtPoint(VECTORCH *pointPtr);   // kshape.cpp: the light that reaches a point
+// currentCameraZoomScale: no code reads it now.
 static float currentCameraZoomScale = 1.0f;
 
+// mainVertex, mainIndex: the main list's corners and corner numbers, while its buffers are open (LockExecuteBuffer).
 D3DLVERTEX *mainVertex = NULL;
-uint16_t *mainIndex = NULL;
+uint16_t *mainIndex = NULL;   // see mainVertex
 
+// orthoVertex, orthoIndex: the screen list's (the HUD's and the coronas').
 ORTHOVERTEX *orthoVertex = NULL;
-uint16_t *orthoIndex = NULL;
+uint16_t *orthoIndex = NULL;   // see orthoVertex
 
+// particleVertex, particleIndex: the particles' list's.
 PARTICLEVERTEX *particleVertex = NULL;
-uint16_t *particleIndex = NULL;
+uint16_t *particleIndex = NULL;   // see particleVertex
 
+// decalVertex, decalIndex: the decals' list's.
 DECAL_VERTEX *decalVertex = NULL;
-uint16_t *decalIndex = NULL;
+uint16_t *decalIndex = NULL;   // see decalVertex
 
+// pVb: the next free corner of the particles' buffer this frame.
 static uint32_t pVb = 0;
+// vb: the next free corner of the main buffer (the level's, the objects' and the gun's).
 static uint32_t vb = 0;
+// decalVb: the next free corner of the decals' buffer.
 static uint32_t decalVb = 0;
+// orthoVBOffset: the next free corner of the screen list's buffer.
 static uint32_t orthoVBOffset = 0;
+// NumberOfRenderedTriangles: no code reads it now.
 static uint32_t NumberOfRenderedTriangles = 0;
 
+// particleList: the particles.
 RenderList *particleList = 0;
+// mainList: the level and the objects.
 RenderList *mainList  = 0;
+// orthoList: the HUD and the rest of what is drawn on the screen itself, drawn after the gun.
 RenderList *orthoList = 0;
+// decalList: the decals.
 RenderList *decalList  = 0;
+// weaponList: the gun and the hands, drawn after the world (they share the main list's buffers).
 RenderList *weaponList = 0;
 
 // The lights' coronas, on a screen list of their own. It shares the screen list's buffers, but it's drawn before the gun, where orthoList,
@@ -403,6 +433,7 @@ void RenderListInit()
 	weaponList   = new RenderList("weaponList",   80,  &d3d.mainVB,  &d3d.mainIB,  &d3d.mainDecl);
 }
 
+// RenderListDeInit: lets every list go.
 void RenderListDeInit()
 {
 	delete particleList;
@@ -424,6 +455,7 @@ void RenderListDeInit()
 	weaponList = 0;
 }
 
+// renderParticle: a particle and its four corners, kept to be drawn with the others of its kind.
 struct renderParticle
 {
 	PARTICLE		particle;
@@ -432,8 +464,10 @@ struct renderParticle
 
 // particle buckets
 std::vector<std::vector<renderParticle> > particleBucket;
+// pbInit: particleBucket has its places (AddParticle).
 bool pbInit = false;
 
+// renderCorona: a light's glow kept to be drawn: the particle, its point in the view, its corners and how it is see-through.
 struct renderCorona
 {
 	PARTICLE		particle;
@@ -441,10 +475,13 @@ struct renderCorona
 	uint32_t		numVerts;
 	int				translucency;
 
+	// Sorts the glows by how they are see-through, so each kind is drawn together.
 	inline bool operator<(const renderCorona& rhs) const {return translucency < rhs.translucency;}
 };
 
+// particleArray: no code reads it now.
 std::vector<renderParticle> particleArray;
+// coronaArray: this frame's glows (AddCorona), drawn by DrawCoronas.
 std::vector<renderCorona>   coronaArray;
 
 // temp
@@ -452,19 +489,20 @@ inline float FMV_WPos2DC(int32_t pos)
 {
 	return (float(pos / (float)640) * 2) - 1;
 }
+// FMV_HPos2DC: a place down a screen 480 high as -1 to 1 (FMV_WPos2DC above does the same across one 640 wide).
 inline float FMV_HPos2DC(int32_t pos)
 {
 	return (float(pos / (float)480) * 2) - 1;
 }
 
 // True only while the menus' starfield is drawn (menus.cpp, DrawMainMenusBackdrop), which keeps the screen's whole width while everything
-// else of the menus keeps its true shape (menu_shape.h says why: the owner's choice, 2026-11-10). Each quad's place is worked out as it's
-// drawn (DrawQuad), so this only has to be true around that one draw. Added 2026-11-10 by Melanikus for the AvP port.
+// else of the menus keeps its true shape (menu_shape.h says why: chosen 2026-11-10). Each quad's place is worked out as it's
+// drawn (DrawQuad), so this only has to be true around that one draw. Added 2026-11-10 for the AvP port.
 bool MenuBackdropFullWidth = false;
 
 // How much of the screen's width the menus' grid takes (menu_shape.h): the 4:3 part in the middle of a wider screen, so the grid has one
 // scale both ways; the whole of a 4:3 or narrower one, as always. Films are drawn by FMV_WPos2DC, above, and keep the whole width, as does
-// the starfield (MenuBackdropFullWidth). Added 2026-11-10 by Melanikus for the AvP port.
+// the starfield (MenuBackdropFullWidth). Added 2026-11-10 for the AvP port.
 static float MenuWidthShare(void)
 {
 	return MenuShape_WidthShare(ScreenDescriptorBlock.SDB_Width, ScreenDescriptorBlock.SDB_Height, MenuBackdropFullWidth);
@@ -474,11 +512,11 @@ static float MenuWidthShare(void)
 // pixels whatever the game's menus are doing, so WPos2DC and HPos2DC below read each place as one of its pixels, as they do while a level
 // is running. Without it, outside a running level, they read a place as a point on the menus' 640 by 480 grid stretched over the whole
 // chain: on one 1024 wide, everything the editor's panels drew came out 1.6 times as far from the corner as it was placed, so a click on
-// the right of its first menu's title opened the second (Melanikus, 2026-11-14). Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
+// the right of its first menu's title opened the second (seen 2026-11-14). Added 2026-11-14 for the AvP port.
 static bool drawingToChain = false;
 
 // R-DRAW-CHAIN-1 D4 (renderer.h): the editor adds its panels to the game's own frame, so it asks for places in pixels for as long as it does
-// (drawingToChain above says what that changes). Added 2026-11-15 by Melanikus (Dietrich) for the AvP port.
+// (drawingToChain above says what that changes). Added 2026-11-15 for the AvP port.
 void R_SetScreenPlacesInPixels(bool inPixels)
 {
 	drawingToChain = inPixels;
@@ -508,6 +546,7 @@ inline float HPos2DC(int32_t pos)
 	}
 }
 
+// staticDecalsTest: nothing sets it, and its one reader is under #if 0.
 bool staticDecalsTest = false;
 
 // lock our dynamic vertex and index buffers, and reset counters and array indexes used to keep 
@@ -523,6 +562,8 @@ int NormalLinesOn = 0;
 // The developer's keys and views ask it, so they work in a skirmish played alone and stay off with anyone else in the game
 extern bool Net_NobodyElseCanBeHere();
 
+// NormalLinesPolygon: one polygon noted for the NORMAL LINES view: where its corners are in the game's list and in normalLinesCorners,
+// and what it was drawn as.
 struct NormalLinesPolygon
 {
 	uint32_t firstVertex;   // its first corner's place in the game's list of vertices, and so in the list of normals
@@ -533,25 +574,27 @@ struct NormalLinesPolygon
 	bool hasPolygonList;
 };
 
+// kNormalLinesMostPolygons, kNormalLinesMostCorners: the most noted in one frame; the rest are counted in normalLinesNotNoted.
 static const size_t kNormalLinesMostPolygons = 16384;
-static const size_t kNormalLinesMostCorners = 65536;
-static std::vector<NormalLinesPolygon> normalLinesPolygons;
-static std::vector<float> normalLinesCorners;
-static int normalLinesNotNoted = 0;
-static void DrawNormalLines();
-static void DrawAlienWays();
+static const size_t kNormalLinesMostCorners = 65536;   // see kNormalLinesMostPolygons
+static std::vector<NormalLinesPolygon> normalLinesPolygons;   // this frame's noted polygons
+static std::vector<float> normalLinesCorners;   // their corners, three numbers each
+static int normalLinesNotNoted = 0;   // how many polygons did not fit
+static void DrawNormalLines();   // the NORMAL LINES view (below)
+static void DrawAlienWays();   // the aliens' ways, -dev -alienwaysview (below)
 struct EditorLineSlot;
-static void DrawEditorWorldLines(EditorLineSlot &slot);
-static void DrawEditorWorldTriangles();
+static void DrawEditorWorldLines(EditorLineSlot &slot);   // the level editor's lines of one slot (below)
+static void DrawEditorWorldTriangles();   // the level editor's filled triangles (below)
 static std::vector<EditorWorldTriangle> editorWorldTriangles;   // R_SetEditorWorldTriangles: the level editor's filled flat triangles in the 3D view (empty in the game)
 static std::vector<EditorWorldTriangle> editorWorldTrianglesLater;   // added 2026-12-08 for the AvP port, for the level editor's ground inset: R_SetEditorWorldTrianglesSlot(1, ...), for a view drawn after the main one
-static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triangles, bool countGroups);
-// THE LEVEL EDITOR'S LINES, ONE LIST A VIEW (Frost 2026-11-21, the owner's live plot: "I want to see the modules updating on the map as they are build and the little image
-// should show progress as volumes are being placed on it"). Slot 0 is R_SetEditorWorldLines' own list, as before; slot 1 is a second list for a view drawn after the main view
+static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triangles, bool countGroups);   // one list of them (below)
+// THE LEVEL EDITOR'S LINES, ONE LIST A VIEW (2026-11-21, for the live plot: the modules update on the map as they are built, and the little picture
+// shows progress as volumes are placed on it). Slot 0 is R_SetEditorWorldLines' own list, as before; slot 1 is a second list for a view drawn after the main view
 // (the plot's inset). Each slot keeps its own copy on the card, so one slot's lines changing never sends the other's again. A drawing gives lines only to the slot asked for:
 // the frame's last drawing to editorFinalLinesSlot's (0, as before, until the editor says otherwise), an R_EditorFlushWorldWithLines drawing to its own, and the game's own
 // early drawings (a list full in the middle of a frame) to none. Empty in the game: the game never sets lines.
 static const int kEditorLineSlots = 2;
+// EditorLineSlot: one view's lines of the level editor, and the card's copy of them (see above).
 struct EditorLineSlot
 {
 	std::vector<EditorWorldLine> lines;   // the lines of one view, in the level's own places
@@ -560,14 +603,18 @@ struct EditorLineSlot
 	size_t room;                          // how many lines it has room for
 	LPDIRECT3DDEVICE9 device;             // the device it was made on
 };
+// editorLineSlots: slot 0, the main view; slot 1, a view drawn after it.
 static EditorLineSlot editorLineSlots[kEditorLineSlots] = {};
 static int editorFinalLinesSlot = 0;     // R_SetEditorFinalLinesSlot: the slot the frame's last drawing draws (-1: none)
 static int editorLinesThisFlush = -1;    // R_EditorFlushWorldWithLines: the slot the early drawing in hand draws (-1: none, as in every early drawing of the game's own)
 static void LetGoOfEditorLinesBuffer(EditorLineSlot &slot);   // the card's copy of a slot's lines is let go (none are drawn any more)
 extern float ViewMatrix[12];   // the camera's view of the level for this frame, set once by TranslationSetup (kshape.cpp)
-void ToyShadows_WhatIsBeingDrawn(int *shapeNumber, int *behaviour, bool *hasPolygonList);
-char const *GetLoadedShapeName(int position);
+void ToyShadows_WhatIsBeingDrawn(int *shapeNumber, int *behaviour, bool *hasPolygonList);   // kshape.cpp: the shape and the behaviour being drawn, for the log
+char const *GetLoadedShapeName(int position);   // chunk_load.cpp: a shape's name from its place, for a developer's log
 
+// LockExecuteBuffer: opens the frame's buffers for writing (the particles', the main list's, the screen list's and the decals'), the
+// surface normals too when the shadow pass or the shoulder lamp may read them, and starts every list empty; false when the buffers are
+// not there (while the card is got back).
 static bool LockExecuteBuffer()
 {
 	ProcessorStageClock clock(kProcessorLocks);
@@ -710,14 +757,14 @@ static bool UnlockExecuteBufferAndPrepareForUse()
 // True between the start of a frame and its end, if the frame could start. The graphics card can refuse to start one, and the game carries on running anyway.
 static bool frameIsOpen = false;
 
-static bool ExecuteBuffer();
-static bool MainDrawUsesHeights();
-static void DrawSolidsWithHeights();
+static bool ExecuteBuffer();   // draws everything waiting in the lists, in the frame's order (below)
+static bool MainDrawUsesHeights();   // whether the main draw goes through the height pictures (below)
+static void DrawSolidsWithHeights();   // the solid polygons by the height-marching shader (below)
 
 // Did the last main draw go through the heights? The tag says so, because Relief map being chosen doesn't mean it could be drawn.
 static bool mainDrawUsedHeights = false;
 
-// Added 2026-11-09 by Melanikus for the AvP port (#177): true while the frame is in its stretch of see-through polygons without depth
+// Added 2026-11-09 for the AvP port (#177): true while the frame is in its stretch of see-through polygons without depth
 // (D3D_SeeThroughWithoutDepth_Begin and _End, below), so a list drawn and started again in the middle of the stretch gets its start again
 static bool seeThroughWithoutDepth = false;
 
@@ -747,24 +794,28 @@ static void FlushLists()
 	RenderListLinesNow = linesNow;
 }
 
+// cot: the cotangent of an angle in radians, one over its tangent.
 float cot(float in)
 {
 	return 1.0f / tan(in);
 }
 
+// toyFinalFlush: the lists are being drawn for the frame's end, not early because one was full.
 static bool toyFinalFlush = false;
 
 // Were the surface pictures drawn this frame? A picture left from an earlier frame would show the lamp on walls that aren't there any more.
 static bool surfacePicturesAreFromThisFrame = false;
 
-static void DrawShoulderLamp();
-static void DrawTheLampOnTheGlass();
+static void DrawShoulderLamp();   // the shoulder lamp's spot and cone (below)
+static void DrawTheLampOnTheGlass();   // the lamp on the glass (below)
 static bool shoulderLampDrawnThisFrame = false;   // the lamp's block below ran on this frame's last drawing, so the glass after it takes its light (added 2026-12-21 for the AvP port)
-static void DrawLampBeams();
+static void DrawLampBeams();   // the other marines' lamps' beams (below)
 static void DrawUnderwater(bool gunDrawn);   // the look under AvPx's water (underwater_view.h; added 2026-12-05 for the AvP port)
-static void DrawEditorOrthoViews();
+static void DrawEditorOrthoViews();   // the level editor's flat views (below)
+// editorOrthoOn: the level editor's flat views are on (R_SetEditorOrthoViews).
 static bool editorOrthoOn = false;
 static bool editorMainBoxOn = false;   // R_SetEditorMainViewport: the world is drawn into a box of the window
+// editorMainBox: that box: left, top, width and height in pixels.
 static int editorMainBox[4] = { 0, 0, 0, 0 };
 static bool editorLaterViewThisFrame = false;   // added 2026-12-08 for the AvP port, for the level editor's ground inset: R_EditorClearBox said a view is drawn after the main one this frame (R_EditorLaterViewBox)
 static bool backdropClearedThisFrame = false;   // FillTheBackdrop: the frame's first backdrop cleared the whole window; a later view's clears only its box
@@ -772,11 +823,12 @@ static bool backdropClearedThisFrame = false;   // FillTheBackdrop: the frame's 
 // D3D_DrawBackdrop), so this is set there and cleared as each frame begins. A frame with no view, as the press-any-key screen after a
 // level loads, or a menu page, has no sky, so the sun's pass leaves it alone (SunIsDrawnThisFrame)
 static bool levelViewDrawnThisFrame = false;
-void LampBeams_Forget();
-static void DrawLampGlint(float strength, float wide, const float *aim, const float *spot);
-static void DrawSurfacePicturesForTheLamp();
-bool ToyShadows_ShoulderLampIsChosen();
+void LampBeams_Forget();   // kshape.cpp: forgets the beams of the last frame
+static void DrawLampGlint(float strength, float wide, const float *aim, const float *spot);   // the wet glint where the painted lamp lands (below)
+static void DrawSurfacePicturesForTheLamp();   // the surface pictures for the lamp and the sun (below)
+bool ToyShadows_ShoulderLampIsChosen();   // kshape.cpp: the lamp is a real light this frame
 static int toyEarlyFlushes = 0;     // how often the lists were drawn before the end of a frame, since the last report
+// earlyFlushThisFrame: the lists were drawn early on this frame.
 static bool earlyFlushThisFrame = false;
 static long long earlyFlushesEver = 0;   // the same, never set back: AvPx's rain log line gives how many came in its 300 frames, which must be 0
 // THE WALLS OF A LIST DRAWN EARLY (added 2026-12-06 for the AvP port; see SurfacePicturesMayBeDrawnThisFrame): since the last report, the
@@ -790,15 +842,15 @@ static long long earlyFlushesEver = 0;   // the same, never set back: AvPx's rai
 // asked whether the lamp could be drawn, not whether it was asked for (modified 2026-12-08 for the AvP port; see
 // SurfacePicturesMayBeDrawnThisFrame)
 static int earlyListsOfPictureFrames = 0;
-static unsigned long long cornersDrawnEarlyWithoutPictures = 0;
+static unsigned long long cornersDrawnEarlyWithoutPictures = 0;   // their corners that never reached the pictures
 static bool surfacePicturesHoldEarlyWalls = false;   // a list drawn early this frame has put its walls into the surface pictures
 // A list drawn early whose walls were not kept, because the frame's surface pictures were not due when it went
 // (SurfacePicturesMayBeDrawnThisFrame said no): this frame's, and their corners. If the frame's last drawing draws the pictures after all,
 // those walls never reached them, and the report counts them with the rest (added 2026-12-07 for the AvP port)
 static int earlyListsNotKeptThisFrame = 0;
-static unsigned long long cornersNotKeptThisFrame = 0;
-static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device);
-static void KeepTheWallsOfAnEarlyDrawing();
+static unsigned long long cornersNotKeptThisFrame = 0;   // and their corners
+static bool SurfacePicturesMayBeDrawnThisFrame(LPDIRECT3DDEVICE9 device);   // whether this frame's surface pictures may be drawn (below)
+static void KeepTheWallsOfAnEarlyDrawing();   // puts an early list's walls into the surface pictures (below)
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
 static void EmptyThePictures(LPDIRECT3DDEVICE9 device, const D3DVIEWPORT9 &whole);   // (added 2026-12-08 for the AvP port, for the level editor's ground inset: R_EditorClearBox)
 #endif   // USE_D3D9
@@ -808,28 +860,30 @@ static void EmptyThePictures(LPDIRECT3DDEVICE9 device, const D3DVIEWPORT9 &whole
 // frame's last drawing (ExecuteBuffer) then measures what was added after the glass (the weapon, the HUD's models, the grappling hook), only when no
 // early flush came in between
 static bool afterAvPxOpen = false;
-static uint32_t afterAvPxCorners = 0, afterAvPxGlass = 0;
-static long long afterAvPxFlushes = 0;
-static uint32_t afterAvPxMostGlass = 0, afterAvPxMostRest = 0;
+static uint32_t afterAvPxCorners = 0, afterAvPxGlass = 0;   // the main list's corners and the glass still to come, when AvPx's writers ended
+static long long afterAvPxFlushes = 0;   // the early flushes so far then
+static uint32_t afterAvPxMostGlass = 0, afterAvPxMostRest = 0;   // the most of each seen after them
 
 // The allowance AvPx's waterfalls leave for the weapon and the HUD (avpx_list_room.h): learned from each frame's last drawing, and kept for the whole
 // run (it never shrinks), so a level or a species that needs more is learned once
 static uint32_t avpxRoomForTheHud = AvPxListRoom::kLeast;
 
-// EVERY EARLY FLUSH NAMED IN THE LOG (Bishop, 2026-11-30, after the Predator storm runs: 2 of 2 runs of one build flushed, 0 of 5 of a build with this
+// EVERY EARLY FLUSH NAMED IN THE LOG (2026-11-30, after the Predator storm runs: 2 of 2 runs of one build flushed, 0 of 5 of a build with this
 // line, so the line is in every build): an early flush draws the walls before their lights and shadows, so it must never happen; when one does,
 // its line says the frame, whether AvPx's main list writers were done, the list's corners, theirs at the end, the glass, the allowance, whether
 // the weapon was being drawn and the polygon being written. At most kEarlyFlushLinesALevel lines a level
 static int const kEarlyFlushLinesALevel = 20;
-static int earlyFlushLines = 0;
+static int earlyFlushLines = 0;   // how many this level has had
 
+// AvPxEarlyFlushLines_Forget: a new level may log its early flushes again.
 void AvPxEarlyFlushLines_Forget()
 {
 	earlyFlushLines = 0;
 }
 
-extern bool gunLayer;
+extern bool gunLayer;   // defined above
 
+// EarlyFlush_Say: the early flush's line in the log, at most kEarlyFlushLinesALevel a level.
 static void EarlyFlush_Say()
 {
 	extern int GlobalFrameCounter;
@@ -846,31 +900,32 @@ static void EarlyFlush_Say()
 	          + (gunLayer ? "being drawn" : "not being drawn") + ", a polygon of " + std::to_string(RenderPolygon.NumberOfVertices) + " corners"
 	          + (earlyFlushLines == kEarlyFlushLinesALevel ? " (the last line this level)" : ""));
 }
-static void ToyShadows_Draw();
-static void DrawTheSun();
-static void DrawTheSkyBehindTheEditor();
-static bool TheEditorsSkyIsDue();
-static bool SunIsDrawnThisFrame();
-static bool GunSunIsLitThisFrame();
-static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device);
-static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device);
+static void ToyShadows_Draw();   // the shadow pass (below)
+static void DrawTheSun();   // the sun's pass (below)
+static void DrawTheSkyBehindTheEditor();   // the sun and the sky's bodies behind the level editor's view (below)
+static bool TheEditorsSkyIsDue();   // whether that is drawn this frame (below)
+static bool SunIsDrawnThisFrame();   // whether the sun's pass runs this frame (below)
+static bool GunSunIsLitThisFrame();   // whether the sun lights the gun this frame (below)
+static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device);   // puts the sun's numbers and pictures on the card for lightGunSun.psh (below)
+static void GunSun_TakeOffTheCard(LPDIRECT3DDEVICE9 device);   // takes them off again (below)
 #ifndef USE_D3D9
-static void GunSun_PutOnTheCardThroughTheSeam();
-static void GunSun_TakeOffTheCardThroughTheSeam();
+static void GunSun_PutOnTheCardThroughTheSeam();   // the same with any other renderer (below)
+static void GunSun_TakeOffTheCardThroughTheSeam();   // and off (below)
 #endif
-static void DrawOutlinesOverTheSolids();
-static void DrawTheSelectedInGreen();
-static void DrawTheKeptMarks();
-static void DrawTheTexturedAsPlainLines();
+static void DrawOutlinesOverTheSolids();   // the level editor's outlines over the solid polygons (below)
+static void DrawTheSelectedInGreen();   // the level editor's selected objects again, in green (below)
+static void DrawTheKeptMarks();   // the level editor's marks kept under AvPx's lighting (below)
+static void DrawTheTexturedAsPlainLines();   // the level editor's No Textures lines (below)
 
 // THE LEVEL EDITOR'S MARKS UNDER AvPx's LIGHTING (R_SetEditorTintLook, renderer.h; editor_kept_marks.h says why). The look the editor asked for: 0 (the game's, and
 // every unlit view), 1 or 2. With 1 or 2, D3D_ZBufferedGouraudTexturedPolygon_Output and D3D_ZBufferedGouraudPolygon_Output keep each marked polygon of the level
 // they write, and DrawTheKeptMarks draws the marks after the lights and the sun. Room for 262,144 corners (about 7 MB): a large level's marks fill a few tens of
 // thousands; any polygon past that isn't kept and keeps its mark the old way.
 static int editorTintLook = 0;
-static uint32_t const kEditorKeptCornersMost = 262144;
-static EditorKeptMarks<D3DLVERTEX> editorKeptMarks(kEditorKeptCornersMost);
+static uint32_t const kEditorKeptCornersMost = 262144;   // the most corners kept
+static EditorKeptMarks<D3DLVERTEX> editorKeptMarks(kEditorKeptCornersMost);   // the kept marks
 
+// R_SetEditorTintLook: the look the editor asks for, 0, 1 or 2 (anything else is 0); a change forgets the marks kept.
 void R_SetEditorTintLook(int look)
 {
 	int const asked = (look == 1 || look == 2) ? look : 0;
@@ -888,34 +943,34 @@ void R_SetEditorTintLook(int look)
 // pass), and only when the keeper has room for it.
 struct EditorMarkKeeping
 {
-	explicit EditorMarkKeeping(bool levelPolygon, uint32_t corners)
+	explicit EditorMarkKeeping(bool levelPolygon, uint32_t corners)   // decides it for one polygon
 	{
 		RenderListKeepNow = levelPolygon && editorTintLook != 0 && RenderListTintNow && !RenderListLinesNow && WireFrameMode == 0
 		                    && editorKeptMarks.HasRoomFor(corners);
 	}
 
-	~EditorMarkKeeping() { RenderListKeepNow = false; }
+	~EditorMarkKeeping() { RenderListKeepNow = false; }   // not kept, on every way out
 
-	bool Keeps() const { return RenderListKeepNow; }
+	bool Keeps() const { return RenderListKeepNow; }   // whether this one is kept
 };
 
 extern bool EditorFillUntextured;   // RenderList.cpp: the level editor's No Textures fill (R_SetEditorFillUntextured)
-extern int EditorSelectedCount;
+extern int EditorSelectedCount;   // how many objects the editor has selected (below)
 extern const struct section_data *EditorSelectedSection;   // hmodel.cpp: the selected hierarchy section (editor only)
-extern int EditorHighlightedCount;
-static void ToyForgetCasters();
-static void ViewSwitches_ApplyAsked();
-static void ShadowStatus_Draw();
-static void DrawTheSunsLabel();
+extern int EditorHighlightedCount;   // how many polygons the editor highlights (below)
+static void ToyForgetCasters();   // forgets the frame's shadow casters, for the next frame (below)
+static void ViewSwitches_ApplyAsked();   // where LIGHTING and SHADOWS change, after the shadows (below)
+static void ShadowStatus_Draw();   // the tag on the top right of the screen (below)
+static void DrawTheSunsLabel();   // the sun's label (below)
 static void DrawTheStatusLineOfHudsonsPlay();   // not named Hudson...: it is the game's own drawing, which check-hudson-asleep.ps1 would take for Hudson's
-extern int ToyShadowsMode;
-void ToyShadows_NoteFrameLights(int frame);
+extern int ToyShadowsMode;   // which shadow view is shown (below)
+void ToyShadows_NoteFrameLights(int frame);   // kshape.cpp: the log's count of the active lights by kind
 static const int kFramesBetweenReports = 300;   // how often the shadow pass writes its report to the log
 static int toyFrame = 0;            // counts the shadow pass's frames. Both reports use it, so what they say belongs together
 
 // Draws Hudson on foot's ribbon: see hudson_play_ribbon.h. It goes through the same sum as the level's own polygons (TranslatePointIntoViewspace), so it lands exactly where the
 // level is, and the depth buffer can compare the two. That's what makes a wall hide it. The main pixel shader wants a texture and there's none, so a plain one does for this. Everything
-// this changes on the card is put back afterwards, because it's in the middle of the frame, and it only happens on a run of his.
+// this changes on the card is put back afterwards, because it's in the middle of the frame, and it only happens on such a run.
 static void DrawHudsonPlayRibbon()
 {
 #ifdef USE_D3D9   // Direct3D 9's own drawing; any other renderer's is RenderEffects_DrawHudsonPlayRibbon (render_effects.cpp), in the #else below
@@ -1003,11 +1058,13 @@ static void DrawHudsonPlayRibbon()
 // it back to solid before the screen lists (HUD, panels). Only the editor sets it: the game's own way is exactly what it was.
 static bool EditorFillFollowsWire = false;
 
+// R_SetEditorFillFollowsWire: the level editor turns that switch on or off.
 void R_SetEditorFillFollowsWire(bool on)
 {
 	EditorFillFollowsWire = on;
 }
 
+// EditorFillForTheWorld: with the switch on, the card's fill from WireFrameMode for the world, solid for the screen lists.
 static void EditorFillForTheWorld(bool world)
 {
 	if (EditorFillFollowsWire)
@@ -1016,6 +1073,11 @@ static void EditorFillForTheWorld(bool world)
 	}
 }
 
+// ExecuteBuffer: draws what waits in the lists. Every drawing: the main list's solid polygons (through the height pictures when
+// Relief map is chosen), the level editor's passes, the glass and the decals. The frame's last drawing (toyFinalFlush) also draws the
+// shadow pass, the surface pictures, the sun, the level editor's sky and marks, the shoulder lamp, AvPx's falls, water and rain, and the
+// debug views. Then every drawing draws the particles and the coronas, the last one the lamps' beams, every one the gun and the hands,
+// the last one the look under the water, and every one the screen list, last.
 static bool ExecuteBuffer()
 {
 	ProcessorStageClock clock(kProcessorDrawing);
@@ -1307,7 +1369,7 @@ static bool ExecuteBuffer()
 	}
 
 	// The ALIEN WAYS view, the same way: in the frame's last drawing, so a wall hides a way behind it. Only with its own switch, -alienwaysview
-	// (modified 2026-11-11 by Melanikus (Third) for the AvP port, #109: no player ever sees the lines, even with the ways on)
+	// (modified 2026-11-11 for the AvP port, #109: no player ever sees the lines, even with the ways on)
 	if (toyFinalFlush && AlienWaysViewSwitchedOn)
 	{
 		DrawAlienWays();
@@ -1326,7 +1388,7 @@ static bool ExecuteBuffer()
 	}
 
 	// The level editor's own lines in the world: the frame's last drawing draws editorFinalLinesSlot's (0, R_SetEditorWorldLines' own list, as before), and an
-	// R_EditorFlushWorldWithLines drawing its own slot's, so the main view keeps its lines when a view is drawn after it (Frost 2026-11-21, the owner's live plot).
+	// R_EditorFlushWorldWithLines drawing its own slot's, so the main view keeps its lines when a view is drawn after it (2026-11-21, for the live plot).
 	// Empty in the game, and the game's own early drawings ask for no slot, so nothing here runs there.
 	int const linesSlot = toyFinalFlush ? editorFinalLinesSlot : editorLinesThisFlush;
 
@@ -1492,6 +1554,8 @@ static bool ExecuteBuffer()
 	return true;
 }
 
+// DrawFmvFrame: draws a film's frame in the middle of a 640 by 480 screen, straight to the card, from its three pictures (the full-size
+// Y and the two quarter-size U and V) through the film's shader, which turns them into colour (FmvCutscenes.cpp calls it).
 void DrawFmvFrame(uint32_t frameWidth, uint32_t frameHeight, const std::vector<texID_t> &textureIDs)
 {
 #ifdef _XBOX
@@ -1624,6 +1688,7 @@ void DrawFmvFrame(uint32_t frameWidth, uint32_t frameHeight, const std::vector<t
 #endif   // USE_D3D9
 }
 
+// DrawProgressBar: the part srcRect of a picture, at destRect on the screen, on the screen list (the loading bar).
 void DrawProgressBar(const RECT &srcRect, const RECT &destRect, texID_t textureID)
 {
 	float x1 = WPos2DC(destRect.left);
@@ -1682,6 +1747,8 @@ void DrawProgressBar(const RECT &srcRect, const RECT &destRect, texID_t textureI
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// DrawTallFontCharacter: one letter of the tall font, from its place on the font's picture, white and as see-through as alpha (in
+// 65536ths), on the screen list.
 void DrawTallFontCharacter(uint32_t topX, uint32_t topY, texID_t textureID, uint32_t texU, uint32_t texV, uint32_t charWidth, uint32_t charHeight, uint32_t alpha)
 {
 	alpha = (alpha / 256);
@@ -1833,12 +1900,15 @@ void DrawTallFontCharacter(uint32_t topX, uint32_t topY, texID_t textureID, uint
 	}
 }
 
+// SetupFMVTexture: gives a film shown on a level's screen its 128 by 128 buffer of colours, and no sound.
 void SetupFMVTexture(FMVTEXTURE *ftPtr)
 {
 	ftPtr->RGBBuffer = new uint8_t[128 * 128 * sizeof(uint32_t)];
 	ftPtr->SoundVolume = 0;
 }
 
+// UpdateFMVTexture: the next frame of a film shown on a level's screen, copied into its picture only when it fits what the card made
+// (FMVTexture_CopyFrame); a frame that does not fit leaves the picture as it was, and says so once.
 void UpdateFMVTexture(FMVTEXTURE *ftPtr)
 {
 	assert(ftPtr);
@@ -1870,7 +1940,7 @@ void UpdateFMVTexture(FMVTEXTURE *ftPtr)
 		return;
 	}
 
-	// THE FRAME ONLY INTO A TEXTURE IT FITS (FMVTexture_CopyFrame checks each row against the lock's pitch and what the card made; Bishop's FMV index card).
+	// THE FRAME ONLY INTO A TEXTURE IT FITS (FMVTexture_CopyFrame checks each row against the lock's pitch and what the card made).
 	// A refused one stays as it was, said once a run
 	if (!FMVTexture_CopyFrame(ftPtr->RGBBuffer, width, height, originalPtr, pitch, bitsPerPixel, realWidth, realHeight))
 	{
@@ -1888,6 +1958,7 @@ void UpdateFMVTexture(FMVTEXTURE *ftPtr)
 	Tex_Unlock(ftPtr->textureID);
 }
 
+// DrawFadeQuad: the whole screen in black, as see-through as alpha (in 65536ths), on the screen list (the fades).
 void DrawFadeQuad(uint32_t topX, uint32_t topY, uint32_t alpha)
 {
 	alpha = alpha / 256;
@@ -1940,6 +2011,7 @@ void DrawFadeQuad(uint32_t topX, uint32_t topY, uint32_t alpha)
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// DrawFontQuad: one letter of a font at its place on the screen, from the corners of its place on the picture (uvArray).
 void DrawFontQuad(uint32_t x, uint32_t y, uint32_t charWidth, uint32_t charHeight, texID_t textureID, float *uvArray, uint32_t colour, enum TRANSLUCENCY_TYPE translucencyType)
 {
 	float x1 = WPos2DC(x);
@@ -1991,6 +2063,7 @@ void DrawFontQuad(uint32_t x, uint32_t y, uint32_t charWidth, uint32_t charHeigh
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// DrawQuad: a picture, whole, at a place and size on the screen, in a colour, on the screen list.
 void DrawQuad(uint32_t x, uint32_t y, uint32_t width, uint32_t height, texID_t textureID, uint32_t colour, enum TRANSLUCENCY_TYPE translucencyType)
 {
 	float x1 = WPos2DC(x);
@@ -2044,7 +2117,7 @@ void DrawQuad(uint32_t x, uint32_t y, uint32_t width, uint32_t height, texID_t t
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
-// See renderer.h: DrawQuad, with filtering off. (Added 2026-11-16 by Melanikus for the AvP port.)
+// See renderer.h: DrawQuad, with filtering off. (Added 2026-11-16 for the AvP port.)
 void DrawQuadSharp(uint32_t x, uint32_t y, uint32_t width, uint32_t height, texID_t textureID, uint32_t colour, enum TRANSLUCENCY_TYPE translucencyType)
 {
 	float x1 = WPos2DC(x);
@@ -2081,6 +2154,7 @@ void DrawQuadSharp(uint32_t x, uint32_t y, uint32_t width, uint32_t height, texI
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// DrawAlphaMenuQuad: a menu's picture at its own size, white and as see-through as alpha (in 65536ths).
 void DrawAlphaMenuQuad(uint32_t topX, uint32_t topY, texID_t textureID, uint32_t alpha)
 {
 	// textures actual height/width (whether it's non power of two or not)
@@ -2095,6 +2169,7 @@ void DrawAlphaMenuQuad(uint32_t topX, uint32_t topY, texID_t textureID, uint32_t
 	DrawQuad(topX, topY, textureWidth, textureHeight, textureID, RCOLOR_ARGB(alpha, 255, 255, 255), TRANSLUCENCY_GLOWING);
 }
 
+// DrawMenuTextGlow: the glow behind a menu's text: its left end, its middle stretched size times, and its right end.
 void DrawMenuTextGlow(uint32_t topLeftX, uint32_t topLeftY, uint32_t size, uint32_t alpha)
 {
 	uint32_t textureWidth  = 0;
@@ -2132,6 +2207,8 @@ void DrawMenuTextGlow(uint32_t topLeftX, uint32_t topLeftY, uint32_t size, uint3
 	DrawQuad(topLeftX, topLeftY, textureWidth, textureHeight, AVPMENUGFX_GLOWY_RIGHT, RCOLOR_ARGB(alpha, 255, 255, 255), TRANSLUCENCY_GLOWING);
 }
 
+// DrawSmallMenuCharacter: one letter of the small menu font (aa_font), in a colour, from its place on the font's picture; nothing
+// when the font's picture is missing.
 void DrawSmallMenuCharacter(uint32_t topX, uint32_t topY, uint32_t texU, uint32_t texV, uint32_t red, uint32_t green, uint32_t blue, uint32_t alpha)
 {
 	alpha = (alpha / 256);
@@ -2213,6 +2290,7 @@ void DrawSmallMenuCharacter(uint32_t topX, uint32_t topY, uint32_t texU, uint32_
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// TransformToViewspace: turns a point of the world into the view, by the renderer's view (d3d.matView).
 void TransformToViewspace(VECTORCHF *vector)
 {
 	R_VECTOR3 output;
@@ -2228,11 +2306,14 @@ void TransformToViewspace(VECTORCHF *vector)
 // The level editor's polygon view distance (R_SetEditorFarPlane, renderer.h): 0 is the game's own farthest, zFar
 static float editorFarPlane = 0.0f;
 
+// R_SetEditorFarPlane: the level editor's farthest distance; anything not between zNear and zFar means the game's own.
 void R_SetEditorFarPlane(float millimetres)
 {
 	editorFarPlane = (millimetres > zNear && millimetres < zFar) ? millimetres : 0.0f;
 }
 
+// UpdateProjectionMatrix: the renderer's projection: the field of view times CameraZoomScale, the window's or the editor's box's
+// shape, stretched by p and o, from zNear to zFar (or the editor's far plane, when it set one).
 void UpdateProjectionMatrix()
 {
 	// manually generate the perspective matrix as per http://msdn.microsoft.com/en-us/library/bb205350(VS.85).aspx
@@ -2288,10 +2369,11 @@ void UpdateProjectionMatrix()
 	d3d.matProjection._44 = 0.0f;
 }
 
+// UpdateViewMatrix: the renderer's view (d3d.matView) from the game's ViewMatrix, its three ways made square to one another.
 void UpdateViewMatrix(float *viewMat)
 {	
 	/*
-	 * Melanikus - 09/11/11
+	 * 09/11/11
 	 * We inverted vecFront's Y component because vecUp is upside down (VecUp points to -Y).
 	 * We forgot to invert vecRight's Y component, an error that could only be noticed with 
 	 * the alien climbing a wall and looking to the Up axis relative to that wall. The error 
@@ -2336,6 +2418,8 @@ void UpdateViewMatrix(float *viewMat)
 	d3d.matView._43 = -R_Vec3Dot(&vecPosition, &vecFront);
 }
 
+// DrawCoronas: writes this frame's glows (coronaArray) into the glows' screen list, four corners each from the special effects'
+// picture, with depth writing off around them, then empties coronaArray.
 void DrawCoronas()
 {
 	if (!coronaArray.size()) {
@@ -2476,6 +2560,8 @@ void DrawCoronas()
 	RenderPolygon.NumberOfVertices = numVertsBackup;
 }
 
+// DrawParticles: writes the particles kept this frame into the particles' list, a kind of see-through at a time, with depth writing off
+// around them, then empties the buckets.
 void DrawParticles()
 {
 	if (!particleBucket.size()) {
@@ -2552,6 +2638,8 @@ static float CornerNumbersPerTexel(const POLYHEADER *polygon)
 	return (polygon->PolyFlags & iflag_txanim) ? 65536.0f : 1.0f;
 }
 
+// D3D_ZBufferedGouraudTexturedPolygon_Output: writes one textured polygon (the level's, an object's or the gun's: weaponList while
+// gunLayer is on) into the main list, its corners' light through the brightness table; draws the lists first when there is no room.
 void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr, int shapePolygon)
 {
 	// bjd - This is the function responsible for drawing level geometry and the players weapon
@@ -2641,6 +2729,7 @@ void D3D_ZBufferedGouraudTexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDER
 	}
 }
 
+// D3D_ZBufferedGouraudPolygon_Output: the same for a polygon with no picture (the Predator's targeting triangle, for one).
 void D3D_ZBufferedGouraudPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr, int shapePolygon)
 {
 	// responsible for drawing predators lock on triangle, for one
@@ -2712,6 +2801,7 @@ void D3D_ZBufferedGouraudPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *
 	}
 }
 
+// D3D_PredatorThermalVisionPolygon_Output: writes a polygon of the heat vision, solid and with no picture, in the corners' own colours.
 void D3D_PredatorThermalVisionPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr)
 {
 	if (!mainList->Check(RenderPolygon.NumberOfVertices)) {
@@ -2742,6 +2832,7 @@ void D3D_PredatorThermalVisionPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVER
 	mainList->CreateIndices(mainIndex, RenderPolygon.NumberOfVertices);
 }
 
+// D3D_ZBufferedCloakedPolygon_Output: writes a cloaked body's textured polygon, see-through by its corners' alpha.
 void D3D_ZBufferedCloakedPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr)
 {
 	if (!mainList->Check(RenderPolygon.NumberOfVertices)) {
@@ -2796,6 +2887,7 @@ void D3D_ZBufferedCloakedPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *
 	}
 }
 
+// D3D_Rectangle: a plain rectangle on the screen, in a colour and as see-through as a (the HUD).
 void D3D_Rectangle(int x0, int y0, int x1, int y1, int r, int g, int b, int a)
 {
 	float new_x1 = WPos2DC(x0);
@@ -2847,6 +2939,7 @@ void D3D_Rectangle(int x0, int y0, int x1, int y1, int r, int g, int b, int a)
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// D3D_HUDQuad_Output: a HUD picture on four corners of the screen, glowing, with the filtering asked for.
 void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, uint32_t colour, enum FILTERING_MODE_ID filteringType)
 {
 	uint32_t texWidth, texHeight;
@@ -2898,6 +2991,8 @@ void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, ui
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// D3D_DrawParticle_Rain: one raindrop as a thin see-through triangle from where it was to where it is, into the main list, when it is in
+// the frustum; draws the lists first when there is no room (none in AvPx's echo mode).
 void D3D_DrawParticle_Rain(PARTICLE *particlePtr, VECTORCH *prevPositionPtr)
 {
 	// AvPx's echo mode (echo_sense.h): no rain particle is drawn
@@ -2970,7 +3065,7 @@ void D3D_DrawParticle_Rain(PARTICLE *particlePtr, VECTORCH *prevPositionPtr)
 	}
 }
 
-// Modified 2026-11-09 by Melanikus for the AvP port (#177): these two stay empty. In the 1999 game they drew what was waiting, turned depth
+// Modified 2026-11-09 for the AvP port (#177): these two stay empty. In the 1999 game they drew what was waiting, turned depth
 // writes off (Setup) and on again (End), and End drew the particles. Here the particles are drawn once, after everything else, and the
 // calls come in another order (HandleDecalSystem after HandleParticleSystem), so bodies here would leave depth writes off into the next
 // frame. The one stretch that mattered, see-through polygons and particles, is D3D_SeeThroughWithoutDepth_Begin and _End below.
@@ -2983,6 +3078,7 @@ void D3D_DecalSystem_Setup()
 */
 }
 
+// D3D_DecalSystem_End: does nothing now (see below).
 void D3D_DecalSystem_End()
 {
 //	DrawParticles();
@@ -2994,10 +3090,10 @@ void D3D_DecalSystem_End()
 */
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port (#177): the stretch of see-through polygons and particles. The 1999 game drew it with depth
+// Added 2026-11-09 for the AvP port (#177): the stretch of see-through polygons and particles. The 1999 game drew it with depth
 // writes off (D3D_DecalSystem_Setup and _End above, around OutputTranslucentPolyList and the particles), so particles behind glass still
-// showed. Here the particles are drawn after the whole main list, so glass that wrote depth hid them: Bobblen147's marines firing behind
-// a window, with no muzzle flash. Between Begin and End, see-through polygons don't write depth; solid ones still do, because this game
+// showed. Here the particles are drawn after the whole main list, so glass that wrote depth hid them: marines firing behind a window
+// showed no muzzle flash. Between Begin and End, see-through polygons don't write depth; solid ones still do, because this game
 // draws the walls of the fixed buffer and the shadows after the solid polygons, and a solid one without depth would be painted over.
 // The one difference from 1999 left: a particle behind glass is drawn over the pane rather than under it. A glowing particle looks the
 // same either way; smoke isn't dimmed by the pane.
@@ -3007,12 +3103,15 @@ void D3D_SeeThroughWithoutDepth_Begin()
 	mainList->AddCommand(kCommandSeeThroughWithoutDepth);
 }
 
+// D3D_SeeThroughWithoutDepth_End: the stretch ends: see-through polygons write depth again.
 void D3D_SeeThroughWithoutDepth_End()
 {
 	seeThroughWithoutDepth = false;
 	mainList->AddCommand(kCommandSeeThroughWithDepth);
 }
 
+// D3D_Decal_Output: writes one decal (a bullet mark, blood) into the decals' list from its own picture or the special effects' (none in
+// AvPx's echo mode).
 void D3D_Decal_Output(DECAL *decalPtr, RENDERVERTEX *renderVerticesPtr)
 {
 	// AvPx's echo mode (echo_sense.h): no decal is drawn (bullet holes, blood on the walls). Drawing only: the decal itself stays
@@ -3101,6 +3200,8 @@ void D3D_Decal_Output(DECAL *decalPtr, RENDERVERTEX *renderVerticesPtr)
 	decalList->CreateIndices(decalIndex, RenderPolygon.NumberOfVertices);
 }
 
+// AddCorona: keeps a glow (its particle, its point in the view and how it is see-through) to be written by DrawCoronas (none in AvPx's
+// echo mode).
 void AddCorona(PARTICLE *particlePtr, VECTORCHF *coronaPoint)
 {
 	// AvPx's echo mode (echo_sense.h): only what a sound lights shows, so no glow is drawn. Drawing only: the particle itself goes on
@@ -3120,6 +3221,8 @@ void AddCorona(PARTICLE *particlePtr, VECTORCHF *coronaPoint)
 	coronaArray.push_back(newCorona);
 }
 
+// AddParticle: keeps a particle and its four corners in the bucket of its kind of see-through, for DrawParticles (none in AvPx's echo
+// mode).
 void AddParticle(PARTICLE *particlePtr, RENDERVERTEX *renderVerticesPtr)
 {
 	// AvPx's echo mode (echo_sense.h): no particle is drawn (muzzle flashes, sparks, blood, smoke). Drawing only: the particle itself goes on
@@ -3154,6 +3257,8 @@ void AddParticle(PARTICLE *particlePtr, RENDERVERTEX *renderVerticesPtr)
 	particleBucket[transID].push_back(newParticle);
 }
 
+// D3D_Particle_Output: writes one particle into the particles' list, from the special effects' picture, in its description's colour
+// and kind of see-through.
 static void D3D_Particle_Output(PARTICLE *particlePtr, PARTICLEVERTEX *renderVerticesPtr)
 {
 	// steam jets, pulse rifle muzzle flash, wall lights, fire (inc aliens on fire) etc
@@ -3238,6 +3343,9 @@ static void D3D_Particle_Output(PARTICLE *particlePtr, PARTICLEVERTEX *renderVer
 	particleList->CreateIndices(particleIndex, 4);
 }
 
+// PostLandscapeRendering: after the level, the stock levels' own water, waterfall, rain and mirror dirt, each by the level's and the
+// module's name (fall, invasion_a, derelict, genshd1), then AvPx's rain, waterfalls and water, once a frame (none in AvPx's echo
+// mode).
 void PostLandscapeRendering()
 {
 	// AvPx's echo mode (echo_sense.h): no water, waterfall or rain is drawn, as only what a sound lights shows
@@ -3448,7 +3556,7 @@ void PostLandscapeRendering()
 		if (drawMirrorSurfaces)
 		{
 			// dirt on mirror in marines room
-			// Modified 2026-11-09 by Melanikus for the AvP port (#177): the mirror's dirt is see-through, and drawn before the particles,
+			// Modified 2026-11-09 for the AvP port (#177): the mirror's dirt is see-through, and drawn before the particles,
 			// so with depth it hid the smoke and flashes in the mirror. The 1999 game drew those particles before the dirt went on.
 			D3D_SeeThroughWithoutDepth_Begin();
 			RenderParticlesInMirror();
@@ -3523,10 +3631,12 @@ void PostLandscapeRendering()
 
 	// AvPx's own water surfaces, ONCE A FRAME, on any level whose AVPXDATA has them (avpx_data.h). Not in D3D_DrawWaterTest, which kzsort calls
 	// for every drawn module (kzsort.cpp:46): there it ran about 26 times a frame on Stranded, stacking 26 half see-through layers (opaque), making
-	// 26 ripples a frame for a walking player and costing 26 times over (Drake's finding, 2026-11-29; the measure: 26 calls a frame, 7fd20ca3)
+	// 26 ripples a frame for a walking player and costing 26 times over (found 2026-11-29; the measure: 26 calls a frame, 7fd20ca3)
 	AvPxWater_Draw();
 }
 
+// D3D_DrawWaterTest: on genshd1 only, the stock water of module 05: its rings, four patches of the mesh with the water shaft's picture,
+// and the rain down the shaft (kzsort.cpp calls it for each module).
 void D3D_DrawWaterTest(MODULE *testModulePtr)
 {
 	if (!strcmp(LevelName, "genshd1"))
@@ -3567,6 +3677,8 @@ void D3D_DrawWaterTest(MODULE *testModulePtr)
 
 }
 
+// D3D_DrawWaterPatch: one patch of the stock water, 16 by 16 corners from its corner in the world: each lifted by the ripples, coloured
+// by the vision mode, and drawn as the molten metal mesh is (D3D_DrawMoltenMetalMesh_Unclipped).
 void D3D_DrawWaterPatch(int xOrigin, int yOrigin, int zOrigin)
 {
 	int i = 0;
@@ -3622,8 +3734,8 @@ void D3D_DrawWaterPatch(int xOrigin, int yOrigin, int zOrigin)
 	D3D_DrawMoltenMetalMesh_Unclipped();
 }
 
-// AvPx's water surfaces, from the level's own AVPXDATA (avpx_data.h; Frost, 2026-11-29), ON THE CARD (the owner, 2026-11-29:
-// "Same look, modern engine"; before it, "our water was optimized, but it's still the same algorithm from 1997").
+// AvPx's water surfaces, from the level's own AVPXDATA (avpx_data.h; 2026-11-29), ON THE CARD (2026-11-29: the same look as the water of
+// 1997, through the card in place of the same algorithm on the processor).
 //
 // Stock water is worked out by the processor: every corner of every 16 x 16 patch, every frame (D3D_DrawWaterPatch), into the main list,
 // which holds 20,480 corners, so a big pool filled it and drew the lists out early (the 56caffd0 lesson). AvPx's water goes to the card:
@@ -3636,7 +3748,7 @@ void D3D_DrawWaterPatch(int xOrigin, int yOrigin, int zOrigin)
 // sounds, the cloak).
 extern RIPPLE RippleStorage[];
 extern int const RippleStorageSize;   // particle.cpp's MAX_NO_OF_RIPPLES
-extern void TranslatePointIntoViewspace2(VECTORCH *pointPtr);
+extern void TranslatePointIntoViewspace2(VECTORCH *pointPtr);   // kshape.cpp: a point of the world into the view
 
 // THE WATER'S LIGHTS, a tile at a time, for the water lit per pixel (kshape.cpp; added 2026-12-05 for the AvP port)
 int ToyShadows_WaterLights(const int box[6], float *places, float *colours, int mostLights, int *leftOut, float *lampAim);
@@ -3646,8 +3758,9 @@ int const kWaterMostLights = 24;   // lightWater.psh's LightPlaces[24] and Light
 // after the lights', and its shadow picture and sky picture on samplers 4 and 5, read point by point to their edges as the sun's own pass reads
 // them (pixel_lights.cpp ReadPicture). SunForTheWater is further down, beside the card's saved settings it uses
 int const kWaterSunConstants = 78;
-int const kWaterSunShadowSampler = 4, kWaterSunSkySampler = 5;
+int const kWaterSunShadowSampler = 4, kWaterSunSkySampler = 5;   // the stages of the sun's two pictures
 static_assert(kWaterSunConstants >= 30 + 2 * kWaterMostLights, "the sun's numbers would lie over the water's lights");
+// SunForTheWater: the sun's numbers and its two pictures for the water (defined further down).
 static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTexture9 **shadowPicture, IDirect3DTexture9 **skyPicture);
 
 // THE WATER'S WIRE IN THE GAME (the console's WATERWIRE, the launch word -renderwaterwire; added 2026-12-05 for the AvP port, a test build's look, asked
@@ -3656,6 +3769,7 @@ static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 // it is in a level file. The level editor's own wire (R_SetEditorWaterWire) is a different thing, and stays as it was
 static bool waterWireAll = false;
 
+// WaterWire_Set: turns the water's wire on or off (the console's WATERWIRE, the launch word -renderwaterwire).
 void WaterWire_Set(bool on)
 {
 	waterWireAll = on;
@@ -3666,18 +3780,18 @@ void WaterWire_Set(bool on)
 // seaWindStrength, 0 to 100, its sea seaWindSize, 0 to 1000 (its rise in tens of units at strength 100; 0 the sea as it was: avpx_water_card.h
 // THE SEA'S SIZE; the size added 2026-12-05 for the AvP port), on every AvPx surface whose record carries no wind of its own (avpx_water_card.h
 // WindSea). A surface's record can carry its own since layout 6: its wind_direction, wind_strength and wind_size (THE SEA ON ONE SURFACE, below).
-// ON FROM THE START, toward 90 at 50, so a surface with no wind of its own shows the sea, not stock's bands (asked for as "make the fix for the
-// bands the base and then continue from there"). 0 (WATERWIND OFF, -renderwaterwindoff) is no wind on any surface, its own too, for a control:
+// ON FROM THE START, toward 90 at 50, so a surface with no wind of its own shows the sea, not stock's bands (the fix for the bands is the base, and
+// the rest goes on from there). 0 (WATERWIND OFF, -renderwaterwindoff) is no wind on any surface, its own too, for a control:
 // stock's two waves. These three numbers are the game's own, never a level file's
 static int seaWindDirection = 90;
-static int seaWindStrength = 50;
-static int seaWindSize = 0;
+static int seaWindStrength = 50;   // 0 to 100
+static int seaWindSize = 0;   // 0 to AvPxWaterCard::kMostSeaSize
 
 // THE SEA'S OWN CLOCK (added 2026-12-05 for the AvP port): the game's frame time added up in 64 bits, 65536 a second, once a frame, for the wind's
 // waves. Never CloakingPhase times a speed: that is a plain int, never kept inside a turn, so it wraps after about 12 days of play, and waves at
 // speeds that aren't whole would jump there (stock's two still run on it, as they always did)
 static long long seaTicks = 0;
-static int seaTickedFrame = -1;
+static int seaTickedFrame = -1;   // the frame they were last added on
 
 // The sea's clock, read: ticked once a frame by whichever reads it first in that frame, the card (AvPxWater_DrawOnCard) or the view's waterline
 // (AvPxWater_SeaYAt; added 2026-12-05 for the AvP port), so both see the same time. A frame's time is never taken as less than nothing
@@ -3694,6 +3808,8 @@ static long long AvPxWater_SeaTicks()
 	return seaTicks;
 }
 
+// WaterWind_Set: the console's WATERWIND: a direction of 0 to 359, a strength of 0 to 100 and a size within the card's most; anything
+// else turns the wind off. Says the wind in the log.
 void WaterWind_Set(int direction, int strength, int size)
 {
 	bool const real = direction >= 0 && direction <= 359 && strength >= 0 && strength <= 100 && size >= 0 && size <= AvPxWaterCard::kMostSeaSize;
@@ -3723,7 +3839,7 @@ static AvPxWaterCard::Sea AvPxWater_SurfaceSea(AvPxWaterSurface const &surface, 
 // all past the same edge of the view, none of it can be seen. The waves and rings move a corner up or down by at most reach (since 2026-12-05
 // for the AvP port: up as high as they add up to, down to the surface's floor; it was the height cut), so each test keeps a margin of the
 // reach and 744 more (1000 at stock's 256, as it always was).
-// THE VIEW'S OWN EDGES (modified 2026-12-05 for the AvP port; asked for as the view test "at the game's real field of view"): the edges are
+// THE VIEW'S OWN EDGES (modified 2026-12-05 for the AvP port, so the view test runs at the game's real field of view): the edges are
 // those of the projection this frame draws the water with (d3d.matProjection, UpdateProjectionMatrix: its field of view times the zoom, the
 // screen's shape, the Predator's vision change; in the level editor, its view's own box). So the widest view the game draws, the alien's
 // 105 degrees on a wide screen, is always inside them, and the scope's narrow one leaves more out. A corner is past an edge when it lies more
@@ -3785,8 +3901,8 @@ void AvPxWater_ForgetMarks()
 	}
 }
 
-// A TILE ONLY WHILE A MODULE UNDER IT IS ON SCREEN (added 2026-12-05 for the AvP port, asked for as "we have a bounding box of things we don't
-// need to draw/update which are the visible modules, would that help?"): the game draws a module's walls only while that module is on screen,
+// A TILE ONLY WHILE A MODULE UNDER IT IS ON SCREEN (added 2026-12-05 for the AvP port: the visible modules' boxes already say what need not be
+// drawn or updated): the game draws a module's walls only while that module is on screen,
 // so water lying only over modules that aren't can't be seen either. A tile over no module at all isn't drawn either, and *overNone says so
 // (for the log; modified 2026-12-05 for the AvP port): it lies outside every room of the level, so a level's water shows only over its
 // rooms, and a mapper who wants it seen further gives the surface a module there. A surface whose lists weren't worked out (projload.cpp
@@ -3809,7 +3925,7 @@ static bool AvPxWater_TileModuleOnScreen(AvPxWaterSurface const &surface, std::v
 
 	if (from >= to)
 	{
-		// over no module at all (added 2026-12-05 for the AvP port, asked for as water only within the visible modules' boxes)
+		// over no module at all (added 2026-12-05 for the AvP port: water only within the visible modules' boxes)
 		*overNone = true;
 		return false;
 	}
@@ -3827,24 +3943,25 @@ static bool AvPxWater_TileModuleOnScreen(AvPxWaterSurface const &surface, std::v
 	return false;
 }
 
-// THE LEVEL EDITOR'S WATER (R_SetEditorWater, renderer.h; the owner, 2026-12-01: "We don't want deformable water, just animated smoothly", and the water shown or
-// hidden from his Water Options window). Shown or not: every AvPx water surface and waterfall, their sheets, spray and foot ripples. Flat or not: a water surface's
+// THE LEVEL EDITOR'S WATER (R_SetEditorWater, renderer.h; 2026-12-01: no deformable water in the editor, only water animated smoothly, and the water shown or
+// hidden from its Water Options window). Shown or not: every AvPx water surface and waterfall, their sheets, spray and foot ripples. Flat or not: a water surface's
 // corners stand at its height, and the map makes no ripple on it (CheckForObjectsInWater isn't asked); the waves still move its picture, and a ripple the editor
 // makes (its dip) or a waterfall's foot makes still moves its corners (water.vsh, c11). The game never calls the setter, so it draws as it always did: shown, not flat.
-// Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+// Modified 2026-12-01 for the AvP port
 static bool editorWaterShown = true;
-static bool editorWaterFlat = false;
+static bool editorWaterFlat = false;   // the editor asks for it flat
 static int editorWaterTilesDrawn = 0;    // this frame's water tiles and waterfall sheets, counted by the draws themselves (R_EditorWaterDrawn): what the
 static int editorWaterSheetsDrawn = 0;   // card was asked to draw, not what the switch says
 
+// R_SetEditorWater: the level editor shows or hides AvPx's water, and lays it flat.
 void R_SetEditorWater(bool shown, bool flat)
 {
 	editorWaterShown = shown;
 	editorWaterFlat = flat;
 }
 
-// THE LEVEL EDITOR'S WATER WIRE (R_SetEditorWaterWire, renderer.h; added 2026-12-05 for the AvP port; asked for as "the water geometry textured with wireframe
-// lines, not just a grid drawn on top of the water"): while its Water Options window is open, the chosen surface's own squares are drawn a second time, as
+// THE LEVEL EDITOR'S WATER WIRE (R_SetEditorWaterWire, renderer.h; added 2026-12-05 for the AvP port: the water's own triangles drawn as lines, not a
+// grid drawn on top of the water): while its Water Options window is open, the chosen surface's own squares are drawn a second time, as
 // lines, by the same vertex shader with the same numbers, so every line stands where the water's corners stand and moves with them. Each square is two
 // triangles, so its diagonal shows too. The lines are black and solid (the shader's picture times a black colour, nothing blended), and drawn a little
 // nearer than the water, so the two don't fight over the same depth. While any wire is asked for, the flat look is off: the waves move the corners too
@@ -3852,11 +3969,13 @@ void R_SetEditorWater(bool shown, bool flat)
 static int editorWaterWire = kEditorWaterWireNone;
 static int editorWaterWireTiles = 0, editorWaterWireDraws = 0, editorWaterWireSquares = 0;   // this frame's, counted by the wire's draws themselves
 
+// R_SetEditorWaterWire: the surface whose wire the level editor draws, or kEditorWaterWireNone.
 void R_SetEditorWaterWire(int surface)
 {
 	editorWaterWire = surface;
 }
 
+// R_EditorWaterWireDrawn: this frame's wire, counted by its draws: tiles, draws and squares, each only when asked for.
 void R_EditorWaterWireDrawn(int *tiles, int *draws, int *squares)
 {
 	// each one only when asked for, as R_EditorWaterDrawn below (modified 2026-12-05 for the AvP port)
@@ -3876,6 +3995,7 @@ void R_EditorWaterWireDrawn(int *tiles, int *draws, int *squares)
 	}
 }
 
+// R_EditorWaterDrawn: this frame's water tiles and waterfall sheets, counted by the draws themselves.
 void R_EditorWaterDrawn(int *tiles, int *sheets)
 {
 	if (tiles)
@@ -3897,8 +4017,9 @@ void R_EditorWaterDrawn(int *tiles, int *sheets)
 // starts). Drawn as the game draws it, with no depth written (D3D_SeeThroughWithoutDepth_Begin and _End), and with no particles: the editor runs none.
 // Then the list is emptied, so nothing draws it twice. The game never calls it
 extern void OutputTranslucentPolyListWithoutParticles(void);
-extern void ClearTranslucentPolyList(void);
+extern void ClearTranslucentPolyList(void);   // kshape.cpp: empties the list of glass
 
+// R_EditorSeeThroughFrame: the level editor's glass, drawn as the game draws it with no particles, then the list emptied (see above).
 void R_EditorSeeThroughFrame()
 {
 	D3D_SeeThroughWithoutDepth_Begin();
@@ -3912,7 +4033,7 @@ void R_EditorSeeThroughFrame()
 // (measured 2026-12-01: 0 tiles and 0 sheets on every frame of OpenInteng's 12 water scenarios). The editor calls this instead, once a frame, after its main
 // view's world (AvpShowViews), so the surfaces and falls on screen are this frame's. draw false: none this frame (the plot preview's inset, a frame with no level):
 // the surfaces' on-screen marks are cleared, so the frame's last drawing (AvPxWater_DrawOnCard) draws none of an earlier frame's. The game never calls it.
-// Modified 2026-12-01 by Melanikus (Vasquez) for the AvP port
+// Modified 2026-12-01 for the AvP port
 void R_EditorWaterFrame(bool draw)
 {
 	if (draw)
@@ -3927,11 +4048,13 @@ void R_EditorWaterFrame(bool draw)
 		waterOnScreen[s] = false;
 	}
 
-	editorWaterTilesDrawn = 0;    // none this frame: a frame with no last drawing (no level) zeroes nothing else (Frost's NIT 2)
+	editorWaterTilesDrawn = 0;    // none this frame: a frame with no last drawing (no level) zeroes nothing else
 	editorWaterSheetsDrawn = 0;
 	editorWaterWireTiles = editorWaterWireDraws = editorWaterWireSquares = 0;
 }
 
+// AvPxWater_Draw: once a frame, for each of AvPx's water surfaces: which of its modules are on screen, whether it is drawn (not when the
+// editor hides it), and its own rings where things touch it (not when the editor lays it flat).
 void AvPxWater_Draw()
 {
 	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
@@ -3979,6 +4102,8 @@ struct CardGrid
 };
 
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// CardGrid_Ready: makes the grid on this card when it is not there yet (see above), its squares row by row or in order; false when the
+// card refuses.
 static bool CardGrid_Ready(CardGrid *grid, int across, LPDIRECT3DDEVICE9 device, int const *order)
 {
 	if (device == grid->device && grid->corners && grid->indices)
@@ -4060,6 +4185,7 @@ static bool CardGrid_Ready(CardGrid *grid, int across, LPDIRECT3DDEVICE9 device,
 
 // THE WATER'S GRID: 128 x 128 corners, each its place in the tile (0 to 127 across, 0 to 127 deep)
 int const kWaterTileCorners = kAvPxWaterTileSquares + 1;
+// waterGrid: the water's grid on the card.
 static CardGrid waterGrid;
 
 int const kWaterMostRipplesATile = 200;   // water.vsh's Ripples[200], registers c12 to c211
@@ -4067,14 +4193,14 @@ int const kWaterMostRipplesATile = 200;   // water.vsh's Ripples[200], registers
 // THE WATER'S QUARTERS (AvPxWaterCard::Quarters; added 2026-12-04 for the AvP port): the tree of a tile's quarters, and the grid's squares in
 // its order, worked out once
 static AvPxWaterCard::Quarter waterQuarters[AvPxWaterCard::kQuarters];
-static int waterSquareOrder[kAvPxWaterTileSquares * kAvPxWaterTileSquares];
-static bool waterQuartersMade = false;
+static int waterSquareOrder[kAvPxWaterTileSquares * kAvPxWaterTileSquares];   // the grid's squares in the quarters' order
+static bool waterQuartersMade = false;   // those two are worked out
 
 // THIS FRAME'S RINGS, as the card's sums read them (avpx_water_card.h): AvPx's surfaces' own pool, newest first, then stock's (100 places;
 // room for 256). And for each depth of quarters, the rings that can reach the quarter being split there
 int const kWaterStockRingsRoom = 256;
-static AvPxWaterCard::Ripple waterRings[AvPxWaterCard::kMostRings + kWaterStockRingsRoom];
-static AvPxWaterCard::Ripple waterRingsReaching[AvPxWaterCard::kQuarterDepth][AvPxWaterCard::kMostRings + kWaterStockRingsRoom];
+static AvPxWaterCard::Ripple waterRings[AvPxWaterCard::kMostRings + kWaterStockRingsRoom];   // this frame's rings
+static AvPxWaterCard::Ripple waterRingsReaching[AvPxWaterCard::kQuarterDepth][AvPxWaterCard::kMostRings + kWaterStockRingsRoom];   // those that reach the quarter being split, at each depth
 
 // What the log line adds up: the parts of tiles drawn, the rings handed to the card, the most for one draw, those left out where the smallest
 // quarter still had more than 200, and the parts whose waves and rings, all at their deepest at once, would reach the surface's floor
@@ -4093,7 +4219,7 @@ struct WaterAreaCounts
 class WaterAreaSink
 {
 public:
-	virtual ~WaterAreaSink() {}
+	virtual ~WaterAreaSink() {}   // nothing of its own to let go
 
 	// the rings that reach quarter q of the tile, written of them (at most 200); false when the card refused the draw
 	virtual bool Draw(float const *ripples, int written, int q) = 0;
@@ -4148,6 +4274,8 @@ static bool AvPxWater_WalkArea(WaterAreaSink &sink, AvPxWaterCard::Tile const &t
 }
 
 #ifdef USE_D3D9   // Direct3D 9's own sink
+// D3DWaterAreaSink: draws one part of a tile on Direct3D 9: its rings into c12 on, then the quarter's triangles, and the editor's
+// wire over it when asked.
 class D3DWaterAreaSink : public WaterAreaSink
 {
 public:
@@ -4156,7 +4284,7 @@ public:
 	{
 	}
 
-	bool Draw(float const *ripples, int written, int q)
+	bool Draw(float const *ripples, int written, int q)   // one part, with its rings
 	{
 		if (written)
 		{
@@ -4225,6 +4353,7 @@ static long long waterStreamPlan = -1;                              // the plan 
 static bool waterStreamTried = false;                               // made, or tried, for this card and plan: a failure isn't tried again every frame
 
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// WaterStream_Release: lets the stream's buffers on the card go.
 static void WaterStream_Release()
 {
 	for (IDirect3DVertexBuffer9 *&buffer : waterStreamBuffers)
@@ -4313,6 +4442,7 @@ static int WaterStream_BufferOf(int s, int tx, int tz)
 	return (size_t)b < waterStreamBuffers.size() && waterStreamBuffers[(size_t)b] ? b : 0;
 }
 
+// AvPxWater_MakeStreamOnCard: makes the per-corner stream's buffers on the card for the plan made (nothing in a run with no screen).
 void AvPxWater_MakeStreamOnCard()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
@@ -4327,6 +4457,8 @@ void AvPxWater_MakeStreamOnCard()
 #endif   // USE_D3D9
 }
 
+// AvPxWaterStream_CornerCalm: how calm corner (i, j) of tile (tx, tz) of surface s is, from the stream; false for a surface or a tile
+// that is not there.
 bool AvPxWaterStream_CornerCalm(int s, int tx, int tz, int i, int j, int *calm)
 {
 	AvPxWaterStreamSurface const surface = AvPxWater_StreamSurfaceOf(s);
@@ -4424,6 +4556,8 @@ struct WaterSurfaceDraw
 
 static_assert(AvPxWaterCard::kMostWaves == kAvPxWaterDrawMostWaves, "the numbers' room for the waves is the card's Waves[12]");
 
+// WaterSurface_Make: one surface's numbers for the card this frame: its swell's pace, its height and floor, its shape, its waves and
+// its light.
 static void WaterSurface_Make(AvPxWaterSurface const &surface, int phase, int poolSize, WaterSurfaceDraw *out)
 {
 	out->swell = AvPxWaterCard::SwellPhase(phase, surface.swellSpeed);   // its waves' own pace: the game's clock is only read (avpx_water_card.h)
@@ -4550,9 +4684,11 @@ static void WaterTile_Make(AvPxWaterSurface const &surface, WaterSurfaceDraw con
 
 // The per-corner stream's buffers on OpenGL's card: one for each of the plan's buffers (WaterStream_Ready's twin), made when the plan's count changes
 static std::vector<uint32_t> waterStreamGL;
-static long long waterStreamGLPlan = -1;
-static bool waterStreamGLTried = false;
+static long long waterStreamGLPlan = -1;   // the plan they were made for
+static bool waterStreamGLTried = false;   // made, or tried, for this plan
 
+// WaterStreamGL_Ready: makes the stream's buffers on OpenGL's card when the plan's count changes, the neutral one at least; false when
+// not even that could be made.
 static bool WaterStreamGL_Ready()
 {
 	if (waterStreamGLTried && waterStreamGLPlan == AvPxWaterStreamPlanCount)
@@ -4604,15 +4740,19 @@ static uint32_t WaterStreamGL_Of(int s, int tx, int tz)
 	return b >= 0 && (size_t)b < waterStreamGL.size() && waterStreamGL[(size_t)b] ? waterStreamGL[(size_t)b] : waterStreamGL[0];
 }
 
+// OpenGLWaterAreaSink: draws one part of a tile on OpenGL, through render_gl_water.cpp.
 class OpenGLWaterAreaSink : public WaterAreaSink
 {
 public:
+	// Draws the rings that reach quarter q of the tile, through render_gl_water.cpp; false when the card refused it.
 	bool Draw(float const *ripples, int written, int q)
 	{
 		return AvPxWaterGL_Area(ripples, written, (uint32_t)waterQuarters[q].first, (uint32_t)waterQuarters[q].squares);
 	}
 };
 
+// AvPxWater_DrawOnOpenGL: AvPx's water on OpenGL: the same surfaces, tiles, rings and numbers as on Direct3D 9, drawn plain (not lit
+// per pixel, no sun, no editor's look or wire).
 static void AvPxWater_DrawOnOpenGL()
 {
 	static bool toldNoGrid = false, toldNoStream = false, toldFirst = false;
@@ -4918,8 +5058,8 @@ void AvPxWater_DrawOnCard()
 		device->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
 	}
 
-	// THE WATER LIT PER PIXEL (added 2026-12-05 for the AvP port, a PROOF; asked for as "if we have pixel shader selected in AVPx it should render water with
-	// it, if they go to gouraud drawn as now"): while the walls' lights are added per pixel, in normal vision, the water is drawn by lightWater.vsh and
+	// THE WATER LIT PER PIXEL (added 2026-12-05 for the AvP port, a PROOF: with lighting by pixel chosen the water is lit by it, and with Gouraud it
+	// is drawn as before): while the walls' lights are added per pixel, in normal vision, the water is drawn by lightWater.vsh and
 	// lightWater.psh, lit by every light that reaches each tile (ToyShadows_WaterLights, kshape.cpp: the level's own lights too, as none is baked into the
 	// water). Gouraud, the vision modes, the level editor (which never chooses a lighting, and whose flat look and wire are its own), and a card or a folder
 	// without the two shaders draw it as it always was, with water.vsh and pixel.psh
@@ -5261,6 +5401,8 @@ static AvPxWaterCard::SeaSurface AvPxWater_SeaSurfaceOf(int s, AvPxWaterSurface 
 	return sea;
 }
 
+// AvPxWater_SeaYAt: the height the drawn water of surface s has at (x, z) now, its waves and rings as the card draws them, for the view's
+// waterline; false for a surface that is not there, or a place outside its box.
 bool AvPxWater_SeaYAt(int s, double x, double z, double *y)
 {
 	if (s < 0 || s >= AvPxWaterSurfaceCount || s >= kAvPxWaterMostSurfaces || !y)
@@ -5341,17 +5483,17 @@ bool AvPxWater_SeaMost(int s, double *most)
 	return true;
 }
 
-// AvPx's RAIN IN THE WORLD, ON THE CARD (the owner, 2026-11-30: "I want it absolute-space", up to 1000 drops per 100 m2). Frost, 2026-11-30.
+// AvPx's RAIN IN THE WORLD, ON THE CARD (2026-11-30: in the world's own space, up to 1000 drops per 100 m2).
 //
 // Every raining module keeps its drops over its OPEN SKY (its roof map's cells open to the rain; with none, its whole box), at its own intensity: its
 // stretch of the pool is shared out per open sky when the drops are made (RainWorld_Make, AvPxRainWorld::SharesPerOpenSky). The drops live in one buffer
 // on the card, made once a level, at its start (AvPxRain_MakeOnCard) or when its rain is first drawn if not then: a drop is a fixed column in the
 // world, where it starts at its module's top and the y it stops at. That stop is found by following the drop's slant (stock's drift, 5 m a second in x
-// against 15 to 23 down) through Drake's roof map, so it never falls under a roof, nor past the module's box. rain.vsh moves every drop down its column
+// against 15 to 23 down) through the roof map, so it never falls under a roof, nor past the module's box. rain.vsh moves every drop down its column
 // by the time alone and draws it as the game's own rain is drawn; far away it thins out by each drop's rank and fades, so it never ends at a line. Each
 // frame only the modules on screen are drawn (AvPxRain_DrawOnCard, in the frame's last drawing). Nothing of it is in the main list.
 static IDirect3DVertexBuffer9 *rainWorldBuffer = 0;
-static LPDIRECT3DDEVICE9 rainWorldDevice = 0;
+static LPDIRECT3DDEVICE9 rainWorldDevice = 0;   // the card it was made on
 static int rainWorldPool = 0;                    // the level's drops, every module's stretch together (the reader's shares by box, then RainWorld_Make's
                                                  // per open sky: at most kAvPxRainMostDrops)
 static bool rainWorldTried = false;              // RainWorld_Make has run for this level (made or not: it isn't tried again every frame)
@@ -5362,6 +5504,7 @@ static std::vector<AvPxRainWorld::Box> rainReach;   // each raining module's rai
 
 // RainWorldCorner, one corner of one drop as rain.vsh takes it, is in avpx_rain_card.h, with the sink the drops are written into (moved there 2026-12-15 for the AvP port)
 
+// RainWorld_Release: lets the rain's buffer on the card go.
 static void RainWorld_Release()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
@@ -5378,7 +5521,7 @@ static void RainWorld_Release()
 }
 
 // The rain's measure for its log line (AvPxRain_Draw). It is made new with each level's pool, so a level's lines count only that level's own
-// frames: the early flushes of the level before, or of the menus between, never land in its first line (Drake's review of fd324c69, N1)
+// frames: the early flushes of the level before, or of the menus between, never land in its first line
 struct AvPxRainMeasure
 {
 	int frames = 0;                                  // frames since the last line
@@ -5388,10 +5531,10 @@ struct AvPxRainMeasure
 	long long earlyFlushesAtLastLine = -1;           // -1: taken at the level's first frame of rain
 };
 
+// rainMeasure: what the rain's log line adds up.
 static AvPxRainMeasure rainMeasure;
 
-// THE ROOM AvPx's MAIN LIST WRITERS LEAVE FOR THE REST OF THE FRAME (Drake's Q1 on fd324c69; Bishop: "A broken feature in the candidate holds the
-// release"). AvPx's waterfall sheets are drawn after the landscape, and the game still adds to the same list after them: the see-through
+// THE ROOM AvPx's MAIN LIST WRITERS LEAVE FOR THE REST OF THE FRAME (a broken feature in a release candidate holds the release). AvPx's waterfall sheets are drawn after the landscape, and the game still adds to the same list after them: the see-through
 // polygons (OutputTranslucentPolyList, right after), then the weapon and the HUD's models (MaintainHUD, hud.cpp: the weapon list shares the main
 // list's corners). Those are the game's own writers, so when they find the list full they draw it out early, and a mid-frame flush draws the
 // walls before their lights and shadows: the 11-29 dark walls. The Colony storm (2026-11-30, LargeSpace at 100 drops per 100 m2) did exactly that
@@ -5401,6 +5544,8 @@ static AvPxRainMeasure rainMeasure;
 // for, is the see-through polygons' part
 extern int TranslucentPolygons_Corners(void);
 
+// AvPxMainList_RoomToLeave: how many corners of the main list AvPx's writers leave free: the glass still to come and the weapon's and
+// the HUD's allowance (see above); glass, when asked for, gets the glass's part.
 static uint32_t AvPxMainList_RoomToLeave(uint32_t *glass = nullptr)
 {
 	int const waiting = TranslucentPolygons_Corners();
@@ -5428,6 +5573,7 @@ void AvPxMainList_NoteTheEnd()
 	afterAvPxFlushes = earlyFlushesEver;
 }
 
+// AvPxRain_ForgetDrops: forgets the last level's rain and takes this level's number of drops (0 when it is not 0 to kAvPxRainMostDrops).
 void AvPxRain_ForgetDrops(int drops)
 {
 	// the last level's drops let go of; this level's are made at its start (AvPxRain_MakeOnCard), or when its rain is first drawn if not then
@@ -5442,11 +5588,11 @@ void AvPxRain_ForgetDrops(int drops)
 }
 
 // Every drop of every raining module, written into a new buffer on the card (managed, so a reset of the device keeps it).
-// First the drops are shared out PER OPEN SKY (Vasquez's S1 on 8ef6db3a, AvPxRainWorld::SharesPerOpenSky): each module's area open to the sky at its own
+// First the drops are shared out PER OPEN SKY (AvPxRainWorld::SharesPerOpenSky): each module's area open to the sky at its own
 // intensity, every share shrunk alike when the level asks for more than kAvPxRainMostDrops, so the pool fills and two rooms of one intensity rain alike
 // under their skies. Each module's stretch (firstDrop, drops) is laid out again from those shares, one after another, and the buffer is made for them.
 // A drop then gets 8 tries at a random place over a random cell open to the sky (with no roof map, anywhere in the box) with a fall of at least
-// kAvPxRoofLeastFall. A place past the box's edge, in a cell the box cuts, is a failed try (Vasquez's S2: moved onto the edge, such places made a curtain of
+// kAvPxRoofLeastFall. A place past the box's edge, in a cell the box cuts, is a failed try (moved onto the edge, such places made a curtain of
 // rain on that face). A drop that finds none is written with no fall, and rain.vsh draws nothing of it. Its fall is followed down its slant in at most
 // AvPxRainWorld::kMostSteps steps (Tao 3: a hostile box as tall as the reader takes still costs that).
 
@@ -5493,12 +5639,12 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 		intensities.push_back(rain.intensity);
 	}
 
-	// THE OVERLAP RULE (Bishop, 2026-11-30): with every module ticked and the line from the sky, two modules whose boxes share an x, z would
+	// THE OVERLAP RULE (2026-11-30): with every module ticked and the line from the sky, two modules whose boxes share an x, z would
 	// both land drops on the same roof: double rain. Over a point, rain lands on the highest face any raining room's map meets there, and that landing
 	// belongs to the FIRST room, in the level's order, whose box holds it, or, when it met nothing (a box's bottom), to the room below it
 	// (AvPxRainWorld::PointOwner, LandingOwner). Each module rains from a copy of its map keeping only the open cells not wholly another's
 	// (CellOwnedByAnother), and shares the pool by those; a drop whose own landing place is another's is a failed try (below). The log line counts what
-	// was left to another room. THE GRID (Vasquez's Q2 and SHOULD): every raining box in a coarse grid, so the rule and the drops' walks read only the
+	// was left to another room. THE GRID: every raining box in a coarse grid, so the rule and the drops' walks read only the
 	// rooms over an x, z, all of it under one bound of room reads (Tao 3)
 	AvPxRainWorld::RoomGrid roomGrid;
 
@@ -5506,7 +5652,7 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 
 	long long roomReadsLeft = AvPxRainWorld::kMostRoomReads, pointsPastBound = 0;
 
-	// The raining rooms (every box and map, through the grid, under the bound): what the rule reads, and a drop's walk off its own map (Vasquez's Q2)
+	// The raining rooms (every box and map, through the grid, under the bound): what the rule reads, and a drop's walk off its own map
 	AvPxRainWorld::Others others;
 
 	others.boxes = &boxes;
@@ -5598,8 +5744,8 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 	long long made = 0, unmade = 0, pastTheBox = 0, notItsOwn = 0;
 	std::vector<int> madeIn((size_t)count, 0);   // each module's drops made, for its log line
 
-	// RAIN FROM THE SKY (the owner, 2026-11-30: "Fall from the sky height"). The level's sky is its highest raining box top; each module's is that, held to at most
-	// 64 m above its own top (Tao 3: a hostile box can't put the sky kilometres up), and Drake's roof map runs its lines from the same height, so a
+	// RAIN FROM THE SKY (2026-11-30: drops fall from the sky's height). The level's sky is its highest raining box top; each module's is that, held to at most
+	// 64 m above its own top (Tao 3: a hostile box can't put the sky kilometres up), and the roof map runs its lines from the same height, so a
 	// cell's stop is where a drop from the sky lands. A drop picks its landing over an open cell first and starts UPWIND at the sky (its x less its
 	// drift over the fall), so a long fall never drifts out of its module before it lands. eyeSky and eyeBox measure the rain at eye level: each
 	// column's share of time in its bottom 3 m, summed (a drop's phase is uniform), from the sky and if the same column began at its box top
@@ -5610,7 +5756,7 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 		levelSky = r == 0 || AvPxRainModules[r].yMin < levelSky ? AvPxRainModules[r].yMin : levelSky;
 	}
 
-	levelSky = AvPxRainSkyKnown ? AvPxRainSky : levelSky;   // the roof map's own sky (Drake), so drops start where its lines do; else the raining tops'
+	levelSky = AvPxRainSkyKnown ? AvPxRainSky : levelSky;   // the roof map's own sky, so drops start where its lines do; else the raining tops'
 
 	rainReach.assign((size_t)count, AvPxRainWorld::Box());
 
@@ -5693,7 +5839,7 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 					// THE OVERLAP RULE, drop by drop (PointOwner): over its landing place the drop lands on the highest face any raining room's map meets
 					// there, and that landing has one owner. A drop whose landing is another room's is a failed try, so no spot is rained by two rooms, and
 					// none falls through a face another room's map meets there. Not known (the bound spent): its own map's stop, as before
-					long long landing = roofs->stop[(size_t)k];   // where Drake's line from the sky met its first face, in this room's map
+					long long landing = roofs->stop[(size_t)k];   // where the roof map's line from the sky met its first face, in this room's map
 					int const owner = AvPxRainWorld::PointOwner(others, x, z, &landing);
 
 					if (owner >= 0 && owner != r)
@@ -5724,7 +5870,7 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 				startZ = (int)AvPxRainWorld::StartUpwind(z0, driftZ, (long long)stopY - sky);
 
 				// THE WALK FROM THE SKY (avpx_rain_world.h): along its slanted path, where it really lands (an upwind roof's edge on the way) and the door it
-				// passes, if any (the owner's morph door: the rain ends on it while it is shut)
+				// passes, if any (a morph door: the rain ends on it while it is shut)
 				if (found && roofs)
 				{
 					AvPxRainWorld::PathEnd const end = AvPxRainWorld::WalkFromSky(box, *roofs, x0, startZ, driftX, driftZ, sky, stopY, &others);
@@ -5785,12 +5931,12 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 
 	ended = Platform_Ticks();
 	perSecond = Platform_TicksPerSecond();
-	// THE SHARES, ROOM BY ROOM (Bishop, 2026-11-30: "Log the per-room shares, check they're alike"): each module with drops, by its index (the reader's
+	// THE SHARES, ROOM BY ROOM (2026-11-30: "Log the per-room shares, check they're alike"): each module with drops, by its index (the reader's
 	// own line names it), its area open to the sky, its share and what was made of it, and its share per 100 m2 of that sky. Over the cap every room's is
 	// alike, but for RainDrops cutting each one to a whole drop and keeping one for every room first (a small room's can be a little under, or over by that
 	// one). A room with no cell open to the sky has none, as it should; a room WITH open sky that got none is STARVED (the pool ran out before it), which
 	// must never be, as RainDrops keeps one for every room while they are fewer than the pool's drops: each starved room gets its own line, and the last
-	// line counts both (Vasquez's review of 997a963f)
+	// line counts both
 	int dryModules = 0, starvedModules = 0;
 
 	for (int r = 0; r < count; r++)
@@ -5861,14 +6007,16 @@ bool AvPxRain_MakeThrough(AvPxRainSink &sink)
 }
 
 #ifdef USE_D3D9   // Direct3D 9's own sink: a managed buffer on its card, locked while the drops are written, let go of by RainWorld_Release
+// D3DRainSink: the drops written into a managed buffer on the Direct3D 9 card, locked while they are written.
 class D3DRainSink : public AvPxRainSink
 {
 public:
+	// A sink that draws on this device.
 	explicit D3DRainSink(LPDIRECT3DDEVICE9 theDevice) : device(theDevice)
 	{
 	}
 
-	RainWorldCorner *Begin(uint32_t bytes)
+	RainWorldCorner *Begin(uint32_t bytes)   // makes and locks the buffer; nothing when the card refuses either
 	{
 		if (FAILED(device->CreateVertexBuffer(bytes, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &rainWorldBuffer, NULL)))
 		{
@@ -5887,7 +6035,7 @@ public:
 		return corners;
 	}
 
-	void End()
+	void End()   // unlocks it, on this card
 	{
 		rainWorldBuffer->Unlock();
 		rainWorldDevice = device;
@@ -5899,7 +6047,7 @@ private:
 #endif   // USE_D3D9
 
 // At the level's start, right after its roof maps are made (game.cpp): the rain's buffer made then, while the level loads, not on the first frame the
-// rain is on screen (Vasquez's Q2 on 386b6eeb: 30 to 39 ms on Colony at 1000 per 100 m2, two frames). A make that fails here is not tried again this
+// rain is on screen (30 to 39 ms on Colony at 1000 per 100 m2, two frames). A make that fails here is not tried again this
 // level (its log line says so); a level with no device yet, or a new device, gets it made when its rain is first drawn
 void AvPxRain_MakeOnCard()
 {
@@ -6070,7 +6218,7 @@ void AvPxRain_DrawOnCard()
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetVertexShaderConstantF(8, look, 1);
 
-	// THE DOORS: how shut each of the level's doors is, c9 up (Dietrich's AvPxRainDoors_Fill: every slot written, one with no door reads 1)
+	// THE DOORS: how shut each of the level's doors is, c9 up (AvPxRainDoors_Fill: every slot written, one with no door reads 1)
 	float doors[AvPxRainDoors::kMost][4];
 
 	AvPxRainDoors_Fill(doors, AvPxRainDoors::kMost);
@@ -6117,11 +6265,12 @@ void AvPxRain_DrawOnCard()
 // AvPx's waterfalls (avpx_data.h). Each fall's spray drops are its own stretch of this array, which the reader keeps inside it; a drop
 // whose sprayBorn is false has never been born. None of the game's own particles is used, and none of Fall's code (its rock, WaterFallBase)
 static PARTICLE AvPxSprayDrops[kAvPxFallMostSprayDrops];
-static bool sprayBorn[kAvPxFallMostSprayDrops];
+static bool sprayBorn[kAvPxFallMostSprayDrops];   // whether each drop has been born
 static double fallScrolled[kAvPxFallMost];   // how far each sheet's picture has run down, inside one repeat of it
 static int fallRippleShare[kAvPxFallMost];   // the part of a ripple carried to the next frame, in 1/65536ths, so no frame rate loses them
 static bool fallOnScreen[kAvPxFallMost];     // this frame's: the sheets one of whose modules is on screen (AvPxFall_Draw), drawn on the card (AvPxFall_DrawOnCard)
 
+// AvPxFall_ForgetSpray: every spray drop unborn, and every sheet's run, ripple share and on-screen mark back to nothing, for a new level.
 void AvPxFall_ForgetSpray()
 {
 	for (int i = 0; i < kAvPxFallMostSprayDrops; i++)
@@ -6137,15 +6286,16 @@ void AvPxFall_ForgetSpray()
 	}
 }
 
-// THE SHEETS ON THE CARD (the owner, 2026-12-01: "put the waterfall in the GPU too"). Until then each sheet was written into the main list, and the
+// THE SHEETS ON THE CARD (2026-12-01: the waterfall on the card too). Until then each sheet was written into the main list, and the
 // main list counted its index numbers as a polygon's ((corners - 2) x 3, GetNumIndices), fewer than its 6 a square, so the card drew only the first
-// ones: every sheet more than one square across and down lost its last (cols - 1) x (rows - 1) triangles, at its foot (the owner's pictures:
-// "square patches" missing, that "change position when we increase/decrease waterfall size"). Now each sheet is one draw of one small grid made once
+// ones: every sheet more than one square across and down lost its last (cols - 1) x (rows - 1) triangles, at its foot (square patches missing,
+// moving as the waterfall's size changed). Now each sheet is one draw of one small grid made once
 // on the card, 16 x 16 corners (kFallGridCorners); waterfall.vsh puts each corner where the sheet's own cols x rows grid puts it (SheetGridFor,
 // the tests' SheetCorner), folds the corners past it onto its last column and row, and lays the picture as SheetPicture does. AvPxFall_Draw marks the sheets
 // on screen and runs their pictures down; AvPxFall_DrawOnCard draws them, in the frame's last drawing, just before the water. Nothing of it is in
 // the main list
 int const kFallGridCorners = AvPxWaterCard::kSheetMostSquares + 1;
+// fallGrid: the waterfalls' grid on the card.
 static CardGrid fallGrid;
 static long long fallSheetsOnCard = 0;     // sheets the card drew, for AvPxFall_Draw's log line
 
@@ -6182,6 +6332,8 @@ static void FallSheetNumbers(int f, AvPxFallSheet *out)
 	out->texture = (uint32_t)fall.texture;
 }
 
+// AvPxFall_DrawOnCard: AvPx's waterfall sheets on screen, drawn on the card by waterfall.vsh in the frame's last drawing, just before the
+// water (Direct3D 9 only, for now).
 void AvPxFall_DrawOnCard()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
@@ -6191,7 +6343,7 @@ void AvPxFall_DrawOnCard()
 
 	// THIS FRAME'S MARKS, taken and cleared before anything below can return. Each frame's marks are drawn once, and a frame that marks none (a menu's
 	// or a film's, which run no HUD pass; the level editor's with its water hidden) draws none. A frame this returns from early (no device, no shader,
-	// a card that won't make the grid) so leaves no mark for the next. (Modified 2026-12-01 by Melanikus (Frost), my NIT 2 on Vasquez's 789f932c: the
+	// a card that won't make the grid) so leaves no mark for the next. (Modified 2026-12-01: the
 	// marks were cleared only after a draw, so the next frame that marked none drew an earlier frame's sheets once.)
 	bool marked[kAvPxFallMost];
 	bool any = false;
@@ -6243,7 +6395,7 @@ void AvPxFall_DrawOnCard()
 	worked = SUCCEEDED(device->SetIndices(fallGrid.indices)) && worked;
 
 	// As the main list drew a sheet: see-through by its alpha, the picture repeating, both sides, and its depth written, so the water drawn right
-	// after it can't show over it (Drake's NIT 1 on c5651d2c: set here, not left to what the draws before it happened to leave)
+	// after it can't show over it (set here, not left to what the draws before it happened to leave)
 	DWORD cull = D3DCULL_NONE;
 
 	device->GetRenderState(D3DRS_CULLMODE, &cull);
@@ -6324,7 +6476,7 @@ void AvPxFall_Draw()
 	if (GlobalFrameCounter != lastFrame)
 	{
 		// THE LOG LINE, at the start of the frame after the 300th: each frame's sheets are drawn on the card after this (AvPxFall_DrawOnCard, in its
-		// last drawing), so only now are all 300 frames' card draws counted with their marks (Drake's NIT 2 on c5651d2c: written at the end of the
+		// last drawing), so only now are all 300 frames' card draws counted with their marks (written at the end of the
 		// 300th, its first line read 0.996667 drawn for 1 on screen)
 		if (measuredFrames == 300)
 		{
@@ -6428,6 +6580,7 @@ void AvPxFall_Draw()
 	}
 }
 
+// D3D_DrawWaterFall: the stock waterfall of fall: this frame's share of 250 spray particles a second, made at random along its lip.
 void D3D_DrawWaterFall(int xOrigin, int yOrigin, int zOrigin)
 {
 	uint32_t nRequired = MUL_FIXED(250, NormalFrameTime);
@@ -6455,8 +6608,8 @@ void D3D_DrawWaterFall(int xOrigin, int yOrigin, int zOrigin)
 // says only whether its sky has stars; without them it gets the moving clouds, over black. Here each part can be asked for on its own:
 // -1 is "as the level has it", 0 off, 1 on. The sky's colour is what is filled in behind them; -1 in its red means none was typed.
 static int skyStarsAsked = -1;
-static int skyCloudsAsked = -1;
-static int skyColourAsked[3] = { -1, 0, 0 };
+static int skyCloudsAsked = -1;   // the clouds: -1, 0 or 1
+static int skyColourAsked[3] = { -1, 0, 0 };   // the colour behind them, red, green and blue; -1 in red for none typed
 
 // The colour to fill in behind the sky, as the card takes it: the typed one, or the sky this sun gives while a sun is up, or the level's black
 static int SkyLook_Colour()
@@ -6496,9 +6649,12 @@ float SkyLook_StarsShown()
 
 // THE BACKDROP IS PAINTED, NOT CLEARED (PaintTheBackdrop, below, says why): false when it wasn't, so the caller clears in the colour
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// PaintTheBackdrop: paints the backdrop's colour over the box (defined further down).
 static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT *box);
 #endif   // USE_D3D9
 
+// FillTheBackdrop: the backdrop in one colour: a view drawn after the main one paints only its own box (see the comment inside); the
+// first view of a frame has the whole window, cleared as the frame began.
 static void FillTheBackdrop(int colour)
 {
 #ifdef USE_D3D9
@@ -6544,6 +6700,7 @@ static bool EditorLaterViewIsAllSky();   // below, beside the level editor's hid
 // view's sky reached the level's clouds (RenderSky) or its stars, or why not. Only ever one of the words below
 static char const *backdropWay = "not drawn yet";
 
+// D3D_BackdropWay: what the last D3D_DrawBackdrop did, in words.
 char const *D3D_BackdropWay()
 {
 	return backdropWay;
@@ -6551,6 +6708,7 @@ char const *D3D_BackdropWay()
 
 static bool editorSkyBehind = false;   // R_SetEditorSkyBehind (renderer.h)
 
+// R_SetEditorSkyBehind: the level editor asks for the sun and the sky's bodies behind its classic-lit views.
 void R_SetEditorSkyBehind(bool on)
 {
 	editorSkyBehind = on;
@@ -6607,6 +6765,9 @@ static bool DrawTheNebulaBackdrop(bool noSystem = false)
 #endif   // USE_D3D9
 }
 
+// D3D_DrawBackdrop: the start of every view of the level: notes that a view was drawn, then fills what is behind everything, and
+// backdropWay says how: a cheat's own (nothing), echo (black), wire frame, tears, or the sky (plain, the nebula, the globe, the stars
+// and the clouds, as the level and the console's SKY ask), or no sky module seen.
 void D3D_DrawBackdrop(void)
 {
 	levelViewDrawnThisFrame = true;   // every view of the level comes here first, whatever its backdrop turns out to be
@@ -6659,8 +6820,7 @@ void D3D_DrawBackdrop(void)
 		// THE SKY'S LOOK (added 2026-12-05 for the AvP port; see SkyLook below). As the level has it: black behind, then its stars if it has
 		// them, or else the moving clouds. The console can give the sky a colour and switch the stars and the clouds each on its own, and a
 		// sun switched on gives a day's sky unless one was typed. The colour is only for a plain view: a vision mode keeps its own black.
-		// AT NIGHT WITH CLOUDS, THE STARS BEHIND THEM (added 2026-12-14; the ask that day, relayed: "So at night with clouds we show
-		// the starfield behind them"): a level with a star system on (SunLight_SkyBodiesUp) has stars as well as its clouds, so once its sun
+		// AT NIGHT WITH CLOUDS, THE STARS BEHIND THEM (added 2026-12-14: at night, the starfield shows behind the clouds): a level with a star system on (SunLight_SkyBodiesUp) has stars as well as its clouds, so once its sun
 		// hides them no more (night) they are drawn, and its clouds over them. The rule is ours, so a level with no system keeps the 1999 rule
 		// exactly: its stars, or else its clouds. The clouds are drawn as added light, so a star shows through even a thick cloud
 		FillTheBackdrop(CurrentVisionMode == VISION_MODE_NORMAL ? SkyLook_Colour() : 0);
@@ -6715,6 +6875,8 @@ void D3D_DrawBackdrop(void)
 	}
 }
 
+// DrawNoiseOverlay: the static over the whole screen (the night vision's at t 64), from a random place on its picture, on the screen
+// list.
 void DrawNoiseOverlay(int t)
 {
 	// t == 64 for image intensifier
@@ -6766,6 +6928,7 @@ void DrawNoiseOverlay(int t)
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// DrawScanlinesOverlay: the zoom's scan lines over the screen, finer and stronger as level grows, and the static as well at level 1.
 void DrawScanlinesOverlay(float level)
 {
 	float u = 0.0f;//FastRandom()&255;
@@ -6824,6 +6987,8 @@ void DrawScanlinesOverlay(float level)
 	}
 }
 
+// D3D_SkyPolygon_Output: writes one polygon of the sky's clouds into the main list, its picture places in 16.16, in the clouds'
+// colour; draws the lists first when there is no room.
 void D3D_SkyPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr)
 {
 	if (!mainList->Check(RenderPolygon.NumberOfVertices)) {
@@ -6979,11 +7144,14 @@ void D3D_DrawMoltenMetalMesh_Unclipped()
 	}
 }
 
+// ThisFramesRenderingIsOpen: whether the frame could start (frameIsOpen).
 bool ThisFramesRenderingIsOpen()
 {
 	return frameIsOpen;
 }
 
+// ThisFramesRenderingHasBegun: the frame's start: every per-frame mark back to its start, then the card's scene begun and the lists
+// opened; when the card refuses the scene, the frame stays closed.
 void ThisFramesRenderingHasBegun()
 {
 	surfacePicturesAreFromThisFrame = false;
@@ -7014,8 +7182,11 @@ void ThisFramesRenderingHasBegun()
 	}
 }
 
+// lastMem: read only by the free-memory report under #if 0 (not built).
 size_t lastMem = 0;
 
+// ThisFramesRenderingHasFinished: the frame's end: the on-screen keyboard, the lists drawn for the last time (with the shadow pass),
+// the scene ended and shown. A frame that never opened still empties what was collected, so nothing grows.
 void ThisFramesRenderingHasFinished()
 {
 	Osk_Draw();
@@ -7046,7 +7217,7 @@ void ThisFramesRenderingHasFinished()
 
 		ShadowStatus_Draw();
 		DrawTheSunsLabel();   // -rendersunlabel: what star and air is on the screen, top left
-		DrawTheStatusLineOfHudsonsPlay();   // status=on: Hudson's play's one line, top left (Frost 2026-11-20)
+		DrawTheStatusLineOfHudsonsPlay();   // status=on: Hudson's play's one line, top left (2026-11-20)
 
 		ToyShadows_NoteFrameLights(toyFrame + 1);  // the pass below is that frame
 
@@ -7111,10 +7282,10 @@ void ThisFramesRenderingHasFinished()
 }
 
 // A screen of text and menu pictures drawn into another swap chain, between the game's own frames (R-DRAW-CHAIN-1, renderer.h). Added
-// 2026-11-14 by Melanikus (Dietrich) for the AvP port.
+// 2026-11-14 for the AvP port.
 //
 // WHO CALLS IT: never the game. AVP_OpenInteng, the map editor, does: its panels are drawn with the game's own text and menu drawing
-// (Font_DrawText and the rest), as the owner's ruling for the editor says (R-INT-6), on a swap chain of their own over the editor's
+// (Font_DrawText and the rest), as the editor's rule says (R-INT-6), on a swap chain of their own over the editor's
 // window, beside the window the game draws its view into. Those drawing calls only add to the screen list (orthoList), which the game
 // draws at the end of its own frame, along with everything else in that frame. This draws that list alone, into the other chain.
 //
@@ -7130,6 +7301,7 @@ void ThisFramesRenderingHasFinished()
 //   game counts it, MENUSSTATE_STARTGAME. It never is, so they counted the menus' 640 by 480 grid, and the panels came out stretched.)
 // It gives back true when the chain was presented. A lost device makes it false, and the editor's keeper sees that on its next frame.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// R_DrawScreenToChain: draws the screen list alone into another swap chain of the level editor, by the rules above.
 bool R_DrawScreenToChain(IDirect3DSwapChain9 *chain, uint32_t width, uint32_t height, uint32_t background, void (*fill)(void *context), void *context)
 {
 	uint32_t const mostSide = 16384;
@@ -7248,6 +7420,7 @@ bool R_DrawScreenToChain(IDirect3DSwapChain9 *chain, uint32_t width, uint32_t he
 }
 #endif   // USE_D3D9
 
+// D3D_DrawSliderBar: a menu slider's bar, from the menu's pictures, as bright as alpha.
 extern void D3D_DrawSliderBar(int x, int y, int alpha)
 {
 	VertexTag quadVertices[4];
@@ -7379,6 +7552,7 @@ extern void D3D_DrawSliderBar(int x, int y, int alpha)
 	}
 }
 
+// D3D_DrawSlider: the knob that slides along it.
 extern void D3D_DrawSlider(int x, int y, int alpha)
 {
 	// the little thingy that slides through the rectangle
@@ -7425,6 +7599,8 @@ extern void D3D_DrawSlider(int x, int y, int alpha)
 	}
 }
 
+// D3D_DrawColourBar: the brightness menu's bands of colour from black to each scale, across the screen; draws the lists first, so the
+// screen list stays small.
 extern void D3D_DrawColourBar(int yTop, int yBottom, int rScale, int gScale, int bScale)
 {
 	float yTop1    = HPos2DC(yTop);
@@ -7497,6 +7673,7 @@ extern void D3D_DrawColourBar(int yTop, int yBottom, int rScale, int gScale, int
 }
 
 
+// D3D_FadeDownScreen: the whole screen covered in one colour, more as brightness falls (0 is fully covered, ONE_FIXED not at all).
 extern void D3D_FadeDownScreen(int brightness, int colour)
 {
 	int t = 255 - (brightness>>8);
@@ -7548,6 +7725,8 @@ extern void D3D_FadeDownScreen(int brightness, int colour)
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// D3D_PlayerOnFireOverlay: flames over the screen while the player burns, from a random place on the burning picture, in
+// FMVParticleColour.
 extern void D3D_PlayerOnFireOverlay(void)
 {
 	int t = 128;
@@ -7599,6 +7778,8 @@ extern void D3D_PlayerOnFireOverlay(void)
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// D3D_ScreenInversionOverlay: the Alien's view: two turning layers of the special effects' picture over the screen, one darkening by its
+// colour and one adding it; neither is drawn when both do not fit.
 extern void D3D_ScreenInversionOverlay()
 {
 	// alien overlay
@@ -7673,6 +7854,7 @@ extern void D3D_ScreenInversionOverlay()
 	}
 }
 
+// D3D_PredatorScreenInversionOverlay: the whole screen darkened by its own colour, for the Predator's view.
 extern void D3D_PredatorScreenInversionOverlay()
 {
 	uint32_t colour = 0xffffffff;
@@ -7720,6 +7902,8 @@ extern void D3D_PredatorScreenInversionOverlay()
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
+// D3D_PlayerDamagedOverlay: the hurt flash: two turning layers of the special effects' picture over the screen, one in
+// inverted colours and one glowing, as strong as intensity; neither when both do not fit.
 extern void D3D_PlayerDamagedOverlay(int intensity)
 {
 	int theta[2];
@@ -7862,6 +8046,7 @@ void D3D_DrawCable(VECTORCH *centrePtr, MATRIXCH *orientationPtr)
 	}
 }
 
+// r2rect::AlphaFill: fills the rectangle in a colour, as see-through as translucency (D3D_Rectangle); nothing when it has no height.
 void r2rect :: AlphaFill
 (
 	unsigned char R,
@@ -7883,6 +8068,7 @@ void r2rect :: AlphaFill
 	D3D_Rectangle(x0, y0, x1, y1, R, G, B, translucency);
 }
 
+// D3D_RenderHUDNumber_Centred: a number of three digits in the HUD's digital font, centred on x (the ammo's green and red numbers).
 extern void D3D_RenderHUDNumber_Centred(uint32_t number, uint32_t x, uint32_t y, uint32_t colour)
 {
 	// green and red ammo numbers
@@ -7938,6 +8124,7 @@ extern void D3D_RenderHUDNumber_Centred(uint32_t number, uint32_t x, uint32_t y,
 	while (--noOfDigits);
 }
 
+// D3D_RenderHUDString: a line of text in the HUD's font from (x, y), letter by letter, by the widths of AAFontWidths; nothing for no text.
 extern void D3D_RenderHUDString(char *stringPtr, int x, int y, int colour)
 {
 	// mission briefing text?
@@ -7979,6 +8166,7 @@ extern void D3D_RenderHUDString(char *stringPtr, int x, int y, int colour)
 	}
 }
 
+// D3D_RenderHUDString_Clipped: the same for a line that starts above the screen's top (y at most 0): each letter cut at the top.
 extern void D3D_RenderHUDString_Clipped(char *stringPtr, int x, int y, int colour)
 {
 	if (stringPtr == NULL) {
@@ -8029,6 +8217,7 @@ extern void D3D_RenderHUDString_Clipped(char *stringPtr, int x, int y, int colou
 	}
 }
 
+// D3D_RenderHUDString_Centred: a line of text centred on centreX (the marine HUD's white numbers).
 void D3D_RenderHUDString_Centred(char *stringPtr, uint32_t centreX, uint32_t y, uint32_t colour)
 {
 	// white text only of marine HUD ammo, health numbers etc
@@ -8089,11 +8278,13 @@ void D3D_RenderHUDString_Centred(char *stringPtr, uint32_t centreX, uint32_t y, 
 	}
 }
 
+// RenderString: D3D_RenderHUDString by another name.
 extern void RenderString(char *stringPtr, int x, int y, int colour)
 {
 	D3D_RenderHUDString(stringPtr, x, y, colour);
 }
 
+// RenderStringCentred: a line of text centred on centreX, by the widths of its letters.
 extern void RenderStringCentred(char *stringPtr, int centreX, int y, int colour)
 {
 	int length = 0;
@@ -8107,6 +8298,7 @@ extern void RenderStringCentred(char *stringPtr, int centreX, int y, int colour)
 	D3D_RenderHUDString(stringPtr, centreX-length/2, y, colour);
 }
 
+// RenderStringVertically: a line of text written upwards from bottomY, centred on centreX.
 extern void RenderStringVertically(char *stringPtr, int centreX, int bottomY, int colour)
 {
 	VertexTag quadVertices[4];
@@ -8176,6 +8368,7 @@ enum ToyShadowsView
 	kToyViewCount
 };
 
+// kToyViewNames: each shadow view's name on the screen and in the log.
 static char const * const kToyViewNames[kToyViewCount] = { "OFF", "FINAL", "EDGES", "POLYGONS", "RED VOLUMES", "MASK", "NORMALS" };
 
 // The colour each place on the list of lights is drawn in, in the views that show one light's shadows from another's.
@@ -8191,8 +8384,9 @@ static DWORD const kToyLightColours[] =
 static_assert(sizeof(kToyLightColours) / sizeof(kToyLightColours[0]) == kToyMostLights, "every place on the list of lights needs a colour");
 static_assert(kToyMostLights <= kShadowVolumeMostLights, "the store of kept prisms needs room for every light on the list");
 
-extern void NewOnScreenMessage(char *messagePtr);
+extern void NewOnScreenMessage(char *messagePtr);   // puts a line of text on the screen for a moment
 
+// ToyShadowsMode: which shadow view is shown, FINAL (the real picture) as built.
 int ToyShadowsMode = kToyViewFinal;
 int LightingNow = kLightingGouraud;   // ViewSettings_Load sets these two from the settings file, before the first frame
 // Whether anything casts a shadow. With this at 0, no polygons are collected for casting and no prisms are built or drawn, kept ones included. The mask stays at nothing
@@ -8215,9 +8409,9 @@ int ShadowsDepthGap = 0;      // -shadowdepthgap: a shadow also starts further b
 float ShadowSurfaceBias = -0.000001f;   // -shadowbiassteps=N: how much nearer the surface pictures draw, in the depth buffer's own numbers
 int ShadowBiasSteps = 0;      // what -shadowbiassteps asked for, for the tag, or 0
 int ShadowsEvenGap = 0;       // -shadowevengap: a shadow starts the same distance behind every part of its polygon. See shadow_gap.h
-// Whether every prism is worked out every frame, as if nothing could be kept. This is the default for now, because the user saw shadows flicker with
+// Whether every prism is worked out every frame, as if nothing could be kept. This is the default for now, because shadows flickered with
 // kept prisms and not without them. -keptprismson turns them back on for testing. It doesn't change the aim, which is that a still light keeps its
-// volumes: this goes back once a fix is proven and the user has seen it.
+// volumes: this goes back once a fix is proven and seen in the game.
 int KeptPrismsOff = 1;
 int ToyShadowsTest = 0;       // -shadowtest: a small box round each light, so everything in its range must go dark
 int ToyShadowsPositions = 4;   // -shadowpositions=N, 1, 4 or 8: how many places a light is treated as shining from. 1 is a point of light, with no penumbra
@@ -8227,6 +8421,7 @@ int ToyShadowsFlareSize = 200; // -shadowflaresize=N, 0 to 2000: how wide a flar
 int ToyShadowsCasters = 7;    // -shadowcasters=N, 0 to 7: what may cast and take shadows. Add up 1 for the level, 2 for objects and 4 for models, so that one run can compare what each costs
 int ToyShadowsInMirror = 0;   // set by kzsort.cpp while a body part is drawn a second time, as its reflection in a mirror
 
+// ToyVec: a point or a way, three floating-point numbers.
 struct ToyVec
 {
 	float x, y, z;
@@ -8261,9 +8456,13 @@ static inline bool IsBehindPolygon(float distance)
 	return MIRROR_CHEATMODE ? distance < 0.0f : distance > 0.0f;
 }
 
+// kToyMostPolyPoints: the most corners a caster may have.
 static const int   kToyMostPolyPoints  = 16;
+// kToyMaxCasters: the most polygons on the caster list in a frame.
 static const int   kToyMaxCasters      = 60000;
+// kToyMaxCasterPoints: the most of their corners.
 static const int   kToyMaxCasterPoints = 240000;
+// kToyMaxVerts: the most corners of one light's prisms.
 static const int   kToyMaxVerts        = 1200000;
 static const float kToyStartGap        = 8.0f;      // start just behind the polygon, or surfaces shadow themselves in speckles
 static const float kToyWidestGap       = 200.0f;    // the most that gap can stretch to, at a very low angle
@@ -8289,17 +8488,19 @@ static const float kToyCloakedShadow   = 0.25f;     // how strong a cloaked Pred
 static const float kToySoftStaysWideTo = 6000.0f;   // how far away a shadow's soft edge stays at its full width, before it narrows
 static const float kToyFullDarkness    = 0.44f;     // a pixel every chosen light fails to reach loses this much of its brightness
 
+// toyCasterPoints: the casters' corners, each caster's from toyCasterStart for toyCasterCount, and its flat surface in
+// toyCasterSurface.
 static ToyVec toyCasterPoints[kToyMaxCasterPoints];
-static int toyCasterStart[kToyMaxCasters];
-static int toyCasterCount[kToyMaxCasters];
-static ToyFlatSurface toyCasterSurface[kToyMaxCasters];
+static int toyCasterStart[kToyMaxCasters];   // where each caster's corners start
+static int toyCasterCount[kToyMaxCasters];   // how many it has
+static ToyFlatSurface toyCasterSurface[kToyMaxCasters];   // its flat surface
 static float toyCameraInWorld[3];   // where the camera is, in the world's numbers
 static const float kCameraOnTheList[3] = { 0.0f, 0.0f, 0.0f };   // and in the light list's numbers it's always here
 // For a capture: which light's prisms are being built now, or -1, and what each light has cost this frame, added up over its passes.
 static int captureLightBeingBuilt = -1;
-static int captureCornersSent[kToyMostLights];
-static int captureCornersKept[kToyMostLights];
-static int keptGroupsMadeThisFrame = 0;
+static int captureCornersSent[kToyMostLights];   // the corners each light sent to the card
+static int captureCornersKept[kToyMostLights];   // and those it took from the store
+static int keptGroupsMadeThisFrame = 0;   // how many kept groups were made this frame
 
 int ShadowFlickerOn = 0;    // -shadowflicker: see shadow_debug.cpp
 int DevMode = 0;            // -dev: the developer tools. Without it the tag doesn't show, and J, F7, F8 and the shoot tool's keys do nothing
@@ -8323,14 +8524,15 @@ struct KeptGroup
 	float ball[4];          // only a walked group: a ball round it, in the world's numbers
 };
 
+// kMostKeptGroups: the most groups in a frame.
 static const int kMostKeptGroups = 4096;
-static KeptGroup keptGroups[kMostKeptGroups];
-static int numKeptGroups = 0;
+static KeptGroup keptGroups[kMostKeptGroups];   // this frame's groups
+static int numKeptGroups = 0;   // how many
 static int walkedGroups[kMostKeptGroups];   // which of keptGroups are walked
-static int numWalkedGroups = 0;
+static int numWalkedGroups = 0;   // how many of those are walked
 static KeptCorner worldPrisms[kToyMaxVerts];   // this frame's prisms for a walked group that isn't kept, in the world's numbers, for one light
 static bool prismsAsKeptCorners = false;   // true while prisms are being made for the card with their corners to be cut: see ToyAddPrism
-static int numWorldCorners = 0;
+static int numWorldCorners = 0;   // how many corners worldPrisms holds
 static int worldCornersSinceReport = 0;    // how many of those there have been, added up, for the log
 static int casterGroup[kToyMaxCasters];     // which of keptGroups a polygon is in, or -1
 static int casterPolygon[kToyMaxCasters];   // its place in its shape
@@ -8339,44 +8541,46 @@ static CasterSource casterSource[kToyMaxCasters];   // only filled in on a repor
 static int toyCasterKind[kToyMaxCasters];  // one of ToyCasterKind, which says what this polygon may do
 static void const *toyCasterOwner[kToyMaxCasters];  // what the polygon belongs to, or nothing for the level. Only compared, never read through
 static int toyCasterModule[kToyMaxCasters];  // for a cast-only polygon, which of toyUnseenModules it belongs to
-static int toyNumCasters = 0;
-static int toyNumCasterPoints = 0;
-static int toyCastersLeftOut = 0;
+static int toyNumCasters = 0;   // how many casters are on the list
+static int toyNumCasterPoints = 0;   // how many of their corners
+static int toyCastersLeftOut = 0;   // how many did not fit
 
 // What each kind of polygon cost this frame, for the log
 static int toyPolygonsOfKind[kToyCasterKinds];
-static int toyVertsOfKind[kToyCasterKinds];
+static int toyVertsOfKind[kToyCasterKinds];   // and their corners
 static void const *toyLastModel = 0;  // only ever compared, never read through, so it can't go stale in a harmful way
-static int toyThisModelPolygons = 0;
-static int toyNumModels = 0;
-static int toyLargestModel = 0;
+static int toyThisModelPolygons = 0;   // the polygons of the model being counted
+static int toyNumModels = 0;   // how many models this frame
+static int toyLargestModel = 0;   // the most polygons one had
 
+// kToyVertsPerDraw: the most corners one draw of the prisms sends; toyChunk holds them.
 static const int kToyVertsPerDraw = 60000 * 3;
-static D3DLVERTEX toyChunk[kToyVertsPerDraw];
+static D3DLVERTEX toyChunk[kToyVertsPerDraw];   // one draw's corners
 
+// toyVerts: one light's prisms' corners, toyNumVerts of them.
 static ToyVec toyVerts[kToyMaxVerts];
 static bool prismCornersInWorld = false;   // true while prisms are being made from corners in the world's numbers, which have no distance from the camera
 static float toyVertEnds[kToyMaxVerts];   // each of those corners' KeptCorner end. Only a prism made for the card reads it
-static int toyNumVerts = 0;
-static int toyPrismsLeftOut = 0;
+static int toyNumVerts = 0;   // how many
+static int toyPrismsLeftOut = 0;   // prisms that did not fit
 static double toyStretchTotal = 0.0;   // how far corners were thrown past their polygon, for the log
-static int toyStretchCorners = 0;
+static int toyStretchCorners = 0;   // how many corners that total is over
 
-int ToyShadows_ChosenLights(float *lights, const void **owners);
-const char *ToyShadows_RoomName();
-void ToyShadows_WorldAxes(float *axes);
-void ToyShadows_ViewMatrix(float *matrix);
-int ToyShadows_CornersInWorld(const void *shapePointer, int polygonNumber, const int *place, float *corners, int mostCorners);
-int ToyShadows_PolygonInWorld(const void *shapePointer, int polygonNumber, const int *place, float *corners, int mostCorners, float *plane, bool *twoSided);
-void ToyShadows_CameraPlace(float *place);
-int ToyShadows_CollectOutOfView(const float *lights, int numLights, const float *axes, int *polygonsLeftOut);
-void ToyShadows_NextCollectingFrame();
+int ToyShadows_ChosenLights(float *lights, const void **owners);   // kshape.cpp: this frame's lights and what carries each
+const char *ToyShadows_RoomName();   // kshape.cpp: the player's room, for the log
+void ToyShadows_WorldAxes(float *axes);   // kshape.cpp: the world's three ways in the light list's numbers
+void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the view the lights were chosen with
+int ToyShadows_CornersInWorld(const void *shapePointer, int polygonNumber, const int *place, float *corners, int mostCorners);   // a polygon's corners in the world's numbers (below)
+int ToyShadows_PolygonInWorld(const void *shapePointer, int polygonNumber, const int *place, float *corners, int mostCorners, float *plane, bool *twoSided);   // the same with its plane (below)
+void ToyShadows_CameraPlace(float *place);   // kshape.cpp: where the camera was
+int ToyShadows_CollectOutOfView(const float *lights, int numLights, const float *axes, int *polygonsLeftOut);   // kshape.cpp: the walls out of view that can cast
+void ToyShadows_NextCollectingFrame();   // kshape.cpp: a new collecting frame
 
 // Walls out of view arrive a module at a time, each with a ball round it. There can be thousands of their polygons and up to 26
 // stencil passes a frame, so a pass asks the ball once, and if that module's shadow can't show, it skips every polygon in it.
 static const int kToyMostUnseenModules = 4096;
-static ShadowReachBall toyUnseenModules[kToyMostUnseenModules];
-static int toyNumUnseenModules = 0;
+static ShadowReachBall toyUnseenModules[kToyMostUnseenModules];   // this frame's modules out of view
+static int toyNumUnseenModules = 0;   // how many
 
 // Starts a new module of walls out of view. The cast-only polygons added after this belong to it. ball is in the same numbers as the
 // polygons. Gives back false if there's no room for another module, and then its polygons should be left out.
@@ -8398,14 +8602,15 @@ static ShadowReachView shadowReachView;
 // right in front of it counts as drawn. Past the limit, the last box simply grows, which can only let in too many. A model is many parts with one
 // owner, and they share a box, so that this stays a list of rooms and objects.
 static const int kMostDrawnBoxes = 256;
-static ShadowReachBox drawnBoxes[kMostDrawnBoxes];
-static int numDrawnBoxes = 0;
-static void const *drawnBoxOwner = 0;
+static ShadowReachBox drawnBoxes[kMostDrawnBoxes];   // this frame's boxes
+static int numDrawnBoxes = 0;   // how many
+static void const *drawnBoxOwner = 0;   // what the last box belongs to
 
 // How far a box stands out from what's in it. A few things are drawn without being on the list: a sprite, or a spear stuck in a wall. They sit
 // among things that are on it, so this is enough to take them in.
 static const float kDrawnBoxMargin = 500.0f;
 
+// StartDrawnBoxes: the list of boxes with only the camera's.
 static void StartDrawnBoxes()
 {
 	numDrawnBoxes = 1;
@@ -8443,6 +8648,7 @@ void ShadowReach_StartDrawnThing(const void *owner)
 	}
 }
 
+// MakeShadowReachView: each box widened by kDrawnBoxMargin, then the frame's reach view made from them and the camera.
 static void MakeShadowReachView()
 {
 	if (numDrawnBoxes == 0)
@@ -8465,12 +8671,12 @@ static void MakeShadowReachView()
 
 // What the shadow reach test did this frame, for the log.
 static int polygonsReachKept = 0;
-static int polygonsReachLeftOut = 0;
+static int polygonsReachLeftOut = 0;   // and left out
 
 // What leaving out polygons beyond a light's range saved this frame, added up over every pass. Prisms taken from the store aren't counted, because
 // they were never built: with kept prisms off, as they are by default, these cover the whole frame.
 static int prismsOutOfRange = 0;
-static int vertsOutOfRange = 0;
+static int vertsOutOfRange = 0;   // and their corners
 
 // -shadowreport: the full report, with a count of pixels from the card and a reading of its pictures on every report frame. Each of those makes the
 // game wait for the card, so a report frame then takes many times as long, and it shows as a hitch every few seconds. It's off unless asked for.
@@ -8848,6 +9054,8 @@ struct ToyLightReport
 // the light being counted, on a report frame. The rest of the time it's empty, and nothing is counted
 static ToyLightReport *toyNoteLight = 0;
 
+// ToyTri: one triangle of a prism onto toyVerts. Its callers make room first (ToyAddPrism counts what a prism needs; the light's box
+// starts from an empty list).
 static inline void ToyTri(const ToyVec &a, const ToyVec &b, const ToyVec &c)
 {
 	toyVerts[toyNumVerts++] = a;
@@ -9128,6 +9336,7 @@ static void ToyAddPrism(const ToyVec *pts, int count, const ToyFlatSurface &surf
 
 // the game's own vertex shader and declaration, so a prism lands exactly where the world's polygons do
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToySetVolumeProgram: the game's own shader, projection and declaration, with no pixel shader (see above).
 static void ToySetVolumeProgram(LPDIRECT3DDEVICE9 device)
 {
 	d3d.effectSystem->SetActive(d3d.mainEffect);
@@ -9142,6 +9351,8 @@ static HudsonVisionShadows visionShadows = { false, 0, 0, 0 };
 
 // the prisms in toyVerts, then whatever this light has kept on the card, under the same stencil and depth settings
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToyDrawVolumes: draws the prisms in toyVerts, kToyVertsPerDraw corners at a time, then this light's prisms kept on the card (see
+// above); gives back the card's first failure, or S_OK.
 static HRESULT ToyDrawVolumes(D3DCOLOR colour)
 {
 	HRESULT result = S_OK;
@@ -9216,9 +9427,10 @@ struct ToyFrameReport
 	float screensOfTotal;      // how many screens' worth of pixels the lights asked of the light total
 };
 
-void ShadowLights_SayCounts(int frame, int passes, float screensOfTotal, float milliseconds, float frameMilliseconds);
-void ShadowLights_NoteFrame(int frame, int passes, float milliseconds);
+void ShadowLights_SayCounts(int frame, int passes, float screensOfTotal, float milliseconds, float frameMilliseconds);   // kshape.cpp: the counts of the lights, for the log
+void ShadowLights_NoteFrame(int frame, int passes, float milliseconds);   // kshape.cpp: the frame's records, for the log
 
+// ToyLogFrame: the shadow pass's report line for one frame, then the lights' counts (ShadowLights_SayCounts).
 static void ToyLogFrame(const ToyFrameReport &report)
 {
 	char line[400];
@@ -9268,6 +9480,7 @@ static void ToyLogFrame(const ToyFrameReport &report)
 }
 
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToySetVolumeState: the card set for drawing prisms: the volume program, no picture, the corners' own colour, no lighting or fog.
 static void ToySetVolumeState(LPDIRECT3DDEVICE9 device)
 {
 	ToySetVolumeProgram(device);
@@ -9381,6 +9594,8 @@ static void ToyDimWorld(LPDIRECT3DDEVICE9 device)
 	ToyDrawScreenQuad(device, D3DCOLOR_ARGB(255, level, level, level), 1.0f);
 }
 
+// ToyDarkenStencilledPixels: darkens by shade every pixel whose stencil is not 0 (in shadow), with a quad over the screen, and adds the
+// card's count of them to pixels.
 static HRESULT ToyDarkenStencilledPixels(LPDIRECT3DDEVICE9 device, DWORD shade, IDirect3DQuery9 *countQuery, unsigned int *pixels)
 {
 	device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
@@ -9422,6 +9637,7 @@ static unsigned int ToyCountFragments(LPDIRECT3DDEVICE9 device, IDirect3DQuery9 
 }
 #endif   // USE_D3D9
 
+// ToyMeasurements: what the report frame's counts found (see each number).
 struct ToyMeasurements
 {
 	unsigned int backBehind, frontBehind;     // fragments behind what the scene drew: these are what z-fail counts
@@ -9433,6 +9649,7 @@ struct ToyMeasurements
 // Leaves the picture alone: the depth buffer isn't written, colour writes are off, and the two stencil counts are read with a
 // fully see-through quad. The real pass clears the stencil again afterwards.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToyMeasure: draws the prisms with no stencil, colour or depth written, and counts how many of their fragments pass each depth test.
 static void ToyMeasure(LPDIRECT3DDEVICE9 device, IDirect3DQuery9 *countQuery, ToyMeasurements *measured)
 {
 	DWORD const seeThrough = 0;
@@ -9496,6 +9713,8 @@ static void ToyAddTestBox(const float *light, const float *centre)
 
 // Lines in the light's colour, seen through everything.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToyDrawWires: the prisms as lines in a colour, seen through everything (the EDGES view in each light's colour, RED
+// VOLUMES in red).
 static void ToyDrawWires(LPDIRECT3DDEVICE9 device, D3DCOLOR colour)
 {
 	ToySetVolumeState(device);
@@ -9552,6 +9771,7 @@ static void ToyDrawLightMarkers(LPDIRECT3DDEVICE9 device, const float *lights, i
 	}
 }
 
+// ToySetFloatState: sets a render state that takes a floating-point number, by its bits.
 static void ToySetFloatState(LPDIRECT3DDEVICE9 device, D3DRENDERSTATETYPE state, float value)
 {
 	DWORD asBits;
@@ -9563,20 +9783,23 @@ static void ToySetFloatState(LPDIRECT3DDEVICE9 device, D3DRENDERSTATETYPE state,
 // The level editor's selection (R_SetEditorSelectedBlock, renderer.h): the object it has selected, drawn again in green. kshape.cpp's AddShape marks
 // every list item it adds for that object; this draws those items once more over the level. Over the solid modes the green is see-through (half),
 // so the object's own texture and light show through it; in the game's wireframe mode (the editor's Polyline) the object's lines are green, and
-// opaque. Added 2026-11-15 by Melanikus (Dietrich) for the AvP port (R-DRAW-CHAIN-1 D5).
+// opaque. Added 2026-11-15 for the AvP port (R-DRAW-CHAIN-1 D5).
 // More than one object can be selected (inteng's Shift+click): up to kEditorMostSelected of them, in EditorSelectedBlocks.
 #define kEditorMostSelected 1024
+// EditorSelectedBlocks: the objects the editor selected, EditorSelectedCount of them.
 DISPLAYBLOCK *EditorSelectedBlocks[kEditorMostSelected];
 unsigned int EditorSelectedColours[kEditorMostSelected];   // ARGB of each: the selected objects' green, or a colour the editor gave (R_SetEditorTintedBlocks)
-int EditorSelectedCount = 0;
+int EditorSelectedCount = 0;   // how many
 
 // The level editor's highlighted polygons (R_SetEditorHighlightedPolygons, renderer.h): a few polygons of a few blocks, each drawn again over the level in one colour (the editor's
 // Texture Map selection). Kept as, per block, its item numbers in order; kshape.cpp's ShapePipeline marks exactly those items as it adds them, the same way the selected object
 // is marked, so the green pass draws them. Always empty in the game: the game never calls the setter.
 static std::vector<std::pair<const DISPLAYBLOCK *, std::vector<int>>> editorHighlighted;
-unsigned int EditorHighlightColour = 0xFFFFFF00u;
-int EditorHighlightedCount = 0;
+unsigned int EditorHighlightColour = 0xFFFFFF00u;   // their colour, ARGB
+int EditorHighlightedCount = 0;   // how many polygons in all
 
+// R_SetEditorHighlightedPolygons: the editor's highlighted polygons: count pairs of a block and an item number (at most 100,000),
+// kept per block, sorted and each once, in the colour argb.
 void R_SetEditorHighlightedPolygons(const struct displayblock *const *blocks, const int *items, int count, unsigned int argb)
 {
 	editorHighlighted.clear();
@@ -9638,11 +9861,13 @@ bool EditorHighlightedItemsOf(const DISPLAYBLOCK *block, const int **items, int 
 // after the modules. Off in the game: the game never calls the setter.
 static bool editorDrawObjectsOutsideModules = false;
 
+// R_SetEditorDrawObjectsOutsideModules: the editor asks for the objects outside every module (see above).
 void R_SetEditorDrawObjectsOutsideModules(bool on)
 {
 	editorDrawObjectsOutsideModules = on;
 }
 
+// EditorDrawsObjectsOutsideModules: whether it asked.
 bool EditorDrawsObjectsOutsideModules()
 {
 	return editorDrawObjectsOutsideModules;
@@ -9651,16 +9876,18 @@ bool EditorDrawsObjectsOutsideModules()
 // The level editor's hidden objects (R_SetEditorHiddenBlocks, renderer.h): blocks AddShape does not draw at all, and with everyPlacedObject every block that has a strategy of its own and is not a
 // module (the objects the level file places). Always none in the game: the game never calls the setter, so nothing here runs.
 static std::vector<const DISPLAYBLOCK *> editorHiddenBlocks;
-static bool editorHideEveryPlacedObject = false;
+static bool editorHideEveryPlacedObject = false;   // every placed object hidden
 static bool editorMixed = false;   // R_SetEditorMixed: the tint pass draws solid even when the game draws lines
 
+// R_SetEditorMixed: the editor's mixed look on or off.
 void R_SetEditorMixed(bool on)
 {
 	editorMixed = on;
 }
-static bool editorHideEveryModule = false;
+static bool editorHideEveryModule = false;   // every module hidden
 int EditorHiddenCount = 0;   // 0 in the game
 
+// R_SetEditorHiddenBlocks: the blocks the editor hides (at most 100,000), and whether every placed object or every module is hidden too.
 void R_SetEditorHiddenBlocks(const struct displayblock *const *blocks, int count, bool everyPlacedObject, bool everyModule)
 {
 	editorHiddenBlocks.clear();
@@ -9686,6 +9913,8 @@ static bool EditorLaterViewIsAllSky()
 	return editorLaterViewThisFrame && editorHideEveryModule;
 }
 
+// EditorBlockIsHidden: whether AddShape leaves this block out: it is on the list, or every placed object or every module is hidden and it
+// is one.
 bool EditorBlockIsHidden(const DISPLAYBLOCK *block)
 {
 	if (!block)
@@ -9706,6 +9935,7 @@ bool EditorBlockIsHidden(const DISPLAYBLOCK *block)
 	return std::binary_search(editorHiddenBlocks.begin(), editorHiddenBlocks.end(), block);
 }
 
+// EditorBlockIsTinted: whether a block is one of the selected (tinted) ones.
 bool EditorBlockIsTinted(const DISPLAYBLOCK *block)
 {
 	for (int i = 0; block && i < EditorSelectedCount; i++)
@@ -9734,12 +9964,15 @@ bool EditorBlockIsTinted(const DISPLAYBLOCK *block)
 	return false;
 }
 
+// R_EditorSelectedItemsDrawn: how many of the selected objects' items the tint pass drew (RenderList.cpp counts them).
 int R_EditorSelectedItemsDrawn()
 {
 	extern int RenderListTintedDrawn;
 	return RenderListTintedDrawn;
 }
 
+// R_SetEditorTintedBlocks: the blocks the editor tints, each in its colour (green when no colours are given); at most
+// kEditorMostSelected, and an empty place is passed over.
 void R_SetEditorTintedBlocks(const struct displayblock *const *blocks, const unsigned int *colours, int count)
 {
 	EditorSelectedCount = 0;
@@ -9817,6 +10050,8 @@ static void DrawTheTexturedAsPlainLines()
 #endif   // USE_D3D9
 }
 
+// DrawTheSelectedInGreen: the selected objects' items drawn again over the level, each in its tint (see the comment above
+// EditorSelectedBlocks); a state block puts the card back (Direct3D 9 only, for now).
 static void DrawTheSelectedInGreen()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
@@ -10084,7 +10319,7 @@ static void DrawTheKeptMarks()
 // uses it), rebuilt when the set of blocks or where they are changes. Each view draws that buffer with its own matrix, which turns a world place straight
 // into a place on inteng's 640 by 480 screen and then into the card's; a view is cut to its quarter by the scissor. Lines are drawn through the main
 // vertex shader as the ribbon is, with a plain colour (the texture factor), no depth, nothing else changed on the card (a state block puts it back).
-// the game's own walk through a shape's polygons (avp/dynamics.h, win95/plat_shp.h), as the editor's click-picking uses it
+// the game's own walk through a shape's polygons (avpx/engine/world/dynamics.h, avpx/engine/world/plat_shp.h), as the editor's click-picking uses it
 struct ColPolyTag
 {
 	int NumberOfVertices;
@@ -10092,13 +10327,16 @@ struct ColPolyTag
 	VECTORCH PolyNormal;
 	DISPLAYBLOCK *ParentObject;
 };
-extern int SetupPolygonAccess(DISPLAYBLOCK *objectPtr);
-extern void AccessNextPolygon(void);
-extern void GetPolygonVertices(struct ColPolyTag *polyPtr);
+extern int SetupPolygonAccess(DISPLAYBLOCK *objectPtr);   // avpx/engine/world/plat_shp.cpp: starts reading an object's polygons, gives how many
+extern void AccessNextPolygon(void);   // the next one
+extern void GetPolygonVertices(struct ColPolyTag *polyPtr);   // its corners
 
+// editorOrtho: the editor's flat views' settings (R_SetEditorOrtho).
 static EditorOrtho editorOrtho;
+// editorOrthoLines: the editor's own lines for them, at most 4096.
 static std::vector<EditorOrthoLine> editorOrthoLines;
 
+// R_SetEditorOrthoLines: the editor's lines for its flat views, the first 4096 when it gives more.
 void R_SetEditorOrthoLines(const EditorOrthoLine *lines, int count)
 {
 	editorOrthoLines.clear();
@@ -10109,20 +10347,24 @@ void R_SetEditorOrthoLines(const EditorOrthoLine *lines, int count)
 	}
 }
 
+// The flat views' lines of the level, made once and kept until what is in play changes.
 namespace
 {
+	// OrthoRange: one object's lines among orthoVerts.
 	struct OrthoRange { const DISPLAYBLOCK *block; unsigned first; unsigned count; };
 
+	// orthoVerts: every module's lines, then every object's.
 	std::vector<D3DLVERTEX> orthoVerts;
 	std::vector<OrthoRange> orthoObjects;   // each object's lines, for the selected ones in green
 	unsigned orthoModuleVerts = 0;          // the first verts are every module's, the rest every object's
-	IDirect3DVertexBuffer9 *orthoBuffer = 0;
-	unsigned orthoBufferSize = 0;
-	unsigned long long orthoSignature = 0;
-	bool orthoHasBounds = false;
-	int orthoMins[3], orthoMaxs[3];
-	unsigned const kOrthoMostVerts = 3000000;
+	IDirect3DVertexBuffer9 *orthoBuffer = 0;   // the card's copy
+	unsigned orthoBufferSize = 0;   // how many corners it holds
+	unsigned long long orthoSignature = 0;   // what was in play when they were made
+	bool orthoHasBounds = false;   // whether the level has a box yet
+	int orthoMins[3], orthoMaxs[3];   // that box
+	unsigned const kOrthoMostVerts = 3000000;   // the most corners kept
 
+	// OrthoSignatureNow: one number for what is in play: each block's address, shape and place; it changes when any of them does.
 	unsigned long long OrthoSignatureNow()
 	{
 		unsigned long long sum = (unsigned long long)NumActiveBlocks * 1000003ull;
@@ -10141,6 +10383,7 @@ namespace
 		return sum;
 	}
 
+	// OrthoAddBlock: one block's polygons as lines into orthoVerts, while there is room, and its corners into the level's box.
 	void OrthoAddBlock(DISPLAYBLOCK *block, bool module)
 	{
 		unsigned const first = (unsigned)orthoVerts.size();
@@ -10220,6 +10463,7 @@ namespace
 	}
 
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+	// OrthoRebuild: every module's lines, then every object's (not the player, a model or a hidden one), made again.
 	void OrthoRebuild()
 	{
 		orthoVerts.clear();
@@ -10323,6 +10567,7 @@ namespace
 		out->m[3][3] = 1.0f;
 	}
 
+	// OrthoFlat: the colour the lines are drawn in (the card's texture factor).
 	void OrthoFlat(DWORD colour)
 	{
 		d3d.lpD3DDevice->SetRenderState(D3DRS_TEXTUREFACTOR, colour);
@@ -10330,6 +10575,8 @@ namespace
 #endif   // USE_D3D9
 }
 
+// R_SetEditorMainViewport: the box of the window the editor's world is drawn into, with the projection's shape made
+// the box's; a box left of or above the window, or smaller than 16 by 12, is taken as off, and off gives the game's own projection back.
 void R_SetEditorMainViewport(bool on, int x, int y, int width, int height)
 {
 	bool const was = editorMainBoxOn;
@@ -10359,13 +10606,14 @@ void R_SetEditorMainViewport(bool on, int x, int y, int width, int height)
 	}
 }
 
+// R_EditorFlushWorld: the editor draws what waits in the lists now.
 void R_EditorFlushWorld()
 {
 	FlushLists();
 }
 
-// THE LIVE PLOT'S VIEWS (Frost 2026-11-21, the owner: "I want to see the modules updating on the map as they are build and the little image should show progress as volumes
-// are being placed on it"). The editor draws its main view and flushes it WITH its lines, then clears the inset's box of colour and depth, then draws the inset, which the
+// THE LIVE PLOT'S VIEWS (2026-11-21: the modules update on the map as they are built, and the little picture shows progress as volumes are placed on
+// it). The editor draws its main view and flushes it WITH its lines, then clears the inset's box of colour and depth, then draws the inset, which the
 // frame's last drawing finishes with the inset's own lines. renderer.h says each call; none of the game's own files names them (tests/editor_views_test.cpp).
 
 // Draws everything waiting now, as R_EditorFlushWorld, and gives this drawing the lines of the slot asked for. A slot outside 0..1 draws no lines.
@@ -10445,6 +10693,7 @@ void R_EditorClearBox(int x, int y, int width, int height, unsigned int colour)
 #endif   // USE_D3D9
 }
 
+// R_SetEditorOrtho: the editor's flat views on or off, and their settings.
 void R_SetEditorOrtho(const EditorOrtho *settings)
 {
 	editorOrthoOn = settings && settings->on;
@@ -10455,6 +10704,7 @@ void R_SetEditorOrtho(const EditorOrtho *settings)
 	}
 }
 
+// R_EditorOrthoBounds: the level's box as the flat views found it; false when there is none yet.
 bool R_EditorOrthoBounds(int mins[3], int maxs[3])
 {
 	if (!orthoHasBounds)
@@ -10471,6 +10721,7 @@ bool R_EditorOrthoBounds(int mins[3], int maxs[3])
 	return true;
 }
 
+// DrawEditorOrthoViews: the editor's flat views of the level, its lines made again when what is in play changed; a state block puts the card back (Direct3D 9 only, for now).
 static void DrawEditorOrthoViews()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
@@ -10773,7 +11024,7 @@ static void DrawEditorOrthoViews()
 }
 
 // The level editor's Filled polyline (DrawFilledOutlines): each solid polygon's outline, drawn over it in DrawFilledOutlinesColour. Added
-// 2026-11-14 by Melanikus for the AvP port. With the game's WireFrameMode on as well, the polygons themselves are lines too, and these
+// 2026-11-14 for the AvP port. With the game's WireFrameMode on as well, the polygons themselves are lines too, and these
 // lie on exactly the same edges, so every line shows in the outlines' one colour: the editor's unlit wireframe.
 // - It draws the list's solid polygons a second time, through the same sums, as the surface pictures do (RenderList::DrawOpaqueAgain),
 //   so each line lands exactly on its own polygon's edge. The card draws them as lines (its wireframe fill), in one colour with no
@@ -10857,6 +11108,7 @@ static void DrawOutlinesOverTheSolids()
 #endif   // USE_D3D9
 }
 
+// ToyPutScreenCorner: one corner of a quad over the screen, at a place and a place on the picture.
 static inline void ToyPutScreenCorner(D3DLVERTEX &vertex, float x, float y, float u, float v)
 {
 	vertex.x = x;
@@ -10871,10 +11123,10 @@ static inline void ToyPutScreenCorner(D3DLVERTEX &vertex, float x, float y, floa
 // Soft edges need two pictures the size of the screen: the mask, which says how much of each pixel to keep, and how far away
 // each pixel is. They live on the graphics card, so they're lost whenever the device resets: Alt-Tab, or a new screen size.
 static IDirect3DTexture9 *toyMaskTexture = 0;
-static IDirect3DTexture9 *toyDepthTexture = 0;
-static IDirect3DSurface9 *toyMaskSurface = 0;
-static IDirect3DSurface9 *toyDepthSurface = 0;
-static bool toyTargetsFailed = false;
+static IDirect3DTexture9 *toyDepthTexture = 0;   // and the distance
+static IDirect3DSurface9 *toyMaskSurface = 0;   // the mask, as a target
+static IDirect3DSurface9 *toyDepthSurface = 0;   // the distance, as a target
+static bool toyTargetsFailed = false;   // the card refused them
 #ifndef USE_D3D9
 // Any other renderer's surface pictures (added 2026-12-15 for the AvP port): one target of three pictures, 0 how far away each pixel is, 1 which way
 // it faces, 2 its colour (render_gl_targets.h GLTarget_CreateSurfacePictures). 0: none.
@@ -10887,6 +11139,7 @@ static GLTargetId toySurfacePicturesGL = 0;
 #ifndef USE_D3D9
 static GLTargetId toyDistanceGL = 0;   // (toySurfacePicturesGL is declared just above)
 
+// ToyMakeTargetsGL: the surface pictures on OpenGL's card, made or made again; false, with none, when they cannot be.
 static bool ToyMakeTargetsGL()
 {
 	if (!GLSurfacePictures_MakeTargets())
@@ -10907,6 +11160,7 @@ static bool ToyMakeTargetsGL()
 // Added 2026-12-08 for the AvP port (the level editor's ground inset; R_EditorClearBox): the surface pictures emptied, whole: all zeros in the normal
 // and colour pictures ("no surface here") and far in the depth picture (surface_pictures.cpp). Setting a render target resets the viewport, so it is put back as it was
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// EmptyThePictures: see above.
 static void EmptyThePictures(LPDIRECT3DDEVICE9 device, const D3DVIEWPORT9 &whole)
 {
 	IDirect3DSurface9 *screen = 0, *normalPicture = 0, *colourPicture = 0;
@@ -10961,6 +11215,7 @@ int ToyShadows_SurfacePicturesGL()
 	return ToyMakeTargetsGL() ? toySurfacePicturesGL : 0;
 }
 
+// ToyShadows_SurfacePicturesAreFromThisFrame: whether this frame drew the surface pictures.
 bool ToyShadows_SurfacePicturesAreFromThisFrame()
 {
 	return surfacePicturesAreFromThisFrame;
@@ -11007,7 +11262,7 @@ static void DrawLampGlintThroughTheSeam(float strength, float wide, const float 
 // The painted spot and cone through the seam (renderer.h), as DrawShoulderLamp draws them with Direct3D 9 below, line for line: the surface pictures
 // when they are this frame's (toySurfacePicturesGL, read through render_screen_passes.h), the real light's two looks, and the wet glint. With no
 // pictures, the lamp is never a real light, adds no wall's own colour and has no glint, and the spot lights everything, as on a Direct3D card that
-// can't draw the pictures. shaders/glsl/shoulderLamp.psh.glsl is the same shader as shaders/shoulderLamp.psh.
+// can't draw the pictures. avpx/shaders/glsl/shoulderLamp.psh.glsl is the same shader as avpx/shaders/hlsl/shoulderLamp.psh.
 static void DrawShoulderLampThroughTheSeam()
 {
 	bool const isARealLight = ToyShadows_ShoulderLampIsChosen() && surfacePicturesAreFromThisFrame;
@@ -11136,12 +11391,14 @@ static void DrawShoulderLampThroughTheSeam()
 // which adds the spot's light on it by the pane's own colour, as much as the pane is solid and at least kGlassLeast of it, ADDED on top: the wall behind stays lit as it was, and the
 // pane shows lit where the spot falls on it. It never writes depth, and it is tested against the depth there, so a wall in front of a pane hides the pane's light too. The spot is
 // the painted lamp's own: the same place, size and strength (shoulderLamp.psh), so it lands where the lamp lights the walls, for the real light too.
-// THE SPILL ON GLASS (added 2026-12-21 for the AvP port; asked for the same day: the lamp's "light around the area" on glass, on and stronger): around the spot a pane also
+// THE SPILL ON GLASS (added 2026-12-21 for the AvP port: the lamp's light around the spot, on glass too, and stronger): around the spot a pane also
 // catches the faint spill, wider than the spot, fading out (lightLampGlass.psh says how far). On walls the spill is LAMPSPILL, 0 as built. On glass it is on as built, at
 // kGlassSpill of the spot's strength, and when LAMPSPILL is turned up, glass takes kGlassSpillOverWalls times the walls' spill, whichever is more, never above the spot itself.
 static float const kGlassSpill = 0.35f;
-static float const kGlassSpillOverWalls = 2.0f;
+static float const kGlassSpillOverWalls = 2.0f;   // how much more of the walls' spill glass takes
 
+// DrawTheLampOnTheGlass: the shoulder lamp's spot and spill on the glass of the main list, drawn again by lightLampGlass.psh (see
+// above; Direct3D 9 only).
 static void DrawTheLampOnTheGlass()
 {
 #ifdef USE_D3D9   // Direct3D 9's own; the OpenGL renderer draws the lamp through the seam and has no glass pass yet
@@ -11189,13 +11446,13 @@ static void DrawTheLampOnTheGlass()
 }
 
 // The spot and the cone of the marine's shoulder lamp: see shoulder_lamp.h. When the lamp is a real light this frame, that's all drawn elsewhere, and there's nothing to do here, unless
-// LAMPLOOK asks for the painted spot over it. Everything about how this looks is in shaders/shoulderLamp.psh.
+// LAMPLOOK asks for the painted spot over it. Everything about how this looks is in avpx/shaders/hlsl/shoulderLamp.psh.
 static void DrawShoulderLamp()
 {
 #ifdef USE_D3D9   // Direct3D 9's own; any other renderer draws it through the seam (DrawShoulderLampThroughTheSeam)
 	bool const isARealLight = ToyShadows_ShoulderLampIsChosen() && surfacePicturesAreFromThisFrame;
 
-	// LAMPLOOK 1 and 3 (shoulder_lamp.h; added 2026-11-11 by Melanikus (Third) for the AvP port): over the real light, the painted lamp too. 1 blends
+	// LAMPLOOK 1 and 3 (shoulder_lamp.h; added 2026-11-11 for the AvP port): over the real light, the painted lamp too. 1 blends
 	// it below so the light isn't doubled; 3 draws it at full, walls and glint included, as it was drawn on its own on 2026-11-05.
 	bool const blendedOver = isARealLight && ShoulderLamp_Look() == kShoulderLampLookBoth;
 	bool const fullOver = isARealLight && ShoulderLamp_Look() == kShoulderLampLookBothFull;
@@ -11253,7 +11510,7 @@ static void DrawShoulderLamp()
 	bool const onSurfacesOnly = surfacePicturesAreFromThisFrame && SurfacePictures_Colour();
 
 	// A network game keeps these as built. KeepDeveloperToolsOutOfNetworkGames sees to that, but ToyShadows_Draw leaves before it on a card with no stencil, so it's asked again here, where the numbers are used.
-	// It comes before any of them is sent, the shoulder's place included. (Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: it was after the aim, which
+	// It comes before any of them is sent, the shoulder's place included. (Modified 2026-11-14 for the AvP port: it was after the aim, which
 	// held nothing a command could change until R-LAMP-1.)
 	if (AvP.Network != I_No_Network && ShoulderLamp_PutSpotBack())
 	{
@@ -11319,8 +11576,8 @@ static void DrawShoulderLamp()
 	// Over the real light (LAMPLOOK 1) it brightens once, at kShoulderLampOverARealLight of that, so the spot's flicker and its hot middle show on what
 	// the real light lit, at most a quarter brighter there, where twice on their own they'd make it up to four times as bright (TRANSLUCENCY_BRIGHTEN
 	// keeps what's there and adds that times the spot). The adding below then puts in no wall's own colour, as the real light lights the walls already
-	// (onWalls is false for a real light), so it's only the spot's faint glow and the cone's haze, which light nothing. (Modified 2026-11-11 by
-	// Melanikus (Third) for the AvP port.)
+	// (onWalls is false for a real light), so it's only the spot's faint glow and the cone's haze, which light nothing. (Modified 2026-11-11
+	// for the AvP port.)
 	float const brighten[4] = { blendedOver ? strength * kShoulderLampOverARealLight : strength, 0.0f, 0.0f, wide };
 
 	device->SetPixelShaderConstantF(0, brighten, 1);
@@ -11361,6 +11618,7 @@ static void DrawShoulderLamp()
 }
 
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToyRelease: lets a thing on the card go and forgets it; nothing for none.
 template <class T> static void ToyRelease(T *&thing)
 {
 	if (thing)
@@ -11380,11 +11638,13 @@ static IDirect3DStateBlock9 *savedCardSettings = 0;
 // screen's size.
 static IDirect3DTexture9 *lampBeamTexture = 0;
 static IDirect3DTexture9 *editorDrawnTexture = 0;     // what the level editor's view has drawn (DrawTheSkyBehindTheEditor)
-static IDirect3DSurface9 *editorDrawnSurface = 0;
-static IDirect3DSurface9 *lampBeamSurface = 0;
-static bool lampBeamPictureFailed = false;
+static IDirect3DSurface9 *editorDrawnSurface = 0;   // its target
+static IDirect3DSurface9 *lampBeamSurface = 0;   // the beams' picture's target
+static bool lampBeamPictureFailed = false;   // the card refused that picture
 
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ReleaseShadowPictures: lets the mask, the distance, the beams' and the editor's pictures go, with the surface pictures', the per-pixel
+// lights' and the sun's, so they can be made again (and may be tried again).
 static void ReleaseShadowPictures()
 {
 	ToyRelease(toyMaskSurface);
@@ -11402,6 +11662,8 @@ static void ReleaseShadowPictures()
 	lampBeamPictureFailed = false;
 }
 
+// ToyShadows_ReleaseTargets: lets go of everything the shadow pass keeps on the card (its saved settings, its pictures, the shoot tool's),
+// before the card is reset.
 void ToyShadows_ReleaseTargets()
 {
 	ToyRelease(savedCardSettings);
@@ -11424,9 +11686,11 @@ void ToyShadows_ReleaseTargets()
 // nothing to fill, or the settings can't be kept (said once): the caller then clears in the colour, as before. A draw the card refuses
 // clears in the colour here, also said once, so a log with neither line shows the paint ran
 static bool backdropPaintToldNo = false;
-static bool backdropDrawToldNo = false;
+static bool backdropDrawToldNo = false;   // a refused draw was said
 
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// PaintTheBackdrop: paints colour over the box (or the whole view) as a quad the card draws; false when there is nothing to fill or the
+// settings cannot be kept, so the caller clears instead (see above).
 static bool PaintTheBackdrop(LPDIRECT3DDEVICE9 device, int colour, const D3DRECT *box)
 {
 	D3DVIEWPORT9 view = {};
@@ -11537,23 +11801,24 @@ static bool SunForTheWater(LPDIRECT3DDEVICE9 device, float *numbers, IDirect3DTe
 }
 #endif   // USE_D3D9
 
-// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun"). The sun's pass
+// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look: the gun and the hands were not lit by the sun). The sun's pass
 // over the screen lights only what is in the surface pictures, and the gun and the hands are drawn after it, on a depth of their own, in
 // none of them. So on a frame the sun lights the gun they are drawn with lightGun.vsh and lightGunSun.psh, which add the sun's light the
-// way the sun's own pass adds it to a wall (shaders/lightGunSun.psh says how). That frame is one the sun is drawn (SunIsDrawnThisFrame), in
+// way the sun's own pass adds it to a wall (avpx/shaders/hlsl/lightGunSun.psh says how). That frame is one the sun is drawn (SunIsDrawnThisFrame), in
 // normal vision (the other visions light the gun their own way), with the two shaders there; a folder or a card without them draws the gun
-// as it always was. Its numbers go in the sun's pass's own registers, c1 to c10 (shaders/sunPass.fxh; SunLight_ForThisFrame), and its two
+// as it always was. Its numbers go in the sun's pass's own registers, c1 to c10 (avpx/shaders/hlsl/sunPass.fxh; SunLight_ForThisFrame), and its two
 // pictures on samplers 4 and 5, read point by point to their edges, as the water reads them (THE SUN ON THE WATER); everything is put back
 // after the gun
 int const kGunSunConstants = 1;
-int const kGunSunSamplers[2] = { 4, 5 };
-static DWORD gunSunSamplerWas[2][5] = { { 0 } };
-static bool gunSunPicturesOn = false;
+int const kGunSunSamplers[2] = { 4, 5 };   // the stages of the sun's two pictures
+static DWORD gunSunSamplerWas[2][5] = { { 0 } };   // their settings before, to put back
+static bool gunSunPicturesOn = false;   // the pictures are on the card now
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
-static D3DSAMPLERSTATETYPE const kGunSunSamplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
-static DWORD const kGunSunSamplerReading[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+static D3DSAMPLERSTATETYPE const kGunSunSamplerStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };   // the five settings changed
+static DWORD const kGunSunSamplerReading[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };   // point by point, held at the edges
 #endif   // USE_D3D9
 
+// GunSunIsLitThisFrame: the sun's pass runs this frame, the view is the normal one, and lightGunSun.psh was made.
 static bool GunSunIsLitThisFrame()
 {
 	return SunIsDrawnThisFrame() && CurrentVisionMode == VISION_MODE_NORMAL && d3d.lightGunSunEffect != kNullEffectID;
@@ -11575,6 +11840,7 @@ bool GunSun_WayInTheWorld(float *way)
 // Puts the sun's numbers and pictures on the card for lightGunSun.psh. With no pictures this frame (SunForTheWater), its colour is 0, so the
 // shader adds nothing and reads no picture, and the gun is drawn as it always was. A black hole's colour is 0 too: it lights nothing
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// GunSun_PutOnTheCard: see above.
 static void GunSun_PutOnTheCard(LPDIRECT3DDEVICE9 device)
 {
 	float numbers[kSunNumbers] = { 0.0f };
@@ -11683,18 +11949,19 @@ static void GunSun_TakeOffTheCardThroughTheSeam()
 // writes no depth, so things behind it still show. A frame with no lamp shown leaves here at once, so it's drawn exactly as before. Every setting
 // of the card it changes is put back afterwards.
 //
-// WHERE BEAMS CROSS. Added straight onto the screen, two beams crossing would add up to twice as bright, and the user asked that they don't. The
+// WHERE BEAMS CROSS. Added straight onto the screen, two beams crossing would add up to twice as bright, and they must not. The
 // screen itself has nowhere to count how much has been added already, so the beams are added up in a picture of their own first. That picture
 // stops at its brightest, which stands for kLampVolumeMostTogether, and then it's added onto the screen once. If the card can't make the
 // picture, the beams go straight onto the screen as before, crossing beams add up, and the log says so once.
 int LampBeams_Count();
-int LampBeams_Make(int which, LampVolumeVertex *vertices, unsigned short *indices, int *first);
-int LampBeams_WallsKept();
-int LampBeams_WallsLeftOut();
+int LampBeams_Make(int which, LampVolumeVertex *vertices, unsigned short *indices, int *first);   // kshape.cpp: one beam's shape for drawing
+int LampBeams_WallsKept();   // kshape.cpp: the walls kept for the beams
+int LampBeams_WallsLeftOut();   // kshape.cpp: and those left out
 
 // Makes the beams' picture the size of the screen, if it isn't already. It shares the game's depth buffer, so that walls hide beams in it the same
 // way, and a card needs that to be at least as big, with neither of them anti-aliased. False if any of that isn't so.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// LampBeams_MakePicture: see above.
 static bool LampBeams_MakePicture(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *screen)
 {
 	D3DSURFACE_DESC screenSize, pictureSize, depthSize;
@@ -11801,6 +12068,8 @@ static void LampBeams_AddPictureToScreen(LPDIRECT3DDEVICE9 device, int red, int 
 }
 #endif   // USE_D3D9
 
+// DrawLampBeams: the other marines' lamps' beams: each beam's shape drawn into the beams' picture, which is then added onto the screen
+// once (straight onto the screen when the card cannot make the picture; see above).
 static void DrawLampBeams()
 {
 #ifdef USE_D3D9   // Direct3D 9's own drawing; any other renderer's is RenderEffects_DrawLampBeams (render_effects.cpp), in the #else below
@@ -11928,6 +12197,8 @@ static void DrawLampBeams()
 // The mask is added to many times, in small amounts, so eight bits would round them away. A float picture is better, but only if
 // the card can blend on one. Failing that, it's the old picture: it still works, with slightly rougher soft edges.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToyBestMaskFormat: the mask's picture format: a float one the card can blend on when there is one, else 8 bits a colour (see
+// above).
 static D3DFORMAT ToyBestMaskFormat(LPDIRECT3DDEVICE9 device)
 {
 	static D3DFORMAT const wanted[2] = { D3DFMT_R16F, D3DFMT_A16B16G16R16F };
@@ -11961,6 +12232,8 @@ static D3DFORMAT ToyBestMaskFormat(LPDIRECT3DDEVICE9 device)
 	return chosen;
 }
 
+// ToyMakeTargets: makes the mask and the distance pictures the size of the screen when they are not there yet; false when the card
+// refuses (and it is not asked again).
 static bool ToyMakeTargets(LPDIRECT3DDEVICE9 device)
 {
 	if (toyMaskSurface && toyDepthSurface)
@@ -12029,9 +12302,9 @@ static bool ToyDrawPictures(LPDIRECT3DDEVICE9 device, const float *worldAxes, bo
 // the old way and compares every pixel, which makes that frame wait for the card, so it's only for checking. Off is the old route. It stays
 // off by default until the comparison has been seen to come out clean in the game.
 int StaticSurfaceOn = 0;
-int StaticSurfaceCompare = 0;
+int StaticSurfaceCompare = 0;   // -staticcompare: both routes on a report frame, compared pixel by pixel
 int StaticCompareDropsHalf = 0;   // -staticcomparedrop, with -dev. A comparison that has never found anything hasn't shown it can, so this breaks the new route on purpose, only on the frames being compared. Holes are the right answer then
-extern int StaticSceneOn;
+extern int StaticSceneOn;   // avpx/renderer/direct3d9/static_scene.cpp: -staticscene
 
 // Can the walls come from the fixed buffer on this frame, as far as the shadows go? Only in the real picture, with lights added per pixel, because the other
 // views draw things the buffer doesn't hold. A frame that's being compared needs the old route, to have something to compare with.
@@ -12040,13 +12313,15 @@ bool StaticScene_ViewAllows()
 	return ToyShadowsLightsByPixel && ToyShadowsMode == kToyViewFinal && !(StaticSurfaceCompare && ShadowReportIsDue()) && LightingNow != kLightingRelief;
 }
 
+// kMostFrameRanges: the most parts of the fixed buffer one frame draws; frameRanges holds them.
 static const int kMostFrameRanges = 16384;
-static StaticRange frameRanges[kMostFrameRanges];
-static int numFrameRanges = 0;
+static StaticRange frameRanges[kMostFrameRanges];   // this frame's parts
+static int numFrameRanges = 0;   // how many
 
 // Works out which parts of the fixed buffer this frame draws, and whether it can use them. Every module the frame drew has to be in the list, or its
 // polygons would vanish from the pictures. So if there's any doubt, the answer is no, and the old route draws everything.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ChooseStaticRoute: see above.
 static bool ChooseStaticRoute()
 {
 	numFrameRanges = 0;
@@ -12100,12 +12375,13 @@ static bool ChooseStaticRoute()
 class PictureInMemory
 {
 public:
+	// Holds no picture yet.
 	PictureInMemory() : copy(0), bits(0), pitch(0)
 	{
 		memset(&description, 0, sizeof(description));
 	}
 
-	~PictureInMemory()
+	~PictureInMemory()   // lets the copy go, unlocked first
 	{
 		if (bits)
 		{
@@ -12118,7 +12394,7 @@ public:
 		}
 	}
 
-	bool Read(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *picture)
+	bool Read(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *picture)   // copies the picture into memory and locks it to read; false when the card refuses
 	{
 		D3DLOCKED_RECT locked;
 
@@ -12146,7 +12422,7 @@ struct RoutePictures
 {
 	PictureInMemory distance, normal, colour;
 
-	bool Read(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *distancePicture)
+	bool Read(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *distancePicture)   // reads the three pictures; false unless all three were read
 	{
 		IDirect3DSurface9 *normalPicture = 0;
 		IDirect3DSurface9 *colourPicture = 0;
@@ -12170,7 +12446,7 @@ struct RoutePictures
 		return worked;
 	}
 
-	SurfacePicturesInMemory InMemory() const
+	SurfacePicturesInMemory InMemory() const   // the three as the comparison reads them
 	{
 		SurfacePicturesInMemory pictures = { distance.bits, normal.bits, colour.bits, distance.pitch, normal.pitch, colour.pitch };
 		return pictures;
@@ -12260,6 +12536,7 @@ static void SayWhereTheyDiffer(const char *which, int frame, const char *how, co
 // The routes differ on this frame. Is that the new route drawing something else, or two polygons tying, with each route keeping a different one? Drawing the
 // old route again with every polygon in the opposite order tells them apart: see TIES in static_frame.cpp.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// SayWhetherTheRoutesDifferOnTies: see above.
 static void SayWhetherTheRoutesDifferOnTies(LPDIRECT3DDEVICE9 device, const float *worldAxes, int frame, const RoutePictures &oldRoute, const RoutePictures &newRoute)
 {
 	RoutePictures backwards;
@@ -12415,7 +12692,7 @@ static void DrawLampGlint(float strength, float wide, const float *aim, const fl
 	{
 		strength, 0.0f, 0.0f, wide,
 		aim[0], aim[1], 0.0f, 0.0f,
-		spot[0], spot[1], spot[2], spot[3],   // .w: the spot's half-distance, so the glint falls away as its spot does (R-LAMP-1, modified 2026-11-14 by Melanikus (Dietrich))
+		spot[0], spot[1], spot[2], spot[3],   // .w: the spot's half-distance, so the glint falls away as its spot does (R-LAMP-1, modified 2026-11-14)
 		from[0], -from[1], from[2], 0.0f,
 	};
 
@@ -12631,6 +12908,7 @@ static void DrawSurfacePicturesForTheLamp()
 // the mask ends up holding how much of each pixel's light is blocked. A spot in one lamp's shadow keeps the light of the others, and only a
 // spot blocked from all its lamps goes right down to the glow.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToyShadeLevel: see above.
 static HRESULT ToyShadeLevel(LPDIRECT3DDEVICE9 device, const float *light, float strength, IDirect3DQuery9 *countQuery, unsigned int *pixels)
 {
 	if (countQuery)
@@ -13092,6 +13370,7 @@ static void StartKeptPrisms(const float *lights, int numLights)
 	ShadowVolumesCard_SetView(view);
 }
 
+// ReportKeptPrisms: the report frame's lines on the walls from the fixed buffer and on the kept prisms (found, made, refused, emptied, held).
 static void ReportKeptPrisms()
 {
 	// These walls are on no caster list, so no other line would show they were there.
@@ -13124,6 +13403,7 @@ static void ReportKeptPrisms()
 
 // Clears the stencil and marks the pixels the light behind the prisms in toyVerts can't reach.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToyMarkShadow: see above.
 static void ToyMarkShadow(LPDIRECT3DDEVICE9 device, ToyFrameReport *report)
 {
 	FrameTiming_Mark(kStageShading);
@@ -13370,6 +13650,7 @@ bool ModuleShadowCanShow(const ShadowReachBall &ball, const float *lights, int n
 // One lamp, from all its positions. Each adds its part of the lamp's share to the mask, through the same stencil and shader as a
 // single position. Where the lamp's light falls on a pixel doesn't change: only how much of it gets blocked.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ToyShadeFromEveryPosition: see above.
 static HRESULT ToyShadeFromEveryPosition(LPDIRECT3DDEVICE9 device, const float *light, const void *owner, int positions, const float *axes, bool haveCloaked, ToyFrameReport *report, IDirect3DQuery9 *countQuery, unsigned int *pixels)
 {
 	float const part = 1.0f / (float)positions;
@@ -13457,11 +13738,14 @@ static float ToyHalfFloat(unsigned short half)
 // Says whether the readers below know how big this kind of picture's pixels are. They walk along a row by that size, so a kind they don't know could take them past
 // the end of the copy. The screen can be one: the game falls back to a display format of three bytes a pixel if the four-byte ones fail (DisplayFormats, in d3_func.cpp).
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// CanReadPicture: see above.
 static bool CanReadPicture(D3DFORMAT format)
 {
 	return format == D3DFMT_R32F || format == D3DFMT_R16F || format == D3DFMT_A16B16G16R16F || format == D3DFMT_A8R8G8B8 || format == D3DFMT_X8R8G8B8;
 }
 
+// ToyReadPicture: reads a picture back from the card for the report: its average, its largest, and how much of it is over the amount
+// asked about; reading->read stays false when it cannot be read (see above).
 static void ToyReadPicture(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *picture, float over, ToyPictureReading *reading)
 {
 	D3DSURFACE_DESC size;
@@ -13672,16 +13956,19 @@ bool ToyShadows_VolumesInThisView()
 // stay in the game's own lighting, the same as they do with the volumes on.
 static bool worldDrawnWithoutCasters = false;
 
+// ToyShadows_NoteWorldDrawn: see above.
 void ToyShadows_NoteWorldDrawn()
 {
 	worldDrawnWithoutCasters = true;
 }
 
+// ToyWorldWasDrawn: whether the world was drawn this frame: there are casters, walked groups, or the note above.
 static bool ToyWorldWasDrawn()
 {
 	return toyNumCasters > 0 || numWalkedGroups > 0 || worldDrawnWithoutCasters;
 }
 
+// ToyForgetCasters: the frame's casters, groups, counts and marks forgotten, and a new collecting frame started, for the next frame.
 static void ToyForgetCasters()
 {
 	FrameTiming_SetPolygonsCollected(toyNumCasters);
@@ -13802,15 +14089,17 @@ static void DrawStatusLine(const char *text, int rightX, int y, int scale)
 }
 
 // The tag's sizes. Half the HUD's own size is still easy to read in a video, and hides less.
-// Modified 2026-11-09 by Melanikus for the AvP port: the sizes and the most lines are worked out here, once, so ShadowStatus_Bottom below
+// Modified 2026-11-09 for the AvP port: the sizes and the most lines are worked out here, once, so ShadowStatus_Bottom below
 // reaches as far as the tag itself does, and the relay's line in play (online_screens_page.cpp) can sit under it.
 enum { kShadowStatusMostLines = 15 };
 
+// ShadowStatusSizes: the tag's scale, its line's height and its margin, in pixels.
 struct ShadowStatusSizes
 {
 	int scale, lineHeight, margin;
 };
 
+// ShadowStatus_Sizes: those, from the HUD's scale (half of it, at least ONE_FIXED).
 static ShadowStatusSizes ShadowStatus_Sizes()
 {
 	ShadowStatusSizes sizes;
@@ -13820,6 +14109,8 @@ static ShadowStatusSizes ShadowStatus_Sizes()
 	return sizes;
 }
 
+// ShadowStatus_Bottom: how far down the screen the tag reaches at most, so the relay's line can sit under it; 0 when the tag is not
+// shown (no -dev, or off).
 int ShadowStatus_Bottom()
 {
 	if (!DevMode || !ShadowStatusOn)
@@ -13951,8 +14242,8 @@ static void ShadowStatus_Draw()
 	}
 }
 
-// Hudson's play's one line (status=on; added 2026-11-20 by Melanikus (Frost), the owner: "He got stuck now and I have no feedback why"): his step and what he's
-// doing, top left, white on a dark backing, in the tag's font. Nothing when it's off or he isn't playing (HudsonPlay_StatusLine gives "")
+// Hudson's play's one line (status=on; added 2026-11-20, so a play that is stuck says why): its step and what it is
+// doing, top left, white on a dark backing, in the tag's font. Nothing when it's off or it isn't playing (HudsonPlay_StatusLine gives "")
 static void DrawTheStatusLineOfHudsonsPlay()
 {
 	char const *const said = HudsonPlay_StatusLine();
@@ -14001,6 +14292,7 @@ static void DrawTheStatusLineOfHudsonsPlay()
 // Added 2026-12-08 for the AvP port (for the level editor, which never shows the label: renderer.h R_SunLabelFramesDrawn): the frames the label was drawn in
 static int sunLabelFramesDrawn = 0;
 
+// DrawTheSunsLabel: the sun's label (SunLight_Label) on the screen, when it has one, counted in sunLabelFramesDrawn.
 static void DrawTheSunsLabel()
 {
 	char const *const said = SunLight_Label();
@@ -14095,6 +14387,7 @@ static void ShootSayWords(const char *words)
 // Shows the polygon last shot in green and each stopped polygon in red, so that anyone can see it's the one they meant. The colour stays on what's nearest, and the outline shows through
 // anything, so a polygon with something in front of it can still be found. Its corners are where it was when it was shot, so on something moving, it stays behind.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ShootDrawTints: see above.
 static void ShootDrawTints(LPDIRECT3DDEVICE9 device)
 {
 	float view[12];
@@ -14186,6 +14479,7 @@ static bool ViewAddsLightsPerPixel()
 // switched on, so without the test for menus, a profile called HUDSON would press H and turn the shadows off.
 extern int InGameMenusAreRunning(void);
 
+// PlayerKeysCanAct: see above.
 static bool PlayerKeysCanAct()
 {
 	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls();
@@ -14283,7 +14577,7 @@ static void AddTheFixedBufferToNormalLines(NormalLinesList &list, const float *v
 }
 
 // The level editor's lines in the 3D view (R_SetEditorWorldLines): slot 0 of R_SetEditorWorldLinesSlot, so the editor's lines draw as they always have
-// (Frost 2026-11-21: one list a view, for the owner's live plot)
+// (2026-11-21: one list a view, for the live plot)
 void R_SetEditorWorldLines(const EditorWorldLine *lines, int count)
 {
 	R_SetEditorWorldLinesSlot(0, lines, count);
@@ -14300,7 +14594,7 @@ void R_SetEditorWorldLinesSlot(int slot, const EditorWorldLine *lines, int count
 
 	EditorLineSlot &kept = editorLineSlots[slot];
 
-	// up to kEditorWorldLinesMost (renderer.h; it was 4096): the waypoint display draws every AI module's boxes and links at once (Frost 2026-11-19)
+	// up to kEditorWorldLinesMost (renderer.h; it was 4096): the waypoint display draws every AI module's boxes and links at once (2026-11-19)
 	size_t const wanted = (lines && count > 0) ? (size_t)(count < kEditorWorldLinesMost ? count : kEditorWorldLinesMost) : 0;
 
 	// the editor gives its lines every frame: the same lines as the last time keep the card's copy (DrawEditorWorldLines)
@@ -14325,11 +14619,12 @@ void R_SetEditorWorldLinesSlot(int slot, const EditorWorldLine *lines, int count
 
 // The occlusion queries of the editor's triangle groups (R_SetEditorWorldTriangles): the answers of the frame before are collected at the start of the next draw, then each group gets a query of its own
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
-static std::vector<std::pair<int, IDirect3DQuery9 *>> editorGroupQueries;
+static std::vector<std::pair<int, IDirect3DQuery9 *>> editorGroupQueries;   // each group's query, by its number
 #endif   // USE_D3D9
-static std::map<int, int> editorGroupPixels;
+static std::map<int, int> editorGroupPixels;   // each group's pixels the frame before
 
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// CollectEditorGroupQueries: takes the answers of the frame before into editorGroupPixels, and lets the queries go.
 static void CollectEditorGroupQueries()
 {
 	for (std::pair<int, IDirect3DQuery9 *> &one : editorGroupQueries)
@@ -14360,6 +14655,7 @@ void ReleaseEditorGroupQueries()
 }
 #endif   // USE_D3D9
 
+// R_EditorTriangleGroupPixels: how many pixels a group of the editor's triangles drew the frame before; -1 for a group not counted.
 int R_EditorTriangleGroupPixels(int group)
 {
 	const auto found = editorGroupPixels.find(group);
@@ -14367,6 +14663,7 @@ int R_EditorTriangleGroupPixels(int group)
 	return found == editorGroupPixels.end() ? -1 : found->second;
 }
 
+// R_SetEditorWorldTriangles: the editor's filled triangles for slot 0, the first 65,536 when it gives more; none clears them.
 void R_SetEditorWorldTriangles(const EditorWorldTriangle *triangles, int count)
 {
 	editorWorldTriangles.clear();
@@ -14392,6 +14689,7 @@ void R_SetEditorWorldTriangles(const EditorWorldTriangle *triangles, int count)
 	}
 }
 
+// R_SunLabelFramesDrawn: how many frames the sun's label was drawn in.
 int R_SunLabelFramesDrawn()
 {
 	return sunLabelFramesDrawn;
@@ -14443,8 +14741,10 @@ struct EditorPicture
 	IDirect3DTexture9 *onCard = nullptr;
 };
 
-static EditorPicture editorPictures[kEditorMostPictures];
+static EditorPicture editorPictures[kEditorMostPictures];   // the editor's pictures, by number
 
+// R_SetEditorPicture: keeps picture number as given (width by height, each side at most kEditorPictureMostSide), or none; false for a
+// number that is not one. The same picture again sends nothing; a new one lets the card's copy go, to be made again.
 bool R_SetEditorPicture(int number, const unsigned int *argb, int width, int height)
 {
 	if (number < 0 || number >= kEditorMostPictures)
@@ -14485,6 +14785,7 @@ bool R_SetEditorPicture(int number, const unsigned int *argb, int width, int hei
 
 // Before the card is reset, and at the end (ReleaseVolatileResources, d3_func.cpp): the card's copies go; the kept ones stay, to be sent again
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// ReleaseEditorPictures: see above.
 void ReleaseEditorPictures()
 {
 	for (EditorPicture &picture : editorPictures)
@@ -14822,7 +15123,7 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 #endif   // USE_D3D9
 }
 
-// THE LINES ON THE CARD (Frost 2026-11-19, the owner's waypoint display: every AI module's boxes and links at once, genshd1 v2d about 235,000 lines). Until then every end of every line was
+// THE LINES ON THE CARD (2026-11-19, for the waypoint display: every AI module's boxes and links at once, genshd1 v2d about 235,000 lines). Until then every end of every line was
 // turned into the view on the CPU every frame, then thickened by AlienWaysView_Thicken into five copies (2.5 million ends at 250,000 lines) and sent with DrawPrimitiveUP. Now:
 // - the lines are put on the card ONCE, in the level's own places, in a vertex buffer of their own, and again only when R_SetEditorWorldLines is given different lines (or the device changed);
 // - the view (the game's ViewMatrix, up turned over, as the game's own polygons are: alien_ways_view.cpp IntoView) and the projection are one matrix, the main shader's WorldViewProj, so the
@@ -14832,7 +15133,7 @@ static void DrawEditorTrianglesOf(const std::vector<EditorWorldTriangle> &triang
 // - a line wholly behind the camera costs no CPU at all: the card turns its two ends and clips it away, as it does a line that crosses the near plane;
 // - the draws are as long as the card allows (D3DCAPS9 MaxPrimitiveCount), five of them for the whole set on a card that takes a million.
 // The depth test, the depth bias and every other card setting are as they were, and put back afterwards. Nothing here runs in the game (the game never sets lines).
-// (Frost 2026-11-21: the card's copy is a slot's own, EditorLineSlot, so the main view's lines and the inset's are kept apart)
+// (2026-11-21: the card's copy is a slot's own, EditorLineSlot, so the main view's lines and the inset's are kept apart)
 static void LetGoOfEditorLinesBuffer(EditorLineSlot &slot)
 {
 #ifdef USE_D3D9
@@ -14849,6 +15150,7 @@ static void LetGoOfEditorLinesBuffer(EditorLineSlot &slot)
 
 // A slot's lines into its buffer on the card: made bigger only when they no longer fit. False when the card can't take them
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// PutEditorLinesOnTheCard: see above.
 static bool PutEditorLinesOnTheCard(EditorLineSlot &slot, LPDIRECT3DDEVICE9 device)
 {
 	size_t const count = slot.lines.size();
@@ -14902,6 +15204,8 @@ static bool PutEditorLinesOnTheCard(EditorLineSlot &slot, LPDIRECT3DDEVICE9 devi
 }
 #endif   // USE_D3D9
 
+// DrawEditorWorldLines: a slot's lines of the level editor, put on the card when they changed and drawn through the level's own sums,
+// so a wall hides them; everything changed on the card is put back (Direct3D 9 only, for now).
 static void DrawEditorWorldLines(EditorLineSlot &slot)
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
@@ -15103,7 +15407,7 @@ static void DrawAlienWays()
 
 	for (size_t i = 0; i < count && i < kMostShown; i++)
 	{
-		// A kept way (its alien isn't following it now) is drawn dimmed (modified 2026-11-11 by Melanikus (Third) for the AvP port, #109)
+		// A kept way (its alien isn't following it now) is drawn dimmed (modified 2026-11-11 for the AvP port, #109)
 		if (shown[i].kept)
 		{
 			AlienWaysView_AddKeptWay(ViewMatrix, shown[i].points, shown[i].count, &ends);
@@ -15119,8 +15423,8 @@ static void DrawAlienWays()
 		return;
 	}
 
-	// Every line about three pixels wide, so the ways are easier to see (modified 2026-11-11 by Melanikus (Third) for the AvP port, #109;
-	// the owner's ask, alien_ways_view.h)
+	// Every line about three pixels wide, so the ways are easier to see (modified 2026-11-11 for the AvP port, #109;
+	// alien_ways_view.h)
 	AlienWaysView_Thicken(&ends, kAlienWaysViewAside);
 
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -15340,8 +15644,9 @@ static void DrawNormalLines()
 // network game after it has started, and a view that was put aside can come back.
 // Everything the command line can change about how shadows and lights are drawn, with what it was when the game was built: this is read before WinMain reads the command line.
 extern int StaticSceneNoLiveLights;
-extern int KeptSnap;
+extern int KeptSnap;   // -keptsnap: 0 leaves a kept prism's corners exact, 1 or 2 snaps them (shadow_volumes_card.cpp)
 
+// shadowTuning: each number the command line can change, with what it was as built (see above).
 static const ShadowTuningNumber shadowTuning[] =
 {
 	{ &ShadowsEvenGap, ShadowsEvenGap },
@@ -15371,8 +15676,11 @@ static const ShadowTuningNumber shadowTuning[] =
 	{ &ToyShadowsCasters, ToyShadowsCasters }
 };
 
+// shadowSurfaceBiasAsBuilt: the surface pictures' depth bias as built, put back the same way.
 static float const shadowSurfaceBiasAsBuilt = ShadowSurfaceBias;
 
+// KeepDeveloperToolsOutOfNetworkGames: in a game with anyone else in it, every developer's view and tool off, the lamp's and the
+// pixels' looks and every number in shadowTuning back as built, each said once in the log (see above).
 static void KeepDeveloperToolsOutOfNetworkGames()
 {
 	if (Net_NobodyElseCanBeHere())
@@ -15389,7 +15697,7 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 	}
 
 	// The aliens' ways aren't drawn in a network game (DrawAlienWays asks too), even with -alienwaysview. The switch stays, as it's set once at
-	// start. The log says so once, and only when the view was asked for (modified 2026-11-11 by Melanikus (Third), #109).
+	// start. The log says so once, and only when the view was asked for (modified 2026-11-11, #109).
 	static bool saidAlienWaysArentDrawn = false;
 
 	if (AlienWaysViewSwitchedOn && !saidAlienWaysArentDrawn)
@@ -15440,13 +15748,13 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 
 // What the commands and keys have asked for, until the end of this frame's shadows. See view_switches.h.
 static int shadowsAsked = kAskedNothing;
-static int lightingAsked = kAskedNothing;
-static int shadowAmbientAsked = kAskedNothing;
-static int shadowEvenGapAsked = kAskedNothing;
+static int lightingAsked = kAskedNothing;   // LIGHTING
+static int shadowAmbientAsked = kAskedNothing;   // SHADOWAMBIENT
+static int shadowEvenGapAsked = kAskedNothing;   // SHADOWEVENGAP
 
 // Whether LIGHTING and SHADOWS were both off when last looked at, for J and for seeing when that changes
 static bool switchesWereAllOff = false;
-static int viewToComeBackTo = kToyViewFinal;
+static int viewToComeBackTo = kToyViewFinal;   // the view to go back to when the switches come on again
 
 // At the game's start, before any frame: the two switches and the view that goes with them, together, so they can't disagree.
 void ViewSwitches_SetAtStart(int lighting, int volumes)
@@ -15457,6 +15765,7 @@ void ViewSwitches_SetAtStart(int lighting, int volumes)
 	ToyShadowsMode = switchesWereAllOff ? kToyViewOff : kToyViewFinal;
 }
 
+// SaySwitch: words on the screen for a moment and in the log.
 static void SaySwitch(const char *words)
 {
 	static char message[100];
@@ -15482,6 +15791,7 @@ static void SayReasonOnce(bool *said, const char *words)
 	}
 }
 
+// ShadowsCommand: the console's SHADOWS: 0, 1 or nothing to switch; asked for, and made at the end of the frame's shadows.
 void ShadowsCommand(char *words)
 {
 	if (!SwitchWords_ShadowsAsk(words, &shadowsAsked))
@@ -15490,6 +15800,8 @@ void ShadowsCommand(char *words)
 	}
 }
 
+// LightingCommand: the console's LIGHTING: 1 Gouraud, 2 per pixel, 3 normals, 4 relief, or nothing for the next; asked for, and made at
+// the end of the frame's shadows.
 void LightingCommand(char *words)
 {
 	if (!SwitchWords_LightingAsk(words, &lightingAsked))
@@ -15578,7 +15890,7 @@ void LampSpotSizeCommand(char *words)
 }
 
 // LAMPLOOK (shoulder_lamp.h): how the player's own lamp looks when it could be a real light, for this run of the game, playing alone. On its own it
-// says what it is now. Added 2026-11-11 by Melanikus (Third) for the AvP port.
+// says what it is now. Added 2026-11-11 for the AvP port.
 void LampLookCommand(char *words)
 {
 	char const *start = "";
@@ -15608,6 +15920,8 @@ void LampLookCommand(char *words)
 		(look == kShoulderLampLookBothFull ? "LAMP LOOK IS 3: THE REAL LIGHT AND THE PAINTED LAMP AT FULL" : "LAMP LOOK IS 0: THE REAL LIGHT ONLY")));
 }
 
+// LampIntensityCommand: the console's LAMPINTENSITY: how strong the lamp's spot is, 0.25 to 2. With no words it says what it is now; a number out of its range is refused, and says
+// the range; in a game with anyone else in it, it stays as built.
 void LampIntensityCommand(char *words)
 {
 	char const *start = "";
@@ -15640,7 +15954,7 @@ void LampIntensityCommand(char *words)
 }
 
 // THE LAMP'S LOOK, R-LAMP-1 (shoulder_lamp.h): LAMPSTRENGTH, LAMPHALFDISTANCE, LAMPCONE, LAMPSPILL, LAMPSHOULDER and LAMPSPOTHALFDISTANCE, for this run of the
-// game, playing alone. On its own, each says what it is now. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port.
+// game, playing alone. On its own, each says what it is now. Added 2026-11-14 for the AvP port.
 
 // What every one of them does first: the words, trimmed, and in a network game a number is refused and says why. Gives back false when that's all there is to do.
 // name is one of the commands' own names, written in the code, never anything typed.
@@ -15660,6 +15974,8 @@ static bool LampLookWords(char *words, const char *name, char const **start, siz
 	return !LampStaysAsBuiltHere(why, *length);
 }
 
+// LampStrengthCommand: the console's LAMPSTRENGTH: the lamp's strength, 0.1 to 4. With no words it says what it is now; a number out of its range is refused, and says
+// the range; in a game with anyone else in it, it stays as built.
 void LampStrengthCommand(char *words)
 {
 	char const *start = "";
@@ -15686,6 +16002,8 @@ void LampStrengthCommand(char *words)
 	SaySwitch(said);
 }
 
+// LampHalfDistanceCommand: the console's LAMPHALFDISTANCE: the lamp's half-distance, 1000 to 20000 mm. With no words it says what it is now; a number out of its range is refused, and says
+// the range; in a game with anyone else in it, it stays as built.
 void LampHalfDistanceCommand(char *words)
 {
 	char const *start = "";
@@ -15777,6 +16095,8 @@ void LampAutoByRangeCommand(char *words)
 	SaySwitch(said);
 }
 
+// LampConeCommand: the console's LAMPCONE: the cone's inside and outside. With no words it says what it is now; a number out of its range is refused, and says
+// the range; in a game with anyone else in it, it stays as built.
 void LampConeCommand(char *words)
 {
 	char const *start = "";
@@ -15804,6 +16124,8 @@ void LampConeCommand(char *words)
 	SaySwitch(said);
 }
 
+// LampSpillCommand: the console's LAMPSPILL: the lamp's spill on the walls, 0 to 0.5. With no words it says what it is now; a number out of its range is refused, and says
+// the range; in a game with anyone else in it, it stays as built.
 void LampSpillCommand(char *words)
 {
 	char const *start = "";
@@ -15830,6 +16152,8 @@ void LampSpillCommand(char *words)
 	SaySwitch(said);
 }
 
+// LampShoulderCommand: the console's LAMPSHOULDER: where the painted cone starts, across and down. With no words it says what it is now; a number out of its range is refused, and says
+// the range; in a game with anyone else in it, it stays as built.
 void LampShoulderCommand(char *words)
 {
 	char const *start = "";
@@ -15857,6 +16181,8 @@ void LampShoulderCommand(char *words)
 	SaySwitch(said);
 }
 
+// LampSpotHalfDistanceCommand: the console's LAMPSPOTHALFDISTANCE: how the painted spot falls away, 0 for none or 1000 to 20000 mm. With no words it says what it is now; a number out of its range is refused, and says
+// the range; in a game with anyone else in it, it stays as built.
 void LampSpotHalfDistanceCommand(char *words)
 {
 	char const *start = "";
@@ -15889,6 +16215,7 @@ void LampSpotHalfDistanceCommand(char *words)
 	SaySwitch(said);
 }
 
+// ShadowAmbientCommand: the console's SHADOWAMBIENT: on, off or nothing to switch; asked for, and made at the end of the frame's shadows.
 void ShadowAmbientCommand(char *words)
 {
 	if (!SwitchWords_ShadowAmbientAsk(words, &shadowAmbientAsked))
@@ -16072,6 +16399,8 @@ static bool TheEditorsSkyIsDue()
 	return editorSkyBehind && levelViewDrawnThisFrame && !editorLaterViewThisFrame && SunLight_SkyBodiesUp() && !SunIsDrawnThisFrame();
 }
 
+// DrawTheSkyBehindTheEditor: the sun's pass for the level editor's classic-lit views, when it is due (see above), reading what was
+// drawn in place of the surface pictures.
 static void DrawTheSkyBehindTheEditor()
 {
 #ifdef USE_D3D9   // Direct3D 9 here; any other renderer below, through the renderer's whole-screen passes
@@ -16695,11 +17024,13 @@ static void SkyPartCommand(char *words, int *asked, char const *name)
 	SaySwitch(said);
 }
 
+// SkyCloudsCommand: the console's SKYCLOUDS: on, off, or as the level has it.
 void SkyCloudsCommand(char *words)
 {
 	SkyPartCommand(words, &skyCloudsAsked, "SKYCLOUDS");
 }
 
+// SkyStarsCommand: the console's SKYSTARS, the same for the stars.
 void SkyStarsCommand(char *words)
 {
 	SkyPartCommand(words, &skyStarsAsked, "SKYSTARS");
@@ -16730,13 +17061,17 @@ void ViewSwitches_AskLighting(int choice)
 	lightingAsked = choice;
 }
 
+// ViewSwitches_AskShadows: asks for the shadows on or off, made at the end of the frame's shadows.
 void ViewSwitches_AskShadows(int on)
 {
 	shadowsAsked = on;
 }
 
+// ReliefHeightFlipped: RELIEFFLIP: the depth map's black and white swapped.
 bool ReliefHeightFlipped = false;
+// ReliefTiltFlipped: TILTFLIP: bumps and dents swapped in the normal map.
 bool ReliefTiltFlipped = false;
+// ReliefDepthNow: RELIEFDEPTH: how deep the depth map's deepest part is, as a part of a picture's width.
 float ReliefDepthNow = kReliefDepthAtStart;
 
 // In a network game a flip would show a player nothing they shouldn't see, but these are developers' tools, and the same rule keeps them all simple. See view_switches.h.
@@ -16751,6 +17086,7 @@ static bool ReliefToolsCanAct(char const *name)
 	return false;
 }
 
+// ReliefFlipCommand: the console's RELIEFFLIP, with -dev and nobody else in the game: swaps the depth map's black and white.
 void ReliefFlipCommand()
 {
 	if (ReliefToolsCanAct("RELIEFFLIP"))
@@ -16760,6 +17096,7 @@ void ReliefFlipCommand()
 	}
 }
 
+// TiltFlipCommand: the console's TILTFLIP, the same rule: swaps the normal map's bumps and dents.
 void TiltFlipCommand()
 {
 	if (ReliefToolsCanAct("TILTFLIP"))
@@ -16785,6 +17122,7 @@ void ShadowEvenGapCommand(char *words)
 	}
 }
 
+// ReliefDepthCommand: the console's RELIEFDEPTH, the same rule: with a number in its range sets the depth, with none says it.
 void ReliefDepthCommand(char *words)
 {
 	if (ReliefToolsCanAct("RELIEFDEPTH"))
@@ -16830,22 +17168,25 @@ static void PixelLookCommand(PixelLookNumber which, char const *name, char const
 	SaySwitch(said);
 }
 
+// PixelGlowCommand: the console's PIXELGLOW, 0 to 1 (PixelLookCommand says how).
 void PixelGlowCommand(char *words)
 {
 	PixelLookCommand(kPixelLookGlow, "PIXELGLOW", "PIXELGLOW TAKES A NUMBER FROM 0 TO 1, LIKE 0.25", words);
 }
 
+// PixelCurveCommand: the console's PIXELCURVE, 0.25 to 4.
 void PixelCurveCommand(char *words)
 {
 	PixelLookCommand(kPixelLookCurve, "PIXELCURVE", "PIXELCURVE TAKES A NUMBER FROM 0.25 TO 4, LIKE 1", words);
 }
 
+// PixelLevelCommand: the console's PIXELLEVEL, 0 to 2.
 void PixelLevelCommand(char *words)
 {
 	PixelLookCommand(kPixelLookLevel, "PIXELLEVEL", "PIXELLEVEL TAKES A NUMBER FROM 0 TO 2, LIKE 1", words);
 }
 
-extern int DrawFullBright;
+extern int DrawFullBright;   // kshape.cpp: every corner at full light
 
 // Does the main draw go through the heights? Only in the real picture with Relief map chosen, and not when something moves corners or flips the view in a way the lists of normals and
 // tangents don't know about. Then it draws the way it always has. The fixed buffer has already said no in this mode: see StaticScene_ViewAllows and ChooseStaticRoute.
@@ -16858,6 +17199,7 @@ static bool MainDrawUsesHeights()
 	return mainDrawUsedHeights;
 }
 
+// ViewSwitches_MainDrawWentThroughHeights: whether the last main draw went through the height pictures, for the tag.
 bool ViewSwitches_MainDrawWentThroughHeights()
 {
 	return mainDrawUsedHeights;
@@ -16919,6 +17261,7 @@ static void DrawSolidsWithHeights()
 #endif   // USE_D3D9
 }
 
+// ViewSwitches_SomethingAsked: whether SHADOWS or LIGHTING was asked for and not yet made.
 bool ViewSwitches_SomethingAsked()
 {
 	return shadowsAsked != kAskedNothing || lightingAsked != kAskedNothing;
@@ -16950,6 +17293,7 @@ int ViewSwitches_DrawnForTheMenu()
 	return Lighting_Drawn(LightingNow, mapsThere, perPixelThere, marchThere);
 }
 
+// ViewSwitches_ShadowsCanBeOn: whether the depth buffer has stencil bits, without which there are no shadows.
 bool ViewSwitches_ShadowsCanBeOn()
 {
 	return ToyDepthBufferHasStencil();
@@ -16968,6 +17312,7 @@ static bool ViewKeyGoesBack()
 	return KeyboardInput[KEY_LEFTSHIFT] != 0 || KeyboardInput[KEY_RIGHTSHIFT] != 0;
 }
 
+// View_PlaceNow: the place the view is on now, from the shadow pass's view and whether the lines are on.
 static int View_PlaceNow()
 {
 	return ViewPlace_Of(ToyShadowsMode, NormalLinesOn != 0);
@@ -17158,6 +17503,7 @@ static void ViewSwitches_ApplyAsked()
 // A frame with no light on the list has nothing for the shadow pass to do, but its world still gets turned down like any other frame's. Without this, the whole screen would jump brighter each time
 // the last light left the list, and back when one came. The game caches its render states, so nothing is changed here unless it can be put back: that one frame then stays bright.
 #ifdef USE_D3D9   // Direct3D 9's own: no other renderer has this yet
+// DimWorldWithNoLights: see above.
 static void DimWorldWithNoLights()
 {
 	LPDIRECT3DDEVICE9 device = d3d.lpD3DDevice;
@@ -17183,6 +17529,10 @@ static void DimWorldWithNoLights()
 static void ToyShadows_DrawWithoutDirect3D();   // the pass with any other renderer: below ToyShadows_Draw
 #endif
 
+// ToyShadows_Draw: the shadow pass, at the frame's last drawing, after the world. It reads the developer's keys (J, F7, F8, the shoot
+// tool's), chooses this frame's lights, and for each light marks with its prisms the pixels it cannot reach and takes that light from
+// them, softened at the edges; then the views that show the pass at work, the tag, and the report on its frames. With no stencil bits
+// the pass is off (Direct3D 9; ToyShadows_DrawWithoutDirect3D with any other renderer).
 static void ToyShadows_Draw()
 {
 #ifdef USE_D3D9   // Direct3D 9's own pass; with any other renderer, ToyShadows_DrawWithoutDirect3D below
@@ -18086,6 +18436,8 @@ static void ToyPaintFlareFromEveryPositionGL(const float *light, const void *own
 	}
 }
 
+// ToyShadows_DrawWithoutDirect3D: the same pass with any other renderer, through the renderer's own shadow marks; in a run with no
+// screen, nothing: the casters are forgotten and every light stays in the game's own lighting.
 static void ToyShadows_DrawWithoutDirect3D()
 {
 	// A run with no screen draws nothing, as Direct3D 9's pass draws nothing on one: the polygons collected for casting are forgotten, and every

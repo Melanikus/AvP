@@ -1,22 +1,28 @@
+// videomodes.cpp: what the video menu calls to step through the screen sizes, to name the card and the size, and to save the choice: each goes to the renderer.
+
 #include <string>
 #include <assert.h>
 #include "renderer.h"
 
+// The video menu's next size, through the renderer
 void NextVideoMode2()
 {
 	R_NextVideoMode();
 }
 
+// The video menu's size before, through the renderer
 void PreviousVideoMode2()
 {
 	R_PreviousVideoMode();
 }
 
+// The card's name for the video menu, from the renderer
 char *GetVideoModeDescription2()
 {
 	return R_GetDeviceName();
 }
 
+// The words for the size the player is at, from the renderer
 char *GetVideoModeDescription3() 
 {
 /*
