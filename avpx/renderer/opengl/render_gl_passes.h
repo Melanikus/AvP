@@ -18,6 +18,7 @@
 // Sets count registers of 4 numbers each, from register first on, as Direct3D 9's SetVertexShaderConstantF and SetPixelShaderConstantF do.
 // False, and nothing changed, for registers past Direct3D 9's own (256 for vertex shaders, 224 for pixel shaders) or no numbers.
 bool RenderGL_SetVertexRegisters(uint32_t first, const float *values, uint32_t count);
+// The same as above for the pixel shader's registers (224 of them)
 bool RenderGL_SetPixelRegisters(uint32_t first, const float *values, uint32_t count);
 
 // Reads this OpenGL texture on a stage, from the next draw on, in place of the game's own picture there: smooth or point sampled, clamped at its

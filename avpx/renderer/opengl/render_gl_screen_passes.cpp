@@ -78,8 +78,10 @@
 	X(PFNGLTEXPARAMETERIPROC, TexParameteri) \
 	X(PFNGLTEXIMAGE2DPROC, TexImage2D)
 
+// What the whole-screen passes keep for themselves: the OpenGL functions they call, the renderer the passes draw through and the pictures they make
 namespace
 {
+	// The OpenGL functions this file calls, found by name
 	struct ScreenGLFunctions
 	{
 #define AVP_SCREEN_GL_MEMBER(type, name) type name;
@@ -87,8 +89,11 @@ namespace
 #undef AVP_SCREEN_GL_MEMBER
 	};
 
+	// The functions, filled in by LookForTheFunctions
 	ScreenGLFunctions gl;
+	// Whether the functions were looked for (once a run)
 	bool functionsLookedFor = false;
+	// Whether every one of them was found
 	bool functionsFound = false;
 
 	// Each thing that goes wrong is said once in the log, not once a frame
@@ -101,6 +106,7 @@ namespace
 		}
 	}
 
+	// Finds the functions once a window is there. False, and the log says which is missing, when one is not.
 	bool LookForTheFunctions()
 	{
 		if (functionsLookedFor)
@@ -152,20 +158,30 @@ namespace
 
 	// ---- THE RENDERER ----
 
+	// The renderer the whole-screen passes are drawn through: the list calls are never asked of it, the Screen calls are what it does
 	class OpenGLScreenPasses : public RenderBackend
 	{
 	public:
 		// The lists are OpenGL's own to draw (render_gl.cpp): never asked of this one
 		void BeginList(VertexDeclaration &, VertexBuffer &, IndexBuffer &) override { NotForLists(); }
+		// A list call: not asked of this renderer (see above); says so once and draws nothing
 		void ClearDepth() override { NotForLists(); }
+		// A list call: not asked of this renderer; says so once and draws nothing
 		void SetDepthWrites(bool) override { NotForLists(); }
+		// A list call: not asked of this renderer; says so once and draws nothing
 		void SetPicture(uint32_t, texID_t) override { NotForLists(); }
+		// A list call: not asked of this renderer; says so once and draws nothing
 		void SetSeeThrough(enum TRANSLUCENCY_TYPE, bool) override { NotForLists(); }
+		// A list call: not asked of this renderer; says so once and draws nothing
 		void SetFiltering(uint32_t, enum FILTERING_MODE_ID) override { NotForLists(); }
+		// A list call: not asked of this renderer; says so once and draws nothing
 		void SetWrapping(uint32_t, enum TEXTURE_ADDRESS_MODE) override { NotForLists(); }
+		// A list call: not asked of this renderer; says so once and draws nothing
 		void DrawTriangles(uint32_t, uint32_t, uint32_t) override { NotForLists(); }
+		// A list call: not asked of this renderer; says so once and draws nothing
 		void EndList() override { NotForLists(); }
 
+		// Makes a target the picture drawn into (0 is the window, with the level editor's box when there is one). A number that is not a target is said once and the pass draws where it was.
 		void ScreenTarget(void *target) override
 		{
 			GLTargetId const id = (GLTargetId)(intptr_t)target;
@@ -183,6 +199,7 @@ namespace
 			}
 		}
 
+		// Clears every colour picture drawn into to 0, with every colour written and the scissor as it is; the clear colour and the writes are put back
 		void ScreenClear() override
 		{
 			if (!CanCallOpenGL())
@@ -202,6 +219,7 @@ namespace
 			gl.ColorMask(writesWere[0], writesWere[1], writesWere[2], writesWere[3]);
 		}
 
+		// Makes the game's shader pair the one drawn with, through the effect system
 		void ScreenShader(effectID_t effect) override
 		{
 			if (d3d.effectSystem)
@@ -210,6 +228,7 @@ namespace
 			}
 		}
 
+		// Sets pixel shader registers from first on; registers past Direct3D 9's 224 are left out and said once
 		void ScreenConstants(uint32_t first, const float *values, uint32_t count) override
 		{
 			if (!RenderGL_SetPixelRegisters(first, values, count))
@@ -218,6 +237,7 @@ namespace
 			}
 		}
 
+		// Makes a stage read this picture exactly, pixel for pixel, held at its edges; a stage this renderer has not got is left out and said once
 		void ScreenPicture(uint32_t sampler, void *picture) override
 		{
 			if (!RenderGL_SetStagePicture(sampler, (unsigned int)(uintptr_t)picture, false, true))
@@ -226,6 +246,7 @@ namespace
 			}
 		}
 
+		// Makes the first samplers stages read the game's own pictures again
 		void ScreenStopReading(uint32_t samplers) override
 		{
 			for (uint32_t sampler = 0; sampler < samplers; sampler++)
@@ -234,6 +255,7 @@ namespace
 			}
 		}
 
+		// Sets the card for a pass: no depth test or writes, no culling, every colour written, the stencil's marks only (not 0) when onMarksOnly, and the new colour added on top (one and one) when adding
 		void ScreenState(bool onMarksOnly, bool adding) override
 		{
 			if (!CanCallOpenGL())
@@ -271,6 +293,7 @@ namespace
 			gl.BlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ONE);
 		}
 
+		// Turns the scissor test on or off
 		void ScreenScissorOn(bool on) override
 		{
 			if (!CanCallOpenGL())
@@ -288,6 +311,7 @@ namespace
 			}
 		}
 
+		// Sets the scissor box from the rectangle (Direct3D's rows run down from the top, OpenGL's up from the bottom); a box turned inside out is empty
 		void ScreenScissorPart(const RECT &part) override
 		{
 			int const height = HeightDrawnInto();
@@ -305,6 +329,7 @@ namespace
 			gl.Scissor((GLint)part.left, (GLint)(height - part.bottom), across, down);
 		}
 
+		// Draws the whole screen as two triangles through the renderer's own draw, with the corners where the lights' own rectangle puts them. Gives 0 when drawn and an error when the draw is refused.
 		long ScreenRectangle() override
 		{
 			// The whole screen, corner for corner as pixel_lights.cpp's DrawRectangle has it (shadowBlur.vsh leaves the corners where they are)
@@ -330,16 +355,19 @@ namespace
 		bool saidRegisters = false;
 		bool saidStage = false;
 
+		// Says once that a list was asked of this renderer
 		void NotForLists()
 		{
 			SayOnce(saidLists, "a render list was asked of the whole-screen passes' renderer, which draws no lists (OpenGL draws them itself), so nothing was drawn");
 		}
 	};
 
+	// The one renderer of the whole-screen passes
 	OpenGLScreenPasses screenPasses;
 
 	// ---- WHAT IS KEPT ----
 
+	// The card's settings a pass changes, as they were found: the target bound, mixing, depth, stencil, scissor and colour writes (front faces [0], back faces [1])
 	struct KeptCard
 	{
 		bool kept;
@@ -353,8 +381,10 @@ namespace
 		GLint stencilFail[2], stencilDepthFail[2], stencilPass[2];
 	};
 
+	// The kept settings; empty until RenderSeam_KeepTheCard
 	KeptCard kept = {};
 
+	// Turns a card setting on or off
 	void Turn(GLenum what, GLboolean on)
 	{
 		if (on)
@@ -370,21 +400,25 @@ namespace
 
 // ---- render_screen_passes.h ----
 
+// The renderer the passes draw through
 RenderBackend &RenderSeam_ScreenPasses()
 {
 	return screenPasses;
 }
 
+// The OpenGL texture of one output of a target, carried as a pointer; 0 for none
 void *RenderSeam_TargetPicture(int target, int output)
 {
 	return (void *)(uintptr_t)GLTarget_Colour(target, output);
 }
 
+// A target's number, carried as a pointer
 void *RenderSeam_Target(int target)
 {
 	return (void *)(intptr_t)target;
 }
 
+// Keeps every setting the passes change, to be put back by RenderSeam_PutBackTheCard. False with no window.
 bool RenderSeam_KeepTheCard()
 {
 	if (!CanCallOpenGL())
@@ -423,6 +457,7 @@ bool RenderSeam_KeepTheCard()
 	return true;
 }
 
+// Puts back what RenderSeam_KeepTheCard kept: the target (or the window with the editor's box) and every setting, and takes the passes' pictures off the stages
 void RenderSeam_PutBackTheCard()
 {
 	KeptCard &k = kept;
@@ -464,12 +499,17 @@ void RenderSeam_PutBackTheCard()
 // A size it failed at is kept too, so a card that can't make it is asked once for each size, not on every frame.
 namespace
 {
+	// The light total's target
 	GLTargetId lightTotal = 0;
+	// The width the light total was made at
 	int lightTotalWidth = 0;
+	// The height the light total was made at
 	int lightTotalHeight = 0;
+	// Whether the card refused the light total at that size
 	bool lightTotalFailed = false;
 }
 
+// The target of the light total at width x height (made once, again when the size changes); 0 when the card refused, which is said once
 int RenderSeam_LightTotal(int width, int height)
 {
 	if (width <= 0 || height <= 0)
@@ -517,16 +557,25 @@ void RenderSeam_ForgetTheLightTotal()
 // frame's size changes. RenderSeam_ForgetThePassPictures gives both back, at the renderer's end.
 namespace
 {
+	// The target of the copy of the frame
 	GLTargetId frameCopy = 0;
+	// The width the copy was made at
 	int frameCopyWidth = 0;
+	// The height the copy was made at
 	int frameCopyHeight = 0;
+	// Whether the log has said the frame was not the lights' size
 	bool frameCopyToldSize = false;
+	// Whether the log has said the card could not copy the frame
 	bool frameCopyToldNo = false;
 
+	// The OpenGL texture of the black hole's gas
 	GLuint holeGas = 0;
+	// Whether the gas was made or tried
 	bool holeGasTried = false;
+	// Whether the log has said the gas could not be made
 	bool holeGasToldNo = false;
 
+	// Whether the log has said a pass put a picture on a stage this renderer has not got
 	bool saidPictureAsStage = false;
 
 	// alpha 255, red 128, green 0, blue 0: no streaks and no knots (pixel_lights.cpp kHoleGasPlain says why)
@@ -586,6 +635,7 @@ namespace
 	}
 }
 
+// Copies the frame drawn on now into a picture of its own, texel for texel, and gives its texture. 0, said once, when the frame is not the size asked or the card cannot copy.
 void *RenderSeam_FrameCopy(unsigned int width, unsigned int height)
 {
 	if (!CanCallOpenGL() || width == 0 || height == 0)
@@ -635,6 +685,7 @@ void *RenderSeam_FrameCopy(unsigned int width, unsigned int height)
 	return (void *)(uintptr_t)GLTarget_Colour(frameCopy, 0);
 }
 
+// The picture of a black hole's gas, made once: its own texels, or a plain one-texel picture when those cannot be made. 0 when neither can.
 void *RenderSeam_HoleGasPicture()
 {
 	if (!CanCallOpenGL())
@@ -674,15 +725,23 @@ void *RenderSeam_HoleGasPicture()
 // and bound again at the end (binding a target sets the view to its whole size, as Direct3D's view is put back there).
 namespace
 {
+	// The pulsar's own picture: the target drawn on while the pulsar is drawn
 	GLTargetId bodyPicture = 0;
+	// The width the pulsar's picture was made at
 	int bodyPictureWidth = 0;
+	// The height the pulsar's picture was made at
 	int bodyPictureHeight = 0;
+	// The target that was drawn on before the pulsar's picture, to bind again at the end
 	GLTargetId bodyPictureDrawnOnBefore = 0;
+	// Whether the pulsar's picture is being drawn on
 	bool bodyPictureOn = false;
+	// Whether the log has said the frame was not the lights' size
 	bool bodyPictureToldSize = false;
+	// Whether the log has said the picture could not be made or drawn on
 	bool bodyPictureToldNo = false;
 }
 
+// Starts the pulsar's own picture: makes it at the frame's size, empties it whole and draws into it from now on. False, and the log says why once, when it is on already, the frame is not that size or the card cannot.
 bool RenderSeam_BodyPictureBegin(unsigned int width, unsigned int height)
 {
 	if (bodyPictureOn || !CanCallOpenGL() || width == 0 || height == 0)
@@ -741,6 +800,7 @@ bool RenderSeam_BodyPictureBegin(unsigned int width, unsigned int height)
 	return true;
 }
 
+// Ends the pulsar's own picture: binds the target drawn on before and gives the picture's texture; 0 when it was not started
 void *RenderSeam_BodyPictureEnd()
 {
 	if (!bodyPictureOn || !CanCallOpenGL())
@@ -768,11 +828,17 @@ void *RenderSeam_BodyPictureEnd()
 // no depth, so its pixels still hold the farthest). The same test as ShadowMarks_DimWorld's (render_gl_shadows.cpp).
 namespace
 {
+	// The picture of what is drawn behind the editor's views, with the world's depth under it
 	GLTargetId editorDrawn = 0;
+	// The distance picture, cleared to 0
 	GLTargetId editorDistance = 0;
+	// The width the two were made at
 	int editorWidth = 0;
+	// The height the two were made at
 	int editorHeight = 0;
+	// Whether the log has said the frame was not the size asked
 	bool editorToldSize = false;
+	// Whether the log has said the card could not make or draw the pictures
 	bool editorToldNo = false;
 
 	// One corner of a flat square over the screen, laid out as d3d.rhwDecl says: a place of four numbers, a colour, a place on a picture
@@ -820,6 +886,7 @@ namespace
 	}
 }
 
+// Makes the editor's sky pictures at the frame's size: the distance picture (cleared to 0, given in *distance) and the picture of what is drawn, emptied, then a black square at the farthest depth kept only where the level wrote something nearer. Gives that picture's texture, or 0 (said once) when the size is wrong or the card cannot.
 void *RenderSeam_EditorDrawnPictures(unsigned int width, unsigned int height, void **distance)
 {
 	if (distance)
@@ -931,6 +998,7 @@ void *RenderSeam_EditorDrawnPictures(unsigned int width, unsigned int height, vo
 	return (void *)(uintptr_t)GLTarget_Colour(editorDrawn, 0);
 }
 
+// Puts a picture on a stage, smoothed or not and repeated across, down or both; a stage this renderer has not got is left out and said once
 void RenderSeam_ScreenPictureAs(uint32_t stage, void *picture, bool smooth, bool repeatedAcross, bool repeatedDown)
 {
 	unsigned int const name = (unsigned int)(uintptr_t)picture;
@@ -943,11 +1011,13 @@ void RenderSeam_ScreenPictureAs(uint32_t stage, void *picture, bool smooth, bool
 	}
 }
 
+// The same for one of the game's own pictures, by its number
 void RenderSeam_ScreenGamePicture(uint32_t stage, texID_t picture, bool smooth, bool repeatedAcross, bool repeatedDown)
 {
 	RenderSeam_ScreenPictureAs(stage, (void *)(uintptr_t)RenderGL_PictureName(picture), smooth, repeatedAcross, repeatedDown);
 }
 
+// Puts one of the game's own pictures, with all its smaller copies, on a stage; a stage this renderer has not got is left out and said once
 void RenderSeam_ScreenGamePictureWithCopies(uint32_t stage, texID_t picture)
 {
 	if (!RenderGL_SetStagePictureHeldDownWithCopies(stage, RenderGL_PictureName(picture)))
@@ -956,6 +1026,7 @@ void RenderSeam_ScreenGamePictureWithCopies(uint32_t stage, texID_t picture)
 	}
 }
 
+// Sets the card to draw over what is there: what it gives plus what is there times one less its alpha, writing no alpha, so what is drawn hides what is behind it
 void RenderSeam_ScreenHides()
 {
 	if (!CanCallOpenGL())
@@ -968,6 +1039,7 @@ void RenderSeam_ScreenHides()
 	gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
 }
 
+// Sets the card to add colour (one and one), writing no alpha
 void RenderSeam_ScreenAddsColourOnly()
 {
 	if (!CanCallOpenGL())
@@ -980,6 +1052,7 @@ void RenderSeam_ScreenAddsColourOnly()
 	gl.ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
 }
 
+// Gives back every picture the passes made (the frame's copy, the gas, the pulsar's picture and the editor's sky) and forgets their sizes
 void RenderSeam_ForgetThePassPictures()
 {
 	if (CanCallOpenGL())

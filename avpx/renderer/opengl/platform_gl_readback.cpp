@@ -11,6 +11,7 @@
 #include <new>
 #include <vector>
 
+// Reads the window's back buffer into out (width x height x 4 bytes: blue, green, red, 255, top row first). False, with nothing written, when there is no window with a context, the window is not width x height now, or OpenGL refuses.
 bool PlatformGL_ReadFrame(int width, int height, uint8_t *out)
 {
 	int windowWidth = 0;

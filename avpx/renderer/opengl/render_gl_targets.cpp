@@ -1,4 +1,4 @@
-// render_gl_targets.cpp: pictures the OpenGL renderer draws INTO, and back to the screen (written 2026-12-15 by Melanikus for the AvP port). render_gl_targets.h says what and why.
+// render_gl_targets.cpp: pictures the OpenGL renderer draws INTO, and back to the screen (written 2026-12-15 for the AvP port). render_gl_targets.h says what and why.
 //
 // HOW IT IS BUILT. A target is one OpenGL framebuffer object with up to 4 colour pictures (textures, so a pass can read them) and perhaps a depth (a renderbuffer, which nothing reads).
 // The screen is the window's own framebuffer, number 0, and is never changed: every call that touches the screen's framebuffer puts back the bindings it found.
@@ -56,8 +56,10 @@
 	X(PFNGLCLEARBUFFERIVPROC, ClearBufferiv) \
 	X(PFNGLSTENCILMASKSEPARATEPROC, StencilMaskSeparate)
 
+// What the targets keep for themselves: the OpenGL functions they call, the list of targets, the pictures' handles, the target bound now and which kinds of picture the card can draw into
 namespace
 {
+	// The OpenGL functions this file calls, found by name
 	struct GLFunctions
 	{
 #define AVP_TARGET_GL_MEMBER(type, name) type name;
@@ -65,10 +67,14 @@ namespace
 #undef AVP_TARGET_GL_MEMBER
 	};
 
+	// The functions, filled in by EnsureFunctions
 	GLFunctions gl;
+	// Whether the functions were looked for (once a run)
 	bool functionsTried = false;
+	// Whether every one of them was found
 	bool functionsFound = false;
 
+	// Finds the functions once a window is there, wraps the ones that bind or let go so the renderer forgets what it had bound, and says in the log which is missing when one is. False for good then.
 	bool EnsureFunctions()
 	{
 		if (functionsTried)
@@ -127,6 +133,7 @@ namespace
 		const char *name;
 	};
 
+	// What a kind of colour picture is made of; NULL for a kind that is none or not one
 	KindInfo const *InfoOf(GLTargetColour kind)
 	{
 		static KindInfo const rgba8 = { GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, 4, "RGBA8" };
@@ -148,6 +155,7 @@ namespace
 		}
 	}
 
+	// One target: its size, its framebuffer, up to four colour pictures (and whether each is its own or another target's), an optional depth and the handle each picture is given out by
 	struct Target
 	{
 		bool used = false;
@@ -168,9 +176,11 @@ namespace
 	// The places the pictures' handles point at. A deque, so a place never moves when more are made, and one is never used for a second picture, so a handle kept after its target went
 	// matches nothing (a number in a vector that was given out again would match a picture that is not the one it was given for).
 	std::deque<int> handlePool;
+	// The target drawn into now; 0 is the screen
 	GLTargetId bound = 0;
 	int canDraw[7] = { -1, -1, -1, -1, -1, -1, -1 };   // by GLTargetColour: -1 not tried, 0 no, 1 yes
 
+	// The target of this number, or NULL for 0, a number past the list or a target given back
 	Target *Get(GLTargetId id)
 	{
 		if (id < 1 || (size_t)id > targets.size() || !targets[(size_t)id - 1].used)
@@ -195,6 +205,7 @@ namespace
 		GLboolean colourMask[4] = { GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE };
 	};
 
+	// Reads the texture, buffer and framebuffer bindings a call changes into saved, and makes texture unit 0 the active one
 	void SaveTheBindings(Saved *saved)
 	{
 		gl.GetIntegerv(GL_ACTIVE_TEXTURE, &saved->activeTexture);
@@ -206,6 +217,7 @@ namespace
 		gl.GetIntegerv(GL_RENDERBUFFER_BINDING, &saved->renderbuffer);
 	}
 
+	// Puts back what SaveTheBindings read
 	void PutTheBindingsBack(const Saved &saved)
 	{
 		gl.BindTexture(GL_TEXTURE_2D, (GLuint)saved.texture);
@@ -225,6 +237,7 @@ namespace
 		}
 	}
 
+	// True when the card reported an error since the last look (up to 8 are read, so the flag is left empty)
 	bool WentWrong()
 	{
 		bool wrong = false;
@@ -237,6 +250,7 @@ namespace
 		return wrong;
 	}
 
+	// Lets every OpenGL object of the target go (its pictures that are its own, its depth, its framebuffer) and makes the target empty
 	void GiveTheStorageBack(Target *target)
 	{
 		for (int each = 0; each < kGLTargetMostColours; each++)
@@ -281,6 +295,7 @@ namespace
 		}
 	}
 
+	// Turns the scissor test back on after a copy, if it was on
 	void ScissorBackAfterACopy(const Saved &saved)
 	{
 		if (saved.scissor)
@@ -289,12 +304,14 @@ namespace
 		}
 	}
 
+	// The window's size; false with no window or a size under 1
 	bool ScreenSize(int *width, int *height)
 	{
 		return PlatformGL_Size(width, height) && *width > 0 && *height > 0;
 	}
 }
 
+// Makes a target as the spec says: the framebuffer, each colour picture filled with zeros, the depth, and a handle for each picture. 0, and the log says why, for a size that is not one, a kind the card cannot draw into, a picture taken from a target that does not match, or no room.
 GLTargetId GLTarget_Create(const GLTargetSpec &spec)
 {
 	if (!EnsureFunctions())
@@ -495,6 +512,7 @@ GLTargetId GLTarget_Create(const GLTargetSpec &spec)
 	return (GLTargetId)targets.size();
 }
 
+// The distance picture's target: one R32F picture and an own depth with stencil
 GLTargetId GLTarget_CreateDistancePicture(int width, int height)
 {
 	GLTargetSpec spec;
@@ -506,6 +524,7 @@ GLTargetId GLTarget_CreateDistancePicture(int width, int height)
 	return GLTarget_Create(spec);
 }
 
+// The surface pictures' target: distance, normals and colour with an own depth; the distance is taken from distancePicture's output 0 when one is given, else made new
 GLTargetId GLTarget_CreateSurfacePictures(int width, int height, GLTargetId distancePicture)
 {
 	GLTargetSpec spec;
@@ -531,6 +550,7 @@ GLTargetId GLTarget_CreateSurfacePictures(int width, int height, GLTargetId dist
 	return GLTarget_Create(spec);
 }
 
+// The shadow mask's target: one R16F picture (RGBA16F when the card cannot draw into R16F) and an own depth with stencil
 GLTargetId GLTarget_CreateShadowMask(int width, int height)
 {
 	GLTargetSpec spec;
@@ -542,6 +562,7 @@ GLTargetId GLTarget_CreateShadowMask(int width, int height)
 	return GLTarget_Create(spec);
 }
 
+// The light total's target: one RG16F picture (RGBA16F when the card cannot draw into RG16F) and no depth
 GLTargetId GLTarget_CreateLightTotal(int width, int height)
 {
 	GLTargetSpec spec;
@@ -552,6 +573,7 @@ GLTargetId GLTarget_CreateLightTotal(int width, int height)
 	return GLTarget_Create(spec);
 }
 
+// Whether a picture of this kind can be drawn into on this card: found by making a 4 x 4 target of it once, and the answer kept (the log says once when it cannot)
 bool GLTarget_CanDrawInto(GLTargetColour kind)
 {
 	if (InfoOf(kind) == NULL)
@@ -589,6 +611,7 @@ bool GLTarget_CanDrawInto(GLTargetColour kind)
 	return canDraw[(int)kind] == 1;
 }
 
+// Gives one target back: binds the screen first if it is the one bound, lets its OpenGL objects go and frees its place on the list
 void GLTarget_Release(GLTargetId id)
 {
 	Target *const target = Get(id);
@@ -606,6 +629,7 @@ void GLTarget_Release(GLTargetId id)
 	GiveTheStorageBack(target);
 }
 
+// Gives every target back and binds the screen again
 void GLTarget_ReleaseAll(void)
 {
 	if (!EnsureFunctions())
@@ -628,6 +652,7 @@ void GLTarget_ReleaseAll(void)
 	targets.clear();
 }
 
+// Draws into this target from now on: binds its framebuffer, sets the viewport to its whole size and tells the half-pixel shift that size. Target 0 is the screen. False for a number that is not a target.
 bool GLTarget_Bind(GLTargetId id)
 {
 	if (id == 0)
@@ -650,6 +675,7 @@ bool GLTarget_Bind(GLTargetId id)
 	return true;
 }
 
+// Draws into the screen again: the window's framebuffer, its back buffer, a viewport of the whole window
 void GLTarget_BindScreen(void)
 {
 	if (!EnsureFunctions())
@@ -672,11 +698,13 @@ void GLTarget_BindScreen(void)
 	}
 }
 
+// The target bound now; 0 for the screen
 GLTargetId GLTarget_Bound(void)
 {
 	return bound;
 }
 
+// The picture of an output as a pointer that stays the same while the target lives; NULL for a number that is not a target or an output with no picture
 void *GLTarget_PictureHandle(GLTargetId id, int output)
 {
 	Target *const target = Get(id);
@@ -689,6 +717,7 @@ void *GLTarget_PictureHandle(GLTargetId id, int output)
 	return target->handles[output];
 }
 
+// Which target and output a pointer made by GLTarget_PictureHandle stands for. False for a pointer that is not one of ours or whose target has gone.
 bool GLTarget_WhichPicture(const void *handle, GLTargetId *id, int *output)
 {
 	for (size_t slot = 0; slot < targets.size(); slot++)
@@ -714,6 +743,7 @@ bool GLTarget_WhichPicture(const void *handle, GLTargetId *id, int *output)
 	return false;
 }
 
+// The OpenGL texture of a pointer made by GLTarget_PictureHandle; 0 for a pointer that is not one of ours
 unsigned int GLTarget_TextureOfHandle(const void *handle)
 {
 	GLTargetId id = 0;
@@ -722,6 +752,7 @@ unsigned int GLTarget_TextureOfHandle(const void *handle)
 	return GLTarget_WhichPicture(handle, &id, &output) ? GLTarget_Colour(id, output) : 0;
 }
 
+// The OpenGL texture of a target's output, to read in a shader; 0 for a number that is not a target or an output with no picture
 unsigned int GLTarget_Colour(GLTargetId id, int output)
 {
 	Target const *const target = Get(id);
@@ -734,6 +765,7 @@ unsigned int GLTarget_Colour(GLTargetId id, int output)
 	return target->colour[output];
 }
 
+// The size of a target; false for the screen and for a number that is not a target
 bool GLTarget_Size(GLTargetId id, int *width, int *height)
 {
 	Target const *const target = Get(id);
@@ -748,6 +780,7 @@ bool GLTarget_Size(GLTargetId id, int *width, int *height)
 	return true;
 }
 
+// Clears one colour picture of a target to a colour, the whole of it whatever scissor is set, and puts back what it changed. False for a number that is not a target or an output with no picture.
 bool GLTarget_ClearColour(GLTargetId id, int output, float red, float green, float blue, float alpha)
 {
 	Target *const target = Get(id);
@@ -808,6 +841,7 @@ static bool CopyDepthInto(GLuint from, Target *to, int width, int height)
 	return !wrong;
 }
 
+// Copies the world's depth and stencil (the window's own) into a target of the screen's size that has a depth. False, and the log says why, for a target with no depth, another size or a card that will not copy.
 bool GLTarget_CopyWorldDepth(GLTargetId id)
 {
 	Target *const target = Get(id);
@@ -841,6 +875,7 @@ bool GLTarget_CopyWorldDepth(GLTargetId id)
 	return true;
 }
 
+// Copies one target's depth and stencil into another's. Both need a depth and the same size. False, and the log says why, when they do not or the card will not copy.
 bool GLTarget_CopyDepth(GLTargetId fromId, GLTargetId toId)
 {
 	Target *const from = Get(fromId);
@@ -873,6 +908,7 @@ bool GLTarget_CopyDepth(GLTargetId fromId, GLTargetId toId)
 	return true;
 }
 
+// The one piece of copying the two public copies share
 namespace
 {
 	// One colour picture of one framebuffer into one of another's, the sizes of the two being whatever they are. fromId and toId are targets, 0 for the screen. toOutput is the picture
@@ -960,11 +996,13 @@ namespace
 	}
 }
 
+// Copies the window's picture into a colour picture of a target, stretched to its size (smoothed when smooth). False for the screen as the target.
 bool GLTarget_CopyScreenToColour(GLTargetId id, int output, bool smooth)
 {
 	return id != 0 && StretchOnePicture(0, id, output, smooth);
 }
 
+// Copies the first colour picture of one target into the first of another, stretched to its size (smoothed when smooth)
 bool GLTarget_Copy(GLTargetId from, GLTargetId to, bool smooth)
 {
 	return StretchOnePicture(from, to, 0, smooth);
