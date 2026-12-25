@@ -1,7 +1,11 @@
+// platform.h: the game's old platform header: its own numbers for every key and mouse button, the names of the window and input calls that each system answers, and the small
+// types the game's code shares (a text line waiting to be written, a scale, how the window is shown). WITHOUT IT the game's files would not agree on a key's number or
+// on the names of the calls their system answers. READ FIRST: the key list (KEY_ID), then the function names at the end.
+
 #ifndef PLATFORM_INCLUDED
 #define PLATFORM_INCLUDED
 
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   GetSin and GetCos come from circle_tables.h, so no step number can read past the end of a table
 
 /*
@@ -17,6 +21,7 @@
 
 #include "os_header.h"
 
+// A player's number in a network game
 typedef uint32_t NetID;
 
 #include "aw.h"
@@ -27,16 +32,19 @@ typedef uint32_t NetID;
 
 */
 
+// The game's name for a rectangle of the system's own
 typedef RECT RECT_AVP;
 
 
 /* Watcom C 64-bit values */
 
+// A 64-bit number held as two halves, as the Watcom compiler the 1999 code was written for kept them
 typedef struct LONGLONGCH {
 
 	unsigned int lo32;
 	int hi32;
 
+// The type's name: a 64-bit number as two halves
 } LONGLONGCH;
 
 
@@ -67,6 +75,7 @@ typedef struct LONGLONGCH {
 
 #define FontInvisValue 0x00 // value to be colour keyed out of font blit
 
+// One line of text waiting to be written on the screen: its words, length and place
 typedef struct printqueueitem {
 	
 	char text[MaxMsgChars];
@@ -74,6 +83,7 @@ typedef struct printqueueitem {
 	int x;
 	int y;
 		
+// The type's name: one line of text waiting to be written on the screen
 } PRINTQUEUEITEM;
 
 
@@ -265,11 +275,13 @@ enum KEY_ID
 	global in game.c
 */
 
+// How the mouse is read: as a speed (in the game) or as a place (in the menus)
 typedef enum {
 
 	MouseVelocityMode,
 	MousePositionMode
 
+// The type's name: how the mouse is read
 } MOUSEMODES;
 
 
@@ -285,25 +297,31 @@ typedef enum {
 #define		ExtraMouse1		3
 #define		ExtraMouse2		4
 
+// A pair of numbers that scale across and down
 typedef struct WinScaleXY {
 
 	float x;
 	float y;
 
+// The type's name: a scale across and down
 } WINSCALEXY;
 
+// How the window system is started: for the first time, or again with a change
 typedef enum {
 
 	WinInitFull,
 	WinInitChange
 
+// The type's name: how the window system is started
 } WININITMODES;
 
+// How the game's window is shown: full screen, or as a sub-window
 typedef enum {
 
 	WindowModeFullScreen,
 	WindowModeSubWindow
 
+// The type's name: how the window is shown
 } WINDOWMODES;
 
 /*
@@ -317,30 +335,43 @@ typedef enum {
 	library.
 */
 
+// Takes every waiting message from the window system and hands it on; each system answers it in its own window file
 void CheckForWindowsMessages(void);
+// Closes the game's window
 BOOL ExitWindowsSystem(void);
+// Reads the old joystick; answers FALSE on Windows, where only game pads are read
 BOOL ReadJoystick(void); 
+// Checks for the old joystick; answers FALSE on Windows
 BOOL CheckForJoystick(void);
 
 
 /* Direct 3D */
 void FlipBuffers(void);
+// Lets go of the renderer; the renderer answers it
 void ReleaseDirect3D(void);
 
 /* KJL 11:28:31 9/9/97 - Direct Input prototypes */
 BOOL InitialiseDirectInput(void);
+// Lets go of DirectInput; only Windows has it, and it is not made
 void ReleaseDirectInput(void);
+// Starts the keyboard device (Windows' old DirectInput; the other systems answer it with their own input)
 BOOL InitialiseDirectKeyboard();
+// Reads the keyboard (and the pads) once a frame into the game's arrays of keys
 void DirectReadKeyboard(void);
+// Lets go of the keyboard device (Windows' old DirectInput)
 void ReleaseDirectKeyboard(void);
+// Starts the mouse device
 BOOL InitialiseDirectMouse();
+// Reads the mouse's movement once a frame
 void DirectReadMouse(void);
+// Lets go of the mouse device
 void ReleaseDirectMouse(void);
 
 /*
 	Internal
 */
 #ifdef AVP_DEBUG_VERSION
+// Writes a line of text on the screen, in a debug build only; nothing otherwise
 int textprint(const char* t, ...);
 #else
 // A call can have any number of arguments, and all of them are dropped (written 2026-12-15 for the AvP port: the macro took one, and gcc
@@ -348,11 +379,17 @@ int textprint(const char* t, ...);
 #define textprint(...)
 #endif
 
+// Writes a line of text at a place on the screen
 int textprintXY(int x, int y, const char* t, ...);
+// Writes out the lines waiting
 void FlushTextprintBuffer(void);
+// Empties the queue of lines waiting
 void InitPrintQueue(void);
+// Starts the game pads
 void InitJoysticks(void);
+// Reads the game pads once a frame
 void ReadJoysticks(void);
+// Ends the game
 void ExitGame(void);
 
 #endif

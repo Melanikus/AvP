@@ -1,15 +1,17 @@
-// Where a test copy's window goes, with -dev -windowed. Written 2026-11-09 by Melanikus for the AvP port. window_slot.h says why.
+// Where a test copy's window goes, with -dev -windowed. Written 2026-11-09 for the AvP port. window_slot.h says why.
 
 #include "window_slot.h"
 
 // Screens are far smaller than this, so no sum below can overflow
 static const int kMostScreen = 100000;
 
+// True when a number is a sensible screen measure, so no sum below can overflow
 static bool IsAScreenNumber(int n)
 {
 	return n >= -kMostScreen && n <= kMostScreen;
 }
 
+// Works out the slot for a test copy's window: half the screen's width and all of its height, the largest of the game's sizes that fits in the half with the window's frame, put on the left for the first copy and on the right for the second. False for a bad number or a half too small for the frame.
 bool WindowSlot_Work(int areaLeft, int areaTop, int areaWidth, int areaHeight, int frameWidth, int frameHeight, bool secondCopy,
 	const int *modeWidths, const int *modeHeights, int count, WindowSlot *slot)
 {
