@@ -1,10 +1,10 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the small font's letter widths are looked up with an unsigned byte, so it no longer matters how the compiler
 //   treats a plain char; the wrapped text function stops counting a word's width at a limit, so a huge word in a
 //   file cannot make the sum overflow; the size of the menu font picture is checked before it is used, and its
 //   memory is given back afterwards; the menu font's letter widths are looked up with an unsigned byte too
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a font picture too small to hold its letters is refused before they're read, and its letters then all get one width, so that text doesn't pile up on one spot;
 //   each row is found from the picture's real row length
 //   the menus get a fresh allowance for their pictures, whatever the last level spent; and the font's texture number goes
@@ -680,7 +680,7 @@ extern int RenderSmallChar(char c, int x, int y, int alpha, int red, int green, 
 }
 
 // The first of RenderSmallFontString_Wrapped's two passes: where the text would end, word by word, in the area, with nothing drawn.
-// *end_x is where its last line ends, and *end_y is the top of its last line. Modified 2026-11-10 by Melanikus for the AvP port: moved
+// *end_x is where its last line ends, and *end_y is the top of its last line. Modified 2026-11-10 for the AvP port: moved
 // out of RenderSmallFontString_Wrapped as it was, so the Online access page can count its lines by the very same rule, before it lays
 // out the page (SmallFontString_WrappedLines, below). The area must be at least 1 pixel wide: a word wider than a whole line is
 // divided by the line's width.
@@ -754,7 +754,7 @@ Determine area used by text , so we can draw it centrally
 }
 
 // How many lines of the small font the text takes when it's wrapped into a box this wide: the same rule as
-// RenderSmallFontString_Wrapped, from the same first pass. 0 for no text, or a box with no width. Added 2026-11-10 by Melanikus for
+// RenderSmallFontString_Wrapped, from the same first pass. 0 for no text, or a box with no width. Added 2026-11-10 for
 // the AvP port: the Online access page lays its rows out right under its words, so it counts their lines first.
 extern int SmallFontString_WrappedLines(const char *textPtr, int width)
 {

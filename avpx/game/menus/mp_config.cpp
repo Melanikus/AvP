@@ -1,12 +1,12 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-23 by Melanikus (Drake) for the AvP port (card 6, Tao 1 and 3):
+// Modified 2026-11-23 for the AvP port (Tao 1 and 3):
 //   a settings file's name is used only if it's a plain file name (plain_file_name.h): the player types it, Ctrl+V pastes it, and
 //   "Previous Game" comes from language.txt, so "..\..\x" chose where the game wrote. The settings and the IP addresses are written
 //   through FileStream's judged write (plain_write.h), never through a link, and a refusal says why in the log.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the level lists have the 32 single player levels on them, between the multiplayer levels and the custom ones
 //   the settings for the new classes and Allow Staff come last in the file, checked, so older files read the same
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   multiplayer level and settings names and paths have size limits, and so do the texts read from a settings
 //   file; a path that does not fit counts as a missing file, a name with dots in it stays whole, the custom
 //   level name list is freed in full, a negative level number in a settings file counts as 0, and a byte below the
@@ -31,22 +31,22 @@
 #include "marine_classes.h"
 #include "plain_file_name.h"
 
-extern void SetDefaultMultiplayerConfig();
-extern char MP_SessionName[];
-extern char MP_Config_Description[];
-extern char IPAddressString[];
+extern void SetDefaultMultiplayerConfig();   // puts some multiplayer settings back to their defaults: the score and time limits, falling damage and the pistols' rules
+extern char MP_SessionName[];   // Defined in menu_data.cpp: the name of a game being hosted
+extern char MP_Config_Description[];   // Defined in menu_data.cpp: the description typed for a multiplayer configuration
+extern char IPAddressString[];   // Defined in menu_data.cpp: the address typed to join a game at
 
 #define MP_CONFIG_DIR "MPConfig"
 #define MP_CONFIG_WILDCARD "MPConfig/*.cfg"
 
 #define SKIRMISH_CONFIG_WILDCARD "MPConfig/*.skirmish_cfg"
 
-static List<char*> ConfigurationFilenameList;
-static List<char*> ConfigurationLocalisedFilenameList;
-char* LastDescriptionFile = 0;
-char* LastDescriptionText = 0;
+static List<char*> ConfigurationFilenameList;   // the saved configurations found in MPConfig, by their file names without the extension
+static List<char*> ConfigurationLocalisedFilenameList;   // the same, as the load page shows them (the language file's name for a stock Config1 to Config7)
+char* LastDescriptionFile = 0;   // the configuration whose description was read last
+char* LastDescriptionText = 0;   // its description, kept so it is read only once
 
-AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadConfig=0;
+AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadConfig=0;   // the rows of the page that loads a saved multiplayer configuration, made by BuildLoadMPConfigMenu
 
 // Builds a settings file's path, "<folder><dir>/<name><extension>", in a buffer of MAX_PATH (260) bytes.
 // The name is one found in the folder, up to 259 characters long, or one the player typed, so the whole path may not
@@ -97,6 +97,7 @@ static char* NewNameWithoutExtension(const char* fileName)
 	return name;
 }
 
+// Makes the load page's rows from the configurations in MPConfig (skirmish ones in a skirmish), a stock one by its language file's name; FALSE when there are none.
 BOOL BuildLoadMPConfigMenu()
 {
 	//delete the old list of filenames
@@ -238,6 +239,7 @@ static void ReplaceBytesBelowSpace(char *text)
 	}
 }
 
+// The description of configuration index, for the load page: the language file's for a stock one, else read from the file (at most 202 bytes, letters below a space made spaces); kept until another is asked for; 0 for none.
 const char* GetMultiplayerConfigDescription(int index)
 {
 	if (index < 0 || index >= ConfigurationFilenameList.size()) {
@@ -356,6 +358,7 @@ static void ReadLaterSetting(FileStream &file, int *setting, int lowest, int hig
 	}
 }
 
+// Loads the configuration at index on the load page's list (LoadMultiplayerConfiguration).
 void LoadMultiplayerConfigurationByIndex(int index)
 {
 	if (index < 0 || index >= ConfigurationFilenameList.size()) {
@@ -365,6 +368,7 @@ void LoadMultiplayerConfigurationByIndex(int index)
 	LoadMultiplayerConfiguration(ConfigurationFilenameList[index]);	
 }
 
+// Loads a saved multiplayer configuration by its name: the defaults first, then each setting in the file's order, its texts held to their buffers, the later settings held to their ranges, and a custom level found again by its name (or the first level when it has gone).
 void LoadMultiplayerConfiguration(const char* name)
 {
 	char filename[MAX_PATH];
@@ -485,6 +489,7 @@ void LoadMultiplayerConfiguration(const char* name)
 	}
 }
 
+// Saves the multiplayer settings as a configuration under name, in the order LoadMultiplayerConfiguration reads them; the load page's kept description is forgotten.
 void SaveMultiplayerConfiguration(const char* name)
 {
 	char filename[MAX_PATH];
@@ -596,6 +601,7 @@ void SaveMultiplayerConfiguration(const char* name)
 	LastDescriptionText = 0;
 }
 
+// Deletes the configuration file at index on the load page's list.
 void DeleteMultiplayerConfigurationByIndex(int index)
 {
 	if (index < 0 || index >= ConfigurationFilenameList.size()) {
@@ -614,10 +620,11 @@ void DeleteMultiplayerConfigurationByIndex(int index)
 #define IP_ADDRESS_DIR "IP_Address"
 #define IP_ADDRESS_WILDCARD "IP_Address/*.IP Address"
 
-static List<char*> IPAddFilenameList;
+static List<char*> IPAddFilenameList;   // the saved addresses found in IP_Address, by their names
 
-AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadIPAddress = 0;
+AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadIPAddress = 0;   // the rows of the page that loads a saved address, made by BuildLoadIPAddressMenu
 
+// Makes the load page's rows from the addresses saved in IP_Address; FALSE when there are none.
 BOOL BuildLoadIPAddressMenu()
 {
 	//delete the old list of filenames
@@ -698,6 +705,7 @@ BOOL BuildLoadIPAddressMenu()
 }
 
 
+// Saves address under name, in IP_Address; nothing for an empty name or address.
 void SaveIPAddress(const char* name, const char* address)
 {
 	if (!name) return;
@@ -724,6 +732,7 @@ void SaveIPAddress(const char* name, const char* address)
 	file.Close();
 }
 
+// Reads the address saved under name into IPAddressString (16 bytes, the last made 0).
 void LoadIPAddress(const char* name)
 {
 	if (!name) return;
@@ -742,20 +751,21 @@ void LoadIPAddress(const char* name)
 	fclose(file);
 }
 
-extern AVPMENU_ELEMENT AvPMenu_Multiplayer_Config[];
-extern AVPMENU_ELEMENT AvPMenu_Skirmish_Config[];
-extern AVPMENU_ELEMENT AvPMenu_Multiplayer_Config_Join[];
+extern AVPMENU_ELEMENT AvPMenu_Multiplayer_Config[];   // Defined in menu_data.cpp: the host's multiplayer settings page
+extern AVPMENU_ELEMENT AvPMenu_Skirmish_Config[];   // Defined in menu_data.cpp: the skirmish settings page
+extern AVPMENU_ELEMENT AvPMenu_Multiplayer_Config_Join[];   // Defined in menu_data.cpp: a joiner's settings page
 
 
-int NumCustomLevels = 0;
-int NumMultiplayerLevels = 0;
-int NumCoopLevels = 0;
+int NumCustomLevels = 0;   // how many custom levels were found in avp_rifs/custom
+int NumMultiplayerLevels = 0;   // how many levels the multiplayer level row lists, stock and custom
+int NumCoopLevels = 0;   // how many the co-operative level row lists
 
-char** MultiplayerLevelNames = 0;
-char** CoopLevelNames = 0;
+char** MultiplayerLevelNames = 0;   // the multiplayer level row's names
+char** CoopLevelNames = 0;   // the co-operative level row's names
 
-List<char*> CustomLevelNameList;
+List<char*> CustomLevelNameList;   // the custom levels' file names, without .rif
 
+// Lets go of the level rows' names and the custom levels' list.
 void ClearMultiplayerLevelNameArray()
 {
 	// (This goes by the list's size because each step takes a name off the list. Counting up to the size instead would
@@ -813,6 +823,7 @@ static char *NewSinglePlayerLevelName(int place, int isCoopList)
 	return name;
 }
 
+// Makes the level rows' names once: the stock multiplayer and co-operative levels, then each custom level in avp_rifs/custom with the language file's note after it, every name held to its buffer.
 void BuildMultiplayerLevelNameArray()
 {
 	// Holds a level's name for the menu: a custom level's file name (up to 259 characters) or a stock level's name, then a
@@ -1007,6 +1018,7 @@ int GetCustomMultiplayerLevelIndex(char* name,int gameType)
 	return -1;
 }
 
+// Whether a level row's place is a custom level, for the game type.
 bool IsCustomLevel(int index, int gameType)
 {
 	return LevelList_IsCustom(index, gameType == NGT_Coop ? MAX_NO_OF_COOPERATIVE_EPISODES : MAX_NO_OF_MULTIPLAYER_EPISODES);
@@ -1053,6 +1065,7 @@ char *GetCustomMultiplayerLevelName(int index, int gameType)
 }
 
 
+// This machine's place for a level a host named: a stock level's own number when it is on the list, a custom level's place found by its name, or -1.
 int GetLocalMultiplayerLevelIndex(int index, char* levelName, int gameType)
 {
 //	if (levelName[0] == 0)

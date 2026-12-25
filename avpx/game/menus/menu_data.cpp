@@ -1,24 +1,24 @@
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   the rendering page, and the way to it from both audio and video pages
 //   the marine's controls page has the shoulder lamp
 //   the rendering page's lines for choosing a key
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the rendering page's two lamp lines: whether lamps cast shadows, and whether their beams show in the air
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the multiplayer and skirmish pages have a row for a campaign's difficulty
 //   the class menus reach the new classes and have the sidearm, with limit and allow rows, and Allow Staff
 //   the reload key has its line on the marine's keys page
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the co-op pause menu, its Players page, and the host's question before leaving
-//   the single player Custom maps page, and the way to it. Credit: Melanikus and Bobblen (the custom single-player maps follow Bobblen's avp-forever, rewritten)
-//   the co-op campaign pages, and the way to them from the multiplayer page. Credit: Melanikus and Bobblen (the co-op campaign system follows Bobblen's avp-forever, rewritten)
-// Modified 2026-11-08 by Melanikus for the AvP port:
-//   both sound pages have a Room echo row (REVERB-TOGGLE-1). Reported by Bobblen; the setting follows the idea in his avp-forever, rewritten
-//   the rendering page's last line, the HUD size (HUD-SCALE-1). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
-// Modified 2026-11-09 by Melanikus for the AvP port:
+//   the single player Custom maps page, and the way to it. Credit: the custom single-player maps follow Bobblen's avp-forever, rewritten
+//   the co-op campaign pages, and the way to them from the multiplayer page. Credit: the co-op campaign system follows Bobblen's avp-forever, rewritten
+// Modified 2026-11-08 for the AvP port:
+//   both sound pages have a Room echo row. Reported by Bobblen; the setting follows the idea in Bobblen's avp-forever, rewritten
+//   the rendering page's last line, the HUD size. Reported by Bobblen; follows Bobblen's avp-forever (commit a53f482), rewritten
+// Modified 2026-11-09 for the AvP port:
 //   the page of games found has a row for each game the online-play screens show (online_screens_page.h)
 //   the Online access pages (server #24), and the Multiplayer page's row to them, which is there only with -dev
-// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line):
+// Modified 2026-11-11 for the AvP port (one model for every line):
 //   the Online page (online_page.h), every servers.cfg line on its own row, in place of the Servers page and the one-server access page
 //   the Join page's first row is "Find Games": its search looks on this network, and with -dev asks the online list of games too
 //   (language.cpp's words, which promise a player only this network)
@@ -483,7 +483,7 @@ static AVPMENU_ELEMENT AvPMenu_PredatorLevels[] =
 
 // The Multiplayer page: the player's name, the Online row (every servers.cfg line, with its yes and its access), then Start game, Co-op
 // campaign and Join game, as in 1999. The rows are written each time the page opens (MenuData_SetMultiplayerRows, below); until then it
-// has its four rows of 1999, and room for the Online row. Modified 2026-11-10 and 2026-11-11 by Melanikus for the AvP port (beta.2): the
+// has its four rows of 1999, and room for the Online row. Modified 2026-11-10 and 2026-11-11 for the AvP port (beta.2): the
 // Online row in place of the Servers and Online access rows, and no Host on row: Start game and Co-op campaign open the host page, where
 // the player chooses the server (host_page.h).
 static AVPMENU_ELEMENT const PlayerNameRow = {AVPMENU_ELEMENT_TEXTFIELD,	{TEXTSTRING_MULTIPLAYER_PLAYERNAME},	{NET_PLAYERNAMELENGTH-1},	{(int*)MP_PlayerName},	{0},	TEXTSTRING_MULTIPLAYER_PLAYERNAME_HELP};
@@ -517,13 +517,13 @@ void MenuData_SetMultiplayerRows(void)
 	AvPMenu_Multiplayer[row++] = PlayerNameRow;
 
 	// Every servers.cfg line, each with its yes and its access (online_page.h). Always there, so that even with no servers.cfg at all its
-	// page can say why (modified 2026-11-11 by Melanikus for the AvP port: the Online page, in place of the Servers row)
+	// page can say why (modified 2026-11-11 for the AvP port: the Online page, in place of the Servers row)
 	AvPMenu_Multiplayer[row++] = OnlineRow;
 
 	// Start game, Co-op campaign and Join game only when servers.cfg has a good line. Every game is played through a server (there's no
 	// plain game), so with none they'd lead only to pages with nothing in them. The Online page says why there's none. Added 2026-11-11
-	// by Melanikus for the AvP port: the owner's ruling R-GOAL-9 ("Online off in beta.2", so it ships no servers.cfg), and his pick of how
-	// the page shows it: "Hide them".
+	// for the AvP port: beta.2 has online off and ships no servers.cfg, and then the three rows are
+	// hidden.
 	if (RelayList_LineCount() > 0)
 	{
 		AvPMenu_Multiplayer[row++] = StartGameRow;
@@ -539,16 +539,16 @@ void MenuData_SetMultiplayerRows(void)
 }
 
 // The host page (host_page.h): its rows are written as it opens, the question, a row for each servers.cfg line, and the end, so only its
-// first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11 by Melanikus for
+// first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11 for
 // the AvP port, in place of the Multiplayer page's Host on row.
 static AVPMENU_ELEMENT AvPMenu_HostOn[kHostPageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };
 
 // The Online page (online_page.h): its rows are written as it opens, a row for each servers.cfg line, then its own rows and the end, so
-// only its first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11 by
-// Melanikus for the AvP port, in place of the Servers page and the one-server Online access page.
+// only its first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11
+// for the AvP port, in place of the Servers page and the one-server Online access page.
 static AVPMENU_ELEMENT AvPMenu_Online[kOnlinePageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };
 
-// The player's yes to one servers.cfg line (server_yes_page.h; added 2026-11-10 by Melanikus for the AvP port, #175's last part): No
+// The player's yes to one servers.cfg line (server_yes_page.h; added 2026-11-10 for the AvP port, #175's last part): No
 // comes first, so an Enter pressed by chance sends nothing to the server
 static AVPMENU_ELEMENT AvPMenu_ServerYes[]=
 {
@@ -598,7 +598,7 @@ static AVPMENU_ELEMENT AvPMenu_MultiplayerStartGame[]=
 static AVPMENU_ELEMENT AvPMenu_MultiplayerJoinGame[]=
 {
 	{AVPMENU_ELEMENT_GOTOMENU,		{TEXTSTRING_MULTIPLAYER_FINDGAMES},	{AVPMENU_MULTIPLAYERSELECTSESSION},	{0},	{0},	TEXTSTRING_MULTIPLAYER_FINDGAMES_HELP},
-	// (Removed 2026-11-10 by Melanikus for the AvP port, the owner's ruling for beta.2: "Everything over nyc3": Open address, as a game at a typed address is plain.)
+	// (Removed 2026-11-10 for the AvP port, for beta.2, as every game goes over a server's relay: Open address, as a game at a typed address is plain.)
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
@@ -1418,7 +1418,7 @@ extern void MakeMarineKeyConfigMenu(void)
 	}
 
 	//store the value of AutoWeaponChange in a seperate variable , so we can restore the value
-	//if the user decides to cancel
+	//if the player decides to cancel
 	AutoWeaponChangeOn_Temp = AutoWeaponChangeOn;
 	//add autoweapon change option , for lack of anywhere better to put it
 	AvPMenu_KeyConfig[i+j].ElementID = AVPMENU_ELEMENT_TEXTSLIDER;

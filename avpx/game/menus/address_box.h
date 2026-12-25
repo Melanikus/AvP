@@ -1,7 +1,7 @@
-// The join page's address box, as it's drawn on the screen. Written 2026-11-07 by Melanikus for the AvP port.
+// The join page's address box, as it's drawn on the screen. Written 2026-11-07 for the AvP port.
 //
 // A player joining a game by its address types the host's address into this box, or picks one they saved. Players stream and share
-// pictures of their screens, and an address there tells anyone watching where the host is (the user's ruling: no IPs). So the box
+// pictures of their screens, and an address there tells anyone watching where the host is (no addresses are shown). So the box
 // shows a dot for each character, unless the player holds down the Tab key, which shows the address for as long as it's held, so a
 // typing mistake can still be seen. The page's help line says so. Only what's drawn changes: the address itself, which is what the game
 // joins, is just as it was typed. It's on for everyone, with nothing to turn it off, because a streamer shouldn't have to remember.

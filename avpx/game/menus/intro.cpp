@@ -8,27 +8,29 @@
 #include "menus.h"
 #include "intro.h"
 
-extern void DirectReadKeyboard(void);
-extern void DrawFadeQuad(uint32_t topX, uint32_t topY, uint32_t alpha);
-extern void ThisFramesRenderingHasBegun(void);
-extern void ThisFramesRenderingHasFinished(void);
-void Show_CopyrightInfo(void);
-void Show_Presents(void);
-void Show_ARebellionGame(void);
-void Show_AvPLogo(void);
-extern void ShowSplashScreens(void);
-extern void Show_WinnerScreen(void);
-extern void DrawMainMenusBackdrop(void);
-extern void FadedScreen(int alpha);
+extern void DirectReadKeyboard(void);   // Defined by the platform's input code (di_func.cpp on Windows): reads the keys for the frame
+extern void DrawFadeQuad(uint32_t topX, uint32_t topY, uint32_t alpha);   // the whole screen in black, as see-through as alpha (in 65536ths), on the screen list (the fades)
+extern void ThisFramesRenderingHasBegun(void);   // the frame's start: every per-frame mark back to its start, then the renderer's scene begun and the lists opened
+extern void ThisFramesRenderingHasFinished(void);   // the frame's end: the on-screen keyboard, the lists drawn for the last time (with the shadow pass), the scene ended and shown
+void Show_CopyrightInfo(void);   // the copyright screen: half a second fading in, two seconds, half a second fading out
+void Show_Presents(void);   // the words naming the publisher over the menus' backdrop: the backdrop fades in, then the words fade in and out
+void Show_ARebellionGame(void);   // the words "presents" over the backdrop, fading in and out
+void Show_AvPLogo(void);   // the game's title over the backdrop, fading in and out
+extern void ShowSplashScreens(void);   // a demo's five splash screens, about five seconds each, the last fading out; a key ends each
+extern void Show_WinnerScreen(void);   // a demo's winner screen for ten seconds, fading out at its end; a key ends it
+extern void DrawMainMenusBackdrop(void);   // the menus' backdrop for a frame: the film behind the menus, or with no film the starfield picture, kept to its shape and filling the screen's width
+extern void FadedScreen(int alpha);   // declared, never defined, and nothing calls it
 
-static bool IntroHasAlreadyBeenPlayed = true;
-extern bool bRunning;
+static bool IntroHasAlreadyBeenPlayed = true;   // the intro has been shown (false only after WeWantAnIntro)
+extern bool bRunning;   // Defined by the platform's window code (win_proj.cpp on Windows): false once the game is to end
 
+// Asks for the intro the next time the menus start (PlayIntroSequence).
 void WeWantAnIntro(void)
 {
 	IntroHasAlreadyBeenPlayed = false;
 }
 
+// The intro, once when asked for: the copyright screen, the logos film, then the presents words, a Rebellion game, and the game's title, over the menus' music (a key skips them only where ALLOW_SKIP_INTRO is on). Otherwise only the menus' music starts.
 extern void PlayIntroSequence(void)
 {
 	if (IntroHasAlreadyBeenPlayed)
@@ -57,6 +59,7 @@ extern void PlayIntroSequence(void)
 	#endif
 }
 
+// A demo's five splash screens, about five seconds each, the last fading out; a key ends each.
 extern void ShowSplashScreens(void)
 {
 	texID_t graphic[] =
@@ -106,6 +109,7 @@ extern void ShowSplashScreens(void)
 	}
 }
 
+// A demo's winner screen for ten seconds, fading out at its end; a key ends it.
 extern void Show_WinnerScreen(void)
 {
 	int timeRemaining = 10*ONE_FIXED;
@@ -135,6 +139,7 @@ extern void Show_WinnerScreen(void)
 	while (timeRemaining >= 0 && !DebouncedGotAnyKey && bRunning);
 }
 
+// The copyright screen: half a second fading in, two seconds, half a second fading out.
 void Show_CopyrightInfo(void)
 {
 	int timeRemaining = ONE_FIXED/2;
@@ -184,6 +189,7 @@ void Show_CopyrightInfo(void)
 	while (timeRemaining > 0 && bRunning);
 }
 
+// The words naming the publisher over the menus' backdrop: the backdrop fades in, then the words fade in and out.
 void Show_Presents(void)
 {
 	int timeRemaining = 8*ONE_FIXED-ONE_FIXED/2;
@@ -238,6 +244,7 @@ void Show_Presents(void)
 	#endif
 }
 
+// The words "presents" over the backdrop, fading in and out.
 void Show_ARebellionGame(void)
 {
 	int timeRemaining = 7*ONE_FIXED;
@@ -287,6 +294,7 @@ void Show_ARebellionGame(void)
 	#endif
 }
 
+// The game's title over the backdrop, fading in and out.
 void Show_AvPLogo(void)
 {
 	int timeRemaining = 5*ONE_FIXED;

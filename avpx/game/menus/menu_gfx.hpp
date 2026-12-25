@@ -4,7 +4,7 @@
 /* KJL 12:27:18 26/06/98 - AvP_MenuGfx.hpp */
 
 extern texID_t AVPMENUGFX_CLOUDY;   // Defined in menu_gfx.cpp: the cloudy picture (graphics/Menus/fractal.RIM), a second texture the renderer draws with
-extern texID_t AVPMENUGFX_SMALL_FONT;   // Defined in menu_gfx.cpp: the small font's picture: never loaded (its lines are left out, #if 0)
+extern texID_t AVPMENUGFX_SMALL_FONT;   // declared only: its definition in menu_gfx.cpp is commented out, and its loading is left out (#if 0)
 extern texID_t AVPMENUGFX_COPYRIGHT_SCREEN;   // Defined in menu_gfx.cpp: the copyright screen (graphics/Menus/Copyright.RIM)
 
 extern texID_t AVPMENUGFX_PRESENTS;   // Defined in menu_gfx.cpp: the screen naming the publisher and the developer (graphics/Menus/FIandRD.RIM)
