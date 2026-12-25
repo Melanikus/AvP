@@ -27,6 +27,7 @@
 // HOW A PIXEL FINDS ITS PLACE ON THE BODY: skyBody.fxh.
 // Written 2026-12-08 for the AvP port.
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -51,6 +52,7 @@ float4 Sky           : register(c11);   // .x: one texel of the sky picture, as 
 // one, as under a light that comes from a wide part of the sky. kSoftWrap is how far: a surface turned square away from the star still
 // gets nothing, one edge-on gets kSoftWrap / (1 + kSoftWrap) of it. Picked. A surface with no direction of its own gets kNoDirectionSoft
 static const float kSoftWrap        = 0.5f;
+// kNoDirectionSoft: the share of a star's light a surface with no direction of its own gets.
 static const float kNoDirectionSoft = 0.5f;
 
 // THE SECOND SUN CASTS SHADOWS (added 2026-12-08 for the AvP port; ruled the same day: "We want both suns to cast shadows", and
@@ -107,8 +109,10 @@ static const float kDayHides = 1.0f;
 // ring round an eclipse). Over the sun's disc the eclipse's
 // pass gives the sky as before (hideStar is in both alphas, so none of the copy, which holds the sun's disc, is given back there)
 sampler2D FrameAfterSun : register(s6);
+// FrameCopy: c21.x is 1 when the frame as the sun's pass left it was copied this frame (A NEARER BODY HIDES A FARTHER ONE).
 float4    FrameCopy     : register(c21);
 
+// ps_main: Draws one body of the star system (a second star, a planet or a moon) on the sky pixels that look at it: its ball, picture, air, clouds and halo, hiding what is behind it by night and by twilight; for stars it also adds their light on the lit map. Its registers are listed in its head.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     // where this pixel is, for this body (skyBody.fxh)

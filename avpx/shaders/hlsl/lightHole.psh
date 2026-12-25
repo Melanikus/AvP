@@ -27,6 +27,7 @@ float4 Hole : register(c20);    // .x: how far the gas has turned, 0 to 1. .y: t
 // ps_main: where nothing is drawn (the sky) it gives the black hole as the sun: shadow, gas, glow, the sky round it and the sky behind it bent
 // round it, with alpha how much of the frame it hides; on a wall, the sun's light on that surface (sunPass.fxh), alpha 0.
 
+// ps_main: The sun's light when the star is a black hole: the hole's shadow, gas and glow in the star's place, the sky bent round it, the gas covering what is behind it.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 place = PlaceOnPicture(In.ScreenPlace);

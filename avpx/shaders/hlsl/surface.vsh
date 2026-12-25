@@ -32,6 +32,7 @@ float4   Route         : register(c4);    // x: 1 if the polygons in the level's
 // Type: Vertex shader
 // Desc: Puts a polygon of the game's main list exactly where the game drew it, and hands the pixel shader what the pictures need.
 
+// vs_main: Vertex half of the surface pictures: puts a polygon of the main list where the game drew it, and off screen those not written down or already drawn from the fixed buffer.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

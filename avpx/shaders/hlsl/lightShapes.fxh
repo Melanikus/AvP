@@ -55,6 +55,7 @@ static const float kLampReachFadesFrom = 0.75f;
 // LampFall: .x one over the half-distance squared. The half-distance is how far away, in millimetres, its light has fallen to half: a big part of what makes it look like
 // light in a room, rather than a shape on the screen, as a near wall is bright and a far one dim.
 float4 LampCone : register(c26);
+// LampFall: see LampCone above; .x is one over the half-distance squared, in millimetres.
 float4 LampFall : register(c27);
 
 // The lamp's aim. For the player's own lamp, .w is 0, and .xy is how far its aim is from where he's looking, across and down, for each unit ahead: it's on a little robot arm

@@ -27,13 +27,16 @@ float4 Edge  : register(c3);   // x: how far away the things in this draw are: l
                                // w: how many wobbles there are across the screen
 float4 Strip : register(c4);   // x: where this strip starts across the screen, 0 to 1; y: how many strips fit across it (1 over its width)
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float2 Screen : TEXCOORD0;   // 0, 0 at the top left, 1, 1 at the bottom right
 };
 
+// kTurn: a whole turn, in radians.
 static const float kTurn = 6.28318530718f;
 
+// ps_main: How the screen looks from inside AvPx's water: above the water's line the frame as it was; below it the frame read to the side (wobble), tinted and faded to the water's colour by distance (murk); on the line a thin bright edge.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     // how far below the water this pixel is, from its strip's four corners'

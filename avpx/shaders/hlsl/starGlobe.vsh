@@ -8,17 +8,20 @@
 
 float4x4 Projection;   // the game's projection (d3d.matProjection), set through the effect system as the main shader's WorldViewProj is
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float4 Position : POSITION;
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
     float3 Look     : TEXCOORD0;   // the corner's place in the eye's view: the way the eye looks at it
 };
 
+// vs_main: Vertex half of the star globe: puts each corner on the screen with the game's projection and hands on its place in the eye's view, which is the way each pixel looks.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

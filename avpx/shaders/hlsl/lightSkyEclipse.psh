@@ -16,6 +16,7 @@
 // THE REGISTERS: the body's own, c1 to c7 and c17 and c18 (skyBody.fxh), and c19 to c21 and s6 (below), sent for every body and read here
 // only; the surface pictures s0 to s2 (lightShapes.fxh).
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -31,6 +32,7 @@ float4 SunColour  : register(c20);  // .rgb: the sun's own colour, 0 to 1
 // THE FRAME UNDER THE BODY (below): the frame as the sun's pass left it, read just outside the sun's disc, and c21.x 1 when it was copied this
 // frame (avpx/renderer/direct3d9/pixel_lights.cpp, THE FRAME FOR A BODY IN FRONT OF THE SUN)
 sampler2D FrameAfterSun : register(s6);
+// FrameCopy: c21.x is 1 when the frame as the sun's pass left it was copied this frame (read by THE SKY UNDER THE BODY).
 float4    FrameCopy     : register(c21);
 
 // THE ECLIPSE'S LOOK (2026-12-08, after pictures of real eclipses, which show an aura hitting the eye and the air). Only
@@ -51,11 +53,17 @@ float4    FrameCopy     : register(c21);
 // way at the eclipse test's pace (Eclipse.y): kRingBright times the sun's colour, whitened, in a spot kRingSpot of the disc's radius, in a
 // softer halo kRingHalo wide.
 static const float kCoronaBright = 0.65f;
+// kCoronaHug: how much extra corona light hugs the disc.
 static const float kCoronaHug    = 0.35f;
+// kCoronaFall: the corona falls to a tenth by about this many of the star's radii.
 static const float kCoronaFall   = 1.20f;
+// kChromoWide: the chromosphere's width, as a share of the star's radius.
 static const float kChromoWide   = 0.05f;
+// kChromoBright: how bright the chromosphere is.
 static const float kChromoBright = 0.90f;
+// kGlareBright: how bright the glare's core is at the crescent's middle.
 static const float kGlareBright  = 0.45f;
+// kGlareWide: how bright the glare's wide part is.
 static const float kGlareWide    = 0.20f;
 
 // a number from 0 to 1 for each whole number, with no pattern the eye finds: lightSun.psh's MadeRandom sums on a picked mix of it
@@ -81,8 +89,11 @@ float CoronaNoise(float turn, float cells)
 // how many points round the ring THE SKY UNDER THE BODY averages (ps_main): enough that one dithered pixel, a star or a cloud's edge on the
 // ring is a sixteenth of the colour, not a line; picked
 static const int   kRingPoints   = 16;
+// kRingBright: how bright the diamond ring's spot is, times the sun's colour.
 static const float kRingBright   = 3.0f;
+// kRingSpot: the diamond ring's spot size, as a share of the disc's radius.
 static const float kRingSpot     = 0.10f;
+// kRingHalo: the diamond ring's halo width, as a share of the disc's radius.
 static const float kRingHalo     = 0.45f;
 
 // WHERE A POINT ON THE SUN'S CARD IS ON THE SCREEN (as lightBend.fxh finds one): .xy its place on the screen's pictures, .zw on the view's own box,
@@ -102,6 +113,7 @@ float SkyOnScreen(float4 places)
     return onScreen * step(tex2Dlod(Colours, float4(saturate(places.xy), 0.0f, 0.0f)).a, 0.5f);
 }
 
+// ps_main: Draws an eclipse's look (corona, chromosphere, diamond ring, glare) for the body covering the sun most, and the sky seen on the face of any body that is in front of the sun's disc; added over the frame straight after that body's own pass.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     // where this pixel is, for the body this pass follows (skyBody.fxh): the same place, disc and sun's disc its own pass found

@@ -16,13 +16,16 @@ static const float kDayHides = 1.0f;   // how much less a body hides of what is 
 
 // the frame as it was after the sun's pass, and whether there is such a copy (lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE)
 sampler2D FrameAfterSun : register(s6);
+// FrameCopy: c21.x is 1 when the frame as the sun's pass left it was copied this frame (lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE).
 float4    FrameCopy     : register(c21);
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
 };
 
+// ps_main: Draws a black hole that is not the map's sun (a system can hold two) on the sky, with the look of the editor's hole ball (holeLook.fxh): its shadow hides what is behind it and its disc's light is added; it bends no sky.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     BodyHere here = FindTheBodyHere(In.ScreenPlace);

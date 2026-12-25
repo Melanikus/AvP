@@ -27,6 +27,7 @@ float4x4 OrthographicProj;
 // Type: Vertex shader
 // Desc: Vertex transformation and texture coord pass-through
 
+// vs_main: Vertex half of the flat screen quads: places each corner with the orthographic projection and passes the colour and picture place on; shared with the shoulder lamp's pass.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

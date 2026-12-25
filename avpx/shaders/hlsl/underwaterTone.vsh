@@ -9,6 +9,7 @@
 
 float4 HalfPixel : register(c0);   // x: less one screen width's pixel; y: one screen height's pixel; both as a share of the -1 to 1 screen
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float4 Position : POSITION;
@@ -16,12 +17,14 @@ struct VS_INPUT
     float2 Texture  : TEXCOORD0;
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
     float2 Screen   : TEXCOORD0;
 };
 
+// vs_main: Vertex half of underwaterTone.psh: the same as underwater.vsh in its own file, because a model 3 pixel shader cannot join a model 2 vertex shader.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

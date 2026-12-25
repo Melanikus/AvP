@@ -38,6 +38,7 @@ static const float kHoleGlowEnds = 0.30f;   // how fast it fades, for each shado
 // worked to in avpx/game/weather-water/sun_light.h (A BLACK HOLE), 4000 K and 2000 K, picked for the look.
 // They multiply the colour the hole was given.
 static const float3 kGasHot  = float3(1.0f, 0.706f, 0.420f);
+// kGasCool: the gas's colour at its outer edge, a deep orange (255, 109, 0 of 255), red, green, blue.
 static const float3 kGasCool = float3(1.0f, 0.427f, 0.000f);
 
 #include "holeGas.fxh"

@@ -6,6 +6,7 @@
 
 // What the game gives for each corner.
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float3 Position : POSITION;    // a corner of the box, world x, y, z (mm; y grows down)

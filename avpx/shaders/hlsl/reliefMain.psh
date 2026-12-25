@@ -24,6 +24,7 @@ sampler2D Tex0 : register(s0);
 // Desc: Follows the eye's line down through the height picture, to find which part of the texture this pixel really shows, and then lights it just as pixel.psh does. A polygon with a
 // zero tangent, or a texture with no depth, stays where it is.
 
+// ps_main: Pixel half of the relief-map draw: marches the eye's line down through the height picture to find the part of the texture this pixel really shows, then lights it as pixel.psh does (the level's baked light in the vertex colour).
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     ReliefHit hit = ReliefMarch(In.Texture, In.ViewPosition, In.Normal, In.Tangent);

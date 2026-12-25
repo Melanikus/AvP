@@ -11,6 +11,7 @@ struct VS_INPUT
     float2 Texture  : TEXCOORD0;    // where on its texture this corner is, for the holes in it (sunDepth.psh)
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
@@ -26,6 +27,7 @@ float4 SunView[3] : register(c0);   // SunSums::SunView's three lines: across, u
 // Type: Vertex shader
 // Desc: Puts a corner of the level where the sun sees it
 
+// vs_main: Vertex half of the sun's shadow picture: places each corner of the level's fixed walls where the sun sees it (across, up, along the rays).
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

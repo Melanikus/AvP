@@ -27,6 +27,7 @@ float4x4 OrthographicProj;
 // Type: Vertex shader
 // Desc: Vertex transformation and texture coord pass-through
 
+// vs_main: Vertex half of the video: places its rectangle with the orthographic projection and hands on the three planes' places.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

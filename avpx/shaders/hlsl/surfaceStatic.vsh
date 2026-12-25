@@ -33,6 +33,7 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 // Type: Vertex shader
 // Desc: Puts a corner where the game's own sums put it, and hands the pixel shader what the pictures need
 
+// vs_main: The surface pictures' vertex pass for polygons in the fixed buffer on the card: the game's own world-to-view sum and cut to whole numbers, so they land on exactly the pixels the game drew.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

@@ -28,6 +28,7 @@ float4x4 Projection;
 // Type: Vertex shader
 // Desc: Does nothing
 
+// vs_main: Vertex half of the already-transformed (rhw) draws: passes the corners' colour and picture place on with the projection applied.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

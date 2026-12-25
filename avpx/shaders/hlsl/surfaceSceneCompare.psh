@@ -9,6 +9,7 @@ struct PS_INPUT
     float3 ViewPosition : TEXCOORD1;
 };
 
+// What this pixel shader gives: the pixel's colour (and, where a DEPTH output is named, its depth).
 struct PS_OUTPUT
 {
     float4 Distance : COLOR0;
@@ -16,6 +17,7 @@ struct PS_OUTPUT
     float4 Colour   : COLOR2;
 };
 
+// Tex0: the polygon's own picture.
 sampler2D Tex0 : register(s0);
 
 
@@ -23,6 +25,7 @@ sampler2D Tex0 : register(s0);
 // Type: Pixel shader
 // Desc: Writes down the colour and the distance of one wall pixel
 
+// ps_main: Writes the scene's walls' colour and distance into the surface pictures so the card's fixed-buffer route and the game's own route can be compared (a check).
 PS_OUTPUT ps_main(in PS_INPUT In)
 {
     PS_OUTPUT Out;

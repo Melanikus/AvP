@@ -24,6 +24,7 @@ float4 ThisWeight : register(c2);     // x: how bright it is. y: its shape. z: 0
 // walls, which the mask takes out of the picture, and the lights added per pixel, which are put in afterwards. A pixel with no surface is left
 // alone, and nothing reads it.
 
+// ps_main: Adds one light into a total at each pixel it reaches, in two channels (red: lights baked into the walls; green: lights added per pixel), so each light can then take its share of the total.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 place = PlaceOnPicture(In.ScreenPlace);

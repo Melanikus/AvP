@@ -13,12 +13,14 @@
 // d3d_render.cpp): red, green and blue from 0 to 1 at its first corner, then along x, then along z, then the far one; mixed across the tile below
 float4 FloorBase[4] : register(c237);
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float2 Grid : POSITION;     // the corner's place in its tile: 0 to 127 across (x) and deep (z)
     float4 Edge : TEXCOORD1;    // its numbers from the level, as water.vsh's (stream 1; added 2026-12-05 for the AvP port): only w, its calm, is read yet
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
@@ -30,6 +32,7 @@ struct VS_OUTPUT
     float  Above    : TEXCOORD4;   // 1 when the eye is above the water, 0 when it is under it (below)
 };
 
+// vs_main: Vertex half of the per-pixel lit water: places the water's corners as water.vsh does and hands on where each is, which way the water faces there, the floor's baked light and whether the eye is above the water.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

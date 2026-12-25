@@ -22,7 +22,9 @@ struct VS_OUTPUT
 
 // Global variables
 float4x4 OrthographicProj;
+// CloakingPhase: the cloaking effect's phase, which moves the cloud picture over the letters.
 float CloakingPhase;
+// pX: the letters' x offset into the cloud picture.
 float pX;
 
 

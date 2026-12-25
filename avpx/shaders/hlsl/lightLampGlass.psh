@@ -53,6 +53,7 @@ static const float kGlassLeast = 0.6f;
 // kSpillReach times it, and inside the spot the spot itself wins (the brighter of the two is taken, so the middle is never lit twice).
 // (Both are shares of the spot's edge distance, Spot.x.)
 static const float kSpillFull = 0.6f;
+// kSpillReach: how far out the pane's spill fades to nothing, in times the spot's edge distance.
 static const float kSpillReach = 2.6f;
 
 // Falls: as shoulderLamp.psh's Falls: 1 at 0 or less, 0 at 1 or more, and a soft slope between

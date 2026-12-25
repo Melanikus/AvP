@@ -48,6 +48,7 @@ float3 Tilted(float3 normal, float4 tangent, float3 relief)
 // Type: Pixel shader
 // Desc: Writes down what every light needs to know about this pixel, once, so that no light has to draw the polygon again to find out.
 
+// ps_main: surface.psh with relief: tilts each pixel's normal by the texture's relief picture and, for the Relief map lighting, reads the texture where the line of sight really lands (the march in reliefMarch.fxh).
 PS_OUTPUT ps_main(in PS_INPUT In)
 {
     PS_OUTPUT Out;

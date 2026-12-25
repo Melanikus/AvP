@@ -49,15 +49,22 @@ float4 BeamColour : register(c7);   // .rgb: the pulsar's colour, 0 to 1. .w: it
 // lightBend.fxh's numbers, copied here: the ring of the far sky, in shadow radii, how strongly it may be bent at the most, and the
 // least a sum divides by
 static const float kBodyBendRing     = 2.0f;
+// kBodyBendStrongest: the most the bend may be asked to be (a copy of lightBend.fxh's kBendStrongest).
 static const float kBodyBendStrongest = 4.0f;
+// kBodyBendEdge: the share of the screen over which the bend fades at its edge (a copy of lightBend.fxh's kBendEdge).
 static const float kBodyBendEdge     = 0.03f;
+// kBodyLeast: the least a sum divides by, so none divides by 0.
 static const float kBodyLeast        = 0.0001f;
 
 // lightHole.psh's numbers for the shadow and the gas, copied here
 static const float kBodyHoleFlat  = 0.17f;
+// kBodyGasFrom: where the hole's gas starts, in shadow radii (a copy of holeLook.fxh's kGasFrom).
 static const float kBodyGasFrom   = 1.3f;
+// kBodyGasTo: where the hole's gas is gone, in shadow radii (a copy of holeLook.fxh's kGasTo).
 static const float kBodyGasTo     = 5.6f;
+// kBodyLightBent: how strongly a look is bent toward the hole (a copy of holeLook.fxh's kLightBent).
 static const float kBodyLightBent = 1.15f;
+// kBodyGasThick: how much the gas hides what is behind it, at its densest (a copy of lightHole.psh's kGasThick).
 static const float kBodyGasThick  = 1.5f;
 
 // how far behind the hole a point must be (f) for the shadow and gas to hide it all: they hide from nothing at f 0 to all of it here
@@ -67,7 +74,9 @@ static const float kBodyCoverRamp = 0.05f;
 // sunPass.fxh's A PULSAR'S JETS, its numbers (as lightSkyPulsar.psh draws them): how long a jet is (in the pulsar's distances from the eye,
 // times its size, BeamWay.w), how thin at the star, and how bright its core is
 static const float kBeamLength = 0.6f;
+// kBeamThin: how thin a jet is at the star, in its own distances (as pulsarLook.fxh's kJetThin).
 static const float kBeamThin   = 0.003f;
+// kBeamBright: how bright a jet's core is, times the star's colour (as pulsarLook.fxh's kJetBright).
 static const float kBeamBright = 1.5f;
 
 // THE JETS AS CONES (picked for the look of relativistic jets in 3d, even if small and far: two narrow glowing cones, a white-hot core along each
@@ -82,15 +91,25 @@ static const float kBeamBright = 1.5f;
 //     Doppler factor to the third or fourth power): here a MODEST factor, stated weaker than real: its light times (1 + kBeaming times how
 //     much it points at us), from 1.6 straight at us to 0.4 straight away.
 static const float  kConeTan      = 0.105f;
+// kCoreSharp: how narrow the white core is: its light falls to a third a quarter of the way out to the cone's edge.
 static const float  kCoreSharp    = 16.0f;
+// kSheathBright: the sheath's light against the core's.
 static const float  kSheathBright = 0.5f;
+// kSheath: the sheath's colour, a lavender blue-violet (0.62, 0.55, 1.0), red, green, blue.
 static const float3 kSheath       = float3(0.62f, 0.55f, 1.0f);
+// kJetEndsFrom: the jet starts to fade out whole at this many of its lengths.
 static const float  kJetEndsFrom  = 2.0f;
+// kJetEndsAt: the jet is gone at this many of its lengths.
 static const float  kJetEndsAt    = 4.0f;
+// kChurnDeep: how far the noise moves the cone's edge in and out, as a share of its width.
 static const float  kChurnDeep    = 0.6f;
+// kChurnAlong: noise cells along the jet for each pulsar distance.
 static const float  kChurnAlong   = 40.0f;
+// kChurnAcross: noise cells across the jet.
 static const float  kChurnAcross  = 3.0f;
+// kChurnFlow: how fast the streaming edge flows outward, in pulsar distances a second.
 static const float  kChurnFlow    = 0.06f;
+// kBeaming: how much brighter the jet toward us is than the one away (a modest relativistic beaming, weaker than real).
 static const float  kBeaming      = 0.6f;
 
 // JetNoise: the noise at a place, 0 to 1 with no pattern the eye finds: its square's four corners' numbers, blended on a smooth curve.

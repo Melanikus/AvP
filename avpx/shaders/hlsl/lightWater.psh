@@ -14,6 +14,7 @@
 
 #include "lightShapes.fxh"
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float4 Diffuse : COLOR0;      // alpha: stock's see-through
@@ -84,8 +85,10 @@ static const float kSeaChop        = 0.03f;   // the chop's mean square slope: C
 static const float kWaterBodyLit = 0.6f;
 static const float kWaterGivesBack = 0.02f;   // how much of the light water gives back looking straight down: ((1.33 - 1) / (1.33 + 1)) squared
 static const float kMostSquare     = 0.05f;   // how square the eye looks at the water, held off 0 where it looks along it (the sum's divisor)
+// kPi: pi.
 static const float kPi             = 3.14159265f;
 
+// SunMirrorHere: the sun's mirror glint on the water: the sun's colour times the share of the chop's facets that mirror the sun to the eye, times Fresnel's share and over how square the eye looks at the water; none unless the sun and the eye are both above the water and the sun's ray reaches it.
 float3 SunMirrorHere(float3 position, float3 normal, float reachedShare)
 {
     float3 toEye   = -position / max(length(position), 0.0001f);   // the eye is at 0 0 0 in this space
@@ -105,6 +108,7 @@ float3 SunMirrorHere(float3 position, float3 normal, float reachedShare)
 }
 #endif
 
+// ps_main: Lights the water per pixel: every light that reaches its tile with the same sums as on a wall, its wet glint, the floor's baked light under it, and (with the sun, via lightWaterSun.psh) the sun's light, its glint, the sky and the star's light in the water.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 picture  = tex2D(Tex0, In.Texture);

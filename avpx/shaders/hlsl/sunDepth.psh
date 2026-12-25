@@ -19,6 +19,7 @@ sampler2D Tex0 : register(s0);    // the polygon's own texture
 // Type: Pixel shader
 // Desc: Writes the distance along the sun's rays
 
+// ps_main: Writes the sun's shadow picture: how far along the sun's rays each wall is; a hole in a texture (alpha 0) casts no shadow, as the game draws nothing there.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     // the same line the game draws by: only an alpha of 0 is a hole

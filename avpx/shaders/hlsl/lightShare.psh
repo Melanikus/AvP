@@ -22,6 +22,7 @@ float4 ThisWeight : register(c2);      // x: how bright it is. y: its shape. z: 
 // up to 1, so that can't go over 1, and a spot lit by a second light keeps exactly that light.
 // ps_main: gives the light's share (0 to 1, times ThisWeight.z) as grey, alpha 1; a pixel with no surface gives nothing (clip).
 
+// ps_main: One light's share of all the light on a pixel, written in grey so the mask holds the part of each pixel's light that is blocked.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 place = PlaceOnPicture(In.ScreenPlace);

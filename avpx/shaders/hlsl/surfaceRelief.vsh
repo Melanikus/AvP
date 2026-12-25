@@ -31,6 +31,7 @@ float4   Route         : register(c4);    // x: 1 if the polygons in the level's
 // Type: Vertex shader
 // Desc: Puts a polygon of the game's main list exactly where the game drew it, and hands the pixel shader what the pictures need
 
+// vs_main: Vertex half of surfaceRelief.psh: surface.vsh with the tangent (the way the texture runs across the polygon) passed along too.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

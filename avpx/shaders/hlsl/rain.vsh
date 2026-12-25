@@ -19,6 +19,7 @@
 #include "snowLight.fxh"   // the sky the water mirrors, and its light
 #include "snowPools.fxh"   // a pool's level from the card's pictures: the one the ground's corners rise to
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float4 Column : POSITION;    // x and z where the drop starts, at the sky, upwind of its landing; the sky's y; the y it stops at (y grows down)
@@ -28,6 +29,7 @@ struct VS_INPUT
                                  // z: its drift in z for each unit it falls (wind per room; Drop.w is its drift in x)
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
@@ -50,6 +52,7 @@ sampler2D CardDepth      : register(s0);    // the card's water, mm, a texel a c
 sampler2D CardCells      : register(s1);    // the cells' picture the card was sent: r, 1 where the cell is open; a, each cell's ground y
 float4 CardRows          : register(c44);   // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): CardDepth and CardCells hold every sheet, one under the other: x the map's cells along z; y the first row of the sheet read (the ground under the sky: 0); z 1 over the rows; w the rows
 
+// vs_main: Makes AvPx's rain fall on the card: each drop of every raining room moves down its fixed slanted line by the time alone, thins out far away, stops at the roof map, at a shut door and at the card's water, and takes the water's sky colour.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

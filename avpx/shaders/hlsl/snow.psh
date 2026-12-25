@@ -5,6 +5,7 @@
 // dot, as the first look of the snow was.
 // Nothing here comes from outside the game but the atlas picture, which is read at places held inside a slot.
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float4 Diffuse    : COLOR0;
@@ -13,14 +14,17 @@ struct PS_INPUT
     float2 Cell       : TEXCOORD1;
 };
 
+// What this pixel shader gives: the pixel's colour (and, where a DEPTH output is named, its depth).
 struct PS_OUTPUT
 {
     float4 Color   : COLOR0;
 };
 
+// Tex0: the atlas of snow crystals, 8 by 8 slots of 128 pixels.
 sampler2D Tex0;
 float4 UseAtlas : register(c0);   // x: 1 when the atlas is in stage 0, 0 when it isn't (then a soft dot)
 
+// ps_main: Pixel half of AvPx's snow flakes: reads the flake's crystal from the atlas of 63 crystals (a soft white dot when there is no atlas) and gives its colour and see-through.
 PS_OUTPUT ps_main( in PS_INPUT In )
 {
     PS_OUTPUT Out;

@@ -43,6 +43,7 @@ static const float kBendRealRing    = 0.7698004f;    // 4 / (3 root 3): the ring
 
 // The bend fades from this many rings out to nothing at the second, and goes no farther
 static const float kBendGoneFrom    = 2.0f;
+// kBendGoneAt: how many rings out the bend has faded to nothing.
 static const float kBendGoneAt      = 4.0f;
 
 // How strong the bend may be asked to be at the most, as times the ring squared: more would only send every look off the screen
@@ -55,7 +56,9 @@ static const float kBendEdge        = 0.03f;
 // The least each of these is taken as, so no sum below divides by 0: the shadow's radius (radians), how far ahead the moved look
 // goes, and how much the view widens. And the least squared length the hole's side may have before another way is taken for it
 static const float kBendLeastRadius = 0.0001f;
+// kBendLeastAhead: the least a moved look's forward part is taken as, so the view's widening is never divided by 0.
 static const float kBendLeastAhead  = 0.001f;
+// kBendLeastSide: the least squared length the hole's side may have before another way is taken for it.
 static const float kBendLeastSide   = 0.000001f;
 
 // How much of the bend there must be for the pass to show its one bent look (ONE LOOK, NOT TWO, in SkyBentByHole); under it, the frame

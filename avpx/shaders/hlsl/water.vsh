@@ -18,6 +18,7 @@
 
 #include "waterWaves.fxh"
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float2 Grid : POSITION;     // the corner's place in its tile: 0 to 127 across (x) and deep (z)
@@ -25,6 +26,7 @@ struct VS_INPUT
                                 // nearest wall, y that wall's run per rise x 2048, z its room, w its calm (waterWaves.fxh WindCalm); only w is read yet
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
@@ -33,6 +35,7 @@ struct VS_OUTPUT
     float2 Texture  : TEXCOORD0;
 };
 
+// vs_main: Makes AvPx's water move on the card: one 128 by 128 grid of corners placed per tile by stock's two waves, every ripple that can reach it, the surface's sharpness and edge, then stock's see-through and picture; the sums live in waterWaves.fxh, shared with lightWater.vsh.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

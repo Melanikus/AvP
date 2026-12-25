@@ -33,6 +33,7 @@ float4x4 WorldViewProj : register(c0);
 // Desc: Puts a polygon exactly where vertex.vsh would. A polygon nobody wrote a normal for gets a tangent of zero, because its entry in that list can be left over from another
 // frame, and the march takes a zero tangent to mean this polygon stays where it is.
 
+// vs_main: Vertex half of the relief-map draw: places a polygon exactly where vertex.vsh would and passes on the normal and tangent the march needs (a zero tangent where nobody wrote the polygon down).
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

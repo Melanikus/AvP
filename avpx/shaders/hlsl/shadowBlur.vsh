@@ -23,6 +23,7 @@ struct VS_OUTPUT
 // Type: Vertex shader
 // Desc: For one rectangle over the whole screen. Its corners are already at the edges of the screen, so nothing moves them.
 
+// vs_main: Vertex shader for one rectangle over the whole screen (corners already at the screen's edges); used by every full-screen pass: the lights, the sun, the sky bodies, the fog, the snow card passes.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

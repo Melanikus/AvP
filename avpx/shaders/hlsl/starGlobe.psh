@@ -92,11 +92,13 @@ static const float3 kCorner[8] =
     float3(0.0f, 0.0f, 1.0f), float3(1.0f, 0.0f, 1.0f), float3(0.0f, 1.0f, 1.0f), float3(1.0f, 1.0f, 1.0f),
 };
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float3 Look : TEXCOORD0;   // the way this pixel looks, in the eye's view (starGlobe.vsh); any length
 };
 
+// ps_main: Draws the stars and soft gas clouds round a star system on a globe seen from inside, made wholly from the way each pixel looks and the system's own number (no sky picture): same sky every frame, run and card.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     // the way in the world, as a point on the ball of one unit

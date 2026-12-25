@@ -11,6 +11,7 @@ static const float kSunLiftTexels = 1.5f;
 
 // and it may be this many texels farther along its ray than the picture says and still count as lit, more as the surface slants away.
 static const float kSunSlackTexels = 1.0f;
+// kSunSlackSlantTexels: how many more texels of slack a surface slanted away from the sun gets, at its most slanted.
 static const float kSunSlackSlantTexels = 3.0f;
 
 // ---- WHERE THE DAYLIGHT STOPS AT A ROOF'S EDGE
@@ -23,6 +24,7 @@ static const float kSkySpreadTexels = 2.0f;
 // still count as open: the spots reach out sideways, and on sloping ground the ones uphill would otherwise count as a roof. It must stay
 // well under a room's height: a ceiling closer to the lifted place than this slack would not count as a roof at all.
 static const float kSkyLiftTexels  = 1.5f;
+// kSkySlackTexels: how many sky texels lower than the picture says a place may be and still count as open.
 static const float kSkySlackTexels = 2.0f;
 
 // A WIDER STAR'S SPOTS ON A SLANTED SURFACE (SOFT EDGES, below). The slack above is sized for our sun's

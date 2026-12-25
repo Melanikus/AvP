@@ -97,6 +97,7 @@ float3 BodyUnderAir(float3 ground, float shade, float toEye, float cloud, float4
 // ITS HALO: the air's own fog, as the ground's haze is, scaled down to its ball: its colour, its reach and its brightness from the air's
 // thickness (avpx/game/weather-water/sun_light.h SunSums::HaloLookOf, THE HALO OF ITS AIR). Gives the body's colour with the halo added.
 
+// BodyWears: gives the body's colour wearing its picture, air, clouds and halo (the comment above says what each number is).
 float3 BodyWears(float3 look, float2 onDisc, float fromMiddle, float inside, float airOn, float haloOn, float4 wrapMiddle, float4 wrapEast,
     sampler2D bodyWrap, sampler2D cloudWrap, float4 airClear, float4 airLoss, float4 clouds, float4 airMore, float4 haloLook)
 {

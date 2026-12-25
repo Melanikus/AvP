@@ -30,6 +30,7 @@ float4x4 WorldViewProj;
 // Desc: Does view and projection vertex transform for most geometry in the game, 
 // and passthrough for Texture, Diffuse and Specular colours 
 
+// vs_main: The game's main vertex shader: applies the view and projection to each corner and passes the texture place, light colour and shine on; draws the level, the aliens and the weapon, and is the vertex half of pixel.psh.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

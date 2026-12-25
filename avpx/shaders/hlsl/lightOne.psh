@@ -67,6 +67,7 @@ float BlockedHere(float2 place, float here)
 // ps_main: gives this light's share of the pixel's light (with its glint on top), alpha 0, to be added to the picture; a pixel with no surface
 // gets nothing (clip).
 
+// ps_main: One light's share of a pixel's light, with its soft shadow and glint, for the lights lit per pixel.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 place   = PlaceOnPicture(In.ScreenPlace);

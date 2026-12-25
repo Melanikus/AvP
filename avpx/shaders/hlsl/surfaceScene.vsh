@@ -15,6 +15,7 @@ struct VS_INPUT
     float4 Baked    : COLOR0;       // red green blue: the light baked into this corner. alpha: 1 if live lights reach this polygon, 0 if it glows on its own
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position     : POSITION;
@@ -29,6 +30,7 @@ float4 WorldToView[3]    : register(c0);    // the game's ViewMatrix, a line for
 float4 ProjectionDown[4] : register(c3);    // the game's projection, read down its columns
 float4 GammaSetting      : register(c7);    // x: the gamma slider, from 0 to 1. A half changes nothing
 float4 Lights[128]       : register(c8);    // two lines for each light. First: x y z in the world, and its range. Second: red green blue, and 1 if it shines
+// LightCount: how many lights Lights holds this frame; the loop runs this many times, never more than the 64 the table holds.
 int    LightCount        : register(i0);
 
 
@@ -49,6 +51,7 @@ float3 Gamma(float3 number)
 // Type: Vertex shader
 // Desc: Puts a corner where the game's own sums put it, and gives it the light the game would
 
+// vs_main: Draws the level's fixed-buffer walls into the scene: puts each corner where the game's own sum and its cut to whole numbers put it, and works out the game's light for it (baked light plus up to 64 live lights, then the game's gamma curve) on the card.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

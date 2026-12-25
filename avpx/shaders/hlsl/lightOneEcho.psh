@@ -38,7 +38,9 @@ static const float3 kTint = float3(0.55f, 0.78f, 1.0f);
 
 // How much of each (shares of full light): a surface's own texture (faint), its edges and outlines (bright), and the walls' texture pulsing off them
 static const float kTexture = 0.3f;
+// kOutline: how bright the outlines are, as a share of full light.
 static const float kOutline = 1.3f;
+// kPulsing: how bright the walls' pulsing texture is, as a share of full light.
 static const float kPulsing = 0.12f;
 
 // THE WALLS PULSING: this many layers at once, each going out over as many heartbeats; each takes on a colour of its own (times the pale
@@ -49,6 +51,7 @@ static const int kLayers = 4;
 // logarithmically, as a sound's loudness falls, a quick throb off the wall on the beat, then a slow drift. After a time it is
 // log(1 + kOutFast x the beats) of the way out, so the larger this, the quicker the throb and the slower the drift after it.
 static const float kOutSteps = 3.0f;
+// kOutFast: how quick the throb off the wall is: after a time a layer is log(1 + kOutFast x the beats) of the way out, so the larger, the quicker the throb and the slower the drift after it.
 static const float kOutFast = 3.0f;
 
 // Its opacity, logarithmic too: this much on the wall, falling as it goes out, quickly at first, to nothing at the end of its way

@@ -27,6 +27,7 @@ float4x4 Projection;
 // Desc: Does projection vertex transform for particles
 // and passthrough for Texture, Diffuse
 
+// vs_main: Vertex half of the particles: places each corner with the projection and passes the colour and picture place on.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

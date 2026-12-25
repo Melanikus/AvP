@@ -27,6 +27,7 @@ float3 RayTo(float3 place)
 // Type: Vertex shader
 // Desc: Puts a kept prism's corner where a prism made this frame would have it. A prism only marks the stencil, so it has no colour.
 
+// vs_main: Finishes each corner of a kept shadow prism every frame: the game's own cut to whole numbers, then the ray from the light, near end just past the corner and far end far along it, so the prism stays in step with its wall.
 float4 vs_main(float4 Corner : POSITION) : POSITION
 {
     float4 world = float4(Corner.xyz, 1.0f);

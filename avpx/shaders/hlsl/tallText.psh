@@ -21,6 +21,7 @@ struct PS_OUTPUT
 
 // Global variables
 sampler2D Tex0;
+// Tex1: the cloud picture blended onto the letters.
 sampler2D Tex1;
 
 

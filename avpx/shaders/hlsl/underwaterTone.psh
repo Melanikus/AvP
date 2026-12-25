@@ -52,8 +52,11 @@ float4 CardLine : register(c7);      // x: 1 when the water is the CARD's (each 
                                      // counts whole while a place lies up to this far under that cell's ground, and not at all from twice that, in the game's units
                                      // (snowPools.fxh ReadCardWaterTopWithin)
 float4 SliceTopLeft     : register(c8);    // the nearest slice's four corners in the world (x, y, z; y grows down): where the screen's corners look from
+// SliceTopRight: the nearest slice's top right corner in the world.
 float4 SliceTopRight    : register(c9);
+// SliceBottomLeft: the nearest slice's bottom left corner in the world.
 float4 SliceBottomLeft  : register(c10);
+// SliceBottomRight: the nearest slice's bottom right corner in the world.
 float4 SliceBottomRight : register(c11);
 float4 CardMapPlace : register(c12);   // where the card's map lies: its low corner's world x and z, and one over its size along each (the ground's own numbers)
 float4 CardMapSize  : register(c13);   // the card's pictures' texels across and along (the map's cells), and one over each
@@ -73,14 +76,17 @@ float CardWaveAt(float2 xz)
     return there ? tex2Dlod(CardWaves, float4(onWaves, 0.0f, 0.0f)).x : 0.0f;
 }
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float2 Screen : TEXCOORD0;   // 0, 0 at the top left, 1, 1 at the bottom right
 };
 
+// kTurn: a whole turn, in radians.
 static const float kTurn = 6.28318530718f;
 static const float kHueBrightness = 0.75f;   // what is seen under the water is multiplied by the tone's hue at this brightness
 
+// ps_main: The under-water look with the water's colour taken from the place and the card's own water (pools) seen too: each pixel finds how far under the pool's drawn surface it is; the rest as underwater.psh. Needs shader model 3.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     // how far below the water this pixel is, from its strip's four corners'

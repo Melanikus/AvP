@@ -36,6 +36,7 @@ static const float kEdgeDimmer = 0.6f;
 // brightest cell and the darkest lane are, as a part of the star's light. Fine, faint and quick (much, much smaller; a few pixels
 // change a few reds or blues from afar; tiled a hundred times more): a shimmer on the face, not a pattern. That stars have cells is real; their size and depth here are picked for the look.
 static const float kCellSize = 900.0f;
+// kCellDeep: how far apart the brightest cell and the darkest lane are on a star's face, as a part of the star's light.
 static const float kCellDeep = 0.25f;
 
 
@@ -43,6 +44,7 @@ static const float kCellDeep = 0.25f;
 // Type: Pixel shader
 // Desc: Adds the sun to one pixel, or nothing where a wall stands between it and the sun
 
+// ps_main: The sun's light on every pixel: how squarely a surface faces it, whether its ray reached it (the shadow picture), and the open sky above it; on sky pixels it draws the sun's disc and what is round it. Shares sunPass.fxh with lightHole.psh.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 place = PlaceOnPicture(In.ScreenPlace);

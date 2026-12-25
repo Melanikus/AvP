@@ -66,6 +66,7 @@ static const float3 kOnWalls = float3(1.1f, 1.02f, 0.88f);
 
 // ---- THE REST WORKS FROM THOSE
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float4 Diffuse : COLOR0;
@@ -125,6 +126,7 @@ float Falls(float along)
     return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
+// ps_main: Paints the marine's shoulder lamp over the finished picture: a soft round spot (the only part that lights anything, and adds the walls' own colour in a dark room) and a faint cone of haze from the shoulder; every size and strength comes from the game.
 float4 ps_main(in PS_INPUT In) : COLOR
 {
     // Measured in screen heights across as well as down, so that the spot stays round on a wide screen

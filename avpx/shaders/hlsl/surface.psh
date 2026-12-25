@@ -29,6 +29,7 @@ float4    WorldAxes[3] : register(c0);    // the world's x, y and z directions, 
 // Type: Pixel shader
 // Desc: Writes down what every light needs to know about this pixel, once, so that no light has to draw the polygon again to find out.
 
+// ps_main: Writes, once a frame, what every light needs to know about each pixel into three pictures: its distance, which way it faces and its texture's colour (alpha 1 where a surface is), clipping holes in textures as the game's own alpha test does.
 PS_OUTPUT ps_main(in PS_INPUT In)
 {
     PS_OUTPUT Out;

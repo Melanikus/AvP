@@ -24,6 +24,7 @@
 // the eye. The pixel's look meets that card somewhere; how far that is from the card's middle, across and up, in times the body's radius
 // on the card, is where it is on the body's disc: 0 in the middle, 1 at the edge.
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float2 ScreenPlace : VPOS;
@@ -58,6 +59,7 @@ float4 Sky           : register(c11);   // .x: one texel of the sky picture, as 
 // one, as under a light that comes from a wide part of the sky. kSoftWrap is how far: a surface turned square away from the star still
 // gets nothing, one edge-on gets kSoftWrap / (1 + kSoftWrap) of it. Picked. A surface with no direction of its own gets kNoDirectionSoft
 static const float kSoftWrap        = 0.5f;
+// kNoDirectionSoft: the share of a star's light a surface with no direction of its own gets.
 static const float kNoDirectionSoft = 0.5f;
 
 // THE SECOND SUN CASTS SHADOWS (added 2026-12-08 for the AvP port; ruled the same day: "We want both suns to cast shadows", and
@@ -91,6 +93,7 @@ static const float kEdgeSoft = 0.03f;
 // darker than the sky.) Not yet done: a sun behind a body by day shows through it, since its light here is the sky's; a later step
 static const float kDayHides = 1.0f;
 
+// ps_main: Draws a star system's pulsar on the sky (disc, glow, two turning beams, on a small ball the cells of its face) and, for a star, its light on the lit map; the pulsar has its own shader because it would not fit with the eclipse's look in one.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 place  = PlaceOnPicture(In.ScreenPlace);

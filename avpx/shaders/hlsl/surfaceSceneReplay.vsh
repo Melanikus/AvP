@@ -10,6 +10,7 @@ struct VS_INPUT
     float4 Normal   : NORMAL;       // w: 2 if this polygon is in the fixed buffer. See surface_normals.cpp
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position     : POSITION;
@@ -19,6 +20,7 @@ struct VS_OUTPUT
     float3 ViewPosition : TEXCOORD1;
 };
 
+// WorldViewProj: the matrix that takes a corner to the screen, set by the game.
 float4x4 WorldViewProj : register(c0);
 
 
@@ -26,6 +28,7 @@ float4x4 WorldViewProj : register(c0);
 // Type: Vertex shader
 // Desc: Leaves out everything that isn't in the fixed buffer, by putting it off the screen
 
+// vs_main: Vertex half of that comparison: draws only the polygons of the game's own list that are also in the fixed buffer, putting the rest off screen.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

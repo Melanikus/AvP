@@ -47,20 +47,27 @@ float4 Threads  : register(c8);   // the shield's threads (aurora_sums.h, THE SH
 // number, so the clock's round still joins up). kReachKm: how high the curtains reach, the shell's top, in km (aurora_sums.h's kTopKm); the
 // top's colour is there
 static const float kBrightness = 1.0f;
+// kSpeed: how many times faster everything drifts (a whole number, so the clock's round still joins up).
 static const float kSpeed      = 1.0f;
+// kReachKm: how high the curtains reach, the shell's top, in km (aurora_sums.h's kTopKm).
 static const float kReachKm    = 250.0f;
 
 // The shell's heights, in km, as aurora_sums.h has them (kFringeKm, kMiddleKm, kTopKm as kReachKm): each one's colour is its register's, the colours
 // between blended; and how bright each height's colour is drawn (ours, picked for the look: the green middle brightest, as on Earth)
 static const float kFringeKm     = 100.0f;
+// kMiddleKm: the shell's middle height in km, where the middle colour is (aurora_sums.h's kMiddleKm).
 static const float kMiddleKm     = 150.0f;
+// kFringeBright: how bright the lower edge's colour is drawn.
 static const float kFringeBright = 0.55f;
+// kMiddleBright: how bright the middle's colour is drawn (the brightest).
 static const float kMiddleBright = 1.00f;
+// kTopBright: how bright the top's colour is drawn.
 static const float kTopBright    = 0.45f;
 
 // HOW THE LIGHT GOES UP THE SHELL (ours, picked for the look, Earth's in kind): none under the lower edge, rising over kEdgeSoftKm to its
 // brightest just above it, then falling to about a third every kFadeKm higher
 static const float kEdgeSoftKm = 8.0f;
+// kFadeKm: above the brightest height the light falls to about a third every this many km.
 static const float kFadeKm     = 70.0f;
 
 // THE GATHERING: kSteps places along the look in the shell, close together near the lower edge, where the light is, and farther apart
@@ -69,21 +76,28 @@ static const float kFadeKm     = 70.0f;
 // the place before's. Each counts for the km it stands for over kStepKm: a look straight up through the shell gathers about what the
 // three heights used to give
 static const int   kSteps  = 40;
+// kStepKm: the km one step stands for in a look straight up; each step counts for the km it stands for over this.
 static const float kStepKm = 25.0f;
 
 // THE SHEETS, long ribbons that wind along the oval (changed 2026-12-14: more continuity, as in the Godot port's shader, but looking good): how many across the oval's light (cosine waves over its width, kSheetsAcross radians for each of its
 // widths each side), how thin (the wave to this power), and how much light is left between them
 static const float kSheetsAcross = 3.0f;
+// kSheetsSharp: how thin the sheets are (the wave to this power).
 static const float kSheetsSharp  = 12.0f;
+// kSheetsGap: how much light is left between the sheets.
 static const float kSheetsGap    = 0.05f;
 
 // THE RAYS, soft streaks inside a ribbon: how many of each of two waves round the pole (whole numbers, not in step), how sharp (to this
 // power), the light left between them, and how much brighter the streaks are drawn so the ribbon's light, on the whole, stays about what
 // it was
 static const float kRaysA     = 97.0f;
+// kRaysB: how many turns round the pole the second ray wave makes (a whole number, not in step with kRaysA).
 static const float kRaysB     = 173.0f;
+// kRaysSharp: how sharp the rays are (the wave to this power).
 static const float kRaysSharp = 2.5f;
+// kRaysFloor: the light left between the rays.
 static const float kRaysFloor = 0.35f;
+// kRaysLift: how much brighter the streaks are drawn, so the ribbon's light on the whole stays about what it was.
 static const float kRaysLift  = 2.4f;
 static const float kRaysApart = 2.39996f;   // the golden angle, in radians: no two sheets' rays start alike
 
@@ -106,6 +120,7 @@ static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
 // crowd into a thin band there. A high one curves round the sky as a dome (1,500 km up: the horizon 3.0 times farther than overhead).
 // kThreadsKm: how high the threads' shell is over the ground, in km
 static const float kThreadsKm      = 1500.0f;
+// kThreadCellKm: how wide one cell of the threads' noise is on the shell, in km (9 km at 150 km up, scaled to kThreadsKm).
 static const float kThreadCellKm   = 9.0f * kThreadsKm / 150.0f;
 static const float kThreadBend     = 0.22f;   // how far the finer noise bends the lines, in cells
 static const float kThreadGlow     = 2.5f;    // how much wider the glow is than the thread
@@ -124,12 +139,16 @@ static const float kThreadsFarFrom = 0.25f;   // from how many cells a pixel spa
 // and the glow shaped by them showed as soft blots), and that glow seen slantwise gives more of its light, as a thin glowing layer does:
 // the length of the look inside it, over that straight up (1 over the cosine), at most kSlantMost times
 static const float kFarThread      = 0.12f;
+// kFarGlow: how bright the average glow of far threads is.
 static const float kFarGlow        = 0.25f;
+// kFarLit: how much of the far threads' average glow is lit, as the pockets are on the whole.
 static const float kFarLit         = 0.6f;
+// kSlantMost: the most a slantwise look multiplies the glow.
 static const float kSlantMost      = 2.0f;
 // THE THREADS' COLOUR: an electric arc's, a hot ice-blue core in an electric blue glow, its own whatever the air (changed 2026-12-14; picked then from three:
 // an ice-blue core with a blue glow)
 static const float3 kArcCore       = float3(1.60f, 1.85f, 2.00f);
+// kArcGlow: the threads' glow colour, an electric blue (red, green, blue, over 1 for white-hot).
 static const float3 kArcGlow       = float3(0.20f, 0.60f, 1.50f);
 // THE SECOND LAYER (added 2026-12-14 to break the grid). A noise worked out on a grid of cells bends its lines at right angles more
 // often than nature would, along the grid's three ways. A second noise on a grid turned 40 degrees (about a slant way picked so it lines up
@@ -138,6 +157,7 @@ static const float3 kArcGlow       = float3(0.20f, 0.60f, 1.50f);
 static const float3x3 kTurnedGrid  = float3x3(0.7828f, -0.4820f, 0.3937f,
                                               0.5488f, 0.8329f, -0.0715f,
                                               -0.2935f, 0.2721f, 0.9164f);
+// kTurnedFiner: how much finer the second noise grid is than the first.
 static const float kTurnedFiner    = 1.13f;
 
 // A number with no pattern the eye finds, 0 to 1, for four corners at once: x and y each corner's, z the same for all four. Each way is

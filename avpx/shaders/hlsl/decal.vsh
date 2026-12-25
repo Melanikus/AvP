@@ -25,6 +25,7 @@ float4x4 WorldViewProj;
 // Type: Vertex shader
 // Desc: Transform vertices and move them slightly towards the camera to help lessen z-fighting
 
+// vs_main: Vertex half of a decal: projects the corners and pulls them slightly toward the camera so a decal does not fight with the wall it lies on.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
