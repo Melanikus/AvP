@@ -1,8 +1,8 @@
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   whether a marine's shoulder lamp is on goes to the other machines in a bit the message already had free
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   an NPC ghost remembers its clothes and its beams
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   a ghost remembers when its last news came, for the report's line on figures that wait for news
 /*---------------------------Patrick 28/3/97----------------------------
   Header for Multi-Player ghost object support header
@@ -18,8 +18,9 @@
   Structures for ghosts and ghost data blocks
   ----------------------------------------------------------------------*/
 
-extern bool AlienModelIsLoaded(int alienType);
+extern bool AlienModelIsLoaded(int alienType);   // whether the model for this kind of alien is loaded: a message names the kind, and a level loads only the ones it uses
 
+// A ghost: this machine's copy of something another machine owns, a player or one of its objects, an NPC or a corpse, kept up from that machine's messages.
 typedef struct netghostdatablock
 {
 	NetID playerId;
@@ -99,43 +100,44 @@ inline void Ghost_NewsCame(NETGHOSTDATABLOCK *ghostData, const VECTORCH *drawnAt
   Protoypes
   ----------------------------------------------------------------------*/
 extern void UpdateGhost(STRATEGYBLOCK *sbPtr,VECTORCH *position,EULER *orientation,int sequence, int special);
-extern void RemoveGhost(STRATEGYBLOCK *sbPtr);
-extern void RemovePlayersGhosts(NetID id);
-extern void RemovePlayerGhost(NetID id);
-extern STRATEGYBLOCK *FindGhost(NetID Id, int obId);
-extern STRATEGYBLOCK *CreateNetGhost(NetID playerId, int objectId, VECTORCH *position, EULER* orientation, AVP_BEHAVIOUR_TYPE type, unsigned char IOType, unsigned char subtype);
-extern void MakeGhostNear(STRATEGYBLOCK *sbPtr);
-extern void MakeGhostFar(STRATEGYBLOCK *sbPtr);
-extern void DamageNetworkGhost(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, SECTION_DATA *section,VECTORCH* incoming);
-extern void HandleGhostGunFlashEffect(STRATEGYBLOCK *sbPtr, int gunFlashOn);
-extern void HandlePlayerGhostWeaponSound(STRATEGYBLOCK *sbPtr, int weapon, int firingPrimary, int firingSecondary);
-extern void HandleWeaponElevation(STRATEGYBLOCK *sbPtr, int elevation, int weapon);
-extern void MaintainGhosts(void);
-extern void HandleGhostAutoGunMuzzleFlash(STRATEGYBLOCK *sbPtr, int firing);
+extern void RemoveGhost(STRATEGYBLOCK *sbPtr);   // removes a ghost; a facehugger ghost on this player lets go first
+extern void RemovePlayersGhosts(NetID id);   // removes a player's ghost and all its other ghosts, as when that player leaves the game
+extern void RemovePlayerGhost(NetID id);   // declared only: there is no such function
+extern STRATEGYBLOCK *FindGhost(NetID Id, int obId);   // the ghost with this player ID and object ID; NULL if there is none
+extern STRATEGYBLOCK *CreateNetGhost(NetID playerId, int objectId, VECTORCH *position, EULER* orientation, AVP_BEHAVIOUR_TYPE type, unsigned char IOType, unsigned char subtype);   // a new ghost; NULL, with nothing made, when it can't be (pldghost.cpp says when)
+extern void MakeGhostNear(STRATEGYBLOCK *sbPtr);   // a ghost that has come into sight gets its display block (the visibility code calls it)
+extern void MakeGhostFar(STRATEGYBLOCK *sbPtr);   // a ghost that has gone out of sight loses its display block (the other half of MakeGhostNear, above)
+extern void DamageNetworkGhost(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, SECTION_DATA *section,VECTORCH* incoming);   // damage to a ghost is sent to the machine that owns it, which applies it
+extern void HandleGhostGunFlashEffect(STRATEGYBLOCK *sbPtr, int gunFlashOn);   // a player ghost's muzzle flash, as its last message said
+extern void HandlePlayerGhostWeaponSound(STRATEGYBLOCK *sbPtr, int weapon, int firingPrimary, int firingSecondary);   // a player ghost's weapon sounds, as its last message said
+extern void HandleWeaponElevation(STRATEGYBLOCK *sbPtr, int elevation, int weapon);   // a player ghost's gun follows where its player looks
+extern void MaintainGhosts(void);   // each frame while playing: each ghost's integrity runs down and one that runs out goes; a flare keeps its sparks and light, a proximity grenade its warning sounds
+extern void HandleGhostAutoGunMuzzleFlash(STRATEGYBLOCK *sbPtr, int firing);   // an autogun ghost's muzzle flash: made while it fires, kept at its barrel, and taken away when it stops
+// An autogun ghost's sound: the sentry gun's while it fires, then its end, once.
 extern void HandleGhostAutoGunSound(STRATEGYBLOCK *sbPtr, int firing);
-extern void MaintainGhostCloakingStatus(STRATEGYBLOCK *sbPtr, int IsCloaked);
-extern void MaintainGhostFireStatus(STRATEGYBLOCK *sbPtr, int IsOnFire);
+extern void MaintainGhostCloakingStatus(STRATEGYBLOCK *sbPtr, int IsCloaked);   // a predator ghost's cloak, as its last message said
+extern void MaintainGhostFireStatus(STRATEGYBLOCK *sbPtr, int IsOnFire);   // a ghost's burning follows what the machine that owns it says: set alight when its messages say so, and put out when they stop saying so
 
-extern void NetGhostBehaviour(STRATEGYBLOCK *sbPtr);
-extern void KillGhost(STRATEGYBLOCK *sbPtr, int objectId);
-extern int Deduce_PlayerDeathSequence(void);
-extern STRATEGYBLOCK *MakeNewCorpse();
-extern void ApplyGhostCorpseDeathAnim(STRATEGYBLOCK *sbPtr,int deathId);
-extern void ApplyCorpseDeathAnim(STRATEGYBLOCK *sbPtr,int deathId);
+extern void NetGhostBehaviour(STRATEGYBLOCK *sbPtr);   // each frame, a ghost's own behaviour
+extern void KillGhost(STRATEGYBLOCK *sbPtr, int objectId);   // kills a ghost, to leave a corpse
+extern int Deduce_PlayerDeathSequence(void);   // a death for this player's own body: one of eight at random, its code even when crouched and the odd one after it when standing
+extern STRATEGYBLOCK *MakeNewCorpse();   // this player's own corpse as it dies, where it stands
+extern void ApplyGhostCorpseDeathAnim(STRATEGYBLOCK *sbPtr,int deathId);   // a corpse ghost's death, by the death's code from the machine that owns it
+extern void ApplyCorpseDeathAnim(STRATEGYBLOCK *sbPtr,int deathId);   // the same for this machine's own corpse (a NETCORPSEDATABLOCK), by its death's code
 
-extern int Deduce_PlayerMarineDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,int multiple,VECTORCH* incoming);
-extern int Deduce_PlayerAlienDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,int multiple,VECTORCH* incoming);
-extern int Deduce_PlayerPredatorDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,int multiple,VECTORCH* incoming);
+extern int Deduce_PlayerMarineDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,int multiple,VECTORCH* incoming);   // which death this player's marine corpse plays, from the damage that killed it, how much of it there was and where it came from: the death's code
+extern int Deduce_PlayerAlienDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,int multiple,VECTORCH* incoming);   // which death this player's alien corpse plays, from the damage that killed it, how much of it there was and where it came from: the death's code
+extern int Deduce_PlayerPredatorDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,int multiple,VECTORCH* incoming);   // which death this player's predator corpse plays, from the damage that killed it, how much of it there was and where it came from: the death's code
 
-extern void UpdateAlienAIGhost(STRATEGYBLOCK *sbPtr,VECTORCH *position,EULER *orientation,int sequence_type,int sub_sequence, int sequence_length);
-extern void KillAlienAIGhost(STRATEGYBLOCK *sbPtr,int death_code,int death_time,int GibbFactor);
+extern void UpdateAlienAIGhost(STRATEGYBLOCK *sbPtr,VECTORCH *position,EULER *orientation,int sequence_type,int sub_sequence, int sequence_length);   // an alien NPC ghost's place, facing and sequence, as the host says (UpdateGhost's, with the sequence's type and length)
+extern void KillAlienAIGhost(STRATEGYBLOCK *sbPtr,int death_code,int death_time,int GibbFactor);   // an alien NPC ghost dies as the host says, and becomes a corpse with the death its code names
 
-extern void Convert_DiscGhost_To_PickupGhost(STRATEGYBLOCK *sbPtr);
-extern void PlayHitDeltaOnGhost(STRATEGYBLOCK *sbPtr,char delta_seq,char delta_sub_seq);
-extern void PlayOtherSound(enum soundindex SoundIndex, VECTORCH *position, int explosion);
-void CreateMarineHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon);
-void CreateAlienHModel(NETGHOSTDATABLOCK *ghostDataPtr,int alienType);
-void CreatePredatorHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon);
+extern void Convert_DiscGhost_To_PickupGhost(STRATEGYBLOCK *sbPtr);   // a smart disc ghost becomes the disc's ammunition, a pickup: it stops, and its model becomes its disc's plain shape
+extern void PlayHitDeltaOnGhost(STRATEGYBLOCK *sbPtr,char delta_seq,char delta_sub_seq);   // a player ghost flinches: the hit sequence its message named plays on its model, if the model has it
+extern void PlayOtherSound(enum soundindex SoundIndex, VECTORCH *position, int explosion);   // a sound a ghost's owner said to play, where it was played: an explosion's at Ghost_Explosion_SoundData's range, any other at the sound's own
+void CreateMarineHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon);   // a marine ghost's model for the gun it holds (MarineBodyForGun), in its player's clothes, standing, with its muzzle flash's section, its elevation and hit sequences, and the marine's hit table
+void CreateAlienHModel(NETGHOSTDATABLOCK *ghostDataPtr,int alienType);   // an alien ghost's model for its kind (a predalien, a praetorian, or the alien), standing, with its elevation sequence off and its kind's hit table
+void CreatePredatorHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon);   // a predator ghost's model for the weapon it holds (PredatorBodyForGun), standing, with its elevation sequence off, its hit sequence if the model has one, and the predator's hit table
 
 /*---------------------------Patrick 29/3/97----------------------------
   Defines

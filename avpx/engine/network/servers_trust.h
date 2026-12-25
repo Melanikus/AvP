@@ -1,8 +1,8 @@
-// The player's yes to a servers.cfg line, kept between runs (#175's last part). Written 2026-11-10 by Melanikus for the AvP port. This
+// The player's yes to a servers.cfg line, kept between runs (#175's last part). Written 2026-11-10 for the AvP port. This
 // file only says what a yes is the hash of, and makes and reads the kept file's text. Keeping that file on the disk is
 // servers_yes_store.cpp's; asking the player, and holding the list to the answer, is relay_list.cpp's.
 //
-// WHY. The owner's ruling (#175, 2026-11-10): a servers.cfg line is used only after the player's yes. servers.cfg is a file anyone can be
+// WHY (#175, 2026-11-10). A servers.cfg line is used only after the player's yes. servers.cfg is a file anyone can be
 // told to replace ("put this line in your servers.cfg"), so before the game sends anything to a line's server, it shows the player
 // where that server is and asks. Only then does anything go to it. A Hudson run is the one exception, as nobody is there to answer
 // (relay_list.cpp says how it's bound to Hudson really running).
@@ -34,12 +34,12 @@
 
 #define SERVERS_TRUST_FILE_NAME "servers-trusted.cfg"
 
-char const kServersTrustWords[] = "AVPx servers-trusted line 1";
+char const kServersTrustWords[] = "AVPx servers-trusted line 1";   // the label at the start of what a yes hashes, without its 0
 size_t const kServersTrustHashBytes = 32;                                           // SHA-256
 size_t const kServersTrustFingerprintBytes = 32;                                    // a servers.cfg line's (servers_cfg.h)
 size_t const kServersTrustInputBytes = sizeof(kServersTrustWords) - 1 + 1 + 4 + 2 + 2 + kServersTrustFingerprintBytes;   // 68
-int const kServersTrustMostYeses = 64;
-int const kServersTrustMostBytes = 16 * 1024;
+int const kServersTrustMostYeses = 64;   // the most yeses the file keeps
+int const kServersTrustMostBytes = 16 * 1024;   // the most bytes it can be
 
 // The yeses read from the file, or to be written to it, in the file's order
 struct ServersTrustYeses

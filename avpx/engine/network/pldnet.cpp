@@ -1,22 +1,22 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   in a Hudson run with dieat=, a host left alone and out starts the level again by itself, as single player does (#126)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   two test-only helpers a Hudson hostile network run uses. Nothing calls them until the network step: hudson.cpp refuses net= until then
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   a player's class number from the network has to be one there is, or it's taken as the general one, as the character type beside
 //   it already was
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   chat lines, multiplayer console messages and the lives, score and time texts are written with
 //   size limits, so no name, chat line or language-file text can run past the end of its buffer;
 //   a pointer the compiler could not prove was set now starts at a safe value; the game runs the same as before
 //   the disc is checked before use, because a save file can leave that part out
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   in a co-op campaign the score key lists who's alive, a player who's out is told so, and the loading screen says which level was finished and who it's waiting for
-//   the co-op lobby: what it takes, the host's choice, a joiner's answer, and a custom map as a campaign of one level. Credit: Melanikus and Bobblen (the co-op campaign system follows Bobblen's avp-forever, rewritten)
-// Modified 2026-11-07 by Melanikus for the AvP port:
-//   a level's end notes what each player carries on with in a co-op campaign. Credit: Melanikus and Bobblen (the kept kit follows Bobblen's avp-forever, rewritten)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+//   the co-op lobby: what it takes, the host's choice, a joiner's answer, and a custom map as a campaign of one level. Credit: the co-op campaign system follows Bobblen's avp-forever, rewritten
+// Modified 2026-11-07 for the AvP port:
+//   a level's end notes what each player carries on with in a co-op campaign. Credit: the kept kit follows Bobblen's avp-forever, rewritten
+// Modified 2026-11-06 for the AvP port:
 //   the new guns' settings are in the game description, so a joiner uses the host's
 //   the room needed round a level's start is for however tall the player is
 //   what has to go out before a level stops goes at once, not at the next turn of the send clock; someone left behind in a level catches up; the places round a level's start are measured from the floor under it
@@ -45,7 +45,7 @@
 //   a client may only send so many of the kinds of part that cost every machine something, what one player has alive is counted as well, and what's kept back of the blocks is for this machine's own player
 //   outside the campaign mode, which keeps a level's own autoguns, a message about an autogun is refused by name
 //   a machine sends 60 times a second, not every frame, and what has to go out before it stops playing goes at once
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   a platform lift's state from the host is checked before it's used, and the first one refused is written in the log
 //   whether a player's shoulder lamp is on goes to the other machines in a bit the message already had free, and an NPC message that sets a flag
 //   this version doesn't know is refused
@@ -55,7 +55,7 @@
 //   be in the list of far places as well as in the list of AI modules
 //   the log says when the host's switches can't be matched with this machine's, once a level and with how many, and when a frame's
 //   messages don't all fit, so a tester's log shows both
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   each frame of a network game tells the 10-second report how long it took (net_watch.h)
 //   a full message's change to a figure's guess is worked out by ghost_guess.h, the same sums moved there so a test can run them
 /* Patrick 19/3/97 -----------------------------------------------------
@@ -114,7 +114,7 @@
 
 #define CalculateBytesSentPerSecond 0
 
-int IsThisObjectVisibleFromThisPosition_WithIgnore(DISPLAYBLOCK *objectPtr, DISPLAYBLOCK *ignoredObjectPtr, VECTORCH *positionPtr, int maxRange);
+int IsThisObjectVisibleFromThisPosition_WithIgnore(DISPLAYBLOCK *objectPtr, DISPLAYBLOCK *ignoredObjectPtr, VECTORCH *positionPtr, int maxRange);   // whether an object can be seen from a place within a range, leaving one object out of the way (los.cpp)
 
 #include "networking.h"
 #include "level_lists.h"
@@ -244,6 +244,7 @@ NETGAME_GAMEDATA netGameData =
 // How many times a second a machine sends what it has. Without a limit it was every frame, so traffic rose with frame rate, about 200 a second on a fast machine, and one lost packet holds up everything behind it. What's said between sends waits for the next one.
 static const int kSendsEachSecond = 60;
 
+// Puts some multiplayer settings back to their defaults: the score and time limits, falling damage and the pistols' rules.
 void SetDefaultMultiplayerConfig()
 {
 	netGameData.scoreLimit = 1000000;
@@ -302,152 +303,153 @@ void SetDefaultMultiplayerConfig()
 	netGameData.specialistPistols = TRUE;
 }
 
-int LobbiedGame = 0;
+int LobbiedGame = 0;   // how the game was started: not from a lobby, as a lobby's server or as its client (LobbiedGame_, pldnet.h)
 
-static uint8_t sendBuffer[NET_MESSAGEBUFFERSIZE];
-static uint8_t *endSendBuffer = NULL;
+static uint8_t sendBuffer[NET_MESSAGEBUFFERSIZE];   // what this machine sends, filled by the AddNetMsg_ functions and sent by NetSendMessages
+static uint8_t *endSendBuffer = NULL;   // where the next message goes in it
 
-static int netNextLocalObjectId = 1;
-NetID myNetworkKillerId = 0;
-NetID myIgniterId = 0;
-int MyHitBodyPartId = -1;
-NetID MultiplayerObservedPlayer = 0;
+static int netNextLocalObjectId = 1;   // the next network number for one of this player's things
+NetID myNetworkKillerId = 0;   // who killed this player, for the scores, or 0
+NetID myIgniterId = 0;   // who set this player on fire, or 0
+int MyHitBodyPartId = -1;   // the body section a damage message last hit, for the player's hit sequence, or -1
+NetID MultiplayerObservedPlayer = 0;   // the player this player watches while he is out, or 0
 
 /* for testing */
 static int numMessagesReceived = 0;
-static int numMessagesTransmitted = 0;
+static int numMessagesTransmitted = 0;   // how many messages this machine has sent, for testing
 
-static char OnScreenMessageBuffer[300];
+static char OnScreenMessageBuffer[300];   // the text of an on-screen message being made
 
-static unsigned char FragmentalObjectStatus[NUMBER_OF_FRAGMENTAL_OBJECTS];
-static unsigned char StrategySynchArray[NUMBER_OF_STRATEGIES_TO_SYNCH >> 2];
+static unsigned char FragmentalObjectStatus[NUMBER_OF_FRAGMENTAL_OBJECTS];   // which breakable objects exist, a bit each, as the host sends them
+static unsigned char StrategySynchArray[NUMBER_OF_STRATEGIES_TO_SYNCH >> 2];   // the switches' and track objects' states, two bits each, as the host sends them
 
-int numMarineStartPos = 0;
-int numAlienStartPos = 0;
-int numPredatorStartPos = 0;
+int numMarineStartPos = 0;   // how many multiplayer starts the level has for marines
+int numAlienStartPos = 0;   // for aliens
+int numPredatorStartPos = 0;   // for Predators
 
-MULTIPLAYER_START *marineStartPositions = 0;
-MULTIPLAYER_START *alienStartPositions = 0;
-MULTIPLAYER_START *predatorStartPositions = 0;
+MULTIPLAYER_START *marineStartPositions = 0;   // the level's marine starts
+MULTIPLAYER_START *alienStartPositions = 0;   // its alien starts
+MULTIPLAYER_START *predatorStartPositions = 0;   // its Predator starts
 
 
-int ShowMultiplayerScoreTimer = 0;
-int MultiplayerRestartSeed = 0;
+int ShowMultiplayerScoreTimer = 0;   // how long the scores stay on the screen
+int MultiplayerRestartSeed = 0;   // the seed of a restart, for the next placement at a start, or 0
 
-static int GameTimeSinceLastSend = 0;
+static int GameTimeSinceLastSend = 0;   // the game time since the frame timer was last sent
 
-static unsigned int TimeCounterForExtrapolation = 0;
+static unsigned int TimeCounterForExtrapolation = 0;   // the time counted for the extrapolation test
 
-extern DAMAGE_PROFILE FlechetteDamage;
-extern int InanimateDamageFromNetHost;
-extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
-extern char LevelName[];
-extern int StaffAttack;
-extern STRATEGYBLOCK *Biting;
-extern int Bit;
-extern int StaffAttack;
+extern DAMAGE_PROFILE FlechetteDamage;   // the damage a flechette does (weapons)
+extern int InanimateDamageFromNetHost;   // set while the host's word destroys a breakable object, so that it is not sent back (bh_light.cpp)
+extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;   // the view being drawn
+extern char LevelName[];   // the name of the level that is loaded
+extern int StaffAttack;   // which staff attack the marine plays, or -1 (weapons.cpp)
+extern STRATEGYBLOCK *Biting;   // what the alien is biting, or none (weapons.cpp)
+extern int Bit;   // whether the alien's bite has landed (weapons.cpp)
+extern int StaffAttack;   // the same declaration a second time
 
 /*----------------------------------------------------------------------
   External globals (& protoypes)
   ----------------------------------------------------------------------*/
 extern int TimeScale;
-extern int PrevNormalFrameTime;
-extern int GlobalFrameCounter;
-extern THREE_LASER_DOT_DESC PredatorLaserSights[];
+extern int PrevNormalFrameTime;   // the frame time of the frame before
+extern int GlobalFrameCounter;   // the game's own count of frames
+extern THREE_LASER_DOT_DESC PredatorLaserSights[];   // each player's three Predator laser sights
 
-extern void UpdateAlienAIGhostAnimSequence(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);
-extern void RemovePickedUpObject(STRATEGYBLOCK *objectPtr);
-extern void PrintStringTableEntryInConsole(enum TEXTSTRING_ID string_id);
-extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
+extern void UpdateAlienAIGhostAnimSequence(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);   // changes an alien ghost's animation sequence (pldghost.cpp)
+extern void RemovePickedUpObject(STRATEGYBLOCK *objectPtr);   // a pickup taken: gone in a single-player game, waiting to come back in a multiplayer one (inventory.cpp)
+extern void PrintStringTableEntryInConsole(enum TEXTSTRING_ID string_id);   // shows a line of the language's text in the console (missions.cpp)
+extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;   // the screen's size and its settings
 extern int LastHand;  // For alien claws and two pistols
 
-extern void CreateSpearPossiblyWithFragment(DISPLAYBLOCK *dispPtr, VECTORCH *spearPositionPtr, VECTORCH *spearDirectionPtr);
-extern void NewOnScreenMessage(char *messagePtr);
+extern void CreateSpearPossiblyWithFragment(DISPLAYBLOCK *dispPtr, VECTORCH *spearPositionPtr, VECTORCH *spearDirectionPtr);   // makes a spear where it hit, with a piece of what it hit when there is one (weapons.cpp)
+extern void NewOnScreenMessage(char *messagePtr);   // shows a message on the screen (hud.cpp)
 
-extern void ChangeToPredator();
-extern void ChangeToAlien();
-extern void ChangeToMarine();
-extern void ChangeToAlien();
-extern void NetworkPeerChangePlatformLiftState(STRATEGYBLOCK *sbPtr, PLATFORMLIFT_STATES new_state);
-extern void MakeFlechetteExplosionAt(VECTORCH *positionPtr, int seed);
-extern void KillFragmentalObjectForRespawn(STRATEGYBLOCK *sbPtr);
-extern void PostDynamicsExtrapolationUpdate();
-extern void PlayerGhostExtrapolation();
+extern void ChangeToPredator();   // makes this player a Predator (player.cpp)
+extern void ChangeToAlien();   // makes this player an alien (player.cpp)
+extern void ChangeToMarine();   // makes this player a marine (player.cpp)
+extern void ChangeToAlien();   // the same declaration a second time
+extern void NetworkPeerChangePlatformLiftState(STRATEGYBLOCK *sbPtr, PLATFORMLIFT_STATES new_state);   // a player sets a platform lift to the state the host sent (bh_platform_lift.cpp)
+extern void MakeFlechetteExplosionAt(VECTORCH *positionPtr, int seed);   // makes a flechette explosion at a place, from its seed (particle.cpp)
+extern void KillFragmentalObjectForRespawn(STRATEGYBLOCK *sbPtr);   // takes a breakable object away until it comes back (pvisible.cpp)
+extern void PostDynamicsExtrapolationUpdate();   // after the dynamics: moves the player ghosts on by their speed (pldghost.cpp)
+extern void PlayerGhostExtrapolation();   // moves the player ghosts on by their speed between messages (pldghost.cpp)
 
 /*----------------------------------------------------------------------
   Some protoypes for this file
   ----------------------------------------------------------------------*/
 static void ProcessGameMessage(NetID senderId, uint8_t *msgP, size_t msgSize);
-static void AddPlayerAndObjectUpdateMessages(void);
-static void UpdateNetworkGameScores(NetID playerKilledId, NetID killerId, NETGAME_CHARACTERTYPE playerKilledType, NETGAME_CHARACTERTYPE killerType);
-static void InitFinalNetGameScores(void);
-static void ConvertNetNameToUpperCase(char *strPtr);
+static void AddPlayerAndObjectUpdateMessages(void);   // adds the messages for this player and his things, each frame (below)
+static void UpdateNetworkGameScores(NetID playerKilledId, NetID killerId, NETGAME_CHARACTERTYPE playerKilledType, NETGAME_CHARACTERTYPE killerType);   // the host counts a kill
+static void InitFinalNetGameScores(void);   // declared here and defined nowhere in the program
+static void ConvertNetNameToUpperCase(char *strPtr);   // makes a player's name capitals, no further than a name may be
 
-static void ProcessNetMsg_GameDescription(NETMESSAGE_GAMEDESCRIPTION *msgPtr);
-static void ProcessNetMsg_PlayerDescription(NETMESSAGE_PLAYERDESCRIPTION *msgPtr, NetID senderId);
-static void ProcessNetMsg_StartGame(void);
-static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *msgPtr, NetID senderId);
-static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *msgPtr, NetID senderId, BOOL orientation);
-static void ProcessNetMsg_FrameTimer(unsigned short frame_time, NetID senderId);
-static void ProcessNetMsg_PlayerKilled(NETMESSAGE_PLAYERKILLED *msgPtr, NetID senderId);
-static void ProcessNetMsg_PlayerDeathAnim(NETMESSAGE_CORPSEDEATHANIM *messagePtr, NetID senderId);
-static void ProcessNetMsg_PlayerLeaving(NetID senderId);
-static void ProcessNetMsg_AllGameScores(NETMESSAGE_ALLGAMESCORES *msgPtr);
-static void ProcessNetMsg_PlayerScores(NETMESSAGE_PLAYERSCORES *msgPtr);
-static void ProcessNetMsg_SpeciesScores(NETMESSAGE_SPECIESSCORES *msgPtr);
-static void ProcessNetMsg_LocalRicochet(NETMESSAGE_LOCALRICOCHET *msgPtr);
-static void ProcessNetMsg_LocalObjectState(NETMESSAGE_LOBSTATE *msgPtr, NetID senderId);
-static void ProcessNetMsg_LocalObjectDamaged(char *msgPtr, NetID senderId);
-static void ProcessNetMsg_LocalObjectDestroyed(NETMESSAGE_LOBDESTROYED *msgPtr, NetID senderId);
-static void ProcessNetMsg_ObjectPickedUp(NETMESSAGE_OBJECTPICKEDUP *messagePtr);
-static void ProcessNetMsg_EndGame(void);
-static void ProcessNetMsg_InanimateObjectDamaged(char *msgPtr);
-static void ProcessNetMsg_InanimateObjectDestroyed(NETMESSAGE_INANIMATEDESTROYED *msgPtr);
-static void ProcessNetMsg_LOSRequestBinarySwitch(NETMESSAGE_LOSREQUESTBINARYSWITCH *msgPtr);
-static void ProcessNetMsg_PlatformLiftState(NETMESSAGE_PLATFORMLIFTSTATE *msgPtr);
-static void ProcessNetMsg_RequestPlatformLiftActivate(NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE *msgPtr);
+static void ProcessNetMsg_GameDescription(NETMESSAGE_GAMEDESCRIPTION *msgPtr);   // a player reads the host's description of the game
+static void ProcessNetMsg_PlayerDescription(NETMESSAGE_PLAYERDESCRIPTION *msgPtr, NetID senderId);   // the host reads a player's description of himself
+static void ProcessNetMsg_StartGame(void);   // does nothing: the joiner's switch to playing is made elsewhere, and the old code is under #if 0
+static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *msgPtr, NetID senderId);   // reads a player's full state: his place, turn, weapon, firing and whether he is alive
+static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *msgPtr, NetID senderId, BOOL orientation);   // reads a player's short state, with his turn when orientation says it holds one: whether he is alive and has lives, his firing, and his ghost moved
+static void ProcessNetMsg_FrameTimer(unsigned short frame_time, NetID senderId);   // adds a frame's time to a player's game clock, while the game is on and the sender is on the list
+static void ProcessNetMsg_PlayerKilled(NETMESSAGE_PLAYERKILLED *msgPtr, NetID senderId);   // reads that a player has died
+static void ProcessNetMsg_PlayerDeathAnim(NETMESSAGE_CORPSEDEATHANIM *messagePtr, NetID senderId);   // plays the death animation named on a corpse the sender has, if it is there
+static void ProcessNetMsg_PlayerLeaving(NetID senderId);   // a player has left: his ghosts go, it is said on screen, and he is taken off the list
+static void ProcessNetMsg_AllGameScores(NETMESSAGE_ALLGAMESCORES *msgPtr);   // a player reads every score from the host at the end of a game, and goes to the scores screen
+static void ProcessNetMsg_PlayerScores(NETMESSAGE_PLAYERSCORES *msgPtr);   // a player reads one player's scores from the host: the player's number has to be on the list
+static void ProcessNetMsg_SpeciesScores(NETMESSAGE_SPECIESSCORES *msgPtr);   // a player reads the three species' team scores from the host
+static void ProcessNetMsg_LocalRicochet(NETMESSAGE_LOCALRICOCHET *msgPtr);   // does nothing: a ricochet is drawn by the machine that fired
+static void ProcessNetMsg_LocalObjectState(NETMESSAGE_LOBSTATE *msgPtr, NetID senderId);   // reads the state of something another player owns, such as a thrown grenade or a dropped weapon: a player's body number is refused
+static void ProcessNetMsg_LocalObjectDamaged(char *msgPtr, NetID senderId);   // reads damage done to something
+static void ProcessNetMsg_LocalObjectDestroyed(NETMESSAGE_LOBDESTROYED *msgPtr, NetID senderId);   // removes the ghost of something another player owned, when he says it is gone
+static void ProcessNetMsg_ObjectPickedUp(NETMESSAGE_OBJECTPICKEDUP *messagePtr);   // something of the level, found by its name, was picked up by another player: it has to be a pickup
+static void ProcessNetMsg_EndGame(void);   // ends the game, when it is starting, joining or on
+static void ProcessNetMsg_InanimateObjectDamaged(char *msgPtr);   // the host reads damage done to a breakable object of the level, found by its name, and applies it
+static void ProcessNetMsg_InanimateObjectDestroyed(NETMESSAGE_INANIMATEDESTROYED *msgPtr);   // a player reads from the host that a breakable object of the level, found by its name, is destroyed
+static void ProcessNetMsg_LOSRequestBinarySwitch(NETMESSAGE_LOSREQUESTBINARYSWITCH *msgPtr);   // asks a switch of the level, found by its name, to change
+static void ProcessNetMsg_PlatformLiftState(NETMESSAGE_PLATFORMLIFTSTATE *msgPtr);   // a player reads a platform lift's state from the host: the object has to be a platform lift and the state one it can be in
+static void ProcessNetMsg_RequestPlatformLiftActivate(NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE *msgPtr);   // the host reads a request to start a platform lift, found by its name: it starts if it is at rest and not disabled
+// Reads the state of another player's autogun: only in a game that plays as single player, and what it names has to be an autogun's ghost.
 static void ProcessNetMsg_PlayerAutoGunState(NETMESSAGE_AGUNSTATE *msgPtr, NetID senderId);
-static unsigned char *ProcessNetMsg_ChatBroadcast(unsigned char *subMessagePtr, NetID senderId);
-static void ProcessNetMsg_MakeExplosion(NETMESSAGE_MAKEEXPLOSION *messagePtr);
-static void ProcessNetMsg_MakeFlechetteExplosion(NETMESSAGE_MAKEFLECHETTEEXPLOSION *messagePtr);
-static void ProcessNetMsg_MakePlasmaExplosion(NETMESSAGE_MAKEPLASMAEXPLOSION *messagePtr);
-static void ProcessNetMsg_PredatorSights(NETMESSAGE_PREDATORSIGHTS *messagePtr, NetID senderId);
-static void ProcessNetMsg_FragmentalObjectsStatus(NETMESSAGE_FRAGMENTALOBJECTSSTATUS *messagePtr);
-static void ProcessNetMsg_StrategySynch(NETMESSAGE_STRATEGYSYNCH *messagePtr);
-static void ProcessNetMsg_LocalObjectOnFire(NETMESSAGE_LOBONFIRE *messagePtr, NetID senderId);
-static void ProcessNetMsg_AlienAIState(NETMESSAGE_ALIENAISTATE *messagePtr, NetID senderId);
-static void ProcessNetMsg_FarAlienPosition(NETMESSAGE_FARALIENPOSITION *messagePtr, NetID senderId);
-static void ProcessNetMsg_SpotAlienSound(NETMESSAGE_SPOTALIENSOUND *messagePtr, NetID senderId);
-static void ProcessNetMsg_LocalObjectDestroyed_Request(NETMESSAGE_LOBDESTROYED_REQUEST *messagePtr, NetID senderId);
-static void ProcessNetMsg_ScoreChange(NETMESSAGE_SCORECHANGE *messagePtr);
-static void ProcessNetMsg_CreateWeapon(NETMESSAGE_CREATEWEAPON *messagePtr, NetID senderId);
-static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId);
-static void ProcessNetMsg_GhostHierarchyDamaged(char *messagePtr, NetID senderId);
-static void ProcessNetMsg_MakeDecal(NETMESSAGE_MAKEDECAL *messagePtr);
-static void ProcessNetMsg_AlienAISequenceChange(NETMESSAGE_ALIENSEQUENCECHANGE *messagePtr, NetID senderId);
-static void ProcessNetMsg_AlienAIKilled(NETMESSAGE_ALIENAIKILLED *messagePtr, NetID senderId);
-static void ProcessNetMsg_SpotOtherSound(NETMESSAGE_SPOTOTHERSOUND *messagePtr, NetID senderId);
-static void ProcessNetMsg_CoopNextLevel(NETMESSAGE_COOPNEXTLEVEL *messagePtr);
-static void Coop_GoToPlace(int place);
-static void ProcessNetMsg_CoopReady(NetID senderId);
-static void LevelEvents_SayAgainWhatHappened(void);
-static const DWORD kMillisecondsBetweenObjectSynchs = 100;
-static void ProcessNetMsg_CoopGo(void);
-static void ProcessNetMsg_CoopCampaignChoice(NETMESSAGE_COOPCAMPAIGNCHOICE *messagePtr);
-static void ProcessNetMsg_CoopMapAnswer(NETMESSAGE_COOPMAPANSWER *messagePtr, NetID senderId);
-static void ProcessNetMsg_LevelEvent(NETMESSAGE_LEVELEVENT *messagePtr);
-static void ProcessNetMsg_LevelEventAsk(NETMESSAGE_LEVELEVENT *messagePtr, NetID senderId);
-void StartOfGame_PlayerPlacement(STRATEGYBLOCK *playerSbPtr, int seed);
+static unsigned char *ProcessNetMsg_ChatBroadcast(unsigned char *subMessagePtr, NetID senderId);   // reads a chat line: its letters run to its ending zero, at most 254, and an empty or a longer one is refused
+static void ProcessNetMsg_MakeExplosion(NETMESSAGE_MAKEEXPLOSION *messagePtr);   // makes an explosion another player made: only of the kinds a game sends
+static void ProcessNetMsg_MakeFlechetteExplosion(NETMESSAGE_MAKEFLECHETTEEXPLOSION *messagePtr);   // makes a flechette explosion another player made: one with no seed is refused
+static void ProcessNetMsg_MakePlasmaExplosion(NETMESSAGE_MAKEPLASMAEXPLOSION *messagePtr);   // makes a plasma explosion another player made
+static void ProcessNetMsg_PredatorSights(NETMESSAGE_PREDATORSIGHTS *messagePtr, NetID senderId);   // puts another Predator's three laser sights at his place and turn
+static void ProcessNetMsg_FragmentalObjectsStatus(NETMESSAGE_FRAGMENTALOBJECTSSTATUS *messagePtr);   // a player reads from the host which breakable objects and lights exist, one batch at a time, and takes away those that shouldn't, no further than the bits the message holds
+static void ProcessNetMsg_StrategySynch(NETMESSAGE_STRATEGYSYNCH *messagePtr);   // a player reads the host's switches, link switches and track objects, one batch at a time, and sets his to match, no further than the message holds
+static void ProcessNetMsg_LocalObjectOnFire(NETMESSAGE_LOBONFIRE *messagePtr, NetID senderId);   // something of this machine's was set on fire by another player: the message has to be for this machine
+static void ProcessNetMsg_AlienAIState(NETMESSAGE_ALIENAISTATE *messagePtr, NetID senderId);   // reads an alien's state from the player who runs it: its animation's length has to be one that can be, and what it names has to be an alien's ghost
+static void ProcessNetMsg_FarAlienPosition(NETMESSAGE_FARALIENPOSITION *messagePtr, NetID senderId);   // reads where a far-away alien went
+static void ProcessNetMsg_SpotAlienSound(NETMESSAGE_SPOTALIENSOUND *messagePtr, NetID senderId);   // plays an alien's sound another machine played: the pitch has to be one that can be
+static void ProcessNetMsg_LocalObjectDestroyed_Request(NETMESSAGE_LOBDESTROYED_REQUEST *messagePtr, NetID senderId);   // takes away a pickup of this machine's that another player has taken: the message has to be for this machine, and what it names has to be a pickup
+static void ProcessNetMsg_ScoreChange(NETMESSAGE_SCORECHANGE *messagePtr);   // a player reads one change of score from the host: the victim has to be on the list and the killer too, or be the AI (NET_MAXPLAYERS)
+static void ProcessNetMsg_CreateWeapon(NETMESSAGE_CREATEWEAPON *messagePtr, NetID senderId);   // makes a gun another player dropped
+static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId);   // blows a corpse apart as another machine did: the amount has to be one a game sends, and the ghost a corpse with a body
+static void ProcessNetMsg_GhostHierarchyDamaged(char *messagePtr, NetID senderId);   // reads damage done to a jointed body's section
+static void ProcessNetMsg_MakeDecal(NETMESSAGE_MAKEDECAL *messagePtr);   // makes a decal another player made: its kind has to be one there is, and its module this level's, or none (-1)
+static void ProcessNetMsg_AlienAISequenceChange(NETMESSAGE_ALIENSEQUENCECHANGE *messagePtr, NetID senderId);   // reads an alien's change of animation sequence
+static void ProcessNetMsg_AlienAIKilled(NETMESSAGE_ALIENAIKILLED *messagePtr, NetID senderId);   // reads that an alien was killed: the kill is said and counted for the killer, and its ghost, which has to be an alien's, dies
+static void ProcessNetMsg_SpotOtherSound(NETMESSAGE_SPOTOTHERSOUND *messagePtr, NetID senderId);   // plays another sound another machine played, at its place
+static void ProcessNetMsg_CoopNextLevel(NETMESSAGE_COOPNEXTLEVEL *messagePtr);   // a player goes to the next place of the cooperative campaign the host names, if the campaign can go there
+static void Coop_GoToPlace(int place);   // goes to a place of the cooperative campaign: the level ends, the kit is kept, and the campaign is over past its last place
+static void ProcessNetMsg_CoopReady(NetID senderId);   // the host notes that a player is ready for the cooperative level, and once the level runs, tells everyone to go, at most so many times a second
+static void LevelEvents_SayAgainWhatHappened(void);   // a host says again what has happened, a few each second
+static const DWORD kMillisecondsBetweenObjectSynchs = 100;   // how often the host sends the switches and objects in a game that plays as single player
+static void ProcessNetMsg_CoopGo(void);   // a player in a cooperative game notes that the host said go
+static void ProcessNetMsg_CoopCampaignChoice(NETMESSAGE_COOPCAMPAIGNCHOICE *messagePtr);   // a player in the cooperative lobby reads the host's choice of campaign
+static void ProcessNetMsg_CoopMapAnswer(NETMESSAGE_COOPMAPANSWER *messagePtr, NetID senderId);   // the host reads a player's answer about the chosen map, before the game starts, if the answer's rules allow it (CoopAnswer_WhyRefused)
+static void ProcessNetMsg_LevelEvent(NETMESSAGE_LEVELEVENT *messagePtr);   // a player reads that an event of the level happened, from the host
+static void ProcessNetMsg_LevelEventAsk(NETMESSAGE_LEVELEVENT *messagePtr, NetID senderId);   // the host reads a player asking for an event of the level he picked something up for; only the host decides
+void StartOfGame_PlayerPlacement(STRATEGYBLOCK *playerSbPtr, int seed);   // places everyone at a start from a shared seed, so no two appear at one place (below)
 
-static void CheckLastManStandingState();
-static void Handle_LastManStanding_Restart(NetID alienID, int seed);
-static void Handle_LastManStanding_RestartInfo(NetID alienID);
-static void Handle_LastManStanding_LastMan(NetID marineID);
-static void Handle_LastManStanding_RestartTimer(unsigned char time);
+static void CheckLastManStandingState();   // the host's Last Man Standing check, now and then: when the marines are all dead, the count to a restart, with the next alien chosen
+static void Handle_LastManStanding_Restart(NetID alienID, int seed);   // restarts a Last Man Standing game: the chosen player becomes the alien and the others marines, at their starts
+static void Handle_LastManStanding_RestartInfo(NetID alienID);   // says on screen who will be the alien in the next Last Man Standing round
+static void Handle_LastManStanding_LastMan(NetID marineID);   // says on screen who is the last man standing
+static void Handle_LastManStanding_RestartTimer(unsigned char time);   // says on screen the count to a Last Man Standing restart, or (255) that every marine is dead and the host is awaited
 
-static void CheckSpeciesTagState();
-static void Handle_SpeciesTag_NewPersonIt(NetID predatorID);
-static int CountPlayersOfType(NETGAME_CHARACTERTYPE species);
+static void CheckSpeciesTagState();   // the host's tag check, now and then: with no one of the tag species left, the player with the lowest score becomes it
+static void Handle_SpeciesTag_NewPersonIt(NetID predatorID);   // in a tag game, the named player becomes the tag species
+static int CountPlayersOfType(NETGAME_CHARACTERTYPE species);   // how many players are of a species
 
 // Who plays the custom map a co-op lobby chose
 static NETGAME_CHARACTERTYPE Coop_CustomMapCharacter(void)
@@ -455,61 +457,61 @@ static NETGAME_CHARACTERTYPE Coop_CustomMapCharacter(void)
 	return netGameData.coopCustomSpecies == 1 ? NGCT_Predator : netGameData.coopCustomSpecies == 2 ? NGCT_Alien : NGCT_Marine;
 }
 
-static int GetSizeOfLocalObjectDamagedMessage(char *messagePtr);
-static int GetSizeOfGhostHierarchyDamagedMessage(char *messagePtr);
-static int GetSizeOfInanimateDamagedMessage(char *messagePtr);
+static int GetSizeOfLocalObjectDamagedMessage(char *messagePtr);   // how long a damage message to someone else's thing is: its header and the parts its flags say follow
+static int GetSizeOfGhostHierarchyDamagedMessage(char *messagePtr);   // how long a damage message to a jointed body's section is: its header and the parts its flags say follow
+static int GetSizeOfInanimateDamagedMessage(char *messagePtr);   // how long a damage message to a breakable object is: its header, and the profile and multiple its flags say follow
 
-static STRATEGYBLOCK *FindObjectFromNetIndex(int obIndex);
-static void ProcessNetMsg_NpcState(NETMESSAGE_NPCSTATE *messagePtr, NetID senderId);
-static void ProcessNetMsg_NpcSound(NETMESSAGE_NPCSOUND *messagePtr, NetID senderId);
-static void ProcessNetMsg_NpcThrownObject(NETMESSAGE_NPCTHROWNOBJECT *messagePtr);
+static STRATEGYBLOCK *FindObjectFromNetIndex(int obIndex);   // finds one of this player's own things by its network number: his body, or a thrown or fired thing of the kinds that have one
+static void ProcessNetMsg_NpcState(NETMESSAGE_NPCSTATE *messagePtr, NetID senderId);   // every number in these has come over the network, so nothing is used until it has been checked
+static void ProcessNetMsg_NpcSound(NETMESSAGE_NPCSOUND *messagePtr, NetID senderId);   // playSound checks the voice and the category against what it has loaded, so those can be any number
+static void ProcessNetMsg_NpcThrownObject(NETMESSAGE_NPCTHROWNOBJECT *messagePtr);   // the host says where a thing the queen threw has got to
 // Hudson's ghost log (ghostlog=yes, in hudson.cpp) writes down the NPC messages sent and arrived, to compare the two machines.
 // Outside a Hudson run that asked for it, each of these does nothing and returns at once.
 extern void Hudson_GhostLogThrownObject(char const (&name)[SB_NAME_LENGTH], int x, int y, int z);
-extern void Hudson_GhostLogMessage(NETMESSAGE_NPCSTATE const *message);
-extern void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor);
-static void ProcessNetMsg_LiftState(NETMESSAGE_LIFTSTATE *messagePtr);
-static void ProcessNetMsg_NpcXenoDeltas(NETMESSAGE_NPCXENODELTAS *messagePtr, NetID senderId);
-static void ProcessNetMsg_NpcKilled(NETMESSAGE_NPCKILLED *messagePtr, NetID senderId);
-static void AddNpcStateMessages(void);
-HMODELCONTROLLER *Npc_HModelController(STRATEGYBLOCK *sbPtr);
-static STRATEGYBLOCK *FindEnvironmentObjectFromName(char *name);
-static STRATEGYBLOCK *FindBreakableFromName(char *name);
-static STRATEGYBLOCK *FindSwitchFromName(char *name);
-static void InitialiseSendMessageBuffer(void);
+extern void Hudson_GhostLogMessage(NETMESSAGE_NPCSTATE const *message);   // ghostlog=yes: keeps the last message about an NPC and when it came, so each line can say what the host last sent
+extern void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor);   // ghostlog=yes: says in the log, at once, that a death was sent for an NPC, with its code, time and gibbing
+static void ProcessNetMsg_LiftState(NETMESSAGE_LIFTSTATE *messagePtr);   // the host says where a lift's car is
+static void ProcessNetMsg_NpcXenoDeltas(NETMESSAGE_NPCXENODELTAS *messagePtr, NetID senderId);   // reads a xenoborg's head and beams
+static void ProcessNetMsg_NpcKilled(NETMESSAGE_NPCKILLED *messagePtr, NetID senderId);   // reads that an NPC was killed
+static void AddNpcStateMessages(void);   // each NPC near someone, as the host sees it
+HMODELCONTROLLER *Npc_HModelController(STRATEGYBLOCK *sbPtr);   // finds the local strategy block who's network object id is that passed The model of an NPC the host runs, for working out which part of it a player on another machine hit
+static STRATEGYBLOCK *FindEnvironmentObjectFromName(char *name);   // finds the strategy block of the level's object of this name (below)
+static STRATEGYBLOCK *FindBreakableFromName(char *name);   // what a message about damage to a breakable thing names
+static STRATEGYBLOCK *FindSwitchFromName(char *name);   // the switch a press message names
+static void InitialiseSendMessageBuffer(void);   // empties the send buffer
 
-static MARINE_SEQUENCE GetMyMarineSequence(void);
-static ALIEN_SEQUENCE GetMyAlienSequence(void);
-static PREDATOR_SEQUENCE GetMyPredatorSequence(void);
+static MARINE_SEQUENCE GetMyMarineSequence(void);   // which sequence this marine's body plays for the others, from whether he is alive, moving, firing, crouching or jumping, and his weapon
+static ALIEN_SEQUENCE GetMyAlienSequence(void);   // which sequence this alien's body plays for the others, from whether it is alive, moving, attacking, crouching or jumping
+static PREDATOR_SEQUENCE GetMyPredatorSequence(void);   // which sequence this Predator's body plays for the others, from whether he is alive, moving, firing, crouching or jumping, and his weapon
 
 
-static void Inform_PlayerHasDied(NetID killer, NetID victim, NETGAME_CHARACTERTYPE killerType, char weaponIcon);
-static void Inform_AiHasDied(NetID killer, ALIEN_TYPE type, char weaponIcon);
-static void Inform_PlayerHasLeft(NetID player);
-static void Inform_PlayerHasJoined(NetID player);
-static void Inform_PlayerHasConnected(NetID player);
+static void Inform_PlayerHasDied(NetID killer, NetID victim, NETGAME_CHARACTERTYPE killerType, char weaponIcon);   // kJL 15:46:19 09/04/98 - processing info pertaining to multiplayer games
+static void Inform_AiHasDied(NetID killer, ALIEN_TYPE type, char weaponIcon);   // says on screen that a player killed an alien, of which kind, with the weapon's icon
+static void Inform_PlayerHasLeft(NetID player);   // says on screen that a player has left
+static void Inform_PlayerHasJoined(NetID player);   // says on screen that a player has joined
+static void Inform_PlayerHasConnected(NetID player);   // says on screen that a player has connected
 
-static void WriteFragmentStatus(int fragmentNumber, int status);
-static int ReadFragmentStatus(int fragmentNumber);
+static void WriteFragmentStatus(int fragmentNumber, int status);   // sets or clears a breakable object's bit in the status the host sends
+static int ReadFragmentStatus(int fragmentNumber);   // a breakable object's bit in the status the host sent
 
-static void WriteStrategySynch(int objectNumber, int status);
-static int ReadStrategySynch(int objectNumber);
+static void WriteStrategySynch(int objectNumber, int status);   // puts a switch's or track object's state, two bits, into the state the host sends
+static int ReadStrategySynch(int objectNumber);   // a switch's or track object's state, two bits, in the state the host sent
 
-static int GetStrategySynchObjectChecksum();
+static int GetStrategySynchObjectChecksum();   // a checksum of the level's switches, link switches and track objects, from their names and order, so two machines can tell whether their lists match
 
-static int GetDynamicScoreMultiplier(int playerKilledIndex, int killerIndex);
-static int GetNetScoreForKill(int playerKilledIndex, int killerIndex);
+static int GetDynamicScoreMultiplier(int playerKilledIndex, int killerIndex);   // how much a kill is worth against this player, from his scores for and against: in a game of three or more, a player doing well is worth more
+static int GetNetScoreForKill(int playerKilledIndex, int killerIndex);   // what a kill scores in this game
 
-static void NetworkGameConsoleMessage(enum TEXTSTRING_ID stringID, const char *name1, const char *name2);
-static void NetworkGameConsoleMessageWithWeaponIcon(enum TEXTSTRING_ID stringID, const char *name1, const char *name2, const char *weaponSymbol);
+static void NetworkGameConsoleMessage(enum TEXTSTRING_ID stringID, const char *name1, const char *name2);   // shows a console line made from a text with the names put in (below)
+static void NetworkGameConsoleMessageWithWeaponIcon(enum TEXTSTRING_ID stringID, const char *name1, const char *name2, const char *weaponSymbol);   // shows a console line made from a text with the names, %1 and %2, and the weapon's icon put in, no further than the buffer and a name's length
 
-static void CheckForPointBasedObjectRespawn();
+static void CheckForPointBasedObjectRespawn();   // brings every pickup back once the players' scores have gone up by the points the game asks for, and tells everyone
 
-static int CalculateMyScore();
+static int CalculateMyScore();   // this player's score: in a cooperative game the aliens he killed times their values, else his score
 
-static void PeriodicScoreUpdate();
+static void PeriodicScoreUpdate();   // the host sends one player's scores every two seconds, in turn, and the species' scores in a cooperative deathmatch
 
-void CheckStateOfObservedPlayer();
+void CheckStateOfObservedPlayer();   // stops watching a player who has left or died
 
 /*----------------------------------------------------------------------
   Initalisation of net game
@@ -528,8 +530,9 @@ static void SwitchSyncs_LevelIsOver(void)
 	}
 }
 
-static void Coop_ForgetTheLobby(void);
+static void Coop_ForgetTheLobby(void);   // forgets the cooperative lobby, its choice and every answer
 
+// Sets the game up for this machine as the host: its species, game style and level, itself at the first place of the player list, and every other place, count and score from nothing.
 void InitAVPNetGameForHost(int species, int gamestyle, int level)
 {
 	AvP.GameMode = I_GM_Playing;
@@ -700,6 +703,7 @@ void InitAVPNetGameForHost(int species, int gamestyle, int level)
 	netGameData.numDeaths[2] = 0;
 }
 
+// Sets the game up for this machine as a joiner: the player list empty until the host's description comes, and every count and score from nothing.
 void InitAVPNetGameForJoin(void)
 {
 	AvP.GameMode = I_GM_Playing;
@@ -785,7 +789,7 @@ void InitAVPNetGameForJoin(void)
 	netGameData.joiningGameStatus = JOINNETGAME_WAITFORSTART;
 }
 
-static uint8_t msg[kMostMessageBytes];
+static uint8_t msg[kMostMessageBytes];   // one message as it arrives, at most kMostMessageBytes
 
 /*----------------------------------------------------------------------
   Core message collection function
@@ -825,6 +829,7 @@ void MinimalNetCollectMessages(void)
 	}
 }
 
+// Takes every message that has arrived (Net_Receive, after the arrival checks in networking.cpp) and hands each to ProcessGameMessage, in the game states that read messages.
 void NetCollectMessages(void)
 {
 	/* first off, some assertions about our game state */
@@ -1145,6 +1150,7 @@ void Net_HostHasGone(void)
 	}
 }
 
+// Takes a player off the list: his place is freed, his name, species and start, and every score of his or against him put back to nothing.
 void RemovePlayerFromGame(NetID id)
 {
 	//LOCALASSERT(AvP.Network==I_Host);
@@ -1195,10 +1201,10 @@ void RemovePlayerFromGame(NetID id)
 
 // What a client may send each second of the kinds that cost every machine something. Each is far more than a real game sends: nobody dies twice in a second, and a burst of cluster grenades is a few explosions. A big explosion alone makes about 4 pieces of flying debris, and a message can hold 180 of them.
 static const unsigned short kMostKillsEachSecond = 2;
-static const unsigned short kMostChatLinesEachSecond = 4;
-static const unsigned short kMostExplosionsEachSecond = 24;
-static const unsigned short kMostGibbingsEachSecond = 16;
-static const unsigned short kMostThingsDestroyedEachSecond = 60;
+static const unsigned short kMostChatLinesEachSecond = 4;   // chat lines
+static const unsigned short kMostExplosionsEachSecond = 24;   // explosions
+static const unsigned short kMostGibbingsEachSecond = 16;   // bodies blown apart
+static const unsigned short kMostThingsDestroyedEachSecond = 60;   // things destroyed
 static const unsigned short kMostHitsEachSecond = 240; // the biggest shotgun fires 32 pellets, and a body can be hit by each
 static const unsigned short kMostMapAnswersEachSecond = 4; // a joiner answers every 2 seconds, and again each time a choice changes
 static const unsigned short kMostLeavingsEachSecond = NET_MESSAGEITERATIONS; // a machine that's leaving says so this many times, because it gets no other chance
@@ -1276,6 +1282,7 @@ static constexpr NetPartRule kNetPartRules[] =
 // The build stops here if a message changes while the multiplayer version doesn't. See that file.
 #include "net_version_check.h"
 
+// Whether the table's kinds are in NETMESSAGETYPE's order, the place of each its own number: the build stops if not (static_assert below).
 static constexpr bool NetPartRulesAreInOrder()
 {
 	for (size_t i = 0; i < sizeof(kNetPartRules) / sizeof(kNetPartRules[0]); i++)
@@ -1315,7 +1322,8 @@ static size_t LengthOfANetPart(unsigned char kind, const unsigned char *part, si
 	}
 }
 
-// Asked by networking.cpp about everything that arrives, before any of it reaches the game. See WHO IS WHO there.
+// Counts a refusal under its reason, which is one of the game's own fixed sentences, and says it in the log: the first few of each reason, then only the
+// 32nd, the 64th and so on (NetLogThisRefusal, net_checks.h), because anyone can cause these as fast as they like.
 void Net_NoteRefused(const char *why)
 {
 	static NetRefusalCounts refused;
@@ -1330,8 +1338,9 @@ void Net_NoteRefused(const char *why)
 
 // How long each list of levels is. The menus' own code fills these in.
 extern int NumMultiplayerLevels;
-extern int NumCoopLevels;
+extern int NumCoopLevels;   // the cooperative list's
 
+// Whether the level the host named is on the list of levels of the game being played (the cooperative list or the multiplayer one); the log says so when it isn't.
 bool Net_HostsLevelIsOnItsList()
 {
 	if (NetLevelIsOnItsList(netGameData.levelNumber, netGameData.gameType == NGT_Coop ? NumCoopLevels : NumMultiplayerLevels))
@@ -1343,6 +1352,7 @@ bool Net_HostsLevelIsOnItsList()
 	return false;
 }
 
+// Whether a client's message stays inside the budget of parts it may send each second (NetPartsFitTheBudget); one past it is refused, and the log says so.
 bool Net_ClientCanAfford(const uint8_t *message, size_t size, size_t connection)
 {
 	static NetPartsSpent spent[NET_MAXPLAYERS + 1];
@@ -1363,11 +1373,12 @@ bool Net_ClientCanAfford(const uint8_t *message, size_t size, size_t connection)
 
 // What's kept back of the game's 1000 strategy blocks and 750 display blocks. A player's own corpse and shots come out of this. The sums for a crowded level, about 70 computer players near, use 70 of the first and up to 140 of the second.
 static const int kStrategyBlocksKeptBack = 100;
-static const int kDisplayBlocksKeptBack = 75;
+static const int kDisplayBlocksKeptBack = 75;   // the display blocks kept back
 
 // In object.cpp: how many display blocks are in use
 extern int NumActiveBlocks;
 
+// Whether a network game is short of strategy or display blocks, keeping some back, so that nothing more is made from a message.
 bool Net_BlocksAreShort()
 {
 	return AvP.Network != I_No_Network && (NetPoolIsShort(NumActiveStBlocks, maxstblocks, kStrategyBlocksKeptBack) || NetPoolIsShort(NumActiveBlocks, maxobjects, kDisplayBlocksKeptBack));
@@ -1378,16 +1389,17 @@ bool Net_BlocksAreShort()
 // a player's description isn't on the host's, because a host sends none in the lobby. tests/coop_lobby_test.cpp holds these same lists
 // and every kind against them, so adding to one has to be decided there too.
 static const unsigned char kCoopLobbyFromAJoiner[] = { NetMT_PlayerDescription, NetMT_PlayerLeaving, NetMT_CoopMapAnswer };
-static const unsigned char kCoopLobbyFromTheHost[] = { NetMT_GameDescription, NetMT_PlayerLeaving, NetMT_CoopCampaignChoice };
-static const unsigned char kCoopJustTheAnswer[] = { NetMT_CoopMapAnswer };
+static const unsigned char kCoopLobbyFromTheHost[] = { NetMT_GameDescription, NetMT_PlayerLeaving, NetMT_CoopCampaignChoice };   // what the host may send while the lobby is open
+static const unsigned char kCoopJustTheAnswer[] = { NetMT_CoopMapAnswer };   // what may be sent once only the answer is wanted
 
 static_assert(kCoopChoiceCustomCampaign == kCampaignCustom, "coop_lobby.h and env_info.h have to agree on what a custom map's campaign number is");
 static_assert(kCoopChoiceFirstCampaign == kCampaignMarine, "coop_lobby.h and env_info.h have to agree on where the campaigns start");
 static_assert(sizeof(netGameData.coopCustomMap) == kCoopMapNameBytes, "the game's copy of the name has to be the size of the message's");
 
-static int coopLobbyState = kCoopLobbyNone;
-static bool coopHostHasStarted = false;
+static int coopLobbyState = kCoopLobbyNone;   // where the cooperative lobby is (none, open, or joined)
+static bool coopHostHasStarted = false;   // whether the host has started the cooperative game
 
+// Where the cooperative lobby is (none, open, or joined).
 int Net_CoopLobbyState(void)
 {
 	return coopLobbyState;
@@ -1437,6 +1449,7 @@ static bool Net_CoopLobbyTakesThis(const uint8_t *message, size_t size)
 	return false;
 }
 
+// Whether a game message is good before any of it reaches the game: it has to hold its header, and every part has to be a kind there is, fit its message, and be one a client may send unless it came from the host (NetCheckParts). Then the cooperative lobby has its say. A refusal says why in the log.
 bool Net_GameMessageIsGood(const uint8_t *message, size_t size, bool fromTheHost)
 {
 	if (size < kMessageHeaderSize)
@@ -1463,15 +1476,16 @@ bool Net_GameMessageIsGood(const uint8_t *message, size_t size, bool fromTheHost
 
 // How many new things other machines may make here in a second. Far more than a real battle. A limit on a second isn't enough by itself, because a spear lasts 20 seconds, so what one player has alive is counted as well.
 static const int kMostNewGhostsEachSecond = 60;
-static const int kMostLiveThingsOfOnePlayer = 48;
-static const int kMostDroppedGunsEachSecond = 16;
+static const int kMostLiveThingsOfOnePlayer = 48;   // the most things one player may have alive here at once
+static const int kMostDroppedGunsEachSecond = 16;   // the most guns one player may drop in a second
 
 // Each player has their own count, so one flooding can't stop anyone else's ghosts appearing
 static unsigned int newGhostsSecond[NET_MAXPLAYERS];
-static int newGhostsUsed[NET_MAXPLAYERS];
-static unsigned int droppedGunsSecond[NET_MAXPLAYERS];
-static int droppedGunsUsed[NET_MAXPLAYERS];
+static int newGhostsUsed[NET_MAXPLAYERS];   // how many new ghosts each player has made this second
+static unsigned int droppedGunsSecond[NET_MAXPLAYERS];   // when each player's second of dropped guns began
+static int droppedGunsUsed[NET_MAXPLAYERS];   // how many guns each player has dropped this second
 
+// Whether a ghost of this kind may be made from another player's message: the thrown and fired things and the pickups.
 static bool GhostKindCanBeMadeByMessage(AVP_BEHAVIOUR_TYPE type)
 {
 	switch (type)
@@ -1504,6 +1518,7 @@ static bool IsAnAlienGhost(STRATEGYBLOCK *sbPtr)
 	return ((NETGHOSTDATABLOCK *)sbPtr->SBdataptr)->type == I_BehaviourAlien;
 }
 
+// Whether a ghost is a player's: a marine's, an alien's or a Predator's.
 static bool IsAPlayersGhost(STRATEGYBLOCK *sbPtr)
 {
 	AVP_BEHAVIOUR_TYPE const type = ((NETGHOSTDATABLOCK *)sbPtr->SBdataptr)->type;
@@ -2022,6 +2037,7 @@ static void ProcessGameMessage(NetID senderId, uint8_t *msgP, size_t msgSize)
 }
 
 #if CalculateBytesSentPerSecond
+// How many bytes a second have been sent, over the last 100 frames; 0 before any time has passed.
 int GetBytesPerSecond(int bytesThisFrame)
 {
 	static int times[100];
@@ -2267,6 +2283,7 @@ static void NetSendMessagesNow(void)
 	NetSendMessages();
 }
 
+// Empties the send buffer.
 static void InitialiseSendMessageBuffer(void)
 {
 	/* NB the receive buffer is maintained internally to garry's dp-extension */
@@ -2435,6 +2452,7 @@ static void NoteSendBufferFull(int bytesWanted)
 			" bytes, so it was left out (number " + std::to_string(timesFull) + " of these)");
 	}
 }
+// Adds a message to the send buffer: the game's description, which the host sends: every player's number, species and name, and the game's settings. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_GameDescription(void)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -2552,6 +2570,7 @@ void AddNetMsg_GameDescription(void)
 	}
 }
 
+// Adds a message to the send buffer: this player's description of himself: his species and kind, and whether he has started. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_PlayerDescription(void)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -2588,6 +2607,7 @@ void AddNetMsg_PlayerDescription(void)
 	}
 }
 
+// Adds a message to the send buffer: a start of the game, with nothing after its heading. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_StartGame(void)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -2614,7 +2634,7 @@ void AddNetMsg_StartGame(void)
 	headerPtr->type = (unsigned char)NetMT_StartGame;
 }
 
-extern int UseExtrapolation;
+extern int UseExtrapolation;   // whether ghosts are moved on between messages by their speed (pldghost.cpp, where it is 1); here, with a send frequency, a short state is sent when little has changed
 // Whether others should see this player's shoulder lamp: only in the mode that plays as single player, only a live marine, and only if it's on
 static bool ThisPlayersLampShows()
 {
@@ -2623,6 +2643,7 @@ static bool ThisPlayersLampShows()
 	return SameAsSinglePlayer() && AvP.PlayerType == I_Marine && status && status->IsAlive && ShoulderLamp_IsOn();
 }
 
+// Adds a message to the send buffer: this player's state: his place, turn, weapon, firing and whether he is alive. Sent only while the game is on and this machine is on the host's list. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_PlayerState(STRATEGYBLOCK *sbPtr)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -3104,6 +3125,7 @@ void AddNetMsg_PlayerState(STRATEGYBLOCK *sbPtr)
 	messagePtr->lampOn = ThisPlayersLampShows() ? 1 : 0;
 }
 
+// Adds a message to the send buffer: this player's short state, and his turn too when sendOrient says so. Sent only while the game is on and this machine is on the host's list. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_PlayerState_Minimal(STRATEGYBLOCK *sbPtr, BOOL sendOrient)
 {
 	PLAYER_WEAPON_DATA *weaponPtr = 0;
@@ -3284,6 +3306,7 @@ void AddNetMsg_PlayerState_Minimal(STRATEGYBLOCK *sbPtr, BOOL sendOrient)
 	}
 }
 
+// Adds a message to the send buffer: this frame's time, for the other machines' game clocks. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_FrameTimer()
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -3396,6 +3419,7 @@ static int MyPlayerHasAMuzzleFlash(STRATEGYBLOCK *sbPtr)
 	return 0;
 }
 
+// The icon of the weapon that did this damage, for the console's kill lines, or 0 for none.
 char GetWeaponIconFromDamage(DAMAGE_PROFILE *damage)
 {
 #define ICON_CUDGEL 177
@@ -3519,6 +3543,7 @@ char GetWeaponIconFromDamage(DAMAGE_PROFILE *damage)
 	return 0;
 }
 
+// Adds a message to the send buffer: that this player died, with what killed him and the number his corpse takes. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_PlayerKilled(int objectId, DAMAGE_PROFILE *damage)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -3616,6 +3641,7 @@ void AddNetMsg_PlayerKilled(int objectId, DAMAGE_PROFILE *damage)
 	}
 }
 
+// Adds a message to the send buffer: the death animation played on a corpse. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_PlayerDeathAnim(int deathId, int objectId)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -3652,6 +3678,7 @@ void AddNetMsg_PlayerDeathAnim(int deathId, int objectId)
 	messagePtr->deathId = deathId;
 }
 
+// Adds a message to the send buffer: that this player is leaving, with nothing after its heading. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_PlayerLeaving(void)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -3680,6 +3707,7 @@ void AddNetMsg_PlayerLeaving(void)
 	headerPtr->type = (unsigned char)NetMT_PlayerLeaving;
 }
 
+// Adds a message to the send buffer: every score, which the host sends at the end of a game. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_AllGameScores(void)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -3728,6 +3756,7 @@ void AddNetMsg_AllGameScores(void)
 	}
 }
 
+// Adds a message to the send buffer: one player's scores, which the host sends. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_PlayerScores(int playerId)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -3774,6 +3803,7 @@ void AddNetMsg_PlayerScores(int playerId)
 	}
 }
 
+// Adds a message to the send buffer: one change of score, which the host sends. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_ScoreChange(int killerIndex, int victimIndex)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -3818,6 +3848,7 @@ void AddNetMsg_ScoreChange(int killerIndex, int victimIndex)
 	messagePtr->victimScoreAgainst = netGameData.playerData[victimIndex].playerScoreAgainst;
 }
 
+// Adds a message to the send buffer: the three species' team scores, which the host sends. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_SpeciesScores()
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -3855,6 +3886,7 @@ void AddNetMsg_LocalRicochet(AVP_BEHAVIOUR_TYPE behaviourType, VECTORCH *positio
 {
 }
 
+// Adds a message to the send buffer: the state of something this player owns: its kind, place, turn and what it is. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_LocalObjectState(STRATEGYBLOCK *sbPtr)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4021,6 +4053,7 @@ void AddNetMsg_LocalObjectState(STRATEGYBLOCK *sbPtr)
 }
 
 
+// Adds a message to the send buffer: damage done to someone else's thing, with only the parts the damage needs (profile, multiple, section, delta, direction), each said in the header's flags. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_LocalObjectDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int sectionID, int delta_seq, int delta_sub_seq, VECTORCH *incoming)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4176,6 +4209,7 @@ void AddNetMsg_LocalObjectDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, 
 	}
 }
 
+// Adds a message to the send buffer: a request to the player who owns a pickup to take it away. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_LocalObjectDestroyed_Request(STRATEGYBLOCK *sbPtr)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4221,6 +4255,7 @@ void AddNetMsg_LocalObjectDestroyed_Request(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Adds a message to the send buffer: that something this player owned is gone. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_LocalObjectDestroyed(STRATEGYBLOCK *sbPtr)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4260,6 +4295,7 @@ void AddNetMsg_LocalObjectDestroyed(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Adds a message to the send buffer: damage done to a breakable object of the level, by its name. Sent only while the game is on, by a player, never the host (an assert). Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_InanimateObjectDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4353,6 +4389,7 @@ void AddNetMsg_InanimateObjectDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *dama
 }
 
 
+// Adds a message to the send buffer: that a breakable object of the level, by its name, is destroyed. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_InanimateObjectDestroyed(STRATEGYBLOCK *sbPtr)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4394,6 +4431,7 @@ void AddNetMsg_InanimateObjectDestroyed(STRATEGYBLOCK *sbPtr)
 	COPY_NAME(&(messagePtr->name), &(sbPtr->SBname));
 }
 
+// Adds a message to the send buffer: that something of the level, by its name, was picked up. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_ObjectPickedUp(char *objectName)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4429,6 +4467,7 @@ void AddNetMsg_ObjectPickedUp(char *objectName)
 	COPY_NAME((&messagePtr->name[0]), objectName);
 }
 
+// Adds a message to the send buffer: the end of the game, with nothing after its heading. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_EndGame(void)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4457,6 +4496,7 @@ void AddNetMsg_EndGame(void)
 	headerPtr->type = (unsigned char)NetMT_EndGame;
 }
 
+// Adds a message to the send buffer: a request to change a switch of the level, by its name. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_LOSRequestBinarySwitch(STRATEGYBLOCK *sbPtr)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4497,6 +4537,7 @@ void AddNetMsg_LOSRequestBinarySwitch(STRATEGYBLOCK *sbPtr)
 	COPY_NAME((&messagePtr->name[0]), &(sbPtr->SBname));
 }
 
+// Adds a message to the send buffer: a platform lift's state, by its name. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_PlatformLiftState(STRATEGYBLOCK *sbPtr)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4542,6 +4583,7 @@ void AddNetMsg_PlatformLiftState(STRATEGYBLOCK *sbPtr)
 	messagePtr->state = (char)(platLiftData->state);
 }
 
+// Adds a message to the send buffer: a request to the host to start a platform lift, by its name. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_RequestPlatformLiftActivate(STRATEGYBLOCK *sbPtr)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4876,6 +4918,7 @@ void AddNetMsg_MakeExplosion(VECTORCH *positionPtr, enum EXPLOSION_ID explosionI
 	messagePtr->Position = *positionPtr;
 	messagePtr->ExplosionID = explosionID;
 }
+// Adds a message to the send buffer: a flechette explosion, its place and its seed. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_MakeFlechetteExplosion(VECTORCH *positionPtr, int seed)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -4912,6 +4955,7 @@ void AddNetMsg_MakeFlechetteExplosion(VECTORCH *positionPtr, int seed)
 	messagePtr->Seed = seed;
 }
 
+// Adds a message to the send buffer: a plasma explosion, its place, where it came from and its kind. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_MakePlasmaExplosion(VECTORCH *positionPtr, VECTORCH *fromPositionPtr, enum EXPLOSION_ID explosionID)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5043,6 +5087,7 @@ void AddNetMsg_PredatorLaserSights(VECTORCH *positionPtr, VECTORCH *normalPtr, D
 	}
 }
 
+// Adds a message to the send buffer: that someone else's thing was set on fire. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_LocalObjectOnFire(STRATEGYBLOCK *sbPtr)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5096,6 +5141,7 @@ void AddNetMsg_LocalObjectOnFire(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Adds a message to the send buffer: a restart of the game, with its random seed. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_RestartNetworkGame(int seed)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5125,6 +5171,7 @@ void AddNetMsg_RestartNetworkGame(int seed)
 	messagePtr->seed = seed;
 }
 
+// Adds a message to the send buffer: which breakable objects and lights of the level exist, one batch at a time. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_FragmentalObjectsStatus(void)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5227,6 +5274,7 @@ void AddNetMsg_FragmentalObjectsStatus(void)
 	}
 }
 
+// Adds a message to the send buffer: the state of the level's switches and track objects, one batch at a time, with the list's checksum. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_StrategySynch(void)
 {
 	/*
@@ -5330,6 +5378,7 @@ void AddNetMsg_StrategySynch(void)
 	messagePtr->strategyCheckSum = netGameData.myStrategyCheckSum;
 }
 
+// Adds a message to the send buffer: a gun this player dropped, its kind, name and place. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_CreateWeapon(char *objectName, int type, VECTORCH *location)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5593,6 +5642,7 @@ void AddNetMsg_AlienAISeqChange(STRATEGYBLOCK *sbPtr, int sequence_type, int sub
 	}
 }
 
+// Adds a message to the send buffer: that an alien this machine runs was killed, who killed it and how. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_AlienAIKilled(STRATEGYBLOCK *sbPtr, int death_code, int death_time, int GibbFactor, DAMAGE_PROFILE *damage)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5664,6 +5714,7 @@ void AddNetMsg_AlienAIKilled(STRATEGYBLOCK *sbPtr, int death_code, int death_tim
 	Inform_AiHasDied(messagePtr->killerId, static_cast<enum AlienType>(messagePtr->AlienType), messagePtr->weaponIcon);
 }
 
+// Adds a message to the send buffer: where a far-away alien this machine runs went: its module, and the place in it. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_FarAlienPosition(STRATEGYBLOCK *sbPtr, int targetModuleIndex, int index, BOOL indexIsModuleIndex)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5702,6 +5753,7 @@ void AddNetMsg_FarAlienPosition(STRATEGYBLOCK *sbPtr, int targetModuleIndex, int
 	}
 }
 
+// Adds a message to the send buffer: damage done to a section of a ghost's jointed body, with only the parts the damage needs, each said in the header's flags. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_GhostHierarchyDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int sectionID, VECTORCH *incoming)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5826,6 +5878,7 @@ void AddNetMsg_GhostHierarchyDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damag
 }
 
 
+// Adds a message to the send buffer: a corpse blown apart, how much and with what seed. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_Gibbing(STRATEGYBLOCK *sbPtr, int gibbFactor, int seed)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5862,6 +5915,7 @@ void AddNetMsg_Gibbing(STRATEGYBLOCK *sbPtr, int gibbFactor, int seed)
 }
 
 
+// Adds a message to the send buffer: an alien's sound, its kind, category, pitch and place. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_SpotAlienSound(int soundCategory, int alienType, int pitch, VECTORCH *position)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5926,6 +5980,7 @@ void AddNetMsg_PlayerID(NetID playerID, unsigned char message)
 	messagePtr->playerID = playerID;
 }
 
+// Adds a message to the send buffer: the count-down to a Last Man Standing restart. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_LastManStanding_RestartTimer(char time)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5955,6 +6010,7 @@ void AddNetMsg_LastManStanding_RestartTimer(char time)
 	messagePtr->timer = time;
 }
 
+// Adds a message to the send buffer: a Last Man Standing restart, who the alien is and the seed. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_LastManStanding_Restart(NetID alienID, int seed)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -5986,6 +6042,7 @@ void AddNetMsg_LastManStanding_Restart(NetID alienID, int seed)
 }
 
 
+// Adds a message to the send buffer: that the pickups come back, with nothing after its heading. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_RespawnPickups(void)
 {
 	int headerSize = sizeof(NETMESSAGEHEADER);
@@ -6013,6 +6070,7 @@ void AddNetMsg_RespawnPickups(void)
 	headerPtr->type = (unsigned char)NetMT_RespawnPickups;
 }
 
+// Adds a message to the send buffer: another sound, its number and place, and whether it is an explosion's. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_SpotOtherSound(enum soundindex SoundIndex, VECTORCH *position, int explosion)
 {
 	int headerSize = sizeof(NETMESSAGEHEADER);
@@ -6311,6 +6369,7 @@ static void ProcessNetMsg_GameDescription(NETMESSAGE_GAMEDESCRIPTION *messagePtr
 	}
 }
 
+// The host reads a player's description of himself: his species, which has to be a player's, his kind within it (an unknown one is the general kind) and whether he has started. A sender not on the list is ignored; a player who starts while the game is on is said to have joined.
 static void ProcessNetMsg_PlayerDescription(NETMESSAGE_PLAYERDESCRIPTION *messagePtr, NetID senderId)
 {
 	// only act on this if we're the host and in start-up
@@ -6347,6 +6406,7 @@ static void ProcessNetMsg_PlayerDescription(NETMESSAGE_PLAYERDESCRIPTION *messag
 	}
 }
 
+// Does nothing: the joiner's switch to playing is made elsewhere, and the old code is under #if 0.
 static void ProcessNetMsg_StartGame(void)
 {
 	// only act on this if we're a peer and in start-up
@@ -6375,6 +6435,7 @@ static void ProcessNetMsg_StartGame(void)
 #endif
 }
 
+// Reads a player's full state: his place, turn, weapon, firing and whether he is alive. A lamp said to be on before the game is known, or by someone who can't have one, and a look further up or down than anyone can, are refused whole. His last known place is kept, and while the game is on his ghost is made or moved to match.
 static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *messagePtr, NetID senderId)
 {
 #if 0
@@ -6722,6 +6783,7 @@ static void ProcessNetMsg_PlayerState(NETMESSAGE_PLAYERSTATE *messagePtr, NetID 
 		}
 	}
 }
+// Reads a player's short state, with his turn when orientation says it holds one: whether he is alive and has lives, his firing, and his ghost moved. A sender not on the list, a ghost that isn't a player's, and a look further up or down than anyone can are refused.
 static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *messagePtr, NetID senderId, BOOL orientation)
 {
 	// if we're not playing, ignore it
@@ -6848,6 +6910,7 @@ static void ProcessNetMsg_PlayerState_Minimal(NETMESSAGE_PLAYERSTATE_MINIMAL *me
 	}
 }
 
+// Adds a frame's time to a player's game clock, while the game is on and the sender is on the list.
 static void ProcessNetMsg_FrameTimer(unsigned short frame_time, NetID senderId)
 {
 	// if we're not playing, ignore it
@@ -6864,6 +6927,7 @@ static void ProcessNetMsg_FrameTimer(unsigned short frame_time, NetID senderId)
 	netGameData.playerData[senderPlayerIndex].timer += frame_time;
 }
 
+// Reads that a player has died: his species and his killer's have to be ones there are, he has to be on the list and have a ghost, and the corpse may not take the number of a player's body. His ghost becomes a corpse, the death is said on screen, the host counts the scores, and his species' dying sound plays.
 static void ProcessNetMsg_PlayerKilled(NETMESSAGE_PLAYERKILLED *messagePtr, NetID senderId)
 {
 	// if we're not playing, ignore it
@@ -6941,6 +7005,7 @@ static void ProcessNetMsg_PlayerKilled(NETMESSAGE_PLAYERKILLED *messagePtr, NetI
 	}
 }
 
+// Plays the death animation named on a corpse the sender has, if it is there.
 static void ProcessNetMsg_PlayerDeathAnim(NETMESSAGE_CORPSEDEATHANIM *messagePtr, NetID senderId)
 {
 	// if we're not playing, ignore it
@@ -6962,6 +7027,7 @@ static void ProcessNetMsg_PlayerDeathAnim(NETMESSAGE_CORPSEDEATHANIM *messagePtr
 	ApplyGhostCorpseDeathAnim(sbPtr, messagePtr->deathId);
 }
 
+// A player reads every score from the host at the end of a game, and goes to the scores screen. Only a player, not the host, reads it.
 static void ProcessNetMsg_AllGameScores(NETMESSAGE_ALLGAMESCORES *messagePtr)
 {
 	// should only get this if we're not the host
@@ -6999,6 +7065,7 @@ static void ProcessNetMsg_AllGameScores(NETMESSAGE_ALLGAMESCORES *messagePtr)
 	netGameData.myGameState = NGS_EndGameScreen;
 }
 
+// A player reads one player's scores from the host: the player's number has to be on the list.
 static void ProcessNetMsg_PlayerScores(NETMESSAGE_PLAYERSCORES *messagePtr)
 {
 	// should only get this if we're not the host
@@ -7038,6 +7105,7 @@ static void ProcessNetMsg_PlayerScores(NETMESSAGE_PLAYERSCORES *messagePtr)
 	netGameData.playerData[playerId].deathsFromAI = messagePtr->deathsFromAI;
 }
 
+// A player reads one change of score from the host: the victim has to be on the list and the killer too, or be the AI (NET_MAXPLAYERS).
 static void ProcessNetMsg_ScoreChange(NETMESSAGE_SCORECHANGE *messagePtr)
 {
 	// should only get this if we're not the host
@@ -7074,6 +7142,7 @@ static void ProcessNetMsg_ScoreChange(NETMESSAGE_SCORECHANGE *messagePtr)
 	netGameData.playerData[messagePtr->victimIndex].playerScoreAgainst = messagePtr->victimScoreAgainst;
 }
 
+// A player reads the three species' team scores from the host.
 static void ProcessNetMsg_SpeciesScores(NETMESSAGE_SPECIESSCORES *messagePtr)
 {
 	// should only get this if we're not the host
@@ -7095,10 +7164,12 @@ static void ProcessNetMsg_SpeciesScores(NETMESSAGE_SPECIESSCORES *messagePtr)
 	}
 }
 
+// Does nothing: a ricochet is drawn by the machine that fired.
 static void ProcessNetMsg_LocalRicochet(NETMESSAGE_LOCALRICOCHET *messagePtr)
 {
 }
 
+// Reads the state of something another player owns, such as a thrown grenade or a dropped weapon: a player's body number is refused. With no ghost of it yet, one is made, if its kind is on the list of kinds a message may make, its ammunition or weapon is one there is, and the sender has made no more new ghosts this second than allowed. An existing ghost is moved to match.
 static void ProcessNetMsg_LocalObjectState(NETMESSAGE_LOBSTATE *messagePtr, NetID senderId)
 {
 	/* only do this if we're playing */
@@ -7275,6 +7346,7 @@ static void ProcessNetMsg_LocalObjectState(NETMESSAGE_LOBSTATE *messagePtr, NetI
 	}
 }
 
+// How long a damage message to someone else's thing is: its header and the parts its flags say follow.
 static int GetSizeOfLocalObjectDamagedMessage(char *messagePtr)
 {
 	int size = sizeof(NETMESSAGE_LOBDAMAGED_HEADER);
@@ -7320,6 +7392,7 @@ static void LogIgnoredDamageMessage(int ammoNumber)
 	}
 }
 
+// Reads damage done to something: the parts the header's flags say follow (profile, multiple, section, delta, direction; their length was measured on arrival). Damage to someone else's thing only plays its hit sequence on his ghost. Damage to this machine's is applied to it; with no profile of its own, its ammunition has to be one in the table, or none of it is used.
 static void ProcessNetMsg_LocalObjectDamaged(char *messagePtr, NetID senderId)
 {
 	NETMESSAGE_LOBDAMAGED_HEADER *messageHeader = 0;
@@ -7556,6 +7629,7 @@ static void ProcessNetMsg_LocalObjectDamaged(char *messagePtr, NetID senderId)
 }
 
 
+// Takes away a pickup of this machine's that another player has taken: the message has to be for this machine, and what it names has to be a pickup.
 static void ProcessNetMsg_LocalObjectDestroyed_Request(NETMESSAGE_LOBDESTROYED_REQUEST *messagePtr, NetID senderId)
 {
 	// only do this if we're playing
@@ -7582,13 +7656,14 @@ static void ProcessNetMsg_LocalObjectDestroyed_Request(NETMESSAGE_LOBDESTROYED_R
 			RemovePickedUpObject(sbPtr);
 		}
 		else {
-			// Only a pickup is ever asked for. The number names anything of ours: -1 is this machine's own player (FindObjectFromNetIndex), and
+			// Only a pickup is ever asked for. The number names anything of this machine's: -1 is this machine's own player (FindObjectFromNetIndex), and
 			// our rockets and grenades have numbers too. Refused by name, where it used to stop a test build. Modified 2026-12-04 for the AvP port (gate 5, G4).
 			Net_NoteRefused("a request to take away something of ours named something that isn't a pickup");
 		}
 	}
 }
 
+// Removes the ghost of something another player owned, when he says it is gone.
 static void ProcessNetMsg_LocalObjectDestroyed(NETMESSAGE_LOBDESTROYED *messagePtr, NetID senderId)
 {
 	// only do this if we're playing
@@ -7613,6 +7688,7 @@ static void ProcessNetMsg_LocalObjectDestroyed(NETMESSAGE_LOBDESTROYED *messageP
 }
 
 
+// How long a damage message to a breakable object is: its header, and the profile and multiple its flags say follow.
 static int GetSizeOfInanimateDamagedMessage(char *messagePtr)
 {
 	int size = sizeof(NETMESSAGE_INANIMATEDAMAGED_HEADER);
@@ -7629,6 +7705,7 @@ static int GetSizeOfInanimateDamagedMessage(char *messagePtr)
 	return size;
 }
 
+// The host reads damage done to a breakable object of the level, found by its name, and applies it.
 static void ProcessNetMsg_InanimateObjectDamaged(char *messagePtr)
 {
 	NETMESSAGE_INANIMATEDAMAGED_HEADER *messageHeader = 0;
@@ -7729,6 +7806,7 @@ static void ProcessNetMsg_InanimateObjectDamaged(char *messagePtr)
 	}
 }
 
+// A player reads from the host that a breakable object of the level, found by its name, is destroyed.
 static void ProcessNetMsg_InanimateObjectDestroyed(NETMESSAGE_INANIMATEDESTROYED *messagePtr)
 {
 	// only do this if we're playing
@@ -7754,6 +7832,7 @@ static void ProcessNetMsg_InanimateObjectDestroyed(NETMESSAGE_INANIMATEDESTROYED
 	InanimateDamageFromNetHost = 0;
 }
 
+// Something of the level, found by its name, was picked up by another player: it has to be a pickup. Its sound plays and it waits to come back.
 static void ProcessNetMsg_ObjectPickedUp(NETMESSAGE_OBJECTPICKEDUP *messagePtr)
 {
 	// only do this if we're playing
@@ -7809,6 +7888,7 @@ static void ProcessNetMsg_ObjectPickedUp(NETMESSAGE_OBJECTPICKEDUP *messagePtr)
 	KillInanimateObjectForRespawn(objectPtr);
 }
 
+// Ends the game, when it is starting, joining or on.
 static void ProcessNetMsg_EndGame(void)
 {
 	// should only get this if we're not the host
@@ -7838,6 +7918,7 @@ static void ProcessNetMsg_EndGame(void)
 	AvP.MainLoopRunning = 0;
 }
 
+// A player has left: his ghosts go, it is said on screen, and he is taken off the list.
 static void ProcessNetMsg_PlayerLeaving(NetID senderId)
 {
 	// only do this if we're playing or in startup
@@ -7849,6 +7930,7 @@ static void ProcessNetMsg_PlayerLeaving(NetID senderId)
 	RemovePlayerFromGame(senderId);
 }
 
+// Asks a switch of the level, found by its name, to change.
 static void ProcessNetMsg_LOSRequestBinarySwitch(NETMESSAGE_LOSREQUESTBINARYSWITCH *msgPtr)
 {
 	// only do this if we're playing
@@ -7878,6 +7960,7 @@ static void NoteRefusedLiftState()
 	}
 }
 
+// A player reads a platform lift's state from the host: the object has to be a platform lift and the state one it can be in.
 static void ProcessNetMsg_PlatformLiftState(NETMESSAGE_PLATFORMLIFTSTATE *msgPtr)
 {
 	// only peers should get this
@@ -7915,6 +7998,7 @@ static void ProcessNetMsg_PlatformLiftState(NETMESSAGE_PLATFORMLIFTSTATE *msgPtr
 	NetworkPeerChangePlatformLiftState(objectPtr, (PLATFORMLIFT_STATES)(msgPtr->state));
 }
 
+// The host reads a request to start a platform lift, found by its name: it starts if it is at rest and not disabled.
 static void ProcessNetMsg_RequestPlatformLiftActivate(NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE *msgPtr)
 {
 	// only host should process this
@@ -7946,6 +8030,7 @@ static void ProcessNetMsg_RequestPlatformLiftActivate(NETMESSAGE_REQUESTPLATFORM
 	}
 }
 
+// Reads the state of another player's autogun: only in a game that plays as single player, and what it names has to be an autogun's ghost. Its ghost is made or moved, with its muzzle flash and sound.
 static void ProcessNetMsg_PlayerAutoGunState(NETMESSAGE_AGUNSTATE *messagePtr, NetID senderId)
 {
 	// only do this if we're playing
@@ -8002,6 +8087,7 @@ static void ProcessNetMsg_PlayerAutoGunState(NETMESSAGE_AGUNSTATE *messagePtr, N
 }
 
 
+// Makes a decal another player made: its kind has to be one there is, and its module this level's, or none (-1).
 static void ProcessNetMsg_MakeDecal(NETMESSAGE_MAKEDECAL *messagePtr)
 {
 	if (netGameData.myGameState != NGS_Playing) {
@@ -8024,6 +8110,7 @@ static void ProcessNetMsg_MakeDecal(NETMESSAGE_MAKEDECAL *messagePtr)
 	AddDecal(messagePtr->DecalID, &(messagePtr->Direction), &(messagePtr->Position), messagePtr->ModuleIndex);
 }
 
+// Reads a chat line: its letters run to its ending zero, at most 254, and an empty or a longer one is refused. While the game is on it is shown with the sender's name, cleaned of what the screen can't show, and a sound plays; a line for one species is shown only to that species. Gives the place after the line.
 static unsigned char *ProcessNetMsg_ChatBroadcast(unsigned char *subMessagePtr, NetID senderId)
 {
 	BOOL same_species_only;
@@ -8108,6 +8195,7 @@ static unsigned char *ProcessNetMsg_ChatBroadcast(unsigned char *subMessagePtr, 
 	return ptr;
 }
 
+// Makes an explosion another player made: only of the kinds a game sends.
 static void ProcessNetMsg_MakeExplosion(NETMESSAGE_MAKEEXPLOSION *messagePtr)
 {
 	if (netGameData.myGameState != NGS_Playing) {
@@ -8124,6 +8212,7 @@ static void ProcessNetMsg_MakeExplosion(NETMESSAGE_MAKEEXPLOSION *messagePtr)
 	MakeVolumetricExplosionAt(&(messagePtr->Position), messagePtr->ExplosionID);
 }
 
+// Makes a flechette explosion another player made: one with no seed is refused.
 static void ProcessNetMsg_MakeFlechetteExplosion(NETMESSAGE_MAKEFLECHETTEEXPLOSION *messagePtr)
 {
 	if (netGameData.myGameState != NGS_Playing) {
@@ -8140,6 +8229,7 @@ static void ProcessNetMsg_MakeFlechetteExplosion(NETMESSAGE_MAKEFLECHETTEEXPLOSI
 	MakeFlechetteExplosionAt(&(messagePtr->Position), messagePtr->Seed);
 }
 
+// Makes a plasma explosion another player made.
 static void ProcessNetMsg_MakePlasmaExplosion(NETMESSAGE_MAKEPLASMAEXPLOSION *messagePtr)
 {
 	if (netGameData.myGameState != NGS_Playing) {
@@ -8149,6 +8239,7 @@ static void ProcessNetMsg_MakePlasmaExplosion(NETMESSAGE_MAKEPLASMAEXPLOSION *me
 	MakePlasmaExplosion(&(messagePtr->Position), &(messagePtr->FromPosition), messagePtr->ExplosionID);
 }
 
+// Puts another Predator's three laser sights at his place and turn.
 static void ProcessNetMsg_PredatorSights(NETMESSAGE_PREDATORSIGHTS *messagePtr, NetID senderId)
 {
 	int playerIndex = PlayerIdInPlayerList(senderId);
@@ -8198,6 +8289,7 @@ static void ProcessNetMsg_PredatorSights(NETMESSAGE_PREDATORSIGHTS *messagePtr, 
 	}
 }
 
+// A player reads from the host which breakable objects and lights exist, one batch at a time, and takes away those that shouldn't, no further than the bits the message holds.
 static void ProcessNetMsg_FragmentalObjectsStatus(NETMESSAGE_FRAGMENTALOBJECTSSTATUS *messagePtr)
 {
 	int fragNumber = 0;
@@ -8297,6 +8389,7 @@ static void ProcessNetMsg_FragmentalObjectsStatus(NETMESSAGE_FRAGMENTALOBJECTSST
 	}
 }
 
+// A player reads the host's switches, link switches and track objects, one batch at a time, and sets his to match, no further than the message holds. If the two machines' lists differ (the checksums), the level's switches don't follow the host, and the log says so once.
 static void ProcessNetMsg_StrategySynch(NETMESSAGE_STRATEGYSYNCH *messagePtr)
 {
 	int objectNumber = 0;
@@ -8371,6 +8464,7 @@ static void ProcessNetMsg_StrategySynch(NETMESSAGE_STRATEGYSYNCH *messagePtr)
 	}
 }
 
+// Something of this machine's was set on fire by another player: the message has to be for this machine. The player, or an alien, remembers who did it.
 static void ProcessNetMsg_LocalObjectOnFire(NETMESSAGE_LOBONFIRE *messagePtr, NetID senderId)
 {
 	// only do this if we're playing
@@ -8413,6 +8507,7 @@ static void ProcessNetMsg_LocalObjectOnFire(NETMESSAGE_LOBONFIRE *messagePtr, Ne
 	}
 }
 
+// Reads an alien's state from the player who runs it: its animation's length has to be one that can be, and what it names has to be an alien's ghost. One not there yet is made, if its kind's model is loaded.
 static void ProcessNetMsg_AlienAIState(NETMESSAGE_ALIENAISTATE *messagePtr, NetID senderId)
 {
 	STRATEGYBLOCK *sbPtr;
@@ -8573,6 +8668,7 @@ static void ProcessNetMsg_AlienAISequenceChange(NETMESSAGE_ALIENSEQUENCECHANGE *
 	}
 }
 
+// Reads that an alien was killed: the kill is said and counted for the killer, and its ghost, which has to be an alien's, dies.
 static void ProcessNetMsg_AlienAIKilled(NETMESSAGE_ALIENAIKILLED *messagePtr, NetID senderId)
 {
 	STRATEGYBLOCK *sbPtr;
@@ -8899,6 +8995,7 @@ static void ProcessNetMsg_NpcSound(NETMESSAGE_NPCSOUND *messagePtr, NetID sender
 	}
 }
 
+// Adds to the send buffer that an NPC this machine runs was killed: its number, how it died, when, and how much of it was blown apart. Only a machine that runs the NPCs sends it.
 void AddNetMsg_NpcKilled(STRATEGYBLOCK *sbPtr, int deathCode, int deathTime, int gibbFactor)
 {
 	if (AvP.Network == I_No_Network || !AvP.NetworkAIServer)
@@ -8987,6 +9084,7 @@ static void ProcessNetMsg_NpcState(NETMESSAGE_NPCSTATE *messagePtr, NetID sender
 	NpcGhosts_ApplyState(sbPtr, messagePtr, &position, &orientation);
 }
 
+// Reads a xenoborg's head and beams: only in a game that plays as single player; the number has to be one an NPC can have, the beams ones he has, and the ghost a xenoborg's.
 static void ProcessNetMsg_NpcXenoDeltas(NETMESSAGE_NPCXENODELTAS *messagePtr, NetID senderId)
 {
 	if (netGameData.myGameState != NGS_Playing || !SameAsSinglePlayer())
@@ -9022,6 +9120,7 @@ static void ProcessNetMsg_NpcXenoDeltas(NETMESSAGE_NPCXENODELTAS *messagePtr, Ne
 	NpcGhosts_ApplyXenoDeltas(sbPtr, messagePtr);
 }
 
+// Reads that an NPC was killed: only in a game that plays as single player; its number and the time of its death have to be ones that can be, and the ghost an NPC's.
 static void ProcessNetMsg_NpcKilled(NETMESSAGE_NPCKILLED *messagePtr, NetID senderId)
 {
 	if (netGameData.myGameState != NGS_Playing || !SameAsSinglePlayer())
@@ -9059,6 +9158,7 @@ static void ProcessNetMsg_NpcKilled(NETMESSAGE_NPCKILLED *messagePtr, NetID send
 	NpcGhosts_Kill(sbPtr, messagePtr->death_code, messagePtr->death_time, messagePtr->GibbFactor);
 }
 
+// Reads where a far-away alien went: the module it goes to has to be one of the level's, and the place in it either a module it is entered from or one of its far places. Its ghost is made or moved there.
 static void ProcessNetMsg_FarAlienPosition(NETMESSAGE_FARALIENPOSITION *messagePtr, NetID senderId)
 {
 	STRATEGYBLOCK *sbPtr;
@@ -9166,6 +9266,7 @@ static void ProcessNetMsg_FarAlienPosition(NETMESSAGE_FARALIENPOSITION *messageP
 	}
 }
 
+// How long a damage message to a jointed body's section is: its header and the parts its flags say follow.
 static int GetSizeOfGhostHierarchyDamagedMessage(char *messagePtr)
 {
 	int size = sizeof(NETMESSAGE_GHOSTHIERARCHYDAMAGED_HEADER);
@@ -9190,6 +9291,7 @@ static int GetSizeOfGhostHierarchyDamagedMessage(char *messagePtr)
 	return size;
 }
 
+// Reads damage done to a jointed body's section: the parts the header's flags say follow (their length was measured on arrival), and damage applied to the ghost it names.
 static void ProcessNetMsg_GhostHierarchyDamaged(char *messagePtr, NetID senderId)
 {
 	NETMESSAGE_GHOSTHIERARCHYDAMAGED_HEADER *messageHeader = 0;
@@ -9341,6 +9443,7 @@ static void ProcessNetMsg_GhostHierarchyDamaged(char *messagePtr, NetID senderId
 	}
 }
 
+// Blows a corpse apart as another machine did: the amount has to be one a game sends, and the ghost a corpse with a body.
 static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId)
 {
 	STRATEGYBLOCK *sbPtr;
@@ -9399,6 +9502,7 @@ static void ProcessNetMsg_Gibbing(NETMESSAGE_GIBBING *messagePtr, NetID senderId
 	}
 }
 
+// Plays an alien's sound another machine played: the pitch has to be one that can be.
 static void ProcessNetMsg_SpotAlienSound(NETMESSAGE_SPOTALIENSOUND *messagePtr, NetID senderId)
 {
 	VECTORCH position;
@@ -9423,6 +9527,7 @@ static void ProcessNetMsg_SpotAlienSound(NETMESSAGE_SPOTALIENSOUND *messagePtr, 
 	PlayAlienSound((int)messagePtr->alienType, (int)messagePtr->soundCategory, messagePtr->pitch, NULL, &position);
 }
 
+// Makes a gun another player dropped: not in a game that plays as single player; its kind has to be one there is, the sender may drop only so many a second, and none is made while the game is short of blocks.
 static void ProcessNetMsg_CreateWeapon(NETMESSAGE_CREATEWEAPON *messagePtr, NetID senderId)
 {
 	// if we're not playing, ignore it
@@ -9461,6 +9566,7 @@ static void ProcessNetMsg_CreateWeapon(NETMESSAGE_CREATEWEAPON *messagePtr, NetI
 	CreateMultiplayerWeaponPickup(&messagePtr->location, messagePtr->type, &messagePtr->name[0]);
 }
 
+// Plays another sound another machine played, at its place.
 static void ProcessNetMsg_SpotOtherSound(NETMESSAGE_SPOTOTHERSOUND *messagePtr, NetID senderId)
 {
 	VECTORCH position;
@@ -9546,6 +9652,7 @@ HMODELCONTROLLER *Npc_HModelController(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Finds one of this player's own things by its network number: his body, or a thrown or fired thing of the kinds that have one.
 static STRATEGYBLOCK *FindObjectFromNetIndex(int obIndex)
 {
 	int sbIndex = 0;
@@ -9666,6 +9773,7 @@ static STRATEGYBLOCK *FindSwitchFromName(char *name)
 
 /* asigns an object id to a strategyblock, such as a projectile */
 #if 0
+// Gives one of this player's things the next network number of his.
 void AddNetGameObjectID(STRATEGYBLOCK *sbPtr)
 {
 	int *sbIdPtr = (int *)(&(sbPtr->SBname[0]));
@@ -9677,6 +9785,7 @@ void AddNetGameObjectID(STRATEGYBLOCK *sbPtr)
 /* called by host only: updates the scores for a described kill, and sends a
 game score update message */
 
+// The host counts a kill: the kill or the death against the player killed, his killer's score with the kill's worth, the species' scores, and the changes sent to everyone.
 static void UpdateNetworkGameScores(NetID playerKilledId, NetID killerId, NETGAME_CHARACTERTYPE playerKilledType, NETGAME_CHARACTERTYPE killerType)
 {
 	int playerKilledIndex;
@@ -9928,6 +10037,7 @@ void DoNetScoresForHostDeath(NETGAME_CHARACTERTYPE myType, NETGAME_CHARACTERTYPE
 	UpdateNetworkGameScores(AvPNetID, myNetworkKillerId, myType, killerType);
 }
 
+// A player's kills of every other player, added up.
 int AddUpPlayerFrags(int playerId)
 {
 	int score = 0;
@@ -9941,6 +10051,7 @@ int AddUpPlayerFrags(int playerId)
 	return score;
 }
 
+// Makes a player's name capitals, no further than a name may be.
 static void ConvertNetNameToUpperCase(char *strPtr)
 {
 	int count = 0;
@@ -9956,6 +10067,7 @@ static void ConvertNetNameToUpperCase(char *strPtr)
 Functions for determining our sequence for player update messages
 -----------------------------------------------------------------*/
 
+// Which sequence this marine's body plays for the others, from whether he is alive, moving, firing, crouching or jumping, and his weapon.
 static MARINE_SEQUENCE GetMyMarineSequence(void)
 {
 	int playerIsMoving = 0;
@@ -10144,6 +10256,7 @@ static MARINE_SEQUENCE GetMyMarineSequence(void)
 	}
 }
 
+// Which sequence this alien's body plays for the others, from whether it is alive, moving, attacking, crouching or jumping.
 static ALIEN_SEQUENCE GetMyAlienSequence(void)
 {
 	int playerIsMoving = 0;
@@ -10441,6 +10554,7 @@ static ALIEN_SEQUENCE GetMyAlienSequence(void)
 	}
 }
 
+// Which sequence this Predator's body plays for the others, from whether he is alive, moving, firing, crouching or jumping, and his weapon.
 static PREDATOR_SEQUENCE GetMyPredatorSequence(void)
 {
 	int playerIsMoving = 0;
@@ -10724,6 +10838,7 @@ void TransmitEndOfGameNetMsg(void)
 	netGameData.stateCheckTimeDelay = 3 * ONE_FIXED;
 }
 
+// Tells everyone this player is leaving: the send buffer is emptied, and the message sent NET_MESSAGEITERATIONS times, at once.
 void TransmitPlayerLeavingNetMsg(void)
 {
 	/* first, initialise the send buffer: this means that we may loose some stacked
@@ -10737,6 +10852,7 @@ void TransmitPlayerLeavingNetMsg(void)
 	}
 }
 
+// Tells everyone the game starts: the send buffer is emptied, and the message sent NET_MESSAGEITERATIONS times, at once.
 void TransmitStartGameNetMsg(void)
 {
 	/* first, initialise the send buffer: this means that we may loose some stacked
@@ -10754,6 +10870,7 @@ void TransmitStartGameNetMsg(void)
 Stuff for assigning starting positions to network players
 ---------------------------------------------------------------------*/
 #if 0
+// Compiled out: the older way of putting a player at a start.
 void TeleportNetPlayerToAStartingPosition(STRATEGYBLOCK *playerSbPtr, int startOfGame)
 {
 	int numStartPositions;
@@ -10886,18 +11003,18 @@ void TeleportNetPlayerToAStartingPosition(STRATEGYBLOCK *playerSbPtr, int startO
   Where a player goes on a level with no multiplayer starts. None of the 32 single player levels has any.
   ----------------------------------------------------------------------*/
 
-extern VECTORCH PlayerStartLocation;
-extern MATRIXCH PlayerStartMat;
+extern VECTORCH PlayerStartLocation;   // the level's own start, for a level with no multiplayer start
+extern MATRIXCH PlayerStartMat;   // and its turn
 
 // Everything about the spot that this looks at: a body is 450 mm from middle to edge, with its "position" at its
 // feet (CollisionExtents, in extents.cpp). The lines are cast from about chest height.
 static const int kChestHeight = 1000;
 static const int kBodyWidth = 500; // the 450, and a little to spare
-static const int kMostStepDown = 800;
-static const int kMostStepUp = 400;
+static const int kMostStepDown = 800;   // the most a body may step down to a place beside the teammate
+static const int kMostStepUp = 400;   // the most a body may step up
 // How far above the floor a level's start can be, and how far above his feet the line looking for that floor begins.
 static const int kMostDropFromAStart = 8000;
-static const int kLookForTheFloorFromAbove = 300;
+static const int kLookForTheFloorFromAbove = 300;   // how far above the feet the line looking for the floor starts
 
 // How tall this player stands, which depends on what he is: a Marine 1950 mm, an Alien 2033 and a Predator 2098.
 // A place that only just has room for a Marine's head would leave a Predator stuck.
@@ -11144,6 +11261,7 @@ static void BringThisSpotIntoPlay(VECTORCH const *spot)
 // A teammate this far from the level's start has gone on ahead: 10 metres, in millimetres.
 static const int kFarFromTheStart = 10000;
 
+// Puts a player where there is no multiplayer start: in a cooperative campaign beside a living teammate, else at the level's own start.
 static void PlacePlayerWithNoMultiplayerStart(STRATEGYBLOCK *playerSbPtr)
 {
 	int playerNumber = PlayerIdInPlayerList(AvPNetID);
@@ -11209,6 +11327,7 @@ static void PlacePlayerWithNoMultiplayerStart(STRATEGYBLOCK *playerSbPtr)
 	PutPlayerAt(playerSbPtr, &place, &PlayerStartMat);
 }
 
+// Puts a player at a start: in a cooperative campaign as for a level with none, and after a restart by its seed. Otherwise, with the game's time he can't be hurt, at a start of his species: going round from a random one, the first with no other player within 20 m, or else the one whose nearest player is farthest away.
 void TeleportNetPlayerToAStartingPosition(STRATEGYBLOCK *playerSbPtr, int startOfGame)
 {
 	int numStartPositions = 0;
@@ -11462,8 +11581,9 @@ void StartOfGame_PlayerPlacement(STRATEGYBLOCK *playerSbPtr, int seed)
    ---------------------------------------------------*/
 #define logNetGameProcesses 0
 #if logNetGameProcesses
-static FILE *netLogfile;
+static FILE *netLogfile;   // the network log while it is open; compiled out
 #endif
+// Would start the network log, NETINFO.TXT. Compiled out (logNetGameProcesses is 0).
 void InitNetLog(void)
 {
 #if logNetGameProcesses
@@ -11473,6 +11593,7 @@ void InitNetLog(void)
 #endif
 }
 
+// Would add a line to the network log. Compiled out (logNetGameProcesses is 0).
 void LogNetInfo(char *_msg)
 {
 #if logNetGameProcesses
@@ -11487,11 +11608,12 @@ void LogNetInfo(char *_msg)
 #endif
 }
 
-DISPLAYBLOCK PlayersMirrorImage;
-STRATEGYBLOCK PlayersMirrorImageSB;
-NETGHOSTDATABLOCK PlayersMirrorGhost;
-DYNAMICSBLOCK PlayersMirrorDynBlock;
+DISPLAYBLOCK PlayersMirrorImage;   // the player's image in a mirror: its display block
+STRATEGYBLOCK PlayersMirrorImageSB;   // its strategy block
+NETGHOSTDATABLOCK PlayersMirrorGhost;   // its ghost's data
+DYNAMICSBLOCK PlayersMirrorDynBlock;   // its dynamics block
 
+// Whether this level has a mirror the player is seen in: e3demo, e3demosp and derelict.
 BOOL Current_Level_Requires_Mirror_Image()
 {
 	if ((!_stricmp(LevelName, "e3demo")) || (!_stricmp(LevelName, "e3demosp")) || (!_stricmp(LevelName, "derelict"))) {
@@ -11501,6 +11623,7 @@ BOOL Current_Level_Requires_Mirror_Image()
 	return FALSE;
 }
 
+// Makes the player's image in a mirror, a ghost of his own species, with its body.
 void CreatePlayersImageInMirror(void)
 {
 	AVP_BEHAVIOUR_TYPE type;
@@ -11584,6 +11707,7 @@ void CreatePlayersImageInMirror(void)
 	ProveHModel(sbPtr->SBdptr->HModelControlBlock, sbPtr->SBdptr);
 }
 
+// Lets go of the mirror image's body, when the level has a mirror.
 void DeallocatePlayersMirrorImage()
 {
 #if MIRRORING_ON
@@ -11596,6 +11720,7 @@ void DeallocatePlayersMirrorImage()
 #endif
 }
 
+// Draws the player's image in the mirror: the sequence his body plays, his weapon and his firing, reflected.
 void RenderPlayersImageInMirror(void)
 {
 	STRATEGYBLOCK *sbPtr = &PlayersMirrorImageSB;
@@ -11830,6 +11955,7 @@ static void Inform_PlayerHasDied(NetID killer, NetID victim, NETGAME_CHARACTERTY
 	}
 }
 
+// Says on screen that a player killed an alien, of which kind, with the weapon's icon.
 static void Inform_AiHasDied(NetID killer, ALIEN_TYPE type, char weaponIcon)
 {
 	int killerIndex = PlayerIdInPlayerList(killer);
@@ -11865,6 +11991,7 @@ static void Inform_AiHasDied(NetID killer, ALIEN_TYPE type, char weaponIcon)
 	}
 }
 
+// Says on screen that a player has left.
 static void Inform_PlayerHasLeft(NetID player)
 {
 	int playerIndex = PlayerIdInPlayerList(player);
@@ -11877,6 +12004,7 @@ static void Inform_PlayerHasLeft(NetID player)
 	NetworkGameConsoleMessage(TEXTSTRING_MULTIPLAYERCONSOLE_LEAVEGAME, netGameData.playerData[playerIndex].name, 0);
 }
 
+// Says on screen that a player has joined.
 static void Inform_PlayerHasJoined(NetID player)
 {
 	int playerIndex = PlayerIdInPlayerList(player);
@@ -11889,6 +12017,7 @@ static void Inform_PlayerHasJoined(NetID player)
 	NetworkGameConsoleMessage(TEXTSTRING_MULTIPLAYERCONSOLE_JOINGAME, netGameData.playerData[playerIndex].name, 0);
 }
 
+// Says on screen that a player has connected.
 static void Inform_PlayerHasConnected(NetID player)
 {
 	int playerIndex = PlayerIdInPlayerList(player);
@@ -11901,6 +12030,7 @@ static void Inform_PlayerHasConnected(NetID player)
 	NetworkGameConsoleMessage(TEXTSTRING_MULTIPLAYERCONSOLE_CONNECTGAME, netGameData.playerData[playerIndex].name, 0);
 }
 
+// Sets or clears a breakable object's bit in the status the host sends.
 static void WriteFragmentStatus(int fragmentNumber, int status)
 {
 	int n = fragmentNumber >> 3;
@@ -11916,6 +12046,7 @@ static void WriteFragmentStatus(int fragmentNumber, int status)
 	}
 }
 
+// A breakable object's bit in the status the host sent.
 static int ReadFragmentStatus(int fragmentNumber)
 {
 	int n = fragmentNumber >> 3;
@@ -11925,6 +12056,7 @@ static int ReadFragmentStatus(int fragmentNumber)
 	return((*ptr)&mask);
 }
 
+// Puts a switch's or track object's state, two bits, into the state the host sends.
 static void WriteStrategySynch(int objectNumber, int status)
 {
 	int n = objectNumber >> 2;
@@ -11935,6 +12067,7 @@ static void WriteStrategySynch(int objectNumber, int status)
 	*ptr |= (status & 3) << shift;
 }
 
+// A switch's or track object's state, two bits, in the state the host sent.
 static int ReadStrategySynch(int objectNumber)
 {
 	int n = objectNumber >> 2;
@@ -11945,6 +12078,7 @@ static int ReadStrategySynch(int objectNumber)
 }
 
 #if 1
+// How much a kill is worth against this player, from his scores for and against: in a game of three or more, a player doing well is worth more.
 static int GetDynamicScoreMultiplier(int playerKilledIndex, int killerIndex)
 {
 	int scoreFor;
@@ -11994,6 +12128,7 @@ static int GetDynamicScoreMultiplier(int playerKilledIndex, int killerIndex)
 	return mult;
 }
 #else
+// Compiled out: the older multiplier, from each player's score against the others'.
 static int GetDynamicScoreMultiplier(int playerKilledIndex, int killerIndex)
 {
 	int i;
@@ -12051,6 +12186,7 @@ static int GetDynamicScoreMultiplier(int playerKilledIndex, int killerIndex)
 }
 #endif
 
+// What a kill scores in this game: the base value, nothing for the wrong species in a tag game or a cooperative deathmatch, minus the base value for a player who killed himself, and times the multiplier.
 static int GetNetScoreForKill(int playerKilledIndex, int killerIndex)
 {
 	NETGAME_CHARACTERTYPE killerType = netGameData.playerData[killerIndex].characterType;
@@ -12102,6 +12238,7 @@ static int GetNetScoreForKill(int playerKilledIndex, int killerIndex)
 	return score;
 }
 
+// The host's Last Man Standing check, now and then: when the marines are all dead, the count to a restart, with the next alien chosen.
 static void CheckLastManStandingState()
 {
 	// make sure that ther is at least 1 alien and 1 non-alien
@@ -12234,6 +12371,7 @@ static void CheckLastManStandingState()
 	}
 }
 
+// Restarts a Last Man Standing game: the chosen player becomes the alien and the others marines, at their starts.
 static void Handle_LastManStanding_Restart(NetID alienID, int seed)
 {
 	// if we're not playing, ignore it
@@ -12274,6 +12412,7 @@ static void Handle_LastManStanding_Restart(NetID alienID, int seed)
 	PrintStringTableEntryInConsole(TEXTSTRING_MULTIPLAYER_LMS_GO);
 }
 
+// Says on screen who will be the alien in the next Last Man Standing round.
 static void Handle_LastManStanding_RestartInfo(NetID alienID)
 {
 	// if we're not playing, ignore it
@@ -12291,6 +12430,7 @@ static void Handle_LastManStanding_RestartInfo(NetID alienID)
 	}
 }
 
+// Says on screen who is the last man standing.
 static void Handle_LastManStanding_LastMan(NetID marineID)
 {
 	// if we're not playing, ignore it
@@ -12308,6 +12448,7 @@ static void Handle_LastManStanding_LastMan(NetID marineID)
 	}
 }
 
+// Says on screen the count to a Last Man Standing restart, or (255) that every marine is dead and the host is awaited.
 static void Handle_LastManStanding_RestartTimer(unsigned char time)
 {
 	// if we're not playing, ignore it
@@ -12329,6 +12470,7 @@ static void Handle_LastManStanding_RestartTimer(unsigned char time)
 	}
 }
 
+// How many players are of a species.
 static int CountPlayersOfType(NETGAME_CHARACTERTYPE species)
 {
 	int numPredators = 0;
@@ -12346,6 +12488,7 @@ static int CountPlayersOfType(NETGAME_CHARACTERTYPE species)
 	return numPredators;
 }
 
+// The host's tag check, now and then: with no one of the tag species left, the player with the lowest score becomes it.
 static void CheckSpeciesTagState()
 {
 	NETGAME_CHARACTERTYPE tagSpecies = NGCT_Predator;
@@ -12389,6 +12532,7 @@ static void CheckSpeciesTagState()
 }
 
 
+// In a tag game, the named player becomes the tag species.
 static void Handle_SpeciesTag_NewPersonIt(NetID predatorID)
 {
 	// if we're not playing, ignore it
@@ -12410,6 +12554,7 @@ static void Handle_SpeciesTag_NewPersonIt(NetID predatorID)
 	netGameData.stateCheckTimeDelay = 5 * ONE_FIXED;
 }
 
+// Makes the game every player for himself; not in a game that plays as single player.
 void ChangeNetGameType_Individual()
 {
 	// A campaign is a co-op game all the way through, as single player has no other kind
@@ -12420,6 +12565,7 @@ void ChangeNetGameType_Individual()
 	netGameData.gameType = NGT_Individual;
 }
 
+// Makes the game a cooperative deathmatch; not in a game that plays as single player.
 void ChangeNetGameType_Coop()
 {
 	// A campaign is a co-op game all the way through, as single player has no other kind
@@ -12430,6 +12576,7 @@ void ChangeNetGameType_Coop()
 	netGameData.gameType = NGT_CoopDeathmatch;
 }
 
+// Makes the game Last Man Standing; not in a game that plays as single player.
 void ChangeNetGameType_LastManStanding()
 {
 	// A campaign is a co-op game all the way through, as single player has no other kind
@@ -12442,6 +12589,7 @@ void ChangeNetGameType_LastManStanding()
 	netGameData.stateCheckTimeDelay = 0;
 }
 
+// Makes the game Predator Tag; not in a game that plays as single player.
 void ChangeNetGameType_PredatorTag()
 {
 	// A campaign is a co-op game all the way through, as single player has no other kind
@@ -12465,6 +12613,7 @@ static void NetworkGameConsoleMessage(enum TEXTSTRING_ID stringID, const char *n
 	NetworkGameConsoleMessageWithWeaponIcon(stringID, name1, name2, 0);
 }
 
+// Shows a console line made from a text with the names, %1 and %2, and the weapon's icon put in, no further than the buffer and a name's length.
 static void NetworkGameConsoleMessageWithWeaponIcon(enum TEXTSTRING_ID stringID, const char *name1, const char *name2, const char *weaponSymbol)
 {
 	// We build the message in OnScreenMessageBuffer, which holds 300 bytes:
@@ -12527,8 +12676,8 @@ static void NetworkGameConsoleMessageWithWeaponIcon(enum TEXTSTRING_ID stringID,
 
 static_assert(NGSCT_Pistols == kClassPistols && NGSCT_Shotgun == kClassShotgun && NGSCT_Revolver == kClassRevolver && NGSCT_M79 == kClassM79, "marine_classes.h has to number the classes as NGSCT_ does");
 
-static int CharacterTypesAvailable[NUM_PC_TYPES];
-static int CharacterSubTypesAvailable[NUM_PC_SUBTYPES];
+static int CharacterTypesAvailable[NUM_PC_TYPES];   // how many more of each species may be taken (DetermineAvailableCharacterTypes)
+static int CharacterSubTypesAvailable[NUM_PC_SUBTYPES];   // and of each marine kind
 
 // In a campaign everyone plays the species its levels were written for, because a level's objects, and
 // who fights whom in it, go by what the player is. A marine is a plain marine, since the kit is single
@@ -12569,6 +12718,7 @@ static void CampaignFixesWhoMayBeWhat(void)
 	}
 }
 
+// Works out how many of each species and marine kind may still be taken, from the game's limits and its allowed weapons, counting those taken when ConsiderUsedCharacters says so. Gives how many players there is room for in all: the marines, aliens and predators added up.
 int DetermineAvailableCharacterTypes(bool ConsiderUsedCharacters)
 {
 	int i;
@@ -12785,6 +12935,7 @@ int DetermineAvailableCharacterTypes(bool ConsiderUsedCharacters)
 	       CharacterTypesAvailable[NGCT_Predator];
 }
 
+// The next species, or marine kind, the player may pick, going forwards or backwards; in a tag game or Last Man Standing, only the one allowed.
 void GetNextAllowedSpecies(int *species, BOOL search_forwards)
 {
 	int count = 0;
@@ -12937,6 +13088,7 @@ void GetNextAllowedSpecies(int *species, BOOL search_forwards)
 	*species = 0;
 }
 
+// In a tag game, which species this player is next, when he was the tag species and died.
 void SpeciesTag_DetermineMyNextCharacterType()
 {
 	NETGAME_CHARACTERTYPE tagSpecies;
@@ -13139,6 +13291,7 @@ void ShowNearestPlayersName()
 }
 
 
+// Brings every pickup back once the players' scores have gone up by the points the game asks for, and tells everyone.
 static void CheckForPointBasedObjectRespawn()
 {
 	int score = 0;
@@ -13172,6 +13325,7 @@ static void CheckForPointBasedObjectRespawn()
 }
 
 
+// How many lives are left: the game's shared or own lives, less the deaths counted.
 static int CountMultiplayerLivesLeft()
 {
 	int livesUsed = 0;
@@ -13230,6 +13384,7 @@ static int CountMultiplayerLivesLeft()
 	return (netGameData.maxLives - livesUsed);
 }
 
+// Whether this player has any lives left: always in a game with no limit, or of a kind lives don't count in.
 BOOL AreThereAnyLivesLeft()
 {
 	if (netGameData.maxLives == 0) {
@@ -13278,6 +13433,7 @@ static void Coop_ShowWhoIsAlive(void)
 	}
 }
 
+// Draws the end-of-game screen: every player's name and score, and their kills of one another.
 void DoMultiplayerEndGameScreen(void)
 {
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
@@ -13549,6 +13705,7 @@ void DoMultiplayerEndGameScreen(void)
 	}
 }
 
+// Whether this player can score in this game at all.
 static BOOL IsItPossibleToScore()
 {
 	if (CalculateMyScore()) {
@@ -13602,6 +13759,7 @@ static BOOL IsItPossibleToScore()
 	return TRUE;
 }
 
+// Draws the multiplayer part of the HUD: the scores while they are shown or the player is dead, the name of who he watches, and his score and lives.
 void DoMultiplayerSpecificHud()
 {
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
@@ -13686,6 +13844,7 @@ void DoMultiplayerSpecificHud()
 	}
 }
 
+// Watches the next living player, once in two frames at most.
 void GetNextMultiplayerObservedPlayer()
 {
 	static int LastFrameTried;
@@ -13735,6 +13894,7 @@ void GetNextMultiplayerObservedPlayer()
 	}
 }
 
+// Stops watching another player, with gravity back on.
 void TurnOffMultiplayerObserveMode()
 {
 	if (MultiplayerObservedPlayer)
@@ -13746,6 +13906,7 @@ void TurnOffMultiplayerObserveMode()
 	}
 }
 
+// Stops watching a player who has left or died.
 void CheckStateOfObservedPlayer()
 {
 	int index = PlayerIdInPlayerList(MultiplayerObservedPlayer);
@@ -13769,6 +13930,7 @@ void CheckStateOfObservedPlayer()
 	}
 }
 
+// This player's score: in a cooperative game the aliens he killed times their values, else his score.
 static int CalculateMyScore()
 {
 	int myIndex = PlayerIdInPlayerList(AvPNetID);
@@ -13792,6 +13954,7 @@ static int CalculateMyScore()
 	}
 }
 
+// The host sends one player's scores every two seconds, in turn, and the species' scores in a cooperative deathmatch.
 static void PeriodicScoreUpdate()
 {
 	static unsigned int timer = 0;
@@ -13829,6 +13992,7 @@ static void PeriodicScoreUpdate()
 	}
 }
 
+// A checksum of the level's switches, link switches and track objects, from their names and order, so two machines can tell whether their lists match. Never 0.
 static int GetStrategySynchObjectChecksum()
 {
 	/*
@@ -13895,6 +14059,7 @@ bool Coop_EveryoneIsDead(void)
 // player alone waits as long as he likes, as in single player.
 static const int kSecondsToWaitWithOthersWatching = 10;
 
+// In a cooperative game, while this player is out: he watches someone else, and the host, when everyone is out, ends the level on a key or after a while.
 void Coop_WhileOut(bool asksToChangeWhoHeWatches)
 {
 	static int everyoneOutFor = 0;
@@ -13941,6 +14106,7 @@ void Coop_WhileOut(bool asksToChangeWhoHeWatches)
 	}
 }
 
+// Whether this game plays as single player: no network, or a cooperative campaign.
 bool SameAsSinglePlayer(void)
 {
 	return AvP.Network == I_No_Network || netGameData.coopCampaign != kCampaignNone;
@@ -13951,10 +14117,11 @@ static bool coopLevelChangeIsDue = false;
 
 // The level just finished, for the next loading screen to name, or -1. And whether that was the last level, for the page after the game.
 static int coopFinishedPlace = -1;
-static bool coopCampaignIsOver = false;
+static bool coopCampaignIsOver = false;   // whether the campaign is over
 
-static void Coop_LevelStopsRunning(void);
+static void Coop_LevelStopsRunning(void);   // the level stops running: defined below
 
+// Goes to a place of the cooperative campaign: the level ends, the kit is kept, and the campaign is over past its last place.
 static void Coop_GoToPlace(int place)
 {
 	Coop_LevelStopsRunning();
@@ -13990,11 +14157,11 @@ static void Coop_GoToPlace(int place)
   who turns up after that is let straight in, because the host answers anyone who asks once the level is running. What these messages can do is only move that moment, so a player who lies about being ready only starts the level sooner.
   ----------------------------------------------------------------------*/
 static DWORD const kMostWaitOnLoadingScreenMilliseconds = 60000;
-static DWORD const kSayReadyEveryMilliseconds = 1000;
+static DWORD const kSayReadyEveryMilliseconds = 1000;   // how often a player on the loading screen says he is ready
 
-static bool coopPlaceIsReady[NET_MAXPLAYERS];
-static bool coopGoHasCome = false;
-static bool coopLevelIsRunningOnHost = false;
+static bool coopPlaceIsReady[NET_MAXPLAYERS];   // which places are ready on the loading screen, as the host has heard
+static bool coopGoHasCome = false;   // whether the host has said go
+static bool coopLevelIsRunningOnHost = false;   // whether the cooperative level is running on the host
 
 // The host keeps answering "go" while a level runs, and it mustn't say so once the next one is loading.
 static void Coop_LevelStopsRunning(void)
@@ -14002,10 +14169,11 @@ static void Coop_LevelStopsRunning(void)
 	coopLevelIsRunningOnHost = false;
 }
 
-static bool coopThisPlayerPressed = false;
-static DWORD coopPressedAt = 0;
-static DWORD coopLastSaidReadyAt = 0;
+static bool coopThisPlayerPressed = false;   // whether this player has pressed a key on the loading screen
+static DWORD coopPressedAt = 0;   // when he pressed it
+static DWORD coopLastSaidReadyAt = 0;   // when he last said he is ready
 
+// Adds a cooperative message of this kind, with nothing after its heading, to the send buffer, when there is room for it.
 static void AddNetMsg_CoopWithNothingElse(NETMESSAGETYPE type)
 {
 	int const headerSize = sizeof(NETMESSAGEHEADER);
@@ -14022,6 +14190,7 @@ static void AddNetMsg_CoopWithNothingElse(NETMESSAGETYPE type)
 	headerPtr->type = (unsigned char)type;
 }
 
+// The loading screen of a cooperative level starts: nobody is ready yet.
 void Coop_WaitOnLoadingScreenBegins(void)
 {
 	netGameData.coopWaitingFor = 0;
@@ -14031,6 +14200,7 @@ void Coop_WaitOnLoadingScreenBegins(void)
 	coopThisPlayerPressed = false;
 }
 
+// Whether the cooperative level may start: once this player has pressed a key, and everyone else is ready or the wait is long enough. The host tells everyone to go; a player says he is ready every second.
 bool Coop_MayStartLevel(bool keyHasBeenPressed)
 {
 	DWORD const now = Platform_TickCount();
@@ -14087,6 +14257,7 @@ bool Coop_MayStartLevel(bool keyHasBeenPressed)
 	return false;
 }
 
+// The host notes that a player is ready for the cooperative level, and once the level runs, tells everyone to go, at most so many times a second.
 static void ProcessNetMsg_CoopReady(NetID senderId)
 {
 	if (AvP.Network != I_Host || !SameAsSinglePlayer())
@@ -14113,6 +14284,7 @@ static void ProcessNetMsg_CoopReady(NetID senderId)
 	}
 }
 
+// A player in a cooperative game notes that the host said go.
 static void ProcessNetMsg_CoopGo(void)
 {
 	if (AvP.Network == I_Peer && SameAsSinglePlayer())
@@ -14121,6 +14293,7 @@ static void ProcessNetMsg_CoopGo(void)
 	}
 }
 
+// Adds a message to the send buffer: the next place of the cooperative campaign, which the host sends. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 void AddNetMsg_CoopNextLevel(int place)
 {
 	NETMESSAGEHEADER *headerPtr;
@@ -14145,6 +14318,7 @@ void AddNetMsg_CoopNextLevel(int place)
 	messagePtr->place = (unsigned char)place;
 }
 
+// The level's end was reached: the host tells everyone the next place, sends it at once, and goes there.
 void Coop_LevelEndReached(void)
 {
 	// For proof that the same chain reached the end on every machine. Only a test run writes this, in the log, because a level's end happens once.
@@ -14166,6 +14340,7 @@ void Coop_LevelEndReached(void)
 	Coop_GoToPlace(place);
 }
 
+// A player goes to the next place of the cooperative campaign the host names, if the campaign can go there.
 static void ProcessNetMsg_CoopNextLevel(NETMESSAGE_COOPNEXTLEVEL *messagePtr)
 {
 	if (AvP.Network != I_Peer)
@@ -14187,15 +14362,16 @@ static void ProcessNetMsg_CoopNextLevel(NETMESSAGE_COOPNEXTLEVEL *messagePtr)
   ----------------------------------------------------------------------*/
 static NETMESSAGE_COOPCAMPAIGNCHOICE coopChoice;
 static bool coopChoiceIsInUse = false;   // a host: this game came from the page, so the choice is said. A joiner: one has been taken
-static DWORD coopLastSaidAt = 0;
-static int coopMyMapAnswer = kCoopMapIsMissing;
-static int coopMyLastAnswerSaid = -1;
-static unsigned int coopChoiceLastAnswered = 0;
+static DWORD coopLastSaidAt = 0;   // when the host or a joiner last said the choice or the answer
+static int coopMyMapAnswer = kCoopMapIsMissing;   // this player's answer about the chosen map
+static int coopMyLastAnswerSaid = -1;   // the answer he last said
+static unsigned int coopChoiceLastAnswered = 0;   // the choice's number he last answered
 
 // What a host has heard from each player, for the choice it's on. kCoopNoAnswerYet until they say.
 static int const kCoopNoAnswerYet = -1;
-static int coopMapAnswers[NET_MAXPLAYERS];
+static int coopMapAnswers[NET_MAXPLAYERS];   // each player's answer, by place
 
+// Forgets every player's answer about the map.
 static void Coop_ForgetTheAnswers(void)
 {
 	for (int place = 0; place < NET_MAXPLAYERS; place++)
@@ -14204,6 +14380,7 @@ static void Coop_ForgetTheAnswers(void)
 	}
 }
 
+// Forgets the cooperative lobby, its choice and every answer.
 static void Coop_ForgetTheLobby(void)
 {
 	coopLobbyState = kCoopLobbyNone;
@@ -14220,6 +14397,7 @@ static void Coop_ForgetTheLobby(void)
 	Coop_ForgetTheAnswers();
 }
 
+// The host opens the cooperative lobby.
 void Net_CoopLobbyOpens(void)
 {
 	Coop_ForgetTheLobby();
@@ -14227,32 +14405,38 @@ void Net_CoopLobbyOpens(void)
 	coopChoiceIsInUse = true;
 }
 
+// This player joined the cooperative lobby, in the state the host gave, if it is one there is.
 void Net_CoopLobbyJoined(int state)
 {
 	Coop_ForgetTheLobby();
 	coopLobbyState = CoopLobby_StateIsReal(state) ? state : kCoopLobbyNone;
 }
 
+// The cooperative lobby ends.
 void Net_CoopLobbyEnds(void)
 {
 	coopLobbyState = kCoopLobbyNone;
 }
 
+// Whether a choice of campaign is heard.
 bool Net_CoopChoiceIsHeard(void)
 {
 	return coopChoiceIsInUse;
 }
 
+// Whether the host has started the cooperative game.
 bool Net_CoopHostHasStarted(void)
 {
 	return coopHostHasStarted;
 }
 
+// This player's answer about the chosen map.
 int Net_CoopMyMapAnswer(void)
 {
 	return coopMyMapAnswer;
 }
 
+// Whether the player at a place has the chosen map.
 bool Net_CoopPlayerHasTheMap(int place)
 {
 	return NetNumberFitsTable(place, NET_MAXPLAYERS) && coopMapAnswers[place] == kCoopMapIsHere;
@@ -14282,6 +14466,7 @@ static void Coop_ChoiceFromTheRows(NETMESSAGE_COOPCAMPAIGNCHOICE &choice)
 	}
 }
 
+// Adds a message to the send buffer: the host's choice of cooperative campaign. Nothing is added when the buffer has no room for it.
 static void AddNetMsg_CoopCampaignChoice(void)
 {
 	int const headerSize = sizeof(NETMESSAGEHEADER);
@@ -14302,6 +14487,7 @@ static void AddNetMsg_CoopCampaignChoice(void)
 	*messagePtr = coopChoice;
 }
 
+// The host says his choice of campaign again, at most once a second, or at once with a new number when it changed.
 void Net_CoopHostSays(void)
 {
 	if (AvP.Network != I_Host || !coopChoiceIsInUse)
@@ -14329,6 +14515,7 @@ void Net_CoopHostSays(void)
 	AddNetMsg_CoopCampaignChoice();
 }
 
+// The host starts the cooperative game: the choice says so, sent at once.
 void Net_CoopHostStarts(void)
 {
 	coopHostHasStarted = true;
@@ -14357,6 +14544,7 @@ static int Coop_WorkOutMyMapAnswer(void)
 	return CoopMap_Answer(haveIt, size, sum, coopChoice.mapSize, coopChoice.mapSum);
 }
 
+// A player in the cooperative lobby reads the host's choice of campaign: a repeat, an older one or one after the start is refused, and so is one the choice's own rules refuse (CoopChoice_WhyRefused). It is kept, and the player works out his answer about the map.
 static void ProcessNetMsg_CoopCampaignChoice(NETMESSAGE_COOPCAMPAIGNCHOICE *messagePtr)
 {
 	// Once a joiner is in the game it has what it needs. This is still said, for anyone arriving late.
@@ -14411,6 +14599,7 @@ static void ProcessNetMsg_CoopCampaignChoice(NETMESSAGE_COOPCAMPAIGNCHOICE *mess
 	coopMyMapAnswer = Coop_WorkOutMyMapAnswer();
 }
 
+// Adds a message to the send buffer: this player's answer about the chosen map. Nothing is added when the buffer has no room for it.
 static void AddNetMsg_CoopMapAnswer(void)
 {
 	int const headerSize = sizeof(NETMESSAGEHEADER);
@@ -14432,6 +14621,7 @@ static void AddNetMsg_CoopMapAnswer(void)
 	messagePtr->answer = (unsigned char)coopMyMapAnswer;
 }
 
+// A player in the lobby says his answer about the map, every two seconds, or when it changed, but never twice in half a second.
 void Net_CoopJoinerSays(void)
 {
 	// Nothing to answer yet, or nobody is listening any more
@@ -14460,6 +14650,7 @@ void Net_CoopJoinerSays(void)
 	AddNetMsg_CoopMapAnswer();
 }
 
+// The host reads a player's answer about the chosen map, before the game starts, if the answer's rules allow it (CoopAnswer_WhyRefused).
 static void ProcessNetMsg_CoopMapAnswer(NETMESSAGE_COOPMAPANSWER *messagePtr, NetID senderId)
 {
 	// A joiner never hears these, and they aren't passed on. One that crosses the host's Start on its way has nothing left to say.
@@ -14484,6 +14675,7 @@ static void ProcessNetMsg_CoopMapAnswer(NETMESSAGE_COOPMAPANSWER *messagePtr, Ne
 	}
 }
 
+// Takes the cooperative campaign's settings into the game: its kind, speed, map, difficulty and species.
 void Net_CoopTakeTheCampaign(void)
 {
 	netGameData.gameType = NGT_Coop;
@@ -14511,6 +14703,7 @@ void Net_CoopTakeTheCampaign(void)
 	}
 }
 
+// Takes the campaign's species as this player's.
 void Coop_TakeCampaignSpecies(void)
 {
 	switch (netGameData.coopCampaign)
@@ -14536,6 +14729,7 @@ void Coop_TakeCampaignSpecies(void)
 	}
 }
 
+// Whether the cooperative campaign is over.
 bool Coop_TheCampaignIsOver(void)
 {
 	return coopCampaignIsOver;
@@ -14554,7 +14748,7 @@ bool Coop_LevelCompleteLine(char *line, size_t room)
 	return true;
 }
 
-// "Waiting for: Hicks", once this player has pressed a key and is waiting for others
+// "Waiting for: Ripley", once this player has pressed a key and is waiting for others
 bool Coop_WaitingForLine(char *line, size_t room)
 {
 	if (!coopThisPlayerPressed)
@@ -14572,11 +14766,13 @@ bool Coop_WaitingForLine(char *line, size_t room)
 	return CoopWaiting_Line(line, room, GetTextString(TEXTSTRING_COOP_WAITING_FOR), netGameData.coopWaitingFor, names, NET_PLAYERNAMELENGTH, PlayerIdInPlayerList(AvPNetID));
 }
 
+// Whether a cooperative level change is due.
 bool Coop_LevelChangeIsDue(void)
 {
 	return coopLevelChangeIsDue;
 }
 
+// A cooperative level change starts: the send buffer and the level's state are emptied, and every player is alive again.
 void Coop_LevelChangeHasStarted(void)
 {
 	coopLevelChangeIsDue = false;
@@ -14604,23 +14800,27 @@ void Coop_LevelChangeHasStarted(void)
   Things that only happen on one machine, and have to reach all of them. See level_events.h.
   ----------------------------------------------------------------------*/
 
-static LevelEventList levelEvents;
+static LevelEventList levelEvents;   // the level's events (LevelEvents_ below)
 
+// A new level: its list of events is emptied.
 void LevelEvents_NewLevel(void)
 {
 	LevelEvents_Empty(&levelEvents);
 }
 
+// The level starts again: what happened is forgotten, the events stay.
 void LevelEvents_LevelStartsAgain(void)
 {
 	LevelEvents_ForgetWhatHappened(&levelEvents);
 }
 
+// Notes an event of the level: its source, its target and its request.
 void LevelEvents_Note(const char *sourceName, const char *targetName, int request)
 {
 	LevelEvents_Add(&levelEvents, sourceName, targetName, request, false);
 }
 
+// Notes an event of the level that happens at a place.
 void LevelEvents_NoteItem(const char *sourceName, const char *targetName, int request, int x, int y, int z)
 {
 	if (LevelEvents_Add(&levelEvents, sourceName, targetName, request, true))
@@ -14634,6 +14834,7 @@ void LevelEvents_NoteItem(const char *sourceName, const char *targetName, int re
 	}
 }
 
+// Adds a message to the send buffer: an event of the level, of this kind, from the source it names. Sent only while the game is on. Nothing is added when the buffer has no room for it (NoteSendBufferFull).
 static void AddNetMsg_LevelEvent(NETMESSAGETYPE type, const char *source)
 {
 	int const headerSize = sizeof(NETMESSAGEHEADER);
@@ -14703,6 +14904,7 @@ static void LevelEvents_SetOff(LevelEvent *event)
 	RequestState(target, event->request, NULL);
 }
 
+// An event of the level happened on this machine, in a game that plays as single player: the log says so once, and the host tells everyone, or a player asks the host when the event allows.
 void LevelEvents_Happened(const char *sourceName)
 {
 	if (AvP.Network == I_No_Network || !SameAsSinglePlayer())
@@ -14785,6 +14987,7 @@ static void ProcessNetMsg_LevelEventAsk(NETMESSAGE_LEVELEVENT *messagePtr, NetID
   For the hostile test run only. Nothing else calls these.
   ----------------------------------------------------------------------*/
 
+// For a Hudson test: adds a part of any kind and bytes to the send buffer, when there is room for it.
 void HudsonTest_AddRawPart(int kind, const void *part, int size)
 {
 	int const numBytesLeft = NET_MESSAGEBUFFERSIZE - ((int)(endSendBuffer - &sendBuffer[0]));
@@ -14800,6 +15003,7 @@ void HudsonTest_AddRawPart(int kind, const void *part, int size)
 	endSendBuffer += size;
 }
 
+// For a Hudson test: adds the game's description with one player left out.
 void HudsonTest_AddDescriptionWithout(NetID left)
 {
 	int const place = PlayerIdInPlayerList(left);

@@ -1,4 +1,4 @@
-// Reads servers.cfg's text (servers_cfg.h says what it is, and every rule). Written 2026-11-10 by Melanikus for the AvP port (#175). It
+// Reads servers.cfg's text (servers_cfg.h says what it is, and every rule). Written 2026-11-10 for the AvP port (#175). It
 // reads text it's given and nothing else: no file, no network, no settings. relay_list.cpp reads the file.
 //
 // PASTE-SAFE: people pass these lines to each other through chat programs, which turn tabs into spaces, and save them with editors that
@@ -12,6 +12,7 @@
 
 #include <string.h>
 
+// The reader's own pieces: the file's text, one line, one field at a time, never past its end.
 namespace
 {
 	// UTF-8's byte order mark, which some editors put at the start of every file they save
@@ -28,6 +29,7 @@ namespace
 		size_t length;
 	};
 
+	// Whether a letter is a gap between two fields: a space or a tab.
 	bool IsGap(char letter)
 	{
 		return letter == ' ' || letter == '\t';
@@ -273,6 +275,7 @@ namespace
 		return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
 	}
 
+	// Whether two names are the same, capitals or not.
 	bool SameName(const char *a, const char *b)
 	{
 		for (size_t i = 0;; i++)
@@ -329,6 +332,7 @@ namespace
 	}
 }
 
+// Reads servers.cfg's text (servers_cfg.h): each line by the rules above, the good ones into out's servers, the refused ones with their numbers and why; the whole file refused if it's too big or has too many lines.
 void ServersCfg_Read(const char *text, size_t bytes, ServersCfgFileRead *out)
 {
 	memset(out, 0, sizeof(*out));
@@ -469,6 +473,7 @@ void ServersCfg_Read(const char *text, size_t bytes, ServersCfgFileRead *out)
 	}
 }
 
+// The words for why the whole file was refused (servers_cfg.h), the game's own.
 const char *ServersCfg_FileWords(ServersCfgFileRefusal why)
 {
 	switch (why)
@@ -482,6 +487,7 @@ const char *ServersCfg_FileWords(ServersCfgFileRefusal why)
 	return "it was refused for a reason this game has no words for";
 }
 
+// The words for why a line was refused (servers_cfg.h), the game's own.
 const char *ServersCfg_LineWords(ServersCfgLineRefusal why)
 {
 	switch (why)
@@ -500,7 +506,7 @@ const char *ServersCfg_LineWords(ServersCfgLineRefusal why)
 	return "it was refused for a reason this game has no words for";
 }
 
-// A line is one of ours when a shipped line has its address, both ports and fingerprint (servers_cfg.h); its name and its line number don't count
+// A line is one of the game's own when a shipped line has its address, both ports and fingerprint (servers_cfg.h); its name and its line number don't count
 bool ServersCfg_IsShipped(const ServersCfgServer &line, const ServersCfgFileRead &shipped)
 {
 	for (int i = 0; i < shipped.serverCount && i < kServersCfgMostLines; i++)

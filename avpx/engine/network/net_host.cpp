@@ -1,8 +1,9 @@
-// The one place the game makes an ENet host, with the game's own limits. Written 2026-11-07 by Melanikus for the AvP port.
+// The one place the game makes an ENet host, with the game's own limits. Written 2026-11-07 for the AvP port.
 // net_host.h says why.
 
 #include "net_host.h"
 
+// Makes an ENet host with the game's limits (net_host.h): its places, the one channel, the speeds, how many connections one address may have, the largest packet, the most data waiting for the game, and a checksum on every packet.
 ENetHost *Net_MakeENetHost(const ENetAddress *address, size_t connections, size_t mostMessageBytes, enet_uint32 incomingBandwidth, enet_uint32 outgoingBandwidth)
 {
 	ENetHost *const host = enet_host_create(address, connections, kNetChannels, incomingBandwidth, outgoingBandwidth);

@@ -1,4 +1,4 @@
-// Protocol version 2's handshake A, the game's half (net_handshake_a.h says what it is). Written 2026-11-09 by Melanikus for the AvP port.
+// Protocol version 2's handshake A, the game's half (net_handshake_a.h says what it is). Written 2026-11-09 for the AvP port.
 //
 // Each step below is one of CRYPTO.md section 6's, in order, as the relay's Java takes them (java/src/avpx/v2/HandshakeA.java), and as
 // tests/vectors/crypto-v2.json writes them down, h and ck after each. A step that fails ends the handshake there: nothing after it runs,
@@ -13,8 +13,8 @@ static const uint8_t kNothing[1] = { 0 };
 
 // A handshake's step (a wiped one is 0: not started)
 int const kStepA1Made = 1;
-int const kStepDone = 2;
-int const kStepRefused = 3;
+int const kStepDone = 2;   // A2 read and A3 made: the keys are out
+int const kStepRefused = 3;   // refused: the handshake is over
 
 // h and ck as they are now, written into the trace, if there is one (the test vectors' steps)
 static void Trace(NetHandshakeATrace *trace, const NetNoiseState *noise)
@@ -51,6 +51,7 @@ static bool MixKey(NetNoiseState *noise, const uint8_t *secret, size_t size, Net
 	return true;
 }
 
+// Whether a region's name is one a relay's can be (net_handshake_a.h).
 bool NetHandshakeA_RegionIsGood(const char *region)
 {
 	if (!region)
@@ -78,6 +79,7 @@ bool NetHandshakeA_RegionIsGood(const char *region)
 	return letters >= 1;
 }
 
+// Wipes the draws (net_handshake_a.h), destroying e's key if they still hold it.
 void NetHandshakeA_WipeDraws(NetHandshakeADraws *draws)
 {
 	if (!draws)
@@ -89,6 +91,7 @@ void NetHandshakeA_WipeDraws(NetHandshakeADraws *draws)
 	NetCrypto_Wipe(draws, sizeof(*draws));
 }
 
+// The draws for real (net_handshake_a.h), from the operating system's randomness; false, with everything wiped, if any can't be made.
 bool NetHandshakeA_Draw(const NetRelayStaticKeys *relay, NetHandshakeADraws *out)
 {
 	if (!out)
@@ -115,6 +118,7 @@ bool NetHandshakeA_Draw(const NetRelayStaticKeys *relay, NetHandshakeADraws *out
 	return true;
 }
 
+// Wipes everything the handshake holds (net_handshake_a.h), destroying e's key.
 void NetHandshakeA_Wipe(NetHandshakeA *hs)
 {
 	if (!hs)
@@ -126,6 +130,7 @@ void NetHandshakeA_Wipe(NetHandshakeA *hs)
 	NetCrypto_Wipe(hs, sizeof(*hs));
 }
 
+// Wipes a finished handshake's keys (net_handshake_a.h).
 void NetHandshakeA_WipeKeys(NetHandshakeAKeys *keys)
 {
 	if (keys)
@@ -134,6 +139,7 @@ void NetHandshakeA_WipeKeys(NetHandshakeAKeys *keys)
 	}
 }
 
+// A1 from the draws (net_handshake_a.h), step by step as CRYPTO.md section 6 has it, each step traced for the test vectors; why not, with hs wiped, if any step fails.
 int NetHandshakeA_WriteA1(NetHandshakeA *hs, const char *region, const NetRelayStaticKeys *relay, const NetHandshakeAPlayer *player,
 	NetHandshakeADraws *draws, NetHandshakeATrace *trace)
 {
@@ -249,6 +255,7 @@ int NetHandshakeA_WriteA1(NetHandshakeA *hs, const char *region, const NetRelayS
 	return kNetHandshakeAOk;
 }
 
+// A2 read and A3 made (net_handshake_a.h): every check the relay's answer must pass, then the keys; why not, with everything wiped, if any fails.
 int NetHandshakeA_ReadA2(NetHandshakeA *hs, const uint8_t *a2, size_t size, uint8_t a3Out[kNetHandshakeA3Bytes], NetHandshakeAKeys *keysOut,
 	NetHandshakeATrace *trace)
 {
