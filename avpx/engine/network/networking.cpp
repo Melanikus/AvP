@@ -96,6 +96,7 @@
 #include "relay_list.h"
 #include "build_identity.h"
 #include "net_watch.h"
+#include "net_alone.h"
 #include <assert.h>
 #include <random>
 #ifdef _WIN32
@@ -2498,6 +2499,22 @@ const char *Net_JoinRefusedWhy(void)
 // How long leaving waits for the other ends to hear that this machine is closing. On a network that works, that takes a few
 // thousandths of a second. A machine that has gone already never answers, so this is the most that's ever spent on one.
 static unsigned int const kMostMillisecondsToClose = 1000;
+
+// (networking.h, net_alone.h) The game's own numbers for the rule: whether this is a network game, the skirmish's flag, whether a socket is open (the one host
+// object, which a host and a joiner both make, or a server's peer), and how many places of the player list hold somebody else
+bool Net_NobodyElseCanBeHere()
+{
+	int others = 0;
+
+	for (int i = 0; i < NET_MAXPLAYERS; i++)
+	{
+		NetID const id = netGameData.playerData[i].playerId;
+
+		others += (id != 0 && id != AvPNetID) ? 1 : 0;
+	}
+
+	return NetAlone_NobodyElseCanBeHere(AvP.Network == I_No_Network, netGameData.skirmishMode != 0, host != NULL || ServerPeer != NULL, others);
+}
 
 void Net_Disconnect()
 {

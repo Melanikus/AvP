@@ -5,6 +5,7 @@
 // Modified 2026-11-08 by Melanikus for the AvP port:
 //   its Between is the shared one in source_slice.h, so a marker that isn't there is a failed check of its own (SOURCE-SLICE-1, #128)
 #include "normal_lines.h"
+#include "view_switches.h"   // the view keys' rounds: the lines are a place of the dev views' round
 
 #include <math.h>
 #include <stdio.h>
@@ -509,24 +510,14 @@ static void CheckTheShapes()
 
 static void CheckJ()
 {
-	enum { kOff, kFinal, kEdges, kNormals };
-	int view = kNormals;
-	int lines = 0;
-
-	Check(View_StepNormalLines(&view, kOff, kFinal, kNormals, &lines) && lines == 1 && view == kFinal, "after NORMALS, J gets the lines on the real picture");
-	Check(View_StepNormalLines(&view, kOff, kFinal, kNormals, &lines) && lines == 0 && view == kOff, "and after the lines, it comes round to OFF");
-	Check(!View_StepNormalLines(&view, kOff, kFinal, kNormals, &lines) && lines == 0 && view == kOff, "OFF goes on as it always has");
-
-	view = kFinal;
-	Check(!View_StepNormalLines(&view, kOff, kFinal, kNormals, &lines) && lines == 0 && view == kFinal, "FINAL with no lines goes on as it always has");
-
-	view = kEdges;
-	Check(!View_StepNormalLines(&view, kOff, kFinal, kNormals, &lines) && lines == 0 && view == kEdges, "and so does any other");
+	Check(ViewRound_DevStep(kViewPlaceNormals, false, false) == kViewPlaceLines, "after NORMALS, J gets the lines");
+	Check(ViewPlace_View(kViewPlaceLines) == 1 && (ViewPlace_Holds(kViewPlaceLines) & kViewHoldsLines) != 0, "on the real picture: the view is FINAL, and the place holds the lines");
+	Check(ViewRound_DevStep(kViewPlaceLines, true, false) == kViewPlaceNormals, "back from them is NORMALS again");
+	Check((ViewPlace_Holds(ViewRound_DevStep(kViewPlaceLines, false, false)) & kViewHoldsLines) == 0 && (ViewPlace_Holds(ViewRound_DevStep(kViewPlaceLines, true, false)) & kViewHoldsLines) == 0,
+		"and the place either side of them does not hold them, so leaving turns them off");
 
 	// LIGHTING and SHADOWS can take the view to OFF while the lines are on
-	view = kOff;
-	lines = 1;
-	Check(View_StepNormalLines(&view, kOff, kFinal, kNormals, &lines) && lines == 0 && view == kOff, "J from there turns them off");
+	Check(ViewPlace_Of(0, true) == kViewPlaceLines && ViewRound_DevStep(ViewPlace_Of(0, true), false, false) != kViewPlaceLines, "J from there still leaves them");
 }
 
 static void CheckTheGame()
@@ -587,11 +578,11 @@ static void CheckTheGame()
 
 	// Developers only
 	Check(Has(render, "if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))"), "J still needs -dev");
-	Check(Has(render, "DevMode && AvP.Network == I_No_Network && PlayerKeysCanAct()"), "and that still means -dev, and no network game");
-	Check(Has(render, "View_StepNormalLines(&ToyShadowsMode, kToyViewOff, kToyViewFinal, kViewNormals, &NormalLinesOn)"), "the lines come after NORMALS");
+	Check(Has(render, "DevMode && Net_NobodyElseCanBeHere() && PlayerKeysCanAct()"), "and that still means -dev, and a game nobody else can be in");
+	Check(Has(render, "NormalLinesOn = (has & kViewHoldsLines) ? 1 : 0;"), "the lines are on exactly on the round's place that holds them");
 	Check(Has(render, "int NormalLinesOn = 0;"), "and start off");
 	Check(Has(shoot, "if (NormalLinesOn)\n\t{\n\t\tNormalLinesOn = 0;"), "a network game turns them off");
-	Check(Has(draw, "if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || AvP.Network != I_No_Network)"), "and the drawing itself refuses one, because the card with no stencil never gets as far as turning them off");
+	Check(Has(draw, "if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || !Net_NobodyElseCanBeHere())"), "and the drawing itself refuses one, because the card with no stencil never gets as far as turning them off");
 	Check(Has(render, "\"VIEW: %s\", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]"), "the screen says which view it is");
 
 	// The log, on the first frame and when it stops short
