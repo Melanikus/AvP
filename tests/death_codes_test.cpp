@@ -75,7 +75,7 @@ static bool Has(std::string const &text, std::string const &piece)
 	return text.find(piece) != std::string::npos;
 }
 
-// Whether first is in the text, and a second piece after it, and the first comes before the marker.
+// Whether first and marker are both in the text, with first before marker.
 static bool ComesBefore(std::string const &text, std::string const &first, std::string const &marker)
 {
 	std::string::size_type const a = text.find(first);
