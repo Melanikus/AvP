@@ -7,14 +7,14 @@
 
 #define MAX_MULTIPLAYER_NAME_LENGTH 10
 
-extern int MP_Species;
-extern int MP_Sidearm;
-extern int MP_GameStyle;
-extern int MP_LevelNumber;
+extern int MP_Species;   // Defined in menu_data.cpp: the species, or marine kind, chosen for a network game
+extern int MP_Sidearm;   // Defined in menu_data.cpp: the sidearm this player chose (kSidearmPistol or kSidearmRevolver), kept on this machine only
+extern int MP_GameStyle;   // Defined in menu_data.cpp: the game style chosen for a network game
+extern int MP_LevelNumber;   // Defined in menu_data.cpp: the level chosen for a network game
 
-extern char MP_Config_Description[202];
-extern char MP_PlayerName[NET_PLAYERNAMELENGTH+3];
-extern char MP_SessionName[MAX_MULTIPLAYER_NAME_LENGTH+23];
+extern char MP_Config_Description[202];   // Defined in menu_data.cpp: the description typed for a multiplayer configuration to be saved
+extern char MP_PlayerName[NET_PLAYERNAMELENGTH+3];   // Defined in menu_data.cpp: the player's name for a network game
+extern char MP_SessionName[MAX_MULTIPLAYER_NAME_LENGTH+23];   // Defined in menu_data.cpp: the name of a game being hosted
 
 // Writes the Multiplayer page's rows, each time it opens: the player's name; the Online row (online_page.h); then Start game, Co-op
 // campaign and Join game, as in 1999. Added 2026-11-10 by Melanikus for the AvP port, in place of MenuData_ShowOnlineAccessRow; modified

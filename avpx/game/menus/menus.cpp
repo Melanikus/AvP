@@ -139,7 +139,7 @@
 void ChangeWindowsSize(uint32_t width, uint32_t height);
 extern void Reverb_MenuFrame();   // openal_audio.cpp: saves the Room echo row when it has changed
 extern bool IDemandSelect();
-extern void MakeSelectSessionMenu(void);
+extern void MakeSelectSessionMenu(void);   // the page of games found (online_screens_page.h)
 extern void MakeInGameMenu(void);
 extern void MakeMarineKeyConfigMenu(void);
 extern void MakePredatorKeyConfigMenu(void);
@@ -150,55 +150,55 @@ extern void PlayIntroSequence(void);
 extern void MinimalNetCollectMessages(void);
 extern void ShowSplashScreens(void);
 extern void Show_WinnerScreen(void);
-extern void AvP_UpdateMenus(void);
-extern void GetNextAllowedSpecies(int* species,BOOL search_forwards);
-static void SetBriefingTextForMultiplayer();
-static void StartTheCoopCampaign(void);
-void SetBriefingTextToBlank(void);
+extern void AvP_UpdateMenus(void);   // one frame of the menus
+extern void GetNextAllowedSpecies(int* species,BOOL search_forwards);   // the next species, or marine kind, the player may pick, going forwards or backwards; in a tag game or Last Man Standing, only the one allowed
+static void SetBriefingTextForMultiplayer();   // the briefing for a network game's level
+static void StartTheCoopCampaign(void);   // the Start row of the co-op campaign page
+void SetBriefingTextToBlank(void);   // makes the briefing's five lines empty
 extern void SelectMenuDisplayMode(void);
-extern void DrawMainMenusBackdrop(void);
-extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr);
-extern void EndMenuBackgroundFmv(void);
-extern void D3D_DrawColourBar(int yTop, int yBottom, int rScale, int gScale, int bScale);
+extern void DrawMainMenusBackdrop(void);   // the menus' backdrop for a frame: the film behind the menus, or with no film the starfield picture, kept to its shape and filling the screen's width
+extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr);   // the file name of save slot i of the profile in use (in a buffer of MAX_PATH bytes); FALSE, and no name, when it would not fit or the profile's name is not safe
+extern void EndMenuBackgroundFmv(void);   // ends the film behind the menus: closes it and lets it go
+extern void D3D_DrawColourBar(int yTop, int yBottom, int rScale, int gScale, int bScale);   // the brightness menu's bands of colour from black to each scale, across the screen; draws the lists first, so the screen list stays small
 extern int AnyCheatModesAllowed(void);
-extern int CheatMode_SelectionIsAllowed(void);
+extern int CheatMode_SelectionIsAllowed(void);   // whether what the three sliders say can really be played
 extern void MakeConnectionSelectMenu();
 extern void RenderHighlightRectangle(int x1, int y1, int x2, int y2, int r, int g, int b);
 extern void CheatMode_GetNextAllowedSpecies(int *speciesPtr, int searchForward);
 extern void CheatMode_GetNextAllowedMode(int *cheatModePtr, int searchForward);
 extern void CheatMode_GetNextAllowedEnvironment(int *environmentPtr, int searchForward);
 extern void RenderKeyConfigRectangle(int alpha);
-extern void IngameKeyboardInput_ClearBuffer(void);
+extern void IngameKeyboardInput_ClearBuffer(void);   // throws away the keys typed but not yet read
 extern int LengthOfMenuText(const char *textPtr);
 extern int HeightOfMenuGfx(texID_t textureID);
-extern int PlayMenuBackgroundFmv();
-extern char *GetGamePadButtonTextString(enum TEXTSTRING_ID stringID);
+extern int PlayMenuBackgroundFmv();   // called per frame to display a frame of the menu background FMV
+extern char *GetGamePadButtonTextString(enum TEXTSTRING_ID stringID);   // the text the menus show for a game pad button (di_func.cpp)
 
 // extern variables
 extern char AAFontWidths[256];
-extern char MP_Config_Name[];
-extern char LevelName[];
-extern char IP_Address_Name[22];
-extern char IPAddressString[];
-extern char CommandLineIPAddressString[];
-extern AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadConfig;
-extern AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadIPAddress;
+extern char MP_Config_Name[];   // Defined in menu_data.cpp: the name typed for a multiplayer configuration to be saved
+extern char LevelName[];   // Defined in winmain.cpp: the file name of the level to load
+extern char IP_Address_Name[22];   // Defined in menu_data.cpp: the name typed for an address to be saved
+extern char IPAddressString[];   // Defined in menu_data.cpp: the address typed to join a game at
+extern char CommandLineIPAddressString[];   // Defined in menu_data.cpp: the address given on the command line
+extern AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadConfig;   // Defined in mp_config.cpp: the rows of the page that loads a saved multiplayer configuration
+extern AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadIPAddress;   // Defined in mp_config.cpp: the rows of the page that loads a saved address
 extern void MakeOpenIPAddressMenu();
-extern int AutoWeaponChangeOn_Temp;
-extern int AutoWeaponChangeOn;
-extern void SetDefaultMultiplayerConfig();
+extern int AutoWeaponChangeOn_Temp;   // Defined in menu_data.cpp: the key set-up page's copy of the automatic weapon change setting
+extern int AutoWeaponChangeOn;   // Defined in inventory.cpp: a weapon picked up that the player didn't have is taken up at once
+extern void SetDefaultMultiplayerConfig();   // puts some multiplayer settings back to their defaults: the score and time limits, falling damage and the pistols' rules
 
-void HandlePostGameFMVs(void);
-void HandlePreGameFMVs(void);
+void HandlePostGameFMVs(void);   // the film after the last basic level of the player's species, when that level was the one played
+void HandlePreGameFMVs(void);   // the opening film of the marine's, alien's or predator's first level, when a new game of it starts (not a load, not a deathmatch)
 
-static void SetupNewMenu(enum AVPMENU_ID menuID);
+static void SetupNewMenu(enum AVPMENU_ID menuID);   // opens page menuID: its rows, its font, the first row selected and no typing under way; then what that page needs as it opens (the main page with or without cheats, the co-op pages, which may refuse and go back to Multiplayer, the custom maps found again, the levels' scrolling, the games found looked for again, a lobbied game's own pages, the in-game menus of a network or co-op game, the key set-up's keys, the briefing's words)
 
 // The relay server's games, for the page of games found: the last good answer, kept here so that they can be put back each time the page
 // is set up again. The page's list is emptied whenever a new search of the LAN starts, and these would go with it.
 // Modified 2026-11-11 by Melanikus for the AvP port (the owner's ruling: every server in servers.cfg goes through the same page): every
 // agreed line's games, each with the line that listed it
 static RelayListServerGame relayGamesFound[kRelayListMostAllGames];
-static int relayGamesKept = 0;
+static int relayGamesKept = 0;   // how many of relayGamesFound hold a game
 
 // Puts the kept relay games on the page's list, after whatever the LAN found. Net_AddRelaySession leaves out a game that's there already,
 // one this machine can't play, and any once the list is full, so this can be called each time the page is set up.
@@ -227,8 +227,9 @@ static void PutTheRelayGamesOnThePage(void)
 // moment that changes, and the lines the list was last put on the page with (added 2026-11-11 for the AvP port; modified 2026-12-03,
 // version 118: a line's answer is what its approval was)
 static_assert(kServersCfgMostLines <= 64, "one bit for each line");
-static uint64_t answeredWhenPut = 0;
+static uint64_t answeredWhenPut = 0;   // the lines that had answered when the games were last put on the page
 
+// Which lines have answered now, with their yes: one bit for each line's place in servers.cfg.
 static uint64_t TheAnsweredLines(void)
 {
 	int places[kServersCfgMostLines];
@@ -303,6 +304,7 @@ static bool TheRelayGamesHaveCome(void)
 // says which step the join is at, and the game's region.
 static char joiningRegion[kRelayListRegionLetters + 1];
 
+// The join's wait (Net_SetRelayJoinWaitHook): draws the joining screen, keeps the window answering, and gives the join up on Esc or when the game is closed.
 static bool KeepTheWindowAliveWhileJoining(void)
 {
 	extern bool bRunning;
@@ -314,68 +316,68 @@ static bool KeepTheWindowAliveWhileJoining(void)
 	return bRunning && !KeyboardInput[KEY_ESCAPE];
 }
 
-static void CountTheRowsOnThisPage(void);
-static void RenderMenu(void);
-static void RenderBriefingScreenInfo(void);
-static void RenderEpisodeSelectMenu(void);
-static void RenderCustomMapPicture(void);
+static void CountTheRowsOnThisPage(void);   // how many rows this page has, and how high they are
+static void RenderMenu(void);   // draws the page's rows
+static void RenderBriefingScreenInfo(void);   // the briefing page's words: the chosen level's name for the player's species, then its briefing text
+static void RenderEpisodeSelectMenu(void);   // draws the levels page of a species (its own drawing, too awkward for the general one)
+static void RenderCustomMapPicture(void);   // the chosen custom map's own picture, under the title
 
 // How far down a page a picture starts: below the title, a few pixels clear of the tails of letters like "p"
 static const int kMenuPictureTop = 106;
 
-extern int CustomMapToPlay;
-extern int CustomMapSpecies;
-extern int CustomMapDifficulty;
+extern int CustomMapToPlay;   // Defined in menu_data.cpp: the custom map chosen on the Custom maps page
+extern int CustomMapSpecies;   // Defined in menu_data.cpp: the species chosen for it
+extern int CustomMapDifficulty;   // Defined in menu_data.cpp: the difficulty chosen for it
 extern texID_t MISSING_TEXTURE; // d3_func.cpp: what a picture that can't be read gives back
 
 // The names the Custom maps page's map row shows, as the row wants them: the list's own names, or one line saying they're still being looked
 // for or that there are none. They point into the list, so they're made again each time it changes (MakeTheCustomMapRow).
 static std::vector<char *> customMapRowNames;
 static bool customMapRowWhileLooking = false;   // the row was made while maps were still being checked
-static void MakeTheCustomMapRow(void);
-static void CustomMapsPage_Frame(void);
-static void RenderKeyConfigurationMenu(void);
-static void RenderUserProfileSelectMenu(void);
-static void RenderLoadGameMenu(void);
-static void RenderConfigurationDescriptionString();
-static void ActUponUsersInput(void);
-static void InteractWithMenuElement(enum AVPMENU_ELEMENT_INTERACTION_ID interactionID);
-static void RenderMenuElement(AVPMENU_ELEMENT *elementPtr, int e, int y);
-void DisplayVideoModeUnavailableScreen(void);
-void CheckForCredits(void);
-void DoCredits(void);
-BOOL RollCreditsText(int position, char *textPtr);
-static void TestValidityOfCheatMenu(void);
-void SetBriefingTextForEpisode(int episode, I_PLAYER_TYPE playerID);
-void SetBriefingTextToBlank(void);
-void RenderBriefingText(int centreY, int brightness);
-void CheckForKeysWithMultipleAssignments(void);
-void HandleCheatModeFeatures(void);
-void ShowMenuFrameRate(void);
-static void KeyboardEntryQueue_Clear(void);
-static void KeyboardEntryQueue_StartProcessing(void);
-void ScanSaveSlots(void);
-static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* filename);
-static void PasteFromClipboard(char* Text,int MaxTextLength);
-void LoadDefaultPrimaryConfigs(void);
-void TimeStampedMessage(char *stringPtr);
-void ThisFramesRenderingHasFinished(void);
-void PlayMenuMusic(void);
-void ThisFramesRenderingHasFinished(void);
-void EndMenuMusic(void);
-void PlayFMV(const char *filenamePtr);
-extern bool (*WhileAFilmPlays)(void);
-int NumberOfAvailableLevels(I_PLAYER_TYPE playerID);
-int LevelMostLikelyToPlay(I_PLAYER_TYPE playerID);
-void Net_EnumConnections();
-int MaxDifficultyLevelAllowed(I_PLAYER_TYPE playerID, int level);
-static int HeightOfMenuElement(AVPMENU_ELEMENT *elementPtr);
-char *GetVideoModeDescription2();
-char *GetVideoModeDescription3();
-void NextVideoMode2();
-void PreviousVideoMode2();
-void InitAVPNetGameForJoin(void);
-void SetAndSaveDeviceAndVideoModePreferences();
+static void MakeTheCustomMapRow(void);   // the Custom maps page's map row: the list's names, or one line saying the maps are still being looked for, or that there are none
+static void CustomMapsPage_Frame(void);   // each frame of the Custom maps page
+static void RenderKeyConfigurationMenu(void);   // draws the key set-up page
+static void RenderUserProfileSelectMenu(void);   // draws the profile page: each profile's name and when it was last used, scrolling round the selected one, fading towards lit or dark
+static void RenderLoadGameMenu(void);   // draws the load or save page
+static void RenderConfigurationDescriptionString();   // draws the description of the selected multiplayer configuration at the top of the screen, if it has one
+static void ActUponUsersInput(void);   // acts on the player's keys for the page shown
+static void InteractWithMenuElement(enum AVPMENU_ELEMENT_INTERACTION_ID interactionID);   // does what the selected row does when it is selected, or pushed left or right (interactionID)
+static void RenderMenuElement(AVPMENU_ELEMENT *elementPtr, int e, int y);   // draws row e at height y in its own way by its kind
+void DisplayVideoModeUnavailableScreen(void);   // a screen saying the video mode chosen can't be had, until any key is pressed
+void CheckForCredits(void);   // ends the game with a message box when credits.txt can't be opened (except in the alien demo)
+void DoCredits(void);   // rolls the credits from credits.txt (decompressed if packed) up the screen over the menus' backdrop until they end or a key is pressed
+BOOL RollCreditsText(int position, char *textPtr);   // draws the credits at scroll position
+static void TestValidityOfCheatMenu(void);   // moves the cheat page's three rows (the cheat, the species and the level) on to ones that may be chosen
+void SetBriefingTextForEpisode(int episode, I_PLAYER_TYPE playerID);   // the briefing's five lines for a level of a species, from the language file
+void SetBriefingTextToBlank(void);   // makes the briefing's five lines empty
+void RenderBriefingText(int centreY, int brightness);   // draws the briefing's five lines, centred across the screen as a block around centreY, at brightness
+void CheckForKeysWithMultipleAssignments(void);   // marks each key of the key set-up page that is given to another action too, or that is a key of the rendering page (MultipleAssignments)
+void HandleCheatModeFeatures(void);   // what the cheat in use does at the level's start: game speed and difficulty for warp speed, land of the giants, impossible mission and underwater
+void ShowMenuFrameRate(void);   // does nothing: the frame rate's drawing is left out (#if 0)
+static void KeyboardEntryQueue_Clear(void);   // empties the queue of typed letters
+static void KeyboardEntryQueue_StartProcessing(void);   // starts reading the queue from its first letter
+void ScanSaveSlots(void);   // reads the header of each of the profile's save slots, for the load and save pages
+static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* filename);   // reads a save file's first block into a slot of the load page
+static void PasteFromClipboard(char* Text,int MaxTextLength);   // copies the clipboard's text into Text, at most MaxTextLength - 1 letters and its end (Windows only)
+void LoadDefaultPrimaryConfigs(void);   // Defined in user_io.cpp: reads the three species' default keys from default.cfg (Windows only)
+void TimeStampedMessage(char *stringPtr);   // writes a line to the game's log, with how long it has been since the last such line
+void ThisFramesRenderingHasFinished(void);   // the frame's end: the on-screen keyboard, the lists drawn for the last time (with the shadow pass), the scene ended and shown
+void PlayMenuMusic(void);   // does nothing: the music's own thread does the work
+void ThisFramesRenderingHasFinished(void);   // the frame's end: the on-screen keyboard, the lists drawn for the last time (with the shadow pass), the scene ended and shown
+void EndMenuMusic(void);   // ends the menu's music and lets it go
+void PlayFMV(const char *filenamePtr);   // plays a Bink film full screen, from its first frame to its end
+extern bool (*WhileAFilmPlays)(void);   // Defined in FmvCutscenes.cpp: called on each frame of a film, when set; false stops the film
+int NumberOfAvailableLevels(I_PLAYER_TYPE playerID);   // how many of the species' levels the profile may choose
+int LevelMostLikelyToPlay(I_PLAYER_TYPE playerID);   // the species' first level the profile hasn't done: the one the levels page starts on
+void Net_EnumConnections();   // declared, never defined, and nothing calls it
+int MaxDifficultyLevelAllowed(I_PLAYER_TYPE playerID, int level);   // how many difficulties the level offers
+static int HeightOfMenuElement(AVPMENU_ELEMENT *elementPtr);   // how high a row is drawn: the row gap and the font's height, or more for a save slot, a video mode, a wrapped text field and a picture
+char *GetVideoModeDescription2();   // the graphics card's name for the video menu, from the renderer
+char *GetVideoModeDescription3();   // the words for the size the player is at, from the renderer
+void NextVideoMode2();   // the video menu's next size, through the renderer
+void PreviousVideoMode2();   // the video menu's size before, through the renderer
+void InitAVPNetGameForJoin(void);   // sets the game up for this machine as a joiner: the player list empty until the host's description comes, and every count and score from nothing
+void SetAndSaveDeviceAndVideoModePreferences();   // puts the video mode chosen on the video page into use, through the renderer (R_SetCurrentVideoMode)
 
 
 /* KJL 11:23:03 23/06/98 - Requirements
@@ -424,32 +426,32 @@ void SetAndSaveDeviceAndVideoModePreferences();
 SAVE_SLOT_HEADER SaveGameSlot[NUMBER_OF_SAVE_SLOTS];
 
 
-extern int VideoModeNotAvailable;
+extern int VideoModeNotAvailable;   // Defined in winmain.cpp: not 0 when the video mode chosen can't be had (DisplayVideoModeUnavailableScreen)
 
-extern unsigned char KeyboardInput[];
-extern unsigned char DebouncedKeyboardInput[];
-extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
-extern int TimeScale;
+extern unsigned char KeyboardInput[];   // Defined in io.cpp: each key, not 0 while it is down
+extern unsigned char DebouncedKeyboardInput[];   // Defined by the platform's input code (di_func.cpp on Windows): each key, not 0 only on the frame it went down
+extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;   // Defined in vdb.cpp: the size of the screen
+extern int TimeScale;   // Defined in io.cpp: how fast game time runs (ONE_FIXED is normal speed)
 
-static AVP_MENUS AvPMenus;
-extern AVPMENU  AvPMenusData[];
+static AVP_MENUS AvPMenus;   // the menus' state: in or out of them, the page up and its rows, the row selected, and what the player is typing or setting
+extern AVPMENU  AvPMenusData[];   // Defined in menu_data.cpp: every page of the menus, with its rows
 
-extern int AlienEpisodeToPlay;
-extern int MarineEpisodeToPlay;
-extern int PredatorEpisodeToPlay;
-extern int UserProfileNumber;
-AVP_USER_PROFILE *UserProfilePtr;
+extern int AlienEpisodeToPlay;   // Defined in menu_data.cpp: the alien's level chosen on the levels page
+extern int MarineEpisodeToPlay;   // Defined in menu_data.cpp: the marine's level chosen
+extern int PredatorEpisodeToPlay;   // Defined in menu_data.cpp: the predator's level chosen
+extern int UserProfileNumber;   // Defined in menu_data.cpp: the user profile in use, or -1 before one is chosen
+AVP_USER_PROFILE *UserProfilePtr;   // the user profile in use
 
-SESSION_DESC SessionData[MAX_NO_OF_SESSIONS];
-uint32_t NumberOfSessionsFound;
-extern NETGAME_GAMEDATA netGameData;
+SESSION_DESC SessionData[MAX_NO_OF_SESSIONS];   // the network games found, for the page of games found
+uint32_t NumberOfSessionsFound;   // how many of SessionData are in use
+extern NETGAME_GAMEDATA netGameData;   // Defined in pldnet.cpp: the network game's settings and its players
 
 // THE PAGE THAT HAS TO FIT (menu_fit.h). The Single Player page is taller than the room it has, so its rows are laid out with a smaller gap above each, from the top they always had; every other page
 // is as it was. kMenuAreaBottom is where the help line's area starts: no row of a fitted page ends below it.
 static int const kMenuAreaBottom = 420;
-static bool pageIsFitted = false;
-static int fittedGap = MENU_ELEMENT_SPACING;
-static int fittedTop = 0;
+static bool pageIsFitted = false;   // the Single Player page is shown fitted (its gap and top below)
+static int fittedGap = MENU_ELEMENT_SPACING;   // the gap above each row of the fitted page
+static int fittedTop = 0;   // where the fitted page's first row starts
 
 // Only while the Single Player page itself is the page: a flag left over from it never fits another one
 static bool FittedPageIsShown(void)
@@ -457,16 +459,17 @@ static bool FittedPageIsShown(void)
 	return pageIsFitted && AvPMenus.MenusState == MENUSSTATE_MAINMENUS && AvPMenus.CurrentMenu == AVPMENU_SINGLEPLAYER;
 }
 
+// The gap above each row of the page shown: the fitted one on the Single Player page, else MENU_ELEMENT_SPACING.
 static int RowGap(void)
 {
 	return FittedPageIsShown() ? fittedGap : MENU_ELEMENT_SPACING;
 }
 
-static int InputIsDebounced = 0;
-static int KeyDepressedCounter = 0;
-static int EpisodeSelectScrollOffset;
-static int MaximumSelectableLevel;
-static int KeyConfigSelectionColumn;
+static int InputIsDebounced = 0;   // a key held in the menus may act again: set once no key is held, or after it has been held for a second
+static int KeyDepressedCounter = 0;   // how long the key has been held, for that repeat
+static int EpisodeSelectScrollOffset;   // the first level shown on a levels page that scrolls
+static int MaximumSelectableLevel;   // the last level the player may choose on the levels page shown
+static int KeyConfigSelectionColumn;   // which column of the key set-up page is selected: the first keys or the second
 
 // When a profile was last used or a game saved, written the way the player's own settings write dates and times on Windows, and in one way (HH:MM:SS  DD/MM/YYYY) where there is no Windows: see ProfileChecks_MakeTimeText.
 static void MakeTimeText(const SYSTEMTIME &when, DWORD dateKind, char *text, size_t size)
@@ -479,55 +482,58 @@ static void MakeTimeText(const SYSTEMTIME &when, DWORD dateKind, char *text, siz
 // player can have as many profiles as they like.
 static int Brightness[16];
 
+// The brightness of a row of a scrolling menu, as it fades (one of Brightness's 16, by the row's number).
 static int &BrightnessOfRow(int row)
 {
 	return Brightness[row & 15];
 }
 
-static unsigned char MultipleAssignments[2][32];
+static unsigned char MultipleAssignments[2][32];   // the key set-up page's keys given to more than one action, in each of its two columns
 
-char *GetDescriptionOfKey(unsigned char key);
-static int OkayToPlayNextEpisode(void);
-static PLAYER_INPUT_CONFIGURATION PlayerInputPrimaryConfig;
-static PLAYER_INPUT_CONFIGURATION PlayerInputSecondaryConfig;
-CONTROL_METHODS PlayerControlMethods;
-JOYSTICK_CONTROL_METHODS PlayerJoystickControlMethods;
+char *GetDescriptionOfKey(unsigned char key);   // the name of a key, as the key set-up page shows it: the language file's word for most keys, a letter or a digit for the rest, or nothing
+static int OkayToPlayNextEpisode(void);   // notes a finished level in the profile and opens its species' levels page
+static PLAYER_INPUT_CONFIGURATION PlayerInputPrimaryConfig;   // the first keys of the species being set up, while its key page is open
+static PLAYER_INPUT_CONFIGURATION PlayerInputSecondaryConfig;   // its second keys
+CONTROL_METHODS PlayerControlMethods;   // the mouse and keyboard settings while their page is open
+JOYSTICK_CONTROL_METHODS PlayerJoystickControlMethods;   // the joystick settings while their page is open
 
-static void RenderScrollyMenu();
-static void RenderHelpString();
-static void CheckForLoadGame();
+static void RenderScrollyMenu();   // draws a page with more rows than fit: its title, then the rows around the selected one, as many as fit on the screen
+static void RenderHelpString();   // draws the selected row's help line at the bottom of the screen, or in its place the words of a load just refused; the address box's help also says how to see the address
+static void CheckForLoadGame();   // loads the game in the save slot chosen, if one is
 
 // The words a load the menus just refused leaves where the help line is, in its place, on the page that's up, until the page changes
 // (SetupNewMenu). TEXTSTRING_BLANK: none. Set when a custom map's save can't be loaded because its map is gone (CheckForLoadGame; AvP #419,
 // added 2026-12-11 for the AvP port): the player is looking at the load page, or at the first page when a load in a level ended it first.
 static enum TEXTSTRING_ID loadRefusedWords = TEXTSTRING_BLANK;
 
-static void UpdateMultiplayerConfigurationMenu();
+static void UpdateMultiplayerConfigurationMenu();   // keeps the multiplayer settings page right for the game set up
 
-static char KeyboardEntryQueue_ProcessCharacter(void);
+static char KeyboardEntryQueue_ProcessCharacter(void);   // the queue's next letter, or 0 at its end
 
-static BOOL LaunchingMplayer = FALSE;
+static BOOL LaunchingMplayer = FALSE;   // nothing sets it: it stays FALSE, so the credits roll when the menus end (unless the game was started by a lobby)
 
 static int MultiplayerConfigurationIndex; //just used for the configuration deletion stuff
 static const char* MultiplayerConfigurationName = 0; //ditto
 
-extern int DebuggingCommandsActive;
+extern int DebuggingCommandsActive;   // Defined in game_commands.cpp: not 0 when the console's debugging commands are on
 
-extern bool bRunning;
+extern bool bRunning;   // Defined by the platform's window code (win_proj.cpp on Windows): false once the game is to end
 
-bool mainMenu = true;
+bool mainMenu = true;   // true while the menus run, false while a level is played
 
+// The menus' state (MenusState): in the main menus, in a level's menus, or outside them.
 int GetAvPMenuState()
 {
 	return AvPMenus.MenusState;
 }
 
-const int FRAMES_PER_SECOND = 60;
-const int SKIP_TICKS = 1000 / FRAMES_PER_SECOND;
+const int FRAMES_PER_SECOND = 60;   // how many frames a second the menus are drawn at, at most
+const int SKIP_TICKS = 1000 / FRAMES_PER_SECOND;   // the least time a frame of the menus takes, in milliseconds (the loop sleeps out the rest)
 
 // The next level of a campaign: everyone's still connected, so nobody is asked anything.
 static void PlayFilmAfterCampaignLevel(int finishedLevel);
 
+// Starts the co-op campaign's next level for everyone: the film after the level just finished, if it ends its story, the level change begun, cheats off, normal speed, and the next level and its briefing set.
 static int StartNextCampaignLevel(void)
 {
 	PlayFilmAfterCampaignLevel(netGameData.coopCampaignLevel - 1);
@@ -556,9 +562,6 @@ static void StartTheCoopCampaign(void)
 static bool JoinThroughFindGamesForARun(void);   // findgames=yes, below with the other presses a player makes
 static bool HostThroughTheRowsForARun(int level);   // hostrow=, below the host's wait it uses (added 2026-11-10 by Melanikus (Third))
 
-// A run has nobody to choose anything, so this does what choosing a marine level from the menus does, with a new player's settings. The second time it's asked, the level has ended, and false ends the game.
-// A run with net= is one of two games on this machine. This is what the multiplayer pages would do, with their answers already filled in. See AVPMENU_ELEMENT_STARTMPGAME and AVPMENU_ELEMENT_JOINMPGAME.
-// Everything is on this machine's own address: see NetLoopbackOnly in networking.cpp. If it can't get as far as starting a level, the run ends here, and its result says how far it got.
 // A run's words for a host that failed: what it was doing, then why, in the game's own fixed words (networking.h, Net_HostFailedWhy). Added
 // 2026-11-10 by Melanikus for the AvP port (PO's ruling Q4): the four hosts only a run makes put the why in their log lines.
 static std::string HostFailedForARun(const char *what)
@@ -567,6 +570,8 @@ static std::string HostFailedForARun(const char *what)
 	return why ? std::string(what) + ", because " + why : std::string(what);
 }
 
+// A run with net= is one of two games on this machine. This is what the multiplayer pages would do, with their answers already filled in. See AVPMENU_ELEMENT_STARTMPGAME and AVPMENU_ELEMENT_JOINMPGAME.
+// Everything is on this machine's own address: see NetLoopbackOnly in networking.cpp. If it can't get as far as starting a level, the run ends here, and its result says how far it got.
 static void StartNetworkGameForHudsonRun(void)
 {
 	extern int MultiplayerEpisodeForEnvironment(int environment);
@@ -958,6 +963,7 @@ static bool ALineIsStillAskingForARun(void)
 	return false;
 }
 
+// findgames=yes: the run joins a game as a player does: the Multiplayer page, Join Game, Find Games, then the row of the game joinon= names (or the first it may join), and waits up to 40 seconds for the host's yes; true once let in.
 static bool JoinThroughFindGamesForARun(void)
 {
 	LoadAllAvPMenuGfx();
@@ -1223,6 +1229,7 @@ static void RunTheMenuPicturesForHudson(void)
 		: "the Online row couldn't be pressed, so it wasn't pictured", accessOpened);
 }
 
+// A run has nobody to choose anything, so this does what choosing a marine level from the menus does, with a new player's settings. The second time it's asked, the level has ended, and false ends the game.
 static int StartLevelForHudsonRun(void)
 {
 	static bool levelStarted = false;
@@ -1393,6 +1400,7 @@ static bool HostByItselfThroughTheRelay(void)
 	return true;
 }
 
+// The main menus, from the game's start or a level's end until a level is to start or the game ends: a co-op campaign's next level and a test run go straight on; otherwise the menus' pictures, music and film start, the page after the level is chosen, and the menus run until the player starts a game; then the credits if the game ends, the level's opening film, and 1 when a level is to start.
 int AvP_MainMenus(void)
 {
 	if (Coop_LevelChangeIsDue())
@@ -1621,6 +1629,7 @@ int AvP_MainMenus(void)
 	return (AvPMenus.MenusState == MENUSSTATE_STARTGAME);
 }
 
+// The film after the last basic level of the player's species, when that level was the one played.
 void HandlePostGameFMVs(void)
 {
 	switch(AvP.PlayerType)
@@ -1661,6 +1670,7 @@ static bool KeepTheNetworkGoing(void)
 	return Hudson_FilmGoesOn();
 }
 
+// Plays a film, keeping a network game's connection alive while it plays (KeepTheNetworkGoing).
 static void PlayFilmWithTheNetworkGoing(const char *film)
 {
 	if (AvP.Network != I_No_Network)
@@ -1674,6 +1684,7 @@ static void PlayFilmWithTheNetworkGoing(const char *film)
 	WhileAFilmPlays = 0;
 }
 
+// The opening film of the marine's, alien's or predator's first level, when a new game of it starts (not a load, not a deathmatch).
 void HandlePreGameFMVs(void)
 {
 	// A deathmatch on one of these levels isn't its story, so it doesn't get its film. A campaign does.
@@ -1716,6 +1727,7 @@ static void PlayFilmAfterCampaignLevel(int finishedLevel)
 	}
 }
 
+// The winner's screen after a finished level, then the splash screens.
 extern void QuickSplashScreens(void)
 {
 	if (AvP.LevelCompleted)
@@ -1725,6 +1737,7 @@ extern void QuickSplashScreens(void)
 	ShowSplashScreens();
 }
 
+// Opens the in-game menus at their first page, and puts the console away.
 extern void AvP_TriggerInGameMenus(void)
 {
 	AvPMenus.MenusState = MENUSSTATE_INGAMEMENUS;
@@ -1734,8 +1747,9 @@ extern void AvP_TriggerInGameMenus(void)
 	if (IOFOCUS_AcceptTyping()) IOFOCUS_Toggle();
 }
 
-static void AnswerTheRequestForARun(void);
+static void AnswerTheRequestForARun(void);   // answer=: a test host answers a player asking to join through the answer rows, as a player does
 
+// One frame of the in-game menus while they are open: the screen darkened, the menus run, a test host's answer to a joiner, and the light, view and sound settings; 1 while open, else 0.
 extern int AvP_InGameMenus(void)
 {
 	if (AvPMenus.MenusState == MENUSSTATE_INGAMEMENUS)
@@ -1758,6 +1772,7 @@ extern int AvP_InGameMenus(void)
 	return 0;
 }
 
+// 1 while the in-game menus are open.
 extern int InGameMenusAreRunning(void)
 {
 	return (AvPMenus.MenusState == MENUSSTATE_INGAMEMENUS);
@@ -1768,15 +1783,17 @@ extern int InGameMenusAreRunning(void)
 // asks. The rows are a copy of the page's own with the two in front, made again each frame, so a page that changes its own rows (the lobby's,
 // as players come and go) stays right. The selection stays on the row it was on, so a key pressed by chance can't let anyone in.
 static AVPMENU_ELEMENT answerRows[2 + 31 + 1];
-static bool answerRowsShown = false;
-static char letInRow[96], sayNoRow[96], askingLine[96];
+static bool answerRowsShown = false;   // the answer rows are on the page now (answerRows in place of its own)
+static char letInRow[96], sayNoRow[96], askingLine[96];   // the words of the two rows, and the line saying who asks
 static char checkCodeLine[48];   // the request's check code, once the joiner's handshake through the relay is done; "" before or without one
 
+// The pages that answer a player asking to join: the network game's and the co-op game's in-game menus, and the co-op lobby.
 static bool ThePageAnswersRequests(enum AVPMENU_ID page)
 {
 	return page == AVPMENU_INNETGAME || page == AVPMENU_INCOOPGAME || page == AVPMENU_COOP_HOST;
 }
 
+// Each frame: while a player waits to be let in and the page answers requests, puts the two answer rows in front of the page's own (made again from them), with the asking line and the check code, the selection kept on its row; once answered or gone, the page's own rows come back.
 static void UpdateTheAnswerRows(void)
 {
 	char name[kOnlineRowLetters];
@@ -1899,7 +1916,7 @@ static void AnswerTheRequestForARun(void)
 // ---- A host's wait for the server, and a failed host's line (host_wait_rules.h says why). Added 2026-11-10 by Melanikus for the AvP port
 // (PO's rulings Q3 and Q4).
 
-static bool HostsOnline(void);
+static bool HostsOnline(void);   // whether a game hosted now would be hosted online: when servers.cfg names a server, as every game is (networking.cpp, Net_HostGame)
 
 // What a waiting host does once the server is ready: the config page's Start row hosts the game set up there; Co-op campaign opens its
 // page, which hosts as it opens
@@ -1910,7 +1927,7 @@ enum HostWaitFor
 	kHostWaitingToOpenCoop
 };
 
-static HostWaitFor hostWaiting = kHostWaitingForNothing;
+static HostWaitFor hostWaiting = kHostWaitingForNothing;   // what the host waits for now, if anything
 static enum AVPMENU_ID hostWaitPage = AVPMENU_MULTIPLAYER;   // the page it waits on: leaving it ends the wait
 static uint32_t hostWaitSince = 0;                           // Platform_TickCount when it began
 static uint32_t hostWaitRetrySince = 0;                      // while a wait's host is tried: when that wait began, so a wait that
@@ -1918,6 +1935,7 @@ static uint32_t hostWaitRetrySince = 0;                      // while a wait's h
 static char hostLine[200];                                   // "Asking the server...", or why a host failed, under the page's rows
 static enum AVPMENU_ID hostLinePage = AVPMENU_MULTIPLAYER;   // the page it's for, the only one it's drawn on
 
+// Puts a line under the rows of page (text, or none), to be drawn only there.
 static void ShowTheHostLine(enum AVPMENU_ID page, const char *text)
 {
 	snprintf(hostLine, sizeof(hostLine), "%s", text ? text : "");
@@ -2039,6 +2057,8 @@ static void DrawTheHostLine(void)
 	RenderSmallFontString_Wrapped(hostLine, &area, ONE_FIXED, 0, 0);
 }
 
+static bool ChooseOnTheHostPageForARun(void);   // below, the host page's part of a run
+
 // hostrow=online (hudson_plan.h; athome went with the Host row, 2026-11-10): a Hudson host hosts the way a player does, for the owner's rehearsal of beta.2's
 // screens (PO, 2026-11-10). Added 2026-11-10 by Melanikus (Third) for the AvP port. Each press is a row selected and Enter, as a player
 // does, and one fixed line in the log (PressTheRowForARun):
@@ -2051,8 +2071,6 @@ static void DrawTheHostLine(void)
 //    (host-asking.png), then either the row is pressed again for it and it hosts, or after 30 s the page says there was no answer
 //    (host-gaveup.png) and nothing is hosted. Nothing is pressed while it waits, as leaving the page ends the wait.
 // True once the game is hosted, and the menus are going on to the level. level is the game's place on its list, as the run chose it.
-static bool ChooseOnTheHostPageForARun(void);   // below, the host page's part of a run
-
 static bool HostThroughTheRowsForARun(int level)
 {
 	LoadAllAvPMenuGfx();
@@ -2202,6 +2220,7 @@ static bool ChooseOnTheHostPageForARun(void)
 	return true;
 }
 
+// One frame of the menus: the answer rows and the host's wait; the work of pages that change while they are up (the Custom maps list, the host page's players, the co-op pages, the Online page's lines, a join under way, the games found); the page drawn in its own way (save slots, levels, profiles, keys, multiplayer settings, the brightness bars, cheats); then the player's keys acted on (ActUponUsersInput).
 extern void AvP_UpdateMenus(void)
 {
 	// A player asking to join this host: the page's two answer rows, in front of its own, while the request waits
@@ -2625,6 +2644,7 @@ static void CountTheRowsOnThisPage(void)
 	}
 }
 
+// Opens page menuID: its rows, its font, the first row selected and no typing under way; then what that page needs as it opens (the main page with or without cheats, the co-op pages, which may refuse and go back to Multiplayer, the custom maps found again, the levels' scrolling, the games found looked for again, a lobbied game's own pages, the in-game menus of a network or co-op game, the key set-up's keys, the briefing's words).
 static void SetupNewMenu(enum AVPMENU_ID menuID)
 {
 	enum AVPMENU_ID previousMenuID = AvPMenus.CurrentMenu;
@@ -3153,6 +3173,7 @@ static void SetupNewMenu(enum AVPMENU_ID menuID)
 }
 
 
+// Draws the page's rows: placed by the page (under a briefing, under the co-op pages' picture, the Single Player page fitted, centred otherwise), the pages that draw their own rows and words (games found, Online, the host page, the yes page, the joining page), the host's line and a joiner's question, then each row at its brightness, fading towards lit or dark.
 static void RenderMenu(void)
 {
 	AVPMENU_ELEMENT *elementPtr = AvPMenus.MenuElements;
@@ -3431,6 +3452,7 @@ static void RenderCustomMapPicture(void)
 	}
 }
 
+// The briefing page's words: the chosen level's name for the player's species, then its briefing text.
 static void RenderBriefingScreenInfo(void)
 {
 	enum TEXTSTRING_ID textID;
@@ -3644,6 +3666,7 @@ static void RenderEpisodeSelectMenu(void)
 	}
 }
 
+// Draws the key set-up page: its two rows at the top, then its keys scrolling round the selected one, each fading towards lit or dark, with the scroll moving towards it.
 static void RenderKeyConfigurationMenu(void)
 {
 	AVPMENU_ELEMENT *elementPtr = AvPMenus.MenuElements;
@@ -3770,6 +3793,7 @@ static void RenderKeyConfigurationMenu(void)
 	}
 }
 
+// Draws a page with more rows than fit: its title, then the rows around the selected one, as many as fit on the screen.
 static void RenderScrollyMenu()
 {
 	AVPMENU_ELEMENT *elementPtr = AvPMenus.MenuElements;
@@ -3858,6 +3882,7 @@ static void RenderScrollyMenu()
 	}
 }
 
+// Draws the profile page: each profile's name and when it was last used, scrolling round the selected one, fading towards lit or dark.
 static void RenderUserProfileSelectMenu(void)
 {
 	AVPMENU_ELEMENT *elementPtr = &AvPMenus.MenuElements[AvPMenus.CurrentlySelectedElement];
@@ -3952,6 +3977,7 @@ static void RenderUserProfileSelectMenu(void)
 	}
 }
 
+// Draws the load or save page: each slot's number, and for a used one its species and level (a custom map's name for its save), the difficulty, the time played and the saves left; every line cut to fit its 100 bytes.
 static void RenderLoadGameMenu(void)
 {
 	AVPMENU_ELEMENT *elementPtr = AvPMenus.MenuElements;
@@ -4136,6 +4162,7 @@ static char *TextFieldShows(AVPMENU_ELEMENT *elementPtr)
 	return shown;
 }
 
+// Draws the selected row's help line at the bottom of the screen, or in its place the words of a load just refused; the address box's help also says how to see the address.
 static void RenderHelpString()
 {
 	AVPMENU_ELEMENT *elementPtr = &AvPMenus.MenuElements[AvPMenus.CurrentlySelectedElement];
@@ -4178,6 +4205,7 @@ static void RenderHelpString()
 	}
 }
 
+// Draws the description of the selected multiplayer configuration at the top of the screen, if it has one.
 static void RenderConfigurationDescriptionString()
 {
 	const char* text = GetMultiplayerConfigDescription(AvPMenus.CurrentlySelectedElement);
@@ -4196,6 +4224,7 @@ static void RenderConfigurationDescriptionString()
 	}
 }
 
+// Acts on the player's keys for the page shown: while a text is typed, its letters (as many as fit its room), Backspace, held Backspace and Ctrl+V; while a number is typed, its digits up to its most; a key for the rendering page or the key set-up taken; else Esc goes back a page (or out of the in-game menus), and select, up, down, left and right act on the rows, a held key repeating after a second; Backspace on some pages deletes a profile, a configuration or a key.
 static void ActUponUsersInput(void)
 {
 	static int BackspaceTimer=0;
@@ -4954,6 +4983,7 @@ static void InteractWithSaveSettings(AVPMENU_ELEMENT *elementPtr, enum AVPMENU_E
 	return;
 }
 
+// Does what the selected row does when it is selected, or pushed left or right (interactionID): by the row's kind, it opens a page, starts typing into a text or number field, moves a slider, a list or a toggle, picks a profile, a level or a difficulty, starts a level, a demo, a custom map or a co-op campaign, hosts, joins or answers a joiner, loads or saves a game or a configuration, resumes or restarts the level, sets a key, a video mode or the settings, or quits.
 static void InteractWithMenuElement(enum AVPMENU_ELEMENT_INTERACTION_ID interactionID)
 {
 	AVPMENU_ELEMENT *elementPtr = &AvPMenus.MenuElements[AvPMenus.CurrentlySelectedElement];
@@ -5740,6 +5770,7 @@ static void InteractWithMenuElement(enum AVPMENU_ELEMENT_INTERACTION_ID interact
 	}
 }
 
+// Draws row e at height y in its own way by its kind: a plain row's words; a slider's or a text slider's words with its bar or its choice; a text or number field with what is typed and its cursor; a page's picture; the co-op and answer rows; a video mode; a key of the rendering page or of the key set-up, in both columns, a key given to two actions drawn in another colour.
 static void RenderMenuElement(AVPMENU_ELEMENT *elementPtr, int e, int y)
 {
 	int (*RenderText)(char *textPtr, int x, int y, int alpha, enum AVPMENUFORMAT_ID format);
@@ -6345,6 +6376,7 @@ static void RenderMenuElement(AVPMENU_ELEMENT *elementPtr, int e, int y)
 	}
 }
 
+// How high a row is drawn: the row gap and the font's height, or more for a save slot, a video mode, a wrapped text field and a picture.
 static int HeightOfMenuElement(AVPMENU_ELEMENT *elementPtr)
 {
 	int h = RowGap();
@@ -6391,6 +6423,7 @@ static int HeightOfMenuElement(AVPMENU_ELEMENT *elementPtr)
 	return h;
 }
 
+// The name of a key, as the key set-up page shows it: the language file's word for most keys, a letter or a digit for the rest, or nothing.
 char *GetDescriptionOfKey(unsigned char key)
 {
 	static char KeyDescBuffer[2];
@@ -6779,6 +6812,7 @@ char *GetDescriptionOfKey(unsigned char key)
 	return textPtr;
 }
 
+// After a finished level: notes it in the profile as done at this difficulty, saves the profile, and opens the levels page of the player's species; 1 for those, 0 otherwise.
 static int OkayToPlayNextEpisode(void)
 {
 	switch(AvP.PlayerType)
@@ -6822,6 +6856,7 @@ static int OkayToPlayNextEpisode(void)
 	return 0;
 }
 
+// How many of the species' levels the profile may choose: up to the first basic level not done; once every basic level is done, all of them, and the lowest difficulty they were done at sets how many bonus levels may be chosen (MaximumSelectableLevel, which this sets).
 int NumberOfAvailableLevels(I_PLAYER_TYPE playerID)
 {
 	int i=0;
@@ -6894,6 +6929,7 @@ int NumberOfAvailableLevels(I_PLAYER_TYPE playerID)
 	return i;
 }
 
+// The species' first level the profile hasn't done: the one the levels page starts on.
 int LevelMostLikelyToPlay(I_PLAYER_TYPE playerID)
 {
 	int i=0;
@@ -6926,6 +6962,7 @@ int LevelMostLikelyToPlay(I_PLAYER_TYPE playerID)
 	return i;
 }
 
+// How many difficulties the level offers: 3 for the first, else by how the level before it was done (ProfileChecks_DifficultiesAllowed, from the profile).
 int MaxDifficultyLevelAllowed(I_PLAYER_TYPE playerID, int level)
 {
 	if (level == 0) 
@@ -6939,6 +6976,7 @@ int MaxDifficultyLevelAllowed(I_PLAYER_TYPE playerID, int level)
 	}
 }
 
+// A screen saying the video mode chosen can't be had, until any key is pressed.
 void DisplayVideoModeUnavailableScreen(void)
 {
 	do
@@ -6968,6 +7006,7 @@ void DisplayVideoModeUnavailableScreen(void)
 }
 
 
+// Ends the game with a message box when credits.txt can't be opened (except in the alien demo).
 void CheckForCredits(void)
 {
 #ifndef ALIEN_DEMO
@@ -6992,6 +7031,7 @@ void CheckForCredits(void)
 #endif
 }
 
+// Rolls the credits from credits.txt (decompressed if packed) up the screen over the menus' backdrop until they end or a key is pressed.
 void DoCredits(void)
 {
 	// The roll used to be skipped whenever the menu's video was on, which is always when fmvs/menubackground.bik is there, because in a
@@ -7064,6 +7104,7 @@ void DoCredits(void)
 	UnloadTextFile("credits.txt", creditsPtr);
 }
 
+// Draws the credits at scroll position: each line, centred if it starts with } or in two columns split by |, only those on the screen; the text ends at # or its last byte. FALSE once all of it has gone off the top.
 BOOL RollCreditsText(int position, char *textPtr)
 {
 	int y=0;
@@ -7165,6 +7206,7 @@ BOOL RollCreditsText(int position, char *textPtr)
 }
 /* KJL 17:50:06 24/06/98 - setup video mode for Menus */
 
+// The menus' backdrop for a frame: the film behind the menus, or with no film the starfield picture, kept to its shape and filling the screen's width.
 extern void DrawMainMenusBackdrop(void)
 {
 	if (!PlayMenuBackgroundFmv())
@@ -7180,6 +7222,7 @@ extern void DrawMainMenusBackdrop(void)
 	/* PlayMenuBackgroundFmv takes care of rendering to screen */
 }
 
+// Keeps the multiplayer settings page right for the game set up: a skirmish is always co-operative; the level row lists the game type's levels, the level kept on the list; the campaign follows the level row; the difficulty row only for a campaign's level (Medium shown, fixed, otherwise); the help lines for the level and the game style; and the custom level's name, cut to its 40 bytes.
 static void UpdateMultiplayerConfigurationMenu()
 {
 	/*update the displayed levels according to the cuurent game type*/
@@ -7288,6 +7331,7 @@ static void UpdateMultiplayerConfigurationMenu()
 	}
 }
 
+// Moves the cheat page's three rows (the cheat, the species and the level) on to ones that may be chosen.
 static void TestValidityOfCheatMenu(void)
 {
 	CheatMode_GetNextAllowedMode(AvPMenus.MenuElements[0].SliderValuePtr,TRUE);
@@ -7295,9 +7339,10 @@ static void TestValidityOfCheatMenu(void)
 	CheatMode_GetNextAllowedEnvironment(AvPMenus.MenuElements[2].SliderValuePtr,TRUE);
 }
 
-static char *BriefingTextString[5];
-static char BlankLine[]="";
+static char *BriefingTextString[5];   // the five lines of the briefing shown for the level about to start
+static char BlankLine[]="";   // an empty line, for a briefing line with nothing to say
 
+// The briefing's five lines for a level of a species, from the language file.
 void SetBriefingTextForEpisode(int episode, I_PLAYER_TYPE playerID)
 {
 	int s;
@@ -7328,8 +7373,9 @@ void SetBriefingTextForEpisode(int episode, I_PLAYER_TYPE playerID)
 	}
 }
 
-static char MultiplayerBriefing[3][100];
+static char MultiplayerBriefing[3][100];   // the three lines listing the weapons a network game leaves out
 
+// Adds a weapon's name to the shortest of those three lines, if it fits in its 100 bytes.
 static void AddMultiplayerBriefingString(const char* text)
 {
 	size_t shortest = 0;
@@ -7355,6 +7401,7 @@ static void AddMultiplayerBriefingString(const char* text)
 	strcat(MultiplayerBriefing[shortest], text);
 }
 
+// FALSE for the levels with no flamethrower (the subway's).
 static BOOL IsFlamerInLevel(int level)
 {
 	if (level == AVP_ENVIRONMENT_SUBWAY_MP || level == AVP_ENVIRONMENT_SUBWAY_COOP)
@@ -7364,6 +7411,7 @@ static BOOL IsFlamerInLevel(int level)
 	return TRUE;
 }
 
+// FALSE for the level with no minigun (the sewer).
 static BOOL IsMinigunInLevel(int level)
 {
 	if (level == AVP_ENVIRONMENT_SEWER)
@@ -7373,6 +7421,7 @@ static BOOL IsMinigunInLevel(int level)
 	return TRUE;
 }
 
+// FALSE for the levels with no rocket launcher.
 static BOOL IsSadarInLevel(int level)
 {
 	if (level == AVP_ENVIRONMENT_MASSACRE ||
@@ -7391,6 +7440,7 @@ static BOOL IsSadarInLevel(int level)
 	return TRUE;
 }
 
+// FALSE for the levels with no skeeter (the lead works').
 static BOOL IsSkeeterInLevel(int level)
 {
 	if (level == AVP_ENVIRONMENT_LEADWORKS_MP || level == AVP_ENVIRONMENT_LEADWORKS_COOP)
@@ -7400,6 +7450,7 @@ static BOOL IsSkeeterInLevel(int level)
 	return TRUE;
 }
 
+// FALSE for the level with no smartgun (the Nostromo's multiplayer level).
 static BOOL IsSmartgunInLevel(int level)
 {
 	if (level == AVP_ENVIRONMENT_NOSTROMO_MP)
@@ -7410,6 +7461,7 @@ static BOOL IsSmartgunInLevel(int level)
 }
 
 
+// The briefing for a network game's level: a campaign's level has its single player briefing; a custom level its name; any other its level's name, and the weapons the game or the level leaves out.
 static void SetBriefingTextForMultiplayer()
 {
 	// A campaign's level has the words single player shows for it, and none of a network game's settings count
@@ -7519,6 +7571,7 @@ static void SetBriefingTextForMultiplayer()
 	}
 }
 
+// Makes the briefing's five lines empty.
 void SetBriefingTextToBlank(void)
 {
 	for (int i = 0; i < 5; i++)
@@ -7527,6 +7580,7 @@ void SetBriefingTextToBlank(void)
 	}
 }
 
+// Draws the briefing's five lines, centred across the screen as a block around centreY, at brightness.
 void RenderBriefingText(int centreY, int brightness)
 {
 	int lengthOfLongestLine = -1;
@@ -7579,6 +7633,7 @@ void RenderBriefingText(int centreY, int brightness)
 }
 
 
+// Marks each key of the key set-up page that is given to another action too, or that is a key of the rendering page (MultipleAssignments).
 void CheckForKeysWithMultipleAssignments(void)
 {
 	unsigned char *configPtr[2];
@@ -7613,6 +7668,7 @@ void CheckForKeysWithMultipleAssignments(void)
 	}
 }
 
+// What the cheat in use does at the level's start: game speed and difficulty for warp speed, land of the giants, impossible mission and underwater.
 void HandleCheatModeFeatures(void)
 {
 	switch(CheatMode_Active)
@@ -7643,6 +7699,7 @@ void HandleCheatModeFeatures(void)
 	}
 }
 
+// Does nothing: the frame rate's drawing is left out (#if 0).
 void ShowMenuFrameRate(void)
 {
 #if 0
@@ -7654,10 +7711,11 @@ void ShowMenuFrameRate(void)
 }
 
 #define MAX_ITEMS_IN_KEYBOARDENTRYQUEUE 8
-static char KeyboardEntryQueue[MAX_ITEMS_IN_KEYBOARDENTRYQUEUE];
-static int NumberOfItemsInKeyboardEntryQueue;
-static int KeyboardEntryQueue_ProcessingIndex;
+static char KeyboardEntryQueue[MAX_ITEMS_IN_KEYBOARDENTRYQUEUE];   // the letters typed since the last frame, for a text field
+static int NumberOfItemsInKeyboardEntryQueue;   // how many of them there are
+static int KeyboardEntryQueue_ProcessingIndex;   // the next one to be read
 
+// Adds a typed letter to the queue (nothing below a space), while it has room.
 extern void KeyboardEntryQueue_Add(char c)
 {
 	if (c < 32) return;
@@ -7668,6 +7726,7 @@ extern void KeyboardEntryQueue_Add(char c)
 	}
 }
 
+// Empties the queue of typed letters.
 static void KeyboardEntryQueue_Clear(void)
 {
 	for (int i=0; i < MAX_ITEMS_IN_KEYBOARDENTRYQUEUE; i++)
@@ -7677,11 +7736,13 @@ static void KeyboardEntryQueue_Clear(void)
 	NumberOfItemsInKeyboardEntryQueue = 0;
 }
 
+// Starts reading the queue from its first letter.
 static void KeyboardEntryQueue_StartProcessing(void)
 {
 	KeyboardEntryQueue_ProcessingIndex = 0;
 }
 
+// The queue's next letter, or 0 at its end.
 static char KeyboardEntryQueue_ProcessCharacter(void)
 {
 	if (KeyboardEntryQueue_ProcessingIndex==MAX_ITEMS_IN_KEYBOARDENTRYQUEUE)
@@ -7692,6 +7753,7 @@ static char KeyboardEntryQueue_ProcessCharacter(void)
 	return KeyboardEntryQueue[KeyboardEntryQueue_ProcessingIndex++];
 }
 
+// Reads the header of each of the profile's save slots, for the load and save pages.
 void ScanSaveSlots(void)
 {
 	char filename[MAX_PATH];
@@ -7705,6 +7767,7 @@ void ScanSaveSlots(void)
 	}
 }
 
+// The file name of save slot i of the profile in use (in a buffer of MAX_PATH bytes); FALSE, and no name, when it would not fit or the profile's name is not safe.
 extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr)
 {
 	// filenamePtr is a MAX_PATH (260) byte buffer at every caller (ScanSaveSlots, savegame.cpp).
@@ -7732,6 +7795,7 @@ extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr)
 static_assert(sizeof(((LEVEL_SAVE_BLOCK_CUSTOM *)0)->CustomMapName) == kCustomMapNameMost + 1, "a custom save holds a custom map's longest name and its end");
 static_assert(sizeof(((SAVE_SLOT_HEADER *)0)->CustomMapName) == sizeof(((LEVEL_SAVE_BLOCK_CUSTOM *)0)->CustomMapName), "a slot holds the name its save holds");
 
+// Puts the save's first block into the saved game: AVPSAVE0, or AVPSAVE1 with the custom map's name, then the species, the level, the time played, the difficulty and the saves left.
 void SaveLevelHeader()
 {
 	// On a custom map, its own block: the same numbers, then the map's name (savegame.h, LEVEL_SAVE_BLOCK_CUSTOM; AvP #419, added 2026-12-08 for
@@ -7781,6 +7845,7 @@ void SaveLevelHeader()
 	block->NumberOfSavesLeft = (unsigned char) NumberOfSavesLeft;
 }
 
+// Takes the time played back from a saved game's first block (a block of another size is left out).
 void LoadLevelHeader(SAVE_BLOCK_HEADER* header)
 {
 	LEVEL_SAVE_BLOCK* block =(LEVEL_SAVE_BLOCK*) header;
@@ -7794,6 +7859,7 @@ void LoadLevelHeader(SAVE_BLOCK_HEADER* header)
 }
 
 
+// Reads a save file's first block into a slot of the load page: its time, species, level, difficulty, time played and saves left, and a custom map's name; a file that is missing, of a size no save has, or fails a check is an empty slot.
 static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* filename)
 {
 	LEVEL_SAVE_BLOCK block;
@@ -7892,6 +7958,7 @@ static void GetHeaderInfoForSaveSlot(SAVE_SLOT_HEADER* save_slot, const char* fi
 }
 
 
+// When a slot is chosen to load: its species, difficulty and level set, and the menus left to start it; a custom map's save starts its map, found by its name, or is refused in the help line when the map has gone; an empty slot cancels it.
 static void CheckForLoadGame()
 {
 	if (LoadGameRequest >=0 && LoadGameRequest<NUMBER_OF_SAVE_SLOTS)
@@ -7961,6 +8028,7 @@ static void CheckForLoadGame()
 	}
 }
 
+// Copies the clipboard's text into Text, at most MaxTextLength - 1 letters and its end (Windows only).
 static void PasteFromClipboard(char* Text, int MaxTextLength)
 {
 #ifdef _WIN32

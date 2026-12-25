@@ -25,83 +25,83 @@
 #include <assert.h>
 #include "RimLoader.h"
 
-void D3D_Rectangle(int x0, int y0, int x1, int y1, int r, int g, int b, int a);
-extern void DrawMenuTextGlow(uint32_t topLeftX, uint32_t topLeftY, uint32_t size, uint32_t alpha);
+void D3D_Rectangle(int x0, int y0, int x1, int y1, int r, int g, int b, int a);   // a plain rectangle on the screen, in a colour and as see-through as a (the HUD)
+extern void DrawMenuTextGlow(uint32_t topLeftX, uint32_t topLeftY, uint32_t size, uint32_t alpha);   // the glow behind a menu's text: its left end, its middle stretched size times, and its right end
 
-extern void D3D_RenderHUDString(char *stringPtr,int x,int y,int colour);
-static void LoadMenuFont(void);
-extern int RenderSmallFontString(char *textPtr,int sx,int sy,int alpha, int red, int green, int blue);
+extern void D3D_RenderHUDString(char *stringPtr,int x,int y,int colour);   // a line of text in the HUD's font from (x, y), letter by letter, by the widths of AAFontWidths; nothing for no text
+static void LoadMenuFont(void);   // loads the menus' big font from graphics/Menus/IntroFont.RIM
+extern int RenderSmallFontString(char *textPtr,int sx,int sy,int alpha, int red, int green, int blue);   // draws a text in the small font from sx, sy in the colour given; gives where it ends (defined further down)
 /*static*/ void CalculateWidthsOfAAFont();
-extern bool IsDemoVersion();
+extern bool IsDemoVersion();   // whether the game found is one of the demos
 
-texID_t AVPMENUGFX_CLOUDY;
+texID_t AVPMENUGFX_CLOUDY;   // the cloudy picture (graphics/Menus/fractal.RIM), a second texture the renderer draws with
 //texID_t AVPMENUGFX_SMALL_FONT;
-texID_t AVPMENUGFX_COPYRIGHT_SCREEN;
+texID_t AVPMENUGFX_COPYRIGHT_SCREEN;   // the copyright screen (graphics/Menus/Copyright.RIM)
 
-texID_t AVPMENUGFX_PRESENTS;
-texID_t AVPMENUGFX_AREBELLIONGAME;
-texID_t AVPMENUGFX_ALIENSVPREDATOR;
+texID_t AVPMENUGFX_PRESENTS;   // the screen naming the publisher and the developer (graphics/Menus/FIandRD.RIM)
+texID_t AVPMENUGFX_AREBELLIONGAME;   // the presents screen (graphics/Menus/presents.RIM)
+texID_t AVPMENUGFX_ALIENSVPREDATOR;   // the game's title (graphics/Menus/AliensVPredator.RIM)
 
-texID_t AVPMENUGFX_SLIDERBAR;
-texID_t AVPMENUGFX_SLIDER;
+texID_t AVPMENUGFX_SLIDERBAR;   // a slider's bar (graphics/Menus/SliderBar.RIM, loaded by winmain.cpp)
+texID_t AVPMENUGFX_SLIDER;   // a slider's knob (graphics/Menus/Slider.RIM, loaded by winmain.cpp)
 
-texID_t AVPMENUGFX_BACKDROP;
-texID_t AVPMENUGFX_ALIENS_LOGO;
-texID_t AVPMENUGFX_ALIEN_LOGO;
-texID_t AVPMENUGFX_MARINE_LOGO;
-texID_t AVPMENUGFX_PREDATOR_LOGO;
+texID_t AVPMENUGFX_BACKDROP;   // the starfield behind the menus (graphics/Menus/Starfield.RIM)
+texID_t AVPMENUGFX_ALIENS_LOGO;   // the Aliens logo (graphics/Menus/aliens.RIM)
+texID_t AVPMENUGFX_ALIEN_LOGO;   // the alien's logo (graphics/Menus/Alien.RIM)
+texID_t AVPMENUGFX_MARINE_LOGO;   // the marine's logo (graphics/Menus/Marine.RIM)
+texID_t AVPMENUGFX_PREDATOR_LOGO;   // the predator's logo (graphics/Menus/Predator.RIM)
 
-texID_t AVPMENUGFX_GLOWY_LEFT;
-texID_t AVPMENUGFX_GLOWY_MIDDLE;
-texID_t AVPMENUGFX_GLOWY_RIGHT;
+texID_t AVPMENUGFX_GLOWY_LEFT;   // the left end of the glow drawn behind menu text (graphics/Menus/glowy_left.RIM)
+texID_t AVPMENUGFX_GLOWY_MIDDLE;   // the middle of the glow drawn behind menu text (graphics/Menus/glowy_middle.RIM)
+texID_t AVPMENUGFX_GLOWY_RIGHT;   // the right end of the glow drawn behind menu text (graphics/Menus/glowy_right.RIM)
 
-texID_t AVPMENUGFX_MARINE_EPISODE1;
-texID_t AVPMENUGFX_MARINE_EPISODE2;
-texID_t AVPMENUGFX_MARINE_EPISODE3;
-texID_t AVPMENUGFX_MARINE_EPISODE4;
-texID_t AVPMENUGFX_MARINE_EPISODE5;
-texID_t AVPMENUGFX_MARINE_EPISODE6;
+texID_t AVPMENUGFX_MARINE_EPISODE1;   // the picture of the marine's level 1 (graphics/Menus/MarineEpisode1.RIM)
+texID_t AVPMENUGFX_MARINE_EPISODE2;   // the picture of the marine's level 2 (graphics/Menus/MarineEpisode2.RIM)
+texID_t AVPMENUGFX_MARINE_EPISODE3;   // the picture of the marine's level 3 (graphics/Menus/MarineEpisode3.RIM)
+texID_t AVPMENUGFX_MARINE_EPISODE4;   // the picture of the marine's level 4 (graphics/Menus/MarineEpisode4.RIM)
+texID_t AVPMENUGFX_MARINE_EPISODE5;   // the picture of the marine's level 5 (graphics/Menus/MarineEpisode5.RIM)
+texID_t AVPMENUGFX_MARINE_EPISODE6;   // the picture of the marine's level 6 (graphics/Menus/MarineEpisode6.RIM)
 
-texID_t AVPMENUGFX_MARINE_EPISODE7;
-texID_t AVPMENUGFX_MARINE_EPISODE8;
-texID_t AVPMENUGFX_MARINE_EPISODE9;
-texID_t AVPMENUGFX_MARINE_EPISODE10;
-texID_t AVPMENUGFX_MARINE_EPISODE11;
+texID_t AVPMENUGFX_MARINE_EPISODE7;   // the picture of the marine's level 7, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_MARINE_EPISODE8;   // the picture of the marine's level 8, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_MARINE_EPISODE9;   // the picture of the marine's level 9, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_MARINE_EPISODE10;   // the picture of the marine's level 10, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_MARINE_EPISODE11;   // the picture of the marine's level 11, a bonus level (graphics/Menus/bonus.RIM)
 
-texID_t AVPMENUGFX_PREDATOR_EPISODE1;
-texID_t AVPMENUGFX_PREDATOR_EPISODE2;
-texID_t AVPMENUGFX_PREDATOR_EPISODE3;
-texID_t AVPMENUGFX_PREDATOR_EPISODE4;
-texID_t AVPMENUGFX_PREDATOR_EPISODE5;
-texID_t AVPMENUGFX_PREDATOR_EPISODE6;
+texID_t AVPMENUGFX_PREDATOR_EPISODE1;   // the picture of the predator's level 1 (graphics/Menus/PredatorEpisode1.RIM)
+texID_t AVPMENUGFX_PREDATOR_EPISODE2;   // the picture of the predator's level 2 (graphics/Menus/PredatorEpisode2.RIM)
+texID_t AVPMENUGFX_PREDATOR_EPISODE3;   // the picture of the predator's level 3 (graphics/Menus/PredatorEpisode3.RIM)
+texID_t AVPMENUGFX_PREDATOR_EPISODE4;   // the picture of the predator's level 4 (graphics/Menus/PredatorEpisode4.RIM)
+texID_t AVPMENUGFX_PREDATOR_EPISODE5;   // the picture of the predator's level 5 (graphics/Menus/PredatorEpisode5.RIM)
+texID_t AVPMENUGFX_PREDATOR_EPISODE6;   // the picture of the predator's level 6 (graphics/Menus/PredatorEpisode5.RIM)
 
-texID_t AVPMENUGFX_PREDATOR_EPISODE7;
-texID_t AVPMENUGFX_PREDATOR_EPISODE8;
-texID_t AVPMENUGFX_PREDATOR_EPISODE9;
-texID_t AVPMENUGFX_PREDATOR_EPISODE10;
-texID_t AVPMENUGFX_PREDATOR_EPISODE11;
+texID_t AVPMENUGFX_PREDATOR_EPISODE7;   // the picture of the predator's level 7, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_PREDATOR_EPISODE8;   // the picture of the predator's level 8, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_PREDATOR_EPISODE9;   // the picture of the predator's level 9, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_PREDATOR_EPISODE10;   // the picture of the predator's level 10, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_PREDATOR_EPISODE11;   // the picture of the predator's level 11, a bonus level (graphics/Menus/bonus.RIM)
 
-texID_t AVPMENUGFX_ALIEN_EPISODE1;
-texID_t AVPMENUGFX_ALIEN_EPISODE2;
-texID_t AVPMENUGFX_ALIEN_EPISODE3;
-texID_t AVPMENUGFX_ALIEN_EPISODE4;
-texID_t AVPMENUGFX_ALIEN_EPISODE5;
-texID_t AVPMENUGFX_ALIEN_EPISODE6;
-texID_t AVPMENUGFX_ALIEN_EPISODE7;
-texID_t AVPMENUGFX_ALIEN_EPISODE8;
-texID_t AVPMENUGFX_ALIEN_EPISODE9;
-texID_t AVPMENUGFX_ALIEN_EPISODE10;
+texID_t AVPMENUGFX_ALIEN_EPISODE1;   // the picture of the alien's level 1 (graphics/Menus/AlienEpisode2.RIM)
+texID_t AVPMENUGFX_ALIEN_EPISODE2;   // the picture of the alien's level 2 (graphics/Menus/AlienEpisode4.RIM)
+texID_t AVPMENUGFX_ALIEN_EPISODE3;   // the picture of the alien's level 3 (graphics/Menus/AlienEpisode1.RIM)
+texID_t AVPMENUGFX_ALIEN_EPISODE4;   // the picture of the alien's level 4 (graphics/Menus/AlienEpisode3.RIM)
+texID_t AVPMENUGFX_ALIEN_EPISODE5;   // the picture of the alien's level 5 (graphics/Menus/AlienEpisode5.RIM)
+texID_t AVPMENUGFX_ALIEN_EPISODE6;   // the picture of the alien's level 6, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_ALIEN_EPISODE7;   // the picture of the alien's level 7, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_ALIEN_EPISODE8;   // the picture of the alien's level 8, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_ALIEN_EPISODE9;   // the picture of the alien's level 9, a bonus level (graphics/Menus/bonus.RIM)
+texID_t AVPMENUGFX_ALIEN_EPISODE10;   // the picture of the alien's level 10, a bonus level (graphics/Menus/bonus.RIM)
 
-texID_t AVPMENUGFX_WINNER_SCREEN;
+texID_t AVPMENUGFX_WINNER_SCREEN;   // a demo's winner screen (splash00.RIM of its species, loaded only in a demo build)
 
-texID_t AVPMENUGFX_SPLASH_SCREEN1;
-texID_t AVPMENUGFX_SPLASH_SCREEN2;
-texID_t AVPMENUGFX_SPLASH_SCREEN3;
-texID_t AVPMENUGFX_SPLASH_SCREEN4;
-texID_t AVPMENUGFX_SPLASH_SCREEN5;
+texID_t AVPMENUGFX_SPLASH_SCREEN1;   // a demo's splash screen 1 (splash01.RIM of its species, loaded only in a demo build)
+texID_t AVPMENUGFX_SPLASH_SCREEN2;   // a demo's splash screen 2 (splash02.RIM of its species, loaded only in a demo build)
+texID_t AVPMENUGFX_SPLASH_SCREEN3;   // a demo's splash screen 3 (splash03.RIM of its species, loaded only in a demo build)
+texID_t AVPMENUGFX_SPLASH_SCREEN4;   // a demo's splash screen 4 (splash04.RIM of its species, loaded only in a demo build)
+texID_t AVPMENUGFX_SPLASH_SCREEN5;   // a demo's splash screen 5 (splash05.RIM of its species, loaded only in a demo build)
 
-extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
-extern AVPMENU_ELEMENT AvPMenu_SinglePlayer[];
+extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;   // Defined in vdb.cpp: the size of the screen
+extern AVPMENU_ELEMENT AvPMenu_SinglePlayer[];   // Defined in menu_data.cpp: the Single Player page's rows, whose three species pictures are set once loaded
 
 // The width in pixels of each letter of the small font. There are 256 entries, one for every value a byte can have,
 // so a letter is always turned into an "unsigned char" (a number from 0 to 255) before it is looked up here. This game
@@ -149,8 +149,9 @@ static int AddCappedWidth(int total, int width)
 	return total + width;
 }
 
-AVPIndexedFont IntroFont_Light;
+AVPIndexedFont IntroFont_Light;   // the menus' big font: its picture and each letter's width
 
+// Loads the menus' big font from graphics/Menus/IntroFont.RIM: a strip of letters one above the other, its size checked (one letter wide, at most the letters FontWidth has room for); each letter's width is measured from its pixels, and the letters are copied into a texture. A picture that fails leaves the font with none.
 static void LoadMenuFont(void)
 {
 	/* notes on converting to quad textured menu system:
@@ -288,6 +289,7 @@ static void LoadMenuFont(void)
 	delete[] srcBuffer;
 }
 
+// How wide a text is in the big font, in pixels (no more than MAX_COUNTED_TEXT_WIDTH).
 extern int LengthOfMenuText(const char *textPtr)
 {
 	int width = 0;
@@ -304,6 +306,7 @@ extern int LengthOfMenuText(const char *textPtr)
 	return width;
 }
 
+// Draws a text in the big font at pX, pY, placed by format; a lit row in the main menus gets the glow behind it (not in the demo). Gives where the text ends.
 extern int RenderMenuText(char *textPtr, int pX, int pY, int alpha, enum AVPMENUFORMAT_ID format) 
 {
 	int width = LengthOfMenuText(textPtr);
@@ -388,6 +391,7 @@ extern int RenderMenuText(char *textPtr, int pX, int pY, int alpha, enum AVPMENU
 	return positionX;
 }
 
+// Draws a text in the big font, as RenderMenuText: topY and bottomY aren't used.
 extern int RenderMenuText_Clipped(char *textPtr, int pX, int pY, int alpha, enum AVPMENUFORMAT_ID format, int topY, int bottomY) 
 {
 	RenderMenuText(textPtr, pX, pY, alpha, format); 
@@ -395,6 +399,7 @@ extern int RenderMenuText_Clipped(char *textPtr, int pX, int pY, int alpha, enum
 	return pX;
 }
 
+// Draws a text in the small font, white, placed by format; gives where it ends.
 extern int RenderSmallMenuText(char *textPtr, int x, int y, int alpha, enum AVPMENUFORMAT_ID format) 
 {
 	int length;
@@ -443,6 +448,7 @@ extern int RenderSmallMenuText(char *textPtr, int x, int y, int alpha, enum AVPM
 	return x;
 }
 
+// Draws a text in the small font in the colour given, placed by format; gives where it ends.
 extern int RenderSmallMenuText_Coloured(char *textPtr, int x, int y, int alpha, enum AVPMENUFORMAT_ID format, int red, int green, int blue) 
 {
 	switch(format)
@@ -489,6 +495,7 @@ extern int RenderSmallMenuText_Coloured(char *textPtr, int x, int y, int alpha, 
 	return x;
 }
 
+// Draws a text in the HUD's small font (D3D_RenderHUDString), white, placed by format, for the in-game menus.
 extern int Hardware_RenderSmallMenuText(char *textPtr, int x, int y, int alpha, enum AVPMENUFORMAT_ID format) 
 {
 	switch(format)
@@ -540,6 +547,7 @@ extern int Hardware_RenderSmallMenuText(char *textPtr, int x, int y, int alpha, 
 	return x;
 }
 
+// Draws a text in the HUD's small font in the colour given, placed by format, for the in-game menus.
 extern int Hardware_RenderSmallMenuText_Coloured(char *textPtr, int x, int y, int alpha, enum AVPMENUFORMAT_ID format, int red, int green, int blue)
 {
 	switch(format)
@@ -593,6 +601,7 @@ extern int Hardware_RenderSmallMenuText_Coloured(char *textPtr, int x, int y, in
 	return x;
 }
 
+// Draws the white frame round the key set-up page's keys, as bright as alpha.
 extern void RenderKeyConfigRectangle(int alpha)
 {
 	uint32_t colour = alpha>>8;
@@ -624,11 +633,13 @@ extern void RenderKeyConfigRectangle(int alpha)
 	DrawQuad(x, y + totalHeight-segHeight, totalWidth, segHeight, NO_TEXTURE, colour, TRANSLUCENCY_NORMAL);
 }
 
+// Draws a filled rectangle in the colour given.
 extern void RenderHighlightRectangle(int x1, int y1, int x2, int y2, int r, int g, int b)
 {
 	D3D_Rectangle(x1, y1, x2, y2, r, g, b, 255);
 }
 
+// Draws one letter of the small font at x, y in the colour given; gives its width.
 extern int RenderSmallChar(char c, int x, int y, int alpha, int red, int green, int blue)
 {
 	int alphaR = MUL_FIXED(alpha, red);
@@ -643,6 +654,7 @@ extern int RenderSmallChar(char c, int x, int y, int alpha, int red, int green, 
 	return SmallLetterWidth(c);
 }
 
+// Draws a text in the small font from sx, sy, letter by letter, in the colour given (nothing for a letter below a space); gives where it ends.
 /*static*/extern int RenderSmallFontString(char *textPtr, int sx, int sy, int alpha, int red, int green, int blue)
 {
 	int alphaR = MUL_FIXED(alpha, red);
@@ -761,6 +773,7 @@ extern int SmallFontString_WrappedLines(const char *textPtr, int width)
 	return endY / HUD_FONT_HEIGHT + 1;
 }
 
+// Draws a text in the small font wrapped into area: centred across when it takes one line, and down the area when it fits; gives where it ended (output_x, output_y), when asked.
 extern void RenderSmallFontString_Wrapped(char *textPtr, RECT* area, int alpha, int* output_x, int* output_y)
 {
 	// text on menus in bottom black space
@@ -874,6 +887,7 @@ extern void RenderSmallFontString_Wrapped(char *textPtr, RECT* area, int alpha, 
 	if (output_y) *output_y=sy;
 }
 
+// Loads the menus' pictures from graphics/Menus (and a demo's splash screens).
 void LoadAllMenuTextures()
 {
 	AVPMENUGFX_CLOUDY = Tex_CreateFromRIM("graphics/Menus/fractal.RIM");
@@ -969,6 +983,7 @@ void LoadAllMenuTextures()
 	#endif
 }
 
+// Loads the menus' pictures and big font, a fresh picture budget first, and gives the Single Player page its three species pictures.
 extern void LoadAllAvPMenuGfx(void)
 {
 	// Coming back from a level, what it spent on pictures still counts, and a level that spent it all would leave the menus
@@ -996,6 +1011,7 @@ extern void LoadAllAvPMenuGfx(void)
 	AvPMenu_SinglePlayer[2].textureID = AVPMENUGFX_PREDATOR_LOGO;
 }
 
+// Lets go of the menus' pictures and big font; the cloudy picture, the sliders and the small font stay until the game ends.
 extern void ReleaseAllAvPMenuGfx(void)
 {
 	// common menu textures such as small font, menu sliders and the scrolling cloud effect are kept in memory
@@ -1056,6 +1072,7 @@ extern void ReleaseAllAvPMenuGfx(void)
 	IntroFont_Light.textureID = MISSING_TEXTURE;
 }
 
+// Draws a menu picture with its top at topleftY, placed across by format, as bright as alpha; nothing when it starts off the right of the screen.
 extern void DrawAvPMenuGfx(texID_t textureID, int topleftX, int topleftY, int alpha, enum AVPMENUFORMAT_ID format)
 {
 	uint32_t texWidth, texHeight;
@@ -1099,6 +1116,7 @@ extern void DrawAvPMenuGfx(texID_t textureID, int topleftX, int topleftY, int al
 	DrawAlphaMenuQuad(topleftX, topleftY, textureID, alpha);
 }
 
+// The same as DrawAvPMenuGfx: nothing is faded.
 extern void DrawAvPMenuGfx_Faded(texID_t textureID, int topleftX, int topleftY, int alpha,enum AVPMENUFORMAT_ID format)
 {
 	uint32_t texWidth, texHeight;
@@ -1142,6 +1160,7 @@ extern void DrawAvPMenuGfx_Faded(texID_t textureID, int topleftX, int topleftY, 
 	DrawAlphaMenuQuad(topleftX, topleftY, textureID, alpha);
 }
 
+// The same as DrawAvPMenuGfx: topY and bottomY aren't used.
 extern void DrawAvPMenuGfx_Clipped(texID_t textureID, int topleftX, int topleftY, int alpha,enum AVPMENUFORMAT_ID format, int topY, int bottomY)
 {
 	uint32_t texWidth, texHeight;
@@ -1185,6 +1204,7 @@ extern void DrawAvPMenuGfx_Clipped(texID_t textureID, int topleftX, int topleftY
 	DrawAlphaMenuQuad(topleftX, topleftY, textureID, alpha);
 }
 
+// How tall a menu picture is.
 extern int HeightOfMenuGfx(texID_t textureID)
 {
 	uint32_t texWidth, texHeight;
@@ -1193,7 +1213,7 @@ extern int HeightOfMenuGfx(texID_t textureID)
 	return texHeight;
 }
 
-extern texID_t AAFontImageNumber;
+extern texID_t AAFontImageNumber;   // Defined in d3d_hud.cpp: the small font's picture, which the widths below are measured from
 
 // For a font that can't be measured. Letters that all take up room can be read, more or less, and letters with no width would all land on one spot.
 static void GiveEveryLetterOneWidth()
