@@ -1,8 +1,8 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a save keeps the queen's walls and gravity as it says, as she turns both off climbing out of her pit
 //   (Save_RestoreDynamics, save_checks.h)
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   a level without the hangar airlock or locker doors no longer crashes the queen's code: those doors are
 //   simply skipped;
 //   a swipe the game does not know is skipped, instead of using a pointer that was never set
@@ -10,18 +10,18 @@
 //   one set to not playing when she is made, where the attack was set twice
 //   a Queen left without her two animations by a save file is left out of the game
 //   her hand is checked before use; a game saved while she carries something no longer indexes the list with -1
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
 //   the object a saved Queen is holding has to be one of the objects in the level
 //   a saved Queen's biases are divided by, so they have to be 1 or more
 //   a value a save has refused is counted for the log
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   an NPC's voice is heard on other machines in a game that plays as single player;
 //   a network game that plays the same as single player has a queen, on the host
 //   when this dies on the host, its death target reaches the other machines
 //   in a network game the queen goes after the nearest player on any machine, leaves one who has gone, and the hangar ends when every living player is in the locker
-// Modified 2026-11-07 by Melanikus for the AvP port:
-//   a queen whose model isn't loaded isn't made, and the log says which model (MODEL-NULL-1; found through Bobblen's
+// Modified 2026-11-07 for the AvP port:
+//   a queen whose model isn't loaded isn't made, and the log says which model (found through Bobblen's
 //   avp-forever, commit 207704e)
 #define DB_LEVEL 2
 
@@ -71,9 +71,13 @@ extern void LogErrorStringC(const char *errorString);
 
 /* external global variables used in this file */
 extern int ModuleArraySize;
+// Defined in view.cpp: one byte for each module, not 0 when that module can be seen this frame.
 extern char *ModuleCurrVisArray;
+// GetNamedHierarchyFromLibrary: Defined in the level loader (projload.cpp): the root of the model hierarchy called hier_name in the hierarchies of the level file rif_name, or 0 if it is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// Defined in the level loader: the name of the level that is loaded.
 extern char LevelName[];
+// Defined in game.cpp: an eight-byte name of no thing, which creatures use to say they have no target.
 extern unsigned char Null_Name[8];
 
 #define QueenAttackRange 3500
@@ -81,65 +85,109 @@ extern unsigned char Null_Name[8];
 /*minimum time for flamethrower before queen takes notice*/
 #define QueenMinimumFireTime ONE_FIXED/8
 
+// Whether the player is in the trench of the level that has one (set each frame).
 static BOOL PlayerInTrench=FALSE;
+// Whether the player is in the locker room of the level that has one (set each frame).
 static BOOL PlayerInLocker=FALSE;
+// How long the upper airlock door has been open.
 static int AirlockTimeOpen=0;
 
 
 
 /*special hangar airlock state stuff*/
 static BOOL UpperAirlockDoorOpen=FALSE;
+// Whether the lower door of the hangar's airlock is open.
 static BOOL LowerAirlockDoorOpen=FALSE;
+// The strategy block of the upper door of the hangar's airlock (found by FindQueenObjects), or 0.
 static STRATEGYBLOCK* UpperAirlockDoorSbptr=0;
+// Where the upper airlock door started.
 static VECTORCH UpperAirlockDoorStart;
+// The strategy block of the lower door of the hangar's airlock (found by FindQueenObjects), or 0.
 static STRATEGYBLOCK* LowerAirlockDoorSbptr=0;
+// Where the lower airlock door started.
 static VECTORCH LowerAirlockDoorStart;
+// The strategy block of the locker door (found by FindQueenObjects), or 0.
 static STRATEGYBLOCK* LockerDoorSbptr=0;
 
 
 #define QUEEN_MAX_OBJECT 10
+// How many things the queen can throw, in QueenObjectList (-1 before they are looked for).
 int NumQueenObjects;
+// The things the queen can pick up and throw, found when the level starts (FindQueenObjects), QUEEN_MAX_OBJECT at most.
 STRATEGYBLOCK* QueenObjectList[QUEEN_MAX_OBJECT];
 static VECTORCH QueenObjectLastSaidAt[QUEEN_MAX_OBJECT]; // where the other machines were last told each one is
+// AddNetMsg_NpcThrownObject: Defined in pldnet.cpp: tells the other machines where a thing the queen throws now is, from the host that runs her.
 extern void AddNetMsg_NpcThrownObject(STRATEGYBLOCK *object);
 
 
+// SetQueenShapeAnimSequence_Core: Starts the queen's animation: sequence set type, animation subtype, of length length, tweened over tweeningtime (none if it is 0 or less) (defined further down).
 void SetQueenShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);
+// Queen_SetTarget: Makes target the queen's target, and keeps its name so that a block that is gone is noticed (defined further down).
 static void Queen_SetTarget(QUEEN_STATUS_BLOCK *queenStatusPointer, STRATEGYBLOCK *target);
+// QueenMove_Standby: Runs one frame of the queen standing: still, with no velocity, in the standing animation of the stance she is in, unless she is playing the stun animation (defined further down).
 void QueenMove_Standby(STRATEGYBLOCK *sbPtr);
+// QueenMove_StepForward: Runs one frame of the queen's step forward: the step animation of her stance, moving her from the planted foot; at the end she is standing in the other stance (defined further down).
 void QueenMove_StepForward(STRATEGYBLOCK *sbPtr);
+// QueenMove_StepBack: Runs one frame of the queen's step back: the step animation of her stance, moving her from the planted foot; at the end she is standing in the other stance (defined further down).
 void QueenMove_StepBack(STRATEGYBLOCK *sbPtr);
+// QueenMove_TurnLeft: Runs one frame of the queen turning left: the turn animation of her stance, turning her on the spot at Queen_Turn_Rate; at the end she is standing (defined further down).
 void QueenMove_TurnLeft(STRATEGYBLOCK *sbPtr);
+// QueenMove_TurnRight: Runs one frame of the queen turning right: the turn animation of her stance, turning her on the spot at Queen_Turn_Rate; at the end she is standing (defined further down).
 void QueenMove_TurnRight(STRATEGYBLOCK *sbPtr);
+// QueenMove_Walk: Runs one frame of the queen walking to a place (TargetPos) (defined further down).
 void QueenMove_Walk(STRATEGYBLOCK *sbPtr);
+// QueenMove_Taunt: Runs one frame of the queen taunting: the taunt animation of her stance; at the end she is standing, in the same stance (defined further down).
 void QueenMove_Taunt(STRATEGYBLOCK *sbPtr);
+// QueenMove_Hiss: Runs one frame of the queen hissing: the hiss animation of her stance, with a hiss sound; at the end she is standing, in the same stance (defined further down).
 void QueenMove_Hiss(STRATEGYBLOCK *sbPtr);
+// QueenMove_LeftSwipe: Runs one frame of the queen swiping with her left hand: the swipe animation of her stance, and (Queen_Do_Swipe) the swipe hurts what her hand reaches; at the end she is standing (defined further down).
 void QueenMove_LeftSwipe(STRATEGYBLOCK *sbPtr);
+// QueenMove_RightSwipe: Runs one frame of the queen swiping with her right hand: the swipe animation of her stance, and (Queen_Do_Swipe) the swipe hurts what her hand reaches; at the end she is standing (defined further down).
 void QueenMove_RightSwipe(STRATEGYBLOCK *sbPtr);
+// QueenMove_Charge: Runs one frame of the queen charging at her target (defined further down).
 void QueenMove_Charge(STRATEGYBLOCK *sbPtr);
+// QueenMove_Close: Runs one frame of the queen closing in on her target (defined further down).
 void QueenMove_Close(STRATEGYBLOCK *sbPtr);
+// Execute_Queen_Dying: Runs a dying queen: nothing; a queen never melts away (defined further down).
 void Execute_Queen_Dying(STRATEGYBLOCK *sbPtr);
+// KillQueen: Kills the queen: plays the kill sound; her state becomes dead; the death target is asked to change state; she plays the face-death animation, does not tear apart, drops what she was carrying (putting gravity back on it), and stops her sounds (defined further down).
 void KillQueen(STRATEGYBLOCK *sbPtr,DAMAGE_PROFILE *damage, int multiple,SECTION_DATA *Section, VECTORCH *incoming);
+// QueenForceReconsider: Makes the queen drop what she is doing and think again (the reconsider state); if she was carrying an object she drops it and gravity is put back on it (defined further down).
 void QueenForceReconsider(STRATEGYBLOCK *sbPtr);
+// TargetIsFiringFlamethrowerAtQueen: Whether the player is firing a flamethrower at the queen (defined further down).
 static BOOL TargetIsFiringFlamethrowerAtQueen(STRATEGYBLOCK *sbPtr);
+// MakeNonFragable: Marks every part of the model as not able to be torn off (defined further down).
 static void MakeNonFragable(HMODELCONTROLLER *controller);
+// QueenCalculateTargetInfo: calculate target's relative position (defined further down).
 static void QueenCalculateTargetInfo(STRATEGYBLOCK *sbPtr);
+// HandleHangarAirlock: In the hangar level, works out how far the two pairs of airlock doors are open and, as a wind, damages with the vacuum (VacuumDamage) and turns the gravity off of what stands outside; the queen is damaged faster (defined further down).
 void HandleHangarAirlock();
+// LockerDoorIsClosed: Whether the locker door is closed: false if the level has no locker door or one without its track data (defined further down).
 static BOOL LockerDoorIsClosed();
 
+// The manoeuvre an in-game console command has told the queen to do next.
 QUEEN_MANOEUVRE Queen_Next_Command;
 
+// Which of Queen_Waypoints the queen heads for next; -1 for none and -2 for the route command.
 int Queen_Next_Waypoint=0;
 
+// A tuning number for her walk, 100000; only code that is commented out reads it.
 int Queen_Walk_Rate=100000;
+// A tuning number for her walk, a fraction of ONE_FIXED; only code that is commented out reads it.
 int Queen_Walk_Step_Speed=ONE_FIXED/4.5;
 
+// A tuning number for her charge, 45000; the game's variables (cconvars.cpp) list it, and nothing in this file reads it.
 int Queen_Charge_Rate=45000;
+// A tuning number for her butt charge, 30000; only code that is commented out reads it.
 int Queen_ButtCharge_Rate=30000;
+// How long the animation of one step of the queen takes, 50000; the game's variables (cconvars.cpp) can change it.
 int Queen_Step_Time=50000;
 int Queen_Step_Speed=10000; //16000;
+// A tuning number for her charge, 7500; only code that is commented out reads it.
 int Queen_Charge_Step_Speed=7500;
+// A switch, 1; the game's variables (cconvars.cpp) list it, and nothing in this file reads it.
 int Queen_Step_Mode=1;
+// How fast the queen turns: a quarter of NPC_TURNRATE; the game's variables (cconvars.cpp) can change it.
 int Queen_Turn_Rate=(NPC_TURNRATE>>2);
 
 #define QUEEN_BUTTCHARGE_SPEED 16000
@@ -151,12 +199,17 @@ int Queen_Turn_Rate=(NPC_TURNRATE>>2);
 
 #define QUEEN_THROWN_OBJECT_SPEED 60000
 
+// Defined in the weapons code: the damage of the queen's butt attack.
 extern DAMAGE_PROFILE QueenButtDamage;
+// Defined in the weapons code: the damage of what the queen throws, on hitting something.
 extern DAMAGE_PROFILE QueenImpactDamage; 
+// Defined in the weapons code: the damage that the thin air outside the airlock does.
 extern DAMAGE_PROFILE VacuumDamage;
 
+// The place the queen has been told to go to by an in-game console command (heel or charge): the player's place at that time.
 VECTORCH Queen_Target_Point={0,0,0};
 
+// The places the queen goes to when told to follow her route (QComm_Route), ending with a place of -1, -1, -1.
 VECTORCH Queen_Waypoints[] = {
 	{37361,2900,-51942},
 	{32937,2900,-19959},
@@ -172,53 +225,65 @@ VECTORCH Queen_Waypoints[] = {
 #define stricmp		_stricmp
 #endif
 
+// QComm_Stop: In-game console command: the queen stands still, and forgets her route.
 void QComm_Stop(void) {
 	Queen_Next_Command=QM_Standby;
 	Queen_Next_Waypoint=-1;
 }
 
+// QComm_StepForward: In-game console command: the queen steps forward.
 void QComm_StepForward(void) {
 	Queen_Next_Command=QM_StepForward;
 }
 
+// QComm_StepBack: In-game console command: the queen steps back.
 void QComm_StepBack(void) {
 	Queen_Next_Command=QM_StepBack;
 }
 
+// QComm_TurnLeft: In-game console command: the queen turns left.
 void QComm_TurnLeft(void) {
 	Queen_Next_Command=QM_TurnLeft;
 }
 
+// QComm_TurnRight: In-game console command: the queen turns right.
 void QComm_TurnRight(void) {
 	Queen_Next_Command=QM_TurnRight;
 }
 
+// QComm_Heel: In-game console command: the queen comes to the place where the player is now.
 void QComm_Heel(void) {
 	Queen_Next_Command=QM_ComeToPoint;
 	Queen_Target_Point=Player->ObStrategyBlock->DynPtr->Position;
 }
 
+// QComm_Taunt: In-game console command: the queen taunts.
 void QComm_Taunt(void) {
 	Queen_Next_Command=QM_Taunt;
 }
 
+// QComm_Hiss: In-game console command: the queen hisses.
 void QComm_Hiss(void) {
 	Queen_Next_Command=QM_Hiss;
 }
 
+// QComm_LeftSwipe: In-game console command: the queen swipes with her left hand.
 void QComm_LeftSwipe(void) {
 	Queen_Next_Command=QM_LeftSwipe;
 }
 
+// QComm_RightSwipe: In-game console command: the queen swipes with her right hand.
 void QComm_RightSwipe(void) {
 	Queen_Next_Command=QM_RightSwipe;
 }
 
+// QComm_Route: In-game console command: the queen goes round her route (Queen_Waypoints).
 void QComm_Route(void) {
 	Queen_Next_Command=QM_Standby;
 	Queen_Next_Waypoint=-2;
 }
 
+// QComm_Charge: In-game console command: the queen charges at the place where the player is now.
 void QComm_Charge(void) {
 	Queen_Next_Command=QM_Charge;
 	Queen_Target_Point=Player->ObStrategyBlock->DynPtr->Position;
@@ -236,6 +301,7 @@ static void QueenSoundOnEveryMachine(int voice, int category, int pitch, int *ha
 	PlayQueenSound(voice, category, pitch, handle, place);
 }
 
+// QueenSoundHiss: Makes the queen hiss, unless a sound of hers is already playing, on this machine and the others.
 static void QueenSoundHiss(STRATEGYBLOCK* sbPtr)
 {
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -249,6 +315,7 @@ static void QueenSoundHiss(STRATEGYBLOCK* sbPtr)
 	}
 }
 
+// QueenSoundHurt: Makes the queen scream with pain, stopping a sound of hers that is not a scream of pain, unless one is already playing, on this machine and the others.
 static void QueenSoundHurt(STRATEGYBLOCK* sbPtr)
 {
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -273,6 +340,7 @@ static void QueenSoundHurt(STRATEGYBLOCK* sbPtr)
 	}
 }
 
+// ThrownObjectBounceNoise: Plays the sound of a thrown object bouncing, at location, unless the one for that object is already playing.
 static void ThrownObjectBounceNoise(int object_index,VECTORCH* location)
 {
 	static int QueenObjectSoundHandles[QUEEN_MAX_OBJECT]={SOUND_NOACTIVEINDEX,SOUND_NOACTIVEINDEX,SOUND_NOACTIVEINDEX,SOUND_NOACTIVEINDEX,SOUND_NOACTIVEINDEX,SOUND_NOACTIVEINDEX,SOUND_NOACTIVEINDEX,SOUND_NOACTIVEINDEX,SOUND_NOACTIVEINDEX,SOUND_NOACTIVEINDEX};
@@ -281,6 +349,7 @@ static void ThrownObjectBounceNoise(int object_index,VECTORCH* location)
 	QueenSoundOnEveryMachine(0,QSC_Object_Bounce,0,&QueenObjectSoundHandles[object_index],location);
 }
 
+// InitQueenBehaviour: Sets up a queen from the level file's data (bhdata): her command interface is cleared; a network game has no queen unless it plays the same as single player; she takes her shape and name from the data, gets a dynamics block, the NPC data of a queen, a data block starting in the command state, her model and her animations for hits and attacks, and her death target; if any part cannot be made she is removed.
 void InitQueenBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 {
 	TOOLS_DATA_QUEEN *toolsData; 
@@ -462,6 +531,7 @@ void InitQueenBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 
 }
 
+// QueenPlayingStunAnimation: Whether the queen is still playing the animation of being stunned by an explosion.
 static BOOL QueenPlayingStunAnimation(HMODELCONTROLLER* HModelController)
 {
 	GLOBALASSERT(HModelController);
@@ -472,6 +542,7 @@ static BOOL QueenPlayingStunAnimation(HMODELCONTROLLER* HModelController)
 	
 }
 
+// SetQueenFoot: Plants one of the queen's feet (left or right): its place is remembered, and the queen's walking is worked out from how far it moves from there (SetQueenMovement_FromFoot).
 void SetQueenFoot(STRATEGYBLOCK *sbPtr, QUEEN_FOOT foot) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -510,6 +581,7 @@ void SetQueenFoot(STRATEGYBLOCK *sbPtr, QUEEN_FOOT foot) {
 }
 
 
+// MakeQueenNear: Makes the queen drawn: a display block for it, at her place and turn, with her model; if none can be made she stays far.
 void MakeQueenNear(STRATEGYBLOCK *sbPtr)
 {
 	extern MODULEMAPBLOCK AlienDefaultMap;
@@ -575,6 +647,7 @@ void MakeQueenNear(STRATEGYBLOCK *sbPtr)
 
 }  
 
+// MakeQueenFar: Takes the queen's display block away and sets her velocity to 0.
 void MakeQueenFar(STRATEGYBLOCK *sbPtr) {
 
 	/* get the queen's status block */
@@ -602,6 +675,7 @@ void MakeQueenFar(STRATEGYBLOCK *sbPtr) {
 }
 
 
+// SetQueenMovement_FromFoot: Sets the queen's velocity from how far her planted foot has moved since last frame: she is moved the other way so that the foot stays still. A model with no such foot gives her nothing to move by.
 void SetQueenMovement_FromFoot(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -690,6 +764,7 @@ void SetQueenMovement_FromFoot(STRATEGYBLOCK *sbPtr) {
 	#endif
 }
 
+// QueenMove_Standby: Runs one frame of the queen standing: still, with no velocity, in the standing animation of the stance she is in, unless she is playing the stun animation.
 void QueenMove_Standby(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -733,6 +808,7 @@ void QueenMove_Standby(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenMove_StepForward: Runs one frame of the queen's step forward: the step animation of her stance, moving her from the planted foot; at the end she is standing in the other stance.
 void QueenMove_StepForward(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -792,6 +868,7 @@ void QueenMove_StepForward(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenMove_StepBack: Runs one frame of the queen's step back: the step animation of her stance, moving her from the planted foot; at the end she is standing in the other stance.
 void QueenMove_StepBack(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -844,6 +921,7 @@ void QueenMove_StepBack(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenMove_TurnLeft: Runs one frame of the queen turning left: the turn animation of her stance, turning her on the spot at Queen_Turn_Rate; at the end she is standing.
 void QueenMove_TurnLeft(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -955,6 +1033,7 @@ void QueenMove_TurnLeft(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenMove_TurnRight: Runs one frame of the queen turning right: the turn animation of her stance, turning her on the spot at Queen_Turn_Rate; at the end she is standing.
 void QueenMove_TurnRight(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -1034,6 +1113,7 @@ void QueenMove_TurnRight(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// SetQueenShapeAnimSequence_Core: Starts the queen's animation: sequence set type, animation subtype, of length length, tweened over tweeningtime (none if it is 0 or less).
 void SetQueenShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime)
 {
 
@@ -1050,6 +1130,7 @@ void SetQueenShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES t
 	}
 }
 
+// QueenMove_ComeToPoint: Runs one frame of the queen coming to a place (TargetPos): she turns to face it and takes steps towards it; when she is there she stands.
 void QueenMove_ComeToPoint(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -1140,6 +1221,7 @@ void QueenMove_ComeToPoint(STRATEGYBLOCK *sbPtr) {
 }
 
 #if 1
+// QueenMove_Walk: Runs one frame of the queen walking to a place (TargetPos): she turns to face it and walks, planting one foot and moving from it, changing foot when the animation says so, and she can only start from the left foot (from the right she first closes in). She goes into a charge when the place is far, and stops when she is there.
 void QueenMove_Walk(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -1370,6 +1452,7 @@ void QueenMove_Walk(STRATEGYBLOCK *sbPtr) {
 
 }
 #else
+// QueenMove_Walk: An older version of QueenMove_Walk, left out of the build by the #if above it.
 void QueenMove_Walk(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -1523,6 +1606,7 @@ void QueenMove_Walk(STRATEGYBLOCK *sbPtr) {
 }
 #endif
 
+// QueenMove_Taunt: Runs one frame of the queen taunting: the taunt animation of her stance; at the end she is standing, in the same stance.
 void QueenMove_Taunt(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -1577,6 +1661,7 @@ void QueenMove_Taunt(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenMove_Hiss: Runs one frame of the queen hissing: the hiss animation of her stance, with a hiss sound; at the end she is standing, in the same stance.
 void QueenMove_Hiss(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -1638,6 +1723,7 @@ void QueenMove_Hiss(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenMove_LeftSwipe: Runs one frame of the queen swiping with her left hand: the swipe animation of her stance, and (Queen_Do_Swipe) the swipe hurts what her hand reaches; at the end she is standing.
 void QueenMove_LeftSwipe(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -1702,6 +1788,7 @@ void QueenMove_LeftSwipe(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenMove_RightSwipe: Runs one frame of the queen swiping with her right hand: the swipe animation of her stance, and (Queen_Do_Swipe) the swipe hurts what her hand reaches; at the end she is standing.
 void QueenMove_RightSwipe(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -1762,6 +1849,7 @@ void QueenMove_RightSwipe(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenMove_Charge: Runs one frame of the queen charging at her target: she sprints, turning towards it, planting a foot and moving from it; it ends when she is close (and then she closes in) or when she is told to stop.
 void QueenMove_Charge(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -2056,6 +2144,7 @@ void QueenMove_Charge(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenMove_ButtAttack: Runs one frame of the queen's butt attack, the swing of her tail end at her target: the attack animation, and at the end she goes back to reconsidering.
 void QueenMove_ButtAttack(STRATEGYBLOCK* sbPtr)
 {
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -2101,6 +2190,7 @@ void QueenMove_ButtAttack(STRATEGYBLOCK* sbPtr)
 	queenStatusPointer->moveTimer+=NormalFrameTime;
 }
 
+// QueenMove_ButtCharge: Runs one frame of the queen charging backwards at her target with her tail end first, fast: she turns and sprints, and when she has hit it she changes to the butt attack.
 void QueenMove_ButtCharge(STRATEGYBLOCK* sbPtr)
 {
 
@@ -2269,6 +2359,7 @@ void QueenMove_ButtCharge(STRATEGYBLOCK* sbPtr)
 
 }
 
+// QueenMove_Climb: Runs one frame of the queen climbing out of the airlock: the climbing animation, with gravity and collisions off, from the place she started (ClimbStartPosition); at the end she is out and standing.
 void QueenMove_Climb(STRATEGYBLOCK* sbPtr)
 {
 	
@@ -2412,6 +2503,7 @@ static STRATEGYBLOCK *Queen_PickPlayer(STRATEGYBLOCK *sbPtr)
 	return nearest;
 }
 
+// Queen_SetTarget: Makes target the queen's target, and keeps its name so that a block that is gone is noticed.
 static void Queen_SetTarget(QUEEN_STATUS_BLOCK *queenStatusPointer, STRATEGYBLOCK *target)
 {
 	queenStatusPointer->QueenTargetSB = target;
@@ -2428,6 +2520,7 @@ static VECTORCH Queen_PlaceOfPlayer(STRATEGYBLOCK *player)
 	return player == Player->ObStrategyBlock ? Player->ObWorld : player->DynPtr->Position;
 }
 
+// Queen_Do_Swipe: Does the queen's swipe on side (left or right): it starts the swipe animation if she is not already swiping, and when the animation has got far enough, once, the hand's place is taken and anything the hand reaches is hurt with the queen's claw damage.
 void Queen_Do_Swipe(STRATEGYBLOCK *sbPtr,int side)
 {
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -2570,6 +2663,7 @@ void Queen_Do_Swipe(STRATEGYBLOCK *sbPtr,int side)
 }
 
 
+// QueenMove_Close: Runs one frame of the queen closing in on her target: she turns towards it and walks at QUEEN_CLOSE_SPEED, more slowly when it is close and not in front of her (to keep her turning circle small).
 void QueenMove_Close(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -2712,6 +2806,7 @@ void QueenMove_Close(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// QueenIsDamaged: Deals with a hit on the queen: with no health left she is killed (KillQueen); otherwise she screams with pain; an explosion knocks her over (a big one, as a rocket's, stuns her and she ends on her right foot) or plays a hit animation from the side it came from, and she reconsiders what she is doing; a marine's shot cannot destroy a part of her completely (it leaves it 1 health).
 void QueenIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple,SECTION_DATA *Section, VECTORCH *incoming, VECTORCH *point) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -2802,6 +2897,7 @@ void QueenIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple,S
 
 }
 
+// Execute_Queen_Dying: Runs a dying queen: nothing; a queen never melts away.
 void Execute_Queen_Dying(STRATEGYBLOCK *sbPtr) {
 
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -2814,6 +2910,7 @@ void Execute_Queen_Dying(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// KillQueen: Kills the queen: plays the kill sound; her state becomes dead; the death target is asked to change state; she plays the face-death animation, does not tear apart, drops what she was carrying (putting gravity back on it), and stops her sounds.
 void KillQueen(STRATEGYBLOCK *sbPtr,DAMAGE_PROFILE *damage, int multiple,SECTION_DATA *Section, VECTORCH *incoming)
 {	
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -2877,6 +2974,7 @@ void KillQueen(STRATEGYBLOCK *sbPtr,DAMAGE_PROFILE *damage, int multiple,SECTION
 }
 
 
+// FindQueenObjects: Looks through the level for the things the queen can throw and keeps them in QueenObjectList, and finds the doors of the hangar's airlock; the queen asks for it the first frame she runs.
 void FindQueenObjects()
 {
 	int sbIndex = 0;
@@ -2937,6 +3035,7 @@ void FindQueenObjects()
 }
 
 
+// CalculateTrajectory: Works out the velocity to throw an object from start with, at obj_speed, to hit dest: it gives 1 and puts the velocity in velocity (and the time it takes in the other argument) when it can hit, and 0 when it cannot or would take too long.
 BOOL CalculateTrajectory(VECTORCH* start,VECTORCH* dest,VECTORCH* velocity,int obj_speed,VECTORCH* result)
 {
 	VECTORCH normal;
@@ -3064,6 +3163,7 @@ static void QueenCalculateTargetInfo(STRATEGYBLOCK *sbPtr)
 	queenStatusPointer->TargetInfoValid=TRUE;
 }
 
+// QueenForceReconsider: Makes the queen drop what she is doing and think again (the reconsider state); if she was carrying an object she drops it and gravity is put back on it.
 void QueenForceReconsider(STRATEGYBLOCK* sbPtr)
 {
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -3118,6 +3218,7 @@ void QueenForceReconsider(STRATEGYBLOCK* sbPtr)
 #define AirlockOpeningDistance 2500
 
 #define AirlockOffset 1000
+// QueenCheckForAvoidAirlock: In the hangar, keeps the queen from walking into the open airlock: if the upper airlock door is open and she is heading for it she is turned away, unless she has already been in it or is climbing out.
 void QueenCheckForAvoidAirlock(STRATEGYBLOCK *sbPtr)
 {
 	//only need to look out for the airlock in hangar
@@ -3278,6 +3379,7 @@ void QueenCheckForAvoidAirlock(STRATEGYBLOCK *sbPtr)
 #define HangarLockerCentreZ ((HangarLockerMinZ+HangarLockerMaxZ)/2)
 
 
+// ObjectIsInAirlock: Whether the object's place is inside the airlock's box.
 BOOL ObjectIsInAirlock(STRATEGYBLOCK* sbPtr)
 {
 	GLOBALASSERT(sbPtr);
@@ -3293,6 +3395,7 @@ BOOL ObjectIsInAirlock(STRATEGYBLOCK* sbPtr)
 
 }
 
+// QueenPickupTargetObject: Makes the queen take hold of the object she is going for: its gravity is switched off and collisions with her stopped, her state becomes carrying it, and she heads for the player.
 void QueenPickupTargetObject(STRATEGYBLOCK *sbPtr)
 {
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -3350,6 +3453,7 @@ static BOOL Queen_EveryPlayerIsInLocker(void)
 	return TRUE;
 }
 
+// QueenBehaviour: Runs the queen each frame: the first frame she finds the things she can throw (FindQueenObjects); she has no far behaviour, and is not run until she is in a visible module; she checks for the player winning in the marine level; she recovers from a stun, smashes what is in her way, jumps over obstacles, and then, by her state (QBS_Command, Waypoints, Engagement, GoingForObject, CarryingObject, Reconsider, ClimbingOutOfAirlock), chooses the manoeuvre to run (QueenMove_...): she goes for an object to throw at the player, or for the player, with the flamethrower taken into account; at the end of every move she chooses the next.
 void QueenBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -4730,6 +4834,7 @@ void QueenBehaviour(STRATEGYBLOCK *sbPtr)
 }
 
 
+// LockerDoorIsClosed: Whether the locker door is closed: false if the level has no locker door or one without its track data.
 static BOOL LockerDoorIsClosed()
 {
 	TRACK_OBJECT_BEHAV_BLOCK* door;
@@ -4760,6 +4865,7 @@ static BOOL LockerDoorIsClosed()
 
 }
 
+// HandleHangarAirlock: In the hangar level, works out how far the two pairs of airlock doors are open and, as a wind, damages with the vacuum (VacuumDamage) and turns the gravity off of what stands outside; the queen is damaged faster.
 void HandleHangarAirlock()
 {
 	//only need to look out for the airlock in hangar
@@ -4996,6 +5102,7 @@ void HandleHangarAirlock()
 }
 
 
+// TargetIsFiringFlamethrowerAtQueen: Whether the player is firing a flamethrower at the queen: the player has to be a marine with the flamethrower firing, the queen has to be heading for the player, and each has to be inside the other's forward 90-degree view.
 static BOOL TargetIsFiringFlamethrowerAtQueen(STRATEGYBLOCK *sbPtr)
 {
 	QUEEN_STATUS_BLOCK *queenStatusPointer;
@@ -5100,6 +5207,7 @@ static BOOL TargetIsFiringFlamethrowerAtQueen(STRATEGYBLOCK *sbPtr)
 }
 
 
+// MakeNonFragable_Recursion: Marks this part of the model and all the parts under it as not able to be torn off.
 static void MakeNonFragable_Recursion(SECTION_DATA *this_section_data)
 {
 	SECTION_DATA *sdptr;
@@ -5126,6 +5234,7 @@ static void MakeNonFragable_Recursion(SECTION_DATA *this_section_data)
 	return;
 }
 
+// MakeNonFragable: Marks every part of the model as not able to be torn off.
 static void MakeNonFragable(HMODELCONTROLLER *controller)
 {
 	MakeNonFragable_Recursion(controller->section_data);
@@ -5139,6 +5248,7 @@ static void MakeNonFragable(HMODELCONTROLLER *controller)
 #include "savegame.h"
 #include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 
+// The queen as a saved game keeps it: the header, her state and moves, which foot is planted and where it was, the places and timers of her target and of the object she carries, her biases towards objects and the player, her flags and the airlock state, the name of her target, the integrity and damage block of her strategy block, and her dynamics block. Her model and sounds follow it in the save.
 typedef struct queen_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -5223,7 +5333,9 @@ static constexpr SaveLayoutRegion kQueenRegions[] =
 	SAVE_LAYOUT_NEST(QUEEN_SAVE_BLOCK, SBDamageBlock, 264, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(QUEEN_SAVE_BLOCK, dynamics, 280),
 };
+// The layout of the queen block in a save file (save_layout_map.h): the 32-bit Windows layout, on every build.
 static constexpr SaveLayoutKind kSaveLayoutQueenLocal = SAVE_LAYOUT_KIND(QUEEN_SAVE_BLOCK, 608, kQueenRegions);
+// kSaveLayoutQueen is kSaveLayoutQueenLocal, named here so that the code that checks the save format can use it.
 extern const SaveLayoutKind kSaveLayoutQueen = kSaveLayoutQueenLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutQueenLocal), "QUEEN_SAVE_BLOCK's save layout map is not sound");
 
@@ -5231,6 +5343,7 @@ static_assert(SaveLayout_KindIsSound(kSaveLayoutQueenLocal), "QUEEN_SAVE_BLOCK's
 #define SAVELOAD_BLOCK block
 #define SAVELOAD_BEHAV queenStatusPointer
 
+// LoadStrategy_Queen: Puts a saved queen back: a block of the wrong size is ignored, and so is one that names no queen in the level. It takes the saved numbers (her places held to the level's reach; the object she is carrying only if it is one of those she can throw; her two biases only if they are 1 or more), finds her target by name, restores her dynamics and damage block, then her model, sounds, and her hit and attack animations from the blocks that follow.
 void LoadStrategy_Queen(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -5372,6 +5485,7 @@ void LoadStrategy_Queen(SAVE_BLOCK_STRATEGY_HEADER* header)
 	}
 }
 
+// SaveStrategy_Queen: Saves a queen: her numbers, the name of her target, her damage and dynamics blocks (without the collision list), then her model and sounds.
 void SaveStrategy_Queen(STRATEGYBLOCK* sbPtr)
 {
 	QUEEN_STATUS_BLOCK* queenStatusPointer;

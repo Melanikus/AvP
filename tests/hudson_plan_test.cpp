@@ -3365,7 +3365,7 @@ static void TestEachAliensOwnBlows()
 
 	Check(Has(nearCode, "\t\t\t\t\tHudson_AlienStrikes(sbPtr);\n\n\t\t\t\t\tif (alienStatusPointer->Target->SBdptr->HModelControlBlock) {")
 		&& Has(nearCode, "\t\t\t\t\t}\n\n\t\t\t\t\tHudson_AlienStrikes(NULL);\n")
-		&& Has(nearCode, "\t\t\t\t\tHudson_AlienStrikes(sbPtr);   // Hudson's runs only, as above (added 2026-11-11 by Melanikus (Third))\n\t\t\t\t\tCauseDamageToObject(alienStatusPointer->Target,"),
+		&& Has(nearCode, "\t\t\t\t\tHudson_AlienStrikes(sbPtr);   // Hudson's runs only, as above (added 2026-11-11)\n\t\t\t\t\tCauseDamageToObject(alienStatusPointer->Target,"),
 		"both of an alien's claws say which alien it is, just before the damage, and clear it just after");
 	Check(Has(strikes, "\n{\n\tif (!HudsonRunIsOn)\n\t{\n\t\treturn;\n\t}\n\n\tstrikingAlien = alien;"),
 		"which alien a claw is is kept only in a run, and nothing else is done with it there");

@@ -1,10 +1,10 @@
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a save can't turn the level's walls or its gravity off for a corpse (Save_RestoreDynamics, save_checks.h)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a marine, predator or xenoborg dying on the host tells the other machines
 /* bh_corpse.c 19/8/98 */
 // AvP port by Barry Duncan.
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a corpse in a save that cannot get a dynamics block is left out, instead of crashing
 //   a corpse that a save file leaves without a model is left out of the game
 //   a corpse with no plain model to trim to is left as it is
@@ -53,10 +53,14 @@
 #include "showcmds.h"
 #include "extents.h"
 
+// GetNamedHierarchyFromLibrary: Defined in the level loader (projload.cpp): the root of the model hierarchy called hier_name in the hierarchies of the level file rif_name, or 0 if it is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// GetThisHitLocationTable: Defined in the hit location code: the table of places on a creature's body that can be hit that has the name id.
 extern HITLOCATIONTABLE *GetThisHitLocationTable(char *id);
+// GetThisNPCMarineWeapon: Defined in bh_marine.cpp: the data of the weapon a marine of this kind carries.
 extern MARINE_WEAPON_DATA *GetThisNPCMarineWeapon(MARINE_NPC_WEAPONS this_id);
 
+// SetCorpseAnimSequence_Core: Starts the corpse's animation: sequence set type, animation subtype, of length length, tweening from the last pose over tweeningtime when that is above 0 (defined further down).
 void SetCorpseAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);
 
 /* these functions are called directly by the visibility management system */
@@ -108,6 +112,7 @@ void MakeCorpseNear(STRATEGYBLOCK *sbPtr)
     }
 }
 
+// MakeCorpseFar: Takes the corpse's display block away, so it is no longer drawn.
 void MakeCorpseFar(STRATEGYBLOCK *sbPtr)
 {
 	int i;
@@ -119,6 +124,7 @@ void MakeCorpseFar(STRATEGYBLOCK *sbPtr)
 	sbPtr->SBdptr = NULL;	
 }
 
+// Convert_Alien_To_Corpse: Turns the alien into a corpse that plays the death this_death: in a network game the others are told, the alien's data block is replaced by a corpse data block, its model is handed over, the hit location table is chosen by the kind of alien (standard, predalien or praetorian), its sounds are stopped, the death animation starts, and it stops moving and only collides with the level. A death that is electrical plays the electrical death sound. It stays for ALIEN_DYINGTIME.
 void Convert_Alien_To_Corpse(STRATEGYBLOCK *sbPtr,DEATH_DATA *this_death,DAMAGE_PROFILE* damage) {
 
 	NETCORPSEDATABLOCK *corpseDataPtr;
@@ -233,6 +239,7 @@ void Convert_Alien_To_Corpse(STRATEGYBLOCK *sbPtr,DEATH_DATA *this_death,DAMAGE_
 	}
 }
 
+// Convert_Predator_To_Corpse: Turns the predator into a corpse that plays the death this_death, as Convert_Alien_To_Corpse does: it keeps its cloak, and a predator in the middle of destroying itself keeps its self-destruct countdown; the hit location table is its weapon's; a death that is on the template model changes its model to the template. The others are told, and it stays for PRED_DIETIME.
 void Convert_Predator_To_Corpse(STRATEGYBLOCK *sbPtr,DEATH_DATA *this_death) {
 
 	NETCORPSEDATABLOCK *corpseDataPtr;
@@ -340,6 +347,7 @@ void Convert_Predator_To_Corpse(STRATEGYBLOCK *sbPtr,DEATH_DATA *this_death) {
 
 }
 
+// Convert_Marine_To_Corpse: Turns the marine into a corpse that plays the death this_death, as Convert_Alien_To_Corpse does: it keeps its weapon, gunflash and template model, whether it was an android or a real marine, and that it died firing (a marine in the firing state whose weapon can misfire); the hit location table is its weapon's; a death on the template model changes its model to the template. The others are told, and it stays for MARINE_DYINGTIME.
 void Convert_Marine_To_Corpse(STRATEGYBLOCK *sbPtr,DEATH_DATA *this_death) {
 
 	NETCORPSEDATABLOCK *corpseDataPtr;
@@ -454,6 +462,7 @@ void Convert_Marine_To_Corpse(STRATEGYBLOCK *sbPtr,DEATH_DATA *this_death) {
 
 }
 
+// Convert_Xenoborg_To_Corpse: Turns the xenoborg into a corpse that plays the death this_death, as Convert_Alien_To_Corpse does. It stays for XENO_DYINGTIME.
 void Convert_Xenoborg_To_Corpse(STRATEGYBLOCK *sbPtr,DEATH_DATA *this_death) {
 
 	NETCORPSEDATABLOCK *corpseDataPtr;
@@ -549,6 +558,7 @@ void Convert_Xenoborg_To_Corpse(STRATEGYBLOCK *sbPtr,DEATH_DATA *this_death) {
 
 }
 
+// CorpseBehaveFun: Runs a corpse each frame: counts its time down, and when that runs out stops its sounds, makes the player's own corpse pointer empty if it was that, destroys it and tells the network. Meanwhile, if it is not drawn it keeps its model moving (ProveHModel_Far); a marine's scream stops when it loses its head; a predator's cloak carries on switching off; a marine that died firing keeps its gunflash going, and a marine's weapons are cut off to the template model when the animation says so; its fire sound plays while it is burning and moves with it; marine corpses are noticed by living marines (Marine_CorpseSightingTest); and a predator that was destroying itself explodes when its countdown ends.
 void CorpseBehaveFun(STRATEGYBLOCK *sbPtr)
 {
 	
@@ -714,6 +724,7 @@ void CorpseBehaveFun(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// SetCorpseAnimSequence_Core: Starts the corpse's animation: sequence set type, animation subtype, of length length, tweening from the last pose over tweeningtime when that is above 0.
 void SetCorpseAnimSequence_Core(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime)
 {
 
@@ -731,6 +742,7 @@ void SetCorpseAnimSequence_Core(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES type
 	/* Might be unset... */
 }
 
+// CorpseIsDamaged: Deals with a hit to a corpse: it works out from the damage how much more to tear it apart (GibbFactor) and whether it explodes into pieces (an explosion, a strong enough burst of fire, or a heavy shot), as for a marine, an alien, and (for predators and xenoborgs) not at all; predaliens and praetorians only for the strongest explosions.
 void CorpseIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int wounds,SECTION_DATA *Section,VECTORCH *incoming) {
 
 	NETCORPSEDATABLOCK *corpseDataPtr;
@@ -860,6 +872,7 @@ void CorpseIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple,
 #include "savegame.h"
 #include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 #include "save_checks.h"
+// The corpse as a saved game keeps it: the header, the timers, the kind of creature, the index of the hit location table (or -1), the gibbing, a predator's cloak and self-destruct countdown, a marine's weapon id, variable and flags, an alien's subtype, the wounds, whether it died firing, the unique code of its death (-1 for none), its strategy block's integrity and damage block, and its dynamics block. Its model and sounds follow it in the save.
 typedef struct corpse_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -906,7 +919,9 @@ static constexpr SaveLayoutRegion kCorpseRegions[] =
 	SAVE_LAYOUT_NEST(CORPSE_SAVE_BLOCK, SBDamageBlock, 88, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(CORPSE_SAVE_BLOCK, dynamics, 104),
 };
+// The layout of the corpse block in a save file (save_layout_map.h): the 32-bit Windows layout, 432 bytes, on every build.
 static constexpr SaveLayoutKind kSaveLayoutCorpseLocal = SAVE_LAYOUT_KIND(CORPSE_SAVE_BLOCK, 432, kCorpseRegions);
+// kSaveLayoutCorpse is kSaveLayoutCorpseLocal, named here so that the code that checks the save format can use it.
 extern const SaveLayoutKind kSaveLayoutCorpse = kSaveLayoutCorpseLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutCorpseLocal), "CORPSE_SAVE_BLOCK's save layout map is not sound");
 
@@ -917,6 +932,7 @@ static_assert(SaveLayout_KindIsSound(kSaveLayoutCorpseLocal), "CORPSE_SAVE_BLOCK
 #define SAVELOAD_BEHAV corpseDataPtr
 
 
+// LoadStrategy_Corpse: Makes a corpse from a saved block: a block of the wrong size is ignored. A living creature of the same name is first destroyed (if the name belongs to anything that is not an alien, marine, predator, dormant predator, xenoborg or facehugger the block is ignored). The corpse is made from nothing with its saved numbers, its hit location table taken by index (none if the index is not in the list), its death found from the saved unique code (GetThisDeath_FromUniqueCode), a marine's weapon from its id, its sounds and its model from the blocks that follow; with no model it is destroyed again. If there is no dynamics block left, it is left out.
 void LoadStrategy_Corpse(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	extern HITLOCATIONTABLE Global_Hitlocation_Tables[];
@@ -1060,6 +1076,7 @@ void LoadStrategy_Corpse(SAVE_BLOCK_STRATEGY_HEADER* header)
 }
 
 
+// SaveStrategy_Corpse: Saves a corpse: its numbers, the index of its hit location table (-1 for none), its death's unique code (-1 for none), its marine's weapon id (-1 for none), its damage and dynamics blocks (without the collision list), then its model and sounds.
 void SaveStrategy_Corpse(STRATEGYBLOCK* sbPtr)
 {
 	CORPSE_SAVE_BLOCK *block;

@@ -1,4 +1,4 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the name of what the queen is after
 /* ChrisF 17/3/98 ------------------------------------------------
   Header file for alien queen support functions
@@ -10,6 +10,7 @@
 #include "bh_predator.h"
 #include "scream.h"
 
+// What the queen is doing: obeying an in-game console command, following her waypoints, engaging (going for the player), going for an object to throw, carrying one, reconsidering what to do, climbing out of the airlock (in the hangar), or dead.
 typedef enum queen_behaviour_state {
 
 	QBS_Command,
@@ -23,6 +24,7 @@ typedef enum queen_behaviour_state {
 
 } QUEEN_BEHAVIOUR_STATE;
 
+// The manoeuvres the queen can run, each one an animation that moves her: standing, stepping forward or back, turning left or right, coming to a point, taunting, hissing, swiping with the left or right hand, charging, closing in on a target, jumping, a butt charge and a butt attack, being stunned, climbing, changing the way she faces, and approaching a wall.
 typedef enum queen_manoeuvre {
 	QM_Standby,
 	QM_StepForward,
@@ -45,11 +47,13 @@ typedef enum queen_manoeuvre {
 	QM_ApproachWall,
 } QUEEN_MANOEUVRE;
 
+// Which of the queen's feet is planted while she moves: the left or the right.
 typedef enum queen_foot {
 	LeftFoot,
 	RightFoot,
 } QUEEN_FOOT;
 
+// What the level file holds for the queen: her place, her shape, her name, and the name and request of her death target.
 typedef struct tools_data_queen
 {
 	struct vectorch position;
@@ -59,6 +63,7 @@ typedef struct tools_data_queen
 	int death_target_request;
 }TOOLS_DATA_QUEEN;
 
+// The data of the queen: her state, the manoeuvre she is doing and the one after it, which foot is planted (its section and where it was), her hit and attack animations, her target place, her movement and wander data, her model, her death target, whether she is going for an intermediate point, the object she goes for or carries and her biases towards objects and the player, her taunt and fire timers, her right hand, her target (the block and its name) and what she knows of it (its distance, speed and direction), whether she has been in the airlock, whether she has been woken, the swerve, the place she climbs out of the airlock from, whether the attack has done its damage, the airlock doors and their starting places, her sound and the kind she played last.
 typedef struct queenStatusBlock
 {
 	QUEEN_BEHAVIOUR_STATE QueenState;
@@ -127,10 +132,15 @@ typedef struct queenStatusBlock
 } QUEEN_STATUS_BLOCK;
 
  
+// Defined in bh_queen.cpp: sets up the queen from the level file's data.
 void InitQueenBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+// Runs the queen each frame (see QueenBehaviour in bh_queen.cpp): she goes for objects to throw at the player, and for the player, running a manoeuvre at a time.
 void QueenBehaviour(STRATEGYBLOCK *sbPtr);
+// Makes the queen drawn: a display block for her, at her place and turn, with her model; if none can be made she stays far.
 void MakeQueenNear(STRATEGYBLOCK *sbPtr);
+// Takes the queen's display block away and sets her velocity to 0.
 void MakeQueenFar(STRATEGYBLOCK *sbPtr);
+// Deals with a hit on the queen: with no health left she is killed; otherwise she screams, and an explosion or a hit makes her play a stun or a hit animation and think again; Section is the part that was hit, incoming the direction of the hit and point the place.
 void QueenIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple,SECTION_DATA *Section, VECTORCH *incoming, VECTORCH *point);
 
 #endif
