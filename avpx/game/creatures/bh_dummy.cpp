@@ -47,13 +47,18 @@
 #include "pldghost.h"
 #include "pldnet.h"
 
+// Defined in game.cpp: an eight-byte name of no thing, which creatures use to say they have no target.
 extern unsigned char Null_Name[8];
+// Defined in the sound code (openal_audio.cpp): the table of the sounds that are playing.
 extern ACTIVESOUNDSAMPLE ActiveSounds[];
+// GetNamedHierarchyFromLibrary: Defined in the level loader (projload.cpp): the root of the model hierarchy called hier_name in the hierarchies of the level file rif_name, or 0 if it is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// CreateDummy: Makes a dummy at Position (defined further down).
 void CreateDummy(VECTORCH *Position);
 
 /* Begin code! */
 
+// CastDummy: Makes a dummy 2000 units in front of the player, in the direction the player faces. In a multiplayer game it makes none and the screen says so.
 void CastDummy(void) {
 
 	#define BOTRANGE 2000
@@ -74,6 +79,7 @@ void CastDummy(void) {
 
 }
 
+// CreateDummy: Makes a dummy at Position: a strategy block of the dummy kind with a dynamics block of the marine player's kind, health and armour of 30000, no weakness to acid, fire or electricity, and not destructible. Its data block looks like the kind of player the game is being played as: a marine (the model "marine with pulse rifle", standing), an alien ("alien") or a predator ("pred with wristblade"), taken from the level's model library. Then it is made near. If anything fails (no block, no model, no module), the strategy block is removed again and a message on the screen says which.
 void CreateDummy(VECTORCH *Position) {
 
 	STRATEGYBLOCK* sbPtr;
@@ -199,6 +205,7 @@ void CreateDummy(VECTORCH *Position) {
 	}
 }
 
+// MakeDummyNear: Makes the dummy drawn: a display block is made for it through a module object with its shape, put at its place and turn, with its model and a velocity of 0, and sized for collisions like a marine (CollisionExtents, CE_MARINE: the crouching height, down to the feet, and a radius of 1000 for being seen). If no display block can be made it stays far.
 void MakeDummyNear(STRATEGYBLOCK *sbPtr)
 {
 	extern MODULEMAPBLOCK AlienDefaultMap;
@@ -258,6 +265,7 @@ void MakeDummyNear(STRATEGYBLOCK *sbPtr)
 
 }
 
+// MakeDummyFar: Takes the dummy's display block away, so it is no longer drawn, and sets its velocity to 0.
 void MakeDummyFar(STRATEGYBLOCK *sbPtr)
 {
 	DUMMY_STATUS_BLOCK *dummyStatusPointer;    
@@ -280,6 +288,7 @@ void MakeDummyFar(STRATEGYBLOCK *sbPtr)
 
 }
 
+// DummyBehaviour: Runs the dummy each frame, near or far alike: with no module it destroys itself; unless it looks like an alien it leaves marine scent in its AI module (AddMarinePheromones); and it sets its incident flag for one frame each time its timer, which starts at 32767 plus a random amount up to 65535 each time, runs out.
 void DummyBehaviour(STRATEGYBLOCK *sbPtr) {
 
 	DUMMY_STATUS_BLOCK *dummyStatusPointer;

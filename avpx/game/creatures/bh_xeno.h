@@ -14,6 +14,7 @@
   Enumerations of sequences and states
   ---------------------------------------------*/
 
+	// What a xenoborg is doing: active wait (powered up, looking for targets), turning to face a target, following one, returning to its own place, inactive (powered down), activating, deactivating, avoiding something in its way, regenerating, dying, or shooting the roof (firing at a target above it).
 	typedef enum xeno_bhstate
 	{
 		XS_ActiveWait,
@@ -138,6 +139,7 @@
 
  	}XENO_STATUS_BLOCK;
 
+ 	// What the level file holds for one xenoborg: its place, its shape, its name, the name and request of its death target, its starting turn, how long it stays powered up without a target (UpTime, 20 if not given) and how many modules away from its own it follows a target (ModuleRange, 7 if not given).
  	typedef struct tools_data_xeno
  	{
 		struct vectorch position;
@@ -198,10 +200,15 @@
    Some prototypes
   ---------------------------------------------*/
 	void InitXenoborgBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+	// Runs a xenoborg each frame: with no module it destroys itself; it finds its seven moving-part animations again, notes whether it is out of sight, drops a target that is gone or can no longer be shot at, looks for a new one when it has none, and runs the function for its state (one for near and one for far where they differ). A dying one whose time has run out is destroyed, and one at a quarter of its health or less powers down to recover. Then it moves its parts to match, plays its sounds and its lasers when it is drawn, and fires its guns.
 	void XenoborgBehaviour(STRATEGYBLOCK *sbPtr);
+	// Makes the xenoborg drawn: a display block for it, at its place and turn, with its model and a velocity of 0, and sized as a xenoborg (CollisionExtents). If no display block can be made it stays far.
 	void MakeXenoborgNear(STRATEGYBLOCK *sbPtr);
+	// Takes the xenoborg's display block away, with a velocity of 0, and marks it as far.
 	void MakeXenoborgFar(STRATEGYBLOCK *sbPtr);
+	// Deals with a hit on a xenoborg: when its health has run out and it is not dying yet, the kill is counted for the game's statistics and it is killed (KillXeno, which can free its data); an inactive xenoborg that is hit wakes up.
 	void XenoborgIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int wounds,VECTORCH *incoming);
+	// Whether a target is inside a xenoborg's cone of view, given the offset to the target in its own directions: everything on its front side (180 by 180 degrees), and everything else when it has a target or has been shot this frame.
 	int XenoSight_FrustumReject(STRATEGYBLOCK *sbtr,VECTORCH *localOffset);
 
 #endif

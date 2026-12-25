@@ -11,6 +11,7 @@
    Enum of alien behaviour states
    --------------------------------------------*/
 
+ // What an alien is doing: waiting, approaching its target, hunting (moving from room to room, out of sight), wandering, retreating, attacking, avoiding something in its way, dying, pouncing, jumping, dormant (asleep until woken), awakening or taunting. Some are only for when it is near the player, some only for when it is far.
  typedef enum AlienBhState
  {
    ABS_Wait,
@@ -32,6 +33,7 @@
   Enum of alien animation sequences
   --------------------------------------------*/
 
+ // The animations of the alien's old shape-animation system, numbered from 0: run, claws and tail attacks standing, crouched, running, crawling and jumping, crawling, standing, crouching, pain, jump, eating, pounce, taunt, scamper, and the same run, crawl, attack and scamper animations backwards.
  typedef enum AlienSequence
  {
 	ASQ_Run,
@@ -74,12 +76,14 @@
 
  #include "sequences.h"
 
+ // What an alien is after: nothing (it does nothing), to hunt (towards the player's smell) or to hunt by the smell every alien leaves (a global hunt).
  typedef enum AlienMissions {
  	AM_UndefinedBehaviour, // Should do nothing.
  	AM_Hunt,
  	AM_GlobalHunt,
  } ALIEN_MISSION;
 
+ // The kinds of alien: standard, predalien and praetorian.
  typedef enum AlienType {
  	AT_Standard=0,
 	AT_Predalien,
@@ -221,23 +225,41 @@
   Prototypes
   --------------------------------------------*/
 
+	// Makes an alien of the given type (0 standard, 1 predalien, 2 praetorian numbering is the enum's) at the place of the generator Generator: a strategy block with a dynamics block of the alien NPC kind, shaped like the generator's, with its data block and model, hunting and out of sight (far). If anything cannot be made, nothing is made.
 	void CreateAlienDynamic(STRATEGYBLOCK *Generator , ALIEN_TYPE type_of_alien);
+	// Sets up an alien from the level file's data (bhdata): in a network game it is removed unless this machine is the AI server; it takes its shape, name and place and turn from the data, gets a dynamics block of the alien NPC kind, the NPC data of its type, and a data block that starts waiting (or dormant if the level says it starts inactive), its model from the library, and its death target. If any part cannot be made it is removed.
 	void InitAlienBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+	// Runs an alien each frame: with no module it destroys itself; it keeps its incident flag (set for one frame each time a random timer runs out); an alien on fire is hurt, and one that has been gibbed or has no health left is killed (KillAlien); a living alien with no target looks for one when it is near or on an incident (Alien_GetNewTarget) and changes between hunting and wandering from what the hive and the target's module say; it then runs its near behaviour (NearAlienBehaviour) when it is drawn and its far behaviour (FarAlienBehaviour) when it is not; and a dead alien whose dying time has run out is destroyed.
 	void AlienBehaviour(STRATEGYBLOCK *sbPtr);
+	// Deals with a hit on an alien: the damage is worked out, the alien loses health (a hit that leaves it none kills it, KillAlien), and one that survives is slowed by its wounds (RecomputeAlienSpeed) and plays a hit animation from the side it was hit on. wounds are the parts of the body that were hit; Section is the part, incoming the direction of the hit, and frag a piece that has flown off.
 	void AlienIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int wounds,SECTION_DATA *Section,VECTORCH *incoming,DISPLAYBLOCK *frag);
+ 	// Makes the alien drawn: when fewer than NearNpcLimit creatures from generators are visible, a display block is made for it, at its place and turn, sized as an alien (CollisionExtents), with its model; its state is waiting if it was waiting, approaching if it has a target, else hunting. If there are too many, or no display block can be made, it stays far.
  	void MakeAlienNear(STRATEGYBLOCK *sbPtr);
+	// Takes the alien's display block away, so it is no longer drawn: its state becomes hunting if it has a target, else wandering (a dying alien stays dying and a waiting one waiting), its timers are set and its velocity is 0.
 	void MakeAlienFar(STRATEGYBLOCK *sbPtr);
+	// Defined in bh_near.cpp: whether the alien should crawl. Yes when its body is tilted off upright, in an air duct, and when its wounds mean it cannot stand (lost legs, or both feet). No when it is attacking, and when it has lost both arms. Yes when it is following a way across walls and ceilings, when it is encouraged to crawl and uses waypoints, or when it prefers to crouch (praetorians).
 	int AlienShouldBeCrawling(STRATEGYBLOCK *sbPtr);
+	// Defined in bh_near.cpp: starts the alien's animation: sequence set type, animation subtype, of length length (made longer by how much its wounds slow it), tweened from the last pose over a quarter of a second. In a network game the others are told.
 	void SetAlienShapeAnimSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length);
+	// Defined in bh_near.cpp: the same, with the tweening time given (no tweening when it is 0 or less).
 	void SetAlienShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);
+	// Defined in bh_near.cpp: whether the alien knows where its target is: when the target is the player, unless the player is an alien; for any other target, when the target's module can be seen from the alien's (with no target, no).
 	int AlienIsAwareOfTarget(STRATEGYBLOCK *sbPtr);
+	// Declared but not defined anywhere, and nothing uses it.
 	int AlienHasPathToOfTarget(STRATEGYBLOCK *sbPtr);
+	// How fast the alien's present animation lets it move, as a fraction of the full speed (65536 is all of it): the answer of GetAlienSpeedFactor_ForSequence for the sequence its model is playing now.
 	int GetAlienSpeedFactor(STRATEGYBLOCK *sbPtr);
+	// How fast an alien may move while playing an animation, as a fraction (65536 is the full speed): 1 for the animations that are not slowed, for a running or crawling alien its type's speed factor (predalien and praetorian are slower), and for the animations that depend on health its type's factor times its health relative to its starting health, with wounds (a missing leg or foot) slowing it more; 0 for the ones that do not move it (dying).
 	int GetAlienSpeedFactor_ForSequence(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES sequence_type,int subsequence);
+	// Works out the fastest an alien may move now (MaxSpeed): its type's base speed (praetorians are faster when walking and much faster when crawling) times the speed factor of its running animation.
 	void RecomputeAlienSpeed(STRATEGYBLOCK *sbPtr);
+	// Sends an alien to approach its target: its movement memory and waypoints are cleared, its state is approaching, its animation is running (or crawling if it is crouched), its speed is recomputed, and its timers are cleared.
 	void Alien_GoToApproach(STRATEGYBLOCK *sbPtr);
+	// Wakes a dormant alien: its state becomes awakening and its animation unfurling (the standing animation if the model has no unfurl), not looping.
 	void Alien_Awaken(STRATEGYBLOCK *sbPtr);
+	// Whether the alien is crawling on a surface (it does not use standard gravity): for the aliens only, 0 for any other kind of creature.
 	int AlienIsCrawling(STRATEGYBLOCK *sbPtr);
+    // Defined in bh_alien.cpp: plays the sound of an alien losing a limb, at position.
     void DoAlienLimbLossSound(VECTORCH *position);
 
 #endif

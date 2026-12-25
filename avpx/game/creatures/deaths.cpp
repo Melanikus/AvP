@@ -413,6 +413,7 @@ DEATH_DATA Alien_Deaths[] = {
 	},
 };
 
+// The ways a marine can die, one row each (see DEATH_DATA); the unique codes have 1 in their top half, and the list ends with a row whose Sequence_Type is below 0.
 DEATH_DATA Marine_Deaths[] = {
 	{
 		HMSQT_MarineStand,		/* Sequence_Type	 */
@@ -969,6 +970,7 @@ DEATH_DATA Marine_Deaths[] = {
 	},
 };
 
+// The death of a predator that destroys itself, kept apart from the list of ways a predator can die; its multiplayer code is 10.
 DEATH_DATA Predator_Special_SelfDestruct_Death = {
 
 	HMSQT_PredatorStand,	/* Sequence_Type	 */
@@ -993,6 +995,7 @@ DEATH_DATA Predator_Special_SelfDestruct_Death = {
 	0,						/* Major Boom		 */
 };
 
+// The ways a predator can die, one row each (see DEATH_DATA); the unique codes have 2 in their top half, and the list ends with a row whose Sequence_Type is below 0.
 DEATH_DATA Predator_Deaths[] = {
 	{
 		HMSQT_PredatorStand,	/* Sequence_Type	 */
@@ -1260,6 +1263,7 @@ DEATH_DATA Predator_Deaths[] = {
 	},
 };
 
+// The ways a xenoborg can die, one row each (see DEATH_DATA); the unique codes have 3 in their top half, and the list ends with a row whose Sequence_Type is below 0.
 DEATH_DATA Xenoborg_Deaths[] = {
 	{
 		HMSQT_Xenoborg,			/* Sequence_Type	 */
@@ -1507,6 +1511,7 @@ DEATH_DATA Xenoborg_Deaths[] = {
 
 /* And now, in a change from our advertised programme, Alien Attacks. */
 
+// The attack an alien makes while it grips its victim, kept apart from the list of the alien's attacks.
 ATTACK_DATA Alien_Special_Gripping_Attack = {
 	HMSQT_AlienStand,		/* Sequence_Type	 */
 	ASSS_Feed,				/* Sub_Sequence		 */
@@ -1524,6 +1529,7 @@ ATTACK_DATA Alien_Special_Gripping_Attack = {
 	0,						/* Pouncing			 */
 };
 
+// The attacks an alien can make, one row each (see ATTACK_DATA); the unique codes have 1 in their top half, and the list ends with a row whose Sequence_Type is below 0.
 ATTACK_DATA Alien_Attacks[] = {
 
 	{
@@ -1735,6 +1741,7 @@ ATTACK_DATA Alien_Attacks[] = {
 
 };
 
+// The attacks a predator can make with its wristblades, one row each (see ATTACK_DATA); the unique codes have 2 in their top half, and the list ends with a row whose Sequence_Type is below 0.
 ATTACK_DATA Wristblade_Attacks[] = {
 
 	{
@@ -1818,6 +1825,7 @@ ATTACK_DATA Wristblade_Attacks[] = {
 
 };
 
+// The attacks a predator can make with its staff, one row each (see ATTACK_DATA); the unique codes have 3 in their top half, and the list ends with a row whose Sequence_Type is below 0.
 ATTACK_DATA PredStaff_Attacks[] = {
 
 	{
