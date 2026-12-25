@@ -50,6 +50,7 @@
 #include "TextureManager.h"
 #include "vdb.h"                // ScreenDescriptorBlock: the screen's size, which the game reads
 #include "ConfigFile.h"
+#include "screen_size.h"   // the settings' screen size, held to what a screen can be (added 2026-12-24 for the AvP port)
 #include "plain_write.h"         // PlainRead_Open: a shader file is read only when it is a plain file inside the shaders folder, with one name
 #include "console.h"
 #include "logstring.h"
@@ -2580,11 +2581,6 @@ namespace
 		return true;
 	}
 
-	// The smallest and largest side of a screen the start takes from the settings, in pixels: 320 the smallest a Hudson run asks for (size=320x240), 16384 the most a
-	// picture side may be here (png_write.h's kPngWriteMostSide)
-	const int kSmallestScreenSide = 320;
-	const int kLargestScreenSide = 16384;   // the largest, as said above
-
 	// THE STREAMS FROM MEMORY (WriteIntoStream, render_gl_strips.h). What the game draws straight from its own memory (Direct3D's DrawPrimitiveUP)
 	// is written into a store on the card made for it, in kCardCopies parts, one a frame in turn. A draw's corners are written after the frame's
 	// last ones without a wait (GL_MAP_UNSYNCHRONIZED_BIT, as THE COPIES ON THE CARD are) and drawn from where they lie. A part is written so only
@@ -3466,14 +3462,11 @@ bool InitialiseDirect3D()
 
 	// The size the player chose ([VideoMode] in the config, a file anyone can edit), checked once here: a side under 320 or over 16384 pixels (0, a minus
 	// number, or one that isn't a number) isn't a screen this start can use, and 800 x 600 is used instead, as with no setting at all
-	int chosenWidth = Config_GetInt("[VideoMode]", "Width", 800);
-	int chosenHeight = Config_GetInt("[VideoMode]", "Height", 600);
+	int chosenWidth = 0, chosenHeight = 0;
 
-	if (chosenWidth < kSmallestScreenSide || chosenWidth > kLargestScreenSide || chosenHeight < kSmallestScreenSide || chosenHeight > kLargestScreenSide)
+	if (!ScreenSize_FromSettings(Config_GetInt("[VideoMode]", "Width", kScreenWidthByDefault), Config_GetInt("[VideoMode]", "Height", kScreenHeightByDefault), &chosenWidth, &chosenHeight))
 	{
 		LogErrorString("The OpenGL renderer can't use the screen size in the settings, so it uses 800 x 600");
-		chosenWidth = 800;
-		chosenHeight = 600;
 	}
 
 #ifdef _WIN32
