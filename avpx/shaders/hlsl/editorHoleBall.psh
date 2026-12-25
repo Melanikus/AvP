@@ -1,5 +1,4 @@
 // editorHoleBall.psh: THE LEVEL EDITOR'S SKY MAP: A BLACK HOLE AS A LITTLE BALL, in the editor's view of the whole star system
-// (3dc/editor_sky_map.h). Written 2026-12-08 for the AvP port.
 // (avpx/renderer/shared/editor_sky_map.h).
 //
 // It is drawn on the same square facing the camera as every ball (editorBall.vsh, editorBall.psh), and gives the hole the look the sky
@@ -22,6 +21,7 @@
 // NOT DRAWN HERE: the stars behind the hole bent round it (lightBend.fxh), which needs a copy of the frame drawn so far.
 // Nothing here comes from a file; the one division is held off 0 (the depth, in ps_main), and normalize takes a look of any length but 0,
 // which this file does not hold: the look is a corner's place on a square in front of the camera.
+// Written 2026-12-08 for the AvP port.
 
 #include "lightShapes.fxh"   // skyBody.fxh's FindTheBodyHere names the surface pictures; nothing of them is read here
 #include "skyBody.fxh"

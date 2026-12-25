@@ -1,4 +1,3 @@
-// lightLampGlass.psh: THE MARINE'S SHOULDER LAMP LIGHTING THE GLASS ITSELF. Written 2026-12-21 for the AvP port.
 // lightLampGlass.psh: THE MARINE'S SHOULDER LAMP LIGHTING THE GLASS ITSELF.
 //
 // WHY. The lamp lights a wall by adding the wall's own colour, read from a picture of the walls (shoulderLamp.psh), and the real lamp lights the walls in the light passes. Glass and the
@@ -10,6 +9,7 @@
 // for a solid one, so even clear glass shows clearly where the lamp falls on it. The spot is the painted lamp's own (the same sums and the same numbers as shoulderLamp.psh: where its
 // middle is, how big, how strong), so the pane is lit exactly where the walls are. Around the spot the pane also catches the lamp's spill (Spill, below), wider and fainter.
 // Nothing here comes from outside the game but the registers and the pane's picture, read as they come; there is no division.
+// Written 2026-12-21 for the AvP port.
 
 // What lightLampGlass.vsh hands on: the corner's colour, where it is on the pane's picture, and (VPOS) which pixel of the screen this is.
 struct PS_INPUT

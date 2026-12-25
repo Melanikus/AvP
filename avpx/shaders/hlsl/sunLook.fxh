@@ -1,7 +1,7 @@
 // HOW THE SUN'S SHADOWS AND THE OPEN SKY ARE READ, for every shader that lights with the sun: the sun's pass
 // over the screen (lightSun.psh) and the water lit per pixel (lightWater.psh, in lightWaterSun.psh). One place, so the walls and the water beside
 // them always agree. See avpx/game/weather-water/sun_light.h for what the sun's two pictures are. The game reads this file as it starts, so changing one of these
-// numbers needs no rebuild, only a restart. Nobody has judged them yet.
+// numbers needs no rebuild, only a restart. They have not been tuned by eye yet.
 
 // ---- HOW THE SUN'S SHADOWS LOOK
 

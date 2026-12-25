@@ -1,5 +1,3 @@
-// The sun's light on every pixel of the screen. Written 2026-12-05 for the AvP port.
-// See 3dc/sun_light.h for what the sun is here and what its first look leaves out.
 // lightSun.psh: the sun's light on every pixel of the screen, and the sun itself on the sky. Without it the level has no sun: no light, no shade and
 // no disc. See avpx/game/weather-water/sun_light.h for what the sun is here. READ FIRST: sunPass.fxh (what the pass shares), then this head.
 //
@@ -17,6 +15,7 @@
 // Everything but the star itself is in sunPass.fxh, shared with lightHole.psh, which
 // draws a black hole in the star's place: the numbers both read, the ring round the star, the sky round it and the sun's light on the
 // walls. Here are the star's own numbers and its disc. It has almost no room left for more: see THE ROOM LEFT in sunPass.fxh.
+// Written 2026-12-05 for the AvP port.
 
 #include "sunPass.fxh"
 
@@ -29,13 +28,13 @@ float4 DiscEdges : register(c21);
 static const float kDiscBright = 2.0f;
 // How much dimmer a star's edge is than its middle, as a part of the middle's light (THE STAR IS A BALL, NOT A PLATE, below)
 static const float kEdgeDimmer = 0.6f;
-// THE CELLS ON A STAR'S FACE (asked for 2026-12-06: a sun this close "looks like a nearby yellow planet"). A star's skin boils:
+// THE CELLS ON A STAR'S FACE (added 2026-12-06: a sun this close looked like a nearby yellow planet). A star's skin boils:
 // hot gas comes up in bright cells and sinks back down in the darker lanes between them. On our sun the cells are far too small
 // to see from a world; on a giant star they are huge, a few across its whole face, and telescopes have seen them. Here they are
 // the cloud picture read a second time, fixed to the star and not to the sky, moving across it as the banks drift: kCellSize is how fine they are on
 // the sky, the same for every star, so a wide star shows many and a small one is smooth; kCellDeep is how far apart the
-// brightest cell and the darkest lane are, as a part of the star's light. Fine, faint and quick (asked for the same night: "much
-// much much smaller", "a few pixels change a few Rs or GBs from afar", "Tile it 100x more"): a shimmer on the face, not a pattern. That stars have cells is real; their size and depth here are picked for the look.
+// brightest cell and the darkest lane are, as a part of the star's light. Fine, faint and quick (much, much smaller; a few pixels
+// change a few reds or blues from afar; tiled a hundred times more): a shimmer on the face, not a pattern. That stars have cells is real; their size and depth here are picked for the look.
 static const float kCellSize = 900.0f;
 static const float kCellDeep = 0.25f;
 
@@ -58,11 +57,11 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 crystals = CrystalsHere(toward, up);
 
     // Nothing drawn here: the sky, which has its own colour, and in it the sun itself. A wall, or anything drawn after this pass (his
-    // weapon), hides the disc without being asked, and a hole in a texture shows it.
+    // weapon), hides the disc without any test of its own, and a hole in a texture shows it.
     if (colour.a < 0.5f)
     {
         float  diffuse = DiscEdges.x;
-        // THE STAR IS A BALL, NOT A PLATE (asked for 2026-12-06: "That's a disk not a sphere of light"). A star is a ball of glowing
+        // THE STAR IS A BALL, NOT A PLATE (added 2026-12-06: the star looked like a disc, not a sphere of light). A star is a ball of glowing
         // gas. In its middle we look straight down into it, deep, to where it is hottest. Near its edge we look along its skin and
         // see only the cooler top of it, so the edge is dimmer than the middle: every real star looks so, and it is what tells the
         // eye it is round. offMiddle is how far this pixel is from the star's middle, 0 there and 1 at its edge, squared;

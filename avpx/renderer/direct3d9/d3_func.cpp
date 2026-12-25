@@ -29,36 +29,36 @@
 // from the game itself (shader_built_in.h); a changed one is compiled from the shaders folder at the start. READ FIRST: renderer.h (what is asked), then
 // InitialiseDirect3D and R_BeginScene. The list below says what was changed from the original file, which is under the licence above.
 
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the debug text that prints a matrix is written with a size limit, so it always fits;
 //   DirectX error codes are turned into text by our own DxErrorToString (the DirectX SDK library is gone);
 //   the menu font's letters are limited to what its texture can hold
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a square picture with all its smaller copies, for a hand-made relief map, which asks the card first and looks at what it made
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   makes the list and the shader for shadow prisms kept between frames
 //   waiting for the graphics card to come back asks it again each time round, so it can't wait forever, and the wait ends if
 //   the player closes the game. A buffer that couldn't be made can't be locked
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a texture smaller than a picture or film needs is refused, because writing the picture into it ran past its end
 
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   the settings file can't say where shaders come from
 //   in a Hudson run, the log says which pixel shader file was compiled
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the marine's shoulder lamp has a shader of its own, and a way of blending that brightens what's already there
 //   the painted lamp's glint has a shader of its own
 //   the log says where a Hudson run's window went
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   error messages name this file by hand, from the top of the repository, instead of with __FILE__, which put the whole folder
 //   it was built in, with the name of whoever built it, into the game
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   with -dev -windowed, a test copy draws at the largest of the screen's modes that fits its half of the screen (window_slot.h),
 //   not at the settings' size, which stays as it is
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   the chosen video adapter is stored before the video mode and the depth formats are looked up on it, so they're asked of that
 //   adapter and not of adapter 0
-// Modified 2026-11-18 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-18 for the AvP port:
 //   the screen list's buffers hold 65536 corners, 16384 quads, the most its 16-bit index numbers reach: the level editor draws every letter of
 //   its panels as a quad, and at 2560 x 1440 they filled the 4096 the game had, so letters and boxes were left out. The game draws as it did.
 // Modified 2026-12-06 for the AvP port:
@@ -964,7 +964,7 @@ uint32_t R_GetNumVideoModes()
 }
 
 // The place on the mode list moves round it, and stays 0 when the adapter has no modes, so it's never below 0 or past the end
-// (d3_enumerate.cpp). (Modified 2026-11-14 by Melanikus (Dietrich), #252: with no modes, Previous used to make it -1, and the two
+// (d3_enumerate.cpp). (Modified 2026-11-14, #252: with no modes, Previous used to make it -1, and the two
 // functions below then read the mode before the list.)
 void R_NextVideoMode()
 {
@@ -1157,7 +1157,7 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 // 1,048,575 or more. A call over it fails, and what it held goes undrawn, so RenderList draws a batch in parts of at most this many
 // (RenderList.cpp, DrawWholeTriangles), as the game's other draws do (d3d_render.cpp, static_level_card.cpp).
 // The card is asked the first time a draw needs it, and the answer kept. It's forgotten where this file makes the device and where it releases it,
-// so each new device is asked afresh, whatever card it's on. A device is never told apart by its address, which a new one can reuse (Drake's
+// so each new device is asked afresh, whatever card it's on. A device is never told apart by its address, which a new one can reuse (found in
 // review, 2026-11-30): a laptop that moves from a big card to a small one would keep the big card's count. While the card can't be asked: 65,535,
 // the same number the other draws fall back on.
 static uint32_t mostTrianglesAsked = 0;   // the card's answer; 0 until it's asked after the device is made
@@ -2577,7 +2577,7 @@ bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enu
 			textureUsage = D3DUSAGE_DYNAMIC;
 			break;
 		}
-		// A PICTURE DRAWN INTO ON THE CARD (TextureManager.h; added 2026-11-23 by Melanikus (Frost) for the level editor's live picker panes): on the card alone,
+		// A PICTURE DRAWN INTO ON THE CARD (TextureManager.h; added 2026-11-23 for the level editor's live picker panes): on the card alone,
 		// so the texture manager releases it for a reset of the device and makes it again after; 32 bits a pixel with its see-through kept (below)
 		case TextureUsage_RenderTarget:
 		{
@@ -2838,7 +2838,7 @@ static bool MakeTheCardsDevice(uint32_t &width, uint32_t &height, bool useTriple
 	}
 
 	// The video cards in the system, each one's name, and its display modes and their formats, in lists that each have a most
-	// (d3_enumerate.cpp). (Modified 2026-11-14 by Melanikus (Dietrich), D3D-ENUM-1: this was read here, into lists with no bound.)
+	// (d3_enumerate.cpp). (Modified 2026-11-14, D3D-ENUM-1: this was read here, into lists with no bound.)
 	uint32_t numDisplayFormats = sizeof(DisplayFormats) / sizeof(DisplayFormats[0]);
 	D3DEnumeration enumeration;
 	bool const described = D3D_EnumerateAdapters(d3d.lpD3D, DisplayFormats, numDisplayFormats, d3d.Driver, &d3d.NumDrivers, &enumeration);
@@ -2872,7 +2872,7 @@ static bool MakeTheCardsDevice(uint32_t &width, uint32_t &height, bool useTriple
 	Con_PrintMessage("\t Using device: " + std::string(d3d.Driver[defaultDevice].AdapterInfo.Description) + " on display " + std::string(d3d.Driver[defaultDevice].AdapterInfo.DeviceName));
 
 	// store the index of the driver we want to use, before anything below asks about "the" adapter: the video mode's place is looked up
-	// on its list, and its depth formats are checked on it. (Modified 2026-11-14 by Melanikus (Apone) for the AvP port, D3D-ENUM-1: this
+	// on its list, and its depth formats are checked on it. (Modified 2026-11-14 for the AvP port, D3D-ENUM-1: this
 	// was set only after those, so on a PC whose chosen adapter isn't adapter 0 they asked adapter 0.)
 	d3d.CurrentDriver = defaultDevice;
 
@@ -2936,7 +2936,7 @@ static bool MakeTheCardsDevice(uint32_t &width, uint32_t &height, bool useTriple
 		}
 	}
 
-	// check that the resolution and colour depth the user wants is supported
+	// check that the resolution and colour depth the player wants is supported
 	bool gotOne = false;
 	bool gotValidFormats = false;
 
@@ -3128,7 +3128,7 @@ bool InitialiseDirect3D()
 //	ClearLog();
 	Con_PrintMessage("Starting to initialise Direct3D9");
 
-	// grab the users selected resolution from the config file
+	// grab the player's selected resolution from the config file
 	uint32_t width       = Config_GetInt("[VideoMode]", "Width", 800);
 	uint32_t height      = Config_GetInt("[VideoMode]", "Height", 600);
 //	uint32_t colourDepth = Config_GetInt("[VideoMode]", "ColourDepth", 32);

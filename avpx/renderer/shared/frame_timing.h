@@ -1,4 +1,4 @@
-// How long each part of a frame takes, on the graphics card and on the processor. Written 2026-11-04 by Melanikus for the AvP port.
+// How long each part of a frame takes, on the graphics card and on the processor. Written 2026-11-04 for the AvP port.
 // See frame_timing.cpp for how it works. None of this waits for the card, so it's cheap enough to leave on.
 // frame_timing.h: how long each part of a frame takes, on the graphics card and on the processor, and a list of the frames that stuck. Without it a slow frame
 // could not be explained: the log would not say which part took the time. READ FIRST: frame_timing.cpp (how it works). None of this waits for the card, so it's

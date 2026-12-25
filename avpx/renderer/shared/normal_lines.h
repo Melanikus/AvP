@@ -1,4 +1,4 @@
-// The sums behind the NORMAL LINES view, with nothing of the game in them, so that tests/normal_lines_test.cpp can run them. Written 2026-11-06 by Melanikus for the AvP port.
+// The sums behind the NORMAL LINES view, with nothing of the game in them, so that tests/normal_lines_test.cpp can run them. Written 2026-11-06 for the AvP port.
 // The sums behind the NORMAL LINES view, with nothing of the game in them, so that tests/normal_lines_test.cpp can run them. Without it the view would have no way to say which arrows the lights were given and how far each
 // leans from its polygon. READ FIRST: IT SHOWS WHAT THE CARD WAS GIVEN, below.
 //

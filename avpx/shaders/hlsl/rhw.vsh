@@ -20,7 +20,7 @@ struct VS_OUTPUT
 
 
 // Global variables
-// Melanikus 18/11/11 NVidia 3D Vision Fix
+// 18/11/11 NVidia 3D Vision fix
 // 
 float4x4 Projection;
 

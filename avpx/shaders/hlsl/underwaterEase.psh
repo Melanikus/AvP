@@ -1,9 +1,7 @@
-// UNDER THE WATER, THE PLACE'S TONE EASED (underwaterEase.psh): the frame, halved down to a few pixels each way, drawn over the last frames' with a share that
-// follows the time, so the water's colour follows what is behind it as the eye moves without flickering. Written 2026-12-05 for the AvP port.
-// See underwater_view.cpp (MakeThePlaceTone): the game blends what this gives over the eased picture by its alpha.
 // underwaterEase.psh: UNDER THE WATER, THE PLACE'S TONE EASED: the frame, halved down to a few pixels each way, drawn over the last frames' with a share that
 // follows the time, so the water's colour follows what is behind it as the eye moves without flickering. Without it the tone would flicker
 // as the eye moves. See avpx/game/weather-water/underwater_view.cpp (MakeThePlaceTone): the game blends what this gives over the eased picture by its alpha.
+// Written 2026-12-05 for the AvP port.
 
 sampler2D Newest : register(s3);   // this frame's, halved down
 float4 Take      : register(c0);   // x: how much of it to take this frame, 0 to 1; the rest stays as it was

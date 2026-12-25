@@ -1,10 +1,8 @@
-// floodSnowBalls.vsh: the box of a stretch of the snow's balls (avpx_snow_balls.h). The box is only the place the pixel shader marches the balls' field in: its eight corners in
-// the world, as the game's view and projection place them. Written 2026-12-22 for the AvP port (the proof of "several smaller balls that grow, joined in the pixel shader into
-// one smooth bubbling edge").
 // floodSnowBalls.vsh: the box of a stretch of the snow's balls (avpx/game/weather-water/avpx_snow_balls.h). The box is only the place the pixel
 // shader marches the balls' field in: its eight corners in the world, as the game's view and projection place them. The balls are several
 // smaller balls that grow, joined in the pixel shader into one smooth bubbling edge (floodSnowBalls.psh). Nothing here comes from outside the
 // game: no division, no index, no picture read.
+// Written 2026-12-22 for the AvP port.
 
 // What the game gives for each corner.
 

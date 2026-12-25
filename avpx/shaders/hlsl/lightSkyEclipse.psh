@@ -33,7 +33,7 @@ float4 SunColour  : register(c20);  // .rgb: the sun's own colour, 0 to 1
 sampler2D FrameAfterSun : register(s6);
 float4    FrameCopy     : register(c21);
 
-// THE ECLIPSE'S LOOK (2026-12-08, asked for with pictures of real eclipses: "they see the this 'aura' hiting our eyes/atmosphere"). Only
+// THE ECLIPSE'S LOOK (2026-12-08, after pictures of real eclipses, which show an aura hitting the eye and the air). Only
 // on the per-pixel lighting (this pass is never drawn on the classic Gouraud look). Its numbers are picked for the look.
 // THE CORONA: at totality, a pale halo of streamers round the star, falling to a tenth by about kCoronaFall of its radius (longer along a
 // streamer), much dimmer than the star, pearly white, with a little more light hugging the disc (kCoronaHug, gone a fifth of its radius
@@ -44,7 +44,7 @@ float4    FrameCopy     : register(c21);
 // the side where its edge is nearest the body's edge shows brighter and the far side dimmer, and that crosses over as it passes.
 // THE CHROMOSPHERE ("Keep it, made deliberate"): a thin red ring kChromoWide of the star's radius just outside its disc, with the corona and
 // under the same shade, so it shows at the body's edge near the start and end of totality, as a real star's does.
-// THE GLARE (the "aura" asked for): what is left of the disc glares, as the clear sun's glow does: a soft light round the middle of the crescent (it
+// THE GLARE (the aura of a real eclipse): what is left of the disc glares, as the clear sun's glow does: a soft light round the middle of the crescent (it
 // moves from the sun's middle out toward its edge, away from the body's middle, as the cover grows), as strong as the share of the disc
 // showing, fading in as the sun pass's own glow fades out (EclipseSums::GlowKept). It is in the eye and the air, so nothing in front hides it.
 // THE DIAMOND RING: as the cover reaches the whole disc and as it leaves it, the last point of the disc's edge flares, about a second each

@@ -1,6 +1,3 @@
-// floodSnowBalls.psh: the snow's balls, joined into one continuous bubbling lip. Written 2026-12-22 for the AvP port (the proof of "several smaller balls that grow, joined in the
-// pixel shader into one smooth bubbling edge"; the first drawing, a sum of ball fields, left separate beads where the balls were farther apart than their reach, so the join is
-// now made along the chain, not by the fields' overlap).
 // floodSnowBalls.psh: the snow's balls, joined into one continuous bubbling lip: several smaller balls that grow, joined in this pixel shader into one
 // smooth bubbling edge. The join is made along the chain of balls, not by the overlap of their fields (a sum of ball fields leaves separate beads where
 // the balls are farther apart than their reach).
@@ -14,6 +11,7 @@
 // the pixel writes its depth, so the level and what is drawn after it cover each other right. A pixel the ray misses writes nothing.
 // At most 24 balls a box: the game holds the count (BallBoxAdd in avpx/renderer/shared/flood_snow_draw.cpp refuses a 25th) and sends at most 24
 // registers; this shader does not hold BoxLow.w itself. At most 48 steps, a number fixed here, so a ray cannot be made to run longer.
+// Written 2026-12-22 for the AvP port.
 
 #include "snowLight.fxh"   // how snow is lit, shared with every shader that draws snow
 

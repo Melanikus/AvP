@@ -1,5 +1,3 @@
-// UNDER THE WATER: how the screen looks when the eye is in AvPx's water, or the water's line crosses the eye. Written 2026-12-05 for the AvP port.
-// See underwater_view.cpp for when it is drawn and where every number comes from.
 // underwater.psh: UNDER THE WATER: how the screen looks when the eye is in AvPx's water, or the water's line crosses the eye. Without it the water would be
 // seen from inside as if it were air. See avpx/game/weather-water/underwater_view.cpp for when it is drawn and where every number comes from.
 // READ FIRST: this head. The vertex half is underwater.vsh; underwaterTone.psh is the same look with the water's colour taken from the place.
@@ -14,6 +12,7 @@
 // the drawn water's surface that place on the nearest slice of the view is, in the game's units (a corner above the water has less than 0).
 // Across one strip this changes evenly, so each pixel's own is worked out from its strip's four here, and the line takes the wave's shape
 // across the screen, strip by strip.
+// Written 2026-12-05 for the AvP port.
 
 sampler2D Scene      : register(s3);   // the frame, copied
 sampler2D SceneDepth : register(s4);   // how far away the solid thing at each pixel is (the game's depth picture), when the frame has one

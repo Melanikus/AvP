@@ -1,5 +1,5 @@
-// How much of a light reaches what's on screen. Written 2026-11-06 by Melanikus for the AvP port. See light_choice.h for what this is for.
-// Modified 2026-11-14 by Melanikus for the AvP port: a polygon's length is asked to be a real number, by its bits, before it's divided by.
+// How much of a light reaches what's on screen. Written 2026-11-06 for the AvP port. See light_choice.h for what this is for.
+// Modified 2026-11-14 for the AvP port: a polygon's length is asked to be a real number, by its bits, before it's divided by.
 // light_choice.cpp: how much of a light reaches what's on screen, and which lights get the few places on the shadow list. Without it the places would go to the
 // nearest lights, not the ones that light what the player sees. It notes the largest polygons on the way to the screen (LightChoice_AddPolygon), scores each light over
 // them (LightChoice_Score, by the same sum the shaders use for a light's shape) and picks the best (LightChoice_Pick). READ FIRST: light_choice.h (what it is for and
@@ -161,7 +161,7 @@ void LightChoice_AddPolygon(LightChoiceSamples *samples, const float *pts, int c
 
 	// It's divided by next, so it has to be a real number above 0. Whether it's real is told by its bits (real_numbers.h) before it's
 	// compared: the game is built with the compiler's fast rules for fractions, under which a comparison isn't promised to catch "not a
-	// number" or infinity. (Changed 2026-11-14 by Melanikus for the AvP port; it was a comparison alone.)
+	// number" or infinity. (Changed 2026-11-14 for the AvP port; it was a comparison alone.)
 	if (!IsRealNumber(length) || !(length > 0.0f))
 	{
 		return;

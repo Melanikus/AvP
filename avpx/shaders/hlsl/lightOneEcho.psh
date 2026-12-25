@@ -1,4 +1,3 @@
-// THE ECHO MODE'S LIGHT (3dc/echo_sense.h, the Alien's third vision mode). Written 2026-12-03 for the AvP port.
 // THE ECHO MODE'S LIGHT (avpx/game/player/echo_sense.h, the Alien's third vision mode).
 // The sounds' waves, the way she "sees" by them, like a blind man's radar sense. The world is black. From each sound a wave spreads over the
 // surfaces (her call's, lighting the whole place while she calls; her heartbeat's, long and far, from three sources round her eyes whose
@@ -16,6 +15,7 @@
 // Nothing here comes from a file: the registers are the game's own numbers (the speed of sound can be set by a developer's launch word, which the
 // game holds to 0 to 100000 metres a second before it sends it). The loop runs a fixed 37 times over two tables of exactly 37 entries, and every
 // division is held off 0.
+// Written 2026-12-03 for the AvP port.
 
 // What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT

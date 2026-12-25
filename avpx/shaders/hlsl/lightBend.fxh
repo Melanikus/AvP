@@ -1,8 +1,6 @@
-// THE SKY BENT ROUND A BLACK HOLE (asked for 2026-12-06: "time-warping distortions"; added for the AvP port), for the hole's pass over the
-// screen (lightHole.psh). Include it after lightShapes.fxh, whose Screen and Colours it reads. The game reads this file as it starts, so
 // THE SKY BENT ROUND A BLACK HOLE, for the hole's pass over the
 // screen (lightHole.psh), which is the only shader that takes it in. Include it after lightShapes.fxh, whose Screen and Colours it reads. The game reads this file as it starts, so
-// changing one of these numbers needs no rebuild, only a restart. Nobody has judged them yet.
+// changing one of these numbers needs no rebuild, only a restart. They have not been tuned by eye yet.
 //
 // WHAT IS REAL. A black hole's gravity bends the light that passes it. A look that passes the hole at some distance from its middle is
 // turned toward the middle by an amount that goes as one over that distance (the bend of light by a mass, measured at the Sun in 1919:
@@ -22,7 +20,7 @@
 //     sky by half a ring or less.
 //   - That the sky is behind the hole at all. A real hole is far beyond the air: the air's blue, its clouds, the lattice's banks and
 //     the horizon's colours are all in front of it, so nothing real bends them, and in a blue sky its shadow would hardly show. Bending
-//     the level's own sky is the look asked for, not the physics, and is said so here.
+//     the level's own sky is the look wanted, not the physics, and is stated here.
 //
 // HOW. The frame as it stood before the hole's pass is on FrameNow (a copy: a picture can't be read while it is drawn on). For each sky
 // pixel, the look is moved toward the middle by the bend, the moved look is found on the screen, and the frame copy is read there. The
@@ -118,15 +116,6 @@ float4 SkyBentByHole(float3 ray, float towardHole, float3 holeX, float3 holeY, f
     float3 sky     = tex2Dlod(FrameNow, there).rgb;
     float  wall    = tex2Dlod(Colours, there).a;
 
-    // ONE LOOK, NOT TWO (2026-12-08, asked: "fix the 'cut line' shader issue"): where the bend fades out, 2 to 4 rings out, only
-    // the PULL fades (pulled, above), and the one bent look is shown whole: at no pull it is the pixel's own sky, so the sky runs on
-    // unbroken. Until now the bent look was mixed with the unbent sky by the same fade, and a line of light crossing that zone showed twice,
-    // a second copy beside the first that came and went at the zone's edges. Past the zone (no pull) the pass leaves the frame as it is
-    // NOTHING WHERE IT CAN'T SEE (2026-12-08, asked: "part of the ray on top of the accretion disk is not applying the shader"). The
-    // copy holds only what the screen shows: where the bent look lands on a wall (a roof in front of the sky behind the hole) or off the
-    // screen, there is nothing to show from behind the hole. Until now the pass then left the pixel as the frame has it, and the frame there
-    // still held the unbent sky, a beam straight where the lens should have moved it. Now the whole reach of the bend is covered (reach),
-    // and only what the bent look truly finds is shown: where it finds nothing, the sky is empty, black under the gold's tenth of a sky
     // ONE LOOK, NOT TWO: where the bend fades out, 2 to 4 rings out, only the PULL fades (pulled, above), and the one bent look is
     // shown whole: at no pull it is the pixel's own sky, so the sky runs on unbroken. (Mixing the bent look with the unbent sky by the
     // same fade would show a line of light crossing that zone twice, a second copy beside the first.) Past the zone (no pull) the pass

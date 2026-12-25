@@ -1,4 +1,3 @@
-// A SHIP IN THE SKY (3dc/ship_record.h; 3dc/sun_light.cpp, DrawTheShips). Written 2026-12-14 for the AvP port.
 // lightSkyShip.vsh: A SHIP IN THE SKY (avpx/game/weather-water/ship_record.h; avpx/game/weather-water/sun_light.cpp, DrawTheShips), the vertex half (the pixel half is
 // lightSkyShip.psh). Without it the ship's model would not be placed on the sky. READ FIRST: the register list below.
 //
@@ -12,6 +11,7 @@
 //   c1 to c3: from the model to the camera's space, one line for each of across, up and ahead: the model's three axes in the camera's
 //       space, times the size of a step, and the ship's middle in .w
 //   c4 to c6: the same turn without the size, for the faces' outward ways
+// Written 2026-12-14 for the AvP port.
 
 struct VS_INPUT
 {

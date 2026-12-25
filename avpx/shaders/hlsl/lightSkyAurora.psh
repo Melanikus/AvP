@@ -1,5 +1,3 @@
-// lightSkyAurora.psh: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD, on the sky (written 2026-12-14 for the AvP port). 3dc/aurora_sums.h
-// says what an aurora is, which worlds have one and where its numbers come from; 3dc/sun_light.cpp (DrawTheAurora) works them out each frame.
 // lightSkyAurora.psh: THE AURORA OVER A WORLD WITH A MAGNETIC FIELD, on the sky. avpx/game/weather-water/aurora_sums.h
 // says what an aurora is, which worlds have one and where its numbers come from; avpx/game/weather-water/sun_light.cpp (DrawTheAurora) works them out each frame.
 // READ FIRST: HOW A PIXEL FINDS ITS AURORA (below), then THE REGISTERS.
@@ -13,9 +11,6 @@
 // place it passes in the shell, from where it goes in at the lower edge to where it comes out at the top: kSteps places along that, each
 // with how much of the oval's light is there, its height's colour and its height's brightness. Low on the sky the look runs a long way
 // through the shell, so the aurora is brighter there, as a real one is near the horizon.
-// (Changed 2026-12-14, a fix: it was the light at only three heights, the lower edge, the middle and the top, and low on the sky those three
-// met the oval at three heights on the screen, so it showed as three bands across the sky; relayed that day: "I see but they look like
-// bands".)
 // (Gathering at only three heights would meet the oval at three heights on the screen, low on the sky, and show as three bands.)
 // THE CURTAINS (ours, picked for the look): the oval's light changes round the pole in fine rays and slower folds, which drift slowly with the
 // clock, and across it in a few thin sheets. The same round-the-pole place at every height gives the same ray, so the rays hang straight
@@ -25,6 +20,7 @@
 // The night side is brighter (the oval there is wider and lower too, aurora_sums.h): at noon a quarter of its midnight light.
 // THE SHIELD'S THREADS (aurora_sums.h says when and how strong; below, how they are drawn): on a world whose air is the pulsar's shield, thin
 // crawling lines of light over the whole sky, on a shell of their own, kThreadsKm up (THE SHIELD'S HEIGHT).
+// Written 2026-12-14 for the AvP port.
 
 // What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT
@@ -46,7 +42,7 @@ float4 PoleSide : register(c7);   // .xyz: square to both the pole and Noon, so 
 float4 Threads  : register(c8);   // the shield's threads (aurora_sums.h, THE SHIELD'S THREADS): .x how thin, .y where the lit pockets
                                   // begin, .z how much they flicker. .w: not used, 0
 
-// THE KNOBS (ours, named so a form row can set them later, if asked; relayed 2026-12-14, from the ideas of a Godot port of the look:
+// THE KNOBS (named so a form row can set them later; the ideas come from a Godot port of the look:
 // brightness, speed and height). kBrightness: the whole aurora's light times this. kSpeed: how many times faster everything drifts (a whole
 // number, so the clock's round still joins up). kReachKm: how high the curtains reach, the shell's top, in km (aurora_sums.h's kTopKm); the
 // top's colour is there
@@ -75,8 +71,7 @@ static const float kFadeKm     = 70.0f;
 static const int   kSteps  = 40;
 static const float kStepKm = 25.0f;
 
-// THE SHEETS, long ribbons that wind along the oval (changed 2026-12-14, relayed that day: "They should have a bit more continuity like
-// gadot's shader, but looking good"): how many across the oval's light (cosine waves over its width, kSheetsAcross radians for each of its
+// THE SHEETS, long ribbons that wind along the oval (changed 2026-12-14: more continuity, as in the Godot port's shader, but looking good): how many across the oval's light (cosine waves over its width, kSheetsAcross radians for each of its
 // widths each side), how thin (the wave to this power), and how much light is left between them
 static const float kSheetsAcross = 3.0f;
 static const float kSheetsSharp  = 12.0f;
@@ -96,17 +91,17 @@ static const float kRaysApart = 2.39996f;   // the golden angle, in radians: no 
 // it comes round. kTurnsTo1000 is one turn in 1000 seconds, in radians a second
 static const float kTurnsTo1000 = 6.2831853f / 1000.0f;
 
-// THE SHIELD'S THREADS (ours, picked for the look, from the ridged multifractal picture picked, made much thinner and sparser as asked).
+// THE SHIELD'S THREADS (ours, picked for the look, from the ridged multifractal picture picked, made much thinner and sparser).
 // A smooth noise over the shell, 0 to 1, crosses its middle (a half) along lines that wind and close round like the edges of cells. Right on
 // such a line 1 - |2 noise - 1| is 1, its ridge; the thread is the very top of that ridge (Threads.x of it), a soft glow round it a few
 // times wider. A finer noise bends the lines, so they run jagged, as a spark does. Only in pockets (where a slower noise is above
 // Threads.y) do they light, so most of the sky stays dark between them; each pocket flickers on its own (Threads.z). The whole of it
 // crawls slowly: every drift goes round in a circle a whole number of times in the clock's 1000 seconds, so nothing jumps when it comes
 // round. kThreadCellKm: how wide one cell of the noise is on the shell, in km (overhead, about a thirtieth of the sky across: ten times
-// finer than first drawn, asked 2026-12-14: "Shield should have an electric color be maybe 10x more tiled and not have these gaps/cuts";
+// finer than first drawn (changed 2026-12-14: an electric colour, ten times more tiled, with no gaps or cuts);
 // 9 km when the shell was 150 km up, and as much of the sky at any height since: kThreadsKm below)
-// THE SHIELD'S HEIGHT (changed 2026-12-14; until then the aurora's middle, kMiddleKm, 150 km). Asked that day: "This shield looks flat not
-// like a dome in the horizon and it should be much much higher up in the sky". A shell close to the ground is seen as a flat ceiling, as
+// THE SHIELD'S HEIGHT (changed 2026-12-14; until then the aurora's middle, kMiddleKm, 150 km). The shield looked flat, not
+// like a dome in the horizon, so it is much higher up in the sky. A shell close to the ground is seen as a flat ceiling, as
 // a cloud deck is: on an Earth-sized world, one 150 km up meets the horizon 1,383 km away, nine times farther than overhead, so its cells
 // crowd into a thin band there. A high one curves round the sky as a dome (1,500 km up: the horizon 3.0 times farther than overhead).
 // kThreadsKm: how high the threads' shell is over the ground, in km
@@ -123,7 +118,7 @@ static const float kOutsidePockets = 0.35f;   // how bright the threads are outs
 static const float kRidgeACell     = 3.0f;    // about how much the ridge climbs over one cell, near its top
 static const float kThreadsFarFrom = 0.25f;   // from how many cells a pixel spans the threads fade into their own average glow
                                               // (kFarThread, kFarGlow), all of it at twice that: past it they would be finer than a pixel
-// THE DOME DOWN TO THE HORIZON (changed 2026-12-14, asked that day, above; they faded to black about 10 degrees over the horizon, and left a
+// THE DOME DOWN TO THE HORIZON (changed 2026-12-14, with the height above; they faded to black about 10 degrees over the horizon, and left a
 // dark band there): where the threads are finer than a pixel they are drawn as their own average glow, how bright their core and their glow
 // are on the whole over many cells (ours, picked for the look), lit as the pockets are on the whole (kFarLit: their noise's cells are wide,
 // and the glow shaped by them showed as soft blots), and that glow seen slantwise gives more of its light, as a thin glowing layer does:
@@ -132,11 +127,11 @@ static const float kFarThread      = 0.12f;
 static const float kFarGlow        = 0.25f;
 static const float kFarLit         = 0.6f;
 static const float kSlantMost      = 2.0f;
-// THE THREADS' COLOUR: an electric arc's, a hot ice-blue core in an electric blue glow, its own whatever the air (asked 2026-12-14,
-// above; picked that day from three: "2: ice-blue core, blue glow")
+// THE THREADS' COLOUR: an electric arc's, a hot ice-blue core in an electric blue glow, its own whatever the air (changed 2026-12-14; picked then from three:
+// an ice-blue core with a blue glow)
 static const float3 kArcCore       = float3(1.60f, 1.85f, 2.00f);
 static const float3 kArcGlow       = float3(0.20f, 0.60f, 1.50f);
-// THE SECOND LAYER (asked 2026-12-14: "Yes, break the grid"). A noise worked out on a grid of cells bends its lines at right angles more
+// THE SECOND LAYER (added 2026-12-14 to break the grid). A noise worked out on a grid of cells bends its lines at right angles more
 // often than nature would, along the grid's three ways. A second noise on a grid turned 40 degrees (about a slant way picked so it lines up
 // with none of the first grid's) and a little finer is added to the first, and the threads are drawn where their sum crosses its middle:
 // neither grid's ways show. kTurnedGrid turns a place onto the second grid; kTurnedFiner is how much finer it is
@@ -151,7 +146,7 @@ static const float kTurnedFiner    = 1.13f;
 // (MIT licence); these lines are ours. Every corner is worked out from its own whole numbers only, so the cells on both sides of a face
 // get the same number for it, to the last digit. Until 2026-12-14 the far corners were worked out by adding to the near ones' sum, which
 // rounds differently from the next cell's own sum, and the large products made that last digit a different number: the noise jumped at
-// those faces, and the threads showed straight cuts ("not have these gaps/cuts", asked that day)
+// those faces, and the threads showed straight cuts (gaps)
 float4 ShieldMix(float4 x, float4 y, float z)
 {
     float4 mixed = x * (y + 33.33f) + y * (z + 33.33f) + z * (x + 33.33f);
@@ -184,8 +179,8 @@ float2 ShieldThreadsAt(float3 there, float pixelCells, float slant)
     // the place in cells, in ways that stay with the pole and the star, not with the camera
     float3 place = float3(dot(there, Noon.xyz), dot(there, PoleSide.xyz), dot(there, Pole.xyz)) * ((SkyUp.w + kThreadsKm) / kThreadCellKm);
 
-    // the crawl: circles, 70 and 110 times round in 1000 seconds (ten times faster since 2026-12-14, asked that day: "Also the shield
-    // electric should be like 10x faster"; whole numbers, so the clock's round still joins up)
+    // the crawl: circles, 70 and 110 times round in 1000 seconds (ten times faster since 2026-12-14;
+    // whole numbers, so the clock's round still joins up)
     float  clock = Pole.w * kSpeed;
     float  a     = clock * kTurnsTo1000 * 70.0f;
     float  b     = clock * kTurnsTo1000 * 110.0f;

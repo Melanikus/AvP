@@ -1,4 +1,3 @@
-// AvPx's waterfall sheets on the card (Frost, 2026-12-01; the owner: "put the waterfall in the GPU too"). See AvPxFall_DrawOnCard in d3d_render.cpp.
 // waterfall.vsh: AvPx's waterfall sheets on the card: the vertex shader that lays each sheet's grid out. Without it waterfalls would not be drawn on the card.
 // See AvPxFall_DrawOnCard in avpx/renderer/shared/d3d_render.cpp. The pixel half is pixel.psh.
 //

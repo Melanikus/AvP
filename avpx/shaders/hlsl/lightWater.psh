@@ -8,10 +8,9 @@
 // (a flare's, the player's lamp's cone). Each one is the same sum as on a wall (lightShapes.fxh LightShape), and its wet glint (ShineHere) goes on top,
 // so the light slides over the swells and rings. Nothing blocks a light on the water: no shadow falls on it (as on glass). The picture and the see-through
 // are stock's (lightWater.vsh). Under the lights, the floor's baked light (lightWater.vsh FloorBase) lights the picture, as the level's bake lights
-// the floor around the water (a coarse first version, added 2026-12-05 for the AvP port). The sun is the one light whose shadows fall on the water:
-// see THE SUN ON THE WATER below (modified 2026-12-05 for the AvP port).
 // the floor around the water (a coarse version). The sun is the one light whose shadows fall on the water:
 // see THE SUN ON THE WATER below.
+// Modified 2026-12-05 for the AvP port.
 
 #include "lightShapes.fxh"
 
@@ -150,7 +149,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float4 water  = float4(base + game + glint, picture.a * In.Diffuse.a);
     float3 mirror = SunMirrorHere(position, normal, sunReached);
 
-    // THE SUN IN THE WATER ITSELF (asked 2026-12-06: the water was "not being lit by stars"). The line above lights the water's picture as a
+    // THE SUN IN THE WATER ITSELF (added 2026-12-06: the water was not lit by stars). The line above lights the water's picture as a
     // wall is lit, but the water is drawn over what lies under it by its see-through, so only that share of the light shows: on see-through
     // water a star added almost nothing (+2 to +12 of 255, measured 2026-12-05). Real water in sunlight is bright with the light its body
     // scatters back, in its own colour and the star's. So the share the see-through left out is given back ON the water, as the mirror is,
@@ -158,7 +157,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // 0, so it still lights nothing
     mirror += picture.rgb * SunColour.rgb * sunHere * (1.0f - water.a) * kWaterBodyLit;
 
-    // THE SKY IN THE WATER (asked 2026-12-06: "water is always blue regardless of the star"). Water mirrors the sky: little looking
+    // THE SKY IN THE WATER (added 2026-12-06: the water was always blue whatever the star). Water mirrors the sky: little looking
     // straight down into it, nearly all looking along it (the same share as for the sun's glint, kWaterGivesBack and up). So under a
     // green sky the far water is green. Only where the sky is open above the water, none under a roof. Real; the sky's one colour
     // stands for the whole sky, clouds and all. Only to an eye above the water (In.Above): from below, real water mirrors the pool, not the

@@ -1,5 +1,5 @@
-// Modified 2026-11-07 by Melanikus for the AvP port: another marine's lamp can be aimed its own way, by the 1 in LampAim.w.
-// Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: the lamp's strength, half-distance, cone and spill come from the game, in
+// Modified 2026-11-07 for the AvP port: another marine's lamp can be aimed its own way, by the 1 in LampAim.w.
+// Modified 2026-11-14 for the AvP port: the lamp's strength, half-distance, cone and spill come from the game, in
 // LampCone and LampFall, so the console can change them playing alone (R-LAMP-1, avpx/game/player/shoulder_lamp.h, THE LAMP'S LOOK).
 // What the light shaders of the screen passes share: the pictures they read (depth, normals, colours), where a pixel is, and how much
 // light one light gives a spot (LightShape). Seventeen files take it in, sunPass.fxh among them: lightTotal.psh, lightShare.psh, lightOne.psh, lightOneEcho.psh,
@@ -7,6 +7,7 @@
 // lightSkyHoleBody.psh, lightSkyPulsar.psh, editorBall.psh, editorHoleBall.psh, editorPulsarBall.psh and sunPass.fxh. Each light has to be
 // worked out in exactly the same way everywhere, because lightShare and lightOne divide one light by the total that lightTotal added up.
 // So the sums live here, once. Nothing here is read from a file: the pictures and registers are the game's own, set before each pass.
+// Modified 2026-12-21 for the AvP port.
 
 sampler2D Depth   : register(s0);    // how far away each pixel is
 sampler2D Normals : register(s1);    // which way each pixel faces, as colours from 0 to 1
@@ -27,7 +28,7 @@ static const float kShapeGame  = 1.0f;    // the game's live lights (kshape.cpp,
 static const float kShapeFlare = 2.0f;    // the look chosen for flares: strong for most of its reach, then falling away
 static const float kShapeCone  = 3.0f;    // the marine's shoulder lamp: a cone that aims at the middle of the screen
 
-// ---- HOW THE WET GLINT LOOKS (a specular highlight). The game reads this file as it starts, so changing one of these needs no rebuild, only a restart. Nobody has judged these yet.
+// ---- HOW THE WET GLINT LOOKS (a specular highlight). The game reads this file as it starts, so changing one of these needs no rebuild, only a restart. They have not been tuned by eye yet.
 
 // How strong the glint is. At 1 the very middle of it adds as much as the light gives the surface it's on.
 static const float kShineStrength = 0.8f;
@@ -148,9 +149,6 @@ float LightShape(float4 light, float shape, float3 position, float3 normal)
         float inCone = smoothstep(kLampSpillOutside, LampCone.x, along) * LampCone.z + smoothstep(LampCone.y, LampCone.x, along);
         float facing = (turned == 0.0f) ? 0.125f : saturate(turned);
 
-        // THE LAMP'S EDGE OF REACH (modified 2026-12-21 for the AvP port; asked for the same day: "its range could maybe be doubled"). It fades out only over the last
-        // part of its range, kLampReachFadesFrom on: inside that the half-distance (LampFall) alone shapes the light, and the range (LAMPRANGE) is where it ends. It was
-        // (1 - reach squared) over the whole range, which dimmed it everywhere, so a longer half-distance only made it brighter, never reach further.
         // THE LAMP'S EDGE OF REACH: the lamp fades out only over the last part of its range, kLampReachFadesFrom on: inside that the half-distance
         // (LampFall) alone shapes the light, and the range (LAMPRANGE) is where it ends. (A fade of 1 - reach squared over the whole range would dim
         // it everywhere, so a longer half-distance would only make it brighter, never reach further.)

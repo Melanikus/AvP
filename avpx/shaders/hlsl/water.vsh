@@ -1,4 +1,3 @@
-// AvPx's water on the card (Frost, 2026-11-29, a PROOF; the owner: "Same look, modern engine"). See AvPxWater_DrawOnCard in d3d_render.cpp.
 // water.vsh: AvPx's water on the card, the vertex shader that makes the water's surface move: the same look as the game's own water, drawn by the card.
 // Without it AvPx's water would not be drawn on the card. READ FIRST: waterWaves.fxh (the waves' numbers and sums, shared with lightWater.vsh), then
 // this head. See AvPxWater_DrawOnCard in avpx/renderer/shared/d3d_render.cpp. The pixel half is pixel.psh.

@@ -1,11 +1,10 @@
-// UNDER THE WATER: the corners of the one picture laid over the whole screen. Written 2026-12-05 for the AvP port.
-// See underwater_view.cpp for when it is drawn and what each number means; underwater.psh does the look.
 // underwater.vsh: UNDER THE WATER: the corners of the one picture laid over the whole screen (the vertex half; underwater.psh does the look, and underwaterEase.psh
 // shares this vertex shader). Without it the under-water picture would not be placed. See avpx/game/weather-water/underwater_view.cpp for when it is drawn and what each number means.
 //
 // The game gives each corner as it stands on the screen already (x and y from -1 to 1) and its place on the frame's copy (0 to 1 across and
 // down, the top left 0, 0). The corners are moved half a pixel up and left: Direct3D 9 puts a pixel's middle on a whole number, and a
 // picture's middle between them, and without the half pixel the copy would be read a little off and look blurred.
+// Written 2026-12-05 for the AvP port.
 
 float4 HalfPixel : register(c0);   // x: less one screen width's pixel; y: one screen height's pixel; both as a share of the -1 to 1 screen
 

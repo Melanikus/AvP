@@ -1,5 +1,3 @@
-// AvPx's rain in the world, on the card (Frost, 2026-11-30; the owner: "I want it absolute-space", up to 1000 drops per 100 m2).
-// See AvPxRain_DrawOnCard in d3d_render.cpp.
 // rain.vsh: AvPx's rain in the world, on the card: the vertex shader that makes every raindrop fall and places it. Without it AvPx's rain would
 // not be drawn (AvPxRain_DrawOnCard in avpx/renderer/shared/d3d_render.cpp draws it with this). READ FIRST: this head, then rain.psh (the colour).
 //
@@ -8,17 +6,6 @@
 // never falls under a roof. This moves it down its column by the time alone, and draws it as the game's own rain is drawn (D3D_DrawParticle_Rain):
 // three corners, its place a frame ago and two corners 20 units either side of its place now, seen through. Far from the camera the
 // rain thins out by each drop's rank and fades, so it never ends at a line.
-// ITS COLOUR IS THE WATER'S SKY (asked for in these words, relayed 2026-12-23: "Rain is dark and doesn't correspond to the flood, can we fix?", and to both readings,
-// colour and amount: "Both"). A drop is the sky the water mirrors, under the sky's light, in the open (snowLight.fxh: the numbers the water on the ground takes), where
-// it was flat white: the rain looks like the water it makes.
-// ITS AMOUNT FOLLOWS THE RAIN THE CARD FILLS WITH (the same words): heavier rain draws these same drops more than once, each time moved further down their own columns
-// (Sky.y), and less see-through (Look.w); card_material.h AvPxRain_LookFor has the numbers.
-// RAIN ENDS WHERE IT MEETS THE WATER (asked for in these words, relayed 2026-12-23: "It's raining underwater (latest mark) should stop at water line"). A drop's
-// stop is the ground its path lands on (the roof map), and the card's water can stand metres over that ground in a pool, so drops fell on through the water to
-// the pool's floor. The processor never learns the water's height (it is the card's alone), so this reads it, as the ground's corners and the veils do: the
-// pool's level at the drop's landing (snowPools.fxh ReadCardWaterTop, from the card's depth and cells pictures), and a drop that has fallen below that level is
-// not drawn. Only pools count: the thin film on a floor is millimetres. Reading a picture here takes shader model 3 (shader_model.h), and so the rain has its
-// own pixel shader (rain.psh).
 // ITS COLOUR IS THE WATER'S SKY: a drop is the sky the water mirrors, under the sky's light, in the open (snowLight.fxh: the numbers the water on
 // the ground takes), so the rain looks like the water it makes.
 // ITS AMOUNT FOLLOWS THE RAIN THE CARD FILLS WITH: heavier rain draws these same drops more than once, each time moved further down their own
@@ -81,7 +68,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float first = 1.0f - step(0.5f, corner);
     float second = step(0.5f, corner) - step(1.5f, corner);
     float third = step(1.5f, corner);
-    // DROPS FACING YOU (the owner, 2026-11-30): the streak's width is across both its fall line and the line to the camera, so it is never seen
+    // DROPS FACING YOU (2026-11-30): the streak's width is across both its fall line and the line to the camera, so it is never seen
     // edge-on (stock's was always along world z: edge-on looking north or south). Looking straight along the fall line it is world z, as stock's.
     // No ?: here: HLSL works out both sides, so the length is held above 0 before dividing and the two are blended
     float3 fallLine = normalize(float3(In.Drop.w, 1.0f, In.Door.z));
@@ -98,7 +85,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // Far away, fewer: a drop is drawn only while its rank is under the share for its distance, every one out to Look.y and none past Look.z.
     // Each of its three corners works this out from the same place, so a drop is drawn whole or not at all
-    // THE MORPH DOOR (the owner, 2026-11-30). Under a door at least half shut, a drop isn't drawn below the shut door: the rain ends on the door. Its fall never changes, so no drop
+    // THE MORPH DOOR (2026-11-30). Under a door at least half shut, a drop isn't drawn below the shut door: the rain ends on the door. Its fall never changes, so no drop
     // jumps when the door moves. HLSL works out both sides of ?:, so the index is clamped alone
     float slot   = clamp(floor(In.Door.y + 0.5f), 0.0f, 32.0f);
     int   index  = (int)clamp(slot - 1.0f, 0.0f, 31.0f);

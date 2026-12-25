@@ -1,4 +1,3 @@
-// THE ECHO MODE'S WAVES (3dc/echo_sense.h, the Alien's third vision mode). Written 2026-12-03 for the AvP port.
 // THE ECHO MODE'S WAVES (avpx/game/player/echo_sense.h, the Alien's third vision mode).
 // The first of the echo's two passes. It adds up all the frame's sound waves once at each pixel, into a picture of their own, the wave
 // picture: two numbers a pixel, how strong the waves are on the surface there and their notes. The echo itself (lightOneEcho.psh) then
@@ -12,6 +11,7 @@
 // brighter where crests meet, dark where a crest meets a trough.
 // Nothing here comes from a file: the registers are the game's own numbers (the count of waves is cut to 12 here and by the game, and the 36
 // registers are exactly 12 waves of three). Every division is held off 0 (a max, or the size's own least).
+// Written 2026-12-03 for the AvP port.
 
 // What the screen pass gives: which pixel of the screen this is (VPOS).
 struct PS_INPUT

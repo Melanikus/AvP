@@ -1,5 +1,3 @@
-// THE NORMALS VIEW, a debug view for Hudson's runs (Drake 2026-11-20; the owner: "when testing with hudson, can we turn on some wireframe or debug mode that allows me to
-// see the aliens in the dark?", "Showing normals would be enough/look cool"). Off unless the run asks (normals=yes, 3dc/debug_view.h). It draws what the main shaders
 // THE NORMALS VIEW, a debug view for the hidden test runs, so a developer can see the aliens in the dark. Off unless the run asks
 // (normals=yes, avpx/renderer/shared/debug_view.h). It draws what the main shaders
 // (vertex.vsh, pixel.psh) draw, the level's polygons, the aliens and the player's weapon, but each pixel coloured by the way its polygon faces and at full brightness,
