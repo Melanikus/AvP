@@ -71,6 +71,7 @@ CallbackHook :: CallbackHook
 	pUser_Val = pUser_New;
 }
 
+// CallbackHook::~CallbackHook: Takes the hook off its daemon's list of hooks.
 CallbackHook :: ~CallbackHook()
 {
 	// Remove from list:
@@ -125,6 +126,7 @@ Daemon :: Daemon
 	}
 }
 
+// Daemon::~Daemon: Switches the daemon off if it is on, and, if it is the one being run just now, lets the loop know it has gone.
 Daemon :: ~Daemon()
 {
 	if (fIsActive_Val)
@@ -152,6 +154,7 @@ Daemon :: ~Daemon()
 }
 
 
+// Daemon::Start: Switches the daemon on: puts it first in the list of active daemons.
 void Daemon :: Start(void)
 {
 	if (!fIsActive_Val)
@@ -171,6 +174,7 @@ void Daemon :: Start(void)
 	}
 }
 
+// Daemon::Stop: Switches the daemon off: takes it out of the list of active daemons, keeping the loop that is running them from stepping onto it.
 void Daemon :: Stop(void)
 {
 	if (fIsActive_Val)
@@ -211,6 +215,7 @@ void Daemon :: Stop(void)
 	}
 }
 
+// Daemon::SetActive: Switches the daemon on or off as fActive says.
 void Daemon :: SetActive(bool fActive)
 {
 	if (fActive)
@@ -223,12 +228,14 @@ void Daemon :: SetActive(bool fActive)
 	}
 }
 
+// Daemon::bActive: Says whether the daemon is switched on.
 bool Daemon :: bActive(void) const
 {
 	return fIsActive_Val;
 }
 
 #if SupportCallbackHooks
+// Daemon::ForceHookActivity: Calls every hook the daemon has, only when callback hooks are switched on.
 void Daemon :: ForceHookActivity(void)
 {
 	// a way to call the OnActivity() method for all attached hooks
@@ -247,6 +254,7 @@ void Daemon :: ForceHookActivity(void)
 #endif // SupportCallbackHooks
 
 #if 0
+// Daemon::LinkScreenObject: Not compiled (inside #if 0): was to link a screen object to the daemon; it was never written.
 void Daemon :: LinkScreenObject
 (
 	ScreenObject& ScrObj
@@ -255,6 +263,7 @@ void Daemon :: LinkScreenObject
 	UNWRITTEN();
 }
 
+// Daemon::UnlinkScreenObject: Not compiled (inside #if 0): was to unlink a screen object from the daemon; it was never written.
 void Daemon :: UnlinkScreenObject
 (
 	ScreenObject& ScrObj
@@ -353,10 +362,12 @@ void Daemon :: Maintain(int FixP_Time_ToUse)
 	#endif // #if DaemonDiagnostics
 }
 
+// DAEMON_Init: Called when the game starts; it does nothing.
 void DAEMON_Init(void)
 {
 }
 
+// DAEMON_Maintain: Runs all the active daemons for the frame, with the frame's time scaled by the daemons' own time scale and kept to at most 32768.
 void DAEMON_Maintain(void)
 {
 	int DaemonFrameTime =

@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed the module list command, which nothing could reach, and the teleport request message is
 //   written with a size limit, so it always fits
 /*******************************************************************
@@ -36,7 +36,9 @@
 
 /* Imported data ***************************************************/
 		#if UseGadgets
+		// Defined in the engine: the list of scenes' modules.
 		extern SCENEMODULE **Global_ModulePtr;
+		// Defined in map.cpp: the display block of the player's own body, which the HUD reads the player's place and strategy block from.
 		extern DISPLAYBLOCK* Player;
 		#endif
 
@@ -103,6 +105,7 @@ void ModuleCommands :: TryToTeleport(char* UpperCasePotentialModuleName)
 	}
 }
 
+// ModuleCommands::FindModule: Gives the module of the level whose name matches the one typed (the case does not matter), or 0 when there is none; the screen says when the level has no module list.
 MODULE* ModuleCommands :: FindModule(char* UpperCasePotentialModuleName)
 {
 	// allowed to return NULL if no match
@@ -203,6 +206,7 @@ MODULE* ModuleCommands :: FindModule(char* UpperCasePotentialModuleName)
 	return pModule_Found;
 }
 
+// ModuleCommands::TeleportPlayerToModule: Moves the player to the middle of the module given, if the player has a strategy block and dynamics.
 void ModuleCommands :: TeleportPlayerToModule(MODULE* pModule_Dst)
 {
 	/* PRECONDITION */

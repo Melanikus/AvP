@@ -84,10 +84,12 @@
 		NUM_Q_ENTRY_CATS
 	};
 
+	// One key message of the queue: what kind it is (a character or a key press) and its value.
 	struct Q_Entry
 	{
 		enum QEntryCategory QEntryCat;
 
+		// The value of a key message: the character, for a character message, or the key code, for a key press message.
 		union
 		{
 			char Ch;
@@ -102,6 +104,7 @@
 
 /* Internal globals ************************************************/
 	static struct Q_Entry OurQ[MAX_Q_MESSAGES];
+	// How many messages are in the queue.
 	static unsigned int NumQMessages = 0;
 
 /* Exported function definitions ***********************************/
@@ -119,6 +122,7 @@ void RE_ENTRANT_QUEUE_WinProc_AddMessage_WM_CHAR(char Ch)
 	// can safely be called at this stage
 }
 
+// RE_ENTRANT_QUEUE_WinProc_AddMessage_WM_KEYDOWN: Called by the window procedure when a key goes down: puts the key code on the queue, or drops it when the queue is full.
 void RE_ENTRANT_QUEUE_WinProc_AddMessage_WM_KEYDOWN( WPARAM wParam )
 {
 	if (NumQMessages < MAX_Q_MESSAGES)
@@ -242,6 +246,7 @@ void RE_ENTRANT_QUEUE_WinMain_FlushMessages(void)
 #endif
 }
 
+// RE_ENTRANT_QUEUE_WinMain_FlushMessagesWithoutProcessing: Empties the queue of key messages without acting on them.
 void RE_ENTRANT_QUEUE_WinMain_FlushMessagesWithoutProcessing(void)
 {
 	NumQMessages = 0;
