@@ -207,8 +207,9 @@ void HandleSfxForObject(DISPLAYBLOCK *dispPtr)
 		{
 			NETCORPSEDATABLOCK *corpseDataPtr = (NETCORPSEDATABLOCK *)sbPtr->SBdataptr;
 		
+			// Only a corpse that has a death can have died of electricity: one made from another machine's player has none.
 			if(!( (dispPtr->SpecialFXFlags & SFXFLAG_MELTINGINTOGROUND)&&(dispPtr->ObFlags2 < ONE_FIXED) )
-				&& corpseDataPtr->This_Death->Electrical && ((FastRandom()&255)==0))
+				&& corpseDataPtr->This_Death && corpseDataPtr->This_Death->Electrical && ((FastRandom()&255)==0))
 			{
 				VECTORCH velocity;
 				velocity.vx = (FastRandom()&2047)-1024;

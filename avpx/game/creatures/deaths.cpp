@@ -969,30 +969,6 @@ DEATH_DATA Marine_Deaths[] = {
 	},
 };
 
-DEATH_DATA Predator_Special_SelfDestruct_Death = {
-
-	HMSQT_PredatorStand,	/* Sequence_Type	 */
-	PSSS_Dies_Standard,		/* Sub_Sequence		 */
-	(ONE_FIXED>>3),			/* TweeningTime		 */
-	-1,						/* Sequence_Length	 */
-	10,						/* Multiplayer_Code	 */
-	(2<<16)|0,				/* Unique Code */
-	0,						/* wound_flags		 */
-	0,						/* priority_wounds	 */
-	0,						/* Template			 */
-	{
-		0,						/* Front			 */
-		0,						/* Back				 */
-		0,						/* Left				 */
-		0,						/* Right			 */
-	},
-	0,						/* Burning			 */
-	0,						/* Electrical		 */
-	0,						/* Crouching		 */
-	0,						/* Minor Boom		 */
-	0,						/* Major Boom		 */
-};
-
 DEATH_DATA Predator_Deaths[] = {
 	{
 		HMSQT_PredatorStand,	/* Sequence_Type	 */
@@ -1916,3 +1892,41 @@ ATTACK_DATA PredStaff_Attacks[] = {
 	},
 
 };
+
+// The death that a unique code names, or 0 when no death has it. The code is the one a death carries in its table: the top half
+// says which table (0 Alien_Deaths, 1 Marine_Deaths, 2 Predator_Deaths, 3 Xenoborg_Deaths; any other top half is no table), and the
+// table is searched up to its end row.
+DEATH_DATA *GetThisDeath_FromUniqueCode(int code)
+{
+	DEATH_DATA *this_death = NULL;
+
+	switch (static_cast<unsigned int>(code) >> 16)
+	{
+		case 0:
+			this_death = Alien_Deaths;
+			break;
+		case 1:
+			this_death = Marine_Deaths;
+			break;
+		case 2:
+			this_death = Predator_Deaths;
+			break;
+		case 3:
+			this_death = Xenoborg_Deaths;
+			break;
+		default:
+			return NULL;
+	}
+
+	while (this_death->Sequence_Type >= 0)
+	{
+		if (this_death->Unique_Code == code)
+		{
+			return this_death;
+		}
+
+		this_death++;
+	}
+
+	return NULL;
+}

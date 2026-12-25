@@ -87,7 +87,6 @@ extern int GlobalFrameCounter;
 extern int RouteFinder_CallsThisFrame;
 extern int ShowPredoStats;
 extern unsigned char Null_Name[8];
-extern DEATH_DATA Predator_Special_SelfDestruct_Death;
 
 static DAMAGE_PROFILE Pred_Weapon_Damage;
 
@@ -1993,12 +1992,8 @@ void PredatorIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multipl
                                 wounds=0;
                         }
 
-                        //if (predatorStatusPointer->behaviourState==PBS_SelfDestruct) {
-                        //      this_death=&Predator_Special_SelfDestruct_Death;
-                        //} else {
                                 this_death=GetPredatorDeathSequence(&predatorStatusPointer->HModelController,root,wounds,
                                         wounds,deathtype,&facing,burning,predatorStatusPointer->IAmCrouched,0);
-                        //}
 
                         GLOBALASSERT(this_death);
 

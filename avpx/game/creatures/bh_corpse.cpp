@@ -35,6 +35,7 @@
 #include "bh_alien.h"
 #include "bh_xeno.h"
 #include "psnd.h"
+#include "logstring.h"
 #include "weapons.h"
 #include "load_shape.h"
 #include "particle.h"
@@ -928,6 +929,16 @@ void LoadStrategy_Corpse(SAVE_BLOCK_STRATEGY_HEADER* header)
 	//check the size of the save block
 	if(header->size!=sizeof(*block)) return;
 
+	// A saved corpse says how it died by a code, and the code has to be one of the deaths in deaths.cpp. It is looked up before anything
+	// is touched or made, so a code that is in no table leaves the game as it was and the corpse is left out.
+	DEATH_DATA *const death = GetThisDeath_FromUniqueCode(block->deathCode);
+
+	if (!death)
+	{
+		LogString("npc: refused: a saved corpse's death isn't one the game has, so the corpse is left out");
+		return;
+	}
+
 	//see if there is a living version of this corpse
 	sbPtr = FindSBWithName(header->SBname);
 
@@ -1026,8 +1037,8 @@ void LoadStrategy_Corpse(SAVE_BLOCK_STRATEGY_HEADER* header)
 		corpseDataPtr->hltable = (place >= 0) ? &Global_Hitlocation_Tables[place] : NULL;
 	}
 
-	// get death_data
-	corpseDataPtr->This_Death = GetThisDeath_FromUniqueCode(block->deathCode);
+	// the death looked up at the start
+	corpseDataPtr->This_Death = death;
 
 	//get marine's weapon (if a marine)
 	corpseDataPtr->My_Weapon = GetThisNPCMarineWeapon(static_cast<enum marine_npc_weapons >(block->weapon_id));

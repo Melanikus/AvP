@@ -2411,50 +2411,6 @@ DEATH_DATA *GetThisDeath_FromCode(HMODELCONTROLLER *controller,DEATH_DATA *First
 	return(retval);
 }
 
-DEATH_DATA *GetThisDeath_FromUniqueCode(int code) 
-{
-	extern DEATH_DATA Alien_Deaths[];
-	extern DEATH_DATA Marine_Deaths[];
-	extern DEATH_DATA Predator_Special_SelfDestruct_Death;
-	extern DEATH_DATA Predator_Deaths[];
-	extern DEATH_DATA Xenoborg_Deaths[];
-        
-    DEATH_DATA* this_death = NULL;
-        
-    switch (code>>16)
-	{
-		case 0:
-			this_death = &Alien_Deaths[0];
-			break;
-		case 1:
-			this_death = &Marine_Deaths[0];
-			break;
-		case 2:
-			return &Predator_Special_SelfDestruct_Death;
-
-		case 3:
-			this_death = &Predator_Deaths[0];
-			break;
-		case 4:
-			this_death = &Xenoborg_Deaths[0];
-			break;
-		default:
-			return 0;
-	}
-
-	while (this_death->Sequence_Type>=0) 
-	{
-		if (this_death->Unique_Code==code) 
-		{
-			return this_death;
-		}
-		this_death++;
-	}
-
-   return 0;
-}
-
-
 DEATH_DATA *GetDeathSequence(HMODELCONTROLLER *controller,SECTION *TemplateRoot,DEATH_DATA *FirstDeath,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching,int electrical) 
 {
