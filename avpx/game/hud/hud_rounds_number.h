@@ -1,4 +1,4 @@
-// How the number of rounds on the marine's HUD moves. Written 2026-11-06 by Melanikus for the AvP port.
+// How the number of rounds on the marine's HUD moves. Written 2026-11-06 for the AvP port.
 //
 // WHAT IT DOES: when the gun holds more rounds than the number says, as when the game loads or a magazine has just gone in, the
 // number climbs to it at 128 rounds a second. When the gun holds fewer, because he fired, the number drops straight there.

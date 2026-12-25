@@ -10,6 +10,7 @@
 
 */
 
+// One switch for each kind of debugging text the game can show: the frame rate, the environment, the coordinates, the module, the target, networking, dynamics, the gun's place, tears, the polygon count and sounds.
 struct DEBUGGINGTEXTOPTIONS
 {
 	unsigned int FPS :1;
@@ -26,6 +27,7 @@ struct DEBUGGINGTEXTOPTIONS
 	unsigned int Sounds :1;
 };
 
+// Which kinds of debugging text are shown now; the commands below switch them.
 extern struct DEBUGGINGTEXTOPTIONS ShowDebuggingText;
 
 #ifdef AVP_DEBUG_VERSION
@@ -34,6 +36,7 @@ extern struct DEBUGGINGTEXTOPTIONS ShowDebuggingText;
 	#define DEBUGGING_TEXT_ON 0
 #endif
 
+// Defined in io.cpp: writes a formatted line to the debugging text, as PrintDebuggingText does, in the release build too.
 extern int ReleasePrintDebuggingText(const char* t, ...);
 
 #endif

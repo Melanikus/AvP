@@ -42,16 +42,19 @@
 	
 	bool ThisIsACheat;
 	protected:
+		// Makes the symbol with its name and adds it to the list of all of them.
 		ConsoleSymbol
 		(
 			ProjChar* pProjCh_ToUse
 		);
+		// Lets go of the name and takes the symbol off the list.
 		virtual ~ConsoleSymbol();
 
 		SCString* pSCString_Symbol;
 
 
 	public:
+		// Gives the symbol's name as a string.
 		SCString* GetpSCString(void) const
 		{
 			return pSCString_Symbol; 

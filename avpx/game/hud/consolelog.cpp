@@ -29,10 +29,13 @@
 #include "weapons.h"
 
 #if 0
+// ConsoleLogFile: Would be the console's log file; it is switched off (defined further down).
 static LogFile ConsoleLogFile("ConsoleLog.txt");
 #endif
 
+	// Not 0 when the console's text is copied to a log file.
 	int LogConsoleTextToFile;
+// OutputBugReportToConsoleLogfile: Would write a bug report with the environment, the player and the target to the console's log file; all its code is switched off, so it does nothing.
 extern void OutputBugReportToConsoleLogfile(char *messagePtr)
 {
 #if 0
@@ -78,6 +81,7 @@ extern void OutputBugReportToConsoleLogfile(char *messagePtr)
 #endif
 }
 
+// OutputToConsoleLogfile: Would copy a line of the console's text to the console's log file when LogConsoleTextToFile is on; all its code is switched off, so it does nothing.
 extern void OutputToConsoleLogfile(char *messagePtr)
 {
 #if 0

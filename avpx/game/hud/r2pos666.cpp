@@ -52,6 +52,7 @@ R2PosDaemon::R2PosDaemon
 
 }
 
+// R2PosDaemon::SetPos_Int: Sets the place from whole numbers, and the fixed-point one to match.
 void R2PosDaemon::SetPos_Int(const r2pos &R2Pos_Int_New)
 {
 	R2Pos_Int_Current = R2Pos_Int_New;
@@ -62,6 +63,7 @@ void R2PosDaemon::SetPos_Int(const r2pos &R2Pos_Int_New)
 	);
 }
 
+// R2PosDaemon::SetPos_FixP: Sets the place in fixed point, and the whole numbers to match.
 void R2PosDaemon::SetPos_FixP(const r2pos &R2Pos_FixP_New)
 {
 	R2Pos_FixP_Current = R2Pos_FixP_New;

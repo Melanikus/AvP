@@ -34,6 +34,7 @@ enum MARINE_HUD_GFX
     NO_OF_MARINE_HUD_GFX
 };
 
+// The pictures of the Predator's HUD: the top, the bottom, the numbers and the symbols, and the number of them.
 enum PREDATOR_HUD_GFX
 {
 	PREDATOR_HUD_GFX_TOP,
@@ -43,6 +44,7 @@ enum PREDATOR_HUD_GFX
 	NO_OF_PREDATOR_HUD_GFX
 };
 
+// The pictures of the alien's HUD: the bottom, left, right and top borders and the numbers, and the number of them.
 enum ALIEN_HUD_GFX
 {
 	ALIEN_HUD_GFX_BOTTOM,
@@ -53,6 +55,7 @@ enum ALIEN_HUD_GFX
 	NO_OF_ALIEN_HUD_GFX
 };
 
+// The resolutions the HUD's pictures come in: low, medium and high.
 enum HUD_RES_ID
 {
 	HUD_RES_LO,
@@ -79,6 +82,7 @@ struct FrameInfoTag
    	char *FilenamePtr; /* filename of graphic */
 };
 
+// Where one font's characters are in its picture: the offset of the first, and the height and width of each.
 struct HUDFontDescTag
 {
 	int XOffset;
@@ -86,6 +90,7 @@ struct HUDFontDescTag
 	int Width;
 };
 
+// Where one little M of the motion tracker's picture is: the part of the picture it is cut from (top, left, width, height) and the place it is drawn at (X and Y).
 struct LittleMDescTag
 {
 	int SourceTop;
