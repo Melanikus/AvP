@@ -94,6 +94,7 @@
 #include "texture_size_check.h"
 #include "render_seam.h"
 #include "render_tripwire.h"
+#include "screen_size.h"   // the settings' screen size, held to what a screen can be (added 2026-12-24 for the AvP port)
 #include "platform_gl.h"   // -rendergl: an OpenGL context on the window in place of the device (added 2026-12-15 for the AvP port)
 #include "one_pixel_picture.h"
 #include "echo_sense.h"
@@ -3075,9 +3076,18 @@ bool InitialiseDirect3D()
 //	ClearLog();
 	Con_PrintMessage("Starting to initialise Direct3D9");
 
-	// grab the users selected resolution from the config file
-	uint32_t width       = Config_GetInt("[VideoMode]", "Width", 800);
-	uint32_t height      = Config_GetInt("[VideoMode]", "Height", 600);
+	// The screen size the settings file asks for. The file is outside input: a size no screen can have (0, a minus number, too large) is refused here
+	// and 800 x 600 is used, with a screen or without one (screen_size.h). A size that can be a screen still has to be one of the card's modes
+	// (MakeTheCardsDevice)
+	int heldWidth = 0, heldHeight = 0;
+
+	if (!ScreenSize_FromSettings(Config_GetInt("[VideoMode]", "Width", kScreenWidthByDefault), Config_GetInt("[VideoMode]", "Height", kScreenHeightByDefault), &heldWidth, &heldHeight))
+	{
+		LogErrorString("Direct3D can't use the screen size in the settings, so it uses 800 x 600");
+	}
+
+	uint32_t width       = (uint32_t)heldWidth;
+	uint32_t height      = (uint32_t)heldHeight;
 //	uint32_t colourDepth = Config_GetInt("[VideoMode]", "ColourDepth", 32);
 	bool useTripleBuffering = Config_GetBool("[VideoMode]", "UseTripleBuffering", false);
 	bool useVSync = Config_GetBool("[VideoMode]", "UseVSync", true);
