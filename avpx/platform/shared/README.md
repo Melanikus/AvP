@@ -12,12 +12,29 @@ promises with no working code of its own).
 | `avpx/platform/shared/platform_bytes.h` | Turning a number's bytes round, for files that store numbers the other way. | Windows' own C library; elsewhere the compiler, inside this header |
 | `avpx/platform/shared/platform_gl.h` | The OpenGL window as a renderer sees it: is there something to draw into, how big is it, show the picture, find a GL function. | `avpx/platform/windows/platform_gl_win32.cpp`, `avpx/platform/linux/platform_window_x11.cpp` |
 | `avpx/platform/shared/platform.h` | The game's old platform header: the game's own numbers for every key and mouse button (`KEY_ID`), and the names of the window and input calls each system answers. | `avpx/platform/windows/win_proj.cpp`, `avpx/platform/windows/win_func.cpp`, `avpx/platform/windows/di_func.cpp`; the window and input files of `avpx/platform/linux/` |
-| `avpx/platform/shared/input.h` | The array of keys that went down this frame, which every system's input file fills. | `avpx/platform/windows/di_func.cpp`; `avpx/platform/linux/platform_input_x11.cpp` or `platform_input_headless.cpp` |
-| `avpx/platform/shared/os_header.h` | Gives a game file Windows' names for plain data (`DWORD`, `BOOL`, `MAX_PATH`) on every system, so the file need not include `windows.h` itself. | Windows' own headers; `avpx/platform/linux/include/windows.h` |
+| `avpx/platform/shared/input.h` | The array of keys that went down this frame, which every system's input file fills. | `avpx/platform/windows/di_func.cpp`; `avpx/platform/linux/platform_input_x11.cpp` or `avpx/platform/linux/platform_input_headless.cpp` |
+| `avpx/platform/shared/gamepad_buttons.h` | A game pad's sixteen buttons as the game numbers them, and XInput's own numbers for them copied so no Windows header is needed; one pad's buttons are added to the sixteen, so a press on any pad counts. | `avpx/platform/windows/di_func.cpp`; read by `tests/gamepad_buttons_test.cpp` |
+| `avpx/platform/shared/os_header.h` | Gives a game file Windows' names for plain data (`DWORD`, `BOOL`, `MAX_PATH`) on every system, so the file need not include the system's own Windows header itself. | Windows' own headers; the stand-in Windows header in `avpx/platform/linux/include/` |
 | `avpx/platform/shared/window_slot.h`, `window_slot.cpp` | Works out where a test copy's window goes, so two copies of the game can run side by side on one screen. | `avpx/platform/windows/window_slot_game.cpp` asks Windows for the screen's size |
 
 A good file to start with is `avpx/platform/shared/platform_time.h`: it is short, and its top comment explains the whole idea
 (one name for the game, one body per system).
+
+## How it runs
+
+Nothing runs in this folder: a game file includes one of these headers and calls the name it finds there, and the program is built with exactly one body for each name. A Windows build links the files in `avpx/platform/windows/` (`avpx/platform/windows/platform_time_win32.cpp` for `avpx/platform/shared/platform_time.h`, `avpx/platform/windows/platform_gl_win32.cpp` for `avpx/platform/shared/platform_gl.h`, `avpx/platform/windows/di_func.cpp` for the input calls of `avpx/platform/shared/platform.h`); a Linux build links the files in `avpx/platform/linux/`. The one file here with working code, `avpx/platform/shared/window_slot.cpp`, takes numbers from the window file of the system (the screen's work area and the window frame's size) and gives back where a test copy's window goes. `avpx/platform/shared/gamepad_buttons.h` is read only by `avpx/platform/windows/di_func.cpp` and its test.
+
+```
+game file ---includes---> header here (platform_time.h, platform_gl.h, platform.h ...)
+                              |  one name, one meaning
+                              |
+          the build links exactly one body for each name
+            |                                         |
+            v                                         v
+  avpx/platform/windows/                    avpx/platform/linux/
+  one body for each header                  one body for each header
+  (Windows' own calls)                      (POSIX and X11 calls)
+```
 
 ## Good to know
 

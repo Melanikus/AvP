@@ -14,16 +14,19 @@
 
 #ifndef _WIN32
 
+// The 16-bit number with its two bytes turned round, as Microsoft's function of the same name gives it
 static inline uint16_t _byteswap_ushort(uint16_t value)
 {
 	return __builtin_bswap16(value);
 }
 
+// The 32-bit number with its four bytes turned round
 static inline uint32_t _byteswap_ulong(uint32_t value)
 {
 	return __builtin_bswap32(value);
 }
 
+// The 64-bit number with its eight bytes turned round
 static inline uint64_t _byteswap_uint64(uint64_t value)
 {
 	return __builtin_bswap64(value);
