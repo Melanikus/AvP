@@ -1,5 +1,5 @@
-// One drawing of the surfaces each frame, for every light to read. Written 2026-11-04 by Melanikus for the AvP port.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// One drawing of the surfaces each frame, for every light to read. Written 2026-11-04 for the AvP port.
+// Modified 2026-11-06 for the AvP port:
 //   says whether the last drawing used the fixed buffer, for the NORMAL LINES view
 // Modified 2026-12-06 for the AvP port:
 //   SurfacePictures_Draw can add to what the pictures hold (addToWhatIsThere), for a frame whose lists were drawn early
@@ -13,6 +13,7 @@
 #else
 // No Direct3D here: the card's device is named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
 struct IDirect3DDevice9;
+// A pointer to the Direct3D 9 device; here it is only named so the declarations below read
 typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
 struct IDirect3DSurface9;
 struct IDirect3DTexture9;
@@ -61,7 +62,9 @@ void SurfacePictures_ShowNormals(LPDIRECT3DDEVICE9 device);
 // buffer of its own has to be set, with depth writes on. fromBuffer picks the way. See CompareSceneRoutes in d3d_render.cpp.
 bool SurfacePictures_DrawWalls(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *depthPicture, bool fromBuffer);
 
+// The picture of the surfaces' normals; NULL when it is not made
 IDirect3DTexture9 *SurfacePictures_Normal();
+// The picture of the surfaces' texture colours; NULL when it is not made
 IDirect3DTexture9 *SurfacePictures_Colour();
 
 // The pixel shader the last drawing of the pictures used, by the name of its file. It depends on the lighting: any lighting that uses maps goes through the relief one.

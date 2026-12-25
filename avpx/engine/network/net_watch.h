@@ -1,5 +1,5 @@
 // Two more lines for the network's 10-second report: how this machine's frames went, and how often the other players' and NPCs' figures
-// had to wait for news. Written 2026-11-08 by Melanikus for the AvP port, for the co-op lag measurements (issue #88).
+// had to wait for news. Written 2026-11-08 for the AvP port, for the co-op lag measurements (issue #88).
 //
 // WHAT IT'S FOR: when a tester says "it lagged", or "they got stuck, then teleported", the log should say so with numbers. net_stats.h
 // already says what the network was doing every 10 seconds. These say what that did to the game:
@@ -9,7 +9,7 @@
 //          the biggest jump after a wait 1.4 m
 //
 // A frame slower than 33 ms is one that took as long as two at 60 a second. A figure is another player, or an NPC the host runs, as this
-// machine draws it. "Nothing new" means no message about it came in, so it stood still or went on guessing (see engine/coop-lag-plan.md).
+// machine draws it. "Nothing new" means no message about it came in, so it stood still or went on guessing (ghost_guess.h).
 // The jump is how far it moved in the frame its news came. These are counted, not written one by one, so a bad connection can't fill the
 // log: it's two lines every 10 seconds, whatever happens.
 //
@@ -31,6 +31,7 @@ static const unsigned int kNetFigureWaitMs = 100;
 
 // ---- Frames
 
+// The frames since the last lines: how many, how many were slow, and the slowest.
 struct NetFrameWatch
 {
 	unsigned int frames;
@@ -38,6 +39,7 @@ struct NetFrameWatch
 	unsigned int slowestMs;
 };
 
+// One frame's time, counted.
 inline void NetFrameWatch_Note(NetFrameWatch *watch, unsigned int frameMs)
 {
 	watch->frames++;
@@ -59,6 +61,7 @@ inline unsigned int NetFrameWatch_Milliseconds(int frameTime)
 	return frameTime <= 0 ? 0 : (unsigned int)(((unsigned long long)frameTime * 1000) >> 16);
 }
 
+// The frames' line for the log, into words (room for size letters, always ended).
 inline void NetFrameWatch_Line(const NetFrameWatch &watch, unsigned int seconds, char *words, size_t size)
 {
 	if (size == 0)
@@ -98,6 +101,7 @@ inline bool NetFigureNews_Came(NetFigureNews *news, unsigned int nowMs, unsigned
 	return true;
 }
 
+// The waits since the last lines: how many, the longest and whose, the jump after it, and the biggest jump after any.
 struct NetFigureWatch
 {
 	unsigned int waits;
@@ -130,6 +134,7 @@ inline void NetFigureWatch_Note(NetFigureWatch *watch, unsigned int waitedMs, un
 	}
 }
 
+// The figures' line for the log, into words (room for size letters, always ended).
 inline void NetFigureWatch_Line(const NetFigureWatch &watch, unsigned int seconds, char *words, size_t size)
 {
 	if (size == 0)

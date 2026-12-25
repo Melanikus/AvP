@@ -1,6 +1,6 @@
-// Modified 2026-11-07 by Melanikus for the AvP port:
-//   each machine decides for itself whether the NPC marines it shows have their shoulder lamps on, by the user's rule: only in dark places
-// What the host says about the NPCs it runs, and how every other machine draws them. Written 2026-11-06 by Melanikus for the AvP port.
+// Modified 2026-11-07 for the AvP port:
+//   each machine decides for itself whether the NPC marines it shows have their shoulder lamps on, by the rule for NPC marines: only in dark places
+// What the host says about the NPCs it runs, and how every other machine draws them. Written 2026-11-06 for the AvP port.
 //
 // WHY THIS IS HERE: in a network game that plays the same as single player, the host runs every marine, predator, xenoborg, queen and facehugger, and nobody else does. The others only
 // need to see them, and be able to shoot them. So each of these has a ghost on the other machines: a model with no brain, which goes where the host says and plays what the host says.
@@ -11,7 +11,7 @@
 //
 // WHAT ISN'T SHOWN YET: sounds other than an NPC's voice, such as a xenoborg's motors, aren't heard on other machines.
 //
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   each NPC's news is noted, for the 10-second report's line on figures that wait for news (net_watch.h)
 
 #include "3dc.h"
@@ -39,21 +39,22 @@
 #include "los.h"
 #include "platform_time.h"
 
-extern NetID AvPNetID;
-extern PLAYER_STATUS *PlayerStatusPtr;
-extern DEATH_DATA Marine_Deaths[];
-extern DEATH_DATA Predator_Deaths[];
-extern DEATH_DATA Xenoborg_Deaths[];
-extern HITLOCATIONTABLE *GetThisHitLocationTable(char *id);
-extern SECTION *GetNamedHierarchyFromLibrary(const char *rif_name, const char *hier_name);
-extern MARINE_WEAPON_DATA *GetThisNPCMarineWeapon(MARINE_NPC_WEAPONS this_id);
-extern PREDATOR_WEAPON_DATA *GetThisNPCPredatorWeapon(PREDATOR_NPC_WEAPONS this_id);
-extern int Hugger_FaceVictimForTheNetwork(STRATEGYBLOCK *sbPtr);
-extern int Hugger_IsDyingForTheNetwork(STRATEGYBLOCK *sbPtr);
-extern void Extreme_Gibbing(STRATEGYBLOCK *sbPtr, SECTION_DATA *this_section_data, int intensity);
-extern void UpdateAlienAIGhostAnimSequence(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);
+extern NetID AvPNetID;   // this machine's player ID in the game (networking.cpp)
+extern PLAYER_STATUS *PlayerStatusPtr;   // the player's own status (player.cpp)
+extern DEATH_DATA Marine_Deaths[];   // the marines' deaths (deaths.cpp)
+extern DEATH_DATA Predator_Deaths[];   // the predators' deaths (deaths.cpp)
+extern DEATH_DATA Xenoborg_Deaths[];   // the xenoborgs' deaths (deaths.cpp)
+extern HITLOCATIONTABLE *GetThisHitLocationTable(char *id);   // a hit-location table, by its name (weapons.cpp)
+extern SECTION *GetNamedHierarchyFromLibrary(const char *rif_name, const char *hier_name);   // a model, by its file and its name; NULL if this level hasn't loaded it (projload.cpp)
+extern MARINE_WEAPON_DATA *GetThisNPCMarineWeapon(MARINE_NPC_WEAPONS this_id);   // an NPC marine's gun's row, by its number; NULL for a number on no row (bh_marine.cpp)
+extern PREDATOR_WEAPON_DATA *GetThisNPCPredatorWeapon(PREDATOR_NPC_WEAPONS this_id);   // an NPC predator's weapon's row, by its number; NULL for a number on no row (bh_predator.cpp)
+extern int Hugger_FaceVictimForTheNetwork(STRATEGYBLOCK *sbPtr);   // the place plus one of the player a facehugger is jumping at, 0 if none (bh_facehugger.cpp)
+extern int Hugger_IsDyingForTheNetwork(STRATEGYBLOCK *sbPtr);   // whether a facehugger is dying (bh_facehugger.cpp)
+extern void Extreme_Gibbing(STRATEGYBLOCK *sbPtr, SECTION_DATA *this_section_data, int intensity);   // blows a model apart from a section (hmodel.cpp)
+extern void UpdateAlienAIGhostAnimSequence(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);   // an alien NPC ghost's sequence (pldghost.cpp)
 extern int LightIntensityAtPoint(VECTORCH *pointPtr);   // kshape.cpp
 
+// Whether a ghost's kind stands for one of these NPCs (npc_ghosts.h): a marine, predator, xenoborg, queen, facehugger or sentry gun.
 bool NpcGhosts_TypeIsAnNpc(AVP_BEHAVIOUR_TYPE type)
 {
 	switch (type)
@@ -73,6 +74,7 @@ bool NpcGhosts_TypeIsAnNpc(AVP_BEHAVIOUR_TYPE type)
 
 // ---- On the host
 
+// The host's NPC as one of npc_kinds.h's kinds (a SEAL is a marine); -1 for anything else.
 static int KindOfNpc(STRATEGYBLOCK const *sbPtr)
 {
 	switch (sbPtr->I_SBtype)
@@ -95,6 +97,7 @@ static int KindOfNpc(STRATEGYBLOCK const *sbPtr)
 	}
 }
 
+// Where a model's elevation sequence is, its timer; the middle, 32767, for a model with none.
 static int ElevationOf(HMODELCONTROLLER *controller)
 {
 	DELTA_CONTROLLER const *const delta = Get_Delta_Sequence(controller, "Elevation");
@@ -102,6 +105,7 @@ static int ElevationOf(HMODELCONTROLLER *controller)
 	return delta ? delta->timer : 32767;
 }
 
+// What the host's message says of this NPC (npc_ghosts.h): its kind, model, place, sequence and the rest; false if it isn't one of these kinds.
 bool NpcGhosts_FillState(STRATEGYBLOCK *sbPtr, NETMESSAGE_NPCSTATE *state)
 {
 	int const kind = KindOfNpc(sbPtr);
@@ -251,6 +255,7 @@ bool NpcGhosts_FillState(STRATEGYBLOCK *sbPtr, NETMESSAGE_NPCSTATE *state)
 	return true;
 }
 
+// Which of a xenoborg's five beams are on (npc_ghosts.h): from the real one's state, or a ghost's last word; 0 for anything else.
 int NpcGhosts_XenoBeamsOf(STRATEGYBLOCK const *sbPtr)
 {
 	if (sbPtr->I_SBtype == I_BehaviourNetGhost)
@@ -274,6 +279,7 @@ int NpcGhosts_XenoBeamsOf(STRATEGYBLOCK const *sbPtr)
 		| (xeno->RightMainBeam.BeamIsOn ? kNpcXenoBeamRightGun : 0);
 }
 
+// What the host's message says of a xenoborg's head and arms (npc_ghosts.h); false for anything that isn't one.
 bool NpcGhosts_FillXenoDeltas(STRATEGYBLOCK *sbPtr, NETMESSAGE_NPCXENODELTAS *deltas)
 {
 	if (sbPtr->I_SBtype != I_BehaviourXenoborg || !sbPtr->SBdataptr)
@@ -298,6 +304,7 @@ bool NpcGhosts_FillXenoDeltas(STRATEGYBLOCK *sbPtr, NETMESSAGE_NPCXENODELTAS *de
 
 // ---- On every other machine
 
+// The game's behaviour for a kind already checked to be known (npc_ghosts.h).
 AVP_BEHAVIOUR_TYPE NpcGhosts_BehaviourOfKind(int kind)
 {
 	switch (kind)
@@ -311,6 +318,7 @@ AVP_BEHAVIOUR_TYPE NpcGhosts_BehaviourOfKind(int kind)
 	}
 }
 
+// The model a kind of NPC is drawn with, by the model number that came with it: a marine's and a predator's from their weapon's row, the rest by name. NULL for a number on no row, or a model this level hasn't loaded.
 static SECTION *RootOf(AVP_BEHAVIOUR_TYPE type, int model)
 {
 	switch (type)
@@ -370,6 +378,7 @@ static void DressTheMarine(NETGHOSTDATABLOCK *ghostData, int set)
 	}
 }
 
+// Whether a marine's model number is an android's gun row (npc_ghosts.h); false for a number on no row.
 bool NpcGhosts_MarineIsAnAndroid(int model)
 {
 	if (model < 0 || model >= MNPCW_End)
@@ -382,11 +391,13 @@ bool NpcGhosts_MarineIsAnAndroid(int model)
 	return weapon && weapon->Android;
 }
 
+// Whether this kind and model number can be drawn here (npc_ghosts.h).
 bool NpcGhosts_ModelIsLoaded(int kind, int model)
 {
 	return NpcKind_IsKnown(kind) && RootOf(NpcGhosts_BehaviourOfKind(kind), model) != NULL;
 }
 
+// A new ghost's model (npc_ghosts.h), with its elevation, gun flash and attack sequences where its kind has them; false, and nothing made, if the level hasn't loaded it.
 bool NpcGhosts_MakeModel(NETGHOSTDATABLOCK *ghostData, AVP_BEHAVIOUR_TYPE type, int model)
 {
 	SECTION *const root = RootOf(type, model);
@@ -525,6 +536,7 @@ bool NpcGhosts_MakeModel(NETGHOSTDATABLOCK *ghostData, AVP_BEHAVIOUR_TYPE type, 
 	return true;
 }
 
+// Holds a model's named delta sequence at timer, and turns it on; a model without one is left as it is.
 static void SetDelta(HMODELCONTROLLER *controller, char *name, int timer)
 {
 	DELTA_CONTROLLER *const delta = Get_Delta_Sequence(controller, name);
@@ -652,6 +664,7 @@ static void ShowOnFace(STRATEGYBLOCK *ghost, int faceVictim)
 // The second model a marine or predator changes to for some animations, written further down
 static SECTION *TemplateModelOf(AVP_BEHAVIOUR_TYPE type, int model);
 
+// The host's word on an NPC, drawn on its ghost (npc_ghosts.h): it stays alive for another 8 s; a marine changes model if his gun did; then its place, facing, sequence, clothes, flash, cloak and fire follow the host, and a marine's lamp this machine's own choice, each part checked as it's used.
 void NpcGhosts_ApplyState(STRATEGYBLOCK *ghost, NETMESSAGE_NPCSTATE const *state, VECTORCH *position, EULER *orientation)
 {
 	NETGHOSTDATABLOCK *const ghostData = (NETGHOSTDATABLOCK *)ghost->SBdataptr;
@@ -743,7 +756,7 @@ void NpcGhosts_ApplyState(STRATEGYBLOCK *ghost, NETMESSAGE_NPCSTATE const *state
 		ShowFiring(ghost, ghostData, (state->flags & kNpcFlagFiring) != 0);
 	}
 
-	// His lamp, by the user's rule for NPC marines: only in dark places. Each machine decides for the marines it shows, from the light where it shows
+	// His lamp, by the rule for NPC marines: only in dark places. Each machine decides for the marines it shows, from the light where it shows
 	// him, so a joiner in a dark room far from the host sees them lit too. It's only a look, never game light, so two machines deciding differently
 	// harms nothing, and nothing about it comes over the network. Every couple of seconds by this machine's clock, and never for an android.
 	if (ghostData->type == I_BehaviourMarine && !NpcGhosts_MarineIsAnAndroid(state->model)
@@ -785,6 +798,7 @@ void NpcGhosts_ApplyState(STRATEGYBLOCK *ghost, NETMESSAGE_NPCSTATE const *state
 	ghostData->onlyValidFar = 0;
 }
 
+// The host's word on a xenoborg's head and arms, held on its ghost's delta sequences (npc_ghosts.h).
 void NpcGhosts_ApplyXenoDeltas(STRATEGYBLOCK *ghost, NETMESSAGE_NPCXENODELTAS const *deltas)
 {
 	NETGHOSTDATABLOCK *const ghostData = (NETGHOSTDATABLOCK *)ghost->SBdataptr;
@@ -901,6 +915,7 @@ static SECTION *TemplateModelOf(AVP_BEHAVIOUR_TYPE type, int model)
 	return NULL;
 }
 
+// The host says an NPC has died (npc_ghosts.h): one only valid far away just goes; otherwise its ghost becomes a corpse with the death its code names.
 void NpcGhosts_Kill(STRATEGYBLOCK *ghost, int deathCode, int deathTime, int gibbFactor)
 {
 	NETGHOSTDATABLOCK *const ghostData = (NETGHOSTDATABLOCK *)ghost->SBdataptr;

@@ -22,35 +22,43 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+// VertexBuffer.cpp: see VertexBuffer.h. Each call is passed on to the renderer's own (R_CreateVertexBuffer and the rest); this keeps the room and the count of corners.
+
 #include "VertexBuffer.h"
 #include "console.h"
 
+// The two ways a run of corners can be drawn as; nothing in this file uses them
 enum VertexPrimitive
 {
 	VertexPrimitive_List,
 	VertexPrimitive_Strip
 };
 
+// Makes this the buffer the next draws read from, through the renderer
 bool VertexBuffer::Set()
 {
 	return R_SetVertexBuffer(*this);
 }
 
+// Opens the whole buffer for writing and gives its place, through the renderer
 bool VertexBuffer::Lock(void **data)
 {
 	return R_LockVertexBuffer(*this, 0, 0, data, _usage);
 }
 
+// Closes the buffer, through the renderer
 bool VertexBuffer::Unlock()
 {
 	return R_UnlockVertexBuffer(*this);
 }
 
+// Lets the renderer's buffer go
 bool VertexBuffer::Release()
 {
 	return R_ReleaseVertexBuffer(*this);
 }
 
+// Remembers the room (capacity corners of stride bytes each) and how the buffer is used, and asks the renderer to make it; false when the renderer refuses
 bool VertexBuffer::Create(uint32_t capacity, uint32_t stride, enum R_USAGE usage)
 {
 	// store values for later use
@@ -63,6 +71,7 @@ bool VertexBuffer::Create(uint32_t capacity, uint32_t stride, enum R_USAGE usage
 	return R_CreateVertexBuffer(*this);
 }
 
+// Sets how many corners the buffer holds
 void VertexBuffer::SetSize(uint32_t size)
 {
 	_nVerts = size;

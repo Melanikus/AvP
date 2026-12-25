@@ -36,10 +36,15 @@ extern RENDERSTATES CurrentRenderStates;   // the game's record of the card's se
 
 // How a beam is asked for, and made, are kshape.cpp's
 int LampBeams_Count();
+// LampBeams_Make: makes beam number which's shape into the lists given; *first says which triangle to start from, and it gives back how
+// many to draw, 0 for none (kshape.cpp).
 int LampBeams_Make(int which, LampVolumeVertex *vertices, unsigned short *indices, int *first);
+// LampBeams_WallsKept: the walls kept for this frame's beams (kshape.cpp).
 int LampBeams_WallsKept();
+// LampBeams_WallsLeftOut: the walls left out (kshape.cpp).
 int LampBeams_WallsLeftOut();
 
+// What both drawings keep to themselves: the settings put back, the buffers, and the writes into them.
 namespace
 {
 	// The card's two settings these drawings change, kept to be put back. The game's own record of them (CurrentRenderStates) is what is kept,
@@ -47,10 +52,12 @@ namespace
 	class SettingsPutBack
 	{
 	public:
+		// Keeps the two settings as they are now.
 		SettingsPutBack() : mixing(CurrentRenderStates.TranslucencyMode), depthWrites(CurrentRenderStates.ZWriteEnable)
 		{
 		}
 
+		// Puts the two settings back as they were kept.
 		~SettingsPutBack()
 		{
 			ChangeTranslucencyMode(mixing);
@@ -134,6 +141,7 @@ namespace
 		return true;
 	}
 
+	// WriteNumbers: writes count index numbers into the buffer and says that many are in it; false when it can't be opened.
 	bool WriteNumbers(IndexBuffer &buffer, const uint16_t *numbers, uint32_t count)
 	{
 		uint16_t *data = 0;
@@ -151,12 +159,15 @@ namespace
 
 	// ---- THE RIBBON ----
 
+	// ribbonBuffers: the ribbon's two buffers, made the first time.
 	Buffers ribbonBuffers = { 0, 0, false };
 
 	// The ribbon is a plain list of triangles, so the index numbers are 0, 1, 2, ... in turn, and the same every frame
 	bool RibbonNumbersAreWritten = false;
 }
 
+// RenderEffects_DrawHudsonPlayRibbon: see render_effects.h. Draws nothing for a whole number of triangles of 0, or past
+// kHudsonPlayRibbonMostCorners.
 void RenderEffects_DrawHudsonPlayRibbon()
 {
 	static std::vector<HudsonPlayRibbonCorner> corners;
@@ -239,11 +250,14 @@ void RenderEffects_DrawHudsonPlayRibbon()
 
 // ---- THE LAMP BEAMS ----
 
+// The lamp beams' buffers, kept to this file.
 namespace
 {
+	// beamBuffers: the beams' two buffers, made the first time.
 	Buffers beamBuffers = { 0, 0, false };
 }
 
+// RenderEffects_DrawLampBeams: see render_effects.h.
 void RenderEffects_DrawLampBeams()
 {
 	if (LampBeams_Count() == 0)

@@ -1,6 +1,6 @@
 // Handshake B of protocol version 2: a joiner and its host prove themselves to each other and agree keys, end to end, through the relay,
 // which only passes the bytes on and can't read them (CRYPTO.md section 8, and 5.1 points 17 to 20, in the AVPx-Dedicated-Server
-// repository). Written 2026-11-09 by Melanikus for the AvP port.
+// repository). Written 2026-11-09 for the AvP port.
 //
 // WHAT IT DOES, in plain words. Before a joiner and a host trade a single game byte, they swap five messages, B1 to B5. By the end:
 //   - the joiner knows it's talking to the host the list named (the host's keys match the id in the listing), and nobody else;
@@ -24,7 +24,7 @@
 //                                            promised, or the host ends it (refusal 21)
 // Before any message, both sides mix in the "prologue": the region's name and a 0 byte, the joiner's relay port (2 bytes, little-endian)
 // and the host's whole id, 48 bytes, as the listing gives it (5.1 point 17). So a B made for one relay, port or host can't be used for
-// another. (Modified 2026-11-10 by Melanikus for the AvP port, SERVER-BLOCKERS item 6: it was the host's 16-byte fingerprint.)
+// another. (Modified 2026-11-10 for the AvP port: it was the host's 16-byte fingerprint.)
 //
 // WHY THE PROMISE (5.1 point 19). The check code is made from the transcript. Without B1's promise, someone in the middle could try a
 // million fresh values before sending its last message, until both screens happened to show the same 6 digits. With it, every choice it
@@ -69,14 +69,14 @@ size_t const kNetHandshakeBB5Bytes = kNetHandshakeBNonceBytes + kNetCryptoTagByt
 size_t const kNetHandshakeBMostRegionBytes = 16;     // a region is 1 to 16 small letters, digits and -, as the list says (relay_list_text)
 size_t const kNetHandshakeBCheckCodeBytes = 7;       // 6 digits, then the 0 that ends the text
 
-static const char kNetHandshakeBCheckCodeInfo[] = "AVPX check code v2";
+static const char kNetHandshakeBCheckCodeInfo[] = "AVPX check code v2";   // the HKDF label the check code is made with, without its 0 (NetHandshakeB_CheckCode)
 
 // The kinds of B's datagrams, one for each message in order (CRYPTO.md section 8's table, and 5.1 point 18): always 'AVPE'
 uint8_t const kNetHandshakeBKindB1 = 16;
-uint8_t const kNetHandshakeBKindB2 = 17;
-uint8_t const kNetHandshakeBKindB3 = 18;
-uint8_t const kNetHandshakeBKindB4 = 19;
-uint8_t const kNetHandshakeBKindB5 = 20;
+uint8_t const kNetHandshakeBKindB2 = 17;   // B2
+uint8_t const kNetHandshakeBKindB3 = 18;   // B3
+uint8_t const kNetHandshakeBKindB4 = 19;   // B4
+uint8_t const kNetHandshakeBKindB5 = 20;   // B5
 
 // Why a handshake B ended. The numbers up to 21 are CRYPTO.md section 16's. Section 16 has no number for the others, so they're 100 and up.
 int const kNetHandshakeBFine = 0;
@@ -100,6 +100,7 @@ struct NetHandshakeBKeys
 	uint8_t theirFingerprint[kNetIdentityFingerprintBytes];    // the other side's: the host's for the joiner, the joiner's for the host
 };
 
+// Every key and secret in keys wiped, once the caller has taken what it needs.
 inline void NetHandshakeB_WipeKeys(NetHandshakeBKeys *keys)
 {
 	NetCrypto_Wipe(keys, sizeof(*keys));
@@ -262,12 +263,12 @@ inline bool NetHandshakeB_CheckCode(const uint8_t transcript[kNetCryptoHashBytes
 class NetHandshakeBJoiner
 {
 public:
-	NetHandshakeBJoiner() : me(NULL), e(NULL), step(kNothing), why(kNetHandshakeBFine)
+	NetHandshakeBJoiner() : me(NULL), e(NULL), step(kNothing), why(kNetHandshakeBFine)   // starts with nothing, before B1
 	{
 		Clear();
 	}
 
-	~NetHandshakeBJoiner()
+	~NetHandshakeBJoiner()   // every secret wiped and every key destroyed as it goes
 	{
 		Clear();
 	}
@@ -511,12 +512,12 @@ public:
 		why = kNetHandshakeBFine;
 	}
 
-	int Why() const
+	int Why() const   // why it ended, one of the reasons above; kNetHandshakeBFine while it goes on
 	{
 		return why;
 	}
 
-	bool Done() const
+	bool Done() const   // B4 has checked, and the keys are out
 	{
 		return step == kDone;
 	}
@@ -543,6 +544,7 @@ private:
 		NetCrypto_Wipe(hostKem, sizeof(hostKem));
 	}
 
+	// The handshake ends for good: what it was writing (out) is wiped, every secret and key goes, and why is kept. Gives back false, for a caller to return.
 	bool Fail(int reason, uint8_t *out, size_t outSize)
 	{
 		if (out)
@@ -575,17 +577,17 @@ private:
 class NetHandshakeBHost
 {
 public:
-	NetHandshakeBHost() : me(NULL), re(NULL), step(kNothing), why(kNetHandshakeBFine)
+	NetHandshakeBHost() : me(NULL), re(NULL), step(kNothing), why(kNetHandshakeBFine)   // starts with nothing, before B1
 	{
 		Clear();
 	}
 
-	~NetHandshakeBHost()
+	~NetHandshakeBHost()   // every secret wiped and every key destroyed as it goes
 	{
 		Clear();
 	}
 
-	NetHandshakeBHost(const NetHandshakeBHost &) = delete;
+	NetHandshakeBHost(const NetHandshakeBHost &) = delete;   // never copied: a copy would hold the same secrets
 	NetHandshakeBHost &operator=(const NetHandshakeBHost &) = delete;
 
 	// B1 read, on this joiner's port of the host's relay. me must last until the handshake is over. Then JoinerEphemeralKemPublic() is the
@@ -847,12 +849,12 @@ public:
 		why = kNetHandshakeBFine;
 	}
 
-	int Why() const
+	int Why() const   // why it ended, one of the reasons above; kNetHandshakeBFine while it goes on
 	{
 		return why;
 	}
 
-	bool Done() const
+	bool Done() const   // B5 has checked, and the keys are out
 	{
 		return step == kDone;
 	}
@@ -866,6 +868,7 @@ private:
 	static int const kDone = 5;
 	static int const kFailed = 6;
 
+	// Every secret wiped and every key destroyed: the host's fresh P-384 key, the Noise state, and all the joiner's keys and fingerprint it kept.
 	void Clear()
 	{
 		NetCrypto_EcdhFree(re);
@@ -879,6 +882,7 @@ private:
 		NetCrypto_Wipe(joinerFingerprint, sizeof(joinerFingerprint));
 	}
 
+	// The handshake ends for good: what it was writing (out) is wiped, every secret and key goes, and why is kept. Gives back false, for a caller to return.
 	bool Fail(int reason, uint8_t *out, size_t outSize)
 	{
 		if (out)

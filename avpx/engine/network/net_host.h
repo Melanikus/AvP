@@ -1,4 +1,4 @@
-// The one place the game makes an ENet host, with the game's own limits. Written 2026-11-07 by Melanikus for the AvP port.
+// The one place the game makes an ENet host, with the game's own limits. Written 2026-11-07 for the AvP port.
 //
 // ENet is the library that carries the game's messages over the network. An "ENet host" is one end of that: the machine
 // hosting a game makes one for others to connect to, and a joining machine makes one to connect from. ENet's own defaults

@@ -23,18 +23,18 @@
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   notes that Net_Receive's buffer must hold NET_MESSAGEBUFFERSIZE bytes
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the build now stops if a message changes while the multiplayer version does not: see net_version_check.h
 //   the page of games found can stop the search, so that nothing stays open on the network
 //   a message's header says whether it's a system message in a byte, because any number can arrive from another machine
 //   a level load answers other machines all the way through
 //   the multiplayer version is 103, and the build now stops if a message changes without it: see net_version_check.h
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the list of versions has 105 and 106, which raised the number without a line
 //   Net_DescribeConnections, each connection's number and round trip for a tester's mark
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   the multiplayer version is 113: a player's state says whether his shoulder lamp is on. The message keeps its size, so only the number tells
 //   an older build it can't read that bit
 //   Net_NoteFrame and Net_NoteFigureWait, for the report's lines on frames and figures
@@ -47,6 +47,7 @@
 #include "equipment.h"
 #include "pldnet.h"
 
+// What a network call gives back: NET_OK when it's done, NET_FAIL when it couldn't be, NET_NO_MESSAGES when Net_Receive has nothing more to give. The NET_ERR_ names are DirectPlay's old answers: pldnet.cpp still has a case for each, but no call here gives one back.
 enum NetResult
 {
 	NET_OK,
@@ -61,22 +62,22 @@ enum NetResult
 	NET_ERR_BUFFERTOOSMALL
 };
 
-NetResult Net_Initialise();
-void      Net_Deinitialise();
-void      Net_Disconnect();
+NetResult Net_Initialise();   // starts ENet and reads the settings file's port and speeds; nothing is opened on the network
+void      Net_Deinitialise();   // leaves any game, wipes the game identities and stops ENet; the game exits without it, and net_start_test calls it
+void      Net_Disconnect();   // leaves the game: what's waiting goes first, each connection closes with the other end told, the relay's room closes, every key is wiped
 // Whether nobody else can be in this game: single player, or a skirmish with no socket open and no other player in the game's list (net_alone.h has the rule
 // and says why). The developer's views ask this before they act or draw: with anyone else here they are a wallhack
 bool      Net_NobodyElseCanBeHere();
 NetID     Net_HostPlayerID();     // who the host is, as far as this machine has been told; 0 before that, and on the host itself
 
-void      Net_FindAvPSessions();
-int       Net_ConnectingToSession();
-NetID     Net_GetNextPlayerID();
-NetResult Net_Send(uint32_t messageType, NetID fromID, NetID toID, uint8_t *messageData, size_t dataSize);
+void      Net_FindAvPSessions();   // empties the list of games found, for the games page to fill from the online list; nothing on this network is asked
+int       Net_ConnectingToSession();   // asked each frame while a joiner waits for the game's description: NET_OK to wait on, AVPMENU_MULTIPLAYER_CONFIG_JOIN once it has come, NET_FAIL after Esc or with the host gone
+NetID     Net_GetNextPlayerID();   // the host's next player ID: a count from 1, so no two players ever share one
+NetResult Net_Send(uint32_t messageType, NetID fromID, NetID toID, uint8_t *messageData, size_t dataSize);   // a game message behind its header: a host sends it to every player it has let in, a joiner to its host
 NetResult Net_Receive(uint8_t *messageData, size_t &dataSize); // messageData must hold kMostMessageBytes bytes. Only game messages come out of this: see WHO IS WHO in networking.cpp
-NetResult Net_SendSystemMessage(uint32_t messageType, NetID fromID, NetID toID, const void *messageData, size_t dataSize);
-int       Net_InitLobbiedGame();
-void      Net_ServiceNetwork();
+NetResult Net_SendSystemMessage(uint32_t messageType, NetID fromID, NetID toID, const void *messageData, size_t dataSize);   // a system message to the host, the one connection a joiner has; NET_FAIL with no host to send to
+int       Net_InitLobbiedGame();   // for a game a lobby started (-server, -client): there's no lobby code any more, so it gives back 0, and the game exits
+void      Net_ServiceNetwork();   // each frame: ENet's sends and receives, the log's network numbers, the relay's and the handshakes' turns, and a host's upkeep
 bool      Net_GameGoesOnWhileInactive(void);   // a network game is going, so it goes on behind another window (win_func.cpp)
 
 // Called all the way through a level load. It answers the other machines, and leaves what they sent waiting for when the level is ready.
@@ -85,13 +86,13 @@ void      Net_KeepAnsweringWhileLoading();
 // At the end of a load: says in the log how long the longest gap between answers was, because that's what the patience below has to be longer than.
 void      Net_SayLongestGapWhileLoading();
 
-uint32_t  Net_JoinGame();
-NetResult Net_ConnectToSession(int sessionNumber, char *playerName);
-NetResult Net_HostGame(char *playerName, char *sessionName, int species, uint16_t gameStyle, uint16_t level);
+uint32_t  Net_JoinGame();   // how many games the list holds; 0 before networking has started
+NetResult Net_ConnectToSession(int sessionNumber, char *playerName);   // joins the game at that place on the list, through its relay, sealed; NET_OK once connected, with the request to join sent
+NetResult Net_HostGame(char *playerName, char *sessionName, int species, uint16_t gameStyle, uint16_t level);   // hosts a game online (SEALED OR NOTHING, below), or starts a skirmish, which opens no network
 
-// SEALED OR NOTHING (#188). Added 2026-11-10 by Melanikus for the AvP port, for the owner's boundary (2026-11-09 night): beyond the home
+// SEALED OR NOTHING (#188). Added 2026-11-10 for the AvP port, for the boundary set 2026-11-09: beyond the home
 // network a game is sealed, through the relay, or it doesn't happen. For every game (#175 PR 3a).
-//   Modified 2026-11-10 by Melanikus for the AvP port (the owner's ruling for beta.2: "Everything over nyc3"): there's no plain game, at home or anywhere.
+//   Modified 2026-11-10 for the AvP port (for beta.2, every game goes over a server's relay): there's no plain game, at home or anywhere.
 //   - Net_HostGame hosts online, through the relay of the servers.cfg line the player chose on the host page (RelayList_HostLine, relay_list.h), sealed, or not at
 //     all. It never opens on this network instead, and never opens the search port. With no server named, nothing is hosted. A skirmish
 //     opens no network at all.
@@ -102,7 +103,7 @@ NetResult Net_HostGame(char *playerName, char *sessionName, int species, uint16_
 const char *Net_HostFailedWhy(void);
 
 // Where the line the player chose to host on stands (relay_list.h's RelayList_HostLine, RelayListLineNow), for a host's screen before
-// it hosts, and while it waits. It only reads, so a screen can ask every frame. Modified 2026-11-11 by Melanikus for the AvP port (one
+// it hosts, and while it waits. It only reads, so a screen can ask every frame. Modified 2026-11-11 for the AvP port (one
 // model for every line).
 int const kNetServerNone = 0;      // no server chosen to host on: nothing is hosted until the player chooses one
 int const kNetServerAsking = 1;    // the server is being asked, or hasn't been yet, and hasn't answered: wait, then host
@@ -126,7 +127,7 @@ void Net_RemoveThisPlayer(NetID id);
 
 // Was this machine told, as it was let go, that the host had removed it?
 bool Net_WasRemovedByTheHost();
-int       Net_ConnectingToLobbiedGame(char *playerName);
+int       Net_ConnectingToLobbiedGame(char *playerName);   // a join from a lobby: there's no lobby code any more, so always NET_FAIL
 
 // For a tester's mark (mark_key.cpp): each connection this machine has, by number, with its round trip, such as
 // "connection 1 at 45 ms, connection 2 at 120 ms". Never an address. words has room for size characters and always ends with a 0;
@@ -136,12 +137,13 @@ void      Net_DescribeConnections(char *words, size_t size);
 // For the 10-second report's two lines on frames and figures (net_watch.h). pldnet.cpp tells it each frame's time, in the game's own frame
 // time (65536 to a second), and pldghost.cpp tells it each time a figure waited more than 100 ms for news, with how far it then moved.
 void      Net_NoteFrame(int frameTime);
-void      Net_NoteFigureWait(unsigned int waitedMs, unsigned int jumpMm, bool aPlayer);
+void      Net_NoteFigureWait(unsigned int waitedMs, unsigned int jumpMm, bool aPlayer);   // a figure waited waitedMs for news, then moved jumpMm; aPlayer says whether it was a player's or an NPC's
 
-extern NetID AvPNetID;
+extern NetID AvPNetID;   // this machine's player ID in the game: 0 until it has one (a host takes one from the count, a joiner is given its own, a skirmish uses 100)
 
 static const int kMarker = 'xPvA'; // AvPx
 
+// What goes in front of every message: kMarker, whether it's a system message, its type, and who it's from and for. A host goes by the connection a message came on, never by fromID alone (WHO IS WHO, in networking.cpp).
 struct MessageHeader
 {
 	int marker;
@@ -179,22 +181,24 @@ the next free number when it lands, not when it's written.
 */
 const int kMultiplayerVersion = 118; // this build's network version, not DirectPlay compatible
 
-// Modified 2026-11-10 by Melanikus for the AvP port (#175 PR 3a): protocol version 2's draft, which only -dev -netv2 turned on and which spoke
+// Modified 2026-11-10 for the AvP port (#175 PR 3a): protocol version 2's draft, which only -dev -netv2 turned on and which spoke
 // 115, is now every game's protocol, at 116 (above). Its switch (Net_V2DraftOn, NetV2DraftAsked, -netv2) is gone, and with it beta.1's
 // version 1 relay path and the draft's same-commit rule (JBLD): the version is what two builds must share.
 
 struct MessageHeader; // forward declare the structure
-extern const uint32_t kMessageHeaderSize;
+extern const uint32_t kMessageHeaderSize;   // sizeof(MessageHeader), for code that has only the declaration above
 
 // The game fills a buffer of NET_MESSAGEBUFFERSIZE, and the header goes in front of that, so this is the most a message can be.
 const size_t kMostMessageBytes = NET_MESSAGEBUFFERSIZE + sizeof(MessageHeader);
 
+// The two kinds of message, by name only: nothing uses them, as the header's isSystemMessage byte says which kind a message is.
 enum NetMessageTypes
 {
 	NET_SYSTEM_MESSAGE,
 	NET_GAME_MESSAGE
 };
 
+// The system messages' types, by DirectPlay's names. Only two are ever sent: a joiner's NET_CREATEPLAYERORGROUP, its request to join, and the host's NET_SETPLAYERID, its answer; each end refuses any other (HostHearsFromClient, ClientHearsFromHost). NET_PLAYERTYPE_PLAYER is a player's type, NET_ID_ALLPLAYERS a message's "for everyone", and the rest are named only in Net_MessageTypeToString.
 enum NetSystemMessages
 {
 	NETSYS_REQUEST_SESSION_INFO,
@@ -225,12 +229,13 @@ enum NetSystemMessages
 //	NET_ID_SERVERPLAYER,
 };
 
-const int kPlayerNameSize  = 40;
-const int kLevelNameSize   = 40;
-const int kSessionNameSize = 40;
+const int kPlayerNameSize  = 40;   // the room for a player's name, its 0 included
+const int kLevelNameSize   = 40;   // the room for a level's name in a game's description, its 0 included
+const int kSessionNameSize = 40;   // the room for a game's name in its description, its 0 included
 
 #pragma pack(1)
 
+// What a game says about itself: its host keeps it (netSession, in networking.cpp) and gives it to the online list (relay_list.h). Its size is part of the format, so the line after it stops the build if the size changes.
 struct SessionDescription
 {
 	GUID      guidInstance;
@@ -248,6 +253,7 @@ struct SessionDescription
 };
 static_assert(sizeof(SessionDescription) == 129, "SessionDescription is kept in a file or sent over the network: its size is part of the format");
 
+// A player as the game knows it: its ID, its type, its name and the network version it speaks. A joiner sends its own to ask to be let in, and the host checks it before anything is made for the joiner (LetClientIn, in networking.cpp).
 struct PlayerDetails
 {
 	NetID	ID;
@@ -259,33 +265,33 @@ static_assert(sizeof(PlayerDetails) == 49, "PlayerDetails is kept in a file or s
 
 #pragma pack()
 
-extern PlayerDetails thisClientPlayer;
+extern PlayerDetails thisClientPlayer;   // this machine's own player (Net_CreatePlayer, in networking.cpp, fills it)
 
-// Modified 2026-11-08 by Melanikus for the AvP port: why the last join through the relay failed, in words for the menu's page. Always one of
+// Modified 2026-11-08 for the AvP port: why the last join through the relay failed, in words for the menu's page. Always one of
 // the game's own fixed sentences (NetRelay_WhyText, net_relay.h), never text from the network.
 const char *Net_RelayJoinFailedWhy();
 
-// Modified 2026-11-08 by Melanikus for the AvP port: the join through a relay waits up to about 26 s, in 50 ms slices. The hook is asked once
+// Modified 2026-11-08 for the AvP port: the join through a relay waits up to about 26 s, in 50 ms slices. The hook is asked once
 // each slice. It keeps the game's window answering Windows, so it isn't marked "Not responding", and gives back false when the player has
-// given up (Esc): the join stops at once, and Net_RelayJoinFailedWhy says "the join was given up". The menus set it (Fourth's cold read,
+// given up (Esc): the join stops at once, and Net_RelayJoinFailedWhy says "the join was given up". The menus set it (a review's
 // finding 2). With none set, the wait goes on to its limit.
 typedef bool (*NetRelayJoinWaitHook)(void);
-void Net_SetRelayJoinWaitHook(NetRelayJoinWaitHook hook);
+void Net_SetRelayJoinWaitHook(NetRelayJoinWaitHook hook);   // sets the hook, or takes it off with NULL
 
-// Where a join through a relay has got to, for the menu's wait hook to say (Fourth's online screens): reaching the relay (asking it, and
+// Where a join through a relay has got to, for the menu's wait hook to say (the online screens): reaching the relay (asking it, and
 // its cookie round), or the relay introducing the two ends (their hellos, until READY). None when no join is under way.
 int const kNetRelayJoinStepNone = 0;
-int const kNetRelayJoinStepReaching = 1;
-int const kNetRelayJoinStepIntroducing = 2;
-int Net_RelayJoinStep();
+int const kNetRelayJoinStepReaching = 1;   // asking the relay, and its cookie round
+int const kNetRelayJoinStepIntroducing = 2;   // the relay introducing the two ends: their hellos, until READY
+int Net_RelayJoinStep();   // one of the three above, for the joining screen's line; it only reads
 
 // The joiner's round trip to its relay, for the ping column and the line in play: in ms, from the channel's own timing once a join has made
-// it, for that relay's region; -1 before, or for any other region (modified 2026-11-10 by Melanikus for the AvP port, #175 PR 3a: version
-// 1's timing of every relay with plain echoes, before a join, went with version 1). Only reads. Modified again the same day (PO's ruling):
+// it, for that relay's region; -1 before, or for any other region (modified 2026-11-10 for the AvP port, #175 PR 3a: version
+// 1's timing of every relay with plain echoes, before a join, went with version 1). Only reads. Modified again the same day:
 // before a join, the games page's own timing of the relay (below).
 int Net_JoinerMsToRelay(const char *region);
 
-// (Removed 2026-11-11 by Melanikus for the AvP port, one model for every line: the games page's own timing of the one server's relay.
+// (Removed 2026-11-11 for the AvP port, one model for every line: the games page's own timing of the one server's relay.
 // Each line's round trip is the list's own visit's, relay_list.h's RelayListLineNow.pingMs.)
 
 // A game from the relays' list (relay_list_text.h's RelayListGame) goes on the list of sessions, to be joined with Net_ConnectToSession like
@@ -293,8 +299,8 @@ int Net_JoinerMsToRelay(const char *region);
 // nothing is ever written past it. Only on the game's main thread, like the list of sessions.
 struct RelayListGame;
 // line: the servers.cfg line whose server listed it, by its place (RelayListServerGame.line, which the list's code writes from its own
-// visit). The game is joined through that line's relay, with that line's keys, and a game from no line is dropped (added 2026-11-11 by
-// Melanikus for the AvP port: one model for every line).
+// visit). The game is joined through that line's relay, with that line's keys, and a game from no line is dropped (added 2026-11-11
+// for the AvP port: one model for every line).
 bool Net_AddRelaySession(const RelayListGame &game, int line);
 
 // Where a game from the relays' list is on the list of sessions, by its region and its code's 8 letters; -1 if it isn't there
@@ -304,14 +310,15 @@ int Net_FindRelaySession(int line, const char *region, const char *code);   // b
 // The host's side: the oldest request waiting, if there is one, with the joiner's name (as the joiner gave it: hostile, so the screen makes it
 // safe to draw) and who it is; and the answer, which does nothing if that request has gone. A test's host lets everyone in without asking.
 uint32_t const kNetJoinAnswerWithinMs = 30000;   // unanswered this long, a request counts as no answer
+// Which joiner a request to join is: its connection's place and ENet's own number for that connection, so an answer can never reach somebody else who gets the same place later.
 struct NetJoinWho
 {
 	int connection;
 	unsigned int connectID;
 };
-bool Net_JoinRequestWaiting(char *nameOut, size_t nameRoom, NetJoinWho *who);
-void Net_AnswerJoinRequest(NetJoinWho who, bool yes);
-void Net_LetEveryJoinerIn(bool yes);
+bool Net_JoinRequestWaiting(char *nameOut, size_t nameRoom, NetJoinWho *who);   // true with the waiting joiner's name (nameRoom letters at most, its 0 included) and who it is; false when none waits
+void Net_AnswerJoinRequest(NetJoinWho who, bool yes);   // yes lets the joiner in, no closes its connection with kNetJoinRefusedNo; an answer to a request that's gone does nothing
+void Net_LetEveryJoinerIn(bool yes);   // for a test's host: yes lets every joiner in without asking
 
 // Why a host closed a joiner's connection before letting it in: ENet's disconnect carries one of these, as kCoopRemovedByTheHost (coop_lobby.h)
 unsigned int const kNetJoinRefusedNo = 0x4A4E4F2Eu;         // "JNO.": the host said no
@@ -320,14 +327,14 @@ unsigned int const kNetJoinRefusedNoAnswer = 0x4A4E4141u;   // "JNAA": nobody an
 
 // The joiner's side: where its request has got to
 int const kNetJoinAnswerNone = 0;       // no request: not joining, or not yet connected
-int const kNetJoinAnswerWaiting = 1;
+int const kNetJoinAnswerWaiting = 1;   // its request has gone, and the host hasn't answered yet
 int const kNetJoinAnswerYes = 2;        // let in: the host gave it its player ID
-int const kNetJoinAnswerNo = 3;
-int const kNetJoinAnswerBusy = 4;
+int const kNetJoinAnswerNo = 3;   // the host said no
+int const kNetJoinAnswerBusy = 4;   // the host was answering another joiner
 int const kNetJoinAnswerNoAnswer = 5;   // the host's limit passed, or the connection closed with no answer
-int Net_JoinAnswerNow();
+int Net_JoinAnswerNow();   // one of the six above; Waiting becomes NoAnswer a little past the host's own limit
 
-// THE CHECK CODE. Added 2026-11-09 by Melanikus for the AvP port (protocol version 2, CRYPTO.md section 8: "always shown on the join
+// THE CHECK CODE. Added 2026-11-09 for the AvP port (protocol version 2, CRYPTO.md section 8: "always shown on the join
 // screen"). Through a relay, the joiner and its host each work out the same 6 digits from their handshake. The two players read them to
 // each other: if they match, nobody sat in the middle. Both calls only read, so a screen can ask every frame.
 //   - Net_RelayCheckCodeNow: a joiner's own code, once its handshake with the host is done. False, with "" written, before, after, or
@@ -336,10 +343,10 @@ int Net_JoinAnswerNow();
 //     False, with "" written, for a joiner on this network (it has no handshake), or a request that's gone or somebody else's.
 // out has room for the 6 digits and the 0 that ends them.
 size_t const kNetRelayCheckCodeBytes = 7;
-bool Net_RelayCheckCodeNow(char out[kNetRelayCheckCodeBytes]);
-bool Net_JoinRequestCheckCode(NetJoinWho who, char out[kNetRelayCheckCodeBytes]);
+bool Net_RelayCheckCodeNow(char out[kNetRelayCheckCodeBytes]);   // the joiner's own code (above)
+bool Net_JoinRequestCheckCode(NetJoinWho who, char out[kNetRelayCheckCodeBytes]);   // the host's code for the joiner whose request waits (above)
 
-// THE RELAY ON THE SCREEN. Added 2026-11-09 by Melanikus for the AvP port, for Fourth's online screens: the host's news about its relay,
+// THE RELAY ON THE SCREEN. Added 2026-11-09 for the AvP port, for the online screens: the host's news about its relay,
 // and the line in play saying which relay the game goes through and how far away it is. Both are read only: asking changes nothing, so a
 // screen can ask every frame. A region is the list's text, so the screen makes it safe (OnlineScreens_SafeName) before drawing it.
 size_t const kNetRelayRegionLetters = 16;   // relay_list_text.h's kRelayListRegionLetters (networking.cpp checks they're the same)
@@ -350,9 +357,10 @@ int const kNetRelayHostFinding = 1;    // timing the relays the list named, to o
 int const kNetRelayHostListed = 2;     // the room is open, and the game is going on the list: region and ms say through which relay, and how far
 int const kNetRelayHostNoRelay = 3;    // no relay answered, or none could be used: the game is open on this network only
 int const kNetRelayHostRoomGone = 4;   // the room on the relay has gone (why says why), so the game is open on this network instead
-// Added 2026-11-10 by Melanikus for the AvP port (#188): an online game that loses its relay can't go on sealed, so it has ended (why says
+// Added 2026-11-10 for the AvP port (#188): an online game that loses its relay can't go on sealed, so it has ended (why says
 // why). Nothing reaches the host any more, and nothing on this network can find or join it: the screen ends the game.
 int const kNetRelayHostEnded = 5;
+// What a host's screen is told about its relay (Net_RelayHostStateNow).
 struct NetRelayHostState
 {
 	unsigned int changes;                     // goes up by one each time what changes, so the screen shows each change once
@@ -361,7 +369,7 @@ struct NetRelayHostState
 	int ms;                                   // for Listed: the host's round trip to that relay, from its echoes; 0 otherwise
 	const char *why;                          // for RoomGone and Ended: why, in the game's own fixed words (NetRelay_WhyText); NULL otherwise
 };
-void Net_RelayHostStateNow(NetRelayHostState *state);
+void Net_RelayHostStateNow(NetRelayHostState *state);   // copies the host's news about its relay into state; it only reads
 
 // The relay this game is playing through now, and how far away it is, for the line kept on the screen in play
 struct NetRelayPlayState
@@ -374,6 +382,6 @@ struct NetRelayPlayState
 	          // from its echoes until the first. A joiner: ENet's round trip to the host, which goes through the relay, so it's what the player
 	          // feels. That's -1 until ENet has timed its first acknowledgement, so ENet's starting guess (500 ms) is never shown.
 };
-void Net_RelayPlayStateNow(NetRelayPlayState *state);
+void Net_RelayPlayStateNow(NetRelayPlayState *state);   // fills state for the line in play; it only reads
 
 #endif // #ifndef _NETWORKING_

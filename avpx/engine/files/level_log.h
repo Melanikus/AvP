@@ -1,5 +1,5 @@
 // A level's own log: what the game said while loading it, written beside the level's file, so whoever made the level can see why it
-// didn't load, or what it left out. Written 2026-11-07 by Melanikus for the AvP port (card LEVELLOG-1).
+// didn't load, or what it left out. Written 2026-11-07 for the AvP port.
 //
 // WHEN IT'S WRITTEN: always when a level can't be loaded, and when one loads with something in it refused (a decal, a sound, a
 // texture). A level that loads cleanly writes nothing.
@@ -38,6 +38,7 @@ static const char *const kLevelLogFirstLine = "Aliens versus Predator: what the 
 
 // The most a log holds. Past these, the rest is left out, and the last line says how many lines were.
 static const size_t kLevelLogMostBytes = 64 * 1024;
+// The most lines a level's log holds. Past this the rest is left out, and the last line says how many.
 static const int kLevelLogMostLines = 500;
 
 // The only folders a level's name can start with: none for one of the game's own levels, and this for a custom one (env_info.cpp
@@ -46,7 +47,7 @@ static const char *const kLevelLogCustomFolder = "Custom/";
 
 // and this for a level file that AVP_OpenInteng, the level editor built on this code, opened from outside: it copies the file into
 // avp_rifs/OpenedByEditor and loads it as OpenedByEditor/<its name> (its open_with.cpp), so the log goes beside that copy, named after
-// the name's last part. (Added 2026-11-16 by Melanikus (Vasquez): every level opened that way logged "one whose name can't be used as a
+// the name's last part. (Added 2026-11-16: every level opened that way logged "one whose name can't be used as a
 // file name", and its log went to the game's folder as level_errorlog.txt.)
 static const char *const kLevelLogEditorFolder = "OpenedByEditor/";
 
@@ -174,8 +175,11 @@ inline std::string LevelLog_PathInTheGamesFolder(const char *gamesFolder, const 
 
 // What the writer says when it doesn't write
 static const char *const kLevelLogCantOpen = "the file can't be opened or made there";
+// The words for the log when the level's log is not written: something with that name is there that is not a plain file, so it is left alone.
 static const char *const kLevelLogNotAPlainFile = "something with that name is there that isn't a plain file, such as a folder or a link, so it's left alone";
+// The words for the log when the level's log is not written: a file with that name is there that the game did not write, so it is left alone.
 static const char *const kLevelLogNotOurs = "a file with that name is there that the game didn't write, so it's left alone";
+// The words for the log when the level's log is not written: the file could not be written.
 static const char *const kLevelLogCantWrite = "the file couldn't be written";
 
 // Writes text to path as a level's log, and gives back 0 if it did, or what stopped it. text has to start with kLevelLogFirstLine. It
@@ -242,6 +246,7 @@ struct LevelLogLines
 	int linesLeftOut;
 	int errors;
 
+	// Starts gathering: forgets any text and counts from the last level.
 	void Start()
 	{
 		gathering = true;
@@ -275,6 +280,7 @@ struct LevelLogLines
 		lines++;
 	}
 
+	// Stops gathering.
 	void Stop()
 	{
 		gathering = false;
@@ -303,6 +309,7 @@ struct FileLogCap
 	int lines;     // lines written since the outer copy started
 	int leftOut;   // and lines left out
 
+	// Starts a copy. The outermost one starts the counts of lines written and lines left out again; one inside another only counts.
 	void Start()
 	{
 		if (copies == 0)
@@ -355,6 +362,7 @@ struct FileLogCap
 void LevelLog_StartGathering();
 // LevelLog_NoteLine also gives back whether the line goes in the game's log: false past the cap on what one file makes it say (above)
 bool LevelLog_NoteLine(const std::string &line, bool isError);
+// Ends the gathering of what the game said while a level loaded, and, if the level failed or something was refused, writes it as the level's own log beside the level, with the level file's size and sum.
 void LevelLog_Finish(const char *levelsFolder, const char *levelName, const char *levelFile, bool failed);
 
 // THE CAP, as the game holds it. LevelLog_StartFileCap starts it, and LevelLog_EndFileCap ends it and gives back how many lines it left
@@ -363,14 +371,18 @@ void LevelLog_Finish(const char *levelsFolder, const char *levelName, const char
 // AvPxData_ReadSkyAgain make one first thing. doing says what was under way ("copying <file>"); it's kept as a copy, because a level's
 // file is let go before its copy ends.
 void LevelLog_StartFileCap();
+// Ends the cap on what one file makes the game say. Gives how many lines it left out once the outer copy ends, and 0 when an inner one ends or for an end with no start.
 int LevelLog_EndFileCap();
 
+// Holds the cap on what one file makes the game say for as long as it lives, and when it ends writes one line in the log saying how many lines were left out, if any.
 class FileLogCapHeld
 {
 public:
-	explicit FileLogCapHeld(const std::string &doing);
+	explicit FileLogCapHeld(const std::string &doing);   // starts the cap, keeping a copy of what is under way for the line it will write
+	// Ends the cap and, if lines were left out, writes the one line that says how many.
 	~FileLogCapHeld();
 
+	// Never copied: a copy would end the cap twice.
 	FileLogCapHeld(const FileLogCapHeld &) = delete;
 	FileLogCapHeld &operator=(const FileLogCapHeld &) = delete;
 

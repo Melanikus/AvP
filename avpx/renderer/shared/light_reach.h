@@ -1,4 +1,4 @@
-// Which part of the screen a light can reach. Written 2026-11-06 by Melanikus for the AvP port.
+// Which part of the screen a light can reach. Written 2026-11-06 for the AvP port.
 //
 // A light only goes as far as its range, so all it can light is inside a ball round it. This works out a rectangle on the screen that's sure to
 // hold all of that ball. Each light's passes are only drawn inside its rectangle, so a rectangle that's too big only costs pixels, but one that's
@@ -13,11 +13,13 @@ struct LightReachBox
 	float left, right, bottom, top;
 };
 
+// The smaller of two numbers
 inline float LightReach_Smaller(float a, float b)
 {
 	return (a < b) ? a : b;
 }
 
+// The larger of two numbers
 inline float LightReach_Larger(float a, float b)
 {
 	return (a > b) ? a : b;

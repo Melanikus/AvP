@@ -1,4 +1,4 @@
-// The checks on what a network message says about a platform lift. Written 2026-11-07 by Melanikus for the AvP port.
+// The checks on what a network message says about a platform lift. Written 2026-11-07 for the AvP port.
 //
 // A message from another machine is hostile input. These checks hold nothing but plain numbers and need no other part of the game,
 // so tests/lift_checks_test.cpp can try them with good and bad values. That test also reads pldnet.cpp, to check it still asks.

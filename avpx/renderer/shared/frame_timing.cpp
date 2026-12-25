@@ -1,4 +1,4 @@
-// How long each part of a frame takes, on the graphics card and on the processor. Written 2026-11-04 by Melanikus for the AvP port.
+// How long each part of a frame takes, on the graphics card and on the processor. Written 2026-11-04 for the AvP port.
 //
 // WHY THIS IS HERE
 //
@@ -34,6 +34,7 @@
 #include "platform_time.h"
 #include "render_tripwire.h"   // Headless: a run with no screen times no card (added 2026-12-03 for the AvP port)
 
+// kFramesBetweenReports: how many frames between two reports, and between two timed frames on the card.
 static const int kFramesBetweenReports = 300;
 
 // A frame's fixed parts, plus five for each pass of up to about 60. Past this, the last mark takes everything that's left.
@@ -43,30 +44,44 @@ static const int kMostMarks = 300;
 static const int kMostFramesToWait = 60;
 
 #ifdef USE_D3D9   // the card's own timing queries are Direct3D's; a system with no card times no card (Modified 2026-12-15 for the AvP port: was not there)
+// marks: the card's timestamp queries, one for each mark of a timed frame.
 static IDirect3DQuery9 *marks[kMostMarks];
 static IDirect3DQuery9 *clockChanged = 0;      // says whether the card's clock changed speed, which would spoil the times
+// clockSpeed: the card's clock's ticks a second, asked at the timed frame's end.
 static IDirect3DQuery9 *clockSpeed = 0;
 #else
 static bool cardClockMade = false;             // the renderer has made its places for the marks (CardClock_Make). Added 2026-12-15 for the AvP port
 #endif
+// markStage: which part of the frame each mark ends.
 static FrameStage markStage[kMostMarks];
+// markTime: each mark's time as it came back.
 static UINT64 markTime[kMostMarks];
+// marksUsed: how many marks the timed frame has put in.
 static int marksUsed = 0;
+// marksRead: how many of their times have come back.
 static int marksRead = 0;
+// timingThisFrame: this frame is being timed on the card.
 static bool timingThisFrame = false;
+// waitingForAnswers: a timed frame has ended and its times have not all come back.
 static bool waitingForAnswers = false;
+// framesWaited: frames asked so far, up to kMostFramesToWait.
 static int framesWaited = 0;
+// framesUntilTimed: frames left until the next timed frame (the first comes half a report in).
 static int framesUntilTimed = kFramesBetweenReports / 2;
+// cornersSent, cornersKept: the shadow prisms' corners sent this timed frame, and those already on the card.
 static int cornersSent = 0;
-static int cornersKept = 0;
+static int cornersKept = 0;   // the corners already on the card
 
 // A frame slower than this is about two frames of 60 a second, so it goes in the stall list.
 static const float kStallMilliseconds = 33.0f;
 static float stallMilliseconds = kStallMilliseconds;   // FrameTiming_SetStallMilliseconds: the level editor asks for more
 
+// kMostStalls: how many slow frames the stall list holds until it is written.
 static const int kMostStalls = 64;
+// kFirstUseTextLength: the room, in letters, for a stall's first new texture's name and its new effects.
 static const int kFirstUseTextLength = 48;
 
+// StallEntry: one slow frame: its number and time, each processor part's time, the room, and what else was new or busy then.
 struct StallEntry
 {
 	int frame;
@@ -83,54 +98,78 @@ struct StallEntry
 	bool deviceReset;
 };
 
+// stalls: the slow frames held, stallsHeld of them.
 static StallEntry stalls[kMostStalls];
-static int stallsHeld = 0;
+static int stallsHeld = 0;   // how many of stalls are filled
+// stallsLost: slow frames the list had no room for.
 static int stallsLost = 0;
 
+// thisFrame: what this frame's entry would say, filled as the frame goes.
 static StallEntry thisFrame;
+// processorThisFrame: this frame's time in each processor part, in the clock's ticks.
 static int64_t processorThisFrame[kNumProcessorStages];
+// framesShown: the frames shown so far.
 static int framesShown = 0;
+// lastFrameShown: when the last frame was shown, by the clock (0 before the first).
 static int64_t lastFrameShown = 0;
 
 // one bit for each texture
 static const uint32_t kTexturesKept = 65536;
+// textureSeen: one bit for each of the first kTexturesKept textures: whether it has been used yet.
 static uint8_t textureSeen[kTexturesKept / 8];
 
+// kEffectsKept: how many effects effectSeen keeps a mark for.
 static const uint32_t kEffectsKept = 256;
+// effectSeen: whether each effect has been used yet.
 static bool effectSeen[kEffectsKept];
 
+// processorTotal: each processor part's time since the last report.
 static int64_t processorTotal[kNumProcessorStages];
+// mainVerticesTotal: the main list's corners since the last report.
 static int64_t mainVerticesTotal = 0;
 
 // Only frames with a beam count, so a game with no lamps says nothing about them
 static int lampBeamFrames = 0;
+// lampBeamsTotal: the lamp beams drawn in those frames.
 static int64_t lampBeamsTotal = 0;
+// lampBeamWallsTotal: the walls the beams were drawn against.
 static int64_t lampBeamWallsTotal = 0;
+// lampBeamMostWalls: the most in one frame.
 static int lampBeamMostWalls = 0;
+// lampBeamWallsLeftOutTotal: the walls left out.
 static int64_t lampBeamWallsLeftOutTotal = 0;
+// drawsTotal: the draws since the last report.
 static int64_t drawsTotal = 0;
+// texturesFirstUsedTotal, textureBytesFirstUsedTotal: textures used for the first time since the last report, and their bytes.
 static int texturesFirstUsedTotal = 0;
-static int64_t textureBytesFirstUsedTotal = 0;
+static int64_t textureBytesFirstUsedTotal = 0;   // their bytes
+// effectsFirstUsedTotal: effects used for the first time since the last report.
 static int effectsFirstUsedTotal = 0;
+// framesCounted: frames since the last report.
 static int framesCounted = 0;
+// lastReportClock: when the last report was written, by the clock.
 static int64_t lastReportClock = 0;
 
+// ClockNow: the processor's clock now, in its ticks (platform_time.h).
 static int64_t ClockNow()
 {
 	return Platform_Ticks();   // (Modified 2026-12-15 for the AvP port: was the performance counter, which this is
 }
 
+// ClockMilliseconds: a count of the clock's ticks in milliseconds.
 static double ClockMilliseconds(int64_t ticks)
 {
 	return (double)ticks * 1000.0 / (double)Platform_TicksPerSecond();
 }
 
+// Starts counting this part of the frame.
 ProcessorStageClock::ProcessorStageClock(ProcessorStage stageToCount)
 {
 	stage = stageToCount;
 	started = ClockNow();
 }
 
+// Adds the time since it started to the part's total and to this frame's.
 ProcessorStageClock::~ProcessorStageClock()
 {
 	int64_t const taken = ClockNow() - started;
@@ -139,17 +178,20 @@ ProcessorStageClock::~ProcessorStageClock()
 	processorThisFrame[stage] += taken;
 }
 
+// FrameTiming_SetRoom: the room this frame's stall entry names, cut to its 15 letters.
 void FrameTiming_SetRoom(const char *room)
 {
 	_snprintf(thisFrame.room, sizeof(thisFrame.room) - 1, "%s", room);
 	thisFrame.room[sizeof(thisFrame.room) - 1] = 0;
 }
 
+// FrameTiming_SetPolygonsCollected: the polygons this frame gathered, for its stall entry.
 void FrameTiming_SetPolygonsCollected(int polygons)
 {
 	thisFrame.polygonsCollected = polygons;
 }
 
+// FrameTiming_SetFrameNumber: see frame_timing.h.
 void FrameTiming_SetFrameNumber(int frame)
 {
 	thisFrame.frame = frame;
@@ -162,16 +204,19 @@ int FrameTiming_FrameNumber()
 	return thisFrame.frame != 0 ? thisFrame.frame : framesShown + 1;
 }
 
+// FrameTiming_CountPlacesChanged: places changed this frame, for its stall entry.
 void FrameTiming_CountPlacesChanged(int places)
 {
 	thisFrame.placesChanged += places;
 }
 
+// FrameTiming_CountKeptGroupsMade: one more group of kept prisms made this frame, for its stall entry.
 void FrameTiming_CountKeptGroupsMade()
 {
 	thisFrame.keptGroupsMade++;
 }
 
+// FrameTiming_TextureIsNew: see frame_timing.h. A texture past kTexturesKept is never new.
 bool FrameTiming_TextureIsNew(uint32_t texture)
 {
 	if (texture >= kTexturesKept)
@@ -190,6 +235,7 @@ bool FrameTiming_TextureIsNew(uint32_t texture)
 	return true;
 }
 
+// FrameTiming_NoteNewTexture: a texture used for the first time, with its bytes: the first one's name goes in the stall entry.
 void FrameTiming_NoteNewTexture(const char *name, uint32_t bytes)
 {
 	if (thisFrame.texturesNew == 0)
@@ -204,6 +250,7 @@ void FrameTiming_NoteNewTexture(const char *name, uint32_t bytes)
 	textureBytesFirstUsedTotal += bytes;
 }
 
+// FrameTiming_NoteEffectUsed: an effect's first use is counted, and its name added to the stall entry while there is room.
 void FrameTiming_NoteEffectUsed(uint32_t effect, const char *name)
 {
 	if (effect >= kEffectsKept || effectSeen[effect])
@@ -223,6 +270,8 @@ void FrameTiming_NoteEffectUsed(uint32_t effect, const char *name)
 	}
 }
 
+// FrameTiming_Release: lets go of the card's queries (or the renderer's card clock), before a device reset; a frame being timed is
+// given up, and this frame's stall entry says the device was reset.
 void FrameTiming_Release()
 {
 #ifdef USE_D3D9
@@ -362,6 +411,8 @@ static void CheckForAnswers()
 	ReportCardTimes(ticksPerSecond);
 }
 
+// FrameTiming_StartFrame: asks, without waiting, whether the last timed frame's times are back; every kFramesBetweenReports
+// frames, makes this one a timed frame and puts in its first mark.
 void FrameTiming_StartFrame(LPDIRECT3DDEVICE9 device)
 {
 	if (waitingForAnswers)
@@ -390,6 +441,7 @@ void FrameTiming_StartFrame(LPDIRECT3DDEVICE9 device)
 	marks[marksUsed++]->Issue(D3DISSUE_END);
 }
 
+// FrameTiming_Mark: on a timed frame, a mark at the end of this part; one place is always left for the frame's end.
 void FrameTiming_Mark(FrameStage stage)
 {
 	if (!timingThisFrame)
@@ -475,6 +527,7 @@ static void CheckForAnswers()
 	}
 }
 
+// FrameTiming_StartFrame: the same, with the renderer's own card clock (CardClock_* in frame_timing.h).
 void FrameTiming_StartFrame(LPDIRECT3DDEVICE9)
 {
 	if (waitingForAnswers)
@@ -502,6 +555,7 @@ void FrameTiming_StartFrame(LPDIRECT3DDEVICE9)
 	CardClock_Mark(marksUsed++);
 }
 
+// FrameTiming_Mark: the same, with the renderer's card clock.
 void FrameTiming_Mark(FrameStage stage)
 {
 	if (!timingThisFrame)
@@ -520,6 +574,7 @@ void FrameTiming_Mark(FrameStage stage)
 }
 #endif
 
+// FrameTiming_CountPrismCorners: on a timed frame, the prisms' corners sent and those already kept on the card.
 void FrameTiming_CountPrismCorners(int sent, int kept)
 {
 	if (timingThisFrame)
@@ -529,16 +584,19 @@ void FrameTiming_CountPrismCorners(int sent, int kept)
 	}
 }
 
+// FrameTiming_CountMainVertices: the main list's corners, for the report.
 void FrameTiming_CountMainVertices(int vertices)
 {
 	mainVerticesTotal += vertices;
 }
 
+// FrameTiming_CountDraw: one more draw, for the report.
 void FrameTiming_CountDraw()
 {
 	drawsTotal++;
 }
 
+// FrameTiming_CountLampBeams: this frame's lamp beams, the walls kept for them and those left out, for the report.
 void FrameTiming_CountLampBeams(int beams, int wallsKept, int wallsLeftOut)
 {
 	lampBeamFrames++;
@@ -555,6 +613,7 @@ static double ClockedPartsOf(double const *stage)
 		+ stage[kProcessorDrawing] + stage[kProcessorBeginScene] + stage[kProcessorEndScene] + stage[kProcessorPresent];
 }
 
+// FrameTiming_WriteStalls: writes every slow frame held to the log, a line each, then how many had no room, and empties the list.
 void FrameTiming_WriteStalls()
 {
 	for (int i = 0; i < stallsHeld; i++)
@@ -594,6 +653,7 @@ void FrameTiming_WriteStalls()
 	stallsLost = 0;
 }
 
+// ReportProcessorTimes: writes each processor part's average since the last report, with the counts, to the log.
 static void ReportProcessorTimes()
 {
 	int64_t const now = ClockNow();
@@ -654,6 +714,7 @@ static void ReportProcessorTimes()
 	framesCounted = 0;
 }
 
+// FrameTiming_EndFrame: a timed frame's end: the clock's speed is asked, and its times are waited for, frame by frame, never stopping.
 void FrameTiming_EndFrame()
 {
 	if (timingThisFrame)
@@ -677,6 +738,8 @@ void FrameTiming_SetStallMilliseconds(float milliseconds)
 	stallMilliseconds = (milliseconds > kStallMilliseconds) ? milliseconds : kStallMilliseconds;
 }
 
+// FrameTiming_FrameShown: a frame was shown: one slower than the stall bound goes in the stall list (or is counted as lost), and every
+// kFramesBetweenReports frames the averages are written.
 void FrameTiming_FrameShown()
 {
 	int64_t const now = ClockNow();

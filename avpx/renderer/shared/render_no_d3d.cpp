@@ -1,4 +1,4 @@
-// The names of files that need Direct3D 9, answered plainly for a program without it. Written 2026-12-15 by Melanikus for the AvP port.
+// The names of files that need Direct3D 9, answered plainly for a program without it. Written 2026-12-15 for the AvP port.
 //
 // Every program that draws with OpenGL (avp_gl on Linux, AvPxGL.exe on Windows) leaves out the files that talk to Direct3D 9 itself (AVP_SOURCES_RENDERER_D3D
 // in cmake/avp_sources.cmake). The game calls a few of their names from files that are built; each is answered here, and says in its comment what it stands in
@@ -14,6 +14,7 @@ void Mark_ReadKey()
 {
 }
 
+// The tester's mark of a menu page: nothing is marked here, so it answers false
 bool Mark_ThisPage(const char *)
 {
 	return false;

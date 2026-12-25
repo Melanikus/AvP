@@ -1,4 +1,4 @@
-// The relay server's list, from the game's side. relay_list.h says what it's for. Written 2026-11-08 by Melanikus for the AvP port.
+// The relay server's list, from the game's side. relay_list.h says what it's for. Written 2026-11-08 for the AvP port.
 //
 // HOW IT WORKS
 //
@@ -13,16 +13,16 @@
 // The game's log isn't written from two threads at once, so the list's thread never writes to it. It leaves its news in the store, and
 // the main thread writes it, the next time it calls in here.
 //
-// Modified 2026-11-10 by Melanikus for the AvP port (#175): THE SERVER IS A servers.cfg LINE. The game's one server is the first good line
+// Modified 2026-11-10 for the AvP port (#175): THE SERVER IS A servers.cfg LINE. The game's one server is the first good line
 // of servers.cfg in the game's folder (servers_cfg.h, servers_cfg_file.h): one address, where the list answers HTTPS and the relay takes
 // the game's messages, and one fingerprint for both of the server's keys (net_server_fingerprint.h). Nothing is looked up by name, and
-// nothing goes anywhere but that address. Modified 2026-11-10 by Melanikus for the AvP port (#175 PR 3b): -dev decides nothing here, so
+// nothing goes anywhere but that address. Modified 2026-11-10 for the AvP port (#175 PR 3b): -dev decides nothing here, so
 // a player's game uses that line just as a developer's does.
 //
 // HTTPS: WinHTTP, Windows' own. TLS 1.2 or newer. Redirects, cookies and sign-ins are all turned off, since the list never needs them, and a
 // redirect could send the game somewhere else. Each step has 5 seconds.
 //
-// TRUSTED BY ITS KEY ALONE (the owner's "trust the pin alone"): Windows' own rules for a certificate (who issued it, its name, its dates)
+// TRUSTED BY ITS KEY ALONE (the pin alone is trusted): Windows' own rules for a certificate (who issued it, its name, its dates)
 // are switched off for these calls, and the list's key is checked in their place, in WinHTTP's own callback, just before each call's first
 // byte goes:
 //   1. The first call is always GET /v1/relay-keys, which asks for nothing and sends nothing but the request. Its callback keeps the key
@@ -60,7 +60,7 @@
 
 // Whether this run is Hudson's, the team's test bot (hudson.cpp's own flag, set only with -dev -hudson; tools/check-hudson-asleep.ps1
 // proves a player's game never sets it). A Hudson run uses servers.cfg's line without the player's yes, as nobody is there to give it
-// (#175's last part, added 2026-11-10 by Melanikus for the AvP port). Named here alone, as this file reads it and never writes it.
+// (#175's last part, added 2026-11-10 for the AvP port). Named here alone, as this file reads it and never writes it.
 extern bool HudsonRunIsOn;
 
 // RelayList_ModeWords has the game styles in the order of NETGAME_TYPE. If that order ever changes, this stops the build.
@@ -71,7 +71,7 @@ static_assert(NGT_Individual == 0 && NGT_CoopDeathmatch == 1 && NGT_LastManStand
 static_assert(kRelayListLevelLetters == kLevelNameSize - 1, "the list's level names are the game's own, kLevelNameSize - 1 long");
 
 // The servers the game ships with: the same lines as servers.cfg at the repository's root, compiled into the game, so a line is told as
-// one of ours at run time from what this game itself holds, never from the file, which anyone can change. A line is ours when its address,
+// one of the game's own at run time from what this game itself holds, never from the file, which anyone can change. A line is the game's own when its address,
 // ports and fingerprint (the fields its yes is kept by) are one of these; its name doesn't count (servers_cfg.h, ServersCfg_IsShipped).
 // relay_list_test checks these are exactly the shipped file's server lines, so the two can't drift apart.
 static const char kShippedServers[] =
@@ -92,9 +92,9 @@ static const ServersCfgFileRead &ShippedServers()
 	return shipped;
 }
 
-// Added 2026-11-10 by Melanikus for the AvP port (#175): servers.cfg's good lines (servers_cfg_file.h). The list's own state is made from
+// Added 2026-11-10 for the AvP port (#175): servers.cfg's good lines (servers_cfg_file.h). The list's own state is made from
 // the first of them (Start); nothing is ever sent through that state, as every call is a visit of a line's own (modified 2026-11-11: the
-// player's pick of a line went, R-SRV-4).
+// player's pick of a line went).
 namespace
 {
 	// What a yes to a line is: SHA-256 over servers_trust.h's 68 bytes. False if it couldn't be worked out, which counts as no yes.
@@ -119,25 +119,25 @@ namespace
 		bool hashed[kServersCfgMostLines];                             // and whether it could be worked out
 	};
 
-	TheServer theServer = {};
+	TheServer theServer = {};   // servers.cfg as this run read it (Server, below)
 	ServersCfgFileRead theFile;   // what servers.cfg said, for every line (RelayList_LineNow and the rest)
 
 	// THE PASSWORDS, by line (relay_list.h, RelayList_PasswordTextOn): the main thread's alone. The list's thread never reads them, and
 	// they never go in Shared, a visit, the log or a file. servers.cfg is read once a run (Server), so a line's place, and so its password,
 	// never moves to another line. Added 2026-12-02, the open servers.
 	char linePasswordTexts[kServersCfgMostLines][kNetRelayPasswordMost + 1];
-	bool linePasswordRefused[kServersCfgMostLines];
+	bool linePasswordRefused[kServersCfgMostLines];   // and whether each line's relay never answered after its password went, so its row says so
 
 	// The line the player chose for the next room (RelayList_HostOn), and the line the open room is on: -1 for none. The room keeps its
-	// line for its whole life; a choice made while it's open is for the next one. Main thread only. Added 2026-11-11 by Melanikus for the
-	// AvP port (the owner: "they will choose their friends' server", "No auto choice, they choose").
+	// line for its whole life; a choice made while it's open is for the next one. Main thread only. Added 2026-11-11 for the
+	// AvP port (players choose their friends' server; nothing is chosen for them).
 	int hostChoice = -1;
-	int hostRoomLine = -1;
+	int hostRoomLine = -1;   // the line the open room is on
 
-	// ONLINE PLAY IS A BUILD'S CHOICE, never a file's or a switch's. Added 2026-11-11 by Melanikus for the AvP port: the owner's ruling
-	// R-GOAL-9 ("Online off in beta.2"), and PO's call that a file alone mustn't turn it on, as a servers.cfg posted anywhere would
+	// ONLINE PLAY IS A BUILD'S CHOICE, never a file's or a switch's. Added 2026-11-11 for the AvP port: online play is
+	// off in beta.2, and a file alone mustn't turn it on, as a servers.cfg posted anywhere would
 	// otherwise switch on, in a published build, an online client whose open items are parked. Only a build made with the define
-	// AVPX_ONLINE_PLAY reads servers.cfg. AvP.vcxproj makes the define only for /p:AvpxOnlinePlay=1, which our own builds for online runs
+	// AVPX_ONLINE_PLAY reads servers.cfg. AvP.vcxproj makes the define only for /p:AvpxOnlinePlay=1, which the test builds for online runs
 	// ask for, and no workflow or packaging script ever does (tools/check-online-play.ps1, rule O). Any other build never opens the file,
 	// whatever is beside bin and whatever the command line says (-dev included: it decides nothing online, rule D), and goes on exactly
 	// as if there were no servers.cfg. It's a function, not an #if around the read, so every build compiles both ways, and no compiler or
@@ -151,6 +151,7 @@ namespace
 #endif
 	}
 
+	// servers.cfg's first good line, the one the list's own state is made from; NULL if there's none. The file is read the first time this is asked, and kept for the run; a build that plays no online games never opens it.
 	const ServersCfgServer *Server(void)
 	{
 		if (!theServer.read)
@@ -206,6 +207,7 @@ namespace
 	}
 }
 
+// The list's own records, and the thread that makes every call to a server: what a host's game shows, the words for the log and the pages, each server's key, and what the two threads share.
 namespace
 {
 	// What the list shows of a host's game, with what proves the room is its own
@@ -228,7 +230,7 @@ namespace
 		uint8_t hostId[kNetIdentityIdBytes];   // the room's game identity's whole id, as it was when the room opened
 	};
 
-	// Added 2026-11-09 by Melanikus for the AvP port: whether two of the list's text fields of the same size say the same, read only within
+	// Added 2026-11-09 for the AvP port: whether two of the list's text fields of the same size say the same, read only within
 	// that size, so a field that somehow had no end could never be read past it (Snyk Code: improper null termination). The compiler
 	// refuses two fields of different sizes.
 	template <size_t N>
@@ -268,34 +270,34 @@ namespace
 
 	// Words for the log and the page. Fixed words of the game's own: what a server says is never shown or written down.
 	const char *const kNoServer = "no relay server is set";
-	const char *const kCantReach = "the relay server couldn't be reached";
-	// Modified 2026-11-10 by Melanikus for the AvP port (#175): the secure connection itself failed (such as a TLS version neither side
+	const char *const kCantReach = "the relay server couldn't be reached";   // the server's address couldn't be reached
+	// Modified 2026-11-10 for the AvP port (#175): the secure connection itself failed (such as a TLS version neither side
 	// has). Its certificate's rules are switched off, as the server is trusted by its key alone, so a certificate is never the reason
 	const char *const kCertificate = "the relay server's secure connection couldn't be made";
-	const char *const kTooLong = "the relay server took too long to answer";
-	const char *const kTooBig = "the relay server's answer was too big";
-	const char *const kSaidNo = "the relay server said no";
-	const char *const kCantStart = "the game couldn't start a call to the relay server";
-	// Added 2026-11-10 by Melanikus for the AvP port (F1): a Windows that can't be told to fetch nothing for the server's certificate
+	const char *const kTooLong = "the relay server took too long to answer";   // the call timed out
+	const char *const kTooBig = "the relay server's answer was too big";   // an answer bigger than the room for it
+	const char *const kSaidNo = "the relay server said no";   // an answer, but not the one that was asked for
+	const char *const kCantStart = "the game couldn't start a call to the relay server";   // a call that couldn't be started at all
+	// Added 2026-11-10 for the AvP port (F1): a Windows that can't be told to fetch nothing for the server's certificate
 	const char *const kNoChainOff = "this Windows can't be told to fetch nothing for the relay server's certificate, so nothing was sent to it";
-	// Modified 2026-11-10 by Melanikus for the AvP port (#175): the words for the server's key (TRUSTED BY ITS KEY ALONE, above)
+	// Modified 2026-11-10 for the AvP port (#175): the words for the server's key (TRUSTED BY ITS KEY ALONE, above)
 	const char *const kKeyChanged = "the relay server showed another key than the one that matched its line, so nothing was sent to it";
-	const char *const kKeyUnread = "the relay server's key couldn't be read, so nothing was sent to it";
-	const char *const kKeysDontMatch = "the relay server's keys don't match its line in " SERVERS_CFG_FILE_NAME ", so nothing more is sent to it";
-	const char *const kNotCheckedYet = "the relay server's keys haven't been checked yet, so nothing was sent to it";
+	const char *const kKeyUnread = "the relay server's key couldn't be read, so nothing was sent to it";   // its certificate's key couldn't be read
+	const char *const kKeysDontMatch = "the relay server's keys don't match its line in " SERVERS_CFG_FILE_NAME ", so nothing more is sent to it";   // its keys don't prove the line's fingerprint
+	const char *const kNotCheckedYet = "the relay server's keys haven't been checked yet, so nothing was sent to it";   // a later call, before the first has checked the keys
 	const char *const kLineNotAgreed = "you haven't said yes to that server yet, so nothing was sent to it";   // added 2026-11-11
 
 	// Where the server's key stands: not checked yet (only the first call may go), checked and good, or refused for the rest of the run
 	int const kKeyNotChecked = 0;
-	int const kKeyGood = 1;
-	int const kKeyRefused = 2;
-	// The list's own state when the line in use hasn't had its yes (added 2026-11-11 by Melanikus for the AvP port, one model for every
+	int const kKeyGood = 1;   // checked against its line, and good
+	int const kKeyRefused = 2;   // checked, and refused for the rest of the run
+	// The list's own state when the line in use hasn't had its yes (added 2026-11-11 for the AvP port, one model for every
 	// line): it has no server, so nothing is ever sent through it. Each line's calls go on visits of their own, each after its own yes.
 	int const kKeyNoLine = 3;
 
 	struct Shared;
 
-	// Modified 2026-11-10 by Melanikus for the AvP port (#175): what the key check found, for the call that set it going (TRUSTED BY ITS KEY
+	// Modified 2026-11-10 for the AvP port (#175): what the key check found, for the call that set it going (TRUSTED BY ITS KEY
 	// ALONE, at the top of this file). The first call keeps the key the list showed, to be held to the line after; every other call is
 	// held to the key that matched, and closed unsent if the list shows another. Modified 2026-11-11 (all servers' games): each check is
 	// its own server's (owner), and is held to that server's key alone.
@@ -312,7 +314,7 @@ namespace
 	};
 
 	// Everything the two threads share. Made once and never freed: the list's thread may still be using it as the game closes.
-	// Modified 2026-11-11 by Melanikus for the AvP port (the owner's ruling: Find games lists every server servers.cfg names that the player
+	// Modified 2026-11-11 for the AvP port (Find games lists every server servers.cfg names that the player
 	// has said yes to): there's one of these for each such server, each with a thread of its own. The line in use has the one called shared,
 	// for everything (hosting, the relay's keys, its games); every other has one for its games alone (gamesOnly). Nothing is shared
 	// between two of them: each server's key, its checks and its answers are its own, so one server's key can never stand for another's.
@@ -342,7 +344,7 @@ namespace
 		bool relayAsksPassword;   // its relay asks for a password ("password":1 with its keys; added 2026-12-02, the open servers)
 		bool relayWantsPlayerId;  // its relay wants the player's ID first ("playerId":1 with its keys; added 2026-12-03, version 118)
 
-		// A relay's keys, asked for by networking.cpp (RelayList_AskForRelayKeysOn; added 2026-11-09 by Melanikus for the AvP port). Each asking
+		// A relay's keys, asked for by networking.cpp (RelayList_AskForRelayKeysOn; added 2026-11-09 for the AvP port). Each asking
 		// has a number, and an answer says which asking it's for, so an answer to an older one is never taken for the newest.
 		bool keysWanted;
 		char keysRegion[kRelayListRegionLetters + 1];
@@ -386,7 +388,7 @@ namespace
 
 		// News for the main thread to write in the log: the last kMostNews pieces, each a fixed text of the game's own, kept in turn round
 		// the ring. newsNumber is how many pieces there have ever been, so piece n is at news[n % kMostNews].
-		// Modified 2026-11-09 by Melanikus for the AvP port: each piece is a copy of its text, kept with its end, not a pointer to it, so the
+		// Modified 2026-11-09 for the AvP port: each piece is a copy of its text, kept with its end, not a pointer to it, so the
 		// main thread never follows a pointer the list's thread handed it, and never reads past a piece's own room (Snyk Code).
 		char news[kMostNews][kMostNewsLetters + 1];
 		int newsNumber;
@@ -411,15 +413,15 @@ namespace
 		int lineStates[kServersCfgMostLines];
 		const char *lineWhys[kServersCfgMostLines];
 
-		// ONE MODEL FOR EVERY LINE (added 2026-11-11 by Melanikus for the AvP port; the owner's rulings: "all authorized ones show up",
-		// "UNIFY THE UI"). What the pages show of each good line, by its place: the last visit's round trip (-1 for none) and its games.
+		// ONE MODEL FOR EVERY LINE (added 2026-11-11 for the AvP port: every agreed line shows
+		// up, and one interface serves them all). What the pages show of each good line, by its place: the last visit's round trip (-1 for none) and its games.
 		// (Where the player stood with its server's access was here too, asked for by an access request of its own, till version 118, when
 		// that request went: a line its server answered is all a host or a join needs now, LineAnswered below.) Nothing here is kept past
 		// the run, and nothing in it is anything a server sent but the answers' own fixed meanings.
 		int linePings[kServersCfgMostLines];
 		int lineGames[kServersCfgMostLines];
 		// Its relay's region from its last good visit, or "" (relay_list.h, RelayListLineNow.region): the one word here a server sent, read
-		// as a region and kept only when its keys matched the line. Added 2026-11-11 by Melanikus for the AvP port, for the host page.
+		// as a region and kept only when its keys matched the line. Added 2026-11-11 for the AvP port, for the host page.
 		char lineRegions[kServersCfgMostLines][kRelayListRegionLetters + 1];
 		// And whether its relay asks for a password, from the same good visit (relay_list.h, RelayListLineNow.asksPassword). Added
 		// 2026-12-02, the open servers, for the Online page's Password field.
@@ -429,13 +431,13 @@ namespace
 		int pingMs;
 	};
 
-	Shared *shared = NULL;
+	Shared *shared = NULL;   // the line in use's state, and its thread's: NULL until the list starts (Start, below)
 	int newsWritten = 0;   // the main thread's: how many pieces of news it has written
 
 	// ---- The list's thread
 
 	// Leaves a piece of news for the main thread. If more than kMostNews come between two of its looks, the oldest go, and it says how many.
-	// Modified 2026-11-09 by Melanikus for the AvP port: it keeps a copy of the text, at most kMostNewsLetters of it, and ends the copy.
+	// Modified 2026-11-09 for the AvP port: it keeps a copy of the text, at most kMostNewsLetters of it, and ends the copy.
 	// No text is no news. Modified 2026-11-11 (all servers' games): into its own server's news, s.
 	void Tell(Shared *s, const char *news)
 	{
@@ -465,6 +467,7 @@ namespace
 		                      // a server's first call again then, RelayList_WaitBeforeTry); false in every other answer
 	};
 
+	// Closes whichever of a call's three handles are open, request first.
 	void CloseAll(HINTERNET request, HINTERNET connection, HINTERNET session)
 	{
 		if (request)
@@ -483,6 +486,7 @@ namespace
 		}
 	}
 
+	// The words for why a call failed, by WinHTTP's error: its secure connection, a timeout, or anything else as not reached.
 	const char *WhyItFailed(DWORD error)
 	{
 		if (error == ERROR_WINHTTP_SECURE_FAILURE)
@@ -556,24 +560,20 @@ namespace
 		else
 		{
 			// The connection and its secure handshake are done by now, so from here to the answer is about one round trip (added
-			// 2026-11-11 by Melanikus for the AvP port: the pages' ping, for each line)
+			// 2026-11-11 for the AvP port: the pages' ping, for each line)
 			check->sentAt = GetTickCount64();
 		}
 	}
 
-	// Added 2026-11-09 by Melanikus for the AvP port: the call's request, or NULL once the key's check has closed it, so a request that's
+	// Added 2026-11-09 for the AvP port: the call's request, or NULL once the key's check has closed it, so a request that's
 	// been closed is never closed again (CloseAll does nothing with NULL)
 	HINTERNET StillOpen(const KeyCheck &check, HINTERNET request)
 	{
 		return check.closed ? NULL : request;
 	}
 
-	// One HTTPS call to the list. body is sent if there is one. What comes back goes into answer, which has room for room bytes: an
-	// answer longer than that is refused as too big, without the rest being read. check says whether this is the first call, which keeps
-	// the key the list shows (only CheckTheServer makes it), or a later one, which goes only to the key that matched (modified 2026-11-10,
-	// #175).
 	// Where a server's key stands, read under its lock: the main thread can change it too, as the player's yes to the line in use gives
-	// the list's own state that line's server (RelayList_AgreeToTheLineAt). Added 2026-11-11 by Melanikus for the AvP port.
+	// the list's own state that line's server (RelayList_AgreeToTheLineAt). Added 2026-11-11 for the AvP port.
 	int KeyStateOf(Shared *s)
 	{
 		EnterCriticalSection(&s->lock);
@@ -582,6 +582,10 @@ namespace
 		return state;
 	}
 
+	// One HTTPS call to the list. body is sent if there is one. What comes back goes into answer, which has room for room bytes: an
+	// answer longer than that is refused as too big, without the rest being read. check says whether this is the first call, which keeps
+	// the key the list shows (only CheckTheServer makes it), or a later one, which goes only to the key that matched (modified 2026-11-10,
+	// #175).
 	Answer CallChecked(Shared *s, const wchar_t *method, const wchar_t *path, const char *body, char *answer, size_t room, KeyCheck &check)
 	{
 		Answer a = { false, 0, kCantStart, 0, -1 };
@@ -630,7 +634,7 @@ namespace
 			}
 		}
 
-		// No chain for the server's certificate (F1, PO's hostile read, 2026-11-10; added by Melanikus for the AvP port). Before the key's
+		// No chain for the server's certificate (F1, a hostile read, 2026-11-10; added for the AvP port). Before the key's
 		// check (CheckTheKey), Windows builds the certificate's chain, and to build it, it may fetch addresses the certificate itself names
 		// (its AIA), even ones on the player's own network: something sent where the servers.cfg line didn't say, chosen by the server or
 		// by anyone in between. The key alone is the trust, so no chain is needed. It's turned off; on a Windows without that, it's built
@@ -669,7 +673,7 @@ namespace
 		}
 
 		// The key's check goes in first, and only then is Windows told to pass a certificate whatever its issuer, its name, its dates and
-		// what it's for: the key the check reads is what stands in for all of them (the owner's "trust the pin alone")
+		// what it's for: the key the check reads is what stands in for all of them (the pin alone is trusted)
 		check.looked = false;
 		check.matched = false;
 		check.closed = false;
@@ -684,7 +688,7 @@ namespace
 			return a;
 		}
 
-		// Modified 2026-11-09 by Melanikus for the AvP port (Primary's read of the pin): the request goes out with its headers alone. A body,
+		// Modified 2026-11-09 for the AvP port (a review of the pin): the request goes out with its headers alone. A body,
 		// which for a listing holds the room's pass and its owner's token, is written only after the key's check has passed (below), so a
 		// list nobody checked can never be sent one. The headers say how long the body will be, but not what's in it.
 		DWORD_PTR const context = reinterpret_cast<DWORD_PTR>(&check);
@@ -811,7 +815,7 @@ namespace
 		return a;
 	}
 
-	// Added 2026-11-10 by Melanikus for the AvP port (#175): the first call, and the check of the server against its line. GET /v1/relay-keys
+	// Added 2026-11-10 for the AvP port (#175): the first call, and the check of the server against its line. GET /v1/relay-keys
 	// asks for nothing and sends nothing but the request, and gives the keys of the relay on the list's own machine (CRYPTO.md 12.1). The
 	// list's key it was shown and those keys must together make the line's fingerprint (net_server_fingerprint.h). If they do, the key and
 	// the relay's region and keys are kept for the run. If they don't, nothing more is sent to the server for the rest of the run. A call
@@ -828,6 +832,7 @@ namespace
 		return why;
 	}
 
+	// The server's first call, GET /v1/relay-keys, which keeps the key its certificate shows, tried again a few times while it never connects; then the relay's keys it answered must prove the line's fingerprint with that key. NULL once the server is checked and good; otherwise why not, and nothing more goes to it.
 	const char *CheckTheServer(Shared *s)
 	{
 		int const keyNow = KeyStateOf(s);
@@ -946,11 +951,12 @@ namespace
 		int listingNumber;
 	};
 
-	OnTheList onTheList;
+	OnTheList onTheList;   // the list thread's alone
 
 	// The answers to a host's calls: a POST's has the owner, and the others aren't read beyond their status
 	char hostAnswer[kRelayListMostOwnerBytes];
 
+	// A listing as the list's writer takes it (relay_list_text.h): the same fields, pointing into l, which has to outlive it.
 	RelayListListing ListingToSend(const Listing &l)
 	{
 		RelayListListing out;
@@ -975,13 +981,14 @@ namespace
 	Shared *NewServer(const ServersCfgServer &line);   // below, with Start
 	void ForgetTheVisit(Shared *visit);                // below, with Start
 
-	// The line the host's game is listed on (added 2026-11-11 by Melanikus for the AvP port, one model for every line): its own state,
+	// The line the host's game is listed on (added 2026-11-11 for the AvP port, one model for every line): its own state,
 	// made from that line alone when a room opens on it and kept for the room's whole life, so every POST, PUT and DELETE of the listing
 	// goes to that line's server, held to its key. The list's thread's alone. It's wiped and given back once the game is off the list, or
 	// when a room opens on another line, so nothing of one line's hosting is left for the next.
 	Shared *hostServer = NULL;
-	int hostServerPlace = -1;
+	int hostServerPlace = -1;   // and its place among the good lines, -1 for none
 
+	// The host's line's state goes, wiped.
 	void ForgetTheHostLine(void)
 	{
 		if (hostServer)
@@ -993,6 +1000,7 @@ namespace
 		hostServerPlace = -1;
 	}
 
+	// The host's line's state is made from that line, unless it's the one in use already.
 	void UseTheHostLine(int place, const ServersCfgServer &line)
 	{
 		if (hostServer && hostServerPlace == place)
@@ -1068,6 +1076,7 @@ namespace
 		return false;
 	}
 
+	// DELETE /v1/games, with the "owner" the POST gave back: the host's game comes off the list, and the log says whether it did.
 	void TakeOffTheList(void)
 	{
 		char body[kRelayListMostBodyBytes + 1];
@@ -1097,8 +1106,8 @@ namespace
 		}
 	}
 
-	// ---- THE VISITS. Added 2026-11-11 by Melanikus for the AvP port (the owner's ruling: Find games lists every server servers.cfg names
-	// that the player has said yes to; "all servers go through the same pipeline"). On a find, this thread visits each of those lines, one
+	// ---- THE VISITS. Added 2026-11-11 for the AvP port (Find games lists every server servers.cfg names
+	// that the player has said yes to, and every server goes through the same code). On a find, this thread visits each of those lines, one
 	// after another, in the file's order. A visit is a server's state made fresh from its line alone (NewServer: its address, ports and
 	// fingerprint, its key not checked), with its own key checks and answers. It checks the server's key against its line (CheckTheServer),
 	// asks for its games held to that key (Call), and copies them out, each tagged with its line. Then everything of it is wiped and given
@@ -1149,6 +1158,7 @@ namespace
 		}
 	}
 
+	// A find: each line the player said yes to is visited in turn, its own state made for the visit and wiped after, and its games, round trip, region and password's need are kept by its place for the main thread, which takes them all at once.
 	void VisitEveryLine(void)
 	{
 		// The lines to visit, as the main thread chose them when the find was asked, each one the player has said yes to
@@ -1220,7 +1230,7 @@ namespace
 		LeaveCriticalSection(&shared->lock);
 	}
 
-	// Added 2026-11-09 by Melanikus for the AvP port (protocol version 2's draft, step 7): a relay's static public keys, for networking.cpp.
+	// Added 2026-11-09 for the AvP port (protocol version 2's draft, step 7): a relay's static public keys, for networking.cpp.
 	// Modified 2026-11-10 (#175): they're the keys the server's check took (CheckTheServer), which its line's fingerprint has already
 	// proved, so nothing more is asked for. Modified 2026-11-11 (one model for every line): they're fetched on a visit to the line they're
 	// asked for, the game's own (or the host's), never a line "in use": that line's state made fresh from it alone, its server checked
@@ -1255,7 +1265,7 @@ namespace
 		shared->keysAnswered = asking;
 		shared->keysAnsweredPlace = place;
 
-		// Its round trip, the line's ping as the pages show it, from this visit as from any (added 2026-11-11 by Melanikus for the AvP port:
+		// Its round trip, the line's ping as the pages show it, from this visit as from any (added 2026-11-11 for the AvP port:
 		// only a find's visits gave one, so a line asked only for its keys or its access showed "no ping yet" whatever it had answered)
 		if (place >= 0 && place < kServersCfgMostLines)
 		{
@@ -1278,6 +1288,7 @@ namespace
 		}
 	}
 
+	// The list's thread: it sleeps until the main thread wakes it (or 10 s, to try a failed listing again), takes what's wanted under the lock, then makes the calls: the game off the list, the listing sent, the server checked, a find, the relay's keys.
 	DWORD WINAPI ListThread(void *)
 	{
 		bool tryAgainLater = false;
@@ -1311,7 +1322,7 @@ namespace
 			bool const find = shared->findWanted;
 			shared->findWanted = false;
 
-			// A relay's keys, for the channel to the relay (added 2026-11-09 by Melanikus for the AvP port)
+			// A relay's keys, for the channel to the relay (added 2026-11-09 for the AvP port)
 			bool const keys = shared->keysWanted;
 			shared->keysWanted = false;
 			char keysRegion[kRelayListRegionLetters + 1];
@@ -1390,17 +1401,18 @@ namespace
 		}
 	}
 
-	// Makes the store and starts the thread, the first time either is needed. False if there's no server, or it can't start. Modified
-	// 2026-11-10 by Melanikus for the AvP port (#175): the server is a servers.cfg line (Server says when there's one).
-	// THE PLAYER'S YES (#175's last part; servers_trust.h says what it is and how it's kept). Added 2026-11-10 by Melanikus for the AvP
+	// Makes the store and starts the thread, the first time either is needed (Start, below). This line also ends the list's thread's
+	// part of this file, for relay_list_test's cut. Modified 2026-11-10 for the AvP port (#175): the server is a servers.cfg line (Server
+	// says when there's one).
+	// THE PLAYER'S YES (#175's last part; servers_trust.h says what it is and how it's kept). Added 2026-11-10 for the AvP
 	// port. Until the line has had it, the list isn't started (Start, below), so nothing at all goes to the line's server or its relay.
 	// Only the main thread reads or changes these, and the list's thread starts only after the yes.
 	ServersTrustYeses yeses;
-	bool yesesRead = false;
+	bool yesesRead = false;   // whether the yeses have been read from their file this run
 
 	// (What a yes to a line is, LineHash, is with the server's own code at the top of this file.)
 
-	// A Hudson run's yes page (yespage=, hudson_plan.h; added 2026-11-10 by Melanikus (Third) for the AvP port, for the owner's rehearsal of
+	// A Hudson run's yes page (yespage=, hudson_plan.h; added 2026-11-10 for the AvP port, for a rehearsal of
 	// beta.2's screens). A Hudson run's line is agreed without a yes, as nobody is there to answer, unless the run asks to see the yes page
 	// as a player would (HudsonTest_RelayListShowsTheYesPage, below). Then it's agreed only after the run's own press of Yes, which is held
 	// here, for this run alone: never added to the kept yeses, and never written to servers-trusted.cfg, so a test run can't leave a yes
@@ -1411,7 +1423,7 @@ namespace
 	// Whether a line may be used: a Hudson run's always (nobody is there to answer), or with yespage= only after its own Yes this run;
 	// anyone else's only once the player has said yes to it. The kept yeses are read the first time this is asked; a file that can't be
 	// used counts as none, so every line is asked about again.
-	// OURS OPEN, ADDED ONES ASK (2026-12-02, with the open servers). Our own server, New York (Frankfurt was taken down 2026-12-03), needs
+	// SHIPPED ONES OPEN, ADDED ONES ASK (2026-12-02, with the open servers). The game's own server, New York (Frankfurt was taken down 2026-12-03), needs
 	// no yes: it's the game's own list (ShippedServers, compiled in), told by its address, both ports and pinned key, never by anything
 	// servers.cfg says of it, and its pinned key is still checked before a byte goes (CheckTheServer). A line added BY HAND, even one with
 	// a good pin of its own, still asks once, and the yes is kept per PC: servers.cfg is a file anyone can be told to replace ("put this
@@ -1447,7 +1459,7 @@ namespace
 	}
 
 	// A server's state, made fresh from its servers.cfg line alone: for the line in use (Start) and for each visit (VisitEveryLine). Added
-	// 2026-11-11 by Melanikus for the AvP port: it was Start's own, and the visits are made the same way, so a server is written in this
+	// 2026-11-11 for the AvP port: it was Start's own, and the visits are made the same way, so a server is written in this
 	// one place. NULL if it can't be made. Its key isn't checked yet, so only its first call may go (CallChecked).
 	Shared *NewServer(const ServersCfgServer &line)
 	{
@@ -1473,7 +1485,7 @@ namespace
 		made->keyState = kKeyNotChecked;
 		made->pingMs = -1;
 
-		// The version is fixed for the run (added 2026-11-09 by Melanikus for the AvP port; networking.h)
+		// The version is fixed for the run (added 2026-11-09 for the AvP port; networking.h)
 		made->version = kMultiplayerVersion;
 		return made;
 	}
@@ -1486,6 +1498,8 @@ namespace
 		delete visit;
 	}
 
+	// Makes the line in use's state and starts the list's thread, once; true if they're going already. False if there's no server, or the
+	// thread can't start.
 	bool Start(void)
 	{
 		if (shared)
@@ -1493,8 +1507,8 @@ namespace
 			return true;
 		}
 
-		// Nothing goes to a line's server or its relay before the player's yes to that line (#175's last part). Modified 2026-11-11 by
-		// Melanikus for the AvP port (one model for every line): the list's thread starts whichever lines have had their yes, as each line's
+		// Nothing goes to a line's server or its relay before the player's yes to that line (#175's last part). Modified 2026-11-11
+		// for the AvP port (one model for every line): the list's thread starts whichever lines have had their yes, as each line's
 		// calls are visits of its own, each asked only after its own yes. The state made here has the line in use's server only once the
 		// player has said yes to it; until then it has none (kKeyNoLine), and nothing is ever sent through it.
 		const ServersCfgServer *const line = Server();
@@ -1520,7 +1534,7 @@ namespace
 		made->wake = CreateEventW(NULL, FALSE, FALSE, NULL);
 		made->endDone = CreateEventW(NULL, FALSE, FALSE, NULL);
 
-		// The thread starts only once its two events are made. Modified 2026-11-10 by Melanikus for the AvP port (#175 2b): when either
+		// The thread starts only once its two events are made. Modified 2026-11-10 for the AvP port (#175 2b): when either
 		// step fails, everything made for the list is given back in this one place, whichever step it was. It used to be left behind, with
 		// its lock and any event made, and the menus ask again with every Find games, so a PC short of handles lost more each time.
 		HANDLE thread = NULL;
@@ -1580,7 +1594,7 @@ namespace
 			newsWritten = oldestKept;
 		}
 
-		// Modified 2026-11-09 by Melanikus for the AvP port (Snyk Code): each piece is a copy, kept with its end (Tell). It's ended again here
+		// Modified 2026-11-09 for the AvP port (Snyk Code): each piece is a copy, kept with its end (Tell). It's ended again here
 		// at the last place of its room, so even a piece that had somehow lost its end could never be read past its room.
 		for (; newsWritten < number; newsWritten++)
 		{
@@ -1590,6 +1604,7 @@ namespace
 		}
 	}
 
+	// The list's thread is woken, and the news it left is written in the log.
 	void Wake(void)
 	{
 		SetEvent(shared->wake);
@@ -1599,10 +1614,10 @@ namespace
 	// The room's game identity's whole id, from RelayList_HostIdentity, and whether one has been given (#213: made fresh for each room).
 	// Only the main thread uses these.
 	uint8_t hostIdentity[kNetIdentityIdBytes];
-	bool hostIdentityGiven = false;
+	bool hostIdentityGiven = false;   // and whether one has been given
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port: see relay_list.h
+// Added 2026-11-09 for the AvP port: see relay_list.h
 void RelayList_HostIdentity(const uint8_t hostId[kNetIdentityIdBytes])
 {
 	hostIdentityGiven = false;
@@ -1621,6 +1636,7 @@ void RelayList_HostIdentity(const uint8_t hostId[kNetIdentityIdBytes])
 	}
 }
 
+// The relay has given the host its room (relay_list.h): what networking.cpp hands over is checked, and the room's line, region, code, pass and the game as it is now go to the list's thread to be listed.
 void RelayList_HostRoomOpened(const char *region, const char code[kRelayCodeLetters], const uint8_t pass[kRelayListSecretBytes], uint64_t passTime,
 	int hostMs, const SessionDescription &session)
 {
@@ -1630,8 +1646,8 @@ void RelayList_HostRoomOpened(const char *region, const char code[kRelayCodeLett
 		return;
 	}
 
-	// A listing without the host's id would send its joiners to a host they can't check, so it isn't sent at all (modified 2026-11-10 by
-	// Melanikus for the AvP port, #175 PR 3a: every listing, since version 1's, which had no id, went).
+	// A listing without the host's id would send its joiners to a host they can't check, so it isn't sent at all (modified 2026-11-10
+	// for the AvP port, #175 PR 3a: every listing, since version 1's, which had no id, went).
 	// (Modified 2026-12-03 for the AvP port: since version 118 the identity is this game's own, made for it alone, never a run's.)
 	if (!hostIdentityGiven)
 	{
@@ -1645,7 +1661,7 @@ void RelayList_HostRoomOpened(const char *region, const char code[kRelayCodeLett
 	}
 
 	// The line the room is on: the one the player chose to host on (RelayList_HostOn), and only while it's approved. With none chosen,
-	// nothing is listed anywhere: there's no default and no automatic choice (the owner, 2026-11-11: "No auto choice, they choose").
+	// nothing is listed anywhere: there's no default and no automatic choice (2026-11-11: nothing is chosen for the player).
 	int const place = RelayList_HostLine();
 
 	if (place < 0)
@@ -1677,6 +1693,7 @@ void RelayList_HostRoomOpened(const char *region, const char code[kRelayCodeLett
 	Wake();
 }
 
+// A newer pass for the listing (relay_list.h): the list's thread sends the listing again with it.
 void RelayList_HostKept(const uint8_t pass[kRelayListSecretBytes], uint64_t passTime, int hostMs)
 {
 	if (!shared || !pass)
@@ -1703,6 +1720,7 @@ void RelayList_HostKept(const uint8_t pass[kRelayListSecretBytes], uint64_t pass
 	}
 }
 
+// The game as it is now (relay_list.h): the listing changes, and the list's thread is woken, only when what the list shows has changed.
 void RelayList_HostSessionNow(const SessionDescription &session)
 {
 	if (!shared)
@@ -1737,6 +1755,7 @@ void RelayList_HostSessionNow(const SessionDescription &session)
 	WriteTheNews();
 }
 
+// The room has ended (relay_list.h): the list's thread takes the game off the list.
 void RelayList_HostRoomClosed(void)
 {
 	hostRoomLine = -1;
@@ -1770,7 +1789,7 @@ void RelayList_HostRoomClosed(void)
 	WriteTheNews();
 }
 
-// Modified 2026-11-09 by Melanikus for the AvP port: see relay_list.h. The list's thread does the DELETE, so this only waits for it.
+// Modified 2026-11-09 for the AvP port: see relay_list.h. The list's thread does the DELETE, so this only waits for it.
 void RelayList_BeforeQuitting(unsigned int mostMs)
 {
 	// Every password typed this run goes as the game ends (added 2026-12-02, the open servers)
@@ -1814,14 +1833,14 @@ void RelayList_BeforeQuitting(unsigned int mostMs)
 }
 
 // A line as the yes page and the server lists show it: its name, its whole address, where it is, and its key's two ends. False, with out
-// wiped, if the address couldn't be shown whole. Added 2026-11-10 by Melanikus for the AvP port (#175 2b): it was the one-line yes call's
+// wiped, if the address couldn't be shown whole. Added 2026-11-10 for the AvP port (#175 2b): it was the one-line yes call's
 // own, and the server lists show their lines the same way.
 static bool ShowTheLine(const ServersCfgServer *line, RelayListLineToAgree *out)
 {
 	memset(out, 0, sizeof(*out));
 
 	// The address as the line says it, with its two ports only when they aren't the usual ones, whole or not at all (relay_list_text.h;
-	// modified 2026-11-10 by Melanikus for the AvP port: it was written here, into 24 bytes, which could cut an address with both ports).
+	// modified 2026-11-10 for the AvP port: it was written here, into 24 bytes, which could cut an address with both ports).
 	// It always fits. If it ever didn't, there'd be no page to show, and still nothing would go to the server: the list starts only after
 	// the yes (Start). It's written first, so out is still all 0 if it's refused.
 	if (!RelayList_ShownAddress(line->address, line->listPort, line->relayPort, out->address, sizeof(out->address)))
@@ -1868,6 +1887,7 @@ bool RelayList_LineToAgreeAt(int place, RelayListLineToAgree *out)
 	return ShowTheLine(&theFile.servers[place], out);
 }
 
+// The player says yes to the line at place (relay_list.h): its hash is kept with the yeses, written to their file (a Hudson run's is held for the run alone), and a line in use gets its server.
 bool RelayList_AgreeToTheLineAt(int place)
 {
 	Server();
@@ -1881,7 +1901,7 @@ bool RelayList_AgreeToTheLineAt(int place)
 	std::string const which = SERVERS_CFG_FILE_NAME " line " + std::to_string(theFile.servers[place].lineNumber);
 
 	// A Hudson run's Yes (yespage=, above) holds for that run alone. It goes nowhere near the kept yeses or their file, so this PC's
-	// player is still asked. Added 2026-11-10 by Melanikus (Third) for the AvP port.
+	// player is still asked. Added 2026-11-10 for the AvP port.
 	if (HudsonRunIsOn)
 	{
 		if (!ServersTrust_Has(hudsonRunYeses, hash) && hudsonRunYeses.count < kServersTrustMostYeses)
@@ -1929,27 +1949,30 @@ bool RelayList_AgreeToTheLineAt(int place)
 		LeaveCriticalSection(&shared->lock);
 	}
 
-	// A line just given its yes is found at once (added 2026-11-11 by Melanikus for the AvP port, the owner's "all authorized ones show
-	// up"): a find from before the yes didn't visit it, so its games and its ping come now, not when the player next leaves the page
+	// A line just given its yes is found at once (added 2026-11-11 for the AvP port, as every agreed line
+	// shows up): a find from before the yes didn't visit it, so its games and its ping come now, not when the player next leaves the page
 	RelayList_FindGames();
 	return true;
 }
 
-// ---- Every servers.cfg line (#175 2b). Added 2026-11-10 by Melanikus for the AvP port: see relay_list.h. These only read what
+// ---- Every servers.cfg line (#175 2b). Added 2026-11-10 for the AvP port: see relay_list.h. These only read what
 // servers.cfg said when it was read (Server, at the top of this file); nothing here contacts anything.
 
+// How many good lines servers.cfg has (relay_list.h).
 int RelayList_LineCount(void)
 {
 	Server();
 	return theFile.serverCount;
 }
 
+// How many lines were refused (relay_list.h).
 int RelayList_RefusedLineCount(void)
 {
 	Server();
 	return theFile.refusedCount;
 }
 
+// A refused line's number and the words for why (relay_list.h); false, with 0 and NULL, for a place out of range.
 bool RelayList_RefusedLineAt(int place, int *lineNumber, const char **words)
 {
 	if (lineNumber)
@@ -1975,6 +1998,7 @@ bool RelayList_RefusedLineAt(int place, int *lineNumber, const char **words)
 	return true;
 }
 
+// Why no line of servers.cfg is used at all (relay_list.h); NULL when the file was read.
 const char *RelayList_FileWords(void)
 {
 	Server();
@@ -1987,16 +2011,19 @@ const char *RelayList_FileWords(void)
 	return theFile.fileRefusal == kServersCfgFileRead ? NULL : ServersCfg_FileWords(theFile.fileRefusal);
 }
 
+// Whether this build plays online at all (relay_list.h).
 bool RelayList_PlaysOnline(void)
 {
 	return ThisBuildPlaysOnline();
 }
 
+// Hudson's yespage= (relay_list.h): this run's line needs its own Yes on the yes page.
 void HudsonTest_RelayListShowsTheYesPage(void)
 {
 	hudsonRunShowsTheYesPage = true;
 }
 
+// A find (relay_list.h): every line with its yes, in the file's order, goes to the list's thread to be visited.
 void RelayList_FindGames(void)
 {
 	if (!Start())
@@ -2047,6 +2074,7 @@ void RelayList_FindGames(void)
 	Wake();
 }
 
+// Once for each find, every agreed line's games (relay_list.h); false while there's no new answer.
 bool RelayList_FoundAllGames(RelayListServerGame *games, int *count)
 {
 	*count = 0;
@@ -2072,7 +2100,7 @@ bool RelayList_FoundAllGames(RelayListServerGame *games, int *count)
 	return ready;
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port (protocol version 2's draft, step 7): see relay_list.h. Modified 2026-11-11 (one model for
+// Added 2026-11-09 for the AvP port (protocol version 2's draft, step 7): see relay_list.h. Modified 2026-11-11 (one model for
 // every line): asked by the line's place, the game's own or the host's, and fetched on a visit to that line alone.
 bool RelayList_AskForRelayKeysOn(int place, const char *region)
 {
@@ -2115,6 +2143,7 @@ bool RelayList_AskForRelayKeysOn(int place, const char *region)
 	return true;
 }
 
+// The relay keys asked for (relay_list.h): kRelayKeysWaiting until they've come; then the line, the region, the keys and whether the relay asks for a password or the player's ID, or why they couldn't be had.
 int RelayList_RelayKeysCameOn(int *place, char region[kRelayListRegionLetters + 1], uint8_t p384[kNetCryptoP384PublicBytes],
 	uint8_t kem[kNetPqKemPublicBytes], bool *asksPassword, bool *wantsPlayerId, const char **why)
 {
@@ -2185,10 +2214,10 @@ bool RelayList_RelayOf(int place, uint32_t *address, int *port)
 	return true;
 }
 
-// Removed 2026-11-10 by Melanikus for the AvP port (#175): RelayList_RelayKeyFingerprint and the -dev setting it read, RelayKey. The relay's
+// Removed 2026-11-10 for the AvP port (#175): RelayList_RelayKeyFingerprint and the -dev setting it read, RelayKey. The relay's
 // keys are proved by the server's servers.cfg line now (CheckTheServer), so nothing is read from AliensVsPredator.cfg about a server.
 
-// Modified 2026-11-09 by Melanikus for the AvP port: see relay_list.h (the page of games found's failure screen)
+// Modified 2026-11-09 for the AvP port: see relay_list.h (the page of games found's failure screen)
 bool RelayList_WhyIsNoConnection(const char *why)
 {
 	// The very words this file hands out, compared as the same words (each is one of the constants above), so no rewording elsewhere
@@ -2201,11 +2230,11 @@ bool RelayList_WhyIsNoConnection(const char *why)
 // one that forgot every answer before a new identity. A server's relay checks each key, and its ban, itself as a player hosts or joins.
 // REMOVED-CODE.md names them, and says where to read them.
 
-// ---- ONE MODEL FOR EVERY LINE: each line's state for the pages, and the line a host hosts on. Added 2026-11-11 by Melanikus for the AvP
-// port (the owner's rulings, 2026-11-11: "all authorized ones show up", "UNIFY THE UI", "they will choose their friends' server", "No auto
-// choice, they choose"). See relay_list.h. Only the main thread calls these; none of them contacts anything.
+// ---- ONE MODEL FOR EVERY LINE: each line's state for the pages, and the line a host hosts on. Added 2026-11-11 for the AvP
+// port (2026-11-11: every agreed line shows up, one interface serves them all, players choose their friends' server, and nothing
+// is chosen for them). See relay_list.h. Only the main thread calls these; none of them contacts anything.
 
-// A line is one of ours (the shipped list, ShippedServers, at the top of this file): the same rule that lets it go without a yes
+// A line is one of the game's own (the shipped list, ShippedServers, at the top of this file): the same rule that lets it go without a yes
 static bool LineIsOurs(int place)
 {
 	return place >= 0 && place < theFile.serverCount && ServersCfg_IsShipped(theFile.servers[place], ShippedServers());
@@ -2227,6 +2256,7 @@ static bool LineAnswered(int place)
 	return state == kRelayLineAnswered;
 }
 
+// What the pages show of a line now (relay_list.h): its state, why, its round trip, its games, its region and whether its relay asks for a password.
 bool RelayList_LineNow(int place, RelayListLineNow *out)
 {
 	if (!out)
@@ -2305,6 +2335,7 @@ void RelayList_PasswordRefusedOn(int place)
 	}
 }
 
+// The lines a host can choose (relay_list.h): each with its yes whose server answered the last find, at most most of them, by place.
 int RelayList_AnsweredLines(int *places, int most)
 {
 	int count = 0;
@@ -2346,6 +2377,7 @@ bool RelayList_HostOn(int place)
 	return true;
 }
 
+// The line a room goes on (relay_list.h): the open room's line while there is one, otherwise the player's choice, if it's still one a host can choose; -1 for none.
 int RelayList_HostLine(void)
 {
 	if (hostRoomLine >= 0)

@@ -1,5 +1,5 @@
-// Where an animated texture's corners are on its picture, between two of its frames. Written 2026-11-08 by Melanikus for the AvP port
-// (issue #97, reported by Bobblen: the lava of Fury 161, the tunnel lights of Earthbound and the predalien sphere of Vaults).
+// Where an animated texture's corners are on its picture, between two of its frames. Written 2026-11-08 for the AvP port
+// (issue #97: the lava of Fury 161, the tunnel lights of Earthbound and the predalien sphere of Vaults).
 //
 // WHAT AN ANIMATED TEXTURE IS: some polygons in the levels move their picture over themselves, frame by frame: the molten lead's flow,
 // a screen, a light. The level file gives each frame a picture and, for each corner of the polygon, a place on that picture, in texels

@@ -1,5 +1,5 @@
 // -dev -relayhost and -dev -relayjoin: a copy of the game that hosts, or joins, through the relay on its own, for tests with nobody at the
-// menus (server card #14: two Hudsons in one co-op game through the relay on one PC). Written 2026-11-09 by Melanikus for the AvP port.
+// menus (server #14: two Hudsons in one co-op game through the relay on one PC). Written 2026-11-09 for the AvP port.
 //
 // WHAT THEY DO.
 //   - -relayhost: the copy hosts by itself. Before it hosts, it asks the list for the relays and waits (at most
@@ -47,7 +47,7 @@ uint32_t const kRelayAutoAskAgainMs = 3000;        // a joiner asks the list for
 uint32_t const kRelayAutoWaitMs = 50;              // how long each wait sleeps between looks
 
 // What the command line asks for, read as whole words (CommandLineHasWord). Nothing without -dev, and neither if it asks for both.
-// Modified 2026-11-09 by Melanikus for the AvP port: -askjoiners asks for a host too (RelayAuto_AsksJoiners).
+// Modified 2026-11-09 for the AvP port: -askjoiners asks for a host too (RelayAuto_AsksJoiners).
 inline int RelayAuto_FromCommandLine(const char *commandLine, bool developer)
 {
 	bool const host = CommandLineHasWord(commandLine, "-relayhost") || CommandLineHasWord(commandLine, "-askjoiners");
@@ -61,7 +61,7 @@ inline int RelayAuto_FromCommandLine(const char *commandLine, bool developer)
 	return host ? kRelayAutoHost : kRelayAutoJoin;
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port: -dev -askjoiners is a host as -dev -relayhost is, but it asks the person at it about each
+// Added 2026-11-09 for the AvP port: -dev -askjoiners is a host as -dev -relayhost is, but it asks the person at it about each
 // joiner (the request to join's yes/no rows), where -relayhost lets every joiner in without asking. That's so the rows can be filmed.
 inline bool RelayAuto_AsksJoiners(const char *commandLine, bool developer)
 {
@@ -107,7 +107,7 @@ void RelayAuto_ReadCommandLine(const char *commandLine, bool developer);
 // kRelayAutoNone, kRelayAutoHost or kRelayAutoJoin
 int RelayAuto_Mode(void);
 
-// Added 2026-11-09 by Melanikus for the AvP port: whether a host copy (-dev -relayhost or -dev -askjoiners) should host by itself now, as
+// Added 2026-11-09 for the AvP port: whether a host copy (-dev -relayhost or -dev -askjoiners) should host by itself now, as
 // the menus start, with nobody at them (menus.cpp, HostByItselfThroughTheRelay). True once only: after its game, the copy waits at the
 // menus like any other. A Hudson run hosts in its own way, before the menus would ask.
 bool RelayAuto_HostsByItselfNow(void);

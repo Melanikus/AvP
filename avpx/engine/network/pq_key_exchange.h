@@ -1,4 +1,4 @@
-// The game's post-quantum key exchange, ML-KEM-1024 (FIPS 203). Written 2026-11-09 by Melanikus for the AvP port.
+// The game's post-quantum key exchange, ML-KEM-1024 (FIPS 203). Written 2026-11-09 for the AvP port.
 //
 // WHAT IT'S FOR. Network protocol version 2 makes each session's keys from two key exchanges at once: the classical one (ECDH on
 // P-384) and this one. A session's keys stay secret unless both are broken, so a future quantum computer that breaks the classical one
@@ -14,7 +14,7 @@
 // - look at every answer, and take anything but "done" as a refusal;
 // - on a refusal, wipe every buffer they were to fill, to zeros, so nothing half-made can be taken for a key or a secret: the length
 //   given, but never more than ML-KEM-1024's own size for that buffer, so a length that's wrong can't make the wipe write past the
-//   buffer's end (Fourth's cold read, 2026-11-09);
+//   buffer's end (a review, 2026-11-09);
 // - give back true for done and false for refused, and the compiler refuses to build a call that ignores which ([[nodiscard]] with
 //   the game's /we4834).
 // The buffers mustn't overlap each other: a call whose buffers share a byte is refused (inputs that are only read may share with each
@@ -30,9 +30,9 @@
 
 // The sizes of ML-KEM-1024, from FIPS 203 (and mlkem_native.h, which pq_key_exchange.cpp checks they match)
 constexpr size_t kPqPublicKeyBytes = 1568;
-constexpr size_t kPqSecretKeyBytes = 3168;
-constexpr size_t kPqCiphertextBytes = 1568;
-constexpr size_t kPqSharedSecretBytes = 32;
+constexpr size_t kPqSecretKeyBytes = 3168;   // the secret key
+constexpr size_t kPqCiphertextBytes = 1568;   // the ciphertext
+constexpr size_t kPqSharedSecretBytes = 32;   // the shared secret
 
 // Makes a new key pair from Windows' random generator, and checks it works before giving it back. False if the generator failed or
 // the check did, and then both buffers are zeros.

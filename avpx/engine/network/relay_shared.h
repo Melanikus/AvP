@@ -1,4 +1,4 @@
-// What the game's two halves of the relay share. Written 2026-11-08 by Melanikus for the AvP port.
+// What the game's two halves of the relay share. Written 2026-11-08 for the AvP port.
 //
 // Many players can't be reached from the internet at all: their provider shares one address between many homes. So a game can go
 // through a relay instead, which carries its packets between the host and each joiner. There are two parts:
@@ -19,12 +19,13 @@
 
 #include "net_relay.h"
 
+// The game's and the list's shared limits, from the relay protocol.
 enum
 {
 	kRelayCodeLetters = static_cast<int>(kNetRelayCodeLetters),  // a game's code, which a joiner picks from the list: 8 code letters
 	kRelayMostPlayers = 8   // the most players in one game the relay carries, the host included
 };
-// (Removed 2026-11-10 by Melanikus for the AvP port, #175: kRelayListPort. The list's port is its server's servers.cfg line's,
+// (Removed 2026-11-10 for the AvP port, #175: kRelayListPort. The list's port is its server's servers.cfg line's,
 // kServersCfgListPort in servers_cfg.h unless the line gives one.)
 
 // The letters a code is made of: 32 of them, with no 0, 1, I or O, so that a code can be read aloud without being mistaken

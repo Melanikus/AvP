@@ -1,4 +1,4 @@
-// Gives a level's flat pictures a feeling of depth. Written 2026-11-04 by Melanikus for the AvP port.
+// Gives a level's flat pictures a feeling of depth. Written 2026-11-04 for the AvP port.
 //
 // A wall in this game is a flat polygon with a picture on it. The rivets and cracks are only painted on, so light falls on them as if they were
 // flat. This looks at each picture while a level loads, guesses the shape the painting shows, and keeps that guess as a second picture beside it,
@@ -35,8 +35,10 @@
 #endif
 #include "logstring.h"
 
+// The one keeper of the game's relief pictures
 TextureRelief textureRelief;
 
+// Bytes a pixel of the pictures worked on: blue, green, red, alpha
 static uint32_t const kBytesPerPixel = 4;
 
 // The largest side that's worked on. The stock levels' pictures are all 128. This keeps a file from asking for more memory and time than a level can
@@ -50,7 +52,9 @@ static texID_t const kMostTextures = 65536;
 // ground the two sides cancel out and the answer is zero. On a slope they don't, and the answer says how steep it is. Rows nearer the middle count for
 // more. The same mask turned on its side, by swapping row and column, measures the slope downwards.
 static int const kMaskSize = 5;
+// How far the mask reaches from the pixel in the middle, each way
 static int const kMaskReach = 2;
+// The mask that measures how steeply a picture's grey changes across a pixel
 static int const kMask[kMaskSize][kMaskSize] =
 {
 	{ -1,  -2, 0,  2, 1 },
@@ -244,11 +248,13 @@ static void MakeNormals(uint8_t const *depth, int width, int height, uint8_t *re
 	}
 }
 
+// True when a picture of this size may be worked on: each side from 1 to the largest side
 bool TextureRelief::SizeIsFine(uint32_t width, uint32_t height)
 {
 	return width >= 1 && height >= 1 && width <= kLargestSide && height <= kLargestSide;
 }
 
+// Works a relief picture out of a picture's pixels: the grey of each pixel (holes filled), its depth, and from that the way it leans. False, with relief untouched, for a null pointer, a size that is not fine or a pitch too short.
 bool TextureRelief::Calculate(uint8_t const *picture, uint32_t picturePitch, uint32_t width, uint32_t height, uint8_t *relief, uint32_t reliefPitch)
 {
 	// SizeIsFine comes first, because it's what makes the sums after it safe
@@ -288,62 +294,74 @@ bool TextureRelief::Calculate(uint8_t const *picture, uint32_t picturePitch, uin
 	return true;
 }
 
+// The limits are kept, no relief on hold: on, auto-generating off
 TextureRelief::TextureRelief(size_t mostBytes, size_t mostHandMadeBytes, size_t mostTries)
 : mostBytesHeld(mostBytes), mostHandMadeBytesHeld(mostHandMadeBytes), limitWasLogged(false), on(true), autoGenerate(false), flatPictureMade(false), flatPicture(0),
   picturesHeld(0), bytesHeld(0), handMadeBytesHeld(0), mostHandMadeTries(mostTries), handMadeTries(0), handMadeBytesTried(0), stoppedTryingWasLogged(false), mapsNotThere(0), levelNumber(1)
 {
 }
 
+// Chooses whether a texture with no hand-made map gets one worked out
 void TextureRelief::SetAutoGenerate(bool wanted)
 {
 	autoGenerate = wanted;
 }
 
+// Whether a texture with no hand-made map gets one worked out
 bool TextureRelief::AutoGenerates() const
 {
 	return autoGenerate;
 }
 
+// How many map files this level has opened
 size_t TextureRelief::HandMadeTriesThisLevel() const
 {
 	return handMadeTries;
 }
 
+// How many bytes of map files this level has read and unpacked
 uint64_t TextureRelief::HandMadeBytesTriedThisLevel() const
 {
 	return handMadeBytesTried;
 }
 
+// How many map files this level looked for that were not there
 size_t TextureRelief::MapsNotThereThisLevel() const
 {
 	return mapsNotThere;
 }
 
+// How many bytes the hand-made maps held come to
 size_t TextureRelief::HandMadeBytesHeld() const
 {
 	return handMadeBytesHeld;
 }
 
+// Turns the relief off: nothing is built after this
 void TextureRelief::TurnOff()
 {
 	on = false;
 }
 
+// True unless the relief is off
 bool TextureRelief::IsOn() const
 {
 	return on;
 }
 
+// True when the surface pass can use relief pictures: it is on and the flat picture can be made
 bool TextureRelief::IsReady() const
 {
 	return on && flatPictureMade;
 }
 
+// How many pictures are held
 size_t TextureRelief::PicturesHeld() const
 {
 	return picturesHeld;
 }
 
+// How many bytes the pictures held come to
 size_t TextureRelief::BytesHeld() const
 {
 	return bytesHeld;
@@ -730,6 +748,7 @@ void TextureRelief::DepthPictureFor(texID_t picture, Entry &entry)
 	}
 }
 
+// Builds a texture's relief picture (if it has none) and its depth map, while a level loads; a number that is not a picture or past the most textures is left out
 void TextureRelief::Build(texID_t picture)
 {
 	if (!on || picture == NO_TEXTURE || picture == MISSING_TEXTURE || picture >= kMostTextures)
@@ -760,6 +779,7 @@ void TextureRelief::Build(texID_t picture)
 	reliefOf[picture].levelCounted = levelNumber;
 }
 
+// The depth map of a texture, or the flat picture when it has none
 texID_t TextureRelief::HeightFor(texID_t picture) const
 {
 	if (picture < reliefOf.size() && reliefOf[picture].height != NO_TEXTURE)
@@ -770,6 +790,7 @@ texID_t TextureRelief::HeightFor(texID_t picture) const
 	return flatPicture;
 }
 
+// The relief picture of a texture, or the flat picture when it has none (or when it was worked out and auto-generating is off)
 texID_t TextureRelief::PictureFor(texID_t picture) const
 {
 	if (picture < reliefOf.size() && reliefOf[picture].relief != NO_TEXTURE && (autoGenerate || !reliefOf[picture].workedOut))
@@ -780,6 +801,7 @@ texID_t TextureRelief::PictureFor(texID_t picture) const
 	return flatPicture;
 }
 
+// Writes what is held to the log, what this level had (hand-made, worked out, flat, depth maps), and starts the next level's allowance
 void TextureRelief::LogWhatIsHeld()
 {
 	if (on)
@@ -832,6 +854,7 @@ void TextureRelief::LogWhatIsHeld()
 	}
 }
 
+// Frees a texture's relief picture and depth map: its number is free for another picture
 void TextureRelief::ForgetPicture(texID_t picture)
 {
 	if (picture < reliefOf.size())
@@ -847,6 +870,7 @@ void TextureRelief::ForgetPicture(texID_t picture)
 	}
 }
 
+// Gives every relief picture back and forgets all counts
 void TextureRelief::ReleaseAll()
 {
 	for (size_t i = 0; i < reliefOf.size(); i++)

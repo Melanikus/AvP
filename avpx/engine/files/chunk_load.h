@@ -8,7 +8,7 @@
 #include "prototyp.h"
 #include "module.h"
 
-extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
+extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;   // the screen's size
 
 #define GLS_NOTINLIST (-1)
 
@@ -16,6 +16,7 @@ extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 // RIF Loading, etc
 ///////////////////
 
+// RIFFHANDLE: a loaded level file, as the game holds it (chunk_load.cpp's _RifHandle); INVALID_RIFFHANDLE for none.
 typedef struct _RifHandle * RIFFHANDLE;
 #define INVALID_RIFFHANDLE 0
 
@@ -24,6 +25,7 @@ typedef struct _RifHandle * RIFFHANDLE;
 
 #define CCF_NOMORPH 0x80000000
 
+// UVCoordType: which corner number ProcessUVCoord is given (projload.cpp): a sprite's or a polygon's, across or down.
 typedef enum UVCoordType
 {
 	UVC_SPRITE_U,
@@ -31,7 +33,7 @@ typedef enum UVCoordType
 	UVC_POLY_U,
 	UVC_POLY_V,
 	
-} UVCOORDTYPE;
+} UVCOORDTYPE;   // its name
 
 // Note: for aesthetic reasons, macros enable one to have all one's fuctions in lower case or captialized, to suit one's style!
 
@@ -45,7 +47,9 @@ typedef enum UVCoordType
 // load a rif file into memory. load_rif is the game's: a file the loader refuses shows a message and stops the game. try_load_rif
 // gives that file back as INVALID_RIFFHANDLE, with nothing shown, for the map editor.
 RIFFHANDLE load_rif (const char * fname);
-RIFFHANDLE try_load_rif (const char * fname);
+RIFFHANDLE try_load_rif (const char * fname);   // see above
+// load_rif_non_env: the same for a file that is not the level itself (a character's or a placed object's): it never becomes the
+// level's file (Env_Chunk); a refused one stops the game too.
 RIFFHANDLE load_rif_non_env (const char * fname);
 #define LoadRIF(s) load_rif(s)
 
@@ -174,34 +178,34 @@ BOOL is_textured(int);
 // Rif loader globals
 /////////////////////
 
-extern unsigned char const * PaletteMapTable;
+extern unsigned char const * PaletteMapTable;   // the level's palette's map, when it has one (chunk_load.cpp)
 
 /////////////////
 // Engine globals
 /////////////////
 
-extern int start_of_loaded_shapes;
+extern int start_of_loaded_shapes;   // where the level's shapes start in mainshapelist (projload.cpp)
 
-extern unsigned char *TextureLightingTable;
+extern unsigned char *TextureLightingTable;   // the lighting table of the pictures (io.cpp)
 
-extern SHAPEHEADER **mainshapelist;
+extern SHAPEHEADER **mainshapelist;   // every shape, by its number (compiled_shapes.cpp)
 
-extern MAPHEADER Map[];
+extern MAPHEADER Map[];   // the game's own map of blocks (compiled_map.cpp)
 
-extern MAPBLOCK8 Player_and_Camera_Type8[];
-extern MAPBLOCK6 Empty_Landscape_Type6;
-extern MAPBLOCK6 Empty_Object_Type6;
-extern MAPBLOCK6 Term_Type6;
+extern MAPBLOCK8 Player_and_Camera_Type8[];   // the player's and the camera's blocks
+extern MAPBLOCK6 Empty_Landscape_Type6;   // an empty block of the landscape
+extern MAPBLOCK6 Empty_Object_Type6;   // an empty block of an object
+extern MAPBLOCK6 Term_Type6;   // the block that ends the map
 
 //extern unsigned char TestPalette[];
 
 #if SupportModules
 
-extern SCENEMODULE MainScene;
-extern MODULE Empty_Module;
-extern MODULE Term_Module;
+extern SCENEMODULE MainScene;   // the level's scene of modules (compiled_map.cpp)
+extern MODULE Empty_Module;   // an empty module
+extern MODULE Term_Module;   // the module that ends the list
 
-extern MODULEMAPBLOCK Empty_Module_Map;
+extern MODULEMAPBLOCK Empty_Module_Map;   // an empty module's map block
 
 #endif
 

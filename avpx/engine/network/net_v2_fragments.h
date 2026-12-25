@@ -1,5 +1,5 @@
 // Protocol version 2's handshake datagrams: every handshake message cut into, and put back together from, datagrams of exactly 1,200
-// bytes. Written 2026-11-09 by Melanikus for the AvP port.
+// bytes. Written 2026-11-09 for the AvP port.
 //
 // WHY. A handshake message is 1.6 to 4.9 KB (A1, with pqIK's sealed static keys, is the biggest: 4,930 bytes in 5 datagrams), more than
 // one datagram should carry. So each one travels as "fragments", and every
@@ -42,38 +42,38 @@
 #include <string.h>
 
 size_t const kNetV2DatagramBytes = 1200;                                     // every handshake datagram, exactly
-size_t const kNetV2HeaderBytes = 36;
+size_t const kNetV2HeaderBytes = 36;   // the header in front of each datagram's part of the message
 size_t const kNetV2PartBytes = kNetV2DatagramBytes - kNetV2HeaderBytes;      // 1,164: the most of the message one datagram carries
-// 5 since pqIK (CRYPTO.md section 6's kMostFragments; modified 2026-11-09 by Melanikus for the AvP port): A1 is 4,930 bytes
+// 5 since pqIK (CRYPTO.md section 6's kMostFragments; modified 2026-11-09 for the AvP port): A1 is 4,930 bytes
 size_t const kNetV2MostFragments = 5;
 size_t const kNetV2MostMessageBytes = kNetV2MostFragments * kNetV2PartBytes;  // 5,820 (kMostHandshakeBytes)
-size_t const kNetV2IdBytes = 8;
-size_t const kNetV2CookieBytes = 16;
+size_t const kNetV2IdBytes = 8;   // a handshake's id, the same in each of its datagrams
+size_t const kNetV2CookieBytes = 16;   // the cookie in each datagram: the relay's, or 16 zeros
 size_t const kNetV2CookieAnswerBytes = 64;                                   // A0', the relay's answer to a COOKIE_ASK
-uint8_t const kNetV2Version = 2;
+uint8_t const kNetV2Version = 2;   // the version byte every datagram carries
 
 // The magics: to and from the relay, and handshake B's end to end
 static const uint8_t kNetV2MagicRelay[4] = { 'A', 'V', 'P', 'R' };
-static const uint8_t kNetV2MagicEndToEnd[4] = { 'A', 'V', 'P', 'E' };
+static const uint8_t kNetV2MagicEndToEnd[4] = { 'A', 'V', 'P', 'E' };   // handshake B's, end to end
 
 // The kinds (CRYPTO.md sections 6 to 8)
 uint8_t const kNetV2KindCookieAsk = 1;   // A0, game to relay
 uint8_t const kNetV2KindCookie = 2;      // A0', relay to game: 64 bytes, not a fragment
-uint8_t const kNetV2KindA1 = 3;
-uint8_t const kNetV2KindA2 = 4;
-uint8_t const kNetV2KindA3 = 5;
+uint8_t const kNetV2KindA1 = 3;   // A1, game to relay: the player's identity, sealed
+uint8_t const kNetV2KindA2 = 4;   // A2, relay to game: the relay proved
+uint8_t const kNetV2KindA3 = 5;   // A3, game to relay: the key confirmation
 uint8_t const kNetV2KindB1 = 16;         // handshake B's are 16 to 20, always 'AVPE'
-uint8_t const kNetV2KindB5 = 20;
+uint8_t const kNetV2KindB5 = 20;   // the last of handshake B's
 uint8_t const kNetV2KindSealed = 32;     // a sealed control message (net_sealed_control.h): 104 bytes, not a fragment
 
-// How many fragments a message of length bytes takes: 1 to 4 for a length the protocol allows
+// How many fragments a message of length bytes takes: 1 to 5 for a length the protocol allows
 inline size_t NetV2_FragmentCount(size_t length)
 {
 	return length == 0 ? 1 : (length + kNetV2PartBytes - 1) / kNetV2PartBytes;
 }
 
 // Writes fragment number index of message (length bytes) into out, a whole 1,200-byte datagram. False, with out all zeros, for anything
-// the protocol can't send: a message over 4,656 bytes, an index past its count, or a missing buffer.
+// the protocol can't send: a message over 5,820 bytes (kNetV2MostMessageBytes), an index past its count, or a missing buffer.
 inline bool NetV2_CutFragment(const uint8_t magic[4], uint8_t kind, const uint8_t id[kNetV2IdBytes], const uint8_t cookie[kNetV2CookieBytes],
 	const uint8_t *message, size_t length, size_t index, uint8_t out[kNetV2DatagramBytes])
 {
@@ -189,6 +189,7 @@ struct NetV2Assembly
 	uint8_t message[kNetV2MostMessageBytes];
 };
 
+// Empties an assembly, every byte 0, so the next message starts afresh.
 inline void NetV2_AssemblyClear(NetV2Assembly *a)
 {
 	memset(a, 0, sizeof(*a));

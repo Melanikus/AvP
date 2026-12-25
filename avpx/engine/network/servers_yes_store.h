@@ -49,6 +49,6 @@ bool ServersYesStore_KeepTo(const wchar_t *path, const ServersTrustYeses &yeses)
 
 // The same, at this PC's own file (WHERE, above), which is what the game uses (relay_list.cpp). In a Hudson run, NoFile and false.
 NetTrustStoreResult ServersYesStore_Load(ServersTrustYeses *out, const char **why);
-bool ServersYesStore_Keep(const ServersTrustYeses &yeses);
+bool ServersYesStore_Keep(const ServersTrustYeses &yeses);   // keeps this PC's own yeses: false in a Hudson run
 
 #endif

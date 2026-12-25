@@ -1,4 +1,4 @@
-// What the host says about the NPCs it runs, and how every other machine draws them. Written 2026-11-06 by Melanikus for the AvP port. See npc_ghosts.cpp.
+// What the host says about the NPCs it runs, and how every other machine draws them. Written 2026-11-06 for the AvP port. See npc_ghosts.cpp.
 
 #ifndef NPC_GHOSTS_H
 #define NPC_GHOSTS_H
@@ -13,7 +13,7 @@ bool NpcGhosts_TypeIsAnNpc(AVP_BEHAVIOUR_TYPE type);
 // ---- On the host
 // Fills in what the message says about this NPC. Gives back false if it isn't one of these kinds.
 bool NpcGhosts_FillState(STRATEGYBLOCK *sbPtr, NETMESSAGE_NPCSTATE *state);
-bool NpcGhosts_FillXenoDeltas(STRATEGYBLOCK *sbPtr, NETMESSAGE_NPCXENODELTAS *deltas);
+bool NpcGhosts_FillXenoDeltas(STRATEGYBLOCK *sbPtr, NETMESSAGE_NPCXENODELTAS *deltas);   // and of a xenoborg's head and arms; false for anything that isn't one
 
 // Which of a xenoborg's five beams are on, one bit each: see kNpcXenoBeamHead. For the real one or a ghost of one, and 0 for anything else.
 int NpcGhosts_XenoBeamsOf(STRATEGYBLOCK const *sbPtr);
@@ -31,8 +31,8 @@ bool NpcGhosts_MarineIsAnAndroid(int model);
 // Gives a new ghost its model. Gives back false if it can't, and then no ghost should be made.
 bool NpcGhosts_MakeModel(NETGHOSTDATABLOCK *ghostData, AVP_BEHAVIOUR_TYPE type, int model);
 
-void NpcGhosts_ApplyState(STRATEGYBLOCK *ghost, NETMESSAGE_NPCSTATE const *state, VECTORCH *position, EULER *orientation);
-void NpcGhosts_ApplyXenoDeltas(STRATEGYBLOCK *ghost, NETMESSAGE_NPCXENODELTAS const *deltas);
-void NpcGhosts_Kill(STRATEGYBLOCK *ghost, int deathCode, int deathTime, int gibbFactor);
+void NpcGhosts_ApplyState(STRATEGYBLOCK *ghost, NETMESSAGE_NPCSTATE const *state, VECTORCH *position, EULER *orientation);   // the host's word on an NPC, drawn on its ghost, each part checked as it's used
+void NpcGhosts_ApplyXenoDeltas(STRATEGYBLOCK *ghost, NETMESSAGE_NPCXENODELTAS const *deltas);   // the host's word on a xenoborg's head and arms
+void NpcGhosts_Kill(STRATEGYBLOCK *ghost, int deathCode, int deathTime, int gibbFactor);   // the host says the NPC has died: its ghost becomes a corpse, or goes
 
 #endif

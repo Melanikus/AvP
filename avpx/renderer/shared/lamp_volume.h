@@ -1,12 +1,12 @@
 // The beam of another marine's lamp, as a shape: a faint cone of light from the lamp to the first thing each part of it meets. Written 2026-11-07
-// by Melanikus for the AvP port.
+// for the AvP port.
 //
 // HOW IT'S MADE. Rays go out from the lamp, spread evenly over the beam: one down the middle, and rings of them round it, out to the beam's edge.
 // Each stops at the first wall it meets. Joining the ends of neighbouring rays makes the pool of light on the wall, and the rays round the edge
 // make the cone's sides, which are the beam you see in the air. Together they're one closed shape. This is the Gouraud view's beam: it needs no
 // shader and no stencil, only colours at the corners. It isn't a shadow volume, but it's made from the same walls the shadows are.
 //
-// HOW IT'S LIT, which the user asked to be soft and faint. The beam rises from nothing just in front of the lamp, then fades along its length. Its
+// HOW IT'S LIT, which is soft and faint. The beam rises from nothing just in front of the lamp, then fades along its length. Its
 // sides fade with how squarely they face the camera, so the beam's edges fade to nothing: seen square on you look through the whole beam, and
 // edge on through none of it. The pool fades out at its rim the way the real light's spot does. Close to the camera it all fades to nothing, so
 // walking into a beam doesn't fill the screen. Where beams cross, the light they add together stops at kLampVolumeMostTogether.
@@ -41,7 +41,7 @@ static const float kLampVolumePullBack = 30.0f;
 static const float kLampVolumeNearestHit = 10.0f;
 
 // How strong the beam is where it's strongest, as a share of the lamp's colour: a little way out from the lamp, in the middle of the beam, seen
-// square on. It's faint: a beam you can see in the air, not a solid shape. The first film had 0.25, and the user asked for it softer and fainter.
+// square on. It's faint: a beam you can see in the air, not a solid shape. The first film had 0.25, and it was made softer and fainter.
 static const float kLampVolumeHaze = 0.12f;
 
 // The beam rises from nothing at the lamp to all its light this far out, in millimetres, so it doesn't start as a hard bright point
@@ -54,6 +54,7 @@ static const float kLampVolumeMostTogether = 0.3f;
 
 // Closer to the camera than the first of these, a corner has no light at all, and from the second on, all of it, in millimetres
 static const float kLampVolumeCameraFadeFrom = 300.0f;
+// The distance, in millimetres, from the camera at which a corner has all its light
 static const float kLampVolumeCameraFadeTo = 1500.0f;
 
 // The rays: one in the middle, then rings of these many, from the middle out to the edge. The pool is made from all their ends. The sides have
@@ -70,6 +71,7 @@ enum
 	kLampVolumeTriangles = kLampVolumeSideTriangles + 8 + (8 + 16) + (16 + 24) + (24 + 32)   // the pool: the middle to the first ring, and between each pair of rings
 };
 
+// How many rays each ring has, from the middle ring out to the edge
 static const int kLampVolumeRing[kLampVolumeRingCount] = { 8, 16, 24, 32 };
 
 // How far from the lamp the sides' corners are, in millimetres, before the last one, which is where its ray ends. Closer together near the lamp,
@@ -77,17 +79,20 @@ static const int kLampVolumeRing[kLampVolumeRingCount] = { 8, 16, 24, 32 };
 // rest of them at its end.
 static const float kLampVolumeStepAt[kLampVolumeSteps - 1] = { 250.0f, 1500.0f, 4000.0f };
 
+// One triangle of the beam, as three places
 struct LampVolumeTriangle
 {
 	float a[3], b[3], c[3];
 };
 
+// One corner of the beam: its place, and its share of the beam's colour
 struct LampVolumeVertex
 {
 	float place[3];
 	float strength;   // from 0 to 1, the share of the beam's colour at this corner
 };
 
+// The dot product of two vectors of three numbers
 static inline float LampVolume_Dot(const float *a, const float *b)
 {
 	return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

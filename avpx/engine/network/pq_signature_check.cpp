@@ -1,6 +1,6 @@
-// Checking the post-quantum half of a signature, ML-DSA-87. Written 2026-11-09 by Melanikus for the AvP port.
+// Checking the post-quantum half of a signature, ML-DSA-87. Written 2026-11-09 for the AvP port.
 // pq_signature_check.h says what it's for and why it's a wrapper.
-// Modified 2026-11-09 by Melanikus for the AvP port (Fourth's cold read, finding 2): the sizes are held to the parameter set the library
+// Modified 2026-11-09 for the AvP port (a review's finding 2): the sizes are held to the parameter set the library
 // was built with.
 
 #include "pq_signature_check.h"
@@ -12,6 +12,7 @@
 static_assert(kPqSignatureBytes == MLDSA_BYTES(MLD_CONFIG_PARAMETER_SET), "an ML-DSA-87 signature is 4,627 bytes");
 static_assert(kPqSignaturePublicKeyBytes == MLDSA_PUBLICKEYBYTES(MLD_CONFIG_PARAMETER_SET), "an ML-DSA-87 public key is 2,592 bytes");
 
+// Whether a signature is good (pq_signature_check.h): every size checked, then mldsa-native's own check.
 bool Pq_SignatureIsValid(uint8_t const *signature, size_t signatureLength, uint8_t const *message, size_t messageLength,
                          uint8_t const *context, size_t contextLength, uint8_t const *publicKey, size_t publicKeyLength)
 {

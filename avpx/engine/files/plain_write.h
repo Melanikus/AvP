@@ -1,5 +1,5 @@
-// A PLAIN WRITE: opening a file to write it in a way that never writes through a link. Written 2026-11-23 by Melanikus (Drake) for
-// the AvP port (card 6, Tao 1 and 3; Vasquez found that FileStream opened its files with a plain CreateFile, and the sweep that followed
+// A PLAIN WRITE: opening a file to write it in a way that never writes through a link. Written 2026-11-23 for
+// the AvP port (Tao 1 and 3; it was found that FileStream opened its files with a plain CreateFile, and the sweep that followed
 // found the same in every way the game writes a file).
 //
 // WHY: a plain CreateFile or fopen follows whatever is at the name. If something put a link there (a symbolic link to another file),
@@ -18,13 +18,13 @@
 //   3. The file opened must lie in the folder held: its final path's folder (asked of its own handle) is the held folder's final path
 //      (asked of the held handle), the whole of it, in any capitals as NTFS compares them (PlainWrite_SameFolder). Opening by a name reads
 //      the path again from its top, so a folder ABOVE the one held, swapped for a junction between the two opens, would lead elsewhere;
-//      that open is refused (and a new file it made there is taken away again). (Frost's review of #294, MUST 1.)
+//      that open is refused (and a new file it made there is taken away again).
 //   4. Everything is written through that one handle.
 //      A NEW file is held with DELETE access too until it is closed (so that one made in the wrong place, step 3, can be taken away through
 //      its own handle): another program may read it meanwhile only if it asks to share deleting (FILE_SHARE_DELETE). Notepad and PowerShell's
-//      Get-Content don't, so they can't open such a file until the game closes it (Frost's nit on c8af6ba2).
+//      Get-Content don't, so they can't open such a file until the game closes it.
 //
-// WHAT IS GUARDED, AND WHAT ISN'T (Bishop 2 and Frost, 2026-11-23): the folder a file goes in, and the file itself, are judged; the folders
+// WHAT IS GUARDED, AND WHAT ISN'T (2026-11-23): the folder a file goes in, and the file itself, are judged; the folders
 // above them are followed as they are. That is on purpose: a player may have their Documents moved by a junction, or kept in OneDrive,
 // and the game must save there. Those folders are the player's own. What this guards against is hostile game data: a map pack, a
 // language.txt, a settings file, a picture in a folder the game writes in. Such data can put a FILE where the game writes (a link, a second
@@ -133,6 +133,7 @@ inline std::string PlainWrite_FolderOf(const std::string &path)
 	return path.substr(0, slash);
 }
 
+// Words for the log: what failed, with the Windows error number.
 inline std::string PlainWrite_Error(const char *what, DWORD error)
 {
 	return std::string(what) + " (Windows error " + std::to_string((unsigned long long)error) + ")";
@@ -172,7 +173,7 @@ inline bool PlainWrite_FinalPath(HANDLE handle, std::wstring *path, DWORD how = 
 // only a to z, so a Documents path with accents compares right). Asked of the two handles, never of names (plain_write.h, step 3).
 // The names as they are on the disk are asked first; where Windows can't give those (normalizing reads each folder above, and a share
 // may not let the player list one), both are asked again as they were opened, which is still the path after every link, so the compare
-// stays sound (Frost's SHOULD 1 on c8af6ba2). why (when it isn't): either words that Windows couldn't say where they are, with its error,
+// stays sound. why (when it isn't): either words that Windows couldn't say where they are, with its error,
 // or that the file isn't in the folder.
 inline bool PlainWrite_SameFolder(HANDLE folder, HANDLE file, std::string *why = NULL)
 {
@@ -548,6 +549,7 @@ inline FILE *PlainWrite_StreamOn(int descriptor, const char *mode)
 #endif
 }
 
+// Closes a file descriptor.
 inline void PlainWrite_CloseDescriptor(int descriptor)
 {
 #ifdef _WIN32
@@ -571,7 +573,7 @@ inline FILE *PlainWrite_FOpen(const std::string &path, const char *mode, std::st
 		return NULL;
 	}
 
-	// C11's "x" (with "w" only): a new file, never one that is there, which "w" alone would empty (Frost's nit on #294)
+	// C11's "x" (with "w" only): a new file, never one that is there, which "w" alone would empty
 	bool const onlyNew = strchr(mode, 'x') != NULL;
 
 	if (onlyNew && mode[0] != 'w')
@@ -677,7 +679,7 @@ inline bool PlainWrite_WriteWholeFile(const std::string &path, const void *bytes
 
 // A copy of the file from, made at to through PlainWrite_Open (onlyNew: only if nothing is there; else what is there is emptied first, if
 // it is a plain file with one name). A plain CopyFile follows a link at to, and writes what it points at. The file copied is read as it is
-// (it is the game's own, the level being saved; card 6's read side judges reads). False, with why set, when either can't be opened, or the
+// (it is the game's own, the level being saved; the read side, PlainRead_Open, judges reads). False, with why set, when either can't be opened, or the
 // copy isn't whole.
 inline bool PlainWrite_CopyFile(const std::string &from, const std::string &to, bool onlyNew, std::string *why)
 {

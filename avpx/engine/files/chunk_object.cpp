@@ -1,12 +1,12 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
-//   a track's sound's ranges past FarthestPlace are put there, and the level loads, saying so (R-RIF-2): they refused it
-//   a module's data takes out an AI slave chunk that found no master, and the module is an AI room of its own (R-RIF-2): it was refused
+//   a track's sound's ranges past FarthestPlace are put there, and the level loads, saying so: they refused it
+//   a module's data takes out an AI slave chunk that found no master, and the module is an AI room of its own: it was refused
 // Modified 2026-12-06 for the AvP port:
 //   numbers the file keeps as 4 bytes are read and written as 4 bytes (uint32_t), never as an unsigned long, which is 8 bytes on some systems
 //   an object's module data is only made inside an object: the module chunks inside it take the chunk holding it for one
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   object headers in level files are read without going past their end, and names and other text are
 //   copied using their exact measured length, so they always fit; code only the level editor used was removed
 //   a child chunk whose size cannot be real is refused
@@ -24,7 +24,7 @@
 //   chunk.hpp says
 //   every turn an object, a track or an alternative location gives has to fit, as CheckTurn in chunk.hpp says
 //   a module's amount of echo has to be a real number
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   an item in a module's list of what it can see may have no flags, and a module only the flags a level maker can set
 // Modified 2026-12-06 for the AvP port:
 //   an object's notes are written back without reading past their end
@@ -93,10 +93,12 @@ Object_Chunk::Object_Chunk(Chunk_With_Children * parent, const char *data, size_
 
 }
 
+// Object_Chunk::~Object_Chunk: has nothing of its own to let go; its children are let go of as a chunk with children.
 Object_Chunk::~Object_Chunk()
 {
 }
 
+// Object_Chunk::get_header: its header chunk, or none.
 Object_Header_Chunk * Object_Chunk::get_header()
 {
 	
@@ -105,6 +107,7 @@ Object_Header_Chunk * Object_Chunk::get_header()
 
 }
 
+// Object_Chunk::get_assoc_shape: the shape its header names, or none.
 Shape_Chunk * Object_Chunk::get_assoc_shape()
 {
 	if (!get_header()) return 0;
@@ -113,6 +116,7 @@ Shape_Chunk * Object_Chunk::get_assoc_shape()
 
 }
 
+// Object_Chunk::assoc_with_shape: makes it the object of a shape, leaving its old one.
 BOOL Object_Chunk::assoc_with_shape (Shape_Chunk * shpch)
 {
 	Object_Header_Chunk * obhead = get_header();
@@ -170,6 +174,7 @@ BOOL Object_Chunk::assoc_with_shape_first_time (Shape_Chunk * shpch)
 	return 1;
 }
 
+// Object_Chunk::deassoc_with_shape: it is no longer the object of a shape.
 BOOL Object_Chunk::deassoc_with_shape (Shape_Chunk * shpch)
 {
 	Shape_Header_Chunk * shphead = shpch->get_header();
@@ -191,6 +196,7 @@ BOOL Object_Chunk::deassoc_with_shape (Shape_Chunk * shpch)
 
 	
 
+// Object_Chunk::set_lock_user: writes the user's name into its header, 16 letters at most.
 void Object_Chunk::set_lock_user (char * user)
 {
 	Object_Header_Chunk * hdptr = get_header();
@@ -203,6 +209,7 @@ void Object_Chunk::set_lock_user (char * user)
 }	
 
 
+// Object_Chunk::inc_v_no: its header's version number one more.
 BOOL Object_Chunk::inc_v_no ()
 {
 	Object_Header_Chunk * hdptr = get_header();
@@ -214,6 +221,7 @@ BOOL Object_Chunk::inc_v_no ()
 	return (TRUE);
 }
 
+// Object_Chunk::same_and_updated: whether another chunk is this object, by name, with a higher version.
 BOOL Object_Chunk::same_and_updated(Object_Chunk & obj)
 {
 	
@@ -230,6 +238,7 @@ BOOL Object_Chunk::same_and_updated(Object_Chunk & obj)
 
 }
 
+// Object_Chunk::assoc_with_shape_no: finds the shape of the file its header's shape number names, and makes it this object's.
 BOOL Object_Chunk::assoc_with_shape_no(File_Chunk *fc)
 {
 	Object_Header_Chunk * hdptr = get_header();
@@ -269,6 +278,7 @@ BOOL Object_Chunk::assoc_with_shape_no(File_Chunk *fc)
 
 
 
+// Object_Chunk::post_input_processing: finishes once the whole file is read.
 void Object_Chunk::post_input_processing()
 {
 	CalculateID();	
@@ -282,6 +292,7 @@ void Object_Chunk::post_input_processing()
 }
 
 
+// Object_Chunk::get_vmod_chunk: its module's list of what it can see, or none.
 VModule_Array_Chunk * Object_Chunk::get_vmod_chunk()
 {
 	Object_Module_Data_Chunk * omdc = 0;
@@ -302,6 +313,7 @@ VModule_Array_Chunk * Object_Chunk::get_vmod_chunk()
 	
 }
 
+// Object_Chunk::destroy: takes this object out of every other object's list of what it can see, before it goes: the jumps past it move one back, and a list left empty goes.
 void Object_Chunk::destroy(File_Chunk * fc)
 {
 	List<Chunk *> cl;
@@ -394,6 +406,7 @@ void Object_Chunk::destroy(File_Chunk * fc)
 }
 
 
+// Object_Chunk::update_my_chunkobject: takes another object's data, keeping its own number, and makes its ID again.
 void Object_Chunk::update_my_chunkobject(ChunkObject & cob)
 {
 	//store the object's index , so that it doesn't get lost
@@ -496,6 +509,7 @@ flags(0), version_no (0), associated_shape (0)
 }
 
 
+// Object_Header_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Object_Header_Chunk::size_chunk()
 {
 	size_t length = 72;
@@ -509,6 +523,7 @@ size_t Object_Header_Chunk::size_chunk()
 	return length;
 }
 
+// Object_Header_Chunk::output_chunk: writes it to a file.
 BOOL Object_Header_Chunk::output_chunk (HANDLE & hand)
 {
 	DWORD junk;
@@ -526,6 +541,7 @@ BOOL Object_Header_Chunk::output_chunk (HANDLE & hand)
 	return TRUE;
 }
 
+// Object_Header_Chunk::fill_data_block: writes its bytes into a block.
 void Object_Header_Chunk::fill_data_block ( char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -558,6 +574,7 @@ void Object_Header_Chunk::fill_data_block ( char * data_start)
 	memcpy (data_start, object_data->o_name, strlen(object_data->o_name) + 1);
 }
 
+// Object_Header_Chunk::prepare_for_output: gets ready to be written.
 void Object_Header_Chunk::prepare_for_output()
 {
 	version_no ++;
@@ -611,6 +628,7 @@ Object_Notes_Chunk::Object_Notes_Chunk (Chunk_With_Children * parent,
 
 }
 
+// Object_Notes_Chunk::fill_data_block: writes its bytes into a block.
 void Object_Notes_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -631,11 +649,13 @@ void Object_Notes_Chunk::fill_data_block (char * data_start)
 	memset(data_start + notes, 0, room - notes);
 }
 
+// Object_Notes_Chunk::~Object_Notes_Chunk: lets what it holds go.
 Object_Notes_Chunk::~Object_Notes_Chunk ()
 {
 	delete[] data_store;
 }
 
+// Object_Notes_Chunk::output_chunk: writes it to a file.
 BOOL Object_Notes_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -697,7 +717,7 @@ Object_Module_Data_Chunk::Object_Module_Data_Chunk (Chunk_With_Children * parent
 // can't be taken out of the list while the walk still holds it. Nothing keeps it: it was never put in a master's list. The module is
 // then what every module with no slave chunk is, an AI room of its own (the AI setup, projload.cpp), and a save writes it without the
 // link. A slave chunk too small to read is kept as plain bytes (not a slave chunk at all, so dynamic_cast gives none) and has refused the
-// level already, so it's left as it is. (Added 2026-12-12 for the AvP port, R-RIF-2: the level was refused.)
+// level already, so it's left as it is. (Added 2026-12-12 for the AvP port: the level was refused.)
 void Object_Module_Data_Chunk::post_input_processing()
 {
 	Chunk_With_Children::post_input_processing();
@@ -736,6 +756,7 @@ VModule_Array_Chunk::VModule_Array_Chunk(Object_Module_Data_Chunk * parent, VMod
 }
 
 
+// VModule_Array_Chunk::fill_data_block: writes its bytes into a block.
 void VModule_Array_Chunk::fill_data_block (char *data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -769,6 +790,7 @@ void VModule_Array_Chunk::fill_data_block (char *data_start)
 }
 
 
+// VModule_Array_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t VModule_Array_Chunk::size_chunk()
 {
 	chunk_size =16+16*num_array_items;
@@ -776,6 +798,7 @@ size_t VModule_Array_Chunk::size_chunk()
 		
 }
 
+// VModule_Array_Chunk::VModule_Array_Chunk: reads a module's list of what it can see from its bytes in the file: the count has to fit inside the chunk (ReadListCount), and a jump along the list has to go forward, no further than its end.
 VModule_Array_Chunk::VModule_Array_Chunk (Chunk_With_Children * parent, const char * vmdata, size_t vmsize)
 : Chunk (parent, "VMDARRAY")
 {
@@ -807,7 +830,7 @@ VModule_Array_Chunk::VModule_Array_Chunk (Chunk_With_Children * parent, const ch
 
 		// An item's flags belong to the game while it runs: whether it has already turned the branch's number into a place in the list
 		// (module.h). A file has no business setting them, and none of the 299,874 items in the game's own levels sets any, so any flag
-		// at all refuses the level. Added 2026-11-14 by Melanikus for the AvP port.
+		// at all refuses the level. Added 2026-11-14 for the AvP port.
 		if (vmod_array[i].flags != 0)
 		{
 			RefuseTheLevelFor(0, "a module list item's flags (VMDARRAY)", vmdata - 4, "aren't 0: they're the game's own, set while it runs");
@@ -820,6 +843,7 @@ VModule_Array_Chunk::VModule_Array_Chunk (Chunk_With_Children * parent, const ch
 
 }
 
+// VModule_Array_Chunk::~VModule_Array_Chunk: lets what it holds go.
 VModule_Array_Chunk::~VModule_Array_Chunk ()
 {
 	delete[] vmod_array;
@@ -860,12 +884,14 @@ void Adjacent_Module_Entry_Points_Chunk::fill_data_block (char *data_start)
 }
 
 
+// Adjacent_Module_Entry_Points_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Adjacent_Module_Entry_Points_Chunk::size_chunk()
 {
 	chunk_size = 16+adjacent_modules_list.size()*20;
 	return(chunk_size);
 }
 
+// Adjacent_Module_Entry_Points_Chunk::Adjacent_Module_Entry_Points_Chunk: reads it from its bytes in the file.
 Adjacent_Module_Entry_Points_Chunk::Adjacent_Module_Entry_Points_Chunk (Chunk_With_Children * parent, const char * data, size_t size)
 : Chunk (parent, "ADJMDLEP")
 {
@@ -907,9 +933,10 @@ Module_Flag_Chunk::Module_Flag_Chunk(Object_Module_Data_Chunk* parent)
 // 0x80000000, stairs 0x40000000, sky 0x20000000, fog 0x10000000, a message number 0x0FE00000, not passable 0x00100000, not a doorway
 // 0x00080000, a doorway 0x00040000, sneaky 0x00020000, victory zone 0x00010000, and exclude from the map 0x00000200. The low bits are
 // the game's own state while it runs, such as "already turned its lists' numbers into places" (m_flag_gotptrs, module.h), and a file
-// has no business setting them. All 478 in the game's own levels keep to this. Added 2026-11-14 by Melanikus for the AvP port.
+// has no business setting them. All 478 in the game's own levels keep to this. Added 2026-11-14 for the AvP port.
 static unsigned int const FlagsALevelMayGiveAModule = 0xFFFF0200u;
 
+// Module_Flag_Chunk::Module_Flag_Chunk: reads it from its bytes in the file.
 Module_Flag_Chunk::Module_Flag_Chunk(Chunk_With_Children* parent,const char* data,size_t)
 :Chunk(parent,"MODFLAGS")
 {
@@ -923,6 +950,7 @@ Module_Flag_Chunk::Module_Flag_Chunk(Chunk_With_Children* parent,const char* dat
 	}
 }
 
+// Module_Flag_Chunk::fill_data_block: writes its bytes into a block.
 void Module_Flag_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -947,6 +975,7 @@ Module_Zone_Chunk::Module_Zone_Chunk(Object_Module_Data_Chunk* parent)
 	Zone=spare=0;
 }
 
+// Module_Zone_Chunk::Module_Zone_Chunk: reads it from its bytes in the file.
 Module_Zone_Chunk::Module_Zone_Chunk(Chunk_With_Children* parent,const char* data,size_t)
 :Chunk(parent,"MODZONE")
 {
@@ -955,6 +984,7 @@ Module_Zone_Chunk::Module_Zone_Chunk(Chunk_With_Children* parent,const char* dat
 	spare=*(int*)data;
 }
 
+// Module_Zone_Chunk::fill_data_block: writes its bytes into a block.
 void Module_Zone_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -973,6 +1003,7 @@ void Module_Zone_Chunk::fill_data_block(char* data_start)
 
 ///////////////////////////////////////
 
+// The reader of MODACOUS chunks, Module_Acoustics_Chunk, inside any chunk: holding at least 12 bytes. A chunk that breaks a rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("MODACOUS",Module_Acoustics_Chunk,12)
 
 Module_Acoustics_Chunk::Module_Acoustics_Chunk(Object_Module_Data_Chunk* parent)
@@ -983,6 +1014,7 @@ Module_Acoustics_Chunk::Module_Acoustics_Chunk(Object_Module_Data_Chunk* parent)
 	spare=0;
 }
 
+// Module_Acoustics_Chunk::Module_Acoustics_Chunk: reads it from its bytes in the file.
 Module_Acoustics_Chunk::Module_Acoustics_Chunk(Chunk_With_Children* parent,const char* data,size_t)
 :Chunk(parent,"MODACOUS")
 {
@@ -993,13 +1025,14 @@ Module_Acoustics_Chunk::Module_Acoustics_Chunk(Chunk_With_Children* parent,const
 	spare=*(int*)data;
 
 	// A module's amount of echo has to be a real number: the game compares it to choose what it means, so each answer has to be one
-	// the comparison can give. Told from its bits (real_numbers.h). (Added 2026-11-14 by Melanikus for the AvP port.)
+	// the comparison can give. Told from its bits (real_numbers.h). (Added 2026-11-14 for the AvP port.)
 	if (!IsRealNumber(reverb))
 	{
 		RefuseTheLevelFor(0, "a module's amount of echo (MODACOUS)", data - 4, "isn't a real number");
 	}
 }
 
+// Module_Acoustics_Chunk::fill_data_block: writes its bytes into a block.
 void Module_Acoustics_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1022,6 +1055,7 @@ void Module_Acoustics_Chunk::fill_data_block(char* data_start)
 ///////////////////////////////////////
 
 
+// The reader of OBJTRAK2 chunks, Object_Track_Chunk2, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("OBJTRAK2",Object_Track_Chunk2)
 
 Object_Track_Chunk2::Object_Track_Chunk2(Object_Chunk * parent)
@@ -1032,11 +1066,13 @@ Object_Track_Chunk2::Object_Track_Chunk2(Object_Chunk * parent)
 	flags=timer_start=0;
 }
 
+// Object_Track_Chunk2::~Object_Track_Chunk2: lets what it holds go.
 Object_Track_Chunk2::~Object_Track_Chunk2()
 {
 	delete[] sections;
 }
 
+// Object_Track_Chunk2::fill_data_block: writes its bytes into a block.
 void Object_Track_Chunk2::fill_data_block (char *data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1065,12 +1101,14 @@ void Object_Track_Chunk2::fill_data_block (char *data_start)
 	
 }
 
+// Object_Track_Chunk2::size_chunk: how many bytes it takes written, its heading included.
 size_t Object_Track_Chunk2::size_chunk ()
 {
 	chunk_size = 12 + 12 +num_sections*sizeof(ChunkTrackSection) ;
 	return(chunk_size);
 }
 
+// Object_Track_Chunk2::Object_Track_Chunk2: reads it from its bytes in the file.
 Object_Track_Chunk2::Object_Track_Chunk2 (Chunk_With_Children * parent,const char * data, size_t size)
 : Chunk (parent, "OBJTRAK2")
 {
@@ -1107,7 +1145,7 @@ Object_Track_Chunk2::Object_Track_Chunk2 (Chunk_With_Children * parent,const cha
 		}
 
 		// A section's pivots and the object's offset from them are places too, so they have to be inside the level (CheckPlace, in
-		// chunk.hpp). (Added 2026-11-14 by Melanikus for the AvP port.)
+		// chunk.hpp). (Added 2026-11-14 for the AvP port.)
 		CheckPlace(sections[i].pivot_start);
 		CheckPlace(sections[i].pivot_end);
 		CheckPlace(sections[i].object_offset);
@@ -1156,6 +1194,7 @@ Object_Track_Sound_Chunk::Object_Track_Sound_Chunk(Chunk_With_Children* parent)
 	index=0;
 }
 
+// Object_Track_Sound_Chunk::Object_Track_Sound_Chunk: reads it from its bytes in the file.
 Object_Track_Sound_Chunk::Object_Track_Sound_Chunk(Chunk_With_Children* const parent,const char* data,size_t const chunk_bytes)
 :Chunk(parent,"TRAKSOUN")
 {
@@ -1188,11 +1227,13 @@ Object_Track_Sound_Chunk::Object_Track_Sound_Chunk(Chunk_With_Children* const pa
 
 }
 
+// Object_Track_Sound_Chunk::~Object_Track_Sound_Chunk: lets what it holds go.
 Object_Track_Sound_Chunk::~Object_Track_Sound_Chunk()
 {
 	delete[] wav_name;
 }											 
 
+// Object_Track_Sound_Chunk::fill_data_block: writes its bytes into a block.
 void Object_Track_Sound_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1219,6 +1260,7 @@ void Object_Track_Sound_Chunk::fill_data_block(char* data_start)
 
 }
 
+// Object_Track_Sound_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Object_Track_Sound_Chunk::size_chunk()
 {
 	chunk_size=12+24;
@@ -1227,6 +1269,7 @@ size_t Object_Track_Sound_Chunk::size_chunk()
 }
 ///////////////////////////////////////
 
+// The reader of ALTLOCAT chunks, Object_Alternate_Locations_Chunk, inside any chunk: holding at least 8 bytes. A chunk that breaks a rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("ALTLOCAT",Object_Alternate_Locations_Chunk,8)
 
 Object_Alternate_Locations_Chunk::Object_Alternate_Locations_Chunk(Chunk_With_Children* parent,const char* data,size_t size)
@@ -1255,11 +1298,13 @@ Object_Alternate_Locations_Chunk::Object_Alternate_Locations_Chunk(Chunk_With_Ch
 	}
 }
 
+// Object_Alternate_Locations_Chunk::~Object_Alternate_Locations_Chunk: lets what it holds go.
 Object_Alternate_Locations_Chunk::~Object_Alternate_Locations_Chunk()
 {
 	delete[] locations;
 }
 
+// Object_Alternate_Locations_Chunk::fill_data_block: writes its bytes into a block.
 void Object_Alternate_Locations_Chunk::fill_data_block(char* data)
 {
 	strncpy (data, identifier, 8);
@@ -1285,6 +1330,7 @@ void Object_Alternate_Locations_Chunk::fill_data_block(char* data)
 
 }
 
+// Object_Alternate_Locations_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Object_Alternate_Locations_Chunk::size_chunk()
 {
 	chunk_size=24+num_locations*sizeof(AltObjectLocation);

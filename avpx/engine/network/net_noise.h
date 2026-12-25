@@ -1,5 +1,5 @@
 // The heart of the relay's protocol version 2 handshakes: the running transcript and the keys made from it, as the Noise framework does
-// it. Written 2026-11-09 by Melanikus for the AvP port.
+// it. Written 2026-11-09 for the AvP port.
 //
 // WHAT NOISE IS, in plain words. A handshake is a few messages, and both sides keep two things as it goes:
 //   - h, a fingerprint of everything said so far (a SHA-384 "transcript hash"). Each message is mixed into it (MixHash), so if anyone
@@ -12,8 +12,8 @@
 // This follows CRYPTO.md section 5 (in the AVPx-Dedicated-Server repository), itself the Noise framework's revision 34 (noiseprotocol.org)
 // with SHA-384, AES-256-GCM and the post-quantum tokens of PQNoise. It's game-free, as net_relay.h is, so its test tries every case.
 //
-// THE BYTE-LEVEL CHOICES, all here in one place. CRYPTO.md (242e075) left these open; Third, who owns it, settled them on 2026-11-09,
-// Primary's Java does the same, and Primary's crypto-v2 test vectors are the referee. Third is writing them into CRYPTO.md.
+// THE BYTE-LEVEL CHOICES, all here in one place. CRYPTO.md (242e075) left these open; they were settled on 2026-11-09,
+// the relay's Java does the same, and the crypto-v2 test vectors are the referee. CRYPTO.md has them since.
 //   - MixKey: HKDF-SHA-384 (RFC 5869) with salt ck, the secret as its input, and no info, 80 bytes: the new ck is bytes 0-47, k 48-79.
 //   - A nonce: the 12-byte IV, with its last 8 bytes XORed with n, little-endian (CRYPTO.md's nonce(n)). During a handshake the IV is 0.
 //     (Noise's own AES-GCM puts n big-endian: version 2 differs on purpose.)
@@ -21,7 +21,7 @@
 //     responder-to-initiator secret (48), then the initiator-to-responder IV (12) and the responder-to-initiator IV (12).
 //   - An epoch's key (CRYPTO.md section 9): for every epoch e, 0 included, HKDF-Expand(that direction's secret, "AVPX epoch v2" then e
 //     as 4 bytes little-endian, 32 bytes). The IV stays Split's.
-//   MODIFIED 2026-11-09 by Melanikus for the AvP port (CRYPTO.md 5.1 point 3, Third's a7a369f, from Secondary's reads): Split used to give
+//   MODIFIED 2026-11-09 for the AvP port (CRYPTO.md 5.1 point 3, a7a369f, from a review's reads): Split used to give
 //   two 32-byte keys, and epoch 0 sealed with the very key every later epoch was made from: one key with two jobs. Now a direction's
 //   secret only ever makes keys, and never seals anything itself. It's 48 bytes, the hash's own length, as RFC 5869 asks of a key for
 //   HKDF-Expand.
@@ -39,18 +39,19 @@
 
 // The protocol names (CRYPTO.md section 5): each handshake's h starts as the SHA-384 of its name, so the two can never be mixed up
 // Handshake A, a game and its relay: pqIK since 2026-11-09 (server #24: the player's identity proves an approved player), so h starts
-// apart from the old pqNK's, and a game of one can never finish a handshake with a relay of the other. (Modified 2026-11-09 by Melanikus
+// apart from the old pqNK's, and a game of one can never finish a handshake with a relay of the other. (Modified 2026-11-09
 // for the AvP port.)
 static const char kNetNoiseNameRelay[] = "AVPX_pqIK_P384+MLKEM1024_AESGCM_SHA384_v2";
 static const char kNetNoiseNamePeers[] = "AVPX_pqXX_P384+MLKEM1024_AESGCM_SHA384_v2";   // handshake B, a joiner and its host
 
-static const char kNetNoiseSplitInfo[] = "AVPX split v2";
-static const char kNetNoiseEpochInfo[] = "AVPX epoch v2";
+static const char kNetNoiseSplitInfo[] = "AVPX split v2";   // Split's HKDF label, without its 0
+static const char kNetNoiseEpochInfo[] = "AVPX epoch v2";   // an epoch's HKDF label, before its number
 
 size_t const kNetNoiseMixKeyBytes = 80;      // MixKey's HKDF: the new ck (48), then k (32)
 size_t const kNetNoiseSecretBytes = kNetCryptoHashBytes;   // a direction's secret: 48, SHA-384's length
 size_t const kNetNoiseSplitBytes = 2 * kNetNoiseSecretBytes + 2 * kNetCryptoNonceBytes;   // Split's HKDF: two secrets, then two IVs: 120
 
+// A Noise handshake's state: the transcript hash, the chaining key, and the cipher key with its count of words sealed.
 struct NetNoiseState
 {
 	uint8_t h[kNetCryptoHashBytes];     // the transcript hash
@@ -70,11 +71,13 @@ struct NetNoiseSplit
 	uint8_t responderToInitiatorIv[kNetCryptoNonceBytes];
 };
 
+// Every byte of the state wiped.
 inline void NetNoise_Wipe(NetNoiseState *s)
 {
 	NetCrypto_Wipe(s, sizeof(*s));
 }
 
+// Every byte of Split's keys wiped.
 inline void NetNoise_WipeSplit(NetNoiseSplit *split)
 {
 	NetCrypto_Wipe(split, sizeof(*split));

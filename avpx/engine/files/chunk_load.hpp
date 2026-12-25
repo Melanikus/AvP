@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   removed the code that read a shape stored in a level as a raw copy of memory
 //   a level file can only ask for so many pictures, so its handle keeps count
 // Modified 2026-12-06 for the AvP port:
@@ -20,8 +20,10 @@
 
 class Sprite_Header_Chunk;
 
+// copy_to_module: one object of the file made a module of the scene (chunk_load.cpp).
 extern void copy_to_module (Object_Chunk * ob, int mod_pos, int shplst_pos);
 
+// copy_to_shapeheader: one shape of the file copied into a shape the game draws (chunk_load.cpp).
 extern BOOL copy_to_shapeheader (
 							RIFFHANDLE,
 							ChunkShape const & cshp,
@@ -34,26 +36,29 @@ extern BOOL copy_to_shapeheader (
 							const ChunkObject* object=0	  //object used so that conversion from float to int can be done in world coordinates
 							);
 
+// merge_polygons_in_chunkshape: joins the shape's pairs of triangles (chunk_load.cpp).
 extern void merge_polygons_in_chunkshape (ChunkShape & shp, Shape_Merge_Data_Chunk * smdc);
 
-extern File_Chunk * Env_Chunk;
+extern File_Chunk * Env_Chunk;   // the level's own file
 
-extern double local_scale;
+extern double local_scale;   // the level's scale
 
 // copies shape to msl
 #if SupportMorphing && LOAD_MORPH_SHAPES
+// CTM_ReturnType: what copy_to_mainshapelist gives back: with morphing loaded, where the shape's frames start and where it is in the
+// list, and its morph; otherwise its place in the list.
 typedef struct
 {
 	int start_list_pos;
 	int main_list_pos;
 	MORPHCTRL * mc;
 
-} CTM_ReturnType;
+} CTM_ReturnType;   // see above
 #else
-typedef int CTM_ReturnType;
+typedef int CTM_ReturnType;   // its place in the list
 #endif
 
-CTM_ReturnType copy_to_mainshapelist(RIFFHANDLE,  Shape_Chunk *, int flags,const ChunkObject* object=0);
+CTM_ReturnType copy_to_mainshapelist(RIFFHANDLE,  Shape_Chunk *, int flags,const ChunkObject* object=0);   // see above
 
 // copies sprite to msl
 int copy_sprite_to_mainshapelist(RIFFHANDLE, Sprite_Header_Chunk *, int flags);
@@ -77,11 +82,13 @@ inline unsigned long long BytesPlus(unsigned long long a, unsigned long long b)
 	return a > ULLONG_MAX - b ? ULLONG_MAX : a + b;
 }
 
-inline unsigned long long BytesTimes(unsigned long long a, unsigned long long b)
+inline unsigned long long BytesTimes(unsigned long long a, unsigned long long b)   // see above
 {
 	return a != 0 && b > ULLONG_MAX / a ? ULLONG_MAX : a * b;
 }
 
+// _RifHandle: one loaded level file as the game holds it: the file, its environment, where its palette is, the shapes it copied, and
+// its pictures' numbers.
 struct _RifHandle : Project_RifHandle
 {
 	File_Chunk * fc;
@@ -93,9 +100,9 @@ struct _RifHandle : Project_RifHandle
 	int pictures_asked_for;       // how many pictures this file has asked for so far: see LoadPictureItNames in chunk_load.cpp
 	bool said_too_many_pictures;  // so that the log says so once, not once for every name
 
-	~_RifHandle()
+	~_RifHandle()   // nothing to let go here: the loader lets each part go
 		{}
-	_RifHandle()
+	_RifHandle()   // none of it yet
 		: fc(0)
 		, envd(0)
 		, palparent(0)

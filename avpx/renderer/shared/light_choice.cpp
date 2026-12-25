@@ -1,5 +1,5 @@
-// How much of a light reaches what's on screen. Written 2026-11-06 by Melanikus for the AvP port. See light_choice.h for what this is for.
-// Modified 2026-11-14 by Melanikus for the AvP port: a polygon's length is asked to be a real number, by its bits, before it's divided by.
+// How much of a light reaches what's on screen. Written 2026-11-06 for the AvP port. See light_choice.h for what this is for.
+// Modified 2026-11-14 for the AvP port: a polygon's length is asked to be a real number, by its bits, before it's divided by.
 
 #include "light_choice.h"
 
@@ -7,6 +7,7 @@
 #include <algorithm>
 #include "real_numbers.h"
 
+// The helpers this file keeps to itself: a corner's place on the screen, and the rules for comparing samples and lights.
 namespace
 {
 	// How close to the camera a corner can be and still be worked out as a place on the screen. Anything nearer, or behind, just counts as being off to whichever side it's on.
@@ -36,11 +37,13 @@ namespace
 		*screenY = (sy > 1.0f) ? 1.0f : (sy < -1.0f) ? -1.0f : sy;
 	}
 
+	// MoreOfTheScreen: whether a sample covers more of the screen than another, for keeping the largest.
 	bool MoreOfTheScreen(const LightChoiceSample &a, const LightChoiceSample &b)
 	{
 		return a.weight > b.weight;
 	}
 
+	// Clamped01: a number held to 0 to 1.
 	float Clamped01(float value)
 	{
 		return (value < 0.0f) ? 0.0f : (value > 1.0f) ? 1.0f : value;
@@ -52,12 +55,15 @@ namespace
 		return candidate.hasAPlace ? candidate.score * kLightChoiceStayScore : candidate.score;
 	}
 
+	// ShowsNothing: whether a light lights nothing that can be seen (below kLightChoiceShowsNothing, its stay bonus counted), unless it keeps
+	// its place anyway.
 	bool ShowsNothing(const LightChoiceCandidate &candidate)
 	{
 		return ScoreToGoBy(candidate) < kLightChoiceShowsNothing && !candidate.keepsItsPlace;
 	}
 }
 
+// LightChoice_Forget: empties the samples, for a new frame.
 void LightChoice_Forget(LightChoiceSamples *samples)
 {
 	samples->count = 0;
@@ -65,6 +71,7 @@ void LightChoice_Forget(LightChoiceSamples *samples)
 	samples->totalWeight = 0.0f;
 }
 
+// LightChoice_KeepTheLargest: see light_choice.h. Keeps the kLightChoiceSamplesKept that cover the most.
 void LightChoice_KeepTheLargest(LightChoiceSamples *samples)
 {
 	if (samples->count <= kLightChoiceSamplesKept)
@@ -77,6 +84,7 @@ void LightChoice_KeepTheLargest(LightChoiceSamples *samples)
 	samples->count = kLightChoiceSamplesKept;
 }
 
+// LightChoice_AddPolygon: see light_choice.h.
 void LightChoice_AddPolygon(LightChoiceSamples *samples, const float *pts, int count, float across, float up)
 {
 	if (count < 3 || count > kLightChoiceMostCorners)
@@ -157,7 +165,7 @@ void LightChoice_AddPolygon(LightChoiceSamples *samples, const float *pts, int c
 
 	// It's divided by next, so it has to be a real number above 0. Whether it's real is told by its bits (real_numbers.h) before it's
 	// compared: the game is built with the compiler's fast rules for fractions, under which a comparison isn't promised to catch "not a
-	// number" or infinity. (Changed 2026-11-14 by Melanikus for the AvP port; it was a comparison alone.)
+	// number" or infinity. (Changed 2026-11-14 for the AvP port; it was a comparison alone.)
 	if (!IsRealNumber(length) || !(length > 0.0f))
 	{
 		return;
@@ -223,11 +231,13 @@ void LightChoice_AddPolygon(LightChoiceSamples *samples, const float *pts, int c
 	sample.spread = sqrtf(furthest);
 }
 
+// LightChoice_HasSamples: see light_choice.h.
 bool LightChoice_HasSamples(const LightChoiceSamples &samples)
 {
 	return samples.count > 0 && samples.totalWeight > 0.0f;
 }
 
+// LightChoice_LightOnOneSurface: see light_choice.h. range is a reach above 0 (LightChoice_Score holds it so).
 float LightChoice_LightOnOneSurface(const LightChoiceSample &sample, float x, float y, float z, float range, bool baked)
 {
 	float const toX = x - sample.x, toY = y - sample.y, toZ = z - sample.z;
@@ -246,6 +256,7 @@ float LightChoice_LightOnOneSurface(const LightChoiceSample &sample, float x, fl
 	return (1.0f - reach) * ((turned > 0.0f) ? (turned + 0.25f) * 0.5f : 0.0f);
 }
 
+// LightChoice_Score: see light_choice.h. 0 with no samples, a range or a brightness that is not above 0, or a sum that is not a number.
 float LightChoice_Score(const LightChoiceSamples &samples, float x, float y, float z, float range, float brightness, bool baked)
 {
 	if (!LightChoice_HasSamples(samples) || !(range > 0.0f) || !(brightness > 0.0f))
@@ -266,6 +277,7 @@ float LightChoice_Score(const LightChoiceSamples &samples, float x, float y, flo
 	return (score == score) ? score : 0.0f;
 }
 
+// LightChoice_Pick: see light_choice.h.
 int LightChoice_Pick(const LightChoiceCandidate *candidates, int howMany, int most, int *picked, int *showNothing)
 {
 	int numPicked = 0;

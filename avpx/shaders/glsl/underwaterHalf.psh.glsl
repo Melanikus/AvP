@@ -4,7 +4,7 @@
 // Loaded by avpx/renderer/opengl/render_gl_underwater.cpp (the card layer), as a pixel shader beside underwater.vsh.glsl.
 // Written 2026-12-15 for the AvP port.
 //
-// underwaterHalf.psh.glsl: one halving of a picture, for the place's tone (avpx/renderer/opengl/render_gl_underwater.cpp). 
+// underwaterHalf.psh.glsl: one halving of a picture, for the place's tone (avpx/renderer/opengl/render_gl_underwater.cpp).
 //
 // Direct3D halves the frame's copy down to a few pixels each way with StretchRect, each step the average of 2 by 2 texels. OpenGL's glBlitFramebuffer with a smoothing filter
 // does the same sum, but each driver rounds the result to its 8 bits its own way: measured 2026-12-15 against the exact average, the NVIDIA card rounds to the nearest with a half

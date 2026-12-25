@@ -8,7 +8,7 @@
 //   nothing called them, and they took a level's chunks for their kinds unchecked
 //   a Debug build no longer stops on what a level file holds: a palette's table settings with bytes after their blocks
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the TLTCONFG data in a level file is read without going past its end, text is copied using its exact
 //   measured length, level file names are kept in a list that grows as needed, and level-editor code was removed
 //   a child chunk whose size cannot be real is refused
@@ -52,12 +52,14 @@ Environment_Palette_Chunk::~Environment_Palette_Chunk ()
 	}
 }
 
+// Environment_Palette_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Environment_Palette_Chunk::size_chunk()
 {
 	chunk_size = 12 + 8 + (width * height * 3 + 3 & ~3);
 	return chunk_size;
 }
 
+// Environment_Palette_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Environment_Palette_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -86,6 +88,7 @@ void Environment_Palette_Chunk::fill_data_block (char * data_start)
 // Class Preset_Palette_Chunk functions
 
 
+// Preset_Palette::~Preset_Palette: Frees the colours and the name.
 Preset_Palette::~Preset_Palette ()
 {
 	if (pixel_data)
@@ -96,6 +99,7 @@ Preset_Palette::~Preset_Palette ()
 	delete[] name;
 }
 
+// Preset_Palette::Preset_Palette: Makes a copy of a palette, with its own copy of the colours and the name.
 Preset_Palette::Preset_Palette (Preset_Palette const & c)
 : size(c.size)
 , flags(c.flags)
@@ -112,6 +116,7 @@ Preset_Palette::Preset_Palette (Preset_Palette const & c)
 	}
 }
 
+// Preset_Palette::operator=: Makes this palette a copy of c: it frees its own colours and name first, then copies the numbers, the colours and the name of c.
 Preset_Palette & Preset_Palette::operator = (Preset_Palette const & c)
 {
 	if (pixel_data)
@@ -142,11 +147,13 @@ Preset_Palette & Preset_Palette::operator = (Preset_Palette const & c)
 
 
 
+// Preset_Palette::size_chunk: How many bytes this palette takes in a level file: 20 for its five numbers, its colours, and its name with a zero byte, padded to a multiple of 4. A palette with no name counts as 8 bytes of name.
 size_t Preset_Palette::size_chunk() const
 {
 	return 20 + (size * 3 + (name ? strlen(name)+1 : 8) +3 &~3);
 }
 
+// Preset_Palette::fill_data_block: Writes this palette at data_start: its five numbers, its colours, then its name, or "unnamed" if it has none. It writes no chunk header; the chunk holding it does that.
 void Preset_Palette::fill_data_block (char * data_start)
 {
 	*(int*)data_start = size;
@@ -166,6 +173,7 @@ void Preset_Palette::fill_data_block (char * data_start)
 	strcpy(data_start,name ? name : "unnamed");
 }
 
+// The reader of PRSETPAL chunks, Preset_Palette_Chunk, inside any chunk, holding at least 20 bytes. A chunk that breaks the rule refuses the level and is kept as plain bytes. The constructor reads the version number, the flags and three reserved numbers, then the list of palettes: the count is measured against the bytes left (ReadListCount), and each palette is read only while the smallest possible one still fits, else the level is refused and the list stops there.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("PRSETPAL",Preset_Palette_Chunk,20)
 
 Preset_Palette_Chunk::Preset_Palette_Chunk(Chunk_With_Children * const parent, char const * sdata, size_t const ssize)
@@ -199,6 +207,7 @@ Preset_Palette_Chunk::Preset_Palette_Chunk(Chunk_With_Children * const parent, c
 }
 
 
+// Preset_Palette_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Preset_Palette_Chunk::size_chunk ()
 {
 	chunk_size = 12 + 24;
@@ -211,6 +220,7 @@ size_t Preset_Palette_Chunk::size_chunk ()
 	return chunk_size;
 }
 
+// Preset_Palette_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Preset_Palette_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -245,6 +255,7 @@ void Preset_Palette_Chunk::fill_data_block (char * data_start)
 // Class Environment_TLT_Chunk functions
 
 
+// The reader of ENVTXLIT chunks, Environment_TLT_Chunk, inside any chunk, holding at least 32 bytes. A chunk that breaks the rule refuses the level and is kept as plain bytes. The constructor reads the width, the number of levels, five reserved numbers and the flags, then either the name of a file (external-file flag) or the table. A table that does not fit in the chunk, or a negative width or number of levels, refuses the level with a line in the log, and the width and the number of levels become 0.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("ENVTXLIT",Environment_TLT_Chunk,32)
 
 Environment_TLT_Chunk::Environment_TLT_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize)
@@ -290,12 +301,14 @@ Environment_TLT_Chunk::Environment_TLT_Chunk (Chunk_With_Children * parent, cons
 	
 }
 
+// Environment_TLT_Chunk::~Environment_TLT_Chunk: Frees the table and the file name.
 Environment_TLT_Chunk::~Environment_TLT_Chunk ()
 {
 	delete[] table;
 	delete[] filename;
 }
 
+// Environment_TLT_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Environment_TLT_Chunk::size_chunk()
 {
 	if (flags & ChunkTLTFlag_ExternalFile)
@@ -317,6 +330,7 @@ size_t Environment_TLT_Chunk::size_chunk()
 	
 }
 
+// Environment_TLT_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Environment_TLT_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -372,12 +386,14 @@ void Environment_TLT_Chunk::fill_data_block (char * data_start)
 
 // Class TLT_Config_Chunk functions
 
+// TLTCC_Flags::TLTCC_Flags: Makes the flags from the number a level file holds; bit 0 is allow_v2 and bit 1 is nodefault, and any other bit is dropped.
 TLTCC_Flags::TLTCC_Flags(unsigned int data)
 : allow_v2  (data & 0x00000001 ? 1 : 0)
 , nodefault (data & 0x00000002 ? 1 : 0)
 {
 }
 
+// TLTCC_Flags::operator unsigned int: Gives the flags back as the number a level file holds: bit 0 for allow_v2 and bit 1 for nodefault.
 TLTCC_Flags::operator unsigned int () const
 {
 	return
@@ -385,6 +401,7 @@ TLTCC_Flags::operator unsigned int () const
 		nodefault * 0x00000002 ;
 }
 
+// The reader of TLTCONFG chunks, TLT_Config_Chunk, inside any chunk. The constructor reads the settings only while they fit in the chunk: a chunk under 28 bytes keeps the defaults, a name with no end inside the chunk leaves the settings after it at their defaults, and only the blocks that fit are kept. Nothing after the blocks is read.
 RIF_IMPLEMENT_DYNCREATE("TLTCONFG",TLT_Config_Chunk)
 
 TLT_Config_Chunk::TLT_Config_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize)
@@ -452,6 +469,7 @@ TLT_Config_Chunk::TLT_Config_Chunk (Chunk_With_Children * parent, const char * s
 	// mistake in the code, never for what a file holds. All 24 of these in the game's own files are exactly the size they give.
 }
 
+// TLT_Config_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t TLT_Config_Chunk::size_chunk()
 {
 	chunk_size = 44 + (srcrifname ? strlen(srcrifname) : 0) + 4 &~3;
@@ -462,6 +480,7 @@ size_t TLT_Config_Chunk::size_chunk()
 	return chunk_size;
 }
 
+// TLT_Config_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void TLT_Config_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -593,6 +612,7 @@ Environment_Game_Mode_Header_Chunk::Environment_Game_Mode_Header_Chunk(Chunk_Wit
 }
 
 
+// Environment_Game_Mode_Header_Chunk::~Environment_Game_Mode_Header_Chunk: Frees the name of the mode.
 Environment_Game_Mode_Header_Chunk::~Environment_Game_Mode_Header_Chunk()
 {
 	delete[] mode_identifier;
@@ -600,6 +620,7 @@ Environment_Game_Mode_Header_Chunk::~Environment_Game_Mode_Header_Chunk()
 	
 
 
+// Environment_Game_Mode_Header_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Environment_Game_Mode_Header_Chunk::fill_data_block ( char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -635,6 +656,7 @@ void Environment_Game_Mode_Header_Chunk::fill_data_block ( char * data_start)
 }
 
 	
+// Environment_Game_Mode_Header_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Environment_Game_Mode_Header_Chunk::size_chunk ()
 {
 	chunk_size = 12+20+(strlen(mode_identifier)+1);
@@ -662,6 +684,7 @@ RIF_Child_Chunk::~RIF_Child_Chunk()
 	delete[] rifname;
 }
 
+// RIF_Child_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t RIF_Child_Chunk::size_chunk()
 {
 	chunk_size = 12 + 12 + (strlen(rifname)+1 +3 &~3) + 4 + (strlen(filename)+1 +3 &~3) + 4;
@@ -674,6 +697,7 @@ size_t RIF_Child_Chunk::size_chunk()
 	return chunk_size;
 }
 
+// RIF_Child_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void RIF_Child_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -718,6 +742,7 @@ void RIF_Child_Chunk::fill_data_block(char * data_start)
 
 }
 
+// Reads the chunk from its bytes: two reserved numbers, the flags, the two names, the version number and the list of pictures. Each name is copied only as far as the end of the chunk (CopyNameFromChunk), the count of pictures is measured against the bytes left (ReadListCount), and a picture is read only while the smallest possible one still fits, else the level is refused and the list stops there.
 RIF_Child_Chunk::RIF_Child_Chunk (Chunk_With_Children * const parent, const char * sdata, size_t const ssize)
 : Chunk(parent,"RIFCHILD"), egm_parent((Environment_Game_Mode_Chunk * const)parent)
 {
@@ -771,6 +796,7 @@ RIF_Child_Chunk::RIF_Child_Chunk (Chunk_With_Children * const parent, const char
 // ties in with RIF_Child_Chunk
 // the filenames (-dirname) should match
 
+// The reader of SETPALST chunks, Preset_Palette_Store_Chunk, inside any chunk, holding at least 20 bytes. A chunk that breaks the rule refuses the level and is kept as plain bytes. The constructor reads the version number, the flags, three reserved numbers and the level file name, then the list of palettes: the count is measured against the bytes left (ReadListCount), and each palette is read only while the smallest possible one still fits, else the level is refused and the list stops there.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("SETPALST",Preset_Palette_Store_Chunk,20)
 
 Preset_Palette_Store_Chunk::Preset_Palette_Store_Chunk(Chunk_With_Children * const parent, char const * sdata, size_t const ssize)
@@ -808,6 +834,7 @@ Preset_Palette_Store_Chunk::Preset_Palette_Store_Chunk(Chunk_With_Children * con
 }
 
 
+// Preset_Palette_Store_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Preset_Palette_Store_Chunk::size_chunk ()
 {
 	chunk_size = 12 + 24 + strlen(rifname)+1+3 &~3;
@@ -820,6 +847,7 @@ size_t Preset_Palette_Store_Chunk::size_chunk ()
 	return chunk_size;
 }
 
+// Preset_Palette_Store_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Preset_Palette_Store_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -864,6 +892,7 @@ void Preset_Palette_Store_Chunk::fill_data_block (char * data_start)
 // polygons to the right palette colour on loading, with 15-bit definition
 
 
+// The reader of CLRLOOKP chunks, Coloured_Polygons_Lookup_Chunk, inside any chunk, holding at least 32 bytes. A chunk that breaks the rule refuses the level and is kept as plain bytes. The constructor reads the flags and seven reserved numbers, then either the name of a file (external-file flag) or the table of 32768 entries; a chunk that is too small for the whole table refuses the level and has no table.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("CLRLOOKP",Coloured_Polygons_Lookup_Chunk,32)
 
 Coloured_Polygons_Lookup_Chunk::Coloured_Polygons_Lookup_Chunk (Chunk_With_Children * parent, const char * sdata, size_t const ssize)
@@ -897,12 +926,14 @@ Coloured_Polygons_Lookup_Chunk::Coloured_Polygons_Lookup_Chunk (Chunk_With_Child
 
 }
 
+// Coloured_Polygons_Lookup_Chunk::~Coloured_Polygons_Lookup_Chunk: Frees the table and the file name.
 Coloured_Polygons_Lookup_Chunk::~Coloured_Polygons_Lookup_Chunk ()
 {
 	delete[] table;
 	delete[] filename;
 }
 
+// Coloured_Polygons_Lookup_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Coloured_Polygons_Lookup_Chunk::size_chunk()
 {
 	if (flags & ChunkCPLUFlag_ExternalFile)
@@ -924,6 +955,7 @@ size_t Coloured_Polygons_Lookup_Chunk::size_chunk()
 	
 }
 
+// Coloured_Polygons_Lookup_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Coloured_Polygons_Lookup_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
