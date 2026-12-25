@@ -1,6 +1,6 @@
-// Lighting each pixel from the surface pictures. Written 2026-11-04 by Melanikus for the AvP port.
-// Modified 2026-11-07 by Melanikus for the AvP port: each lamp is aimed its own way, from its place on the light list.
-// Modified 2026-11-14 by Melanikus (Dietrich) for the AvP port: every light pass is sent the lamp's look, its strength, half-distance, cone
+// Lighting each pixel from the surface pictures. Written 2026-11-04 for the AvP port.
+// Modified 2026-11-07 for the AvP port: each lamp is aimed its own way, from its place on the light list.
+// Modified 2026-11-14 for the AvP port: every light pass is sent the lamp's look, its strength, half-distance, cone
 // and spill, which the console can change playing alone (R-LAMP-1, shoulder_lamp.h).
 //
 // surface_pictures.cpp draws the frame's solid polygons once, so three pictures say how far away each pixel is, which way it faces and what
@@ -18,7 +18,7 @@
 // it. So a light left out of the game's lighting for an object is remembered, and each see-through corner of that object gets it back at
 // the end of this file. That's the game's own sum. Glass keeps the light it always had, and takes no shadow, as in the original game.
 //
-// shaders/lightShapes.fxh holds the sums the shaders share. The numbers come from shaders written earlier for the same job, and the look of
+// avpx/shaders/hlsl/lightShapes.fxh holds the sums the shaders share. The numbers come from shaders written earlier for the same job, and the look of
 // flares and lamps depends on them, so change them only on purpose.
 
 #include "3dc.h"
@@ -42,8 +42,12 @@
 #include "hole_gas.h"     // the picture of a black hole's turning gas, made in code (HoleGas::Make)
 #include <string.h>       // memcpy, for filling that picture
 
+// Global_ShapePoints: the corners of the shape being drawn, as the game worked them out (avpx/renderer/shared/kshape.cpp).
 extern VECTORCH *Global_ShapePoints;
+// Global_ShapeVNormals: the same shape's corner normals.
 extern VECTORCH *Global_ShapeVNormals;
+// ShadowsPretendNoFloatBlend: -shadownofloatblend: the game does what it does on a card that can't add on a picture of numbers past 1, on any card
+// (avpx/renderer/shared/d3d_render.cpp).
 extern int ShadowsPretendNoFloatBlend;
 
 // Where each number is in a light on the list, what a light's kind and look mean, and which sampler each picture goes on: light_passes.h,
@@ -51,20 +55,22 @@ extern int ShadowsPretendNoFloatBlend;
 
 // The sun's pass reads one picture more, on the sampler after the last of those: the game's cloud picture (lightSun.psh)
 static const int kSamplerSunClouds = kNumSamplers;
-texID_t SkyCloudsPicture();   // avp/win95/d3d_hud.cpp: THE SKY'S CLOUDS, ours (d3d_hud.h)
+texID_t SkyCloudsPicture();   // avpx/game/hud/d3d_hud.cpp: THE SKY'S CLOUDS (d3d_hud.h)
 
 // THE FRAME AS IT IS, FOR A BLACK HOLE'S BENDING (added 2026-12-06 for the AvP port). A black hole bends the light of the sky behind it
-// (shaders/lightBend.fxh): a pixel near it shows what lies a little way off across the sky. The surface pictures can't give that, as a
+// (avpx/shaders/hlsl/lightBend.fxh): a pixel near it shows what lies a little way off across the sky. The surface pictures can't give that, as a
 // pixel of sky stays empty in them (surface_pictures.cpp), so the hole's pass reads a copy of the frame as drawn so far, on the sampler
 // after the clouds', made just before the pass: one copy of the whole screen a frame, and only while the star is a black hole whose
 // bending is on. The copy lives on the card alone, so PixelLights_Release lets it go before the device is reset, and the next frame that
 // needs it makes it again. A frame the copy can't be made or filled on has its bending switched off (c20's last number sent as 0), so the
 // shader never reads an old or empty copy.
 static const int kSamplerFrameNow = kSamplerSunClouds + 1;
+// frameNow: the copy of the frame (above); 0 until it is made.
 static IDirect3DTexture9 *frameNow = 0;
-static UINT frameNowWidth = 0;
-static UINT frameNowHeight = 0;
-static D3DFORMAT frameNowFormat = D3DFMT_UNKNOWN;
+static UINT frameNowWidth = 0;   // the copy's width
+static UINT frameNowHeight = 0;   // and its height
+static D3DFORMAT frameNowFormat = D3DFMT_UNKNOWN;   // and its kind, so a screen of another size or kind makes it again
+// frameNowToldNo: the log has been told the copy could not be made (said once).
 static bool frameNowToldNo = false;
 // THE FRAME FOR A BODY IN FRONT OF THE SUN (2026-12-08: an eclipse drew the covered star black): while a body covers
 // a star system's sun (SunLight_SunCovered), the frame is copied, and the bodies' pass reads it where a body hides the sun's disc, so the
@@ -73,7 +79,9 @@ static bool frameNowToldNo = false;
 // contacts), and the shader reads it just outside the disc's edge (lightSkyBody.psh), where there is that sky light but none of the disc.
 // A black hole's own copy, made before its pass for its lens, is used as it is. True for the frame the copy was made in
 static bool frameNowForBodies = false;
+// frameNowForBodiesToldNo: the same, for the bodies' copy.
 static bool frameNowForBodiesToldNo = false;
+// frameNowToldSize: the log has been told the copy's size (said once).
 static bool frameNowToldSize = false;
 
 // Lets the copy of the frame go; the next frame that needs it makes it again
@@ -154,7 +162,7 @@ static bool CopyTheFrameNow(LPDIRECT3DDEVICE9 device, UINT width, UINT height)
 	return done;
 }
 
-// THE BLACK HOLE'S GAS (added 2026-12-06 for the AvP port): the picture of its turning gas (avpx/game/weather-water/hole_gas.h, shaders/holeGas.fxh), made
+// THE BLACK HOLE'S GAS (added 2026-12-06 for the AvP port): the picture of its turning gas (avpx/game/weather-water/hole_gas.h, avpx/shaders/hlsl/holeGas.fxh), made
 // once in code and put on the sampler after the frame's copy while the hole is drawn. It is HoleGas::kAround texels round the disc by
 // HoleGas::kAcross rows across it, sized from those two, as they have changed before. It lives in the managed pool, which the card
 // keeps through a reset, but PixelLights_Release lets it go with the pixel lights' other pictures, and the next frame with a hole makes
@@ -169,8 +177,11 @@ static const int kSamplerHoleGas = kSamplerFrameNow + 1;
 // clears only the first kNumSamplers)
 static const int kSamplerSecondSun = 8;
 static const uint32_t kHoleGasPlain = 0xFF800000u;   // alpha 255, red 128, green 0, blue 0: no streaks and no knots
+// holeGasPicture: the black hole's gas picture on the card; 0 until made.
 static IDirect3DTexture9 *holeGasPicture = 0;
+// holeGasTried: whether it has been tried on this card.
 static bool holeGasTried = false;
+// holeGasToldNo: the log has been told it could not be made (said once).
 static bool holeGasToldNo = false;
 
 // Lets the gas picture go, so the next frame with a black hole makes it again
@@ -243,18 +254,23 @@ static IDirect3DTexture9 *HoleGasPicture(LPDIRECT3DDEVICE9 device)
 // The echo mode's light (lightOneEcho.psh) reads no mask: the echo's wave picture goes on the mask's sampler instead
 static const int kSamplerWaves = kSamplerMask;
 
+// totalTexture, totalSurface: the picture of the total light at each pixel (light_total_picture.h says its kind), as a picture and as
+// the surface drawn into; 0 until made.
 static IDirect3DTexture9 *totalTexture = 0;
-static IDirect3DSurface9 *totalSurface = 0;
+static IDirect3DSurface9 *totalSurface = 0;   // the total, as the surface drawn into
+// totalFailed: the card couldn't make the total, so the lights per pixel stay off until the device resets.
 static bool totalFailed = false;
+// totalWidth, totalHeight: the total's size: the screen's.
 static UINT totalWidth = 0;
-static UINT totalHeight = 0;
+static UINT totalHeight = 0;   // the total's height
 
-// THE ECHO'S WAVE PICTURE (shaders/lightOneEchoWaves.psh): the frame's sound waves added up once at each pixel, which the echo mode's light
+// THE ECHO'S WAVE PICTURE (avpx/shaders/hlsl/lightOneEchoWaves.psh): the frame's sound waves added up once at each pixel, which the echo mode's light
 // (lightOneEcho.psh) then reads at the 37 places it looks at for each pixel. Made with the total, the same size and kind, and only while
 // the echo sense is on (both its shaders made). If the card won't make it, the echo mode shows the ordinary lights instead.
 static IDirect3DTexture9 *waveTexture = 0;
-static IDirect3DSurface9 *waveSurface = 0;
+static IDirect3DSurface9 *waveSurface = 0;   // the wave picture, as the surface drawn into
 
+// ReleaseWavePicture: lets go of the echo's wave picture.
 static void ReleaseWavePicture()
 {
 	if (waveSurface)
@@ -272,6 +288,7 @@ static void ReleaseWavePicture()
 
 static void ReleaseBodyPicture();   // THE PULSAR'S OWN LENS's picture (after PixelLights_AddSkyBodies, below)
 
+// PixelLights_Release: see pixel_lights.h. Lets go of every picture this file made on the card.
 void PixelLights_Release()
 {
 	ReleaseWavePicture();
@@ -333,6 +350,7 @@ static D3DFORMAT BestTotalFormat(LPDIRECT3DDEVICE9 device)
 	}
 }
 
+// PixelLights_Ready: see pixel_lights.h. Makes the total (and the echo's wave picture) the first time, once the surface pictures are there.
 bool PixelLights_Ready(LPDIRECT3DDEVICE9 device)
 {
 	if (totalSurface)
@@ -409,6 +427,8 @@ bool PixelLights_Ready(LPDIRECT3DDEVICE9 device)
 // Tells the shaders what they need to turn a pixel into a place: see PositionHere in lightShapes.fxh. The projection is read every time,
 // because zooming changes it.
 bool R_EditorLaterViewBox(int box[4]);   // d3d_render.cpp (renderer.h): added 2026-12-08 for the AvP port, for the level editor's ground inset
+// SetScreenConstant: sends c0, what the shaders turn a pixel into a place with (one over the total's size, one over the projection's two
+// scales), and the editor's later view's box when one is drawn.
 static void SetScreenConstant(LPDIRECT3DDEVICE9 device)
 {
 	float screen[4] =
@@ -498,16 +518,19 @@ static void SetRectangleState(LPDIRECT3DDEVICE9 device, bool onMarksOnly, bool a
 // there and 0 on the sky, which the sun's side reads in place of the surface pictures while it is set. Never set in the game
 static IDirect3DTexture9 *skyOnlyDrawn = 0;
 
+// PixelLights_SkyOnly: see pixel_lights.h; 0 sets it back.
 void PixelLights_SkyOnly(IDirect3DTexture9 *drawn)
 {
 	skyOnlyDrawn = drawn;
 }
 
+// SunColours: the colours the sun's pass reads: the editor's picture of what is drawn while it is set, else the surface pictures' colours.
 static IDirect3DTexture9 *SunColours()
 {
 	return skyOnlyDrawn ? skyOnlyDrawn : SurfacePictures_Colour();
 }
 
+// SunNormals: the same for the normals.
 static IDirect3DTexture9 *SunNormals()
 {
 	return skyOnlyDrawn ? skyOnlyDrawn : SurfacePictures_Normal();
@@ -529,6 +552,7 @@ static HRESULT DrawRectangle(LPDIRECT3DDEVICE9 device)
 	return device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(D3DLVERTEX));
 }
 
+// Largest: the largest of three numbers.
 static float Largest(float a, float b, float c)
 {
 	float const larger = (a > b) ? a : b;
@@ -543,7 +567,7 @@ static void SetLampAimConstant(LPDIRECT3DDEVICE9 device, const float *light)
 
 // The lamp's look, for every lamp drawn as a real light: LampCone and LampFall in lightShapes.fxh, the two registers after the aim's. Each of the three light shaders
 // that draws a lamp's cone is sent them as it's made ready, so none can be drawn with numbers left from something else. They come from shoulder_lamp.cpp, which keeps
-// every one inside its limits. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port (R-LAMP-1).
+// every one inside its limits. Added 2026-11-14 for the AvP port (R-LAMP-1).
 static void SetLampLookConstants(LPDIRECT3DDEVICE9 device)
 {
 	float look[8];
@@ -561,10 +585,14 @@ void PixelLights_SetLampLook(LPDIRECT3DDEVICE9 device)
 // The same four passes through the render seam, at the end of this file (render_seam.h): each function below asks for them first, with
 // -dev -rendernew. Added 2026-12-03 for the AvP port.
 static float SeamDrawTotal(const float *lights, int numLights, const RECT *reach, const bool *reachesScreen, IDirect3DTexture9 *depth);
+// SeamAddShareToMask: PixelLights_AddShareToMask through the seam (defined at the end of this file).
 static HRESULT SeamAddShareToMask(const float *light, float strength, IDirect3DTexture9 *depth);
+// SeamAddLight: PixelLights_AddLight through the seam.
 static void SeamAddLight(const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
+// SeamAddLampGlint: the lamp's glint through the seam.
 static void SeamAddLampGlint(IDirect3DTexture9 *depth, const float *lampSwingSpotPlace);
 
+// PixelLights_DrawTotal: see pixel_lights.h. Through the seam with -dev -rendernew.
 float PixelLights_DrawTotal(LPDIRECT3DDEVICE9 device, const float *lights, int numLights, const RECT *reach, const bool *reachesScreen, IDirect3DTexture9 *depth)
 {
 	if (RenderSeam_New)
@@ -633,6 +661,7 @@ float PixelLights_DrawTotal(LPDIRECT3DDEVICE9 device, const float *lights, int n
 	return (float)(pixelsAsked / ((double)totalWidth * (double)totalHeight));
 }
 
+// PixelLights_AddShareToMask: see pixel_lights.h. Through the seam with -dev -rendernew.
 HRESULT PixelLights_AddShareToMask(LPDIRECT3DDEVICE9 device, const float *light, float strength, IDirect3DTexture9 *depth)
 {
 	if (RenderSeam_New)
@@ -718,6 +747,7 @@ static bool DrawWavePicture(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, 
 	return SUCCEEDED(drawn);
 }
 
+// PixelLights_AddLight: see pixel_lights.h. Through the seam with -dev -rendernew.
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo)
 {
 	// -rendernew (render_seam.h): the seam's renderer draws the light. It has no echo mode, so with it the echo mode shows the ordinary
@@ -819,7 +849,7 @@ void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3
 	StopReadingPictures(device);
 }
 
-// The glint where the painted shoulder lamp lands. See shaders/lightLampShine.psh for what these are. The caller puts back the card's settings afterwards.
+// The glint where the painted shoulder lamp lands. See avpx/shaders/hlsl/lightLampShine.psh for what these are. The caller puts back the card's settings afterwards.
 void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lampSwingSpotPlace)
 {
 	if (RenderSeam_New)
@@ -848,7 +878,7 @@ void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 	StopReadingPictures(device);
 }
 
-// The sun's light over the whole screen (sun_light.h; added 2026-12-05 for the AvP port). See shaders/lightSun.psh for what the six lines
+// The sun's light over the whole screen (sun_light.h; added 2026-12-05 for the AvP port). See avpx/shaders/hlsl/lightSun.psh for what the six lines
 // of numbers are. sunPicture is the sun's shadow picture, read exactly like the others: the shader does its own softening. With -dev
 // -rendernew it is drawn through the render seam (light_passes.cpp LightPasses_AddSun; modified 2026-12-15 for the AvP port: until then the
 // new route had no sun), without a black hole's own shader, its copy of the frame and the pictures of the clouds and the gas, and without the
@@ -856,6 +886,8 @@ void PixelLights_AddLampGlint(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 // settings afterwards.
 static void SeamAddSun(IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 
+// PixelLights_AddSun: see pixel_lights.h. The star's pass (lightSun.psh) or the black hole's (lightHole.psh), with the copy of the frame
+// for the hole's bending; through the seam with -dev -rendernew.
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook)
 {
 	if (d3d.lightSunEffect == kNullEffectID || !totalSurface)
@@ -903,7 +935,7 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 	ReadPicture(device, kSamplerTotals, sunPicture);
 	ReadPicture(device, kSamplerMask, skyPicture);
 
-	// the sky's cloud picture (d3d_hud.h THE SKY'S CLOUDS: ours) for the clouds in a lattice (sunPass.fxh, CLOUDS IN THE LATTICE): tiled and smoothed. It is an
+	// the sky's cloud picture (d3d_hud.h THE SKY'S CLOUDS) for the clouds in a lattice (sunPass.fxh, CLOUDS IN THE LATTICE): tiled and smoothed. It is an
 	// ordinary texture, never drawn on, so it can stay on its sampler after the pass. It is put on the card directly, so the game's
 	// own R_SetTexture, which remembers what it last put on each of the first 8 samplers (kMaxTextureStages), this one among them,
 	// is told to forget this one: otherwise it could skip a texture later, thinking it was already on
@@ -989,7 +1021,7 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 
 // A STAR SYSTEM'S OTHER BODIES ON THE SKY (sun_light.cpp, which works out their numbers; a proof, added 2026-12-08 for the AvP port, ported
 // by hand from the planets proof of 2026-12-06, with no pictures). One pass over the whole screen for each body, after the sun's pass, by
-// shaders/lightSkyBody.psh, which reads the same surface pictures. A body adds its light, and hides what is behind it as far as the
+// avpx/shaders/hlsl/lightSkyBody.psh, which reads the same surface pictures. A body adds its light, and hides what is behind it as far as the
 // shader's alpha says: what is there times (1 - alpha), plus what it gives. Only red, green and blue are written, so the frame's own
 // alpha is left as it is. Not on the new drawing route (-rendernew), which has the sun's own pass (since 2026-12-15) but no bodies yet. The
 // caller puts back the card's settings.
@@ -1146,17 +1178,21 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 // THE PULSAR'S OWN LENS (2026-12-08; avpx/game/weather-water/sun_light.cpp, THE PULSAR'S OWN LENS). The pulsar of a star system whose sun is a black hole is
 // drawn on a picture of its own, the screen's size and the frame's kind, between PixelLights_BodyPictureBegin and PixelLights_BodyPictureEnd,
-// and then bent round the hole by its own pass, PixelLights_LensBody (shaders/lightLensBody.psh), which reads that picture on sampler 8 (the
+// and then bent round the hole by its own pass, PixelLights_LensBody (avpx/shaders/hlsl/lightLensBody.psh), which reads that picture on sampler 8 (the
 // second sun's, free by then: the stars' pass takes its picture off when it ends) and adds what it gives to the frame. The picture lives on
 // the card alone, so PixelLights_Release lets it go with the frame's copy, and the next frame that needs it makes it again. While it is drawn
 // on, the screen drawn on before is held, with its view, and both are put back at the end
 static const int kSamplerBodyPicture = kSamplerSecondSun;
+// bodyPicture: the pulsar's own picture (above); 0 until made.
 static IDirect3DTexture9 *bodyPicture = 0;
-static UINT bodyPictureWidth = 0;
-static UINT bodyPictureHeight = 0;
-static D3DFORMAT bodyPictureFormat = D3DFMT_UNKNOWN;
+static UINT bodyPictureWidth = 0;   // its width
+static UINT bodyPictureHeight = 0;   // its height
+static D3DFORMAT bodyPictureFormat = D3DFMT_UNKNOWN;   // its kind
+// bodyPictureScreen: the surface that was drawn on before the picture, held until it is put back (0 while none is held).
 static IDirect3DSurface9 *bodyPictureScreen = 0;
+// bodyPictureView: that surface's view, put back with it.
 static D3DVIEWPORT9 bodyPictureView;
+// bodyPictureToldNo: the log has been told the picture could not be made (said once).
 static bool bodyPictureToldNo = false;
 
 // Lets the pulsar's own picture go; the next frame that needs it makes it again
@@ -1169,6 +1205,7 @@ static void ReleaseBodyPicture()
 	}
 }
 
+// PixelLights_BodyPictureBegin: see pixel_lights.h. Refused while one is under way, through the seam, without the lens's shader or the total.
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device)
 {
 	if (bodyPictureScreen || RenderSeam_New || d3d.lensBodyEffect == kNullEffectID || !totalSurface)
@@ -1235,6 +1272,7 @@ bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device)
 	return true;
 }
 
+// PixelLights_BodyPictureEnd: see pixel_lights.h. Puts the surface and its view back.
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device)
 {
 	if (!bodyPictureScreen)
@@ -1282,7 +1320,7 @@ void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers)
 }
 
 // THE AURORA (avpx/game/weather-water/aurora_sums.h; sun_light.cpp, DrawTheAurora; added 2026-12-14 for the AvP port): one pass over the whole screen,
-// by shaders/lightSkyAurora.psh, after the star system's bodies, ADDED to the frame (the blend ONE / ONE): it gives light and hides nothing.
+// by avpx/shaders/hlsl/lightSkyAurora.psh, after the star system's bodies, ADDED to the frame (the blend ONE / ONE): it gives light and hides nothing.
 // The shader draws only on pixels of sky, from the surface pictures' colours. Only red, green and blue are written. The caller puts back the
 // card's settings, as for the bodies
 void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers)
@@ -1332,21 +1370,25 @@ static LightPassPictures SeamPictures(IDirect3DTexture9 *depth)
 	return pictures;
 }
 
+// SeamDrawTotal: the light total drawn by the shared passes (light_passes.h), on Direct3D 9.
 static float SeamDrawTotal(const float *lights, int numLights, const RECT *reach, const bool *reachesScreen, IDirect3DTexture9 *depth)
 {
 	return LightPasses_DrawTotal(RenderSeam_Direct3D9(), SeamPictures(depth), lights, numLights, reach, reachesScreen);
 }
 
+// SeamAddShareToMask: one light's share added to the mask by the shared passes.
 static HRESULT SeamAddShareToMask(const float *light, float strength, IDirect3DTexture9 *depth)
 {
 	return (HRESULT)LightPasses_AddShareToMask(RenderSeam_Direct3D9(), SeamPictures(depth), light, strength);
 }
 
+// SeamAddLight: one light added by the shared passes.
 static void SeamAddLight(const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo)
 {
 	LightPasses_AddLight(RenderSeam_Direct3D9(), SeamPictures(depth), mask, light, softWidth, softStaysWideTo);
 }
 
+// SeamAddLampGlint: the lamp's glint added by the shared passes.
 static void SeamAddLampGlint(IDirect3DTexture9 *depth, const float *lampSwingSpotPlace)
 {
 	LightPasses_AddLampGlint(RenderSeam_Direct3D9(), SeamPictures(depth), lampSwingSpotPlace);

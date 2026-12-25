@@ -168,6 +168,7 @@ public:
 	// Reads the file of that name in the shaders folder, whole, into *bytes; false when it can't
 	typedef bool (*ReadFileFunction)(const char *name, std::vector<char> *bytes);
 
+	// Made for one shader: read is how a file is read, shaderBytes the shader's own file's size, which counts towards the most in all.
 	ShaderIncludeReader(ReadFileFunction read, size_t shaderBytes) : read(read), filesOpen(0), bytesInAll(shaderBytes) {}
 
 	// The included file's bytes in *bytes, and true; or false, with *bytes empty and *why the line for the log
@@ -212,7 +213,9 @@ public:
 		}
 	}
 
+	// How many included files are open now.
 	size_t OpenNow() const { return filesOpen; }
+	// How many bytes the shader and its included files hold so far.
 	size_t BytesInAll() const { return bytesInAll; }
 
 private:
@@ -237,8 +240,10 @@ public:
 		kOutOfMemory   // there was no memory for it: nothing is held for it, and *why may be empty
 	};
 
+	// Made for one shader's compile, with the reader it serves its files from.
 	ShaderIncludeBlocks(ShaderIncludeReader::ReadFileFunction read, size_t shaderBytes) : reader(read, shaderBytes) {}
 
+	// Frees every block D3DX never gave back.
 	~ShaderIncludeBlocks()
 	{
 		for (char *block : blocks)
@@ -247,6 +252,7 @@ public:
 		}
 	}
 
+	// Never copied: two copies would free the same blocks.
 	ShaderIncludeBlocks(const ShaderIncludeBlocks &) = delete;
 	ShaderIncludeBlocks &operator=(const ShaderIncludeBlocks &) = delete;
 
@@ -312,7 +318,7 @@ public:
 
 private:
 	ShaderIncludeReader reader;
-	std::vector<char *> blocks;   // every block handed out and not yet given back, each one ours to free
+	std::vector<char *> blocks;   // every block handed out and not yet given back, each one this reader's to free
 };
 
 #endif

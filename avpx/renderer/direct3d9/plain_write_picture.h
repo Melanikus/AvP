@@ -1,5 +1,5 @@
 // A PICTURE WRITTEN PLAINLY: a Direct3D surface or texture saved as a picture file without ever writing through a link. Written 2026-11-23
-// by Melanikus (Drake) for the AvP port (card 6, Frost's review of #294).
+// for the AvP port (card 6, a review of #294).
 //
 // WHY: D3DXSaveSurfaceToFile and D3DXSaveTextureToFile open their file by its name and follow whatever is there, as a plain CreateFile
 // does (plain_write.h says why that matters). So the picture is made in memory first (D3DXSave...ToFileInMemory), as the editor's marks

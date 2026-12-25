@@ -35,21 +35,27 @@
 
 #include "logstring.h"
 
+// Headless: -renderheadless, a run with no screen that draws on the stand-in device (render_tripwire.h).
 bool Headless = false;
+// HeadlessControl: -renderheadlesscontrol, which makes the one deliberate call (Tripwire_TheControl), so a report that names it proves the count works.
 bool HeadlessControl = false;
 
+// The stand-in device, its count and its pictures in memory, seen by this file only.
 namespace
 {
 	// The most places kept, and the most lines the report writes
 	int const kTripwireMostPlaces = 1024;
+	// kTripwireMostLinesWritten: the most places the report writes a line for.
 	int const kTripwireMostLinesWritten = 200;
 
+	// Tripwire_Note: counts one call to the stand-in device (defined below): which method, and the game's line it came from.
 	void Tripwire_Note(int call, void *where);
 
 	// The header's texture stand-in: a picture made in memory (MemoryPicture, below) is one, with only its locks and its count its own, so
 	// every other call made to one is counted here
 	uint64_t textureCalls = 0;
 
+	// Tripwire_NoteTexture: counts one call to a picture in memory that is not one of its own (its locks and its count are).
 	void Tripwire_NoteTexture(int, void *)
 	{
 		textureCalls++;
@@ -57,6 +63,7 @@ namespace
 
 #include "render_tripwire_device.h"
 
+	// Place: one place in the game that called the device: its address, which method, whether through another module, and how many times.
 	struct Place
 	{
 		void *where;
@@ -65,12 +72,19 @@ namespace
 		uint64_t times;
 	};
 
+	// total: every call to the device in the run.
 	uint64_t total = 0;
+	// unplaced: calls from places past the kTripwireMostPlaces kept, counted but not placed.
 	uint64_t unplaced = 0;
+	// byCall: the calls to each of the device's methods, by its number.
 	uint64_t byCall[TRIPWIRE_CALLS] = {};
+	// places: the places kept, in the order they first called; placeCount of them are filled.
 	Place places[kTripwireMostPlaces] = {};
+	// placeCount: how many of places are filled, never more than kTripwireMostPlaces.
 	int placeCount = 0;
+	// controlMade: whether the control's one call has been made.
 	bool controlMade = false;
+	// theDevice: the one stand-in device for the whole run, never released.
 	TripwireDevice theDevice;
 
 	// The game's exe, from its first byte to its last, for telling a call the game made from one another module made
@@ -114,6 +128,8 @@ namespace
 		return NULL;
 	}
 
+	// Tripwire_Note: counts the call in the total and by method, charges a call made inside another module to the game's line that asked, and
+	// adds one to its place, or keeps a new place while there is room (else counts it unplaced).
 	void Tripwire_Note(int call, void *where)
 	{
 		total++;
@@ -167,6 +183,8 @@ namespace
 		bool ready = false;
 	};
 
+	// LoadTheSymbols: loads dbghelp.dll from Windows' own folder only and finds its five functions; ready only when all five are there and the
+	// game's symbols could be started.
 	Symbols LoadTheSymbols()
 	{
 		Symbols s;
@@ -192,6 +210,7 @@ namespace
 		return s;
 	}
 
+	// LetGoOfTheSymbols: stops DbgHelp, if it was started, and lets go of the dll.
 	void LetGoOfTheSymbols(Symbols &s)
 	{
 		if (s.ready)
@@ -250,9 +269,11 @@ namespace
 	// file is still read and decoded, and checked, as on a card (the path its hostile input takes), and the picture keeps its own id;
 	// nothing of it is kept after. Every other call made to one is counted with the texture stand-in's (Tripwire_NoteTexture), and refused.
 	uint64_t picturesMade = 0;
+	// picturesLetGo: how many of those were let go of (their last Release).
 	uint64_t picturesLetGo = 0;
 	uint32_t const kMostPictureSide = 16384;   // the most a card takes on a side; a picture asked bigger is refused, as a card refuses it
 
+	// MemoryPicture: a picture made in memory for a run with no card: one level, locked whole, once at a time (render_tripwire.h).
 	class MemoryPicture : public TripwireTexture
 	{
 	public:
@@ -260,11 +281,13 @@ namespace
 		{
 		}
 
+		// AddRef: one more holder; gives back how many there are.
 		STDMETHOD_(ULONG, AddRef)()
 		{
 			return ++references;
 		}
 
+		// Release: one holder fewer; at none the picture is let go of (and counted). Gives back how many are left.
 		STDMETHOD_(ULONG, Release)()
 		{
 			ULONG const left = --references;
@@ -300,6 +323,7 @@ namespace
 			return D3D_OK;
 		}
 
+		// UnlockRect: lets go of the buffer the lock handed out; refused for any level but 0, or when it isn't locked.
 		STDMETHOD(UnlockRect)(UINT level)
 		{
 			if (level != 0 || !pixels)
@@ -326,11 +350,13 @@ namespace
 	};
 }
 
+// Tripwire_Device: see render_tripwire.h.
 IDirect3DDevice9 *Tripwire_Device()
 {
 	return &theDevice;
 }
 
+// Tripwire_MemoryPicture: see render_tripwire.h. Refuses a side of 0 or past kMostPictureSide, and any bytes a pixel but 1, 2 or 4.
 IDirect3DTexture9 *Tripwire_MemoryPicture(uint32_t width, uint32_t height, uint32_t bytesPerPixel)
 {
 	if (width == 0 || height == 0 || width > kMostPictureSide || height > kMostPictureSide ||
@@ -349,6 +375,7 @@ IDirect3DTexture9 *Tripwire_MemoryPicture(uint32_t width, uint32_t height, uint3
 	return picture;
 }
 
+// Tripwire_TheControl: see render_tripwire.h. Never inlined, so its call keeps a place of its own in the report.
 __declspec(noinline) void Tripwire_TheControl()
 {
 	if (!HeadlessControl || controlMade)
@@ -362,6 +389,7 @@ __declspec(noinline) void Tripwire_TheControl()
 	Tripwire_Device()->TestCooperativeLevel();
 }
 
+// Tripwire_Report: see render_tripwire.h. Writes the totals, then each place, the most calls first, by name when the symbols can be read.
 void Tripwire_Report()
 {
 	LogString("headless: the stand-in device had " + std::to_string(total) + " calls (0 is the bar)" +

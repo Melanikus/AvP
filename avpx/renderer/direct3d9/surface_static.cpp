@@ -1,4 +1,4 @@
-// The surface pictures, drawn from the level's fixed buffer. Written 2026-11-04 by Melanikus for the AvP port.
+// The surface pictures, drawn from the level's fixed buffer. Written 2026-11-04 for the AvP port.
 //
 // The surface pictures hold what's at each pixel: how far away, which way it faces, what colour. surface_pictures.cpp draws them by going over the frame's
 // polygons a second time, and those polygons are worked out afresh by the processor every frame. A level's walls never change, so static_level.cpp keeps
@@ -26,23 +26,29 @@
 #include "VertexDeclaration.h"
 #include "logstring.h"
 
+// ToyShadows_ViewMatrix: the game's view of the world for this frame, three lines of four (avpx/renderer/shared/d3d_render.cpp).
 void ToyShadows_ViewMatrix(float *matrix);
 
+// frameRanges: this frame's runs of the fixed buffer (SurfaceStatic_SetFrame); the caller keeps the list.
 static const StaticRange *frameRanges = 0;
+// frameRangeCount: how many there are; 0 for none.
 static int frameRangeCount = 0;
 
+// SurfaceStatic_SetFrame: see surface_static.h. A null list or a count of 0 or less is taken as none.
 void SurfaceStatic_SetFrame(const StaticRange *ranges, int count)
 {
 	frameRanges = ranges;
 	frameRangeCount = (ranges && count > 0) ? count : 0;
 }
 
+// SurfaceStatic_FrameRanges: see surface_static.h.
 const StaticRange *SurfaceStatic_FrameRanges(int *count)
 {
 	*count = frameRangeCount;
 	return frameRanges;
 }
 
+// SurfaceStatic_Ready: see surface_static.h: the declaration, the effect and the fixed buffer are all there.
 bool SurfaceStatic_Ready()
 {
 	return d3d.surfaceStaticDecl && d3d.surfaceStaticEffect != kNullEffectID && StaticLevel_Ready();
@@ -61,6 +67,7 @@ void SurfaceStatic_SetShaderNumbers(LPDIRECT3DDEVICE9 device)
 	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 }
 
+// SetHowTexturesAreRead: a sampler reads as every polygon of the level is read: repeating at the edges, filtered (HOW IT'S READ, above).
 static void SetHowTexturesAreRead(LPDIRECT3DDEVICE9 device, DWORD sampler)
 {
 	device->SetSamplerState(sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
@@ -69,6 +76,8 @@ static void SetHowTexturesAreRead(LPDIRECT3DDEVICE9 device, DWORD sampler)
 	device->SetSamplerState(sampler, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
 }
 
+// SurfaceStatic_Draw: see surface_static.h. Draws each run with its texture, dropping the backs of walls but for the two-sided runs, and says once
+// in the log when the card refuses.
 bool SurfaceStatic_Draw(LPDIRECT3DDEVICE9 device, bool withRelief)
 {
 	if (!SurfaceStatic_Ready())

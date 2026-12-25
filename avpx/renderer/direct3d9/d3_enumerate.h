@@ -1,5 +1,5 @@
 // The game's list of video adapters, with each one's display modes and formats, read from Direct3D 9 when the game starts. Added
-// 2026-11-14 by Melanikus (Dietrich) for the AvP port (D3D-ENUM-1).
+// 2026-11-14 for the AvP port (D3D-ENUM-1).
 //
 // It used to be part of InitialiseDirect3D (d3_func.cpp). It's here, on its own, so a test can hand it a made-up Direct3D that reports
 // more adapters, modes and formats than the game's lists hold.
@@ -20,7 +20,7 @@
 
 // The most display modes and formats it keeps for each one. A screen of today lists far more than 100 modes, and the modes come in
 // growing sizes, so with room for only 100 the largest ones, often the player's own screen size, were the ones left out. 512 modes
-// is 8 KB for each adapter. (Modified 2026-11-14 by Melanikus (Apone) for the AvP port, D3D-ENUM-1: it was 100.)
+// is 8 KB for each adapter. (Modified 2026-11-14 for the AvP port, D3D-ENUM-1: it was 100.)
 #define MAX_D3D_DISPLAY_MODES 512
 #define MAX_D3D_FORMATS 20
 
@@ -32,7 +32,7 @@ typedef struct D3DDriverInfo
 	D3DDISPLAYMODE			DisplayMode[MAX_D3D_DISPLAY_MODES];
 	uint32_t				NumModes;     // how many of DisplayMode are filled
 	uint32_t				NumFormats;   // how many of Formats are filled
-} D3DDRIVERINFO;
+} D3DDRIVERINFO;   // the name the game uses for D3DDriverInfo
 
 // What D3D_EnumerateAdapters found, and what it left out
 struct D3DEnumeration
@@ -50,11 +50,11 @@ struct D3DEnumeration
 bool D3D_EnumerateAdapters(IDirect3D9 *d3d9, const D3DFORMAT *displayFormats, uint32_t numDisplayFormats, D3DDRIVERINFO (&drivers)[MAX_D3D_DRIVERS],
 	uint32_t *numDrivers, D3DEnumeration *report);
 
-// The place of the video mode the options menu shows, on an adapter's list of count modes (#252, added 2026-11-14 by Melanikus
-// (Dietrich)). An adapter can have no mode at all of 640 by 480 or more, and then nothing may read its list: the place stays 0 and isn't
+// The place of the video mode the options menu shows, on an adapter's list of count modes (#252, added 2026-11-14). An adapter can have no mode at all of 640 by 480 or more, and then nothing may read its list: the place stays 0 and isn't
 // on the list. With modes, Next and Previous go round from the end to the start, and a place that isn't on the list (below 0, or past
 // the end) goes to the start or the end.
 int32_t D3D_NextVideoMode(int32_t place, uint32_t count);
+// D3D_PreviousVideoMode: the mode before place on the list, going round from the start to the end (see D3D_NextVideoMode above).
 int32_t D3D_PreviousVideoMode(int32_t place, uint32_t count);
 
 // Whether a place is one of the list's modes, from 0 to count - 1: the only places the list may be read at

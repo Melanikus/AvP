@@ -1,3 +1,4 @@
+// xbox_defines.h: one definition under an Xbox name: D3DLOCK_DISCARD as 0. No file in avpx includes it.
 #ifndef _XBOX_DEFINES_H_
 #define _XBOX_DEFINES_H_
 

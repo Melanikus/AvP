@@ -1,4 +1,4 @@
-// The graphics card's side of the kept shadow prisms. Written 2026-11-04 by Melanikus for the AvP port.
+// The graphics card's side of the kept shadow prisms. Written 2026-11-04 for the AvP port.
 //
 // shadow_volumes.cpp says what's kept and where. This holds the corners themselves, in one long list on the card. Corners are only ever added at
 // the end of what's there, and the card may still be drawing from the part before it, so adding promises not to touch that part. When the store
@@ -26,6 +26,7 @@
 
 #include <string.h>
 
+// kBytesEachCorner: the bytes of one kept corner on the card (x, y, z and its end mark).
 static const int kBytesEachCorner = sizeof(KeptCorner);
 
 int KeptSnap = 0;   // -keptsnap makes this 1, and -keptsnapfar makes it 2. 0 leaves a kept prism's corners exact
@@ -33,10 +34,13 @@ int KeptSnap = 0;   // -keptsnap makes this 1, and -keptsnapfar makes it 2. 0 le
 // The ordinary route never sends more than this in one draw, because some cards have a limit
 static const int kMostCornersInOneDraw = 60000 * 3;
 
+// cornerList: the one long list of kept corners on the card, kShadowVolumeMostCorners of them at most; 0 when the card couldn't make it.
 static IDirect3DVertexBuffer9 *cornerList = 0;
+// worldToClip: this frame's matrix from the world to the screen, for volume.vsh (ShadowVolumesCard_SetView).
 static D3DXMATRIX worldToClip;
 static float lightForCutCorners[4];   // what volumeCut.vsh reads: see LightOnList
 
+// ShadowVolumesCard_Create: makes the list of kept corners on the card (after letting go of any it had); without it, prisms are made each frame.
 void ShadowVolumesCard_Create()
 {
 	ShadowVolumesCard_Release();
@@ -49,6 +53,7 @@ void ShadowVolumesCard_Create()
 	}
 }
 
+// ShadowVolumesCard_Release: lets go of the list on the card and empties the store of kept prisms (shadow_volumes.cpp), which named places in it.
 void ShadowVolumesCard_Release()
 {
 	if (cornerList)
@@ -60,11 +65,13 @@ void ShadowVolumesCard_Release()
 	ShadowVolumes_Empty();
 }
 
+// ShadowVolumesCard_Ready: whether kept prisms can be drawn: the list was made and volume.vsh and its declaration are there.
 bool ShadowVolumesCard_Ready()
 {
 	return cornerList != 0 && d3d.volumeEffect != kNullEffectID && d3d.volumeDecl != 0;
 }
 
+// ShadowVolumesCard_SetView: works out this frame's matrix from the world to the screen, from the game's view (three lines of four).
 void ShadowVolumesCard_SetView(const float *view)
 {
 	// The game's view, with y turned over, which gives the numbers its polygons are drawn in. Then the same projection they go through.
@@ -77,6 +84,7 @@ void ShadowVolumesCard_SetView(const float *view)
 	D3DXMatrixMultiply(&worldToClip, &worldToList, &d3d.matProjection);
 }
 
+// ShadowVolumesCard_SetLight: the light's place for volumeCut.vsh, and in its fourth number whether far ends stay exact (-keptsnapfar).
 void ShadowVolumesCard_SetLight(const float *light)
 {
 	lightForCutCorners[0] = light[0];
@@ -85,11 +93,13 @@ void ShadowVolumesCard_SetLight(const float *light)
 	lightForCutCorners[3] = (KeptSnap == 2) ? 1.0f : 0.0f;
 }
 
+// ShadowVolumesCard_CornersAreCut: whether kept corners are cut as the game cuts them (-keptsnap, and volumeCut.vsh is there).
 bool ShadowVolumesCard_CornersAreCut()
 {
 	return KeptSnap != 0 && d3d.volumeCutEffect != kNullEffectID && d3d.volumeCutDecl != 0;
 }
 
+// ShadowVolumesCard_CornerWords: how the kept corners are drawn, in words for the log.
 const char *ShadowVolumesCard_CornerWords()
 {
 	if (!ShadowVolumesCard_CornersAreCut())
@@ -100,6 +110,7 @@ const char *ShadowVolumesCard_CornerWords()
 	return (KeptSnap == 2) ? "corners cut, far ends exact" : "corners cut";
 }
 
+// ShadowVolumesCard_TagWords: the same, as a short tag for the screen's view line: none, SNAP, SNAP FAR or SNAP MISSING.
 const char *ShadowVolumesCard_TagWords()
 {
 	if (KeptSnap == 0)
@@ -115,6 +126,8 @@ const char *ShadowVolumesCard_TagWords()
 	return (KeptSnap == 2) ? " SNAP FAR" : " SNAP";
 }
 
+// ShadowVolumesCard_Write: writes count corners (corners: x y z each; ends: one each) into the list from place first. Refuses, with false,
+// any that would not fit, a first below 0 or no list; locks only the part it writes, and promises the card not to touch what is before it.
 bool ShadowVolumesCard_Write(int first, const float *corners, const float *ends, int count)
 {
 	if (!cornerList || first < 0 || count <= 0 || count > kShadowVolumeMostCorners - first)
@@ -145,6 +158,8 @@ bool ShadowVolumesCard_Write(int first, const float *corners, const float *ends,
 	return true;
 }
 
+// ShadowVolumesCard_Draw: draws every kept run from the list, then this frame's own corners (worldCorners), in pieces the card can take,
+// marking only the stencil, in colour for the debug views. Gives back the last failure, or S_OK.
 HRESULT ShadowVolumesCard_Draw(LPDIRECT3DDEVICE9 device, D3DCOLOR colour, const KeptCorner *worldCorners, int numWorldCorners)
 {
 	HRESULT result = S_OK;
