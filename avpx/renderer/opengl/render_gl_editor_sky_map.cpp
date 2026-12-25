@@ -46,10 +46,12 @@
 
 extern float ViewMatrix[12];   // the camera's view of the level for this frame, set once by TranslationSetup (kshape.cpp)
 
+// What the Sky Map keeps for itself: its balls, the pictures wrapped round them, its shaders and the numbers that place them
 namespace
 {
 	std::vector<EditorBall> balls;           // R_SetEditorBalls' last list, each checked
 	bool globeOn = false;                    // R_SetEditorStarGlobe's
+	// The seed of the star globe, from R_SetEditorStarGlobe
 	unsigned int globeSeed = 0;
 
 	effectID_t ballEffect = kNullEffectID;   // editorBall.vsh with editorBall.psh
@@ -68,25 +70,30 @@ namespace
 		bool tried = false;
 	};
 
+	// The pictures wrapped round balls, by number (kEditorBallWrapsMost of them)
 	Wrap wraps[kEditorBallWrapsMost];
 
 	// THE SQUARE ROUND A BALL: a star's glow reaches kGlowReach times its radius (skyBodyLook.fxh kGlowReach), a planet's or a moon's disc its radius; the square is a little wider
 	// than either (kSquareRoom), so the soft edge is never cut
 	float const kGlowReach = 3.0f;
+	// How much wider than the ball's reach the square drawn round it is, so the soft edge is never cut
 	float const kSquareRoom = 1.1f;
 
 	// A ball whose disc would cover more than this half-angle round the eye's look at it (in radians, about 75 degrees) is too near to draw
 	float const kNearestHalfAngle = 1.3f;
 
-	// BALLS KEPT IN FRONT OF THE FAR PLANE (see direct3d9/editor_sky_map.cpp for why): every ball farther from the eye than kBallsFrom is drawn nearer, along the eye's line to it, in the
+	// BALLS KEPT IN FRONT OF THE FAR PLANE (see avpx/renderer/direct3d9/editor_sky_map.cpp for why): every ball farther from the eye than kBallsFrom is drawn nearer, along the eye's line to it, in the
 	// band from kBallsFrom to kBallsMost, its middle and its radius both made smaller by the same share
 	double const kBallsFrom = 500000.0;
+	// The farthest a ball is drawn from the eye once it is brought in front of the far plane
 	double const kBallsMost = 950000.0;
+	// How much clear distance is kept between one ball's back and the nearest point of the one drawn before it, so balls in the band keep their order of depth
 	double const kBallsGap = 2000.0;
 
 	// THE TWO PARTS OF A BALL (editorBall.psh, c10.x): its disc, which hides what is behind it and has its round face's depth; and a star's glow round its disc, which only adds light and
 	// has no depth of its own
 	float const kTheDisc = 0.0f;
+	// The second part of a ball: a star's glow, which only adds light and has no depth of its own
 	float const kTheGlow = 1.0f;
 
 	// THE KINDS (renderer.h kEditorBallStar to kEditorBallHole): which pixel shader draws each (with editorBall.vsh), whether it has a glow drawn as the second part, and how far its drawing
@@ -101,6 +108,7 @@ namespace
 		float reach;         // in its radii
 	};
 
+	// The five kinds, in the order of the kEditorBall kinds: star, planet or moon, gas giant, pulsar, black hole
 	Kind const kKinds[kEditorBallLooks] =
 	{
 		{ "editorBall", "editorBall.psh", true, kGlowReach },          // a star: its glow (skyBodyLook.fxh kGlowReach)
@@ -110,9 +118,12 @@ namespace
 		{ "editorHoleBall", "editorHoleBall.psh", true, 4.0f },         // a black hole: its shadow, then its ring, gas and glow as its second part (its own shader)
 	};
 
+	// The effect of each kind that has a shader of its own, made the first time a ball of that kind is drawn
 	effectID_t kindEffect[kEditorBallLooks] = { kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID };
+	// Whether each kind's effect was tried; one that cannot be made is not tried again
 	bool kindTried[kEditorBallLooks] = {};
 
+	// True when every number of the ball is a number (not infinite or not-a-number), so a ball with a bad one is left out whole
 	bool AllNumbers(EditorBall const &ball)
 	{
 		float const each[] = { ball.toLamp[0], ball.toLamp[1], ball.toLamp[2], ball.darkSide, ball.axis[0], ball.axis[1], ball.axis[2], ball.reach,
@@ -137,6 +148,7 @@ namespace
 		ViewWays_Place(ViewMatrix, x, y, z, out);
 	}
 
+	// A way of the world turned into the camera's view (view_ways.h on this frame's ViewMatrix); false when it cannot be
 	bool WayIntoView(float const way[3], double out[3])
 	{
 		return ViewWays_Way(ViewMatrix, way, out);
@@ -213,6 +225,7 @@ namespace
 		return ballEffect != kNullEffectID;
 	}
 
+	// One corner of the square a ball is drawn in: its place, white, no light and no picture place
 	D3DLVERTEX Corner(double const at[3])
 	{
 		D3DLVERTEX made;
@@ -293,6 +306,7 @@ namespace
 			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		}
 
+		// Puts back what the Sky Map changed on the card: depth test and function, culling, stencil, scissor and the colour writes
 		~CardKept()
 		{
 			Set(GL_DEPTH_TEST, depthTest);
@@ -642,6 +656,7 @@ namespace
 	}
 }
 
+// Keeps the editor's balls for the frame: at most kEditorBallsMost, and a ball with a kind, a radius under 1, a number that is not a number or a reach over a thousand radii is left out whole. A picture number it does not hold becomes none; the clouds' turn is held to 0 up to 1 and the haze to 0 to 1.
 void R_SetEditorBalls(const EditorBall *list, int count)
 {
 	balls.clear();
@@ -678,6 +693,7 @@ void R_SetEditorBalls(const EditorBall *list, int count)
 	}
 }
 
+// Keeps the picture file wrapped round balls under a number: the file is held to the game's own checks (PlanetPicture_Check) and its card picture is made when a ball first wears it; the one it had before is let go. A null file takes the picture away. False for a number that is not one or a file that fails the checks.
 bool R_SetEditorBallWrap(int number, const unsigned char *file, size_t bytes)
 {
 	if (number < 0 || number >= kEditorBallWrapsMost)
@@ -714,17 +730,20 @@ bool R_SetEditorBallWrap(int number, const unsigned char *file, size_t bytes)
 	return true;
 }
 
+// Turns the star globe behind the balls on or off and sets its seed
 void R_SetEditorStarGlobe(bool on, unsigned int seed)
 {
 	globeOn = on;
 	globeSeed = seed;
 }
 
+// True when the balls' shader can be made, so the editor knows the Sky Map can be drawn
 bool R_EditorSkyMapDrawable()
 {
 	return ShadersMade();
 }
 
+// Draws the Sky Map in the main view (slot 0 only): the star globe first, then the balls farthest first. Does nothing with no window or nothing to draw.
 void EditorSkyMap_Draw(int linesSlot)
 {
 	if (linesSlot != 0 || (!globeOn && balls.empty()) || !PlatformGL_IsReady())

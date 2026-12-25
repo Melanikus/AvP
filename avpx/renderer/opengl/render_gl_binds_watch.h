@@ -14,17 +14,20 @@
 // was named Call, the name of the online list's one call of a server, which tools/check-online-play.ps1 (rule K) follows by its name and so needs to be the only one.)
 template<typename Tag, typename Function> struct RenderGLBindWatch;
 
+// The wrapper for one function of a table: the real function is kept here, and the wrapper is what the table now holds
 template<typename Tag, typename Result, typename... Arguments>
 struct RenderGLBindWatch<Tag, Result (APIENTRY *)(Arguments...)>
 {
 	typedef Result (APIENTRY *Function)(Arguments...);
 
+	// The real function this wrapper stands in front of
 	static Function &Real()
 	{
 		static Function real = 0;
 		return real;
 	}
 
+	// What the table now calls: wipes the renderer's memory of what is bound, then makes the real call with the same arguments
 	static Result APIENTRY ForgetThenCall(Arguments... arguments)
 	{
 		RenderGL_ForgetTheBinds();

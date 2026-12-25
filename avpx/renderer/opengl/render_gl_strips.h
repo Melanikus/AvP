@@ -27,6 +27,7 @@ struct RenderGLStripStream
 // The most parts and the biggest part the arithmetic takes: far past what the renderer asks (3 parts of 2 MB), and small enough that no sum below
 // can wrap
 uint32_t const kRenderGLStripMostParts = 64;
+// The biggest part, in bytes, the strips' sums take
 uint64_t const kRenderGLStripBiggestPart = (uint64_t)1 << 40;
 
 // The part a frame writes its strips in: each frame the next one, round and round
