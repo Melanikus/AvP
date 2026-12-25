@@ -34,6 +34,7 @@
 #include "renderer.h"
 #include "TextureManager.h"
 #include "ConfigFile.h"
+#include "screen_size.h"   // the settings' screen size, held to what a screen can be
 #include "console.h"
 #include "logstring.h"
 #include "frame_timing.h"
@@ -64,8 +65,16 @@ bool InitialiseDirect3D()
 
 	// The size the player chose, as the Direct3D 9 renderer reads it. Nothing is drawn at it, but the game reads it back: where the
 	// middle of the screen is, how far the view reaches to each side.
-	uint32_t const width  = Config_GetInt("[VideoMode]", "Width", 800);
-	uint32_t const height = Config_GetInt("[VideoMode]", "Height", 600);
+	// The settings file is outside input: a size no screen can have (0, a minus number, too large) is refused here and 800 x 600 is used (screen_size.h)
+	int heldWidth = 0, heldHeight = 0;
+
+	if (!ScreenSize_FromSettings(Config_GetInt("[VideoMode]", "Width", kScreenWidthByDefault), Config_GetInt("[VideoMode]", "Height", kScreenHeightByDefault), &heldWidth, &heldHeight))
+	{
+		LogErrorString("The renderer that draws nothing can't use the screen size in the settings, so it uses 800 x 600");
+	}
+
+	uint32_t const width  = (uint32_t)heldWidth;
+	uint32_t const height = (uint32_t)heldHeight;
 
 	ScreenDescriptorBlock.SDB_Width     = width;
 	ScreenDescriptorBlock.SDB_Height    = height;
