@@ -1,7 +1,7 @@
-// The tester's mark key: a line in the log and a picture of the game's own screen. Written 2026-11-07 by Melanikus for the AvP port.
+// The tester's mark key: a line in the log and a picture of the game's own screen. Written 2026-11-07 for the AvP port.
 // mark_files.h says what a mark is for, how its pictures are kept, and why the folder is treated as input.
 //
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   Mark_ThisPage marks a menu page, with no player (-dev -onlinescreens' pictures). Its number and time start the same way a level's do.
 #include "3dc.h"
 #include "inline.h"
@@ -15,14 +15,16 @@
 #include "mark_files.h"
 #include "mark_png.h"          // the mark's words inside its picture (2026-12-22)
 #include "build_identity.h"     // the build's version and commit, for those words
-#include "hudson_saymarks.h"   // SAY marks: the mark key makes one too, with -dev -saymarks only (Frost 2026-11-21)
+#include "hudson_saymarks.h"   // SAY marks: the mark key makes one too, with -dev -saymarks only (2026-11-21)
 #include "logstring.h"
 #include "utilities.h"
 
 #include <d3dx9.h>
 #include <time.h>
 
+// The game's table of keys pressed this frame and not held from the last, one entry for each key.
 extern unsigned char DebouncedKeyboardInput[];
+// The game's own way of putting a line of text on the player's screen.
 extern void NewOnScreenMessage(char *messagePtr);
 
 // The key a tester presses
@@ -30,9 +32,13 @@ static const unsigned char kMarkKey = KEY_F2;
 
 // A moment noted by Mark_ReadKey, waiting for the end of its frame to have its picture taken
 static bool momentWaiting = false;
+// The moment the mark key has noted and that is waiting for the end of its frame: the level, the player's place, the way the player faces and looks, the player's health and weapon, and the network.
 static Mark_Moment moment;
+// The room for the name of the level that moment.level points to.
 static char momentLevel[64];
+// The room for the words about the network connections that moment.network points to.
 static char momentNetwork[256];
+// When the last mark was made, by the tick clock, so that two marks are not made too close together. 0 before any, and a time of 0 is kept as 1.
 static unsigned long lastMarkAt = 0;
 
 // The last number given this run, so two marks never share one, even when a picture couldn't be saved and the folder can't show it
@@ -41,6 +47,7 @@ static int lastNumber = 0;
 // The words on the screen, kept here because the screen keeps what it's given
 static char shownWords[100];
 
+// Puts the words on the player's screen, from a copy kept here because the screen keeps what it is given.
 static void Show(const char *words)
 {
 	_snprintf(shownWords, sizeof(shownWords) - 1, "%s", words);
@@ -109,6 +116,7 @@ static bool StartAMoment()
 	return true;
 }
 
+// Once a frame: when the mark key has just been pressed and no mark is waiting, notes the moment (level, species, place, facing, view, health, weapon and network) so that its picture can be taken at the end of the frame, and adds a SAY mark to the probe's log when those are on.
 void Mark_ReadKey()
 {
 	if (!DebouncedKeyboardInput[kMarkKey] || momentWaiting || !Player || !Player->ObStrategyBlock || KeyIsTaken())
@@ -151,6 +159,7 @@ void Mark_ReadKey()
 	HudsonSayMarks_Said("F2");
 }
 
+// Notes a mark of a menu page, with no player. True when a mark is now waiting for the end of its frame.
 bool Mark_ThisPage(const char *page)
 {
 	if (!page || momentWaiting || !StartAMoment())
@@ -257,6 +266,7 @@ static ID3DXBuffer *PictureOfThisFrame(LPDIRECT3DDEVICE9 device)
 	return picture;
 }
 
+// Once the frame is drawn and before it is shown: if a mark is waiting, saves the picture of the screen with the mark's words inside it (text chunks and the XMP packet), keeps only the newest pictures, writes the line in the log with the player left out, and puts "Mark N saved" on the screen.
 void Mark_EndFrame(LPDIRECT3DDEVICE9 device)
 {
 	if (!momentWaiting)
