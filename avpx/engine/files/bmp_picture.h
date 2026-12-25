@@ -1,4 +1,4 @@
-// Reads a .BMP picture, for the level editor's Prefer .BMP over .RIM. Written 2026-11-18 by Melanikus (Frost) for the AvP port.
+// Reads a .BMP picture, for the level editor's Prefer .BMP over .RIM. Written 2026-11-18 for the AvP port.
 //
 // WHY: inteng's Construction > Options > Prefer .BMP over .RIM (0x1f5, DAT_00636f88) has its picture loader FUN_0046df30 try the picture's name with the
 // ending after its last '.' made ".bmp" before it takes the .RIM, so a mapper can try a picture without making a .RIM of it each time (the Bible:
@@ -18,19 +18,23 @@
 #include <stdint.h>
 #include <vector>
 
+// The most texels a .BMP picture may have on a side.
 uint32_t const kBmpPictureMostSide = 4096;
 uint32_t const kBmpPictureMostBytes = 64u * 1024u * 1024u;   // a 4096 x 4096 picture of 32 bits is 64 MiB
 
+// Reads four bytes as a number stored with its smallest byte first.
 inline uint32_t BmpPicture_U32(const uint8_t *at)
 {
 	return (uint32_t)at[0] | ((uint32_t)at[1] << 8) | ((uint32_t)at[2] << 16) | ((uint32_t)at[3] << 24);
 }
 
+// Reads two bytes as a number stored with its smaller byte first.
 inline uint16_t BmpPicture_U16(const uint8_t *at)
 {
 	return (uint16_t)(at[0] | (at[1] << 8));
 }
 
+// Reads a .BMP picture from its bytes into 4 bytes a texel, blue, green, red and alpha 255, top row first. Refuses any file it does not fully understand: false, with why saying what, and the texels left as they were.
 inline bool BmpPicture_Decode(const uint8_t *bytes, size_t size, uint32_t *width, uint32_t *height, std::vector<uint8_t> *texels, const char **why)
 {
 	char const *whyNot = 0;

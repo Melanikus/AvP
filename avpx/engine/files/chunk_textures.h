@@ -47,7 +47,7 @@ extern char const * cl_pszGameMode;
 /* directories used with the LIO_RELATIVEPATH flag
    these are searched in order*/
 extern char const * FirstTex_Directory;
-extern char const * SecondTex_Directory;
+extern char const * SecondTex_Directory;   // the second folder searched (projload.cpp); it is 0 there, so none
 
 /* returns GEI_NOTLOADED on failure */
 extern texID_t CL_LoadImageOnce(char const * pszFileName, unsigned fFlagsEtc);

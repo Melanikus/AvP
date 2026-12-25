@@ -1,7 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-06 for the AvP port:
 //   Palette_Outdated, FixedPalette_Outdated and IsFixedPalette are gone (chunk_palette.cpp)
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed the declarations of code only the level editor used: the game itself never runs it
 
 #ifndef _bmpnames_hpp_
@@ -13,6 +13,7 @@
 #include "ourasert.h"
 #define assert(x) GLOBALASSERT(x)
 
+// The flags of one picture file in a list of pictures: whether a shape uses it, whether it has a transparent colour, which mip maps are needed, whether it is lit, which platforms leave it out, which files made from it exist, how it is dithered, and whether it is an IFF file (then its name is a full path, and its width and height are kept where the transparent colour would be).
 enum BMPN_Flags
 {
 	ChunkBMPFlag_Null                 = 0x00000000, // all flags reset
@@ -111,13 +112,16 @@ enum BMPN_Flags
 
 
 
+// The name of one picture file in a list that a chunk keeps (BMPNAMES, BMPLSTST or SHBMPNAM chunks): its file name, flags, place in the list (index), version number, enum number, priorities and a transparent colour, or, for an IFF file, a width and a height, packed in one number.
 class BMP_Name
 {
 public:
 
-	BMP_Name(const char * fname, int const gbnc_version);
+	BMP_Name(const char * fname, int const gbnc_version);   // a new one with a file name, for a list of that version
+	// Frees the file name.
 	~BMP_Name();
 
+	// Makes a copy with its own copy of the file name.
 	BMP_Name(const BMP_Name &);
 	const BMP_Name & operator=(const BMP_Name &);
 
@@ -142,35 +146,53 @@ public:
 
 	#define MAX_PC_PRIORITY 0xff
 	#define MAX_PSX_PRIORITY 0xff
+	// The priority a picture has for the palette of the PC: the low 8 bits of its priorities.
 	inline int get_pc_priority(void) const { return priority & 0xff; }
+	// The priority a picture has for the palette of the PlayStation: the next 8 bits of its priorities.
 	inline int get_psx_priority(void) const { return priority >> 8 & 0xff; }
+	// Sets the PC priority (the low 8 bits of p) and keeps the other bits.
 	inline void set_pc_priority(int const p) { priority &= ~0xff; priority |= p & 0xff; }
+	// Sets the PlayStation priority (the low 8 bits of p) and keeps the other bits.
 	inline void set_psx_priority(int const p) { priority &= ~0xff00; priority |= (p & 0xff) << 8; }
 
 	friend BOOL operator==(const BMP_Name &o1, const BMP_Name &o2);
 	friend BOOL operator!=(const BMP_Name &o1, const BMP_Name &o2);
 
+	// Makes an entry with no file name, the default flags, an index and a version number of 0, the default priority and no transparent colour.
 	BMP_Name()
 	: filename(0), flags((BMPN_Flags)DEFAULT_BMPN_FLAGS), index(0), version_num (0), priority (DEFAULT_BMPN_PRIORITY), transparency_colour_union(0) {}
 
+	// Makes a picture from an older level file fit: if its flags do not say that its priority and transparent colour are valid, the priority becomes the default and the default flags are added; otherwise nothing changes.
 	void Validate(void);
 
+	// The red part of the transparent colour, 0 to 255. Only for a picture that is not an IFF file.
 	unsigned GetTranspRedVal() const;
+	// The green part of the transparent colour, 0 to 255. Only for a picture that is not an IFF file.
 	unsigned GetTranspGreenVal() const;
+	// The blue part of the transparent colour, 0 to 255. Only for a picture that is not an IFF file.
 	unsigned GetTranspBlueVal() const;
+	// The width of the picture, kept where the transparent colour would be. Only for an IFF file.
 	unsigned GetWidth() const;
+	// The height of the picture, kept where the transparent colour would be. Only for an IFF file.
 	unsigned GetHeight() const;
 
+	// Sets the red part of the transparent colour; v is meant to be 0 to 255. Only for a picture that is not an IFF file.
 	void SetTranspRedVal(unsigned);
+	// Sets the green part of the transparent colour; v is meant to be 0 to 255. Only for a picture that is not an IFF file.
 	void SetTranspGreenVal(unsigned);
+	// Sets the blue part of the transparent colour; v is meant to be 0 to 255. Only for a picture that is not an IFF file.
 	void SetTranspBlueVal(unsigned);
+	// Sets the width, kept where the transparent colour would be; v is meant to be 0 to 65535. Only for an IFF file.
 	void SetWidth(unsigned);
+	// Sets the height, kept where the transparent colour would be; v is meant to be 0 to 65535. Only for an IFF file.
 	void SetHeight(unsigned);
 
 	// copy all data
 	void CopyUnionDataFrom(BMP_Name const & rBmp);
+	// Whether the two pictures have different transparent colours. Neither is meant to be an IFF file.
 	bool DifferentTransparencyColour(BMP_Name const & rBmp) const;
 
+	// The largest value of a part of the transparent colour (255) and of a width or a height (65535).
 	enum
 	{
 		MAXVAL_RGB = 0xff,
@@ -181,6 +203,7 @@ private:
 
 	int priority; // contains pc palettized mode palette generating priority as well as 16/256 colour priority for attahced palettes
 
+	// Where each part sits in the packed number: red from bit 22, green from bit 12, blue from bit 2, the width from bit 0 and the height from bit 16.
 	enum
 	{
 		SHIFT_R = 22,
@@ -194,6 +217,7 @@ private:
 	unsigned transparency_colour_union; // == r<<22 + g<<12 + b << 2 ; r,g,b <- [0..255], but don't assume this'll always be the case
 		// or H<<16 + W
 
+	// Makes an entry for a file name (a copy is kept) with the default flags and priority, an index and a version number of 0, and no transparent colour. Only the chunk readers and BMP_Flags, which put in the rest, make entries this way.
 	BMP_Name(const char * fname);
 	// initial part of constructor from buffer.
 	// GBNC and BLSC loaders find the rest of the data
@@ -212,30 +236,35 @@ inline unsigned BMP_Name::GetTranspRedVal() const
 	return transparency_colour_union >> SHIFT_R & MAXVAL_RGB;
 }
 
+// BMP_Name::GetTranspGreenVal: The green part of the transparent colour, 0 to 255. Only for a picture that is not an IFF file.
 inline unsigned BMP_Name::GetTranspGreenVal() const
 {
 	assert(!(flags & ChunkBMPFlag_IFF)); // not available for IFF files - it's in the file
 	return transparency_colour_union >> SHIFT_G & MAXVAL_RGB;
 }
 
+// BMP_Name::GetTranspBlueVal: The blue part of the transparent colour, 0 to 255. Only for a picture that is not an IFF file.
 inline unsigned BMP_Name::GetTranspBlueVal() const
 {
 	assert(!(flags & ChunkBMPFlag_IFF)); // not available for IFF files - it's in the file
 	return transparency_colour_union >> SHIFT_B & MAXVAL_RGB;
 }
 
+// BMP_Name::GetWidth: The width of the picture, kept where the transparent colour would be. Only for an IFF file.
 inline unsigned BMP_Name::GetWidth() const
 {
 	assert(flags & ChunkBMPFlag_IFF); // only available for IFF files - required since they can be modified externally
 	return transparency_colour_union >> SHIFT_W & MAXVAL_WH;
 }
 
+// BMP_Name::GetHeight: The height of the picture, kept where the transparent colour would be. Only for an IFF file.
 inline unsigned BMP_Name::GetHeight() const
 {
 	assert(flags & ChunkBMPFlag_IFF); // only available for IFF files - required since they can be modified externally
 	return transparency_colour_union >> SHIFT_H & MAXVAL_WH;
 }
 
+// BMP_Name::SetTranspRedVal: Sets the red part of the transparent colour; v is meant to be 0 to 255. Only for a picture that is not an IFF file.
 inline void BMP_Name::SetTranspRedVal(unsigned v)
 {
 	assert(!(flags & ChunkBMPFlag_IFF)); // not available for IFF files - it's in the file
@@ -245,6 +274,7 @@ inline void BMP_Name::SetTranspRedVal(unsigned v)
 	transparency_colour_union |= v << SHIFT_R;
 }
 
+// BMP_Name::SetTranspGreenVal: Sets the green part of the transparent colour; v is meant to be 0 to 255. Only for a picture that is not an IFF file.
 inline void BMP_Name::SetTranspGreenVal(unsigned v)
 {
 	assert(!(flags & ChunkBMPFlag_IFF)); // not available for IFF files - it's in the file
@@ -254,6 +284,7 @@ inline void BMP_Name::SetTranspGreenVal(unsigned v)
 	transparency_colour_union |= v << SHIFT_G;
 }
 
+// BMP_Name::SetTranspBlueVal: Sets the blue part of the transparent colour; v is meant to be 0 to 255. Only for a picture that is not an IFF file.
 inline void BMP_Name::SetTranspBlueVal(unsigned v)
 {
 	assert(!(flags & ChunkBMPFlag_IFF)); // not available for IFF files - it's in the file
@@ -263,6 +294,7 @@ inline void BMP_Name::SetTranspBlueVal(unsigned v)
 	transparency_colour_union |= v << SHIFT_B;
 }
 
+// BMP_Name::SetWidth: Sets the width, kept where the transparent colour would be; v is meant to be 0 to 65535. Only for an IFF file.
 inline void BMP_Name::SetWidth(unsigned v)
 {
 	assert(flags & ChunkBMPFlag_IFF); // only available for IFF files - required since they can be modified externally
@@ -272,6 +304,7 @@ inline void BMP_Name::SetWidth(unsigned v)
 	transparency_colour_union |= v << SHIFT_W;
 }
 
+// BMP_Name::SetHeight: Sets the height, kept where the transparent colour would be; v is meant to be 0 to 65535. Only for an IFF file.
 inline void BMP_Name::SetHeight(unsigned v)
 {
 	assert(flags & ChunkBMPFlag_IFF); // only available for IFF files - required since they can be modified externally
@@ -281,6 +314,7 @@ inline void BMP_Name::SetHeight(unsigned v)
 	transparency_colour_union |= v << SHIFT_H;
 }
 
+// BMP_Name::CopyUnionDataFrom: Copies the transparent colour (or, for an IFF file, the width and the height) of rBmp. Both pictures are meant to be of the same kind.
 inline void BMP_Name::CopyUnionDataFrom(BMP_Name const & rBmp)
 {
 	assert((flags & ChunkBMPFlag_IFF)==(rBmp.flags & ChunkBMPFlag_IFF));
@@ -288,6 +322,7 @@ inline void BMP_Name::CopyUnionDataFrom(BMP_Name const & rBmp)
 	transparency_colour_union = rBmp.transparency_colour_union;
 }
 
+// BMP_Name::DifferentTransparencyColour: Whether the two pictures have different transparent colours. Neither is meant to be an IFF file.
 inline bool BMP_Name::DifferentTransparencyColour(BMP_Name const & rBmp) const
 {
 	assert(!(flags & ChunkBMPFlag_IFF) && !(rBmp.flags & ChunkBMPFlag_IFF));
@@ -301,6 +336,7 @@ inline bool BMP_Name::DifferentTransparencyColour(BMP_Name const & rBmp) const
 class BMP_Names_ExtraData;
 class Bitmap_MD5_Chunk;
 
+// What the chunks that keep a list of picture names have in common: the list (bmps), the biggest index in it (max_index) and the version number, which is kept in a BMNAMVER chunk next to the chunk. A list in a level file starts with one number: its count of pictures in the low 16 bits and a version in the high 16 bits.
 class Chunk_With_BMPs : public Chunk
 {
 public:
@@ -309,29 +345,41 @@ public:
 
 	List<BMP_Name> bmps;
 
+	// Gives the version number kept in the BMNAMVER chunk next to this one, or 0 if there is none or this chunk has no parent. If there are several such chunks, the one with the highest number is kept and the others are deleted.
 	virtual int get_version_num(void);
+	// Sets the version number in the BMNAMVER chunk next to this one, making that chunk if there is none; only a real version chunk counts, and if there are several the one with the highest number is kept and the others are deleted.
 	virtual void set_version_num(int);
+	// Adds 1 to the version number in the BMNAMVER chunk next to this one, making that chunk if there is none; if there are several the one with the highest number is kept and the others are deleted.
 	virtual void inc_version_num(void);
+	// Gives the extra data (the flags and 12 reserved numbers) in the BMNAMEXT chunk next to this one, making that chunk if there is none; 0 if this chunk has no parent.
 	virtual BMP_Names_ExtraData * GetExtendedData(void);
 
+	// Gives the MD5 sum (16 bytes) kept for the picture in rcbmp, if its BMPMD5ID chunk exists and has the version number of the picture; otherwise 0.
 	virtual int const * GetMD5Val(BMP_Name const & rcbmp);
+	// Deletes the BMPMD5ID chunk kept for the picture called bname, if there is one.
 	virtual void RemoveMD5Val(char const * bname);
 
 protected:
-	virtual Bitmap_MD5_Chunk * GetMD5Chunk(char const * bname) = 0;
+	virtual Bitmap_MD5_Chunk * GetMD5Chunk(char const * bname) = 0;   // the MD5 chunk kept for the picture of this name, or none
 
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 
+	// Makes an empty list for a chunk called ident.
 	Chunk_With_BMPs (Chunk_With_Children * parent, const char * const ident) : Chunk(parent,ident), max_index(0) {}
+	// Reads the list from the chunk's bytes: the count of pictures and the version number from the first number, then each picture's flags, index, version and enum number, priorities, transparent colour and name. A picture is read only while the smallest possible one still fits, an index outside 0 to 32767 refuses the level (and is set to 0), and a name with no end inside the chunk refuses the level and stops the list.
 	Chunk_With_BMPs (Chunk_With_Children * parent, const char * const ident, const char * sdata, size_t ssize);
 };
 
 
+// The list of pictures a whole level uses, as a BMPNAMES chunk holds it (see Chunk_With_BMPs). The MD5 sums that belong to it are the BMPMD5ID chunks that name neither a level file nor a shape.
 class Global_BMP_Name_Chunk : public Chunk_With_BMPs
 {
 public:
 
+	// A new one, made by the program.
 	Global_BMP_Name_Chunk (Chunk_With_Children * parent)
 	: Chunk_With_BMPs (parent, "BMPNAMES")
 	{}
@@ -339,16 +387,18 @@ public:
 	Global_BMP_Name_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize)
 	: Chunk_With_BMPs (parent, "BMPNAMES", sdata, ssize) {}
 private:
-	virtual Bitmap_MD5_Chunk * GetMD5Chunk(char const * bname);
+	virtual Bitmap_MD5_Chunk * GetMD5Chunk(char const * bname);   // the MD5 chunk kept for the picture of this name, or none
 
 	friend class Environment_Data_Chunk;
 };
 
 
+// A stored list of pictures, as a BMPLSTST chunk holds it (see Chunk_With_BMPs). The MD5 sums that belong to it are the BMPMD5ID chunks that name the level file of the RIFFNAME chunk next to it, and no shape.
 class Bitmap_List_Store_Chunk : public Chunk_With_BMPs
 {
 public:
 
+	// A new one, made by the program.
 	Bitmap_List_Store_Chunk (Chunk_With_Children * parent)
 	: Chunk_With_BMPs (parent, "BMPLSTST")
 	{}
@@ -359,17 +409,19 @@ public:
 	: Chunk_With_BMPs (parent, "BMPLSTST", sdata, ssize) {}
 
 private:
-	virtual Bitmap_MD5_Chunk * GetMD5Chunk(char const * bname);
+	virtual Bitmap_MD5_Chunk * GetMD5Chunk(char const * bname);   // the MD5 chunk kept for the picture of this name, or none
 
 	friend class Shape_External_File_Chunk;
 };
 
 
 
+// The version number of a list of pictures, as a BMNAMVER chunk holds it: one number.
 class BMP_Names_Version_Chunk : public Chunk
 {
 public:
 
+	// A new one, made by the program.
 	BMP_Names_Version_Chunk (Chunk_With_Children * parent)
 	: Chunk (parent, "BMNAMVER"), version_num (0)
 	{}
@@ -378,8 +430,10 @@ public:
 	: Chunk (parent, "BMNAMVER"), version_num(*(int *)sdata)
 	{}
 
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 
 private:
@@ -394,6 +448,7 @@ private:
 
 };
 
+// The flags of a list of pictures: whether it uses a fixed palette, whether it is for a sprite, and whether a histogram exists (two kinds). GBF_MASK keeps only the low byte of the number a level file holds.
 enum GlobalBMPFlags
 {
 	GBF_FIXEDPALETTE      = 0x00000001,
@@ -417,6 +472,7 @@ enum GlobalBMPFlags
 	GBF_MASK = 0x000000ff
 };
 
+// The extra data of a list of pictures: its flags and 12 reserved numbers.
 class BMP_Names_ExtraData
 {
 public:
@@ -426,10 +482,12 @@ protected:
 };
 
 
+// The extra data of a list of pictures, as a BMNAMEXT chunk holds it: the flags (only the low byte of the number in the file is kept), then 12 reserved numbers.
 class BMP_Names_ExtraData_Chunk : public Chunk, public BMP_Names_ExtraData
 {
 public:
 
+	// A new one, made by the program.
 	BMP_Names_ExtraData_Chunk (Chunk_With_Children * parent)
 	: Chunk (parent, "BMNAMEXT")
 	{
@@ -448,8 +506,9 @@ public:
 
 private:
 
-	virtual size_t size_chunk ();
+	virtual size_t size_chunk ();   // how many bytes it takes written, its heading included
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 
 	friend class Environment_Data_Chunk;
@@ -460,31 +519,41 @@ private:
 };
 
 
+// The list of pictures of a shape that comes from another level file, as an SHBMPNAM chunk holds it (see Chunk_With_BMPs), then the name of the level file (rifname) and of the shape (shapename), the flags, a version number and 12 reserved numbers.
 class External_Shape_BMPs_Store_Chunk : public Chunk_With_BMPs, protected BMP_Names_ExtraData
 {
 public:
 	char * rifname; // to match one in RIF_Child_Chunk
 	char * shapename; // matches rif name of original shape
 
+	// Makes an empty list for the shape called shapen of the level file called rifn; a copy of each name is kept.
 	External_Shape_BMPs_Store_Chunk (Chunk_With_Children * parent, char const * rifn, char const * shapen);
+	// Reads the list as Chunk_With_BMPs does, then the two names, the flags (the low byte only), the version number and the 12 reserved numbers. Each name is copied only as far as the end of the chunk, and a number is read only if it is inside the chunk (ReadFromChunk gives 0 otherwise).
 	External_Shape_BMPs_Store_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize);
+	// Frees the two names.
 	~External_Shape_BMPs_Store_Chunk();
 
+	// Gives the version number this chunk keeps itself, not one from a BMNAMVER chunk.
 	virtual int get_version_num(void) { return version_num; }
+	// Sets the version number this chunk keeps itself.
 	virtual void set_version_num(int v) { version_num = v; }
+	// Adds 1 to the version number this chunk keeps itself.
 	virtual void inc_version_num(void) { ++version_num; }
+	// Gives this chunk itself, which holds the flags and the reserved numbers.
 	virtual BMP_Names_ExtraData * GetExtendedData(void) { return this; }
 
 private:
-	virtual Bitmap_MD5_Chunk * GetMD5Chunk(char const * bname);
+	virtual Bitmap_MD5_Chunk * GetMD5Chunk(char const * bname);   // the MD5 chunk kept for the picture of this name, or none
 
 	int version_num;
 
+	// Works out how many bytes the chunk takes in a level file and keeps that in chunk_size: the list with its header, the two names with their zero bytes (padded to a multiple of 4), and 56 bytes for the flags, the version number and the 12 reserved numbers.
 	virtual size_t size_chunk()
 	{
 		return chunk_size = Chunk_With_BMPs::size_chunk() + ((rifname ? strlen(rifname) : 0) + (shapename ? strlen(shapename) : 0)+2 +3&~3) + 56;
 	}
 
+	// Writes the list as Chunk_With_BMPs does, then the two names, the flags, the version number and the 12 reserved numbers.
 	virtual void fill_data_block(char * data_start);
 
 
@@ -495,6 +564,7 @@ private:
 
 // for dealing with matching images
 
+// The flags of one image in a pair of matching images: whether it is in a sprite, comes from another level file, has pgm files for a fixed palette, or is for a shape included from another file. IDSCF_MASK keeps only the low byte of the number a level file holds.
 enum IDscFlags
 {
 	IDSCF_SPRITE       = 0x00000001, // image is in a sprite
@@ -518,18 +588,23 @@ enum IDscFlags
 	IDSCF_MASK = 0x000000ff
 };
 
+// One image of a pair of matching images: its flags, its file name, the name of its level file (only when it comes from another one), the name of its level file with the fixed palette (only when it has one), and three spare numbers.
 class ImageDescriptor
 {
 public:
 	// constructos;
 	ImageDescriptor();
+	// Makes a copy with its own copies of the three names.
 	ImageDescriptor(ImageDescriptor const &);
+	// Makes an image from its flags and names; a name that is given is copied, and one that is 0 stays empty.
 	ImageDescriptor(IDscFlags, char const * fname, char const * rname = 0, char const * xname = 0);
+	// Frees the three names.
 	~ImageDescriptor();
 	ImageDescriptor & operator = (ImageDescriptor const &);
 
 	// operators
 	BOOL operator == (ImageDescriptor const &) const;
+	// Whether two images differ in any of their flags or names.
 	inline BOOL operator != (ImageDescriptor const & id2) const
 		{ return ! operator == (id2); }
 
@@ -543,7 +618,9 @@ public:
 private:
 	// I/O
 	ImageDescriptor(char const * datablock);
+	// How many bytes the image takes in a level file: 16 for the flags and the spare numbers, the letters of the three names and their zero bytes, brought to a multiple of 4.
 	size_t Size() const;
+	// Writes the image at datablock: the flags, the three spare numbers, then the three names each with its zero byte (a name that is 0 is written as an empty one).
 	void WriteData(char * datablock) const;
 
 	friend class MatchingImages;
@@ -551,16 +628,19 @@ private:
 	int spares[3];
 };
 
+// A pair of images in a MATCHIMG chunk: the image to load, and the image it is loaded instead of, with three spare numbers.
 class MatchingImages
 {
 public:
 	// constructos;
 	MatchingImages() {}
+	// Makes a pair from the image to load and the image it replaces; the spare numbers are 0.
 	MatchingImages(ImageDescriptor const & _load, ImageDescriptor const & _insteadof);
 
 	// operators
 	inline BOOL operator == (MatchingImages const & m2)
 		{ return load == m2.load && insteadof == m2.insteadof; }
+	// Whether two pairs differ in the image to load or in the image it replaces.
 	inline BOOL operator != (MatchingImages const & m2)
 		{ return load != m2.load || insteadof != m2.insteadof; }
 
@@ -572,7 +652,9 @@ private:
 
 	// I/O
 	MatchingImages(char const * datablock);
+	// How many bytes the pair takes in a level file: 12 for the spare numbers, then its two images.
 	size_t Size() const;
+	// Writes the pair at datablock: the three spare numbers, the image to load, then the image it replaces.
 	void WriteData(char * datablock) const;
 
 	friend class Matching_Images_Chunk;
@@ -581,6 +663,7 @@ private:
 
 };
 
+// The flags of a MATCHIMG chunk: whether its images use a fixed palette. MICF_MASK keeps only the low byte of the number a level file holds.
 enum MICFlags
 {
 	MICF_0 = 0,
@@ -601,6 +684,7 @@ enum MICFlags
 	MICF_MASK = 0x000000ff
 };
 
+// A list of pairs of images (an image to load in place of another) as a MATCHIMG chunk holds it: two spare numbers, the flags, a count, then the pairs. The count is measured against the bytes left, and a pair is read only when its six names end inside the chunk.
 class Matching_Images_Chunk : public Chunk
 {
 public:
@@ -621,13 +705,16 @@ private:
 	int spares[2];
 
 
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk();
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block(char * data_start);
 
 	friend class Environment_Data_Chunk;
 	friend class Environment_Game_Mode_Chunk;
 };
 
+// The flags of a BMPMD5ID chunk: whether the picture is a sprite's. BMD5F_MASK keeps only the low byte of the number a level file holds.
 enum BMPMD5_Flags
 {
 	BMD5F_0 = 0,
@@ -648,12 +735,13 @@ enum BMPMD5_Flags
 	BMD5F_MASK = 0x000000ff
 };
 
+// The MD5 sum (16 bytes) of one picture file, as a BMPMD5ID chunk holds it, with the flags, the version number of the picture it was made from, and the names of the picture, of its level file and of its shape.
 class Bitmap_MD5_Chunk : public Chunk
 {
 public :
-	Bitmap_MD5_Chunk(Chunk_With_Children * parent, char const * datablock, size_t);
+	Bitmap_MD5_Chunk(Chunk_With_Children * parent, char const * datablock, size_t);   // reads it from its bytes in the file
 private:
-	~Bitmap_MD5_Chunk();
+	~Bitmap_MD5_Chunk();   // lets what it holds go
 	int md5_val[4];
 	char * bmpname;
 	char * rifname;
@@ -663,7 +751,9 @@ private:
 
 	int spare;
 
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk();
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block(char * data_start);
 
 	// your parents are your friends

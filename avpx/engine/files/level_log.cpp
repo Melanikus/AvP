@@ -1,4 +1,4 @@
-// A level's own log, as the game uses it. Written 2026-11-07 by Melanikus for the AvP port (card LEVELLOG-1).
+// A level's own log, as the game uses it. Written 2026-11-07 for the AvP port.
 //
 // LoadRifFile in system.cpp starts gathering before it reads a level, and finishes once the level is read or has failed. Meanwhile the
 // game's log hands every line it writes to LevelLog_NoteLine as well. level_log.h says when a level's log is written, where, and how
@@ -6,8 +6,8 @@
 //
 // Modified 2026-12-06 for the AvP port: LevelLog_NoteLine also says whether a line goes in the game's log, and the cap on what
 // one file makes it say is kept here (level_log.h kFileMostLogLines).
-// Modified 2026-11-14 by Melanikus for the AvP port: the count of a level that loaded says what was changed too, as a value outside what's
-// safe is now put inside it and the level loads (R-RIF-2).
+// Modified 2026-11-14 for the AvP port: the count of a level that loaded says what was changed too, as a value outside what's
+// safe is now put inside it and the level loads.
 #include "level_log.h"
 #include "logstring.h"
 #include "utilities.h"
@@ -32,12 +32,14 @@ static LevelLogLines &Gathered()
 	return lines;
 }
 
+// The lock that guards the gathered lines and the cap. The game's log is written from other threads too.
 static std::mutex &GatheredLock()
 {
 	static std::mutex lock;
 	return lock;
 }
 
+// Starts gathering what the game says while a level loads.
 void LevelLog_StartGathering()
 {
 	std::lock_guard<std::mutex> hold(GatheredLock());
@@ -51,6 +53,7 @@ static FileLogCap &TheFileCap()
 	return cap;
 }
 
+// Hands the level's log one line the game's log is writing, and gives whether the line goes in the game's log: false past the cap on what one file makes it say.
 bool LevelLog_NoteLine(const std::string &line, bool isError)
 {
 	std::lock_guard<std::mutex> hold(GatheredLock());
@@ -58,23 +61,27 @@ bool LevelLog_NoteLine(const std::string &line, bool isError)
 	return TheFileCap().Note();
 }
 
+// Starts the cap on what one file makes the game say, a copy inside a copy counting as the outer one.
 void LevelLog_StartFileCap()
 {
 	std::lock_guard<std::mutex> hold(GatheredLock());
 	TheFileCap().Start();
 }
 
+// Ends the cap on what one file makes the game say. Gives how many lines it left out once the outer copy ends, and 0 when an inner one ends or for an end with no start.
 int LevelLog_EndFileCap()
 {
 	std::lock_guard<std::mutex> hold(GatheredLock());
 	return TheFileCap().End();
 }
 
+// Starts the cap, keeping a copy of what was under way for the line it will write.
 FileLogCapHeld::FileLogCapHeld(const std::string &doing) : what(doing)
 {
 	LevelLog_StartFileCap();
 }
 
+// Ends the cap and, if lines were left out, writes the one line that says how many.
 FileLogCapHeld::~FileLogCapHeld()
 {
 	int const leftOut = LevelLog_EndFileCap();
@@ -156,6 +163,7 @@ static std::string FactsAboutTheFile(const char *levelFile)
 	return line;
 }
 
+// Ends the gathering of what the game said while a level loaded, and, if the level failed or something was refused, writes it as the level's own log beside the level, with the level file's size and sum.
 void LevelLog_Finish(const char *levelsFolder, const char *levelName, const char *levelFile, bool failed)
 {
 	// Taken out under the lock, so what's written below is what was gathered, and the log's own lines about it aren't gathered

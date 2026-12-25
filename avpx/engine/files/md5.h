@@ -30,19 +30,25 @@
 extern "C" {
 #endif
 
+// A 32-bit number without a sign.
 typedef unsigned int UWORD32;
 
 #define md5byte unsigned char
 
+// The state of an MD5 sum being made: the four words of the sum, the count of bytes and the block being filled.
 struct MD5Context {
 	UWORD32 buf[4];
 	UWORD32 bytes[2];
 	UWORD32 in[16];
 };
 
+// Starts an MD5 sum.
 void MD5Init(struct MD5Context *context);
+// Adds len bytes to an MD5 sum.
 void MD5Update(struct MD5Context *context, md5byte const *buf, unsigned len);
+// Ends an MD5 sum and writes its 16 bytes to digest.
 void MD5Final(unsigned char digest[16], struct MD5Context *context);
+// Mixes one block of 16 words into the four words of the sum.
 void MD5Transform(UWORD32 buf[4], UWORD32 const in[16]);
 
 /* md5_buffer frontend added for AvP */

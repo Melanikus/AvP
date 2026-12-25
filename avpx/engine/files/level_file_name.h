@@ -1,4 +1,4 @@
-// Is a name from a level file one the game may open? Written 2026-11-05 by Melanikus for the AvP port.
+// Is a name from a level file one the game may open? Written 2026-11-05 for the AvP port.
 //
 // WHY: a level file names its textures and sounds, and the game adds a folder to the front and opens the result. A level file can come from anyone, so a name like ..\..\..\Users\someone\secret.rim would open a
 // file outside the game. So every name from a level passes through here on its way to being opened.
@@ -34,25 +34,35 @@ enum { kLevelFileNameMost = 200 };
 
 // Why a name was refused.
 static const char *const kLevelNameEmpty = "the name is empty";
+// The words for the log when a level file's name is refused: it is too long.
 static const char *const kLevelNameTooLong = "the name is too long";
+// The words for the log when a level file's name is refused: it starts with a slash.
 static const char *const kLevelNameStartsAtTheTop = "the name starts with a slash";
+// The words for the log when a level file's name is refused: it has a character that no game file's name has.
 static const char *const kLevelNameCharacter = "the name has a character no game file's name has";
+// The words for the log when a level file's name is refused: it goes up a folder.
 static const char *const kLevelNameGoesUp = "the name goes up a folder";
+// The words for the log when a level file's name is refused: it has an empty part.
 static const char *const kLevelNameEmptyPart = "the name has an empty part";
+// The words for the log when a level file's name is refused: a part of it ends in a dot or a space.
 static const char *const kLevelNamePartEnding = "a part of the name ends in a dot or a space";
+// The words for the log when a level file's name is refused: a part of it is the name of a device.
 static const char *const kLevelNameDevice = "a part of the name is the name of a device";
 
+// Whether a character is a slash or a backslash.
 inline bool LevelFileName_IsSeparator(char c)
 {
 	return c == '/' || c == '\\';
 }
 
+// Whether a character may be in a level file's name: a letter, a digit, one of _ - . + & @ or a space, or a slash.
 inline bool LevelFileName_CharacterIsAllowed(char c)
 {
 	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
 		|| c == '_' || c == '-' || c == '.' || c == '+' || c == '&' || c == '@' || c == ' ' || LevelFileName_IsSeparator(c);
 }
 
+// A letter made a capital: only a to z change.
 inline char LevelFileName_Capital(char c)
 {
 	return (c >= 'a' && c <= 'z') ? (char)(c - 'a' + 'A') : c;
