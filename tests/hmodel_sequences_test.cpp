@@ -14,8 +14,12 @@
 //     HModel_WhyNotStarted, and HModel_WhyItCannotPlay (a section far down that lacks a sequence is found and named; a chain too deep is refused).
 //   - the same for a model that is not there at all (a NULL root, as GetNamedHierarchyFromLibrary gives for a hierarchy its file lacks): Create_HModel, InitHModelSequence (above), InitHModelTweening,
 //     Transmogrify_HModels, TrimToTemplate and ProveHModel_Far each leave an empty controller as it was and say so once for the place that asked;
-//   - the loader (projload.cpp, which is not built here: its text is read): a section with no animation sequence, and a sequence with no frames, are refused as the model is built.
+//   - the loader (projload.cpp, which is not built here: its text is read): a section with no animation sequence, and a sequence with no frames, are refused as the model is built;
+//   - the delta starters, Add_Delta_Sequence and Start_Delta_Sequence, on an empty controller and on a dispelled one (it still names its old root section, with no section data): the delta is made and linked, never NULL,
+//     and is inert (Active and Playing 0, no frame or time read, the time asked for or a whole second for -1, timer_increment to match), and the words reach the log once for each starter; a model that can play is the control;
+//   - Dispel_HModel run twice on a controller that has a delta: the list is freed once, and the controller no longer names it.
 // RED BEFORE THE FIX: on the code as it was, the first InitHModelSequence on the empty controller ends the test with the segmentation fault (no line after "empty controller" is printed).
+// The same for the delta starters: the first Add_Delta_Sequence on the empty controller ends the test with a segmentation fault. And without the NULL at the end of Dispel_HModel, "Dispel_HModel leaves Deltas NULL" fails and the second Dispel frees the list again.
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -227,6 +231,72 @@ int main()
 		Check(copy.Deltas == NULL && copy.section_data == NULL, "Dispel_HModel on it frees nothing and comes back (it did free what the heap had left in Deltas)");
 	}
 
+	// ---- a delta sequence asked of a controller that has no model: the delta is made, inert; it must not read a sequence that is not there (the game ended with a segmentation fault)
+	puts("A delta added to and started on a controller with no model:");
+	{
+		auto const linesAbout = [](char const *place) { size_t n = 0; for (std::string const &line : logged) { if (line.find(place) != std::string::npos) { n++; } } return n; };
+
+		HMODELCONTROLLER noModel;
+		memset(&noModel, 0, sizeof(noModel));
+		DELTA_CONTROLLER *const added = Add_Delta_Sequence(&noModel, const_cast<char *>("TailX"), 10, 3, ONE_FIXED >> 1);
+		Check(added != NULL && Get_Delta_Sequence(&noModel, const_cast<char *>("TailX")) == added, "Add_Delta_Sequence on an empty controller gives a delta, and it is found by its name");
+		Check(added != NULL && added->Active == 0 && added->Playing == 0 && added->timer == 0 && added->lastframe_timer == -1 && added->Looped == 0 && added->my_hmodel_controller == &noModel, "it is inert: not active, not playing, timer 0, the frame stamp -1, not looped, and it names its controller");
+		Check(added != NULL && added->seconds_for_sequence == (ONE_FIXED >> 1) && added->timer_increment == DIV_FIXED(ONE_FIXED, ONE_FIXED >> 1), "it takes the time it was asked for");
+		Check(added != NULL && added->sequence_type == 10 && added->sub_sequence == 3 && strcmp(added->id, "TailX") == 0, "and the kind and name it was asked for");
+
+		DELTA_CONTROLLER *const owns = Add_Delta_Sequence(&noModel, const_cast<char *>("TailY"), 10, 4, -1);
+		Check(owns != NULL && owns->seconds_for_sequence == ONE_FIXED && owns->timer_increment == DIV_FIXED(ONE_FIXED, ONE_FIXED), "asking for the sequence's own time (-1) gives a whole second, as no sequence is there to ask");
+		DELTA_CONTROLLER *const instant = Add_Delta_Sequence(&noModel, const_cast<char *>("TailZ"), 10, 5, 0);
+		Check(instant != NULL && instant->seconds_for_sequence == 0 && instant->timer_increment == 0, "0 seconds is still 0 seconds, with no step to take");
+		Check(linesAbout("Add_Delta_Sequence") == 1, "the log says Add_Delta_Sequence's model is not there once over three calls");
+
+		// a controller dispelled: it still names the root section it had, but its section data is gone (Dispel_HModel), so the root section must not be read
+		SEQUENCE withFrame[1];
+		memset(withFrame, 0, sizeof(withFrame));
+		withFrame[0].sequence_id = LevelNumbers_SequenceID(10, 3);
+		withFrame[0].first_frame = &oneFrame;
+		withFrame[0].Time = ONE_FIXED * 3;
+		SECTION modelSection = MadeSection(1, withFrame);
+		HMODELCONTROLLER dispelledModel;
+		memset(&dispelledModel, 0, sizeof(dispelledModel));
+		dispelledModel.Root_Section = &modelSection;
+		Check(HModel_HasModel(&dispelledModel) == false && HModel_HasModel(&noModel) == false && HModel_HasModel(NULL) == false, "HModel_HasModel: no model for a controller with no section data, even if it names a root section, and none for no controller");
+		DELTA_CONTROLLER *const staleAdded = Add_Delta_Sequence(&dispelledModel, const_cast<char *>("Stale"), 10, 3, -1);
+		Check(staleAdded != NULL && staleAdded->Active == 0 && staleAdded->Playing == 0 && staleAdded->seconds_for_sequence == ONE_FIXED, "on a dispelled controller the delta is inert too, and does not take the time of the sequence the root section names");
+
+		// starting it
+		staleAdded->Playing = 1;
+		staleAdded->Active = 0;
+		Start_Delta_Sequence(staleAdded, 10, 3, ONE_FIXED >> 2);
+		Check(staleAdded->Playing == 0 && staleAdded->Active == 0 && staleAdded->timer == 0 && staleAdded->seconds_for_sequence == (ONE_FIXED >> 2) && staleAdded->timer_increment == DIV_FIXED(ONE_FIXED, ONE_FIXED >> 2),
+			"Start_Delta_Sequence on it leaves it stopped, as the function does at its top, with the time asked for, and does not touch Active");
+		staleAdded->Active = 1;
+		Start_Delta_Sequence(staleAdded, 10, 3, -1);
+		Check(staleAdded->Playing == 0 && staleAdded->Active != 0 && staleAdded->seconds_for_sequence == ONE_FIXED, "asking for the sequence's own time gives a whole second, and Active, which it did not touch, is as it was");
+		Check(linesAbout("Start_Delta_Sequence") == 1, "the log says Start_Delta_Sequence's model is not there once over two calls");
+		Dispel_HModel(&noModel);
+		Dispel_HModel(&dispelledModel);
+
+		// the control: a model that can play (its section data is there) gives a delta that is active, with the sequence's own time
+		SECTION_DATA playingData;
+		memset(&playingData, 0, sizeof(playingData));
+		HMODELCONTROLLER plays;
+		memset(&plays, 0, sizeof(plays));
+		plays.Root_Section = &modelSection;
+		plays.section_data = &playingData;
+		Check(HModel_HasModel(&plays) == true, "HModel_HasModel: a controller with its root section and its section data has a model");
+		size_t const linesBefore = logged.size();
+		DELTA_CONTROLLER *const real = Add_Delta_Sequence(&plays, const_cast<char *>("Fire"), 10, 3, -1);
+		Check(real != NULL && real->Active != 0 && real->Playing == 0 && real->seconds_for_sequence == ONE_FIXED * 3 && real->timer_increment == DIV_FIXED(ONE_FIXED, ONE_FIXED * 3) && logged.size() == linesBefore,
+			"the control: a model that can play gives an active delta with the sequence's own time (-1), and says nothing");
+		DELTA_CONTROLLER *const asked = Add_Delta_Sequence(&plays, const_cast<char *>("Hold"), 10, 3, ONE_FIXED);
+		Check(asked != NULL && asked->Active != 0 && asked->seconds_for_sequence == ONE_FIXED, "and the time asked for when one is asked");
+		Start_Delta_Sequence(real, 10, 3, -1);
+		Check(real->Playing == 0 && real->seconds_for_sequence == ONE_FIXED * 3 && real->timer == 0 && logged.size() == linesBefore, "Start_Delta_Sequence on it takes the sequence's own time, and says nothing");
+		Remove_Delta_Sequence(&plays, const_cast<char *>("Fire"));
+		Remove_Delta_Sequence(&plays, const_cast<char *>("Hold"));
+	}
+
 	// ---- Dispel_HModel leaves no list of deltas behind: the next one to dispel the controller must not free it again
 	puts("Dispel_HModel and the delta list it frees:");
 	{
@@ -322,6 +392,7 @@ int main()
 		HMODELCONTROLLER deltas;
 		memset(&deltas, 0, sizeof(deltas));
 		deltas.Root_Section = &playableSection;
+		deltas.section_data = &okData;   // a model that is there: an inert delta (no model) is the block above
 
 		char const field[] = { 'G', 'u', 'n', 'P', 'a', 'n', 0, 'x', 'y', 'z' };   // a save block's bytes: the name, its 0, and more of the block after it
 		SaveName id;
@@ -388,6 +459,23 @@ int main()
 		size_t const freedAt = dispel.find("Delete_Deltas_Recursion(controller->Deltas);");
 		size_t const nulledAt = dispel.find("controller->Deltas = NULL;");
 		Check(freedAt != std::string::npos && nulledAt != std::string::npos && freedAt < nulledAt, "SOURCE: Dispel_HModel ends with the NULL, after it frees the list");
+		auto const startersAsk = [&source](char const *signature, char const *place, char const *what)
+		{
+			size_t const from = source.find(signature);
+			size_t const to = from == std::string::npos ? std::string::npos : source.find("\n}\n", from);
+			std::string const body = (from == std::string::npos || to == std::string::npos) ? std::string() : source.substr(from, to - from);
+			size_t const hasAt = body.find("HModel_HasModel(");
+			size_t const asksAt = body.find("HModel_WhyNotStarted(");
+			size_t const readsAt = body.find("->first_frame");
+			size_t const saysAt = body.find(place);
+			Check(hasAt != std::string::npos && asksAt != std::string::npos && readsAt != std::string::npos && saysAt != std::string::npos && hasAt < asksAt && asksAt < readsAt, what);
+		};
+		startersAsk("static DELTA_CONTROLLER *AddDeltaSequenceNamed(", "HModel_SayModelIsNotThere(\"Add_Delta_Sequence\")", "SOURCE: AddDeltaSequenceNamed looks the sequence up only in a model that is there, asks HModel_WhyNotStarted, and only then reads the first frame");
+		startersAsk("void Start_Delta_Sequence(", "HModel_SayModelIsNotThere(\"Start_Delta_Sequence\")", "SOURCE: Start_Delta_Sequence does the same");
+		std::string header = ReadSourceFile("avpx/engine/world/hmodel_sequences.h");
+		header.erase(std::remove(header.begin(), header.end(), '\r'), header.end());
+		size_t const whyAt = header.find("inline char const *HModel_WhyNotStarted(");
+		Check(whyAt != std::string::npos && header.find("HModel_HasModel(controller)", whyAt) != std::string::npos, "SOURCE: HModel_WhyNotStarted asks HModel_HasModel, so the test of a model is in one place");
 	}
 
 	printf("%d checks run, %d failed\n", checksRun, checksFailed);
