@@ -3,9 +3,9 @@
   Support for sample and CDDA sounds.
   ----------------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   took out what was only for the XAudio2 sound backend, which nothing has built since OpenAL replaced it
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   sndSource moved, as it was, to openal_shared.h, which the sound streams' own file shares
 #ifndef PSNDPLAT_H
 #define PSNDPLAT_H
@@ -25,6 +25,7 @@
   Data structure for a loaded sound.  The first four fields must be included 
   for all platforms. 
   ----------------------------------------------------------------------------*/
+// A loaded sound: whether it is loaded, how many of it are playing, its volume and pitch, whether it is for 3D, its samples and OpenAL buffer, its flags, its base frequency, the name of its file and its length.
 typedef struct soundsampledata
 {
   	int loaded;
@@ -72,7 +73,7 @@ typedef struct soundsampledata
 		length = 0;
 	}
 	
-}SOUNDSAMPLEDATA;
+}SOUNDSAMPLEDATA;   // the name the game uses for it
 
 /* Defines for the flags. */
 #define SAMPLE_IN_HW	0x00000001
@@ -83,6 +84,7 @@ typedef struct soundsampledata
   Data structure for a playing (active) sound. The first eight fields must be
   included for all platforms.
   ----------------------------------------------------------------------------*/
+// A playing sound: which sound it is, its priority, volume and pitch, the number outside that is told when it ends, whether it loops, is 3D, is paused, is ignored by marines or has no reverb, its 3D data, and its OpenAL source and buffer.
 typedef struct activesoundsample
 {
 	SOUNDINDEX soundIndex;
@@ -129,23 +131,27 @@ typedef struct activesoundsample
 		#endif
 	}
 
-}ACTIVESOUNDSAMPLE;
+}ACTIVESOUNDSAMPLE;   // the name the game uses for it
 
 /* Patrick 5/6/97 -------------------------------------------------------------
   Data structures for WAV headers and chuncks
   ----------------------------------------------------------------------------*/
+// A chunk's header in a WAV file: its four-letter name and its length.
 typedef struct pwavchunkheader
 {
 	char chunkName[4];
 	int chunkLength;
-} PWAVCHUNKHEADER;
+} PWAVCHUNKHEADER;   // the name the game uses for it
 
+// The type at the start of a WAV file's RIFF header.
 typedef struct pwavriffheader
 {
 	char type[4];
-} PWAVRIFFHEADER;
+} PWAVRIFFHEADER;   // the name the game uses for it
 
+// Puts a loaded sound's pitch within the platform's range and, when it is not the default pitch, moves the sound's base frequency by that pitch. It cannot be put on a source yet, because a source is only given at play time.
 void InitialiseBaseFrequency(SOUNDINDEX soundNum);
+// Loads a WAV file as the sound of a number: opens the file, checks the header against what the game plays and against the file's own bytes before any memory is asked for, and reads the samples. 0 if it could not.
 int LoadWavFile(int soundNum, const std::string &fileName);
 
 /* Patrick 5/6/97 -------------------------------------------------------------
@@ -153,6 +159,7 @@ int LoadWavFile(int soundNum, const std::string &fileName);
   and exit the sound system
   ----------------------------------------------------------------------------*/
 extern int PlatStartSoundSys(void);
+// Ends the sound: removes every sound, has every stream let go of its source, releases the sources, and closes OpenAL.
 extern void PlatEndSoundSys(void);
 /* Patrick 5/6/97 -------------------------------------------------------------
   Sets the global volume, and returns true (1) if successful, or false (0) 
@@ -178,6 +185,7 @@ extern void PlatStopSound(int activeIndex);
  SOUND_PLATFORMERROR (-1) otherwise.
   ----------------------------------------------------------------------------*/
 extern int PlatChangeSoundVolume(int activeIndex, int volume);
+// Changes a playing sound's pitch: works out the new frequency from the sound's base frequency and its loaded pitch, and sets the source's pitch from it. A sound with no source is left alone.
 extern int PlatChangeSoundPitch(int activeIndex, int pitch);
 /* Patrick 5/6/97 -------------------------------------------------------------
  The following function performs the neccessary operations required for a 3d 
@@ -207,6 +215,7 @@ extern void PlatUpdatePlayer();
 	float. Negative means let the card deal with reverb.
 	---------------------------------------------------------------------------*/
 extern void PlatSetEnviroment(unsigned int env_index, float reverb_mix);
+// How many sounds may play at once.
 extern unsigned int PlatMaxHWSounds();
 
 /* Davew 11/11/98 --------------------------------------------------------------
@@ -215,10 +224,14 @@ extern unsigned int PlatMaxHWSounds();
 	-1 means it failed to change state. Note these functions may well be slow.
 	---------------------------------------------------------------------------*/
 extern int PlatUse3DSoundHW();
+// Would turn off the use of 3D sound hardware, for a console command. It does nothing and says it worked.
 extern int PlatDontUse3DSoundHW();
 
+// Moves a playing sound to a byte position in its buffer.
 extern void SetBufferCurrentPosition(ACTIVESOUNDSAMPLE *activeSound, int position);
+// Gives the byte position a playing sound has got to in its buffer.
 extern void GetBufferCurrentPosition(ACTIVESOUNDSAMPLE *activeSound, int *position);
+// Whether a playing sound has a source to play on.
 bool CheckSoundBufferIsValid(ACTIVESOUNDSAMPLE *activeSound);
 
 /* Patrick 5/6/97 -------------------------------------------------------------
@@ -265,10 +278,14 @@ and is applied relative to the loaded frequency of the sound */
   structures storted in those areas    
   ----------------------------------------------------------------------------*/
 extern SOUNDSAMPLEDATA GameSounds[];
+// The table of playing sounds, SOUND_MAXACTIVE places.
 extern ACTIVESOUNDSAMPLE ActiveSounds[];
+// An empty loaded-sound record, to put in a place when its sound is removed.
 extern SOUNDSAMPLEDATA BlankGameSound;
+// An empty playing-sound record, to put in a place when its sound ends.
 extern ACTIVESOUNDSAMPLE BlankActiveSound;
 
+// Works out again the frequency of every playing sound, when sound is on.
 void UpdateSoundFrequencies(void);
 
 #endif

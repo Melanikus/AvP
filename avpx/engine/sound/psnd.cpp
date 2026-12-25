@@ -2,10 +2,10 @@
   AvP sound management source
   ----------------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a saved sound has to hold everything it says it holds, and its name has to end inside the block
 
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a sound forgets the address of a number in whatever started it, if that goes away before the sound ends
 #define DB_LEVEL 1
 
@@ -27,25 +27,35 @@
   Internal globals
   ----------------------------------------------------------------------------*/
 int SoundSwitchedOn = 0;
+// 1 once the sound system has been started, which stays so after it is switched off, and 0 after it ends.
 static int SoundInitialised = 0;
+// The global volume now set, from the lowest to the highest the game allows.
 static int GlobalVolume = VOLUME_DEFAULT;
+// The game's flag for its debugging commands.
 extern int DebuggingCommandsActive;
+// The game's flag that says whether sounds are played.
 extern int PlaySounds;
 
+// The volume of the sound effects, as the game sets it.
 int EffectsSoundVolume=VOLUME_DEFAULT;
 
+// How far the master volume has faded, from 0 to ONE_FIXED (full volume).
 static int MasterVolumeFadeLevel;
+// Which way the master volume is fading now.
 static enum FADE_STATUS_ID {FADE_STATUS_READY, FADE_STATUS_UP, FADE_STATUS_DOWN, FADE_STATUS_DOWN_FAST} MasterVolumeFadeStatus = FADE_STATUS_READY;
 
 
+// The most sounds the platform can play on hardware, asked of it at the start.
 static unsigned int Sound_MaxActive_HW = 0;
 
+// Moves the master volume's fade level each frame, by how long the frame took, in the way MasterVolumeFadeStatus says.
 static void HandleFadingLevel(void);
 
 /* Patrick 5/6/97 -------------------------------------------------------------
   Internal functions
   ----------------------------------------------------------------------------*/
 static int FindFreeActiveSound(unsigned int min, unsigned int max);
+// Finds a playing sound within a range of the table with a lower priority than the one given, or SOUND_NOACTIVEINDEX if there is none.
 static int FindLowerPriorityActiveSound(ACTIVESOUNDPRIORITY testPriority, unsigned int min, unsigned int max);
 
 /* Patrick 5/6/97 -------------------------------------------------------------
@@ -86,6 +96,7 @@ void SoundSys_Start(void)
 	PlatChangeGlobalVolume(VOLUME_DEFAULT);
 }
 
+// Ends the sound system, if it was started: removes every sound, ends the platform's sound, switches off and forgets that it was started, so that SoundSys_Start starts it again.
 void SoundSys_End(void)
 {
 	/* end only if we are initialised, regardless of whether we are switched on */
@@ -100,6 +111,7 @@ void SoundSys_End(void)
 	SoundInitialised = 0; /* forces call to Soundsys_Start to re-start sound system */	
 }
 
+// Each frame: goes through the playing sounds, ends those that have stopped, and updates the 3D ones.
 void SoundSys_Management(void)
 {
 	int numActive = 0;
@@ -160,12 +172,14 @@ void SoundSys_Management(void)
 		UpdateSoundFrequencies();
 }
 
+// Puts the master volume back to full with no fade going on.
 extern void SoundSys_ResetFadeLevel(void)
 {
 	MasterVolumeFadeLevel = ONE_FIXED;
 	MasterVolumeFadeStatus = FADE_STATUS_READY;
 }
 
+// Starts bringing the sound up to full volume.
 extern void SoundSys_FadeIn(void)
 {
 	/* always fade in from silence ? */
@@ -173,16 +187,19 @@ extern void SoundSys_FadeIn(void)
 	MasterVolumeFadeStatus = FADE_STATUS_UP;
 }
 
+// Starts fading the sound down.
 extern void SoundSys_FadeOut(void)
 {
 	MasterVolumeFadeStatus = FADE_STATUS_DOWN;
 }
 
+// Starts fading the sound down fast.
 extern void SoundSys_FadeOutFast(void)
 {
 	MasterVolumeFadeStatus = FADE_STATUS_DOWN_FAST;
 }
 
+// Moves the master volume's fade level each frame, by how long the frame took, in the way MasterVolumeFadeStatus says.
 static void HandleFadingLevel(void)
 {
 	switch (MasterVolumeFadeStatus)
@@ -224,6 +241,7 @@ static void HandleFadingLevel(void)
 	}
 }
 
+// Pauses every playing sound.
 void SoundSys_PauseOn(void)
 {
 	/* if we're not switched on, should be nothing playing */
@@ -235,6 +253,7 @@ void SoundSys_PauseOn(void)
 	}
 }
 
+// Lets every paused sound go on playing.
 void SoundSys_PauseOff(void)
 {
 	/* if we're not switched on, should be nothing playing */
@@ -246,6 +265,7 @@ void SoundSys_PauseOff(void)
 	}
 }
 
+// Stops every playing sound. New ones may be started straight away.
 void SoundSys_StopAll(void)
 {
 	/* if we're not switched on, should be nothing playing */
@@ -261,6 +281,7 @@ void SoundSys_StopAll(void)
 	}
 }
 
+// Stops every sound and then unloads any loaded sounds. The sound system stays started, but no sound can play until sounds are loaded.
 void SoundSys_RemoveAll(void)
 {
 	/* if we are not initialised, there should be no sounds loaded or playing.
@@ -284,6 +305,7 @@ void SoundSys_RemoveAll(void)
 	}
 }
 
+// Switches sound on, if it was started: sets the volume controls to their start.
 void SoundSys_SwitchOn(void)
 {
 	/* if already switched on, nothing to do*/
@@ -298,6 +320,7 @@ void SoundSys_SwitchOn(void)
 	MasterVolumeFadeStatus = FADE_STATUS_READY;
 }
 
+// Turns sound off: every sound stops and none is started until it is switched on again.
 void SoundSys_SwitchOff(void)
 {	
 	/* if already switched off, nothing to do*/
@@ -307,11 +330,13 @@ void SoundSys_SwitchOff(void)
 	SoundSwitchedOn = 0;
 }
 
+// Whether sound is switched on: always 0 if the sound system was not started or the platform could not.
 int SoundSys_IsOn(void)
 {
 	return SoundSwitchedOn;
 }
 
+// Changes the global volume for all sounds, current and to come. A value out of range is forced into range.
 void SoundSys_ChangeVolume(int volume)
 {
 	int newVolume, ok;
@@ -552,6 +577,7 @@ void Sound_Play(SOUNDINDEX soundNumber, char *format, ...)
 	}
 }
 
+// Stops a playing sound by its handle and clears its place in the table. A handle that is out of range has no effect.
 void Sound_Stop(int activeSoundNumber)
 {
 	SOUNDINDEX soundNo;
@@ -585,6 +611,7 @@ void Sound_Stop(int activeSoundNumber)
 	ActiveSounds[activeSoundNumber] = BlankActiveSound;
 }
 
+// Some memory is about to be freed: every sound that holds an address inside it, to say when it ended, forgets the address and plays on.
 void Sound_ForgetAddressesInside(const void *start, size_t bytes)
 {
 	for (int i = 0; i < SOUND_MAXACTIVE; i++)
@@ -596,6 +623,7 @@ void Sound_ForgetAddressesInside(const void *start, size_t bytes)
 	}
 }
 
+// Changes the volume of a playing sound, on an absolute scale where its original volume is the maximum. A handle that is not valid has no effect.
 void Sound_ChangeVolume(int activeSoundNumber, int volume)
 {
 	int newVolume;
@@ -624,6 +652,7 @@ void Sound_ChangeVolume(int activeSoundNumber, int volume)
 	else PlatChangeSoundVolume(activeSoundNumber, ActiveSounds[activeSoundNumber].volume);
 }
 
+// Changes the pitch of a playing sound, as a shift from its base pitch. A handle that is not valid has no effect.
 void Sound_ChangePitch(int activeSoundNumber, int pitch)
 {
 	int newPitch;
@@ -648,6 +677,7 @@ void Sound_ChangePitch(int activeSoundNumber, int pitch)
 	PlatChangeSoundPitch(activeSoundNumber,ActiveSounds[activeSoundNumber].pitch);
 }
 
+// Moves a playing 3D sound to a new place in the world.
 void Sound_Update3d(int activeSoundNumber, VECTORCH* posn)
 {
 	if(!SoundSwitchedOn) return;
@@ -662,6 +692,7 @@ void Sound_Update3d(int activeSoundNumber, VECTORCH* posn)
 	ActiveSounds[activeSoundNumber].threedeedata.position = *posn;
 }
 
+// Gives a playing sound new 3D data: its place, speed and ranges.
 void Sound_UpdateNew3d(int activeSoundNumber, SOUND3DDATA * s3d)
 {
 	if(!SoundSwitchedOn) return;
@@ -676,6 +707,7 @@ void Sound_UpdateNew3d(int activeSoundNumber, SOUND3DDATA * s3d)
 	ActiveSounds[activeSoundNumber].threedeedata = *s3d;
 }
 
+// How many sounds are playing now.
 unsigned int SoundNumActiveVoices()
 {
 	int i = Sound_MaxActive_HW;
@@ -704,6 +736,7 @@ static int FindFreeActiveSound(unsigned int min, unsigned int max)
 	return SOUND_NOACTIVEINDEX;
 }
 
+// Finds a playing sound within a range of the table with a lower priority than the one given, or SOUND_NOACTIVEINDEX if there is none.
 static int FindLowerPriorityActiveSound(ACTIVESOUNDPRIORITY testPriority, unsigned int min, unsigned int max)
 {
 	for(unsigned int i = min; (i < max); i++) 
@@ -719,8 +752,10 @@ static int FindLowerPriorityActiveSound(ACTIVESOUNDPRIORITY testPriority, unsign
 #include "savegame.h"
 #include "save_checks.h"
 
+// Finds the sound a save block names: the sound at the given index if it has that name, otherwise by its name. SID_NOSOUND if there is none.
 static SOUNDINDEX GetSoundIndexFromNameAndIndex(const SaveName &name,SOUNDINDEX index);
 
+// A sound's state as it is kept in a save: the header, the length of the sound's file name, which sound, priority, volume, pitch, flags, 3D data and position. The name follows the block, and the block's size is part of the format.
 typedef struct sound_save_block
 {
 	SAVE_BLOCK_HEADER header;
@@ -739,13 +774,14 @@ typedef struct sound_save_block
 	unsigned int externalRef :1;
 	SOUND3DDATA threedeedata;
 	int position;
-}SOUND_SAVE_BLOCK;
+}SOUND_SAVE_BLOCK;   // the name the game uses for it
 static_assert(sizeof(SOUND_SAVE_BLOCK) == 68, "SOUND_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
 //defines for load/save macros
 #define SAVELOAD_BLOCK block
 #define SAVELOAD_BEHAV sound
 
+// Reads a sound's state from the next block of the save, if it is a sound state block: checks its size and name and, for a 3D sound, that its place and speed are in the level, and starts the saved sound again with its saved volume, pitch, position and flags, giving its handle in soundHandle.
 void Load_SoundState(int* soundHandle)
 {
 	SOUND_SAVE_BLOCK* block;
@@ -768,7 +804,7 @@ void Load_SoundState(int* soundHandle)
 	soundIndex = GetSoundIndexFromNameAndIndex(name, block->soundIndex);
 	if(soundIndex==SID_NOSOUND) return;
 
-	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a sound in the world has a place and a speed,
+	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 for the AvP port): a sound in the world has a place and a speed,
 	//held to the level; one past it isn't played, and is counted
 	if(block->threedee && (!Save_PlaceIsInTheLevel(&block->threedeedata.position) || !Save_SpeedIsReal(&block->threedeedata.velocity)))
 	{
@@ -797,6 +833,7 @@ void Load_SoundState(int* soundHandle)
 }
 
 
+// Writes a sound's state into the save: a bare header when the handle says no sound is playing, otherwise the block with the sound's file name after it.
 void Save_SoundState(int* soundHandle)
 {
 	if(!soundHandle)
@@ -856,6 +893,7 @@ void Save_SoundState(int* soundHandle)
 	}
 }
 
+// Reads the state of a sound that had no handle outside it, from a save block: checks it as Load_SoundState does, leaves out one that needs a handle, and starts it again.
 void Load_SoundState_NoRef(SAVE_BLOCK_HEADER* header)
 {
 	SOUND_SAVE_BLOCK* block = (SOUND_SAVE_BLOCK*) header;
@@ -872,7 +910,7 @@ void Load_SoundState_NoRef(SAVE_BLOCK_HEADER* header)
 	soundIndex = GetSoundIndexFromNameAndIndex(name, block->soundIndex);
 	if(soundIndex==SID_NOSOUND) return;
 
-	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port): a sound in the world has a place and a speed,
+	//THE LEVEL'S REACH (save_checks.h; added 2026-11-30 for the AvP port): a sound in the world has a place and a speed,
 	//held to the level; one past it isn't played, and is counted
 	if(block->threedee && (!Save_PlaceIsInTheLevel(&block->threedeedata.position) || !Save_SpeedIsReal(&block->threedeedata.velocity)))
 	{
@@ -899,6 +937,7 @@ void Load_SoundState_NoRef(SAVE_BLOCK_HEADER* header)
 	}
 }
 
+// Writes into the save the state of every playing sound that has no handle outside it.
 void Save_SoundsWithNoReference()
 {
 	int i;

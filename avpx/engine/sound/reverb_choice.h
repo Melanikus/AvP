@@ -1,5 +1,5 @@
-// How loud the room echo (reverb) comes out. Written 2026-11-08 by Melanikus for the AvP port (REVERB-TOGGLE-1, issue #93). Reported
-// by Bobblen; the setting to turn it off follows the idea in his avp-forever (commit ccb453b), rewritten.
+// How loud the room echo (reverb) comes out. Written 2026-11-08 for the AvP port (REVERB-TOGGLE-1, issue #93).
+// The setting to turn it off follows the idea in Bobblen's avp-forever (commit ccb453b), rewritten.
 //
 // Each level says how much echo each of its rooms adds to sounds: an amount from 0 (none) to 1 (all of it), or -1, which leaves it to
 // distance. The original game gave every sound that amount. This port's OpenAL code kept the number and never used it, so every room
@@ -18,6 +18,7 @@
 
 // The setting's place in the settings file
 static const char kReverbHeading[] = "[Audio]";
+// The name of the room echo setting in the settings file, under the [Audio] heading.
 static const char kReverbName[] = "Reverb";
 
 // The amount the game keeps for a room: what the level asks for if it's from 0 to 1, and otherwise -1, which leaves it to distance. The
@@ -48,6 +49,7 @@ static inline float Reverb_SlotGain(bool reverbOn, float levelAmount)
 // checked against this). A level picks one by its number.
 static const int kReverbRoomKinds = 26;
 
+// The name of a kind of room echo, or "unknown" for a number that is not one of them.
 static inline const char *Reverb_RoomName(unsigned int room)
 {
 	static const char *const names[kReverbRoomKinds] = {

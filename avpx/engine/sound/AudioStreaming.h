@@ -22,17 +22,17 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a stream remembers what it got as far as making, so that one that failed to start can be let go of
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   took out what was only for the XAudio2 sound backend, which nothing has built since OpenAL replaced it
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   an OpenAL stream's list of free buffers is only ever looked at with its lock held, and what its own thread and its user both
 //   read is kept so that both can read it at once safely. Its code is in avpx/engine/sound/openal_stream.cpp. GetBytesWritten, which
 //   was never written or used, is gone
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   GetNumSamplesWritten and GetWritableBufferSize, which the game never calls, are gone, with the count of samples written
-// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+// Modified 2026-11-30 for the AvP port:
 //   a stream whose source ran dry is played again when its next piece comes, with the pieces already played taken back first, and
 //   says so (AudioStream_RanDry); it says how much sound it was given and how much was heard
 
@@ -42,6 +42,7 @@
 #include <stdint.h>
 #include <string>
 
+// What a stream's calls give back: all well, an error, or out of memory.
 enum
 {
 	AUDIOSTREAM_OK,
@@ -58,6 +59,7 @@ enum
 
 struct sndSource;
 
+// The stream's own thread: takes back each buffer OpenAL has played, so that it is free again, until the stream is stopped.
 void *CheckProcessedBuffers(void *argument);
 
 // A STREAM THAT RAN DRY: what a piece of sound found when it was given to OpenAL and the stream's source had stopped (see
@@ -100,33 +102,49 @@ class AudioStream
 		std::deque<ALuint> _freeBufferQueue;
 
 	public:
+		// Makes a stream with nothing made yet: no source, no buffers, no locks, no thread.
 		AudioStream();
+		// Lets go of the stream: its thread, its source, its buffers and its locks, only of what Init got as far as making.
 		~AudioStream();
+		// Makes a stream of nBuffers buffers of bufferSize bytes for sound of a number of channels, a rate and a number of bits a sample: the OpenAL buffers, a source, the locks and the stream's thread. False if any of that cannot be made.
 		bool Init(uint32_t nChannels, uint32_t rate, uint32_t bitsPerSample, uint32_t bufferSize, uint32_t nBuffers);
+		// Stops the stream, with the locks taken in order, so that a piece written at the same moment cannot play the source again after it has stopped.
 		int32_t  Stop();
+		// Starts the stream's source playing, or plays it again after a stop.
 		int32_t  Play();
+		// Sets the stream's volume, with the source's lock held.
 		int32_t  SetVolume(uint32_t volume);
+		// Would set the stream's pan. It does nothing.
 		int32_t  SetPan(uint32_t pan);
+		// The stream's user gives it the next piece of sound, of the stream's buffer size. It goes into a free buffer, if there is one, and is queued on the source, which is played again if it ran dry. With ranDry given, it says there what it found.
 		uint32_t WriteData(uint8_t *audioData, uint32_t size, AudioStream_RanDry *ranDry = NULL);
+		// How many buffers are free to be written into.
 		uint32_t GetNumFreeBuffers();
+		// The size of one buffer, in bytes.
 		uint32_t GetBufferSize();
+		// Waits until a buffer is free to be written into, or until the stream stops.
 		void WaitForFreeBuffer();
 
 		// For the log: how much sound the stream was given, and how much of it OpenAL has played, in bytes; its bytes a second, to make
 		// those into time; how many times a piece found its source stopped, and how many of those it ran dry and was played again
 		uint64_t GetBytesFed();
+		// How many bytes of what the stream was given OpenAL has played, counting the pieces taken back and how far OpenAL is into what is still on the queue.
 		uint64_t GetBytesHeard();
+		// The stream's bytes a second, to make bytes into time.
 		uint32_t GetBytesPerSecond();
+		// How many times a piece found the stream's source stopped.
 		uint32_t GetTimesFoundStopped();
+		// How many of those times the source ran dry and was played again.
 		uint32_t GetTimesPlayedAgain();
 
 		// The free buffers, with the lock held (see _freeBufferQueue above). With no lock made, because Init stopped early, there are
 		// no free buffers, and nothing is taken or given back.
 		bool TakeFreeBuffer(ALuint *buffer);   // takes the oldest free buffer, or says there's none
 		void GiveBackBuffer(ALuint buffer);    // a buffer OpenAL has played is free again
+		// How many buffers are free, counted with the lock held.
 		uint32_t CountFreeBuffers();
 
-		// PLAYED AGAIN WHEN IT RAN DRY (the owner, 2026-11-30: his film's sound died in AvPx while its picture went on). A source that plays
+		// PLAYED AGAIN WHEN IT RAN DRY (2026-11-30: a film's sound died in AvPx while its picture went on). A source that plays
 		// out everything queued on it, because the pieces were held up for longer than the stream holds (a hitch), is stopped by OpenAL, and
 		// a piece queued onto a stopped source is never heard. WriteData queues each piece and plays the source again if it finds it stopped
 		// (QueueAndPlayAgainIfRanDry), once it has taken back the pieces already played, or OpenAL would play those again first.
@@ -182,24 +200,29 @@ class AudioStream
 #include <xtl.h>
 #include <vector>
 
+// For the Xbox build's stream: an event that is set when a buffer has finished.
 struct StreamingVoiceContext
 {
 	HANDLE hBufferEndEvent;
 
+	// Sets the event: a buffer has finished.
 	void TriggerEvent()
 	{
 		SetEvent(hBufferEndEvent);
 	}
 
+	// Makes the event, not set at first; each wait that sees it set makes it not set again.
 	StreamingVoiceContext() : hBufferEndEvent(CreateEvent(NULL, FALSE, FALSE, NULL))
 	{
 	}
+	// Closes the event.
 	virtual ~StreamingVoiceContext()
 	{
 		CloseHandle(hBufferEndEvent);
 	}
 };
 
+// The Xbox build's stream, on the Xbox's own DirectSound stream. It is only declared: nothing in the program defines its functions, and nothing is built for the Xbox.
 class AudioStream
 {
 	private:
@@ -216,20 +239,31 @@ class AudioStream
 		LPDIRECTSOUNDSTREAM _dsStreamBuffer;
 
 	public:
+		// Would make a stream with nothing made yet. Defined nowhere.
 		AudioStream();
+		// Would make a stream of nBuffers buffers of bufferSize bytes for sound of a number of channels, a rate and a number of bits a sample. Defined nowhere.
 		bool Init(uint32_t channels, uint32_t rate, uint32_t bitsPerSample, uint32_t bufferSize, uint32_t nBuffers);
+		// Would stop the stream. Defined nowhere.
 		int32_t  Stop();
+		// Would start the stream playing. Defined nowhere.
 		int32_t  Play();
+		// Would set the stream's volume. Defined nowhere.
 		int32_t  SetVolume(uint32_t volume);
+		// Would set the stream's pan. Defined nowhere.
 		int32_t  SetPan(uint32_t pan);
+		// Would take the next piece of sound into a free buffer. Defined nowhere.
 		uint32_t WriteData(uint8_t *audioData, uint32_t size);
+		// Would give how many buffers are free. Defined nowhere.
 		uint32_t GetNumFreeBuffers();
+		// Would give the size of one buffer, in bytes. Defined nowhere.
 		uint32_t GetBufferSize();
+		// Would wait until a buffer is free. Defined nowhere.
 		void WaitForFreeBuffer();
 
 		StreamingVoiceContext *_voiceContext;
 		uint64_t _totalBytesPlayed;
 
+		// Would let go of the stream. Defined nowhere.
 		~AudioStream();
 };
 
