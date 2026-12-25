@@ -30,7 +30,9 @@
 
 // The game's log lines (console.cpp). The console they were once for is gone (2026-12-18, for the AvP port); the names stay, so no caller changes.
 void Con_PrintError          (const std::string &errorString);
+// Defined in console.cpp: writes a message to the game's log.
 void Con_PrintMessage        (const std::string &messageString);
+// Defined in console.cpp: writes a debugging message to the game's log.
 void Con_PrintDebugMessage   (const std::string &messageString);
 
 #endif

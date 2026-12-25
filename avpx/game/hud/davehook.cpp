@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   temporary text objects are let go automatically when the code using them ends, instead of by hand;
 //   the message font is made by a small function that hands it back (it works the same as before);
 //   deleted the reference-tracking debug code, which was switched off and never compiled
@@ -51,15 +51,20 @@
 
 /* Imported data ***************************************************/
 
+	// Defined in io.cpp: which keys are down now, one byte for each key.
 	extern unsigned char KeyboardInput[];
 
+	// Defined in vdb.cpp: the size of the screen (SDB_Width and SDB_Height) and where the view sits on it.
 	extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 
+	// Defined in io.cpp: not 0 when text written with textprint is shown.
 	extern int bEnableTextprint;
+	// Defined in io.cpp: not 0 when text written with textprint at a place is shown.
 	extern int bEnableTextprintXY;
 
 /* Exported globals ************************************************/
 	#if 0
+	// Not compiled (inside #if 0): a test number of 0.5 in fixed point.
 	int FixP_Test = (ONE_FIXED/2);
 	#endif
 
@@ -68,14 +73,20 @@
 /* Internal function prototypes ************************************/
 	namespace Testing
 	{
+		// VVTest: Prints a line to the debugging text, for trying the console's calls of functions with no argument and no answer (defined further down).
 		void VVTest(void);
+		// VITest: Prints a line with its number to the debugging text, for trying the console's calls of functions that take a number (defined further down).
 		void VITest(int);
+		// IVTest: Prints a line to the debugging text and gives 180, for trying the console's calls of functions that give a number (defined further down).
 		int IVTest(void);
+		// IITest: Prints a line with its number to the debugging text and gives twice the number, for trying the console's calls of functions that take and give a number (defined further down).
 		int IITest(int);
 
+		// DumpRefCounts: Writes out the reference counts of the console's objects: it only says on the screen that the information is switched off when the game is built (defined further down).
 		void DumpRefCounts(void);
 //		void DumpVideoMode(void);
 	};
+	// True from a screen mode change until the first frame after it, when the keys pressed in the menu are thrown away so that they cannot open the typing line.
 	static int bFirstFrame = FALSE;
 
 /* Internal globals ************************************************/
@@ -262,6 +273,7 @@
 
 }
 
+// DAVEHOOK_Init: Starts the daemons, loads the message font, makes the gadgets, and makes the console's own variables and commands (the CreateAll functions).
 void DAVEHOOK_Init(void)
 {
 	{
@@ -281,6 +293,7 @@ void DAVEHOOK_Init(void)
 
 }
 
+// DAVEHOOK_UnInit: Lets go of the message font and unmakes the gadgets.
 void DAVEHOOK_UnInit(void)
 {
 	IndexedFont :: UnloadFont(DATABASE_MESSAGE_FONT);
@@ -288,6 +301,7 @@ void DAVEHOOK_UnInit(void)
 	GADGET_UnInit();
 }
 
+// DAVEHOOK_Maintain: Runs the daemons for the frame and handles the keys the window sent: the first frame after a screen mode change throws them away, and later ones are given out.
 void DAVEHOOK_Maintain(void)
 {
 	{
@@ -347,10 +361,12 @@ void DAVEHOOK_Maintain(void)
 	}
 }
 
+// DAVEHOOK_ScreenModeChange_Setup: Called just before the screen mode changes; it does nothing.
 void DAVEHOOK_ScreenModeChange_Setup(void)
 {
 }
 
+// DAVEHOOK_ScreenModeChange_Cleanup: Called after the screen mode changed: has the drawing and the gadgets set up again, throws the keys away on the next frame, and runs the files CONFIG.CFG and STARTUP.CFG of console lines.
 void DAVEHOOK_ScreenModeChange_Cleanup(void)
 {
 	R2BASE_ScreenModeChange_Cleanup();
@@ -375,16 +391,19 @@ void Testing :: VVTest(void)
 {
 	textprint("Testing :: VVTest()\n");
 }
+// Testing::VITest: Prints a line with its number to the debugging text.
 void Testing :: VITest(int i)
 {
 	textprint("Testing :: VITest(%i)\n",i);
 }
+// Testing::IVTest: Prints a line to the debugging text and gives 180.
 int Testing :: IVTest(void)
 {
 	textprint("Testing :: IVTest()\n");
 
 	return 180;
 }
+// Testing::IITest: Prints a line with its number to the debugging text and gives twice the number.
 int Testing :: IITest(int i)
 {
 	textprint("Testing :: IITest(%i)\n",i);

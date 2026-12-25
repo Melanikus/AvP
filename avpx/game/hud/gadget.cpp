@@ -8,7 +8,7 @@
  *
  *******************************************************************/
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   a function with nothing to do no longer holds two empty blocks, and switched-off test code is removed;
 //   the root gadget is made by a small function that hands it back (it works the same as before)
 
@@ -56,6 +56,7 @@
 }
 
 #if debug
+// Gadget::Render_Report: Writes to the debugging text where and how a gadget was asked to draw: its name, its place, its clip and its alpha, in a debugging build.
 void Gadget :: Render_Report
 (
 	const struct r2pos& R2Pos,
@@ -83,6 +84,7 @@ void Gadget :: Render_Report
 
 // end of class Gadget
 
+// GADGET_Init: Called when the game starts: makes the root gadget.
 extern void GADGET_Init(void)
 {
 	/* expects to be called at program boot-up time */
@@ -99,6 +101,7 @@ extern void GADGET_Init(void)
 }
 
 
+// GADGET_UnInit: Called when the game ends: deletes the root gadget.
 extern void GADGET_UnInit(void)
 {
 	/* expects to be called at program shutdown time */
@@ -115,6 +118,7 @@ extern void GADGET_UnInit(void)
 }
 
 
+// GADGET_Render: Draws all the gadgets, from the root, over the whole screen.
 extern void GADGET_Render(void)
 {
 	/* expects to be called within the rendering part of the main loop */
@@ -137,6 +141,7 @@ extern void GADGET_Render(void)
 }
 
 
+// GADGET_ScreenModeChange_Setup: Called just before the screen mode changes; it does nothing.
 extern void GADGET_ScreenModeChange_Setup(void)
 {
 	/* expects to be called immediately before anything happens to the screen
@@ -146,6 +151,7 @@ extern void GADGET_ScreenModeChange_Setup(void)
 }
 
 
+// GADGET_ScreenModeChange_Cleanup: Called just after the screen mode changes: has the HUD gadgets made again.
 extern void GADGET_ScreenModeChange_Cleanup(void)
 {
 	/* expects to be called immediately after anything happens to the screen
@@ -163,6 +169,7 @@ extern void GADGET_ScreenModeChange_Cleanup(void)
 	}
 }
 
+// GADGET_NewOnScreenMessage: Shows the text messagePtr as a new message in the message area of the HUD, if there is a HUD.
 extern void GADGET_NewOnScreenMessage( ProjChar* messagePtr )
 {
 	/* PRECONDITION */
@@ -187,6 +194,7 @@ extern void GADGET_NewOnScreenMessage( ProjChar* messagePtr )
 	}
 }										
 
+// RemoveTheConsolePlease: Makes the alien HUD's message area disappear.
 extern void RemoveTheConsolePlease(void)
 {
 	AlienHUDGadget *HUD = (AlienHUDGadget*)RootGadget::GetRoot()->GetHUD();
@@ -196,6 +204,7 @@ extern void RemoveTheConsolePlease(void)
 
 #endif // UseGadgets
 
+// SCString::SendToScreen: Shows this text as a new message in the message area of the HUD, if there is one.
 void SCString :: SendToScreen(void)
 {
 	// adds this as a new on-screen message

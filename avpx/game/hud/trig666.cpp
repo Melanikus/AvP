@@ -46,6 +46,7 @@ TriggerDaemon :: TriggerDaemon
 {
 }
 
+// TriggerDaemon::~TriggerDaemon: Does nothing of its own.
 TriggerDaemon :: ~TriggerDaemon()
 {
 }
@@ -67,10 +68,12 @@ PulsingTriggerDaemon :: PulsingTriggerDaemon
 	FixP_TimeToNextPulse = FixP_Period;	
 }
 
+// PulsingTriggerDaemon::~PulsingTriggerDaemon: Does nothing of its own.
 PulsingTriggerDaemon :: ~PulsingTriggerDaemon()
 {
 }
 
+// PulsingTriggerDaemon::Activity: Uses up the frame's time: each time a whole period has gone it goes off, and what is left of the frame is counted towards the next.
 ACTIVITY_RETURN_TYPE PulsingTriggerDaemon :: Activity(ACTIVITY_INPUT)
 {
 	while ( FixP_Time > 0 )
@@ -96,6 +99,7 @@ ACTIVITY_RETURN_TYPE PulsingTriggerDaemon :: Activity(ACTIVITY_INPUT)
 	ACTIVITY_RVAL_NOCHANGE
 }
 
+// PulsingTriggerDaemon::SetFuse_FixP: Sets the time until the next time it goes off (above 0), without changing the period.
 void PulsingTriggerDaemon :: SetFuse_FixP
 (
 	int FixP_Fuse // time until it next triggers; doesn't change the period
@@ -121,10 +125,12 @@ CountdownDaemon :: CountdownDaemon
 	FixP_TimeRemaining = FixP_Fuse;
 }
 
+// CountdownDaemon::~CountdownDaemon: Does nothing of its own.
 CountdownDaemon :: ~CountdownDaemon()
 {
 }
 
+// CountdownDaemon::Activity: Counts down by the frame's time; when the time is up it goes off and deletes itself.
 ACTIVITY_RETURN_TYPE CountdownDaemon :: Activity(ACTIVITY_INPUT)
 {
 	#if 0
@@ -151,6 +157,7 @@ ACTIVITY_RETURN_TYPE CountdownDaemon :: Activity(ACTIVITY_INPUT)
 	ACTIVITY_RVAL_NOCHANGE
 }
 
+// CountdownDaemon::SetFuse_FixP: Sets the time until it goes off.
 void CountdownDaemon :: SetFuse_FixP
 (
 	int FixP_Fuse // time until it triggers

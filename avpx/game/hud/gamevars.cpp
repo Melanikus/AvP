@@ -3,7 +3,7 @@
 	This file contains game-specific console variables
 	
  */
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the 8 debug variables are there in a beta, for testers (see beta_build.h), and TIMESCALE is refused in a network game
 //#include "reentrant_queue.h"
 #include "3dc.h"
@@ -37,49 +37,77 @@ static bool GameVars_InANetworkGame(void)
 {
 	return AvP.Network != I_No_Network;
 }
+// Defined in d3d_hud.cpp: how big the motion tracker is drawn, in fixed point; the console variable of that name can change it.
 extern int MotionTrackerScale;
+// Defined in view.cpp: how strongly the player's view leans, in fixed point: 1 times ONE_FIXED, 3 for the alien.
 extern int LeanScale;
 
+// Defined in pmove.cpp: not 0 when the crouch key switches crouching on and off instead of crouching while it is held.
 extern int CrouchIsToggleKey;
+// Defined in kshape.cpp: how much a cloaked body shows.
 extern int CloakingMode;
+// Defined in consolelog.cpp: not 0 when the console's text is copied to a log file.
 extern int LogConsoleTextToFile;
 
+// Defined in dynamics.cpp: not 0 when gravity pulls along one direction everywhere (down), and not towards a place.
 extern int PlanarGravity;
 
 
+// Defined in hmodel.cpp: how detailed models are drawn, in fixed point.
 extern int GlobalLevelOfDetail_Hierarchical;
+// Defined in the platform input code: not 0 when the joystick is switched on.
 extern int JoystickEnabled;
 
+// Defined in kshape.cpp: the red of the level's cloud colour, 0 to 255; SkyColour_G and SkyColour_B are the green and the blue.
 extern int SkyColour_R;
+// Defined in kshape.cpp: the green of the level's cloud colour, 0 to 255.
 extern int SkyColour_G;
+// Defined in kshape.cpp: the blue of the level's cloud colour, 0 to 255.
 extern int SkyColour_B;
 
+// Not 0 while the company logos are drawn; the console variable of that name sets it.
 extern int DrawCompanyLogos;
 
+// Defined in object_setup.cpp: when it is not negative, the number every quantum object takes for its random place instead of a die roll.
 extern int QuantumObjectDieRollOveride;
 
+// Defined in d3d_render.cpp: 0 off, 1 the level, 2 the objects, 3 everything drawn as lines.
 extern int WireFrameMode;
+// Defined in view.cpp: what every light is multiplied by, 1 (ONE_FIXED) as built.
 extern int LightScale;
 
+// How fast the motion tracker's scan line moves, in fixed point; the console variable of that name sets it.
 extern int MotionTrackerSpeed; 
+// How loud the motion tracker's wheeps are, in fixed point; the console variable of that name sets it.
 extern int MotionTrackerVolume;
 
+// Defined in kshape.cpp: not 0 when every corner is drawn at full light, not by the lights.
 extern int DrawFullBright;
 
+// ChangeToMarine: Defined in player.cpp: makes the player a marine.
 extern void ChangeToMarine();
+// ChangeToAlien: Defined in player.cpp: makes the player an alien.
 extern void ChangeToAlien();
+// ChangeToPredator: Defined in player.cpp: makes the player a predator.
 extern void ChangeToPredator();
 
+// Defined in bh_agun.cpp: how far a shot of a sentry gun can stray from where it points, in degrees each way.
 extern int SentrygunSpread;
+// Not 0 when the game plays sounds; the console variable of that name sets it.
 int PlaySounds;
+// Not 0 when sounds change pitch as their source moves; the console variable of that name sets it.
 int DopplerShiftIsOn;
 
+// Defined in pldghost.cpp: not 0 when other players' places are worked out ahead from their last speed in a network game.
 extern int UseExtrapolation;
 
+// Defined in game_commands.cpp: not 0 while the console's debugging commands are switched on.
 extern int DebuggingCommandsActive;
 
+// Defined in inventory.cpp: not 0 when the game changes the player's weapon by itself when it runs out of rounds.
 extern int AutoWeaponChangeOn;
 
+// CreateGameSpecificConsoleVariables: Makes the game's own console variables and gives each its start value; the debugging ones are made only when the debugging commands are on or the build is a beta. game.cpp calls it when a game starts, after DAVEHOOK_Init.
 void CreateGameSpecificConsoleVariables(void)
 {
 	TimeScale = 65536;

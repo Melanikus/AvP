@@ -1,8 +1,8 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the queue of lines waiting to go on the screen has a limit, because anyone can send chat as fast as they like
 //   it counts the lines that went straight on and those that waited, for a Hudson run's log
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed two switched-off blocks of placeholder code that could never run
 /*******************************************************************
  *
@@ -30,10 +30,12 @@
 // In pldnet.cpp
 extern void Net_NoteRefused(const char *why);
 
+// The most lines that may wait to be shown. Chat lines can arrive faster than they can be shown, so the line that would be the 65th is refused.
 static const int kMostLinesWaitingForTheScreen = 64;
 
 // How many lines went straight on the screen, and how many had to wait. A Hudson test run writes these in its log.
 int TextReport_LinesStraightOn = 0;
+// How many lines had to wait before they could be shown; a Hudson test run writes it in its log.
 int TextReport_LinesWaited = 0;
 
 
@@ -60,49 +62,63 @@ int TextReport_LinesWaited = 0;
 
 /* Imported data ***************************************************/
 
+// How many lines are being shown now, for the scroll place.
 static int NumberOfLinesToDisplay=0;
 
 /* Exported globals ************************************************/
 
 /* Internal type definitions ***************************************/
 	#if UseGadgets
+	// The coordinate that scrolls the message area, homing in on the place it should be at.
 	class TextReportDaemon_Scroll : public AcyclicHomingCoordinate
 	{
 	public:
+		// TextReportDaemon_Scroll::TextReportDaemon_Scroll: Makes the scroll coordinate at the place where the area is off the screen.
 		TextReportDaemon_Scroll
 		(
 			TextReportGadget* pTextReportGadg
 		);
+		// TextReportDaemon_Scroll::~TextReportDaemon_Scroll: Does nothing of its own (defined further down).
 		~TextReportDaemon_Scroll();
 	private:
 	};
+	// The daemon that triggers after a few seconds to make the message area disappear.
 	class TextReportDaemon_Disappear : public PulsingTriggerDaemon
 	{
 	public:
+		// TextReportDaemon_Disappear::TextReportDaemon_Disappear: Makes the daemon, on, with a period of five seconds.
 		TextReportDaemon_Disappear
 		(
 			TextReportGadget* pTextReportGadg
 		);
 
+		// TextReportDaemon_Disappear::~TextReportDaemon_Disappear: Does nothing of its own (defined further down).
 		~TextReportDaemon_Disappear();
 
+		// TextReportDaemon_Disappear::Triggered: Makes the message area disappear off the screen (defined further down).
 		void Triggered(void);
 
 	private:
 		TextReportGadget* pTextReportGadg_Val;
 	};
+	// The coordinate that makes a new line flash, going between 0 and 1 at six times a second.
 	class CheesyDaemon_Flash : public CyclicPulsingCoordinate
 	{
 	public:
+		// CheesyDaemon_Flash::CheesyDaemon_Flash: Makes the flash coordinate, running (defined further down).
 		CheesyDaemon_Flash();
 	private:
 	};
 
+	// The coordinate that counts down how long a new line keeps flashing.
 	class CheesyDaemon_Lifetime : public AcyclicFixedSpeedHoming
 	{
 	public:
+		// CheesyDaemon_Lifetime::CheesyDaemon_Lifetime: Makes the countdown start at the flash duration, aiming at 0 at one a second (defined further down).
 		CheesyDaemon_Lifetime();
+		// CheesyDaemon_Lifetime::bStillAlive: Says whether the countdown has not yet reached 0 (defined further down).
 		bool bStillAlive(void);
+		// CheesyDaemon_Lifetime::Reset: Starts the countdown again from the flash duration (defined further down).
 		void Reset(void);
 	};
 
@@ -110,6 +126,7 @@ static int NumberOfLinesToDisplay=0;
 
 /* Internal function prototypes ************************************/
 #if UseGadgets
+// TestStringRender_Unclipped: Not compiled (inside #if 0): test code that draws a string in one line with a font, from the place R2Pos_Cursor, and moves the place on past it.
 void TestStringRender_Unclipped
 (
 	r2pos& R2Pos_Cursor,
@@ -286,6 +303,7 @@ void TextReportGadget :: Render
 	}
 }
 
+// TextReportGadget::GetPos_Rel: Gives where the message area is inside its parent: centred across, and down by its scroll.
 struct r2pos TextReportGadget :: GetPos_Rel
 (
 	const struct r2rect& R2Rect_Parent
@@ -298,6 +316,7 @@ struct r2pos TextReportGadget :: GetPos_Rel
 	);
 }
 
+// TextReportGadget::GetSize: Gives the size of the message area: its largest width, and the height of the most lines it can show.
 r2size TextReportGadget :: GetSize
 (
 	const struct r2rect& // R2Rect_Parent
@@ -314,6 +333,7 @@ r2size TextReportGadget :: GetSize
 }
 
 
+// TextReportGadget::TextReportGadget: Makes the message area with its queue of waiting lines empty and its daemons for scrolling, for disappearing, and for the flash and life of a new line.
 TextReportGadget :: TextReportGadget
 (
 ) : Gadget
@@ -349,6 +369,7 @@ TextReportGadget :: TextReportGadget
 	}
 }
 
+// TextReportGadget::~TextReportGadget: Deletes the lines that are being shown and the daemons.
 TextReportGadget :: ~TextReportGadget()
 {
 	/* PRECONDITION */
@@ -386,6 +407,7 @@ TextReportGadget :: ~TextReportGadget()
 	NumberOfLinesToDisplay=0;
 }
 
+// TextReportGadget::AddTextReport: Adds a message: it is cut into lines that fit the area, each line is added in turn, and the area scrolls on to the screen.
 void TextReportGadget :: AddTextReport
 (
 	SCString* pSCString_ToAdd
@@ -450,6 +472,7 @@ void TextReportGadget :: AddTextReport
 	}
 }
 
+// TextReportGadget::ClearQueue: Throws away the lines that are waiting to be shown.
 void TextReportGadget :: ClearQueue(void)
 {
 	// clears the queue of buffered messages; could be handy if you've
@@ -471,6 +494,7 @@ void TextReportGadget :: ClearQueue(void)
 }
 
 
+// TextReportGadget::TeletypeCompletionHook: Called when a line has finished typing out itself: the next waiting line, if there is one, is added as a new line; if not, the area is set to disappear after a few seconds.
 void TextReportGadget :: TeletypeCompletionHook(void)
 {
 	// If the queue is non-empty, add first string as new teletype object:
@@ -509,11 +533,13 @@ void TextReportGadget :: TeletypeCompletionHook(void)
 	LineTimes.add_entry(FIXP_SECONDS_UNTIL_TEXT_REPORTS_DISAPPEAR);
 }
 
+// TextReportGadget::GetFullyOnScreenScrollCoord: Gives the scroll place of the area when it is all on the screen (0).
 int TextReportGadget :: GetFullyOnScreenScrollCoord(void)
 {
 	return 0;
 }
 
+// TextReportGadget::GetPartiallyOnScreenScrollCoord: Gives the scroll place of the area when only the lines being shown are on the screen.
 int TextReportGadget :: GetPartiallyOnScreenScrollCoord(void)
 {
 	IndexedFont* pLetterFont = IndexedFont :: GetFont( I_Font_TeletypeLettering );
@@ -523,6 +549,7 @@ int TextReportGadget :: GetPartiallyOnScreenScrollCoord(void)
 	return -((MAX_MESSAGES_TO_DISPLAY - NumberOfLinesToDisplay) * pLetterFont -> GetHeight() );
 }
 
+// TextReportGadget::GetOffScreenScrollCoord: Gives the scroll place of the area when it is all off the screen.
 int TextReportGadget :: GetOffScreenScrollCoord(void)
 {
 	IndexedFont* pLetterFont = IndexedFont :: GetFont( I_Font_TeletypeLettering );
@@ -531,6 +558,7 @@ int TextReportGadget :: GetOffScreenScrollCoord(void)
 	return -(MAX_MESSAGES_TO_DISPLAY * pLetterFont -> GetHeight() );
 }
 
+// TextReportGadget::Disappear: Scrolls the area off the screen and clears the times kept for its lines; only the disappear daemon calls it.
 void TextReportGadget :: Disappear(void)
 {
 	// to be called only by TextReportDaemon_Disappear
@@ -546,6 +574,7 @@ void TextReportGadget :: Disappear(void)
 	p666_Disappear -> Stop();
 }
 
+// TextReportGadget::ForceOnScreen: Scrolls the area fully on to the screen and stops it from disappearing; the HUD gadget does it while the typing line is open.
 void TextReportGadget :: ForceOnScreen(void)
 {
 	// called by the marine HUD gadget if input focus set to typing
@@ -620,6 +649,7 @@ void TextReportGadget :: AddTeletypeLine
 	}
 }
 
+// TextReportGadget::DirectAddTeletypeLine: Starts typing a line out at once, as a new teletype gadget at the end of the lines being shown.
 void TextReportGadget :: DirectAddTeletypeLine
 (
 	SCString* pSCString_ToAdd
@@ -689,6 +719,7 @@ void TextReportGadget :: DirectAddTeletypeLine
 	}
 }
 
+// TextReportGadget::PostprocessForAddingTeletypeLine: After a line is added: drops the oldest line when more than the most are shown, scrolls the area on to the screen, and stops it from disappearing.
 void TextReportGadget :: PostprocessForAddingTeletypeLine(void)
 {
 	if ( List_pTeletypeGadg_Displaying . size() > MAX_MESSAGES_TO_DISPLAY )
@@ -720,18 +751,21 @@ void TextReportGadget :: PostprocessForAddingTeletypeLine(void)
 
 // need a daemon for handling scrolling, disposal of old messages, etc.
 
+// TextReportGadget::MinYDisplacement: Gives the least the area may be moved down; 0 for now.
 int TextReportGadget :: MinYDisplacement(void)
 {
 	return 0;
 		// for now
 }
 
+// TextReportGadget::MaxYDisplacement: Gives the most the area may be moved down; 0 for now.
 int TextReportGadget :: MaxYDisplacement(void)
 {
 	return 0;
 		// for now
 }
 
+// TextReportGadget::UpdateLineTimes: Counts down the time each line has left, takes away the lines whose time has run out, and moves the area to the scroll place that fits what is left.
 void TextReportGadget :: UpdateLineTimes()
 {
 	int time;
@@ -743,7 +777,7 @@ void TextReportGadget :: UpdateLineTimes()
 		NumberOfLinesToDisplay--; 
 	}
 	
-	//go through our list of timers for each line , updating them
+	//go through the list of timers for each line , updating them
 	for(LIF<int> timelif(&LineTimes);!timelif.done();)
 	{
 		time=timelif()-RealFrameTime;
@@ -797,6 +831,7 @@ TextReportDaemon_Scroll :: TextReportDaemon_Scroll
 {
 }
 
+// TextReportDaemon_Scroll::~TextReportDaemon_Scroll: Does nothing of its own.
 TextReportDaemon_Scroll :: ~TextReportDaemon_Scroll()
 {
 }
@@ -816,10 +851,12 @@ TextReportDaemon_Disappear :: TextReportDaemon_Disappear
 	pTextReportGadg_Val = pTextReportGadg;
 }
 
+// TextReportDaemon_Disappear::~TextReportDaemon_Disappear: Does nothing of its own.
 TextReportDaemon_Disappear :: ~TextReportDaemon_Disappear()
 {
 }
 
+// TextReportDaemon_Disappear::Triggered: Makes the message area disappear off the screen.
 void TextReportDaemon_Disappear :: Triggered(void)
 {
 	// Set the homing coordinate for the text report gadget so it disappears off the screen
@@ -859,11 +896,13 @@ CheesyDaemon_Lifetime :: CheesyDaemon_Lifetime
 	// empty
 }
 
+// CheesyDaemon_Lifetime::bStillAlive: Says whether the countdown has not yet reached 0.
 bool CheesyDaemon_Lifetime :: bStillAlive(void)
 {
 	return ( GetCoord_FixP() > 0);
 }
 
+// CheesyDaemon_Lifetime::Reset: Starts the countdown again from the flash duration.
 void CheesyDaemon_Lifetime :: Reset(void)
 {
 	SetCoord_Int( INT_CHEESY_FLASH_DURATION );
@@ -884,6 +923,7 @@ void CheesyDaemon_Lifetime :: Reset(void)
 	// test code
 	#define FONT_INDEX (3)
 
+// TestStringRender_Unclipped: Not compiled (inside #if 0): test code that draws a string in one line with a font, from the place R2Pos_Cursor, and moves the place on past it.
 void TestStringRender_Unclipped
 (
 	r2pos& R2Pos_Cursor,
@@ -941,6 +981,7 @@ void TestStringRender_Unclipped
 	}
 }
 
+// TestStringRender_Clipped: Not compiled (inside #if 0): test code that draws a string like TestStringRender_Unclipped but inside the clip rectangle R2Rect_Clip.
 void TestStringRender_Clipped
 (
 	r2pos& R2Pos_Cursor,

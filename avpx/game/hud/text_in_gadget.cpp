@@ -57,6 +57,7 @@ void AVPTextInputState :: Key_Up(void)
 	// empty for the moment
 	#endif
 }
+// AVPTextInputState::Key_Down: Replaces the line with the next line of the history, if the history is switched on.
 void AVPTextInputState :: Key_Down(void)
 {
 	#if SupportHistory
@@ -66,6 +67,7 @@ void AVPTextInputState :: Key_Down(void)
 	#endif
 }
 
+// AVPTextInputState::Key_Tab: Replaces the line with the next console name it can finish to, if completion is switched on.
 void AVPTextInputState :: Key_Tab(void)
 {
 	#if SupportCompletion
@@ -92,6 +94,7 @@ void AVPTextInputState :: ProcessCarriageReturn(void)
 	pSCStr -> R_Release();
 }
 
+// AVPTextInputState::TextEntryError: Called when a key cannot be taken; it only writes to the debugging text.
 void AVPTextInputState :: TextEntryError(void)
 {
 	// called e.g. when no more text can be typed, or no more deleted
@@ -462,6 +465,7 @@ void TextEntryGadget :: Render
 
 }
 
+// TextEntryGadget::DontRender: Tells the gadget it is not being drawn, so that it fades out again.
 void TextEntryGadget :: DontRender(void)
 {
 	// Make it fade out:
@@ -473,6 +477,7 @@ void TextEntryGadget :: DontRender(void)
 }
 
 
+// TextEntryGadget::TextEntryGadget: Makes the gadget with its fade-in at 0 and no text.
 TextEntryGadget :: TextEntryGadget
 (
 ) : Gadget
@@ -496,6 +501,7 @@ TextEntryGadget :: TextEntryGadget
 }
 
 
+// TextEntryGadget::~TextEntryGadget: Deletes the gadget's fade-in.
 TextEntryGadget :: ~TextEntryGadget()
 {
 	delete p666_FadeIn;

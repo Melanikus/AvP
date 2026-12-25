@@ -27,5 +27,6 @@
 #define HUDLayout_Colour_MarineRed		((255<<24)+(255<<16))
 #define HUDLayout_Linespacing			16
 
+// Defined in menu_gfx.cpp: the width in pixels of each character of the menu font, indexed by the character's number.
 extern char AAFontWidths[];
 

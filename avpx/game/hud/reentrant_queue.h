@@ -47,6 +47,7 @@
 		char Ch
 	);
 
+	// Called by the window procedure when a key goes down: puts the key code on the queue, or drops it when the queue is full.
 	extern void RE_ENTRANT_QUEUE_WinProc_AddMessage_WM_KEYDOWN
 	(
 		WPARAM wParam
@@ -54,6 +55,7 @@
 
 	/* Functions callable from the WinMain() body of code */
 	extern void RE_ENTRANT_QUEUE_WinMain_FlushMessages(void);
+	// Empties the queue of key messages without acting on them.
 	extern void RE_ENTRANT_QUEUE_WinMain_FlushMessagesWithoutProcessing(void);
 
 
