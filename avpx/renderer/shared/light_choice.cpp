@@ -11,6 +11,7 @@
 #include <algorithm>
 #include "real_numbers.h"
 
+// The helpers this file keeps to itself: a corner's place on the screen, the order of the kept polygons, a clamp, and the two sums of a candidate's score.
 namespace
 {
 	// How close to the camera a corner can be and still be worked out as a place on the screen. Anything nearer, or behind, just counts as being off to whichever side it's on.
@@ -40,11 +41,13 @@ namespace
 		*screenY = (sy > 1.0f) ? 1.0f : (sy < -1.0f) ? -1.0f : sy;
 	}
 
+	// MoreOfTheScreen: whether polygon a covers more of the screen than b (the order the largest are kept in).
 	bool MoreOfTheScreen(const LightChoiceSample &a, const LightChoiceSample &b)
 	{
 		return a.weight > b.weight;
 	}
 
+	// Clamped01: value held between 0 and 1.
 	float Clamped01(float value)
 	{
 		return (value < 0.0f) ? 0.0f : (value > 1.0f) ? 1.0f : value;
@@ -56,12 +59,14 @@ namespace
 		return candidate.hasAPlace ? candidate.score * kLightChoiceStayScore : candidate.score;
 	}
 
+	// ShowsNothing: whether a candidate scores under the least that shows and does not keep its place.
 	bool ShowsNothing(const LightChoiceCandidate &candidate)
 	{
 		return ScoreToGoBy(candidate) < kLightChoiceShowsNothing && !candidate.keepsItsPlace;
 	}
 }
 
+// LightChoice_Forget: empties the polygon list, ready for a new frame.
 void LightChoice_Forget(LightChoiceSamples *samples)
 {
 	samples->count = 0;
@@ -69,6 +74,7 @@ void LightChoice_Forget(LightChoiceSamples *samples)
 	samples->totalWeight = 0.0f;
 }
 
+// LightChoice_KeepTheLargest: cuts the list to the largest kLightChoiceSamplesKept polygons and notes the least weight worth keeping.
 void LightChoice_KeepTheLargest(LightChoiceSamples *samples)
 {
 	if (samples->count <= kLightChoiceSamplesKept)
@@ -81,6 +87,7 @@ void LightChoice_KeepTheLargest(LightChoiceSamples *samples)
 	samples->count = kLightChoiceSamplesKept;
 }
 
+// LightChoice_AddPolygon: notes one polygon on its way to the screen (its area as a share of the screen, middle, facing, spread), refusing one with under 3 or too many corners, wholly behind the eye, edge-on, off screen or not a number.
 void LightChoice_AddPolygon(LightChoiceSamples *samples, const float *pts, int count, float across, float up)
 {
 	if (count < 3 || count > kLightChoiceMostCorners)
@@ -227,11 +234,13 @@ void LightChoice_AddPolygon(LightChoiceSamples *samples, const float *pts, int c
 	sample.spread = sqrtf(furthest);
 }
 
+// LightChoice_HasSamples: whether there is anything to score a light against.
 bool LightChoice_HasSamples(const LightChoiceSamples &samples)
 {
 	return samples.count > 0 && samples.totalWeight > 0.0f;
 }
 
+// LightChoice_LightOnOneSurface: how much light a light at x, y, z with this range puts on one kept polygon, by the shaders' own shape (baked or live).
 float LightChoice_LightOnOneSurface(const LightChoiceSample &sample, float x, float y, float z, float range, bool baked)
 {
 	float const toX = x - sample.x, toY = y - sample.y, toZ = z - sample.z;
@@ -250,6 +259,7 @@ float LightChoice_LightOnOneSurface(const LightChoiceSample &sample, float x, fl
 	return (1.0f - reach) * ((turned > 0.0f) ? (turned + 0.25f) * 0.5f : 0.0f);
 }
 
+// LightChoice_Score: how much light a light puts on what is on screen: the polygons' light, weighed by their share of the screen, times its brightness; 0 for no range or no brightness.
 float LightChoice_Score(const LightChoiceSamples &samples, float x, float y, float z, float range, float brightness, bool baked)
 {
 	if (!LightChoice_HasSamples(samples) || !(range > 0.0f) || !(brightness > 0.0f))
@@ -270,6 +280,7 @@ float LightChoice_Score(const LightChoiceSamples &samples, float x, float y, flo
 	return IsNaN(score) ? 0.0f : score;
 }
 
+// LightChoice_Pick: picks the lights that get places: those that must come first, then the highest scores, up to most; says how many show nothing.
 int LightChoice_Pick(const LightChoiceCandidate *candidates, int howMany, int most, int *picked, int *showNothing)
 {
 	int numPicked = 0;

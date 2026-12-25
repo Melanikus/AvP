@@ -115,36 +115,59 @@
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
 static const char kThisFile[] = "avpx/renderer/direct3d9/d3_func.cpp";
 
+// RenderListInit: sets up the game's lists of what is to be drawn this frame (defined in the render list's own file).
 extern void RenderListInit();
+// RenderListDeInit: lets go of the render list when the renderer shuts down (defined in the render list's own file).
 extern void RenderListDeInit();
+// ThisFramesRenderingHasBegun: tells the game's drawing code that this frame's rendering has begun (defined in the drawing code).
 extern void ThisFramesRenderingHasBegun(void);
+// ThisFramesRenderingHasFinished: tells the game's drawing code that this frame's rendering has finished (defined in the drawing code).
 extern void ThisFramesRenderingHasFinished(void);
+// hWndMain: the game's main window.
 extern HWND hWndMain;
+// WindowMode: whether the game runs in a window (not 0) or full screen (0).
 extern int WindowMode;
+// ChangeWindowsSize: resizes the game's window to this many pixels across and down.
 extern void ChangeWindowsSize(uint32_t width, uint32_t height);
+// IsDemoVersion: whether this is the demo of the game.
 extern bool IsDemoVersion();
 
+// IntroFont_Light: the font of the introduction's light text.
 extern AVPIndexedFont IntroFont_Light;
 
 // The size of the vertex and index buffers is in render_start.h (modified 2026-12-15 for the AvP port: it was here), and a corner's size in render_common.h
 
+// LastError: the last Direct3D answer this file checked, kept for the log lines that name it.
 static HRESULT LastError;
+// NO_TEXTURE: the id of the plain white picture, used when a polygon has no picture.
 texID_t NO_TEXTURE = 0;
+// MISSING_TEXTURE: the id of the stand-in picture drawn when a picture is missing.
 texID_t MISSING_TEXTURE = 1;
 
 // keep track of set render states
 static bool	D3DAlphaBlendEnable;
+// D3DSrcBlend: the source blend factor last set on the card (the record ChangeTranslucencyMode keeps).
 D3DBLEND D3DSrcBlend;
+// D3DDestBlend: the destination blend factor last set on the card.
 D3DBLEND D3DDestBlend;
+// CurrentRenderStates: the render states as this file last set them, so a state is not set twice.
 RENDERSTATES CurrentRenderStates;
+// D3DAlphaTestEnable: whether the card's alpha test is on, as last set.
 bool D3DAlphaTestEnable = FALSE;
+// D3DStencilEnable: whether the card's stencil test is on, as last set.
 static bool D3DStencilEnable;
+// D3DStencilFunc: the stencil comparison last set on the card.
 D3DCMPFUNC D3DStencilFunc;
+// D3DZFunc: the depth comparison last set on the card.
 static D3DCMPFUNC D3DZFunc;
 
+// VideoModeColourDepth: the colour depth in bits of the video mode in use.
 int	VideoModeColourDepth;
+// NumAvailableVideoModes: how many video modes the card offers.
 int	NumAvailableVideoModes;
+// d3d: the renderer's record (buffers, shaders, matrices, view) with Direct3D 9's own parts added: the device and the list of video cards.
 D3DINFO d3d;
+// usingStencil: whether the depth buffer the card gave has a stencil part.
 bool usingStencil = false;
 
 // The shaders folder is "shaders/" beside the game, or "shaders-<name>/" for an exe named AvPx-<name>.exe, when that folder is there (shader_folder.h). It used to come from
@@ -155,6 +178,7 @@ bool usingStencil = false;
 // R_SetShaderTextSource (renderer.h): null in the game, so shaders come from the shaders folder; the level editor sets it to its own baked-in text
 static R_ShaderTextSource shaderTextSource = nullptr;
 
+// R_SetShaderTextSource: says where shader text comes from (see the comment above).
 void R_SetShaderTextSource(R_ShaderTextSource source)
 {
 	shaderTextSource = source;
@@ -162,14 +186,17 @@ void R_SetShaderTextSource(R_ShaderTextSource source)
 
 // R_SetBuiltInShaders (renderer.h): none in the level editor; the game's own start gives the list its build made (shader_built_in.h)
 static const BuiltInShader *builtInShaders = nullptr;
+// builtInShaderCount: how many shaders builtInShaders holds.
 static size_t builtInShaderCount = 0;
 
+// R_SetBuiltInShaders: gives the shaders the game was built with, and how many (the comment above says more).
 void R_SetBuiltInShaders(const BuiltInShader *shaders, size_t count)
 {
 	builtInShaders = shaders;
 	builtInShaderCount = shaders ? count : 0;
 }
 
+// The helpers this file keeps to itself: the shader include handlers and the shader file reader.
 namespace
 {
 	// #include "x.fxh" in a shader compiled from text: served by the same source, as D3DX's own handler reads it beside a shader file. Nothing from the disk.
@@ -191,6 +218,7 @@ namespace
 			return S_OK;
 		}
 
+		// Close: lets go of an include's text; the text is the source's own and is never freed here.
 		STDMETHOD(Close)(LPCVOID)
 		{
 			return S_OK;   // the text is the source's own, never freed here
@@ -269,6 +297,7 @@ namespace
 	public:
 		FileInclude(ShaderIncludeReader::ReadFileFunction read, size_t shaderBytes) : blocks(read, shaderBytes) {}
 
+		// Open: reads a file a shader #includes, by name and under shader_include.h's rules (a plain name inside the folder, limits on size and count), and gives its text to D3DX; a refused include fails the compile.
 		STDMETHOD(Open)(D3DXINCLUDE_TYPE, LPCSTR fileName, LPCVOID, LPCVOID *data, UINT *bytes)
 		{
 			try
@@ -295,6 +324,7 @@ namespace
 			}
 		}
 
+		// Close: gives an include's block back; it is freed only if this handler handed it out and it is not yet given back.
 		STDMETHOD(Close)(LPCVOID data)
 		{
 			blocks.Close(data);   // freed only if it is a block handed out here and not yet given back
@@ -452,14 +482,21 @@ namespace
 		return S_OK;
 	}
 }
+// videoModeDescription: the chosen video mode as text, for the menu and the log.
 std::string videoModeDescription;
 
+// CreateVolatileResources: makes what lives on the card alone (buffers, pictures, shaders); defined below.
 bool CreateVolatileResources();
+// ReleaseVolatileResources: lets go of what lives on the card alone, before the device resets; defined below.
 bool ReleaseVolatileResources();
+// SetRenderStateDefaults: sets every render state the game uses to its starting value; defined below.
 bool SetRenderStateDefaults();
+// bRunning: whether the game is running (false once it is asked to close).
 extern bool bRunning;
 
+// kMaxTextureStages: how many texture stages the record of set pictures holds.
 const int kMaxTextureStages = 8;
+// setTextureArray: the picture set on each texture stage, as this file last set it.
 std::vector<texID_t> setTextureArray;
 // What the record above says of a stage when it can't say what the card holds there (R_ForgetTexture): an id no picture has. A picture's id is
 // its place in the texture manager's list, which never reaches the largest number a size_t holds, so R_SetTexture always gives that stage the
@@ -469,6 +506,7 @@ static texID_t const kTextureNotKnown = (texID_t)-1;
 // should really not be here, use MARINE_FOV from vision.cpp instead
 const int kDefaultFOV = 75;
 
+// nDrawIndexedPrimCalls: how many indexed draws were made, for the frame timing.
 uint32_t nDrawIndexedPrimCalls = 0;
 
 // byte order macros for A8R8G8B8 d3d texture
@@ -520,6 +558,7 @@ const D3DFORMAT DepthFormats[] =
 
 // TGA header structure
 #pragma pack(1)
+// TGA_HEADER: the 18-byte header of a TGA picture file, as the screenshot writer lays it out.
 struct TGA_HEADER
 {
 	char		idlength;
@@ -537,8 +576,10 @@ struct TGA_HEADER
 };
 #pragma pack()
 
+// TgaHeader: the header the screenshot writer fills in for each picture.
 static TGA_HEADER TgaHeader = {0};
 
+// IsPowerOf2: whether i is a power of two.
 bool IsPowerOf2(int i)
 {
 	if ((i & -i) == i) {
@@ -547,27 +588,32 @@ bool IsPowerOf2(int i)
 	else return false;
 }
 
+// NearestSuperiorPow2: the smallest power of two that is not under i.
 int NearestSuperiorPow2(int i)
 {
 	int x = ((i - 1) & i);
 	return x ? NearestSuperiorPow2(x) : i << 1;
 }
 
+// XPercentToScreen: a share of the screen's width (0 to 100) in pixels.
 uint32_t XPercentToScreen(float percent)
 {
 	return ((((float)ScreenDescriptorBlock.SDB_Width) / 100) * percent);
 }
 
+// YPercentToScreen: a share of the screen's height (0 to 100) in pixels.
 uint32_t YPercentToScreen(float percent)
 {
 	return ((((float)ScreenDescriptorBlock.SDB_Height) / 100) * percent);
 }
 
+// R_GetScreenWidth: the screen's width in pixels.
 uint32_t R_GetScreenWidth()
 {
 	return ScreenDescriptorBlock.SDB_Width;
 }
 
+// ReleaseVolatileResources: lets go of the buffers, pictures and shaders that live on the card alone, so the device can be reset.
 bool ReleaseVolatileResources()
 {
 	// first, what parts of the program outside the game keep on the card alone (device_reset_hooks.h: the level editor's live picker panes' depth surface and
@@ -683,6 +729,7 @@ void BuildFrustum()
 	}
 }
 
+// R_BeginScene: starts a frame: a run with no screen only puts the draw count back; otherwise the device is checked for loss and reset, the frame's settings are made and the scene begun; false when the frame must not be drawn.
 bool R_BeginScene()
 {
 	ProcessorStageClock clock(kProcessorBeginScene);
@@ -832,6 +879,7 @@ bool R_BeginScene()
 	return true;
 }
 
+// R_EndScene: ends the frame the card was drawing.
 bool R_EndScene()
 {
 	// A run with no screen opened no scene (R_BeginScene), so there's none to close
@@ -858,6 +906,7 @@ bool R_EndScene()
 	return true;
 }
 
+// R_CreateVertexBuffer: makes the card's buffer for a vertex buffer of the game; false when the card cannot make it.
 bool R_CreateVertexBuffer(class VertexBuffer &vertexBuffer)
 {
 	// A run with no screen (-renderheadless, render_tripwire.h) has no card to hold a buffer: none is made, as a card that refused one.
@@ -898,6 +947,7 @@ bool R_CreateVertexBuffer(class VertexBuffer &vertexBuffer)
 	return true;
 }
 
+// R_ReleaseVertexBuffer: lets go of the card's buffer of this vertex buffer.
 bool R_ReleaseVertexBuffer(class VertexBuffer &vertexBuffer)
 {
 	if (vertexBuffer._vertexBuffer.vertexBuffer)
@@ -908,6 +958,7 @@ bool R_ReleaseVertexBuffer(class VertexBuffer &vertexBuffer)
 	return true;
 }
 
+// R_CreateIndexBuffer: makes the card's buffer for an index buffer of the game; false when the card cannot make it.
 bool R_CreateIndexBuffer(class IndexBuffer &indexBuffer)
 {
 	// none in a run with no screen (R_CreateVertexBuffer says why)
@@ -948,6 +999,7 @@ bool R_CreateIndexBuffer(class IndexBuffer &indexBuffer)
 	return true;
 }
 
+// R_ReleaseIndexBuffer: lets go of the card's buffer of this index buffer.
 bool R_ReleaseIndexBuffer(class IndexBuffer &indexBuffer)
 {
 	if (indexBuffer._indexBuffer.indexBuffer)
@@ -958,6 +1010,7 @@ bool R_ReleaseIndexBuffer(class IndexBuffer &indexBuffer)
 	return true;
 }
 
+// R_GetNumVideoModes: how many video modes the card offers.
 uint32_t R_GetNumVideoModes()
 {
 	return d3d.Driver[d3d.CurrentDriver].NumModes;
@@ -971,11 +1024,13 @@ void R_NextVideoMode()
 	d3d.CurrentVideoMode = D3D_NextVideoMode(d3d.CurrentVideoMode, R_GetNumVideoModes());
 }
 
+// R_PreviousVideoMode: steps the menu's choice to the previous video mode.
 void R_PreviousVideoMode()
 {
 	d3d.CurrentVideoMode = D3D_PreviousVideoMode(d3d.CurrentVideoMode, R_GetNumVideoModes());
 }
 
+// R_GetVideoModeDescription: the chosen video mode as text.
 std::string& R_GetVideoModeDescription()
 {
 	// The list is read only at a place on it (#252)
@@ -992,11 +1047,13 @@ std::string& R_GetVideoModeDescription()
 	return videoModeDescription;
 }
 
+// R_GetDeviceName: the name of the card in use.
 char* R_GetDeviceName()
 {
 	return d3d.Driver[d3d.CurrentDriver].AdapterInfo.Description;
 }
 
+// R_SetCurrentVideoMode: makes the menu's chosen video mode the one in use.
 void R_SetCurrentVideoMode()
 {
 	// With no mode on the list there's nothing to change to, and the list is never read outside it (#252)
@@ -1031,6 +1088,7 @@ void NoteTextureUse(texID_t textureID)
 	}
 }
 
+// R_SetTexture: sets a picture on a texture stage, if it is not there already; false when the id is not a picture.
 bool R_SetTexture(uint32_t stage, texID_t textureID)
 {
 	// check that the stage value is within range
@@ -1077,6 +1135,7 @@ void R_ForgetTexture(uint32_t stage)
 	}
 }
 
+// R_UnsetTexture: takes a picture off every stage that holds it, before it is released.
 void R_UnsetTexture(texID_t textureID)
 {
 	// unbind this texture if it's set to any stage
@@ -1088,6 +1147,7 @@ void R_UnsetTexture(texID_t textureID)
 	}
 }
 
+// R_DrawPrimitive: draws this many triangles from the vertices set; false when the card refuses.
 bool R_DrawPrimitive(uint32_t numPrimitives)
 {
 	LastError = d3d.lpD3DDevice->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, numPrimitives);
@@ -1100,6 +1160,7 @@ bool R_DrawPrimitive(uint32_t numPrimitives)
 	return true;
 }
 
+// R_LockVertexBuffer: opens a part of a vertex buffer for writing and gives its place; false when it cannot be opened (a buffer that could not be made is never locked).
 bool R_LockVertexBuffer(class VertexBuffer &vertexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, void **data, enum R_USAGE usage)
 {
 	if (vertexBuffer._isLocked) {
@@ -1131,6 +1192,7 @@ bool R_LockVertexBuffer(class VertexBuffer &vertexBuffer, uint32_t offsetToLock,
 	return true;
 }
 
+// R_DrawIndexedPrimitive: draws triangles from the vertex and index buffers set, counting the draw for the frame timing; false when the card refuses.
 bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_t numVerts, uint32_t startIndex, uint32_t numPrimitives)
 {
 	LastError = d3d.lpD3DDevice->DrawIndexedPrimitive(D3DPT_TRIANGLELIST,
@@ -1162,11 +1224,13 @@ bool R_DrawIndexedPrimitive(uint32_t baseVertexIndex, uint32_t minIndex, uint32_
 // the same number the other draws fall back on.
 static uint32_t mostTrianglesAsked = 0;   // the card's answer; 0 until it's asked after the device is made
 
+// ForgetMostTrianglesInOneDraw: forgets the card's answer, so the next device is asked afresh.
 static void ForgetMostTrianglesInOneDraw()
 {
 	mostTrianglesAsked = 0;
 }
 
+// R_MostTrianglesInOneDraw: the most triangles the card takes in one draw, asked once per device; 65,535 while it cannot be asked.
 uint32_t R_MostTrianglesInOneDraw()
 {
 	if (mostTrianglesAsked == 0 && d3d.lpD3DDevice)
@@ -1182,6 +1246,7 @@ uint32_t R_MostTrianglesInOneDraw()
 	return mostTrianglesAsked > 0 ? mostTrianglesAsked : 65535;
 }
 
+// R_LockIndexBuffer: opens a part of an index buffer for writing and gives its place; false when it cannot be opened.
 bool R_LockIndexBuffer(class IndexBuffer &indexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, uint16_t **data, enum R_USAGE usage)
 {
 	if (indexBuffer._isLocked) {
@@ -1213,6 +1278,7 @@ bool R_LockIndexBuffer(class IndexBuffer &indexBuffer, uint32_t offsetToLock, ui
 	return true;
 }
 
+// R_SetVertexBuffer: makes this the vertex buffer the card draws from.
 bool R_SetVertexBuffer(class VertexBuffer &vertexBuffer)
 {
 	LastError = d3d.lpD3DDevice->SetStreamSource(0, vertexBuffer._vertexBuffer.vertexBuffer, 0, vertexBuffer._stride);
@@ -1226,6 +1292,7 @@ bool R_SetVertexBuffer(class VertexBuffer &vertexBuffer)
 	return true;
 }
 
+// R_SetIndexBuffer: makes this the index buffer the card draws from.
 bool R_SetIndexBuffer(class IndexBuffer &indexBuffer)
 {
 	LastError = d3d.lpD3DDevice->SetIndices(indexBuffer._indexBuffer.indexBuffer);
@@ -1239,6 +1306,7 @@ bool R_SetIndexBuffer(class IndexBuffer &indexBuffer)
 	return true;
 }
 
+// R_UnlockVertexBuffer: closes a vertex buffer opened for writing, so the card can use it.
 bool R_UnlockVertexBuffer(class VertexBuffer &vertexBuffer)
 {
 	if (vertexBuffer._isLocked == false) {
@@ -1258,6 +1326,7 @@ bool R_UnlockVertexBuffer(class VertexBuffer &vertexBuffer)
 	return true;
 }
 
+// R_UnlockIndexBuffer: closes an index buffer opened for writing, so the card can use it.
 bool R_UnlockIndexBuffer(class IndexBuffer &indexBuffer)
 {
 	if (indexBuffer._isLocked == false) {
@@ -1299,6 +1368,7 @@ static void MakeTheSurfacePictures()
 	}
 }
 
+// CreateVolatileResources: makes what lives on the card alone: the surface pictures, the shadow prisms' buffers and the rest the renderer's start makes.
 bool CreateVolatileResources()
 {
 	Tex_ReloadDynamicTextures();
@@ -1325,6 +1395,7 @@ bool CreateVolatileResources()
 	return true;
 }
 
+// R_LockTexture: opens a picture for writing and gives its place and row length; false when it cannot be opened.
 bool R_LockTexture(Texture &texture, uint8_t **data, uint32_t *pitch, enum TextureLock lockType)
 {
 	D3DLOCKED_RECT lock;
@@ -1360,6 +1431,7 @@ bool R_LockTexture(Texture &texture, uint8_t **data, uint32_t *pitch, enum Textu
 	}
 }
 
+// R_UnlockTexture: closes a picture opened for writing.
 bool R_UnlockTexture(Texture &texture)
 {
 	LastError = texture.texture->UnlockRect(0);
@@ -1372,6 +1444,7 @@ bool R_UnlockTexture(Texture &texture)
 	return true;
 }
 
+// ColourFillBackBuffer: fills the whole back buffer with one colour.
 void ColourFillBackBuffer(int FillColour)
 {
 	// A run with no screen (-renderheadless) has no picture to fill: the stand-in device would refuse, so no card is asked. Added
@@ -1384,6 +1457,7 @@ void ColourFillBackBuffer(int FillColour)
 	d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_TARGET, FillColour, 1.0f, 0);
 }
 
+// CheckWireFrameMode: sets or clears the card's wireframe fill mode, as asked.
 void CheckWireFrameMode(int shouldBeOn)
 {
 	if (shouldBeOn) {
@@ -1403,6 +1477,7 @@ void CheckWireFrameMode(int shouldBeOn)
 	}
 }
 
+// R_SetFov: sets the field of view of the game's projection, in degrees.
 void R_SetFov(uint32_t fov)
 {
 	d3d.fieldOfView = fov;
@@ -1427,11 +1502,13 @@ bool R_DrawStripFromMemory(VertexDeclaration &decl, const void *corners, uint32_
 	return true;
 }
 
+// R_ClearZBuffer: clears the depth buffer.
 void R_ClearZBuffer()
 {
 	d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(0,0,0), 1.0f, 0);
 }
 
+// PrintD3DMatrix: writes a matrix to the log under a name, in a text with a size limit so it always fits.
 void PrintD3DMatrix(const char* name, D3DXMATRIX &mat)
 {
 	char buf[300];
@@ -1681,6 +1758,7 @@ bool R_CreateTallFontTexture(AVPTEXTURE &tex, enum TextureUsage usageType, Textu
 	return true;
 }
 
+// VD_USAGEtoD3DDECLUSAGE: turns the game's name for what a vertex part is for into Direct3D's.
 static BYTE VD_USAGEtoD3DDECLUSAGE(VD_USAGE usage)
 {
 	BYTE d3dUsage;
@@ -1737,6 +1815,7 @@ static BYTE VD_USAGEtoD3DDECLUSAGE(VD_USAGE usage)
 	return d3dUsage;
 }
 
+// VD_TYPEtoD3DDECLTYPE: turns the game's name for the kind of a vertex part into Direct3D's.
 static BYTE VD_TYPEtoD3DDECLTYPE(VD_TYPE type)
 {
 	BYTE d3dType;
@@ -1769,6 +1848,7 @@ static BYTE VD_TYPEtoD3DDECLTYPE(VD_TYPE type)
 	return d3dType;
 }
 
+// R_CreateVertexDeclaration: makes the card's declaration of a vertex layout from the game's; false when it cannot.
 bool R_CreateVertexDeclaration(class VertexDeclaration *vertexDeclaration)
 {
 	// none in a run with no screen (R_CreateVertexBuffer says why)
@@ -1813,6 +1893,7 @@ bool R_CreateVertexDeclaration(class VertexDeclaration *vertexDeclaration)
 	return true;
 }
 
+// R_SetVertexDeclaration: makes this the vertex layout the card reads.
 bool R_SetVertexDeclaration(class VertexDeclaration &declaration)
 {
 	LastError = d3d.lpD3DDevice->SetVertexDeclaration(declaration.declaration);
@@ -1825,6 +1906,7 @@ bool R_SetVertexDeclaration(class VertexDeclaration &declaration)
 	return true;
 }
 
+// R_ReleaseVertexDeclaration: lets go of the card's declaration of this layout.
 bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 {
 	// One the card never made has nothing to let go of: releasing it was a crash, at the game's end. Once let go of, it's forgotten, so
@@ -1845,6 +1927,7 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 	return true;
 }
 
+// R_CreateVertexShader: makes a vertex shader from its file: the game's built-in copy if the file is the one it was built from, else compiled from the shaders folder's text; false when it cannot (the log says why).
 bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexShader, VertexDeclaration *vertexDeclaration)
 {
 	std::string const &shaderPath = ShaderFolder_ForThisExe();
@@ -1960,6 +2043,7 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 	return true;
 }
 
+// R_CreatePixelShader: makes a pixel shader from its file, by the same rules as R_CreateVertexShader; false when it cannot.
 bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader)
 {
 	std::string const &shaderPath = ShaderFolder_ForThisExe();
@@ -2076,6 +2160,7 @@ bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader
 	return true;
 }
 
+// R_SetVertexShader: makes this the vertex shader the card runs.
 bool R_SetVertexShader(r_VertexShader &vertexShader)
 {
 	LastError = d3d.lpD3DDevice->SetVertexShader(vertexShader.shader);
@@ -2089,6 +2174,7 @@ bool R_SetVertexShader(r_VertexShader &vertexShader)
 	return true;
 }
 
+// R_UnsetVertexShader: takes the vertex shader off the card, so the fixed pipeline is used.
 bool R_UnsetVertexShader()
 {
 	// A run with no screen (-renderheadless) has no shader set on any card: nothing to unset. The same in R_UnsetPixelShader. Added
@@ -2109,6 +2195,7 @@ bool R_UnsetVertexShader()
 	return true;
 }
 
+// R_SetPixelShaderConstant: puts numbers in a pixel shader's registers (of the kind named), by register index; false when it cannot.
 bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	uint32_t sizeInBytes = 0;
@@ -2154,6 +2241,7 @@ bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex
 	return true;
 }
 
+// R_SetVertexShaderConstant: puts numbers in a vertex shader's registers (of the kind named), by register index; false when it cannot.
 bool R_SetVertexShaderConstant(r_VertexShader &vertexShader, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	uint32_t sizeInBytes = 0;
@@ -2199,6 +2287,7 @@ bool R_SetVertexShaderConstant(r_VertexShader &vertexShader, uint32_t registerIn
 	return true;
 }
 
+// R_SetPixelShader: makes this the pixel shader the card runs.
 bool R_SetPixelShader(r_PixelShader &pixelShader)
 {
 	LastError = d3d.lpD3DDevice->SetPixelShader(pixelShader.shader);
@@ -2212,6 +2301,7 @@ bool R_SetPixelShader(r_PixelShader &pixelShader)
 	return true;
 }
 
+// R_UnsetPixelShader: takes the pixel shader off the card.
 bool R_UnsetPixelShader()
 {
 	// none in a run with no screen (R_UnsetVertexShader says why)
@@ -2320,6 +2410,7 @@ bool R_CreateDxt5TextureWithCopies(uint32_t width, uint32_t height, uint32_t lev
 	return CreateWithCopies(width, height, levels, D3DFMT_DXT5, 8, texture);
 }
 
+// R_LockTextureCopy: opens one of a picture's smaller copies for writing and gives its place and row length.
 bool R_LockTextureCopy(Texture &texture, uint32_t level, uint8_t **data, uint32_t *pitch)
 {
 	D3DLOCKED_RECT lock;
@@ -2336,6 +2427,7 @@ bool R_LockTextureCopy(Texture &texture, uint32_t level, uint8_t **data, uint32_
 	return true;
 }
 
+// R_UnlockTextureCopy: closes one of a picture's smaller copies opened for writing.
 bool R_UnlockTextureCopy(Texture &texture, uint32_t level)
 {
 	LastError = texture.texture->UnlockRect(level);
@@ -2429,6 +2521,7 @@ bool R_CreateTextureFromFile(const std::string &fileName, Texture &texture)
 	return true;
 }
 
+// R_CreateTextureFromAvPTexture: makes a card picture from one of the game's own pictures, by the usage named; false when it cannot.
 bool R_CreateTextureFromAvPTexture(AVPTEXTURE &AvPTexture, enum TextureUsage usageType, Texture &texture)
 {
 	D3DPOOL texturePool;
@@ -2535,11 +2628,13 @@ bool R_CreateTextureFromAvPTexture(AVPTEXTURE &AvPTexture, enum TextureUsage usa
 	return true;
 }
 
+// IsPowerOfTwo: whether value is a power of two.
 bool IsPowerOfTwo(uint32_t value)
 {
 	return ((value & (value - 1)) == 0);
 }
 
+// RoundUpToNextPowerOfTwo: the smallest power of two that is not under value.
 uint32_t RoundUpToNextPowerOfTwo(uint32_t value)
 {
 	value--;
@@ -2553,6 +2648,7 @@ uint32_t RoundUpToNextPowerOfTwo(uint32_t value)
 	return value;
 }
 
+// R_CreateTexture: makes an empty picture of this size and depth for the usage named, rounded up to what the card takes; false when it cannot.
 bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enum TextureUsage usageType, Texture &texture)
 {
 	D3DPOOL texturePool;
@@ -2689,6 +2785,7 @@ bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enu
 	return true;
 }
 
+// R_ReleaseTexture: lets go of a picture's card copy.
 void R_ReleaseTexture(Texture &texture)
 {
 	if (texture.texture) {
@@ -2697,6 +2794,7 @@ void R_ReleaseTexture(Texture &texture)
 	}
 }
 
+// R_ReleaseVertexShader: lets go of a vertex shader.
 void R_ReleaseVertexShader(r_VertexShader &vertexShader)
 {
 	if (vertexShader.shader) {
@@ -2711,6 +2809,7 @@ void R_ReleaseVertexShader(r_VertexShader &vertexShader)
 	}
 }
 
+// R_ReleasePixelShader: lets go of a pixel shader.
 void R_ReleasePixelShader(r_PixelShader &pixelShader)
 {
 	if (pixelShader.shader) {
@@ -2725,6 +2824,7 @@ void R_ReleasePixelShader(r_PixelShader &pixelShader)
 	}
 }
 
+// R_ChangeResolution: resets the device to a new resolution, letting go of what lives on the card first and making it again after; false when it cannot.
 bool R_ChangeResolution(uint32_t width, uint32_t height)
 {
 	// don't bother resetting device if we're already using the requested settings
@@ -3122,6 +3222,7 @@ static void MakeTheTwoPictures()
 	setTextureArray.resize(kMaxTextureStages);
 }
 
+// InitialiseDirect3D: starts Direct3D 9: finds the card and the video modes, makes the device and the buffers, shaders and pictures the renderer needs; false when the card cannot be used.
 bool InitialiseDirect3D()
 {
 	// clear log file first, then write header text
@@ -3379,6 +3480,7 @@ void FlipBuffers()
 	FrameTiming_FrameShown();
 }
 
+// ReleaseDirect3D: lets go of everything Direct3D 9 made, device last.
 void ReleaseDirect3D()
 {
 	// A run with no screen writes how many calls the stand-in had, and from where (render_tripwire.h), before anything is released
@@ -3442,6 +3544,7 @@ void ReleaseDirect3D()
 	Config_Save();
 }
 
+// ChangeTranslucencyMode: sets the card's blending for the kind of see-through the game asks for, if it is not already set.
 void ChangeTranslucencyMode(enum TRANSLUCENCY_TYPE translucencyRequired)
 {
 	if (CurrentRenderStates.TranslucencyMode == translucencyRequired) {
@@ -3612,6 +3715,7 @@ void ChangeTranslucencyMode(enum TRANSLUCENCY_TYPE translucencyRequired)
 	}
 }
 
+// ChangeZWriteEnable: sets whether drawing writes to the depth buffer, if it is not already so.
 void ChangeZWriteEnable(enum ZWRITE_ENABLE zWriteEnable)
 {
 	if (CurrentRenderStates.ZWriteEnable == zWriteEnable) {
@@ -3643,6 +3747,7 @@ void ChangeZWriteEnable(enum ZWRITE_ENABLE zWriteEnable)
 	CurrentRenderStates.ZWriteEnable = zWriteEnable;
 }
 
+// ChangeTextureAddressMode: sets what a stage does past a picture's edge (repeat, clamp, mirror), if it is not already so.
 void ChangeTextureAddressMode(uint32_t samplerIndex, enum TEXTURE_ADDRESS_MODE textureAddressMode)
 {
 	if (CurrentRenderStates.TextureAddressMode[samplerIndex] == textureAddressMode) {
@@ -3695,6 +3800,7 @@ void ChangeTextureAddressMode(uint32_t samplerIndex, enum TEXTURE_ADDRESS_MODE t
 	}
 }
 
+// ChangeFilteringMode: sets how a stage smooths a picture, if it is not already so.
 void ChangeFilteringMode(uint32_t samplerIndex, enum FILTERING_MODE_ID filteringRequired)
 {
 	if (CurrentRenderStates.FilteringMode[samplerIndex] == filteringRequired) {
@@ -3737,6 +3843,7 @@ void R_StraightSetPicture(uint32_t stage, texID_t textureID, enum TEXTURE_ADDRES
 	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_ADDRESSV, mode);
 }
 
+// R_StraightSetFiltering: sets the filtering of a stage for the editor's straight drawing.
 void R_StraightSetFiltering(uint32_t stage, enum FILTERING_MODE_ID filtering)
 {
 	DWORD const filter = (filtering == FILTERING_BILINEAR_ON) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
@@ -3745,16 +3852,19 @@ void R_StraightSetFiltering(uint32_t stage, enum FILTERING_MODE_ID filtering)
 	d3d.lpD3DDevice->SetSamplerState(stage, D3DSAMP_MAGFILTER, filter);
 }
 
+// R_StraightTakePictureOff: takes the picture off a stage for the editor's straight drawing.
 void R_StraightTakePictureOff(uint32_t stage)
 {
 	d3d.lpD3DDevice->SetTexture(stage, NULL);
 }
 
+// R_StraightSetTint: sets the colour (the texture factor) the editor's tint pass draws in.
 void R_StraightSetTint(uint32_t colour)
 {
 	d3d.lpD3DDevice->SetRenderState(D3DRS_TEXTUREFACTOR, colour);
 }
 
+// R_StraightTintFilled: fills polygons solid, modulated by the corner colour (true), or draws them as wireframe in the tint alone (false).
 void R_StraightTintFilled(bool filled)
 {
 	if (filled)
@@ -3770,6 +3880,7 @@ void R_StraightTintFilled(bool filled)
 	}
 }
 
+// R_StraightDrawLines: sets wireframe (true) or solid fill (false) for the editor's straight drawing.
 void R_StraightDrawLines(bool lines)
 {
 	d3d.lpD3DDevice->SetRenderState(D3DRS_FILLMODE, lines ? D3DFILL_WIREFRAME : D3DFILL_SOLID);
@@ -3777,8 +3888,10 @@ void R_StraightDrawLines(bool lines)
 
 // The level editor's plain picture, and the colour it was made in
 static IDirect3DTexture9 *editorPlainTexture = 0;
+// editorPlainTextureColour: the colour of the plain picture the editor draws untextured polygons with.
 static unsigned int editorPlainTextureColour = 0;
 
+// R_SetPlainPicture: makes the plain picture of this colour for untextured drawing, setting it on stage 0; false when it cannot be made.
 bool R_SetPlainPicture(uint32_t colour)
 {
 	if (!editorPlainTexture || editorPlainTextureColour != colour)
@@ -3810,6 +3923,7 @@ bool R_SetPlainPicture(uint32_t colour)
 	return true;
 }
 
+// SetRenderStateDefaults: sets every render state the game uses to its starting value.
 bool SetRenderStateDefaults()
 {
 	// none in a run with no screen (R_CreateVertexBuffer says why)
@@ -3927,11 +4041,16 @@ bool SetRenderStateDefaults()
 // before and put back after, the record is true again for the game's own draw, as if the compare hadn't happened. One record at a time.
 // Added 2026-12-03 for the AvP port.
 static RENDERSTATES keptRenderStates;
+// keptAlphaBlendEnable: the alpha blending as it was when the state record was kept.
 static bool keptAlphaBlendEnable = false;
+// keptSrcBlend: the source blend factor as it was when the state record was kept.
 static D3DBLEND keptSrcBlend = D3DBLEND_ONE;
+// keptDestBlend: the destination blend factor as it was when the state record was kept.
 static D3DBLEND keptDestBlend = D3DBLEND_ZERO;
+// keptTextures: the pictures on the stages as they were when the state record was kept.
 static std::vector<texID_t> keptTextures;
 
+// R_KeepTheStateRecord: keeps the record of what is set on the card, before a pass changes the card's settings behind it.
 void R_KeepTheStateRecord()
 {
 	keptRenderStates = CurrentRenderStates;
@@ -3941,6 +4060,7 @@ void R_KeepTheStateRecord()
 	keptTextures = setTextureArray;
 }
 
+// R_PutBackTheStateRecord: puts the record back as it was kept, after the pass.
 void R_PutBackTheStateRecord()
 {
 	CurrentRenderStates = keptRenderStates;

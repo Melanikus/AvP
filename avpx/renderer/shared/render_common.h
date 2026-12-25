@@ -265,6 +265,7 @@ struct RenderCommon
 // On Windows, d3_func.h names d3d as its D3DInfo, which holds all of the above. Without Direct3D 9 the record above is all there is, and
 // d3d_render.cpp, which draws with it, holds it.
 #ifndef USE_D3D9
+// d3d: the renderer's one record (see RenderCommon above); defined where the drawing code is built.
 extern RenderCommon d3d;
 #endif
 

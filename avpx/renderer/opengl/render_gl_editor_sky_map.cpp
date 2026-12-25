@@ -49,10 +49,12 @@
 
 extern float ViewMatrix[12];   // the camera's view of the level for this frame, set once by TranslationSetup (kshape.cpp)
 
+// The things this file keeps to itself: the balls and the globe the editor gave, the effects and pictures made for them, and the sums that draw them.
 namespace
 {
 	std::vector<EditorBall> balls;           // R_SetEditorBalls' last list, each checked
 	bool globeOn = false;                    // R_SetEditorStarGlobe's
+	// globeSeed: the seed that makes the star globe's sky (the system's own number).
 	unsigned int globeSeed = 0;
 
 	effectID_t ballEffect = kNullEffectID;   // editorBall.vsh with editorBall.psh
@@ -71,11 +73,13 @@ namespace
 		bool tried = false;
 	};
 
+	// wraps: the planet pictures the editor gave, by number, each with its card copy once made.
 	Wrap wraps[kEditorBallWrapsMost];
 
 	// THE SQUARE ROUND A BALL: a star's glow reaches kGlowReach times its radius (skyBodyLook.fxh kGlowReach), a planet's or a moon's disc its radius; the square is a little wider
 	// than either (kSquareRoom), so the soft edge is never cut
 	float const kGlowReach = 3.0f;
+	// kSquareRoom: how much wider the square round a ball is than its disc or glow, so the soft edge is never cut.
 	float const kSquareRoom = 1.1f;
 
 	// A ball whose disc would cover more than this half-angle round the eye's look at it (in radians, about 75 degrees) is too near to draw
@@ -84,12 +88,15 @@ namespace
 	// BALLS KEPT IN FRONT OF THE FAR PLANE (see direct3d9/editor_sky_map.cpp for why): every ball farther from the eye than kBallsFrom is drawn nearer, along the eye's line to it, in the
 	// band from kBallsFrom to kBallsMost, its middle and its radius both made smaller by the same share
 	double const kBallsFrom = 500000.0;
+	// kBallsMost: the far end of the band balls farther than kBallsFrom are drawn in, in millimetres from the eye.
 	double const kBallsMost = 950000.0;
+	// kBallsGap: the gap kept between two balls in the band, in millimetres, so the depth buffer tells them apart.
 	double const kBallsGap = 2000.0;
 
 	// THE TWO PARTS OF A BALL (editorBall.psh, c10.x): its disc, which hides what is behind it and has its round face's depth; and a star's glow round its disc, which only adds light and
 	// has no depth of its own
 	float const kTheDisc = 0.0f;
+	// kTheGlow: the value of Part.x for the second drawing, a star's glow round its disc.
 	float const kTheGlow = 1.0f;
 
 	// THE KINDS (renderer.h kEditorBallStar to kEditorBallHole): which pixel shader draws each (with editorBall.vsh), whether it has a glow drawn as the second part, and how far its drawing
@@ -104,6 +111,7 @@ namespace
 		float reach;         // in its radii
 	};
 
+	// kKinds: for each kind of ball, its effect's name, its pixel shader's file, whether it has a glow drawn as the second part, and how far it reaches in its radii.
 	Kind const kKinds[kEditorBallLooks] =
 	{
 		{ "editorBall", "editorBall.psh", true, kGlowReach },          // a star: its glow (skyBodyLook.fxh kGlowReach)
@@ -113,9 +121,12 @@ namespace
 		{ "editorHoleBall", "editorHoleBall.psh", true, 4.0f },         // a black hole: its shadow, then its ring, gas and glow as its second part (its own shader)
 	};
 
+	// kindEffect: the effect made for each kind of ball, once tried.
 	effectID_t kindEffect[kEditorBallLooks] = { kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID };
+	// kindTried: whether the effect of each kind has been tried yet.
 	bool kindTried[kEditorBallLooks] = {};
 
+	// AllNumbers: whether every number of a ball is a real number (not "not a number", not infinite), told by its bits.
 	bool AllNumbers(EditorBall const &ball)
 	{
 		float const each[] = { ball.toLamp[0], ball.toLamp[1], ball.toLamp[2], ball.darkSide, ball.axis[0], ball.axis[1], ball.axis[2], ball.reach,
@@ -140,6 +151,7 @@ namespace
 		ViewWays_Place(ViewMatrix, x, y, z, out);
 	}
 
+	// WayIntoView: a way of the world into the camera's view (view_ways.h, on this frame's ViewMatrix); false when it has no direction.
 	bool WayIntoView(float const way[3], double out[3])
 	{
 		return ViewWays_Way(ViewMatrix, way, out);
@@ -216,6 +228,7 @@ namespace
 		return ballEffect != kNullEffectID;
 	}
 
+	// Corner: one corner of a ball's square, white, with no picture place.
 	D3DLVERTEX Corner(double const at[3])
 	{
 		D3DLVERTEX made;
@@ -296,6 +309,7 @@ namespace
 			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		}
 
+		// ~CardKept: puts back the card's settings this object saved, so nothing the balls changed is left on the card.
 		~CardKept()
 		{
 			Set(GL_DEPTH_TEST, depthTest);
@@ -645,6 +659,7 @@ namespace
 	}
 }
 
+// R_SetEditorBalls: takes the editor's balls (at most kEditorBallsMost); a ball with a kind this file does not know, a radius under 1, a number that is not a real number or a reach over a thousand radii is left out whole.
 void R_SetEditorBalls(const EditorBall *list, int count)
 {
 	balls.clear();
@@ -681,6 +696,7 @@ void R_SetEditorBalls(const EditorBall *list, int count)
 	}
 }
 
+// R_SetEditorBallWrap: takes a planet picture file by number, after the game's own checks (PlanetPicture_Check); false when the file is refused. A null file clears the number.
 bool R_SetEditorBallWrap(int number, const unsigned char *file, size_t bytes)
 {
 	if (number < 0 || number >= kEditorBallWrapsMost)
@@ -717,17 +733,20 @@ bool R_SetEditorBallWrap(int number, const unsigned char *file, size_t bytes)
 	return true;
 }
 
+// R_SetEditorStarGlobe: turns the star globe behind the balls on or off, with its seed.
 void R_SetEditorStarGlobe(bool on, unsigned int seed)
 {
 	globeOn = on;
 	globeSeed = seed;
 }
 
+// R_EditorSkyMapDrawable: whether the balls' shader can be made; false means the editor draws its plain solids.
 bool R_EditorSkyMapDrawable()
 {
 	return ShadersMade();
 }
 
+// EditorSkyMap_Draw: draws the star globe and the balls in the main view's drawing (slot 0 only).
 void EditorSkyMap_Draw(int linesSlot)
 {
 	if (linesSlot != 0 || (!globeOn && balls.empty()) || !PlatformGL_IsReady())

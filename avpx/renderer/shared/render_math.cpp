@@ -29,6 +29,7 @@
 #define RENDER_MATH_ESTIMATES 1
 #endif
 
+// The two reciprocals this file needs, worked as D3DX works them (the CPU's estimate and one step of Newton's method), kept to this file.
 namespace
 {
 	// The pi D3DX uses (D3DX_PI), as a float; its 180 degrees to radians is this over 180, worked out in floats, as D3DXToRadian does
@@ -61,6 +62,7 @@ namespace
 	}
 }
 
+// R_MATRIX::R_MATRIX: makes a matrix from its sixteen numbers, row by row.
 R_MATRIX::R_MATRIX(float f11, float f12, float f13, float f14,
 	float f21, float f22, float f23, float f24,
 	float f31, float f32, float f33, float f34,
@@ -72,16 +74,19 @@ R_MATRIX::R_MATRIX(float f11, float f12, float f13, float f14,
 	_41 = f41; _42 = f42; _43 = f43; _44 = f44;
 }
 
+// R_MATRIX::operator(): the number at a row and a column, which can be changed.
 float &R_MATRIX::operator()(unsigned row, unsigned column)
 {
 	return m[row > 3 ? 3 : row][column > 3 ? 3 : column];
 }
 
+// R_MATRIX::operator() const: the number at a row and a column.
 float R_MATRIX::operator()(unsigned row, unsigned column) const
 {
 	return m[row > 3 ? 3 : row][column > 3 ? 3 : column];
 }
 
+// R_MATRIX::operator*: this matrix times another, as R_MatrixMultiply works it.
 R_MATRIX R_MATRIX::operator*(const R_MATRIX &second) const
 {
 	R_MATRIX product;
@@ -90,12 +95,14 @@ R_MATRIX R_MATRIX::operator*(const R_MATRIX &second) const
 	return product;
 }
 
+// R_MATRIX::operator*=: this matrix times another, kept in this one.
 R_MATRIX &R_MATRIX::operator*=(const R_MATRIX &second)
 {
 	R_MatrixMultiply(this, this, &second);
 	return *this;
 }
 
+// R_MATRIX::operator==: whether all sixteen numbers are equal.
 bool R_MATRIX::operator==(const R_MATRIX &other) const
 {
 	for (int row = 0; row < 4; row++)
@@ -112,11 +119,13 @@ bool R_MATRIX::operator==(const R_MATRIX &other) const
 	return true;
 }
 
+// R_MATRIX::operator!=: whether any of the sixteen numbers differs.
 bool R_MATRIX::operator!=(const R_MATRIX &other) const
 {
 	return !(*this == other);
 }
 
+// R_MatrixIdentity: makes the identity matrix.
 R_MATRIX *R_MatrixIdentity(R_MATRIX *out)
 {
 	if (out == NULL)
@@ -135,6 +144,7 @@ R_MATRIX *R_MatrixIdentity(R_MATRIX *out)
 	return out;
 }
 
+// R_MatrixTranspose: makes the matrix with rows and columns swapped.
 R_MATRIX *R_MatrixTranspose(R_MATRIX *out, const R_MATRIX *in)
 {
 	if (out == NULL || in == NULL)
@@ -157,6 +167,7 @@ R_MATRIX *R_MatrixTranspose(R_MATRIX *out, const R_MATRIX *in)
 	return out;
 }
 
+// R_MatrixMultiply: first times second, each sum added in the order D3DX adds it.
 R_MATRIX *R_MatrixMultiply(R_MATRIX *out, const R_MATRIX *first, const R_MATRIX *second)
 {
 	if (out == NULL || first == NULL || second == NULL)
@@ -186,6 +197,7 @@ R_MATRIX *R_MatrixMultiply(R_MATRIX *out, const R_MATRIX *first, const R_MATRIX 
 	return out;
 }
 
+// R_MatrixPerspectiveFovLH: a left-handed perspective projection from the field of view, the aspect and the near and far planes (the depth planes' sums in double precision, as D3DX).
 R_MATRIX *R_MatrixPerspectiveFovLH(R_MATRIX *out, float fovY, float aspect, float zNear, float zFar)
 {
 	if (out == NULL)
@@ -212,6 +224,7 @@ R_MATRIX *R_MatrixPerspectiveFovLH(R_MATRIX *out, float fovY, float aspect, floa
 	return out;
 }
 
+// R_MatrixOrthoLH: a left-handed orthographic projection of this width and height between the near and far planes.
 R_MATRIX *R_MatrixOrthoLH(R_MATRIX *out, float width, float height, float zNear, float zFar)
 {
 	if (out == NULL)
@@ -231,6 +244,7 @@ R_MATRIX *R_MatrixOrthoLH(R_MATRIX *out, float width, float height, float zNear,
 	return out;
 }
 
+// R_Vec3Dot: the dot product of two vectors.
 float R_Vec3Dot(const R_VECTOR3 *first, const R_VECTOR3 *second)
 {
 	if (first == NULL || second == NULL)
@@ -241,6 +255,7 @@ float R_Vec3Dot(const R_VECTOR3 *first, const R_VECTOR3 *second)
 	return first->x * second->x + first->y * second->y + first->z * second->z;
 }
 
+// R_Vec3Cross: the cross product of two vectors.
 R_VECTOR3 *R_Vec3Cross(R_VECTOR3 *out, const R_VECTOR3 *first, const R_VECTOR3 *second)
 {
 	if (out == NULL || first == NULL || second == NULL)
@@ -258,6 +273,7 @@ R_VECTOR3 *R_Vec3Cross(R_VECTOR3 *out, const R_VECTOR3 *first, const R_VECTOR3 *
 	return out;
 }
 
+// R_Vec3Normalize: a vector made one long (a vector of no length comes out all zeros, as D3DX gives).
 R_VECTOR3 *R_Vec3Normalize(R_VECTOR3 *out, const R_VECTOR3 *in)
 {
 	if (out == NULL || in == NULL)
@@ -276,6 +292,7 @@ R_VECTOR3 *R_Vec3Normalize(R_VECTOR3 *out, const R_VECTOR3 *in)
 	return out;
 }
 
+// R_Vec3TransformCoord: a point carried through a matrix and divided by w (a point carried to w = 0 comes out as not a number, as D3DX gives).
 R_VECTOR3 *R_Vec3TransformCoord(R_VECTOR3 *out, const R_VECTOR3 *point, const R_MATRIX *matrix)
 {
 	if (out == NULL || point == NULL || matrix == NULL)
@@ -298,6 +315,7 @@ R_VECTOR3 *R_Vec3TransformCoord(R_VECTOR3 *out, const R_VECTOR3 *point, const R_
 	return out;
 }
 
+// R_PlaneDotCoord: the distance of a point from a plane, in the plane's own units.
 float R_PlaneDotCoord(const R_PLANE *plane, const R_VECTOR3 *point)
 {
 	if (plane == NULL || point == NULL)
@@ -308,6 +326,7 @@ float R_PlaneDotCoord(const R_PLANE *plane, const R_VECTOR3 *point)
 	return plane->a * point->x + plane->b * point->y + plane->c * point->z + plane->d;
 }
 
+// R_PlaneNormalize: a plane with its normal made one long (a plane of no length comes out all zeros, as D3DX gives).
 R_PLANE *R_PlaneNormalize(R_PLANE *out, const R_PLANE *in)
 {
 	if (out == NULL || in == NULL)
@@ -328,6 +347,7 @@ R_PLANE *R_PlaneNormalize(R_PLANE *out, const R_PLANE *in)
 	return out;
 }
 
+// R_ToRadian: degrees in radians, as D3DX works it in floats.
 float R_ToRadian(float degrees)
 {
 	return degrees * (kPi / 180.0f);

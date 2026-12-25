@@ -31,8 +31,10 @@
 #include <algorithm>
 #include <vector>
 
+// kNormalLinesName: the name the log gives this view.
 static char const * const kNormalLinesName = "NORMAL LINES";
 
+// NormalLineKind: the bands a normal can be in, from agreeing with its polygon to pointing away, a zero normal, and a polygon left out of the pictures.
 enum NormalLineKind
 {
 	kNormalAgrees,
@@ -51,20 +53,25 @@ float const kNormalLineFurthest = 20000.0f;     // past 20 metres a line is a co
 double const kNormalLineAgreeCosine = 0.99619470;   // the cosine of 5 degrees
 double const kNormalLineBadCosine = 0.70710678;     // the cosine of 45 degrees
 double const kNormalLineNoArea = 0.000001;      // the same as WorkOutPolygon in surface_normals.cpp: 0.001 long, squared
+// kNormalLinePlentyOfAgreeing: the most agreeing lines kept, so they cannot push out the ones that matter.
 int const kNormalLinePlentyOfAgreeing = 40000;
+// kNormalLinePlentyOfTheRest: the most lines of each other kind kept.
 int const kNormalLinePlentyOfTheRest = 20000;
 
+// NormalLines_MostOfKind: the most lines kept for a kind.
 inline int NormalLines_MostOfKind(int kind)
 {
 	return (kind == kNormalAgrees) ? kNormalLinePlentyOfAgreeing : kNormalLinePlentyOfTheRest;
 }
 
+// NormalLineEnd: one end of a line: its place and its colour.
 struct NormalLineEnd
 {
 	float x, y, z;
 	uint8_t red, green, blue;
 };
 
+// NormalLinesList: the lines of a frame: for each kind the ends of its lines (two for each line), and the counts of what was found, left out or odd, field by field.
 struct NormalLinesList
 {
 	std::vector<NormalLineEnd> ends[kNormalLineKinds];   // two for each line
@@ -81,6 +88,7 @@ struct NormalLinesList
 	int pastNinety;                    // of the ones that lean badly, how many are past 90 degrees, so pointing away from their polygon
 };
 
+// NormalLines_Clear: empties the list for a new frame.
 inline void NormalLines_Clear(NormalLinesList &list)
 {
 	for (int kind = 0; kind < kNormalLineKinds; kind++)
@@ -101,6 +109,7 @@ inline void NormalLines_Clear(NormalLinesList &list)
 	list.pastNinety = 0;
 }
 
+// NormalLines_KindColour: the colour a kind of line is drawn in.
 inline void NormalLines_KindColour(int kind, uint8_t *red, uint8_t *green, uint8_t *blue)
 {
 	static uint8_t const colours[kNormalLineKinds][3] =
@@ -155,6 +164,7 @@ inline void NormalLines_Facing(const float *corners, int count, double *facing)
 	}
 }
 
+// NormalLines_HasArea: whether a polygon's facing has any area (it is not edge-on or a line).
 inline bool NormalLines_HasArea(const double *facing)
 {
 	return facing[0] * facing[0] + facing[1] * facing[1] + facing[2] * facing[2] >= kNormalLineNoArea;
@@ -417,8 +427,10 @@ struct NormalLinesShape
 	int leaning;           // 5 to 45 degrees
 };
 
+// kNormalLinesShapesKept: how many shapes the log names for leaning corners.
 int const kNormalLinesShapesKept = 64;
 
+// NormalLinesShapes: the shapes holding the leaning corners, so a person can tell a model from a wall.
 struct NormalLinesShapes
 {
 	NormalLinesShape list[kNormalLinesShapesKept];
@@ -426,6 +438,7 @@ struct NormalLinesShapes
 	int notKept;   // shapes with leaning corners after the list was full
 };
 
+// NormalLines_ForgetShapes: empties the list of shapes.
 inline void NormalLines_ForgetShapes(NormalLinesShapes &shapes)
 {
 	shapes.count = 0;
@@ -517,6 +530,7 @@ inline void NormalLines_DescribeShapes(const NormalLinesShapes &shapes, const ch
 	}
 }
 
+// NormalLines_StoppedShort: whether the list stopped short of noting every line: some line did not fit under its limit, or notNoted is over 0.
 inline bool NormalLines_StoppedShort(const NormalLinesList &list, int notNoted)
 {
 	if (notNoted > 0)

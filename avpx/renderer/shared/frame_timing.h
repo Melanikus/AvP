@@ -12,6 +12,7 @@
 #else
 // No Direct3D here: the card's device is named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
 struct IDirect3DDevice9;
+// LPDIRECT3DDEVICE9: with no Direct3D here, a pointer to the card's device, named so the declarations below read.
 typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
 #endif
 #include <stdint.h>
@@ -92,14 +93,18 @@ void FrameTiming_SetStallMilliseconds(float milliseconds);
 
 // What a stall's entry says about its frame.
 void FrameTiming_SetRoom(const char *room);
+// FrameTiming_SetPolygonsCollected: notes how many polygons the frame collected, for the stall entry.
 void FrameTiming_SetPolygonsCollected(int polygons);
 void FrameTiming_SetFrameNumber(int frame);   // the number the shadow pass's reports and the tag on the screen use for this frame
 int FrameTiming_FrameNumber();                // this frame's number as the log gives it (added 2026-12-05 for the AvP port)
+// FrameTiming_CountPlacesChanged: notes how many places (positions of lights) changed this frame, for the stall entry.
 void FrameTiming_CountPlacesChanged(int places);
+// FrameTiming_CountKeptGroupsMade: counts one more group of kept shadow prisms made this frame, for the stall entry.
 void FrameTiming_CountKeptGroupsMade();
 
 // Says whether this is the first time this texture has been used. The first use of a texture is when the card gets its copy of it.
 bool FrameTiming_TextureIsNew(uint32_t texture);
+// FrameTiming_NoteNewTexture: notes the name and size of a texture used for the first time this frame, for the stall entry.
 void FrameTiming_NoteNewTexture(const char *name, uint32_t bytes);
 
 // Notes that this effect is being used. Its first draw is when a driver may finish building it.
@@ -171,6 +176,7 @@ class ProcessorStageClock
 {
 public:
 	explicit ProcessorStageClock(ProcessorStage stage);
+	// ~ProcessorStageClock: adds the time since the clock was made to its stage.
 	~ProcessorStageClock();
 
 private:
