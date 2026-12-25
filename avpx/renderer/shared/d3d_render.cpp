@@ -519,6 +519,10 @@ static bool surfaceNormalsWereWrittenThisFrame = false;
 // What's on the game's list, for the NORMAL LINES view: see NoteCornersForNormalLines. J turns it on, which takes -dev, and a network game turns it off. Three numbers for each corner.
 int NormalLinesOn = 0;
 
+// Whether nobody else can be in this game: single player, or a skirmish with no socket open and nobody else in its list (networking.h, net_alone.h).
+// The developer's keys and views ask it, so they work in a skirmish played alone and stay off with anyone else in the game
+extern bool Net_NobodyElseCanBeHere();
+
 struct NormalLinesPolygon
 {
 	uint32_t firstVertex;   // its first corner's place in the game's list of vertices, and so in the list of normals
@@ -14187,10 +14191,11 @@ static bool PlayerKeysCanAct()
 	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls();
 }
 
-// And a developer's key? Only with -dev as well, and not in a network game.
+// And a developer's key? Only with -dev as well, and only where nobody else can be in the game: single player, or a skirmish played alone. A skirmish counts
+// as a network game but opens no network; a game with any other person in it keeps every one of these off, because they show what walls hide (net_alone.h has the rule).
 static bool DevKeysCanAct()
 {
-	return DevMode && AvP.Network == I_No_Network && PlayerKeysCanAct();
+	return DevMode && Net_NobodyElseCanBeHere() && PlayerKeysCanAct();
 }
 
 // Adds what the fixed buffer gave the surface pass on this frame: the same ranges SurfaceStatic_Draw drew. Every number that says where to look is checked against the lists, even though they were made together.
@@ -15084,7 +15089,7 @@ static void DrawEditorWorldLines(EditorLineSlot &slot)
 static void DrawAlienWays()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
-	if (!AlienWaysViewSwitchedOn || AvP.Network != I_No_Network)
+	if (!AlienWaysViewSwitchedOn || !Net_NobodyElseCanBeHere())
 	{
 		return;
 	}
@@ -15187,7 +15192,7 @@ static void DrawAlienWays()
 static void DrawNormalLines()
 {
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
-	if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || AvP.Network != I_No_Network)
+	if (!NormalLinesOn || ToyShadowsMode != kToyViewFinal || !Net_NobodyElseCanBeHere())
 	{
 		return;
 	}
@@ -15370,7 +15375,7 @@ static float const shadowSurfaceBiasAsBuilt = ShadowSurfaceBias;
 
 static void KeepDeveloperToolsOutOfNetworkGames()
 {
-	if (AvP.Network == I_No_Network)
+	if (Net_NobodyElseCanBeHere())
 	{
 		return;
 	}
@@ -16737,7 +16742,7 @@ float ReliefDepthNow = kReliefDepthAtStart;
 // In a network game a flip would show a player nothing they shouldn't see, but these are developers' tools, and the same rule keeps them all simple. See view_switches.h.
 static bool ReliefToolsCanAct(char const *name)
 {
-	if (DevMode && AvP.Network == I_No_Network)
+	if (DevMode && Net_NobodyElseCanBeHere())
 	{
 		return true;
 	}
@@ -16950,6 +16955,89 @@ bool ViewSwitches_ShadowsCanBeOn()
 	return ToyDepthBufferHasStencil();
 }
 
+// THE VIEW KEYS WALK THEIR ROUNDS (view_switches.h THE VIEW KEYS' ROUNDS has the places, the two rounds' orders and what each place holds). The round's numbers
+// for the shadow pass's views are that pass's own, held here:
+static_assert(kToyViewOff == 0 && kToyViewFinal == 1 && kToyViewEdges == 2 && kToyViewPolygons == 3 && kViewRedVolumes == 4 && kToyViewMask == 5 && kViewNormals == 6 && kToyViewCount == 7,
+	"view_switches.h ViewPlace_View and ViewPlace_Of name the shadow pass's views by these numbers");
+
+// With Shift held a view key walks its round the other way. Either Shift; the game goes on reading it as it does
+static bool ViewKeyGoesBack()
+{
+	extern unsigned char KeyboardInput[];
+
+	return KeyboardInput[KEY_LEFTSHIFT] != 0 || KeyboardInput[KEY_RIGHTSHIFT] != 0;
+}
+
+static int View_PlaceNow()
+{
+	return ViewPlace_Of(ToyShadowsMode, NormalLinesOn != 0);
+}
+
+// From the place the view is on to another: the same for every move, on or back, by either key, so no way round the places can leave a switch behind. A place
+// holds at most the normals' lines (view_switches.h ViewPlace_Holds): on at their own place, off at every other
+static void View_GoToPlace(int to)
+{
+	unsigned const has = ViewPlace_Holds(to);
+
+	NormalLinesOn = (has & kViewHoldsLines) ? 1 : 0;
+	ToyShadowsMode = ViewPlace_View(to);
+}
+
+// The place's name on the screen and in the log
+static void View_SayThePlace()
+{
+	static char message[40];
+
+	_snprintf(message, sizeof(message) - 1, "VIEW: %s", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]);
+	message[sizeof(message) - 1] = 0;
+	NewOnScreenMessage(message);
+	LogString(message);
+}
+
+// THE SHADOWS KEY'S OWN ROUND, FOR THE DEVELOPER ALONE (view_switches.h). EDGES, POLYGONS, RED VOLUMES and MASK show what walls hide, so they are reached only
+// where the developer's keys act: with -dev, in a game nobody else can be in. There the key walks SHADOWS ON, SHADOWS OFF, EDGES, POLYGONS, RED VOLUMES, MASK and
+// round, or back with Shift. False where it does not act (and on a card with no stencil, which has no shadows to walk): the key is then the switch alone, as it
+// always was for everyone. The switch itself is still changed where every other change of it is, after the frame's shadows (shadowsAsked)
+static bool ShadowKey_StepsItsRound()
+{
+	if (!DevKeysCanAct() || !ViewSwitches_ShadowsCanBeOn())
+	{
+		return false;
+	}
+
+	int const to = ShadowRound_Step(ShadowRound_Of(ShadowVolumesOn != 0, View_PlaceNow()), ViewKeyGoesBack());
+	int const viewPlace = ShadowRound_ViewPlace(to);
+
+	if (viewPlace >= 0)
+	{
+		View_GoToPlace(viewPlace);
+		View_SayThePlace();
+		return true;
+	}
+
+	// to the switch: off any shadow view first, then the switch where it differs. The view goes to the real picture; or straight to OFF when everything is off
+	// ALREADY and stays so (SHADOWS OFF, the shadows off as they are, the lighting on Gouraud): OFF is that state's own picture, and with no switch changing
+	// nothing after this would take it there. When the shadows are still on, the real picture: the switch's own follow-up then takes the view to OFF and notes the
+	// real picture as the one to come back to, which going to OFF here first would skip
+	if (ViewPlace_IsAShadowView(View_PlaceNow()))
+	{
+		bool const everythingOff = to == kShadowRoundOff && ShadowVolumesOn == 0 && LightingReallyDrawn() == kLightingGouraud;
+
+		View_GoToPlace(everythingOff ? kViewPlaceOff : kViewPlaceFinal);
+	}
+
+	if ((to == kShadowRoundOn) != (ShadowVolumesOn != 0))
+	{
+		shadowsAsked = kAskedNext;
+	}
+	else
+	{
+		SaySwitch(ShadowVolumesOn ? "SHADOWS: ON" : "SHADOWS: OFF");
+	}
+
+	return true;
+}
+
 // Where LIGHTING and SHADOWS change. It runs after this frame's shadows, so everything the next frame reads, from its lights onwards, agrees.
 static void ViewSwitches_ApplyAsked()
 {
@@ -16964,7 +17052,11 @@ static void ViewSwitches_ApplyAsked()
 
 		if (ViewSettings_KeyPressed(kViewKeyShadows))
 		{
-			shadowsAsked = kAskedNext;
+			// for the developer alone the key walks its own round, the shadow views after its switch; for everyone else it is the switch, as it always was
+			if (!ShadowKey_StepsItsRound())
+			{
+				shadowsAsked = kAskedNext;
+			}
 		}
 	}
 
@@ -17112,17 +17204,10 @@ static void ToyShadows_Draw()
 	// J, which no default control set uses, or whichever key the player has chosen on the rendering page. G was this key until it became the marine's shoulder lamp. Not while typing, or a J in the console or a chat message would change the view.
 	if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))
 	{
-		// The last place on the list, after NORMALS, is the lines: see normal_lines.h.
-		if (!View_StepNormalLines(&ToyShadowsMode, kToyViewOff, kToyViewFinal, kViewNormals, &NormalLinesOn))
-		{
-			ToyShadowsMode = View_AfterViewKey(ToyShadowsMode, kToyViewCount, kToyViewFinal, switchesWereAllOff);
-		}
-
-		static char message[40];
-		_snprintf(message, sizeof(message) - 1, "VIEW: %s", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]);
-		message[sizeof(message) - 1] = 0;
-		NewOnScreenMessage(message);
-		LogString(message);
+		// ITS ROUND (view_switches.h ViewRound_DevStep): OFF, FINAL, NORMALS, NORMAL LINES, and round to OFF; with Shift held, the same round the other way.
+		// Each place's own set-up and put-back are View_GoToPlace's, the same whichever way the view came to it
+		View_GoToPlace(ViewRound_DevStep(View_PlaceNow(), ViewKeyGoesBack(), switchesWereAllOff));
+		View_SayThePlace();
 	}
 
 	KeepDeveloperToolsOutOfNetworkGames();

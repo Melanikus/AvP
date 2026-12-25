@@ -16,6 +16,8 @@
 //
 // tests/mark_files_test.cpp tries all of this on files it makes. mark_key.cpp is what the game uses.
 //
+// Modified 2026-12-22 for the AvP port: the line also says the way the player looks up or down (pitch), beside the way they face
+//
 // Modified 2026-11-09 by Melanikus for the AvP port:
 //   a mark can be of a menu page too (Mark_ThisPage, for -dev -onlinescreens' pictures): its line names the page, not a player
 #ifndef MARK_FILES_H
@@ -207,6 +209,7 @@ struct Mark_Moment
 	const char *species;           // "marine", "alien" or "predator"
 	int x, y, z;                   // where the player is, in the game's units
 	int facing;                    // which way they face, 0 to 4095 round a full turn
+	int pitch;                     // which way they look up or down, -2048 to 2047 in the same 4096 round a full turn: positive is DOWN (the game's y grows down), 0 level
 	int health;                    // their health, as the HUD shows it
 	int weapon;                    // the weapon they hold, by its number in the game
 	const char *network;           // the other players' connections and round trips, or NULL out of a network game
@@ -231,8 +234,8 @@ inline void Mark_DescribeMoment(const Mark_Moment &m, char *words, size_t size)
 		return;
 	}
 
-	int const used = _snprintf(words, size - 1, "MARK %d at %02d:%02d:%02d: %s, a %s at (%d, %d, %d) facing %d, health %d, weapon %d, picture mark-%d.png%s%s",
-		m.number, m.hours, m.minutes, m.seconds, m.level ? m.level : "no level", m.species ? m.species : "player", m.x, m.y, m.z, m.facing,
+	int const used = _snprintf(words, size - 1, "MARK %d at %02d:%02d:%02d: %s, a %s at (%d, %d, %d) facing %d, pitch %d, health %d, weapon %d, picture mark-%d.png%s%s",
+		m.number, m.hours, m.minutes, m.seconds, m.level ? m.level : "no level", m.species ? m.species : "player", m.x, m.y, m.z, m.facing, m.pitch,
 		m.health, m.weapon, m.number, m.network ? "; " : "", m.network ? m.network : "");
 
 	words[(used < 0 || (size_t)used >= size) ? size - 1 : (size_t)used] = '\0';

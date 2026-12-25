@@ -64,6 +64,9 @@ enum NetResult
 NetResult Net_Initialise();
 void      Net_Deinitialise();
 void      Net_Disconnect();
+// Whether nobody else can be in this game: single player, or a skirmish with no socket open and no other player in the game's list (net_alone.h has the rule
+// and says why). The developer's views ask this before they act or draw: with anyone else here they are a wallhack
+bool      Net_NobodyElseCanBeHere();
 NetID     Net_HostPlayerID();     // who the host is, as far as this machine has been told; 0 before that, and on the host itself
 
 void      Net_FindAvPSessions();
