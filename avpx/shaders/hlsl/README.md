@@ -29,7 +29,7 @@ frame, the last drawing:
                             surface (waterSurface), curtains (floodSnowCurtain), balls, strips
                             -- these read the card's pictures through snowPools.fxh
   HeightFog_DrawOnCard ... floodSnowFog.psh, one pass over the screen
-  AvPxRain_DrawOnCard .... rain.vsh/.psh, or snow.vsh/.psh for flakes
+  AvPxRain_DrawOnCard .... rain.vsh + rain.psh, or snow.vsh + snow.psh for flakes
   AvPxSnowCard_DrawCheck . snowCardCheck.psh (a developer's view only)
 ```
 
