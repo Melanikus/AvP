@@ -1,9 +1,9 @@
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   the rendering page
 //   the rendering page's lines for choosing a key
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   a game found can be one from the relay server's list: SESSION_DESC says so, with its region and code
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   SESSION_DESC keeps the level's name, the game's style and its players, for the games page's columns
 //   a row for the host's answer to a request to join (AVPMENU_ELEMENT_JOINANSWER), and the page of games found's Refresh row
 //   (AVPMENU_ELEMENT_FINDAGAIN)
@@ -15,7 +15,7 @@
 #include "TextureManager.h"
 #include "relay_list_text.h"
 
-extern bool mainMenu;
+extern bool mainMenu;   // Defined in menus.cpp: true while the menus run, false while a level is played
 
 #define MARINE_DEMO 0
 #define PREDATOR_DEMO 0
@@ -55,6 +55,7 @@ extern bool mainMenu;
 #include "menu_gfx.hpp"
 #include "language.h"
 
+// Where the menus are: the main menus, a level's in-game menus, outside them, or about to start a level.
 enum MENUSSTATE_ID
 {
 	MENUSSTATE_MAINMENUS,
@@ -63,8 +64,9 @@ enum MENUSSTATE_ID
 	MENUSSTATE_STARTGAME,
 };
 
-int GetAvPMenuState();
+int GetAvPMenuState();   // Defined in menus.cpp: the menus' state (MENUSSTATE_ID)
 
+// Every page of the menus, a place each in AvPMenusData (menu_data.cpp).
 enum AVPMENU_ID
 {
 	AVPMENU_MAIN,
@@ -146,6 +148,7 @@ enum AVPMENU_ID
 	AVPMENU_SERVER_YES         // the player's yes to one servers.cfg line, before anything goes to its server (#175's last part): see server_yes_page.h
 };
 
+// The two fonts a page can use.
 enum AVPMENU_FONT_ID
 {
 	AVPMENU_FONT_SMALL,
@@ -237,6 +240,7 @@ enum AVPMENU_ELEMENT_ID
 };
 
 
+// What a row is asked to do: be selected, or be pushed left (decrease) or right (increase).
 enum AVPMENU_ELEMENT_INTERACTION_ID
 {
 	AVPMENU_ELEMENT_INTERACTION_SELECT,
@@ -244,10 +248,12 @@ enum AVPMENU_ELEMENT_INTERACTION_ID
 	AVPMENU_ELEMENT_INTERACTION_INCREASE,
 };
 
+// One row of a page: its kind (ElementID) says which member of each union below it uses.
 typedef struct
 {
 	enum AVPMENU_ELEMENT_ID ElementID;
 
+	// What the row shows: its words in the language file, or a picture.
 	union
 	{
 		// bjd - changed enum type to uint32_t
@@ -257,6 +263,7 @@ typedef struct
 		texID_t textureID;
 	};
 
+	// Where the row leads, or the most its slider, text or number may be.
 	union
 	{
 		// bjd - changed enum type to uint32_t
@@ -267,6 +274,7 @@ typedef struct
 		int MaxValue; //for number fields
 	};
 
+	// What the row changes: a toggle's, slider's, text's or number's own variable, or a value of its own.
 	union
 	{
 		int *ToggleValuePtr;
@@ -276,6 +284,7 @@ typedef struct
 		int Value;
 	};
 
+	// A slider's words: the first of its words in the language file, a number's unit, or a list of names.
 	union
 	{
 		// bjd - changed enum types to uint32_ts
@@ -293,6 +302,7 @@ typedef struct
 
 } AVPMENU_ELEMENT;
 
+// A page of the menus: its font, its title, its rows, the page Esc goes back to, and the row selected first.
 typedef struct
 {
 	enum AVPMENU_FONT_ID FontToUse;
@@ -305,6 +315,7 @@ typedef struct
 } AVPMENU;
 
 
+// Where the menus are now: their state, the page up and its rows, the selected row, and what the player is typing or setting.
 typedef struct
 {
 	enum MENUSSTATE_ID	MenusState;
@@ -363,7 +374,7 @@ typedef struct
 	char relayRegion[kRelayListRegionLetters + 1];   // its region, which says which relay
 	uint8_t relayHostId[kNetIdentityIdBytes];   // its host's whole id, from the list: who handshake B must find it's talking to
 	// Which good line of servers.cfg listed it: its place as RelayList_LineAt numbers them, or -1 for the line this run uses. The page names
-	// the game's server by that line, never by anything the server sent (added 2026-11-11 by Melanikus for the AvP port: every server in
+	// the game's server by that line, never by anything the server sent (added 2026-11-11 for the AvP port: every server in
 	// servers.cfg goes through the same page)
 	int serverLine;
 	// What the games page shows (online_screens.h). The host sent these, so they're hostile: the page draws the name only after
@@ -375,10 +386,11 @@ typedef struct
 } SESSION_DESC;
 
 #define MAX_NO_OF_SESSIONS 10
-extern SESSION_DESC SessionData[];
-extern uint32_t NumberOfSessionsFound;
+extern SESSION_DESC SessionData[];   // Defined in menus.cpp: the network games found, for the page of games found
+extern uint32_t NumberOfSessionsFound;   // Defined in menus.cpp: how many of SessionData are in use
 
 
+// A save slot as the load and save pages show it: whether it is used, the saves left, its species, level and difficulty, the time played, when it was saved, and a custom map's name.
 typedef struct
 {
 	unsigned char	SlotUsed;

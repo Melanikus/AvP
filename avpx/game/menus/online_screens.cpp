@@ -1,4 +1,4 @@
-// The online-play screens' own sums and words. Written 2026-11-09 by Melanikus for the AvP port. online_screens.h says what each one is for.
+// The online-play screens' own sums and words. Written 2026-11-09 for the AvP port. online_screens.h says what each one is for.
 //
 // Nothing here draws or touches the network, so tests/online_screens_test.cpp builds this file alone and checks every function in it.
 
@@ -23,6 +23,7 @@ static int Pixel(double value)
 	return (int)floor(value + 0.5);
 }
 
+// OnlineTail_Shape: Works out the corners of each piece of the tail, ms milliseconds into its turning, curled round (centreX, centreY) and size pixels out; a size or middle outside the limits is taken as the nearest in them.
 void OnlineTail_Shape(uint32_t ms, int centreX, int centreY, int size, OnlineTailPiece pieces[kOnlineTailPieces])
 {
 	const double kWholeTurn = 6.283185307179586;   // a whole circle, in the radians sin and cos take
@@ -89,6 +90,7 @@ void OnlineTail_Shape(uint32_t ms, int centreX, int centreY, int size, OnlineTai
 
 // ---- Names from the network
 
+// OnlineScreens_SafeName: Copies a name from the network into to, keeping only the letters the fonts have (a byte from 32 to 126) and turning every other byte into a question mark; stops at mostBytes or the name's own end, and always ends to with a 0.
 void OnlineScreens_SafeName(const char *from, size_t mostBytes, char *to, size_t toSize)
 {
 	if (toSize == 0)
@@ -120,6 +122,7 @@ static int LetterWidth(int (*widthOf)(int letter), char letter)
 	return Between(widthOf((unsigned char)letter), 0, 1000);
 }
 
+// widthOf: Shortens text where it is until it is no wider than mostWidth by the font's own letter widths (widthOf), ending a text that had to be shortened with two dots.
 void OnlineScreens_FitToWidth(char *text, int mostWidth, int (*widthOf)(int letter))
 {
 	if (!text || !widthOf)
@@ -177,6 +180,7 @@ void OnlineScreens_FitToWidth(char *text, int mostWidth, int (*widthOf)(int lett
 	text[keep + 2] = '\0';
 }
 
+// OnlineScreens_SplitName: Splits a game's name from the LAN's search ("Name (2/4)") into the name and the part in brackets, without the brackets; a name with no brackets at the end has an empty second part. Both are made safe.
 void OnlineScreens_SplitName(const char *sessionName, size_t mostBytes, char *name, size_t nameSize, char *players, size_t playersSize)
 {
 	size_t length = 0;
@@ -222,6 +226,7 @@ void OnlineScreens_SplitName(const char *sessionName, size_t mostBytes, char *na
 
 // ---- The rows of the games page
 
+// OnlineScreens_SameGame: Whether two keys name the same game: the same relay code for a game through a relay, or the same address and port for one on this network.
 bool OnlineScreens_SameGame(const OnlineGameKey &a, const OnlineGameKey &b)
 {
 	if (a.throughRelay != b.throughRelay)
@@ -237,6 +242,7 @@ bool OnlineScreens_SameGame(const OnlineGameKey &a, const OnlineGameKey &b)
 	return a.host == b.host && a.port == b.port;
 }
 
+// OnlineScreens_MergeRows: Makes the page's rows after a fetch: every game there is now, then each game that was there before and isn't now, marked gone (one that was gone already doesn't come back). Writes at most mostOut rows and says how many.
 int OnlineScreens_MergeRows(const OnlineRow *before, int beforeCount, const OnlineRow *now, int nowCount, OnlineRow *out, int mostOut)
 {
 	int made = 0;
@@ -273,6 +279,7 @@ int OnlineScreens_MergeRows(const OnlineRow *before, int beforeCount, const Onli
 	return made;
 }
 
+// OnlineScreens_SelectAgain: Where the selection goes when the rows have changed: the row of the selected game wherever it moved, or when it is gone the same row number as before kept inside the rows; -1 when there are no rows.
 int OnlineScreens_SelectAgain(const OnlineGameKey &selected, int selectedRow, const OnlineRow *rows, int count)
 {
 	if (!rows || count <= 0)
@@ -305,6 +312,7 @@ static void Put(char *words, size_t size, const char *what)
 
 // ---- The list page's Search box
 
+// OnlineScreens_SearchText: Makes what the player typed into the Search box safe and cuts it to the search's letters, into safe.
 void OnlineScreens_SearchText(const char *typed, size_t typedBytes, char *safe, size_t size)
 {
 	if (size == 0)
@@ -324,6 +332,7 @@ static char Small(char letter)
 	return (letter >= 'A' && letter <= 'Z') ? (char)(letter - 'A' + 'a') : letter;
 }
 
+// OnlineScreens_NameMatches: Whether a game's name (made safe already) holds the search anywhere in it, with capitals not mattering; an empty search, or none, matches every name.
 bool OnlineScreens_NameMatches(const char *safeName, const char *safeSearch)
 {
 	if (!safeSearch || safeSearch[0] == '\0')
@@ -362,12 +371,14 @@ struct ServerName
 {
 	char letters[kRelayListHostLetters + 1];
 
+	// ServerName::ServerName: Makes a server's name fit a line, never more than a host name's letters, and empty for none.
 	explicit ServerName(const char *safeServer)
 	{
 		Put(letters, sizeof(letters), safeServer);
 	}
 };
 
+// OnlineScreens_FetchingWords: Writes "Fetching NAME's open sessions" for the fetching screen, with the server's name made safe already.
 void OnlineScreens_FetchingWords(const char *safeServer, char *words, size_t size)
 {
 	if (size == 0)
@@ -379,6 +390,7 @@ void OnlineScreens_FetchingWords(const char *safeServer, char *words, size_t siz
 	words[size - 1] = '\0';
 }
 
+// OnlineScreens_ConnectedWords: Writes "Connected: N sessions open" (or "1 session", or "no sessions") for the fetching screen.
 void OnlineScreens_ConnectedWords(int sessions, char *words, size_t size)
 {
 	if (size == 0)
@@ -401,6 +413,7 @@ void OnlineScreens_ConnectedWords(int sessions, char *words, size_t size)
 	}
 }
 
+// OnlineScreens_CantConnectWords: Writes "Couldn't connect to NAME" for a fetch that reached no server.
 void OnlineScreens_CantConnectWords(const char *safeServer, char *words, size_t size)
 {
 	if (size == 0)
@@ -412,6 +425,7 @@ void OnlineScreens_CantConnectWords(const char *safeServer, char *words, size_t 
 	words[size - 1] = '\0';
 }
 
+// OnlineScreens_CantFetchWords: Writes "Connected to NAME, but couldn't fetch its open sessions" for a server that was reached but gave no games.
 void OnlineScreens_CantFetchWords(const char *safeServer, char *words, size_t size)
 {
 	if (size == 0)
@@ -423,8 +437,9 @@ void OnlineScreens_CantFetchWords(const char *safeServer, char *words, size_t si
 	words[size - 1] = '\0';
 }
 
-// ---- The level column (added 2026-11-10 by Melanikus for the AvP port)
+// ---- The level column (added 2026-11-10 for the AvP port)
 
+// OnlineScreens_LevelWords: Writes the level column: the game's own name for a campaign level when there is one, otherwise the name the host sent, made safe either way; an empty name shows as "-".
 void OnlineScreens_LevelWords(const char *campaignName, const char *hostsName, size_t hostsNameBytes, char *words, size_t size)
 {
 	if (size == 0)
@@ -450,6 +465,7 @@ void OnlineScreens_LevelWords(const char *campaignName, const char *hostsName, s
 
 // ---- The ping column
 
+// OnlineScreens_PingWords: Writes the ping column: "about N ms" for a game through a relay (the joiner's time to the relay plus the host's), "?" while the joiner's is not known, "..." while it is being measured, and "-" for a game on this network.
 void OnlineScreens_PingWords(bool throughRelay, int joinerMs, int hostMs, char *words, size_t size)
 {
 	if (size == 0)
@@ -477,6 +493,7 @@ void OnlineScreens_PingWords(bool throughRelay, int joinerMs, int hostMs, char *
 
 // ---- Joining, and being asked
 
+// OnlineScreens_SecondsLeft: How many whole seconds are left of a wait that began at startedAt and lasts mostMs, rounded up so the last second shows as 1; 0 once it is over. The clock wrapping is allowed for.
 int OnlineScreens_SecondsLeft(uint32_t startedAt, uint32_t now, uint32_t mostMs)
 {
 	uint32_t const gone = now - startedAt;
@@ -526,7 +543,7 @@ static const char *const kWords[] =
 	"Your game is on the list",                                   // kOnlineWordsRelayListed
 	"No relay answered: your game is open on this network only",  // kOnlineWordsRelayNone
 	"Your game's room on the relay has gone",                     // kOnlineWordsRelayGone
-	// The check code, for friends and for strangers (the owner's ruling, 2026-11-09: always shown on both screens; friends compare it
+	// The check code, for friends and for strangers (2026-11-09: always shown on both screens; friends compare it
 	// outside the game; a stranger may go on without, told what that means; the game's own chat is never the way to compare, since it runs
 	// over the very connection the code checks)
 	"Friends compare it by voice or Discord, never in the game's chat: the same 6 digits means nobody is in between",  // kOnlineWordsCheckCodeMeans
@@ -536,6 +553,7 @@ static const char *const kWords[] =
 
 static_assert(sizeof(kWords) / sizeof(kWords[0]) == kOnlineWordsCount, "kWords needs one line for each of OnlineWords, in its order");
 
+// OnlineScreens_Words: The fixed words for one of the screens' lines, or an empty text for a number that is not one of them.
 const char *OnlineScreens_Words(OnlineWords which)
 {
 	if ((int)which < 0 || (int)which >= kOnlineWordsCount)
@@ -546,6 +564,7 @@ const char *OnlineScreens_Words(OnlineWords which)
 	return kWords[which];
 }
 
+// OnlineScreens_WordsWithSeconds: Writes one of the fixed words with the seconds left after it, as "Asking the host to let you in (25 s)".
 void OnlineScreens_WordsWithSeconds(OnlineWords which, int secondsLeft, char *words, size_t size)
 {
 	if (size == 0)
@@ -563,12 +582,14 @@ struct RowName
 {
 	char letters[kOnlineRowLetters];
 
+	// RowName::RowName: Makes a player's name fit a line, never more than a row's letters, and empty for none.
 	explicit RowName(const char *safeName)
 	{
 		Put(letters, sizeof(letters), safeName ? safeName : "");
 	}
 };
 
+// OnlineScreens_AskingWords: Writes "NAME asks to join (25 s)" for the host's screen, with the name made safe already.
 void OnlineScreens_AskingWords(const char *safeName, int secondsLeft, char *words, size_t size)
 {
 	if (size == 0)
@@ -580,6 +601,7 @@ void OnlineScreens_AskingWords(const char *safeName, int secondsLeft, char *word
 	words[size - 1] = '\0';
 }
 
+// OnlineScreens_LetInWords: Writes "Let NAME in", the row the host presses to say yes.
 void OnlineScreens_LetInWords(const char *safeName, char *words, size_t size)
 {
 	if (size == 0)
@@ -591,6 +613,7 @@ void OnlineScreens_LetInWords(const char *safeName, char *words, size_t size)
 	words[size - 1] = '\0';
 }
 
+// OnlineScreens_SayNoWords: Writes "Say no to NAME", the row the host presses to say no.
 void OnlineScreens_SayNoWords(const char *safeName, char *words, size_t size)
 {
 	if (size == 0)
@@ -602,6 +625,7 @@ void OnlineScreens_SayNoWords(const char *safeName, char *words, size_t size)
 	words[size - 1] = '\0';
 }
 
+// OnlineScreens_ListedWords: Writes "Your game is on the list, through REGION, N ms" for the host's relay news, or without the region when none is given.
 void OnlineScreens_ListedWords(const char *safeRegion, int ms, char *words, size_t size)
 {
 	if (size == 0)
@@ -622,6 +646,7 @@ void OnlineScreens_ListedWords(const char *safeRegion, int ms, char *words, size
 	words[size - 1] = '\0';
 }
 
+// OnlineScreens_PlayLineWords: Writes the line kept up in play while a game goes through a relay: HOST or CLIENT, the server's name, the round trip's time and what it measures, and for a joiner its own time to the server when it has one.
 void OnlineScreens_PlayLineWords(bool isHost, const char *safeRegion, int ms, int serverMs, char *words, size_t size)
 {
 	if (size == 0)
@@ -635,7 +660,7 @@ void OnlineScreens_PlayLineWords(bool isHost, const char *safeRegion, int ms, in
 
 	OnlineWords const start = isHost ? kOnlineWordsHostingThrough : kOnlineWordsJoinedThrough;
 
-	// Each time says what it measures (the owner, 2026-11-09): the host's is to the relay server and back; a joiner's goes to the host and
+	// Each time says what it measures (2026-11-09): the host's is to the relay server and back; a joiner's goes to the host and
 	// back, through the server, and its own time to the server and back, measured on the games page, follows when it has one
 	if (ms < 0)
 	{
@@ -660,6 +685,7 @@ void OnlineScreens_PlayLineWords(bool isHost, const char *safeRegion, int ms, in
 	words[size - 1] = '\0';
 }
 
+// OnlineScreens_RoomGoneWords: Writes "Your game's room on the relay has gone", and after it why, made safe already, when given.
 void OnlineScreens_RoomGoneWords(const char *safeWhy, char *words, size_t size)
 {
 	if (size == 0)
@@ -680,7 +706,7 @@ void OnlineScreens_RoomGoneWords(const char *safeWhy, char *words, size_t size)
 	words[size - 1] = '\0';
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port: see online_screens.h
+// Added 2026-11-09 for the AvP port: see online_screens.h
 void OnlineScreens_CheckCodeWords(const char *digits, char *words, size_t size)
 {
 	if (size == 0)

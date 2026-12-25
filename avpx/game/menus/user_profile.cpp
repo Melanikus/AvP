@@ -1,15 +1,15 @@
 /* KJL 15:17:31 10/12/98 - user profile stuff */
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   a saved profile is loaded only when complete, its name ends inside its box and cannot lead outside
 //   the profile folder, its look speeds stay within the menu sliders' range; long folder paths are refused;
 //   deleting a profile skips a save file whose full name is too long, so it cannot overflow or hit another file;
 //   a profile file whose inner name is not its own file name is skipped, so it cannot delete another profile
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a profile's difficulties are limited as it's read, and its multiplayer name has an end
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a profile saved before the shoulder lamp gets its key without anything else changing
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a profile from before the reload key gets R, unless he already uses it for something else, and then no key
 #include "list_tem.hpp"
 #include "3dc.h"
@@ -30,29 +30,31 @@
 #include "logstring.h"
 #include "profile_checks.h"
 
-static int LoadUserProfiles(void);
+static int LoadUserProfiles(void);   // reads every .prf file in the User_Profiles folder into the list
 
-void EmptyUserProfilesList();
-static int MakeNewUserProfile(void);
-static void InsertProfileIntoList(AVP_USER_PROFILE *profilePtr);
-static int ProfileIsMoreRecent(AVP_USER_PROFILE *profilePtr, AVP_USER_PROFILE *profileToTestAgainstPtr);
-static void SetDefaultProfileOptions(AVP_USER_PROFILE *profilePtr);
+void EmptyUserProfilesList();   // lets go of every profile in the list
+static int MakeNewUserProfile(void);   // declared, never defined, and nothing calls it
+static void InsertProfileIntoList(AVP_USER_PROFILE *profilePtr);   // puts a profile into the list before the first one it is more recent than
+static int ProfileIsMoreRecent(AVP_USER_PROFILE *profilePtr, AVP_USER_PROFILE *profileToTestAgainstPtr);   // 1 when the first profile was used more recently than the second
+static void SetDefaultProfileOptions(AVP_USER_PROFILE *profilePtr);   // the default settings (gamma, keys, mouse and joystick, volumes, films, detail, the name DeadMeat), and no personal bests, put into a profile
 
-extern int FmvSoundVolume;
-extern int EffectsSoundVolume;
-extern int MoviesAreActive;
-extern int IntroOutroMoviesAreActive;
-extern char MP_PlayerName[];
-extern int AutoWeaponChangeOn;
+extern int FmvSoundVolume;   // Defined in FmvCutscenes.cpp: the films' sound volume
+extern int EffectsSoundVolume;   // Defined in psnd.cpp: the effects' sound volume
+extern int MoviesAreActive;   // Defined in FmvCutscenes.cpp: not 0 when the films in levels are played
+extern int IntroOutroMoviesAreActive;   // Defined in FmvCutscenes.cpp: not 0 when the opening and closing films are played
+extern char MP_PlayerName[];   // Defined in menu_data.cpp: the player's name for a network game
+extern int AutoWeaponChangeOn;   // Defined in inventory.cpp: a weapon picked up that the player didn't have is taken up at once
 
 
-List<AVP_USER_PROFILE *> UserProfilesList;
+List<AVP_USER_PROFILE *> UserProfilesList;   // every profile found, the most recently used first, and the New Profile entry
+// A profile of nothing, which a new one starts from.
 static AVP_USER_PROFILE DefaultUserProfile =
 {
 	"",
 };
-static AVP_USER_PROFILE *CurrentUserProfilePtr;
+static AVP_USER_PROFILE *CurrentUserProfilePtr;   // where GetNextUserProfile is in the list
 
+// Reads the profiles again from the User_Profiles folder, and adds the New Profile entry, with the default settings, for making a new one.
 extern void ExamineSavedUserProfiles(void)
 {
 	// delete any existing profiles
@@ -74,6 +76,7 @@ extern void ExamineSavedUserProfiles(void)
 	InsertProfileIntoList(profilePtr);
 }
 
+// How many profiles there are (the New Profile entry isn't counted).
 extern int NumberOfUserProfiles(void)
 {
 	int n = UserProfilesList.size();
@@ -83,12 +86,14 @@ extern int NumberOfUserProfiles(void)
 	return n-1;
 }
 
+// The first profile in the list, the most recently used.
 extern AVP_USER_PROFILE *GetFirstUserProfile(void)
 {
 	CurrentUserProfilePtr=UserProfilesList.first_entry();
 	return CurrentUserProfilePtr;
 }
 
+// The next profile in the list, round to the first after the last.
 extern AVP_USER_PROFILE *GetNextUserProfile(void)
 {
 	if (CurrentUserProfilePtr == UserProfilesList.last_entry())
@@ -102,6 +107,7 @@ extern AVP_USER_PROFILE *GetNextUserProfile(void)
 	return CurrentUserProfilePtr;
 }
 
+// Lets go of every profile in the list.
 void EmptyUserProfilesList()
 {
 	while (UserProfilesList.size())
@@ -161,6 +167,7 @@ static void SettleMarineNewKeys(PLAYER_INPUT_CONFIGURATION *primary, PLAYER_INPU
 	secondary->Marine_Reload = ShoulderLamp_KeyFromProfile(secondary->Marine_Reload, KEY_ESCAPE, KEY_VOID, false, KEY_VOID);
 }
 
+// Saves a profile, with the settings in use, to User_Profiles/<name>.prf; 0 when its name is not safe or the file can't be written.
 extern int SaveUserProfile(AVP_USER_PROFILE *profilePtr)
 {
 	if (!UserProfileNameIsSafe(profilePtr->Name)) {
@@ -190,6 +197,7 @@ extern int SaveUserProfile(AVP_USER_PROFILE *profilePtr)
 	return 1;
 }
 
+// Deletes the profile at number in the list: its .prf file and its save files (a name that is not safe deletes nothing).
 extern void DeleteUserProfile(int number)
 {
 	AVP_USER_PROFILE *profilePtr = GetFirstUserProfile();
@@ -211,7 +219,7 @@ extern void DeleteUserProfile(int number)
 
 	::DeleteFile(filename);
 
-	// now delete all the user's savegame files
+	// now delete all the profile's save files
 	delete[] filename;
 
 	filename = new char[MAX_PATH];
@@ -230,6 +238,7 @@ extern void DeleteUserProfile(int number)
 	delete[] filename;
 }
 
+// Puts a profile into the list before the first one it is more recent than.
 static void InsertProfileIntoList(AVP_USER_PROFILE *profilePtr)
 {
 	if (UserProfilesList.size())
@@ -248,6 +257,7 @@ static void InsertProfileIntoList(AVP_USER_PROFILE *profilePtr)
 	UserProfilesList.add_entry(profilePtr);
 }
 
+// 1 when the first profile was used more recently than the second.
 static int ProfileIsMoreRecent(AVP_USER_PROFILE *profilePtr, AVP_USER_PROFILE *profileToTestAgainstPtr)
 {
 	if (::CompareFileTime(&profilePtr->FileTime, &profileToTestAgainstPtr->FileTime) == 1)
@@ -260,6 +270,7 @@ static int ProfileIsMoreRecent(AVP_USER_PROFILE *profilePtr, AVP_USER_PROFILE *p
 
 #include "FileStream.h"
 
+// Reads every .prf file in the User_Profiles folder into the list: a file shorter than a profile, or whose name is not safe or not its own file's, is left out; each name is ended and the level marks held to their limits; 1 when the folder was found.
 static int LoadUserProfiles(void)
 {
 #if 0 // filestream test
@@ -429,6 +440,7 @@ static int LoadUserProfiles(void)
 #endif
 }
 
+// The default settings (gamma, keys, mouse and joystick, volumes, films, detail, the name DeadMeat), and no personal bests, put into a profile.
 static void SetDefaultProfileOptions(AVP_USER_PROFILE *profilePtr)
 {
 	// set Gamma
@@ -466,6 +478,7 @@ static void SetDefaultProfileOptions(AVP_USER_PROFILE *profilePtr)
 	SaveSettingsToUserProfile(profilePtr);
 }
 
+// Puts the profile in use's settings into use: gamma, keys (the marine's newer keys settled), mouse and joystick (their sensitivities held to the sliders' range), detail, volumes, films, weapon change and the network name.
 extern void GetSettingsFromUserProfile(void)
 {
 	RequestedGammaSetting = UserProfilePtr->GammaSetting;
@@ -504,6 +517,7 @@ extern void GetSettingsFromUserProfile(void)
 }
 
 
+// Puts the settings in use into a profile.
 extern void SaveSettingsToUserProfile(AVP_USER_PROFILE *profilePtr)
 {
 	profilePtr->GammaSetting = RequestedGammaSetting;
@@ -526,6 +540,7 @@ extern void SaveSettingsToUserProfile(AVP_USER_PROFILE *profilePtr)
 	strncpy(profilePtr->MultiplayerCallsign, MP_PlayerName, 15);
 }
 
+// Marks each cheat just earned (2) as earned (1).
 extern void FixCheatModesInUserProfile(AVP_USER_PROFILE *profilePtr)
 {
 	for (int a=0; a < MAX_NUMBER_OF_CHEATMODES; a++) 

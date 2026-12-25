@@ -1,7 +1,7 @@
 // How the world is drawn when the game starts: what a new settings file gets, and what a file from an earlier build gets, once. Written 2026-11-08
-// by Melanikus for the AvP port.
+// for the AvP port.
 //
-// THE RULING: "after release beta.0 everyone starts with shadows on and pixel shaders" (the user, 2026-11-08, for beta.1). So:
+// THE START (2026-11-08, for beta.1): after beta.0, everyone starts with the shadows on and the lighting per pixel. So:
 //   - A NEW SETTINGS FILE starts with the lighting per pixel and the shadows on.
 //   - A FILE FROM AN EARLIER BUILD, which started everyone with both off, gets them switched on once, the first time this build starts. The
 //     file then says which version of these settings it has had, so it never happens again.
