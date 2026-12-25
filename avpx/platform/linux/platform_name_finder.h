@@ -157,6 +157,7 @@ public:
 	}
 
 private:
+	// Names: what is kept of one folder: whether it could be read, the mark of its last change, and its names by their lower-case spelling.
 	struct Names
 	{
 		bool readable = false;

@@ -129,7 +129,7 @@ struct HudsonGridCell
 class HudsonGrid
 {
 public:
-	explicit HudsonGrid(HudsonGridLimits const &limits = kHudsonGridLimits);
+	explicit HudsonGrid(HudsonGridLimits const &limits = kHudsonGridLimits);   // an empty map, held to these limits
 
 	// Forgets the whole map and everything kept for a search.
 	void Clear();

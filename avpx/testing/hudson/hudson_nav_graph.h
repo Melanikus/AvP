@@ -46,7 +46,7 @@ struct HudsonNavRayAnswer
 class HudsonNavRays
 {
 public:
-	virtual ~HudsonNavRays() {}
+	virtual ~HudsonNavRays() {}   // nothing of its own to let go
 	// Sends one ray from a point in a direction (one whole length is 65536) as far as longest, and says what it found.
 	virtual HudsonNavRayAnswer Cast(int x, int y, int z, int directionX, int directionY, int directionZ, int longest) = 0;
 };
@@ -104,7 +104,7 @@ struct HudsonNavSpot
 class HudsonNavGraph
 {
 public:
-	HudsonNavGraph();
+	HudsonNavGraph();   // an empty map
 
 	// Forgets everything. A new level is a new map.
 	void Clear();

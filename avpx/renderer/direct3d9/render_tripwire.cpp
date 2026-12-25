@@ -277,6 +277,7 @@ namespace
 	class MemoryPicture : public TripwireTexture
 	{
 	public:
+		// A picture of width x height pixels of bytesPerPixel bytes each, with no memory for its pixels yet.
 		MemoryPicture(uint32_t width, uint32_t height, uint32_t bytesPerPixel) : wide(width), tall(height), bytes(bytesPerPixel)
 		{
 		}
@@ -337,6 +338,7 @@ namespace
 		}
 
 	private:
+		// Lets go of the pixels a lock still holds, once its last holder lets it go (Release).
 		~MemoryPicture()
 		{
 			delete[] pixels;

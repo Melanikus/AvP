@@ -195,6 +195,7 @@ namespace
 	class TextSourceInclude : public ID3DXInclude
 	{
 	public:
+		// Open: D3DX asks for an included file: served from the same source text, by the include rules (shader_include.h).
 		STDMETHOD(Open)(D3DXINCLUDE_TYPE, LPCSTR fileName, LPCVOID, LPCVOID *data, UINT *bytes)
 		{
 			const char *text = nullptr;
@@ -286,7 +287,7 @@ namespace
 	class FileInclude : public ID3DXInclude
 	{
 	public:
-		FileInclude(ShaderIncludeReader::ReadFileFunction read, size_t shaderBytes) : blocks(read, shaderBytes) {}
+		FileInclude(ShaderIncludeReader::ReadFileFunction read, size_t shaderBytes) : blocks(read, shaderBytes) {}   // reads the included files with read, a shader of shaderBytes bytes at most
 
 		// Open: D3DX asks for an included file: served by ShaderIncludeBlocks, by its rules (shader_include.h); a refusal is said in the log, and
 		// running out of memory is an answer, never an exception through D3DX.

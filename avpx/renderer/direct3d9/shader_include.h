@@ -233,6 +233,7 @@ private:
 class ShaderIncludeBlocks
 {
 public:
+	// What a request for an included file comes to.
 	enum Answer
 	{
 		kServed,       // *data and *bytes hold the file

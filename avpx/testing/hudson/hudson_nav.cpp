@@ -779,6 +779,7 @@ static int ModuleHeIsIn(const STRATEGYBLOCK *marine)
 class RaysOfTheGame : public HudsonNavRays
 {
 public:
+	// Rays for this marine, which leave him out of what they hit.
 	explicit RaysOfTheGame(const STRATEGYBLOCK *who) : marine(who) {}
 
 	// Sends one ray with the game's own line of sight, leaving out the marine and the player, and says what it hit and how far.

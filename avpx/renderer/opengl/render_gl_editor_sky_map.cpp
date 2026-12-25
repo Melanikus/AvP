@@ -289,6 +289,7 @@ namespace
 	class CardKept
 	{
 	public:
+		// Keeps what the card is set to, then sets it for the balls: depth test on, at less or equal, no culling, stencil or scissor, every colour written.
 		CardKept()
 		{
 			depthTest = glIsEnabled(GL_DEPTH_TEST) != GL_FALSE;
@@ -318,6 +319,7 @@ namespace
 		}
 
 	private:
+		// Turns one of the card's settings on or off.
 		static void Set(GLenum what, bool on)
 		{
 			if (on)

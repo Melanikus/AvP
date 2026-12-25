@@ -50,8 +50,8 @@ namespace RenderGLCard
 	class Program
 	{
 	public:
-		Program();
-		// Lets the program go if it was made
+		Program();   // a program not yet made, and not yet tried
+		// Lets its list of names go; the card's program is let go by Release, which whoever holds it calls
 		~Program();
 
 		// Makes the program from shaders/glsl/avpx/<vertexName>.vsh.glsl and shaders/glsl/<pixelName>.psh.glsl, with the vertex shader's inputs at places 0, 1, 2 ... in the
@@ -72,7 +72,7 @@ namespace RenderGLCard
 		void SetFloat4s(const char *name, const float *values, int count);
 
 	private:
-		int Place(const char *name);
+		int Place(const char *name);   // where a value of that name is in the program, from the names it has kept, or -1
 
 		uint32_t program;
 		bool tried;
@@ -84,7 +84,7 @@ namespace RenderGLCard
 	class Corners
 	{
 	public:
-		Corners();
+		Corners();   // corners not yet made
 		// Lets the buffer and its vertex array object go
 		~Corners();
 
@@ -109,8 +109,8 @@ namespace RenderGLCard
 	class Volume
 	{
 	public:
-		Volume();
-		// Lets the volume's texture go
+		Volume();   // a volume not yet made
+		// Does nothing: the texture is let go by Release
 		~Volume();
 
 		// False for no bytes, a size or byte count VolumeSizeIsRight refuses, or nothing OpenGL could make
@@ -135,7 +135,7 @@ namespace RenderGLCard
 	class ColourWrites
 	{
 	public:
-		ColourWrites(bool red, bool green, bool blue, bool alpha);
+		ColourWrites(bool red, bool green, bool blue, bool alpha);   // sets which colours are written, keeping how they were
 		// Puts the colour writes back as they were before this was made
 		~ColourWrites();
 
@@ -149,7 +149,7 @@ namespace RenderGLCard
 	class GridWithStream
 	{
 	public:
-		GridWithStream();
+		GridWithStream();   // a grid not yet made
 		// Lets the grid, its index numbers and its vertex array object go
 		~GridWithStream();
 

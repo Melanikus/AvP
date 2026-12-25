@@ -30,13 +30,13 @@ namespace
 	template <typename T> class Held
 	{
 	public:
-		Held() : it(0) {}
+		Held() : it(0) {}   // holds nothing yet
 		// Gives the thing back to Windows.
 		~Held() { if (it) { it->Release(); } }
 		T *it;
 
 	private:
-		Held(const Held &);
+		Held(const Held &);   // it is never copied: two would give one thing back twice
 		Held &operator=(const Held &);
 	};
 

@@ -40,6 +40,7 @@ class RingBuffer
 		bool _criticalSectionInited;
 
 	public:
+		// An empty ring with no memory yet; Init makes it.
 		RingBuffer() :
 			_readPos(0),
 			_writePos(0),

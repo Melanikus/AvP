@@ -2583,7 +2583,7 @@ namespace
 	// The smallest and largest side of a screen the start takes from the settings, in pixels: 320 the smallest a Hudson run asks for (size=320x240), 16384 the most a
 	// picture side may be here (png_write.h's kPngWriteMostSide)
 	const int kSmallestScreenSide = 320;
-	const int kLargestScreenSide = 16384;
+	const int kLargestScreenSide = 16384;   // the largest, as said above
 
 	// THE STREAMS FROM MEMORY (WriteIntoStream, render_gl_strips.h). What the game draws straight from its own memory (Direct3D's DrawPrimitiveUP)
 	// is written into a store on the card made for it, in kCardCopies parts, one a frame in turn. A draw's corners are written after the frame's

@@ -21,7 +21,7 @@ long const kHudsonNavSaveMostTrailBytes = 16000000;  // a line a quarter of a se
 class HudsonNavSaveFile
 {
 public:
-	HudsonNavSaveFile();
+	HudsonNavSaveFile();   // no file open yet
 	// Closes the file if it is still open.
 	~HudsonNavSaveFile();
 
@@ -47,7 +47,7 @@ public:
 	long Bytes() const { return bytes; }
 
 private:
-	HudsonNavSaveFile(const HudsonNavSaveFile &);
+	HudsonNavSaveFile(const HudsonNavSaveFile &);   // it is never copied: two would close one file
 	HudsonNavSaveFile &operator=(const HudsonNavSaveFile &);
 
 	FILE *file;
