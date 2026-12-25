@@ -1,4 +1,5 @@
-// AvPx's snow in the world, on the card (added 2026-12-22 for the AvP port; the rain and snow proof of concept). It takes the SAME buffer as the rain (rain.vsh: every drop is a fixed
+// snow.vsh: AvPx's snow in the world, on the card: the vertex shader that makes every flake fall and places it (the pixel half is snow.psh). Without it
+// AvPx's snow would not be drawn. READ FIRST: rain.vsh, whose buffer it takes. It takes the SAME buffer as the rain (rain.vsh: every drop is a fixed
 // slanted line from the level's sky, upwind of its landing, to the first surface its path crosses in the roof map, so it never falls under a roof), and draws a FLAKE where the rain
 // draws a drop: one small square with a crystal's picture on it (the atlas of 63 crystals, 8 by 8 slots of 128 pixels), made of three corners of a triangle big enough to hold the
 // square, with its place a way along its column by the time alone. Everything a flake does comes from its own two random numbers (its rank and its phase) and the clock: nothing is
@@ -11,6 +12,7 @@
 //   Dancing (another third): a flutter to the side, two sines at different rates and phases (a figure of eight, or a zig-zag), and now and then a short gust along the wind.
 //   The rest: a plain slow drift on the column's slant, which is the wind's.
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float4 Column : POSITION;    // x and z where the flake starts, at the sky, upwind of its landing; the sky's y; the y it stops at (y grows down)
@@ -18,6 +20,7 @@ struct VS_INPUT
     float3 Door   : TEXCOORD1;   // the shut door this flake is under, if any: x the y it stops at on that door, y its slot 1 to 32 (0: none); z: its drift in z for each unit it falls
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
@@ -45,6 +48,7 @@ float Hash(float x)
     return frac(sin(x * 91.3458f) * 47453.5453f);
 }
 
+// vs_main: Makes AvPx's snow fall on the card from the rain's buffer: each flake falls, spins, tumbles or flutters by the clock alone, picks its crystal from the atlas, thins out far away and stops at the roof map, a shut door and the height fog.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

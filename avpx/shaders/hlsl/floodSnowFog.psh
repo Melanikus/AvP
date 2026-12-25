@@ -1,11 +1,13 @@
-// floodSnowFog.psh: THE HEIGHT FOG over everything drawn so far (heightFog.fxh says what the fog is; height_fog_draw.cpp draws this). Written 2026-12-22 for the
-// AvP port (the rain and snow proof of concept). It runs with shadowBlur.vsh, which leaves the screen's four corners where they are.
+// floodSnowFog.psh: THE HEIGHT FOG over everything drawn so far (heightFog.fxh says what the fog is; avpx/renderer/shared/height_fog_draw.cpp draws this). It runs with shadowBlur.vsh, which leaves the screen's four corners where they are.
 // Each pixel's depth, as the card drew it (the frame's depth buffer, read as a picture), is turned back into the world place the pixel shows. The fog between
 // the eye and that place is summed along the real line (no face fade: the same sum for every pixel, whatever drew it), and the fog's colour is laid over the
 // pixel by that much. A pixel that shows the sky (nothing drawn there: the frame's farthest depth) is looked through for 2 km along its line: upward that
 // passes the module's top, where the fog is solid, so the sky is hidden; level, the thin fog alone hides it.
 // The ceiling (the module's top) and its layer (a tenth of its height) are read from a picture of the level seen from above, at the place seen, and taken
 // halfway with the eye's own, so modules of different heights meet with no seam.
+// Nothing here comes from outside the game but the depth picture and the ceiling picture, read as they come; the one division, by the world
+// place's w, is the inverse projection's own and is not held here.
+// Written 2026-12-22 for the AvP port.
 
 #include "heightFog.fxh"
 
@@ -18,11 +20,13 @@ float4 FogLook    : register(c8);        // the thin fog everywhere (per mm); th
 float4 FogColour  : register(c9);        // the fog's colour
 float4 ViewSize   : register(c10);       // two over the view's width and height in pixels
 float4 Mode       : register(c11);       // x: 1 for the snow's alpha test's level by distance (no fog), 0 for the fog
-float4 SnowTint   : register(c30);       // the developer tint (snow_tint.h): x 1 when on: the fog's amount shown in white instead of its look
+float4 SnowTint   : register(c30);       // the developer tint (avpx/game/weather-water/snow_tint.h): x 1 when on: the fog's amount shown in white instead of its look
 
 sampler2D Depth   : register(s0);        // the frame's depth (0 near to 1 far), read texel for texel
 sampler2D Ceiling : register(s1);        // the level's ceiling (red) and layer (green), blended
 
+// ps_main: takes the pixel's place on the screen (VPOS); gives the fog's colour with, as alpha, how much of the pixel the fog covers (0 to 1), or,
+// in the snow's alpha-test mode (Mode.x 1), red by the distance and no fog.
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     float depth = tex2Dlod(Depth, float4((pixel + 0.5f) * Screen.xy, 0.0f, 0.0f)).r;
@@ -33,7 +37,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     float4 back = ScreenToWorld[0] * onScreen.x + ScreenToWorld[1] * onScreen.y + ScreenToWorld[2] * (sky ? 1.0f : depth) + ScreenToWorld[3];
     float3 seen = back.xyz / back.w;
 
-    // THE SNOW'S ALPHA TEST (Mode.x 1, snow_tint.h): the level painted solid red by its distance from the eye, 1 near it down to 0.3 at 5 m and past (the
+    // THE SNOW'S ALPHA TEST (Mode.x 1, avpx/game/weather-water/snow_tint.h): the level painted solid red by its distance from the eye, 1 near it down to 0.3 at 5 m and past (the
     // sky: 0.3), so the test's picture carries a depth map; no fog
     if (Mode.x > 0.5f)
     {

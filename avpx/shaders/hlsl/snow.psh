@@ -1,8 +1,11 @@
-// A snow flake's crystal (added 2026-12-22 for the AvP port; the rain and snow proof of concept): snow.vsh gives each corner its place on the flake's square (-1 to 1 across
+// snow.psh: A SNOW FLAKE'S CRYSTAL, the pixel half of AvPx's snow in the world (the vertex half is snow.vsh). Without it the flakes would be
+// plain squares with no picture. READ FIRST: snow.vsh. snow.vsh gives each corner its place on the flake's square (-1 to 1 across
 // and up) and the flake's slot in the atlas of crystals (8 by 8 slots of 128 pixels, not premultiplied: the colour at an empty texel is the crystal's own, so a linear edge stays
 // white). The picture is the slot's, held half a texel in from its border; outside the square nothing is drawn. When the atlas isn't there (c0.x is 0) the flake is a soft white
 // dot, as the first look of the snow was.
+// Nothing here comes from outside the game but the atlas picture, which is read at places held inside a slot.
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float4 Diffuse    : COLOR0;
@@ -11,14 +14,17 @@ struct PS_INPUT
     float2 Cell       : TEXCOORD1;
 };
 
+// What this pixel shader gives: the pixel's colour.
 struct PS_OUTPUT
 {
     float4 Color   : COLOR0;
 };
 
+// Tex0: the atlas of snow crystals, 8 by 8 slots of 128 pixels.
 sampler2D Tex0;
 float4 UseAtlas : register(c0);   // x: 1 when the atlas is in stage 0, 0 when it isn't (then a soft dot)
 
+// ps_main: Pixel half of AvPx's snow flakes: reads the flake's crystal from the atlas of 63 crystals (a soft white dot when there is no atlas) and gives its colour and see-through.
 PS_OUTPUT ps_main( in PS_INPUT In )
 {
     PS_OUTPUT Out;

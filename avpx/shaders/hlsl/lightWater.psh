@@ -1,16 +1,20 @@
-// AvPx's water LIT PER PIXEL (added 2026-12-05 for the AvP port, a PROOF): every light that reaches the tile, as the lights light the walls beside it.
+// lightWater.psh: AvPx's water LIT PER PIXEL: every light that reaches the tile, as the lights light the walls beside it. Without it the water would be
+// lit only by the game's own per-vertex light, and would not take the lights added per pixel, its glint or (in lightWaterSun.psh) the sun. READ FIRST:
+// lightShapes.fxh (LightShape), then lightWater.vsh (what it hands on).
 //
-// The water can be seen through, so it isn't in the surface pictures the light passes read (3dc/surface_pictures.cpp), and it has no light baked into
+// The water can be seen through, so it isn't in the surface pictures the light passes read (avpx/renderer/direct3d9/surface_pictures.cpp), and it has no light baked into
 // it as a wall has. So it is lit here, on its own, by a table of the lights that reach its tile (ToyShadows_WaterLights in kshape.cpp): the level's
 // own lights with the bake's shape, the game's live lights with its straight fade, and the lights added per pixel this frame with their own looks
 // (a flare's, the player's lamp's cone). Each one is the same sum as on a wall (lightShapes.fxh LightShape), and its wet glint (ShineHere) goes on top,
 // so the light slides over the swells and rings. Nothing blocks a light on the water: no shadow falls on it (as on glass). The picture and the see-through
 // are stock's (lightWater.vsh). Under the lights, the floor's baked light (lightWater.vsh FloorBase) lights the picture, as the level's bake lights
-// the floor around the water (a coarse first version, added 2026-12-05 for the AvP port). The sun is the one light whose shadows fall on the water:
-// see THE SUN ON THE WATER below (modified 2026-12-05 for the AvP port).
+// the floor around the water (a coarse version). The sun is the one light whose shadows fall on the water:
+// see THE SUN ON THE WATER below.
+// Modified 2026-12-05 for the AvP port.
 
 #include "lightShapes.fxh"
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float4 Diffuse : COLOR0;      // alpha: stock's see-through
@@ -23,7 +27,7 @@ struct PS_INPUT
 
 sampler2D Tex0 : register(s0);   // the water's picture, where the game puts it (R_SetTexture 0)
 
-float4 Look          : register(c5);    // how a light looks: x the part with no texture, y the power on dim tones, z its strength (3dc/pixel_look.h)
+float4 Look          : register(c5);    // how a light looks: x the part with no texture, y the power on dim tones, z its strength (avpx/renderer/shared/pixel_look.h)
 float4 LightPlaces[24]  : register(c30);   // each light: x y z, and one over its range (kWaterMostLights in d3d_render.cpp)
 float4 LightColours[24] : register(c54);   // each light: red green blue, times its brightness; and its shape (lightShapes.fxh kShape...)
 int    LightCount    : register(i0) : register(c29);   // how many: i0 repeats the loop this many times, and c29.x stops it there (the compiler wants both)
@@ -33,7 +37,7 @@ int    LightCount    : register(i0) : register(c29);   // how many: i0 repeats t
 // with no sun the game draws the water with this file alone, made without these lines, exactly as before (AvPxWater_DrawOnCard picks which).
 // The water is seen through, so it isn't in the surface pictures the sun's pass over the screen reads (lightSun.psh), and that pass never
 // lights it. Here the water does the same sum itself, at its own place and the way its waves face. The numbers are the ones lightSun.psh
-// reads at c1 to c10, in the same order and the same space, the light list's (3dc/sun_light.h SunLight_ForThisFrame), sent here to c78 to c87,
+// reads at c1 to c10, in the same order and the same space, the light list's (avpx/game/weather-water/sun_light.h SunLight_ForThisFrame), sent here to c78 to c87,
 // after the lights' c30 to c77; the sun's two pictures come on s4 and s5.
 sampler2D SunShadows : register(s4);   // the sun's shadow picture: how far along its ray each spot's first wall is, from 0 to 1
 sampler2D SunSky     : register(s5);   // the sky picture: how far down from the level's top each spot's first roof or ground is, from 0 to 1
@@ -81,8 +85,10 @@ static const float kSeaChop        = 0.03f;   // the chop's mean square slope: C
 static const float kWaterBodyLit = 0.6f;
 static const float kWaterGivesBack = 0.02f;   // how much of the light water gives back looking straight down: ((1.33 - 1) / (1.33 + 1)) squared
 static const float kMostSquare     = 0.05f;   // how square the eye looks at the water, held off 0 where it looks along it (the sum's divisor)
+// kPi: pi.
 static const float kPi             = 3.14159265f;
 
+// SunMirrorHere: the sun's mirror glint on the water: the sun's colour times the share of the chop's facets that mirror the sun to the eye, times Fresnel's share and over how square the eye looks at the water; none unless the sun and the eye are both above the water and the sun's ray reaches it.
 float3 SunMirrorHere(float3 position, float3 normal, float reachedShare)
 {
     float3 toEye   = -position / max(length(position), 0.0001f);   // the eye is at 0 0 0 in this space
@@ -102,6 +108,7 @@ float3 SunMirrorHere(float3 position, float3 normal, float reachedShare)
 }
 #endif
 
+// ps_main: Lights the water per pixel: every light that reaches its tile with the same sums as on a wall, its wet glint, the floor's baked light under it, and (with the sun, via lightWaterSun.psh) the sun's light, its glint, the sky and the star's light in the water.
 float4 ps_main(in PS_INPUT In) : COLOR0
 {
     float4 picture  = tex2D(Tex0, In.Texture);
@@ -146,7 +153,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float4 water  = float4(base + game + glint, picture.a * In.Diffuse.a);
     float3 mirror = SunMirrorHere(position, normal, sunReached);
 
-    // THE SUN IN THE WATER ITSELF (asked 2026-12-06: the water was "not being lit by stars"). The line above lights the water's picture as a
+    // THE SUN IN THE WATER ITSELF (added 2026-12-06: the water was not lit by stars). The line above lights the water's picture as a
     // wall is lit, but the water is drawn over what lies under it by its see-through, so only that share of the light shows: on see-through
     // water a star added almost nothing (+2 to +12 of 255, measured 2026-12-05). Real water in sunlight is bright with the light its body
     // scatters back, in its own colour and the star's. So the share the see-through left out is given back ON the water, as the mirror is,
@@ -154,7 +161,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     // 0, so it still lights nothing
     mirror += picture.rgb * SunColour.rgb * sunHere * (1.0f - water.a) * kWaterBodyLit;
 
-    // THE SKY IN THE WATER (asked 2026-12-06: "water is always blue regardless of the star"). Water mirrors the sky: little looking
+    // THE SKY IN THE WATER (added 2026-12-06: the water was always blue whatever the star). Water mirrors the sky: little looking
     // straight down into it, nearly all looking along it (the same share as for the sun's glint, kWaterGivesBack and up). So under a
     // green sky the far water is green. Only where the sky is open above the water, none under a roof. Real; the sky's one colour
     // stands for the whole sky, clouds and all. Only to an eye above the water (In.Above): from below, real water mirrors the pool, not the
