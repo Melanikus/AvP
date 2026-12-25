@@ -18,10 +18,12 @@
 
 #include "renderer.h"   // texID_t
 
+// The look under the water on OpenGL: the finished frame is copied, the copy is halved to the place's tone, and the screen is drawn back in narrow strips through a pixel shader
 namespace UnderwaterGL
 {
 	// How many strips the screen is drawn in, and so how many places along the slice's top and bottom edge are asked about (one more than strips each)
 	int const kColumns = 16;
+	// How many places along the slice's top and bottom edge are asked about: one more than the strips, for each of the two edges
 	int const kSamples = 2 * (kColumns + 1);
 
 	// Whether OpenGL can be drawn with now (a window and its functions). With no screen at all (the program with no window) this is false and nothing here is called again.
@@ -42,7 +44,7 @@ namespace UnderwaterGL
 	// picture); rgb is left as it was.
 	bool PictureAverage(texID_t picture, float rgb[3]);
 
-	// The numbers of one frame's look: what Direct3D's constants c1, c2, c3 and c5 and c6 hold (shaders/underwaterTone.psh says what each is)
+	// The numbers of one frame's look: what Direct3D's constants c1, c2, c3 and c5 and c6 hold (avpx/shaders/hlsl/underwaterTone.psh says what each is)
 	struct Look
 	{
 		float shown[kSamples];     // how far under the water each place is, as eased: the top edge left to right, then the bottom edge

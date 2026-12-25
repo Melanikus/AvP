@@ -31,8 +31,10 @@ size_t const kDropMostListBytes = 64 * 1024;   // the longest list taken
 size_t const kDropMostLines = 256;             // the most lines read from it
 size_t const kDropMostNameBytes = 4096;        // the longest file name taken, after its escapes are read (Linux's PATH_MAX)
 
+// What the drop list reader shares: reading a hex digit and comparing letters without their case
 namespace dropuri_detail
 {
+	// The value of a hexadecimal digit; -1 for anything else
 	inline int Hex(char c)
 	{
 		if (c >= '0' && c <= '9')
@@ -53,6 +55,7 @@ namespace dropuri_detail
 		return -1;
 	}
 
+	// Whether the first length letters equal the lower-case word, in any case
 	inline bool SameLetters(const char *a, size_t length, const char *lowerWord)
 	{
 		size_t at = 0;

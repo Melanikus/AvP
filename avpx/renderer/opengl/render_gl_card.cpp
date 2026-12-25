@@ -71,8 +71,10 @@
 	X(PFNGLCOLORMASKPROC, ColorMask) \
 	X(PFNGLGETBOOLEANVPROC, GetBooleanv)
 
+// What this file keeps for itself: the OpenGL functions it calls, and the reading of the GLSL files
 namespace
 {
+	// The OpenGL functions this file calls, one place each, found by name through the window
 	struct Functions
 	{
 #define AVP_CARD_MEMBER(type, name) type name;
@@ -80,8 +82,11 @@ namespace
 #undef AVP_CARD_MEMBER
 	};
 
+	// The functions, filled in by FindTheFunctions
 	Functions gl;
+	// Whether the functions were looked for (once a run)
 	bool functionsTried = false;
+	// Whether every one of them was found
 	bool functionsFound = false;
 
 	// The context's functions, by name. False, once and for good, if any is not there: no drawing here then.
@@ -161,6 +166,7 @@ namespace
 		return true;
 	}
 
+	// Reads one GLSL file through the game's file calls into text; false, with the reason in why, when it is missing, not text, or bigger than kMostGlslBytes. Defined below, after the pieces it uses.
 	bool ReadGlslFile(const std::string &path, std::string &text, std::string &why);
 
 	// Where an included name lives: a name ending .fxh is one of the loader's shared files (the HLSL's .fxh as the loader has it: shaders/glsl/<name>.glsl, which the light passes
@@ -327,8 +333,10 @@ namespace
 	}
 }
 
+// The card layer's own calls, the ones render_gl_card.h lists
 namespace RenderGLCard
 {
+	// True when a window with a context is there and every function was found
 	bool Ready()
 	{
 		return PlatformGL_IsReady() && FindTheFunctions();
@@ -336,20 +344,24 @@ namespace RenderGLCard
 
 	// ---- THE PROGRAM ----
 
+	// The names of the program's numbers that were asked for, each with its place in the program (-1 for none), so each is asked of the card once
 	struct Program::Names
 	{
 		std::map<std::string, int> where;   // each name asked for: its place in the program, -1 for none
 	};
 
+	// A program starts as not made and not tried
 	Program::Program() : program(0), tried(false), names(0)
 	{
 	}
 
+	// Lets the list of names go (the card's program is let go by Release, which whoever holds the Program calls)
 	Program::~Program()
 	{
 		delete names;
 	}
 
+	// Lets the card's program go and forgets the names, so Make may be tried again
 	void Program::Release()
 	{
 		if (program && Ready())
@@ -366,6 +378,7 @@ namespace RenderGLCard
 		}
 	}
 
+	// Makes the program from the two GLSL files (and what they include): reads and checks them, adds the loader's helpers, compiles, links, and binds the inputs in the order given. Tried once until Release; a file that is missing or wrong, or a program that will not link, is written to the log once and the program stays not made.
 	bool Program::Make(const char *vertexName, const char *pixelName, const Input *inputs, int inputCount)
 	{
 		if (program)
@@ -466,6 +479,7 @@ namespace RenderGLCard
 		return true;
 	}
 
+	// Makes it the program drawn with, sends the half-pixel shift for the surface drawn on now, and puts each picture's place (Tex0 to Tex7) on its unit. False when it is not made.
 	bool Program::Use()
 	{
 		if (!program || !Ready())
@@ -502,6 +516,7 @@ namespace RenderGLCard
 		return true;
 	}
 
+	// The place of a name in the program, asked of the card the first time and kept; -1 for a name the program does not have
 	int Program::Place(const char *name)
 	{
 		if (!program || !names)
@@ -522,6 +537,7 @@ namespace RenderGLCard
 		return at;
 	}
 
+	// Sends one whole number to the name's place; a name the shader does not have is left out
 	void Program::SetInt(const char *name, int value)
 	{
 		int const at = Place(name);
@@ -532,6 +548,7 @@ namespace RenderGLCard
 		}
 	}
 
+	// Sends count (1 to 512) vectors of four floats to the name's place; a name the shader does not have, no numbers or a bad count are left out
 	void Program::SetFloat4s(const char *name, const float *values, int count)
 	{
 		int const at = Place(name);
@@ -544,15 +561,18 @@ namespace RenderGLCard
 
 	// ---- THE CORNERS ----
 
+	// Corners start as not made
 	Corners::Corners() : buffer(0), array(0), cornerCount(0)
 	{
 	}
 
+	// Lets the corners go
 	Corners::~Corners()
 	{
 		Release();
 	}
 
+	// Lets the buffer and the vertex array object go, so Make may be called again
 	void Corners::Release()
 	{
 		if ((buffer || array) && Ready())
@@ -577,6 +597,7 @@ namespace RenderGLCard
 		cornerCount = 0;
 	}
 
+	// Makes the buffer from the bytes in memory and the array that reads them, with one input after another (floats 1 to 4, inside the stride). False for no bytes, too many, a stride or inputs that do not fit, or when OpenGL would not make them; what was made before is let go first.
 	bool Corners::Make(const void *bytes, size_t size, uint32_t stride, const Input *inputs, int inputCount)
 	{
 		Release();
@@ -634,6 +655,7 @@ namespace RenderGLCard
 		return true;
 	}
 
+	// Draws triangles three corners each from firstCorner on; refused (false) when they would read past the corners the buffer has
 	bool Corners::DrawTriangles(uint32_t firstCorner, uint32_t triangles)
 	{
 		if (!array || !Ready() || triangles == 0 || (uint64_t)firstCorner + (uint64_t)triangles * 3 > cornerCount)
@@ -649,15 +671,18 @@ namespace RenderGLCard
 
 	// ---- THE GRID WITH ITS SECOND STREAM ----
 
+	// A grid starts as not made
 	GridWithStream::GridWithStream() : cornerBuffer(0), indexBuffer(0), array(0), cornerCount(0), indexCount(0), streamBytes(0)
 	{
 	}
 
+	// Lets the grid go
 	GridWithStream::~GridWithStream()
 	{
 		Release();
 	}
 
+	// Lets the grid's two buffers and its vertex array object go, so Make may be called again
 	void GridWithStream::Release()
 	{
 		if ((cornerBuffer || indexBuffer || array) && Ready())
@@ -684,6 +709,7 @@ namespace RenderGLCard
 		cornerCount = indexCount = streamBytes = 0;
 	}
 
+	// Makes the grid from its corners (two floats each) and its index numbers. False for none, too many, a count that is not whole triangles, an index that names no corner, or when OpenGL would not make it; what was made before is let go first.
 	bool GridWithStream::Make(const float *corners, size_t corners2, const uint16_t *indices, size_t indices2)
 	{
 		Release();
@@ -747,6 +773,7 @@ namespace RenderGLCard
 		return true;
 	}
 
+	// Makes a buffer of the second stream from bytes in memory; the size must be exactly what one grid needs (eight bytes a corner). 0 when refused.
 	uint32_t GridWithStream::MakeStream(const void *bytes, size_t size)
 	{
 		if (!array || !bytes || size != streamBytes || !Ready())
@@ -769,6 +796,7 @@ namespace RenderGLCard
 		return made;
 	}
 
+	// Lets one stream buffer go
 	void GridWithStream::ReleaseStream(uint32_t stream)
 	{
 		if (stream && Ready())
@@ -779,6 +807,7 @@ namespace RenderGLCard
 		}
 	}
 
+	// Draws indexCount index numbers from firstIndex on, with the stream's four 16-bit numbers a corner (as Direct3D 9's SHORT4). False when there is no grid or stream, or the numbers would read past the indices.
 	bool GridWithStream::DrawIndexed(uint32_t stream, uint32_t firstIndex, uint32_t indices)
 	{
 		if (!array || !stream || !Ready() || indices == 0 || (uint64_t)firstIndex + indices > indexCount)
@@ -797,6 +826,7 @@ namespace RenderGLCard
 
 	// ---- THE COLOUR WRITES ----
 
+	// Sets which colours are written and keeps what was set before, to put it back
 	ColourWrites::ColourWrites(bool red, bool green, bool blue, bool alpha) : changed(false)
 	{
 		was[0] = was[1] = was[2] = was[3] = 1;
@@ -819,6 +849,7 @@ namespace RenderGLCard
 		changed = true;
 	}
 
+	// Puts the colour writes back, if they were changed
 	ColourWrites::~ColourWrites()
 	{
 		if (changed && Ready())
@@ -829,14 +860,17 @@ namespace RenderGLCard
 
 	// ---- THE VOLUME ----
 
+	// A volume starts as not made
 	Volume::Volume() : texture(0), texels(0)
 	{
 	}
 
+	// Lets the volume go
 	Volume::~Volume()
 	{
 	}
 
+	// Lets the texture go, so Make may be called again
 	void Volume::Release()
 	{
 		if (texture && Ready())
@@ -850,6 +884,7 @@ namespace RenderGLCard
 		texels = 0;
 	}
 
+	// Makes the cube from its bytes: texels each way, one byte a texel, smoothed between texels and wrapped at the edges. The size and byte count are held to VolumeSizeIsRight first. False when refused or when OpenGL would not make it; true at once if it is made already.
 	bool Volume::Make(uint32_t size, const uint8_t *bytes, size_t byteCount)
 	{
 		if (texture)
@@ -887,6 +922,7 @@ namespace RenderGLCard
 		return true;
 	}
 
+	// Puts the volume on a texture unit (0 to 7), with the texture's own smoothing and wrapping, then goes back to unit 0
 	bool Volume::Bind(uint32_t unit)
 	{
 		if (!texture || unit > 7 || !Ready())
@@ -903,11 +939,14 @@ namespace RenderGLCard
 
 	// ---- THE PICTURES ----
 
+	// The four samplers the pictures are bound with (smooth or not, clamped or repeated)
 	namespace
 	{
 		GLuint samplers[2][2] = { { 0, 0 }, { 0, 0 } };   // [smooth][clamped]
+		// Whether the four samplers were made
 		bool samplersMade = false;
 
+		// Makes the four samplers once; false when the card would not make one
 		bool MakeTheSamplers()
 		{
 			if (samplersMade)
@@ -940,6 +979,7 @@ namespace RenderGLCard
 		}
 	}
 
+	// Puts the texture on the unit (0 to 7) with the sampler for smooth or not, clamped or repeated; goes back to unit 0. False for a unit that is not one, no texture, or when the card cannot be called.
 	bool BindTexture(uint32_t unit, uint32_t texture, bool smooth, bool clamped)
 	{
 		if (unit > 7 || texture == 0 || !Ready() || !MakeTheSamplers())
@@ -954,6 +994,7 @@ namespace RenderGLCard
 		return true;
 	}
 
+	// The same for one of the game's pictures, by its number
 	bool BindPicture(uint32_t unit, texID_t picture, bool smooth, bool clamped)
 	{
 		return BindTexture(unit, RenderGL_PictureName(picture), smooth, clamped);

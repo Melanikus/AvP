@@ -1,4 +1,4 @@
-// Tools for finding out what the shadows are doing. Written 2026-11-04 by Melanikus for the AvP port.
+// Tools for finding out what the shadows are doing. Written 2026-11-04 for the AvP port.
 //
 // Something wrong with a shadow can last a single frame, and it's very hard to describe. So there are two tools here.
 //
@@ -24,10 +24,14 @@
 #include "logstring.h"
 #include "utilities.h"
 
+// NewOnScreenMessage: puts a line of text on the screen for a moment (the game's own messages).
 extern void NewOnScreenMessage(char *messagePtr);
 
+// kFramesInACapture: how many frames one capture saves.
 static const int kFramesInACapture = 16;
 
+// CapturedFrame: one captured frame, held in memory until the capture is saved: copies of the screen and of the shadow mask (either may be
+// 0 when there was no memory for it), and the frame's number.
 struct CapturedFrame
 {
 	IDirect3DSurface9 *screen;
@@ -35,13 +39,19 @@ struct CapturedFrame
 	int frame;
 };
 
+// captured: the frames taken so far, framesTaken of them.
 static CapturedFrame captured[kFramesInACapture];
-static int framesTaken = 0;
+static int framesTaken = 0;   // how many of captured are filled
+// capturing: a capture is under way.
 static bool capturing = false;
+// maskThisFrame: this frame's copy of the mask, until the frame ends.
 static IDirect3DSurface9 *maskThisFrame = 0;
+// captureNumbers: every captured frame's numbers so far, for numbers.txt.
 static std::string captureNumbers;
+// captureFolder: this capture's own folder, under the save folder's shadow-captures.
 static std::string captureFolder;
 
+// Show: puts text on the screen for a moment, cut to 99 letters.
 static void Show(const char *text)
 {
 	static char message[100];
@@ -72,6 +82,7 @@ static IDirect3DSurface9 *CopyPicture(LPDIRECT3DDEVICE9 device, IDirect3DSurface
 	return copy;
 }
 
+// GiveBack: lets go of a copy, if there is one, and forgets it.
 static void GiveBack(IDirect3DSurface9 *&surface)
 {
 	if (surface)
@@ -81,6 +92,7 @@ static void GiveBack(IDirect3DSurface9 *&surface)
 	}
 }
 
+// ForgetCapture: lets go of every copy held and ends the capture.
 static void ForgetCapture()
 {
 	for (int i = 0; i < framesTaken; i++)
@@ -95,11 +107,13 @@ static void ForgetCapture()
 	captureNumbers.clear();
 }
 
+// ShadowCapture_IsOn: whether a capture is under way.
 bool ShadowCapture_IsOn()
 {
 	return capturing;
 }
 
+// ShadowCapture_Start: see shadow_debug.h. Makes the capture's folder, named by the date, the time and the frame; no folder, no capture.
 void ShadowCapture_Start(int frame)
 {
 	if (capturing)
@@ -133,6 +147,7 @@ void ShadowCapture_Start(int frame)
 	Show("SHADOW CAPTURE: 16 FRAMES");
 }
 
+// ShadowCapture_AddNumbers: see shadow_debug.h. Kept only while capturing.
 void ShadowCapture_AddNumbers(const std::string &numbers)
 {
 	if (capturing)
@@ -141,6 +156,7 @@ void ShadowCapture_AddNumbers(const std::string &numbers)
 	}
 }
 
+// ShadowCapture_TakeMask: see shadow_debug.h. One copy a frame: the first mask this frame.
 void ShadowCapture_TakeMask(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *mask)
 {
 	if (capturing && !maskThisFrame)
@@ -149,6 +165,8 @@ void ShadowCapture_TakeMask(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *mask)
 	}
 }
 
+// SaveCapture: writes each captured frame's screen and mask as PNG pictures and the numbers as numbers.txt, through plain_write.h, and
+// says how many frames were saved.
 static void SaveCapture()
 {
 	int saved = 0;
@@ -190,6 +208,8 @@ static void SaveCapture()
 	Show("SHADOW CAPTURE SAVED");
 }
 
+// ShadowCapture_EndFrame: see shadow_debug.h. Takes a copy of the screen with this frame's mask; saves when the capture is full, or when
+// there was no memory for the screen's copy.
 void ShadowCapture_EndFrame(LPDIRECT3DDEVICE9 device, int frame)
 {
 	if (!capturing)
@@ -220,6 +240,7 @@ void ShadowCapture_EndFrame(LPDIRECT3DDEVICE9 device, int frame)
 	}
 }
 
+// ShadowCapture_GiveUp: see shadow_debug.h.
 void ShadowCapture_GiveUp()
 {
 	if (capturing)
@@ -231,18 +252,24 @@ void ShadowCapture_GiveUp()
 
 // The flicker number. These are how much of a change counts: a twentieth of the way from no shadow to full shadow, and a few steps of 255 on screen.
 static const float kMaskChangeCounts = 0.05f;
-static const float kScreenChangeCounts = 6.0f;
+static const float kScreenChangeCounts = 6.0f;   // a change on the screen that counts, in steps of 255
 
+// kFramesBetweenReports: how many frames between two reports in the log.
 static const int kFramesBetweenReports = 300;
+// kWorstFramesKept: how many of the worst frames each report names.
 static const int kWorstFramesKept = 3;
 
 // less than this says the camera didn't move
 static const float kStillPlace = 0.5f;
-static const float kStillTurn = 0.0001f;
+static const float kStillTurn = 0.0001f;   // the most a camera axis may change for the camera to count as still
 
+// meters: one flicker meter for the mask and one for the screen, each with the change that counts for it.
 static FlickerMeter meters[kNumFlickerPictures] = { FlickerMeter(kMaskChangeCounts), FlickerMeter(kScreenChangeCounts) };
+// thisFrameCounts: what each meter counted this frame, until the frame ends.
 static FlickerCounts thisFrameCounts[kNumFlickerPictures];
 
+// FlickerGroup: the frames since the last report of one kind (the camera moving, or still): how many, and their counts added up, by picture
+// and by distance band.
 struct FlickerGroup
 {
 	int frames;
@@ -251,6 +278,8 @@ struct FlickerGroup
 	double cameBackInBand[kNumFlickerPictures][kFlickerBands];
 };
 
+// WorstFlicker: one of the worst frames since the last report: its number, its score (the places that came back), its counts, and how far
+// the camera moved and turned.
 struct WorstFlicker
 {
 	int frame;
@@ -260,17 +289,25 @@ struct WorstFlicker
 	float turned;
 };
 
+// movingFrames, stillFrames: the frames since the last report, kept apart by whether the camera moved.
 static FlickerGroup movingFrames;
-static FlickerGroup stillFrames;
+static FlickerGroup stillFrames;   // the frames with the camera still
+// worstFrames: the worst frames since the last report, the worst first.
 static WorstFlicker worstFrames[kWorstFramesKept];
+// lastCameraPlace, lastCameraAxes: the camera at the last frame, to tell whether it moved.
 static float lastCameraPlace[3];
-static float lastCameraAxes[9];
+static float lastCameraAxes[9];   // the camera's axes at the last frame
+// haveLastCamera: whether there was a last frame to compare with.
 static bool haveLastCamera = false;
+// framesSinceReport: the frames counted since the last report.
 static int framesSinceReport = 0;
+// samplesInAPicture: how many places each picture had, for the report.
 static int samplesInAPicture[kNumFlickerPictures];
 
+// distanceBands: each place's distance band, for this frame's pictures (Flicker_SetDistances).
 static std::vector<unsigned char> distanceBands;
 
+// Flicker_SetDistances: see shadow_debug.h. Each distance becomes its band.
 void Flicker_SetDistances(const std::vector<float> &distances)
 {
 	distanceBands.resize(distances.size());
@@ -281,12 +318,15 @@ void Flicker_SetDistances(const std::vector<float> &distances)
 	}
 }
 
+// Flicker_AddPicture: this frame's mask or screen: its meter compares it with the last two (a bands list of another length is not
+// counted by distance: flicker_meter.h).
 void Flicker_AddPicture(FlickerPicture picture, const std::vector<float> &samples)
 {
 	thisFrameCounts[picture] = meters[picture].Add(samples, distanceBands);
 	samplesInAPicture[picture] = (int)samples.size();
 }
 
+// Flicker_WriteReport: see shadow_debug.h: per frame, moving and still, by distance, and the worst frames; then the counts start again.
 void Flicker_WriteReport()
 {
 	if (!framesSinceReport)
@@ -334,6 +374,8 @@ void Flicker_WriteReport()
 	framesSinceReport = 0;
 }
 
+// Flicker_EndFrame: see shadow_debug.h. Adds this frame's counts to the moving or still group, keeps it if it is one of the worst, and
+// writes the report every kFramesBetweenReports frames.
 void Flicker_EndFrame(int frame, const float *cameraPlace, const float *cameraAxes)
 {
 	float moved = 0.0f;

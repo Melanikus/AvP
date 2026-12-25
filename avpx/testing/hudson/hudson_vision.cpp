@@ -1,10 +1,11 @@
-// See hudson_vision.h. Written 2026-11-05 by Melanikus for the AvP port. This file knows nothing about the game or the graphics card.
+// See hudson_vision.h. Written 2026-11-05 for the AvP port. This file knows nothing about the game or the graphics card.
 #include "hudson_vision.h"
 
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
+// Adds a pixel to a finding: counts it, and widens the box round the findings to hold it.
 static void AddToFinding(HudsonVisionFinding *finding, int x, int y)
 {
 	if (finding->pixels == 0)
@@ -38,6 +39,7 @@ static int NextToPick(int picked, int total, int most)
 	return total <= most ? picked : (int)((long long)picked * total / most);
 }
 
+// Counts the pixels of one frame's surface pictures: those with a surface, those with colour and no normal or no distance, and those with nothing drawn, and chooses the pixels to send rays through.
 void HudsonVision_Count(const SurfacePicturesInMemory &pictures, uint32_t width, uint32_t height, bool normalIsTenBit, HudsonVisionCounts *counts)
 {
 	memset(counts, 0, sizeof(*counts));
@@ -122,6 +124,7 @@ void HudsonVision_Count(const SurfacePicturesInMemory &pictures, uint32_t width,
 	}
 }
 
+// A check number worked out from all the bytes of a picture (a hash of them), so that two pictures can be compared.
 uint32_t HudsonVision_Check(const uint8_t *bytes, size_t size)
 {
 	uint32_t check = 2166136261u;
@@ -135,6 +138,7 @@ uint32_t HudsonVision_Check(const uint8_t *bytes, size_t size)
 	return check;
 }
 
+// Looks at a pixel of the finished screen against the eight round it, to tell whether a pixel missing from the surface pictures is missing from the screen as well. False if the pixel is outside the picture.
 bool HudsonVision_ScreenAt(const uint8_t *bits, uint32_t pitch, int width, int height, int x, int y, HudsonVisionScreenPixel *pixel)
 {
 	if (x < 0 || y < 0 || x >= width || y >= height)
@@ -200,11 +204,13 @@ bool HudsonVision_ScreenAt(const uint8_t *bits, uint32_t pitch, int width, int h
 	return true;
 }
 
+// True when shadows are on, lights were chosen, polygons could cast a shadow, and still no corners were sent: a fault for the whole frame.
 bool HudsonVision_ShadowsAreMissing(const HudsonVisionShadows &shadows)
 {
 	return shadows.volumesOn && shadows.lights > 0 && shadows.casters > 0 && shadows.corners == 0;
 }
 
+// How far straight ahead of the camera a ray of this length goes, which is what the distance picture holds.
 double HudsonVision_HowFarAhead(int rayDistance, const float *direction, const float *view)
 {
 	double const ahead = (double)direction[0] * view[8] + (double)direction[1] * view[9] + (double)direction[2] * view[10];
@@ -212,11 +218,13 @@ double HudsonVision_HowFarAhead(int rayDistance, const float *direction, const f
 	return (double)rayDistance * ahead;
 }
 
+// Whether a ray going this way reached a polygon from behind, by the arrow out of the polygon's back.
 bool HudsonVision_SeenFromBehind(const float *direction, const float *plane)
 {
 	return (double)direction[0] * plane[0] + (double)direction[1] * plane[1] + (double)direction[2] * plane[2] < 0.0;
 }
 
+// Whether a ray and the distance picture agree about a pixel, within 3 per cent or 20 units, whichever is more.
 bool HudsonVision_RayAgrees(float pictureDistance, int rayDistance, const float *direction, const float *view)
 {
 	double const fromTheRay = HudsonVision_HowFarAhead(rayDistance, direction, view);
@@ -225,6 +233,7 @@ bool HudsonVision_RayAgrees(float pictureDistance, int rayDistance, const float 
 	return fabs(fromTheRay - (double)pictureDistance) <= allowed;
 }
 
+// Works out into direction the way of the ray through a pixel of the picture, from the picture's size, the projection and the view. False if the pixel is outside the picture or the projection is 0.
 bool HudsonVision_RayThrough(int x, int y, int width, int height, float projection11, float projection22, const float *view, float *direction)
 {
 	if (x < 0 || y < 0 || x >= width || y >= height || projection11 == 0.0f || projection22 == 0.0f)

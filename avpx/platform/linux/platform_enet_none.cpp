@@ -24,6 +24,7 @@ int enet_initialize(void)
 	return -1;
 }
 
+// Nothing to stop: ENet could not start
 void enet_deinitialize(void)
 {
 }
@@ -92,25 +93,30 @@ ENetHost *enet_host_create(const ENetAddress *, size_t, size_t, enet_uint32, ene
 	return NULL;
 }
 
+// Nothing to destroy: no host is ever made
 void enet_host_destroy(ENetHost *)
 {
 }
 
+// No connection: NULL
 ENetPeer *enet_host_connect(ENetHost *, const ENetAddress *, size_t, enet_uint32)
 {
 	return NULL;
 }
 
+// Nothing is serviced: -1
 int enet_host_service(ENetHost *, ENetEvent *, enet_uint32)
 {
 	return -1;
 }
 
+// No events are checked: -1
 int enet_host_check_events(ENetHost *, ENetEvent *)
 {
 	return -1;
 }
 
+// Nothing to broadcast: no host is ever made
 void enet_host_broadcast(ENetHost *, enet_uint8, ENetPacket *)
 {
 }
@@ -121,6 +127,7 @@ ENetPacket *enet_packet_create(const void *, size_t, enet_uint32)
 	return NULL;
 }
 
+// Nothing to destroy: no packet is ever made
 void enet_packet_destroy(ENetPacket *)
 {
 }
@@ -130,22 +137,27 @@ void enet_peer_disconnect(ENetPeer *, enet_uint32)
 {
 }
 
+// Nothing to disconnect: no peer is ever made
 void enet_peer_disconnect_later(ENetPeer *, enet_uint32)
 {
 }
 
+// Nothing to disconnect: no peer is ever made
 void enet_peer_disconnect_now(ENetPeer *, enet_uint32)
 {
 }
 
+// Nothing to reset: no peer is ever made
 void enet_peer_reset(ENetPeer *)
 {
 }
 
+// Nothing to set: no peer is ever made
 void enet_peer_timeout(ENetPeer *, enet_uint32, enet_uint32, enet_uint32)
 {
 }
 
+// Nothing is sent: -1
 int enet_peer_send(ENetPeer *, enet_uint8, ENetPacket *)
 {
 	return -1;
@@ -157,30 +169,36 @@ ENetSocket enet_socket_create(ENetSocketType)
 	return ENET_SOCKET_NULL;
 }
 
+// Nothing to destroy: no socket is ever made
 void enet_socket_destroy(ENetSocket)
 {
 }
 
+// No connection: -1
 int enet_socket_connect(ENetSocket, const ENetAddress *)
 {
 	return -1;
 }
 
+// No address to give: -1
 int enet_socket_get_address(ENetSocket, ENetAddress *)
 {
 	return -1;
 }
 
+// Nothing is received: -1
 int enet_socket_receive(ENetSocket, ENetAddress *, ENetBuffer *, size_t)
 {
 	return -1;
 }
 
+// Nothing is sent: -1
 int enet_socket_send(ENetSocket, const ENetAddress *, const ENetBuffer *, size_t)
 {
 	return -1;
 }
 
+// Nothing to wait for: -1
 int enet_socket_wait(ENetSocket, enet_uint32 *, enet_uint32)
 {
 	return -1;

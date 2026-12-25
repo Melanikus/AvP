@@ -1,6 +1,6 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   HudsonStrategies_SayTheCounts
-// What Hudson can find out about a level's strategies. Written 2026-11-05 by Melanikus for the AvP port.
+// What Hudson can find out about a level's strategies. Written 2026-11-05 for the AvP port.
 //
 // A strategy is the game's word for a thing in a level that does something: a door, a switch, a lift, a mission step.
 // hudson.cpp decides when these run. They only look at the level, and only run in a Hudson run.
@@ -14,7 +14,9 @@
 
 struct vectorch;
 struct strategyblock;
+// The game's own name for a point or direction in the world. Only its name is needed here.
 typedef struct vectorch VECTORCH;
+// The game's own name for the record that holds one thing in a level, such as a creature or a door. Only its name is needed here.
 typedef struct strategyblock STRATEGYBLOCK;
 
 // Writes every strategy in the level to the log: its kind, name, place, state and what it aims at.

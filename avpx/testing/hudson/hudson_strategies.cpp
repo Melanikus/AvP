@@ -1,4 +1,4 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   HudsonStrategies_SayTheCounts
 // What Hudson can find out about a level's strategies. hudson_strategies.h says what this is for.
 //
@@ -34,6 +34,7 @@
 #include <map>
 #include "platform_time.h"
 
+// The game's record of the player's body in the level.
 extern DISPLAYBLOCK *Player;
 
 // How far back from a door he may stand, tried in this order, measured from the door's face.
@@ -42,8 +43,10 @@ static const int kStandBackDistances[] = { 2500, 3500, 1800, 5000 };
 // How far above the door's floor he starts. He then falls to the floor, so the room's floor can be a little lower.
 static const int kAboveTheFloor = 500;
 
+// The most characters of a name that go into the log.
 static const size_t kLongestNameInTheLog = 60;
 
+// A name made safe for the log: plain characters only and cut to kLongestNameInTheLog. "(no name)" if there is none.
 static std::string CleanForTheLog(const char *text)
 {
 	if (!text)
@@ -62,11 +65,13 @@ static std::string CleanForTheLog(const char *text)
 	return name;
 }
 
+// A strategy's name, made safe for the log.
 static std::string NameForTheLog(const STRATEGYBLOCK *block)
 {
 	return CleanForTheLog(block->name);
 }
 
+// The words for a strategy's kind, as the log says them.
 static const char *KindOf(const STRATEGYBLOCK *block)
 {
 	switch (block->I_SBtype)
@@ -103,11 +108,13 @@ static const char *KindOf(const STRATEGYBLOCK *block)
 	}
 }
 
+// A strategy's kind and name, safe to put in the log.
 std::string HudsonStrategies_Title(const STRATEGYBLOCK *target)
 {
 	return std::string(KindOf(target)) + " \"" + NameForTheLog(target) + "\"";
 }
 
+// The words for a door's state.
 static const char *DoorWord(int state)
 {
 	switch (state)
@@ -120,6 +127,7 @@ static const char *DoorWord(int state)
 	}
 }
 
+// What state a strategy is in, in words, so that two moments can be compared and a person can read the log.
 std::string HudsonStrategies_State(const STRATEGYBLOCK *target)
 {
 	char text[120] = { 0 };
@@ -188,11 +196,13 @@ std::string HudsonStrategies_State(const STRATEGYBLOCK *target)
 	return text;
 }
 
+// True when a door is open or is opening.
 static bool DoorIsOpenOrOpening(int state)
 {
 	return state == I_door_open || state == I_door_opening;
 }
 
+// Whether a player could go through this right now, on this machine. Only a door or a platform lift can say no.
 bool HudsonStrategies_CanGoThrough(const STRATEGYBLOCK *target)
 {
 	switch (target->I_SBtype)
@@ -246,10 +256,15 @@ static const char *DoorKindInTheRoomList(const STRATEGYBLOCK *block)
 
 // ---- The room list: what the walking test asks about each step. coop_reach.h has all the thinking, and this only tells it what's happening in the game.
 
+// The level's room list: which rooms exist and which doors join them.
 static CoopRoomList roomList;
+// The rooms the players have reached so far, spread through the doors that were open.
 static CoopReach roomReach;
+// True once a room list has been loaded and accepted for this level.
 static bool roomListIsReady = false;
+// True once the room list has been compared with the level's own rooms and doors.
 static bool roomListWasCompared = false;
+// The rooms the log has already complained about, so that each is said once.
 static std::set<std::string> roomsAlreadySaid;
 
 // The most lines one level's room list can add to the log, so a wrong list can't fill it.
@@ -266,8 +281,10 @@ static void SayOnce(std::string const &what)
 
 // What each door on the room list was at the last look
 static signed char const kNotSeenYet = -1;
+// What each door on the room list was at the last look: open, shut, or not seen yet.
 static std::vector<signed char> doorWasOpen;
 
+// Loads the level's room list from a path, once per level, for the door-checking walk. It says in the log if there is none or it is refused.
 bool HudsonStrategies_LoadRoomList(const char *path)
 {
 	roomListIsReady = false;
@@ -336,6 +353,7 @@ static int PlayersRoomNumber(const STRATEGYBLOCK *player)
 	return number;
 }
 
+// Looks at this machine's doors and players and adds to the rooms reached so far. It has to be called often enough to catch a switch door, which is open for about 4 seconds.
 void HudsonStrategies_SpreadReach()
 {
 	if (!roomListIsReady)
@@ -435,6 +453,7 @@ void HudsonStrategies_SpreadReach()
 	CoopReach_Spread(roomList, doorIsOpen, playerRooms, &roomReach);
 }
 
+// Whether there is a route from where the players have been to any of these rooms, through doors open when it was last spread. The answer is in the words for the log, and routeExists says which way it went.
 std::string HudsonStrategies_AskReach(std::vector<std::string> const &where, std::vector<std::string> const &nearRooms, bool *routeExists)
 {
 	*routeExists = false;
@@ -482,6 +501,7 @@ static bool PlaceOf(const STRATEGYBLOCK *block, VECTORCH *middle, VECTORCH *reac
 	return false;
 }
 
+// Adds one thing a strategy aims at to a line of text, with the request it is asked.
 static void AddTarget(std::string *text, const STRATEGYBLOCK *target, int request)
 {
 	char number[24] = { 0 };
@@ -492,6 +512,7 @@ static void AddTarget(std::string *text, const STRATEGYBLOCK *target, int reques
 	*text += "; ";
 }
 
+// The words for everything a strategy aims at, with what it asks of each.
 static std::string TargetsOf(const STRATEGYBLOCK *block)
 {
 	std::string text;
@@ -576,6 +597,7 @@ static std::string TargetsOf(const STRATEGYBLOCK *block)
 	return text;
 }
 
+// Writes one line to the log: how many of each kind of strategy the level holds right now.
 void HudsonStrategies_SayTheCounts()
 {
 	std::map<std::string, int> counts;
@@ -615,8 +637,10 @@ void HudsonStrategies_SayTheCounts()
 	LogString(text.c_str());
 }
 
+// The game's count of the blocks of the pool in use.
 extern int NumActiveBlocks;
 
+// Every ten seconds, says how close the run came to the end of the fixed pools that every strategy and everything drawn comes from.
 void HudsonStrategies_NoteTheCrowd()
 {
 	static DWORD saidAt = 0;
@@ -645,6 +669,7 @@ void HudsonStrategies_NoteTheCrowd()
 	}
 }
 
+// Writes every strategy in the level to the log: its kind, name, place, state and what it aims at.
 void HudsonStrategies_ListAll()
 {
 	char line[200] = { 0 };
@@ -687,6 +712,7 @@ void HudsonStrategies_ListAll()
 	}
 }
 
+// The strategy with this name, or nothing. The name is only compared with the level's own.
 STRATEGYBLOCK *HudsonStrategies_Find(const char *word)
 {
 	for (int i = 0; i < NumActiveStBlocks; i++)
@@ -718,6 +744,7 @@ static bool TryStanding(const STRATEGYBLOCK *target, const VECTORCH &middle, int
 	return true;
 }
 
+// Where to stand to see this strategy and the point to look at. False if there is nowhere to stand.
 bool HudsonStrategies_WhereToStand(const STRATEGYBLOCK *target, VECTORCH *place, VECTORCH *looksAt)
 {
 	VECTORCH middle, reach;

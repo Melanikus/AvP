@@ -4,8 +4,8 @@
 // HOW A BALL IS DRAWN. The editor gives each body's middle and radius in the level's world, its look, its colour, the way to the star that
 // lights it and its spin axis. Here its middle is turned into the camera's view (the game's ViewMatrix with up turned over, as the
 // editor's triangles are: d3d_render.cpp, DrawEditorWorldTriangles), and a square facing the camera is put round it, wide enough to hold
-// its disc on the screen and a star's glow. On that square shaders/editorBall.psh finds, for each pixel, where its look meets the body, as
-// the sky's pass finds it for a body on the sky (shaders/skyBody.fxh), and gives the body's own look there (shaders/skyBodyLook.fxh). The
+// its disc on the screen and a star's glow. On that square avpx/shaders/hlsl/editorBall.psh finds, for each pixel, where its look meets the body, as
+// the sky's pass finds it for a body on the sky (avpx/shaders/hlsl/skyBody.fxh), and gives the body's own look there (avpx/shaders/hlsl/skyBodyLook.fxh). The
 // numbers it reads are the sky's, c1 to c7 (lightSkyBody.psh's list), worked out for this camera the way the sky's pass works them out for
 // its own (sun_light.cpp, DrawTheSystemsBodies): the way to the body and its radius on the card, across and up its face, the way to its
 // star and its spin axis on its face. The balls are drawn farthest first, so a nearer one is drawn over a farther one.
@@ -37,10 +37,12 @@
 
 extern float ViewMatrix[12];   // the camera's view of the level for this frame, set once by TranslationSetup (kshape.cpp)
 
+// What the Sky Map keeps between drawings, seen by this file only: the editor's balls, its globe, and their shaders and pictures on the card.
 namespace
 {
 	std::vector<EditorBall> balls;           // R_SetEditorBalls' last list, each checked
 	bool globeOn = false;                    // R_SetEditorStarGlobe's
+	// globeSeed: R_SetEditorStarGlobe's seed, which gives each system its own sky.
 	unsigned int globeSeed = 0;
 
 	effectID_t ballEffect = kNullEffectID;   // editorBall.vsh with editorBall.psh
@@ -62,18 +64,20 @@ namespace
 		bool tried = false;
 	};
 
+	// wraps: the pictures wrapped round balls, by R_SetEditorBallWrap's number.
 	Wrap wraps[kEditorBallWrapsMost];
 
 	// THE SQUARE ROUND A BALL: a star's glow reaches kGlowReach times its radius (skyBodyLook.fxh kGlowReach), a planet's or a moon's disc
 	// its radius; the square is a little wider than either (kSquareRoom), so the soft edge is never cut
 	float const kGlowReach = 3.0f;
+	// kSquareRoom: how much wider than the glow or the disc the square round a ball is.
 	float const kSquareRoom = 1.1f;
 
 	// A ball whose disc would cover more than this half-angle round the eye's look at it (in radians, about 75 degrees) is too near to draw
 	float const kNearestHalfAngle = 1.3f;
 
-	// BALLS KEPT IN FRONT OF THE FAR PLANE (added 2026-12-14; the bug that day: "when I zoom too far into a planet the star
-	// dissappears"). Zoomed in on a planet, the rest of the system is millions of metres away, and the card draws nothing past its farthest
+	// BALLS KEPT IN FRONT OF THE FAR PLANE (added 2026-12-14: zoomed far into a planet, its star was not
+	// drawn). Zoomed in on a planet, the rest of the system is millions of metres away, and the card draws nothing past its farthest
 	// (the game's zFar: 1000 metres when this was written, 8000 metres since 2026-12-21; avpx/renderer/shared/d3d_render.cpp). So every ball farther
 	// from the eye than kBallsFrom is drawn nearer, along the
 	// eye's line to it, in the band from kBallsFrom to kBallsMost: its middle and its radius both made smaller by the same share, so it
@@ -92,6 +96,7 @@ namespace
 	// THE TWO PARTS OF A BALL (editorBall.psh, c10.x): its disc, which hides what is behind it and has its round face's depth; and a star's
 	// glow round its disc, which only adds light and has no depth of its own, so a line behind a star still shows through its glow
 	float const kTheDisc = 0.0f;
+	// kTheGlow: c10.x for the second part, the glow, which only adds light.
 	float const kTheGlow = 1.0f;
 
 	// THE KINDS (renderer.h kEditorBallStar to kEditorBallHole): which pixel shader draws each (with editorBall.vsh), whether it has a glow
@@ -107,6 +112,7 @@ namespace
 		float reach;         // in its radii
 	};
 
+	// kKinds: each kind of ball, by its look (renderer.h kEditorBallStar to kEditorBallHole).
 	Kind const kKinds[kEditorBallLooks] =
 	{
 		{ "editorBall", "editorBall.psh", true, kGlowReach },          // a star: its glow (skyBodyLook.fxh kGlowReach)
@@ -116,9 +122,12 @@ namespace
 		{ "editorHoleBall", "editorHoleBall.psh", true, 4.0f },         // a black hole: its shadow, then its ring, gas and glow as its second part (its own shader)
 	};
 
+	// kindEffect: each kind's effect once made; kNullEffectID until then, or when it couldn't be.
 	effectID_t kindEffect[kEditorBallLooks] = { kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID, kNullEffectID };
+	// kindTried: whether each kind's effect has been tried on this card (one that can't be made is said once).
 	bool kindTried[kEditorBallLooks] = {};
 
+	// AllNumbers: whether every number of a ball the shaders read is a number: neither not a number nor infinite.
 	bool AllNumbers(EditorBall const &ball)
 	{
 		float const each[] = { ball.toLamp[0], ball.toLamp[1], ball.toLamp[2], ball.darkSide, ball.axis[0], ball.axis[1], ball.axis[2], ball.reach,
@@ -143,12 +152,13 @@ namespace
 		ViewWays_Place(ViewMatrix, x, y, z, out);
 	}
 
+	// WayIntoView: a way of the world into the camera's view, one unit long; false for a way of no length.
 	bool WayIntoView(float const way[3], double out[3])
 	{
 		return ViewWays_Way(ViewMatrix, way, out);
 	}
 
-	// A BLACK HOLE'S GAS PICTURE (avpx/game/weather-water/hole_gas.h, shaders/holeGas.fxh): made the first time a hole is drawn on this card, on the managed pool
+	// A BLACK HOLE'S GAS PICTURE (avpx/game/weather-water/hole_gas.h, avpx/shaders/hlsl/holeGas.fxh): made the first time a hole is drawn on this card, on the managed pool
 	// as the sky's own is (pixel_lights.cpp, HoleGasPicture, whose making this copies: a picture of its own here, let go with this file's
 	// shaders, EditorSkyMap_LetGo). If it can't be made, a picture of one texel stands in, red 128 and alpha 255, which holeGas.fxh reads as
 	// the gas as bright as it is without a picture, as the sky's does; if even that can't be, the log says so once, and the gas reads faint
@@ -179,6 +189,7 @@ namespace
 		return picture;
 	}
 
+	// HoleGasPictureMade: the black hole's gas picture, made the first time it is asked on this card (A BLACK HOLE'S GAS PICTURE, above).
 	IDirect3DTexture9 *HoleGasPictureMade(LPDIRECT3DDEVICE9 device)
 	{
 		if (!holeGasTried)
@@ -292,6 +303,7 @@ namespace
 		device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
 	}
 
+	// Corner: one corner of a ball's square at a place in the camera's view, white, with no shine and no picture place.
 	D3DLVERTEX Corner(double const at[3])
 	{
 		D3DLVERTEX made;
@@ -670,6 +682,9 @@ namespace
 	}
 }
 
+// R_SetEditorBalls: keeps the editor's list (renderer.h), at most kEditorBallsMost, each checked (WHAT IS CHECKED, above): a ball of an
+// unknown kind, a radius under 1, a number that isn't one or a reach past 1000 radii is left out whole; a picture number it doesn't hold is
+// none, and the clouds' turn and the haze are held to their ranges.
 void R_SetEditorBalls(const EditorBall *list, int count)
 {
 	balls.clear();
@@ -732,6 +747,8 @@ bool R_EditorSkyBodyWears(LPDIRECT3DDEVICE9 device, int body, IDirect3DTexture9 
 	return false;
 }
 
+// R_SetEditorBallWrap: keeps a copy of a planet picture's file under its number, after the game's own checks (PlanetPicture_Check); a null
+// file takes the number's picture away. False for a number past kEditorBallWrapsMost or a file the checks refuse.
 bool R_SetEditorBallWrap(int number, const unsigned char *file, size_t bytes)
 {
 	if (number < 0 || number >= kEditorBallWrapsMost)
@@ -768,17 +785,20 @@ bool R_SetEditorBallWrap(int number, const unsigned char *file, size_t bytes)
 	return true;
 }
 
+// R_SetEditorStarGlobe: whether the star globe is drawn, and its seed (renderer.h).
 void R_SetEditorStarGlobe(bool on, unsigned int seed)
 {
 	globeOn = on;
 	globeSeed = seed;
 }
 
+// R_EditorSkyMapDrawable: whether the balls' shader can be made on this card, trying it the first time (renderer.h).
 bool R_EditorSkyMapDrawable()
 {
 	return ShadersMade();
 }
 
+// EditorSkyMap_Draw: see editor_sky_map.h. Keeps every setting of the card first and puts it back after.
 void EditorSkyMap_Draw(int linesSlot)
 {
 	if (linesSlot != 0 || (!globeOn && balls.empty()) || !d3d.lpD3DDevice)
@@ -808,6 +828,7 @@ void EditorSkyMap_Draw(int linesSlot)
 	asItWas->Release();
 }
 
+// EditorSkyMap_LetGo: see editor_sky_map.h. The wrapped pictures' files stay, so the next card makes their pictures again.
 void EditorSkyMap_LetGo()
 {
 	StarGlobe_LetGo();

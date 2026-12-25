@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-06 by Melanikus for the AvP port: numbers for the new guns' sounds.
+// Modified 2026-11-06 for the AvP port: numbers for the new guns' sounds.
 /* Patrick 5/6/97 -------------------------------------------------------------
   AvP Project sound header
   ----------------------------------------------------------------------------*/
@@ -22,6 +22,7 @@
   of these corresponds to a data slot in the GameSounds[] array, and to the Id
   number specified for each sound in the sound data file
   ----------------------------------------------------------------------------*/
+// Every sound of the game by number, the loadable slots among them, the one that ends the list (SID_MAXIMUM) and the one that says no sound (SID_NOSOUND).
 typedef enum soundindex
 {
 	SID_PRED_LAUNCHER, // 0  //Used, plasmacaster fire
@@ -361,24 +362,36 @@ typedef enum soundindex
 
 	SID_MAXIMUM, /* SPECIAL: used to trap out of bounds values */
 	SID_NOSOUND  /* SPECIAL: used to specify a null sound */
-}SOUNDINDEX;
+}SOUNDINDEX;   // the name the game uses for it
 
 /* Patrick 5/6/97 -------------------------------------------------------------
   Project level sound function prototypes
   ----------------------------------------------------------------------------*/
 extern void DoPlayerSounds(void);
+// Plays one of four ricochet sounds, chosen from the frame time, at a place and at a random pitch.
 extern void MakeRicochetSound(VECTORCH *position);
+// Declared here and defined nowhere in the program.
 extern void DoBackgroundSound(void);
+// Declared here and defined nowhere in the program.
 extern void StopBackgroundSound(void);
+// Plays the alien's swipe sound at a random pitch.
 extern void PlayAlienSwipeSound(void);
+// Plays the alien's tail sound at a random pitch.
 extern void PlayAlienTailSound(void);
+// Plays the Predator's slash sound at a random pitch.
 extern void PlayPredSlashSound(void);
+// Plays one of four swipe sounds for a cudgel, never the one played last.
 extern void PlayCudgelSound(void);
 
+// Declared here and defined nowhere in the program.
 extern void MenuChangeSound(void);
+// Declared here and defined nowhere in the program.
 extern void MenuSelectSound(void);
+// Declared here and defined nowhere in the program.
 extern void MenuNotAvailableSound(int *handlePtr);
+// Declared here and defined nowhere in the program.
 extern void MenuSliderBarSound(int *handlePtr);
+// Plays the clicking noise of a weapon with nothing to fire, for the pulse rifle, the smartgun and the Predator's spear gun. Nothing is played while a click is still playing.
 void PlayWeaponClickingNoise(enum WEAPON_ID weaponIDNumber);
 
 

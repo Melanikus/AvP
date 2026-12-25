@@ -15,6 +15,7 @@
 #define _A_SUBDIR 0x10
 #define _A_ARCH 0x20
 
+// What the C library's folder search finds: attributes, times, size and name
 struct __finddata64_t
 {
 	unsigned attrib;
@@ -27,7 +28,9 @@ struct __finddata64_t
 
 // -1 if nothing is found, and then errno is not set (as Windows' own leaves it set; the game only tests for -1)
 extern intptr_t _findfirst64(const char *mask, struct __finddata64_t *found);
+// The next match of a search; -1 at the end
 extern int _findnext64(intptr_t search, struct __finddata64_t *found);
+// Lets a search go
 extern int _findclose(intptr_t search);
 
 #endif

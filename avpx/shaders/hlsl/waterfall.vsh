@@ -1,15 +1,18 @@
-// AvPx's waterfall sheets on the card (Frost, 2026-12-01; the owner: "put the waterfall in the GPU too"). See AvPxFall_DrawOnCard in d3d_render.cpp.
+// waterfall.vsh: AvPx's waterfall sheets on the card: the vertex shader that lays each sheet's grid out. Without it waterfalls would not be drawn on the card.
+// See AvPxFall_DrawOnCard in avpx/renderer/shared/d3d_render.cpp. The pixel half is pixel.psh.
 //
 // One small grid of 16 x 16 corners is the only shape, made once. Each sheet is one draw of it: this puts each corner where the sheet's own grid
 // of cols x rows squares puts it (avpx_water_card.h: SheetGridFor; the tests' SheetCorner), and gives it the sheet's picture, run down by its scroll
 // (SheetPicture). A sheet with fewer squares than the grid uses only its first cols x rows of them: every corner past its last column or row
 // lands on that last one, so the squares past it fold flat and draw nothing.
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float2 Grid : POSITION;     // the corner's place in the grid: 0 to 15 along the lip (c) and 0 to 15 down (r)
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
@@ -28,6 +31,7 @@ float4 Picture           : register(c9);    // x, y: the picture's u and v at th
                                             // z, w: how much u and v grow for each unit along and down
 float4 Colour            : register(c10);   // red, green, blue (0 to 1) and the sheet's see-through, its alpha (0 to 1)
 
+// vs_main: Lays out AvPx's waterfall sheets on the card: one 16 by 16 grid made once, placed per sheet by its own grid of squares and given the sheet's picture run down by its scroll.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

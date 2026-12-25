@@ -1,7 +1,7 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   a number conversion between signed and unsigned types is written out explicitly (the value is the same)
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   GetMeThisStrategyBlock and the list of four yard doors only it read are taken out (#135): nothing called it
 #include "3dc.h"
 #include "module.h"
@@ -17,8 +17,10 @@
 #define UseLocalAssert TRUE
 #include "ourasert.h"
 
+// Starts the countdown of the self-destruct for the given seconds, unless it is already running (player.cpp).
 extern void ActivateSelfDestructSequence(int seconds);
 
+// The things in a level that change the state of the game: for each, which it is and the two numbers of its name.
 GAMEOBJECT GameObjects[] = 
 {
 	GOT_LIFTOVERRIDE1,
@@ -71,14 +73,17 @@ GAMEOBJECT GameObjects[] =
 	
 };
 
+// Whether the flow of the game's missions is on. With it off, every security clearance is given.
 BOOL GameFlowOn = 1;
 
+// Makes a number with one bit set, the bit of the given number.
 static unsigned long MakeFlag (unsigned long num)
 {
 	return(1<<num);
 }
 
 #if 0 // bjd - unused
+// Compiled out. What a level change would do to the missions of the player.
 int ChangingLevelGameFlowUpdate (I_AVP_ENVIRONMENTS current, I_AVP_ENVIRONMENTS next)
 {
 	int retval = 0;
@@ -355,6 +360,7 @@ int ChangingLevelGameFlowUpdate (I_AVP_ENVIRONMENTS current, I_AVP_ENVIRONMENTS 
 }
 #endif
 
+// Sets the player's mission, state flags and security clearances for the start of a game, by species. With the flow off it gives every clearance.
 void InitGameFlowSystem (struct player_status * ps, INITGAMEFLOWTYPE igft)
 {
 	if (!GameFlowOn)
@@ -401,6 +407,7 @@ void InitGameFlowSystem (struct player_status * ps, INITGAMEFLOWTYPE igft)
 	}
 }
 
+// Finds the game-state object with a given name, the name being two numbers, or none.
 static GAMEOBJECT * GetGameObject (const char * id)
 {
 	GAMEOBJECT * goptr = &GameObjects[0];

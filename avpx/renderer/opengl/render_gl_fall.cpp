@@ -17,12 +17,17 @@
 
 extern float ViewMatrix[12];   // the camera's view of the level for this frame (kshape.cpp)
 
+// What the waterfall sheets keep for themselves: their program, their grid and whether the grid was tried
 namespace
 {
+	// The one input of the sheets' grid: two floats a corner, from the start of it
 	RenderGLCard::Input const kInputs[1] = { { "Grid", 2, 0 } };
 
+	// The program that draws a sheet (waterfall.vsh.glsl with pixel.psh.glsl)
 	RenderGLCard::Program program;
+	// The grid every sheet is drawn from, made once
 	RenderGLCard::Corners grid;
+	// Whether the grid was made or tried; a refused grid is not tried again
 	bool gridTried = false;
 
 	// The grid as triangles of corners, square after square, as Direct3D 9's index buffer reads it (d3d_render.cpp CardGrid_Ready): (i, i+1, next) and (i+1, next+1, next)
@@ -68,6 +73,7 @@ namespace
 }
 
 
+// Draws the waterfall sheets of this frame: each sheet is the one grid placed by its own numbers. Does nothing when there are no sheets, or the program or the grid cannot be made.
 void AvPxFallGL_Draw(const AvPxFallSheet *sheets, size_t count)
 {
 	if (!sheets || count == 0 || !RenderGLCard::Ready() || !MakeTheGrid() || !program.Make("waterfall", "pixel", kInputs, 1) || !program.Use())

@@ -1,18 +1,18 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   LevelName has room for any custom level name and the "-n" name from the command line is limited to
 //   it; the Debug build's console output is closed properly on every way the game exits; the "-ip" address
 //   from the command line is limited to its buffer
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   the level's still polygons are built and sent to the graphics card once a level has loaded
 //   -keptsnap and -keptsnapfar
 //   -shadowshoot
 //   with -dev -hudson, a run starts a level with nobody at the keyboard: see hudson.cpp
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   -reliefoff and -shadowsoff also say where the LIGHTING and SHADOWS commands start from
 //   how the world is drawn comes from the settings file, and those two switches change it for this run only
 //   from the command line is limited to its buffer; a plain new that fails now stops the game with a message
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a level called off while it was still loading does not start
 //   a network game going on to the next level of a campaign keeps its connection
 //   -shadowambient starts with the map's lights that show no corona casting shadows
@@ -20,12 +20,12 @@
 //   -shadownearest chooses lights by distance, as the game used to, to compare with what replaced it
 //   -shadowlights goes up to 20 and -shadowbrief up to 12, and -shadownofloatblend tries what a card that can't add to a float picture gets
 //   -shadowambient starts with the map's lights that show no corona casting shadows
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the log starts with which build this is: its version and commit, the program file's size and fingerprint, and which Windows
 //   it runs on (build_identity.h)
 //   F2 marks the moment for a tester, with a line in the log and a picture of the screen (mark_key.h)
 //   as a co-op game ends, why it ended is noted before it's wiped, for the page after it
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   -n is ignored in a network game and while a saved game loads, and its name has to keep to the rule for a map's name (level_switch.h);
 //   the level it names is marked, so that the game doesn't save on it
 //   every switch is read as a whole word (one with a number after its '=' as a word that starts with its name), so a longer word with the
@@ -37,10 +37,10 @@
 //   -alienwaysaim=N, with -dev, says how far along its way an alien aims, in mm, from 0 to 10000; 0 is the aim before the look-ahead
 //   -alienwayswatch=N, with -dev, gives the alien with the guide's place N, from 0 to 63, a line in the log every frame (alien_ways.h)
 //   -alienwaysgrid, with -dev and -alienways, had the aliens search the grid every NPC will share. Gone since the flip: they always do
-//   -alienwaysview, with -dev, draws each alien's way over the level, for films (added 2026-11-11 by Melanikus (Third))
-// Modified 2026-11-08 by Melanikus for the AvP port:
+//   -alienwaysview, with -dev, draws each alien's way over the level, for films (added 2026-11-11)
+// Modified 2026-11-08 for the AvP port:
 //   -dev -secondcopy: a second copy on the same machine keeps its files in a folder of its own, by a fixed name (save_folder.h)
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   -dev -onlinescreens shows every online-play screen at the menus, with made-up games, for pictures (online_screens_page.h)
 //   while a player asks to join this host, a line on the screen in play says who, and that Esc gets to the answer; the relay's news on
 //   the host, and on both copies the relay and its round trip, kept up at the top right while the game goes through a relay
@@ -63,7 +63,7 @@
 #include "game_folder.h"     // which folder the game reads from: the game folder above bin (game_folder.h)
 #include "mark_key.h"
 #include "hudson.h"
-#include "hudson_saymarks.h"   // -dev -saymarks: the lane probe watching his own play (Frost 2026-11-21)
+#include "hudson_saymarks.h"   // -dev -saymarks: the lane probe watching his own play (2026-11-21)
 #include "online_screens_page.h"
 #include "texture_relief.h"
 #include "view_settings.h"
@@ -127,26 +127,42 @@
 
 #if debug
 #define MainTextPrint 1
+// A count of memory made, for debug builds.
 extern int alloc_cnt, deall_cnt;
+// A count of items, for debug builds.
 extern int ItemCount;
 #else
 #define MainTextPrint 0
 #endif
 
+// Prints a line of debugging text on the screen (io.cpp).
 extern int PrintDebuggingText(const char* t, ...);
+// The frames a second the game is running at, defined elsewhere.
 extern int FrameRate;
+// True to load the aliens' models even if the level has none.
 extern BOOL ForceLoad_Alien;
+// True to load the marines' models even if the level has none.
 extern BOOL ForceLoad_Marine;
+// True to load the Predators' models even if the level has none.
 extern BOOL ForceLoad_Predator;
+// True to load the face huggers' models even if the level has none.
 extern BOOL ForceLoad_Hugger;
+// True to load the Queen's model even if the level has none.
 extern BOOL ForceLoad_Queen;
+// True to load the civilians' models even if the level has none.
 extern BOOL ForceLoad_Civvie;
+// True to load the Predator-aliens' models even if the level has none.
 extern BOOL ForceLoad_PredAlien;
+// True to load the Xenoborgs' models even if the level has none.
 extern BOOL ForceLoad_Xenoborg;
+// True to load the Praetorians' models even if the level has none.
 extern BOOL ForceLoad_Pretorian;
+// True to load the sentry guns' models even if the level has none.
 extern BOOL ForceLoad_SentryGun;
 
+// Whether the mouse is kept inside the game's window. It is, unless -dontgrabmouse says not.
 BOOL UseMouseCentreing = FALSE;
+// True when -keeprif asks for the level's main RIF file to be kept.
 BOOL KeepMainRifFile = FALSE;
 
 // The name of the level to load. MAX_PATH (260) bytes leaves room for "Custom/" and any custom level's file name.
@@ -155,45 +171,79 @@ char LevelName[MAX_PATH] = {"predbit6"};
 // Whether the level being played is one -n named, in place of the level the menus chose. Set as each level starts (level_switch.h).
 bool PlayingLevelFromSwitch = false;
 
+// Set when the video mode asked for was not available; the menus then say so and clear it (menus.cpp).
 int VideoModeNotAvailable = 0;
+// Which multiplayer game -qm, -qa or -qp start straight away (1, 2 or 3), or 0 for none.
 int QuickStartMultiplayer = 1;
 
+// The handle of the game's window.
 extern HWND hWndMain;
+// How the game's window is shown, full screen or in a window.
 extern int WindowMode;
+// Whether the game's debugging commands are on.
 extern int DebuggingCommandsActive;
+// Closes the game's log file (dxlog.cpp).
 extern void dx_log_close();
+// Writes a line to the game's log, with how long it has been since the last such line.
 extern void TimeStampedMessage(char *stringPtr);
+// The renderer's start of a frame's drawing (d3d_render.cpp): it opens the card's scene.
 extern void ThisFramesRenderingHasBegun(void);
+// The renderer's end of a frame's drawing (d3d_render.cpp): it draws what is left of the frame and ends the card's scene.
 extern void ThisFramesRenderingHasFinished(void);
+// Finds the level's pictures that show a film, and makes a video screen of each (FmvCutscenes.cpp).
 extern void ScanImagesForFMVs();
+// Starts the level again (system.cpp).
 extern void RestartLevel();
+// Would put the room echo back to its default. It does nothing (openal_audio.cpp).
 extern void ResetEaxEnvironment(void);
+// Lets go of every video screen's texture (FmvCutscenes.cpp).
 extern void ReleaseAllFMVTextures();
+// Looks after the connection while nothing else does, so that others do not think this machine has gone (pldnet.cpp).
 extern void MinimalNetCollectMessages(void);
+// Starts the thread that keeps the mouse in the game's window.
 extern void InitCentreMouseThread();
+// Forgets the keys waiting in the in-game keyboard buffer.
 extern void IngameKeyboardInput_ClearBuffer(void);
+// Tells the loading bar that the game has loaded (progress_bar.cpp).
 extern void Game_Has_Loaded();
+// Ends the thread that keeps the mouse in the game's window.
 extern void FinishCentreMouseThread();
+// Shows the statistics of a level that was completed (hud.cpp).
 extern void DoCompletedLevelStatisticsScreen(void);
+// Called at the end of a level to tidy the player's state (player.cpp).
 extern void DeInitialisePlayer();
+// Makes the list of the multiplayer levels' names (mp_config.cpp).
 extern void BuildMultiplayerLevelNameArray();
+// The address that the command line gave for joining a game, with room for 15 letters and its end marker.
 extern char CommandLineIPAddressString[];
+// Runs the main menus; true if the game is to go on to a level, false to leave (menus.cpp).
 extern int AvP_MainMenus(void);
+// Runs the menus that come up in a level.
 extern int AvP_InGameMenus(void);
+// Whether the menus that come up in a level are up.
 extern int InGameMenusAreRunning(void);
+// Makes every place of the list of films free (FmvCutscenes.cpp).
 extern void InitFmvCutscenes();
+// Changes the size of the game's window.
 extern void ChangeWindowsSize(uint32_t width, uint32_t height); 
+// Finds out which edition of the game is installed, from which of its files are there, and says so in the console.
 extern void DetermineGameVersion();
 
+// Which lines of debugging text are shown on the screen.
 extern struct DEBUGGINGTEXTOPTIONS ShowDebuggingText;
 
+// False once the game is being closed. The main loops stop when it is.
 extern bool bRunning;
 
+// True when the settings file's [Misc] UnlimitedSaves says so.
 bool unlimitedSaves = false;
 
+// Whether the game found is one of the demos.
 extern bool IsDemoVersion();
+// The number of the picture that holds the smooth font (d3d_hud.cpp).
 extern texID_t AAFontImageNumber;
 
+// In a debug build, in a window and not in a Hudson run, stops in the debugger as the game ends. Otherwise it does nothing.
 void exit_break_point_function()
 {
 	#if debug
@@ -208,17 +258,21 @@ void exit_break_point_function()
 #define _ALLOC_CONSOLE
 #endif
 
+// Reads the player's key settings (user_io.cpp).
 extern void LoadKeyConfiguration();
+// Makes the game's window and the system it needs, as shown by the instance and show flag it is given.
 extern bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode);
 
 // What Windows hands WinMain for the window's start: the program's instance and how its window is first shown. WinMain keeps them here for
 // InitialiseWindowsSystem. A POSIX build has neither, so they stay 0 there, and its window layer reads neither.
 static HINSTANCE gameInstance = 0;
+// How the game's window is first shown, as Windows gave it to WinMain. 0 on a build that has none.
 static int gameShowWindow = 0;
 
 #ifdef _WIN32
 // so we can disable/enable stickey keys
 STICKYKEYS startupStickyKeys = {sizeof(STICKYKEYS), 0};
+// The sticky keys settings with the sticky keys' hotkeys switched off, put in place while the game runs and restored when it ends.
 STICKYKEYS skOff;
 #endif
 
@@ -261,7 +315,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPTSTR lpCmdLin
 int Game_Main(char *lpCmdLine)
 {
 	StopGameIfNewFails();
-	// FIRST, before anything is read: the folder the game reads from (game_folder.h; the owner, 2026-11-30: "bin\ + finds the game folder").
+	// FIRST, before anything is read: the folder the game reads from (game_folder.h; 2026-11-30: the game can sit in a bin folder, and finds the game folder from there).
 	// Started from the game's bin folder, it switches to the game folder above it, from the exe's own path alone. The log, opened below, says which
 	GameFolder_UseTheExesOwn();
 
@@ -420,7 +474,7 @@ int Game_Main(char *lpCmdLine)
 			LogString("developer tools: on (-dev)");
 		}
 
-		// Modified 2026-11-09 by Melanikus for the AvP port: -dev -relayhost and -dev -relayjoin, hosting or joining through the relay on
+		// Modified 2026-11-09 for the AvP port: -dev -relayhost and -dev -relayjoin, hosting or joining through the relay on
 		// its own for a test (relay_auto.h). Read once -dev is, since they do nothing without it.
 		RelayAuto_ReadCommandLine(command_line, DevMode != 0);
 
@@ -538,19 +592,19 @@ int Game_Main(char *lpCmdLine)
 		// what the console's FLOORISLAVA asked (floor_is_lava.h), and the aliens search the grid (npc_grid.h). -alienways and -alienwaysgrid,
 		// the developer's switches for them while they were made and filmed, are gone. The ones below are still a developer's.
 
-		// Modified 2026-11-08 by Melanikus for the AvP port: the alien's mover on the grid's way (#149, alien_ways.h). It picks one goal for an
+		// Modified 2026-11-08 for the AvP port: the alien's mover on the grid's way (#149, alien_ways.h). It picks one goal for an
 		// alien whatever its state, and heads it straight there when there's no way. Its own switch, so one exe films the grid with and
-		// without it. (Modified 2026-11-11 by Melanikus (Third): the grid is always on since the flip, so it needs only -dev.)
+		// without it. (Modified 2026-11-11: the grid is always on since the flip, so it needs only -dev.)
 		if (devSwitch("-alienwaysmover"))
 		{
 			AlienWaysMoverSwitchedOn = 1;
 			LogString("alien ways: the mover picks where each alien heads, the same whatever its state, and heads it straight there with no way (-alienwaysmover)");
 		}
 
-		// Added 2026-11-11 by Melanikus (Third) for the AvP port (#109; PO's decision R-LAVA-P2): the developer's view of the aliens' ways,
+		// Added 2026-11-11 for the AvP port (#109): the developer's view of the aliens' ways,
 		// coloured lines through the level (alien_ways_view.h), drawn only when asked for, so it stays a filming tool now the ways are on for
 		// every player. It needs nothing else: it draws only the guide's ways, and with FLOORISLAVA OFF there are none. (Whether this
-		// level has the ways can't be asked here, as it's only known once a level starts: modified 2026-11-11 by Melanikus (Third), the flip.)
+		// level has the ways can't be asked here, as it's only known once a level starts: modified 2026-11-11, the flip.)
 		if (devSwitch("-alienwaysview"))
 		{
 			AlienWaysViewSwitchedOn = 1;
@@ -1613,7 +1667,7 @@ int Game_Main(char *lpCmdLine)
 		// after StartGame, because that's when every module that's controlled by something has been told so
 		StaticLevel_BuildThisLevel();
 
-		// what the level takes of its 40 blocks of memory, once it's loaded (mempool.h; Frost 2026-11-21, the owner's track import)
+		// what the level takes of its 40 blocks of memory, once it's loaded (mempool.h; 2026-11-21, a track import)
 		LevelMemoryPool_Say();
 
 		/* JH 28/5/97 */
@@ -1632,7 +1686,7 @@ int Game_Main(char *lpCmdLine)
 		}
 		else
 		{
-			// so a run's log says why its level's films never play (Dietrich's first measure run of the owner's Stranded, 2026-11-30)
+			// so a run's log says why its level's films never play (2026-11-30, the first measure run of a custom map)
 			LogString("film screens: not looked for in a Hudson run, so no level film plays in it");
 		}
 
@@ -1908,7 +1962,7 @@ int Game_Main(char *lpCmdLine)
 	Tex_Release(AVPMENUGFX_SLIDERBAR);
 	Tex_Release(AVPMENUGFX_SLIDER);
 
-	// Modified 2026-11-09 by Melanikus for the AvP port: a game this machine hosted through a relay comes off the relays' list before the
+	// Modified 2026-11-09 for the AvP port: a game this machine hosted through a relay comes off the relays' list before the
 	// game closes, waiting at most 2 seconds for that (relay_list.h)
 	RelayList_BeforeQuitting(2000);
 

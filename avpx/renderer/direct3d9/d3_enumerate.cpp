@@ -1,8 +1,10 @@
-// See d3_enumerate.h. Added 2026-11-14 by Melanikus (Dietrich) for the AvP port (D3D-ENUM-1): taken out of InitialiseDirect3D
+// See d3_enumerate.h. Added 2026-11-14 for the AvP port (D3D-ENUM-1): taken out of InitialiseDirect3D
 // (d3_func.cpp), with every list bounded at the point it's written.
 
 #include "d3_enumerate.h"
 
+// D3D_EnumerateAdapters: reads every adapter, its modes and its formats into the game's fixed lists, never past their ends (d3_enumerate.h says
+// what is kept and what is left out).
 bool D3D_EnumerateAdapters(IDirect3D9 *d3d9, const D3DFORMAT *displayFormats, uint32_t numDisplayFormats, D3DDRIVERINFO (&drivers)[MAX_D3D_DRIVERS],
 	uint32_t *numDrivers, D3DEnumeration *report)
 {
@@ -48,7 +50,7 @@ bool D3D_EnumerateAdapters(IDirect3D9 *d3d9, const D3DFORMAT *displayFormats, ui
 				D3DDISPLAYMODE mode;
 
 				// A mode Direct3D couldn't give is skipped: what's in mode then is whatever was there before, not a mode
-				// (Modified 2026-11-14 by Melanikus (Dietrich), D3D-ENUM-1 B4: the answer used to be ignored.)
+				// (Modified 2026-11-14, D3D-ENUM-1 B4: the answer used to be ignored.)
 				if (FAILED(d3d9->EnumAdapterModes(thisDevice, displayFormats[displayFormatIndex], modeIndex, &mode)))
 				{
 					continue;

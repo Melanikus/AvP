@@ -1,5 +1,7 @@
-// shadowBlur.psh.glsl: shaders/shadowBlur.psh in GLSL, for the OpenGL renderer (3dc/render_gl.cpp, THE RULES FOR A GLSL FILE). Written
-// 2026-12-15 for the AvP port.
+// shadowBlur.psh.glsl: Softens the edge of a shadow by averaging the mask of blocked light round each pixel (leaving out neighbours on another surface, and less with distance) and says how much of the pixel to keep; the result is what the baked-light mask is multiplied by.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/shadowBlur.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the baked-light shadows would show the picture's square edges.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/shadowBlur.psh.glsl for the effect shadowBlur (made in avpx/renderer/shared/render_start.cpp).
 //
 // Softens the edge of a shadow by averaging the mask around each pixel, then says how much of the pixel to keep: all of it when nothing is
 // blocked, and only the glow when everything is. A neighbour on a different surface is left out, so a shadow doesn't bleed from a wall onto
@@ -22,6 +24,7 @@ uniform vec4 Soft;          // x y: one pixel, as a distance on the picture. z: 
 uniform sampler2D Tex0;     // the mask: how much of each pixel's light is blocked, 0 to 1
 uniform sampler2D Tex1;     // the depth: how far away each pixel of the level is
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
 // where to look around a pixel: spread evenly over a circle of radius 1 (the HLSL's, as Direct3D's screen has them: y down)
@@ -30,6 +33,7 @@ const vec2 kPlaces[12] = vec2[12](
 	vec2( 0.962, -0.195), vec2( 0.473, -0.480), vec2( 0.519,  0.767), vec2( 0.185, -0.893),
 	vec2( 0.507,  0.064), vec2( 0.896,  0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
 
+// main: Softens the edge of a shadow by averaging the mask of blocked light round each pixel (leaving out neighbours on another surface, and less with distance) and says how much of the pixel to keep; the result is what the baked-light mask is multiplied by.
 void main()
 {
 	vec2 own = gl_FragCoord.xy * Soft.xy;

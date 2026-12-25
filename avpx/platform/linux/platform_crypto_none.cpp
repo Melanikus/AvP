@@ -13,7 +13,7 @@
 //
 // The one honest exception is NetCrypto_Wipe: it needs no library, only the promise that the compiler won't leave the wiping out, so it really wipes.
 //
-// When the cryptography is built here (OpenSSL's or the libraries' own, by Bishop's word on any new dependency), the file for each goes and this one
+// When the cryptography is built here (OpenSSL's or the libraries' own: a new dependency is decided first), the file for each goes and this one
 // with them: the linker will say the names are defined twice.
 
 #include "net_crypto.h"
@@ -34,30 +34,35 @@ void NetCrypto_Wipe(void *bytes, size_t size)
 	}
 }
 
+// Gives no random bytes: out is wiped and the answer is false, so no key can come from here
 bool NetCrypto_Random(uint8_t *out, size_t size)
 {
 	NetCrypto_Wipe(out, size);
 	return false;
 }
 
+// No hash: out is wiped, false
 bool NetCrypto_Sha384(const NetCryptoPiece *, size_t, uint8_t out[kNetCryptoHashBytes])
 {
 	NetCrypto_Wipe(out, kNetCryptoHashBytes);
 	return false;
 }
 
+// No HMAC: out is wiped, false
 bool NetCrypto_HmacSha384(const uint8_t *, size_t, const NetCryptoPiece *, size_t, uint8_t out[kNetCryptoHashBytes])
 {
 	NetCrypto_Wipe(out, kNetCryptoHashBytes);
 	return false;
 }
 
+// No key pair: the public key is wiped, NULL
 NetEcdhKey *NetCrypto_EcdhNew(uint8_t publicOut[kNetCryptoP384PublicBytes])
 {
 	NetCrypto_Wipe(publicOut, kNetCryptoP384PublicBytes);
 	return NULL;
 }
 
+// No shared secret: the secret is wiped, false
 bool NetCrypto_EcdhAgree(NetEcdhKey *, const uint8_t[kNetCryptoP384PublicBytes], uint8_t secretOut[kNetCryptoP384ScalarBytes])
 {
 	NetCrypto_Wipe(secretOut, kNetCryptoP384ScalarBytes);
@@ -69,6 +74,7 @@ void NetCrypto_EcdhFree(NetEcdhKey *)
 {
 }
 
+// Nothing is sealed: out and the tag are wiped, false
 bool NetCrypto_AesGcmSeal(const uint8_t[kNetCryptoAesKeyBytes], const uint8_t[kNetCryptoNonceBytes], const uint8_t *, size_t, const uint8_t *, size_t size,
 	uint8_t *out, uint8_t tag[kNetCryptoTagBytes])
 {
@@ -77,6 +83,7 @@ bool NetCrypto_AesGcmSeal(const uint8_t[kNetCryptoAesKeyBytes], const uint8_t[kN
 	return false;
 }
 
+// Nothing is opened: out is wiped, false
 bool NetCrypto_AesGcmOpen(const uint8_t[kNetCryptoAesKeyBytes], const uint8_t[kNetCryptoNonceBytes], const uint8_t *, size_t, const uint8_t *, size_t size,
 	const uint8_t[kNetCryptoTagBytes], uint8_t *out)
 {
@@ -86,6 +93,7 @@ bool NetCrypto_AesGcmOpen(const uint8_t[kNetCryptoAesKeyBytes], const uint8_t[kN
 
 // ---- The post-quantum half: the two libraries' own entry points (0 is success, anything else a refusal, as in the libraries)
 
+// No key pair of ML-KEM-1024: the keys are wiped, an error
 int avpx_mlkem1024_keypair(uint8_t pk[1568], uint8_t sk[3168])
 {
 	NetCrypto_Wipe(pk, 1568);
@@ -93,6 +101,7 @@ int avpx_mlkem1024_keypair(uint8_t pk[1568], uint8_t sk[3168])
 	return -1;
 }
 
+// No encapsulation: the outputs are wiped, an error
 int avpx_mlkem1024_enc(uint8_t ct[1568], uint8_t ss[32], const uint8_t[1568])
 {
 	NetCrypto_Wipe(ct, 1568);
@@ -100,12 +109,14 @@ int avpx_mlkem1024_enc(uint8_t ct[1568], uint8_t ss[32], const uint8_t[1568])
 	return -1;
 }
 
+// No decapsulation: the secret is wiped, an error
 int avpx_mlkem1024_dec(uint8_t ss[32], const uint8_t[1568], const uint8_t[3168])
 {
 	NetCrypto_Wipe(ss, 32);
 	return -1;
 }
 
+// No signature checked: always the answer "not valid" (-1)
 int avpx_mldsa87_verify(const uint8_t[4627], const uint8_t *, size_t, const uint8_t *, size_t, const uint8_t[2592])
 {
 	return -1;

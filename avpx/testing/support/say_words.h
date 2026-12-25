@@ -1,7 +1,7 @@
-// SAY marks' words and line (with -dev -saymarks; hudson_saymarks.h). Written 2026-11-21 by Melanikus (Frost) for the AvP port, Bishop for
-// the owner: "if I say 'stuck' in SAY log do you see it".
+// SAY marks' words and line (with -dev -saymarks; hudson_saymarks.h). Written 2026-11-21 for the AvP port, so that a tester who says
+// "stuck" with SAY can find those words in the log.
 //
-// WHAT IT'S FOR: while he plays, SAY <words> in the console (F11 opens it with SAY typed), or the tester's mark key F2, drops a MARK line into
+// WHAT IT'S FOR: while a person plays, SAY <words> in the console (F11 opens it with SAY typed), or the tester's mark key F2, drops a MARK line into
 // the lane probe's log, with every alien within 20 m and the 3 seconds of their lines before it. This file makes the words safe and writes
 // the MARK line itself; the probe (hudson_lanes.cpp) adds the aliens.
 //
@@ -17,17 +17,20 @@
 #include <string>
 #include "platform_text.h"   // _snprintf and the others, with Microsoft's answers on every system (Modified 2026-12-15 for the AvP port)
 
-// The most characters of his words kept (the console takes 250 at most, text_input.hpp MAX_LENGTH_INPUT)
+// The most characters of the words kept (the console takes 250 at most, text_input.hpp MAX_LENGTH_INPUT)
 static const size_t kSayWordsMost = 250;
 
-// A mark names every alien this near him, in millimetres (the game's units), and keeps this many seconds of their lines before it
+// A mark names every alien this near the player, in millimetres (the game's units), and keeps this many seconds of their lines before it
 static const int kSayMarksNearMm = 20000;
+// How many seconds of the aliens' lines before a mark are kept
 static const int kSayMarksSecondsBefore = 3;
 
 // So a held key can't fill the disk: at most this many marks a run (and one a second), this many lines kept for each, and say-marks.txt
 // never written past this many bytes
 static const int kSayMarksMost = 100;
+// How many lines are kept for each mark
 static const size_t kSayMarksLinesKept = 4096;
+// The most bytes say-marks.txt may be written to
 static const long kSayMarksFileMostBytes = 64L * 1024 * 1024;
 
 // His words as they are written: printable ASCII only (else ?), " as ', \ as /, at most kSayWordsMost, ending at the first zero
@@ -65,8 +68,8 @@ inline std::string SayWords_Clean(const char *words)
 	return kept;
 }
 
-// The MARK line: its number this run, the game time in seconds, the frame, his words (already cleaned) between said=" and the next ", and his
-// place (the game's x,y,z), facing (0 to 4095), health and module (name#index as the probe writes it; a space becomes _, none gives -)
+// The MARK line: its number this run, the game time in seconds, the frame, the words (already cleaned) between said=" and the next ", and the
+// player's place (the game's x,y,z), facing (0 to 4095), health and module (name#index as the probe writes it; a space becomes _, none gives -)
 inline std::string SayWords_MarkLine(int number, double seconds, long frame, const std::string &cleanWords, int x, int y, int z, int facing,
 	int health, const std::string &module)
 {

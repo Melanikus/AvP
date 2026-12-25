@@ -1,5 +1,5 @@
 // The tester's mark: one key that says "this looked weird" in the log, with a picture of the game's own screen beside it. Written
-// 2026-11-07 by Melanikus for the AvP port.
+// 2026-11-07 for the AvP port.
 //
 // WHAT IT'S FOR: testers finishing the campaign send us their logs. When something looks wrong, they press the mark key (F2), and the
 // log gets one line, MARK and a number, saying when and where they were and what they had, and the game saves what was on its screen
@@ -18,7 +18,7 @@
 //
 // Modified 2026-12-22 for the AvP port: the line also says the way the player looks up or down (pitch), beside the way they face
 //
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   a mark can be of a menu page too (Mark_ThisPage, for -dev -onlinescreens' pictures): its line names the page, not a player
 #ifndef MARK_FILES_H
 #define MARK_FILES_H

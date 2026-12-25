@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <vector>
 
+// What the text calls share: a letter made small by the plain rule
 namespace
 {
 	// A to Z become a to z; every other byte stays itself, whatever the machine's language settings say
@@ -16,6 +17,7 @@ namespace
 	}
 }
 
+// Microsoft's _vsnprintf: the answers platform_text.h gives (the length when it fits; the size, with no 0, when it just fits; -1 when it does not)
 int _vsnprintf(char *buffer, size_t size, const char *format, va_list arguments)
 {
 	// a second copy of the arguments, in case the text has to be made a second time
@@ -53,6 +55,7 @@ int _vsnprintf(char *buffer, size_t size, const char *format, va_list arguments)
 	return ((size_t)length == size) ? length : -1;
 }
 
+// Microsoft's _snprintf, through _vsnprintf
 int _snprintf(char *buffer, size_t size, const char *format, ...)
 {
 	va_list arguments;
@@ -62,6 +65,7 @@ int _snprintf(char *buffer, size_t size, const char *format, ...)
 	return answer;
 }
 
+// Microsoft's _snprintf_s: always ends what it wrote with a 0; stops the program for a size that cannot hold even that
 int _snprintf_s(char *buffer, size_t size, size_t count, const char *format, ...)
 {
 	if (buffer == NULL || size == 0)
@@ -103,6 +107,7 @@ int _snprintf_s(char *buffer, size_t size, size_t count, const char *format, ...
 	abort();
 }
 
+// Microsoft's _stricmp: A to Z count as a to z, every other byte is itself
 int _stricmp(const char *first, const char *second)
 {
 	const unsigned char *a = (const unsigned char *)first;
@@ -120,11 +125,13 @@ int _stricmp(const char *first, const char *second)
 	}
 }
 
+// The older name of _stricmp
 int stricmp(const char *first, const char *second)
 {
 	return _stricmp(first, second);
 }
 
+// Microsoft's _strnicmp: the same for at most count bytes
 int _strnicmp(const char *first, const char *second, size_t count)
 {
 	const unsigned char *a = (const unsigned char *)first;

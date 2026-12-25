@@ -1,14 +1,15 @@
-// skyBody.fxh.glsl: what a star system's body's two passes share, for the OpenGL 3.3 core renderer. Written 2026-12-15 for the AvP port. It is
-// shaders/skyBody.fxh (HLSL) line for line, and that file says what every number does and why: change a number there and here together.
-// lightSkyBody.psh.glsl and lightSkyEclipse.psh.glsl take it in, after lightShapes.fxh, whose PlaceOnPicture, Picture and PositionHere it uses
-// (an included file can't take in another here: render_gl.cpp, THE RULES FOR A GLSL FILE).
+// skyBody.fxh.glsl: What a star system body's two passes share: its registers, and where a pixel is on the body's disc (found the same way for the sky and the editor).
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/skyBody.fxh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the body's two passes could disagree about where the body or the sun is.
+// Taken in by #include in editorBall.psh.glsl, editorHoleBall.psh.glsl, editorPulsarBall.psh.glsl, lightSkyBody.psh.glsl, lightSkyEclipse.psh.glsl, lightSkyHoleBody.psh.glsl.
+// Written 2026-12-15 for the AvP port.
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - The surface pictures are read with lightShapes.fxh.glsl's Picture, which reads the place the HLSL means (OpenGL drew them, so their first
 //   row is at the bottom). The HLSL's Colours is Tex2.
 // - The HLSL's static const numbers are GLSL's const, and its float2/3/4 are vec2/3/4.
 
-// THE REGISTERS FOR ONE BODY (3dc/sun_light.cpp DrawTheSystemsBodies, kSkyBodyNumbers): c1 to c7, and c17 and c18, the sun's disc behind it
+// THE REGISTERS FOR ONE BODY (avpx/game/weather-water/sun_light.cpp DrawTheSystemsBodies, kSkyBodyNumbers): c1 to c7, and c17 and c18, the sun's disc behind it
 uniform vec4 BodyWay;      // register(c1): .xyz the way TO the body, one unit long, as the camera sees it. .w its radius on the card
 uniform vec4 BodyAcross;   // register(c2): .xyz the way across its face, level with the ground. .w how bright it is drawn, 1 as its colour
 uniform vec4 BodyUp;       // register(c3): .xyz the way up its face. .w 1 for a star, 0 for a planet or a moon
@@ -55,6 +56,7 @@ struct BodyHere
 	float hideStar;    // 1 where the body's own drawn disc covers the sun's
 };
 
+// FindTheBodyHere: finds where one pixel (screenPlace, in pixels) is on the body and whether the body is drawn there. It reads the colour picture once (an alpha of half or less means sky, so the body may be drawn there) and divides by nothing it has not held off 0.
 BodyHere FindTheBodyHere(vec2 screenPlace)
 {
 	BodyHere here;

@@ -1,8 +1,9 @@
-// See hudson_video.h. Written 2026-11-05 by Melanikus for the AvP port. This file knows nothing about the game, the graphics card or the video writer.
+// See hudson_video.h. Written 2026-11-05 for the AvP port. This file knows nothing about the game, the graphics card or the video writer.
 #include "hudson_video.h"
 
 #include <string.h>
 
+// Which picture of the film a moment belongs to, counting seconds from when recording started. A picture goes in the slot its moment belongs to, so that the film plays at real speed whatever the game's frame rate was.
 int HudsonVideo_SlotAt(double seconds)
 {
 	if (seconds <= 0.0)
@@ -16,37 +17,44 @@ int HudsonVideo_SlotAt(double seconds)
 	return slot >= 2000000000.0 ? 2000000000 : (int)slot;
 }
 
+// When a slot starts in the film, in the video writer's units of 100 nanoseconds.
 long long HudsonVideo_TimeOfSlot(int slot)
 {
 	return (long long)slot * 10000000LL / kHudsonVideoFramesPerSecond;
 }
 
+// How long a slot lasts, in the video writer's units of 100 nanoseconds.
 long long HudsonVideo_SlotLength()
 {
 	return 10000000LL / kHudsonVideoFramesPerSecond;
 }
 
+// Where the next picture goes in the ring, or -1 if the ring is full.
 int HudsonVideoQueue_PlaceToAdd(const HudsonVideoQueue &q)
 {
 	return q.waiting < kHudsonVideoRingFrames ? (q.first + q.waiting) % kHudsonVideoRingFrames : -1;
 }
 
+// Counts a picture as added to the ring.
 void HudsonVideoQueue_Added(HudsonVideoQueue *q)
 {
 	q->waiting++;
 }
 
+// The place of the oldest picture waiting, or -1 if there are none.
 int HudsonVideoQueue_PlaceToWrite(const HudsonVideoQueue &q)
 {
 	return q.waiting > 0 ? q.first : -1;
 }
 
+// Counts the oldest picture as written and moves on to the next.
 void HudsonVideoQueue_Written(HudsonVideoQueue *q)
 {
 	q->first = (q->first + 1) % kHudsonVideoRingFrames;
 	q->waiting--;
 }
 
+// Whether a film being written should stop here: when the file is full, the disk is full, or the disk will not say how much room is left.
 HudsonVideoStop HudsonVideo_ShouldStop(long long bytesSoFar, long long mostBytes, long long bytesFree)
 {
 	if (bytesSoFar >= mostBytes)
@@ -67,11 +75,13 @@ HudsonVideoStop HudsonVideo_ShouldStop(long long bytesSoFar, long long mostBytes
 	return kHudsonVideoGoOn;
 }
 
+// Whether there is room to start a film: room for the largest it might be as well as what is left alone. Not knowing is not room.
 bool HudsonVideo_DiskHasRoom(long long bytesFree, long long mostBytes)
 {
 	return bytesFree >= 0 && bytesFree - kHudsonVideoDiskToLeave >= mostBytes;
 }
 
+// Why a picture of this size cannot be recorded, in words, or nothing if it can.
 const char *HudsonVideo_WhyNotThisSize(int width, int height)
 {
 	if (width <= 0 || height <= 0)
@@ -92,11 +102,13 @@ const char *HudsonVideo_WhyNotThisSize(int width, int height)
 	return 0;
 }
 
+// How many bits a second to ask the encoder for: six for each pixel of the picture.
 int HudsonVideo_BitsPerSecond(int width, int height)
 {
 	return width * height * 6;
 }
 
+// Copies a picture's rows, four bytes a pixel, from a source with the given pitch into a packed buffer. False if the pitch is too small for the width.
 bool HudsonVideo_CopyPicture(uint8_t *to, int width, int height, const uint8_t *from, int pitch)
 {
 	if (pitch < width * 4)
@@ -118,6 +130,7 @@ static bool IsANameLetter(char c)
 	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
 }
 
+// Makes the name of a clip from the film's name (hudson-video-, then its letters, then .mp4) and the step that ended it, which may have only small letters, digits and '-'. False if either does not fit.
 bool HudsonVideo_ClipName(const char *filmName, const char *step, char *out, size_t outSize)
 {
 	static const char kStart[] = "hudson-video-";

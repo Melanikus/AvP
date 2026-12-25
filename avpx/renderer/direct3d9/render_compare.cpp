@@ -26,8 +26,10 @@
 #include <stdio.h>
 #include <string>
 
+// GlobalFrameCounter: the game's count of frames (avpx/engine/core/io.cpp), which says when frame N comes.
 extern int GlobalFrameCounter;
 
+// What the compare keeps between the lists of one frame, seen by this file only.
 namespace
 {
 	// The two pictures being drawn this frame, their depth buffers, and which frame they're for
@@ -41,6 +43,7 @@ namespace
 		UINT height = 0;
 		D3DFORMAT format = D3DFMT_UNKNOWN;
 
+		// Lets go of both pictures and both depth buffers, and forgets the frame they were for.
 		void Release()
 		{
 			for (int i = 0; i < 2; i++)
@@ -54,8 +57,10 @@ namespace
 		}
 	};
 
+	// pictures: this frame's two pictures and what goes with them (none until frame N).
 	ComparePictures pictures;
 
+	// PartName: the name a part of a render list goes by in the log and in the saved pictures' names.
 	const char *PartName(int part)
 	{
 		switch (part)
@@ -298,6 +303,8 @@ void RenderSeam_ScreenBeforeItsShown()
 	LogString(std::string("render screen: ") + (saved ? "saved " : "couldn't save ") + name);
 }
 
+// RenderSeam_CompareTheList: on frame N, draws this list both ways into the two pictures, compares them, says what differs and saves the
+// pictures (render_seam.h). Does nothing on any other frame, or when -dev -rendercompare=N was not given.
 void RenderSeam_CompareTheList(RenderList &list, int part)
 {
 	IDirect3DDevice9 *const device = d3d.lpD3DDevice;

@@ -1,32 +1,32 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the message naming the default sound device is written with a size limit, so it always fits;
 //   a sound volume is kept inside the volume table before the table is read
 //   a WAV file's size for its sound data is checked before the memory is asked for, and failing to
 //   get that memory now loses only that sound
 //   a WAV file with no sound data in it is refused; the search for it used to go round for ever
 //   an assert on the sound number that could never fail now tests what it says
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a level's room echo setting is checked against the list of echo settings before the list is read;
 //   a sound whose sample has been unloaded while it played counts as stopped, instead of being read through a pointer that's gone;
 //   a sound stream that failed to start can be let go of, and waiting on one that's stopping ends
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   a room's echo is as loud as its level says (reverb_choice.h); the amount used to be kept and never used, so every room had its full echo
-//   the Room echo setting turns the echo off, and is read from and written to the settings file ([Audio] Reverb). Reported by Bobblen;
-//   the setting follows the idea in his avp-forever (commit ccb453b), rewritten
+//   the Room echo setting turns the echo off, and is read from and written to the settings file ([Audio] Reverb).
+//   The setting follows the idea in Bobblen's avp-forever (commit ccb453b), rewritten
 //   the log says when the player goes into a room with a different echo, and a room's amount is compared as it's kept, so one out of
 //   range isn't taken for a new room on every frame
 //   the sound streams (AudioStream) moved, as they were, to openal_stream.cpp, so a test can build them on their own, and GetALFormat
 //   to openal_shared.h, which both files share. What a stream needs of the sound system's state is given by three small functions at
 //   the end of this file
-// Modified 2026-11-25 by Melanikus (Vasquez) for the AvP port:
+// Modified 2026-11-25 for the AvP port:
 //   a 3D sound is refused while there is no listener (no view yet, before a level makes one), instead of reading the view through a
 //   pointer that is 0 (tests/sound_no_listener_test.cpp)
-// Modified 2026-11-27 by Melanikus (Drake) for the AvP port:
+// Modified 2026-11-27 for the AvP port:
 //   a WAV's header is read in one place for both loaders (WavHeader_Read, wav_chunks.h) and checked against what the game plays and the
 //   file's own bytes before any memory is asked for its sound; a WAV that fails is refused with its name and reason in the log, where
 //   three asserts were, and one refused from a sound bank is stepped over, so the next sound is still found
-// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+// Modified 2026-11-30 for the AvP port:
 //   the list of sources is a fixed array that never moves, emptied when the sound system ends, once every sound stream has let go of
 //   its source; before, each start made it 255 longer, and growing it moved what the pointers held into it pointed at
 
@@ -67,23 +67,30 @@ struct SoundConfigTag
 	uint32_t	env_index;
 };
 
+// The table of loaded sounds, one place for each SOUNDINDEX.
 SOUNDSAMPLEDATA GameSounds[SID_MAXIMUM];
+// The table of playing sounds, SOUND_MAXACTIVE places.
 ACTIVESOUNDSAMPLE ActiveSounds[SOUND_MAXACTIVE];
+// An empty loaded-sound record, to put in a place when its sound is removed.
 SOUNDSAMPLEDATA BlankGameSound;
+// An empty playing-sound record, to put in a place when its sound ends.
 ACTIVESOUNDSAMPLE BlankActiveSound;
 
 // put openal globals here
 static ALCdevice  *device = 0;
+// OpenAL's context, made when the sound system starts.
 static ALCcontext *context = 0;
 //static bool eaxAvailable = false;
 static bool efxAvailable = false;
 
 
+// A point or direction in OpenAL's three floats.
 struct ALvector
 {
 	ALfloat x, y, z;
 };
 
+// Which way the listener looks and which way is up, for OpenAL.
 struct AlOrientation
 {
 	ALvector lookAt;
@@ -95,21 +102,32 @@ struct AlOrientation
 // sound system made 255 longer, and a vector that grows moves what's in it, so a pointer held across a start would point at memory that had
 // been let go of. PlatEndSoundSys empties it, once every stream has let go of its source (AudioStream_LetGoOfSources).
 static const size_t kMostSources = 255;
+// The list of OpenAL sources, fixed so that what holds a pointer to one never points at moved memory.
 static sndSource sourceList[kMostSources];
+// How many of the sources have been made.
 static size_t sourceCount = 0;
 
+// Where the listener (the player) is, for OpenAL.
 static ALvector playerPosition;
+// Which way the listener looks, for OpenAL.
 static ALvector playerLookAt;
+// The listener's orientation as OpenAL takes it.
 static AlOrientation playerOrientation;
+// How fast the listener moves, for the Doppler shift.
 static ALvector playerVelocity;
 
+// Kept from the older sound code: nothing sets it or reads it.
 static uint32_t	nOutputChannels = 0;
+// Kept from the older sound code: nothing sets it or reads it.
 static DWORD	channelMask = 0;
+// Kept from the older sound code: nothing sets it or reads it.
 static uint32_t	SoundMinBufferFree = 0;
+// True once OpenAL has started and sound can play.
 static bool		soundEnabled = false;
 
 // make common
 struct SoundConfigTag SoundConfig;
+// The platform's attenuation for each step of volume, in its own units, from VOLUME_MINPLAT (-10000) up.
 static const int32_t vol_to_atten_table[] = 
 {
 	-10000, -9922, -8502, -7672, -7083, -6626, -6252, -5936,
@@ -373,15 +391,17 @@ static const float pitch_to_frequency_mult_table [] =
 #if 0
 
 // use this structure for get/set all properties...
+// The properties of one EAX room echo: its size, density, volume, decay time and damping among them.
 typedef struct 
 {
     unsigned long environment;          // 0 to EAX_ENVIRONMENT_COUNT-1
     float fVolume;                      // 0 to 1
     float fDecayTime_sec;               // seconds, 0.1 to 100
     float fDamping;                     // 0 to 1
-} EAX_REVERBPROPERTIES;
+} EAX_REVERBPROPERTIES;   // the name the game uses for it
 
 
+// The numbers of the EAX room echoes, from the factory default and the standard rooms to the ones the game picks for a level.
 enum
 {
     EAX_ENVIRONMENT_GENERIC,                // factory default
@@ -491,6 +511,7 @@ enum
 
 
 
+// One room echo of the level's list: its properties and the OpenAL effect made from them.
 struct Environment {
 	EFXEAXREVERBPROPERTIES prop;
 	ALuint effect;
@@ -527,15 +548,22 @@ static Environment Sound_Enviroments[] =
 	{EFX_REVERB_PRESET_PSYCHOTIC, 0}
 };
 
+// How many room echoes there are, which has to be the number reverb_choice.h has a name for.
 const int kMaxReverbPresets = sizeof(Sound_Enviroments) / sizeof(Sound_Enviroments[0]);
 static_assert(kMaxReverbPresets == kReverbRoomKinds, "reverb_choice.h has a name for each kind of room in this list");
 
+// OpenAL's call that makes effect slots, found when the sound system starts.
 LPALGENAUXILIARYEFFECTSLOTS    alGenAuxiliaryEffectSlots;
+// OpenAL's call that deletes effects, found when the sound system starts.
 LPALDELETEEFFECTS              alDeleteEffects;
+// OpenAL's call that sets an integer of an effect slot.
 LPALAUXILIARYEFFECTSLOTI       alAuxiliaryEffectSloti;
+// OpenAL's call that deletes effect slots.
 LPALDELETEAUXILIARYEFFECTSLOTS alDeleteAuxiliaryEffectSlots;
+// OpenAL's call that sets a number of an effect slot, such as its gain.
 LPALAUXILIARYEFFECTSLOTF       alAuxiliaryEffectSlotf;
 
+// The OpenAL effect slot that all the room echo goes through.
 ALuint effectSlot;
 
 // The Room echo setting, as the row on the sound pages holds it: 1 on, 0 off. It's read from the settings file as sound starts.
@@ -557,18 +585,27 @@ void Sound_RoomEcho(float *ringSeconds, float *echoGain)
 // The gain the effect slot has now, so it's only set again when it changes. -1 until it has been set.
 static float reverbSlotGainNow = -1.0f;
 
+// How many sounds may play at once.
 static int SoundMaxHW = 128;
+// The game's own count of frames since the level started.
 extern int GlobalFrameCounter;
 
+// Would change a sound's pan. OpenAL pans by the sound's place, so nothing is done.
 static int PlatChangeSoundPan(int activeIndex, int pan);
+// Works out the frequency a sound has at a new pitch, from its frequency at a current pitch. Both pitches are held to the platform's range. 0 when sound is off.
 static int ToneToFrequency(int currentFrequency, int currentPitch, int newPitch);
 
+// The game's record of the player's body in the level.
 extern DISPLAYBLOCK *Player;
+// The game's description of the view being drawn: where the camera is and which way it looks.
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
+// Whether the game wants the Doppler shift on sounds.
 extern int DopplerShiftIsOn;
+// Whether sound is switched on, from the game.
 extern int SoundSwitchedOn;
 
 
+// Asks OpenAL for its last error and, if there is one, prints it in the console. Gives the error.
 ALenum AlCheckError()
 {
 	ALenum error = alGetError();
@@ -857,6 +894,7 @@ int PlatStartSoundSys()
 	return 1;
 }
 
+// Ends the sound: removes every sound, has every stream let go of its source, releases the sources, and closes OpenAL.
 void PlatEndSoundSys()
 {
 	// lets check all sounds are stopped and released here (important to handle alt+f4 close)
@@ -874,7 +912,7 @@ void PlatEndSoundSys()
 	}
 
 	// The list is empty again, every place as new, so the next start makes its sources in the same places, and none is left over to be
-	// handed out (before, each start made the list 255 longer: the owner's editor log, 255, 510, 765, 1,020 in one sitting)
+	// handed out (before, each start made the list 255 longer: 255, 510, 765, 1,020 in one sitting)
 	for (size_t i = 0; i < kMostSources; i++) {
 		sourceList[i] = sndSource();
 	}
@@ -896,16 +934,19 @@ void PlatEndSoundSys()
 	Con_PrintMessage("Uninitialised OpenAL successfully");
 }
 
+// Moves a playing sound to a byte position in its buffer.
 void SetBufferCurrentPosition(ACTIVESOUNDSAMPLE *activeSound, int position)
 {
 	alSourcei(activeSound->source->_alSource, AL_BYTE_OFFSET, position);
 }
 
+// Gives the byte position a playing sound has got to in its buffer.
 void GetBufferCurrentPosition(ACTIVESOUNDSAMPLE *activeSound, int *position)
 {
 	alGetSourcei(activeSound->source->_alSource, AL_BYTE_OFFSET, position);
 }
 
+// Whether a playing sound has a source to play on.
 bool CheckSoundBufferIsValid(ACTIVESOUNDSAMPLE *activeSound)
 {
 	if (activeSound->source) {
@@ -920,6 +961,7 @@ bool CheckSoundBufferIsValid(ACTIVESOUNDSAMPLE *activeSound)
 // heard: the listener's volume stays at 0 whatever the volume asked. Every sound keeps its own volume, which the echo reads.
 static bool soundUnheard = false;
 
+// For a scripted echo-sense run: sets the listener's volume to 0 and keeps it there, so that sounds play, and the echo can light them, but nothing is heard.
 void Sound_MakeUnheard()
 {
 	soundUnheard = true;
@@ -931,6 +973,7 @@ void Sound_MakeUnheard()
 	}
 }
 
+// Sets the listener's gain from the volume, unless the sounds are made unheard. Always true; with no sound it does nothing.
 int PlatChangeGlobalVolume(int volume)
 {
 	if (!soundEnabled) {
@@ -946,6 +989,7 @@ int PlatChangeGlobalVolume(int volume)
 	return 1;
 }
 
+// Finds a source that is free, gives it default values (pitch, gain, no looping) and takes it, or gives none.
 static sndSource* FindFreeSource()
 {
 	for (size_t i = 0; i < sourceCount; i++)
@@ -971,6 +1015,7 @@ static sndSource* FindFreeSource()
 	return NULL;
 }
 
+// Starts playing a sound of the table of playing sounds: takes a free source, gives it the sound's buffer and whether it loops, and its place (a 2D sound is placed relative to the listener, at the origin), joins it to the room echo, and plays it. SOUND_PLATFORMERROR if it cannot.
 int PlatPlaySound(int activeIndex)
 {
 	// check bounds of active sound index
@@ -1082,6 +1127,7 @@ int PlatPlaySound(int activeIndex)
 	return 1;
 }
 
+// Stops a sound and gives its source back. A sound with no source is already stopped.
 void PlatStopSound(int activeIndex)
 {
 	if (!soundEnabled) {
@@ -1121,6 +1167,7 @@ void PlatStopSound(int activeIndex)
 	ActiveSounds[activeIndex].source = NULL;
 }
 
+// Sets a playing sound's gain from the volume. A sound with no source is left alone.
 int PlatChangeSoundVolume(int activeIndex, int volume)
 {
 	if (ActiveSounds[activeIndex].source) {
@@ -1130,6 +1177,7 @@ int PlatChangeSoundVolume(int activeIndex, int volume)
 	return 1;
 }
 
+// Changes a playing sound's pitch: works out the new frequency from the sound's base frequency and its loaded pitch, and sets the source's pitch from it. A sound with no source is left alone.
 int PlatChangeSoundPitch(int activeIndex, int pitch)
 {
 	LOCALASSERT((pitch >= PITCH_MIN) && (pitch <= PITCH_MAX));
@@ -1161,6 +1209,7 @@ int PlatChangeSoundPitch(int activeIndex, int pitch)
 	return 1;
 }
 
+// Whether a sound has stopped: it has no source, or its source is no longer playing.
 int PlatSoundHasStopped(int activeIndex)
 {
 	// a sound with nothing to play it on has stopped, so the sound system can clear its slot
@@ -1180,6 +1229,7 @@ int PlatSoundHasStopped(int activeIndex)
 	return 0;
 }
 
+// Works out a 3D sound's loudness from its distance to the listener and puts its source at the sound's place, with the game's own attenuation, and looks after paused looping sounds. With no view yet there is no distance, so the sound is refused.
 int PlatDo3dSound(int activeIndex)
 {
 	VECTORCH relativePosn;
@@ -1285,6 +1335,7 @@ int PlatDo3dSound(int activeIndex)
 	return 1;
 }
 
+// Unloads a loaded sound: stops every playing sound that uses it, then deletes its buffer, frees its samples, clears its record and tells the echo sense to forget it.
 void PlatUnloadGameSound(SOUNDINDEX index)
 {
 	if ((index < 0) || (index >= SID_MAXIMUM)) {
@@ -1316,16 +1367,19 @@ void PlatUnloadGameSound(SOUNDINDEX index)
 	GameSounds[index].wavName.clear();
 }
 
+// Would change a sound's pan. OpenAL pans by the sound's place, so nothing is done.
 static int PlatChangeSoundPan(int activeIndex, int pan)
 {
 	return 1;
 }
 
+// How many sounds may play at once.
 unsigned int PlatMaxHWSounds()
 {
 	return SoundMaxHW;
 }
 
+// Puts a loaded sound's pitch within the platform's range and, when it is not the default pitch, moves the sound's base frequency by that pitch. It cannot be put on a source yet, because a source is only given at play time.
 void InitialiseBaseFrequency(SOUNDINDEX soundNum)
 {
 	int frequency = 0;
@@ -1350,6 +1404,7 @@ void InitialiseBaseFrequency(SOUNDINDEX soundNum)
 	GameSounds[soundNum].dsFrequency = frequency;
 }
 
+// Says in the console that a WAV is invalid, and gives 0.
 int ReturnInvalidWAV()
 {
 	Con_PrintError("Invalid WAV file");
@@ -1384,6 +1439,7 @@ static bool AllocateWavData(int soundNum, uint32_t nAudioBytes)
 	return GameSounds[soundNum].audioBuffer != NULL;
 }
 
+// Loads a WAV file as the sound of a number: opens the file, checks the header against what the game plays and against the file's own bytes before any memory is asked for, and reads the samples. 0 if it could not.
 int LoadWavFile(int soundNum, const std::string &fileName)
 {
 	// try open the file
@@ -1456,6 +1512,7 @@ int LoadWavFile(int soundNum, const std::string &fileName)
 	return 1;
 }
 
+// Loads the next sound of a sound bank, where the stream is, as the sound of a number: its name, then its WAV, whose header is checked against what the game plays and against the bank's own bytes before any memory is asked for. A sound that is refused or cannot all be read is stepped over where its size is known, so that the next one is still found. 1 when it loaded, 0 when not.
 int ExtractWavFile(int soundNum, FileStream &fStream)
 {
 	int64_t startOffset = 0;
@@ -1585,6 +1642,7 @@ static int ToneToFrequency(int currentFrequency, int currentPitch, int newPitch)
 	return newFrequency;
 }
 
+// Moves OpenAL's listener to where the player is and which way the player looks, and gives it the player's speed.
 void PlatUpdatePlayer()
 {
 	if (!soundEnabled) {
@@ -1687,6 +1745,7 @@ void PlatUpdatePlayer()
 	}
 }
 
+// Sets the room echo for the room the player is in: the number of the echo, from the level file and so held to the list, and how much of it, applied through the effect slot.
 void PlatSetEnviroment(unsigned int env_index, float reverb_mix)
 {
 	if (!efxAvailable) {
@@ -1740,23 +1799,27 @@ void PlatSetEnviroment(unsigned int env_index, float reverb_mix)
 	Reverb_ApplyGain();
 }
 
+// Would put the room echo back to its default. It does nothing.
 void ResetEaxEnvironment()
 {
 // TODO	PlatSetEnviroment(EAX_ENVIRONMENT_DEFAULT);
 }
 
+// Would turn on the use of 3D sound hardware, for a console command. It does nothing and says it worked.
 int PlatUse3DSoundHW()
 {
 	// only called by a console command
 	return 1;
 }
 
+// Would turn off the use of 3D sound hardware, for a console command. It does nothing and says it worked.
 int PlatDontUse3DSoundHW()
 {
 	// only called by a console command
 	return 1;
 }
 
+// Works out again the frequency of every playing sound, when sound is on.
 void UpdateSoundFrequencies()
 {
 	if (!soundEnabled) {
@@ -1789,11 +1852,13 @@ bool OpenAL_SoundIsOn()
 	return soundEnabled;
 }
 
+// Finds a free source for a stream, as the sounds find one.
 sndSource *OpenAL_FindFreeSource()
 {
 	return FindFreeSource();
 }
 
+// The OpenAL gain for a stream's volume, with a volume above the highest taken as one step above it.
 float OpenAL_StreamGain(uint32_t volume)
 {
 	return VolumeToGain((volume > (uint32_t)VOLUME_MAX) ? VOLUME_MAX + 1 : (int)volume);

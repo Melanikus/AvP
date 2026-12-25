@@ -1,24 +1,24 @@
-// Modified 2026-12-15 by Melanikus for the AvP port:
+// Modified 2026-12-15 for the AvP port:
 //   the timed steps (a gun= run's seconds, holdseconds=, crouchat=, the mirror pictures) count frames under -renderfixedtime (hudson_clock.h), and visionmode= and visionat= put a
 //   vision mode on at a frame
-// Modified 2026-12-01 by Melanikus (Frost) for the AvP port (the owner's order, "JUST RUN THE TESTS"):
+// Modified 2026-12-01 for the AvP port:
 //   a run no longer waits for nobody to have touched the machine (idle= is gone), a touch no longer ends it, and the result has no touched= any more
-// Modified 2026-11-19 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-19 for the AvP port:
 //   lanes=yes, the lane probe (hudson_lanes.h): HudsonLanesAreOn, its one alien moves while the level's own are kept still, and it ends the run
-// Modified 2026-11-18 by Melanikus (Drake) for the AvP port:
+// Modified 2026-11-18 for the AvP port:
 //   meetsagain= says where he is a second time, that many seconds after meets=yes's first reading (SayWhereHeIsAgainIfItIsTime)
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   the comment on what a run is for no longer points at a plan kept outside the repository (#151), and says where runs are asked for and read
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   watch=alien, holdfire=, alienat=, standat= and watchfrom= film the way an alien takes to reach him, with a camera beside it or at his eyes
 //   net= is refused on hudson-revive until its network code is written into main's
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   siege= has both players of a pair stand in a room against every kind of enemy the host can make, and a film of it has a clock on it
 //   every game of a pair run starts with a smoke test: the players turn to each other, and each checks it can see the other, before anything else the run does
 //   a fight's idle player looks at the fight
 //   a run's window goes on the second screen by the game's own doing, with a part of it for each game
 //   killkind=, killat= and killer= have one machine really kill a level's own named NPC, and each machine says what it saw
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   killer=nobody does all of that but the shooting, to watch a level's own NPC, such as a queen, fight a pair
 //   a run is held to 60 frames a second unless it asks otherwise, a frame that's late is made up by the next, and a run says what rate it really reached
 //   a run can play a level's own films, and say how the connection fared under one
@@ -38,7 +38,7 @@
 //   a gun=12 run goes on to the revolver's reloads and gun changes that its timed steps never reach
 //   each level says how many of each kind of strategy it holds, once it has settled
 //   botfight=: the host makes an NPC beside the joiner, the joiner fires at it, and both say what happens
-// Hudson: a marine the camera follows, so that the game can be measured with nobody at the keyboard. Written 2026-11-04 by Melanikus for the AvP port.
+// Hudson: a marine the camera follows, so that the game can be measured with nobody at the keyboard. Written 2026-11-04 for the AvP port.
 //
 // WHAT IT'S FOR: someone playing can't do the same thing twice, and can't stand in forty rooms every time the code changes. So a run starts a level by itself, does what it was asked, writes what it found,
 // and ends with a number a script can read. A run is asked for in words on the command line, after -dev -hudson: hudson_plan.h shows them and says what each one does. The
@@ -82,14 +82,14 @@
 // test the game itself makes for standing in a place, and he looks round it. If the middle has no floor, the log says how far off he is. If he goes, won't settle or moves during a hold, the log says so and the tour goes on to the next room, because someone's watching. Nothing can kill him.
 // tourfrom= starts at a room of that name and goes on to its neighbours. Without it, the tour spreads out over the whole of what joins up. holdseconds= holds each view for a number of real seconds, for someone watching.
 //
-// WHILE SOMEONE USES THE MACHINE. No run waits for the machine to be left alone, and a touch ends no run (since 2026-12-01, the owner: "JUST RUN THE TESTS"; until then a run waited
+// WHILE SOMEONE USES THE MACHINE. No run waits for the machine to be left alone, and a touch ends no run (since 2026-12-01; until then a run waited
 // for idle= seconds without a touch, and a touch ended it). machine=shared is for runs that don't measure time, like pictures and logs: the result line says machine=shared, and its timings
 // mean nothing. It waits for the screen as a player's game does, so it draws no more than can be seen. Every other promise stands. What a person does never reaches any run: the game doesn't listen to the mouse or the game pads, and the window ignores keys, buttons and the wheel.
 //
 // A window can be covered by another while someone works. Pictures don't care, because they come from the picture the card has just drawn, before it's sent to the window. If Windows takes the card away altogether, as a locked
 // screen can, the game waits to get it back, the way it does for a player, and the time limit ends the run if it never comes.
 //
-// THE USER'S OWN COPY. A run won't start in a Steam folder. steam=yes is the one way in, for a run the user starts from Steam to record. All the run writes goes in HudsonRun beside the exe, as anywhere else, and it never touches their Documents.
+// A PLAYER'S OWN COPY. A run won't start in a Steam folder. steam=yes is the one way in, for a run started from Steam to record. All the run writes goes in HudsonRun beside the exe, as anywhere else, and it never touches their Documents.
 // tools/hudson/run-hudson.ps1 won't do it, because that script empties folders. With steam=yes and anything else wrong with the words, it's still refused, with nothing written.
 //
 // A GUN. gun= with a slot number tries a marine's gun in the player's own hands, with nobody at the keyboard, and writes all it does to the log. It goes through what his hands go through: the same call as GIVEALLWEAPONS, the same requests as his keys, and the same weapon code. So a gun can be tried, and a crash found, without anyone at the machine. See Hudson_GunInput for the order things happen in. record=pictures saves a picture of each state the gun goes through, the first time it's there.
@@ -158,7 +158,7 @@
 #include "psndplat.h"
 #include "detaillevels.h"
 #include "networking.h"
-#include "relay_list.h"   // yespage=: HudsonTest_RelayListShowsTheYesPage (added 2026-11-10 by Melanikus (Third))
+#include "relay_list.h"   // yespage=: HudsonTest_RelayListShowsTheYesPage (added 2026-11-10)
 #include "enet/enet.h"
 #include <psapi.h>
 #ifdef USE_D3D9
@@ -172,9 +172,13 @@
 #include "pldnet.h"
 #include "platform_time.h"
 
+// The game's own number for this machine in a net game (the net code sets it).
 extern NetID AvPNetID;
+// The game's record of the room (module) the player is in, which the aliens' trail-following reads. A run moves it with the player.
 extern MODULE *playerPherModule;
+// The name of the level that is loaded, from the game.
 extern char LevelName[];
+// The game's own removal of an object that a player has picked up. A walk's "pickup" step calls it for the object it is told to pick up.
 extern void RemovePickedUpObject(STRATEGYBLOCK *objectPtr);
 extern bool NetLoopbackOnly;                                        // networking.cpp
 extern bool Net_AllowOneRemoteRelay(const char *address);           // networking.cpp: the one relay beyond this machine a run with net= may use
@@ -203,11 +207,11 @@ extern int InGameMenusAreRunning(void);                             // menus.cpp
 #include "pvisible.h"
 #include "pheromone.h"
 #include "pfarlocs.h"
-#include "alien_ways.h"   // AlienWays_PlaceOf, for the per-alien lines (added 2026-11-11, Third)
-#include "floor_is_lava.h"   // floorislava=off: the console's own FLOORISLAVA OFF (added 2026-11-11, Third)
-#include "stock_flags.h"     // stock=yes, and every flag's state in the log (added 2026-11-20, Vasquez)
-#include "savegame.h"        // save=: SaveGameRequest, the save the console's QUICKSAVE asks for (added 2026-11-23, Frost)
-#include "debug_view.h"      // normals=yes, wireframe=yes: the debug views, render only (added 2026-11-20, Drake)
+#include "alien_ways.h"   // AlienWays_PlaceOf, for the per-alien lines (added 2026-11-11)
+#include "floor_is_lava.h"   // floorislava=off: the console's own FLOORISLAVA OFF (added 2026-11-11)
+#include "stock_flags.h"     // stock=yes, and every flag's state in the log (added 2026-11-20)
+#include "savegame.h"        // save=: SaveGameRequest, the save the console's QUICKSAVE asks for (added 2026-11-23)
+#include "debug_view.h"      // normals=yes, wireframe=yes: the debug views, render only (added 2026-11-20)
 
 extern int WireFrameMode;      // d3d_render.cpp: Rebellion's own WIREFRAMEMODE (1 the environment, 2 the objects, 3 both)
 extern int NormalLinesOn;      // d3d_render.cpp: the NORMAL LINES view (normal_lines.h), J with -dev
@@ -219,6 +223,7 @@ void ShadowLights_ForTheResult(char *line, int size);   // kshape.cpp
 
 // lampat=wide: about a marine's shoulder width out from his eyes, and a bit up, in millimetres
 static const float kHudsonLampWideAcross = 500.0f;
+// How far above his eyes, in millimetres, the lamp is put when lampat=wide.
 static const float kHudsonLampWideUp = 200.0f;
 #include "hudson_video_writer.h"
 #include "surface_pictures.h"
@@ -230,7 +235,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "hudson_plan.h"
 #include "hudson_clock.h"   // HudsonClock::Now: the clock the timed steps count on
 #include "render_seam.h"    // RenderSeam_FixedTime: -renderfixedtime
-#include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19 by Melanikus (Frost))
+#include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19)
 #include "custom_maps.h"
 #include "hmodel.h"
 #include "weapon_hooks.h"
@@ -321,19 +326,32 @@ static DWORD HudsonRunClock()
 	return HudsonClock::Now(RenderSeam_FixedTime, GlobalFrameCounter, (uint32_t)Platform_TickCount(), &last);
 }
 
+// True from the moment a run's own start reads its plan and accepts it, to the end of the process. Every Hudson_ function checks it first, so that outside a run each does nothing.
 bool HudsonRunIsOn = false;
+// break=prisms (hudson_plan.h): the shadow prisms are not sent to the graphics card, so that the vision check can be seen to notice. The renderer reads it.
 bool HudsonBreaksPrisms = false;
+// True when the plan visits rooms (rooms=): the run's marine is then in the level, and the game's code leaves him to the run.
 bool HudsonMarineIsOn = false;
+// True when the level's aliens and marines are kept still for a gun run that has an alien or a marine to hit, and for the flame rate test, so that only what is being measured changes. The game's keeping-still code reads it.
 bool HudsonPeopleStandStill = false;
+// deathway= (hudson_plan.h): the number, on the game's list of deaths, of the one way every creature dies, or -1 to leave the way to the game. The game's creature code reads it.
 int HudsonWayOfDying = -1;
+// True only in a run that asked for a fight (combat=). Then nothing in the world is kept still, and the marine can have a target like any other. The game's marine and keeping-still code read it.
 bool HudsonWorldIsLive = false;
+// still=yes (hudson_plan.h): on a walk, or a look at the sun with no walk, the level's own creatures are kept still. The game's keeping-still code reads it.
 bool HudsonWalkKeepsStill = false;
+// holdfire=yes (hudson_plan.h): in a watched fight he never fires, so that the alien gets to him. The game's marine code reads it.
 bool HudsonMarineHoldsFire = false;
+// True when the lane probe (lanes=, hudson_lanes.h) keeps the level's own creatures still and lets only its own alien move. It stays off for lanes=watch with no supply, where nothing is kept still.
 bool HudsonLanesAreOn = false;
 
+// How often the watchdog thread wakes to look at the run, in milliseconds.
 static const DWORD kWatchdogLooksEveryMilliseconds = 50;
+// The name of the folder, beside the program, that a run writes into.
 static const char kRunFolderName[] = "HudsonRun";
+// The name of the file in which a run says how it ended (WriteResult).
 static const char kResultFileName[] = "hudson-result.txt";
+// The name of the file in which a run notes its window's size and place, one line each time it is written.
 static const char kWindowFileName[] = "hudson-window.txt";
 
 // These count frames, which go by at whatever speed the machine manages until a run has a fixed clock. So a moment here is a different time on a different machine, and that's fine: it only has to be long enough.
@@ -354,41 +372,61 @@ static const DWORD kMillisecondsBetweenAliens = 2000;    // long enough to see t
 static const DWORD kMillisecondsAfterTheKill = 5000;     // long enough to see what's left
 static const DWORD kMillisecondsBeforeAFightHasStalled = 20000;   // the longest the first run went between hurting an alien and hurting it again, in a fight that went on to end, was under 7 seconds
 static const int kBlowsToLog = 20;              // enough to show they're landing, and the result line has how many there were
+// How many frames go by between one fight line and the next in the log.
 static const int kFramesBetweenFightReports = 60;
 static const int kAlienDistances[] = { 7000, 5000, 3000 };   // how far from him to try to make it, in millimetres, furthest first, so that he has time to see it coming
+// How many directions are tried, one after another, when looking for a clear spot to make an alien (a full turn divided in this many).
 static const int kWaysToTryForTheAlien = 8;
 static const int kRoomBehindTheAlien = 1000;    // it needs somewhere to stand, so the way has to stay clear this far past it
 static const int kChestHeight = 800;            // how far above where he stands to look from, so that a look along the floor doesn't hit the floor
+// How far behind the marine, in millimetres, the camera stands when it films him from behind.
 static const int kCameraBehindHim = 2500;
 static const int kCameraAboveHisEyes = 400;     // the game adds eye height itself, later on. This is only to see over his shoulder
 static const int kCameraOffAWall = 200;         // how far short of a wall the camera stops, so that it doesn't see through it
 
+// The plan that this run is doing: what it was told to do on the command line, once read and checked (HudsonPlan_Read).
 static HudsonPlan plan;
+// Where the player was last moved to follow the marine, so it is moved again only after he has walked kPlayerFollowsEvery on.
 static VECTORCH playerFollowedTo = { 0, 0, 0 };
+// The words of the plan's refusal if it could not be read or was not allowed, and 0 if it was accepted.
 static const char *refusalFromReading = 0;
+// The marine episode number of the level the plan names, which the game wants for its briefing and statistics. -1 before it is known.
 static int episode = -1;
+// The number of the built-in environment (level) the plan names, or -1 before it is known or when the plan names none.
 static int environment = -1;
+// Where the custom map the plan names (custommap=) is in the game's list of custom maps, or -1 when there is none.
 static int customMapPlace = -1;
 // custommap=: how far the run got with its map, for the result (custommap_stage) and for levelstart=: "listed" once the game finds it as the
 // Custom maps page does, "page" once the page is shown with it chosen, "starting" once the menus start the level, "inlevel" at the level's first
 // frame. One word at a time, set on the game's thread and read on the watchdog's, so a pointer to a fixed word is all that's shared (#229)
 static const char *volatile customMapStage = "none";
 static int menuReadMaps = 0, menuReadSums = 0, menuReadPictures = 0;   // menuread=all: the maps the page listed, and of them, those whose sum and picture it read
+// When the run started, by the machine's tick clock in milliseconds. The watchdog measures the run's time limit from it.
 static DWORD startedAt = 0;
 
+// The code the process ends with: kHudsonExitFinished until something that ends the run sets another.
 static int exitCode = kHudsonExitFinished;
 
 // The smoke test: see Hudson_SmokeTest. Each level, and each restart, has one. The first failure on any level is what the run says.
 static bool smokeIsOver = false;
+// True on the frame after the smoke test has its verdict, because its picture is taken at the end of that frame.
 static bool smokeIsFinishing = false;
+// True when the joiner was moved over to the host because they started too far apart to see each other. It is moved back at the end.
 static bool smokeWentOver = false;
+// When someone else first appeared in the game, by the tick clock, or 0 before that. The time a body may take to come is counted from it.
 static DWORD smokeWaitingSince = 0;
+// When the other player's body was first seen, by the tick clock, or 0 before that.
 static DWORD smokeSawThemAt = 0;
+// Where the joiner stood before the smoke test moved the joiner next to the host, so the joiner can be put back.
 static VECTORCH smokeCameFrom;
+// How many levels have passed the smoke test so far in this run, for the result.
 static int smokeLevelsPassed = 0;
+// True once the smoke test has passed on the level now being played.
 static bool smokePassedThisLevel = false;
+// The words of the first smoke test failure of the run, or empty, for the result.
 static char smokeFailure[160] = "";
 
+// Forgets the last smoke test so that the next level, or a restart, has one of its own.
 static void Hudson_SmokeTestStartsAgain()
 {
 	smokeIsOver = false;
@@ -398,15 +436,21 @@ static void Hudson_SmokeTestStartsAgain()
 	smokeSawThemAt = 0;
 	smokePassedThisLevel = false;
 }
+// The frames each second this run has averaged, leaving out any gap of a second or more (a level loading or a film playing), or 0 before any were timed. Declared here, defined further down.
 static double FramesEachSecondReached();
+// How many frames the game has finished since the run began. The watchdog reads it from another thread.
 static volatile LONG framesDone = 0;
 static volatile LONG resultIsWritten = 0;     // only the first to end the run gets to say how it ended
 static volatile LONG resultIsOnDisk = 0;      // and this says it has finished saying it
 static volatile LONG levelHasEnded = 0;       // set by EndTheLevel: what the run does in the level (walk, gun, play, the frames watch) stops then
+// How many of those frames the game's window had the focus for, for the result.
 static volatile LONG framesWithTheFocus = 0;
+// Where the mouse pointer was when the run started, to say at the end whether it has moved.
 static POINT mouseAtStart = { 0, 0 };
+// True when mouseAtStart could be read. Windows will not say where the pointer is if the screen is locked.
 static bool mouseAtStartIsKnown = false;
 
+// Where the run's marine is in what the run does with him. A run goes through these in order, and a plan may skip some.
 enum MarineStage
 {
 	kMarineNotMade,
@@ -418,6 +462,7 @@ enum MarineStage
 	kMarineFinished
 };
 
+// What has become of the alien the run made: not yet made, alive, dead, or taken away because the fight stalled.
 enum EnemyState
 {
 	kEnemyNotMade,
@@ -426,53 +471,83 @@ enum EnemyState
 	kEnemyTakenAway
 };
 
+// Which of the MarineStage steps the run is in now.
 static MarineStage marineStage = kMarineNotMade;
+// The game's name for the marine the run made, which finds him again in the level's list.
 static char marineName[SB_NAME_LENGTH] = { 0 };
+// Where the marine was at the end of the last frame, so the log can say where he was last seen when he is gone.
 static VECTORCH marinePlaceLastFrame = { 0, 0, 0 };
+// Which view of the room the run is on (counting from 0): the camera's way of looking at the place he stands.
 static int viewNow = 0;
+// When he was last put at a view and began to settle, by the tick clock.
 static DWORD settlingSince = 0;
 static long framesSettling = 0;   // the frames since he was last put at a view and began to settle (MillisecondsSettling)
+// When the log last said that he was still settling.
 static DWORD lastSettlingReportAt = 0;
 static VECTORCH toldToFaceFrom = { 0, 0, 0 };   // where he was when he was last told which way to face
+// When the present hold began, by the run's clock. A hold is the time the marine stands at a view while its picture is taken.
 static DWORD holdStartedAt = 0;
+// True once the hold's picture has been taken, so that it is taken once.
 static bool pictureTakenThisHold = false;
+// How many flares the run threw (the plan's flares), for the result.
 static long flaresThrown = 0;
 static long cloakedPredatorsMade = 0;   // cloak=yes: how many were really made
 static STRATEGYBLOCK *cloakedPredatorMade = 0;   // the last one made, to know whether it is still in the level
 static int plotFilmState = 0;   // plotfilm=: 0 not fired, 1 fired and the film was playing, 2 fired and it was not
 // save= (SaveIfItIsTime): what came of the save, and the save file's name (its last part only: the folders are the player's), for the result
 static const char *saveSaid = "not-yet";
+// The last part of the save file's name that save= made, or empty before it did, for the result.
 static char saveFileName[MAX_PATH] = { 0 };
 // loadat= (LoadIfItIsTime): what came of the load, for the result (AvP #419; added 2026-12-08 for the AvP port)
 static const char *loadSaid = "not-yet";
 // saveafterload= (SaveAfterLoadIfItIsTime): what came of the second save and its file's name, and when loadat='s load ended (added 2026-12-22 for the AvP port)
 static const char *saveAfterLoadSaid = "not-yet";
+// The last part of the second save file's name (saveafterload=), for the result.
 static char saveAfterLoadFileName[MAX_PATH] = { 0 };
+// When load= finished loading, by the tick clock, or 0 before then. saveafterload= counts its wait from it.
 static DWORD loadEndedAt = 0;
+// The way he was told to face, across the level: its x part, as a length from where he stands. With wantedZ.
 static int wantedX = 0;
+// The way he was told to face: the z part of it (see wantedX).
 static int wantedZ = 0;
+// How many frames the marine has been in the stage he is in now.
 static int framesInThisStage = 0;
+// How many frames in a row he has stood still and faced the way he was told. kFramesToSettle of them settle him.
 static int framesSettled = 0;
+// Which way of drawing is being held now, as a number in the plan's list of ways to compare.
 static int caseNow = 0;
+// The wall being looked at: the x part of the direction from the floor spot to it.
 static int wallTowardsX = 0;
+// The wall being looked at: the z part of that direction.
 static int wallTowardsZ = 0;
+// The x of the floor spot in front of the wall where the marine stands.
 static int wallStandX = 0;
+// The z of the floor spot in front of the wall where the marine stands.
 static int wallStandZ = 0;
+// How many rooms the run has reached on its tour. Another thread reads it for the result.
 static volatile LONG roomsReached = 0;
+// How many views the run has finished, each the camera's way of looking at one place. Another thread reads it for the result.
 static volatile LONG viewsDone = 0;
+// How many pictures the run has saved. Another thread reads it for the result.
 static volatile LONG picturesSaved = 0;
+// True when a picture of the screen is to be taken at the end of this frame (Hudson_TakePictureIfDue).
 static bool pictureIsDue = false;
+// True when the checks of what is drawn (vision=) are to be made at the end of this frame.
 static bool visionIsDue = false;
+// True once the vision checks have been made in this hold, so that they are made once.
 static bool visionTakenThisHold = false;
+// The vision counters, one count each for the result line (see hudson_vision.h for what each counts). This one is how many views were checked.
 static LONG visionViews = 0, visionReadsFailed = 0, visionMirrored = 0, visionNoNormal = 0, visionNoDistance = 0, visionHoles = 0, visionNothingDrawn = 0, visionRaysAgree = 0, visionRaysCompared = 0, visionNoShadows = 0, visionScreenDiffers = 0, visionScreenCompared = 0, visionScreenTooDark = 0, visionDoorRaysAgree = 0, visionDoorRaysCompared = 0, visionRaysAtBacks = 0, visionHolesAtBacks = 0;
 
 // The fight. The ones another thread can read are for the result line, which can be written from there.
 static char alienName[SB_NAME_LENGTH] = { 0 };
 static char otherAlienNames[kHudsonMostTogether - 1][SB_NAME_LENGTH];   // together=: the aliens made with the first one. See "WATCHING AN ALIEN"
+// How many of the other aliens of a together= fight have been made so far.
 static int otherAliensMade = 0;
 static VECTORCH togetherFirst;          // where the first was made, which the others are made round
 static DWORD togetherFirstAt = 0;       // when, by this machine's clock
 static int togetherTried = 0;           // how many of the others have had their turn, made or not
+// True once the log has said how many aliens a together= fight made.
 static bool togetherSaidHowMany = false;
 
 // What a watched fight has found so far: see "WATCHING AN ALIEN", further down.
@@ -483,43 +558,68 @@ enum WatchSurface
 	kWatchCeiling
 };
 
+// When the watch of the present alien began, by the tick clock.
 static DWORD watchStartedAt = 0;
 static DWORD watchFirstBlowAt = 0;          // 0 until the alien's first blow lands on him
+// How many whole seconds of the watch the log has already said something about.
 static int watchSecondsLogged = 0;
+// Where the alien was the last time it was looked at, to count how far it has moved since.
 static VECTORCH watchLastPlace;
+// True once watchLastPlace has a place in it.
 static bool watchHasLastPlace = false;
 static LONG watchMillimetres[3] = { 0, 0, 0 };   // how far it went on each kind of surface, by WatchSurface
 static LONG watchReachedMilliseconds = -1;       // how long after it was made its first blow landed, or -1
 static LONG watchRoomsSeeEachOther = -1;         // 1 if his room and the alien's are the same or either is visible from the other when it's made, 0 if not, -1 before
-static char watchAlienName[SB_NAME_LENGTH];      // the watched alien's own name, so only its own blows count as its (added 2026-11-11, Third)
+static char watchAlienName[SB_NAME_LENGTH];      // the watched alien's own name, so only its own blows count as its (added 2026-11-11)
+// True once watchAlienName has the watched alien's name.
 static bool watchAlienNamed = false;
 // The alien whose claw is landing right now (Hudson_AlienStrikes), or none: set just before its damage and cleared just after, on the game's
-// thread, so a blow is put down to the alien that struck it (added 2026-11-11 by Melanikus (Third) for the AvP port)
+// thread, so a blow is put down to the alien that struck it (added 2026-11-11 for the AvP port)
 static const STRATEGYBLOCK *strikingAlien = 0;
 
+// The words the log uses for the three kinds of surface, in the order of WatchSurface.
 static const char *const kWatchSurfaceWords[3] = { "floor", "wall", "ceiling" };
+// Which EnemyState the alien is in. Another thread reads it for the result.
 static volatile LONG enemyState = kEnemyNotMade;
+// 1 once the marine has taken the alien as the thing he shoots at, for the result.
 static volatile LONG tookTheAlienAsATarget = 0;
+// How many shots the marine has fired in the fight, counted from the fall of his clip, for the result.
 static volatile LONG shotsFired = 0;
+// How many times the alien was hurt, for the result.
 static volatile LONG timesItWasHurt = 0;
+// How many blows of the alien's have landed on him, for the result.
 static volatile LONG blowsOnHim = 0;
+// How many times acid has landed on him, for the result.
 static volatile LONG acidOnHim = 0;
+// How many aliens have been killed in the fight, for the result.
 static volatile LONG aliensKilled = 0;
+// How many fights ended because nobody was hurt for kMillisecondsBeforeAFightHasStalled, for the result.
 static volatile LONG fightsStalled = 0;
+// When the alien was last hurt, by the tick clock. A fight with nothing hurt for too long counts as stalled.
 static DWORD alienLastHurtAt = 0;
+// How many aliens the run has made in the fight so far.
 static int aliensMade = 0;
+// True once the marine has taken the alien that is now in the level as his target.
 static bool thisAlienIsHisTarget = false;
+// How many rounds were in his clip at the end of the last frame, so a fall in it counts the shots.
 static int clipLastFrame = 0;
+// The alien's health at the end of the last frame, so a fall in it counts as being hurt.
 static int alienHealthLastFrame = 0;
+// When the present part of the fight began (the wait before the alien, or the time after the kill), by the tick clock.
 static DWORD thisPartOfTheFightStartedAt = 0;
+// True once the log has said that the first shot was fired.
 static bool saidTheFirstShot = false;
+// The name for the next fight picture to be saved, made from the alien's number and what the picture shows.
 static char fightPictureName[32] = { 0 };
 static char walkPictureName[16] = { 0 };   // a walk's pictures: see "A WALK"
 
 // What was really drawn at the end of the last frame, for the result, which another thread can be writing. Asking the game itself is only for the thread that draws. -1 is before there's been a frame.
 static volatile LONG lightingDrawn = -1;
+// 1 if shadows were drawn at the end of the last frame, 0 if not, or -1 before there was a frame.
 static volatile LONG shadowsDrawn = -1;
+// How many frames of the level had a static scene's walls drawn, as the static scene says it, for the result.
 static volatile LONG staticFramesWithWalls = 0;
+// How many frames of the level asked for the static scene, for the result.
 static volatile LONG staticFramesAsked = 0;
 
 // Is the mouse where it was when the run started? Windows won't say if the screen is locked, and then this doesn't guess.
@@ -568,6 +668,7 @@ static int MainScreenWidth()
 #endif
 }
 
+// The height of the main screen, which a window asked for has to fit in. A system with no screen of its own says a size no window can exceed.
 static int MainScreenHeight()
 {
 #ifdef _WIN32
@@ -578,6 +679,7 @@ static int MainScreenHeight()
 }
 
 #ifdef USE_D3D9
+// The words "on", "off" or "unknown" for whether the graphics card waits for the screen's refresh before it shows a frame, as the game asked it, for the result.
 static const char *WhetherItWaitsForTheScreen()
 {
 	if (d3d.d3dpp.BackBufferWidth == 0)
@@ -588,11 +690,13 @@ static const char *WhetherItWaitsForTheScreen()
 	return d3d.d3dpp.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? "off" : "on";
 }
 
+// The width of the back buffer the graphics card was given, or 0 when no card was given one.
 static unsigned int ScreenWidthGiven()
 {
 	return d3d.d3dpp.BackBufferWidth;
 }
 
+// The height of the back buffer the graphics card was given, or 0 when no card was given one.
 static unsigned int ScreenHeightGiven()
 {
 	return d3d.d3dpp.BackBufferHeight;
@@ -604,27 +708,32 @@ static const char *WhetherItWaitsForTheScreen()
 	return "unknown";
 }
 
+// The width of the back buffer the graphics card was given, or 0 when no card was given one.
 static unsigned int ScreenWidthGiven()
 {
 	return 0;
 }
 
+// The height of the back buffer the graphics card was given, or 0 when no card was given one.
 static unsigned int ScreenHeightGiven()
 {
 	return 0;
 }
 #endif
 
+// The word for the lighting that was drawn, as the result line says it, or "unknown" before a frame.
 static const char *WordForLightingDrawn()
 {
 	return lightingDrawn < 0 ? "unknown" : Lighting_Word(lightingDrawn);
 }
 
+// "on", "off" or "unknown" for whether shadows were drawn, as the result line says it.
 static const char *WordForShadowsDrawn()
 {
 	return shadowsDrawn < 0 ? "unknown" : shadowsDrawn ? "on" : "off";
 }
 
+// The word for what became of the alien, as the result line says it: dead, alive, stalled or none.
 static const char *WordForTheEnemy()
 {
 	return enemyState == kEnemyDead ? "dead" : enemyState == kEnemyAlive ? "alive" : enemyState == kEnemyTakenAway ? "stalled" : "none";
@@ -636,16 +745,19 @@ static const char *WordForTheEnemy()
 // another way, so whatever comes later adds a line of its own, saying what really happened. The exit code Windows reports is always the last word.
 // A run's film. See hudson_video.h. The file's name has the time in it, so that a run started by hand can't write over the last one. run-hudson.ps1 moves it to the folder it keeps a run in.
 static char videoName[128] = { 0 };
+// The film's counters for the result: how many pictures were taken for it, the time those took in total, and the longest one, in microseconds.
 static volatile LONG videoGrabs = 0, videoGrabMicroseconds = 0, videoGrabWorstMicroseconds = 0;
 
 // film=menus (hudson_plan.h): the film starts at the menus and is cut into clips, each named after the step that ends it
-// (TakeVideoFrame). Only the game's own thread touches these. Added 2026-11-10 by Melanikus (Third) for the AvP port.
+// (TakeVideoFrame). Only the game's own thread touches these. Added 2026-11-10 for the AvP port.
 static char clipEndsAt[64] = "";   // the picture of the menus whose clip ends at the next frame given to the film (Hudson_SaveThePage)
 static int clipNumber = 0;         // the clip being filmed, from 1
 static char filmStamp[32] = "";    // when the first clip started: the same in every clip's name, so a run's clips sort together
 static bool filmGivenUp = false;   // a clip didn't finish in time, so the writer can't start again, and the rest of the run has no film
+// 1 once the log has said that the film writer stopped, and 1 once it has said that pictures were dropped, so each is said once.
 static volatile LONG videoSaidItStopped = 0, videoSaidItDropped = 0;
 
+// Says in the log, once each, that the film writer stopped, and that it fell behind and pictures were dropped.
 static void SayIfTheVideoHasNews(const HudsonVideoFacts &facts)
 {
 	if (facts.stopped[0] != 0 && InterlockedExchange(&videoSaidItStopped, 1) == 0)
@@ -699,6 +811,7 @@ static void WaitForTheResultToBeOnDisk()
 // net=: how far this one has got. See Hudson_NetSay.
 static char netStage[160] = "it hasn't got as far as the network";
 
+// Writes the result file, which says how the run ended, in one line a script can read. Only the first call writes it whole; a later one adds a line of its own, because what comes after can still change the story.
 static void WriteResult(const char *howItEnded, int code)
 {
 	bool const isTheFirst = InterlockedExchange(&resultIsWritten, 1) == 0;
@@ -811,7 +924,7 @@ static void WriteResult(const char *howItEnded, int code)
 		{
 			fprintf(file, "net=%s net_stage=%s\n", plan.netMode == kHudsonNetHost ? "host" : "join", netStage);
 
-			// The one relay beyond this machine the run let through, by the address its name gave: the user's own server's, never a player's.
+			// The one relay beyond this machine the run let through, by the address its name gave: a tester's own server's, never a player's.
 			// ENet keeps the first of its four numbers in the lowest byte (see IsThisMachinesOwnAddress in networking.cpp).
 			uint32_t const remoteRelay = Net_RemoteRelayAddress();
 
@@ -836,7 +949,7 @@ static void WriteResult(const char *howItEnded, int code)
 
 		if (plan.play)
 		{
-			char playLine[260];   // play_flares= made the line longer than 200 (Frost 11-20)
+			char playLine[260];   // play_flares= made the line longer than 200
 
 			HudsonPlay_ForTheResult(playLine, (int)sizeof(playLine));
 			fprintf(file, "%s\n", playLine);
@@ -893,11 +1006,16 @@ static void EndAtOnce(const char *howItEnded, int code)
 // When frames stop with nothing on the log to say why, this says what Windows thinks the game's thread is doing. Holding a
 // window by its title bar, or a menu on it, keeps that thread inside Windows, where no frame can start.
 static const DWORD kFramesHaveStoppedAfterMilliseconds = 5000;
+// The number of the thread the game runs on, so the watchdog can ask Windows what that thread is doing.
 static DWORD gameThread = 0;
+// The frame count the watchdog saw last time it looked.
 static LONG framesLastSeen = 0;
+// When the watchdog last saw the frame count change, by the tick clock.
 static DWORD framesLastMoved = 0;
+// True once the log has said that frames stopped, so it is said once for each stop.
 static bool saidFramesStopped = false;
 
+// Looks at whether frames are still coming. Says once in the log when none has for kFramesHaveStoppedAfterMilliseconds and what Windows thinks the game's thread is doing, and says when they come back.
 static void WatchForFramesStopping()
 {
 	LONG const frames = framesDone;
@@ -945,11 +1063,12 @@ static void WatchForFramesStopping()
 #endif
 }
 
-// #198, a clean early stop (added 2026-11-10 by Melanikus (Third) for the AvP port): whether a hudson-stop file in the run's own folder
+// #198, a clean early stop (added 2026-11-10 for the AvP port): whether a hudson-stop file in the run's own folder
 // asks the run to end (hudson_plan.h, HudsonPlan_StopFileCounts says which files count). Only the file's kind and date are looked at,
 // never what's in it. One that doesn't count is said once in the log, and left alone.
 static long long runStartedFileTime = 0;
 
+// True when a stop file in the run's own folder asks the run to end. Only its kind and its date are looked at, never what is in it; one that does not count is said once in the log and left alone.
 static bool AStopFileAsksToEnd()
 {
 	static bool saidIgnored = false;
@@ -986,6 +1105,7 @@ static bool AStopFileAsksToEnd()
 	return false;
 }
 
+// The watchdog's thread. It runs beside the game, wakes every kWatchdogLooksEveryMilliseconds, and ends the run when its time is over, when the first frame is late, when a stop file asks, or when the game's thread has stopped for good, so that a run that has stuck still ends and says why.
 static unsigned __stdcall WatchdogThread(void *)
 {
 	DWORD stopLookedAt = 0;
@@ -1024,6 +1144,7 @@ static unsigned __stdcall WatchdogThread(void *)
 	}
 }
 
+// The first thing the game does with the command line: finds out whether this is a run and reads its plan. A copy of the game that a run must not touch ends here with nothing written, and the exit code is the only answer.
 void Hudson_ReadCommandLine(const char *commandLine)
 {
 	if (!HudsonPlan_IsAskedFor(commandLine))
@@ -1061,6 +1182,7 @@ void Hudson_ReadCommandLine(const char *commandLine)
 // The part of the first screen that isn't the main one left free by any taskbar, in the game's own numbers. False if there's only one screen. Defined further down.
 static bool Hudson_FindTheSecondScreen(RECT *area);
 
+// Once the log can be written to: checks what can be checked before the run starts, starts the watchdog, and gives back an exit code to stop with at once, or 0 to carry on. A normal game always gets 0.
 int Hudson_CheckBeforeStarting()
 {
 	if (!HudsonRunIsOn)
@@ -1078,15 +1200,15 @@ int Hudson_CheckBeforeStarting()
 	}
 
 	// floorislava=off: the run types the console's own FLOORISLAVA OFF, read by the console's own rule (floor_is_lava.h), before any level
-	// starts, as each level's start reads what was asked. The 1999 side of a film since the flip. Added 2026-11-11 by Melanikus (Third).
+	// starts, as each level's start reads what was asked. The 1999 side of a film since the flip. Added 2026-11-11.
 	if (plan.floorIsLavaOff)
 	{
 		FloorIsLava_FromWords("OFF", &FloorIsLavaAsked);
 	}
 
-	// stock=yes: every flag of stock_flags.h off, before any level (the owner 2026-11-20: "we need any new behavior we added behind a flag in AVPX or these
+	// stock=yes: every flag of stock_flags.h off, before any level ("we need any new behavior we added behind a flag in AVPX or these
 	// tests mean nothing"). Every run then writes each flag's state to the log, before any level, for the run's reader to check: "flags: floorislava=off
-	// newdynamiccollisions=off farlocs4thcorner=off pheromonedoor=off nearwake=off (stock)". Added 2026-11-20 by Melanikus (Vasquez).
+	// newdynamiccollisions=off farlocs4thcorner=off pheromonedoor=off nearwake=off (stock)". Added 2026-11-20.
 	if (plan.stock)
 	{
 		StockFlags_AllStock();
@@ -1110,7 +1232,7 @@ int Hudson_CheckBeforeStarting()
 	LogString(std::string("hudson: ") + StockFlags_Words() + "; " + DebugView_Words());
 
 	// yespage=: this run's line waits for the run's own Yes on the yes page, as a player's does, and that yes is held for the run alone
-	// (relay_list.h). Here, before the menus, so the list can't have started yet. Added 2026-11-10 by Melanikus (Third) for the AvP port.
+	// (relay_list.h). Here, before the menus, so the list can't have started yet. Added 2026-11-10 for the AvP port.
 	if (plan.yesPage != kHudsonYesPageNone)
 	{
 		HudsonTest_RelayListShowsTheYesPage();
@@ -1181,11 +1303,11 @@ int Hudson_CheckBeforeStarting()
 		}
 
 		// A run is a test with nobody at the host to answer, so the host lets every joiner in without asking (the request to join, version 114).
-		// Modified 2026-11-09 by Melanikus for the AvP port: unless the run asks to answer as a player does, with answer= (hudson_plan.h)
+		// Modified 2026-11-09 for the AvP port: unless the run asks to answer as a player does, with answer= (hudson_plan.h)
 		Net_LetEveryJoinerIn(plan.answerPress == kHudsonAnswerNone);
 
 		// Server #14's run through a relay on another machine: the one relay the run may use beyond this machine, by its address (hudson_plan.h;
-		// modified 2026-11-10 by Melanikus for the AvP port, #175: a servers.cfg line's address, never a name)
+		// modified 2026-11-10 for the AvP port, #175: a servers.cfg line's address, never a name)
 		if (plan.remoteRelay[0] && !Net_AllowOneRemoteRelay(plan.remoteRelay))
 		{
 			WriteResult("remoterelay= isn't one plain IPv4 address a relay can have", kHudsonExitBadArguments);
@@ -1282,7 +1404,7 @@ int Hudson_CheckBeforeStarting()
 		}
 	}
 
-	// dieroll=N (added 2026-11-20 by Melanikus (Frost), Bishop: the same layout on every A/B and full run): the game's own QUANTUM_ROLL console variable, before
+	// dieroll=N (added 2026-11-20, so that every A/B and full run has the same layout): the game's own QUANTUM_ROLL console variable, before
 	// the level loads, so every alternate-location group takes its place N mod its count (object_setup.cpp, select_alternate_location)
 	if (plan.dieRollAsked)
 	{
@@ -1293,25 +1415,25 @@ int Hudson_CheckBeforeStarting()
 
 	// lanes=yes, the lane probe (hudson_lanes.h): before the level loads, as above, so that an alien's models are there. The level's own NPCs,
 	// generators and hive are kept still, and the probe's one alien is let move (Hudson_KeepsStill)
-	// lanes=watch (added 2026-11-20 by Melanikus (Frost)): the level as he plays it, so nothing is kept still: HudsonLanesAreOn stays off, and the probe still ends the run
+	// lanes=watch (added 2026-11-20): the level as he plays it, so nothing is kept still: HudsonLanesAreOn stays off, and the probe still ends the run
 	if (plan.lanes)
 	{
-		// supply= (Frost 11-20): the level's own kept still, the probe's supply of aliens the only ones that move
+		// supply=: the level's own kept still, the probe's supply of aliens the only ones that move
 		HudsonLanesAreOn = !plan.lanesWatch || plan.supply > 0;
 		ForceLoad_Alien = TRUE;
 		HudsonLanes_Begin(plan.alienAtX, plan.alienAtY, plan.alienAtZ, plan.standAtX, plan.standAtY, plan.standAtZ, plan.frames, plan.alienOnCeiling, plan.lanesWatch);
 
-		// lanes=watch with play=yes (probe v3, added 2026-11-20 by Melanikus (Frost)): he plays from the level's own start, holding his fire
+		// lanes=watch with play=yes (probe v3, added 2026-11-20): he plays from the level's own start, holding his fire
 		if (plan.play)
 		{
 			HudsonLanes_HePlays();
-			// watchmost=S: the full-level run plays as long as the level takes (Frost 11-20)
+			// watchmost=S: the full-level run plays as long as the level takes
 			HudsonLanes_PlayMost(plan.watchMost);
 			HudsonPlay_HoldFire(plan.lanesWatch);
 			HudsonLanes_Supply(plan.supply, plan.supplyAtX, plan.supplyAtY, plan.supplyAtZ, plan.supplyEvery, plan.supplyAround);
-			HudsonLanes_SupplyAhead(plan.supplyAhead, plan.supplyOpenSky);   // supplyat=ahead, supplyopensky= (Frost 2026-11-21)
+			HudsonLanes_SupplyAhead(plan.supplyAhead, plan.supplyOpenSky);   // supplyat=ahead, supplyopensky=
 			HudsonLanes_SupplyIn(plan.supplyIn);
-			// supplygate=ceiling: the next alien only once the last one has been on a ceiling (Frost 11-20, the owner)
+			// supplygate=ceiling: the next alien only once the last one has been on a ceiling
 			HudsonLanes_SupplyGate(plan.supplyGate);
 		}
 	}
@@ -1351,6 +1473,7 @@ int Hudson_CheckBeforeStarting()
 	return 0;
 }
 
+// Gives the folder this run keeps its files in, beside the game and not anything the command line said, making it if it is not there. False when it cannot be used, and always outside a run.
 bool Hudson_RunFolder(char *folder, size_t size)
 {
 	if (!HudsonRunIsOn)
@@ -1426,6 +1549,7 @@ void Hudson_SayWhichShaderWasCompiled(const char *path)
 	LogString(line);
 }
 
+// True in a run that did not ask to be shown (show=yes): its window then stays out of the way. False outside a run, where the window opens as a game's does.
 bool Hudson_StaysOutOfTheWay()
 {
 	return HudsonRunIsOn && !plan.showWindow;
@@ -1499,6 +1623,7 @@ static BOOL CALLBACK Hudson_NoteASecondScreen(HMONITOR monitor, HDC, LPRECT, LPA
 	return TRUE;
 }
 
+// Fills area with the rectangle of the screens that are not the main one, and says whether there is such a screen. A system with no windows has none.
 static bool Hudson_FindTheSecondScreen(RECT *area)
 {
 	area->left = area->top = area->right = area->bottom = 0;
@@ -1525,6 +1650,7 @@ static BOOL CALLBACK Hudson_NoteEveryScreen(HMONITOR monitor, HDC, LPRECT, LPARA
 	return TRUE;
 }
 
+// Says where the run's window goes: on a second screen where it covers nothing anyone uses, or past the outer edge of every screen with screen=away. True when it changed the place and size given, false outside a run or when the run asked for the main screen.
 bool Hudson_PlaceTheWindow(int *left, int *top, int *width, int *height)
 {
 	if (!HudsonRunIsOn || plan.windowOnMainScreen)
@@ -1571,6 +1697,7 @@ bool Hudson_PlaceTheWindow(int *left, int *top, int *width, int *height)
 	return true;
 }
 
+// Says in the log where the window really went and on which screen. Outside a run it does nothing.
 void Hudson_SayWhereTheWindowWent()
 {
 	if (!HudsonRunIsOn)
@@ -1608,15 +1735,18 @@ void Hudson_BringTheWindowForward()
 	// a run here has no window to bring forward
 }
 
+// Says nothing: a system that has no window of its own has no place of one to say.
 static void SayWhereTheWindowIs(LONG)
 {
 }
 
+// Fills area with the rectangle of the screens that are not the main one, and says whether there is such a screen. A system with no windows has none.
 static bool Hudson_FindTheSecondScreen(RECT *)
 {
 	return false;
 }
 
+// Says where the run's window goes: on a second screen where it covers nothing anyone uses, or past the outer edge of every screen with screen=away. True when it changed the place and size given, false outside a run or when the run asked for the main screen.
 bool Hudson_PlaceTheWindow(int *, int *, int *, int *)
 {
 	if (!HudsonRunIsOn)
@@ -1627,6 +1757,7 @@ bool Hudson_PlaceTheWindow(int *, int *, int *, int *)
 	return false;   // a run here has no window, so none is placed
 }
 
+// Says in the log where the window really went and on which screen. Outside a run it does nothing.
 void Hudson_SayWhereTheWindowWent()
 {
 	if (!HudsonRunIsOn)
@@ -1638,6 +1769,7 @@ void Hudson_SayWhereTheWindowWent()
 }
 #endif
 
+// After the game's settings are read: puts the run's own window size into them and turns off waiting for the screen, whatever the settings file says, so every run draws the same way.
 void Hudson_SetVideoSettings()
 {
 	if (!HudsonRunIsOn)
@@ -1662,22 +1794,25 @@ void Hudson_SetVideoSettings()
 	Config_SetBool("[VideoMode]", "UseVSync", waitsForTheScreen);
 }
 
+// The marine episode the run is for, or -1 outside a run.
 int Hudson_MarineEpisode()
 {
 	return HudsonRunIsOn ? episode : -1;
 }
 
+// The game's own level the run was asked for, or -1 outside a run.
 int Hudson_Environment()
 {
 	return HudsonRunIsOn ? environment : -1;
 }
 
+// The place in the custom maps' list of the map the run plays instead of level=, or -1 for none and outside a run.
 int Hudson_CustomMapPlace()
 {
 	return HudsonRunIsOn ? customMapPlace : -1;
 }
 
-// THE PAGE'S OWN READ (menuread=all, #229 RIF-HOSTILE-1, added 2026-11-27 by Melanikus (Frost)). A player's menu reads every custom map it lists before
+// THE PAGE'S OWN READ (menuread=all, #229 RIF-HOSTILE-1, added 2026-11-27). A player's menu reads every custom map it lists before
 // one is played: CustomMaps_Find read each file as hostile input to list it, and the page asks each one's size and MD5 (CustomMaps_SizeAndSum) and
 // its picture (CustomMaps_Picture). So does this, for every map the page lists, so that a broken copy is tried by the menu's read too, and not only by
 // the level's load. Each answer is a line of the log; the counts go in the result.
@@ -1718,6 +1853,7 @@ void Hudson_ReadTheCustomMapsPage()
 	}
 }
 
+// The menus have started the custom map's level: notes it for the result and for levelstart=. Outside a run, or with no custom map, it does nothing.
 void Hudson_LevelIsStarting()
 {
 	if (!HudsonRunIsOn || customMapPlace < 0)
@@ -1728,21 +1864,25 @@ void Hudson_LevelIsStarting()
 	customMapStage = "starting";
 }
 
+// True when the run plays single player as an Alien (species=alien).
 bool Hudson_PlayAsAlien()
 {
 	return HudsonRunIsOn && plan.playAsAlien;
 }
 
+// The place on the co-op level list that the run starts, as the level row would, or -1 when it was not asked for.
 int Hudson_ListPlace()
 {
 	return (HudsonRunIsOn && plan.listPlaceAsked) ? plan.listPlace : -1;
 }
 
+// True when a gun= run plays as a Predator (species=predator) and not as a marine.
 bool Hudson_PlayAsPredator()
 {
 	return HudsonRunIsOn && plan.playAsPredator;
 }
 
+// The place on the class menu's slider that a gun= run starts a skirmish as (class=), or 0 when it does not.
 int Hudson_ClassSlider()
 {
 	return HudsonRunIsOn ? plan.classSlider : 0;
@@ -1757,14 +1897,19 @@ static void EndTheLevel(const char *howItEnded, int code)
 	AvP.MainLoopRunning = 0;
 }
 
+// The game's own cheat that gives the player every weapon. A gun= run uses it.
 extern void GiveAllWeaponsCheat(void);
+// The game's zoom of its camera, which the gun test turns up to look closely at a gun.
 extern float CameraZoomScale;
+// The game's model of the weapon the player is holding, read to say what state its animation is in.
 extern HMODELCONTROLLER PlayersWeaponHModelController;
 
 // The same frame before and after the painted lamp, every couple of seconds of a gun test with pictures
 static bool lampCompareIsDue = false;
+// Which lamp comparison is being saved, for the names of its pictures: the number goes into lamp-NN-before.png and the others.
 static int lampCompareNumber = 0;
 
+// True once for each frame that is to be saved with and without the painted lamp. Asking clears it.
 bool Hudson_LampCompareIsDue()
 {
 	if (!HudsonRunIsOn)
@@ -1779,6 +1924,7 @@ bool Hudson_LampCompareIsDue()
 	return HudsonRunIsOn && due;
 }
 
+// Saves the picture of the screen for one stage (before or after the painted lamp) of the present lamp comparison, as lamp-NN-stage.png in the run's pictures folder. A run with no screen has no picture and says so as a plain line.
 void Hudson_SaveLampCompareScreen(const char *stage)
 {
 	if (!HudsonRunIsOn)
@@ -1827,6 +1973,7 @@ void Hudson_SaveLampCompareScreen(const char *stage)
 #endif
 }
 
+// Saves the surface picture that the lamp's shader reads, as lamp-NN-surface.png in the run's pictures folder.
 void Hudson_SaveLampCompareSurface(struct IDirect3DTexture9 *surface)
 {
 	if (!HudsonRunIsOn)
@@ -1852,10 +1999,12 @@ void Hudson_SaveLampCompareSurface(struct IDirect3DTexture9 *surface)
 #endif
 }
 
+// Finds in the level the alien whose place is exactly spot, which is how the alien just made is found again. 0 if none is there. Defined further down.
 static STRATEGYBLOCK *TheAlienJustMadeAt(const VECTORCH &spot);
 
 // Which state's picture is being taken, for its name
 static int gunPictureState = 0;
+// The slot of the gun whose picture is being taken, for its name.
 static int gunPictureSlot = 0;
 
 // Seconds from the level's first frame. He's given the guns and chooses this one. He holds the trigger until it's empty, and on an empty gun that only clicks, as it does for any gun, so he lets go and it starts to load. He presses again part way through, which stops the loading, and holds it through a few rounds of that. Then he lets go, and it loads right up. Then secondary fire: he holds it for a while, fires once while still holding it, lets go, and taps it twice, which is enough to raise and lower a scope or move a stock. A gun with no secondary fire ignores all that.
@@ -2426,6 +2575,7 @@ void Hudson_CrouchInput(void *playerStatus)
 	}
 }
 
+// With gun= on the command line, presses the player's keys for this frame: gets the guns, picks the one asked for, holds the trigger through its states and lets go, one thing at a time by the clock. The game calls it straight after reading the real keys.
 void Hudson_GunInput(void *playerStatus)
 {
 	if (!HudsonRunIsOn || plan.gunSlot == 0 || levelHasEnded)
@@ -2904,6 +3054,7 @@ static STRATEGYBLOCK *TheMarine()
 	return found;
 }
 
+// A marine has come down after a fall: passes it on to the walk, which is how a walk finds out, since nothing is hurt in a run.
 void Hudson_MarineLanded(const STRATEGYBLOCK *marine, int fallingSpeed, bool wouldKillHim)
 {
 	if (!HudsonRunIsOn)
@@ -2929,6 +3080,7 @@ static void HideFromCollisionsAndTheCamera(STRATEGYBLOCK *marine)
 	}
 }
 
+// Writes one line in the log: the room and the view, what has just happened, and where he and the camera are, looking which way.
 static void SayWhereHeIs(const char *what, LONG frame, const STRATEGYBLOCK *marine)
 {
 	char line[300] = { 0 };
@@ -2939,6 +3091,7 @@ static void SayWhereHeIs(const char *what, LONG frame, const STRATEGYBLOCK *mari
 	LogString(line);
 }
 
+// A wall that wall= chose to stand in front of: the place to stand, its room and polygon, and how far its picture goes across and down, in pixels.
 struct WallChoice
 {
 	HudsonWallSpot spot;
@@ -3148,7 +3301,9 @@ static bool ChooseTheWall(HudsonWallSpot *chosen)
 // stand him, and sets the same numbers, so that the views of the run, and their steps along the "wall", are the ones wall= has. It says aloud what it found, and the level ends (the caller does it) when there is
 // no film screen, or none with a place to stand in front of it.
 static bool filmScreensLookedFor = false;
+// True once the film screen of the level (plotfilm=) has been found and stands in for the wall= wall.
 static bool filmScreenIsTheWall = false;
+// The middle of that film screen's polygon in the world, as three numbers.
 static int filmScreenMiddle[3] = { 0, 0, 0 };
 
 // A Hudson run never looks for the level's film screens when the level loads (winmain.cpp says so in the log), so a run that wants one looks, once.
@@ -3163,6 +3318,7 @@ static void Hudson_LookForTheFilmScreens()
 	}
 }
 
+// One place to stand in front of a film screen's picture: where to stand and the polygon's middle, number and room.
 struct FilmScreenPlace
 {
 	HudsonWallSpot spot;
@@ -3405,7 +3561,7 @@ static void MoveThePlayerTo(const VECTORCH &place)
 	DoObjectVisibilities();
 }
 
-// The lane probe puts the player down the same way (hudson_lanes.cpp). Added 2026-11-19 by Melanikus (Frost): setting the place alone left the
+// The lane probe puts the player down the same way (hudson_lanes.cpp). Added 2026-11-19: setting the place alone left the
 // player's world place and his rooms behind, and the game had him back at the level's start.
 void Hudson_MoveThePlayerTo(const VECTORCH &place)
 {
@@ -3443,7 +3599,9 @@ static bool StandForThisView(STRATEGYBLOCK *marine)
 
 // The rooms of a tour, nearest first. The first is the one he starts in.
 static std::vector<int> tourRooms;
+// Which of tourRooms the tour goes to next. It starts at 1 because the first is where he began, and at 0 when the player is in no room at all.
 static size_t tourNext = 1;
+// How many places of tourRooms the tour steps over between one room it visits and the next, so that the rooms visited are spread over the whole list.
 static size_t tourStep = 1;
 
 // Lists the level's rooms by how many doorways each is from the room the player starts in. The game's own list of which room joins which decides that, so the same level always gives the same tour.
@@ -3566,6 +3724,7 @@ static bool NextPlaceOnTheTour(VECTORCH *place)
 	return false;
 }
 
+// Starts the run's marine on the present view: stands him where it needs (in front of the wall, for a wall= run), works out which way he is to face, tells him, and begins settling. A view that goes outside the level ends the run.
 static void StartThisView(STRATEGYBLOCK *marine);
 
 // Puts him and the player in the next room of a tour and starts him looking round it. False if the tour's over, or it isn't a tour.
@@ -3681,6 +3840,7 @@ static void SayIfTheSquadSuspectsAnything(const STRATEGYBLOCK *marine)
 	}
 }
 
+// Starts the run's marine on the present view: stands him where it needs (in front of the wall, for a wall= run), works out which way he is to face, tells him, and begins settling. A view that goes outside the level ends the run.
 static void StartThisView(STRATEGYBLOCK *marine)
 {
 	if (plan.wall[0] || filmScreenIsTheWall)
@@ -3910,6 +4070,7 @@ static int GameLighting(int word, int asItIs)
 	}
 }
 
+// Sets how the level is drawn for the present case of a comparison: its lighting, whether the relief height and tilt are flipped, and whether it has any depth.
 static void DrawThisCase()
 {
 	HudsonCompareCase const &drawing = HudsonPlan_CompareCase(caseNow);
@@ -3938,13 +4099,21 @@ enum StrategyStage
 
 static const DWORD kStrategyMillisecondsBefore = 3000;   // long enough for someone to see how it was
 
+// Which step the strategy watch is at.
 static StrategyStage strategyStage = kStrategyNotStarted;
+// When the present step began, by the tick clock.
 static DWORD strategyStageStarted = 0;
+// How the strategy was before it was asked to go on, in words, for the log.
 static std::string strategyStateBefore;
+// How the strategy was the last time anyone looked, so that a change can be seen.
 static std::string strategyStateLast;
+// True once the picture of the strategy before it was asked is taken.
 static bool strategyPictureBeforeTaken = false;
+// True once the picture of the strategy after it changed is taken.
 static bool strategyPictureAfterTaken = false;
+// True once the strategy that was asked for changed its state.
 static bool strategyChanged = false;
+// True once what strategylook= stands him in front of changed its state.
 static bool strategyLookChanged = false;
 static std::map<const STRATEGYBLOCK *, std::string> strategyStatesNow;   // how each one was, the last time anyone looked
 static std::map<std::string, std::string> strategiesThatChanged;         // its name, and how it ended up
@@ -4268,6 +4437,7 @@ static STRATEGYBLOCK *TheAlienJustMadeAt(const VECTORCH &spot)
 	return 0;
 }
 
+// Asks for a picture of the fight, named after the alien's number and what it shows. Nothing is asked when the run takes no pictures.
 static void AskForAFightPicture(const char *what)
 {
 	if (plan.pictures)
@@ -4297,7 +4467,7 @@ static const char *AlienStateWord(int state)
 }
 
 // Which of an alien's own kinds of animation it's playing, by the names in sequences.h. Its gravity can say it's on a wall while its animation is still a run:
-// the user, watching a film, saw one "not crawling", and this is what tells the two apart.
+// someone watching a film saw one that was "not crawling", and this is what tells the two apart.
 static const char *AlienAnimationWord(int sequenceType)
 {
 	switch (sequenceType)
@@ -4382,6 +4552,7 @@ static void WatchTheAlienStarts(const STRATEGYBLOCK *marine, const STRATEGYBLOCK
 	LogString(line);
 }
 
+// Says in the log how a watched alien fared: how far it went on the floor, on walls and on the ceiling, and how long after it was made its first blow landed, if it did.
 static void SayWhatTheWatchFound(const char *how)
 {
 	char when[60] = "never";
@@ -4402,8 +4573,10 @@ static void SayWhatTheWatchFound(const char *how)
 // and ends the run a few seconds after its first blow lands. Only the way there is counted: its lunges while it attacks him aren't part of it. True once it
 // has ended the run, so that nothing else is done with this frame.
 static void WatchTheOtherAliens(const STRATEGYBLOCK *marine, int seconds);   // together=: below, with the others' making
+// Makes the other aliens of a together= fight, one at a time. Defined further down.
 static void MakeTheOtherAliens(LONG frame);
 
+// Looks at the watched alien for this frame: counts how far it went on each kind of surface and says where it is. The comment above the two declarations before this describes it. True once it has ended the run.
 static bool WatchTheAlien(const STRATEGYBLOCK *marine, const STRATEGYBLOCK *alien, LONG frame)
 {
 	DWORD const now = Platform_TickCount();
@@ -4715,6 +4888,7 @@ static void WatchTheOtherAliens(const STRATEGYBLOCK *marine, int seconds)
 	}
 }
 
+// Makes the alien that the fight is against, at the place the plan names or the first clear spot near him, and starts the fight's clock.
 static void MakeTheAlien(STRATEGYBLOCK *marine, LONG frame)
 {
 	VECTORCH spot;
@@ -4788,6 +4962,7 @@ static bool AlienIsAlive(const STRATEGYBLOCK *alien)
 	return alien && alien->I_SBtype == I_BehaviourAlien && !alien->SBflags.please_destroy_me && alien->SBDamageBlock.Health > 0 && !NPC_IsDead(const_cast<STRATEGYBLOCK *>(alien));
 }
 
+// Writes one line in the log about the fight: his state, his target, shots and blows so far, and how far away the alien is and what it is doing.
 static void ReportTheFight(const STRATEGYBLOCK *marine, const MARINE_STATUS_BLOCK *status, const STRATEGYBLOCK *alien, LONG frame)
 {
 	VECTORCH apart = { marine->DynPtr->Position.vx - alien->DynPtr->Position.vx, marine->DynPtr->Position.vy - alien->DynPtr->Position.vy, marine->DynPtr->Position.vz - alien->DynPtr->Position.vz };
@@ -4798,6 +4973,7 @@ static void ReportTheFight(const STRATEGYBLOCK *marine, const MARINE_STATUS_BLOC
 	LogString(line);
 }
 
+// Every frame of a fight: keeps him alive, counts his shots, the alien's blows and its wounds, makes the next alien when its time comes, and ends the fight when it has stalled or all the aliens are dead.
 static void WatchTheFight(STRATEGYBLOCK *marine, LONG frame)
 {
 	MARINE_STATUS_BLOCK *const status = (MARINE_STATUS_BLOCK *)marine->SBdataptr;
@@ -4968,6 +5144,7 @@ static void AlienWords(const STRATEGYBLOCK *alien, char *out, size_t room)
 	out[room - 1] = 0;
 }
 
+// An alien's claw is about to land (alien), or has landed (null), so that a blow can be put down to the alien that struck it and not to the one a run is watching. Nothing happens outside a run.
 void Hudson_AlienStrikes(const STRATEGYBLOCK *alien)
 {
 	if (!HudsonRunIsOn)
@@ -4978,6 +5155,7 @@ void Hudson_AlienStrikes(const STRATEGYBLOCK *alien)
 	strikingAlien = alien;
 }
 
+// Something has hit the marine in a run with a fight. He is kept alive, so his health cannot show whether it reached him, and this says so in the log. kind is the game's number for what hit him.
 void Hudson_HeWasHit(STRATEGYBLOCK *block, int kind)
 {
 	if (!HudsonRunIsOn)
@@ -5000,7 +5178,7 @@ void Hudson_HeWasHit(STRATEGYBLOCK *block, int kind)
 	LONG const blows = InterlockedIncrement(&blowsOnHim);
 
 	// A watched alien has reached him. The run goes on for a few seconds, so that the film shows it, and then ends: see WatchTheAlien.
-	// Modified 2026-11-11 by Melanikus (Third) for the AvP port: only the watched alien's own claw counts (strikingAlien, by its name), never
+	// Modified 2026-11-11 for the AvP port: only the watched alien's own claw counts (strikingAlien, by its name), never
 	// any blow after it was made: a level's own alien had clawed him 50 m from the watched one, and the watch took that as its first blow.
 	bool const theWatchedAliensOwn = strikingAlien && watchAlienNamed && NAME_ISEQUAL(strikingAlien->SBname, watchAlienName);
 
@@ -5081,6 +5259,7 @@ static void SayWhySettlingIsTakingSoLong(const STRATEGYBLOCK *marine, LONG frame
 	LogString(line);
 }
 
+// Every frame of a run with a marine: makes him, settles him at each view, holds him for the pictures, goes on to the next view and room, and runs the fight, according to the stage he is at.
 static void WatchTheMarine(LONG frame)
 {
 	if (marineStage == kMarineNotMade)
@@ -5338,6 +5517,7 @@ static void WatchTheMarine(LONG frame)
 	}
 }
 
+// Just before the level loads: sets the lighting and the shadows the plan asks for, in the game's switches and in its view, so that the game draws the same. Does nothing when the plan leaves both as they are.
 void Hudson_SetTheMode()
 {
 	if (!HudsonRunIsOn)
@@ -5458,6 +5638,7 @@ enum RayFound
 	kRayFoundKinds
 };
 
+// Says what kind of thing a ray through an undrawn pixel found, as RayFound lists them. A hole is a solid polygon of the level with nothing to say it could be left out.
 static RayFound WhatARayFound(const ShootTarget &target)
 {
 	if (!target.found)
@@ -5485,6 +5666,7 @@ static bool RayStoppedAtABack(const ShootTarget &target, const float *direction)
 	return target.hasPlane && !(target.flags & iflag_no_bfc) && HudsonVision_SeenFromBehind(direction, target.plane);
 }
 
+// The vision check of one frame (vision=): counts the pixels with no normal, no distance or nothing drawn, sends rays through undrawn pixels to tell a real hole from sky, models and things that may be left out, and says what it found. A mirrored frame is only counted, because it is drawn differently.
 static void LookAtThisFrame()
 {
 	// The game draws a mirrored frame differently, and what's in the pictures can't be judged the same way. The rule that turns mirroring on is in view.cpp, and derelict's start room is one.
@@ -5751,6 +5933,7 @@ static void StartTheVideo(D3DSURFACE_DESC *filmSize)
 
 // Reads the finished frame back from the card and gives it to the film. copy is kept for the whole run, because making one for each frame would cost more than the reading does.
 #ifdef USE_D3D9
+// Takes this frame for the film: reads what the card has drawn, in the film's size, and gives it to the film's writer with its time in seconds. When it cannot be read, or the screen has changed size, the film stops and the run goes on. In a siege, a playing run or a pair, the Direct3D version also stamps a clock and the frame number in the corner.
 static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds)
 {
 	static IDirect3DSurface9 *copy = 0;
@@ -5762,7 +5945,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 	char why[200] = { 0 };
 
 	// film=menus: a clip can start at another size than the one before (the menus and the level may differ), and the copy has to be the
-	// clip's size, so one of another size is let go and made again below (modified 2026-11-10 by Melanikus (Third) for the AvP port)
+	// clip's size, so one of another size is let go and made again below (modified 2026-11-10 for the AvP port)
 	if (copy && (copySize.Width != filmSize.Width || copySize.Height != filmSize.Height || copySize.Format != filmSize.Format))
 	{
 		copy->Release();
@@ -5886,7 +6069,7 @@ static void GiveTheFilmThisFrame(const D3DSURFACE_DESC &filmSize, double seconds
 
 // film=menus: a clip that has just been finished gets the step that ended it at the end of its name (hudson_video.h, HudsonVideo_ClipName:
 // a plain name in the same folder). MoveFileA never replaces a file that's already there, so no clip can be written over. If it can't be
-// renamed, it keeps its numbered name, which is unique too, and the log says so. Added 2026-11-10 by Melanikus (Third) for the AvP port.
+// renamed, it keeps its numbered name, which is unique too, and the log says so. Added 2026-11-10 for the AvP port.
 static void NameTheClip(const char *step)
 {
 	char const *const folder = GetSaveFolderPath();
@@ -5917,7 +6100,7 @@ static void NameTheClip(const char *step)
 // starts the next. A clip with nothing in it isn't cut, so no clip is empty. The cut waits a little for the writer to finish
 // (kHudsonVideoCutWaitMilliseconds), because the game, perhaps a network game, is still going; a clip that isn't finished by then can't
 // be followed by another (hudson_video_writer.h), so the rest of the run has no film, and the log says so. True if the next clip started.
-// Added 2026-11-10 by Melanikus (Third) for the AvP port.
+// Added 2026-11-10 for the AvP port.
 static bool CutTheFilm(const char *step, D3DSURFACE_DESC *filmSize)
 {
 	HudsonVideoFacts facts;
@@ -5964,7 +6147,7 @@ static void TakeVideoFrame()
 	static long framesCounted = 0;   // -renderfixedtime: the frames since the film (or its clip) started
 
 	// framesDone only counts frames of the level, so a film starts with the level, not with whatever was on the screen before. With
-	// film=menus (hudson_plan.h) it starts at the first frame drawn, the menus' too (modified 2026-11-10 by Melanikus (Third) for the AvP port)
+	// film=menus (hudson_plan.h) it starts at the first frame drawn, the menus' too (modified 2026-11-10 for the AvP port)
 	if (framesDone < 1 && !plan.filmMenus)
 	{
 		return;
@@ -6042,7 +6225,7 @@ static void TakeVideoFrame()
 }
 
 // The other game of the pair starts once this file is there, because the host only answers once it's playing: tools/hudson/run-net-pair.ps1 waits for it. It says nothing that matters, and the next run clears it.
-// Modified 2026-11-10 by Melanikus (Third) for the AvP port: only once the host has drawn a frame of its level (framesDone counts those
+// Modified 2026-11-10 for the AvP port: only once the host has drawn a frame of its level (framesDone counts those
 // alone), as this is called at the end of every frame, the menus' too. Before, "ready" meant "has drawn a frame": a host through the
 // Multiplayer page's rows (hostrow=) was still on its pages, not yet on the relays' list, when its joiner looked, and the joiner found no
 // game (the full-stack pair's step 3, 2026-11-10 23:13).
@@ -6070,6 +6253,7 @@ static void SayTheHostIsReady()
 
 // What's on the screen now, in a PNG file
 #ifdef USE_D3D9
+// Saves what the card has just drawn as a PNG file at path. True when it was saved. The OpenGL version uses the game's own screen saving.
 static bool SaveTheScreen(std::string const &path)
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -6109,11 +6293,13 @@ static bool SaveTheScreen(std::string const &path)
 }
 #endif
 
+// True when the run plays a custom map and the game says the level is complete.
 bool Hudson_CustomMapHasEnded()
 {
 	return HudsonRunIsOn && plan.customMap[0] && AvP.LevelCompleted;
 }
 
+// Called each frame of the menus after a custom map has ended. At the 120th frame it saves a picture of the page and ends the run: finished if the Custom maps page is back, and otherwise stopped, because some other page came up.
 void Hudson_LooksForThePageAfterAMap(bool thePageIsBack)
 {
 	if (!HudsonRunIsOn)
@@ -6132,6 +6318,7 @@ void Hudson_LooksForThePageAfterAMap(bool thePageIsBack)
 	}
 }
 
+// Saves a picture of the page of the menus that is about to be shown, named name, in the run's pictures folder. With film=menus that picture also ends the film's clip. A run with no screen keeps none and says so in the log.
 void Hudson_SaveThePage(const char *name)
 {
 	if (!HudsonRunIsOn)
@@ -6162,8 +6349,7 @@ void Hudson_SaveThePage(const char *name)
 		LogErrorString(std::string("hudson: couldn't save ") + name);
 	}
 
-	// film=menus: this page's picture ends a clip, named after it, at the film's next frame (TakeVideoFrame). Added 2026-11-10 by
-	// Melanikus (Third) for the AvP port.
+	// film=menus: this page's picture ends a clip, named after it, at the film's next frame (TakeVideoFrame). Added 2026-11-10 for the AvP port.
 	if (plan.filmMenus && plan.recordVideo)
 	{
 		_snprintf(clipEndsAt, sizeof(clipEndsAt) - 1, "%s", name);
@@ -6171,70 +6357,78 @@ void Hudson_SaveThePage(const char *name)
 	}
 }
 
-// ---- The presses a player makes (access= and answer=, hudson_plan.h). Added 2026-11-09 by Melanikus for the AvP port.
+// ---- The presses a player makes (access= and answer=, hudson_plan.h). Added 2026-11-09 for the AvP port.
 
 // A picture asked for in the middle of a frame, taken at its end, once it's drawn whole. Its name is one of the menus' own fixed names.
 static char pictureThisFrame[64] = "";
 
+// The key an access run presses on the Online access page (hudson_plan.h, access=), or none.
 int Hudson_AccessPress()
 {
 	return HudsonRunIsOn ? plan.accessPress : kHudsonAccessNone;
 }
 
+// How many seconds an access run waits before pressing on that page (accesswait=), or 0.
 int Hudson_AccessWaitSeconds()
 {
 	return HudsonRunIsOn ? plan.accessWaitSeconds : 0;
 }
 
+// The key an access run presses to answer the host (answer=), or none.
 int Hudson_AnswerPress()
 {
 	return HudsonRunIsOn ? plan.answerPress : kHudsonAnswerNone;
 }
 
+// How many seconds an access run waits before answering (answerafter=), or 0.
 int Hudson_AnswerAfterSeconds()
 {
 	return HudsonRunIsOn ? plan.answerAfterSeconds : 0;
 }
 
-// pagehold= (with film=menus): the seconds each page the menus picture is held first. Added 2026-11-10 by Melanikus (Third) for the AvP port
+// pagehold= (with film=menus): the seconds each page the menus picture is held first. Added 2026-11-10 for the AvP port
 int Hudson_PageHoldSeconds()
 {
 	return (HudsonRunIsOn && plan.filmMenus) ? plan.pageHoldSeconds : 0;
 }
 
+// True when a joiner through the relay joins by Find Games and the list's game row, as a player does (findgames=yes).
 bool Hudson_JoinsThroughFindGames()
 {
 	return HudsonRunIsOn ? plan.findGames : false;
 }
 
+// True when the run pictures five of the menus' pages and ends (menus=pictures).
 bool Hudson_MenuPictures()
 {
 	return HudsonRunIsOn ? plan.menuPictures : false;
 }
 
-// yespage= and hostrow= (hudson_plan.h). Added 2026-11-10 by Melanikus (Third) for the AvP port
+// yespage= and hostrow= (hudson_plan.h). Added 2026-11-10 for the AvP port
 int Hudson_YesPagePress()
 {
 	return HudsonRunIsOn ? plan.yesPage : kHudsonYesPageNone;
 }
 
+// Which row of the Multiplayer page a host hosts through (hostrow=), or none outside a run and for a host from the code.
 int Hudson_HostRow()
 {
 	return HudsonRunIsOn ? plan.hostRow : kHudsonHostRowNone;
 }
 
-// hoston= and joinon= (hudson_plan.h): the server named, with its spaces back; "" outside a run or when none is named. Added 2026-11-11 by
-// Melanikus (Third) for the AvP port
+// hoston= and joinon= (hudson_plan.h): the server named, with its spaces back; "" outside a run or when none is named. Added 2026-11-11 for the AvP port
 const char *Hudson_HostOnName()
 {
 	return HudsonRunIsOn ? plan.hostOn : "";
 }
 
+// The servers.cfg line name of the game a Find Games run joins (joinon=), as servers.cfg keeps it, or "" outside a run and when none is named.
 const char *Hudson_JoinOnName()
 {
 	return HudsonRunIsOn ? plan.joinOn : "";
 }
 
+// Asks for a picture of this frame, named name, to be taken once it is drawn whole. Only one waits at a time, and a second asked for before the first is taken replaces it.
 void Hudson_PictureThisFrame(const char *name)
 {
 	if (!HudsonRunIsOn)
@@ -6251,6 +6445,7 @@ void Hudson_PictureThisFrame(const char *name)
 	pictureThisFrame[sizeof(pictureThisFrame) - 1] = '\0';
 }
 
+// An access run is over: says what happened, in fixed words, and whether it went as asked, and ends the run.
 void Hudson_AccessRunEnds(const char *howItEnded, bool asAsked)
 {
 	if (!HudsonRunIsOn)
@@ -6261,6 +6456,7 @@ void Hudson_AccessRunEnds(const char *howItEnded, bool asAsked)
 	EndAtOnce(howItEnded, asAsked ? kHudsonExitFinished : kHudsonExitNetStopped);
 }
 
+// Once a frame has been drawn and before it goes to the screen, the last moment it can be read: puts on the game's vision mode when visionmode= asks, saves a picture the menus asked for, and takes the other pictures and checks that are due.
 void Hudson_TakePictureIfDue()
 {
 	if (!HudsonRunIsOn)
@@ -6404,6 +6600,7 @@ static void PutTheCameraBehindHim(const STRATEGYBLOCK *marine, VECTORCH *place)
 	}
 }
 
+// Just before each frame is drawn: puts the camera where the marine is and turns it as the run says, and hides him so the camera is not inside his head. It leaves the camera alone until he has been made and after he is gone.
 void Hudson_PointTheCamera(VECTORCH *place, MATRIXCH *turn)
 {
 	if (!HudsonRunIsOn)
@@ -6445,6 +6642,7 @@ void Hudson_PointTheCamera(VECTORCH *place, MATRIXCH *turn)
 	HideFromCollisionsAndTheCamera(marine);
 }
 
+// True for a thing that is to stay still in this run: the level's marines other than his own, and its aliens, face huggers, Predators, Xenoborgs, Queens, seals, sentry guns and generators. False in a fight, for the lane probe's own alien, and in a lanes=watch run for everything but generators.
 bool Hudson_KeepsStill(STRATEGYBLOCK *block)
 {
 	if (!HudsonRunIsOn)
@@ -6463,7 +6661,7 @@ bool Hudson_KeepsStill(STRATEGYBLOCK *block)
 		return false;
 	}
 
-	// lanes=watch with a supply (Frost 2026-11-20, Bishop for the owner, the snowplow: the level's own alieninoffice, a placed alien in Wait that only its own near
+	// lanes=watch with a supply (the snowplow: the level's own alieninoffice, a placed alien in Wait that only its own near
 	// state wakes, was kept still and shoved down Object07 in every supply run): the level's own NPCs act as stock; only its generators stay still (the hive is off
 	// with HudsonLanesAreOn), so the probe's supply is the only thing made. A watch with no supply keeps nothing still (HudsonLanesAreOn stays off)
 	if (HudsonLanes_Watching() && block->I_SBtype != I_BehaviourGenerator)
@@ -6585,12 +6783,16 @@ static void SayWhatThePlayerMeets(const char *firstWords)
 	}
 }
 
+// The game's record of which player the screen follows in a net game while this player is out. The log says it.
 extern NetID MultiplayerObservedPlayer;
+// True from the level's start again, as it comes after the player dies, until the end of the frame that notes it.
 static bool levelStartedAgain = false;
+// When a run that has restarted its level ends, by the tick clock: a host looks round for 15 seconds, a joiner for 8, or 0 when none is waiting.
 static DWORD endAfterLookingAt = 0;
 
 static DWORD walkMayStartAt = 0;   // when a walk can start: see "A WALK". 0 is not yet
 
+// The level has just started again, as it does after the player dies. Notes it, and with dieat= and a walk asked for, lets the walk start 3 seconds later.
 void Hudson_TheLevelStartedAgain()
 {
 	if (!HudsonRunIsOn)
@@ -6607,6 +6809,7 @@ void Hudson_TheLevelStartedAgain()
 	}
 }
 
+// True when this run plays a level's own films (levelfilms=yes).
 bool Hudson_PlaysLevelFilms()
 {
 	return HudsonRunIsOn && plan.levelFilms;
@@ -6614,9 +6817,12 @@ bool Hudson_PlaysLevelFilms()
 
 // What the proof needs from a film: that it really played, for how long, and how long the connection went without being looked after.
 static DWORD filmStartedAt = 0;
+// When the film last asked whether to go on, by the tick clock: the film's last frame.
 static DWORD filmLastFrameAt = 0;
+// The longest time, in milliseconds, between two frames of the film, which says how long the connection went without being looked after.
 static DWORD filmLongestGap = 0;
 
+// A film has started: notes when, and says its name in the log.
 void Hudson_FilmStarts(const char *film)
 {
 	if (!HudsonRunIsOn)
@@ -6629,6 +6835,7 @@ void Hudson_FilmStarts(const char *film)
 	LogString(std::string("film: ") + film + " starts");
 }
 
+// Asked for each frame of a film in a net game. Notes the gap since the last frame, and gives false once the film has run filmskip= seconds, which stops it as a key would. Always true outside a run.
 bool Hudson_FilmGoesOn()
 {
 	if (!HudsonRunIsOn)
@@ -6648,6 +6855,7 @@ bool Hudson_FilmGoesOn()
 	return plan.filmSkipSeconds == 0 || (now - filmStartedAt) / 1000 < (DWORD)plan.filmSkipSeconds;
 }
 
+// A film has ended: says in the log how long it ran and the longest the connection went without being looked after.
 void Hudson_FilmEnded()
 {
 	if (!HudsonRunIsOn)
@@ -6662,16 +6870,19 @@ void Hudson_FilmEnded()
 	LogString(line);
 }
 
+// True when a pair of games stands in one room of a level, played as a campaign is (siege=).
 bool Hudson_IsASiege()
 {
 	return HudsonRunIsOn && plan.siegeRoom[0] != 0;
 }
 
+// True when the plan asks for friendly fire to be off.
 bool Hudson_NoFriendlyFire()
 {
 	return HudsonRunIsOn && plan.noFriendlyFire;
 }
 
+// The game's number for the difficulty the plan asked for, medium when none was.
 int Hudson_Difficulty()
 {
 	return HudsonRunIsOn ? plan.difficulty : 0;
@@ -6875,6 +7086,7 @@ static void RestartIfItIsTime()
 	}
 }
 
+// dieat=: once, when the time comes, kills the player outright. A pair's smoke test comes first, so the time is counted from after it.
 static void DieIfItIsTime()
 {
 	static DWORD started = 0;
@@ -6907,13 +7119,13 @@ static void DieIfItIsTime()
 	}
 }
 
-// save= (added 2026-11-23 by Melanikus (Frost) for the AvP port, Bishop 2's card for #294's Hudson round): that many seconds in, once in the
+// save= (added 2026-11-23 for the AvP port, for #294's round of runs): that many seconds in, once in the
 // run, the game is asked to save the way the console's QUICKSAVE asks (game_commands.cpp: a request for the first slot), and the game's own
 // frame carries it out (SaveGame, with every check of SaveGameAllowed: a run's level is started as the menus start one, so a save is allowed,
 // unless he's dead or held by a facehugger). Once the request is carried out, whether it saved or refused, there is no request any more; then
 // the slot's file is looked at, and its first block read and checked as the game's own loader checks a save slot (menus.cpp: the main
 // header's type and size, and "AVPSAVE0", as SaveLevelHeader makes it). No clock is compared: the run's clear empties User_Profiles first
-// (clear-run-folder.ps1), so a save there is this run's (Drake's review, the nit). The answers:
+// (clear-run-folder.ps1), so a save there is this run's. The answers:
 //   written       the file is there, its first block is the game's own, and no "<file>.new" is left beside it (save_file_write.h writes the
 //                 new file first and then puts it in the old one's place)
 //   not-a-save    a file is there, but its first block isn't the game's
@@ -6921,8 +7133,9 @@ static void DieIfItIsTime()
 //   not-written   no file there: the game refused or couldn't write it (its log and the screen say which)
 //   no-file-name  the slot has no file name the game can use (GetFilenameForSaveSlot), so nothing could be written
 //   asked         asked, and the run ended before the game carried it out
-//   not-yet       the run ended before save='s time (Drake's review, SHOULD 1)
+//   not-yet       the run ended before save='s time
 extern void QuickSave();
+// The game's own name for the file of save slot i, which it writes into filenamePtr. False if it has none.
 extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr);
 
 // THE SLOT'S FILE, LOOKED AT (save= and saveafterload=; moved out of SaveIfItIsTime 2026-12-22, unchanged): after a save request is carried out, the slot's file is
@@ -6938,7 +7151,7 @@ static const char *SaveSlotFileSaid(int slot, char *fileName, size_t fileNameSiz
 	}
 
 	// Its last part only: the folders before it are the player's, their Windows user name among them. The game writes this path with '/'
-	// (GetSaveFolderPath and USER_PROFILES_PATH), so the last part starts after the last '\\' or '/', whichever there is (2026-12-01, Frost:
+	// (GetSaveFolderPath and USER_PROFILES_PATH), so the last part starts after the last '\\' or '/', whichever there is (2026-12-01:
 	// with only '\\' looked for, the whole path went into the result)
 	const char *lastPart = path;
 
@@ -6987,6 +7200,7 @@ static const char *SaveSlotFileSaid(int slot, char *fileName, size_t fileNameSiz
 	return newFileLeft ? "new-file-left" : !there ? "not-written" : theGamesOwn ? "written" : "not-a-save";
 }
 
+// save=: does what the comment above describes, once: when the time comes, asks the game to save as the console's QUICKSAVE does, and when the game has carried it out, says what came of it.
 static void SaveIfItIsTime()
 {
 	static DWORD started = 0;
@@ -7044,6 +7258,7 @@ static void SaveIfItIsTime()
 //   not-yet     the run ended before loadat='s time
 extern void QuickLoad();
 
+// loadat=: does what the comment above describes, once: when the time comes, asks the game to load the first slot as the console's QUICKLOAD does, and when the game has carried it out, says what came of it.
 static void LoadIfItIsTime()
 {
 	static DWORD started = 0;
@@ -7139,7 +7354,7 @@ static void SaveAfterLoadIfItIsTime()
 // meetsagain=: with meets=yes, where he is and the room he's in are said a second time, that many seconds after the first frame's
 // reading, once in the run. The first reading is on the first frame, where the level put him down; this one is where he stands once he
 // has had time to fall, so a start placed in the air or over nothing reads differently. For the mapper's journey: a start placed in the
-// editor, then played. Added 2026-11-18 by Melanikus (Drake) for the AvP port.
+// editor, then played. Added 2026-11-18 for the AvP port.
 static void SayWhereHeIsAgainIfItIsTime()
 {
 	static DWORD started = 0;
@@ -7253,9 +7468,12 @@ static void HoldToTheFrameRate()
 
 // How fast this run really went, because that isn't always what it asked for. A gap of a second or more is a level loading or a film playing, not the game running, so it doesn't count.
 static LONGLONG ticksPlaying = 0;
+// How many frames the frame-rate count has timed.
 static LONG framesTimed = 0;
+// How many ticks of the fast clock make one second, for the frame-rate count, or 0 until the first frame has set it.
 static LONGLONG ticksEachSecondForTheRate = 0;
 
+// Adds the time of this frame to the frame-rate count, unless the gap since the last was a second or more.
 static void NoteHowFastThisFrameWent()
 {
 	static int64_t lastFrame = 0;
@@ -7282,6 +7500,7 @@ static void NoteHowFastThisFrameWent()
 	lastFrame = now;
 }
 
+// The frames each second this run has averaged, leaving out any gap of a second or more (a level loading or a film playing), or 0 before any were timed. Declared here, defined further down.
 static double FramesEachSecondReached()
 {
 	return ticksPlaying > 0 ? (double)framesTimed * (double)ticksEachSecondForTheRate / (double)ticksPlaying : 0.0;
@@ -7302,6 +7521,7 @@ struct GhostLogEntry
 	int lastBeams;
 };
 
+// What the ghost log knows of each NPC, by the number the messages use for it.
 static std::map<int, GhostLogEntry> ghostLogEntries;
 
 // The most NPCs the ghost log keeps over a whole run. Every NPC the host names gets one, and the host is another machine, so a hostile
@@ -7360,6 +7580,7 @@ void Hudson_GhostLogThrownObject(char const (&name)[SB_NAME_LENGTH], int x, int 
 	LogString(line);
 }
 
+// ghostlog=yes: keeps the last message about an NPC and when it came, so each line can say what the host last sent. Nothing is kept for a new NPC once the log holds kGhostLogMostNpcs.
 void Hudson_GhostLogMessage(NETMESSAGE_NPCSTATE const *message)
 {
 	if (!HudsonRunIsOn || !plan.ghostLog)
@@ -7380,6 +7601,7 @@ void Hudson_GhostLogMessage(NETMESSAGE_NPCSTATE const *message)
 	entry->messageAt = Platform_Milliseconds();
 }
 
+// ghostlog=yes: says in the log, at once, that a death was sent for an NPC, with its code, time and gibbing.
 void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor)
 {
 	if (!HudsonRunIsOn || !plan.ghostLog)
@@ -7398,6 +7620,7 @@ void Hudson_GhostLogDeath(int guid, int deathCode, int deathTime, int gibbFactor
 // have it in their name, and a ghost holds it as the other machine's object number.
 extern int Hugger_IsDyingForTheNetwork(STRATEGYBLOCK *sbPtr);
 
+// The number the messages use for this block, whether it is alive, its model and its cloak. False when the block is not one the log is about. A real NPC and its corpse have the number in their name, and a ghost holds it as the other machine's object number.
 static bool GhostLogNumberOf(STRATEGYBLOCK const *block, int *guid, bool *alive, HMODELCONTROLLER **model, int *cloak)
 {
 	extern HMODELCONTROLLER *Npc_HModelController(STRATEGYBLOCK *sbPtr);
@@ -7466,6 +7689,7 @@ bool Hudson_GhostLogIsOn()
 	return HudsonRunIsOn && plan.ghostLog;
 }
 
+// ghostlog=yes: each frame, says what each NPC really is on the host, what the host last said of it, and what the joiner's ghost of it is.
 static void Hudson_GhostLogEachFrame()
 {
 	extern DISPLAYBLOCK *OnScreenBlockList[];
@@ -7557,7 +7781,7 @@ static void Hudson_GhostLogEachFrame()
 		}
 	}
 
-	// One line for each platform lift, when its state changes and once a second, in the form agreed with Third's walker so the reader
+	// One line for each platform lift, when its state changes and once a second, in the form agreed with the walking test so the reader
 	// has one source: its name as 16 hex characters (it's binary), the car's height, its state (0 at rest, 1 about to move, 2 going
 	// up, 3 going down), the end it's going to or resting at, and how many lift sync messages this machine has sent (the host) or
 	// had (a joiner). -1 is a game without the lift sync.
@@ -7626,6 +7850,7 @@ static void Hudson_BotFightSayWhenThePlayerDies(LONG framesSoFar)
 // look=: Whether a fight aimed this player on this frame, so that the look leaves him alone.
 static bool aimedThisFrame = false;
 
+// Called at the end of each frame of the level. Holds the run to its frame rate, times the frame, and then does what the plan has due at the end of a frame.
 void Hudson_EndOfFrame()
 {
 	if (!HudsonRunIsOn)
@@ -7637,7 +7862,7 @@ void Hudson_EndOfFrame()
 	NoteHowFastThisFrameWent();
 
 	// answer=: a player asks to join, and this host answers as a player does: the menu Esc brings up, which shows the answer rows and the
-	// check code. menus.cpp presses the row once they've been up answerafter= seconds. Added 2026-11-09 by Melanikus for the AvP port.
+	// check code. menus.cpp presses the row once they've been up answerafter= seconds. Added 2026-11-09 for the AvP port.
 	if (plan.answerPress != kHudsonAnswerNone && !InGameMenusAreRunning())
 	{
 		char name[64];
@@ -7775,7 +8000,7 @@ void Hudson_EndOfFrame()
 
 		ShoulderLamp_SetRealLightWanted(plan.lampReal);
 
-		// lampsize=: a scale on the cone's size, as LAMPSPOTSIZE takes it (Modified 2026-12-21 for the AvP port: it was a part of the screen's height, and the user's alien films had 0.35, the most it went to)
+		// lampsize=: a scale on the cone's size, as LAMPSPOTSIZE takes it (Modified 2026-12-21 for the AvP port: it was a part of the screen's height, and the alien films had 0.35, the most it went to)
 		if (plan.lampSizeHundredths != 0)
 		{
 			ShoulderLamp_SetSpotSize(plan.lampSizeHundredths / 100.0);
@@ -7880,8 +8105,8 @@ void Hudson_MoveHimOnFoot(const VECTORCH &place)
 	MoveThePlayerTo(place);
 }
 
-// ---- EVERY ALIEN THAT CAME FOR HIM, in a run where he plays a level himself (play=yes). Added 2026-11-11 by Melanikus (Third) for the
-// AvP port, for #109's proof (the owner: the level's own aliens, as they wake near him, floor is lava against 1999). Each alien that takes
+// ---- EVERY ALIEN THAT CAME FOR HIM, in a run where he plays a level himself (play=yes). Added 2026-11-11 for the
+// AvP port, for #109's proof (the level's own aliens, as they wake near him, floor is lava against 1999). Each alien that takes
 // him as its target gets lines of its own, by its own name (AlienWords), on the game's thread alone:
 //   "came": the frame it first took him as its target, whether it was near (drawn, bh_near) or far (bh_far) then, and how far from him;
 //   "first blow": its own first claw on him (Hudson_AlienStrikes says whose a claw is), seconds after "came", and its metres so far;
@@ -7891,8 +8116,10 @@ void Hudson_MoveHimOnFoot(const VECTORCH &place)
 // A run can end between two lines; a reader takes each alien's last. The table holds the first kMostAliensComing; any after that are
 // counted, and the count is said.
 static int const kMostAliensComing = 64;
+// How many seconds go between two "so far" lines about the same alien.
 static int const kAlienComingSecondsBetweenLines = 30;
 
+// What the run knows of one alien that came for him: its name (never a pointer, since the alien may be gone by the next frame), when it first took him as its target and whether it was near then, its first blow, and how far it went on each kind of surface.
 struct AlienComing
 {
 	char name[SB_NAME_LENGTH];    // its own name: the table never keeps a pointer to an alien, which may be gone by the next frame
@@ -7911,10 +8138,14 @@ struct AlienComing
 	bool gone;
 };
 
+// The table of the aliens that came for him, in the order they came. It holds the first kMostAliensComing.
 static AlienComing aliensComing[kMostAliensComing];
+// How many places of the table are in use.
 static int aliensComingCount = 0;
+// How many aliens came after the table was full. They are only counted, and the count is said.
 static int aliensComingNotKept = 0;
 
+// Finds the table's place for the alien of this name, or gives 0 when it has none.
 static AlienComing *AlienComingNamed(const char *name)
 {
 	for (int i = 0; i < aliensComingCount; i++)
@@ -7928,6 +8159,7 @@ static AlienComing *AlienComingNamed(const char *name)
 	return 0;
 }
 
+// Writes one line in the log about an alien that came for him: what happened (what says it), and the alien's own words. An alien that is gone is told by the first bytes of its name, in hex.
 static void AlienComingLine(const AlienComing &coming, const STRATEGYBLOCK *alien, const char *what)
 {
 	char who[80] = "an alien";
@@ -8084,6 +8316,7 @@ static void AlienComingStruck(const STRATEGYBLOCK *alien)
 	}
 }
 
+// play=yes: the run plays the level itself, and this presses the player's keys for this frame. The game calls it straight after reading the real keys. It also keeps the table of the aliens that come for him.
 void Hudson_PlayInput(void *playerStatus)
 {
 	if (!HudsonRunIsOn || !plan.play || levelHasEnded)
@@ -8091,7 +8324,7 @@ void Hudson_PlayInput(void *playerStatus)
 		return;
 	}
 
-	// Every alien that comes for him, one by one (added 2026-11-11 by Melanikus (Third) for the AvP port)
+	// Every alien that comes for him, one by one (added 2026-11-11 for the AvP port)
 	TrackTheAliensComing(Player ? Player->ObStrategyBlock : 0);
 
 	static bool started = false;
@@ -8105,22 +8338,22 @@ void Hudson_PlayInput(void *playerStatus)
 			HudsonPlay_SetStepSeconds(plan.playStepSeconds);
 		}
 
-		// flares=yes: a flare at an alien he sees coming (added 2026-11-20 by Melanikus (Frost))
+		// flares=yes: a flare at an alien he sees coming (added 2026-11-20)
 		HudsonPlay_ThrowFlares(plan.playFlares);
 
-		// aimnearest=yes, holdground=yes: his view on the nearest alien, and he stands or backs off from one close ahead (added 2026-11-20 by Melanikus (Frost))
+		// aimnearest=yes, holdground=yes: his view on the nearest alien, and he stands or backs off from one close ahead (added 2026-11-20)
 		HudsonPlay_AimAtTheNearest(plan.playAimNearest);
 		HudsonPlay_HoldHisGround(plan.playHoldGround);
-		// crouchanywhere=yes: his grid has a place wherever he fits crouched (added 2026-11-20 by Melanikus (Frost)); before his grid is built
+		// crouchanywhere=yes: his grid has a place wherever he fits crouched (added 2026-11-20); before his grid is built
 		HudsonPlay_CrouchAnywhere(plan.playCrouchAnywhere);
-		// shootwithin= shootdelay=: he fires at an alien that has been close that long (added 2026-11-20 by Melanikus (Frost), the owner)
+		// shootwithin= shootdelay=: he fires at an alien that has been close that long (added 2026-11-20)
 		HudsonPlay_ShootWithin(plan.shootWithin, plan.shootDelay);
-		// doorwalls=yes, ribbon=off (added 2026-11-20 by Melanikus (Frost))
+		// doorwalls=yes, ribbon=off (added 2026-11-20)
 		HudsonPlay_DoorWalls(plan.playDoorWalls);
 		HudsonPlay_RibbonOff(plan.playRibbonOff);
-		// status=on: his one line on the screen (added 2026-11-20 by Melanikus (Frost))
+		// status=on: his one line on the screen (added 2026-11-20)
 		HudsonPlay_ShowStatus(plan.playStatus);
-		// rearguard=MM: he sprints his way and looks back at the close ones (added 2026-11-20 by Melanikus (Frost), the owner)
+		// rearguard=MM: he sprints his way and looks back at the close ones (added 2026-11-20)
 		HudsonPlay_RearGuard(plan.rearGuard);
 
 		if (plan.netMode == kHudsonNetJoin)
@@ -8138,7 +8371,7 @@ void Hudson_PlayInput(void *playerStatus)
 
 	HudsonPlay_WatchTheLevel(other);
 
-	// The user's rule for a pair: "one Hudson must wait for the other to spawn". Neither takes a step, fires or uses anything until the other's body is in his game and the two have looked at
+	// For a pair: one Hudson must wait for the other to spawn. Neither takes a step, fires or uses anything until the other's body is in his game and the two have looked at
 	// each other, which is what the smoke test is. Each machine knows only its own look, so the other's can end a moment later. If the smoke test fails, or hasn't passed a minute after he could
 	// first have set off, the run ends there with its own exit code: he never goes on alone.
 	if (plan.netMode != kHudsonNetNone && !smokePassedThisLevel)
@@ -8182,6 +8415,7 @@ void Hudson_PlayInput(void *playerStatus)
 	HudsonPlay_Input(playerStatus, other);
 }
 
+// True when this run is one of two games on this machine (net=host or net=join).
 bool Hudson_NetIsOn()
 {
 	return HudsonRunIsOn && plan.netMode != kHudsonNetNone;
@@ -8198,12 +8432,18 @@ struct HudsonWalkStep
 	std::vector<std::string> nearRooms; // the rooms it's only within 2 m of
 };
 
+// The steps of the level's own chain that a coopwalk=yes run fires one after another, read from the level's chain file.
 static std::vector<HudsonWalkStep> walkSteps;
+// Which of walkSteps is next.
 static size_t walkAt = 0;
+// When the next step is fired, by the tick clock.
 static DWORD walkNextAt = 0;
+// True once the walk has ended: every step fired and the level given its time to end by itself.
 static bool walkEnded = false;
+// When the walk began to wait for a step's route to be there, or 0 when it is not waiting.
 static DWORD walkWaitingSince = 0;
 
+// coopwalk=yes: reads this level's chain file into walkSteps and starts the clock, so that the first step comes 8 seconds in. Says how many steps the chain has.
 static void Hudson_NetLoadWalk()
 {
 	walkSteps.clear();
@@ -8225,7 +8465,7 @@ static void Hudson_NetLoadWalk()
 		return;
 	}
 
-	// The whole file, with limits, as the other files of steps are read (Primary's read, 2026-11-09: this was read a line at a time with no
+	// The whole file, with limits, as the other files of steps are read (2026-11-09: this was read a line at a time with no
 	// limit on the whole, and a line too long for the buffer was cut, the rest of it read as a step of its own). One byte more than the
 	// limit is read, so a file that's too big is seen to be, and refused for it; so is a line that's too long, rather than cut. The real files
 	// are about 1 KB, with lines of at most about 250 characters: a room's name can be long, and a line can name many rooms.
@@ -8325,6 +8565,7 @@ static void Hudson_NetLoadWalk()
 	LogString(line);
 }
 
+// coopwalk=yes: every 2 seconds fires the next step of the chain, one machine's turn after the other's. When every step is fired the level has 30 seconds to end by itself, and the log says whether it did.
 static void Hudson_NetWalk()
 {
 	DWORD const now = Platform_TickCount();
@@ -8484,6 +8725,7 @@ static void Hudson_NetWalk()
 }
 
 
+// The game's connection (networking.cpp), for a test to send what an honest game never would.
 extern ENetHost *HudsonTest_TheConnection();
 
 // The bytes of a datagram ENet would read as a fragment of a huge unreliable message. It's what the second independent read of this code described: a small datagram that used to make the other end set aside 131 KB. The game's copy of ENet now refuses it, and a hostile run counts on that.
@@ -8548,6 +8790,7 @@ static void HudsonTest_SendBadFragments(int count)
 // How much memory this game holds, and how many of its blocks are in use. Some rows have to leave the first about where it was, and one has to take the second to the limit.
 extern int NumActiveBlocks;
 
+// hostile=yes: every 2 seconds says in the log how much memory this game holds and how many of its blocks are in use.
 static void Hudson_NetHostileLogState(DWORD now)
 {
 	static DWORD lastLine = 0;
@@ -8735,14 +8978,22 @@ static void Hudson_NetHostileOtherKinds(STRATEGYBLOCK *me, STRATEGYBLOCK *other,
 
 // hostile=yes, after the rows: the game behaves as if every block has gone, the player is killed, and the blocks come back. Each game does this by its own clock, starting when it first sees the other, and the two overlap. So each one's own death and the other's are both met with nothing left. Each game then stays up, to show it's still running, and the host stays longest, so it also sees the joiner go. Running out must never crash.
 extern bool HudsonTest_NoStrategyBlocks;
+// A switch in the game (object.cpp): while true, no display block can be made, as if every one had gone.
 extern bool HudsonTest_NoDisplayBlocks;
+// How many lines of the on-screen text report went straight onto the screen. The game counts them (text_report_gadget.cpp) and a run writes the count in its log.
 extern int TextReport_LinesStraightOn;
+// How many lines of the on-screen text report had to wait for the screen. The game counts them, and a run writes the count in its log.
 extern int TextReport_LinesWaited;
+// True when this net= run plays a campaign (coop=yes).
 bool Hudson_NetIsCampaign();
+// The game's own way of putting a line of text on the player's screen.
 extern void NewOnScreenMessage(char *messagePtr);
+// A switch in the game (object.cpp): while true, no light block can be made, as if every light had gone.
 extern bool HudsonTest_NoLightBlocks;
+// The game's own making of a grenade of the kind given, here a flare, at a place and turn, thrown by a player.
 extern STRATEGYBLOCK *CreateGrenadeKernel(AVP_BEHAVIOUR_TYPE behaviourID, VECTORCH *position, MATRIXCH *orient, int fromplayer);
 
+// hostile=yes, after the rows: by this machine's own clock from when it first sees the other, takes away every display block, kills the player, takes away every strategy block, kills the player again, takes away every light and throws a flare, and gives the blocks back. The two machines overlap, so each says what it did.
 static void Hudson_NetHostileTimeline(STRATEGYBLOCK *me, bool otherIsHere, DWORD now)
 {
 	static DWORD startedAt = 0;
@@ -9514,16 +9765,19 @@ static void Hudson_NetHostile(STRATEGYBLOCK *me, STRATEGYBLOCK *other, DWORD now
 	row++;
 }
 
+// True when this net= run plays a campaign (coop=yes).
 bool Hudson_NetIsCampaign()
 {
 	return HudsonRunIsOn && plan.coop;
 }
 
+// True when this run sends bad messages on purpose, to see each one refused (hostile=yes).
 bool Hudson_NetIsHostile()
 {
 	return HudsonRunIsOn && plan.hostile;
 }
 
+// The campaign has ended, so the run ends too, as finished.
 void Hudson_NetCampaignIsOver()
 {
 	if (HudsonRunIsOn && plan.netMode != kHudsonNetNone)
@@ -9533,9 +9787,12 @@ void Hudson_NetCampaignIsOver()
 	}
 }
 
+// True when a picture of what is on the screen is due, as proof of what each machine saw.
 static bool netPictureIsDue = false;
+// True when that picture is the smoke test's.
 static bool netPictureIsTheSmokeTest = false;
 
+// The word for the name of the picture that is due: "smoke" for the smoke test's, and otherwise "net". Asking clears the smoke mark.
 const char *Hudson_NetPictureKind()
 {
 	if (!HudsonRunIsOn)
@@ -9549,6 +9806,7 @@ const char *Hudson_NetPictureKind()
 	return isTheSmokeTest ? "smoke" : "net";
 }
 
+// True once for each picture that is due. Each takes the next number of lampCompareNumber, so that nothing is written over.
 bool Hudson_NetPictureIsDue()
 {
 	if (!HudsonRunIsOn)
@@ -9568,6 +9826,7 @@ bool Hudson_NetPictureIsDue()
 	return due;
 }
 
+// A test run's log says what kind of ghost was refused for having no model or shape, because the refusal alone does not say. A real game says nothing.
 void Hudson_NetSayARefusedGhost(int kind, int subtype)
 {
 	static int said = 0;
@@ -9583,6 +9842,7 @@ void Hudson_NetSayARefusedGhost(int kind, int subtype)
 	}
 }
 
+// A test run's log says an NPC's death arrived from the other machine, so that a ghost that died can be told from one that only timed out. A real game says nothing.
 void Hudson_NetSayAnNpcDied(int deathCode)
 {
 	if (HudsonRunIsOn && plan.netMode != kHudsonNetNone)
@@ -9649,6 +9909,7 @@ static void Hudson_NetSayAtItsTime(DWORD now)
 	LogString(line);
 }
 
+// A test run's log says what a damage message from another machine landed on. A real game says nothing.
 void Hudson_NetSayAHit(int ammo, STRATEGYBLOCK const *hit)
 {
 	static int said = 0;
@@ -9667,6 +9928,7 @@ void Hudson_NetSayAHit(int ammo, STRATEGYBLOCK const *hit)
 	LogString(line);
 }
 
+// A dead player in a net= run: says so once, and asks to come back a little later, so a run can see the game's respawn.
 void Hudson_NetWhileDead(void *playerStatus)
 {
 	if (!HudsonRunIsOn || plan.netMode == kHudsonNetNone)
@@ -9750,11 +10012,13 @@ void Hudson_NetWhileDead(void *playerStatus)
 	}
 }
 
+// True when this run is the host of the pair (net=host).
 bool Hudson_NetIsHost()
 {
 	return HudsonRunIsOn && plan.netMode == kHudsonNetHost;
 }
 
+// Says in the log, and keeps for the result, how far the run has got in the net game. A run that stops says the last of these, which is how to see where a join stopped.
 void Hudson_NetSay(const char *stage)
 {
 	if (!HudsonRunIsOn)
@@ -9816,6 +10080,7 @@ static bool Hudson_IsOfKind(STRATEGYBLOCK const *block, int kind)
 	}
 }
 
+// The level's active creature of this kind (one of kHudsonBotFight...) that is nearest to a place, or NULL if none is there.
 static STRATEGYBLOCK *Hudson_NearestOfKind(VECTORCH const *from, int kind)
 {
 	STRATEGYBLOCK *nearest = NULL;
@@ -9840,6 +10105,7 @@ static STRATEGYBLOCK *Hudson_NearestOfKind(VECTORCH const *from, int kind)
 	return nearest;
 }
 
+// The level's own creature of the kind botfight= names that is nearest to a place, or NULL.
 static STRATEGYBLOCK *Hudson_BotFightNearest(VECTORCH const *from)
 {
 	return Hudson_NearestOfKind(from, plan.botFight);
@@ -9930,6 +10196,7 @@ static int Hudson_BotFightRoomAround(VECTORCH *place, DISPLAYBLOCK *leaveOut)
 
 // How close to the joiner an NPC may be made, and how much room it wants round it. Both in millimetres, and the room is a guess at a predator's width with some to spare.
 static const int kNearestAnNpcIsMade = 1500;
+// How much room round it a made creature wants, in millimetres: a guess at a Predator's width with some to spare.
 static const int kRoomAnNpcNeeds = 1200;
 
 // A queen or a facehugger can't be made during a level, so the host brings the level's own one to this place. False if the level has none.
@@ -9975,6 +10242,7 @@ static bool Hudson_BotFightBringOne(VECTORCH const *from, VECTORCH const *place)
 	return true;
 }
 
+// Asks for a picture of what each machine sees, for the proof, unless the plan asks for no net pictures.
 static void Hudson_AskForAPicture()
 {
 	if (!plan.noNetPictures)
@@ -10039,6 +10307,7 @@ static void Hudson_ShootAt(PLAYER_STATUS *status, STRATEGYBLOCK *target, DWORD n
 	status->Mvt_InputRequests.Flags.Rqst_FirePrimaryWeapon = 1;
 }
 
+// botfight=: the joiner's fight with a creature of the kind the plan names, which the host makes or brings beside him. The log says how the fight goes.
 static void Hudson_NetBotFight(PLAYER_STATUS *status, STRATEGYBLOCK *other)
 {
 	extern HMODELCONTROLLER *Npc_HModelController(STRATEGYBLOCK *sbPtr);
@@ -10460,6 +10729,7 @@ static bool Hudson_WhereItIs(STRATEGYBLOCK const *block, VECTORCH *where)
 	return true;
 }
 
+// The level's own creature of the kind killkind= names that is nearest the place killat= gives, or NULL.
 static STRATEGYBLOCK *Hudson_FindTheOneToKill(void)
 {
 	VECTORCH place;
@@ -10607,6 +10877,7 @@ static void Hudson_LetGoOfTheCannonNowAndThen(PLAYER_STATUS *status, DWORD now)
 	}
 }
 
+// killkind=: the player goes after the level's own creature of that kind, kills it, and takes pictures after the kill on every machine. The run ends a while after the kill.
 static void Hudson_KillNamed(PLAYER_STATUS *status, STRATEGYBLOCK *other)
 {
 	static const DWORD kLooksAfter = 5000;
@@ -10887,6 +11158,7 @@ static int Hudson_TurnTowardsPlace(PLAYER_STATUS *status, VECTORCH const &middle
 	return off > 2048 ? 4096 - off : off;
 }
 
+// Turns the player a little towards this creature, with the gun and the view. Says how far off he still is, in 4096ths of a circle.
 static int Hudson_TurnTowards(PLAYER_STATUS *status, STRATEGYBLOCK *target)
 {
 	VECTORCH middle;
@@ -10909,6 +11181,7 @@ static bool Hudson_WayIsClearTo(STRATEGYBLOCK *me, VECTORCH const &place, DISPLA
 	return !LOS_ObjectHitPtr || LOS_ObjectHitPtr == whatIsThere || LOS_Lambda >= distance;
 }
 
+// Whether nothing stands between this player's eyes and that creature's targeting point, apart from the creature itself.
 static bool Hudson_WayIsClear(STRATEGYBLOCK *me, STRATEGYBLOCK *target)
 {
 	VECTORCH middle;
@@ -10918,7 +11191,7 @@ static bool Hudson_WayIsClear(STRATEGYBLOCK *me, STRATEGYBLOCK *target)
 }
 
 // In a game with no campaign they can start far apart, too far to see each other. So the joiner goes over to the host for the test, to a spot beside him, and Hudson_SmokeTest puts him back after it.
-// Modified 2026-11-10 by Melanikus (Third) for the AvP port (#203): a spot used to need only a clear way to it, and on jockey one put the joiner's eyes somewhere dark, with nothing on the
+// Modified 2026-11-10 for the AvP port (#203): a spot used to need only a clear way to it, and on jockey one put the joiner's eyes somewhere dark, with nothing on the
 // screen. Now it also needs floor not far below, room above, and a clear view of the host's middle (HudsonPlan_SmokeSpotIsGood), and eight directions are tried, at 3 m and then 5 m.
 static void Hudson_SmokeGoOver(STRATEGYBLOCK *me, STRATEGYBLOCK *other)
 {
@@ -10999,7 +11272,7 @@ static void Hudson_SmokeGoOver(STRATEGYBLOCK *me, STRATEGYBLOCK *other)
 	LogString("smoke: they started too far apart to see each other, and the joiner found no spot beside the host, 3 or 5 m away in 8 directions, with floor, room and a clear view of him");
 }
 
-// The user's rule: "if 2 hudsons join they should always look at each other as a 'smoke test' before acting". On every first join and each level's start, in any mode, each player turns to the other, one right and one left
+// When two Hudsons join they always look at each other as a smoke test before acting. On every first join and each level's start, in any mode, each player turns to the other, one right and one left
 // since they stand side by side, and this machine checks what it can: that the other player's ghost exists, how far it is, that it's in view, and that the game has its model on the list of what's on the screen. A picture
 // from this player's eyes is the proof of the rest. It turns him and nothing else, unless they started too far apart, so what a run goes on to measure starts from where it would have. A failed test doesn't stop the run, which
 // may still have something to say, but the run doesn't count as a pass: its result, run.txt and the pair's record all say so. True while it's going on, and nothing else a run does may start until it's false.
@@ -11838,13 +12111,17 @@ struct SiegeBlows
 	int count;
 };
 
+// The blows on the friendly marines and sentry guns since the last line, counted by what they came from. It has room for 32 of them.
 static SiegeBlows siegeBlows[32];
+// How many places of siegeBlows are in use.
 static int siegeBlowsNoted = 0;
 
 // Blows turned away from this machine's own player since the last line, counted by what they came from, with the sum of the damage each would have done before armour.
 static int siegeHitsTurnedAway[256];
+// For each kind of ammunition, the sum of the damage before armour of the blows turned away from this player since the last line.
 static int siegeDamageTurnedAway[256];
 
+// In a siege, where the players cannot die: counts a blow on this player and the damage it would have done, and says true so that the game turns it away. False outside a siege and for any other target.
 bool Hudson_SiegeTurnsAwayHit(STRATEGYBLOCK const *player, DAMAGE_PROFILE const *damage, int multiple)
 {
 	if (!HudsonRunIsOn || !HudsonPlan_PlayersCannotDie(plan) || !player || !damage)
@@ -11891,6 +12168,7 @@ static void Hudson_SiegeSayWhatWasTurnedAway()
 	}
 }
 
+// In a siege, on the host: notes a blow on a friendly marine or a sentry gun and what it came from, for the log. Called where any damage starts. Outside a siege it does nothing.
 void Hudson_NoteDamage(STRATEGYBLOCK *target, int ammunition)
 {
 	if (!HudsonRunIsOn)
@@ -11898,8 +12176,8 @@ void Hudson_NoteDamage(STRATEGYBLOCK *target, int ammunition)
 		return;
 	}
 
-	// play=yes: a claw on him counts for the alien that struck it (Hudson_AlienStrikes), by its own name (added 2026-11-11 by Melanikus
-	// (Third) for the AvP port)
+	// play=yes: a claw on him counts for the alien that struck it (Hudson_AlienStrikes), by its own name (added 2026-11-11
+	// for the AvP port)
 	if (plan.play && strikingAlien && target && Player && target == Player->ObStrategyBlock)
 	{
 		AlienComingStruck(strikingAlien);
@@ -12062,7 +12340,7 @@ static void Hudson_SiegeLooksAfterItsOwn(STRATEGYBLOCK *me)
 	siegeBlowsNoted = 0;
 }
 
-// siege=: what the user asked to watch, a stand-up fight to show up whatever doesn't match between two machines, and with siegefrom= the Stranded test. After the smoke test both players go to the room the run names, in a line towards where the enemies come
+// siege=: what is wanted to watch: a stand-up fight to show up whatever doesn't match between two machines, and with siegefrom= the Stranded test. After the smoke test both players go to the room the run names, in a line towards where the enemies come
 // from: the joiner a little behind the host and to one side, so that its window has the host's animations in it. Two sentry guns stand in front of the host and two friendly marines either side. Each player has a machine gun that never runs out, and
 // neither can die. Aliens and xenoborgs come from the far room, which the guns face. Predators and facehuggers start close by on any side. Each player turns to the nearest he can really see, wherever it is, and fires once he's facing it, and looks towards
 // the far room when there's nothing to shoot. What's being tested is what each machine then shows. Queens aren't made, because the game can't make those during a level.
@@ -12555,12 +12833,19 @@ enum WalkStage
 	kWalkDone
 };
 
+// Which step of the walk he is at.
 static WalkStage walkStage = kWalkWaiting;
+// When the walk entered its present stage, by the tick clock.
 static DWORD walkStageSince = 0;
+// How many whole seconds of the walk the log has said something about.
 static DWORD walkSecondsLogged = 0;
+// True once the first picture from his eyes, 2 seconds after he got there, has been taken.
 static bool walkTookTheFirstPicture = false;
+// True once the second picture from his eyes, 5 seconds after he got there, has been taken.
 static bool walkTookTheSecondPicture = false;
+// How long, in milliseconds, a walk waits after the level starts before he is made to move.
 static const DWORD kWalkWaitAfterAStart = 3000;
+// The longest a walk may take, in milliseconds. If he is not there by then, the log says where he stuck and the pictures are taken from there.
 static const DWORD kWalkLongest = 30000;
 static const int kWalkCloseEnough = 500;   // mm, along the ground
 
@@ -12587,6 +12872,7 @@ static void WalkSaysLookSunHasNoSun()
 	LogString(line);
 }
 
+// Every frame of a walk: works out when it may start, turns him to walkto= and holds the forward key, and goes through the stages of WalkStage until he has looked at lookat= and the pictures are taken.
 static void WalkHim(PLAYER_STATUS *status)
 {
 	DWORD const now = Platform_TickCount();
@@ -12766,6 +13052,7 @@ static void WalkHim(PLAYER_STATUS *status)
 	}
 }
 
+// Called each frame of a net= run with the player's status. Does what the plan asks of this machine, and says in the log who it can see and how it is doing.
 void Hudson_NetInput(void *playerStatus)
 {
 	if (!HudsonRunIsOn)
@@ -13086,6 +13373,7 @@ void Hudson_NetInput(void *playerStatus)
 	}
 }
 
+// The net game cannot get any further, so the run ends here, before the level has started, and says why.
 void Hudson_NetStopBecause(const char *why)
 {
 	if (!HudsonRunIsOn)
@@ -13098,6 +13386,7 @@ void Hudson_NetStopBecause(const char *why)
 	EndAtOnce(why, kHudsonExitNetStopped);
 }
 
+// The game wanted to show a message and wait for someone. In a run, this says so and ends the run. In a normal game it does nothing.
 void Hudson_StopIfTheGameWantsToAsk(const char *message)
 {
 	if (!HudsonRunIsOn)
@@ -13109,6 +13398,7 @@ void Hudson_StopIfTheGameWantsToAsk(const char *message)
 	EndAtOnce("the game wanted to ask someone something", kHudsonExitMessageBox);
 }
 
+// A failed assert would wait for someone to press a key. In a run, this says so and ends the run with the game's own code for it, 0xffff. In a normal game it does nothing.
 void Hudson_StopIfAnAssertFailed(const char *file, int line, const char *condition)
 {
 	if (!HudsonRunIsOn)
@@ -13123,6 +13413,7 @@ void Hudson_StopIfAnAssertFailed(const char *file, int line, const char *conditi
 	EndAtOnce("an assert failed", 0xffff);
 }
 
+// The very end of the game, when everything has shut down. Makes sure a result has been written, adds the line that says everything shut down, and gives back the exit code. In a normal game it gives 0.
 int Hudson_LastThingBeforeExit()
 {
 	if (!HudsonRunIsOn)

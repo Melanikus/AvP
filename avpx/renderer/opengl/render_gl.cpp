@@ -149,8 +149,10 @@ static bool const theWindowIsShown = (Headless = false, true);
 	X(PFNGLBINDSAMPLERPROC, BindSampler) \
 	X(PFNGLSAMPLERPARAMETERIPROC, SamplerParameteri)
 
+// What the renderer keeps for itself: the OpenGL functions it calls, what it last bound, and the card's step bits
 namespace
 {
+	// The OpenGL functions the renderer calls, one place each, found by name
 	struct GLFunctions
 	{
 #define AVP_GL_MEMBER(type, name) type name;
@@ -158,7 +160,9 @@ namespace
 #undef AVP_GL_MEMBER
 	};
 
+	// The functions, filled in by LoadTheFunctions
 	GLFunctions gl;
+	// Whether every function was found
 	bool functionsFound = false;
 
 	// GL_SUBPIXEL_BITS of the card, asked for once when a draw first needs it (RenderGL_SetHalfPixelFor), 0 until then. It is a fixed number of the card; it was asked for
@@ -177,8 +181,10 @@ namespace
 	// object that was let go to the next one it makes. After a forget it knows nothing: the next draw binds all it needs, as every draw did before this was.
 	// bindRound counts the forgets; a vertex array object's index buffer is remembered with the round it was bound in (indicesBound, in RendererThing).
 	const GLuint kNotKnown = 0xFFFFFFFFu;
+	// The most stages whose pictures and samplers are remembered
 	const uint32_t kBindStages = 16;
 
+	// What the draws last bound on the card: the program, the vertex array object, the copy-write buffer, the active stage, and each stage's picture and sampler (kNotKnown for what is not known)
 	struct WhatIsBound
 	{
 		GLuint program;
@@ -188,6 +194,7 @@ namespace
 		GLuint picture[kBindStages];
 		GLuint sampler[kBindStages];
 
+		// Forgets everything: the next draw binds all it needs
 		void Forget()
 		{
 			program = vertexArray = copyWriteBuffer = unit = kNotKnown;
@@ -198,15 +205,19 @@ namespace
 			}
 		}
 
+		// Starts knowing nothing
 		WhatIsBound()
 		{
 			Forget();
 		}
 	};
 
+	// What is bound now, as far as the renderer knows
 	WhatIsBound bound;
+	// How many times the memory was wiped; a vertex array object's index buffer is remembered with the round it was bound in
 	uint32_t bindRound = 1;
 
+	// Wipes the memory of what is bound, and counts the round (never 0)
 	void ForgetTheBinds()
 	{
 		bound.Forget();
@@ -218,6 +229,7 @@ namespace
 		}
 	}
 
+	// Makes a program the one used, only if it is not already
 	void BindProgramNow(GLuint program)
 	{
 		if (bound.program != program)
@@ -227,6 +239,7 @@ namespace
 		}
 	}
 
+	// Makes a vertex array object the one used, only if it is not already
 	void BindVertexArrayNow(GLuint vertexArray)
 	{
 		if (bound.vertexArray != vertexArray)
@@ -236,6 +249,7 @@ namespace
 		}
 	}
 
+	// Binds a buffer to the copy-write place, only if it is not already there
 	void BindCopyWriteNow(GLuint buffer)
 	{
 		if (bound.copyWriteBuffer != buffer)
@@ -280,18 +294,21 @@ namespace
 		gl.DeleteBuffers(count, names);
 	}
 
+	// Lets vertex array objects go, after wiping the memory (a name may be bound and is given out again)
 	void DeleteVertexArraysForgetting(GLsizei count, const GLuint *names)
 	{
 		ForgetTheBinds();
 		gl.DeleteVertexArrays(count, names);
 	}
 
+	// Lets a program go, after wiping the memory
 	void DeleteProgramForgetting(GLuint program)
 	{
 		ForgetTheBinds();
 		gl.DeleteProgram(program);
 	}
 
+	// Lets samplers go, after wiping the memory
 	void DeleteSamplersForgetting(GLsizei count, const GLuint *names)
 	{
 		ForgetTheBinds();
@@ -343,6 +360,7 @@ namespace
 // OpenGL without them loses the card's times, never the renderer.
 namespace
 {
+	// The functions the card's clock needs, found apart from the rest so an OpenGL without them loses the card's times and never the renderer
 	struct ClockFunctions
 	{
 		PFNGLGENQUERIESPROC GenQueries;
@@ -354,10 +372,12 @@ namespace
 		PFNGLGETERRORPROC GetError;
 	};
 
+	// The clock's functions, filled in by CardClock_Make
 	ClockFunctions clockGL;
 	std::vector<GLuint> clockPlaces;   // one query for each place frame_timing.cpp asked for; empty until CardClock_Make
 }
 
+// Makes count time queries (the card's marks) once; true when they are made (again) at that count. False, and the log says once, when a function or the counter is missing or count is not above 0.
 bool CardClock_Make(int count)
 {
 	if (!clockPlaces.empty())
@@ -418,6 +438,7 @@ bool CardClock_Make(int count)
 	return true;
 }
 
+// Puts a time mark in the card's list: the card writes its time into the place's query when it reaches it
 void CardClock_Mark(int place)
 {
 	if (place >= 0 && place < (int)clockPlaces.size() && CanCallOpenGL())
@@ -426,6 +447,7 @@ void CardClock_Mark(int place)
 	}
 }
 
+// Reads a mark's time in nanoseconds when the card has written it: 1 with the time in *nanoseconds, 0 when it is not there yet, -1 for a place that is not one or no clock
 int CardClock_Read(int place, uint64_t *nanoseconds)
 {
 	if (place < 0 || place >= (int)clockPlaces.size() || !nanoseconds || !CanCallOpenGL())
@@ -464,6 +486,7 @@ void RenderGL_ForgetTheBinds()
 	ForgetTheBinds();
 }
 
+// Notes that the pictures' file bound a picture on stage 0 behind the renderer's back: kept when stage 0 is the active one, else the memory is wiped
 void RenderGL_NoteStageZeroPicture(unsigned int name)
 {
 	if (bound.unit == 0)
@@ -479,6 +502,7 @@ void RenderGL_NoteStageZeroPicture(unsigned int name)
 // ---- WHAT THIS RENDERER MAKES FOR THE GAME ----
 // render_null_handles.h names one kind of thing for all of them (RendererThing): a buffer, a layout, or a shader. Each uses its own part.
 
+// One of a shader's numbers (a uniform) as the game last set it, and the Direct3D register it is read from when it says one
 namespace
 {
 	// One of a shader's numbers (a uniform), as the game last set it. One that says its Direct3D register (THE RULES FOR A GLSL FILE) is read
@@ -495,12 +519,14 @@ namespace
 	};
 }
 
+// How many copies on the card a buffer the game fills again has
 namespace
 {
 	// How many copies on the card a buffer the game fills again has (THE COPIES ON THE CARD, below): the card may be this many frames behind
 	const uint32_t kCardCopies = 3;
 }
 
+// What this renderer makes for the game: a buffer, a layout or a shader, each using its own part
 struct RendererThing
 {
 	// A BUFFER (VertexBuffer, IndexBuffer). Its bytes, as the game wrote them: every draw's numbers are checked against these. OpenGL's copy is
@@ -553,16 +579,22 @@ struct RendererThing
 	uint32_t changes = 0;
 };
 
+// What the renderer keeps about what the game set to draw with, and the draws it refused
 namespace
 {
+	// The number the next buffer is given, so no two buffers share one
 	uint64_t nextSerial = 1;
 
 	// What the game has set to draw with
 	VertexBuffer *setCorners = 0;
 	VertexBuffer *setExtraStream[3] = { 0, 0, 0 };   // streams 1 and 2 (R_SetVertexStream); index 0 is not used
+	// The index buffer the game set to draw with
 	IndexBuffer *setOrder = 0;
+	// The layout the game set to draw with
 	RendererThing *setLayout = 0;
+	// The vertex shader the game set to draw with
 	RendererThing *setVertexShader = 0;
+	// The pixel shader the game set to draw with
 	RendererThing *setPixelShader = 0;
 
 	// Draws refused, counted by why (RenderGL_RefusedDraws gives the sum; the log's last line from this renderer gives each)
@@ -576,10 +608,13 @@ namespace
 		kRefusalKinds
 	};
 
+	// The words for each kind of refusal, in the log's last line from this renderer
 	const char *const kRefusalWords[kRefusalKinds] = { "no shader pair that links", "no buffers set", "a number outside its buffer", "not made on the card",
 		"a place outside the card's copy" };
+	// How many draws were refused, by kind
 	unsigned long refused[kRefusalKinds] = {};
 
+	// Makes an empty RendererThing for the game's buffer, layout or shader; NULL when there is no memory
 	RendererThing *MakeThing()
 	{
 		return new (std::nothrow) RendererThing();
@@ -611,6 +646,7 @@ namespace
 	// which OpenGL waits for, until it next moves on. Every place given to the card is checked to lie inside the card's buffer (PlaceOnTheCard).
 	uint64_t frameNow = 1;   // the frame being drawn: FlipBuffers counts it on
 
+	// A fence put after a frame's draws, to know when the card has finished the frame
 	struct FrameFence
 	{
 		GLsync fence = 0;
@@ -618,9 +654,13 @@ namespace
 	};
 
 	FrameFence frameFences[kCardCopies];   // the last kCardCopies frames' fences
+	// Whether the log has said a place was outside the card's copy
 	bool toldOutsideTheCopy = false;
+	// Whether the log has said a wait for the card failed
 	bool toldWaitFailed = false;
+	// Whether the log has said a copy could not be mapped
 	bool toldMapFailed = false;
+	// Whether the log has said a buffer has no room for its copies
 	bool toldOneCopy = false;
 
 	// A wait for the card failed once (WaitForTheCard): from then on, for the rest of the run, no buffer moves to another copy, so every write is
@@ -897,6 +937,7 @@ namespace
 		}
 	}
 
+	// Lets the card's copy of a buffer go and puts the buffer back to one copy, nothing sent, so it is made again at its next draw
 	void ForgetTheCardsCopy(RendererThing &thing)
 	{
 		if (thing.buffer && CanCallOpenGL())
@@ -926,6 +967,7 @@ namespace
 		return true;
 	}
 
+	// Closes a lock: starts a new round, and when the buffer has copies on the card moves on to the next one if it is free (all the bytes are then still to be sent), else notes the written bytes to be sent and has the buffer written the waited-for way until it moves on. False when it was not locked.
 	bool UnlockTheBytes(RendererThing *thing, bool &isLocked)
 	{
 		if (!isLocked || !thing)
@@ -969,6 +1011,7 @@ namespace
 
 // ---- THE BUFFERS (renderer.h) ----
 
+// Makes the renderer's side of a vertex buffer: its bytes (all 0, the size the game asked), kept to check every draw against. False for one made already or of no size, or when there is no memory.
 bool R_CreateVertexBuffer(class VertexBuffer &vertexBuffer)
 {
 	if (vertexBuffer._vertexBuffer.vertexBuffer || vertexBuffer._sizeInBytes == 0)
@@ -991,6 +1034,7 @@ bool R_CreateVertexBuffer(class VertexBuffer &vertexBuffer)
 	return true;
 }
 
+// Lets a vertex buffer go: takes it off what is set to draw with, lets its copy on the card go and its bytes
 bool R_ReleaseVertexBuffer(class VertexBuffer &vertexBuffer)
 {
 	if (setCorners == &vertexBuffer)
@@ -1020,6 +1064,7 @@ bool R_ReleaseVertexBuffer(class VertexBuffer &vertexBuffer)
 	return true;
 }
 
+// Opens a part of a vertex buffer for writing and gives its place; false for a part outside it or one open already
 bool R_LockVertexBuffer(class VertexBuffer &vertexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, void **data, enum R_USAGE)
 {
 	uint8_t *bytes = 0;
@@ -1033,11 +1078,13 @@ bool R_LockVertexBuffer(class VertexBuffer &vertexBuffer, uint32_t offsetToLock,
 	return true;
 }
 
+// Closes a vertex buffer opened for writing; its new bytes are sent at the next draw that reads them
 bool R_UnlockVertexBuffer(class VertexBuffer &vertexBuffer)
 {
 	return UnlockTheBytes(vertexBuffer._vertexBuffer.vertexBuffer, vertexBuffer._isLocked);
 }
 
+// Makes a vertex buffer the corners the next draws read; false for one that was not made
 bool R_SetVertexBuffer(class VertexBuffer &vertexBuffer)
 {
 	if (!vertexBuffer._vertexBuffer.vertexBuffer)
@@ -1061,6 +1108,7 @@ bool R_SetVertexStream(uint32_t stream, class VertexBuffer *vertexBuffer)
 	return true;
 }
 
+// Makes the renderer's side of an index buffer: its bytes (all 0), kept to check every draw against. False for one made already or of no size, or when there is no memory.
 bool R_CreateIndexBuffer(class IndexBuffer &indexBuffer)
 {
 	if (indexBuffer._indexBuffer.indexBuffer || indexBuffer._sizeInBytes == 0)
@@ -1083,6 +1131,7 @@ bool R_CreateIndexBuffer(class IndexBuffer &indexBuffer)
 	return true;
 }
 
+// Lets an index buffer go: takes it off what is set to draw with, lets its copy on the card go and its bytes
 bool R_ReleaseIndexBuffer(class IndexBuffer &indexBuffer)
 {
 	if (setOrder == &indexBuffer)
@@ -1103,6 +1152,7 @@ bool R_ReleaseIndexBuffer(class IndexBuffer &indexBuffer)
 	return true;
 }
 
+// Opens a part of an index buffer for writing (it starts on an index number's 2 bytes) and gives its place; false for a part outside it or one open already
 bool R_LockIndexBuffer(class IndexBuffer &indexBuffer, uint32_t offsetToLock, uint32_t sizeToLock, uint16_t **data, enum R_USAGE)
 {
 	uint8_t *bytes = 0;
@@ -1117,11 +1167,13 @@ bool R_LockIndexBuffer(class IndexBuffer &indexBuffer, uint32_t offsetToLock, ui
 	return true;
 }
 
+// Closes an index buffer opened for writing; its new bytes are sent at the next draw that reads them
 bool R_UnlockIndexBuffer(class IndexBuffer &indexBuffer)
 {
 	return UnlockTheBytes(indexBuffer._indexBuffer.indexBuffer, indexBuffer._isLocked);
 }
 
+// Makes an index buffer the order the next draws read; false for one that was not made
 bool R_SetIndexBuffer(class IndexBuffer &indexBuffer)
 {
 	if (!indexBuffer._indexBuffer.indexBuffer)
@@ -1135,6 +1187,7 @@ bool R_SetIndexBuffer(class IndexBuffer &indexBuffer)
 
 // ---- THE LAYOUT OF A BUFFER'S CORNERS (VertexDeclaration) ----
 
+// Makes the renderer's side of a layout: a copy of its elements. The vertex array object is made at the first draw. False for a layout with no elements or one made already.
 bool R_CreateVertexDeclaration(class VertexDeclaration *vertexDeclaration)
 {
 	if (!vertexDeclaration || vertexDeclaration->declaration || vertexDeclaration->elements.empty())
@@ -1163,6 +1216,7 @@ bool R_CreateVertexDeclaration(class VertexDeclaration *vertexDeclaration)
 	return true;
 }
 
+// Makes a layout the one the next draws read; false for one that was not made
 bool R_SetVertexDeclaration(class VertexDeclaration &declaration)
 {
 	if (!declaration.declaration)
@@ -1174,6 +1228,7 @@ bool R_SetVertexDeclaration(class VertexDeclaration &declaration)
 	return true;
 }
 
+// Lets a layout go with its vertex array object (and takes it off what is set to draw with)
 bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 {
 	RendererThing *const thing = declaration.declaration;
@@ -1231,16 +1286,21 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 //   its alpha test turned off (the per-pixel light passes: pixel_lights.cpp, SetRectangleState) writes its colour as it is, since its alpha
 //   can be 0 (lightOne.psh); and a shader whose alpha is always 1 (surface.psh) needs no test.
 
+// What the shader loader fixes for itself: where the files are, its limits, the vertex inputs, the stages, the registers and the helpers every shader begins with
 namespace
 {
+	// The folder the GLSL files are in
 	const char *const kShaderFolder = "shaders/glsl/";
+	// What is put on the end of an HLSL file's name to find its GLSL file
 	const char *const kShaderEnding = ".glsl";
 	const size_t kMostShaderFileBytes = 256 * 1024;   // the stock HLSL files are under 4 KB each
+	// The most bytes of a shader's compile log that go into the game's log
 	const size_t kMostLogBytes = 16 * 1024;
 	const int kMostIncludes = 8;   // the stock HLSL files take in one at most; the black hole's pass takes in six (raised from 4 on 2026-12-15 for the AvP port)
 
 	// The vertex shader's inputs, at the place OpenGL is told to put each
 	const char *const kInputNames[] = { "Position", "Diffuse", "Specular", "Texture0", "Texture1", "Texture2", "Normal", "Tangent" };
+	// How many vertex inputs there are
 	const GLuint kInputCount = sizeof kInputNames / sizeof kInputNames[0];
 	// The stages a draw can read, TexN for N from 0 up. Direct3D 9's pixel shader has 16 (ps_3_0's s0 to s15), and OpenGL 3.3 promises a pixel
 	// shader 16 as well. The game's own pictures, and the filter and the edges the game sets for them, are on the first kGameStages only:
@@ -1248,12 +1308,14 @@ namespace
 	// only a picture a pass set on it itself (RenderGL_SetStagePicture): the sky's second sun and the lens's picture of the bodies are on
 	// stage 8. (Raised from 8 on 2026-12-15 for the AvP port.)
 	const uint32_t kMostStages = 16;
+	// How many stages hold the game's own pictures, with the filter and edges the game sets
 	const uint32_t kGameStages = 8;
 	static_assert(kBindStages == kMostStages, "WHAT IS BOUND NOW keeps one picture and one sampler for each of the renderer's stages");
 	const uint32_t kMostVertexRegisters = 256;   // Direct3D 9's vs_3_0
 	const uint32_t kMostPixelRegisters = 224;    // Direct3D 9's ps_3_0
 	const uint32_t kMostIntRegisters = 16;       // Direct3D 9's vs_3_0 and ps_3_0 alike
 
+	// The text every vertex shader starts with: the version, HalfPixel and FromDirect3D (Direct3D's depth 0 to w becomes OpenGL's -w to w, and the half-pixel shift is added)
 	const char *const kVertexHelpers =
 		"#version 330 core\n"
 		"// Given by the game's loader (render_gl.cpp): a place with Direct3D's depth, 0 to w, with OpenGL's, -w to w, and moved by half a pixel\n"
@@ -1267,6 +1329,7 @@ namespace
 		"}\n"
 		"#line 1\n";
 
+	// The text every pixel shader starts with: the surface's size and AlphaTested (a pixel with no alpha at all is not drawn)
 	const char *const kPixelHelpers =
 		"#version 330 core\n"
 		"// Given by the game's loader (render_gl.cpp): the size in pixels of the surface being drawn on (SurfaceSize: gl_FragCoord counts rows from the bottom of it, Direct3D's VPOS from the top,\n"
@@ -1283,6 +1346,7 @@ namespace
 		"}\n"
 		"#line 1\n";
 
+	// The game's own place for shader text: when set, a shader's text is taken from it by name instead of from a file; none reads the plain files
 	R_ShaderTextSource shaderTextSource = 0;
 
 	// The place of a layout's element among the inputs, or -1 for one no shader here reads
@@ -1422,11 +1486,13 @@ namespace
 		return true;
 	}
 
+	// True for a character a name may begin with: a letter or an underscore
 	bool IsWordStart(char c)
 	{
 		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
 	}
 
+	// True for a character a name may hold: a letter, an underscore or a digit
 	bool IsWordPart(char c)
 	{
 		return IsWordStart(c) || (c >= '0' && c <= '9');
@@ -1922,14 +1988,19 @@ namespace
 	// as the card keeps them: 0 until set, and read by every shader that has a constant there. A version goes up at every change, so a program
 	// sends them again only when it is behind.
 	float vertexRegisters[kMostVertexRegisters][4] = {};
+	// The pixel shaders' registers
 	float pixelRegisters[kMostPixelRegisters][4] = {};
+	// The vertex registers' version, up at every change
 	uint32_t vertexRegistersVersion = 1;
+	// The pixel registers' version, up at every change
 	uint32_t pixelRegistersVersion = 1;
 
 	// and the int registers a loop reads its count from (16 of each, 4 numbers each), counted in the same versions
 	int vertexIntRegisters[kMostIntRegisters][4] = {};
+	// The pixel shaders' int registers
 	int pixelIntRegisters[kMostIntRegisters][4] = {};
 
+	// Keeps int registers (count of 4 numbers each, from first on) and counts the change. False for no numbers or a register past the 16.
 	bool KeepTheIntRegisters(bool pixel, uint32_t first, const int *values, uint32_t count)
 	{
 		if (!values || count == 0 || first >= kMostIntRegisters || count > kMostIntRegisters - first)
@@ -1942,6 +2013,7 @@ namespace
 		return true;
 	}
 
+	// Keeps float registers (count of 4 numbers each, from first on) and counts the change. False for no numbers or a register past the shader kind's own most (256 vertex, 224 pixel).
 	bool KeepTheRegisters(bool pixel, uint32_t first, const float *values, uint32_t count)
 	{
 		uint32_t const most = pixel ? kMostPixelRegisters : kMostVertexRegisters;
@@ -2011,6 +2083,7 @@ namespace
 
 	// ---- THE PROGRAMS: a vertex shader and a pixel shader linked, made the first time a draw uses the pair ----
 
+	// A program: one vertex shader and one pixel shader linked, with where each of their numbers is in it, what was last sent to it, and which stages it reads
 	struct Program
 	{
 		RendererThing *vertex;
@@ -2029,6 +2102,7 @@ namespace
 		uint32_t halfPixelSent;            // the half pixel's (and the surface size's) version when it was last sent
 	};
 
+	// Every program made, one for each pair of shaders the game used
 	std::vector<Program> programs;
 
 	// THE HALF PIXEL of the surface being drawn on (see the note at the top): 1 over its width, minus 1 over its height. The version goes up each time the
@@ -2039,6 +2113,7 @@ namespace
 	bool halfPixelLines = false;   // the numbers last sent are the lines' (the hair in all four)
 	bool drawingLines = false;     // the draw in hand is GL_LINES (DrawPrimitivesFromMemory)
 	float surfaceSize[2] = { 0.0f, 0.0f };   // the same surface's width and height in pixels (SurfaceSize, said in kPixelHelpers), sent with it
+	// The half-pixel shift's version, up at every change
 	uint32_t halfPixelVersion = 1;
 
 	// Forgets every program a shader is in, when the shader goes: another shader could be made at the same address
@@ -2058,6 +2133,7 @@ namespace
 		}
 	}
 
+	// The place of each of a shader's numbers in a program, in the order of the shader's own list (-1 for one the program does not have)
 	std::vector<GLint> PlacesOf(GLuint program, const RendererThing &shader)
 	{
 		std::vector<GLint> places;
@@ -2160,6 +2236,7 @@ namespace
 		return programs.back().works ? &programs.back() : 0;
 	}
 
+	// Sends a shader's numbers that the game set and that have no register, to the places they have in the program
 	void SendTheConstants(const RendererThing &shader, const std::vector<GLint> &places)
 	{
 		for (size_t i = 0; i < shader.constants.size() && i < places.size(); i++)
@@ -2223,6 +2300,7 @@ namespace
 		bool smallerCopies;   // with heldDown: read through its smaller copies, blended (RenderGL_SetStagePictureHeldDownWithCopies)
 	};
 
+	// The picture each stage is read from when a pass has set one on it
 	StagePicture stagePictures[kMostStages] = {};
 
 	// kGameStages is the length of the game's own record of each stage's filter and edges: if that record grows or shrinks, this says so
@@ -2246,8 +2324,10 @@ namespace
 	// The same, smooth, with the smaller copies blended as the picture has them (Direct3D's MIPFILTER_LINEAR). Only for a picture that has them all down
 	// to one texel, as a relief map and the flat picture that stands in for one do: a card reads any other as no picture at all.
 	GLuint smallerCopiesSamplers[2][2] = { { 0, 0 }, { 0, 0 } };
+	// Which stages read their picture through its smaller copies
 	bool stageReadsSmallerCopies[kMostStages] = {};
 
+	// Makes every sampler the draws read pictures with: smooth or not and repeated or clamped, held down, and the ones that blend smaller copies
 	void MakeTheSamplers()
 	{
 		for (int smooth = 0; smooth < 2; smooth++)
@@ -2503,7 +2583,7 @@ namespace
 	// The smallest and largest side of a screen the start takes from the settings, in pixels: 320 the smallest a Hudson run asks for (size=320x240), 16384 the most a
 	// picture side may be here (png_write.h's kPngWriteMostSide)
 	const int kSmallestScreenSide = 320;
-	const int kLargestScreenSide = 16384;
+	const int kLargestScreenSide = 16384;   // the largest, as said above
 
 	// THE STREAMS FROM MEMORY (WriteIntoStream, render_gl_strips.h). What the game draws straight from its own memory (Direct3D's DrawPrimitiveUP)
 	// is written into a store on the card made for it, in kCardCopies parts, one a frame in turn. A draw's corners are written after the frame's
@@ -2525,9 +2605,11 @@ namespace
 		uint64_t mostPartBytes;   // the most a part grows to (the strips' stream doesn't grow)
 		bool filled;              // a frame filled its part: the store is made again, twice as big, at the next frame's first write
 
+		// A stream starts with its first part's bytes and the most it grows to; nothing is filled yet
 		StreamFromMemory(uint64_t part, uint64_t most) : partBytes(part), mostPartBytes(most), filled(false) {}
 	};
 
+	// The most bytes of one strip, and a strips' part holds two of the biggest
 	const uint64_t kMostStripBytes = 1024 * 1024;
 	const uint64_t kMostListBytes = kRenderListMostBytes;   // render_list_cap.h: the editor's callers cut their lists by this number
 	StreamFromMemory strips(2 * kMostStripBytes, 2 * kMostStripBytes);   // a frame's strips (a tall-font letter is 4 corners of 32 bytes); the biggest one fits
@@ -2556,6 +2638,7 @@ namespace
 		return Tex_AddTexture(name, NULL, 1, 1, 32, TextureUsage_Normal);
 	}
 
+	// Makes the two pictures every renderer has: "missing" and "white", in the order Direct3D makes them so every later picture has the same number
 	void MakeTheTwoPictures()
 	{
 		MISSING_TEXTURE = MakeOnePixel("missing", 255, 0, 255);
@@ -2615,11 +2698,13 @@ unsigned long RenderGL_RefusedDraws()
 
 // ---- THE SHADERS (renderer.h) ----
 
+// Keeps the game's own place for shader text (see shaderTextSource)
 void R_SetShaderTextSource(R_ShaderTextSource source)
 {
 	shaderTextSource = source;
 }
 
+// Makes a vertex shader from its GLSL file (the HLSL file's name with .glsl on the end); false, and the log says why, when the file is missing, not text, too long or does not compile
 bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexShader, VertexDeclaration *)
 {
 	RendererThing *const thing = MakeThing();
@@ -2639,6 +2724,7 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 	return true;
 }
 
+// Makes a pixel shader from its GLSL file, as for the vertex shader
 bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader)
 {
 	RendererThing *const thing = MakeThing();
@@ -2658,6 +2744,7 @@ bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader
 	return true;
 }
 
+// Makes a vertex shader the one the next draws use; false for one that was not made
 bool R_SetVertexShader(r_VertexShader &vertexShader)
 {
 	if (!vertexShader.shader)
@@ -2669,6 +2756,7 @@ bool R_SetVertexShader(r_VertexShader &vertexShader)
 	return true;
 }
 
+// Makes a pixel shader the one the next draws use; false for one that was not made
 bool R_SetPixelShader(r_PixelShader &pixelShader)
 {
 	if (!pixelShader.shader)
@@ -2680,18 +2768,21 @@ bool R_SetPixelShader(r_PixelShader &pixelShader)
 	return true;
 }
 
+// Takes the vertex shader off: nothing is set
 bool R_UnsetVertexShader()
 {
 	setVertexShader = 0;
 	return true;
 }
 
+// Takes the pixel shader off: nothing is set
 bool R_UnsetPixelShader()
 {
 	setPixelShader = 0;
 	return true;
 }
 
+// Lets a vertex shader go, with every program it was in
 void R_ReleaseVertexShader(r_VertexShader &vertexShader)
 {
 	RendererThing *const thing = vertexShader.shader;
@@ -2717,6 +2808,7 @@ void R_ReleaseVertexShader(r_VertexShader &vertexShader)
 	vertexShader.shader = 0;
 }
 
+// Lets a pixel shader go, with every program it was in
 void R_ReleasePixelShader(r_PixelShader &pixelShader)
 {
 	RendererThing *const thing = pixelShader.shader;
@@ -2742,11 +2834,13 @@ void R_ReleasePixelShader(r_PixelShader &pixelShader)
 	pixelShader.shader = 0;
 }
 
+// Keeps a number the game sets for a vertex shader, to be sent at the next draw
 bool R_SetVertexShaderConstant(r_VertexShader &vertexShader, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	return KeepTheConstant(vertexShader.shader, false, registerIndex, type, constantData);
 }
 
+// Keeps a number the game sets for a pixel shader, to be sent at the next draw
 bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	return KeepTheConstant(pixelShader.shader, true, registerIndex, type, constantData);
@@ -2754,6 +2848,7 @@ bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex
 
 // ---- WHAT A PASS SETS ITSELF (render_gl_passes.h) ----
 
+// Makes a stage read its picture through its smaller copies (true) or not (false), for the passes that want it
 void RenderGL_SetStageReadsSmallerCopies(uint32_t stage, bool on)
 {
 	if (stage < kMostStages)
@@ -2762,16 +2857,19 @@ void RenderGL_SetStageReadsSmallerCopies(uint32_t stage, bool on)
 	}
 }
 
+// Sets vertex registers from first on; false, with nothing changed, for a count that is not one or registers past 256
 bool RenderGL_SetVertexRegisters(uint32_t first, const float *values, uint32_t count)
 {
 	return KeepTheRegisters(false, first, values, count);
 }
 
+// Sets pixel registers from first on; false, with nothing changed, for a count that is not one or registers past 224
 bool RenderGL_SetPixelRegisters(uint32_t first, const float *values, uint32_t count)
 {
 	return KeepTheRegisters(true, first, values, count);
 }
 
+// Puts a picture on a stage in place of the game's, smooth or not and clamped or repeated, until it is taken off. False for a stage past the 16.
 bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth, bool clamped)
 {
 	if (stage >= kMostStages)
@@ -2788,6 +2886,7 @@ bool RenderGL_SetStagePicture(uint32_t stage, unsigned int picture, bool smooth,
 	return true;
 }
 
+// The same, repeated across and held at its top and bottom edges (a picture round a globe)
 bool RenderGL_SetStagePictureHeldDown(uint32_t stage, unsigned int picture, bool smooth)
 {
 	if (!RenderGL_SetStagePicture(stage, picture, smooth, false))
@@ -2799,6 +2898,7 @@ bool RenderGL_SetStagePictureHeldDown(uint32_t stage, unsigned int picture, bool
 	return true;
 }
 
+// The same, smooth and read through its smaller copies blended
 bool RenderGL_SetStagePictureHeldDownWithCopies(uint32_t stage, unsigned int picture)
 {
 	if (!RenderGL_SetStagePictureHeldDown(stage, picture, true))
@@ -2810,6 +2910,7 @@ bool RenderGL_SetStagePictureHeldDownWithCopies(uint32_t stage, unsigned int pic
 	return true;
 }
 
+// Takes the pass's picture off a stage: the game's own picture is read again
 void RenderGL_TakeStagePictureOff(uint32_t stage)
 {
 	if (stage < kMostStages)
@@ -2818,6 +2919,7 @@ void RenderGL_TakeStagePictureOff(uint32_t stage)
 	}
 }
 
+// Takes the pass's picture off every stage
 void RenderGL_TakeEveryStagePictureOff()
 {
 	for (uint32_t stage = 0; stage < kMostStages; stage++)
@@ -2896,11 +2998,13 @@ void RenderGL_SetHalfPixelFor(int width, int height, int surfaceWidth, int surfa
 	}
 }
 
+// The text every vertex shader starts with, for the files that make their own programs (render_gl_card.cpp), so there is one copy of it
 const char *RenderGL_VertexHelpers()
 {
 	return kVertexHelpers;
 }
 
+// Gives the four half-pixel numbers for the surface drawn on now
 void RenderGL_HalfPixel(float *fourNumbers)
 {
 	for (int i = 0; i < 4; i++)
@@ -2944,6 +3048,7 @@ bool R_EndScene()
 	return CanCallOpenGL();
 }
 
+// Clears the depth of the whole picture drawn into, writing depth for the clear and putting the record's setting back
 void R_ClearZBuffer()
 {
 	if (CanCallOpenGL())
@@ -2952,6 +3057,7 @@ void R_ClearZBuffer()
 	}
 }
 
+// Keeps the field of view the game sets
 void R_SetFov(uint32_t fov)
 {
 	d3d.fieldOfView = fov;
@@ -3314,6 +3420,7 @@ static bool DrawPrimitivesFromMemory(VertexDeclaration &decl, const void *corner
 	return true;
 }
 
+// Draws triangles whose corners are in memory (the shadows' prisms and the editor's flat triangles) through the prisms' stream
 bool RenderGL_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t count, uint32_t stride)
 {
 	return DrawPrimitivesFromMemory(decl, corners, count, stride, GL_TRIANGLES, 3);
@@ -3339,6 +3446,7 @@ bool R_DrawListFromMemory(VertexDeclaration &decl, const void *corners, uint32_t
 void ChangeWindowsSize(uint32_t width, uint32_t height);   // win_proj.cpp
 #endif
 
+// The start: makes the OpenGL 3.3 core context, finds the functions, takes the screen's size from the window (or the settings, checked), sets the card as Direct3D's start does and makes the two stand-in pictures and what every renderer makes (render_start.cpp). False, and the console says why, when there is no context or a function is missing.
 bool InitialiseDirect3D()
 {
 	Con_PrintMessage("Starting the OpenGL renderer (render_gl.cpp)");

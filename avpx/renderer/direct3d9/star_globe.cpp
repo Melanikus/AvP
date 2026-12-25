@@ -1,7 +1,7 @@
-// star_globe.cpp: see star_globe.h, and shaders/starGlobe.psh for how its stars and clouds are made. Written 2026-12-08 for the AvP port.
+// star_globe.cpp: see star_globe.h, and avpx/shaders/hlsl/starGlobe.psh for how its stars and clouds are made. Written 2026-12-08 for the AvP port.
 //
-// HOW IT IS DRAWN. A sphere of kGlobeRows by kGlobeColumns faces round the eye, seen from inside (asked for as "a 'globe' with no
-// backfacing holding the system"): of its faces, only those turned toward the inside are drawn. Its corners are fixed ways in the world,
+// HOW IT IS DRAWN. A sphere of kGlobeRows by kGlobeColumns faces round the eye, seen from inside (a globe round the system with no back
+// faces): of its faces, only those turned toward the inside are drawn. Its corners are fixed ways in the world,
 // turned into the eye's view each frame (view_ways.h), so its stars and clouds keep their places as the view turns, and it is round the
 // eye, so it never comes nearer as the eye moves. Which way round a face turns on the screen depends on the view (the game's turns up over),
 // so the card's cull is chosen each frame from how one face in front of the eye turns there: the card culls by the turn as it is SEEN on the
@@ -27,6 +27,7 @@
 
 extern float ViewMatrix[12];   // the eye's view of the level for this frame, set once by TranslationSetup (kshape.cpp)
 
+// What the globe keeps on the card between drawings, seen by this file only.
 namespace
 {
 	effectID_t globeEffect = kNullEffectID;   // starGlobe.vsh with starGlobe.psh
@@ -34,6 +35,7 @@ namespace
 	IDirect3DTexture9 *kindsPicture = 0;      // the star kinds' colours (MakeTheKindsPicture)
 	IDirect3DVolumeTexture9 *noiseVolume = 0; // the clouds' noise (MakeTheNoise)
 
+	// MakeTheKindsPicture: makes the picture of the star kinds' colours (one texel a kind, StarGlobeData::KindsColours) once; false when the card won't.
 	bool MakeTheKindsPicture(LPDIRECT3DDEVICE9 device)
 	{
 		if (kindsPicture)
@@ -71,6 +73,8 @@ namespace
 		return true;
 	}
 
+	// MakeTheNoise: makes the clouds' noise volume once (kNoiseTexels each way, StarGlobeData::NoiseBytes), each row where the card says it starts;
+	// false when the card won't.
 	bool MakeTheNoise(LPDIRECT3DDEVICE9 device)
 	{
 		if (noiseVolume)
@@ -115,6 +119,7 @@ namespace
 		return true;
 	}
 
+	// ShaderMade: makes the globe's effect on first asking (said once in the log when it cannot be made); whether it is there.
 	bool ShaderMade()
 	{
 		if (!globeTried && d3d.effectSystem && d3d.mainDecl)
@@ -131,6 +136,7 @@ namespace
 		return globeEffect != kNullEffectID;
 	}
 
+	// Corner: one corner of the globe at a place in the eye's view, white, with no shine and no picture place.
 	D3DLVERTEX Corner(double const at[3])
 	{
 		D3DLVERTEX made;
@@ -223,6 +229,7 @@ namespace
 	}
 }
 
+// StarGlobe_Draw: see star_globe.h. Keeps every setting of the card first and puts it back after.
 bool StarGlobe_Draw(IDirect3DDevice9 *device, unsigned int seed, bool colourOnly)
 {
 	if (!device || !ShaderMade() || !MakeTheKindsPicture(device) || !MakeTheNoise(device))
@@ -244,6 +251,7 @@ bool StarGlobe_Draw(IDirect3DDevice9 *device, unsigned int seed, bool colourOnly
 	return drawn;
 }
 
+// StarGlobe_LetGo: see star_globe.h. Lets go of both pictures and forgets the effect, so all are made again.
 void StarGlobe_LetGo()
 {
 	if (kindsPicture)

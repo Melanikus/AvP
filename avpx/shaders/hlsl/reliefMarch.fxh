@@ -11,6 +11,9 @@
 //
 // NOTHING HERE COMES FROM A FILE'S SAY-SO. The number of steps is fixed below, and the depth is clamped before it gets here, so a map can't make this take longer or reach further.
 //
+// READ FIRST: ReliefMarch, the one function a pixel shader calls (reliefMain.psh, surfaceRelief.psh); the rest are its helpers. Without this file
+// every wall is flat, and without its fixed steps a depth map read from a file could make one pixel's walk as long as it liked.
+//
 // THE PICTURE'S SIZE IN THE WORLD. The depth is a fraction of one picture's width. So a picture spread over a bigger wall gets deeper grooves, in the same proportion, and it keeps its look.
 // In the stock levels one picture covers from 3 to 14 metres of wall, and often nearly twice as far one way as the other. A picture that's stretched counts as its average width, and the walk
 // goes by how the picture really lies on the wall, so a groove is the same depth from whichever side you look at it.

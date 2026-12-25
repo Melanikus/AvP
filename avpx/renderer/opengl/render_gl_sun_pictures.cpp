@@ -1,4 +1,4 @@
-// render_gl_sun_pictures.cpp: the sun's two pictures on OpenGL (written 2026-12-15 by Melanikus for the AvP port). sun_pictures.h says what they
+// render_gl_sun_pictures.cpp: the sun's two pictures on OpenGL (written 2026-12-15 for the AvP port). sun_pictures.h says what they
 // are and who asks for them; sun_light.cpp's MakePicture is Direct3D 9's own drawing of them, and this is the same drawing, step for step, with
 // render_gl_targets.h's framebuffers.
 //
@@ -67,8 +67,10 @@
 	X(PFNGLCLEARPROC, Clear) \
 	X(PFNGLVIEWPORTPROC, Viewport)
 
+// What the sun's pictures keep for themselves: the OpenGL functions they call, the pictures' targets and sides, the casters' corners on the card and the index numbers every part of a run is drawn with
 namespace
 {
+	// The OpenGL functions this file calls, found by name
 	struct GLFunctions
 	{
 #define AVP_SUN_GL_MEMBER(type, name) type name;
@@ -76,10 +78,14 @@ namespace
 #undef AVP_SUN_GL_MEMBER
 	};
 
+	// The functions, filled in by EnsureFunctions
 	GLFunctions gl;
+	// Whether the functions were looked for (once a run)
 	bool functionsTried = false;
+	// Whether every one of them was found
 	bool functionsFound = false;
 
+	// Finds the functions once a window is there; false for good, and the log says so once, when one is missing
 	bool EnsureFunctions()
 	{
 		if (functionsTried)
@@ -118,23 +124,30 @@ namespace
 	// The pictures (kSunPictureShadow, kSunPictureSky, and the second sun's, kSunPictureSecond, when asked for): each a target of one
 	// 32-bit float a texel and a depth of its own, and its side
 	GLTargetId targets[kSunPictures] = { 0, 0, 0 };
+	// The side of each picture, in texels (it is square); 0 when the picture is not made
 	int sides[kSunPictures] = { 0, 0, 0 };
 
 	// The casters' corners on the card, the casters' build they were copied from (SunCasters_Box) and how many, and the index numbers 0 to
 	// 65534 every part of a run is drawn with
 	VertexBuffer *corners = 0;
+	// The build of the casters (SunCasters_Box) the corners on the card were copied from
 	int cornersOfBuild = 0;
+	// How many corners are on the card now
 	uint32_t cornersHeld = 0;
+	// The index buffer that counts 0 up to 65534, which every part of a run is drawn with
 	IndexBuffer *counting = 0;
 
 	uint32_t const kTrianglesInOnePart = 21845;                  // 65535 index numbers, the most 16 bits count from 0
+	// The most index numbers one part of a run uses: three for each triangle
 	uint32_t const kIndicesInOnePart = kTrianglesInOnePart * 3;
 	uint64_t const kMostCornerBytes = 512u * 1024u * 1024u;      // sun_casters.cpp's 2 000 000 triangles at most are 288 MB of corners
 
 	// Each thing that can go wrong is said in the log once a run, so a run's log says why there is no sun without a line every frame
 	bool toldCorners = false;
+	// Whether the log has said why a draw was refused
 	bool toldDraw = false;
 
+	// Lets the casters' corners go and forgets which build they were from
 	void GiveBackTheCorners()
 	{
 		delete corners;   // its own Release gives the renderer's copy back
@@ -143,6 +156,7 @@ namespace
 		cornersHeld = 0;
 	}
 
+	// Gives back the pictures' targets, so a number given back is not used again
 	void GiveBackTheTargets()
 	{
 		for (int which = 0; which < kSunPictures; which++)
@@ -266,6 +280,7 @@ namespace
 		GLint viewport[4] = { 0, 0, 0, 0 };
 	};
 
+	// Reads every setting of the card the drawing changes into saved, to put back after
 	void Capture(Saved *saved)
 	{
 		saved->target = GLTarget_Bound();
@@ -285,6 +300,7 @@ namespace
 		gl.GetIntegerv(GL_VIEWPORT, saved->viewport);
 	}
 
+	// Turns a card setting on or off
 	void Turn(GLenum what, bool on)
 	{
 		if (on)
@@ -353,6 +369,7 @@ namespace
 	}
 }
 
+// Makes the shadow picture and the sky picture of the sun, each a square of one 32-bit float a texel with a depth of its own, at the sides given. True at once when they are made at those sides already; false (the log says why once) when the card cannot draw into such a picture or cannot make one.
 bool SunPictures_Make(int shadowSide, int skySide)
 {
 	if (PictureIsThere(kSunPictureShadow) && PictureIsThere(kSunPictureSky) && sides[kSunPictureShadow] == shadowSide && sides[kSunPictureSky] == skySide)
@@ -391,6 +408,7 @@ bool SunPictures_Make(int shadowSide, int skySide)
 	return true;
 }
 
+// Makes the second sun's picture, at the shadow picture's side, once the two are made. True when it is there.
 bool SunPictures_MakeSecond()
 {
 	if (!PictureIsThere(kSunPictureShadow))
@@ -409,6 +427,7 @@ bool SunPictures_MakeSecond()
 	return targets[kSunPictureSecond] != 0;
 }
 
+// Draws the casters into one of the pictures (which): clears it to 1 with its depth, then each run of the casters with its own picture on stage 0, in parts of at most 21845 triangles, with every setting put back as found. False for a bad number, no picture, no casters' shader or layout, or a draw the renderer refused.
 bool SunPictures_Draw(int which, const float *lines, const SunCasterRun *runs, int count)
 {
 	if (which < 0 || which >= kSunPictures || !lines || count < 0 || (count > 0 && !runs) || !EnsureFunctions() || !PictureIsThere(which))
@@ -496,6 +515,7 @@ bool SunPictures_Draw(int which, const float *lines, const SunCasterRun *runs, i
 	return worked;
 }
 
+// The picture as the pointer the game hands about (the handle of its target's picture); 0 when it is not made
 IDirect3DTexture9 *SunPictures_Picture(int which)
 {
 	if (which < 0 || which >= kSunPictures || targets[which] == 0)
@@ -506,6 +526,7 @@ IDirect3DTexture9 *SunPictures_Picture(int which)
 	return reinterpret_cast<IDirect3DTexture9 *>(GLTarget_PictureHandle(targets[which], 0));
 }
 
+// The picture as the whole-screen passes read it (the texture's name as a pointer); 0 when it is not made
 void *SunPictures_ForThePasses(int which)
 {
 	if (which < 0 || which >= kSunPictures || targets[which] == 0)
@@ -516,6 +537,7 @@ void *SunPictures_ForThePasses(int which)
 	return (void *)(uintptr_t)GLTarget_Colour(targets[which], 0);
 }
 
+// Gives back the pictures, the casters' corners and the index buffer; called by the renderer's end before every target goes
 void SunPictures_Release()
 {
 	GiveBackTheTargets();

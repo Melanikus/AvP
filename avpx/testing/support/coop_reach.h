@@ -36,6 +36,7 @@
 #include <string>
 #include <vector>
 
+// How a join between two rooms is known: the level file says it, a lift links the rooms, their boxes touch (a guess) or one is on the list of what the other can see (a guess)
 enum CoopJoinKind
 {
 	kCoopJoinFile,      // the level file says these two rooms join
@@ -46,37 +47,50 @@ enum CoopJoinKind
 
 // How much a way to a room can be trusted. Lower is better. A way is only as good as its weakest link.
 static const int kCoopFirm = 0;
+// A way that rests on a join of two rooms whose boxes touch: a guess, but a fair one
 static const int kCoopFairGuess = 1;
+// A way that rests on a join of two rooms that can see each other: a weak guess, since a window lets you see too
 static const int kCoopWeakGuess = 2;
+// A room no way reaches
 static const int kCoopNotReached = 3;
 
 // Limits on the file. Far more than any level has: the biggest of the 32 stock levels has under 1,000 lines.
 static const size_t kCoopMostBytes = 2 * 1024 * 1024;
+// The longest line of the rooms file that is read
 static const size_t kCoopLongestLine = 400;
+// The longest room name
 static const size_t kCoopLongestName = 80;
+// The most rooms a list may have
 static const size_t kCoopMostRooms = 4096;
+// The most joins a list may have in all
 static const size_t kCoopMostJoins = 65536;
+// The most lifts a list may have
 static const int kCoopMostLifts = 256;
+// The most lifts that start locked a list may name
 static const size_t kCoopMostLockedLifts = 256;
 
+// A join: the room it leads to and how it is known
 struct CoopJoin
 {
 	int room;
 	CoopJoinKind kind;
 };
 
+// A switch of a lift: the room it is in, and whether it is only within 2 m of that room
 struct CoopLiftSwitch
 {
 	int room;
 	bool onlyNear; // the switch isn't in this room, only within 2 m of it
 };
 
+// A lift: the doors it opens and the switches that work it
 struct CoopLift
 {
 	std::vector<int> doors;
 	std::vector<CoopLiftSwitch> switches;
 };
 
+// The list of rooms of a level: their names, which are doors, their joins, the lifts, and the lifts that start locked
 struct CoopRoomList
 {
 	std::vector<std::string> names;
@@ -87,6 +101,7 @@ struct CoopRoomList
 	std::map<std::string, int> numbers; // from a name to the room's place in these lists. Names are exact, because two rooms in a level can differ only by case
 	size_t joinCount;
 
+	// Starts with no rooms
 	CoopRoomList() : joinCount(0) {}
 };
 
@@ -130,6 +145,7 @@ inline bool CoopReach_NameIsFine(std::string const &name)
 	return true;
 }
 
+// The number of the room with this name; -1 for no such room
 inline int CoopReach_RoomNumber(CoopRoomList const &list, std::string const &name)
 {
 	const auto found = list.numbers.find(name);
@@ -473,6 +489,7 @@ struct CoopReach
 	std::vector<char> viaNearLift;  // true if it's a door that counts as open only because of a lift's switch within 2 m
 };
 
+// Starts a reach: no room is reached, nothing came from anywhere
 inline void CoopReach_Begin(CoopRoomList const &list, CoopReach *reach)
 {
 	size_t const rooms = list.names.size();
@@ -489,6 +506,7 @@ inline bool CoopReach_IsARoom(CoopRoomList const &list, int room)
 	return room >= 0 && (size_t)room < list.names.size();
 }
 
+// How weak a join of this kind is: a touch is a fair guess, a view a weak one, anything else firm
 inline int CoopReach_WeaknessOfJoin(CoopJoinKind kind)
 {
 	switch (kind)
@@ -618,6 +636,7 @@ inline void CoopReach_Spread(CoopRoomList const &list, std::vector<char> const &
 	}
 }
 
+// The answer to one question: whether a route exists, the room asked about, whether the thing is only near it, the first shut door on the way and every guess the route rests on
 struct CoopReachAnswer
 {
 	bool routeExists;
@@ -626,6 +645,7 @@ struct CoopReachAnswer
 	int shutDoor;                      // the first shut door on the way, or -1
 	std::vector<std::string> restsOn;  // every guess the route depends on, in words
 
+	// Starts as no route, no room and no shut door
 	CoopReachAnswer() : routeExists(false), room(-1), onlyNear(false), shutDoor(-1) {}
 };
 

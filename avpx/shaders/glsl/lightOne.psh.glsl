@@ -1,5 +1,8 @@
-// lightOne.psh.glsl: one light added per pixel, its share of the total, softened where it is blocked, for the OpenGL 3.3 core renderer.
-// Written 2026-12-15 for the AvP port. It is shaders/lightOne.psh (HLSL) line for line, and that file says what every number does.
+// lightOne.psh.glsl: One light's share of a pixel's light, with its soft shadow and glint, for the lights lit per pixel.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightOne.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the lights chosen to be lit per pixel would give no light at all, and a shadow could not be told from lit ground.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightOne.psh.glsl for the effect lightOne (made in avpx/renderer/shared/render_start.cpp).
+// Written 2026-12-15 for the AvP port.
 //
 // WHAT DIFFERS FROM THE HLSL: see lightShapes.fxh.glsl for the places and the pictures. Pictures by register: the HLSL's Totals (s3) and
 // Mask (s4) are Tex3 and Tex4. "distance" and "all" are GLSL's own functions, so the HLSL's distance is howFar here and its all is
@@ -8,6 +11,7 @@
 
 #include "lightShapes.fxh"
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
 uniform sampler2D Tex3;   // Totals, register(s3): from lightTotal.psh
@@ -16,14 +20,16 @@ uniform sampler2D Tex4;   // Mask, register(s4): where this light is blocked, 0 
 uniform vec4 Light;    // register(c1): this light: x y z, and one over its range
 uniform vec4 Colour;   // register(c2): its colour in x y z
 uniform vec4 Soft;     // register(c3): x how wide the soft edge is, in pixels, up close; y how far away it stays that wide
-uniform vec4 Look;     // register(c5): how a lamp's light looks (3dc/pixel_look.h)
+uniform vec4 Look;     // register(c5): how a lamp's light looks (avpx/renderer/shared/pixel_look.h)
 uniform vec4 Mine;     // register(c4): x how bright; y 0 for a flare, 1 for any other; z 1 for the marine's shoulder lamp
 
+// kPlaces: where to look around a pixel, in pixels times the soft edge's width (Soft.x): twelve places spread over a disc of radius 1 (not all on its edge).
 const vec2 kPlaces[12] = vec2[12](
 	vec2(-0.326, -0.406), vec2(-0.840, -0.074), vec2(-0.696,  0.457), vec2(-0.203,  0.621),
 	vec2( 0.962, -0.195), vec2( 0.473, -0.480), vec2( 0.519,  0.767), vec2( 0.185, -0.893),
 	vec2( 0.507,  0.064), vec2( 0.896,  0.412), vec2(-0.322, -0.933), vec2(-0.792, -0.598));
 
+// BlockedHere: how much of this light is blocked here, 0 to 1, softened by averaging the mask around the pixel. A neighbour on a different surface is left out, so a shadow doesn't bleed from a wall onto something in front of it. Takes the pixel's place on the pictures and its depth.
 float BlockedHere(vec2 place, float here)
 {
 	float wide  = Soft.x * min(1.0, Soft.y / max(here, 1.0));
@@ -43,6 +49,7 @@ float BlockedHere(vec2 place, float here)
 	return total / count;
 }
 
+// main: One light's share of a pixel's light, with its soft shadow and glint, for the lights lit per pixel.
 void main()
 {
 	vec2 screenPlace = ScreenPlace();

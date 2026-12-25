@@ -33,6 +33,7 @@ extern "C" {
 // - the text is longer: its first size bytes are written with NO 0 after them, and the answer is -1.
 // A format the C library can't use answers -1 too.
 int _snprintf(char *buffer, size_t size, const char *format, ...) __attribute__((format(printf, 3, 4)));
+// Microsoft's _snprintf for a list of arguments already made, with the same answers
 int _vsnprintf(char *buffer, size_t size, const char *format, va_list arguments) __attribute__((format(printf, 3, 0)));
 
 // Microsoft's "safe" one, which always ends what it wrote with a 0. The game only ever calls it with count _TRUNCATE: as much of the text as
@@ -40,11 +41,13 @@ int _vsnprintf(char *buffer, size_t size, const char *format, va_list arguments)
 // the text are written, then a 0, and the answer is -1 when that cut it; and when even that doesn't fit, or there's no room at all, Microsoft's
 // C library ends the program, so this does too (abort), with nothing written but a 0 at the start where there's room for one.
 #define _TRUNCATE ((size_t)-1)
+// Microsoft's safe _snprintf_s: always ends what it wrote with a 0; the game calls it with count _TRUNCATE
 int _snprintf_s(char *buffer, size_t size, size_t count, const char *format, ...) __attribute__((format(printf, 4, 5)));
 
 // Compares two texts as Microsoft's _stricmp does: A to Z count as a to z, and every other byte is itself. The answer is below 0, 0, or above
 // 0, as the first one comes before, is the same as, or comes after the second. stricmp is the same function by its older name.
 int _stricmp(const char *first, const char *second);
+// The older name of _stricmp
 int stricmp(const char *first, const char *second);
 
 // The same, for at most count bytes of each

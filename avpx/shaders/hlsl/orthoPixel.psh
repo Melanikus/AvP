@@ -1,3 +1,7 @@
+// orthoPixel.psh: the pixel half of the flat (orthographic) quads the game draws on the screen: a texture times the vertex colour. Without it the
+// game's 2D pictures (menus, the HUD's pictures, the screen's overlays) would not be drawn by the card's shaders. The vertex half is orthoVertex.vsh;
+// the game makes it as d3d.orthoEffect (avpx/renderer/shared/render_start.cpp). Nothing here comes from outside the game.
+
 // Pixel shader input structure
 struct PS_INPUT
 {

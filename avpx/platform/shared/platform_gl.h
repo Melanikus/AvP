@@ -38,22 +38,27 @@ void *PlatformGL_ProcAddress(const char *name);
 // The sub-MVP's frame: the whole window cleared to one colour and shown. Until the renderer draws and swaps the buffers itself, the game's message pump calls
 // this once a frame, so a window that is alive shows it. The renderer says it has taken over with PlatformGL_RendererSwaps(true), which turns that off.
 void PlatformGL_ClearAndSwap(void);
+// Says the renderer swaps the buffers itself now, which turns off the clear-and-show frame above
 void PlatformGL_RendererSwaps(bool yes);
+// Whether the renderer swaps the buffers itself
 bool PlatformGL_TheRendererSwaps(void);
 
-// THE CONTEXT IS OPENGL 3.3 CORE OR LATER, on every system ("Let's not do 1995 opengl", the owner, 12-15). A window that cannot give one is not made, and there is no
+// THE CONTEXT IS OPENGL 3.3 CORE OR LATER, on every system (no fixed pipeline: shaders and buffers only). A window that cannot give one is not made, and there is no
 // fallback to an older OpenGL: a renderer written for 3.3 core must never run on something it does not understand.
 // PlatformGL_Describe: one line of words about the context, for the log: the version and profile the system gave, the renderer's name and the vendor. Empty before the
 // window is made and after it is closed. PlatformGL_WhyNot: in words, why the last try at a window or a context did not work (empty when it did): the renderer
 // that is refused a context says this in its own message. Both are text for a person; neither is to be parsed.
 const char *PlatformGL_Describe(void);
+// The reason the last try at a window or context did not work, in words; empty when it did
 const char *PlatformGL_WhyNot(void);
 
 // WHAT WINDOWS NEEDS THAT LINUX DOES NOT. Windows picks OpenGL when the game runs (the launch word -rendergl), and its window is the game's own, made before any
 // context, so a context made on it is let go by a call of its own when the renderer is. On Linux OpenGL is the only renderer and the context goes with the window,
 // so there PlatformGL_Asked says yes, and PlatformGL_Ask and PlatformGL_FreeContext do nothing: the game's calls read the same on both systems.
 bool PlatformGL_Asked(void);
+// Notes that OpenGL was asked for (the launch word -rendergl on Windows); does nothing on Linux
 void PlatformGL_Ask(void);
+// Lets the context go when the renderer ends (Windows); does nothing on Linux
 void PlatformGL_FreeContext(void);
 
 // A CONTEXT OF ITS OWN, FOR A THREAD THAT IS NOT THE GAME'S (Linux only; added 2026-12-20 for the editor's AutoLink). These three are the exception to "only the
@@ -70,8 +75,11 @@ void PlatformGL_FreeContext(void);
 
 struct PlatformGLWorkerContext;
 
+// Opens a context for a worker thread: its own connection to the X server and a 3.3 core context on a surface that is never on any screen. NULL, with the reason in why, when it cannot.
 struct PlatformGLWorkerContext *PlatformGL_OpenWorkerContext(char *why, size_t whyRoom);
+// Lets the worker's context go; does nothing for NULL
 void PlatformGL_CloseWorkerContext(struct PlatformGLWorkerContext *context);
+// The address of a GL function for the worker's context; NULL for a name that is not a letter, digit or _ word
 void *PlatformGL_WorkerProcAddress(const char *name);
 #endif
 

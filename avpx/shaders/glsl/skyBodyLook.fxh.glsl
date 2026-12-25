@@ -1,6 +1,7 @@
-// skyBodyLook.fxh.glsl: a star system's body's own look at one place on its disc, for the OpenGL 3.3 core renderer. Written 2026-12-15 for the
-// AvP port. It is shaders/skyBodyLook.fxh (HLSL) line for line, and that file says what every number does and why: change a number there and
-// here together. lightSkyBody.psh.glsl takes it in, after skyBody.fxh, whose registers it reads.
+// skyBodyLook.fxh.glsl: A star system body's own look at one place on its disc: a star's disc and glow, a planet's or moon's lit ball with a giant's bands, its picture, air, clouds and halo.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/skyBodyLook.fxh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the sky and the editor would each draw a body their own way.
+// Taken in by #include in editorBall.psh.glsl, lightSkyBody.psh.glsl.
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - A planet's picture and its clouds' are the game's own pictures, read as the game's draws read them, with no turn of their rows: only the
@@ -12,15 +13,19 @@
 
 // A PLANET OR A MOON IS A BALL
 const float kLineSoft  = 0.30;
+// kRimDimmer: how much dimmer the rim is than the middle, a share of the middle's light.
 const float kRimDimmer = 0.35;
 
 // A STAR'S EDGE IS DARKER THAN ITS MIDDLE, and its glow
 const float kStarEdge   = 0.6;
+// kGlowReach: how far a star's glow reaches, in times its radius.
 const float kGlowReach  = 3.0;
+// kGlowBright: how bright the glow is at the star's edge, a share of the edge's light.
 const float kGlowBright = 0.35;
 
 // A GAS GIANT'S BANDS
 const float kBands       = 7.0;
+// kBandsDarker: how much darker the dark bands are, a share of the light.
 const float kBandsDarker = 0.22;
 
 // The light at one place on the body's disc
@@ -58,6 +63,7 @@ vec3 BodyLook(vec2 onDisc, float fromMiddle, float inside)
 // THE AIR SEEN FROM SPACE
 const float kAirMostThick = 20.0;
 
+// BodyUnderAir: the ground (colour, already lit) seen through the air from space, with its clouds on top. Takes the ground's colour, shade (how much light the spot gets), toEye (1 in the middle of the ball, 0 at the rim), cloud (0 to 1), the air's clear sky colour (.w 1 for an air) and what one thickness of it takes and lets through (airLoss), and the clouds' colour. Gives the colour seen.
 vec3 BodyUnderAir(vec3 ground, float shade, float toEye, float cloud, vec4 airClear, vec4 airLoss, vec3 cloudColour)
 {
 	float thick = min(1.0 / max(toEye, 0.0001), kAirMostThick);

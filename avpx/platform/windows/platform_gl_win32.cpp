@@ -18,68 +18,82 @@
 // winmain.cpp and does nothing.
 #include "platform_gl.h"
 
+// No context is made in the Direct3D 9 program: false
 bool PlatformGL_MakeContext(void)
 {
 	return false;
 }
 
+// No words about a context: empty
 const char *PlatformGL_Describe(void)
 {
 	return "";
 }
 
+// Why there is no context: this program carries no OpenGL
 const char *PlatformGL_WhyNot(void)
 {
 	return "this is the Direct3D 9 program, which carries no OpenGL; OpenGL is AvPxGL.exe";
 }
 
+// Whether OpenGL was asked for: never, here
 bool PlatformGL_Asked(void)
 {
 	return false;
 }
 
+// Does nothing: the launch word -rendergl has no effect in this program
 void PlatformGL_Ask(void)
 {
 }
 
+// There is never a context: false
 bool PlatformGL_IsReady(void)
 {
 	return false;
 }
 
+// There is no OpenGL window to measure: false
 bool PlatformGL_Size(int *, int *)
 {
 	return false;
 }
 
+// There is no OpenGL desktop to measure: false
 bool PlatformGL_DesktopSize(int *, int *)
 {
 	return false;
 }
 
+// There is nothing to swap: false
 bool PlatformGL_SwapBuffers(void)
 {
 	return false;
 }
 
+// No function is found: 0
 void *PlatformGL_ProcAddress(const char *)
 {
 	return 0;
 }
 
+// Does nothing: there is no window to clear
 void PlatformGL_ClearAndSwap(void)
 {
 }
 
+// Does nothing: no renderer swaps here
 void PlatformGL_RendererSwaps(bool)
 {
 }
 
+// False: no renderer swaps here
 bool PlatformGL_TheRendererSwaps(void)
 {
 	return false;
 }
 
+// Does nothing: no context was made
 void PlatformGL_FreeContext()
 {
 }
@@ -100,12 +114,18 @@ void PlatformGL_FreeContext()
 
 extern HWND hWndMain;   // the game's own window (win_proj.cpp)
 
+// What the OpenGL window keeps for itself: the window and its drawing places, the context, what was said and what was asked
 namespace
 {
+	// The game's window
 	HWND window = NULL;
+	// The window's drawing place (a device context)
 	HDC windowDC = NULL;
+	// The OpenGL context made on it; NULL until it is made
 	HGLRC context = NULL;
+	// Whether the log has said OpenGL objected to something
 	bool saidAnError = false;
+	// Whether the renderer swaps the buffers itself (then PlatformGL_ClearAndSwap does nothing)
 	bool rendererSwaps = false;
 
 	// -rendergl: the launch word was given (winmain.cpp)
@@ -113,6 +133,7 @@ namespace
 
 	// Words for a person: why the last try at a context did not work (empty when it did), and one line about the context made
 	std::string whyNot;
+	// One line about the context made
 	std::string described;
 
 	// What the driver says of itself, kept to a line of plain characters before it goes in the log: the driver is not ours.
@@ -160,6 +181,7 @@ namespace
 	}
 }
 
+// Makes the OpenGL 3.3 core profile context on the game's window: sets the window's pixel format, makes an ordinary context to ask the driver for the function that makes a core one, makes the core context, lets the ordinary one go, and says in the log what the driver is. False, with nothing left made and the reason kept, when any step fails.
 bool PlatformGL_MakeContext(void)
 {
 	// one already made on the window the game has is the answer; one made on a window that is gone is let go and made again
@@ -262,7 +284,7 @@ bool PlatformGL_MakeContext(void)
 	context = core;
 	described = "OpenGL " + DriverWords(GL_VERSION) + " core: " + DriverWords(GL_RENDERER);
 
-	// WHETHER A FRAME WAITS FOR THE SCREEN: by the setting Direct3D 9's present interval reads (d3_func.cpp, [VideoMode] UseVSync: on unless a settings file or Hudson's vsync=off, or a run on no screen,
+	// WHETHER A FRAME WAITS FOR THE SCREEN: by the setting Direct3D 9's present interval reads (d3_func.cpp, [VideoMode] UseVSync: on unless a settings file or the run tool's vsync=off, or a run on no screen,
 	// says off), so one switch decides it for both renderers. Until this the window never said, and the driver's own default held every frame to the screen's 60 or 30 a second, whatever was asked.
 	// A driver with no wglSwapIntervalEXT keeps its default, and the log says so when the wait was to be off.
 	{
@@ -291,11 +313,13 @@ bool PlatformGL_MakeContext(void)
 	return true;
 }
 
+// One line about the context made, for the console and the log; empty when there is none
 const char *PlatformGL_Describe(void)
 {
 	return context ? described.c_str() : "";
 }
 
+// The reason the last try at a context did not work; empty when it did
 const char *PlatformGL_WhyNot(void)
 {
 	return whyNot.c_str();
@@ -307,16 +331,19 @@ bool PlatformGL_Asked(void)
 	return asked;
 }
 
+// Notes that OpenGL was asked for (the launch word -rendergl)
 void PlatformGL_Ask(void)
 {
 	asked = true;
 }
 
+// True when a context is made
 bool PlatformGL_IsReady(void)
 {
 	return context != NULL;
 }
 
+// The size of the window's drawing area in pixels; false with no context
 bool PlatformGL_Size(int *width, int *height)
 {
 	RECT area;
@@ -353,6 +380,7 @@ bool PlatformGL_DesktopSize(int *width, int *height)
 	return true;
 }
 
+// Shows the frame: swaps the window's buffers, first taking the context back if something took it; the first failure is said once in the log
 bool PlatformGL_SwapBuffers(void)
 {
 	if (!context)
@@ -380,6 +408,7 @@ bool PlatformGL_SwapBuffers(void)
 	return true;
 }
 
+// The address of an OpenGL function by name. The name is held to letters, digits and _ of a sensible length before it goes to the driver; the answers a driver gives for a name it does not have (0 to 3 and -1) are not taken, and a function of OpenGL 1.1 is found in opengl32.dll itself.
 void *PlatformGL_ProcAddress(const char *name)
 {
 	if (!context || !name || !name[0])
@@ -412,6 +441,7 @@ void *PlatformGL_ProcAddress(const char *name)
 	return address;
 }
 
+// Clears the window to one colour and swaps, unless the renderer swaps for itself; the first thing OpenGL objects to is said once
 void PlatformGL_ClearAndSwap(void)
 {
 	// the renderer swaps for itself once it draws: then this has nothing to do
@@ -451,16 +481,19 @@ void PlatformGL_ClearAndSwap(void)
 	}
 }
 
+// Says whether the renderer swaps the buffers itself
 void PlatformGL_RendererSwaps(bool yes)
 {
 	rendererSwaps = yes;
 }
 
+// Whether the renderer swaps the buffers itself
 bool PlatformGL_TheRendererSwaps(void)
 {
 	return rendererSwaps;
 }
 
+// Lets the context, the window's drawing place and the window go, and forgets the line about the context
 void PlatformGL_FreeContext()
 {
 	described.clear();
