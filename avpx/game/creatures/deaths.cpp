@@ -840,8 +840,8 @@ DEATH_DATA Marine_Deaths[] = {
 		(ONE_FIXED>>3),			/* TweeningTime		 */
 		-1,						/* Sequence_Length	 */
 		1,						/* Multiplayer_Code	 */
-		15,						/* wound_flags		 */
 		(1<<16)|19,				/* Unique Code */
+		15,						/* wound_flags		 */
 		0,						/* priority_wounds	 */
 		1,						/* Template			 */
 		{
