@@ -746,6 +746,9 @@ void Dispel_HModel(HMODELCONTROLLER *controller)
 	}
 
 	Delete_Deltas_Recursion(controller->Deltas);
+	// The list is freed, so the controller must not still name it: whatever dispels this controller next (a weapon's controller is dispelled again with no model made
+	// between) would free the same list a second time.
+	controller->Deltas = NULL;
 }
 
 void RemoveAllDeltas(HMODELCONTROLLER *controller)

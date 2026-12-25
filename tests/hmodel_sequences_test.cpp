@@ -227,6 +227,27 @@ int main()
 		Check(copy.Deltas == NULL && copy.section_data == NULL, "Dispel_HModel on it frees nothing and comes back (it did free what the heap had left in Deltas)");
 	}
 
+	// ---- Dispel_HModel leaves no list of deltas behind: the next one to dispel the controller must not free it again
+	puts("Dispel_HModel and the delta list it frees:");
+	{
+		SEQUENCE withFrame[1];
+		memset(withFrame, 0, sizeof(withFrame));
+		withFrame[0].sequence_id = LevelNumbers_SequenceID(10, 3);
+		withFrame[0].first_frame = &oneFrame;
+		SECTION modelSection = MadeSection(1, withFrame);
+		HMODELCONTROLLER dispelled;
+		memset(&dispelled, 0, sizeof(dispelled));
+		dispelled.Root_Section = &modelSection;   // a model's section with a sequence, and no section data: Dispel_HModel has no section data to take apart
+		int const freesBeforeDispel = frees;
+		DELTA_CONTROLLER *const one = Add_Delta_Sequence(&dispelled, const_cast<char *>("PistolFire"), 10, 3, ONE_FIXED);
+		Check(one != NULL && dispelled.Deltas == one, "a controller holding one delta");
+		Dispel_HModel(&dispelled);
+		Check(dispelled.Deltas == NULL, "Dispel_HModel leaves Deltas NULL (it freed the list, and the pointer to it was left behind)");
+		Check(frees - freesBeforeDispel == 2, "and freed the delta and its name once");
+		Dispel_HModel(&dispelled);
+		Check(frees - freesBeforeDispel == 2 && dispelled.Deltas == NULL, "a second Dispel_HModel runs and frees nothing more");
+	}
+
 	HMODELCONTROLLER goneBefore = gone;
 	InitHModelTweening(&gone, ONE_FIXED >> 3, 10, 3, ONE_FIXED, 0);
 	Check(memcmp(&goneBefore, &gone, sizeof(gone)) == 0, "InitHModelTweening on it changes nothing");
@@ -354,6 +375,19 @@ int main()
 			loader.find("Get_Delta_Sequence(controller, id)") != std::string::npos && loader.find("Add_Delta_Sequence(controller, id,") != std::string::npos &&
 			loader.find("memchr(") == std::string::npos && loader.find("char *name") == std::string::npos,
 			"SOURCE: LoadHierarchyDelta takes the name with Save_TakeName and looks it up and adds it by what it took, with no memchr and no raw name left");
+	}
+
+	// ---- the game's text of hmodel.cpp: what the rows above cannot run
+	puts("The text of hmodel.cpp (A PIN ON ITS TEXT: it fails if the lines are taken out or moved):");
+	{
+		std::string source = ReadSourceFile("avpx/engine/world/hmodel.cpp");
+		source.erase(std::remove(source.begin(), source.end(), '\r'), source.end());
+		size_t const dispelAt = source.find("void Dispel_HModel(HMODELCONTROLLER *controller)\n{");
+		size_t const dispelEnd = dispelAt == std::string::npos ? std::string::npos : source.find("\nvoid RemoveAllDeltas", dispelAt);
+		std::string const dispel = dispelEnd == std::string::npos ? std::string() : source.substr(dispelAt, dispelEnd - dispelAt);
+		size_t const freedAt = dispel.find("Delete_Deltas_Recursion(controller->Deltas);");
+		size_t const nulledAt = dispel.find("controller->Deltas = NULL;");
+		Check(freedAt != std::string::npos && nulledAt != std::string::npos && freedAt < nulledAt, "SOURCE: Dispel_HModel ends with the NULL, after it frees the list");
 	}
 
 	printf("%d checks run, %d failed\n", checksRun, checksFailed);
