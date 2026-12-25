@@ -1983,12 +1983,22 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 	// no longer need pCode
 	pCode->Release();
 
-	// now find out how many constant registers our shader uses
-	D3DXCONSTANTTABLE_DESC constantTableDesc;
+	// now find out how many constant registers our shader uses. The count starts at 0 and this call's own answer is read: the list below is sized by
+	// that count. A table that can't describe itself: the shader isn't used, and what was made of it is let go of, as when the card refuses it
+	D3DXCONSTANTTABLE_DESC constantTableDesc = {};
 	LastError = vertexShader.constantTable->GetDesc(&constantTableDesc);
 	if (FAILED(LastError))
 	{
 		LogErrorString("CreateVertexShader failed getting constant table description for '" + actualPath + "'", __LINE__, kThisFile);
+
+		if (vertexShader.shader)
+		{
+			vertexShader.shader->Release();
+			vertexShader.shader = 0;
+		}
+
+		vertexShader.constantTable->Release();
+		vertexShader.constantTable = 0;
 		return false;
 	}
 
@@ -2085,12 +2095,22 @@ bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader
 
 	Hudson_SayWhichShaderWasCompiled(actualPath.c_str());
 
-	// now find out how many constant registers our shader uses
-	D3DXCONSTANTTABLE_DESC constantTableDesc;
-	pixelShader.constantTable->GetDesc(&constantTableDesc);
+	// now find out how many constant registers our shader uses (as for a vertex shader, above: the count starts at 0, this call's own answer is read,
+	// and a table that can't describe itself is let go of with the shader)
+	D3DXCONSTANTTABLE_DESC constantTableDesc = {};
+	LastError = pixelShader.constantTable->GetDesc(&constantTableDesc);
 	if (FAILED(LastError))
 	{
 		LogErrorString("CreatePixelShader failed getting constant table description for '" + actualPath + "'", __LINE__, kThisFile);
+
+		if (pixelShader.shader)
+		{
+			pixelShader.shader->Release();
+			pixelShader.shader = 0;
+		}
+
+		pixelShader.constantTable->Release();
+		pixelShader.constantTable = 0;
 		return false;
 	}
 
@@ -2164,7 +2184,13 @@ bool R_SetPixelShaderConstant(r_PixelShader &pixelShader, uint32_t registerIndex
 {
 	uint32_t sizeInBytes = 0;
 
-	assert(registerIndex < pixelShader.constantsArray.size());
+	// REFUSED, NEVER READ PAST: a shader with no constant table (one that was let go of: R_ReleasePixelShader empties it; or one that never had
+	// one), a register number past the shader's own list of constants, or nothing to set. Each was only an assert, which the game players run leaves out:
+	// the table was then called through an empty pointer, or the list read past its end
+	if (!pixelShader.constantTable || !constantData || registerIndex >= pixelShader.constantsArray.size())
+	{
+		return false;
+	}
 
 	switch (type)
 	{
@@ -2210,7 +2236,13 @@ bool R_SetVertexShaderConstant(r_VertexShader &vertexShader, uint32_t registerIn
 {
 	uint32_t sizeInBytes = 0;
 
-	assert(registerIndex < vertexShader.constantsArray.size());
+	// REFUSED, NEVER READ PAST: a shader with no constant table (one that was let go of: R_ReleaseVertexShader empties it; or one that never had
+	// one), a register number past the shader's own list of constants, or nothing to set. Each was only an assert, which the game players run leaves out:
+	// the table was then called through an empty pointer, or the list read past its end
+	if (!vertexShader.constantTable || !constantData || registerIndex >= vertexShader.constantsArray.size())
+	{
+		return false;
+	}
 
 	switch (type)
 	{
