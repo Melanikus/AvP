@@ -95,8 +95,6 @@ extern int RouteFinder_CallsThisFrame;
 extern int ShowPredoStats;
 // Defined in game.cpp: an eight-byte name of no thing, which creatures use to say they have no target.
 extern unsigned char Null_Name[8];
-// Defined in deaths.cpp: the death of a predator that destroys itself.
-extern DEATH_DATA Predator_Special_SelfDestruct_Death;
 
 // The damage a predator's weapon does (filled in as it fires).
 static DAMAGE_PROFILE Pred_Weapon_Damage;
@@ -2089,12 +2087,8 @@ void PredatorIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multipl
                                 wounds=0;
                         }
 
-                        //if (predatorStatusPointer->behaviourState==PBS_SelfDestruct) {
-                        //      this_death=&Predator_Special_SelfDestruct_Death;
-                        //} else {
                                 this_death=GetPredatorDeathSequence(&predatorStatusPointer->HModelController,root,wounds,
                                         wounds,deathtype,&facing,burning,predatorStatusPointer->IAmCrouched,0);
-                        //}
 
                         GLOBALASSERT(this_death);
 

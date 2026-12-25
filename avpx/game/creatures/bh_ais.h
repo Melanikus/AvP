@@ -238,7 +238,7 @@ extern DEATH_DATA *GetXenoborgDeathSequence(HMODELCONTROLLER *controller,SECTION
 
 // Finds in the list that starts at FirstDeath the death with this multiplayer code. The code can come from another machine, so one that is not in the list gives the first death.
 extern DEATH_DATA *GetThisDeath_FromCode(HMODELCONTROLLER *controller,DEATH_DATA *FirstDeath,int code);
-// Finds a death from the code a saved game kept: the code's top half picks one of the lists of deaths, and the death with that unique code is looked for in it. Gives 0 when the code is nowhere.
+// Defined in deaths.cpp: finds a death from the code a saved game kept. The code's top half picks the table (0 aliens, 1 marines, 2 predators, 3 xenoborgs), and the death with that unique code is looked for in it. Gives 0 when the code is in no table.
 extern DEATH_DATA *GetThisDeath_FromUniqueCode(int code);
 
 // Finds in the list that starts at FirstAttack the attack with this multiplayer code, or the first attack when there is none.

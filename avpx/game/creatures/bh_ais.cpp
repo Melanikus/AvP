@@ -2469,51 +2469,6 @@ DEATH_DATA *GetThisDeath_FromCode(HMODELCONTROLLER *controller,DEATH_DATA *First
 	return(retval);
 }
 
-// GetThisDeath_FromUniqueCode: Finds a death from the code a saved game kept: the code's top half picks one of the lists of deaths, and the death with that unique code is looked for in it. Gives 0 when the code is nowhere.
-DEATH_DATA *GetThisDeath_FromUniqueCode(int code) 
-{
-	extern DEATH_DATA Alien_Deaths[];
-	extern DEATH_DATA Marine_Deaths[];
-	extern DEATH_DATA Predator_Special_SelfDestruct_Death;
-	extern DEATH_DATA Predator_Deaths[];
-	extern DEATH_DATA Xenoborg_Deaths[];
-        
-    DEATH_DATA* this_death = NULL;
-        
-    switch (code>>16)
-	{
-		case 0:
-			this_death = &Alien_Deaths[0];
-			break;
-		case 1:
-			this_death = &Marine_Deaths[0];
-			break;
-		case 2:
-			return &Predator_Special_SelfDestruct_Death;
-
-		case 3:
-			this_death = &Predator_Deaths[0];
-			break;
-		case 4:
-			this_death = &Xenoborg_Deaths[0];
-			break;
-		default:
-			return 0;
-	}
-
-	while (this_death->Sequence_Type>=0) 
-	{
-		if (this_death->Unique_Code==code) 
-		{
-			return this_death;
-		}
-		this_death++;
-	}
-
-   return 0;
-}
-
-
 // GetDeathSequence: Chooses a way for a creature to die from the list that starts at FirstDeath. The deaths that fit (CheckDeathValidity: crouching, burning, electrical, how hurt it was, which sides were hit, the wounds, and that the animation exists in the model) are counted and one is chosen at random. If none fits, the conditions are given up one at a time, priority wounds first, then wound flags, facing, hurtiness, electrical, burning and crouching, and if none ever fits the first death is given. hurtiness is 0 for pain, 1 for a minor explosion and 2 for a major one. In a test run one way of dying can be forced (HudsonWayOfDying).
 DEATH_DATA *GetDeathSequence(HMODELCONTROLLER *controller,SECTION *TemplateRoot,DEATH_DATA *FirstDeath,int wound_flags,int priority_wounds,
         int hurtiness,HIT_FACING *facing,int burning,int crouching,int electrical) 
