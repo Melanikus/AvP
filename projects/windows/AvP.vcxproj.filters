@@ -1448,6 +1448,9 @@
     <ClInclude Include="..\..\avpx\game\weapons\weapon_reload.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\avpx\game\weapons\wristblade_strike.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\avpx\game\weapons\revolver.h">
       <Filter>Header Files</Filter>
     </ClInclude>

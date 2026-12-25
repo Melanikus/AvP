@@ -18,6 +18,7 @@ through (idle, firing, reloading, being swapped), the things that fly once fired
 | `avpx/game/weapons/weapon_staff.cpp` | The Predator's staff. Its numbers are in `staff.h`. |
 | `avpx/game/weapons/weapon_scope.cpp` | Draws the scope picture over the screen for the sniper rifle and the revolver. |
 | `avpx/game/weapons/weapon_slots.h` | The marine's 14 weapon slots, and how a save made when there were 11 is still read. |
+| `avpx/game/weapons/wristblade_strike.h` | Which mark of the Predator's wristblade animation a strike number looks for, and which strike numbers a saved game may hold. |
 
 ## Good to know
 
@@ -27,7 +28,7 @@ through (idle, firing, reloading, being swapped), the things that fly once fired
   pulse rifle's round counter (`weapon_pulse_counter.cpp`) joins in through hooks too.
 - **To add a gun,** read `weapon_hooks.h`, then follow one of the five from its row in `equipment.cpp` to its own file.
 - **Sums apart from the game.** `shotgun.h`, `revolver.h`, `m79.h`, `staff.h`, `weapon_sniper_sums.h`,
-  `weapon_pulse_counter_sums.h`, `weapon_reload.h` and `weapon_slots.h` hold plain rules that need no level, model or graphics
+  `weapon_pulse_counter_sums.h`, `weapon_reload.h`, `weapon_slots.h` and `wristblade_strike.h` hold plain rules that need no level, model or graphics
   card, so tests such as `tests/revolver_test.cpp` and `tests/weapon_sniper_test.cpp` can try every path. Keep the game's
   types out of them.
 - **The later guns' models and sounds are files of their own** that may be missing. `Weapon_CanBeDrawn` in `weapon_hooks.cpp`

@@ -40,6 +40,7 @@
 #include "weapon_hooks.h"
 #include "weapon_reload.h"
 #include "weapon_slots.h"
+#include "wristblade_strike.h"
 #include "module.h"
 #include "inline.h"
 #include "io.h"
@@ -7284,7 +7285,7 @@ void WristBlade_WindUpStrike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) 
 		}
 
 		/* Still in the pull back... wait for the right flag. */
-		flag=(1<<Wristblade_StrikeType);
+		flag=Wristblade_StrikeFlag(Wristblade_StrikeType);
 
 		if (PlayersWeaponHModelController.keyframe_flags&flag) {
 			/* Got it.  Fire that attack. */
@@ -11028,7 +11029,12 @@ void Load_WeaponsCGlobals(SAVE_BLOCK_HEADER* header)
 
 	Alien_Visible_Weapon = block->Alien_Visible_Weapon;
 	Alien_Tail_Clock = block->Alien_Tail_Clock;
-	Wristblade_StrikeType = block->Wristblade_StrikeType;
+	// The strike number is a shift count in the wind-up, so a saved one that is not -1 or a mark the flags hold is not taken: the value the game has now stays.
+	if (Wristblade_StrikeTypeFits(block->Wristblade_StrikeType)) {
+		Wristblade_StrikeType = block->Wristblade_StrikeType;
+	} else {
+		LogErrorString("The saved wristblade strike number " + std::to_string(block->Wristblade_StrikeType) + " is not one the wind-up can use: the current one is kept.");
+	}
 	Player_Weapon_Damage = block->Player_Weapon_Damage;
 	playerNoise = block->playerNoise;
 	PlayerDamagedOverlayIntensity = block->PlayerDamagedOverlayIntensity;
