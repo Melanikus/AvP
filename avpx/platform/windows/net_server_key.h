@@ -1,7 +1,6 @@
-// The list's key, from the certificate a server's list shows the game: its SubjectPublicKeyInfo, as DER (#175). Written 2026-11-10 by
-// Melanikus for the AvP port.
+// The list's key, from the certificate a server's list shows the game: its SubjectPublicKeyInfo, as DER (#175). Written 2026-11-10 for the AvP port.
 //
-// WHY ONLY THE KEY. The game trusts a server's list by its key alone (the owner's "trust the pin alone"): net_server_fingerprint.h turns
+// WHY ONLY THE KEY. The game trusts a server's list by its key alone (the pin alone is trusted): net_server_fingerprint.h turns
 // the key, with the relay's id, into the number the servers.cfg line holds. The certificate's issuer, its names and its dates are
 // never looked at, so an expired certificate with the right key is the right list, and a certificate that's in date with another key
 // isn't. tests/net_relay_keys_test.cpp proves both, with real certificates.

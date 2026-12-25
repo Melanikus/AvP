@@ -21,6 +21,27 @@ clocks, an OpenGL window, and the network's cryptography. The questions they ans
 A good file to start with is `avpx/platform/windows/win_proj.cpp`: nearly everything a player does reaches the game through its
 window procedure, `WindowProc`.
 
+## How it runs
+
+At the start `WinMain` (`avpx/game/main/winmain.cpp`) calls `InitialiseWindowsSystem` (`avpx/platform/windows/win_proj.cpp`), which registers the window class and makes the game's window; the input start (`avpx/engine/core/io.cpp`) then calls `InitialiseRawInput`, which asks Windows for the mouse's raw movements. From then on Windows calls `WindowProc` for every message. A key message sets or clears a place in the array of Windows keys that `avpx/platform/windows/di_func.cpp` keeps; a typed letter goes on the queue the menus and the console read; a mouse movement is added to `xPosRelative` and `yPosRelative`; the window coming to or leaving the front sets `bActive` and lets go of every key. Once a frame the game's main loop (`avpx/game/main/winmain.cpp`) calls `CheckForWindowsMessages` (`avpx/platform/windows/win_func.cpp`), which hands every waiting message to `WindowProc`, and `ReadUserInput` (`avpx/engine/core/io.cpp`) calls the input reading in `di_func.cpp`, which turns the Windows keys, the mouse's movement and each connected game pad into the game's own arrays (`KeyboardInput`, `DebouncedKeyboardInput`, the mouse's place and speed, the pads' sticks). `mousecentreing.cpp`'s thread keeps the cursor in the window's middle meanwhile. The OpenGL program also makes its context on the window (`avpx/platform/windows/platform_gl_win32.cpp`) and swaps its buffers each frame.
+
+```
+WinMain -> InitialiseWindowsSystem (win_proj.cpp): the window
+          avpx/engine/core/io.cpp   -> InitialiseRawInput (win_proj.cpp): raw mouse input
+              |
+Windows ----> WindowProc (win_proj.cpp)  for every message
+              |   keys        -> IngameKeyboardInput_KeyDown / _KeyUp (di_func.cpp)
+              |   letters     -> the queue the menus and console read
+              |   mouse       -> xPosRelative, yPosRelative, mouse buttons
+              |   focus lost  -> let go of every key; bActive false
+              v
+every frame:  CheckForWindowsMessages (win_func.cpp)   pumps the messages above
+              ReadUserInput (avpx/engine/core/io.cpp) calls:
+                DirectReadKeyboard (di_func.cpp)       Windows keys + pads -> KeyboardInput
+                DirectReadMouse (di_func.cpp)          movement -> MouseX, MouseY, speed
+              mousecentreing.cpp's thread             cursor back to the middle, 10 ms
+```
+
 ## Good to know
 
 - The program's start, `WinMain`, is not here. It is in `avpx/game/main/winmain.cpp`, which calls the same `Game_Main` that

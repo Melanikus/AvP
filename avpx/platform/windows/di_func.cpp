@@ -1,11 +1,16 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-05 by Melanikus for the AvP port:
-//   a game pad doesn't reach a Hudson run
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
+//   a game pad doesn't reach a run of the run tool (hudson.cpp)
+// Modified 2026-11-09 for the AvP port:
 //   the console's key is the key under Esc on every keyboard layout, by its place, as 1999's was (console_key.h)
 // Modified 2026-12-18 for the AvP port:
 //   Left Shift + Esc is Esc, as Esc alone is: it switched on a second console that was never shown, and the menus and the player's controls
 //   then took no keys until it was pressed again (console.cpp says what is left of that console)
+// di_func.cpp: how the game reads its input on Windows: once a frame it fills the game's array of keys that are down (KeyboardInput) from the keys Windows reported, reads
+// the mouse's movement and each connected game pad (XInput), and debounces the keys. The name is from DirectInput, which is switched off: keys and the mouse come from
+// Windows' messages (win_proj.cpp). WITHOUT IT the game would see no key, mouse or pad. READ FIRST: DirectReadKeyboard, then ReadJoysticks.
+// WHERE A VALUE FROM OUTSIDE ENTERS: the pads' numbers from XInput (a dead zone is applied) and the key numbers from the messages (held to 256).
+//
 // Interface  functions (written in C++) for
 // Direct3D immediate mode system
 
@@ -32,6 +37,7 @@
 
 // #define USE_DIMOUSE
 
+// Adds one typed letter to the queue the menus and the console read
 extern void KeyboardEntryQueue_Add(char c);
 
 // DirectInput key down value
@@ -57,7 +63,9 @@ static LPDIRECTINPUT8           lpdi;          // DirectInput interface
 //static LPDIRECTINPUTDEVICE8     lpdiKeyboard;  // keyboard device interface
 static LPDIRECTINPUTDEVICE8     lpdiMouse;     // mouse device interface
 
+// The program's instance, from the start (only used with DirectInput's mouse, which is off)
 extern HINSTANCE hInst;
+// The game's window (only used with DirectInput's mouse, which is off)
 extern HWND hWndMain;
 
 #endif
@@ -76,20 +84,33 @@ static IDirectInputDevice2*		g_pJoystickDevice2  = NULL;  // needed to poll joys
 */
 
 
+// Whether the mouse gave anything this frame
 bool GotMouse;
+// How fast the mouse moved across this frame, in the game's fixed-point units
 int MouseVelX;
+// How fast the mouse moved down this frame
 int MouseVelY;
+// Where the mouse is across, as the game counts it: the movements added up
 int MouseX;
+// Where the mouse is down, as the game counts it
 int MouseY;
 
+// How far the wheel turned this frame (set outside this file)
 extern int16_t MouseWheelStatus;
+// The game's array of keys that are down, one place for each key (key numbers are the game's own)
 extern unsigned char KeyboardInput[];
+// Whether any key was down in the frame before
 static bool LastGotAnyKey = false;
+// Whether a key went down this frame that was not down in the frame before
 bool DebouncedGotAnyKey = false;
 
+// Whether a joystick was found (never now: only game pads are read)
 int GotJoystick;
+// The joystick's abilities, from Windows' own joystick calls (not used now)
 JOYCAPS JoystickCaps;
+// The joystick's readings (not used now)
 JOYINFOEX JoystickData;
+// Whether the joystick is on (not used now)
 int JoystickEnabled;
 
 //DIJOYSTATE JoystickState;          // DirectInput joystick state 
@@ -107,16 +128,25 @@ struct CONTROLER_STATE
 const int MAX_CONTROLLERS = 4; // XInput handles up to 4 controllers
 #define INPUT_DEADZONE  (0.24f * FLOAT(0x7FFF))  // Default to 24% of the +/- 32767 range.   This is a reasonable default value but can be altered if needed.
 
+// The state of each of up to four game pads: what XInput gave, and whether it is connected
 CONTROLER_STATE g_Controllers[MAX_CONTROLLERS];
 
+// The right stick's position, added up from its readings, across
 int xPadRightX;
+// The right stick's position, added up from its readings, up
 int xPadRightY;
+// The left stick's position across
 int xPadLeftX;
+// The left stick's position up
 int xPadLeftY;
 
+// How fast the right stick moved across this frame: what the player turns by
 int xPadLookX;
+// How fast the right stick moved up this frame
 int xPadLookY;
+// The left stick across: what the player moves by
 int xPadMoveX;
+// The left stick up
 int xPadMoveY;
 
 // The pad's sixteen buttons and XInput's numbers for them: gamepad_buttons.h (moved there 2026-12-21 for the AvP port). Its copies of XInput's
@@ -127,16 +157,22 @@ static_assert(kPadLeftShoulder == XINPUT_GAMEPAD_LEFT_SHOULDER && kPadRightShoul
 static_assert(kPadButtonA == XINPUT_GAMEPAD_A && kPadButtonB == XINPUT_GAMEPAD_B && kPadButtonX == XINPUT_GAMEPAD_X && kPadButtonY == XINPUT_GAMEPAD_Y, "A, B, X and Y are XInput's");
 static_assert(kPadTriggerThreshold == XINPUT_GAMEPAD_TRIGGER_THRESHOLD, "the triggers' threshold is XInput's");
 
+// The game pad's sixteen buttons this frame, a place each, 1 for down; every pad's presses are added in
 static unsigned char GamePadButtons[NUMPADBUTTONS];
 
+// Set to ONE_FIXED each time every key is let go (IngameKeyboardInput_ClearBuffer: the window gains or loses its keys, the menus give the
+// game back), then lowered by a tenth at each frame's pad read. While it is 0 or more (11 frames) the pads' buttons are ignored, so a
+// button pressed in a menu is not taken as a game action too.
 fixed_t blockGamepadInputTimer = 0;
 
+// Declared here; defined at the end of the file: lets go of every key and the mouse buttons
 void ClearAllKeyArrays();
 
 /*
 	8/4/98 DHM: A new array, analagous to KeyboardInput, except it's debounced
 */
 
+// The same as KeyboardInput but debounced: a key is set only on the frame it goes down
 unsigned char DebouncedKeyboardInput[MAX_NUMBER_OF_INPUT_KEYS];
 
 // Implementation of the debounced KeyboardInput
@@ -144,12 +180,14 @@ unsigned char DebouncedKeyboardInput[MAX_NUMBER_OF_INPUT_KEYS];
 // but it's getting late and I can't face reading any more Microsoft documentation...
 static unsigned char LastFramesKeyboardInput[MAX_NUMBER_OF_INPUT_KEYS];
 
+// Which Windows keys are down now: win_proj.cpp sets and clears each as its messages come
 static unsigned char IngameKeyboardInput[256];
 
 // The key under Esc, held down: the console's key, found by its place on the keyboard (console_key.h), not by what the layout calls it.
-// win_proj.cpp sets it. Added 2026-11-09 by Melanikus for the AvP port.
+// win_proj.cpp sets it. Added 2026-11-09 for the AvP port.
 static bool consoleKeyDown = false;
 
+// Sets whether the key under Esc (the console's key) is down
 extern void IngameKeyboardInput_ConsoleKey(bool down)
 {
 	consoleKeyDown = down;
@@ -157,8 +195,11 @@ extern void IngameKeyboardInput_ConsoleKey(bool down)
 
 // mouse - 5 buttons?
 unsigned char MouseButtons[5] = {0};
+// Declared here; defined at the end of the file: Windows says the key is down
 extern void IngameKeyboardInput_KeyDown(unsigned char key);
+// Declared here; defined at the end of the file: Windows says the key is up
 extern void IngameKeyboardInput_KeyUp(unsigned char key);
+// Declared here; defined at the end of the file: lets go of every key and button
 extern void IngameKeyboardInput_ClearBuffer(void);
 extern bool bActive;   // win_proj.cpp: this window is the one in front
 
@@ -172,6 +213,7 @@ extern bool bActive;   // win_proj.cpp: this window is the one in front
 	Create DirectInput via CoCreateInstance
 */
 
+// DirectInput's start: only done when USE_DIMOUSE is defined, which it is not, so it answers FALSE; keys and the mouse come from Windows' own messages
 BOOL InitialiseDirectInput(void)
 {
 #ifdef USE_DIMOUSE
@@ -313,6 +355,7 @@ BOOL InitialiseDirectKeyboard()
  ANY HARM.
 */
 
+// Once a frame: reads the game pads (only while the window is in front), keeps last frame's keys, fills the game's array of keys from the Windows keys that are down (letters, numbers, punctuation, arrows, the numpad and the rest) and from the game pad's buttons (once the block timer is out), then works out which keys went down this frame and moves the on-screen keyboard from the pad when it is open
 void DirectReadKeyboard(void)
 {
 #if 0
@@ -349,7 +392,7 @@ void DirectReadKeyboard(void)
 #endif
 
 	// read gamepad/joystick input
-	// Modified 2026-11-09 by Melanikus for the AvP port: only while this window is in front. A gamepad is read whatever window is, and a
+	// Modified 2026-11-09 for the AvP port: only while this window is in front. A gamepad is read whatever window is, and a
 	// network game goes on behind another one (win_func.cpp), so a pad used for something else must not play here. Its buttons were let
 	// go when the window stopped being in front (IngameKeyboardInput_ClearBuffer, from WM_ACTIVATEAPP).
 	if (bActive)
@@ -936,6 +979,7 @@ void DirectReadKeyboard(void)
 
 */
 
+// Lets go of DirectInput's keyboard: nothing to do, as it is never made
 void ReleaseDirectKeyboard(void)
 {
 	return;
@@ -955,6 +999,7 @@ void ReleaseDirectKeyboard(void)
 }
 
 
+// DirectInput's mouse start: only done when USE_DIMOUSE is defined, which it is not, so it answers FALSE
 BOOL InitialiseDirectMouse()
 {
 #ifdef USE_DIMOUSE
@@ -1026,10 +1071,14 @@ BOOL InitialiseDirectMouse()
 #endif
 }
 
+// How far the mouse moved across since last read, added by win_proj.cpp from Windows' raw input
 extern long xPosRelative;
+// The same down
 extern long yPosRelative;
+// Whether the mouse moved since last read
 extern bool mouseMoved;
 
+// Once a frame: reads how far the mouse moved (from win_proj.cpp's raw input), adds it to the mouse's place, works out how fast it moved and clears what was read; nothing is read when it has not moved
 void DirectReadMouse(void)
 {
 #ifndef USE_DIMOUSE
@@ -1185,6 +1234,7 @@ void DirectReadMouse(void)
 #endif
 }
 
+// Lets go of DirectInput's mouse: nothing to do, as it is never made
 void ReleaseDirectMouse(void)
 {
 #ifdef USE_DIMOUSE
@@ -1223,6 +1273,7 @@ void ReleaseDirectMouse(void)
   initialise internal variables.
 */
 #if 1
+// Sets up the joystick's reading flags and clears every game pad's state; only game pads are read now
 void InitJoysticks(void)
 {
 	JoystickData.dwFlags = (JOY_RETURNALL |	JOY_RETURNCENTERED | JOY_USEDEADZONE);
@@ -1234,6 +1285,7 @@ void InitJoysticks(void)
 	ZeroMemory( g_Controllers, sizeof( CONTROLER_STATE ) * MAX_CONTROLLERS );
 }
 
+// Asks XInput for each of the four pads and notes which are connected; gives how many
 int UpdateControllerState()
 {
     DWORD dwResult;
@@ -1257,6 +1309,7 @@ int UpdateControllerState()
     return numConnected;
 }
 
+// The word the settings page shows for a game pad button's control (XPAD_A, XPAD_LEFT_BUMPER, ...); NO_BIND for any other
 char *GetGamePadButtonTextString(enum TEXTSTRING_ID stringID)
 {
 	switch (stringID)
@@ -1298,6 +1351,7 @@ char *GetGamePadButtonTextString(enum TEXTSTRING_ID stringID)
 	}
 }
 
+// Once a frame: reads every connected pad (not in a run of the run tool): its buttons, added to the sixteen, the right stick as a speed and the left stick as a place, each with a dead zone
 void ReadJoysticks(void)
 {
 	int tempX = 0;
@@ -1373,6 +1427,7 @@ void ReadJoysticks(void)
 	}
 }
 
+// Always FALSE: it returns before the old joystick read through Windows' joystick calls
 BOOL ReadJoystick(void)
 {
 	return FALSE;
@@ -1389,6 +1444,7 @@ BOOL ReadJoystick(void)
 	return FALSE;
 }
 
+// Always FALSE: it returns before the old joystick check
 BOOL CheckForJoystick(void)
 {
 	return FALSE;
@@ -1409,6 +1465,7 @@ BOOL CheckForJoystick(void)
 BOOL CALLBACK EnumJoysticksCallback( LPCDIDEVICEINSTANCE pInst, LPVOID lpvContext );
 
 
+// Not built (the #else half of #if 1): the older joystick start
 void InitJoysticks(void)
 {
 	HRESULT hr;
@@ -1427,6 +1484,7 @@ void InitJoysticks(void)
 	GotJoystick = TRUE;	
 }
 
+// Not built (the #else half of #if 1): the older joystick read
 void ReadJoysticks(void)
 {
 
@@ -1501,6 +1559,7 @@ BOOL CALLBACK EnumJoysticksCallback( LPCDIDEVICEINSTANCE pInst,
 }
 #endif
 
+// Lets go of every key and the mouse buttons
 void ClearAllKeyArrays()
 {
 	memset(KeyboardInput, 0, MAX_NUMBER_OF_INPUT_KEYS);
@@ -1510,26 +1569,31 @@ void ClearAllKeyArrays()
 	DebouncedGotAnyKey = false;
 }
 
+// Windows says the key is down: sets its place in the array of Windows keys
 extern void IngameKeyboardInput_KeyDown(unsigned char key)
 {
 	IngameKeyboardInput[key] = 1;
 }
 
+// Windows says the key is up
 extern void IngameKeyboardInput_KeyUp(unsigned char key)
 {
 	IngameKeyboardInput[key] = 0;
 }
 
+// Windows says the mouse button is down
 extern void Mouse_ButtonDown(unsigned char button)
 {
 	MouseButtons[button] = 1;
 }
 
+// Windows says the mouse button is up
 extern void Mouse_ButtonUp(unsigned char button)
 {
 	MouseButtons[button] = 0;
 }
 
+// Lets go of every Windows key, the console's key and every mouse button (when the window stops being in front)
 extern void IngameKeyboardInput_ClearBuffer(void)
 {
 	for (int i = 0; i <= 255; i++)
