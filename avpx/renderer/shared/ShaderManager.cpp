@@ -116,12 +116,16 @@ void VertexShaderPool::Unset()
 
 // pass a shader name in and see if it exists in the list. If it does, return
 // the position ID of that shader. Otherwise, return nullID to signify it's not
-// in the list (so we can then add it)
+// in the list (so we can then add it).
+// ONLY A SHADER THAT IS STILL HELD IS FOUND. One that was let go of (Remove: its last use gone, or made for an effect whose other shader failed) keeps its
+// place and its name on the list, marked not valid, and the card's object behind it is gone. Found by its name, it was handed to the next effect that named
+// the same file, which was added as valid and drew with a shader that no longer exists (and a constant set on it reached a constant table that is gone).
+// So a name that was let go of is not found, and the caller makes the shader again (tests/shader_manager_test.cpp)
 shaderID_t VertexShaderPool::GetShaderByName(const std::string &shaderName)
 {
 	for (uint32_t i = 0; i < this->shaderList.size(); i++)
 	{
-		if (this->shaderList[i].shaderName == shaderName)
+		if (this->shaderList[i].isValid && this->shaderList[i].shaderName == shaderName)
 		{
 			return i;
 		}
@@ -135,7 +139,8 @@ bool VertexShaderPool::SetVertexShaderConstant(shaderID_t shaderID, uint32_t reg
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
 	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
 	// for the AvP port (tests/shader_manager_test.cpp).
-	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	// A shader that was let go of (not valid: GetShaderByName says why) is refused too: it has no constant table left to set a number in
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size() || !shaderList[shaderID].isValid)
 	{
 		return false;
 	}
@@ -231,12 +236,16 @@ void PixelShaderPool::Unset()
 
 // pass a shader name in and see if it exists in the list. If it does, return
 // the position ID of that shader. Otherwise, return nullID to signify it's not
-// in the list (so we can then add it)
+// in the list (so we can then add it).
+// ONLY A SHADER THAT IS STILL HELD IS FOUND. One that was let go of (Remove: its last use gone, or made for an effect whose other shader failed) keeps its
+// place and its name on the list, marked not valid, and the card's object behind it is gone. Found by its name, it was handed to the next effect that named
+// the same file, which was added as valid and drew with a shader that no longer exists (and a constant set on it reached a constant table that is gone).
+// So a name that was let go of is not found, and the caller makes the shader again (tests/shader_manager_test.cpp)
 shaderID_t PixelShaderPool::GetShaderByName(const std::string &shaderName)
 {
 	for (uint32_t i = 0; i < this->shaderList.size(); i++)
 	{
-		if (this->shaderList[i].shaderName == shaderName)
+		if (this->shaderList[i].isValid && this->shaderList[i].shaderName == shaderName)
 		{
 			return i;
 		}
@@ -250,7 +259,8 @@ bool PixelShaderPool::SetPixelShaderConstant(shaderID_t shaderID, uint32_t regis
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
 	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
 	// for the AvP port (tests/shader_manager_test.cpp).
-	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	// A shader that was let go of (not valid: GetShaderByName says why) is refused too: it has no constant table left to set a number in
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size() || !shaderList[shaderID].isValid)
 	{
 		return false;
 	}
