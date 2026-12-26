@@ -1,4 +1,4 @@
-// The picture a scope draws over the screen. See weapon_scope.h. Written 2026-11-06 by Melanikus for the AvP port.
+// The picture a scope draws over the screen. See weapon_scope.h. Written 2026-11-06 for the AvP port.
 // The game takes this from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new.
 
 #include "3dc.h"
@@ -7,8 +7,10 @@
 #include "renderStates.h"
 #include "weapon_scope.h"
 
+// Defined in vdb.cpp: the screen's size and shape.
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 
+// The picture the scope draws over the screen, a file of the game's graphics.
 static char const *const kScopePicture = "graphics/MelPyth/HUDs/Marine/RevolverScope.rim";
 
 // The picture is black with a white hole. This way of drawing multiplies what's on the screen by the picture, so white leaves the view as it is and black covers it.

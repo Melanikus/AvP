@@ -1,6 +1,6 @@
-// What a reload does with the rounds that were left in a stock gun, so that pressing the reload key part way through a magazine loses nothing. Written 2026-11-06 by Melanikus for the AvP port.
+// What a reload does with the rounds that were left in a stock gun, so that pressing the reload key part way through a magazine loses nothing. Written 2026-11-06 for the AvP port.
 //
-// WHAT IT DOES: a stock gun counts its spares in whole magazines, and that's what the HUD shows. Press reload at 90 rounds of 99, and he opens a new magazine, takes the 9 he needs, and what's left of it, 90 rounds, goes in a small pile that nobody sees. The next reload takes from that pile before opening another magazine. A pile as big as a magazine becomes one.
+// WHAT IT DOES: a stock gun counts its spares in whole magazines, and that's what the HUD shows. Press reload at 90 rounds of 99, and the player opens a new magazine, takes the 9 the player needs, and what's left of it, 90 rounds, goes in a small pile that nobody sees. The next reload takes from that pile before opening another magazine. A pile as big as a magazine becomes one.
 //
 // So no round is ever lost, the HUD still counts magazines, and from a gun that's empty with no pile it comes to just what the game always did: one magazine out, and the gun full.
 //
@@ -8,6 +8,7 @@
 
 #pragma once
 
+// The most magazines a gun can hold, and the most rounds the pile of leftovers can hold.
 enum
 {
 	kReloadMostMagazines = 99,
@@ -51,7 +52,7 @@ inline void Reload_FillGun(unsigned int *roundsInGun, unsigned short *pile, unsi
 	*magazines = (unsigned char)spare;
 }
 
-// A pile read from a saved game, which is only a number. A real one is always less than a magazine, unless he has as many magazines as he can hold, so anything bigger than that holds is treated as none.
+// A pile read from a saved game, which is only a number. A real one is always less than a magazine, unless the player has as many magazines as the player can hold, so anything bigger than that holds is treated as none.
 inline unsigned short Reload_PileFromASave(unsigned short saved, unsigned int fullMagazine, unsigned char magazines)
 {
 	unsigned int const full = fullMagazine >> 16;
