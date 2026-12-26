@@ -1,9 +1,9 @@
 // The sums for the marine's M79 grenade launcher, which the game takes from MelPyth M5 by Mupp. Only how the gun behaves
-// was read from that mod, and this is written new. Written 2026-11-06 by Melanikus for the AvP port.
+// was read from that mod, and this is written new. Written 2026-11-06 for the AvP port.
 //
 // WHAT IT IS: a gun that holds one grenade at a time, of three kinds: standard, fire and frag. Each kind has its own
 // count of spares. A tap of secondary fire picks the next kind that has any left, and half a second after the last tap,
-// he changes to it. That half second is so that a few quick taps can skip past a kind without changing to each one.
+// the player changes to it. That half second is so that a few quick taps can skip past a kind without changing to each one.
 //
 // WHAT HAPPENS TO THE ROUNDS: changing kind puts a loaded grenade back with its spares, and loads one of the new kind.
 //
@@ -13,6 +13,7 @@
 
 #pragma once
 
+// The three kinds of grenade the M79 fires: standard, fire and frag.
 enum M79Kind
 {
 	kM79Standard = 0,
@@ -21,9 +22,10 @@ enum M79Kind
 	kM79Kinds = 3
 };
 
+// The M79's limits: the most spares of one kind a marine can carry, how many one box of ammunition holds, and how long after the last tap the change of kind happens.
 enum
 {
-	kM79MostSpares = 99,          // the most of one kind he can carry
+	kM79MostSpares = 99,          // the most of one kind the player can carry
 	kM79SparesPerPickup = 5,      // what one box of ammunition holds
 	kM79ChangeDelay = 65536 / 2   // half a second, in the game's time, where 65536 is a second
 };
@@ -33,18 +35,20 @@ struct M79OwnState
 {
 	int Kind;                     // which kind is in the gun
 	int RoundsInGun[kM79Kinds];   // 0 or 1 for each kind: what's loaded when that kind is chosen
-	int Spares[kM79Kinds];        // how many of each kind he carries, as well as what's loaded
+	int Spares[kM79Kinds];        // how many of each kind the player carries, as well as what's loaded
 	int ChangeIsWaiting;          // 1 after a tap of the key, until the change has happened
 	int KindToChangeTo;           // which kind the taps have reached so far
 	int ChangeCountdown;          // how long until the change happens
-	int GunWasEmptyAtChange;      // 1 if the last change found the gun empty: he has a spent case to take out
+	int GunWasEmptyAtChange;      // 1 if the last change found the gun empty: the player has a spent case to take out
 };
 
+// Whether a number is one of the three kinds.
 inline bool M79_KindIsReal(int kind)
 {
 	return kind >= 0 && kind < kM79Kinds;
 }
 
+// Whether a kind has a round loaded or any spares; false for a number that is not a kind.
 inline bool M79_KindHasAmmo(const M79OwnState &state, int kind)
 {
 	return M79_KindIsReal(kind) && (state.RoundsInGun[kind] > 0 || state.Spares[kind] > 0);
@@ -106,7 +110,7 @@ inline bool M79_ChangeKind(M79OwnState &state, int newKind)
 	return true;
 }
 
-// Adds a box of ammunition. It gives false if he's already carrying all he can of that kind, and the box stays where it
+// Adds a box of ammunition. It gives false if the player is already carrying all the player can of that kind, and the box stays where it
 // is for later.
 inline bool M79_AddPickup(M79OwnState &state, int kind)
 {

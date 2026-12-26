@@ -1,4 +1,4 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the marine has 14 weapon slots, with the cudgel last, and the new guns have their own files. See weapon_hooks.h
 /*****************************************************************************************************//*KJL*****************************************************************************
 * Equipmnt.c - contains the data for all equipment that can be used in the game. *
@@ -25,128 +25,248 @@
 
 /* Weapon Functions */
 
+// AlienClawTrajectory: Defined in weapons.cpp: The alien claw's swipe, on the HUD: from pointing sideways to forward, moving out, down and forward as the state's time passes; turned round to face the other way.
 extern void AlienClawTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienClawEndTrajectory: Defined in weapons.cpp: The end of the alien claw's swipe: it keeps pointing forward and moves back to where it started.
 extern void AlienClawEndTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MeleeWeaponNullTrajectory: Defined in weapons.cpp: A melee weapon with nothing to show: it is moved far out of sight.
 extern void MeleeWeaponNullTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienTailTrajectory: Defined in weapons.cpp: The alien tail's strike, on the HUD: from pointing down to forward and to the side, and pushed out and forward, as the state's time passes (and back, after it).
 extern void AlienTailTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PredDiscThrowTrajectory: Defined in weapons.cpp: The predator's disc being thrown, on the HUD: it moves from the right to the left and back, and turns, as the state's time passes.
 extern void PredDiscThrowTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PredWristbladeTrajectory: Defined in weapons.cpp: The predator wristblade's strike, on the HUD: from pointing forward to forward, up and to the side, pushed forward as the state's time passes (and back, after it).
 extern void PredWristbladeTrajectory(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// ParticleBeamSwapping: Defined in weapons.cpp: The particle beam's swap: its shape animation starts, forwards, once, at 36 frames a second.
 extern void ParticleBeamSwapping(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PulseRifleSwapIn: Defined in weapons.cpp: The pulse rifle being brought out: its HUD model plays its coming animation, once, and a new burst starts.
 extern void PulseRifleSwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PulseRifleSwapOut: Defined in weapons.cpp: The pulse rifle being put away: its HUD model plays its going animation, once.
 extern void PulseRifleSwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PulseRifleGrenadeRecoil: Defined in weapons.cpp: The pulse rifle's grenade: its HUD model plays its second fire animation, once.
 extern void PulseRifleGrenadeRecoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PulseRifleReloadClip: Defined in weapons.cpp: The pulse rifle reloading: its HUD model plays its reload animation, once.
 extern void PulseRifleReloadClip(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PulseRifleFidget: Defined in weapons.cpp: The pulse rifle's fidget: the model stands still, and now and then plays its fidget animation, if it has one, and comes back.
 extern void PulseRifleFidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// ParticleBeamReadying: Defined in weapons.cpp: The particle beam readying: its shape animation runs on.
 extern void ParticleBeamReadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// ParticleBeamUnreadying: Defined in weapons.cpp: The particle beam unreadying: its shape animation starts backwards, once, then runs on.
 extern void ParticleBeamUnreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MinigunStartSpin: Defined in weapons.cpp: The minigun being readied: it spins at its idle speed, a new burst starts, the head's jolt is cleared, and its HUD model plays its firing animation at the idle spin.
 extern void MinigunStartSpin(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MinigunStopSpin: Defined in weapons.cpp: The minigun spinning down: the spin slows each frame and the state holds until it reaches the idle speed; the animation's speed follows the spin, and the wind-down sound plays, or no sound once it has stopped.
 extern void MinigunStopSpin(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// Maintain_Minigun: Defined in weapons.cpp: Keeps the minigun up each frame when it isn't firing: it spins down, the burst and the jolt end, and the wind-down sound plays until it has stopped.
 extern void Maintain_Minigun(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncherRecoil: Defined in weapons.cpp: The grenade launcher's recoil: its HUD model plays its firing animation, once.
 extern void GrenadeLauncherRecoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncherIdle: Defined in weapons.cpp: The grenade launcher idle: the bullets shown match its rounds, and the model stands still.
 extern void GrenadeLauncherIdle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncherFidget: Defined in weapons.cpp: The grenade launcher's fidget: the model stands still, and now and then plays its fidget animation, if it has one, and comes back.
 extern void GrenadeLauncherFidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncherNull: Defined in weapons.cpp: The grenade launcher's state with nothing to do: the round in the breach is hidden (it's shown again at the next update), and the model stands still.
 extern void GrenadeLauncherNull(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncherReload: Defined in weapons.cpp: The grenade launcher reloading: its HUD model plays its reload animation; at the animation's key frame the drum is filled ahead of the state's end, a magazine is used, and the bullets shown match.
 extern void GrenadeLauncherReload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncherReload_Change: Defined in weapons.cpp: The grenade launcher reloading for a change of grenades: the same, but the drum is filled only when it's empty.
 extern void GrenadeLauncherReload_Change(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncher_SwapIn: Defined in weapons.cpp: The grenade launcher being brought out: its HUD model plays its coming animation, once.
 extern void GrenadeLauncher_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncher_SwapOut: Defined in weapons.cpp: The grenade launcher being put away: its HUD model plays its going animation, once.
 extern void GrenadeLauncher_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristBlade_Idle: Defined in weapons.cpp: The wristblade idle: its HUD model stands, runs while the player moves (if it has a running animation), and now and then fidgets.
 extern void WristBlade_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristBlade_Strike: Defined in weapons.cpp: The wristblade's strike: its animation plays (GoGoGadgetWristbladePrimaryAttackAnimation), the state held until it ends; at its key frame it hits what's in front with the slash's sound. The older body in the #if 0 is left out.
 extern void WristBlade_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristBlade_Strike_Secondary: Defined in weapons.cpp: The wristblade's second strike: the primary or secondary animation at random, then the same as the strike.
 extern void WristBlade_Strike_Secondary(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristBlade_Readying: Defined in weapons.cpp: The wristblade being brought out: the model changes to its own hierarchy and plays its coming animation.
 extern void WristBlade_Readying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristBlade_Unreadying: Defined in weapons.cpp: The wristblade being put away: its going animation plays.
 extern void WristBlade_Unreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PredPistol_SwapIn: Defined in weapons.cpp: The predator pistol being brought out: its coming animation plays, the state held until it ends.
 extern void PredPistol_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PredPistol_SwapOut: Defined in weapons.cpp: The predator pistol being put away: its going animation plays, the state held until it ends.
 extern void PredPistol_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PredPistol_Idle: Defined in weapons.cpp: The predator pistol idle: its model stands, runs while the player moves, and now and then fidgets.
 extern void PredPistol_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PredPistol_Firing: Defined in weapons.cpp: The predator pistol firing: its firing animation plays.
 extern void PredPistol_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienClaw_Idle: Defined in weapons.cpp: The alien's claws idle: the claw repeats while the alien is on the floor, not while it jumps or falls; with the tail shown, the tail's two aiming animations are centred.
 extern void AlienClaw_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienClaw_Recoil: Defined in weapons.cpp: After a claw swipe: each claw key frame passed is a hit on what is in front (MeleeWeapon_180Degree_Front_Core, 4000 out), with the swipe sound; then as when idle.
 extern void AlienClaw_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienClaw_Strike: Defined in weapons.cpp: The alien's claw strike: a bite when something can be bitten (GetBitingTarget), landing halfway through the strike when its head is still in reach (CheckBiteIntegrity); otherwise the claws are brought out and a swipe picked by the alien's speed and stance: both claws standing still, a pounce with extra damage in a fast jump, else the hands in turn; the swipe's key frames are hits on what is in front.
 extern void AlienClaw_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienClaw_SwapIn: Defined in weapons.cpp: The alien's claws being brought out: the left swipe is made ready on the HUD model without playing, the left hand strikes next, and the claws are the weapon shown.
 extern void AlienClaw_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienClaw_SwapOut: Defined in weapons.cpp: The alien's claws being put away: nothing to do.
 extern void AlienClaw_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienTail_Poise: Defined in weapons.cpp: The alien's tail being poised: the tail is brought out with its two aiming animations, centred; its damage is only penetrative, starting at 30 and growing while the poise move plays, about 65 a second, and held once the tail is poised.
 extern void AlienTail_Poise(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienTail_Strike: Defined in weapons.cpp: The alien's tail strike: on its first frame the target is picked (AlienTail_TargetSelect) and aimed at, or the aim is centred; after that the target is dropped once gone or not drawn, the aim follows it, and at the key frame it takes the tail's damage, doubled from behind.
 extern void AlienTail_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienGrab_Idle: Defined in weapons.cpp: The eating jaws idle: nothing to do.
 extern void AlienGrab_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienGrab_SwapIn: Defined in weapons.cpp: The alien's eating jaws being brought out: made ready as the claws are (AlienClaw_SwapIn).
 extern void AlienGrab_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienGrab_SwapOut: Defined in weapons.cpp: The eating jaws being put away: nothing to do.
 extern void AlienGrab_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// AlienGrab_Strike: Defined in weapons.cpp: The alien's eating attack: only standing still on solid ground with gravity about straight down, the jaws are brought out and the eating animation plays; each of its two key frames passed is an eating hit (PC_Alien_Eat_Attack).
 extern void AlienGrab_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PlasmaCaster_Idle: Defined in weapons.cpp: The plasma caster idle: its charge is topped up from the field charge, at once to Caster_Jumpstart when the field has enough for all of it, then slowly up to Caster_TrickleLevel; once any firing animation ends, the stand, run or an occasional fidget plays, and the weapon's sound is stopped.
 extern void PlasmaCaster_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristConsole_Idle: Defined in weapons.cpp: The medicomp idle: the stand plays, the run when the player moves (if the model has it), and an occasional fidget when still.
 extern void WristConsole_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristConsole_Use: Defined in weapons.cpp: Nothing calls it: the wrist display's use animation, in a line left out of equipment.cpp's table.
 extern void WristConsole_Use(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// TemplateHands_SwapIn: Defined in weapons.cpp: The predator's hands being brought out, for the wristblade, the plasma caster and the medicomp: the hands come, the predator HUD's sound is stopped, and the plasma caster's damage starts at none.
 extern void TemplateHands_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// TemplateHands_SwapOut: Defined in weapons.cpp: The predator's hands being put away: the model changes to pred_HUD's template, to have the right sections, and plays its going animation.
 extern void TemplateHands_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristConsole_Readying: Defined in weapons.cpp: The wrist display being brought up, for the plasma caster and the medicomp: the display's model from the predator HUD file, refused in words when the file has none or it can't play; the model is changed to it and it comes in over 2.1 seconds.
 extern void WristConsole_Readying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristConsole_Unreadying: Defined in weapons.cpp: The wrist display being put away: it goes in 1.6 seconds.
 extern void WristConsole_Unreadying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// SADAR_SwapIn: Defined in weapons.cpp: The rocket launcher being brought out (also the frisbee launcher): it comes in a second.
 extern void SADAR_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// SADAR_SwapOut: Defined in weapons.cpp: The rocket launcher being put away: it goes in a second.
 extern void SADAR_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// SADAR_Idle: Defined in weapons.cpp: The rocket launcher's other states: it stands still.
 extern void SADAR_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// SADAR_Fidget: Defined in weapons.cpp: The rocket launcher idle: it stands still, and now and then fidgets when idle for more than a second.
 extern void SADAR_Fidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// SADAR_Recoil: Defined in weapons.cpp: The rocket launcher's recoil: its firing animation plays in a sixth of a second.
 extern void SADAR_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// SADAR_Reload: Defined in weapons.cpp: The rocket launcher being reloaded: its reload plays in 1.5 seconds.
 extern void SADAR_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericMarineWeapon_SwapIn: Defined in weapons.cpp: A marine weapon being brought out: it comes in its template's swap-in time; a new burst, the flame timer and the staff attack cleared.
 extern void GenericMarineWeapon_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericMarineWeapon_SwapOut: Defined in weapons.cpp: A marine weapon being put away: it goes in its template's swap-out time.
 extern void GenericMarineWeapon_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericMarineWeapon_Idle: Defined in weapons.cpp: A marine weapon idle: its own idle animation, and now and then a fidget when idle for more than a second; the flame timer and the staff attack cleared.
 extern void GenericMarineWeapon_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericMarineWeapon_Firing: Defined in weapons.cpp: A marine weapon firing (the smartgun, the flamethrower): its firing animation loops.
 extern void GenericMarineWeapon_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericMarineWeapon_Reload: Defined in weapons.cpp: A marine weapon being reloaded: its reload plays in its template's reload time.
 extern void GenericMarineWeapon_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericPredatorWeapon_SwapIn: Defined in weapons.cpp: A predator weapon being brought out: it comes in its template's swap-in time; the flame timer cleared.
 extern void GenericPredatorWeapon_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericPredatorWeapon_SwapOut: Defined in weapons.cpp: A predator weapon being put away: it goes in its template's swap-out time.
 extern void GenericPredatorWeapon_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericPredatorWeapon_Idle: Defined in weapons.cpp: A predator weapon idle: its own idle animation, the run when the player moves (if the model has it), and an occasional fidget when still.
 extern void GenericPredatorWeapon_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericPredatorWeapon_Firing: Defined in weapons.cpp: The speargun firing: its firing animation loops in its template's firing time.
 extern void GenericPredatorWeapon_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericPredatorWeapon_Firing_Secondary: Defined in weapons.cpp: Nothing calls it: a predator weapon's second firing animation, looped in its template's time.
 extern void GenericPredatorWeapon_Firing_Secondary(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// GenericPredatorWeapon_Reload: Defined in weapons.cpp: The speargun being reloaded: the predator's wrist programming animation plays in the reload time.
 extern void GenericPredatorWeapon_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PredatorDisc_Throwing: Defined in weapons.cpp: Left out of the build (#if 0): an older throw of the predator's disc, timed by the firing state.
 extern void PredatorDisc_Throwing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PredatorDisc_Reload: Defined in weapons.cpp: The disc being reloaded: the hand goes, the disc shows on it again, and the hand comes back.
 extern void PredatorDisc_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PredatorDisc_Recoil: Defined in weapons.cpp: After the disc's throw: as when a predator weapon is idle, and a disc still on the hand leaves it at the key frame.
 extern void PredatorDisc_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// PlasmaCaster_Recoil: Defined in weapons.cpp: The plasma caster's shot: under Caster_MinCharge only the empty sound; else an energy bolt whose damage grows with the charge (up to the NPC-killing damage at Caster_NPCKill, then towards the player-killing one at Caster_PCKill), and the charge back to Caster_Jumpstart from the field charge, or what it holds.
 extern void PlasmaCaster_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristBlade_WindUp: Defined in weapons.cpp: The wristblade's wind-up: the pull-back starts and the base damage is set; each key frame passed in the pull-back counts one step further (Wristblade_StrikeType); at its end the blade is held, and after 4 seconds held it is let down again and the wind-up ends.
 extern void WristBlade_WindUp(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// WristBlade_WindUpStrike: Defined in weapons.cpp: The wristblade's strike once the fire key is let go after its wind-up.
 extern void WristBlade_WindUpStrike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// SpikeyThing_Use: Defined in weapons.cpp: The medicomp's healing: the predator decloaks; at its first key frame a fire on the player is put out; at its second the player's health goes back to the start, with a roar and a green flash, and the weapon before it is taken up again (the wristblade if none).
 extern void SpikeyThing_Use(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// Extinguisher_Use: Defined in weapons.cpp: The medicomp putting out a fire: the predator decloaks, and at its key frame the fire on the player is put out.
 extern void Extinguisher_Use(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// Secondary_PlasmaCaster_Recoil: Defined in weapons.cpp: After the plasma caster's second key: the animation goes on and the weapon's sound is stopped.
 extern void Secondary_PlasmaCaster_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// Minigun_SwapIn: Defined in weapons.cpp: The minigun being brought out: its readying sound, a new burst, and the flame timer cleared.
 extern void Minigun_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// SpearGun_Recoil: Defined in weapons.cpp: The speargun's recoil: its firing animation plays once in the recoil time.
 extern void SpearGun_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarinePistol_Firing: Defined in weapons.cpp: The one pistol firing: its stock-back delta is taken away; the fire (or, with the last round, the other fire) plays, and a casing flies out.
 extern void MarinePistol_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarinePistol_Fidget: Defined in weapons.cpp: The one pistol idle: the stock-back delta taken away; it stands still while it has rounds, and now and then fidgets when idle for more than a second.
 extern void MarinePistol_Fidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarinePistol_Reload: Defined in weapons.cpp: The one pistol being reloaded: the stock-back delta taken away; the reload plays in the template's time; in a network game with the pistol's endless rounds, a magazine is given back.
 extern void MarinePistol_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarinePistol_SwapOut: Defined in weapons.cpp: The one pistol being put away: it goes in the template's time, its stock held back when empty; the two pistols' rounds and magazines set from it.
 extern void MarinePistol_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarinePistol_SwapIn: Defined in weapons.cpp: The one pistol being brought out: its stock held back when it is empty; it comes in the template's time; a new burst, the flame timer and the staff attack cleared.
 extern void MarinePistol_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// Cudgel_Strike: Defined in weapons.cpp: The cudgel's strike: its swing plays, the state held until the swing ends; at its key frame it hits what's in front (MeleeWeapon_90Degree_Front_Core) with its sound.
 extern void Cudgel_Strike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarineTwoPistols_Firing: Defined in weapons.cpp: The two pistols firing the first key: the hand that just fired (LastHand) plays its fire, or its slide back on the last round, and throws a casing; then the stand.
 extern void MarineTwoPistols_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarineTwoPistols_SecondaryFiring: Defined in weapons.cpp: The two pistols firing the second key: as the first, then the crossover animation.
 extern void MarineTwoPistols_SecondaryFiring(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarineTwoPistols_Fidget: Defined in weapons.cpp: The two pistols idle: nothing while a hand still fires or the crossover is still on; then the stand, and now and then a fidget when idle for more than a second.
 extern void MarineTwoPistols_Fidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarineTwoPistols_Reload: Defined in weapons.cpp: The two pistols being reloaded: the reload plays in the template's time; in a network game with the pistols' endless rounds, a magazine each is given back.
 extern void MarineTwoPistols_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarineTwoPistols_SwapOut: Defined in weapons.cpp: The two pistols being put away: they go in the template's time; the one pistol's magazines (at most 99) and rounds set from theirs.
 extern void MarineTwoPistols_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// MarineTwoPistols_SwapIn: Defined in weapons.cpp: The two pistols being brought out: they come in the template's time, an empty hand's slide held back; a new burst, the flame timer and the staff attack cleared.
 extern void MarineTwoPistols_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// Frisbee_Recoil: Defined in weapons.cpp: The frisbee launcher's recoil: the launch sound, the fire animation, and the frisbee fired (FireNonAutomaticWeapon).
 extern void Frisbee_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// Frisbee_Firing: Defined in weapons.cpp: The frisbee launcher firing: a muzzle flash on the player and its other fire animation.
 extern void Frisbee_Firing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 
+// GrenadeLauncherInit: Defined in weapons.cpp: Finds the grenade launcher's six bullet sections in its HUD model and shows those its rounds fill.
 extern void GrenadeLauncherInit(PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncherFire: Defined in weapons.cpp: Fires one grenade (FireNonAutomaticWeapon).
 extern int GrenadeLauncherFire(PLAYER_WEAPON_DATA *weaponPtr);
 
+// WeaponSetStartFrame: Defined in weapons.cpp: Does nothing: its old shape animation body is left out (#if 0).
 extern void WeaponSetStartFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 
+// FireBurstWeapon: Defined in weapons.cpp: fires a gun whose rate of fire is as fast as the frame rate or faster, by working out how many shots fall in this frame.
 extern int FireBurstWeapon(PLAYER_WEAPON_DATA *weaponPtr);
+// FireMinigun: Defined in weapons.cpp: Fires the minigun for one frame: it spins up while the player stands on the floor (it spins down, firing nothing, while the player moves); at full speed it fires (FireAutomaticWeapon), pushes a moving player back and jolts the head. Gives 1 when it fired.
 extern int FireMinigun(PLAYER_WEAPON_DATA *weaponPtr);
+// FireAutomaticWeapon: Defined in weapons.cpp: Fires an automatic weapon for one frame: as many rounds go as its firing rate gives in the frame's time, the rounds kept as a 16.16 number; each whole round makes a projectile or a line-of-sight shot. Gives the number fired.
 extern int FireAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr);
+// FireNonAutomaticWeapon: Defined in weapons.cpp: Fires one round of the weapon's primary ammunition: a projectile or a line-of-sight shot. Gives 1.
 extern int FireNonAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr);
+// FireNonAutomaticSecondaryAmmo: Defined in weapons.cpp: Fires one round of the weapon's secondary ammunition: a projectile or a line-of-sight shot. Gives 1.
 extern int FireNonAutomaticSecondaryAmmo(PLAYER_WEAPON_DATA *weaponPtr);
+// GrenadeLauncherChangeAmmo: Defined in weapons.cpp: The grenade launcher's change of grenades: the next kind round the list that it has rounds or magazines of; nothing happens if it has none of any other.
 extern int GrenadeLauncherChangeAmmo(PLAYER_WEAPON_DATA *weaponPtr);
+// PredDiscChangeMode: Defined in weapons.cpp: The predator disc's second fire: changing the disc's mode, left out (#if 0), so it does nothing. Gives 0.
 extern int PredDiscChangeMode(PLAYER_WEAPON_DATA *weaponPtr);
+// PredatorDisc_Prefiring: Defined in weapons.cpp: The disc's and the frisbee launcher's fire key: nothing to do, the throw is the firing state's.
 extern int PredatorDisc_Prefiring(PLAYER_WEAPON_DATA *weaponPtr);
+// SmartgunSecondaryFire: Defined in weapons.cpp: The smart gun's second fire: it switches between tracking and free aim, says which on the screen with a sound, and waits.
 extern int SmartgunSecondaryFire(PLAYER_WEAPON_DATA *weaponPtr);
+// DamageObjectInLineOfSight: Defined in weapons.cpp: A melee hit on whatever is drawn just in front of the player: each object drawn within the activation ranges is pushed along the player's facing by the weapon's cutting damage and its mass, and damaged by the weapon's primary ammunition. Gives 1.
 extern int DamageObjectInLineOfSight(PLAYER_WEAPON_DATA *weaponPtr);
+// MeleeWeapon_180Degree_Front: Defined in weapons.cpp: A 180-degree melee strike with the weapon's primary ammunition (MeleeWeapon_180Degree_Front_Core).
 extern int MeleeWeapon_180Degree_Front(PLAYER_WEAPON_DATA *weaponPtr);
+// MeleeWeapon_90Degree_Front: Defined in weapons.cpp: A 90-degree melee strike with the weapon's primary ammunition (MeleeWeapon_90Degree_Front_Core).
 extern int MeleeWeapon_90Degree_Front(PLAYER_WEAPON_DATA *weaponPtr);
+// PlayerFireFlameThrower: Defined in weapons.cpp: Fires the flamethrower for one frame: its rounds go at its firing rate; with a muzzle flash section and the target further than 2500, the flame goes from the muzzle, and otherwise from just in front of the player. Gives 1.
 extern int PlayerFireFlameThrower(PLAYER_WEAPON_DATA *weaponPtr);
+// FirePCPlasmaCaster: Defined in weapons.cpp: Nothing calls it: an older plasma caster shot, named only in a line left out of equipment.cpp's table; with at least Caster_Jumpstart of charge, a bolt whose damage grows with the charge, and the charge back to Caster_Jumpstart from the field charge.
 extern int FirePCPlasmaCaster(PLAYER_WEAPON_DATA *weaponPtr);
+// SecondaryFirePCPlasmaCaster: Defined in weapons.cpp: The plasma caster's fire function, used for both of its fire keys: the aim animation starts and stops at its key frame, and while the key is held the caster charges from the field charge, fully in Caster_Chargetime, with the charging sound; the shot itself is PlasmaCaster_Recoil's.
 extern int SecondaryFirePCPlasmaCaster(PLAYER_WEAPON_DATA *weaponPtr);
+// FirePredPistol: Defined in weapons.cpp: Nothing calls it: a predator pistol shot named only in a line left out of equipment.cpp's table; with enough field charge, a projectile, and the charge taken.
 extern int FirePredPistol(PLAYER_WEAPON_DATA *weaponPtr);
+// FireSpeargun: Defined in weapons.cpp: The speargun's shot: a spear taken (not in pig-sticking mode, which fires a spread of them instead); the thing aimed at is struck at once (HandleSpearImpact), and the player is pushed back unless they stand still on the floor.
 extern int FireSpeargun(PLAYER_WEAPON_DATA *weaponPtr);
+// FireSpikeyThing: Defined in weapons.cpp: The medicomp's first fire key, to heal: only with more than MEDICOMP_USE_THRESHOLD of field charge and the player hurt or burning; decloaks, takes MEDICOMP_DRAIN_BLOCK of the charge and starts the healing animation.
 extern int FireSpikeyThing(PLAYER_WEAPON_DATA *weaponPtr);
+// FireExtinguisher: Defined in weapons.cpp: The medicomp's second fire key, to put out a fire: only with more than EXTINGUISHER_USE_THRESHOLD of field charge and the player on fire; decloaks, takes EXTINGUISHER_DRAIN_BLOCK and starts the animation that puts the fire out.
 extern int FireExtinguisher(PLAYER_WEAPON_DATA *weaponPtr);
+// PlayerFirePredPistolFlechettes: Defined in weapons.cpp: The predator pistol's flechettes, while the key is held: they take field charge for the frame's time and fly from the muzzle's flash point (or the gun's middle); none once the charge is gone.
 extern int PlayerFirePredPistolFlechettes(PLAYER_WEAPON_DATA *weaponPtr);
+// PredPistolSecondaryFire: Defined in weapons.cpp: The predator pistol's second fire key: with PredPistol_ShotCost of field charge, one projectile shot, and the charge taken.
 extern int PredPistolSecondaryFire(PLAYER_WEAPON_DATA *weaponPtr);
+// FireMarineTwoPistolsPrimary: Defined in weapons.cpp: The two pistols' first fire key (FireMarineTwoPistols).
 extern int FireMarineTwoPistolsPrimary(PLAYER_WEAPON_DATA *weaponPtr);
+// FireMarineTwoPistolsSecondary: Defined in weapons.cpp: The two pistols' second fire key (FireMarineTwoPistols).
 extern int FireMarineTwoPistolsSecondary(PLAYER_WEAPON_DATA *weaponPtr);
 
 /*KJL****************************************************************************************
@@ -171,6 +291,7 @@ enum WEAPON_ID MarineWeaponKey[] = {
 	WEAPON_CUDGEL
 };
 
+// Which weapon belongs in each slot of a Predator, in slot order, with none for the slots it does not use.
 enum WEAPON_ID PredatorWeaponKey[] = {
     WEAPON_PRED_WRISTBLADE,
 	WEAPON_PRED_RIFLE,
@@ -188,6 +309,7 @@ enum WEAPON_ID PredatorWeaponKey[] = {
 	NULL_WEAPON
 };
 
+// Which weapon belongs in each slot of an Alien, in slot order, with none for the slots it does not use.
 enum WEAPON_ID AlienWeaponKey[] = {
     WEAPON_ALIEN_CLAW,
 	WEAPON_ALIEN_GRAB,
@@ -1630,7 +1752,7 @@ TEMPLATE_WEAPON_DATA	TemplateWeapon[MAX_NO_OF_WEAPON_TEMPLATES] =
 	/*KJL*********************
 	*   WEAPON_SONICCANNON   *
 	*********************KJL*/
-	/* Modified 2026-11-06 by Melanikus for the AvP port: this row is now the sniper rifle. See weapon_sniper.cpp */
+	/* Modified 2026-11-06 for the AvP port: this row is now the sniper rifle. See weapon_sniper.cpp */
 	{
 		/* PrimaryAmmoID; */
 		AMMO_SNIPER,
@@ -2023,7 +2145,7 @@ TEMPLATE_WEAPON_DATA	TemplateWeapon[MAX_NO_OF_WEAPON_TEMPLATES] =
 	    /* GunCrosshairSpeed;  integer, how fast the gun moves. */
 	    160,
 	    // 0, so the crosshair stays in the middle, as the grenade launcher's. WEAPON_MYSTERYGUN was Rebellion's unused copy of the smartgun, and its
-	    // 55000 made the M79's crosshair drift onto targets like the smartgun's (the owner, 2026-11-30; changed by Melanikus (Vasquez) for the AvP
+	    // 55000 made the M79's crosshair drift onto targets like the smartgun's (changed 2026-11-30 for the AvP
 	    // port). The M79 is no smart gun: IsSmartTarget is 0 below
 	    /* SmartTargetRadius */
 	    0,
@@ -4535,6 +4657,7 @@ TEMPLATE_WEAPON_DATA	TemplateWeapon[MAX_NO_OF_WEAPON_TEMPLATES] =
 	#endif
 };
 
+// The table of every kind of ammunition, in the order of the ammunition ids.
 TEMPLATE_AMMO_DATA		TemplateAmmo[MAX_NO_OF_AMMO_TEMPLATES] =
 {
 	/* AMMO_10MM_CULW */
@@ -8453,12 +8576,16 @@ TEMPLATE_AMMO_DATA		TemplateAmmo[MAX_NO_OF_AMMO_TEMPLATES] =
 
 /* CDF 4/8/98 - placing these here to centralise all DAMAGE_PROFILEs */
 
+// A damage that is enough to kill anything.
 DAMAGE_PROFILE certainDeath = {0,0,10000,0,0,0, 0,0,0,0,0,0,0,AMMO_NONE};
+// The damage of the console's cheat that kills everything near.
 DAMAGE_PROFILE console_nuke = {0,0,0,0,1000,0, 0,0,0,0,0,0,0,AMMO_NONE}; 
+// The damage of fire, as a burning creature takes it.
 DAMAGE_PROFILE firedamage 	= {0,0,0,5,0,0, 0,0,0,0,0,0,0,AMMO_FIREDAMAGE_POSTMAX}; 
 
 //Deamage caused by placed objects that explode when destroyed
 DAMAGE_PROFILE SmallExplosionDamage = {50,0,1,0,0,0, 1,0,0,0,0,0,AMMO_NONE};
+// The damage of a big explosion.
 DAMAGE_PROFILE BigExplosionDamage = {60,0,10,0,0,0, 2,0,0,0,0,0,AMMO_NONE};
 
 /* KJL 17:05:19 27/08/98 - Flechette damage */
@@ -8478,6 +8605,7 @@ DAMAGE_PROFILE PredPistol_FlechetteDamage={0,0,0,0,1,0,0,0,0,0,0,0,1,AMMO_NONE};
 DAMAGE_PROFILE QueenButtDamage={40,0,0,0,0,0,0,0,0,0,0,0,AMMO_NONE};
 //the impact damage entry is filled in when the damage is done
 DAMAGE_PROFILE QueenImpactDamage={0,0,0,0,0,0,0,0,0,0,0,0,AMMO_NONE}; 
+// The damage of the vacuum in the hangar level when its airlock doors are open: an electrical damage of 20 (bh_queen.cpp).
 DAMAGE_PROFILE VacuumDamage={0,0,0,0,20,0,0,0,0,0,0,0,AMMO_NONE};
 
 
@@ -8486,7 +8614,9 @@ DAMAGE_PROFILE DeathVolumeDamage={0,0,1,0,0,0,0,0,0,0,0,0,0,AMMO_NONE};
 
 /* KJL 11:23:25 04/07/97 - hackette for the grenade launcher which has 4 ammo types */
 GRENADE_LAUNCHER_DATA GrenadeLauncherData;
+// The mode the player's disc is in.
 PRED_DISC_MODES ThisDiscMode;
+// The mode the player's smart gun is in.
 SMARTGUN_MODES SmartgunMode;
 /*KJL****************************************************************************************
 *                                    P R O T O T Y P E S	                                *
@@ -8544,6 +8674,7 @@ void InitialiseEquipment(void)
 #if 0
 /* Prototype HModel for minigun */
 
+// The first frame of the prototype minigun's handle: it stays where it is. This prototype is switched off.
 KEYFRAME_DATA Handle_First_Frame = {
 	{0,0,0},	/* Offset */
 	{0,0,0}, /* Deltas */
@@ -8556,6 +8687,7 @@ KEYFRAME_DATA Handle_First_Frame = {
 	NULL, /* Pointer to next frame */
 };
 
+// The second frame of the prototype minigun's barrel: turned half way round. This prototype is switched off.
 KEYFRAME_DATA Barrel_Second_Frame = {
 	{129,50,674},	/* Offset */
 	{0,0,0}, /* Deltas */
@@ -8568,6 +8700,7 @@ KEYFRAME_DATA Barrel_Second_Frame = {
 	NULL, /* Pointer to next frame */
 };
 
+// The first frame of the prototype minigun's barrel, which leads to the second. This prototype is switched off.
 KEYFRAME_DATA Barrel_First_Frame = {
 	{129,50,674},	/* Offset */
 	{0,0,0}, /* Deltas */
@@ -8580,16 +8713,19 @@ KEYFRAME_DATA Barrel_First_Frame = {
 	&Barrel_Second_Frame, /* Pointer to next frame */
 };
 
+// The prototype minigun's handle move, made of one frame. This prototype is switched off.
 SEQUENCE Handle_Sequence = {
 	0,
 	&Handle_First_Frame	
 };
 
+// The prototype minigun's barrel move, made of two frames. This prototype is switched off.
 SEQUENCE Barrel_Sequence = {
 	0,
 	&Barrel_First_Frame
 };
 
+// The prototype minigun's barrel as a part of a model: its name, move and strength. This prototype is switched off.
 SECTION H_Minigun_Barrel = {
 	0,
 	NULL,
@@ -8615,11 +8751,13 @@ SECTION H_Minigun_Barrel = {
 	0
 };
 
+// The parts that hang off the prototype minigun's handle: the barrel. This prototype is switched off.
 SECTION *Handle_Branches[] = {
 	&H_Minigun_Barrel,
 	NULL
 };
 
+// The prototype minigun's handle as the root part of a model, with the barrel hanging off it. This prototype is switched off.
 SECTION H_Minigun_Handle = {
 	0,
 	NULL,
@@ -8650,6 +8788,7 @@ SECTION H_Minigun_Handle = {
 
 
 
+// AreDamageProfilesEqual: Whether two damage profiles are the same in every number and flag. Gives 1 if so.
 BOOL AreDamageProfilesEqual(DAMAGE_PROFILE* profile1,DAMAGE_PROFILE* profile2)
 {
 	if(!profile1) return FALSE;

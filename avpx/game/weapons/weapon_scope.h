@@ -1,4 +1,4 @@
-// The picture a scope draws over the screen, shared by the sniper rifle and the revolver. Written 2026-11-06 by Melanikus for the AvP port.
+// The picture a scope draws over the screen, shared by the sniper rifle and the revolver. Written 2026-11-06 for the AvP port.
 // The game takes this from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new.
 //
 // The sums for where the picture goes have no part of the game in them, so that tests/revolver_test.cpp can run them.
