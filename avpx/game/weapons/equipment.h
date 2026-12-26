@@ -1,4 +1,4 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a gun can have states and hooks of its own, and there are 14 weapon slots. See weapon_hooks.h
 //   a slot keeps the rounds left over from a reload
 #ifndef _equipmnt_h_
@@ -46,7 +46,7 @@ enum WEAPON_STATE
 	WEAPONSTATE_UNREADYING,
 
 	// States a gun with a file of its own can use for whatever it likes. The same number means different things on different guns: the gun's file names them, and its row in equipment.cpp gives each one its time and its function.
-	// To the common weapon code each is only a timer and a function. When the time is up, the gun's StateEnded hook says what comes next, and if it has no opinion he goes back to idle. A gun that doesn't use one has a time of 0 there, so it ends at once.
+	// To the common weapon code each is only a timer and a function. When the time is up, the gun's StateEnded hook says what comes next, and if it has no opinion the player goes back to idle. A gun that doesn't use one has a time of 0 there, so it ends at once.
 	WEAPONSTATE_OWN_1,
 	WEAPONSTATE_OWN_2,
 	WEAPONSTATE_OWN_3,
@@ -108,6 +108,7 @@ enum WEAPON_ID
 	MAX_NO_OF_WEAPON_TEMPLATES
 };
 
+// The places a player can hold a weapon: fourteen slots, and a marker for a swap that has finished. Each kind of player keeps its weapons in the slots its weapon keys name.
 enum WEAPON_SLOT
 {
 	WEAPON_SLOT_1=0,
@@ -130,6 +131,7 @@ enum WEAPON_SLOT
 };
 
 
+// Every kind of ammunition the game has, the rows of TemplateAmmo in this order, with a value for none.
 enum AMMO_ID
 {
 	AMMO_NONE=-1,
@@ -246,6 +248,7 @@ typedef struct
 
 /* CDF - 15/9/97 New Damage System */
 
+// How a weapon in use slows or limits the player: the multiples of the usual speed for moving, turning and jumping, where 65536 is all of it, and whether crouching and running are allowed.
 typedef struct
 {
 	unsigned int MovementMultiple;
@@ -255,6 +258,7 @@ typedef struct
 	unsigned int CanRun:1;
 } ENCUMBERANCE_STATE;
 
+// What a kind of ammunition is: how many rounds make a magazine, the damage of a round at each difficulty, how far it reaches, its short name for the screen, and whether it makes a thing that flies and whether its explosion is flat.
 typedef struct
 {
 	int					AmmoPerMagazine;
@@ -270,6 +274,7 @@ typedef struct
 	unsigned int		ExplosionIsFlat:1;
 } TEMPLATE_AMMO_DATA;
 
+// What one weapon slot holds: which weapon, its state and the time left in it, the rounds in the current magazine and the magazines left for each of the two fires, the rounds left over from a part-used magazine, where the gun is held, and whether the player carries it.
 typedef struct
 {
 	enum WEAPON_ID		WeaponIDNumber;
@@ -300,10 +305,10 @@ typedef struct
 // What a gun with a file of its own can do that the common weapon code doesn't. A gun fills in only what it needs. Any of it can be left out, and no other weapon has any of it. playerStatus is the PLAYER_STATUS, as it is for a state's function.
 typedef struct
 {
-	// A player has just started, or started again after dying. The gun forgets what it was doing, and puts back anything it changed for him, like the zoom.
+	// A player has just started, or started again after dying. The gun forgets what it was doing, and puts back anything it changed for the player, like the zoom.
 	void	(*AtPlayerStart)(void);
 
-	// Each frame while this gun is in his hands, just before the common code looks at the keys for an idle gun. Returning 1 means the gun has dealt with this frame itself, so the common code leaves the keys alone.
+	// Each frame while this gun is in the player's hands, just before the common code looks at the keys for an idle gun. Returning 1 means the gun has dealt with this frame itself, so the common code leaves the keys alone.
 	int		(*EveryFrame)(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 
 	// The gun has just gone into a new state, from wherever. It can go straight on to another one from here.
@@ -315,10 +320,10 @@ typedef struct
 	// A state's time is up, and it may leave. Returning 1 means the gun has chosen what comes next. Returning 0 means the common code does what it does for any gun.
 	int		(*StateEnded)(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 
-	// He's walked over ammunition for this gun: may it be added now? For a gun that's busy loading. Nothing calls this yet, and it goes in with the pickups.
+	// The player has walked over ammunition for this gun: may it be added now? For a gun that's busy loading. Nothing calls this yet, and it goes in with the pickups.
 	int		(*MayTakeAmmo)(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 
-	// Is the gun drawn in his hands? Returning 0 leaves it out, for looking through a scope.
+	// Is the gun drawn in the player's hands? Returning 0 leaves it out, for looking through a scope.
 	int		(*DrawGun)(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 
 	// Draws anything flat over the screen, like a scope's picture or a list of grenades. It comes after the world and the gun.
@@ -338,13 +343,17 @@ typedef struct
 	void	(*DrawAmmoPanel)(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 } WEAPON_HOOKS;
 
+// What a kind of weapon is, whatever is holding it: its two kinds of ammunition, the functions that fire it and set it up, the time of each state and the function that runs in it, how it jams and how fast it fires, how it is held and how its crosshair moves, its names and the files its model comes from, how it slows the player, the flags of how it fires and, for the guns with files of their own, their hooks.
 typedef struct
 {
 	enum AMMO_ID		PrimaryAmmoID;
 	enum AMMO_ID		SecondaryAmmoID;
 
+	// Fires the weapon's primary fire, and gives 1 if it fired.
 	int					(*FirePrimaryFunction)(PLAYER_WEAPON_DATA *);
+	// Fires the weapon's secondary fire, and gives 1 if it fired.
 	int					(*FireSecondaryFunction)(PLAYER_WEAPON_DATA *);
+	// Sets up the weapon's slot when the weapon is given to a player.
 	void				(*WeaponInitFunction)(PLAYER_WEAPON_DATA *);
 
 	fixed_t				TimeOutRateForState[MAX_NO_OF_WEAPON_STATES];    /* in 16.16 */
@@ -405,6 +414,7 @@ typedef struct
 
 } TEMPLATE_WEAPON_DATA;
 
+// How the grenade launcher is loaded: which kind of grenade is chosen, and the rounds and magazines left of each of the four kinds.
 typedef struct
 {
 	enum AMMO_ID	SelectedAmmo;
@@ -423,6 +433,7 @@ typedef struct
 
 } GRENADE_LAUNCHER_DATA;
 
+// How the Predator's disc is thrown: seeking a target along a track, searching and destroying, or as a proximity mine.
 typedef enum Pred_Disc_Modes
 {
 	I_Seek_Track,
@@ -430,30 +441,45 @@ typedef enum Pred_Disc_Modes
 	I_Proximity_Mine,
 } PRED_DISC_MODES;
 
+// How the smart gun aims: tracking a target, or free.
 typedef enum Smartgun_Modes
 {
 	I_Track,
 	I_Free,
 } SMARTGUN_MODES;
 
+// The mode the player's disc is in.
 extern PRED_DISC_MODES ThisDiscMode;
+// The mode the player's smart gun is in.
 extern SMARTGUN_MODES SmartgunMode;
 
+// The table of every kind of weapon, in the order of the weapon ids.
 extern TEMPLATE_WEAPON_DATA TemplateWeapon[];
+// The table of every kind of ammunition, in the order of the ammunition ids.
 extern TEMPLATE_AMMO_DATA   TemplateAmmo[];
+// How the player's grenade launcher is loaded: the chosen kind of grenade and what is left of each.
 extern GRENADE_LAUNCHER_DATA GrenadeLauncherData;
 
+// Which weapon belongs in each slot of a marine, in slot order.
 extern enum WEAPON_ID MarineWeaponKey[MAX_NO_OF_WEAPON_SLOTS];
+// Which weapon belongs in each slot of a Predator, in slot order, with none for the slots it does not use.
 extern enum WEAPON_ID PredatorWeaponKey[MAX_NO_OF_WEAPON_SLOTS];
+// Which weapon belongs in each slot of an Alien, in slot order, with none for the slots it does not use.
 extern enum WEAPON_ID AlienWeaponKey[MAX_NO_OF_WEAPON_SLOTS];
 
+// A damage that is enough to kill anything.
 extern DAMAGE_PROFILE certainDeath;
+// The damage of the console's cheat that kills everything near.
 extern DAMAGE_PROFILE console_nuke;
+// The damage of fire, as a burning creature takes it.
 extern DAMAGE_PROFILE firedamage;
 
+// The damage of a small explosion.
 extern DAMAGE_PROFILE SmallExplosionDamage;
+// The damage of a big explosion.
 extern DAMAGE_PROFILE BigExplosionDamage;
 
+// Meant to set up the weapon tables at the start of the game. Its work is switched off, so it does nothing now.
 extern void InitialiseEquipment(void);
 
 /*compare two damage profiles to see if they are the same*/
