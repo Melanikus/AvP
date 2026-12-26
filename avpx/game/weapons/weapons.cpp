@@ -1,33 +1,33 @@
 // AvP port by Barry Duncan.
-// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
-//   a gun whose shape no loaded file holds is said in the log, and its muzzle end and its animated textures are left alone
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-12-01 for the AvP port:
+//   a gun whose shape no loaded file holds is named in the log, and its muzzle end and its animated textures are left alone
+// Modified 2026-11-06 for the AvP port:
 //   the M79's grenades can be set off by damage, like other grenades
 //   an alien can bite, and a Predator take a trophy from, a copy of an NPC the host runs, as they can from the real one
 //   in the same-as-single-player mode, friendly fire off only stops your own species' weapons, so NPC fire always hurts
 //   the Predator's staff lives in weapon_staff.cpp now, so its old code here is gone
 //   how many times a hit counts comes from another machine, so a number below nothing can't run away, and a spear with no dynamics block doesn't use one
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   declarations written so the security scanner can read this file (CODING-STANDARD.md, rule 1)
 //   a gun's model can come from our own file of the MelPyth guns' versions: see Weapon_ModelFileFor in weapon_hooks.cpp
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed switched-off code that could never run: four weapon messages, which wrote into a "tempstring"
 //   this file never declares, and a never-compiled #else branch;
 //   a pointer the compiler could not prove was set now starts at a safe value; the game runs the same as before
 //   the alien tail copes with a model missing its aiming animations
 //   the disc and an alien's chest are checked before use, because a save file can leave them out
 //   a request for a weapon slot that isn't there is ignored, where only an assert stood before
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a weapon being put away with no slot to go to stays in the hands, and nothing is written past the list of slots
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a gun with a file of its own can join in the common weapon code. See weapon_hooks.h
 //   and a gun that's busy can ask whether another weapon was asked for, and start the change itself
 //   Next Weapon and Previous Weapon use one search, in weapon_slots.h, in place of four copies of it
 //   a marine out of ammunition falls back to the new guns too
 //   the reload key loses nothing: see weapon_reload.h
-// Modified 2026-11-08 by Melanikus for the AvP port:
-//   MakeMatrixFromDirection gives back the matrix that turns nothing for a direction of nothing (NORMALISE-ZERO-1)
-//   UpdateWeaponShape is taken out (#135): only the lift's change of environment called it, and that could never run
+// Modified 2026-11-08 for the AvP port:
+//   MakeMatrixFromDirection gives back the matrix that turns nothing for a direction of nothing
+//   UpdateWeaponShape is taken out: only the lift's change of environment called it, and that could never run
 /*KJL******************************************************************
 * weapon.c - this is home to the weapon state machine and related fns *
 ******************************************************************KJL*/
@@ -173,26 +173,26 @@ int Bit=0;   // whether the bite has landed
 
 extern int Validate_Target(STRATEGYBLOCK *target,char *SBname);   // says whether target (a strategy block that was kept, with its name in SBname) can still be a marine's target (1) or not (0)
 
-extern MODULEMAPBLOCK * MakeDefaultModuleMapblock();
-extern void InitialiseEnergyBoltBehaviour(DAMAGE_PROFILE *damage,int factor);
-extern void PredDisc_GetFirstTarget(PC_PRED_DISC_BEHAV_BLOCK *bptr, DISPLAYBLOCK *target, VECTORCH *position);
-extern void InitialiseDiscBehaviour(STRATEGYBLOCK *target,SECTION_DATA *disc_section);
+extern MODULEMAPBLOCK * MakeDefaultModuleMapblock();   // declared here, but no file defines it and nothing calls it
+extern void InitialiseEnergyBoltBehaviour(DAMAGE_PROFILE *damage,int factor);   // makes a Predator energy bolt (the plasma caster's) in front of the player's view, with this damage and factor
+extern void PredDisc_GetFirstTarget(PC_PRED_DISC_BEHAV_BLOCK *bptr, DISPLAYBLOCK *target, VECTORCH *position);   // picks the disc's first target when it is thrown
+extern void InitialiseDiscBehaviour(STRATEGYBLOCK *target,SECTION_DATA *disc_section);   // makes the Predator's disc, from the part of the model that holds it, for a target (or none)
 extern int Validate_Target(STRATEGYBLOCK *target,char *SBname);   // says whether target (a strategy block that was kept, with its name in SBname) can still be a marine's target (1) or not (0)
-extern int playerNoise;
-extern int SlotForThisWeapon(enum WEAPON_ID weaponID);
-extern void MakeBloodExplosion(VECTORCH *originPtr, int creationRadius, VECTORCH *blastPositionPtr, int noOfParticles, enum PARTICLE_ID particleID);
-extern HIERARCHY_SHAPE_REPLACEMENT* GetHierarchyAlternateShapeSetFromLibrary(const char* rif_name,const char* shape_set_name);
-extern void Crunch_Position_For_Players_Weapon(VECTORCH *position);
+extern int playerNoise;   // set to 1 when the player has made a noise that others may hear (psndproj.cpp)
+extern int SlotForThisWeapon(enum WEAPON_ID weaponID);   // which slot of the player's holds this weapon, or -1 if it is in none (inventory.cpp)
+extern void MakeBloodExplosion(VECTORCH *originPtr, int creationRadius, VECTORCH *blastPositionPtr, int noOfParticles, enum PARTICLE_ID particleID);   // makes a burst of particles of a kind from a place, thrown away from a blast point (particle.cpp)
+extern HIERARCHY_SHAPE_REPLACEMENT* GetHierarchyAlternateShapeSetFromLibrary(const char* rif_name,const char* shape_set_name);   // finds the alternate set of shapes of this name in the loaded file of this name, for a model that can have its parts swapped (projload.cpp)
+extern void Crunch_Position_For_Players_Weapon(VECTORCH *position);   // pulls a place at the player's weapon in towards the player's eye, to a quarter of its distance from it, so that what is made there starts close to the player
 extern DISPLAYBLOCK *MakePistolCasing(VECTORCH *position,MATRIXCH *orient);   // a spent pistol casing at the place given
-void VideoScreenIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);
-void TrackObjectIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);
-int PrintDebuggingText(const char* t, ...);
+void VideoScreenIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);   // what a video screen does when it is damaged: unless it is indestructible, once its health is gone it tells its target, breaks into fragments and is removed (bh_videoscreen.cpp)
+void TrackObjectIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);   // what a track object does when it is damaged: in a network game it can be broken only in the mode that plays as single player, where the host decides (bh_track.cpp)
+int PrintDebuggingText(const char* t, ...);   // puts a line of text, made as printf makes it, among the text shown on the screen for the frame (io.cpp)
 
 int FriendlyFireDamageFilter(DAMAGE_PROFILE *damage);   // 0 when this damage can't hurt the player
 static void MarineZeroAmmoFunctionality(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);   // what a marine does when the gun in hand is empty
 static void PredatorZeroAmmoFunctionality(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);   // what a predator does when the weapon in hand is empty
 
-SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);   // finds the model of this name in the loaded file of this name; none when the file or the model is not there (projload.cpp)
 
 /* Line Of Sight information used by FireLineOfSightWeapon() */
 VECTORCH 		LOS_Point;	 		/* point in world space which player has hit */
@@ -302,13 +302,13 @@ SECTION_DATA *CheckBiteIntegrity(void);   // the head the bite lands on
 /* Yes, whatever, but this was LESS TEDIOUS! */
 STRATEGYBLOCK *GetTrophyTarget(SECTION_DATA **head_section_data);
 
-extern void PlayerIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiplier,VECTORCH* incoming);
+extern void PlayerIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiplier,VECTORCH* incoming);   // what happens to the player when hit: the health and armour lost are counted for the statistics, and the player cries out in pain (player.cpp)
 
 void UpdateWeaponStateMachine(void);   // runs the player's weapon for one frame
 void HandleSpearImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *this_section_data);   // what a spear does where it lands
 static void WeaponStateIdle(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr,TEMPLATE_WEAPON_DATA *twPtr, int justfiredp,int justfireds, int ps);   // the weapon is idle: a fire key held starts firing, if the weapon may fire now (not while the vision changes or the player is cloaked, for weapons that can't; the minigun, pulse rifle and smart gun finish their least burst first)
 static int RequestChangeOfWeapon(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DATA *weaponPtr);   // takes the player's request to change weapon (previous, next, or a slot's number, held to the slots there are) into SwapToWeaponSlot; 1 if a change is wanted
-// Whether he's pressed the reload key since the state machine last looked
+// Whether the player has pressed the reload key since the state machine last looked
 static bool ReloadKeyIsWaiting = false;
 static void Weapon_StartReloadFromTheKey(void *playerStatus);   // the reload itself
 void ChangeHUDToAlternateShapeSet(char *riffname,char *setname);   // puts the shapes of riffname's alternate set setname on the HUD weapon's sections of the same names, with their texture animations; nothing when the file has no such set
@@ -328,11 +328,12 @@ int MeleeWeapon_180Degree_Front(PLAYER_WEAPON_DATA *weaponPtr);   // a 180-degre
 int MeleeWeapon_90Degree_Front(PLAYER_WEAPON_DATA *weaponPtr);   // a 90-degree melee strike with the weapon's primary ammunition (MeleeWeapon_90Degree_Front_Core)
 int FireEmptyMinigun(PLAYER_WEAPON_DATA *weaponPtr);   // the minigun with no rounds
 
+// The NPC predator's staff (defined further down): each thing the wielder can see that one of the staff's three sections is inside takes the damage.
 int Staff_Manager(DAMAGE_PROFILE *damage,SECTION_DATA *section1,SECTION_DATA *section2,SECTION_DATA *section3,
 	STRATEGYBLOCK *wielder);
 
-static void PlayerFireLineOfSightAmmo(enum AMMO_ID AmmoID, int multiple);
-extern void FireProjectileAmmo(enum AMMO_ID AmmoID);
+static void PlayerFireLineOfSightAmmo(enum AMMO_ID AmmoID, int multiple);   // an instant shot along the line of sight: harms what the player is aiming at by the ammunition, and counts a hit for the statistics if it is a target (defined further down)
+extern void FireProjectileAmmo(enum AMMO_ID AmmoID);   // makes the thing that flies for a kind of ammunition the player fires (bh_weapon.cpp)
 
 void HandleWeaponImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *section_pointer);   // a shot of AmmoID has hit sbPtr (or the level, with sbPtr NULL) at positionPtr
 
@@ -471,7 +472,7 @@ int Predator_WeaponHasAmmo(PLAYER_STATUS *playerStatusPtr, int slot) {
 	return(0);
 }
 
-// Whether the marine should change weapon: his weapon has no primary or secondary rounds or magazines left, or it is the cudgel.
+// Whether the marine should change weapon: its weapon has no primary or secondary rounds or magazines left, or it is the cudgel.
 int Marine_WantToChangeWeapon(PLAYER_WEAPON_DATA *weaponPtr) {
 
 	if (((weaponPtr->SecondaryRoundsRemaining==0 && weaponPtr->SecondaryMagazinesRemaining==0)
@@ -996,7 +997,7 @@ void UpdateWeaponStateMachine(void)
 
 				case WEAPONSTATE_WAITING:
 				{
-					/* wait for player to take his finger of fire */
+					/* wait for player to take their finger off fire */
 					if( (!(playerStatusPtr->Mvt_InputRequests.Flags.Rqst_FirePrimaryWeapon
 					     ||playerStatusPtr->Mvt_InputRequests.Flags.Rqst_FireSecondaryWeapon))
 					|| (/* Alien Claw! */ 
@@ -1716,7 +1717,7 @@ static int RequestChangeOfWeapon(PLAYER_STATUS *playerStatusPtr,PLAYER_WEAPON_DA
 					return 0;
 				}
 			}
-			/* Look, I said you can't select the cudgel! */
+			/* Look, the cudgel can't be selected! */
 			if (playerStatusPtr->WeaponSlot[requestedSlot].WeaponIDNumber==WEAPON_CUDGEL) {
 				return 0;
 			}
@@ -1904,7 +1905,7 @@ static int RequestChangeOfWeaponWhilstSwapping(PLAYER_STATUS *playerStatusPtr,PL
 					return 0;
 				}
 			}
-			/* Look, I said you can't select the cudgel! */
+			/* Look, the cudgel can't be selected! */
 			if (playerStatusPtr->WeaponSlot[requestedSlot].WeaponIDNumber==WEAPON_CUDGEL) {
 				return 0;
 			}
@@ -3116,7 +3117,7 @@ static void StateDependentMovement(PLAYER_STATUS *playerStatusPtr, PLAYER_WEAPON
 
 
 
-// What the player's weapon is not drawn for, said once for each model asked (the log's words name the file and the hierarchy, so whoever has a damaged HUD file knows which)
+// What the player's weapon is not drawn for, logged once for each model asked about (the log's words name the file and the hierarchy, so whoever has a damaged HUD file knows which)
 static void SayTheWeaponModelIsRefused(char const *riffname, char const *hierarchyname, char const *why)
 {
 	static std::set<std::string> said;
@@ -3139,7 +3140,7 @@ void GetHierarchicalWeapon(char *riffname, char *hierarchyname, int sequence_typ
 	root_section = GetNamedHierarchyFromLibrary(riffname,hierarchyname);
 
 	// the weapon table names one model the game's files don't have (the Predator's staff), and a save file can select it.
-	// The player then keeps the weapon model they have. A HUD file that is damaged, or is another file under that name, has none of them: the same, and it is said.
+	// The player then keeps the weapon model they have. A HUD file that is damaged, or is another file under that name, has none of them: the same, and it is logged.
 	if (!root_section)
 	{
 		SayTheWeaponModelIsRefused(riffname, hierarchyname, "the file has no hierarchy of that name");
@@ -3211,7 +3212,7 @@ void GrabWeaponShape(PLAYER_WEAPON_DATA *weaponPtr)
 	PlayersWeapon.ObShape = GetLoadedShapeMSL(twPtr->WeaponShapeName);
 
 	// A gun whose shape no loaded file holds: the log says so, once for the name, and FindEndOfShape below and AddShape take it as no
-	// shape. (Added 2026-12-01 by Melanikus (Frost) for the AvP port, where a check for Debug builds only stood.)
+	// shape. (Added 2026-12-01 for the AvP port, where a check for Debug builds only stood.)
 	if (PlayersWeapon.ObShape < 0)
 	{
 		ShapeMissing_Say(twPtr->WeaponShapeName);
@@ -3283,7 +3284,7 @@ void FindEndOfShape(VECTORCH* endPositionPtr, int shapeIndex)
 		SHAPEHEADER *shapePtr = GetShapeData(shapeIndex);
 
 		// A gun with no shape behind its number has no end to find: the muzzle stays at the gun's own centre, and nothing below reads a shape.
-		// (Added 2026-12-01 by Melanikus (Frost) for the AvP port, where a check for Debug builds only stood.)
+		// (Added 2026-12-01 for the AvP port, where a check for Debug builds only stood.)
 		if (!shapePtr)
 		{
 			endPositionPtr->vx = 0;
@@ -4066,7 +4067,7 @@ static void DamageDamageBlock(DAMAGEBLOCK *DBPtr, DAMAGE_PROFILE *damage, int mu
 	}
 }
 
-// Sets up a weapon slot's animations: for a weapon with texture animation, a control block for each animated polygon of its shape; for one with shape animation, the shape's controller; and both cleared otherwise, or for no weapon. A shape no loaded file holds is said in the log once (ShapeMissing_Say).
+// Sets up a weapon slot's animations: for a weapon with texture animation, a control block for each animated polygon of its shape; for one with shape animation, the shape's controller; and both cleared otherwise, or for no weapon. A shape no loaded file holds is logged once (ShapeMissing_Say).
 void InitThisWeapon(PLAYER_WEAPON_DATA *pwPtr) 
 {
 
@@ -4124,7 +4125,7 @@ void InitThisWeapon(PLAYER_WEAPON_DATA *pwPtr)
 
 	// A gun whose shape no loaded file holds has no polygons to animate, so it's set up as a gun with neither kind of animation: both read
 	// the shape. The log says so, once for the name, only for a gun that has an animation: every slot is set up here, and the game's own
-	// files leave out the shape of a gun that has none (the alien's tail, "claw"). (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+	// files leave out the shape of a gun that has none (the alien's tail, "claw"). (Added 2026-12-01 for the AvP port.)
 	if (!shptr && (twPtr->HasTextureAnimation || twPtr->HasShapeAnimation))
 	{
 		ShapeMissing_Say(twPtr->WeaponShapeName);
@@ -6376,7 +6377,7 @@ int PlayerFireFlameThrower(PLAYER_WEAPON_DATA *weaponPtr)
 
 #define ALWAYS_EXIT_WOUNDS 1
 
-// Damages one section of a model: a ghost is hurt only by its owner's word (FromHost), a dummy never, a player still invulnerable or in a test run's siege not. A section that passes damage up gives it to its parent. The section takes the damage, and the creature its health and armour (but from a section that doesn't hurt it); in a network game the others are told. The wound sprays what the section sprays (blood by its kind, acid, sparks); a section with no health left is blown off whole or falls off as a piece (never the root), and taking off the spark of life kills the creature. Gives the piece that fell, or NULL.
+// Damages one section of a model: a ghost is hurt only by its own machine's word (FromHost), a dummy never, a player still invulnerable or in a test run's siege not. A section that passes damage up gives it to its parent. The section takes the damage, and the creature its health and armour (but from a section that doesn't hurt it); in a network game the others are told. The wound sprays what the section sprays (blood by its kind, acid, sparks); a section with no health left is blown off whole or falls off as a piece (never the root), and taking off the spark of life kills the creature. Gives the piece that fell, or NULL.
 DISPLAYBLOCK *CauseDamageToHModel(HMODELCONTROLLER *HMC_Ptr, STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, SECTION_DATA *this_section_data,VECTORCH *incoming, VECTORCH *position, int FromHost) {
 	
 	DAMAGEBLOCK tempdamage;
@@ -7363,7 +7364,7 @@ void ThrowSecondaryWeakStrike(void) {
 	}
 }
 
-// The wristblade's strike once the fire key is let go after its wind-up. In the pull-back, a weak strike at half damage at the key frame of the step reached; at the pull-back's end or from the held stance, a strong strike at full damage, which can take a trophy (GetTrophyTarget). While the strike plays, its key frame hits what is in front (MeleeWeapon_90Degree_Front_Core); after a hold that timed out it only waits and ends.
+// The wristblade's strike once the fire key is let go after its wind-up. In the pull-back, a weak strike at half damage at the key frame of the step reached (the mark to look for comes from Wristblade_StrikeFlag, which gives none for a number it cannot use); at the pull-back's end or from the held stance, a strong strike at full damage, which can take a trophy (GetTrophyTarget). While the strike plays, its key frame hits what is in front (MeleeWeapon_90Degree_Front_Core); after a hold that timed out it only waits and ends.
 void WristBlade_WindUpStrike(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 	/* Eek!  Well, fire must have been released at this stage. */
@@ -8929,7 +8930,7 @@ void WristConsole_Readying(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr) {
 
 		root_section=GetNamedHierarchyFromLibrary("pred_HUD","wrist display");
 
-		// a HUD file without the wrist display (damaged, or another file under that name), or one whose sections have no animation: the wrist console is not drawn, and it is said
+		// a HUD file without the wrist display (damaged, or another file under that name), or one whose sections have no animation: the wrist console is not drawn, and it is logged
 		char const *wristSection = NULL;
 
 		if (!root_section)
@@ -10023,7 +10024,7 @@ SECTION_DATA *CheckBiteIntegrity(void)
 		if (IsThisObjectVisibleFromThisPosition_WithIgnore(objectPtr,Player,&Global_VDB_Ptr->VDB_World,(BITE_RANGE<<1))) 
 		{
 			SECTION_DATA *head;
-			/* The minute his *head* is in view... */
+			/* The minute its *head* is in view... */
 			head=GetThisSectionData(objectPtr->HModelControlBlock->section_data,"head");
 			if (head!=NULL) 
 			{
@@ -10098,7 +10099,7 @@ int AlienBite_TargetFilter(STRATEGYBLOCK *sbPtr)
 		//check for opponent in network game
 		if(ghostData->type==I_BehaviourNetCorpse)
 		{
-			// The corpse of an NPC the host ran follows single player's rules: not one that's fading, and not an android's. The ghost keeps his model in IOType once he's dead.
+			// The corpse of an NPC the host ran follows single player's rules: not one that's fading, and not an android's. The ghost keeps its model in IOType once it's dead.
 			if ((ghostData->subtype==I_BehaviourMarine || ghostData->subtype==I_BehaviourPredator) && (ghostData->timer/2)<ONE_FIXED)
 			{
 				return 0;
@@ -10142,7 +10143,7 @@ int AlienBite_TargetFilter(STRATEGYBLOCK *sbPtr)
 		if (!sbPtr->SBdptr) {
 			return 0;
 		}
-		/* The minute his *head* is in view... */
+		/* The minute its *head* is in view... */
 		head=GetThisSectionData(sbPtr->SBdptr->HModelControlBlock->section_data,"head");
 		/* Is it still attached? */
 		if (head) {
@@ -10215,7 +10216,7 @@ STRATEGYBLOCK *GetBitingTarget(void) {
 						if (IsThisObjectVisibleFromThisPosition_WithIgnore(objectPtr,Player,&Global_VDB_Ptr->VDB_World,(BITE_RANGE<<1))) {
 
 							SECTION_DATA *head;
-							/* The minute his *head* is in view... */
+							/* The minute its *head* is in view... */
 							head=GetThisSectionData(objectPtr->HModelControlBlock->section_data,"head");
 							/* Is it still attached? */
 							if (head) {
@@ -10410,7 +10411,7 @@ STRATEGYBLOCK *GetTrophyTarget(SECTION_DATA **head_section_data) {
 						if (CameraCanSeeThisPosition_WithIgnore(objectPtr,&dynPtr->Position)) {
 				
 							SECTION_DATA *head;
-							/* The minute his *head* is in view... */
+							/* The minute its *head* is in view... */
 							head=GetThisSectionData(objectPtr->HModelControlBlock->section_data,"head");
 							/* Is it still attached? */
 							if (head) {
@@ -11187,7 +11188,7 @@ int FriendlyFireDamageFilter(DAMAGE_PROFILE *damage) {
 ** Load/Save Globals **
 **-------------------*/
 #include "savegame.h"
-#include "save_checks.h"   // THE LEVEL'S REACH: the HOLD..._LOAD macros and checks (added 2026-11-30 by Melanikus (Drake))
+#include "save_checks.h"   // THE LEVEL'S REACH: the HOLD..._LOAD macros and checks (added 2026-11-30 for the AvP port)
 
 // What a saved game keeps of this file's weapon state, in this order.
 typedef struct weapons_c_save_block
@@ -11216,7 +11217,7 @@ typedef struct weapons_c_save_block
 }WEAPONS_C_SAVE_BLOCK;
 static_assert(sizeof(WEAPONS_C_SAVE_BLOCK) == 132, "WEAPONS_C_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
-// Takes the weapon state back from a saved game: a block of another size is left out; the angles and offsets go through Save_HoldAngles and Save_HoldDistance; the weapon's sound after them.
+// Takes the weapon state back from a saved game: a block of another size is left out. A saved wristblade strike number that the wind-up cannot use (not -1 and not a mark from 0 to 30) is not taken: the current one is kept and one line is logged. The angles and offsets go through Save_HoldAngles and Save_HoldDistance, and the weapon's sound comes after them.
 void Load_WeaponsCGlobals(SAVE_BLOCK_HEADER* header)
 {
 	WEAPONS_C_SAVE_BLOCK* block = (WEAPONS_C_SAVE_BLOCK*) header;

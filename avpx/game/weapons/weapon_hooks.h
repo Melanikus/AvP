@@ -25,7 +25,7 @@ void Weapon_TellOfNewState(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 // Throws a spent case out of the gun in the player's hands, from the part of its model of this name, as a shape of that name. Up and out, with something added for how fast the player is moving. If the model or the shape isn't there, nothing happens.
 void Weapon_ThrowCase(const char *shapeName, const char *sectionName);
 
-// Has the player just asked for another weapon, or did the player ask earlier and is it still waiting? If the player is just asked, the common code remembers which, and swaps once the gun is idle again. For a gun that's busy, whose state the common code doesn't look at the keys in. The file that holds this is weapons.cpp, because the search for the next weapon is private to it.
+// Has the player just asked for another weapon, or did the player ask earlier and is it still waiting? If the player has just asked, the common code remembers which, and swaps once the gun is idle again. For a gun that's busy, whose state the common code doesn't look at the keys in. The file that holds this is weapons.cpp, because the search for the next weapon is private to it.
 int Weapon_AskedForAnotherWeapon(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 
 // Starts the change to the weapon asked for, as the common code does when an idle gun gets as far as the weapon keys. For a gun whose own key stops it getting that far.

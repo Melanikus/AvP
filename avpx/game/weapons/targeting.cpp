@@ -608,7 +608,7 @@ DISPLAYBLOCK *SmartTarget_GetNewTarget(void) {
 						track_array[a]=objectPtr;
 						a++;
 					} else {
-						/* Arse. Well, I said I didn't like this way. */
+						/* Arse. Well, this way was never liked. */
 					}
 				}
 			}
