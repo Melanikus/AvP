@@ -1,4 +1,4 @@
-// The marine's revolver: five rounds, a cylinder that really turns, rounds loaded one at a time, and a scope on secondary fire. Written 2026-11-06 by Melanikus for the AvP port.
+// The marine's revolver: five rounds, a cylinder that really turns, rounds loaded one at a time, and a scope on secondary fire. Written 2026-11-06 for the AvP port.
 // The game takes it from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new.
 //
 // The sums are in revolver.h, which says how the cylinder works. This file joins them to the game.
@@ -44,20 +44,32 @@
 
 #include <stdio.h>
 
+// Defined in weapons.cpp: the display block of the gun in the player's hands.
 extern DISPLAYBLOCK PlayersWeapon;
+// Defined in weapons.cpp: the controller of the animated model of the gun in the player's hands.
 extern HMODELCONTROLLER PlayersWeaponHModelController;
+// Defined in kshape.cpp: how much the view is zoomed: 1 for none, and less the further in a scope or a zoom has it.
 extern float CameraZoomScale;
+// Defined in io.cpp: how long the last frame took, in the game's time where 65536 is a second, at the speed the game is running.
 extern int NormalFrameTime;
+// Defined in object.cpp: how many display blocks are in use.
 extern int NumActiveBlocks;
+// FireNonAutomaticWeapon: Defined in weapons.cpp: fires a gun one shot at a time, from the rows of the weapon and its ammunition, and gives 1 when it fired.
 extern int FireNonAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr);
+// PulseRifleFidget: Defined in weapons.cpp: the idle fidget of the pulse rifle's model, which the M79 borrows for its own idle.
 extern void PulseRifleFidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
 
 // The parts of the model, in chamber order. The model's parts aren't numbered in the order they sit round the cylinder, so these lists aren't in number order either.
 static char *const kCaseOfChamber[kRevolverChambers] = { "TaurusBullet01", "TaurusBullet03", "TaurusBullet04", "TaurusBullet05", "TaurusBullet02" };
+// The parts of the model that show the bullet in each chamber, in chamber order.
 static char *const kBulletOfChamber[kRevolverChambers] = { "TaurusBulletPellet", "TaurusBulletPellet02", "TaurusBulletPellet03", "TaurusBulletPellet04", "TaurusBulletPellet01" };
+// The parts of the model that a spent case or a live round flies out from, for each chamber, in chamber order.
 static char *const kThrownFromChamber[kRevolverChambers] = { "Eject01", "Eject02", "Eject03", "Eject04", "Eject05" };
+// The part of the model that shows the round in the hand while the gun is loaded.
 static char *const kRoundInTheHand = "TaurusExampleBullet";
+// The shape of a spent case when it flies out of the gun.
 static char *const kThrownCaseShape = "TaurusEjectionCase";
+// The shape of a live round when it flies out of the gun.
 static char *const kThrownRoundShape = "TaurusEjectionBullet";
 
 // How long a thrown case or round stays on the ground, in the game's time: 8 seconds.
@@ -71,12 +83,16 @@ static int const kFlagOnThatFrame = 1;
 
 // What the view does with the scope up. 0.5 is twice as close. It walks there at 3 a second.
 static float const kZoomWithScopeUp = 0.5f;
+// The zoom without the scope: 1, no zoom.
 static float const kZoomWithScopeDown = 1.0f;
+// How fast the zoom moves between the two, in zoom per second.
 static float const kZoomRatePerSecond = 3.0f;
 
-// How well he moves with the scope up: three quarters as fast, half as fast turning, and five sixths of his usual jump.
+// How well the player moves with the scope up: three quarters as fast, half as fast turning, and five sixths of the player's usual jump.
 static int const kMovementWithScopeUp = (ONE_FIXED * 3) / 4;
+// How fast the player turns with the scope up, as a part of the usual speed, where 65536 is all of it: half.
 static int const kTurningWithScopeUp = ONE_FIXED / 2;
+// How high the player jumps with the scope up, as a part of the usual jump, where 65536 is all of it: five sixths.
 static int const kJumpingWithScopeUp = (ONE_FIXED * 5) / 6;
 
 // What's in the gun. This is what goes into a save.
@@ -84,12 +100,19 @@ static RevolverCylinder Own;
 
 // What's only true for the moment, and doesn't go into a save. A game loaded in the middle of a reload just carries on loading.
 static DELTA_CONTROLLER *cylinderTurn = NULL;
+// How many rounds have gone into the gun in this reload so far.
 static int roundsLoadedThisReload = 0;
+// How many of those rounds the model has shown going into the chambers so far.
 static int roundsShownThisReload = 0;
+// The chamber that shows its round next as the hand loads.
 static int nextChamberToShow = 0;
+// 1 once the player has asked to stop: the loading ends after the round that is going in.
 static int stopLoading = 0;
+// How far through the loading move the round reaches the cylinder, in the move's own time.
 static int momentRoundGoesIn = kRevolverLastMoment;
+// 1 while the scope is up.
 static int scopeIsUp = 0;
+// The state to go to when the scope has come down: idle, or loading if a reload was wanted with the scope up.
 static int stateAfterScopeComesDown = WEAPONSTATE_IDLE;
 
 // Shows or hides a part of the model. There may be no model, or the model may not have this part, and then nothing happens and the gun still works.
@@ -117,6 +140,7 @@ static void Revolver_ShowPart(char *name, int show)
 	}
 }
 
+// Revolver_ShowChambers: Shows the case and the bullet in each chamber of the model as the gun's own numbers say: a case if something is in the chamber, and a bullet if it is live.
 static void Revolver_ShowChambers(void)
 {
 	for (int i = 0; i < kRevolverChambers; i++)
@@ -126,6 +150,7 @@ static void Revolver_ShowChambers(void)
 	}
 }
 
+// Revolver_TurnCylinderOnModel: Turns the cylinder on the model to the place the gun's numbers say it is at.
 static void Revolver_TurnCylinderOnModel(void)
 {
 	if (cylinderTurn)
@@ -260,6 +285,7 @@ static void Revolver_ThrowPiece(char *shapeName, char *fromPart)
 	strategy->SBflags.not_on_motiontracker = 1;
 }
 
+// Revolver_RoundsNow: How many rounds the weapon slot says are in the gun, as a whole number.
 static int Revolver_RoundsNow(PLAYER_WEAPON_DATA const *weaponPtr)
 {
 	return (int)(weaponPtr->PrimaryRoundsRemaining >> ONE_FIXED_SHIFT);
@@ -275,7 +301,7 @@ static void Revolver_KeepInStepWithRounds(PLAYER_WEAPON_DATA const *weaponPtr)
 	}
 }
 
-// The scope is put away with nothing to see it go, as when he dies or a game is loaded.
+// The scope is put away with nothing to see it go, as when the player dies or a game is loaded.
 static void Revolver_ScopeGoesAway(void)
 {
 	if (scopeIsUp)
@@ -375,16 +401,19 @@ void Revolver_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// Revolver_SwapIn: The state of bringing the gun up: plays the model's move for coming in.
 void Revolver_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Revolver_Play(HMSQT_MarineHUD, (int)MHSS_Come, ONE_FIXED);
 }
 
+// Revolver_SwapOut: The state of putting the gun away: plays the model's move for going out.
 void Revolver_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Revolver_Play(HMSQT_MarineHUD, (int)MHSS_Go, ONE_FIXED * 7 / 10);
 }
 
+// Revolver_Open: The state of opening the gun to load it: plays the move of the cylinder swinging out.
 void Revolver_Open(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Revolver_Play(HMSQT_MarineHUD, (int)MHSS_Right_Out, ONE_FIXED * 4 / 5);
@@ -471,28 +500,33 @@ void Revolver_LoadRound(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	PlayersWeaponHModelController.sequence_timer = animationTime;
 }
 
+// Revolver_Close: The state of closing the gun after loading: hides the round in the hand and plays the move of the cylinder swinging back in.
 void Revolver_Close(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Revolver_ShowPart(kRoundInTheHand, 0);
 	Revolver_Play(HMSQT_MarineHUD, (int)MHSS_Left_Out, ONE_FIXED * 7 / 10);
 }
 
+// Revolver_ScopeStartsUp: The state of the scope starting to come up: plays the model's pulling-back move, which the gun borrows for it.
 void Revolver_ScopeStartsUp(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Revolver_Play(HMSQT_PredatorHUD, (int)PHSS_PullBack, ONE_FIXED / 8);
 }
 
+// Revolver_ScopeLastBitDown: The last part of the scope coming down: plays the model's last move for it.
 void Revolver_ScopeLastBitDown(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Revolver_Play(HMSQT_PredatorHUD, (int)PHSS_Program, ONE_FIXED / 8);
 }
 
+// Revolver_BackToIdle: Puts the gun back in the idle state with its clock at 0.
 static void Revolver_BackToIdle(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	weaponPtr->CurrentState = WEAPONSTATE_IDLE;
 	weaponPtr->StateTimeOutCounter = 0;
 }
 
+// Revolver_StartLoading: Begins a reload: if the scope is up it comes down first and the reload begins again after that. Otherwise it finds the moment the round goes in and starts at the cylinder: if a spent case is in it, with throwing everything out, and if not, with opening.
 static void Revolver_StartLoading(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	// The scope comes down first, and the reload begins again after that
@@ -540,6 +574,7 @@ static void Revolver_RoundsGoIn(PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// Revolver_AtPlayerStart: Resets the gun's own numbers when a player starts: the cylinder at its first place, the chambers empty, the scope away and no loading going on.
 static void Revolver_AtPlayerStart(void)
 {
 	Own.place = 0;
@@ -549,6 +584,7 @@ static void Revolver_AtPlayerStart(void)
 	stopLoading = 0;
 }
 
+// Revolver_EveryFrame: Every frame while the revolver is held: slows the player down with the scope up, and in each state does what the gun adds to the common code: puts the scope up or down by the secondary key, notes a weapon key pressed while the scope moves, stops a loading that is asked to stop, and zooms the view while the scope moves. Gives 1 when the frame was dealt with here.
 static int Revolver_EveryFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	PLAYER_STATUS *const playerStatusPtr = (PLAYER_STATUS *)playerStatus;
@@ -628,6 +664,7 @@ static int Revolver_EveryFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr
 	}
 }
 
+// Revolver_StateBegan: When a state has just begun. The common code's reload is taken over by the gun's own loading, and the close of the cylinder makes the chambers agree with the round count.
 static void Revolver_StateBegan(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	switch ((int)weaponPtr->CurrentState)
@@ -648,6 +685,7 @@ static void Revolver_StateBegan(void *playerStatus, PLAYER_WEAPON_DATA *weaponPt
 	}
 }
 
+// Revolver_StateEnded: When a state's time is up: moves the gun from one of its own states to the next (throwing out, opening, loading a round, closing, the scope rising and coming down) and turns the cylinder after a shot. Gives 1 when the gun dealt with it, and 0 when the common code should go on.
 static int Revolver_StateEnded(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	switch ((int)weaponPtr->CurrentState)
@@ -719,11 +757,13 @@ static int Revolver_StateEnded(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr
 	}
 }
 
+// Revolver_DrawGun: Whether the common code should draw the gun's model: not while the scope is up, for the scope covers the view.
 static int Revolver_DrawGun(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	return scopeIsUp ? 0 : 1;
 }
 
+// Revolver_DrawOverHud: Draws the scope over the screen while it is up.
 static void Revolver_DrawOverHud(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (scopeIsUp)
@@ -732,11 +772,13 @@ static void Revolver_DrawOverHud(void *playerStatus, PLAYER_WEAPON_DATA *weaponP
 	}
 }
 
+// Revolver_SavedStateIsGood: Whether a saved cylinder can be used (the hook's name for Revolver_SavedCylinderIsGood). Gives 1 if so.
 static int Revolver_SavedStateIsGood(const void *state)
 {
 	return Revolver_SavedCylinderIsGood((const RevolverCylinder *)state) ? 1 : 0;
 }
 
+// What the revolver gives the common weapon code: its start, its every-frame part, its state-began and state-ended parts, how the gun and the scope are drawn, its own numbers and their size for a save and the check of a saved set. Its spares are single rounds.
 const WEAPON_HOOKS Revolver_Hooks =
 {
 	Revolver_AtPlayerStart,

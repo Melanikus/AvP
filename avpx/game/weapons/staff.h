@@ -1,5 +1,5 @@
 // The numbers for the Predator's staff, which the game takes from MelPyth M5 by Mupp. Only how it behaves was read from that
-// mod, and this is written new. Written 2026-11-06 by Melanikus for the AvP port.
+// mod, and this is written new. Written 2026-11-06 for the AvP port.
 //
 // How much it hurts and how far it reaches are in its ammunition row in equipment.cpp: 20 cutting, 20 penetrating, 4200.
 //
@@ -15,13 +15,13 @@ enum
 	kStaffSwingTime = 0x17000,           // one swing, nearly a second and a half
 	kStaffThrowTime = 65536 * 2,         // the whole throwing move
 	kStaffStandTime = 65536 * 5,         // the slow move of just standing with it
-	kStaffFidgetTime = 65536 * 4,        // now and then, something to do with his hands
+	kStaffFidgetTime = 65536 * 4,        // now and then, something to do with the player's hands
 	kStaffGlideTime = 65536 / 16,        // gliding into a new move from the last one
 	kStaffFlightTime = 65536 * 10,       // how long a thrown staff stays in the air before it's gone
 	kStaffStayTime = 65536 * 20          // how long it stays once it has landed, or is in someone
 };
 
-// How fast a thrown staff leaves him. A rocket goes at much the same speed.
+// How fast a thrown staff leaves the player. A rocket goes at much the same speed.
 enum
 {
 	kStaffThrowSpeed = 60000,

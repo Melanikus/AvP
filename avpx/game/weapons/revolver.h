@@ -1,5 +1,5 @@
 // The revolver's cylinder, as plain sums with nothing from the rest of the game in them, so that tests/revolver_test.cpp can run them.
-// Written 2026-11-06 by Melanikus for the AvP port. The game takes the gun from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new.
+// Written 2026-11-06 for the AvP port. The game takes the gun from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new.
 //
 // WHAT THIS DESCRIBES
 //
@@ -15,12 +15,13 @@
 
 #pragma once
 
+// How many chambers the cylinder has.
 enum { kRevolverChambers = 5 };
 
 // 65536 in the game's numbers is 1 of whatever it's counting.
 enum { kRevolverOne = 65536 };
 
-// How much firing slows him down: a quarter of his usual speed, while the gun settles.
+// How much firing slows the player down: a quarter of the player's usual speed, while the gun settles.
 enum { kRevolverFiringSlowdown = kRevolverOne / 4 };
 
 // How far along an animation's clock its very last moment is. The game's model files never quite reach 65536.
@@ -40,6 +41,7 @@ inline int Revolver_PlaceForward(int place, int steps)
 	return (((place + steps) % kRevolverChambers) + kRevolverChambers) % kRevolverChambers;
 }
 
+// The chamber this many steps back from a chamber, going round the cylinder.
 inline int Revolver_PlaceBack(int place, int steps)
 {
 	return Revolver_PlaceForward(place, -(steps % kRevolverChambers));
@@ -118,6 +120,7 @@ inline bool Revolver_HasSpentCase(RevolverCylinder const *cylinder)
 	return false;
 }
 
+// What comes out of the gun when its cylinder is emptied: nothing, a spent case or a live round.
 enum RevolverComesOut
 {
 	kRevolverNothingComesOut,
@@ -172,7 +175,7 @@ inline int Revolver_RoundsToLoad(int counter, int roundsInGun, int mostInGun, in
 	return (rounds < 0) ? 0 : rounds;
 }
 
-// Should the gun load another round? Not if it's full or there's nothing left to load. And not if the player has asked for something else: firing, the scope
+// Should the gun load another round? Not if it's full or there's nothing left to load. And not if the player wants something else: firing, the scope
 // or another weapon all stop the loading after the round that's going in now.
 inline bool Revolver_KeepsLoading(int roundsInGun, int mostInGun, int spare, bool stopAsked)
 {

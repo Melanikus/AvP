@@ -1,4 +1,4 @@
-// Written 2026-11-06 by Melanikus for the AvP port.
+// Written 2026-11-06 for the AvP port.
 //
 // The new guns' sounds come in a small file of their own, separate from the game's own sound file. This reads one
 // entry of such a file and says whether it's safe to use. It doesn't touch the sound system, so a test can run it
@@ -55,16 +55,19 @@ struct SoundBankEntry
 // The longest name we accept. The game's own file and the mod's stay well under it.
 const size_t kSoundBankLongestName = 128;
 
+// Reads four bytes of a sound file as a number, the lowest byte first.
 inline uint32_t SoundBank_ReadLittle32(const uint8_t *bytes)
 {
 	return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) | ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
 }
 
+// Reads two bytes of a sound file as a number, the lowest byte first.
 inline uint16_t SoundBank_ReadLittle16(const uint8_t *bytes)
 {
 	return (uint16_t)(bytes[0] | (bytes[1] << 8));
 }
 
+// Whether the four bytes are these four letters.
 inline bool SoundBank_LettersAre(const uint8_t *bytes, const char *letters)
 {
 	return bytes[0] == (uint8_t)letters[0] && bytes[1] == (uint8_t)letters[1] && bytes[2] == (uint8_t)letters[2] && bytes[3] == (uint8_t)letters[3];

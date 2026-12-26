@@ -1,4 +1,4 @@
-// The two-digit counter on the pulse rifle's model. The game takes this from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new. Written 2026-11-06 by Melanikus for the AvP port.
+// The two-digit counter on the pulse rifle's model. The game takes this from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new. Written 2026-11-06 for the AvP port.
 //
 // weapon_pulse_counter_sums.h says what the counter should say. This file puts that on the model.
 //
@@ -24,13 +24,18 @@
 
 #include <stdio.h>
 
+// Defined in weapons.cpp: the display block of the gun in the player's hands.
 extern DISPLAYBLOCK PlayersWeapon;
+// Defined in weapons.cpp: the controller of the animated model of the gun in the player's hands.
 extern HMODELCONTROLLER PlayersWeaponHModelController;
+// Defined in io.cpp: how long the last frame took, in the game's time where 65536 is a second, at the speed the game is running.
 extern int NormalFrameTime;
+// HUD_PrimaryRoundsShown: Defined in hud.cpp: the number of rounds the heads-up display shows for the gun, which climbs to the real number after a reload.
 extern int HUD_PrimaryRoundsShown(void);
 
 // What the model calls the patches: the part of the gun they're on, and the id on each one's texture animation
 static char kPulseCounterSection[] = "pulse_crossbk";
+// What the model's two digit patches are called by their id: the one for the tens and the one for the units.
 enum
 {
 	kPulseCounterTensId = 124,
@@ -44,8 +49,10 @@ enum
 	kPulseCounterMagazineInMark = 2
 };
 
+// The counter's state: the number it shows, whether it is spinning down for a reload, whether the new magazine is in and whether it is waiting for the number on the screen to catch up.
 static PulseCounterState Counter;
 
+// PulseCounter_AtPlayerStart: Resets the counter when a player starts.
 static void PulseCounter_AtPlayerStart(void)
 {
 	PulseCounter_Start(&Counter);
