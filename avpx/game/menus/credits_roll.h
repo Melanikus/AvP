@@ -1,4 +1,4 @@
-// When the credits roll stops early. Written 2026-11-08 by Melanikus for the AvP port (CREDITS-1).
+// When the credits roll stops early. Written 2026-11-08 for the AvP port.
 //
 // The credits roll (DoCredits in menus.cpp) runs until the text has gone by, or until the player presses something. "Something" used to
 // mean the moment the game's one "any key" flag went from off to on. That flag is on while any key, button or gamepad button is held,

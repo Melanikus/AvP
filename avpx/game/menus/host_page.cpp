@@ -1,4 +1,4 @@
-// The host page (beta.2). Written 2026-11-11 by Melanikus for the AvP port. host_page.h says why, and what it never does;
+// The host page (beta.2). Written 2026-11-11 for the AvP port. host_page.h says why, and what it never does;
 // host_page_rules.h has its layout and its rules, game-free, which host_page_test checks.
 
 #include "3dc.h"
@@ -25,13 +25,17 @@ static_assert(kHostPageBigLine == MENU_FONT_HEIGHT, "the big font's height is ME
 static_assert(kHostPageLeft == MENU_LEFTXEDGE && kHostPageRight == MENU_RIGHTXEDGE, "the page's edges are the menus' own");
 static_assert(kHostPageHostLineTop == MENU_BOTTOMYEDGE, "a host's line starts at the menus' bottom edge (menus.cpp, DrawTheHostLine)");
 
+// What the page knows, and the small helpers it uses; only the game's main thread touches them.
 namespace
 {
 	// What the page knows, only on the game's main thread: how many lines it has rows for, each line's players from the find's games, and
 	// its answer to the last Enter
 	int lineCount = 0;
+	// For each line, the players its games have, added up from the find's games.
 	int linePlayers[kHostPageMostLines];
+	// Whether the find's games have come, so that linePlayers is this moment's; until then the players column shows "...".
 	bool playersKnown = false;
+	// The page's answer to the last Enter, drawn under the rows.
 	char answer[200];
 
 	// The find's games, kept off the stack (RelayList_FoundAllGames fills up to kRelayListMostAllGames)
@@ -108,6 +112,7 @@ namespace
 	}
 }
 
+// HostPage_Opened: The page has opened: the choice is cleared, every line is asked again, and the rows are written into rows, which has room for kHostPageRowRoom: the question, a row for each line, and the end. False when there is no room, and then menus.cpp goes back to the Multiplayer page.
 bool HostPage_Opened(AVPMENU_ELEMENT *rows, int room)
 {
 	if (!rows || room < kHostPageRowRoom)
@@ -115,7 +120,7 @@ bool HostPage_Opened(AVPMENU_ELEMENT *rows, int room)
 		return false;
 	}
 
-	// Nothing is chosen for the player, ever: the page opens with no line to host on (the owner: "No auto choice, they choose")
+	// Nothing is chosen for the player, ever: the page opens with no line to host on
 	(void)RelayList_HostOn(-1);
 
 	int const count = RelayList_LineCount();
@@ -145,6 +150,7 @@ bool HostPage_Opened(AVPMENU_ELEMENT *rows, int room)
 	return true;
 }
 
+// HostPage_Frame: Each frame of the page: when the find's games have come, adds up each line's players from them.
 void HostPage_Frame(void)
 {
 	int count = 0;
@@ -172,6 +178,7 @@ void HostPage_Frame(void)
 	playersKnown = true;
 }
 
+// HostPage_PressedRow: A row was pressed (its MaxValue). True only when a line was chosen to host on, the one place the game chooses a line, and then the menus go on to where the host was going. Otherwise nothing is chosen, and the page says why under its rows.
 bool HostPage_PressedRow(int row)
 {
 	answer[0] = 0;
@@ -218,6 +225,7 @@ bool HostPage_PressedRow(int row)
 	}
 }
 
+// HostPage_DrawTop: Draws the page's own words around its rows: the headings, which lines are shown, and the answer to the last Enter (or where to go when no line can be hosted on). chosenElement is the menus' chosen row: 0 is the question, 1 the first line.
 void HostPage_DrawTop(int chosenElement)
 {
 	// The column headings
@@ -255,6 +263,7 @@ void HostPage_DrawTop(int chosenElement)
 	}
 }
 
+// HostPage_DrawRow: Draws one row where the page puts it: the question centred, or a line's name and ping, and then its games, players and region when it can be chosen, or why it can't be across the columns after its ping.
 void HostPage_DrawRow(const AVPMENU_ELEMENT *row, int brightness, int chosenElement)
 {
 	if (!row)
@@ -282,8 +291,8 @@ void HostPage_DrawRow(const AVPMENU_ELEMENT *row, int brightness, int chosenElem
 	char name[kServersCfgNameLetters + 1];
 	SafeNameOf(now, name, sizeof(name));
 
-	// Every line: its name and its own ping, whether or not it has games, and whether or not it can be chosen (modified 2026-11-11 by
-	// Melanikus for the AvP port, the owner's "We should show the server ping to the user if no games are up"). A line that can't be chosen
+	// Every line: its name and its own ping, whether or not it has games, and whether or not it can be chosen (modified 2026-11-11
+	// for the AvP port: a line shows its ping even with no games up). A line that can't be chosen
 	// is dimmed.
 	int const light = says == kHostPageSaysCanHost ? brightness : brightness / 2;
 	char ping[48];
@@ -310,6 +319,7 @@ void HostPage_DrawRow(const AVPMENU_ELEMENT *row, int brightness, int chosenElem
 	Cell(why, HostPage_WhyColumn(), top, light);
 }
 
+// HostPage_RowNamed: For a Hudson run: the row (its MaxValue) of the line whose servers.cfg name is exactly name, byte for byte, or -1. It chooses nothing.
 int HostPage_RowNamed(const char *name)
 {
 	if (!name || strlen(name) > kServersCfgNameLetters)
@@ -330,6 +340,7 @@ int HostPage_RowNamed(const char *name)
 	return -1;
 }
 
+// HostPage_RowCanBeChosen: For a Hudson run: whether the line on this row can be chosen now. It chooses nothing.
 bool HostPage_RowCanBeChosen(int row)
 {
 	RelayListLineNow now;

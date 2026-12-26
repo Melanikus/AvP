@@ -1,5 +1,5 @@
 // A host's wait for the server, and the line a failed host shows: their rules, with nothing of the game's in them, so a test can try every
-// case (server_yes_page_test). Written 2026-11-10 by Melanikus for the AvP port (PO's rulings Q3 and Q4).
+// case (server_yes_page_test). Written 2026-11-10 for the AvP port.
 //
 // WHY A HOST WAITS. Online, a game is hosted through the server servers.cfg names, and on a fresh start the server may not have answered
 // yet: the list asks it as the Multiplayer page opens (relay_list.cpp). A host pressed before the answer (Start game, or Co-op campaign,

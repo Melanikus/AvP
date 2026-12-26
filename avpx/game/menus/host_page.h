@@ -1,8 +1,8 @@
-// The host page: where a host chooses the server their game is hosted on (beta.2). Written 2026-11-11 by Melanikus for the AvP port.
+// The host page: where a host chooses the server their game is hosted on (beta.2). Written 2026-11-11 for the AvP port.
 //
-// WHY. servers.cfg can name many servers, and a player hosts for friends near them, on their friends' server. The owner, 2026-11-11:
-// "Their friends will make servers and they will choose their friends' server", "Not 'least'" [ping], "No auto choice, they choose", and
-// "Yes 'host' <ny - ping>, <eu - ping>, <we - ping> on host screen". So Start game and Co-op campaign open this page every time, with
+// WHY. servers.cfg can name many servers, and a player hosts for friends near them, on their friends' server (2026-11-11):
+// friends make servers and players choose their friends', never the one with the least ping; nothing is chosen for them; and the host
+// page shows each server with its ping. So Start game and Co-op campaign open this page every time, with
 // nothing chosen. It lists every line, each with its round trip, its games, their players and its relay's region, and only Enter on a line
 // that can be hosted on chooses it.
 //
@@ -35,11 +35,13 @@ bool HostPage_PressedRow(int row);
 // The page's own words around its rows (the headings, which lines are shown, the answer to the last Enter), and one of its rows, drawn
 // where the page puts it. chosenElement is the menus' chosen row: 0 is the question, 1 the first line.
 void HostPage_DrawTop(int chosenElement);
+// Draws one row where the page puts it: the question centred, or a line's name and ping, and then its games, players and region when it can be chosen, or why it can't be across the columns after its ping.
 void HostPage_DrawRow(const AVPMENU_ELEMENT *row, int brightness, int chosenElement);
 
 // For a Hudson run (hoston=, hudson_plan.h): the row (its MaxValue) of the line whose servers.cfg name is exactly name, byte for byte, or
 // -1; and whether that row can be chosen now. Neither chooses anything: the run presses the row as a player does.
 int HostPage_RowNamed(const char *name);
+// For a Hudson run: whether the line on this row can be chosen now. It chooses nothing.
 bool HostPage_RowCanBeChosen(int row);
 
 #endif
