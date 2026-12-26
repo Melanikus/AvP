@@ -804,6 +804,7 @@
     <ClInclude Include="..\..\avpx\game\weapons\weapon_scope.h" />
     <ClInclude Include="..\..\avpx\game\weapons\weapon_slots.h" />
     <ClInclude Include="..\..\avpx\game\weapons\weapon_reload.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\wristblade_strike.h" />
     <ClInclude Include="..\..\avpx\game\weapons\revolver.h" />
     <ClInclude Include="..\..\avpx\game\weapons\shotgun.h" />
     <ClInclude Include="..\..\avpx\engine\files\avp_chunk.hpp" />
