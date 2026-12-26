@@ -1,11 +1,11 @@
 // The Predator's staff. The game takes this from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new.
-// Written 2026-11-06 by Melanikus for the AvP port.
+// Written 2026-11-06 for the AvP port.
 //
 // PRIMARY FIRE swings it, in one of two moves chosen at random. The model marks the moment each swing lands, and that's
-// when anything in front of him, close enough, gets hurt. The numbers are in the staff's ammunition row in equipment.cpp.
+// when anything in front of the player, close enough, gets hurt. The numbers are in the staff's ammunition row in equipment.cpp.
 //
-// SECONDARY FIRE throws it. The staff in his hands stays there: what flies is a separate object, the model in
-// StaffPickup.RIF, thrown from where he's looking. Its life is described further down, at THE THROWN STAFF. The mod's own
+// SECONDARY FIRE throws it. The staff in the player's hands stays there: what flies is a separate object, the model in
+// StaffPickup.RIF, thrown from where the player is looking. Its life is described further down, at THE THROWN STAFF. The mod's own
 // code was read for how it flies, and this follows it, apart from the time limits, a thing that isn't a body, how a landed one
 // finds the floor, and the line it looks along each frame, which here starts from where it was last frame, not where it was thrown.
 
@@ -38,13 +38,20 @@
 
 #include <string.h>
 
+// Defined in weapons.cpp: the display block of the gun in the player's hands.
 extern DISPLAYBLOCK PlayersWeapon;
+// Defined in weapons.cpp: the controller of the animated model of the gun in the player's hands.
 extern HMODELCONTROLLER PlayersWeaponHModelController;
+// Defined in weapons.cpp: whether the idle fidget of the gun's model is playing.
 extern int WeaponFidgetPlaying;
+// MeleeWeapon_180Degree_Front_Core: Defined in weapons.cpp: harms what is in front of the player, within half a turn each side and a range, with a damage and a multiple for a blow from behind.
 extern int MeleeWeapon_180Degree_Front_Core(DAMAGE_PROFILE *damage, int multiple, int range);
+// NewTrailPoint: Defined in particle.cpp: adds a point to the trail that creatures may follow, at the place of the object.
 extern void NewTrailPoint(DYNAMICSBLOCK *dynPtr);
+// Defined in io.cpp: how long the last frame took, in the game's time where 65536 is a second, at the speed the game is running.
 extern int NormalFrameTime;
 
+// The name of the part of the model that is the staff in the hands: the thrown staff starts from there.
 static char kStaffRootSection[] = "Staff ROOT";
 
 // Starts a move on the model, gliding into it from wherever the model is now. The model may not have it.
@@ -56,6 +63,7 @@ static void PredStaff_GlideTo(enum PredatorHUDSubSequences move, int glideTime, 
 	}
 }
 
+// PredStaff_SwapIn: The state of bringing the staff up: at its start, plays the model's move for coming in.
 void PredStaff_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT
@@ -67,6 +75,7 @@ void PredStaff_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// PredStaff_SwapOut: The state of putting the staff away: at its start, glides the model into its move for going out.
 void PredStaff_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT)
@@ -75,7 +84,7 @@ void PredStaff_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
-// He stands with it, and now and then does something with his hands. The model has no running move.
+// The Predator stands with it, and now and then does something with its hands. The model has no running move.
 void PredStaff_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (!PlayersWeapon.HModelControlBlock)
@@ -110,6 +119,7 @@ void PredStaff_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// PredStaff_Swing: The state of a swing: plays the jab or the second swing, picked by chance, and when the move reaches its mark, harms what is in front by the staff's damage and range.
 void PredStaff_Swing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (!PlayersWeapon.HModelControlBlock)
@@ -132,6 +142,7 @@ void PredStaff_Swing(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// PredStaff_StartThrow: Starts the throw: it always can, and gives 1.
 int PredStaff_StartThrow(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	return 1;
@@ -139,7 +150,7 @@ int PredStaff_StartThrow(PLAYER_WEAPON_DATA *weaponPtr)
 
 // THE THROWN STAFF. What flies is a separate object, with a short life in three stages.
 //
-//   Flying: it goes the way he was looking, and gravity bends its path. Nothing stops it by itself: each frame a line is
+//   Flying: it goes the way the player was looking, and gravity bends its path. Nothing stops it by itself: each frame a line is
 //   looked along from where it was to where it is now, and it reacts to what's on that line.
 //
 //   Landed: it hit part of the level. It makes sparks, loses its speed, and drops to the floor, where it lies.
@@ -271,7 +282,7 @@ static void ThrownStaff_Drop(STRATEGYBLOCK *sbPtr, THROWN_STAFF_BEHAV_BLOCK *blo
 
 // Nothing stopped it this frame. The game's movement code only keeps an object's last place when it has collisions, and in the
 // air this has none. So it's kept here: without it, "where it was" would stay where it was thrown from, and the line looked
-// along would run all the way back to him, and hit anyone who has since stepped across it.
+// along would run all the way back to the player, and hit anyone who has since stepped across it.
 static void ThrownStaff_FlyOn(DYNAMICSBLOCK *dynPtr)
 {
 	NewTrailPoint(dynPtr);
@@ -440,6 +451,7 @@ static void ThrownStaff_StayInBody(STRATEGYBLOCK *sbPtr, THROWN_STAFF_BEHAV_BLOC
 	}
 }
 
+// ThrownStaffBehaviour: What a thrown staff does each frame: counts its time down and ends it when it runs out, with a line in the log of what became of it, and otherwise flies, stays in a body or drops to the floor, by its stage.
 void ThrownStaffBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	THROWN_STAFF_BEHAV_BLOCK *const block = (THROWN_STAFF_BEHAV_BLOCK *)sbPtr->SBdataptr;
@@ -508,6 +520,7 @@ typedef struct
 } THROWN_STAFF_SAVE_BLOCK;
 static_assert(sizeof(THROWN_STAFF_SAVE_BLOCK) == 136, "THROWN_STAFF_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");
 
+// SaveStrategy_ThrownStaff: Writes a thrown staff into a save: its stage, its time, how far it flew, what body part it is in and where, and its place, speed and the way it points.
 void SaveStrategy_ThrownStaff(STRATEGYBLOCK *sbPtr)
 {
 	THROWN_STAFF_BEHAV_BLOCK const *const behaviour = (THROWN_STAFF_BEHAV_BLOCK const *)sbPtr->SBdataptr;
@@ -535,11 +548,13 @@ void SaveStrategy_ThrownStaff(STRATEGYBLOCK *sbPtr)
 	block->Pointing.vz = dynPtr->OrientMat.mat33;
 }
 
+// ThrownStaff_SavedPlaceIsGood: Whether all three numbers of a place read from a save are ones a thrown staff can have.
 static bool ThrownStaff_SavedPlaceIsGood(VECTORCH const *place)
 {
 	return ThrownStaff_SavedNumberIsGood(place->vx) && ThrownStaff_SavedNumberIsGood(place->vy) && ThrownStaff_SavedNumberIsGood(place->vz);
 }
 
+// LoadStrategy_ThrownStaff: Makes a thrown staff again from a save. It is left out, with a line in the log, if the block is not the right size or any number in it is one the staff cannot have. Its way of moving is decided by its stage and not read from the file.
 void LoadStrategy_ThrownStaff(SAVE_BLOCK_STRATEGY_HEADER *header)
 {
 	THROWN_STAFF_SAVE_BLOCK const *const block = (THROWN_STAFF_SAVE_BLOCK const *)header;
@@ -621,7 +636,7 @@ static void PredStaff_LetGo(SECTION_DATA *staffInHands)
 
 	DYNAMICSBLOCK *const dynPtr = sbPtr->DynPtr;
 
-	// It leaves from his eyes, the way he's looking. The view's matrix goes the other way, so it needs turning over first.
+	// It leaves from the player's eyes, the way the player is looking. The view's matrix goes the other way, so it needs turning over first.
 	MATRIXCH facing = Global_VDB_Ptr->VDB_Mat;
 
 	TransposeMatrixCH(&facing);
@@ -643,6 +658,7 @@ static void PredStaff_LetGo(SECTION_DATA *staffInHands)
 	LogString(line);
 }
 
+// PredStaff_Throw: The state of throwing: plays the throwing move, and when it reaches its mark with a staff to throw, lets the staff go from the hands.
 void PredStaff_Throw(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (!PlayersWeapon.HModelControlBlock)
