@@ -1,9 +1,9 @@
 // rock_bodies.h: WHICH ROCK FACES ARE A BOULDER'S, AND HOW FAR A PLACE LIES FROM A FACE. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
 //
-// THE BOULDER AND THE CLIFF. The rock's snow was asked for in these words, relayed: "the whole rock should be one mesh around it sliding down". The build-up's rock
+// THE BOULDER AND THE CLIFF. The rock's snow is one mesh round the whole rock, sliding down it. The build-up's rock
 // rule (avpx_weather_buildup.h: a face that faces up, from 1 degree off upright to the floors' 55 degrees) takes a boulder's sides, but it also takes every cliff: a
 // mesa's walls, a canyon's, a hill's side. Those are walls: their snow is the side snow with its pattern, and the dusty veil falls from their top. So the rule is
-// kept to short rocks, in these words, relayed 2026-12-23: "only short stuff".
+// kept to short rocks.
 //   - STEEP faces that SHARE A CORNER are ONE ROCK (the same x, y and z, to the unit: the level's faces meet at their corners). Steep is every face the side snow
 //     looks at: the rule's, and the upright and overhanging ones beside them. So a slanted run with an upright band over it, in a tall wall, is part of that wall.
 //   - A rock's height is from its highest corner to its lowest.

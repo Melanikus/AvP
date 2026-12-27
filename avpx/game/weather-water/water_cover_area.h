@@ -12,8 +12,7 @@
 //   3. SHEET 1, when its cell has NO second ground and a cell beside it (the eight round it) has one on its floor: the strip of a room's floor along a wall, in a cell
 //      whose middle is inside the wall. The second sheet's water is carried into that cell for it (the read picture's rings), and the readers take its level from
 //      the neighbour on its floor.
-//      AND WHEN ITS CELL'S SECOND GROUND IS ANOTHER FLOOR'S, UNDER IT (2026-12-23, asked about in these words, relayed: "took some marks of missing polys and
-//      triangles"): a platform's edge that runs at a slant to the cells leaves a corner of the platform in every cell whose middle lies over the track bed 2 m
+//      AND WHEN ITS CELL'S SECOND GROUND IS ANOTHER FLOOR'S, UNDER IT (2026-12-23): a platform's edge that runs at a slant to the cells leaves a corner of the platform in every cell whose middle lies over the track bed 2 m
 //      below. That cell's second ground is the bed, so the corner was neither's: a row of small three-cornered holes all along the platform's edge (112 m2 of
 //      them on one level, counted from its faces). A part standing OVER its cell's ground cannot show that ground's water as its own: the readers weigh a cell by
 //      how near its ground is to the place's floor and take the level and the film from the cells beside it that hold its floor; the cell's own lower water
@@ -23,16 +22,13 @@
 //   5. NEITHER, counted (partsNone): no sheet holds water for it. A room's floor in the cell a window's sill took, a third floor under the second.
 // A sheet is never given a part whose cell has ANOTHER ground on that sheet (a roof's own top under the sky, a sill for the second ground). Laid there it showed that
 // other ground's water as its own, metres over it: a reader of the card cannot tell it from a pit inside a pool's cell (snowPools.fxh ReadCardWaterTopWithin).
-// Every open piece goes to sheet 0 as it is, BUT ONE NARROWER THAN A CELL, which is shared out by its cells exactly as a covered piece is (2026-12-23, asked about in
-// these words, relayed: "91 is another of those "the abyss" things"). The cut calls a piece open when no cover's polygon lies over it. Covers do not always meet:
+// Every open piece goes to sheet 0 as it is, BUT ONE NARROWER THAN A CELL, which is shared out by its cells exactly as a covered piece is (2026-12-23, asked about in these). The cut calls a piece open when no cover's polygon lies over it. Covers do not always meet:
 // along a stair's side the ceiling's polygons stop 6 to 11 mm short of the wall, and each tread has a strip that wide the cut calls open, under a crack no
 // sky's line ever passes. As an open piece it went to sheet 0, where its cell's ground is the roof 5 m over it: it read the roof's water for its own and rose
 // toward it, a ribbon of water standing up a wall. A piece that narrow cannot be told from that by its size, so it is asked the covered pieces' questions: its
 // cell's second ground, its cell's ground under the sky, a cell beside it, or neither. A real narrow piece under the sky (a kerb's top) answers the second and
 // stays in sheet 0.
-// A WIDE OPEN PIECE IS THE SKY'S OWN, BUT FOR ITS PARTS IN CELLS WHOSE SECOND GROUND IS ON ITS FLOOR: THE MESHES MEET ON CELLS' SIDES (2026-12-23, asked about in
-// these words, relayed, of a doorway: "mark 95 shows the step between deformable outside water and the downstream river downstrais, it looks great but
-// disconnected"). A roof's line seldom runs along the cells' sides: the yard's strip between that line and the side of a cell whose middle is under the roof
+// A WIDE OPEN PIECE IS THE SKY'S OWN, BUT FOR ITS PARTS IN CELLS WHOSE SECOND GROUND IS ON ITS FLOOR: THE MESHES MEET ON CELLS' SIDES (2026-12-23, asked about in these). A roof's line seldom runs along the cells' sides: the yard's strip between that line and the side of a cell whose middle is under the roof
 // is open, and as an open piece it was the first sheet's, so the two meshes met on the roof's shadow line, up to half a cell INSIDE the second sheet's own cell.
 // The readers make the two sheets one surface along the SIDES of the cells where they meet (snowPools.fxh THE JOIN OF THE WATER'S TWO SHEETS), so a mesh that
 // ended inside a cell kept a step of its own. So a wide open piece is cut along the sides of the cells whose second ground is on its floor (rule 1 above, and
@@ -44,7 +40,7 @@
 // the first sheet's. So such a floor's own outline is taken as its one open piece for this rule; only when the rule cuts it does it become a cut floor of
 // sheet 0, laid from its parts; else it is left exactly as it was (uncut, laid whole).
 //
-// A FLOOR THAT IS LEFT OUT WHOLE (2026-12-23, asked about in these words, relayed: "71 is an underground floating curtain filling water to the top"): the caller
+// A FLOOR THAT IS LEFT OUT WHOLE (2026-12-23): the caller
 // may name floors of which NOTHING is laid, open or covered. They are the backs of ceilings: a level that is all indoors has no ground under the sky, so the sky's
 // line lands on the outside of its shell, the rain's water lies there and runs to where it finds a way in, and from inside the level it showed as sheets of water
 // hanging in the dark beyond walls that are drawn from one side only. The water is still there in the card's field and still feeds the rooms; it is only not drawn.

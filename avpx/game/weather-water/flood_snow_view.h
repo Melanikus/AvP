@@ -458,10 +458,9 @@ namespace FloodSnow
 
 	// ---- THE SNOW ON THE GROUND, DRAWN PER PIXEL FROM A PICTURE OF THE MAP (added 2026-12-22 for the AvP port) ----
 	//
-	// His words, relayed, in the order they came: the snow should "build up multiple little spots that grow/join with others dynamically ... and
-	// covering the ground"; "spots should show across two texture if they fall in between, the maps should be connected/one thing"; "imperfections on
-	// the underlying geometry show as gaps we need to stich/fill"; and, of a snow whose border was a staircase of the map's 1 m cells, "unless we can
-	// blur those edges somehow".
+	// THE WANTS, in the order they came: the snow builds up as many little spots that grow and join until they cover the ground; a spot that falls between
+	// two textures shows across both, the maps being one thing; flaws in the geometry underneath must not show as gaps; and the snow's border must not be a
+	// staircase of the map's 1 m cells.
 	//
 	// HOW. The renderer keeps a small picture of the map on the card, one texel per cell (flood_snow_draw.cpp): its red is the snow's depth, its green
 	// whether the cell is open to the sky, its blue the level's light there. The card reads it BILINEARLY, so between cells every one of them ramps
@@ -838,7 +837,7 @@ namespace FloodSnow
 
 	// ---- THE SHOULDER: WHERE THE SNOW ENDS IT ENDS ON THE FLOOR (added 2026-12-22 for the AvP port) ----
 	//
-	// Asked for in these words: "in real world snow is thinner when it meets the edge right ... the falloff should touch the mesh". So wherever the snowed ground ends, the
+	// THE WANT: snow is thinner where it meets its edge, and its falloff touches the mesh. So wherever the snowed ground ends, the
 	// snow's thickness goes to nothing exactly at the end, the surface meeting the floor, and the last 36 cm of it are a rounded shoulder: never a lifted sheet ending
 	// in the air with the floor showing under it. It is the ground's own surface, so it has no ends to close, no corners to join and nothing that can come apart.
 	//
@@ -1472,7 +1471,7 @@ namespace FloodSnow
 
 	// ---- THE FINE CUT: ONE PROOF OF THE ONE-MESH IDEA (added 2026-12-22 for the AvP port) ----
 	//
-	// The idea, asked for on 2026-12-22 in these words: the snow "should be really just soft bevel/extrude of the underlying polygons with a tesselation to make fluffy snow all over". As a proof,
+	// The idea (2026-12-22): the snow is a soft bevel of the polygons underneath, cut fine enough to be fluffy all over. As a proof,
 	// over the whole map (since 2026-12-22: first in a box round the bunker, then everywhere) the ground's pieces are cut finer inside their own edges, into pieces of at most kFineCell on a side along the world's
 	// grid lines, so the vertex shader lifts the surface at every 25 cm instead of every metre: the lift's jumps (a coverage that ends, a drift against a pillar) then fall on
 	// 25 cm pieces, not 1 m triangles, and the shoulder rounds the ends. Every corner of a cut piece is marked (kFineFlag added to its v) so the shaders lift it by the 25 cm
@@ -1917,8 +1916,7 @@ namespace FloodSnow
 
 	// ---- THE STEPS AND THE OUTLINE: THE EXACT WAY'S EDGES TAKEN FROM ITS OWN MESH (2026-12-22) ----
 	//
-	// Asked in these words, relayed: "whole poly should be projected and cut precisely using like a shadow stencil algorithm and we still have these
-	// impossible geometry". The exact way cuts the snow's area exactly; its height must then come from that same area and from nothing else. The mesh's
+	// THE WANT: each polygon projected and cut exactly, as a shadow's stencil cuts, with no impossible geometry left. The exact way cuts the snow's area exactly; its height must then come from that same area and from nothing else. The mesh's
 	// OPEN EDGES (an edge of one triangle only) are exactly where the sheet ends.
 	//   - Two open edges can lie on one another seen from above, a little apart in height: a STEP (a kerb, a ledge, from kSeamHeight to kRimDrop) between
 	//     two floors, where the snow goes on over the step. JoinSteps joins them with a SKIRT: two triangles from the four corners already there, a face of
@@ -2712,8 +2710,7 @@ namespace FloodSnow
 		const float grow = exact ? 0.0f : kSnowGrow;
 		std::vector<std::unordered_map<uint64_t, uint32_t> > weldedByFloor(exact ? (size_t)floorCount : 0u);
 
-		// THE EXACT WAY'S WELD ACROSS FLOORS (2026-12-22, asked in these words, relayed: "There should be zero green everywhere"; the thin green slivers on the
-		// floor "look like cracks"). Two floors that meet along a shared edge (a seam) each made their own corner at the same place, and each corner was lifted
+		// THE EXACT WAY'S WELD ACROSS FLOORS (2026-12-22). Two floors that meet along a shared edge (a seam) each made their own corner at the same place, and each corner was lifted
 		// by its own numbers (its hold u, its distance to where the snow ends v). Where those differed, the snow tore open along the seam and its far side
 		// showed through. So a corner of one floor is made ONE with another floor's corner at the same place (within 1 mm seen from above) when they lie at the
 		// same height (within kSeamHeight: the same edge in 3D). The one corner keeps the higher height and the smaller hold (the steeper floor's; PlaceHold
@@ -2776,8 +2773,8 @@ namespace FloodSnow
 		// to where the snow ends, and the place where the balls' rope meets the snow, have the 25 cm pieces within about a metre of the edge.
 		const bool rimsMade = rims.start.size() == (size_t)m.cellsX * (size_t)m.cellsZ + 1;
 
-		// THE EXACT WAY CUTS EVERY CELL FINE (2026-12-22, asked of the pools' first look: "Other than the square puddle starts ... and being rounder I have little
-		// complains"). A pool's outline is where its height, worked out at the corners and laid straight across each triangle, meets the floor; over a 1 m
+		// THE EXACT WAY CUTS EVERY CELL FINE (2026-12-22: the pools' first look began as square puddles and wanted rounding).
+		// A pool's outline is where its height, worked out at the corners and laid straight across each triangle, meets the floor; over a 1 m
 		// triangle that outline was straight sides a metre long with sharp corners. At the fine cut's size (250 mm, -rendersnowcutsize) every pool is drawn
 		// with sides a quarter as long. The pools grow anywhere the snow lies, so every cell is cut (the caps above still hold; the log says the cost)
 		auto needsFineCut = [&m, &rims, rimsMade, exact](int cx, int cz) -> bool

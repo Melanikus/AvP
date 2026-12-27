@@ -1,8 +1,7 @@
 // water_flow_tell.h: THE WATER'S FLOW, MEASURED: how much water passes from the ground under the sky in under the covers, against what a weir would pass.
 // Written 2026-12-23 for the AvP port (the rain and snow proof of concept; water under cover).
 //
-// Asked about in these words, relayed: "and outdoor we would be like knee high", "we can put out thousands of galons with the say 2x2,3x2 meter shaft going
-// down". The yard filled and the rooms under it did not, and no picture says how much water crosses a doorway. So the
+// WHAT WAS SEEN: outdoors the water stood knee high, and a shaft two or three metres wide going down should have carried it away. The yard filled and the rooms under it did not, and no picture says how much water crosses a doorway. So the
 // developer's probe (snow_card_draw.cpp AvPxSnowCard_TellWaterFlow) takes the card's water and its flux as they stand, and this file adds them up:
 //   - how much water each sheet holds (water_under_cover.h: sheet 0 the ground under the sky, sheet 1 the ground under a cover), and the rain falling now;
 //   - every pair of the table of neighbours that joins the two sheets (a way in: a doorway, a deck's edge; a fall: a stair's top): what it passes NOW, from the two

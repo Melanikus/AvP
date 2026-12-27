@@ -529,8 +529,7 @@ namespace
 
 	int const kSteepUp = 575;   // a face whose up part (in 1/1000) is under this (about 55 degrees) is steep: the side snow's, not the ground's   // times a line went on past a module's lid
 
-	// WATER UNDER COVER: FOUND AT THE LEVEL'S START, KEPT FOR THE CARD (water_under_cover.h says what it is for; asked for in these words, relayed 2026-12-23:
-	// "water has maps on all rooms right, may not rain there but it still has a map so water can flow under a bridge (or the inside of the bunker)").
+	// WATER UNDER COVER: FOUND AT THE LEVEL'S START, KEPT FOR THE CARD (water_under_cover.h says what it is for).
 	// THE SECOND GROUND of a cell is the highest face looking up that lies under the first face the sky's line met there, with at least kUnderCoverRoom of
 	// room over it up to the next face above (whichever way that one looks): the ground under a bridge's deck, a room's floor. The room is
 	// what tells a floor from a beam's top under a ceiling or a shelf: those have a face close over them.
@@ -885,8 +884,7 @@ namespace
 	// none; uneven: the water's own small unevenness of each cell's ground (the card adds it to the ground it sends)
 	// The map keeps which cells have a second ground and its height (m.under, m.underY: the ground's mesh under cover is laid by them); *secondPolygon gets, per
 	// cell, the level's polygon the second ground lies on (-1 for none), for the caller to list those floors
-	// SHEETS BY FLOORS, COUNTED (water_floor_sheets.h says what and why; asked for in these words, relayed 2026-12-24: "Stacking water by floor is what I wanted
-	// next"). NOTHING IS CHANGED BY THIS YET: the card still steps its two sheets, made above. At the level's start the floors of every cell are found (all of
+	// SHEETS BY FLOORS, COUNTED (water_floor_sheets.h says what and why). NOTHING IS CHANGED BY THIS YET: the card still steps its two sheets, made above. At the level's start the floors of every cell are found (all of
 	// them, not the highest alone), given their parts and their sheets, and the table of neighbours is made over them; the log then says what a level's own
 	// floors come to (the parts, the sheets and how many cells each holds, the tallest stack, what is cut and what is left out) and how the new table stands
 	// against today's: of today's pairs, how many the new table has too. With the probe's place given (-dev -rendersnowprobe=x,z) it also says the stack of
@@ -2273,7 +2271,7 @@ namespace
 		return depth + 1.4 * depth / (1.0 + depth / 150.0);
 	}
 
-	// THE WAVES' FRAME (water on the card; asked for in these words, relayed 2026-12-23: "we can use it to pass water deformation from player/creatures?"): what
+	// THE WAVES' FRAME (water on the card): what
 	// the card needs to step the waves bodies make (avpx_weather_buildup.h AvPxBuildUpCard, snowCardWaves.psh). The window follows the player as the snow's trail does
 	// (centred on the player again, by whole texels, once within 5 m of an edge); each character that moved since the last frame is a body, with its speed from the two
 	// places (a jump of more than 20 m a second is a new place, not a speed); the eight nearest the player are sent. Whether there is water under a body is the
@@ -2372,7 +2370,7 @@ namespace
 		}
 	}
 
-	// THE LIGHTS THAT GLINT ON THE WATER (water_glints.h; asked about in these words, relayed 2026-12-23: "Why don't I see like the flare reflection then?"): this
+	// THE LIGHTS THAT GLINT ON THE WATER (water_glints.h): this
 	// frame's burning flares are put forward with their place, their light's own strength (it flickers as the game's light does, and dies as the flare burns out)
 	// and its colour; the nearest the player are sent up. A FLARE THE GAME IS NOT SHOWING HAS NO LIGHT TO READ (its display block is there only while the game
 	// draws its room), and none of it glints: a flare burning in a room that is not drawn glints on no water, not even water seen through a door. Whether there
@@ -4599,8 +4597,7 @@ void AvPxBuildUp_Make()
 			listed += listFloorUnderCover(secondPolygon[c], true) ? 1 : 0;
 		}
 
-		// AND THE OTHER FLOORS OF THE SAME GROUND IN EACH SUCH CELL (2026-12-23, asked about in these words, relayed: "Multiple marks on stairs, it's discontinuous
-		// slabs of water"). A cell's second ground is ONE polygon, the one under the cell's middle. A stair has three or four treads to a cell, each a polygon of
+		// AND THE OTHER FLOORS OF THE SAME GROUND IN EACH SUCH CELL (2026-12-23). A cell's second ground is ONE polygon, the one under the cell's middle. A stair has three or four treads to a cell, each a polygon of
 		// its own: only the tread under the middle was a floor of the water's ground, so it alone was laid, one slab of water a metre, and the treads between were
 		// bare. So every polygon looking up that lies in the cell under its first face, with its plane at the cell's middle within the ground builder's own "the
 		// same ground" of the second ground (FloodSnow::kSameGround, the figure the sharing-out gives a part to the second sheet by), is listed too: the other
@@ -5882,8 +5879,8 @@ void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell)
 	}
 }
 
-// THE SNOW'S GROWTH OVER TIME, MEASURED (asked, 2026-12-22: "what is the timer? seems the snow goes to max in like 30 seconds regardless of what I put
-// there?"). The processor's own build-up (the card's matches it: the little map's check) at each whole second of build-up time for the first 60 s,
+// THE SNOW'S GROWTH OVER TIME, MEASURED (2026-12-22: the snow seemed full after about 30 seconds whatever the build-up
+// was set to). The processor's own build-up (the card's matches it: the little map's check) at each whole second of build-up time for the first 60 s,
 // then every 10 s up to 300 s: of the open cells, the mean depth, how many are at their cap (within 1 mm), how many under 1 mm, the thinnest; and the
 // cell under the player (its depth, cap and share). So the time to full, for any -renderweatherbuildup, is read off the log. A log only
 static void TellBuildUpCurve()

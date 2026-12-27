@@ -1,7 +1,7 @@
 // height_fog.h: THE HEIGHT FOG, on or off, and the renderer's three steps for it. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// Asked for in these words (relayed): "thick fog starting on the last 10% up of the module and covering the sky to hide that our snow really starts at the
-// top of the module, which is ok and AVPish, dense fog on top low fog horizontally", then "3d fog don't give me some face fade".
+// THE WANT: a thick fog in the top tenth of a module, covering the sky so that the snow is not seen starting at the module's top: dense above, thin along
+// the ground. And a fog of the air itself, in three dimensions, not a fade painted on the faces.
 //
 // WHAT IT IS. A fog that fills the air of the level, not one painted on the faces: how much of it lies between the eye and a pixel is summed along the real
 // line from the eye to what the pixel shows, through the air's own thickness at each height (shaders/hlsl/heightFog.fxh has the sums). The air holds a thin

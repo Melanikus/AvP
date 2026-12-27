@@ -1,7 +1,6 @@
 // water_corner_places.h: THE PLACES A CORNER OF THE WATER'S SURFACE READS. Written 2026-12-24 for the AvP port (the rain and snow proof of concept).
 //
-// WHY (asked for in these words, relayed 2026-12-24: "we need to unify a single shader for falling walls, ground and specially a covered+uncovered ground
-// shader"). The water lies on PLACES (a floor's ground in a cell of the map, on one of the card's sheets), and the TABLE OF NEIGHBOURS says which places
+// WHY. The water lies on PLACES (a floor's ground in a cell of the map, on one of the card's sheets), and the TABLE OF NEIGHBOURS says which places
 // water passes between (water_under_cover.h). The water's surface was drawn as a mesh a sheet: each corner found its water by its spot on the map plus "its
 // sheet's rows", so where a floor went from under the sky in under a roof the drawing changed mesh, and the two had to be made to agree along that line.
 // Here a corner is given, once, the NAMES of the places it blends between, found through the table. The drawing then knows no sheet: a corner by a doorway

@@ -1,6 +1,6 @@
 // water_under_cover.h: WATER UNDER COVER: which cell the water passes to, when a place has a ground under its roof. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
 //
-// Asked for in these words, relayed: "water has maps on all rooms right, may not rain there but it still has a map so water can flow under a bridge (or the inside of the bunker)".
+// THE WANT: every room has a water map, rained on or not, so that water can flow under a bridge or into a bunker.
 // The card's water (card_material.h) has one ground a cell: the first face under the sky. Under a bridge's deck, or a bunker's roof, there is a second ground the rain never
 // reaches and the yard's water should run onto. So a cell can have TWO grounds, on two SHEETS:
 //   sheet 0: the ground under the sky, as always (open: it takes rain);
@@ -14,7 +14,7 @@
 //   2. Both have a ground under cover, within the limit, and no wall between: a pair (under the deck, along the room's floor).
 //   3. A ground under the sky on one side and a ground under cover on the other, both still without a partner on this side, within the limit, no wall between: a pair. This is the
 //      way IN: the yard's cell and the ground under the deck's edge; the yard's cell and the room's first cell at a doorway.
-//   F. THE FALLS UNDER COVER (2026-12-23, asked about in these words, relayed: "the water choose to go down one set of stairs and not the other"): two grounds side by
+//   F. THE FALLS UNDER COVER (2026-12-23): two grounds side by
 //      side FURTHER apart than the limit, at least one of them under cover, both still without a partner on this side, no wall between: a pair all the same. The card's
 //      pipes pass water between a pair with a ground under cover whatever the step (snowCardFlux.psh): down it while the pool below lies under the step, both ways once
 //      that pool has risen over it. So water runs down a stair and off a ledge indoors, and a lower hall fills from the upper one. Three kinds:
@@ -940,7 +940,7 @@ inline bool AvPxUnderCover_GhostGrounds(size_t cells, std::vector<int32_t> const
 	return true;
 }
 
-// WHICH SHEET HOLDS THE WATER ROUND A PLACE (2026-12-23, asked about in these words, relayed: "The underwater shader doesn't work indoors too"). The look under
+// WHICH SHEET HOLDS THE WATER ROUND A PLACE (2026-12-23). The look under
 // the water asks the card for the pool's level where the eye is, and it asked the first sheet alone: in a room the eye lies metres under that sheet's ground
 // (the roof's top), so it found no pool and a flooded corridor looked dry from inside the water. The second sheet's water is the one round a place when the
 // place's cell has a ground under cover and the place lies under the cell's first ground by more than `margin` (y grows down: under is a larger y), or the

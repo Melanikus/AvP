@@ -14875,8 +14875,7 @@ static bool PlayerKeysCanAct()
 	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls();
 }
 
-// And a developer's key? Only with -dev as well, and only where nobody else can be in the game: single player, or a skirmish alone (said in these words, relayed
-// 2026-12-23, of the dev views on a multiplayer map played alone: "they don't work in skirimish that's why"). A skirmish counts as a network game but opens no
+// And a developer's key? Only with -dev as well, and only where nobody else can be in the game: single player, or a skirmish alone. A skirmish counts as a network game but opens no
 // network; a game with any other person in it keeps every one of these off, because they show what walls hide (net_alone.h has the rule).
 static bool DevKeysCanAct()
 {
@@ -17720,8 +17719,7 @@ bool ViewSwitches_ShadowsCanBeOn()
 static_assert(kToyViewOff == 0 && kToyViewFinal == 1 && kToyViewEdges == 2 && kToyViewPolygons == 3 && kViewRedVolumes == 4 && kToyViewMask == 5 && kViewNormals == 6 && kToyViewCount == 7,
 	"view_switches.h ViewPlace_View and ViewPlace_Of name the shadow pass's views by these numbers");
 
-// With Shift held a view key walks its round the other way (asked for in these words, relayed 2026-12-23: "I want SHIFT+J to go back a vision mode (I know it's also
-// walk, just do it)"). Either Shift; the game goes on reading it as it does
+// With Shift held a view key walks its round the other way. Either Shift; the game goes on reading it as it does
 static bool ViewKeyGoesBack()
 {
 	extern unsigned char KeyboardInput[];
@@ -17891,8 +17889,7 @@ static bool ShadowKey_StepsItsRound()
 	return true;
 }
 
-// THE SNOW'S BALLS, THE HEIGHT FOG AND THE SIDE SNOW'S WALL PATTERN, FROM THE CONSOLE (asked for in these words, relayed 2026-12-23, of the three places the view
-// key had for them: "should be console commands remove them from J"). Each is the one switch its launch word sets (-rendersnowballs=, -renderfog=height,
+// THE SNOW'S BALLS, THE HEIGHT FOG AND THE SIDE SNOW'S WALL PATTERN, FROM THE CONSOLE. Each is the one switch its launch word sets (-rendersnowballs=, -renderfog=height,
 // -rendersnowwallpattern=). They change what is seen (a fog hides, no fog shows further), so they are under the developer's keys' own guard: -dev, and a game
 // nobody else can be in. Typed, so not the keys' own test for typing
 static bool DevCommandCanAct(char const *name)

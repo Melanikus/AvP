@@ -1,6 +1,6 @@
 // water_glints.h: THE LIGHTS THAT GLINT ON THE CARD'S WATER. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
 //
-// Asked about in these words, relayed: "Why don't I see like the flare reflection then?". The card's water mirrors the frame as it stood just before the water was
+// THE QUESTION THIS ANSWERS: why is a flare not mirrored in the water? The card's water mirrors the frame as it stood just before the water was
 // drawn (floodSnowSnow.psh). A flare's own glow and smoke are drawn after the world, so they are not in that picture: the walls it lights are mirrored, the
 // flare is not. And a light off the screen is in no picture at all. So the game sends the lights themselves up each frame, a few of them, and the water's shader
 // makes each one's glint where the rippled surface mirrors it to the eye: one bright point on still water, a broken streak on running water, in the light's own
