@@ -2437,6 +2437,13 @@ bool &AvPxRainDoors_CountAsked()
 	return asked;
 }
 
+// THE LIST AS WELL (avpx_rain_roofs.h): asked once for the run, by the game's launch word or by the editor
+bool &AvPxRainDoors_ListAsked()
+{
+	static bool asked = false;
+	return asked;
+}
+
 namespace
 {
 	// A sum of whole numbers, in their order, the same on every machine and in both programs (FNV-1a over each number's eight bytes, low first)
@@ -2576,4 +2583,23 @@ void AvPxRainDoors_TellCounts()
 	          + std::to_string(shutLevel.size()) + " polygons, " + std::to_string(levelCorners) + " corners, sum " + levelSum.Hex() + " (in any order " + anyOrderText + "); " + std::to_string(boxes)
 	          + " real modules, boxes sum " + boxSum.Hex() + "; " + std::to_string(AvPxRainModuleCount) + " raining modules (" + std::to_string(AvPxRainModulesByRecord)
 	          + " by the level's records); the sky " + (AvPxRainSkyKnown ? "at y " + std::to_string(AvPxRainSky) : std::string("not worked out")));
+
+	// THE LIST ITSELF, when it is asked as well: every polygon the sums above were made from, in their order, one line each, with its door number and its corners. Two runs
+	// whose sums differ are then told apart polygon by polygon: a diff of their two logs names the polygons that differ, and their corners say where they are
+	if (AvPxRainDoors_ListAsked())
+	{
+		for (size_t i = 0; i < shutLevel.size(); i++)
+		{
+			AlienWaysPolygon const &p = shutLevel[i];
+			std::string line = "AvPx doors list: polygon " + std::to_string(i + 1) + " of " + std::to_string(shutLevel.size()) + ": door " + std::to_string(p.door) + ", "
+			                   + std::to_string(p.corners) + " corners:";
+
+			for (int k = 0; k < p.corners && k < kAlienWaysMostCorners; k++)
+			{
+				line += " (" + std::to_string(p.x[k]) + ", " + std::to_string(p.y[k]) + ", " + std::to_string(p.z[k]) + ")";
+			}
+
+			LogString(line);
+		}
+	}
 }

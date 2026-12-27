@@ -1046,7 +1046,8 @@ int Game_Main(char *lpCmdLine)
 			}
 
 			AvPxWaterTaps::NoRain() = devSwitch("-renderwaternorain");
-			AvPxRainDoors_CountAsked() = devSwitch("-renderdoorcount");   // the doors counted at each level's start (avpx_rain_roofs.h)
+			AvPxRainDoors_ListAsked() = devSwitch("-renderdoorlist");   // and every polygon of the count listed (avpx_rain_roofs.h)
+			AvPxRainDoors_CountAsked() = devSwitch("-renderdoorcount") || AvPxRainDoors_ListAsked();   // the doors counted at each level's start (avpx_rain_roofs.h)
 
 			if (AvPxWaterTaps::NoRain())
 			{

@@ -106,4 +106,8 @@ void AvPxRain_BuildRoofs();
 // their corners and door numbers (in their order, and in any order), its real modules' boxes and their sum, the raining modules (and how many a record named), and the sky's height.
 // Two programs whose lines are the same hold the same doors shut the same way. It reads only; it changes nothing
 bool &AvPxRainDoors_CountAsked();
+// THE LIST AS WELL, a developer's measure for when two counts differ (added 2026-12-27 for the AvP port): after the level's line, one log line for each polygon of the level
+// as the sky sees it, in the order the sums take them: its door number and its corners. Asked by -dev -renderdoorlist in the game (which asks for the count too) and
+// by the editor's own switch. It reads only; it changes nothing
+bool &AvPxRainDoors_ListAsked();
 void AvPxRainDoors_TellCounts();
