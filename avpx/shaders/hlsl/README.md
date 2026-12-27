@@ -1,8 +1,8 @@
 # HLSL shaders (Direct3D 9)
 
-The game's shaders in HLSL, the shader language of Direct3D 9: 125 files, all plain text. A file ending `.vsh` is a vertex shader (where a
-corner goes on the screen; 39 of them), `.psh` a pixel shader (what colour a pixel gets; 67), and `.fxh` a shared piece that other files take in
-with `#include` (19). Each file's head says what it is for and what to read first. These files are also where each effect is
+The game's shaders in HLSL, the shader language of Direct3D 9: 136 files, all plain text. A file ending `.vsh` is a vertex shader (where a
+corner goes on the screen; 43 of them), `.psh` a pixel shader (what colour a pixel gets; 72), and `.fxh` a shared piece that other files take in
+with `#include` (21). Each file's head says what it is for and what to read first. These files are also where each effect is
 explained: the GLSL files in `avpx/shaders/glsl/` point back to them.
 
 ## How it runs
@@ -13,13 +13,22 @@ compiled copy baked into the program (`avpx/renderer/direct3d9/shader_built_in.c
 `tools/shader_bake/shader_bake.cpp`) when the build made it from these very bytes, else compiled from its text by Microsoft's D3DX
 (`avpx/renderer/direct3d9/d3_func.cpp`). An effect a folder or a card lacks is left out, and what it draws is drawn without it, saying so in the
 log; only six effects are needed to start at all. Each frame the drawing code (`avpx/renderer/shared/d3d_render.cpp`) sets an effect, sends
-its numbers to the registers the file names, and draws. The weather's part comes last in the frame, in this order:
+its numbers to the registers the file names, and draws. On the last drawing of a frame, in this order (the water and the weather have the most steps):
 
 ```
 start:  each effect = a name + a .vsh + a .psh --> the lists of effects and shaders
         a baked copy if the file is unchanged, else D3DX compiles the text
 
 frame, the last drawing:
+  the main list ......... vertex.vsh + pixel.psh (reliefMain.* with Relief map;
+                          debugNormals.* in the normals view); fixed walls: surfaceScene.*
+  ToyShadows_Draw ....... surface pictures (surface*), then for each light: prisms
+                          (volume, volumeCut), lightTotal > lightShare > lightOne,
+                          shadowBlur; the echo mode's lightOneEcho*
+  DrawTheSun ............ sunDepth, lightSun or lightHole, the sky's bodies
+                          (lightSky*), the lens (lightLensBody), the star globe
+  the shoulder lamp ..... shoulderLamp.psh, lightLampShine; lightLampGlass on glass
+ the water and the weather:
   level's water ......... waterfall.vsh, then water.vsh or lightWater.*
   AvPxSnowCard_Step ..... a step of water: snowCardPairs x2 > snowCardFlux > snowCardFall > snowCardTaps > snowCardDoors
                                      > snowCardLips > snowCardShed
@@ -35,6 +44,10 @@ frame, the last drawing:
   HeightFog_DrawOnCard ... floodSnowFog.psh, one pass over the screen
   AvPxRain_DrawOnCard .... rain.vsh + rain.psh, or snow.vsh + snow.psh for flakes
   AvPxSnowCard_DrawCheck . snowCardCheck.psh (a developer's view only)
+ then:
+  particles, the weapon . particle.*, vertex.vsh or lightGun.vsh + lightGunSun.psh
+  DrawUnderwater ........ underwater.* or underwaterTone.*, underwaterEase.psh
+then the HUD and menus:   orthoVertex/orthoPixel, tallText, rhw; films: fmv*
 ```
 
 ## The files
@@ -254,9 +267,9 @@ The snow and the water as they are drawn from the card's pictures, and the fog (
   vertex shader guards a number by a real `[branch] if`, never by `snowSound.fxh`'s guard, which is for pixel shaders
   (`tests/compiled_shader_rows_test.cpp` holds every vertex shader to it).
 - **Two compilers check every shader**, because they do not always agree: `tests/compile-shaders.ps1` (Microsoft's newest) and
-  `tests/shader_test.cpp` (the game's own D3DX). The second holds each file to the slots its model may use. Nine of the weather's shaders are
-  longer than the 512 slots of shader model 3's least card (`floodSnowBalls.psh`, `floodSnowCornice.vsh`, `floodSnowCurtain.vsh`,
-  `floodSnowGround.vsh`, `floodSnowSnow.psh`, `floodSnowWall.psh`, `snowCardFlux.psh`, `waterSurface.psh`, `waterSurface.vsh`), so that test
-  fails on them today; a card with more slots draws them, and one with fewer leaves their effect out.
-- **The weather's shaders have no GLSL twin**: OpenGL does not draw the weather yet. In all, 55 of these files have no file of the same name in
+  `tests/shader_test.cpp` (the game's own D3DX). The second holds a shader model 2 file to the slots that model allows, and prints a model 3
+  file's size without failing on it: the least a model 3 card must take is 512 slots, and eleven of the water's and the weather's shaders are
+  longer (the longest, `floodSnowSnow.psh`, 1,891). A card that takes fewer slots than a shader needs refuses it, and the game leaves that effect
+  out with a line in its log; at its start the game writes the card's own limits there.
+- **The weather's shaders have no GLSL twin**: OpenGL does not draw the weather yet. In all, 60 of these files have no file of the same name in
   `avpx/shaders/glsl/`; `avpx/shaders/README.md` says where the GLSL of each of the others is, or that it has none.

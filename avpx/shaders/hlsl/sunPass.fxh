@@ -155,9 +155,9 @@ static const float kHazeLobe   = 6.0f;   // how tight that brighter part is (the
 // banks are laid over the spread star. Only under a lattice. The banks fade out over the last few degrees above the horizon,
 // where the haze has taken over anyway. All picked for the look.
 static const float kCloudSize    = 0.85f;    // raised from 0.45 (2026-12-06: a dome further away): the banks look smaller, so higher up
-static const float kCloudSecond  = 2.3f;
-static const float kCloudWhite   = 2.2f;
-static const float kCloudFrom    = 0.18f;
+static const float kCloudSecond  = 2.3f;   // the picture's second reading is this many times smaller
+static const float kCloudWhite   = 2.2f;   // how fast the two readings' white turns to bank
+static const float kCloudFrom    = 0.18f;   // the mask's value under which a bank starts, with no lattice
 static const float kCloudEdge    = 0.60f;    // was 0.22 (2026-12-14, a fix): soft edges, so a bank reads as thin cloud drifting by, not a cut-out
 static const float kCloudMoreBlack = 0.03f;   // how much higher that value goes for each tenfold of thickness
 static const float kCloudHides   = 0.35f;    // was 0.85 (2026-12-14, a fix, the same): a bank dims the glow behind it, never darkens it to a hole
@@ -209,7 +209,7 @@ static const float kMadeShare   = kMadeSpread / (1.0f + kMadeSecond);   // the t
 static const float kDiffuseByThick = 0.5f;
 static const float kDiffuseIn      = 0.4f;    // halved from 0.8 (2026-12-06: the star half again as sharp)
 static const float kDiffuseOut     = 0.6f;    // halved from 1.2, for the same
-static const float kDiffuseDims    = 0.35f;
+static const float kDiffuseDims    = 0.35f;   // how much dimmer the disc is when it is spread the most
 static const float kDiffuseBanks   = 1.0f;    // halved from 2.0 (2026-12-06: less of the clouds' spread everywhere)
 
 // kHorizonEdge: how soft the horizon's line across the star and its sky is: a smoothstep from minus this to this, in the look's height
