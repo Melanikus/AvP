@@ -267,6 +267,79 @@ int main()
 			"no stirrer for a number outside 0 to 2, nowhere to put it, or a clock or a floor that is no number; and nothing is written then");
 	}
 
+	printf("which drains get a sink\n");
+	{
+		using AvPxWaterTaps::Ask;
+		using AvPxWaterTaps::Laid;
+
+		std::vector<std::vector<float> > taps;
+		std::vector<Laid> laid;
+		std::vector<Sink> sinks;
+		Ask drain;
+
+		drain.kind = AvPxWaterTaps::kDrain;
+		drain.x = 4500.0;
+		drain.y = -300.0;
+		drain.z = 4500.0;
+		drain.litres = 600.0;
+		drain.radius = 500.0;
+
+		Ask source = drain;
+
+		source.kind = AvPxWaterTaps::kSource;
+		source.x = 1500.0;
+
+		// a floor at y 0, a drain 300 mm over it on one cell: 600 litres a second over one 1 m cell are 600 mm a second
+		Check(AvPxWaterTaps::Lay(8, 8, 0.0, 0.0, 1000.0, { Sheet(8, 8, 0.0f) }, { source, drain }, &taps, &laid) && laid.size() == 2u && laid[1].hasFoot && Near(laid[1].footY, 0.0) && laid[1].cells == 1,
+			"laying a drain says the floor under it");
+		MakeSinks({ source, drain }, laid, &sinks);
+		Check(sinks.size() == 1u && Near(sinks[0].x, 4500.0) && Near(sinks[0].y, -300.0) && Near(sinks[0].z, 4500.0) && Near(sinks[0].groundY, 0.0) && Near(sinks[0].radius, 500.0) && Near(sinks[0].mmASecond, 600.0),
+			"a drain gets one sink: its middle, its height, the floor under it, its radius and what one of its cells takes; a source gets none");
+
+		// no sink: a drain off the map, one that takes nothing, and numbers that are none (each in turn)
+		Ask off = drain, dry = drain;
+
+		off.x = 900000.0;
+		dry.litres = 0.0;
+		Check(AvPxWaterTaps::Lay(8, 8, 0.0, 0.0, 1000.0, { Sheet(8, 8, 0.0f) }, { off, dry }, &taps, &laid), "two drains that should draw nothing are laid");
+		MakeSinks({ off, dry }, laid, &sinks);
+		Check(sinks.empty(), "no sink for a drain off the map, nor for one that takes nothing");
+
+		Laid found;
+
+		found.cells = 1;
+		found.hasFoot = true;
+		found.footY = 0.0;
+		found.mmASecond = 600.0;
+
+		Ask badX = drain, badY = drain, badZ = drain, badRadius = drain;
+		Laid badFoot = found, badRate = found, noFoot = found;
+
+		badX.x = (double)none;
+		badY.y = (double)none;
+		badZ.z = (double)none;
+		badRadius.radius = (double)none;
+		badFoot.footY = (double)none;
+		badRate.mmASecond = (double)none;
+		noFoot.hasFoot = false;
+		MakeSinks({ badX, badY, badZ, badRadius, drain, drain, drain }, { found, found, found, found, badFoot, badRate, noFoot }, &sinks);
+		Check(sinks.empty(), "a drain whose place, radius, floor or rate is no number, or that has no floor, gets no sink (each in turn)");
+		MakeSinks({ drain }, { found }, &sinks);
+		Check(sinks.size() == 1u, "and the same drain with every number real gets its sink: the row above can fail");
+
+		// more drains than the most; lists of different lengths; nowhere to put them
+		std::vector<Ask> many((size_t)kMost + 3u, drain);
+		std::vector<Laid> manyLaid((size_t)kMost + 3u, found);
+
+		MakeSinks(many, manyLaid, &sinks);
+		Check((int)sinks.size() == kMost, "of more drains than the most, the first sixteen get a sink");
+		manyLaid.resize(2u);
+		MakeSinks(many, manyLaid, &sinks);
+		Check(sinks.size() == 2u, "nothing is read past the shorter of the two lists");
+		MakeSinks(many, manyLaid, nullptr);
+		Check(true, "and with nowhere to put the sinks nothing is done");
+	}
+
 	printf("the grid every column is drawn with\n");
 	{
 		std::vector<float> corners;

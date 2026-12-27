@@ -286,6 +286,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	// the dusty stream's curtains over the lips (flood_snow_draw.cpp THE DUSTY STREAM); a folder without them: no stream, and the log says so
 	d3d.snowCurtainEffect = d3d.effectSystem->Add("snowCurtain", "floodSnowCurtain.vsh", "floodSnowCurtain.psh", d3d.snowCurtainDecl);
 	d3d.waterColumnEffect = d3d.effectSystem->Add("waterColumn", "floodSnowColumn.vsh", "floodSnowColumn.psh", d3d.waterDecl);   // a folder without them: a source still pours, its falling column is not drawn
+	d3d.waterSinkEffect = d3d.effectSystem->Add("waterSink", "floodSnowSink.vsh", "floodSnowSink.psh", d3d.waterDecl);   // a folder without them: a drain still takes, its funnel is not drawn
 	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
 	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "rain.psh", d3d.rainDecl);   // a folder without them: AvPx's rain isn't drawn, and the log says so
 	// and the snow, the same buffer drawn as flakes (the rain and snow proof of concept, 2026-12-22); a folder without them: no snow is drawn, and the log says so

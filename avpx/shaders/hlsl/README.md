@@ -27,7 +27,8 @@ frame, the last drawing:
                           then:      snowCardRead x2 > snowCardFlow > snowCardWaves > snowCardTrail
   AvPxFloodSnow_DrawOnCard  ground (floodSnowGround/Snow), wall snow (floodSnowWall), the one water
                             surface (waterSurface), curtains (floodSnowCurtain), balls, strips
-  AvPxWaterColumn_DrawOnCard  the water falling from each water source to its floor (floodSnowColumn)
+  AvPxWaterColumn_DrawOnCard  the water falling from each water source to its floor (floodSnowColumn),
+                            then the funnel in the water over each water drain (floodSnowSink)
                             -- these read the card's pictures through snowPools.fxh
   HeightFog_DrawOnCard ... floodSnowFog.psh, one pass over the screen
   AvPxRain_DrawOnCard .... rain.vsh + rain.psh, or snow.vsh + snow.psh for flakes
@@ -215,6 +216,8 @@ The snow and the water as they are drawn from the card's pictures, and the fog (
 | `floodSnowCurtain.psh` | The look of the stream falling off a lip: dust grains for snow, streaks for water, soft at every edge. |
 | `floodSnowColumn.vsh` | Where the column of water falling from a water source stands: thinner where the water runs faster, spread at its foot, each part carrying the moment its water left the mouth. |
 | `floodSnowColumn.psh` | The look of that column: the game's own water stood up round it. What is behind it is seen bent, its dark body lies over that, and it mirrors what is around it, on a surface of ropes that stretch as they fall. |
+| `floodSnowSink.vsh` | Lays a flat round piece on the water over a water drain, at the pool's own level read from the card, and works out how deep the funnel in it is by the share of its flow the drain takes. |
+| `floodSnowSink.psh` | The funnel over a water drain: finds where each pixel's line meets a whirlpool's funnel under the flat piece, and gives the game's water there, dark in the throat, with the water running white down its walls. |
 | `floodSnowBalls.vsh` | Vertex shader for the box of a stretch of the snow's balls: places the eight corners; the pixel shader marches the balls' field in it. |
 | `floodSnowBalls.psh` | The snow's balls joined into one bubbling lip: sphere tracing through a box of up to 24 balls joined by ropes with a smooth union, lit as the ground snow, writing its depth. |
 | `floodSnowCornice.vsh` | The snow's cornice over a roof's or a ledge's edge, grown from the snow lying there. Switched off at this head; it holds its own copy of the ground's sums. |

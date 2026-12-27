@@ -2876,7 +2876,8 @@ namespace
 		// and what each is sent. The launch words' and the level's own (its AVPXTAPS items, projload.cpp), together (AllAsked). Only for water by the flux (the taps'
 		// pass follows the flux's fall); asked without it, the log says why nothing pours
 		card.taps.clear();
-		AvPxWaterColumn::Falls().clear();   // (the last level's columns are not this one's)
+		AvPxWaterColumn::Falls().clear();   // (the last level's columns are not this one's,
+		AvPxWaterColumn::Sinks().clear();   // nor its sinks)
 
 		std::vector<AvPxWaterTaps::Ask> const asked = AvPxWaterTaps::AllAsked();
 
@@ -2908,6 +2909,14 @@ namespace
 
 				// the column of water drawn from each source to the floor it pours onto (water_column.h; a look only)
 				AvPxWaterColumn::MakeFalls(asked, laid, &AvPxWaterColumn::Falls());   // (the list laid, the launch words' and the level's: laid[t] is asked[t]'s)
+				AvPxWaterColumn::MakeSinks(asked, laid, &AvPxWaterColumn::Sinks());   // and the funnel drawn in the water over each drain
+
+				for (AvPxWaterColumn::Sink const &sink : AvPxWaterColumn::Sinks())
+				{
+					LogString("AvPx water sink: over the drain at " + std::to_string((long long)sink.x) + ", " + std::to_string((long long)sink.y) + ", " + std::to_string((long long)sink.z) + ": its floor at y "
+						+ std::to_string((long long)sink.groundY) + ", " + std::to_string((long long)sink.radius) + " mm in radius; its funnel is whole when the water stands "
+						+ std::to_string(sink.mmASecond / 60.0) + " mm or more over the drain's height, and there is none at or under it");
+				}
 
 				for (AvPxWaterColumn::Fall const &fall : AvPxWaterColumn::Falls())
 				{

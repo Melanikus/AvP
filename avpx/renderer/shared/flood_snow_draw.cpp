@@ -64,6 +64,7 @@
 #include "card_material.h"   // the card build-up's material: snow or water (the ground draws the field as water)
 #include "water_tall.h"   // the tall picture's rows: where each sheet's first row lies (AvPxTall_FirstRow)
 #include "water_column.h"   // the water falling from each source to its floor: where each column stands, its sums and its grid (AvPxWaterColumn_DrawOnCard)
+#include "underwater_view.h"   // AvPxCardWater_MapOnCard: the card's water pictures, for the sink's vertex shader to read the pool's level from
 #include "avpx_weather_buildup.h"   // AvPxCardWater_On: whether this level's card field is water; kAvPxEdgeDropsFrom: the hard angle's drop (the curtain is whole from it)
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
@@ -4654,14 +4655,19 @@ void AvPxSnowAlphaTest_PutTheFrameBack()
 //   - HOW IT IS DRAWN is set here and put back after, as the stream's curtain does: blended by its alpha, the depth tested, both sides. IT WRITES ITS DEPTH:
 //     the height fog that follows reads the frame's depth, and a column that wrote none was fogged as whatever stood behind it; with only the sky behind
 //     it, that hid it whole (seen 2026-12-27: drawn against a wall, gone against the sky). Only its near half is drawn, so the depth written is its front.
-// Nothing is drawn on a level with no source, with the water not on the card, or with a shaders folder that lacks the two files.
+// THE SINKS over the water drains are drawn here too, after the columns (the same grid, frame and eye: below).
+// Nothing is drawn on a level with no source and no drain, with the water not on the card, or with a shaders folder that lacks the files.
 void AvPxWaterColumn_DrawOnCard()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
-	std::vector<AvPxWaterColumn::Fall> const &falls = AvPxWaterColumn::Falls();
+	std::vector<AvPxWaterColumn::Fall> const noFalls;
+	std::vector<AvPxWaterColumn::Sink> const noSinks;
+	// (a shaders folder without the column's two files draws no column, and one without the sink's draws no sink: each is told apart)
+	std::vector<AvPxWaterColumn::Fall> const &falls = d3d.waterColumnEffect != kNullEffectID ? AvPxWaterColumn::Falls() : noFalls;
+	std::vector<AvPxWaterColumn::Sink> const &sinks = d3d.waterSinkEffect != kNullEffectID ? AvPxWaterColumn::Sinks() : noSinks;
 	FloodSnowSource const *const source = FloodSnow_Source();
 
-	if (!device || !source || falls.empty() || d3d.waterColumnEffect == kNullEffectID || !AvPxCardWater_On() || !Global_VDB_Ptr)
+	if (!device || !source || (falls.empty() && sinks.empty()) || !AvPxCardWater_On() || !Global_VDB_Ptr)
 	{
 		return;
 	}
@@ -4673,7 +4679,7 @@ void AvPxWaterColumn_DrawOnCard()
 		AvPxWaterColumn::MakeGrid(&grid);
 	}
 
-	if (grid.size() < 6u || !d3d.effectSystem->SetActive(d3d.waterColumnEffect) || !d3d.waterDecl->Set())
+	if (grid.size() < 6u || !d3d.waterDecl->Set())
 	{
 		return;
 	}
@@ -4724,8 +4730,11 @@ void AvPxWaterColumn_DrawOnCard()
 	double const repeatSeconds = (double)AvPxWaterColumn::kPatternDown / AvPxWaterColumn::kRopesASecond;
 	float const now = (float)fmod(source->time >= 0.0 ? source->time : 0.0, repeatSeconds);
 
-	for (AvPxWaterColumn::Fall const &fall : falls)
+	bool const columnsOn = !falls.empty() && d3d.effectSystem->SetActive(d3d.waterColumnEffect);
+
+	for (size_t f = 0; columnsOn && f < falls.size(); f++)
 	{
+		AvPxWaterColumn::Fall const &fall = falls[f];
 		float const ropes = (float)AvPxWaterColumn::RopesAround(fall.radius);
 		float const mouth[4] = { (float)fall.x, (float)fall.y, (float)fall.z, (float)fall.radius };
 		float const falling[4] = { (float)(fall.footY - fall.y), (float)AvPxWaterColumn::StartSpeed(fall.litres, fall.radius), now, ropes };
@@ -4735,6 +4744,66 @@ void AvPxWaterColumn_DrawOnCard()
 		device->SetVertexShaderConstantF(8, falling, 1);
 		device->SetPixelShaderConstantF(1, repeat, 1);
 		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(grid.size() / 6u), grid.data(), 2u * sizeof(float));
+	}
+
+	// THE SINKS: the funnel in the water over each water drain (floodSnowSink.vsh lays a flat piece on the pool's own level, which it reads from the card's
+	// pictures; floodSnowSink.psh finds the funnel under it). The same grid, the same frame behind and the eye's same numbers as the columns. It writes NO depth:
+	// it lies on the water, whose own surface has written the depth there. The card's water pictures go to the vertex shader as the rain is given them
+	IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
+	float cardMapPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardMapSize[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardRows[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	bool const sinksOn = !sinks.empty() && AvPxCardWater_MapOnCard(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows) && cardDepth && cardCells
+		&& d3d.effectSystem->SetActive(d3d.waterSinkEffect);
+
+	if (sinksOn)
+	{
+		DWORD const cardSamplers[2] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1 };
+		D3DSAMPLERSTATETYPE const cardStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+		DWORD const cardWanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+		DWORD cardWas[2][5] = {};
+
+		for (int s = 0; s < 2; s++)
+		{
+			for (int k = 0; k < 5; k++)
+			{
+				device->GetSamplerState(cardSamplers[s], cardStates[k], &cardWas[s][k]);
+				device->SetSamplerState(cardSamplers[s], cardStates[k], cardWanted[k]);
+			}
+		}
+
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, cardDepth);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, cardCells);
+		device->SetVertexShaderConstantF(42, cardMapPlace, 1);
+		device->SetVertexShaderConstantF(43, cardMapSize, 1);
+		device->SetVertexShaderConstantF(44, cardRows, 1);
+		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+
+		float const sinkLook[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, AvPxWaterColumn::kSinkWhite, 0.0f };
+
+		device->SetPixelShaderConstantF(0, sinkLook, 1);
+
+		for (AvPxWaterColumn::Sink const &sink : sinks)
+		{
+			float const ropes = (float)AvPxWaterColumn::RopesAround(sink.radius);
+			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
+			float const flow[4] = { (float)sink.groundY, now, ropes, (float)sink.mmASecond };
+			float const repeat[4] = { ropes, (float)AvPxWaterColumn::kPatternDown, 0.0f, 0.0f };
+
+			device->SetVertexShaderConstantF(7, drain, 1);
+			device->SetVertexShaderConstantF(8, flow, 1);
+			device->SetPixelShaderConstantF(1, repeat, 1);
+			device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(grid.size() / 6u), grid.data(), 2u * sizeof(float));
+		}
+
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
+
+		for (int s = 0; s < 2; s++)
+		{
+			for (int k = 0; k < 5; k++)
+			{
+				device->SetSamplerState(cardSamplers[s], cardStates[k], cardWas[s][k]);
+			}
+		}
 	}
 
 	for (int k = 0; k < 10; k++)
@@ -4749,7 +4818,7 @@ void AvPxWaterColumn_DrawOnCard()
 	if (!told)
 	{
 		told = true;
-		LogString("AvPx water column: " + std::to_string(falls.size()) + " drawn, " + std::to_string(grid.size() / 6u) + " triangles each" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
+		LogString("AvPx water column: " + std::to_string(columnsOn ? falls.size() : 0u) + " drawn and " + std::to_string(sinksOn ? sinks.size() : 0u) + " sinks over the drains, " + std::to_string(grid.size() / 6u) + " triangles each" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
 			: ", laid over the frame by the card's blend: the frame could not be copied") + " (said once)");
 	}
 }

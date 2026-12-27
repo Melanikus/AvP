@@ -48,6 +48,7 @@ namespace AvPxWaterColumn
 	double const kDropLeastImpact = 1500.0, kDropMostImpact = 15000.0;   // mm a second: the speed at the foot the spray is thrown by is held between these
 	double const kDropUpFrom = 0.12, kDropUpTo = 0.38;      // a drop leaves upward at this share of the speed the water strikes at,
 	double const kDropOutFrom = 0.03, kDropOutTo = 0.18;    // and outward from the column's middle at this share (a look's numbers)
+	float const kSinkWhite = 1.0f;             // how much white is painted where the water runs down a sink's walls, 0 to 1 (a look's number; 0: clear water alone)
 	float const kLevelLight = 0.7f;            // the level's light a column is lit by, 0 to 1: one number for now, not the place's own (a look's number)
 	int const kMost = 16;                      // columns drawn at most (water_taps.h lets a run ask 8 sources by launch words)
 
@@ -171,6 +172,59 @@ namespace AvPxWaterColumn
 			fall.radius = ColumnRadius(tap.litres, tap.radius);
 			fall.litres = tap.litres;
 			falls->push_back(fall);
+		}
+	}
+
+	// ONE SINK: the funnel drawn in the water over a water drain (floodSnowSink.vsh, floodSnowSink.psh)
+	struct Sink
+	{
+		double x = 0.0, z = 0.0;      // the drain's middle, world mm
+		double y = 0.0;               // the drain's height (y down): water is taken while its surface stands above it
+		double groundY = 0.0;         // the floor under it
+		double radius = 0.0;          // the drain's radius
+		double mmASecond = 0.0;       // what one of its cells takes at most, mm a second (what laying it found)
+	};
+
+	// The sinks of the level being played, made when its taps are laid (avpx_weather_buildup.cpp) and read by the drawing
+	inline std::vector<Sink> &Sinks()
+	{
+		static std::vector<Sink> sinks;
+		return sinks;
+	}
+
+	// THE SINKS OF WHAT WAS ASKED AND LAID: one for each drain that drains at least one cell, has a floor, and takes some water. kMost at most, in the order
+	// asked. The two lists go together (laid[t] is asked[t]'s); past the shorter, nothing. A drain whose numbers are not real numbers in their ranges gets none
+	inline void MakeSinks(std::vector<AvPxWaterTaps::Ask> const &asked, std::vector<AvPxWaterTaps::Laid> const &laid, std::vector<Sink> *sinks)
+	{
+		if (!sinks)
+		{
+			return;
+		}
+
+		sinks->clear();
+
+		for (size_t t = 0; t < asked.size() && t < laid.size() && (int)sinks->size() < kMost; t++)
+		{
+			AvPxWaterTaps::Ask const &tap = asked[t];
+
+			if (tap.kind != AvPxWaterTaps::kDrain || laid[t].cells < 1 || !laid[t].hasFoot || !IsRealNumberFrom(laid[t].mmASecond, 1.0e-6, AvPxWaterTaps::kTapMostMmASecond)
+				|| !IsRealNumberFrom(tap.radius, AvPxWaterTaps::kTapLeastRadius, AvPxWaterTaps::kTapMostRadius)
+				|| !IsRealNumberFrom(tap.x, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace) || !IsRealNumberFrom(tap.y, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace)
+				|| !IsRealNumberFrom(tap.z, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace)
+				|| !IsRealNumberFrom(laid[t].footY, -AvPxWaterTaps::kTapMostPlace * 2.0, AvPxWaterTaps::kTapMostPlace * 2.0))
+			{
+				continue;
+			}
+
+			Sink sink;
+
+			sink.x = tap.x;
+			sink.y = tap.y;
+			sink.z = tap.z;
+			sink.groundY = laid[t].footY;
+			sink.radius = tap.radius;
+			sink.mmASecond = laid[t].mmASecond;
+			sinks->push_back(sink);
 		}
 	}
 
