@@ -1900,6 +1900,33 @@ int Game_Main(char *lpCmdLine)
 		LogString(ShadowsEvenGap ? "shadows: each corner works out where its shadow starts (-shadowevengap)" : "shadows: one gap for a whole polygon");
 	}
 
+	// A RUN AS A PLAYER'S GAME (the driver's asplayer=yes, hudson_plan.h). The driver's gate (-dev and -hudson) was passed as for every run, and each -dev word above
+	// was read as always; from here on DevMode is 0, so the run plays as a player's game does: no developer key, view, console command or -dev-only path is
+	// reachable. It grants nothing and opens nothing. The log names the launch words the start read with -dev, so a run that said one is never taken for a
+	// player's: those words keep what they set
+	if (Hudson_AsPlayer())
+	{
+		extern int DevMode;   // (d3d_render.cpp)
+		DevMode = 0;   // asplayer: a player's game from here
+
+		std::string said;
+		char const *at = command_line;
+		char const *start = 0;
+		size_t length = 0;
+
+		// (the words before -hudson that start with -, but -dev: after -hudson come the driver's own words)
+		while (CommandLineNextWord(&at, &start, &length) && !(length == 7 && strncmp(start, "-hudson", 7) == 0))
+		{
+			if (length > 1 && start[0] == '-' && !(length == 4 && strncmp(start, "-dev", 4) == 0) && said.size() < 1000)
+			{
+				said += " " + std::string(start, length);
+			}
+		}
+
+		LogString("hudson: asplayer: from here the game runs as a player's (-dev off: no developer key, view or command); the launch words the start read with -dev:"
+			+ (said.empty() ? std::string(" none") : said));
+	}
+
 	if (CommandLineHasWord(command_line, "-intro"))	{
 		WeWantAnIntro();
 	}

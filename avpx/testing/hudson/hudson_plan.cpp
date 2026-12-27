@@ -529,6 +529,12 @@ const char *const kHudsonRefusedWatchMostOutOfRange = "watchmost= is the most se
 const char *const kHudsonRefusedWatchMostWithoutWatch = "watchmost= is how long the lane probe's watch plays, so it needs lanes=watch";
 // The refusal for normals not yes
 const char *const kHudsonRefusedNormalsNotYes = "normals= can only be yes";
+// The refusal for asplayer not yes
+const char *const kHudsonRefusedAsPlayerNotYes = "asplayer= can only be yes";
+// The refusal for asplayer with a debug view
+const char *const kHudsonRefusedAsPlayerWithDebugView = "asplayer=yes plays as a player's game, which has no debug view, so it takes no normals=, normalcolours= or wireframe=";
+// The refusal for devkeytry not yes
+const char *const kHudsonRefusedDevKeyTryNotYes = "devkeytry= can only be yes";
 // The refusal for wireframe not yes
 const char *const kHudsonRefusedWireframeNotYes = "wireframe= can only be yes";
 // The refusal for normal colours not yes
@@ -3751,6 +3757,39 @@ const char *HudsonWordsRead::ReadTheLastWords(HudsonPlan *plan, const char *plac
 
 		asked = true;
 	}
+	else if (WordIs(place, nameLength, "asplayer"))
+	{
+		// asplayer=yes: A RUN AS A PLAYER'S GAME. The gate (-dev and -hudson) is passed as for every run; once the game's start has read its -dev words,
+		// winmain.cpp puts DevMode to 0 for the rest of the run, so the run plays as a player's game does: no developer key, view, console command or -dev-only
+		// path. It grants nothing and opens nothing (added 2026-12-27 for the AvP port, to prove a level's own settings with no -dev)
+		if (plan->asPlayer)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedAsPlayerNotYes;
+		}
+
+		plan->asPlayer = true;
+	}
+	else if (WordIs(place, nameLength, "devkeytry"))
+	{
+		// devkeytry=yes: F7, a developer key, pressed once three seconds into the level (hudson.cpp Hudson_NetInput), so the log says whether the developer keys act:
+		// beside asplayer=yes it is the proof that a player's game has them off, and without it the control that they act with -dev (added 2026-12-27 for the AvP port)
+		if (plan->devKeyTry)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedDevKeyTryNotYes;
+		}
+
+		plan->devKeyTry = true;
+	}
 	else if (WordIs(place, nameLength, "supply") || WordIs(place, nameLength, "supplyevery"))
 	{
 		// supply=N, supplyevery=S: the lane probe's own aliens, N of them, one every S seconds (hudson_lanes.h; added 2026-11-20)
@@ -5012,6 +5051,12 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->vision && plan->lighting != kHudsonLightingPerPixel && plan->lighting != kHudsonLightingNormals && plan->lighting != kHudsonLightingRelief)
 	{
 		return kHudsonRefusedVisionWithoutPictures;
+	}
+
+	// asplayer=yes plays as a player's game, which has none of the driver's debug views
+	if (plan->asPlayer && (plan->viewNormals || plan->viewNormalColours || plan->viewWireframe))
+	{
+		return kHudsonRefusedAsPlayerWithDebugView;
 	}
 
 	if (plan->vision && (plan->compareRelief || state.seenStrategy || plan->combatAlien || state.seenNav || state.seenRoute))

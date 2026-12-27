@@ -3210,6 +3210,30 @@ static void CheckLanesWord()
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 wireframe=yes", &plan) == 0 && plan.viewWireframe && !plan.viewNormals, "or the wireframe, with or without play");
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 lanes=watch play=yes", &plan) == 0 && !plan.viewNormals && !plan.viewWireframe, "and has neither unless it asks");
 	Refused("-hudson level=genshd1 frames=9000 normals=no", kHudsonRefusedNormalsNotYes);
+
+	// asplayer=yes: a run that plays as a player's game after its start. The gate itself is the first block's rows ("-hudson without -dev asks for no run"), unchanged
+	Check(HudsonPlan_Read("-hudson level=genshd1 frames=9000 asplayer=yes", &plan) == 0 && plan.asPlayer, "a run can play as a player's game after its start (asplayer=yes)");
+	Check(HudsonPlan_Read("-hudson level=genshd1 frames=9000", &plan) == 0 && !plan.asPlayer, "and plays with -dev unless it asks");
+	Refused("-hudson level=genshd1 frames=9000 asplayer=no", kHudsonRefusedAsPlayerNotYes);
+	Refused("-hudson level=genshd1 frames=9000 asplayer=yes asplayer=yes", kHudsonRefusedAskedTwice);
+	Check(!HudsonPlan_IsAskedFor("-hudson level=genshd1 frames=9000 asplayer=yes"), "asplayer opens no run without -dev: the gate is the same");
+	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes asplayer=yes normals=yes", kHudsonRefusedAsPlayerWithDebugView);
+	Refused("-hudson level=genshd1 frames=9000 asplayer=yes wireframe=yes", kHudsonRefusedAsPlayerWithDebugView);
+	Refused("-hudson level=genshd1 frames=9000 asplayer=yes normalcolours=yes", kHudsonRefusedAsPlayerWithDebugView);
+	Check(HudsonPlan_Read("-hudson level=genshd1 frames=9000 asplayer=yes devkeytry=yes", &plan) == 0 && plan.asPlayer && plan.devKeyTry, "devkeytry=yes beside it, for the proof");
+	Check(HudsonPlan_Read("-hudson level=genshd1 frames=9000 devkeytry=yes", &plan) == 0 && plan.devKeyTry && !plan.asPlayer, "and alone, for the control");
+	Refused("-hudson level=genshd1 frames=9000 devkeytry=no", kHudsonRefusedDevKeyTryNotYes);
+	Refused("-hudson level=genshd1 frames=9000 devkeytry=yes devkeytry=yes", kHudsonRefusedAskedTwice);
+	{
+		std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp"), driver = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+
+		Check(CountOf(winmain, "Hudson_AsPlayer()") == 1 && Has(winmain, "\t\tDevMode = 0;   // asplayer: a player's game from here"), "SOURCE: one place reads it, and it puts DevMode to 0");
+		Check(ComesBefore(winmain, "devNumber(\"-shadowcasters=\")", "if (Hudson_AsPlayer())") && ComesBefore(winmain, "if (Hudson_AsPlayer())", "CommandLineHasWord(command_line, \"-intro\")"),
+			"SOURCE: after the start's last -dev word is read, and before the menus or a level");
+		Check(Has(winmain, "the launch words the start read with -dev:"), "SOURCE: and the log names the launch words the start read with -dev");
+		Check(!Has(driver, "DevMode =") && !Has(driver, "extern int DevMode"), "SOURCE: the driver itself neither reads nor sets DevMode: its gate is the command line");
+		Check(Has(driver, "DebouncedKeyboardInput[KEY_F7] = 1;") && ComesBefore(driver, "void Hudson_NetInput(void *playerStatus)", "DebouncedKeyboardInput[KEY_F7] = 1;"), "SOURCE: devkeytry presses F7 in the frame's own input");
+	}
 	Refused("-hudson level=genshd1 frames=9000 wireframe=on", kHudsonRefusedWireframeNotYes);
 	Refused("-hudson level=genshd1 frames=9000 normals=yes normals=yes", kHudsonRefusedAskedTwice);
 	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "DebugView_Set(plan.viewNormals, plan.viewNormalColours, plan.viewWireframe);"), "the run sets the views before any level");

@@ -395,6 +395,11 @@ struct HudsonPlan
 	bool viewNormals;     // normals=yes: the normals view, each polygon coloured by its facing at full brightness (avpx/renderer/shared/debug_view.h; render only)
 	bool viewNormalColours; // normalcolours=yes: each polygon coloured by its facing at full brightness (avpx/renderer/shared/debug_view.h; render only)
 	bool viewWireframe;   // wireframe=yes: everything drawn as lines, Rebellion's own WIREFRAMEMODE 3 (avpx/renderer/shared/debug_view.h; render only)
+	bool asPlayer;        // asplayer=yes: a run that plays as a PLAYER'S GAME after its start: winmain.cpp puts DevMode to 0 once the start's -dev words are read, so no developer
+	                      // key, view, console command or -dev-only path is reachable. The driver's gate (-dev and -hudson, HudsonPlan_IsAskedFor) is not touched. It grants nothing,
+	                      // and it takes none of the driver's debug views (normals=, normalcolours=, wireframe=): a player has none
+	bool devKeyTry;       // devkeytry=yes: three seconds into the level the driver presses F7 once, the tag's key, a developer key (d3d_render.cpp DevKeysCanAct), so the log
+	                      // says whether the developer keys act ("tag: shown on the top right (F7)") or not: with asplayer=yes, the proof that a player's game has them off
 	int supply;           // supply=N: with lanes=watch play=yes, the probe makes N aliens (1 to 8) at supplyat=, one every supplyEvery seconds; the level's own are kept still
 	int supplyAtX, supplyAtY, supplyAtZ;
 	int supplyEvery;      // supplyevery=: seconds between them, 1 to 120; 10 when not said
@@ -926,6 +931,9 @@ extern const char *const kHudsonRefusedDieRollOutOfRange;
 extern const char *const kHudsonRefusedWatchMostWithoutWatch;
 // The words a run is refused with: "normals= can only be yes"
 extern const char *const kHudsonRefusedNormalsNotYes;
+extern const char *const kHudsonRefusedAsPlayerNotYes;
+extern const char *const kHudsonRefusedAsPlayerWithDebugView;
+extern const char *const kHudsonRefusedDevKeyTryNotYes;
 // The words a run is refused with: "wireframe= can only be yes"
 extern const char *const kHudsonRefusedWireframeNotYes;
 // The words a run is refused with: "normalcolours= can only be yes"
