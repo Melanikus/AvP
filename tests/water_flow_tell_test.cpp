@@ -856,6 +856,135 @@ int main()
 		Check(BodyAsk(broken, 1).empty() && AvPxFlow_BodyLines(7, 0, 6, 1, 1000.0, 0.0167, 0.0, fed.s).empty() && AvPxFlow_BodyLines(1, 0, 6, 1, 0.0, 0.0167, 0.0, fed.s).empty(), "a list of another length, a probe off the map or a cell that is no size: no line");
 	}
 
+	printf("the sheets one by one\n");
+	{
+		// Two cells along x on three sheets, a cell a square metre and 60 steps a second, so a millimetre of depth a step is 0.06 m3/s. By hand:
+		//   sheet 0: both cells have a ground under the sky (y 0): 100 mm on cell 0, none on cell 1;   sheet 1: cell 0 is a ground under cover (y 500), 300 mm;
+		//   sheet 2: cell 1 is a ceiling's back (share -1, y 1000), 200 mm.
+		//   pair A: sheet 0 cell 0 and sheet 2 cell 1: the first sends 5 mm, the other 2 mm back: 3 mm net = 0.18 m3/s from sheet 0 to sheet 2;
+		//   pair B: sheet 1 cell 0 and sheet 0 cell 1: the first sends 1 mm, the other 6 mm back: 5 mm net = 0.30 m3/s from sheet 0 to sheet 1;
+		//   pair C: sheet 0's two cells, 10 mm sent: both on ONE sheet, so it is told nowhere;
+		//   fall D: sheet 1 cell 0 falls of its own onto sheet 0 cell 0 (4 mm: 0.24 m3/s from sheet 1 to sheet 0, one way);   fall E: sheet 0 cell 1 onto sheet 0 cell 0, 7 mm: one sheet, told nowhere.
+		BodyScene b = BodyMake(2, 3);
+
+		BodyCell(&b, 0, 0, 0.0f, 100.0f, 1.0f);
+		BodyCell(&b, 0, 1, 0.0f, 0.0f, 1.0f);
+		BodyCell(&b, 1, 0, 500.0f, 300.0f, 0.0f);
+		BodyCell(&b, 2, 1, 1000.0f, 200.0f, -1.0f);
+		BodyPair(&b, 0, 0, 0, 2, 1);
+		BodySends(&b, 0, 0, 0, 5.0f);
+		BodySends(&b, 2, 1, 1, 2.0f);
+		BodyPair(&b, 1, 0, 0, 0, 1);
+		BodySends(&b, 1, 0, 0, 1.0f);
+		BodySends(&b, 0, 1, 1, 6.0f);
+		BodyPair(&b, 0, 0, 2, 0, 1);
+		BodySends(&b, 0, 0, 2, 10.0f);
+		BodyFall(&b, 1, 0, 2, 0, 0);
+		BodySends(&b, 1, 0, 2, 4.0f);
+		BodyFall(&b, 0, 1, 0, 0, 0);
+		BodySends(&b, 0, 1, 0, 7.0f);
+
+		std::vector<std::string> const lines = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, b.s);
+
+		Check(lines.size() == 8, "three sheets: a line each, a line for each way between two sheets that a pair joins (four), and the one line of what was passed over");
+		Check(lines.size() == 8 && lines[0] == "AvPx water flow: sheet 0: ground at 2 places, 1 of them wet, 0.100 m3 standing on it"
+			&& lines[1] == "AvPx water flow: sheet 1: ground at 1 places, 1 of them wet, 0.300 m3 standing on it"
+			&& lines[2] == "AvPx water flow: sheet 2: ground at 1 places, 1 of them wet, 0.200 m3 standing on it", "each sheet says its places with a ground, the wet ones and the m3 on it: 0.1, 0.3, 0.2");
+		Check(lines.size() == 8 && lines[3] == "AvPx water flow: sheet 0 -> sheet 1: 1 pairs, 0.300 m3/s; 0 falls, 0.000 m3/s" && lines[4] == "AvPx water flow: sheet 0 -> sheet 2: 1 pairs, 0.180 m3/s; 0 falls, 0.000 m3/s",
+			"pair B passes 0.30 m3/s from sheet 0 to sheet 1 and pair A 0.18 m3/s from sheet 0 to sheet 2: what one sends less what the other sends back, 0.06 m3/s a millimetre");
+		Check(lines.size() == 8 && lines[5] == "AvPx water flow: sheet 1 -> sheet 0: 0 pairs, 0.000 m3/s; 1 falls, 0.240 m3/s" && lines[6] == "AvPx water flow: sheet 2 -> sheet 0: 0 pairs, 0.000 m3/s; 0 falls, 0.000 m3/s",
+			"and nothing passes the other way round: both are told, with none");
+		Check(lines.size() == 8 && lines[7] == "AvPx water flow: between the sheets: 2 pairs and 1 falls, 0 passed over", "two pairs join different sheets (the pair on one sheet is not one of them), none passed over");
+
+		// the other way round: pair A's first side sends nothing and the other 2 mm: 0.12 m3/s from sheet 2 to sheet 0
+		BodyScene back = b;
+
+		BodySends(&back, 0, 0, 0, 0.0f);
+
+		std::vector<std::string> const turned = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, back.s);
+
+		Check(turned.size() == 8 && turned[4] == "AvPx water flow: sheet 0 -> sheet 2: 0 pairs, 0.000 m3/s; 0 falls, 0.000 m3/s" && turned[6] == "AvPx water flow: sheet 2 -> sheet 0: 1 pairs, 0.120 m3/s; 0 falls, 0.000 m3/s",
+			"a pair whose other side sends more passes the other way: 0.12 m3/s from sheet 2 to sheet 0, and not to sheet 2");
+
+		// a send that is no number counts as none (the 2 mm back alone: 0.12 m3/s from sheet 2), a depth that is no number as none
+		BodyScene bad = b;
+
+		BodySends(&bad, 0, 0, 0, std::numeric_limits<float>::quiet_NaN());
+		bad.s.water[0][0] = std::numeric_limits<float>::quiet_NaN();
+
+		std::vector<std::string> const none = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, bad.s);
+
+		Check(none.size() == 8 && none[0] == "AvPx water flow: sheet 0: ground at 2 places, 0 of them wet, 0.000 m3 standing on it" && none[6] == "AvPx water flow: sheet 2 -> sheet 0: 1 pairs, 0.120 m3/s; 0 falls, 0.000 m3/s",
+			"a depth and a send that are no numbers count as none: no water on sheet 0, and the pair passes only what comes back");
+
+		// a partner that is no place of the map is counted and passed over; its pair is gone
+		BodyScene lost = b;
+
+		lost.s.next[0][0 * 4 + 0] = 99.0f;
+
+		std::vector<std::string> const passed = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, lost.s);
+
+		Check(passed.size() == 6 && passed[3] == "AvPx water flow: sheet 0 -> sheet 1: 1 pairs, 0.300 m3/s; 0 falls, 0.000 m3/s" && passed[5] == "AvPx water flow: between the sheets: 1 pairs and 1 falls, 1 passed over",
+			"a partner that is no place of the map is counted and passed over: one pair is left, and no way between sheets 0 and 2 is told");
+
+		// a partner that does not name the place back is passed over the same way
+		BodyScene other = b;
+
+		other.s.next[2][1 * 4 + 1] = 1.0f;   // (sheet 0 cell 1: a place with a ground, whose own slot on that side names nobody)
+		std::vector<std::string> const named = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, other.s);
+
+		Check(!named.empty() && named.back() == "AvPx water flow: between the sheets: 1 pairs and 1 falls, 1 passed over", "a pair whose partner names another place back is counted and passed over");
+
+		// the map's size and the lists: refused, nothing said
+		BodyScene shortList = b;
+
+		shortList.s.water[1].pop_back();
+		Check(AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, shortList.s).empty() && AvPxFlow_SheetLines(3, 1, 1000.0, 1.0 / 60.0, b.s).empty(), "arrays of another length than the map's: nothing is said");
+		Check(AvPxFlow_SheetLines(0, 1, 1000.0, 1.0 / 60.0, b.s).empty() && AvPxFlow_SheetLines(2, 1, 0.0, 1.0 / 60.0, b.s).empty() && AvPxFlow_SheetLines(2, 1, 1000.0, 0.0, b.s).empty()
+			&& AvPxFlow_SheetLines(2, 1, 1000.0, std::numeric_limits<double>::quiet_NaN(), b.s).empty() && AvPxFlow_SheetLines(1 << 20, 1 << 20, 1000.0, 1.0 / 60.0, b.s).empty(), "no cells, no cell size, no step, a step that is no number and a map past the most cells: nothing is said");
+
+		// one sheet only: its line and the one line of what was passed over, no way between sheets
+		BodyScene one = BodyMake(2, 1);
+
+		BodyCell(&one, 0, 0, 0.0f, 100.0f, 1.0f);
+
+		std::vector<std::string> const alone = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, one.s);
+
+		Check(alone.size() == 2 && alone[0] == "AvPx water flow: sheet 0: ground at 1 places, 1 of them wet, 0.100 m3 standing on it" && alone[1] == "AvPx water flow: between the sheets: 0 pairs and 0 falls, 0 passed over",
+			"a map of one sheet says that sheet and no way between sheets");
+
+		// a fall onto a foot that is no place of the map (one past the last place), and one onto a place with no ground: each counted once and passed over, and no fall is told for either
+		BodyScene feet = b;
+
+		feet.s.next[2][1 * 4 + 0] = -8.0f;   // the foot is place 6 of 6 places: none
+		feet.s.next[2][1 * 4 + 2] = -5.0f;   // the foot is place 3, sheet 1 cell 1: it has no ground
+
+		std::vector<std::string> const noFeet = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, feet.s);
+
+		Check(noFeet.size() == 8 && noFeet[5] == "AvPx water flow: sheet 1 -> sheet 0: 0 pairs, 0.000 m3/s; 1 falls, 0.240 m3/s" && noFeet[7] == "AvPx water flow: between the sheets: 2 pairs and 1 falls, 2 passed over",
+			"a fall onto a place that is no place and one onto a place with no ground are counted once each and passed over; the one good fall is still told");
+
+		// the falls of their own, on their own: a map of two sheets joined by no pair, only a fall from sheet 1 onto sheet 0 (2 mm: 0.12 m3/s), one way
+		BodyScene only = BodyMake(2, 2);
+
+		BodyCell(&only, 0, 0, 0.0f, 100.0f, 1.0f);
+		BodyCell(&only, 1, 0, 500.0f, 300.0f, 0.0f);
+		BodyFall(&only, 1, 0, 0, 0, 0);
+		BodySends(&only, 1, 0, 0, 2.0f);
+
+		std::vector<std::string> const fell = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, only.s);
+
+		Check(fell.size() == 4 && fell[2] == "AvPx water flow: sheet 1 -> sheet 0: 0 pairs, 0.000 m3/s; 1 falls, 0.120 m3/s" && fell[3] == "AvPx water flow: between the sheets: 0 pairs and 1 falls, 0 passed over",
+			"two sheets joined by a fall alone: told one way only (sheet 1 -> sheet 0: 0.12 m3/s), nothing the other way");
+
+		// a place's own line says each sheet's share of the rain: 1 on the open ground, -1 on a ceiling's back
+		std::vector<std::string> const place = AvPxFlow_PlaceLines(1, 0, 2, 1, 1000.0, 1.0 / 60.0, b.s);
+
+		Check(!place.empty() && place[0].find("under the sky (sheet 0) ground y 0, water 0.0 mm, sent +x 7.000 -x 6.000 +z 0.000 -z 0.000 mm in the last step, 0 mm/s, share 1.00") != std::string::npos
+			&& place[0].find("under the sky (sheet 2) ground y 1000, water 200.0 mm, sent +x 0.000 -x 2.000 +z 0.000 -z 0.000 mm in the last step, 600 mm/s, share -1.00") != std::string::npos,
+			"a place's own line says each sheet's share of the rain after its numbers: 1.00 on the open ground of sheet 0, -1.00 on the ceiling's back of sheet 2");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
