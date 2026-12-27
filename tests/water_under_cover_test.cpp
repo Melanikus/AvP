@@ -1081,6 +1081,7 @@ int main()
 	printf("the floors reach the card: the game's own files\n");
 	{
 		std::string const card = ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), made = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+		std::string const map = ReadSourceFile("avpx/game/weather-water/water_map.cpp");   // (the water map's own making: the floors are counted and laid there)
 		size_t const landingsAt = card.find("bool const landed = table && AvPxUnderCover_Landings(card.cellsX, card.cellsZ, &tableSent, &landingsSent, &landingsMade, &fallsDropped);");
 		size_t const tableAt = card.find("card.next = landed ? SendTall(device, sent(tableSent), 4u, rowNone, 15u, kAvPxSentNone, laid, true) : nullptr;");
 		size_t const sentAt = card.find("card.landings = card.next ? SendTall(device, sent(landingsSent), 4u, rowLanding, 7u, rowLanding.data(), laid) : nullptr;");
@@ -1096,11 +1097,11 @@ int main()
 		Check(made.find("if (card.flux && AvPxCardFloors_Asked())") != std::string::npos && made.find("if (card.flux && !laidByFloors)") != std::string::npos
 			&& made.find("&& AvPxUnderCover_CardLists(m.cellsX, m.cellsZ, floorsKept.floors, floorsKept.links, floorsKept.falls, card.cells[0], (float)numbers.capMm, &byCells, &byTable, &marked, &notMarked))") != std::string::npos,
 			"SOURCE: the build-up hands the card the floors only when asked, from the first sheet's cells as it laid them; when they do not fit, today's two sheets");
-		Check(made.find("sky.first = true;") != std::string::npos && made.find("AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true, true)") != std::string::npos,
+		Check(map.find("sky.first = true;") != std::string::npos && map.find("AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true, true)") != std::string::npos,
 			"SOURCE: and the floors are laid with every cell's first face on the first sheet, and the second grounds before the other floors under cover");
-		Check(made.find("floorsKept.underPolygons.push_back(places[i].face);") != std::string::npos
-			&& made.find("for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())") != std::string::npos
-			&& made.find("if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)") != std::string::npos,
+		Check(map.find("floorsKept.underPolygons.push_back(places[i].face);") != std::string::npos
+			&& map.find("for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())") != std::string::npos
+			&& map.find("if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)") != std::string::npos,
 			"SOURCE: with the floors asked, every polygon that holds a place on a sheet after the first joins the floors the cut cuts (a third floor or deeper too), under the same most");
 	}
 

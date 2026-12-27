@@ -667,6 +667,7 @@ int main()
 		std::string const sums = FileText(Top() / "avpx" / "game" / "weather-water" / "avpx_weather_buildup.cpp");
 		std::string const heights = FileText(Top() / "avpx" / "game" / "weather-water" / "avpx_weather_buildup.h");
 		std::string const material = FileText(Top() / "avpx" / "game" / "weather-water" / "card_material.h");
+		std::string const map = FileText(Top() / "avpx" / "game" / "weather-water" / "water_map.cpp");   // (the water map's own making: the relief is made there)
 
 		Check(sums.find("return (float)(0.5 + n);") != std::string::npos && sums.find("double const n = 0.65 * Smooth01(x, z, 4000.0) + 0.35 * Smooth01(x + 7919.0, z - 3571.0, 1500.0);") != std::string::npos
 			&& sums.find("share[c] = SnowShareAt(m.originX + (cx + 0.5) * m.cellSize, m.originZ + (cz + 0.5) * m.cellSize) * (1.0f + 1.5f * boost[c]);") != std::string::npos
@@ -678,7 +679,7 @@ int main()
 		Check(sums.find("= waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];") != std::string::npos && material.find("float const kAvPxCardShareOnABack = -1.0f;") != std::string::npos
 			&& material.find("return onACeilingsBack ? kAvPxCardShareOnABack : 1.0f;") != std::string::npos && kAvPxSentLeastShare <= -1.0f,
 			"SOURCE: the rain's share is 1, or -1 on a ceiling's back: inside the share's limits");
-		Check(sums.find("uneven[(size_t)cz * (size_t)cellsX + (size_t)cx] = (float)((n - 0.5) * 100.0);") != std::string::npos && kAvPxSentGroundMarginMm >= 50.0f + 2.0f,
+		Check(map.find("uneven[(size_t)cz * (size_t)cellsX + (size_t)cx] = (float)((n - 0.5) * 100.0);") != std::string::npos && kAvPxSentGroundMarginMm >= 50.0f + 2.0f,
 			"SOURCE: a ground's unevenness is 50 mm either way: inside the ground's margin past the level's corners");
 	}
 
