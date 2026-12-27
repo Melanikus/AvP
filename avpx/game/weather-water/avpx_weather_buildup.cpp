@@ -3132,168 +3132,28 @@ namespace
 	}
 }
 
-void AvPxBuildUp_Make()
+// THE MAP, MADE IN ONE PLACE (piece 2 of the water's sheets plan, step 2a, 2026-12-27; water_map.cpp is its next place). Its parts were AvPxBuildUp_Make's, and are
+// moved here in their order, line for line: the one map and the floors near its cells; the floors' outer edges (map work: the floors under cover, listed at its end,
+// come after them, so none of their edges is an end of the snow); the fine open mask and its taper; the ground lists kept; the water's unevenness; the water under
+// cover; the unevenness and the map kept (AvPxBuildUpModules). The snow's work, which ran between those parts, reads none of what they make after it and writes
+// none of it, so it runs after them, as the proof says (T1, -renderwatermapsum: the same sums before and after on every level). In: the level's polygons with the
+// doors shut, and the counters AvPxBuildUp_Make keeps for its log, by reference, under their own names. Out: the map in AvPxBuildUpModules, the floors in
+// AvPxBuildUpFloors, the ground lists, and the numbers the snow reads after it (*made). False: no map, the log has said why, and AvPxBuildUp_Make returns
+struct MapMade
 {
-	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
-	keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
-	std::vector<AlienWaysPolygon>().swap(keptPolygons);
-	std::vector<std::vector<int> >().swap(keptBuckets);
-	AvPxBuildUpModules.clear();
-	AvPxBuildUpLips.clear();
-	AvPxBuildUpFloors.clear();
-	AvPxBuildUpWalls.clear();
-	AvPxBuildUpRocks.clear();
-	AvPxBuildUpWallTops.clear();
-	AvPxBuildUpBareFaces.clear();
-	WallTopsInCell().clear();
-	RocksInCell().clear();
-	WallTopsPlace() = { 0.0, 0.0, 0.0 };
-	AvPxBuildUpDoorBoxes.clear();
-	snowCap.clear();
-	waterDepth.clear();
-	snowShare.clear();
-	relief.clear();
-	underCover = UnderCoverKept();
-	floorsKept = FloorsKept();
-	snowDepth.clear();
-	falling.clear();
-	links.clear();
-	AvPxBuildUpTime = 0.0;
-	owed = 0.0;
-	AvPxBuildUpLayers = kAvPxBuildUpNone;
-	waterMaterial = false;   // decided again below for this level; a level with no weather is never water
-	cardMaterialKind = kAvPxCardMaterialSnow;
+	int count = 0;
+	long long yLow = 0, yHigh = 0;
+	int weathered = 0;
+	long long cell = 0, originX = 0, originZ = 0, cellsX = 0, cellsZ = 0;
+	size_t cells = 0;
+	int floorsNearOnly = 0;
+	int fine = 0;
+};
 
-	AvPxWeatherAsk const &ask = AvPxWeather_Ask();
-
-	if (ask.kind == AvPxWeatherAsk::None)
-	{
-		return;
-	}
-
-	AvPxBuildUpLayers = ask.kind == AvPxWeatherAsk::Snow ? kAvPxBuildUpSnow : kAvPxBuildUpFlood;
-
-	// THE CARD'S MATERIAL (card_material.h): water on the card is rain, the card and the cut, with snow's machinery (its maps, its card inputs, its ground pass); the card alone steps it
-	// (StepNow says why); it is asked by the launch word and turned down, said once, when one of those is missing
-	{
-		bool const wanted = AvPxCardMaterial_IsWater(AvPxCardMaterial_Asked());
-
-		waterMaterial = wanted && ask.kind == AvPxWeatherAsk::Rain && AvPxSnowCard_On() && AvPxSnowCover_Cut();
-
-		if (wanted && !waterMaterial)
-		{
-			LogString(std::string("AvPx card material: water was asked (-rendercardmaterial=water) but it needs rain (-renderweather=rain), the card (-rendersnowcard) and the cut (-rendersnowcover=cut): ") +
-				(ask.kind != AvPxWeatherAsk::Rain ? "the weather is not rain" : (!AvPxSnowCard_On() ? "the card is off" : "the cut is off")) + ", so it stays as it was");
-		}
-
-		cardMaterialKind = waterMaterial ? AvPxCardMaterial_Asked() : kAvPxCardMaterialSnow;
-		AvPxCardMaterialNumbers const numbers = AvPxCardMaterial_Numbers(cardMaterialKind);
-
-		waterRainMmPerHour = waterMaterial ? numbers.rainMmPerHour : 0.0;
-		subStep = AvPxCardMaterial_StepSecondsOf(numbers, cardMaterialKind);   // the table's step, or the water's with -dev -rendercardsteps=N (card_material.h)
-		mostSubSteps = AvPxCardMaterial_MostStepsOf(numbers, cardMaterialKind);
-
-		if (waterMaterial)
-		{
-			AvPxBuildUpLayers |= kAvPxBuildUpSnow;
-		}
-	}
-	int const multiplier = ask.buildUp >= 1 && ask.buildUp <= 3600 ? ask.buildUp : 1;
-	double const fullDepth = AvPxBuildUpLayers == kAvPxBuildUpSnow ? kAvPxSnowFullDepth : kAvPxWaterFullDepth;
-	rate = waterRainMmPerHour > 0.0 ? waterRainMmPerHour * multiplier / 3600.0 : fullDepth * multiplier / 3600.0;   // water on the card: its own rain times the multiplier, as the old line multiplied its full depth
-
-	// NO RAIN FEEDS THE WATER, when a run asks so (-dev -renderwaternorain; water_taps.h): its own switch, since a rain of 0 above means the build-up's own rate. The
-	// card is then fed nothing from the sky and only the sources bring water (the rain is still drawn falling)
-	if (waterMaterial && AvPxWaterTaps::NoRain())
-	{
-		rate = 0.0;
-		LogString("AvPx water taps: no rain feeds the water on the card (-renderwaternorain): only the sources bring it");
-	}
-
-	// the trails: a window round the player (or the level's middle until he is known), all of it unchanged
-	AvPxTrail = AvPxTrailMap();
-	trailChange.clear();
-	walkers.clear();
-	waveBodies.clear();
-	waveFrames = 0;
-	AvPxBuildUpCardInputs.wavesSize = 0;
-	AvPxBuildUpCardInputs.wavesShiftX = AvPxBuildUpCardInputs.wavesShiftZ = 0;
-	AvPxBuildUpCardInputs.wavesOwed = 0.0;
-	AvPxBuildUpCardInputs.bodies.clear();
-	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = objectsStamped = objectsPastCap = 0;
-
-	if ((AvPxBuildUpLayers & kAvPxBuildUpSnow) && !waterMaterial)
-	{
-		AvPxTrail.size = kAvPxTrailSize;
-		AvPxTrail.cellSize = kAvPxTrailCell;
-		AvPxTrail.top.assign((size_t)kAvPxTrailSize * (size_t)kAvPxTrailSize, (uint16_t)kAvPxTrailNoChange);
-		trailChange.assign((size_t)kAvPxTrailSize * (size_t)kAvPxTrailSize, 0.0f);
-		double const half = 0.5 * kAvPxTrailSize * kAvPxTrailCell;
-		double const px = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vx : 0.0;
-		double const pz = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vz : 0.0;
-		AvPxTrail.originX = (int)(std::floor((px - half) / kAvPxTrailCell) * kAvPxTrailCell);
-		AvPxTrail.originZ = (int)(std::floor((pz - half) / kAvPxTrailCell) * kAvPxTrailCell);
-		AvPxTrail.version = 1;
-	}
-	meanSnow = 0.0;
-	meanWater = 0.0;
-
-	int64_t const makeStarted = Platform_Ticks();
-	std::vector<AlienWaysPolygon> polygons;
-	std::vector<AlienWaysRange> ranges;
-	std::vector<AlienWaysLevelDoor> doors;
-	AlienWaysLevelCounts counts;
-	char const *const why = AlienWaysLevel_List(&polygons, &ranges, &doors, &counts);
-
-	if (why)
-	{
-		LogString(std::string("AvPx build-up: no maps, as the level's polygons can't be listed (") + why + ")");
-		return;
-	}
-
-	// THE DOORS AS THEY STAND (2026-12-22): the listing has every module in its own shape, and a morph door's own shape is its OPEN frame (frame 0;
-	// avpx_rain_doors.h), while every door starts SHUT. Read so, a shut hatch in a roof was a hole: the sky lines fell through it to the floor inside, snow
-	// built up there, and the roof round it was an edge with balls along it. So the level is read as the sky's volumes and the exact cut read it, from
-	// one list (AvPxSkyLevelPolygons, sky_volumes.h, made by AvPxRain_BuildRoofs before this): every door module replaced by its whole shape SHUT, only
-	// its moving faces carrying the door's number. A shut door is then a floor that takes snow, and a roof over what is under it. The map is made once,
-	// so a door that opens later keeps its shut place here (the log says so)
-	std::vector<AlienWaysPolygon> const &shutLevel = AvPxSkyLevelPolygons();
-	bool const doorsShut = !shutLevel.empty();
-
-	if (doorsShut)
-	{
-		polygons = shutLevel;
-	}
-
-	long long doorFacesListed = 0;
-
-	// (and the level's own lowest and highest corner, for the card: every ground the map finds lies on one of these polygons)
-	levelLeastY = 1;
-	levelMostY = 0;
-
-	for (AlienWaysPolygon const &p : polygons)
-	{
-		doorFacesListed += p.door != 0 ? 1 : 0;
-
-		for (int k = 0; k < p.corners && k < kAlienWaysMostCorners; k++)
-		{
-			bool const first = levelLeastY > levelMostY;
-
-			levelLeastY = first ? p.y[k] : std::min<long long>(levelLeastY, p.y[k]);
-			levelMostY = first ? p.y[k] : std::max<long long>(levelMostY, p.y[k]);
-		}
-	}
-
-	long long totalOpen = 0, leftToAnother = 0;
-	int flushLips = 0, pastCap = 0, acrossLips = 0;
-	long long noFloorNothing = 0, noFloorMissed = 0, throughCracks = 0;
-	int floorsFromBelow = 0;
-	long long lidsPassed = 0;
-	long long steepCells = 0;   // open cells on a face too steep to lay snow on
-	std::map<int, int> floorOf;   // the level's polygon -> its one entry in AvPxBuildUpFloors
-	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
-	std::vector<std::vector<uint8_t> > allNothingUnder;        // per map, per cell: 1 where the sky line found nothing (closed for that alone: an edge may look past it)
-
+static bool MakeTheMap(std::vector<AlienWaysPolygon> &polygons, bool const doorsShut, long long const doorFacesListed, long long &totalOpen, long long &leftToAnother,
+                       long long &noFloorNothing, int &floorsFromBelow, long long &lidsPassed, long long &steepCells, std::map<int, int> &floorOf,
+                       std::vector<std::vector<std::vector<int> > > &allBuckets, std::vector<std::vector<uint8_t> > &allNothingUnder, MapMade *made)
+{
 	// ONE MAP FOR THE WHOLE LEVEL (2026-12-22: the spots must run across two floors, and the build-up be one connected thing, not a map per module
 	// with seams between them). World-aligned cells over every weathered module's x, z. Each cell holds the first face its line meets from the
 	// level's sky, whichever module that face belongs to, when the face lies inside a weathered module's box: a floor, a roof's top, or the back of
@@ -3324,7 +3184,7 @@ void AvPxBuildUp_Make()
 	if (weathered == 0)
 	{
 		LogString("AvPx build-up: no map, as no module has weather");
-		return;
+		return false;
 	}
 
 	// the cells: 1 m, twice as wide each time until the map fits its cap (as the roof maps grow theirs), lined up with the world's own metres
@@ -3348,7 +3208,7 @@ void AvPxBuildUp_Make()
 	if (cellsX <= 0 || cellsZ <= 0 || cellsX * cellsZ > kAvPxBuildUpMostCells)
 	{
 		LogString("AvPx build-up: no map, as the weathered modules cover too wide a place");
-		return;
+		return false;
 	}
 
 	double const lineStart = AvPxRainSkyKnown ? (double)AvPxRainSky : (double)yLow;
@@ -3556,6 +3416,593 @@ void AvPxBuildUp_Make()
 			: "AvPx build-up: the sky's list of the level with its doors shut was empty, so the doors are read as listed, OPEN (" + std::to_string(doorFacesListed)
 				+ " door polygons): a shut hatch reads as a hole");
 	}
+
+	// THE FLOORS' OUTER EDGES (2026-12-22, for the snow as one mesh rounded at its rims): an edge of a listed floor is a SEAM when it lies along another
+	// floor's edge (points a quarter, half and three quarters along it within 2 cm of one, across, and 5 cm in height: shared edges and T-joins alike),
+	// and OUTER otherwise, where the snow really ends. Each floor keeps a flag per edge; the log says how many of each and how long
+	{
+		int64_t const edgesStarted = Platform_Ticks();
+		struct Segment
+		{
+			double x0, y0, z0, x1, y1, z1;
+			int floor;
+		};
+
+		std::vector<Segment> segments;
+		double const gridCell = 2000.0;
+		std::map<std::pair<long long, long long>, std::vector<int> > grid;   // the segments near each 2 m square
+
+		for (size_t fi = 0; fi < AvPxBuildUpFloors.size(); fi++)
+		{
+			AvPxBuildUpFloor const &f = AvPxBuildUpFloors[fi];
+
+			for (int i = 0; i < f.corners; i++)
+			{
+				int const j = (i + 1) % f.corners;
+				Segment s = { (double)f.x[i], (double)f.y[i], (double)f.z[i], (double)f.x[j], (double)f.y[j], (double)f.z[j], (int)fi };
+				int const k = (int)segments.size();
+				segments.push_back(s);
+				long long const gx0 = (long long)std::floor(std::min(s.x0, s.x1) / gridCell), gx1 = (long long)std::floor(std::max(s.x0, s.x1) / gridCell);
+				long long const gz0 = (long long)std::floor(std::min(s.z0, s.z1) / gridCell), gz1 = (long long)std::floor(std::max(s.z0, s.z1) / gridCell);
+
+				for (long long gz = gz0; gz <= gz1 && gz - gz0 < 64; gz++)
+				{
+					for (long long gx = gx0; gx <= gx1 && gx - gx0 < 64; gx++)
+					{
+						grid[std::make_pair(gx, gz)].push_back(k);
+					}
+				}
+			}
+		}
+
+		// how far a point is from a segment, across (in x, z) and in height at the nearest place along it
+		auto nearSegment = [](Segment const &s, double x, double y, double z) -> bool
+		{
+			double const dx = s.x1 - s.x0, dz = s.z1 - s.z0, length2 = dx * dx + dz * dz;
+
+			if (length2 < 1.0)
+			{
+				return false;
+			}
+
+			double t = ((x - s.x0) * dx + (z - s.z0) * dz) / length2;
+			t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
+			double const px = s.x0 + dx * t, pz = s.z0 + dz * t, py = s.y0 + (s.y1 - s.y0) * t;
+			return (x - px) * (x - px) + (z - pz) * (z - pz) <= 20.0 * 20.0 && std::fabs(y - py) <= 50.0;
+		};
+
+		long long seams = 0, outers = 0;
+		double seamLength = 0.0, outerLength = 0.0;
+		size_t k = 0;   // the segments were listed floor by floor, edge by edge: k walks them in that order
+
+		for (AvPxBuildUpFloor &f : AvPxBuildUpFloors)
+		{
+			for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
+			{
+				f.outer[i] = 0;
+			}
+
+			for (int i = 0; i < f.corners && k < segments.size(); i++, k++)
+			{
+				Segment const &s = segments[k];
+				double const length = std::sqrt((s.x1 - s.x0) * (s.x1 - s.x0) + (s.z1 - s.z0) * (s.z1 - s.z0));
+				bool shared = true;
+
+				for (double t : { 0.25, 0.5, 0.75 })
+				{
+					double const x = s.x0 + (s.x1 - s.x0) * t, y = s.y0 + (s.y1 - s.y0) * t, z = s.z0 + (s.z1 - s.z0) * t;
+					bool found = false;
+					auto const at = grid.find(std::make_pair((long long)std::floor(x / gridCell), (long long)std::floor(z / gridCell)));
+
+					if (at != grid.end())
+					{
+						for (int other : at->second)
+						{
+							if (segments[(size_t)other].floor != s.floor && nearSegment(segments[(size_t)other], x, y, z))
+							{
+								found = true;
+								break;
+							}
+						}
+					}
+
+					shared = shared && found;
+				}
+
+				f.outer[i] = shared ? 0 : 1;
+				(shared ? seams : outers)++;
+				(shared ? seamLength : outerLength) += length;
+			}
+		}
+
+		LogString("AvPx build-up: the floors' edges: " + std::to_string(seams + outers) + " in all (" + std::to_string((long long)((seamLength + outerLength) / 1000.0))
+			+ " m), " + std::to_string(seams) + " seams along another floor (" + std::to_string((long long)(seamLength / 1000.0)) + " m), " + std::to_string(outers)
+			+ " outer, where the snow ends (" + std::to_string((long long)(outerLength / 1000.0)) + " m); found in "
+			+ std::to_string(1000.0 * (double)(Platform_Ticks() - edgesStarted) / (double)Platform_TicksPerSecond()) + " ms");
+	}
+
+	// THE FINE OPEN MASK (2026-12-22): each cell cut in fine x fine subcells (25 cm), each with its own sky line at its middle (a little off it, as the
+	// cells' are), open where it meets a face inside a weathered module's box. The snow's edge follows it, so a diagonal roof's outline is no staircase
+	// of whole cells. Made once; it moves no depth
+	int const fine = 4;
+	int64_t const fineStarted = Platform_Ticks();
+	long long fineOpen = 0;
+	m.fine = fine;
+	m.openFine.assign(cells * (size_t)(fine * fine), 0);
+
+	for (int cz = 0; cz < m.cellsZ; cz++)
+	{
+		for (int cx = 0; cx < m.cellsX; cx++)
+		{
+			size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+			for (int j = 0; j < fine; j++)
+			{
+				for (int i = 0; i < fine; i++)
+				{
+					double const x = m.originX + (cx + (i + 0.5) / fine) * m.cellSize + 1.3, z = m.originZ + (cz + (j + 0.5) / fine) * m.cellSize + 0.7;
+					double ground = 0.0;
+					int16_t face[3];
+					bool fromBelow = false;
+					long long lidsHere = 0;
+
+					if (TopFaceAt(polygons, buckets[c], x, z, lineStart, (double)yHigh, &ground, face, &fromBelow, &lidsHere) < 0)
+					{
+						continue;
+					}
+
+					bool inside = false;
+
+					for (int r = 0; r < count && !inside; r++)
+					{
+						AvPxRainModule const &rain = AvPxRainModules[r];
+						inside = x >= rain.xMin && x <= rain.xMax && z >= rain.zMin && z <= rain.zMax && ground >= rain.yMin - 2.0 && ground <= rain.yMax + 2.0;
+					}
+
+					if (inside)
+					{
+						m.openFine[((size_t)cz * fine + j) * (size_t)m.cellsX * fine + (size_t)cx * fine + i] = 255;
+						fineOpen++;
+					}
+				}
+			}
+		}
+	}
+
+	LogString("AvPx build-up: the fine open mask: " + std::to_string(fineOpen) + " of " + std::to_string(cells * (size_t)(fine * fine)) + " subcells of "
+		+ std::to_string(m.cellSize / fine) + " units open, made in " + std::to_string(1000.0 * (double)(Platform_Ticks() - fineStarted) / (double)Platform_TicksPerSecond()) + " ms");
+
+	// THE TAPER (2026-12-22, for the stencil cover): for every subcell of the fine mask, how far it lies from the nearest closed one, so the snow's
+	// thickness can fall smoothly to nothing at every cover line. The mask itself is 0 or 1, and read at a triangle's corners it steps somewhere inside
+	// the triangle, in teeth along a beam; a distance changes at most a subcell's width from one subcell to the next, so read the same way it never
+	// steps. Two passes over the grid (a chamfer: each subcell takes its already-measured neighbours' distance plus the step to them, 1 subcell
+	// straight or 1.414 across; within a few percent of the true distance), forward then back. Beyond the map counts as closed. The distance is
+	// measured to the line between an open subcell and a closed one (half a subcell less than between their middles), and kept 0 to 255 over
+	// kAvPxSnowTaper. Made once; it moves no depth
+	{
+		int64_t const taperStarted = Platform_Ticks();
+		int const rowLength = m.cellsX * fine, rows = m.cellsZ * fine;
+		size_t const subcells = (size_t)rowLength * (size_t)rows;
+		float const unmeasured = 1.0e9f;
+		std::vector<float> steps(subcells, unmeasured);   // in subcells, to the middle of the nearest closed one
+
+		for (size_t s = 0; s < subcells; s++)
+		{
+			steps[s] = m.openFine[s] ? unmeasured : 0.0f;
+		}
+
+		// a subcell's neighbour, or beyond the map (closed: 0)
+		auto stepsAt = [&](int x, int z) -> float
+		{
+			return x < 0 || z < 0 || x >= rowLength || z >= rows ? 0.0f : steps[(size_t)z * (size_t)rowLength + (size_t)x];
+		};
+
+		float const across = 1.41421356f;
+
+		for (int z = 0; z < rows; z++)
+		{
+			for (int x = 0; x < rowLength; x++)
+			{
+				float &here = steps[(size_t)z * (size_t)rowLength + (size_t)x];
+				here = std::min(here, std::min(std::min(stepsAt(x - 1, z) + 1.0f, stepsAt(x, z - 1) + 1.0f), std::min(stepsAt(x - 1, z - 1) + across, stepsAt(x + 1, z - 1) + across)));
+			}
+		}
+
+		for (int z = rows - 1; z >= 0; z--)
+		{
+			for (int x = rowLength - 1; x >= 0; x--)
+			{
+				float &here = steps[(size_t)z * (size_t)rowLength + (size_t)x];
+				here = std::min(here, std::min(std::min(stepsAt(x + 1, z) + 1.0f, stepsAt(x, z + 1) + 1.0f), std::min(stepsAt(x + 1, z + 1) + across, stepsAt(x - 1, z + 1) + across)));
+			}
+		}
+
+		double const subMm = (double)m.cellSize / fine;
+		long long tapered = 0;
+		m.openTaper.assign(subcells, 0);
+
+		for (size_t s = 0; s < subcells; s++)
+		{
+			double const toLine = steps[s] > 0.0f ? ((double)steps[s] - 0.5) * subMm : 0.0;   // to the cover line, not to the closed subcell's middle
+			double const share = std::min(1.0, std::max(0.0, toLine / (double)kAvPxSnowTaper));
+			m.openTaper[s] = (uint8_t)std::lround(255.0 * share);
+			tapered += m.openFine[s] && share < 1.0 ? 1 : 0;
+		}
+
+		LogString("AvPx build-up: the taper (" + std::to_string(kAvPxSnowTaper) + " mm from every cover line): " + std::to_string(tapered)
+			+ " open subcells thinned toward a cover line, made in " + std::to_string(1000.0 * (double)(Platform_Ticks() - taperStarted) / (double)Platform_TicksPerSecond()) + " ms");
+	}
+
+	allBuckets.push_back(std::move(buckets));
+	allNothingUnder.push_back(std::move(nothingUnder));
+
+	// PUDDLES FIRST IN THE LOW PLACES (2026-12-22): the level's floors are flat at the scale of a puddle, so rain falling evenly would rise as one even
+	// sheet. Each cell's ground has a small fixed unevenness for the water alone (a smooth world noise, bumps about 3 m and 1 m apart, -50 to +50
+	// units; y grows down, so + is lower): the water runs into the small hollows first, and the puddles grow and join as it floods. It moves no
+	// drawn ground and nothing else reads it
+	std::vector<float> uneven(cells, 0.0f);
+
+	for (int cz = 0; cz < m.cellsZ; cz++)
+	{
+		for (int cx = 0; cx < m.cellsX; cx++)
+		{
+			double const x = originX + (cx + 0.5) * (double)cell, z = originZ + (cz + 0.5) * (double)cell;
+			double const n = 0.65 * Smooth01(x - 2311.0, z + 977.0, 3000.0) + 0.35 * Smooth01(x + 4561.0, z - 1213.0, 1000.0);
+			uneven[(size_t)cz * (size_t)cellsX + (size_t)cx] = (float)((n - 0.5) * 100.0);
+		}
+	}
+
+	// WATER UNDER COVER (FindUnderCover): with water on the card, each cell's second ground and the table of neighbours are worked out, kept for the card's inputs, and logged
+	if (waterMaterial && !allBuckets.empty() && !allNothingUnder.empty())
+	{
+		std::vector<int> secondPolygon;
+
+		FindUnderCover(polygons, allBuckets.back(), allNothingUnder.back(), firstFaceY, m, uneven, AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit, &secondPolygon);
+
+		// THE FLOORS UNDER COVER ARE LISTED TOO, for water only: the polygons second grounds lie on (a room's floor, which no line from the sky ever met) join the
+		// level's floors, so the exact cut cuts them like any floor (everything over them covers them: no open piece, all covered) and the ground under cover is laid
+		// from them. With snow they are not listed, and snow's floors, their ends and their seams are what they were. A steep face is no floor to lay on, as under
+		// the sky. Listed after the floors' edges were worked out: none of their edges is an end of the snow
+		long long const kMostFloorsUnderCover = 65536;   // (Tao 3) past it the rest are not listed, counted
+		long long listed = 0, alreadyFloors = 0, steepUnder = 0, pastTheMost = 0, listedBeside = 0, listedByFloors = 0;
+
+		// lists the level's polygon k as a floor of the water's ground under cover, unless it is one already, too steep to lay on, or past the most. True when listed
+		auto listFloorUnderCover = [&](int k, bool counted)
+		{
+			if (k < 0 || (size_t)k >= polygons.size())
+			{
+				return false;
+			}
+
+			if (floorOf.find(k) != floorOf.end())
+			{
+				alreadyFloors += counted ? 1 : 0;
+				return false;
+			}
+
+			AlienWaysPolygon const &p = polygons[(size_t)k];
+			double n[3];
+			FaceOf(p, n);
+			double const s = n[1] > 0.0 ? -1.0 : 1.0;
+
+			if (p.corners < 3 || s * n[1] * 1000.0 > -(double)kSteepUp)
+			{
+				steepUnder += counted ? 1 : 0;
+				return false;
+			}
+
+			if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)
+			{
+				pastTheMost++;
+				return false;
+			}
+
+			AvPxBuildUpFloor f = {};
+			f.module = 0;
+			f.corners = std::min(p.corners, kAvPxBuildUpFloorMostCorners);
+
+			for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
+			{
+				f.x[i] = i < f.corners ? p.x[i] : 0;
+				f.y[i] = i < f.corners ? p.y[i] : 0;
+				f.z[i] = i < f.corners ? p.z[i] : 0;
+			}
+
+			f.faceX = (int)std::lround(s * n[0] * 1000.0);
+			f.faceY = (int)std::lround(s * n[1] * 1000.0);
+			f.faceZ = (int)std::lround(s * n[2] * 1000.0);
+			floorOf[k] = (int)AvPxBuildUpFloors.size();
+			AvPxBuildUpFloors.push_back(f);
+			return true;
+		};
+
+		for (size_t c = 0; c < secondPolygon.size(); c++)
+		{
+			listed += listFloorUnderCover(secondPolygon[c], true) ? 1 : 0;
+		}
+
+		// AND THE OTHER FLOORS OF THE SAME GROUND IN EACH SUCH CELL (2026-12-23: on a stair the water showed as slabs apart, one a
+		// tread). A cell's second ground is ONE polygon, the one under the cell's middle. A stair has three or four treads to a cell, each a polygon of
+		// its own: only the tread under the middle was a floor of the water's ground, so it alone was laid, one slab of water a metre, and the treads between were
+		// bare. So every polygon looking up that lies in the cell under its first face, with its plane at the cell's middle within the ground builder's own "the
+		// same ground" of the second ground (FloodSnow::kSameGround, the figure the sharing-out gives a part to the second sheet by), is listed too: the other
+		// treads, the floor's other polygons a cell's middle misses. What comes with it, said: a thing's flat top that near the floor (a low crate, a kerb) is
+		// such a floor too, and is wet with its cell's water
+		std::vector<std::vector<int> > const &underBuckets = allBuckets.back();
+
+		for (size_t c = 0; c < m.under.size() && c < underBuckets.size() && c < firstFaceY.size(); c++)
+		{
+			if (!m.under[c])
+			{
+				continue;
+			}
+
+			double const x = originX + ((double)(c % (size_t)cellsX) + 0.5) * (double)cell, z = originZ + ((double)(c / (size_t)cellsX) + 0.5) * (double)cell;
+			double const low = originX + (double)(c % (size_t)cellsX) * (double)cell, lowZ = originZ + (double)(c / (size_t)cellsX) * (double)cell;
+
+			for (int k : underBuckets[c])
+			{
+				if (k < 0 || (size_t)k >= polygons.size())
+				{
+					continue;
+				}
+
+				AlienWaysPolygon const &p = polygons[(size_t)k];
+
+				if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || IsNaN(p.up) || !(p.up > 0.0f) || p.corners < 3)
+				{
+					continue;   // as the second ground itself is chosen: a face looking up that the game draws
+				}
+
+				// it reaches into the cell's own square (its box does), and its plane at the cell's middle is the second ground's, under the first face
+				double boxLow[2] = { (double)p.x[0], (double)p.z[0] }, boxHigh[2] = { (double)p.x[0], (double)p.z[0] };
+
+				for (int i = 1; i < p.corners && i < kAlienWaysMostCorners; i++)
+				{
+					boxLow[0] = std::min(boxLow[0], (double)p.x[i]);
+					boxHigh[0] = std::max(boxHigh[0], (double)p.x[i]);
+					boxLow[1] = std::min(boxLow[1], (double)p.z[i]);
+					boxHigh[1] = std::max(boxHigh[1], (double)p.z[i]);
+				}
+
+				if (boxHigh[0] <= low || boxLow[0] >= low + (double)cell || boxHigh[1] <= lowZ || boxLow[1] >= lowZ + (double)cell)
+				{
+					continue;
+				}
+
+				double n[3];
+				FaceOf(p, n);
+
+				if (std::fabs(n[1]) < 1e-6)
+				{
+					continue;
+				}
+
+				double const y = (double)p.y[0] - (n[0] * (x - (double)p.x[0]) + n[2] * (z - (double)p.z[0])) / n[1];
+
+				if (!(std::fabs(y - (double)m.underY[c]) <= (double)FloodSnow::kSameGround) || y < (double)firstFaceY[c] + 2.0)
+				{
+					continue;
+				}
+
+				listedBeside += listFloorUnderCover(k, false) ? 1 : 0;
+			}
+		}
+
+		// AND, WITH THE FLOORS ASKED (-dev -rendercardfloors), EVERY FLOOR THAT HOLDS A PLACE ON A LATER SHEET: a sheet a floor gives a floor its sheet whether or not
+		// it is some cell's second ground, and the drawing lays each sheet from the cut's pieces of its floors. A floor that is only ever the third of its cells (a
+		// floor under the room under the cover) was never listed, so the cut had no piece of it and its sheet no mesh, though the card held its water
+		bool const floorsByPlace = AvPxCardFloors_Asked() && floorsKept.made && floorsKept.fits;
+
+		for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())
+		{
+			listedByFloors += listFloorUnderCover(k, false) ? 1 : 0;
+		}
+
+		LogString("AvPx under cover: the floors second grounds lie on: " + std::to_string(listed) + " listed for the water's ground under cover (no line from the sky met them), "
+			+ std::to_string(alreadyFloors) + " cells on a floor already listed, " + std::to_string(steepUnder) + " on a face too steep to lay on, " + std::to_string(pastTheMost) + " past the most; and "
+			+ std::to_string(listedBeside) + " more floors of the same ground in those cells that no cell's middle lies on (a stair's other treads, a floor's other polygons)"
+			+ (floorsByPlace ? "; and " + std::to_string(listedByFloors) + " more that hold a place on a sheet after the first, of " + std::to_string(floorsKept.underPolygons.size())
+				+ " such (a sheet a floor: a third floor, a deeper one)" : std::string("")));
+	}
+
+	relief.push_back(std::move(uneven));
+	AvPxBuildUpModules.push_back(std::move(m));
+
+	made->count = count;
+	made->yLow = yLow;
+	made->yHigh = yHigh;
+	made->weathered = weathered;
+	made->cell = cell;
+	made->originX = originX;
+	made->originZ = originZ;
+	made->cellsX = cellsX;
+	made->cellsZ = cellsZ;
+	made->cells = cells;
+	made->floorsNearOnly = floorsNearOnly;
+	made->fine = fine;
+	return true;
+}
+
+void AvPxBuildUp_Make()
+{
+	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
+	keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
+	std::vector<AlienWaysPolygon>().swap(keptPolygons);
+	std::vector<std::vector<int> >().swap(keptBuckets);
+	AvPxBuildUpModules.clear();
+	AvPxBuildUpLips.clear();
+	AvPxBuildUpFloors.clear();
+	AvPxBuildUpWalls.clear();
+	AvPxBuildUpRocks.clear();
+	AvPxBuildUpWallTops.clear();
+	AvPxBuildUpBareFaces.clear();
+	WallTopsInCell().clear();
+	RocksInCell().clear();
+	WallTopsPlace() = { 0.0, 0.0, 0.0 };
+	AvPxBuildUpDoorBoxes.clear();
+	snowCap.clear();
+	waterDepth.clear();
+	snowShare.clear();
+	relief.clear();
+	underCover = UnderCoverKept();
+	floorsKept = FloorsKept();
+	snowDepth.clear();
+	falling.clear();
+	links.clear();
+	AvPxBuildUpTime = 0.0;
+	owed = 0.0;
+	AvPxBuildUpLayers = kAvPxBuildUpNone;
+	waterMaterial = false;   // decided again below for this level; a level with no weather is never water
+	cardMaterialKind = kAvPxCardMaterialSnow;
+
+	AvPxWeatherAsk const &ask = AvPxWeather_Ask();
+
+	if (ask.kind == AvPxWeatherAsk::None)
+	{
+		return;
+	}
+
+	AvPxBuildUpLayers = ask.kind == AvPxWeatherAsk::Snow ? kAvPxBuildUpSnow : kAvPxBuildUpFlood;
+
+	// THE CARD'S MATERIAL (card_material.h): water on the card is rain, the card and the cut, with snow's machinery (its maps, its card inputs, its ground pass); the card alone steps it
+	// (StepNow says why); it is asked by the launch word and turned down, said once, when one of those is missing
+	{
+		bool const wanted = AvPxCardMaterial_IsWater(AvPxCardMaterial_Asked());
+
+		waterMaterial = wanted && ask.kind == AvPxWeatherAsk::Rain && AvPxSnowCard_On() && AvPxSnowCover_Cut();
+
+		if (wanted && !waterMaterial)
+		{
+			LogString(std::string("AvPx card material: water was asked (-rendercardmaterial=water) but it needs rain (-renderweather=rain), the card (-rendersnowcard) and the cut (-rendersnowcover=cut): ") +
+				(ask.kind != AvPxWeatherAsk::Rain ? "the weather is not rain" : (!AvPxSnowCard_On() ? "the card is off" : "the cut is off")) + ", so it stays as it was");
+		}
+
+		cardMaterialKind = waterMaterial ? AvPxCardMaterial_Asked() : kAvPxCardMaterialSnow;
+		AvPxCardMaterialNumbers const numbers = AvPxCardMaterial_Numbers(cardMaterialKind);
+
+		waterRainMmPerHour = waterMaterial ? numbers.rainMmPerHour : 0.0;
+		subStep = AvPxCardMaterial_StepSecondsOf(numbers, cardMaterialKind);   // the table's step, or the water's with -dev -rendercardsteps=N (card_material.h)
+		mostSubSteps = AvPxCardMaterial_MostStepsOf(numbers, cardMaterialKind);
+
+		if (waterMaterial)
+		{
+			AvPxBuildUpLayers |= kAvPxBuildUpSnow;
+		}
+	}
+	int const multiplier = ask.buildUp >= 1 && ask.buildUp <= 3600 ? ask.buildUp : 1;
+	double const fullDepth = AvPxBuildUpLayers == kAvPxBuildUpSnow ? kAvPxSnowFullDepth : kAvPxWaterFullDepth;
+	rate = waterRainMmPerHour > 0.0 ? waterRainMmPerHour * multiplier / 3600.0 : fullDepth * multiplier / 3600.0;   // water on the card: its own rain times the multiplier, as the old line multiplied its full depth
+
+	// NO RAIN FEEDS THE WATER, when a run asks so (-dev -renderwaternorain; water_taps.h): its own switch, since a rain of 0 above means the build-up's own rate. The
+	// card is then fed nothing from the sky and only the sources bring water (the rain is still drawn falling)
+	if (waterMaterial && AvPxWaterTaps::NoRain())
+	{
+		rate = 0.0;
+		LogString("AvPx water taps: no rain feeds the water on the card (-renderwaternorain): only the sources bring it");
+	}
+
+	// the trails: a window round the player (or the level's middle until the player is known), all of it unchanged
+	AvPxTrail = AvPxTrailMap();
+	trailChange.clear();
+	walkers.clear();
+	waveBodies.clear();
+	waveFrames = 0;
+	AvPxBuildUpCardInputs.wavesSize = 0;
+	AvPxBuildUpCardInputs.wavesShiftX = AvPxBuildUpCardInputs.wavesShiftZ = 0;
+	AvPxBuildUpCardInputs.wavesOwed = 0.0;
+	AvPxBuildUpCardInputs.bodies.clear();
+	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = objectsStamped = objectsPastCap = 0;
+
+	if ((AvPxBuildUpLayers & kAvPxBuildUpSnow) && !waterMaterial)
+	{
+		AvPxTrail.size = kAvPxTrailSize;
+		AvPxTrail.cellSize = kAvPxTrailCell;
+		AvPxTrail.top.assign((size_t)kAvPxTrailSize * (size_t)kAvPxTrailSize, (uint16_t)kAvPxTrailNoChange);
+		trailChange.assign((size_t)kAvPxTrailSize * (size_t)kAvPxTrailSize, 0.0f);
+		double const half = 0.5 * kAvPxTrailSize * kAvPxTrailCell;
+		double const px = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vx : 0.0;
+		double const pz = Player && Player->ObStrategyBlock && Player->ObStrategyBlock->DynPtr ? Player->ObStrategyBlock->DynPtr->Position.vz : 0.0;
+		AvPxTrail.originX = (int)(std::floor((px - half) / kAvPxTrailCell) * kAvPxTrailCell);
+		AvPxTrail.originZ = (int)(std::floor((pz - half) / kAvPxTrailCell) * kAvPxTrailCell);
+		AvPxTrail.version = 1;
+	}
+	meanSnow = 0.0;
+	meanWater = 0.0;
+
+	int64_t const makeStarted = Platform_Ticks();
+	std::vector<AlienWaysPolygon> polygons;
+	std::vector<AlienWaysRange> ranges;
+	std::vector<AlienWaysLevelDoor> doors;
+	AlienWaysLevelCounts counts;
+	char const *const why = AlienWaysLevel_List(&polygons, &ranges, &doors, &counts);
+
+	if (why)
+	{
+		LogString(std::string("AvPx build-up: no maps, as the level's polygons can't be listed (") + why + ")");
+		return;
+	}
+
+	// THE DOORS AS THEY STAND (2026-12-22): the listing has every module in its own shape, and a morph door's own shape is its OPEN frame (frame 0;
+	// avpx_rain_doors.h), while every door starts SHUT. Read so, a shut hatch in a roof was a hole: the sky lines fell through it to the floor inside, snow
+	// built up there, and the roof round it was an edge with balls along it. So the level is read as the sky's volumes and the exact cut read it, from
+	// one list (AvPxSkyLevelPolygons, sky_volumes.h, made by AvPxRain_BuildRoofs before this): every door module replaced by its whole shape SHUT, only
+	// its moving faces carrying the door's number. A shut door is then a floor that takes snow, and a roof over what is under it. The map is made once,
+	// so a door that opens later keeps its shut place here (the log says so)
+	std::vector<AlienWaysPolygon> const &shutLevel = AvPxSkyLevelPolygons();
+	bool const doorsShut = !shutLevel.empty();
+
+	if (doorsShut)
+	{
+		polygons = shutLevel;
+	}
+
+	long long doorFacesListed = 0;
+
+	// (and the level's own lowest and highest corner, for the card: every ground the map finds lies on one of these polygons)
+	levelLeastY = 1;
+	levelMostY = 0;
+
+	for (AlienWaysPolygon const &p : polygons)
+	{
+		doorFacesListed += p.door != 0 ? 1 : 0;
+
+		for (int k = 0; k < p.corners && k < kAlienWaysMostCorners; k++)
+		{
+			bool const first = levelLeastY > levelMostY;
+
+			levelLeastY = first ? p.y[k] : std::min<long long>(levelLeastY, p.y[k]);
+			levelMostY = first ? p.y[k] : std::max<long long>(levelMostY, p.y[k]);
+		}
+	}
+
+	long long totalOpen = 0, leftToAnother = 0;
+	int flushLips = 0, pastCap = 0, acrossLips = 0;
+	long long noFloorNothing = 0, noFloorMissed = 0, throughCracks = 0;
+	int floorsFromBelow = 0;
+	long long lidsPassed = 0;
+	long long steepCells = 0;   // open cells on a face too steep to lay snow on
+	std::map<int, int> floorOf;   // the level's polygon -> its one entry in AvPxBuildUpFloors
+	std::vector<std::vector<std::vector<int> > > allBuckets;   // per map, per cell: the polygons near it, which the edges' wall test reads
+	std::vector<std::vector<uint8_t> > allNothingUnder;        // per map, per cell: 1 where the sky line found nothing (closed for that alone: an edge may look past it)
+
+	// THE MAP (MakeTheMap, above): made in one place, before the snow's work, which reads it. Then the names that work reads, as they were
+	MapMade made;
+
+	if (!MakeTheMap(polygons, doorsShut, doorFacesListed, totalOpen, leftToAnother, noFloorNothing, floorsFromBelow, lidsPassed, steepCells, floorOf, allBuckets, allNothingUnder,
+	                &made))
+	{
+		return;
+	}
+
+	int const count = made.count;
+	long long const yLow = made.yLow, yHigh = made.yHigh;
+	int const weathered = made.weathered;
+	long long const cell = made.cell, originX = made.originX, originZ = made.originZ, cellsX = made.cellsX, cellsZ = made.cellsZ;
+	size_t const cells = made.cells;
+	int const floorsNearOnly = made.floorsNearOnly;
+	int const fine = made.fine;
+	AvPxBuildUpModule &m = AvPxBuildUpModules[0];   // the map MakeTheMap kept, its list's only one: the snow below reads it as it read the local it was
 
 	// THE WALLS AND THE DRIFTS AGAINST THEM (2026-12-22: snow on the walls, and a drift at their foot). Each wall-kind polygon whose foot stands on an
 	// open cell is listed for the drawing (AvPxBuildUpWall), and the open cells in front of it, out to kDriftReach, take a bigger share of the snowfall
@@ -4454,222 +4901,6 @@ void AvPxBuildUp_Make()
 		std::to_string(tallestBoulder) + " mm) and " + std::to_string(cliffsFound) + " cliffs (the lowest " + std::to_string(lowestCliff) +
 		" mm); the boulders' faces by cell for the stream: " + std::to_string(rocksTooWide) + " too wide to look for, " + std::to_string(rocksPastCellCap) + " past a cell's cap");
 
-	// THE FLOORS' OUTER EDGES (2026-12-22, for the snow as one mesh rounded at its rims): an edge of a listed floor is a SEAM when it lies along another
-	// floor's edge (points a quarter, half and three quarters along it within 2 cm of one, across, and 5 cm in height: shared edges and T-joins alike),
-	// and OUTER otherwise, where the snow really ends. Each floor keeps a flag per edge; the log says how many of each and how long
-	{
-		int64_t const edgesStarted = Platform_Ticks();
-		struct Segment
-		{
-			double x0, y0, z0, x1, y1, z1;
-			int floor;
-		};
-
-		std::vector<Segment> segments;
-		double const gridCell = 2000.0;
-		std::map<std::pair<long long, long long>, std::vector<int> > grid;   // the segments near each 2 m square
-
-		for (size_t fi = 0; fi < AvPxBuildUpFloors.size(); fi++)
-		{
-			AvPxBuildUpFloor const &f = AvPxBuildUpFloors[fi];
-
-			for (int i = 0; i < f.corners; i++)
-			{
-				int const j = (i + 1) % f.corners;
-				Segment s = { (double)f.x[i], (double)f.y[i], (double)f.z[i], (double)f.x[j], (double)f.y[j], (double)f.z[j], (int)fi };
-				int const k = (int)segments.size();
-				segments.push_back(s);
-				long long const gx0 = (long long)std::floor(std::min(s.x0, s.x1) / gridCell), gx1 = (long long)std::floor(std::max(s.x0, s.x1) / gridCell);
-				long long const gz0 = (long long)std::floor(std::min(s.z0, s.z1) / gridCell), gz1 = (long long)std::floor(std::max(s.z0, s.z1) / gridCell);
-
-				for (long long gz = gz0; gz <= gz1 && gz - gz0 < 64; gz++)
-				{
-					for (long long gx = gx0; gx <= gx1 && gx - gx0 < 64; gx++)
-					{
-						grid[std::make_pair(gx, gz)].push_back(k);
-					}
-				}
-			}
-		}
-
-		// how far a point is from a segment, across (in x, z) and in height at the nearest place along it
-		auto nearSegment = [](Segment const &s, double x, double y, double z) -> bool
-		{
-			double const dx = s.x1 - s.x0, dz = s.z1 - s.z0, length2 = dx * dx + dz * dz;
-
-			if (length2 < 1.0)
-			{
-				return false;
-			}
-
-			double t = ((x - s.x0) * dx + (z - s.z0) * dz) / length2;
-			t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
-			double const px = s.x0 + dx * t, pz = s.z0 + dz * t, py = s.y0 + (s.y1 - s.y0) * t;
-			return (x - px) * (x - px) + (z - pz) * (z - pz) <= 20.0 * 20.0 && std::fabs(y - py) <= 50.0;
-		};
-
-		long long seams = 0, outers = 0;
-		double seamLength = 0.0, outerLength = 0.0;
-		size_t k = 0;   // the segments were listed floor by floor, edge by edge: k walks them in that order
-
-		for (AvPxBuildUpFloor &f : AvPxBuildUpFloors)
-		{
-			for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
-			{
-				f.outer[i] = 0;
-			}
-
-			for (int i = 0; i < f.corners && k < segments.size(); i++, k++)
-			{
-				Segment const &s = segments[k];
-				double const length = std::sqrt((s.x1 - s.x0) * (s.x1 - s.x0) + (s.z1 - s.z0) * (s.z1 - s.z0));
-				bool shared = true;
-
-				for (double t : { 0.25, 0.5, 0.75 })
-				{
-					double const x = s.x0 + (s.x1 - s.x0) * t, y = s.y0 + (s.y1 - s.y0) * t, z = s.z0 + (s.z1 - s.z0) * t;
-					bool found = false;
-					auto const at = grid.find(std::make_pair((long long)std::floor(x / gridCell), (long long)std::floor(z / gridCell)));
-
-					if (at != grid.end())
-					{
-						for (int other : at->second)
-						{
-							if (segments[(size_t)other].floor != s.floor && nearSegment(segments[(size_t)other], x, y, z))
-							{
-								found = true;
-								break;
-							}
-						}
-					}
-
-					shared = shared && found;
-				}
-
-				f.outer[i] = shared ? 0 : 1;
-				(shared ? seams : outers)++;
-				(shared ? seamLength : outerLength) += length;
-			}
-		}
-
-		LogString("AvPx build-up: the floors' edges: " + std::to_string(seams + outers) + " in all (" + std::to_string((long long)((seamLength + outerLength) / 1000.0))
-			+ " m), " + std::to_string(seams) + " seams along another floor (" + std::to_string((long long)(seamLength / 1000.0)) + " m), " + std::to_string(outers)
-			+ " outer, where the snow ends (" + std::to_string((long long)(outerLength / 1000.0)) + " m); found in "
-			+ std::to_string(1000.0 * (double)(Platform_Ticks() - edgesStarted) / (double)Platform_TicksPerSecond()) + " ms");
-	}
-
-	// THE FINE OPEN MASK (2026-12-22): each cell cut in fine x fine subcells (25 cm), each with its own sky line at its middle (a little off it, as the
-	// cells' are), open where it meets a face inside a weathered module's box. The snow's edge follows it, so a diagonal roof's outline is no staircase
-	// of whole cells. Made once; it moves no depth
-	int const fine = 4;
-	int64_t const fineStarted = Platform_Ticks();
-	long long fineOpen = 0;
-	m.fine = fine;
-	m.openFine.assign(cells * (size_t)(fine * fine), 0);
-
-	for (int cz = 0; cz < m.cellsZ; cz++)
-	{
-		for (int cx = 0; cx < m.cellsX; cx++)
-		{
-			size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
-
-			for (int j = 0; j < fine; j++)
-			{
-				for (int i = 0; i < fine; i++)
-				{
-					double const x = m.originX + (cx + (i + 0.5) / fine) * m.cellSize + 1.3, z = m.originZ + (cz + (j + 0.5) / fine) * m.cellSize + 0.7;
-					double ground = 0.0;
-					int16_t face[3];
-					bool fromBelow = false;
-					long long lidsHere = 0;
-
-					if (TopFaceAt(polygons, buckets[c], x, z, lineStart, (double)yHigh, &ground, face, &fromBelow, &lidsHere) < 0)
-					{
-						continue;
-					}
-
-					bool inside = false;
-
-					for (int r = 0; r < count && !inside; r++)
-					{
-						AvPxRainModule const &rain = AvPxRainModules[r];
-						inside = x >= rain.xMin && x <= rain.xMax && z >= rain.zMin && z <= rain.zMax && ground >= rain.yMin - 2.0 && ground <= rain.yMax + 2.0;
-					}
-
-					if (inside)
-					{
-						m.openFine[((size_t)cz * fine + j) * (size_t)m.cellsX * fine + (size_t)cx * fine + i] = 255;
-						fineOpen++;
-					}
-				}
-			}
-		}
-	}
-
-	LogString("AvPx build-up: the fine open mask: " + std::to_string(fineOpen) + " of " + std::to_string(cells * (size_t)(fine * fine)) + " subcells of "
-		+ std::to_string(m.cellSize / fine) + " units open, made in " + std::to_string(1000.0 * (double)(Platform_Ticks() - fineStarted) / (double)Platform_TicksPerSecond()) + " ms");
-
-	// THE TAPER (2026-12-22, for the stencil cover): for every subcell of the fine mask, how far it lies from the nearest closed one, so the snow's
-	// thickness can fall smoothly to nothing at every cover line. The mask itself is 0 or 1, and read at a triangle's corners it steps somewhere inside
-	// the triangle, in teeth along a beam; a distance changes at most a subcell's width from one subcell to the next, so read the same way it never
-	// steps. Two passes over the grid (a chamfer: each subcell takes its already-measured neighbours' distance plus the step to them, 1 subcell
-	// straight or 1.414 across; within a few percent of the true distance), forward then back. Beyond the map counts as closed. The distance is
-	// measured to the line between an open subcell and a closed one (half a subcell less than between their middles), and kept 0 to 255 over
-	// kAvPxSnowTaper. Made once; it moves no depth
-	{
-		int64_t const taperStarted = Platform_Ticks();
-		int const rowLength = m.cellsX * fine, rows = m.cellsZ * fine;
-		size_t const subcells = (size_t)rowLength * (size_t)rows;
-		float const unmeasured = 1.0e9f;
-		std::vector<float> steps(subcells, unmeasured);   // in subcells, to the middle of the nearest closed one
-
-		for (size_t s = 0; s < subcells; s++)
-		{
-			steps[s] = m.openFine[s] ? unmeasured : 0.0f;
-		}
-
-		// a subcell's neighbour, or beyond the map (closed: 0)
-		auto stepsAt = [&](int x, int z) -> float
-		{
-			return x < 0 || z < 0 || x >= rowLength || z >= rows ? 0.0f : steps[(size_t)z * (size_t)rowLength + (size_t)x];
-		};
-
-		float const across = 1.41421356f;
-
-		for (int z = 0; z < rows; z++)
-		{
-			for (int x = 0; x < rowLength; x++)
-			{
-				float &here = steps[(size_t)z * (size_t)rowLength + (size_t)x];
-				here = std::min(here, std::min(std::min(stepsAt(x - 1, z) + 1.0f, stepsAt(x, z - 1) + 1.0f), std::min(stepsAt(x - 1, z - 1) + across, stepsAt(x + 1, z - 1) + across)));
-			}
-		}
-
-		for (int z = rows - 1; z >= 0; z--)
-		{
-			for (int x = rowLength - 1; x >= 0; x--)
-			{
-				float &here = steps[(size_t)z * (size_t)rowLength + (size_t)x];
-				here = std::min(here, std::min(std::min(stepsAt(x + 1, z) + 1.0f, stepsAt(x, z + 1) + 1.0f), std::min(stepsAt(x + 1, z + 1) + across, stepsAt(x - 1, z + 1) + across)));
-			}
-		}
-
-		double const subMm = (double)m.cellSize / fine;
-		long long tapered = 0;
-		m.openTaper.assign(subcells, 0);
-
-		for (size_t s = 0; s < subcells; s++)
-		{
-			double const toLine = steps[s] > 0.0f ? ((double)steps[s] - 0.5) * subMm : 0.0;   // to the cover line, not to the closed subcell's middle
-			double const share = std::min(1.0, std::max(0.0, toLine / (double)kAvPxSnowTaper));
-			m.openTaper[s] = (uint8_t)std::lround(255.0 * share);
-			tapered += m.openFine[s] && share < 1.0 ? 1 : 0;
-		}
-
-		LogString("AvPx build-up: the taper (" + std::to_string(kAvPxSnowTaper) + " mm from every cover line): " + std::to_string(tapered)
-			+ " open subcells thinned toward a cover line, made in " + std::to_string(1000.0 * (double)(Platform_Ticks() - taperStarted) / (double)Platform_TicksPerSecond()) + " ms");
-	}
-
 	std::vector<float> share(cells, 1.0f);
 	std::vector<float> cap(cells, (float)kAvPxSnowFullDepth);
 	int driftCells = 0;
@@ -4685,185 +4916,11 @@ void AvPxBuildUp_Make()
 		}
 	}
 
-	allBuckets.push_back(std::move(buckets));
-	allNothingUnder.push_back(std::move(nothingUnder));
 	waterDepth.push_back(std::vector<double>(cells, 0.0));
 	snowDepth.push_back(std::vector<double>(cells, 0.0));
 	snowShare.push_back(std::move(share));
 	snowCap.push_back(std::move(cap));
 
-	// PUDDLES FIRST IN THE LOW PLACES (2026-12-22): the level's floors are flat at the scale of a puddle, so rain falling evenly would rise as one even
-	// sheet. Each cell's ground has a small fixed unevenness for the water alone (a smooth world noise, bumps about 3 m and 1 m apart, -50 to +50
-	// units; y grows down, so + is lower): the water runs into the small hollows first, and the puddles grow and join as it floods. It moves no
-	// drawn ground and nothing else reads it
-	std::vector<float> uneven(cells, 0.0f);
-
-	for (int cz = 0; cz < m.cellsZ; cz++)
-	{
-		for (int cx = 0; cx < m.cellsX; cx++)
-		{
-			double const x = originX + (cx + 0.5) * (double)cell, z = originZ + (cz + 0.5) * (double)cell;
-			double const n = 0.65 * Smooth01(x - 2311.0, z + 977.0, 3000.0) + 0.35 * Smooth01(x + 4561.0, z - 1213.0, 1000.0);
-			uneven[(size_t)cz * (size_t)cellsX + (size_t)cx] = (float)((n - 0.5) * 100.0);
-		}
-	}
-
-	// WATER UNDER COVER (FindUnderCover): with water on the card, each cell's second ground and the table of neighbours are worked out, kept for the card's inputs, and logged
-	if (waterMaterial && !allBuckets.empty() && !allNothingUnder.empty())
-	{
-		std::vector<int> secondPolygon;
-
-		FindUnderCover(polygons, allBuckets.back(), allNothingUnder.back(), firstFaceY, m, uneven, AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit, &secondPolygon);
-
-		// THE FLOORS UNDER COVER ARE LISTED TOO, for water only: the polygons second grounds lie on (a room's floor, which no line from the sky ever met) join the
-		// level's floors, so the exact cut cuts them like any floor (everything over them covers them: no open piece, all covered) and the ground under cover is laid
-		// from them. With snow they are not listed, and snow's floors, their ends and their seams are what they were. A steep face is no floor to lay on, as under
-		// the sky. Listed after the floors' edges were worked out: none of their edges is an end of the snow
-		long long const kMostFloorsUnderCover = 65536;   // (Tao 3) past it the rest are not listed, counted
-		long long listed = 0, alreadyFloors = 0, steepUnder = 0, pastTheMost = 0, listedBeside = 0, listedByFloors = 0;
-
-		// lists the level's polygon k as a floor of the water's ground under cover, unless it is one already, too steep to lay on, or past the most. True when listed
-		auto listFloorUnderCover = [&](int k, bool counted)
-		{
-			if (k < 0 || (size_t)k >= polygons.size())
-			{
-				return false;
-			}
-
-			if (floorOf.find(k) != floorOf.end())
-			{
-				alreadyFloors += counted ? 1 : 0;
-				return false;
-			}
-
-			AlienWaysPolygon const &p = polygons[(size_t)k];
-			double n[3];
-			FaceOf(p, n);
-			double const s = n[1] > 0.0 ? -1.0 : 1.0;
-
-			if (p.corners < 3 || s * n[1] * 1000.0 > -(double)kSteepUp)
-			{
-				steepUnder += counted ? 1 : 0;
-				return false;
-			}
-
-			if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)
-			{
-				pastTheMost++;
-				return false;
-			}
-
-			AvPxBuildUpFloor f = {};
-			f.module = 0;
-			f.corners = std::min(p.corners, kAvPxBuildUpFloorMostCorners);
-
-			for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
-			{
-				f.x[i] = i < f.corners ? p.x[i] : 0;
-				f.y[i] = i < f.corners ? p.y[i] : 0;
-				f.z[i] = i < f.corners ? p.z[i] : 0;
-			}
-
-			f.faceX = (int)std::lround(s * n[0] * 1000.0);
-			f.faceY = (int)std::lround(s * n[1] * 1000.0);
-			f.faceZ = (int)std::lround(s * n[2] * 1000.0);
-			floorOf[k] = (int)AvPxBuildUpFloors.size();
-			AvPxBuildUpFloors.push_back(f);
-			return true;
-		};
-
-		for (size_t c = 0; c < secondPolygon.size(); c++)
-		{
-			listed += listFloorUnderCover(secondPolygon[c], true) ? 1 : 0;
-		}
-
-		// AND THE OTHER FLOORS OF THE SAME GROUND IN EACH SUCH CELL (2026-12-23, asked about in these words, relayed: "Multiple marks on stairs, it's discontinuous
-		// slabs of water"). A cell's second ground is ONE polygon, the one under the cell's middle. A stair has three or four treads to a cell, each a polygon of
-		// its own: only the tread under the middle was a floor of the water's ground, so it alone was laid, one slab of water a metre, and the treads between were
-		// bare. So every polygon looking up that lies in the cell under its first face, with its plane at the cell's middle within the ground builder's own "the
-		// same ground" of the second ground (FloodSnow::kSameGround, the figure the sharing-out gives a part to the second sheet by), is listed too: the other
-		// treads, the floor's other polygons a cell's middle misses. What comes with it, said: a thing's flat top that near the floor (a low crate, a kerb) is
-		// such a floor too, and is wet with its cell's water
-		std::vector<std::vector<int> > const &underBuckets = allBuckets.back();
-
-		for (size_t c = 0; c < m.under.size() && c < underBuckets.size() && c < firstFaceY.size(); c++)
-		{
-			if (!m.under[c])
-			{
-				continue;
-			}
-
-			double const x = originX + ((double)(c % (size_t)cellsX) + 0.5) * (double)cell, z = originZ + ((double)(c / (size_t)cellsX) + 0.5) * (double)cell;
-			double const low = originX + (double)(c % (size_t)cellsX) * (double)cell, lowZ = originZ + (double)(c / (size_t)cellsX) * (double)cell;
-
-			for (int k : underBuckets[c])
-			{
-				if (k < 0 || (size_t)k >= polygons.size())
-				{
-					continue;
-				}
-
-				AlienWaysPolygon const &p = polygons[(size_t)k];
-
-				if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || IsNaN(p.up) || !(p.up > 0.0f) || p.corners < 3)
-				{
-					continue;   // as the second ground itself is chosen: a face looking up that the game draws
-				}
-
-				// it reaches into the cell's own square (its box does), and its plane at the cell's middle is the second ground's, under the first face
-				double boxLow[2] = { (double)p.x[0], (double)p.z[0] }, boxHigh[2] = { (double)p.x[0], (double)p.z[0] };
-
-				for (int i = 1; i < p.corners && i < kAlienWaysMostCorners; i++)
-				{
-					boxLow[0] = std::min(boxLow[0], (double)p.x[i]);
-					boxHigh[0] = std::max(boxHigh[0], (double)p.x[i]);
-					boxLow[1] = std::min(boxLow[1], (double)p.z[i]);
-					boxHigh[1] = std::max(boxHigh[1], (double)p.z[i]);
-				}
-
-				if (boxHigh[0] <= low || boxLow[0] >= low + (double)cell || boxHigh[1] <= lowZ || boxLow[1] >= lowZ + (double)cell)
-				{
-					continue;
-				}
-
-				double n[3];
-				FaceOf(p, n);
-
-				if (std::fabs(n[1]) < 1e-6)
-				{
-					continue;
-				}
-
-				double const y = (double)p.y[0] - (n[0] * (x - (double)p.x[0]) + n[2] * (z - (double)p.z[0])) / n[1];
-
-				if (!(std::fabs(y - (double)m.underY[c]) <= (double)FloodSnow::kSameGround) || y < (double)firstFaceY[c] + 2.0)
-				{
-					continue;
-				}
-
-				listedBeside += listFloorUnderCover(k, false) ? 1 : 0;
-			}
-		}
-
-		// AND, WITH THE FLOORS ASKED (-dev -rendercardfloors), EVERY FLOOR THAT HOLDS A PLACE ON A LATER SHEET: a sheet a floor gives a floor its sheet whether or not
-		// it is some cell's second ground, and the drawing lays each sheet from the cut's pieces of its floors. A floor that is only ever the third of its cells (a
-		// floor under the room under the cover) was never listed, so the cut had no piece of it and its sheet no mesh, though the card held its water
-		bool const floorsByPlace = AvPxCardFloors_Asked() && floorsKept.made && floorsKept.fits;
-
-		for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())
-		{
-			listedByFloors += listFloorUnderCover(k, false) ? 1 : 0;
-		}
-
-		LogString("AvPx under cover: the floors second grounds lie on: " + std::to_string(listed) + " listed for the water's ground under cover (no line from the sky met them), "
-			+ std::to_string(alreadyFloors) + " cells on a floor already listed, " + std::to_string(steepUnder) + " on a face too steep to lay on, " + std::to_string(pastTheMost) + " past the most; and "
-			+ std::to_string(listedBeside) + " more floors of the same ground in those cells that no cell's middle lies on (a stair's other treads, a floor's other polygons)"
-			+ (floorsByPlace ? "; and " + std::to_string(listedByFloors) + " more that hold a place on a sheet after the first, of " + std::to_string(floorsKept.underPolygons.size())
-				+ " such (a sheet a floor: a third floor, a deeper one)" : std::string("")));
-	}
-
-	relief.push_back(std::move(uneven));
-	AvPxBuildUpModules.push_back(std::move(m));
 
 	// THE NEIGHBOURS AND THE EDGES, over every map at once, so water crosses from one module's map to the next. For each open cell and each of its
 	// four sides, the neighbour is the cell beside it in its own map when that one is open; otherwise (past the map's border, or a cell the overlap
