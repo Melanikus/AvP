@@ -213,18 +213,38 @@ static void WritingAndReadingBack()
 
 	Check(Read(n.data(), (int)n.size(), &back, &why) && back.flow == 0, "a flow of 0 is a tap that pours nothing, and is kept");
 
-	// a turn a tool saved a rounding step off 1 long: kept, and made 1 long
+	// a turn a tool saved a rounding step off 1 long: kept as it is stored, and made 1 long where it is used
 	std::vector<unsigned char> o = Written(ASource());
+	double q[4] = { 0.0, 0.0, 0.0, 0.0 };
 
 	PutFloat(&o, kTurnAt + 0, 0.0f);
 	PutFloat(&o, kTurnAt + 12, 1.009f);
-	Check(Read(o.data(), (int)o.size(), &back, &why) && fabs((double)back.turn[3] - 1.0) < 1.0e-6, "a turn 1.009 long is kept and made 1 long");
+	Check(Read(o.data(), (int)o.size(), &back, &why) && back.turn[3] == 1.009f && back.turn[0] == 0.0f, "a turn 1.009 long is kept as it is stored");
+	TurnOneLong(back, q);
+	Check(fabs(q[3] - 1.0) < 1.0e-9 && q[0] == 0.0 && q[1] == 0.0 && q[2] == 0.0, "and TurnOneLong makes it 1 long");
+	TurnOneLong(ADrain(), q);
+	Check(q[0] == 0.0 && q[1] == 0.0 && q[2] == 0.0 && q[3] == 1.0, "a drain's turn, used, is unturned");
 
-	// a drain's turn of -0: its bits are not 0, but it is 0
+	// READ, THEN WRITTEN BACK, CHANGES NO BYTE: the editor writes back what it did not touch
+	{
+		std::vector<std::vector<unsigned char> > const items = { s, d, o, r, e, n };
+		bool same = true;
+
+		for (std::vector<unsigned char> const &item : items)
+		{
+			std::vector<unsigned char> again((size_t)kBodyBytes, 0xEE);
+
+			same = same && Read(item.data(), (int)item.size(), &back, &why) && Write(back, again.data(), &why) && again == item;
+		}
+
+		Check(same, "six taps read and written back are the same bytes, a turn 1.009 long among them");
+	}
+
+	// a drain's turn of -0: the writer never writes it, and written back it would change a byte
 	std::vector<unsigned char> z = Written(ADrain());
 
 	PutNumber(z.data(), kTurnAt + 8, (int32_t)0x80000000u);
-	Check(Read(z.data(), (int)z.size(), &back, &why), "a drain's turn holding -0 is four 0, and is kept");
+	RefusedBytes(z, "drain", "a drain whose turn's z is -0");
 
 	// A NEWER LAYOUT: read for the fields this game knows, the rest skipped by the item's size
 	std::vector<unsigned char> newer = Written(ASource());
@@ -387,7 +407,23 @@ static void TheItemItself()
 
 	Check(!Read(nullptr, kBodyBytes, &tap, &why) && Says(why, "short") && IsUnread(tap), "no bytes at all are left out");
 	Check(!Read(good.data(), 3, &tap, &why) && Says(why, "version") && IsUnread(tap), "3 bytes, no room for a version, are left out");
-	Check(!Read(good.data(), 88, &tap, &why) && Says(why, "92") && IsUnread(tap), "88 bytes of layout 1 are left out");
+	bool shortOut = true;
+
+	for (int bytes = 4; bytes < kBodyBytes; bytes++)
+	{
+		std::vector<unsigned char> const cut(good.begin(), good.begin() + bytes);
+
+		tap = ASource();
+		shortOut = shortOut && !Read(cut.data(), (int)cut.size(), &tap, &why) && Says(why, "shorter than layout 1's 92") && IsUnread(tap);
+	}
+
+	Check(shortOut, "every size from 4 to 91 bytes of layout 1 is left out, before any field is read");
+
+	std::vector<unsigned char> newerCut = good;
+
+	PutNumber(newerCut.data(), 0, 2);
+	newerCut.resize(88);
+	RefusedBytes(newerCut, "92", "a layout 2 item of 88 bytes");
 
 	std::vector<unsigned char> body = good;
 
@@ -463,6 +499,8 @@ static void TheLevelsList()
 	std::vector<unsigned char> const a = Written(first), b = Written(second);
 
 	Check(Take(&two, a.data(), (int)a.size(), &why), "a first tap with id 7 is taken");
+	Check(Says(WhyNotIn(two, second), "id 7") && WhyNotIn(two, ADrain()).empty(), "the editor's own question (WhyNotIn) refuses a second id 7 and lets id 8 join");
+	Check(Says(WhyNotIn(level, more), "64 water drains") && Says(WhyNotIn(level, ASource()), "64 water sources"), "and refuses a 65th source or drain in the reader's words");
 	Check(!Take(&two, b.data(), (int)b.size(), &why) && Says(why, "id 7") && two.taps.size() == 1u && two.drains == 0 && two.leftOut == 1,
 		"a second tap with id 7 is left out, counted, saying \"" + why + "\"");
 
