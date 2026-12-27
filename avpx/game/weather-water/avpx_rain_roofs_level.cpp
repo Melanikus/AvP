@@ -2531,13 +2531,22 @@ void AvPxRainDoors_TellCounts()
 	// the level as the sky sees it, its doors shut (AvPxRain_BuildRoofs made it just before)
 	std::vector<AlienWaysPolygon> const &shutLevel = AvPxSkyLevelPolygons();
 	DoorSum levelSum;
+	unsigned long long anyOrder = 0;   // each polygon's own sum, added: the same for the same polygons in any order
 	long long levelCorners = 0;
 
 	for (AlienWaysPolygon const &p : shutLevel)
 	{
+		DoorSum one;
+
 		AddPolygon(&levelSum, p);
+		AddPolygon(&one, p);
+		anyOrder += one.value;
 		levelCorners += p.corners;
 	}
+
+	char anyOrderText[24];
+
+	snprintf(anyOrderText, sizeof(anyOrderText), "%016llx", anyOrder);
 
 	// the real modules' boxes, in the module array's order (as AddEveryModuleToTheWeather takes each)
 	DoorSum boxSum;
@@ -2564,7 +2573,7 @@ void AvPxRainDoors_TellCounts()
 	}
 
 	LogString("AvPx doors count: the level: " + std::to_string(doors.size()) + " doors, " + std::to_string(withMorph) + " with a morph control; as the sky sees it, its doors shut: "
-	          + std::to_string(shutLevel.size()) + " polygons, " + std::to_string(levelCorners) + " corners, sum " + levelSum.Hex() + "; " + std::to_string(boxes)
+	          + std::to_string(shutLevel.size()) + " polygons, " + std::to_string(levelCorners) + " corners, sum " + levelSum.Hex() + " (in any order " + anyOrderText + "); " + std::to_string(boxes)
 	          + " real modules, boxes sum " + boxSum.Hex() + "; " + std::to_string(AvPxRainModuleCount) + " raining modules (" + std::to_string(AvPxRainModulesByRecord)
 	          + " by the level's records); the sky " + (AvPxRainSkyKnown ? "at y " + std::to_string(AvPxRainSky) : std::string("not worked out")));
 }

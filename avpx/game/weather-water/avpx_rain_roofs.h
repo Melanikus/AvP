@@ -103,7 +103,7 @@ void AvPxRain_BuildRoofs();
 // -renderdoorcount in the game and by the editor's own switch; StartGame (game.cpp) tells it right after AvPxRain_BuildRoofs. One log line a door: its
 // module's number, whether its morph control is there, its open and shut shapes' numbers, how many of its faces move, and a sum of its shut polygons'
 // corners in their order; then one line for the level: its doors, the polygons of the level with its doors shut (AvPxSkyLevelPolygons) and a sum of all
-// their corners and door numbers, its real modules' boxes and their sum, the raining modules (and how many a record named), and the sky's height.
+// their corners and door numbers (in their order, and in any order), its real modules' boxes and their sum, the raining modules (and how many a record named), and the sky's height.
 // Two programs whose lines are the same hold the same doors shut the same way. It reads only; it changes nothing
 bool &AvPxRainDoors_CountAsked();
 void AvPxRainDoors_TellCounts();
