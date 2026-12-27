@@ -44,8 +44,10 @@ namespace AvPxWaterColumn
 	double const kFootSpread = 1.2;            // the foot is this much wider than the column there, where the water strikes (floodSnowColumn.vsh kFootSpread)
 	double const kStirSpeed = 2500.0;          // mm a second: how fast each stirrer goes round under a column (a look's number)
 	int const kStirrers = 3;                   // stirrers under one column
-	double const kSprayShare = 0.18;           // the spray at the foot rises this share of the fall's height,
-	double const kSprayLeast = 300.0, kSprayMost = 2500.0;   // from 300 mm to 2.5 m (a look's numbers)
+	int const kDropsInAll = 1200;              // spray drops in the air where the columns strike, every column together (a pool of the drawing's own)
+	double const kDropLeastImpact = 1500.0, kDropMostImpact = 15000.0;   // mm a second: the speed at the foot the spray is thrown by is held between these
+	double const kDropUpFrom = 0.12, kDropUpTo = 0.38;      // a drop leaves upward at this share of the speed the water strikes at,
+	double const kDropOutFrom = 0.03, kDropOutTo = 0.18;    // and outward from the column's middle at this share (a look's numbers)
 	float const kLevelLight = 0.7f;            // the level's light a column is lit by, 0 to 1: one number for now, not the place's own (a look's number)
 	int const kMost = 16;                      // columns drawn at most (water_taps.h lets a run ask 8 sources by launch words)
 
@@ -114,12 +116,11 @@ namespace AvPxWaterColumn
 		return r * ShareAt(startSpeed, fall) * (1.0 + kFootSpread);
 	}
 
-	// HOW HIGH THE SPRAY RISES where a column strikes: kSprayShare of its fall, from kSprayLeast to kSprayMost
-	inline double SprayHeight(double fall)
+	// THE SPRAY WHERE A COLUMN STRIKES is drops of the game's own waterfall spray, thrown from its foot (d3d_render.cpp AvPxWaterColumn_SprayFrame keeps them
+	// in the air and draws them). HOW MANY EACH COLUMN HAS: the pool shared evenly, so one column has them all
+	inline int DropsOfEach(size_t columns)
 	{
-		double const down = IsRealNumberFrom(fall, 0.0, kMostFall) ? fall : 0.0;
-
-		return std::min(std::max(down * kSprayShare, kSprayLeast), kSprayMost);
+		return columns == 0u ? 0 : (int)((size_t)kDropsInAll / std::min(columns, (size_t)kMost));
 	}
 
 	// ONE COLUMN: from a source's mouth down to the floor it pours onto
@@ -196,6 +197,37 @@ namespace AvPxWaterColumn
 		*radius = std::min(std::max(0.5 * foot, 120.0), 800.0);
 		*vx = -kStirSpeed * sin(turn);
 		*vz = kStirSpeed * cos(turn);
+		return true;
+	}
+
+	// ONE DROP IS BORN: where, and how fast it leaves. It starts anywhere on the foot (even over its area) 50 mm over the floor, and is thrown up and outward
+	// from the column's middle by the speed the water strikes at (held to kDropLeastImpact..kDropMostImpact): up at kDropUpFrom..kDropUpTo of it, out at
+	// kDropOutFrom..kDropOutTo of it. The four chances are numbers from 0 to 1 (where round the foot, how far out on it, how hard up, how hard out); one outside
+	// that is held to it. Gives its place (x, y, z, world mm, y down) and its speed (mm a second; up is less than 0). False, nothing given, for a column whose
+	// numbers are not a column's
+	inline bool BornDrop(Fall const &fall, double chanceRound, double chanceOut, double chanceUp, double chanceThrown, double place[3], double speed[3])
+	{
+		if (!place || !speed || !IsRealNumberFrom(fall.x, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace) || !IsRealNumberFrom(fall.z, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace)
+			|| !IsRealNumberFrom(fall.footY, -AvPxWaterTaps::kTapMostPlace * 2.0, AvPxWaterTaps::kTapMostPlace * 2.0) || !IsRealNumberFrom(fall.footY - fall.y, kLeastFall, kMostFall)
+			|| !IsRealNumberFrom(fall.radius, kLeastColumn, AvPxWaterTaps::kTapMostRadius) || !IsRealNumberFrom(fall.litres, 0.0, AvPxWaterTaps::kTapMostLitres))
+		{
+			return false;
+		}
+
+		double const round = IsRealNumberFrom(chanceRound, 0.0, 1.0) ? chanceRound : 0.0, out = IsRealNumberFrom(chanceOut, 0.0, 1.0) ? chanceOut : 0.0;
+		double const up = IsRealNumberFrom(chanceUp, 0.0, 1.0) ? chanceUp : 0.0, thrown = IsRealNumberFrom(chanceThrown, 0.0, 1.0) ? chanceThrown : 0.0;
+		double const start = StartSpeed(fall.litres, fall.radius);
+		double const foot = FootRadius(fall.radius, start, fall.footY - fall.y);
+		double const impact = std::min(std::max(SpeedAt(start, fall.footY - fall.y), kDropLeastImpact), kDropMostImpact);
+		double const turn = 2.0 * 3.14159265358979323846 * round, from = foot * sqrt(out);   // (the root: even over the foot's area, not crowded at its middle)
+		double const outSpeed = impact * (kDropOutFrom + (kDropOutTo - kDropOutFrom) * thrown);
+
+		place[0] = fall.x + from * cos(turn);
+		place[1] = fall.footY - 50.0;
+		place[2] = fall.z + from * sin(turn);
+		speed[0] = outSpeed * cos(turn);
+		speed[1] = -impact * (kDropUpFrom + (kDropUpTo - kDropUpFrom) * up);
+		speed[2] = outSpeed * sin(turn);
 		return true;
 	}
 

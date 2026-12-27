@@ -172,12 +172,53 @@ int main()
 		Check(true, "and with nowhere to put the columns nothing is done");
 	}
 
-	printf("the foot: how wide it is, how high its spray rises, and how it stirs the water it falls into\n");
+	printf("the foot: how wide it is, the spray drops thrown from it, and how it stirs the water it falls into\n");
 	{
 		// a column of 1000 mm radius that leaves at 2000 mm a second and falls 3 m: thinned by the fall, then 2.2 times as wide where it strikes
 		Check(Near(FootRadius(1000.0, 2000.0, 3000.0), 1000.0 * ShareAt(2000.0, 3000.0) * 2.2, 1.0e-9) && FootRadius(1000.0, 2000.0, 3000.0) > 1000.0 * ShareAt(2000.0, 3000.0),
 			"the foot is 2.2 times the column there: the column's radius, thinned by its fall, spread where it strikes");
-		Check(Near(SprayHeight(5000.0), 900.0) && Near(SprayHeight(500.0), kSprayLeast) && Near(SprayHeight(100000.0), kSprayMost), "the spray rises 0.18 of the fall, from 300 mm to 2.5 m: 900 mm for a 5 m fall");
+		Check(DropsOfEach(0u) == 0 && DropsOfEach(1u) == kDropsInAll && DropsOfEach(3u) == 400 && DropsOfEach(100u) == kDropsInAll / kMost, "the spray's drops are shared evenly: one column has all 1200, three have 400 each, and more than sixteen columns count as sixteen");
+
+		{
+			Fall strikes;
+
+			strikes.x = 4000.0;
+			strikes.y = -6500.0;
+			strikes.z = 6000.0;
+			strikes.footY = 0.0;
+			strikes.radius = 2000.0;
+			strikes.litres = 10000.0;
+
+			double const startAt = StartSpeed(10000.0, 2000.0), footIs = FootRadius(2000.0, startAt, 6500.0), impact = SpeedAt(startAt, 6500.0);   // about 11.3 m a second
+			double place[3], speed[3];
+
+			// the gentlest drop at the foot's very middle: straight up at 0.12 of the impact, out at 0.03 of it
+			Check(BornDrop(strikes, 0.0, 0.0, 0.0, 0.0, place, speed) && Near(place[0], 4000.0) && Near(place[1], -50.0) && Near(place[2], 6000.0) && Near(speed[1], -0.12 * impact, 1.0e-6)
+				&& Near(hypot(speed[0], speed[2]), 0.03 * impact, 1.0e-6), "a drop is born 50 mm over the floor; the gentlest leaves up at 0.12 of the speed the water strikes at and out at 0.03 of it");
+			// the hardest, at the foot's edge a quarter of the way round: on the edge, thrown outward from the middle
+			Check(BornDrop(strikes, 0.25, 1.0, 1.0, 1.0, place, speed) && Near(hypot(place[0] - 4000.0, place[2] - 6000.0), footIs, 1.0e-6) && Near(speed[1], -0.38 * impact, 1.0e-6)
+				&& Near(hypot(speed[0], speed[2]), 0.18 * impact, 1.0e-6) && (place[0] - 4000.0) * speed[0] + (place[2] - 6000.0) * speed[2] > 0.0 && Near(place[2] - 6000.0, footIs, 1.0e-6),
+				"the hardest, at the foot's edge, leaves up at 0.38 and out at 0.18 of it, away from the column's middle");
+			// even over the area: half the chance of 'out' is the root of a half of the radius
+			Check(BornDrop(strikes, 0.0, 0.5, 0.5, 0.5, place, speed) && Near(place[0] - 4000.0, footIs * sqrt(0.5), 1.0e-6), "drops are spread evenly over the foot's area: half of them inside 0.71 of its radius");
+
+			// a small fall strikes slowly: its spray is thrown by the least impact, not by less
+			Fall low = strikes;
+
+			low.y = -60.0;
+			low.litres = 1.0;
+			Check(BornDrop(low, 0.0, 0.0, 1.0, 0.0, place, speed) && Near(speed[1], -0.38 * kDropLeastImpact, 1.0e-6), "a fall of 60 mm throws its drops by the least impact, 1.5 m a second");
+
+			// chances outside 0 to 1, or no numbers, count as 0; a column that is not one gives nothing and writes nothing
+			double same[3], sameSpeed[3], kept[3] = { 7.0, 7.0, 7.0 }, keptSpeed[3] = { 7.0, 7.0, 7.0 };
+			Fall noColumn = strikes;
+
+			noColumn.footY = (double)none;
+			Check(BornDrop(strikes, 0.0, 0.0, 0.0, 0.0, same, sameSpeed) && BornDrop(strikes, (double)none, -3.0, 9.0, (double)none, place, speed) && Near(place[0], same[0]) && Near(place[2], same[2])
+				&& Near(speed[0], sameSpeed[0]) && Near(speed[1], sameSpeed[1]) && Near(speed[2], sameSpeed[2]), "a chance outside 0 to 1, or one that is no number, counts as 0");
+			Check(!BornDrop(noColumn, 0.5, 0.5, 0.5, 0.5, kept, keptSpeed) && !BornDrop(strikes, 0.5, 0.5, 0.5, 0.5, nullptr, keptSpeed) && kept[0] == 7.0 && keptSpeed[2] == 7.0,
+				"a column whose floor is no number, or nowhere to put the drop, gives no drop and writes nothing");
+		}
 
 		Fall fall;
 

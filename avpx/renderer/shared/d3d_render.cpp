@@ -175,6 +175,7 @@
 #include "avpx_weather_buildup.h"   // the build-up maps and the edges the water runs over, for the drips (the rain and snow proof of concept)
 #include "avpx_weather_ask.h"   // what the run asked of the weather: rain or snow on every module (the rain and snow proof of concept, 2026-12-22)
 #include "card_material.h"      // kAvPxWaterSkyLight: the sky's light on the water, which the rain takes too
+#include "water_column.h"       // the water columns: where each stands, and how a drop of the spray where it strikes is born (AvPxWaterColumn_SprayFrame)
 #include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
 #include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
 #include "avpx_water_draw.h"  // a water surface's and tile's numbers, handed to whichever renderer draws them (added 2026-12-15 for the AvP port)
@@ -3602,6 +3603,7 @@ void PostLandscapeRendering()
 	// AvPx's waterfalls, ONCE A FRAME, before the water too (their sheets are drawn on the card); then what the frame draws after this point
 	// is measured from here (AvPx itself writes nothing to the main list now)
 	AvPxFall_Draw();
+	AvPxWaterColumn_SprayFrame();   // the spray where each water column strikes its floor (water_column.h), with the waterfalls' own
 	AvPxMainList_NoteTheEnd();
 
 	// AvPx's own water surfaces, ONCE A FRAME, on any level whose AVPXDATA has them (avpx_data.h). Not in D3D_DrawWaterTest, which kzsort calls
@@ -6815,6 +6817,90 @@ void AvPxFall_Draw()
 				measuredRipples++;
 			}
 		}
+	}
+}
+
+// THE SPRAY WHERE A WATER COLUMN STRIKES (water_column.h; added 2026-12-27): where the water falling from a water source reaches its floor, drops of the game's
+// own waterfall spray are thrown up and outward and fall back. Each frame, with the waterfalls': every drop is moved, and one whose life has ended or that has
+// fallen back under the floor is born again at the foot (water_column.h BornDrop: where on the foot, and how fast it leaves by the speed the water strikes at).
+// So every drop is always in the air, and as many are seen at any frame rate. A pool of its own (kDropsInAll, shared evenly among the columns), never the
+// waterfalls' pool nor the game's particles. A look only. Nothing on a level with no column
+static PARTICLE columnDrops[AvPxWaterColumn::kDropsInAll];
+static bool columnDropBorn[AvPxWaterColumn::kDropsInAll];
+
+void AvPxWaterColumn_SprayFrame()
+{
+	std::vector<AvPxWaterColumn::Fall> const &falls = AvPxWaterColumn::Falls();
+	static size_t fallsWere = 0;
+
+	if (falls.size() != fallsWere)   // (another level's columns, or none: every drop is born afresh)
+	{
+		fallsWere = falls.size();
+
+		for (int d = 0; d < AvPxWaterColumn::kDropsInAll; d++)
+		{
+			columnDropBorn[d] = false;
+		}
+	}
+
+	if (falls.empty() || !AvPxCardWater_On() || !editorWaterShown)
+	{
+		return;
+	}
+
+	PARTICLE_DESC const &spray = ParticleDescription[PARTICLE_WATERFALLSPRAY];
+	int const each = AvPxWaterColumn::DropsOfEach(falls.size());
+	double const chance = 1.0 / 65535.0;
+
+	for (size_t f = 0; f < falls.size() && f < (size_t)AvPxWaterColumn::kMost; f++)
+	{
+		AvPxWaterColumn::Fall const &fall = falls[f];
+
+		for (int d = (int)f * each; d < ((int)f + 1) * each && d < AvPxWaterColumn::kDropsInAll; d++)
+		{
+			PARTICLE &drop = columnDrops[d];
+
+			drop.LifeTime -= NormalFrameTime;
+
+			if (!columnDropBorn[d] || drop.LifeTime <= 0 || (double)drop.Position.vy > fall.footY)
+			{
+				double place[3], speed[3];
+
+				if (!AvPxWaterColumn::BornDrop(fall, (double)(FastRandom() & 65535) * chance, (double)(FastRandom() & 65535) * chance, (double)(FastRandom() & 65535) * chance,
+					(double)(FastRandom() & 65535) * chance, place, speed))
+				{
+					break;   // (not a column's numbers: none of its drops)
+				}
+
+				drop.Position = VECTORCH{ (int)place[0], (int)place[1], (int)place[2] };
+				drop.Velocity = VECTORCH{ (int)speed[0], (int)speed[1], (int)speed[2] };
+				// half a second to a second and a half; the first time, part of that already gone, so they aren't born all at once
+				drop.LifeTime = ONE_FIXED / 2 + (FastRandom() % ONE_FIXED);
+				drop.LifeTime = columnDropBorn[d] ? drop.LifeTime : (FastRandom() % drop.LifeTime) + 1;
+				drop.ParticleID = PARTICLE_WATERFALLSPRAY;
+				drop.Size = spray.Size;
+				columnDropBorn[d] = true;
+			}
+
+			drop.Colour = RGBA_MAKE(spray.RedScale[CurrentVisionMode], spray.GreenScale[CurrentVisionMode], spray.BlueScale[CurrentVisionMode], spray.Alpha);
+			drop.Position.vx += MUL_FIXED(drop.Velocity.vx, NormalFrameTime);
+			drop.Position.vy += MUL_FIXED(drop.Velocity.vy, NormalFrameTime);
+			drop.Position.vz += MUL_FIXED(drop.Velocity.vz, NormalFrameTime);
+			drop.Velocity.vy += MUL_FIXED(10000 + (FastRandom() & 511), NormalFrameTime);   // stock spray's gravity
+			drop.Offset.vx = drop.Position.vx - drop.Velocity.vx / 4;                     // drawn as a streak, as stock spray is
+			drop.Offset.vy = drop.Position.vy - drop.Velocity.vy / 4;
+			drop.Offset.vz = drop.Position.vz - drop.Velocity.vz / 4;
+
+			RenderParticle(&drop);   // the particle list: a drop it has no room for is left out there, never drawn early
+		}
+	}
+
+	static bool told = false;
+
+	if (!told)
+	{
+		told = true;
+		LogString("AvPx water column: the spray where each strikes: " + std::to_string(each) + " drops in the air for each of " + std::to_string(falls.size()) + " (the game's waterfall spray, a pool of its own) (said once)");
 	}
 }
 

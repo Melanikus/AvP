@@ -11,15 +11,8 @@
 //     the key light's sparkle is that mirrored light gathered at a point.
 // ITS SURFACE IS NOT SMOOTH: ROPES AND FOLDS, each keeping the moment it left the mouth (the vertex shader gives that moment), so they run faster and stretch
 // lower down as falling water does; a finer set, four to each, rides on them. They lean the surface, and everything above is read by that lean.
-// THE FALL ITSELF IS PAINTED ON IT, because clear water alone is nearly unseen against a dark wall (the first version was): THE WATER TURNS WHITE AS IT
-// SPEEDS UP. Falling water beats air into itself: it is clear as it leaves the mouth and white lower down, sooner the faster it runs. So white streaks, eight to
-// a rope, that keep the moment they left the mouth as the ropes do, lie over the clear water: few and thin near the mouth, many and joined lower down, with a
-// thin white haze under them there. And two lights of its own that do not come from what is behind it: a pale sheen where its surface turns away from the eye
-// (its edges, and each rope's far side), and the key light's glitter on its ropes.
-// THE FOOT is churned white where the water strikes; THE MOUTH fades in over the first hundredths of the fall, so no hard ring shows.
-// THE SPRAY (Look.z: 1 where the column strikes, 2 at the mouth) is drawn by this same shader on shells the vertex shader stands round the foot and the
-// mouth: a thin white mist with brighter drops in it, both running along the shell from where the spray starts, strongest there and gone at its end. Both
-// sides of a shell are drawn.
+// NOTHING IS PAINTED ON IT: no foam, no white, at the mouth or at the foot. It is clear water from end to end; where it strikes, the game throws spray drops
+// (d3d_render.cpp AvPxWaterColumn_SprayFrame), which are not this shader's. THE MOUTH fades in over the first hundredths of the fall, so no hard ring shows.
 // Only the half of the column that faces the eye is drawn (the far half is what the near half is seen through). The patterns repeat round the column a whole
 // number of times (the game gives the count) and down after the game's repeat, so no seam shows round it and nothing jumps when the clock wraps.
 // WHAT IT DOESN'T DO: the lights' own glints (the water surface has them); the level's own light at the place (one number from the game lights it); and the
@@ -30,14 +23,12 @@
 
 struct PS_INPUT
 {
-    float4 Tex0 : TEXCOORD0;   // x: its place round the column, in ropes; y: the moment its water left the mouth (s), or for the spray the time now; z: how far down the column,
-                               // or along the spray from where it starts, 0 to 1; w: the radius here (mm)
+    float4 Tex0 : TEXCOORD0;   // x: its place round the column, in ropes; y: the moment its water left the mouth (s); z: how far down, 0 to 1; w: the column's radius here (mm)
     float4 Tex1 : TEXCOORD1;   // x, y, z: its place in the world (mm); w: how far ahead of the eye it is (mm)
-    float4 Tex2 : TEXCOORD2;   // x, y: the way out of the column here, flat (the world's x and z, unit); z: how much the column widens for each mm down here; w: the water's speed here (mm a second)
+    float4 Tex2 : TEXCOORD2;   // x, y: the way out of the column here, flat (the world's x and z, unit); z: how much the column widens for each mm down here
 };
 
-float4 Look      : register(c0);    // x: the sky's light on it, 0 to 1; y: the level's light there, 0 to 1; z: what is drawn: 0 the column, 1 the spray where it strikes,
-                                    // 2 the spray at the mouth; w: how strong the spray is, 0 to 1
+float4 Look      : register(c0);    // x: the sky's light on it, 0 to 1; y: the level's light there, 0 to 1
 float4 Repeat    : register(c1);    // x: how many ropes go round the column; y: the ropes repeat after this many down (both whole)
 float4 Eye       : register(c2);    // x, y, z: the eye's place in the world (mm)
 sampler2D Behind : register(s7);    // the frame as it stands when the column is drawn, smoothed between its pixels
@@ -47,14 +38,10 @@ float4 EyeDown   : register(c15);   // x, y, z: the way that is down the screen,
 float4 EyeAhead  : register(c16);   // x, y, z: the way the eye looks, in the world (unit); w: the projection's scale across the screen
 
 static const float kRopesASecond = 3.0f;     // how many ropes' lengths leave the mouth each second (water_column.h kRopesASecond)
-static const float kRopeLean = 0.8f;         // (chosen) how far a rope's side leans the surface, as a slope
-static const float kFineLean = 0.3f;         // (chosen) and a fold of the finer set
+static const float kRopeLean = 0.55f;        // (chosen) how far a rope's side leans the surface, as a slope
+static const float kFineLean = 0.22f;        // (chosen) and a fold of the finer set
 static const float kBend = 0.85f;            // (chosen) how far what is behind is pushed across, as a share of the column's width on the screen, at its edge
-static const float kAirFrom = 900.0f;        // (chosen) mm a second: slower than this the water is clear,
-static const float kAirWhole = 6000.0f;      // and from this speed it is white all through (about 1.8 m of fall from rest)
-static const float kSheen = 0.4f;            // (chosen) how bright the pale sheen is where the surface turns away from the eye
-static const float kGlitter = 0.9f;          // (chosen) how bright the key light's own glitter on the ropes is
-static const float kMirrorLean = 0.5f;      // (chosen) how much of the ropes' lean the mirror's own normal takes (the water surface takes 0.15: a column's folds are real ones)
+static const float kMirrorLean = 0.35f;      // (chosen) how much of the ropes' lean the mirror's own normal takes (the water surface takes 0.15: a column's folds are real ones)
 static const float kApart = 0.33f;           // how far either side of a place the noise is read for its slope there, in ropes
 static const float kSparkleGathers = 3.0f;   // (chosen; the water surface's own) a rope's bright point is this many times what it mirrors
 
@@ -95,23 +82,6 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float down = saturate(In.Tex0.z);
     float radius = max(In.Tex0.w, 1.0f);
     float3 toEye = Unit(Eye.xyz - In.Tex1.xyz);
-    float2 period = max(Repeat.xy, float2(4.0f, 4.0f));
-    float lit = max(saturate(Look.y), 0.3f * saturate(Look.x));
-
-    // THE SPRAY: a thin mist with brighter drops in it, running along the shell from where it starts (down: 0 there, 1 at its end), strongest at its start
-    if (Look.z > 0.5f)
-    {
-        float2 mistAt = float2(In.Tex0.x * 4.0f, down * 10.0f - In.Tex0.y * (2.0f * kRopesASecond));
-        float2 mistPeriod = float2(period.x * 4.0f, period.y);
-        float mist = RepeatingNoise(mistAt, mistPeriod);
-        float dropsFine = saturate(max(fwidth(mistAt.x), fwidth(mistAt.y)) * 4.0f - 0.5f);   // (drops finer than a pixel give way to their mean)
-        float drops = lerp(smoothstep(0.7f, 0.88f, RepeatingNoise(mistAt * 4.0f + 7.7f, mistPeriod * 4.0f)), 0.12f, dropsFine);
-        float fades = smoothstep(0.0f, 0.08f, down) * (1.0f - down) * (1.0f - down);
-        float sprayAlpha = saturate((0.3f * mist + 0.85f * drops) * fades * saturate(Look.w));
-
-        clip(sprayAlpha - 0.03f);
-        return float4(float3(0.9f, 0.95f, 1.0f) * lit, sprayAlpha);
-    }
 
     // THE COLUMN'S OWN SURFACE: out from its middle, leaning out where it widens downward (y grows down: a surface widening downward faces a little up, -y)
     float3 rodNormal = Unit(float3(In.Tex2.x, -In.Tex2.z, In.Tex2.y));
@@ -124,6 +94,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     clip(facing);
 
     // ITS ROPES AND FOLDS: the slope of the patterns round the column and down it leans the surface
+    float2 period = max(Repeat.xy, float2(4.0f, 4.0f));
     float2 ropeAt = float2(In.Tex0.x, In.Tex0.y * kRopesASecond);
     float2 rope = NoiseSlope(ropeAt, period);
     float2 fine = NoiseSlope(ropeAt * 4.0f, period * 4.0f);
@@ -162,29 +133,11 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 
     colour = lerp(colour, mirrored, amount) + mirrored * (WaterSparkle(normal, toEye) * kSparkleGathers) + glint;
 
-    // ITS OWN TWO LIGHTS, whatever is behind it: the pale sheen where the surface turns away from the eye, and the key light's glitter on the ropes
-    float turned = 1.0f - saturate(dot(normal, toEye));
-    colour += float3(0.55f, 0.68f, 0.85f) * (turned * turned * turned * kSheen * lit) + float3(1.0f, 1.0f, 1.0f) * (WaterSparkle(normal, toEye) * kGlitter * lit);
-
-    // THE WATER TURNS WHITE AS IT SPEEDS UP: streaks eight to a rope that keep the moment they left the mouth, more of them and joined the faster it runs, over
-    // a thin white haze there. Where a streak is finer than a pixel the streaks give way to their mean, so nothing shimmers
-    float air = smoothstep(kAirFrom, kAirWhole, In.Tex2.w);
-    float2 streakAt = ropeAt * 8.0f;
-    float streakFine = saturate(max(fwidth(streakAt.x), fwidth(streakAt.y)) - 0.5f);
-    float covers = lerp(0.22f, 0.7f, air);   // the share of the surface the streaks cover
-    float streak = lerp(smoothstep(1.0f - covers - 0.1f, 1.0f - covers + 0.1f, RepeatingNoise(streakAt, period * 8.0f)), covers, streakFine);
-    float white = saturate(streak * lerp(0.45f, 0.95f, air) + air * 0.3f);
-    colour = lerp(colour, float3(0.86f, 0.92f, 1.0f) * lit, white);
-
-    // THE FOOT, churned white where the water strikes: more of it lower, broken by the finer pattern
-    float churn = smoothstep(0.82f, 1.0f, down) * (0.55f + 0.45f * RepeatingNoise(ropeAt * 4.0f + 17.3f, period * 4.0f));
-    colour = lerp(colour, float3(0.93f, 0.96f, 1.0f) * lit, churn * 0.85f);
-
     // ITS EDGE AND ITS MOUTH: soft over the last of its turn away from the eye, and in under the mouth. With no frame handed in, the column is laid over what
     // is behind it by the card's blend instead: its body and what it would mirror, half seen through
     float soft = smoothstep(0.0f, 0.1f, facing) * smoothstep(0.0f, 0.03f, down);
     float4 withFrame = float4(colour, soft);
-    float4 without = float4(lerp(body, sky, 0.06f + 0.94f * shown) + glint, soft * lerp(0.45f, 0.9f, max(shown, churn)));
+    float4 without = float4(lerp(body, sky, 0.06f + 0.94f * shown) + glint, soft * lerp(0.45f, 0.9f, shown));
 
     return BehindOn.x > 0.5f ? withFrame : without;
 }
