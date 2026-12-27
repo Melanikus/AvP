@@ -924,16 +924,25 @@ int main()
 
 		std::vector<std::string> const passed = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, lost.s);
 
-		Check(passed.size() == 6 && passed[3] == "AvPx water flow: sheet 0 -> sheet 1: 1 pairs, 0.300 m3/s; 0 falls, 0.000 m3/s" && passed[5] == "AvPx water flow: between the sheets: 1 pairs and 1 falls, 1 passed over",
-			"a partner that is no place of the map is counted and passed over: one pair is left, and no way between sheets 0 and 2 is told");
+		Check(passed.size() == 6 && passed[3] == "AvPx water flow: sheet 0 -> sheet 1: 1 pairs, 0.300 m3/s; 0 falls, 0.000 m3/s" && passed[5] == "AvPx water flow: between the sheets: 1 pairs and 1 falls, 2 passed over",
+			"a partner that is no place of the map is counted and passed over: one pair is left, and no way between sheets 0 and 2 is told; and place 5's slot, which place 0 no longer names back, is one-way: 2");
 
 		// a partner that does not name the place back is passed over the same way
 		BodyScene other = b;
 
-		other.s.next[2][1 * 4 + 1] = 1.0f;   // (sheet 0 cell 1: a place with a ground, whose own slot on that side names nobody)
+		other.s.next[2][1 * 4 + 1] = 1.0f;   // (sheet 2 cell 1, place 5, now names place 1 on side 1; place 1's own slot on the back side is fall E, not place 5: one-way, and so is place 0's slot to place 5)
 		std::vector<std::string> const named = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, other.s);
 
-		Check(!named.empty() && named.back() == "AvPx water flow: between the sheets: 1 pairs and 1 falls, 1 passed over", "a pair whose partner names another place back is counted and passed over");
+		Check(!named.empty() && named.back() == "AvPx water flow: between the sheets: 1 pairs and 1 falls, 2 passed over",
+			"both one-way slots are passed over: place 0's to place 5, and place 5's to place 1, which only place 5 can see (the higher place)");
+
+		// a one-way slot of the higher place alone: place 5's side 2 names place 2, which names place 5 on no side; nothing else changes
+		BodyScene oneWay = b;
+
+		oneWay.s.next[2][1 * 4 + 2] = 2.0f;
+		std::vector<std::string> const higher = AvPxFlow_SheetLines(2, 1, 1000.0, 1.0 / 60.0, oneWay.s);
+
+		Check(higher.size() == 8 && higher[7] == "AvPx water flow: between the sheets: 2 pairs and 1 falls, 1 passed over", "a higher place's slot that the lower names nowhere back is passed over too");
 
 		// the map's size and the lists: refused, nothing said
 		BodyScene shortList = b;

@@ -655,7 +655,8 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 //     sheet, said beside the pairs of the same two sheets in the same line, "; F falls, Y m3/s": each fall counts, passing or not, and passes what its place sends
 //     toward the foot, as the measure's ownFallsPass does. A fall onto a foot on its own sheet is not told;
 //   - the pairs and the falls between sheets, and what was passed over: a partner that is no place of the map, a partner with no ground, a fall's foot that is no
-//     place or has no ground (as the measure's broken), or a partner that does not name the place back (this last counted from the lower place only, so one bad pair is one).
+//     place or has no ground (as the measure's broken), or a slot its partner does not name back (counted once: from the lower place when the partner names this place on another side, so one bad pair is one;
+//     else from the place that holds the slot, which alone can see it).
 // Nothing is changed: it reads numbers and writes sentences. The lists as AvPxFlow_Measure takes them, the table too; with another size nothing is said (Tao 3: they
 // come from a level and the card, made sound at the door like the measure's).
 inline std::vector<std::string> AvPxFlow_SheetLines(int cellsX, int cellsZ, double cellMm, double stepSeconds, AvPxFlowSheets const &sIn)
@@ -742,7 +743,16 @@ inline std::vector<std::string> AvPxFlow_SheetLines(int cellsX, int cellsZ, doub
 
 			if (!reader.namesBack(partner, side ^ 1, place))
 			{
-				broken += place < partner ? 1 : 0;
+				// a slot its partner does not name back: when the partner names this place on another side, the two slots are one bad pair, counted once from the
+				// lower place; else the partner names this place nowhere, only this place can see the slot, and it is counted here, the higher place or not
+				bool namedElsewhere = false;
+
+				for (int back = 0; back < 4; back++)
+				{
+					namedElsewhere = namedElsewhere || (back != (side ^ 1) && reader.namesBack(partner, back, place));
+				}
+
+				broken += namedElsewhere ? (place < partner ? 1 : 0) : 1;
 				continue;
 			}
 
