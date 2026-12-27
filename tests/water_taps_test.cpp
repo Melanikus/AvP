@@ -189,6 +189,137 @@ int main()
 		Check(Lay(4, 4, 0.0, 0.0, 1000.0, two, { drain, lower }, &taps, &laid) && Near(taps[1][5 * 4 + 1], 120.0) && Near(taps[1][5 * 4 + 2], -100.0), "two drains on one cell add their rates and keep the lower height");
 	}
 
+	printf("a rectangle, and a turned source: which cells, and where its water lands\n");
+	{
+		// 20 x 20 cells of 1 m, the low corner at (-10000, -10000), so cell i's middle is at -9500 + 1000 i; every floor at y 0
+		std::vector<std::vector<float> > const flat = { Sheet(20, 20, 0.0f) };
+		std::vector<std::vector<float> > taps;
+		std::vector<Laid> laid;
+		double const s45 = sin(3.14159265358979323846 / 4.0), c45 = cos(3.14159265358979323846 / 4.0);
+		double const s225 = sin(3.14159265358979323846 / 8.0), c225 = cos(3.14159265358979323846 / 8.0);
+		auto cellsSent = [&taps](int sheet) { long long n = 0; for (size_t c = 0; c < 400; c++) { n += taps[(size_t)sheet][c * 4] > 0.0f || taps[(size_t)sheet][c * 4 + 3] > 0.5f ? 1 : 0; } return n; };
+		auto sentTo = [&taps](int x, int z) { return (double)taps[0][((size_t)z * 20 + (size_t)x) * 4]; };
+		Ask rect;
+
+		rect.kind = kSource;
+		rect.x = 500.0;      // the middle of cell (10, 10)
+		rect.y = -2000.0;    // 2 m above the floor
+		rect.z = 500.0;
+		rect.litres = 30.0;
+		rect.shape = kFourSided;
+		rect.halfX = 2600.0; // along its own x: the middles 0, 1, 2 m either way (5 columns)
+		rect.halfZ = 1100.0; // along its own z: 0 and 1 m either way (3 rows)
+
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { rect }, &taps, &laid) && laid[0].cells == 15 && Near(laid[0].mmASecond, 2.0, 1.0e-6) && cellsSent(0) == 15,
+			"an unturned rectangle 5.2 m by 2.2 m takes the 15 cells whose middles it covers, 30 litres a second shared: 2 mm a second each");
+		Check(sentTo(8, 9) > 0.0 && sentTo(12, 11) > 0.0 && sentTo(13, 10) == 0.0 && sentTo(10, 12) == 0.0, "5 columns along x, 3 rows along z, nothing past them");
+
+		rect.turn[0] = 0.0;
+		rect.turn[1] = s45;  // a quarter turn about y: its own x lies along the world's z
+		rect.turn[2] = 0.0;
+		rect.turn[3] = c45;
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { rect }, &taps, &laid) && laid[0].cells == 15 && sentTo(9, 8) > 0.0 && sentTo(11, 12) > 0.0 && sentTo(12, 10) == 0.0
+			&& sentTo(10, 13) == 0.0, "turned a quarter about y, the same rectangle takes 3 columns by 5 rows");
+		Check(laid[0].hasFoot && laid[0].footY == 0.0 && Near(laid[0].footX, 500.0) && Near(laid[0].footZ, 500.0), "turned only about y it still pours straight down: its foot under its middle");
+
+		Ask square = rect;
+
+		square.halfX = 1000.0;
+		square.halfZ = 1000.0;
+		square.turn[1] = 0.0;
+		square.turn[3] = 1.0;
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { square }, &taps, &laid) && laid[0].cells == 9, "an unturned 2 m square takes the 9 cells whose middles it covers (its edge on a middle counts)");
+		square.turn[1] = s225;   // an eighth turn about y
+		square.turn[3] = c225;
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { square }, &taps, &laid) && laid[0].cells == 5 && sentTo(10, 10) > 0.0 && sentTo(11, 10) > 0.0 && sentTo(11, 11) == 0.0,
+			"turned an eighth about y it covers a diamond: its own cell and the four beside it, not the corners");
+
+		Ask drain = rect;
+
+		drain.kind = kDrain;
+		drain.y = 0.0;
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { drain }, &taps, &laid) && laid[0].cells == 15 && sentTo(12, 11) == 0.0 && taps[0][((size_t)11 * 20 + 12) * 4 + 3] > 0.5f
+			&& taps[0][((size_t)10 * 20 + 13) * 4 + 3] < 0.5f, "a rectangular drain is never turned: whatever its turn says, it lies along x, 5 columns by 3 rows");
+
+		// A TURNED SOURCE: its water leaves along its own +y, the mouth's axis, and lands where that first meets a ground
+		Ask tilted;
+
+		tilted.kind = kSource;
+		tilted.x = 500.0;
+		tilted.y = -2000.0;
+		tilted.z = 500.0;
+		tilted.litres = 10.0;
+		tilted.radius = 100.0;
+		tilted.turn[2] = s225;   // an eighth turn about z: its axis runs 45 degrees down toward -x
+		tilted.turn[3] = c225;
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { tilted }, &taps, &laid) && laid[0].cells == 1 && sentTo(8, 10) > 0.0 && sentTo(10, 10) == 0.0,
+			"a source tilted 45 degrees toward -x, 2 m up, lands 2 m toward -x: on cell (8, 10), not under its mouth");
+		Check(laid[0].hasFoot && laid[0].footY == 0.0 && Near(laid[0].footX, -1500.0, 1.0) && Near(laid[0].footZ, 500.0, 1.0), "its foot is where its axis meets the floor: (-1500, 0, 500)");
+
+		// a raised floor (y -1000) on every cell x 0 to 9; the axis passes over cell 10's floor and meets the raised one first
+		std::vector<std::vector<float> > stepped = { Sheet(20, 20, 0.0f) };
+
+		for (size_t z = 0; z < 20; z++)
+		{
+			for (size_t x = 0; x < 10; x++)
+			{
+				stepped[0][(z * 20 + x) * 4 + 3] = -1000.0f;
+			}
+		}
+
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, stepped, { tilted }, &taps, &laid) && laid[0].cells == 1 && sentTo(9, 10) > 0.0 && laid[0].footY == -1000.0 && Near(laid[0].footX, -500.0, 1.0),
+			"its axis meets the raised floor 1 m below its mouth first: it lands on cell (9, 10) at y -1000");
+
+		Ask level = tilted;
+
+		level.turn[2] = s45;   // a quarter turn about z: its axis runs level, toward -x
+		level.turn[3] = c45;
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { level }, &taps, &laid) && laid[0].cells == 1 && sentTo(10, 10) > 0.0 && Near(laid[0].footX, 500.0),
+			"a source whose axis runs level (a mouth in a wall) falls straight down: under its mouth");
+		level.turn[2] = sin(3.0 * 3.14159265358979323846 / 8.0);   // 135 degrees: its axis points up
+		level.turn[3] = cos(3.0 * 3.14159265358979323846 / 8.0);
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { level }, &taps, &laid) && laid[0].cells == 1 && sentTo(10, 10) > 0.0, "one whose axis points up falls straight down too");
+
+		Ask away = tilted;
+
+		away.turn[2] = sin(80.0 * 3.14159265358979323846 / 360.0);   // 80 degrees: it runs 11 m toward -x to fall 2 m, past the map's edge
+		away.turn[3] = cos(80.0 * 3.14159265358979323846 / 360.0);
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { away }, &taps, &laid) && laid[0].cells == 0 && laid[0].noGround == 1 && !laid[0].hasFoot && !Any(taps),
+			"one whose axis leaves the map before it meets a ground pours nothing, and says so: one place with no ground");
+
+		Ask under = tilted;
+
+		under.y = 500.0;   // under the floor: its axis meets no ground at or under it
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { under }, &taps, &laid) && laid[0].cells == 0 && !Any(taps), "one under every floor meets none, and pours nothing");
+
+		// every field of the shape and the turn made bad in turn: no tap
+		auto refused = [&](Ask const &bad) { return Lay(20, 20, -10000.0, -10000.0, 1000.0, flat, { bad }, &taps, &laid) && laid[0].cells == 0 && !Any(taps); };
+		double const none = (double)NotANumberFloat();
+		Ask bad = rect;
+
+		bad.shape = 3;
+		Check(refused(bad), "a shape that is neither round nor four-sided is no tap");
+		bad = rect; bad.halfX = 0.0;
+		Check(refused(bad), "a rectangle with no half width is no tap");
+		bad = rect; bad.halfX = none;
+		Check(refused(bad), "a half width that is no number is no tap");
+		bad = rect; bad.halfZ = kTapMostRadius + 1.0;
+		Check(refused(bad), "a half length past 100 m is no tap");
+		bad = rect; bad.halfZ = -1000.0;
+		Check(refused(bad), "a half length below 0 is no tap");
+		bad = tilted; bad.turn[0] = none;
+		Check(refused(bad), "a turn whose x is no number is no tap");
+		bad = tilted; bad.turn[3] = 0.0; bad.turn[2] = 0.0;
+		Check(refused(bad), "a turn of four 0 is no turn, and no tap");
+		bad = tilted; bad.turn[3] = 1.5;
+		Check(refused(bad), "a turn longer than 1 is no tap");
+		Ask roundBad = tilted;
+
+		roundBad.shape = kRound;
+		roundBad.radius = none;
+		Check(refused(roundBad), "a round tap whose radius is no number is no tap, as before");
+	}
+
 	printf("what a launch word may say\n");
 	{
 		std::vector<Ask> asked;

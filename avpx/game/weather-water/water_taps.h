@@ -361,6 +361,7 @@ namespace AvPxWaterTaps
 		bool held = false;           // the rate was held to kTapMostMmASecond for a cell
 		bool hasFoot = false;        // it has a floor: footY is one
 		double footY = 0.0;          // the floor it lands on (y down): the ground of the cell its own place is in when that cell has one, else the lowest of its cells' grounds
+		double footX = 0.0, footZ = 0.0;   // where on that floor its water lands (world mm)
 	};
 
 	// THE TAPS' PICTURE, A LIST A SHEET as the card's cells are (four numbers a cell: mm a second a source adds; mm a second a drain takes at most; the drain's
