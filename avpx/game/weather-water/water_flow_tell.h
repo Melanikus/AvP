@@ -644,10 +644,171 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 	return lines;
 }
 
+// THE SHEETS ONE BY ONE, AS SENTENCES. With -rendercardfloors a level has up to eight sheets, and AvPxFlow_Lines adds the water by KIND (under the sky, under cover),
+// so it cannot say which floor holds what. These lines say it by sheet:
+//   - for each sheet: the places with a ground on it, the wet ones (kAvPxFlowWet or more) and the m3 standing on it;
+//   - for each pair of the table of neighbours whose two places lie on DIFFERENT sheets: what passes now, worked out as AvPxFlow_Measure works out a pair's flow (what the
+//     one place sends toward the other less what the other sends back, mm of depth a step, over the step as m3/s), and added up by the two sheets in the way it runs:
+//     "sheet 2 -> sheet 1: N pairs, X m3/s" is the N pairs between those two sheets that pass from sheet 2 to sheet 1 now (a pair passing exactly nothing is in neither
+//     way), X their sum. Both ways are told for every two sheets a pair joins. A pair is counted once, from its lower place;
+//   - the FALLS OF THEIR OWN (a slot written -(foot + 2): water goes ONE way, from the place to its foot, which can lie on another sheet) whose foot is on another
+//     sheet, said beside the pairs of the same two sheets in the same line, "; F falls, Y m3/s": each fall counts, passing or not, and passes what its place sends
+//     toward the foot, as the measure's ownFallsPass does. A fall onto a foot on its own sheet is not told;
+//   - the pairs and the falls between sheets, and what was passed over: a partner that is no place of the map, a partner with no ground, a fall's foot that is no
+//     place or has no ground (as the measure's broken), or a slot its partner does not name back (counted once: from the lower place when the partner names this place on another side, so one bad pair is one;
+//     else from the place that holds the slot, which alone can see it).
+// Nothing is changed: it reads numbers and writes sentences. The lists as AvPxFlow_Measure takes them, the table too; with another size nothing is said (Tao 3: they
+// come from a level and the card, made sound at the door like the measure's).
+inline std::vector<std::string> AvPxFlow_SheetLines(int cellsX, int cellsZ, double cellMm, double stepSeconds, AvPxFlowSheets const &sIn)
+{
+	std::vector<std::string> lines;
+
+	// (THE DOOR: the card's numbers made sound once, here: past this line none of them is a none or endless, so the plain comparisons below are safe)
+	AvPxFlowSheets const s = AvPxFlow_SoundSheets(sIn);
+
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || IsNaN(cellMm) || !(cellMm > 0.0) || !(cellMm < 1.0e6) || IsNaN(stepSeconds) || !(stepSeconds > 0.0) || !(stepSeconds < 1.0e3))
+	{
+		return lines;
+	}
+
+	size_t const count = (size_t)cellsX * (size_t)cellsZ;
+
+	if (!AvPxFlow_SheetsFit(s, count, true))
+	{
+		return lines;
+	}
+
+	size_t const sheets = s.cells.size(), places = count * sheets;
+	double const cellM2 = cellMm * cellMm * 1.0e-6;                 // a cell's floor, m2
+	double const perStep = cellM2 * 0.001 / stepSeconds;           // mm of depth a step, as m3/s (as the measure's)
+	AvPxFlowReader const reader(s, count);
+	long long grounds[kAvPxFlowMostSheets] = { 0 }, wet[kAvPxFlowMostSheets] = { 0 };
+	double volume[kAvPxFlowMostSheets] = { 0.0 };
+	long long joined[kAvPxFlowMostSheets][kAvPxFlowMostSheets] = { { 0 } };   // [from][to]: the pairs between the two sheets (either way they run)
+	long long running[kAvPxFlowMostSheets][kAvPxFlowMostSheets] = { { 0 } };  // [from][to]: of them, those passing from the first to the second now
+	double passing[kAvPxFlowMostSheets][kAvPxFlowMostSheets] = { { 0.0 } };   // [from][to]: m3/s they pass
+	long long fallCount[kAvPxFlowMostSheets][kAvPxFlowMostSheets] = { { 0 } };   // [from][to]: the falls of their own from a place on the first onto a foot on the second
+	double fallPassing[kAvPxFlowMostSheets][kAvPxFlowMostSheets] = { { 0.0 } };  // [from][to]: m3/s they pass
+	long long between = 0, falls = 0, broken = 0;
+
+	for (size_t place = 0; place < places; place++)
+	{
+		if (!reader.has(place))
+		{
+			continue;
+		}
+
+		size_t const sheet = place / count;
+		double const water = reader.waterOf(place);
+
+		grounds[sheet]++;
+		wet[sheet] += water >= kAvPxFlowWet ? 1 : 0;
+		volume[sheet] += water * 0.001 * cellM2;
+
+		for (int side = 0; side < 4; side++)
+		{
+			float const slot = reader.slotOf(place, side);
+
+			if (IsNaN(slot) || !(slot >= 0.0f))   // none, or a fall of its own: no pair (a number that is none was made -1 at the door)
+			{
+				// a FALL OF ITS OWN, a slot written -(foot + 2), taken as the measure takes it (the same range, the same foot)
+				if (IsNaN(slot) || !(slot <= -2.0f) || !(slot > -(float)places - 2.5f))
+				{
+					continue;
+				}
+
+				size_t const foot = (size_t)(-(slot + 2.0f) + 0.5f);
+
+				if (foot >= places || !reader.has(foot))
+				{
+					broken++;
+				}
+				else if (foot / count != sheet)   // (a fall onto its own sheet is told nowhere)
+				{
+					falls++;
+					fallCount[sheet][foot / count]++;
+					fallPassing[sheet][foot / count] += reader.sentOf(place, side) * perStep;
+				}
+
+				continue;
+			}
+
+			size_t partner = 0;
+
+			if (!reader.partnerOf(place, side, &partner) || !reader.has(partner))
+			{
+				broken++;   // (a partner that is no place of the map, or has no ground: told from this side, since the partner never tells it)
+				continue;
+			}
+
+			if (!reader.namesBack(partner, side ^ 1, place))
+			{
+				// a slot its partner does not name back: when the partner names this place on another side, the two slots are one bad pair, counted once from the
+				// lower place; else the partner names this place nowhere, only this place can see the slot, and it is counted here, the higher place or not
+				bool namedElsewhere = false;
+
+				for (int back = 0; back < 4; back++)
+				{
+					namedElsewhere = namedElsewhere || (back != (side ^ 1) && reader.namesBack(partner, back, place));
+				}
+
+				broken += namedElsewhere ? (place < partner ? 1 : 0) : 1;
+				continue;
+			}
+
+			size_t const other = partner / count;
+
+			if (other == sheet || place > partner)   // (one sheet: no way between sheets; a pair is counted from its lower place)
+			{
+				continue;
+			}
+
+			double const flow = (reader.sentOf(place, side) - reader.sentOf(partner, side ^ 1)) * perStep;   // + from this place toward the partner
+
+			between++;
+			joined[sheet][other]++;
+			joined[other][sheet]++;
+
+			if (flow > 0.0)
+			{
+				running[sheet][other]++;
+				passing[sheet][other] += flow;
+			}
+			else if (flow < 0.0)
+			{
+				running[other][sheet]++;
+				passing[other][sheet] -= flow;
+			}
+		}
+	}
+
+	for (size_t sheet = 0; sheet < sheets; sheet++)
+	{
+		lines.push_back("AvPx water flow: sheet " + std::to_string(sheet) + ": ground at " + std::to_string(grounds[sheet]) + " places, " + std::to_string(wet[sheet]) + " of them wet, "
+			+ AvPxFlow_Number(volume[sheet], 3) + " m3 standing on it");
+	}
+
+	for (size_t from = 0; from < sheets; from++)
+	{
+		for (size_t to = 0; to < sheets; to++)
+		{
+			if (from != to && (joined[from][to] > 0 || fallCount[from][to] > 0))
+			{
+				lines.push_back("AvPx water flow: sheet " + std::to_string(from) + " -> sheet " + std::to_string(to) + ": " + std::to_string(running[from][to]) + " pairs, "
+					+ AvPxFlow_Number(passing[from][to], 3) + " m3/s; " + std::to_string(fallCount[from][to]) + " falls, " + AvPxFlow_Number(fallPassing[from][to], 3) + " m3/s");
+			}
+		}
+	}
+
+	lines.push_back("AvPx water flow: between the sheets: " + std::to_string(between) + " pairs and " + std::to_string(falls) + " falls, " + std::to_string(broken) + " passed over");
+	return lines;
+}
+
 // THE WATER AT ONE PLACE AS SENTENCES: the cell (px, pz) and the four beside it, each sheet that has a ground there: its ground, its water, what it sent each way in
 // the last step and how fast that is (the net outflow over the depth, as the drawing works out the water's speed). The lists as AvPxFlow_Measure takes them
 // (the table is not read); a cell off the map is left out, and with lists of another length nothing is said. A ground is said by its own kind (under the sky,
-// under cover: its share of the rain), and with more than two sheets by its sheet too
+// under cover: its share of the rain), and with more than two sheets by its sheet too. Each sheet's segment ends with that cell's SHARE of the rain (its second number: 1
+// on open ground, 0 under a cover, -1 on a ceiling's back, where a water source is refused)
 inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, int cellsZ, double cellMm, double stepSeconds, AvPxFlowSheets const &sIn)
 {
 	std::vector<std::string> lines;
@@ -702,7 +863,7 @@ inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, 
 			line += std::string(any ? ";" : "") + (AvPxFlow_UnderCover(its[c * 4u + 1u]) ? " under cover" : " under the sky") + (sheets > 2u ? " (sheet " + std::to_string(sheet) + ")" : std::string())
 				+ " ground y " + AvPxFlow_Number((double)its[c * 4u + 3u], 0) + ", water "
 				+ AvPxFlow_Number(water, 1) + " mm, sent +x " + AvPxFlow_Number(sends[0], 3) + " -x " + AvPxFlow_Number(sends[1], 3) + " +z " + AvPxFlow_Number(sends[2], 3) + " -z "
-				+ AvPxFlow_Number(sends[3], 3) + " mm in the last step, " + AvPxFlow_Number(speed, 0) + " mm/s";
+				+ AvPxFlow_Number(sends[3], 3) + " mm in the last step, " + AvPxFlow_Number(speed, 0) + " mm/s, share " + AvPxFlow_Number((double)its[c * 4u + 1u], 2);
 			any = true;
 		}
 
