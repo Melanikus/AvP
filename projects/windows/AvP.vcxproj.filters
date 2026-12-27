@@ -651,6 +651,9 @@
     <ClCompile Include="..\..\avpx\renderer\shared\view.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\game\weather-water\water_map.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\game\weather-water\water_rings.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
