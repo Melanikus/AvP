@@ -217,6 +217,8 @@ param(
     [switch]$HoldGround,   # with -Play, an alien within 1.5 m ahead on his way and he stands or backs off (holdground=yes; Frost 2026-11-20)
     [switch]$CrouchAnywhere, # with -Play, his way can go wherever he fits crouched, whatever a floor's duct mark (crouchanywhere=yes; Frost 2026-11-20)
     [switch]$Normals,      # the NORMAL LINES view: each polygon's normals stood up as lines over the lit scene, as J does with -dev (normals=yes; render only; Drake 2026-11-20)
+    [switch]$DevKeyTry,    # devkeytry=yes: F7, a developer key, pressed once three seconds into the level, so the log says whether the developer keys act (hudson_plan.h)
+    [switch]$AsPlayer,     # asplayer=yes: after the game's start has read its -dev words, the run plays as a player's game (DevMode 0: no developer key, view or command; hudson_plan.h)
     [switch]$NormalColours, # each polygon coloured by its facing, at full brightness (normalcolours=yes; render only; Drake 2026-11-20)
     [switch]$Wireframe,    # everything drawn as lines, Rebellion's own WIREFRAMEMODE 3 (wireframe=yes; render only; Drake 2026-11-20)
     [int]$Supply = 0,      # with -LanesWatch -Play, the probe makes this many aliens (1 to 8) at -SupplyAt, one every -SupplyEvery seconds; the level's own are kept still
@@ -667,6 +669,8 @@ if ($Status) { $arguments += " status=on" }
 if ($RearGuard -gt 0) { $arguments += " rearguard=$RearGuard" }
 if ($ShootWithin -gt 0) { $arguments += " shootwithin=$ShootWithin shootdelay=$ShootDelay" }
 if ($Normals) { $arguments += " normals=yes" }
+if ($AsPlayer) { $arguments += " asplayer=yes" }
+if ($DevKeyTry) { $arguments += " devkeytry=yes" }
 if ($NormalColours) { $arguments += " normalcolours=yes" }
 if ($Wireframe) { $arguments += " wireframe=yes" }
 if ($Supply -gt 0) { $arguments += " supply=$Supply" }

@@ -199,6 +199,7 @@ void Hudson_PictureThisFrame(const char *name);
 void Hudson_AccessRunEnds(const char *howItEnded, bool asAsked);
 // menus=pictures: the run pictures five of the menus' pages and ends (hudson_plan.h). Added 2026-11-10 for the AvP port.
 bool Hudson_MenuPictures();
+bool Hudson_AsPlayer();   // asplayer=yes: the run plays as a player's game after its start (winmain.cpp puts DevMode to 0)
 
 // Whether the run plays as a Predator: species=predator on a gun= run. A marine otherwise.
 bool Hudson_PlayAsPredator();
