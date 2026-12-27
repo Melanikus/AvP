@@ -6427,6 +6427,12 @@ bool Hudson_MenuPictures()
 	return HudsonRunIsOn ? plan.menuPictures : false;
 }
 
+// True when the run plays as a player's game after its start (asplayer=yes, hudson_plan.h): winmain.cpp then puts DevMode to 0. Read once, by winmain.cpp
+bool Hudson_AsPlayer()
+{
+	return HudsonRunIsOn ? plan.asPlayer : false;
+}
+
 // yespage= and hostrow= (hudson_plan.h). Added 2026-11-10 for the AvP port
 int Hudson_YesPagePress()
 {
@@ -13102,6 +13108,29 @@ void Hudson_NetInput(void *playerStatus)
 	if (!HudsonRunIsOn)
 	{
 		return;
+	}
+
+	// devkeytry=yes: F7, the tag's key, a developer key (d3d_render.cpp DevKeysCanAct), pressed once three seconds after the level's first frame here, in the frame's
+	// own input as the walk's mark key is, so the drawing reads it that frame. The log then says "tag: shown on the top right (F7)" when the developer keys act, and
+	// nothing when they do not (asplayer=yes)
+	static DWORD devKeyFirstFrame = 0;
+	static bool devKeyTried = false;
+
+	if (plan.devKeyTry && !devKeyTried && !levelHasEnded)
+	{
+		DWORD const now = Platform_TickCount();
+
+		if (devKeyFirstFrame == 0)
+		{
+			devKeyFirstFrame = now ? now : 1;
+		}
+		else if (now - devKeyFirstFrame >= 3000)
+		{
+			extern unsigned char DebouncedKeyboardInput[];
+			devKeyTried = true;
+			DebouncedKeyboardInput[KEY_F7] = 1;
+			LogString("hudson: devkeytry: F7 (the tag's key, a developer key) pressed in the run");
+		}
 	}
 
 	if (HudsonRunIsOn && (plan.walkSaid || plan.lookSunSeconds > 0) && !levelHasEnded)
