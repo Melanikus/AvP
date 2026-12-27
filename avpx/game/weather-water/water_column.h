@@ -48,10 +48,11 @@ namespace AvPxWaterColumn
 	double const kRingsTall = 90.0;            // mm: how tall the rings are at the foot's edge under a column that strikes at kRingsAt,
 	double const kRingsAt = 11000.0;           // mm a second; by the speed it strikes at, from kRingsLow to kRingsHigh
 	double const kRingsLow = 20.0, kRingsHigh = 150.0;   // mm
-	int const kDropsInAll = 1200;              // spray drops in the air where the columns strike, every column together (a pool of the drawing's own)
-	double const kDropLeastImpact = 1500.0, kDropMostImpact = 15000.0;   // mm a second: the speed at the foot the spray is thrown by is held between these
-	double const kDropUpFrom = 0.12, kDropUpTo = 0.38;      // a drop leaves upward at this share of the speed the water strikes at,
-	double const kDropOutFrom = 0.03, kDropOutTo = 0.18;    // and outward from the column's middle at this share (a look's numbers)
+	int const kSprayDrops = 1500;              // spray drops where one column strikes, every one moved on the card (floodSnowSpray.vsh)
+	int const kSprayColumns = 4;               // columns that get their spray, the first asked (more would only be more of the same far away)
+	float const kSprayWidth = 14.0f;           // mm: a drop's streak is this wide
+	float const kSpraySeen = 0.5f;             // how much a whole drop hides of what is behind it at its middle, 0 to 1 (a look's number)
+	int const kSprayCornerNumbers = 11;        // numbers a corner of a drop is sent as: the rain's corners' layout (four, four and three)
 	float const kSinkWhite = 1.0f;             // how much white is painted where the water runs down a sink's walls, 0 to 1 (a look's number; 0: clear water alone)
 	float const kLevelLight = 0.7f;            // the level's light a column is lit by, 0 to 1: one number for now, not the place's own (a look's number)
 	int const kMost = 16;                      // columns drawn at most (water_taps.h lets a run ask 8 sources by launch words)
@@ -119,13 +120,6 @@ namespace AvPxWaterColumn
 		double const r = IsRealNumberFrom(columnRadius, kLeastColumn, AvPxWaterTaps::kTapMostRadius) ? columnRadius : kLeastColumn;
 
 		return r * ShareAt(startSpeed, fall) * (1.0 + kFootSpread);
-	}
-
-	// THE SPRAY WHERE A COLUMN STRIKES is drops of the game's own waterfall spray, thrown from its foot (d3d_render.cpp AvPxWaterColumn_SprayFrame keeps them
-	// in the air and draws them). HOW MANY EACH COLUMN HAS: the pool shared evenly, so one column has them all
-	inline int DropsOfEach(size_t columns)
-	{
-		return columns == 0u ? 0 : (int)((size_t)kDropsInAll / std::min(columns, (size_t)kMost));
 	}
 
 	// ONE COLUMN: from a source's mouth down to the floor it pours onto
@@ -248,35 +242,49 @@ namespace AvPxWaterColumn
 		return std::min(std::max(kRingsTall * speed / kRingsAt, kRingsLow), kRingsHigh);
 	}
 
-	// ONE DROP IS BORN: where, and how fast it leaves. It starts anywhere on the foot (even over its area) 50 mm over the floor, and is thrown up and outward
-	// from the column's middle by the speed the water strikes at (held to kDropLeastImpact..kDropMostImpact): up at kDropUpFrom..kDropUpTo of it, out at
-	// kDropOutFrom..kDropOutTo of it. The four chances are numbers from 0 to 1 (where round the foot, how far out on it, how hard up, how hard out); one outside
-	// that is held to it. Gives its place (x, y, z, world mm, y down) and its speed (mm a second; up is less than 0). False, nothing given, for a column whose
-	// numbers are not a column's
-	inline bool BornDrop(Fall const &fall, double chanceRound, double chanceOut, double chanceUp, double chanceThrown, double place[3], double speed[3])
+	// THE SPRAY WHERE A COLUMN STRIKES: the corners every column's spray is drawn with, made once. Each drop is a short streak of two triangles (six corners).
+	// Every corner of one drop carries the drop's OWN FOUR NUMBERS, 0 to 1 each (where round the foot it is born, how far out on it, its start within its
+	// life, which life: floodSnowSpray.vsh says what each does), then which corner of the streak it is (its side, -1 or 1; its tail, 0, or head, 1), then five
+	// numbers of nothing (kSprayCornerNumbers in all, the rain's corners' layout). The four numbers come from one fixed rule, so the spray is the same each run
+	// and nothing here is chance. drops: 1 to 20000; else nothing is made
+	inline void MakeSpray(int drops, std::vector<float> *corners)
 	{
-		if (!place || !speed || !IsRealNumberFrom(fall.x, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace) || !IsRealNumberFrom(fall.z, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace)
-			|| !IsRealNumberFrom(fall.footY, -AvPxWaterTaps::kTapMostPlace * 2.0, AvPxWaterTaps::kTapMostPlace * 2.0) || !IsRealNumberFrom(fall.footY - fall.y, kLeastFall, kMostFall)
-			|| !IsRealNumberFrom(fall.radius, kLeastColumn, AvPxWaterTaps::kTapMostRadius) || !IsRealNumberFrom(fall.litres, 0.0, AvPxWaterTaps::kTapMostLitres))
+		if (!corners)
 		{
-			return false;
+			return;
 		}
 
-		double const round = IsRealNumberFrom(chanceRound, 0.0, 1.0) ? chanceRound : 0.0, out = IsRealNumberFrom(chanceOut, 0.0, 1.0) ? chanceOut : 0.0;
-		double const up = IsRealNumberFrom(chanceUp, 0.0, 1.0) ? chanceUp : 0.0, thrown = IsRealNumberFrom(chanceThrown, 0.0, 1.0) ? chanceThrown : 0.0;
-		double const start = StartSpeed(fall.litres, fall.radius);
-		double const foot = FootRadius(fall.radius, start, fall.footY - fall.y);
-		double const impact = std::min(std::max(SpeedAt(start, fall.footY - fall.y), kDropLeastImpact), kDropMostImpact);
-		double const turn = 2.0 * 3.14159265358979323846 * round, from = foot * sqrt(out);   // (the root: even over the foot's area, not crowded at its middle)
-		double const outSpeed = impact * (kDropOutFrom + (kDropOutTo - kDropOutFrom) * thrown);
+		corners->clear();
 
-		place[0] = fall.x + from * cos(turn);
-		place[1] = fall.footY - 50.0;
-		place[2] = fall.z + from * sin(turn);
-		speed[0] = outSpeed * cos(turn);
-		speed[1] = -impact * (kDropUpFrom + (kDropUpTo - kDropUpFrom) * up);
-		speed[2] = outSpeed * sin(turn);
-		return true;
+		if (drops < 1 || drops > 20000)
+		{
+			return;
+		}
+
+		corners->reserve((size_t)drops * 6u * (size_t)kSprayCornerNumbers);
+
+		unsigned next = 2463534242u;   // (a fixed start for the rule below: xorshift, 32 bits)
+		float const sides[6] = { -1.0f, 1.0f, 1.0f, -1.0f, 1.0f, -1.0f }, ends[6] = { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f };
+
+		for (int d = 0; d < drops; d++)
+		{
+			float own[4];
+
+			for (int k = 0; k < 4; k++)
+			{
+				next ^= next << 13;
+				next ^= next >> 17;
+				next ^= next << 5;
+				own[k] = (float)(next & 0xffffffu) / 16777215.0f;   // its low 24 bits: 0 to 1, each a number a float holds whole
+			}
+
+			for (int c = 0; c < 6; c++)
+			{
+				float const corner[11] = { own[0], own[1], own[2], own[3], sides[c], ends[c], 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+
+				corners->insert(corners->end(), corner, corner + kSprayCornerNumbers);
+			}
+		}
 	}
 
 	// THE GRID every column is drawn with, made once: kAround squares round by kDown down, two triangles a square, each corner two numbers: how far round

@@ -250,7 +250,6 @@ inline bool AvPxSnowCard_TellWaterFlow(bool, double, double) { return false; }
 // Each frame, after the rain and before the water: every waterfall one of whose modules is on screen is marked to have its sheet drawn,
 // its picture run down, its spray moved and drawn, and its ripples made
 void AvPxFall_Draw();
-void AvPxWaterColumn_SprayFrame();   // the spray where each water column strikes its floor (d3d_render.cpp; water_column.h), each frame with the waterfalls': a look only
 
 // In the frame's last drawing, just before the water: the sheets marked are drawn on the card (shaders/waterfall.vsh), each in one draw.
 // Never the main list

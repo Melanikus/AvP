@@ -4646,8 +4646,7 @@ void AvPxSnowAlphaTest_PutTheFrameBack()
 
 // THE WATER FALLING FROM EACH WATER SOURCE TO THE FLOOR IT POURS ONTO (water_column.h; added 2026-12-27), drawn right after the flood, the snow and the water: a
 // round column of the game's own water (floodSnowColumn.vsh puts it there, floodSnowColumn.psh is its look): clear water, nothing painted on it.
-// A look only: it takes no water and gives none. (What it does to the water it falls into is the build-up's, avpx_weather_buildup.cpp WavesFrame; the
-// spray where it strikes is d3d_render.cpp's AvPxWaterColumn_SprayFrame.)
+// A look only: it takes no water and gives none. Round it, drawn here too: the rings on the water where it lands, and the spray drops where it strikes.
 //   - One grid of corners, made once, drawn once for each column with that column's numbers.
 //   - THE FRAME AS IT STANDS NOW is copied for it (CopyTheFrameBehind, the water's own copy, taken again: the water on the floors is in it now), because a column
 //     of clear water is what is behind it, bent, with what it mirrors on top. Only on a frame that has a column. When the copy can't be had, the column is laid
@@ -4835,6 +4834,41 @@ void AvPxWaterColumn_DrawOnCard()
 		}
 	}
 
+	// THE SPRAY WHERE EACH COLUMN STRIKES, last: every drop is moved on the card from the time alone (floodSnowSpray.vsh), so the processor only hands over the
+	// same corners each frame (water_column.h MakeSpray, made once). Laid over what is behind by its see-through, the depth tested and none written. For the
+	// first kSprayColumns columns. (The first spray was the game's own particles, moved one by one by the processor: 1200 of them took a frame's views from 4
+	// ms to 30.)
+	static std::vector<float> spray;
+
+	if (spray.empty())
+	{
+		AvPxWaterColumn::MakeSpray(AvPxWaterColumn::kSprayDrops, &spray);
+	}
+
+	size_t const sprayCorners = spray.size() / (size_t)AvPxWaterColumn::kSprayCornerNumbers;
+	bool const sprayOn = !falls.empty() && sprayCorners >= 3u && d3d.waterSprayEffect != kNullEffectID && d3d.effectSystem->SetActive(d3d.waterSprayEffect) && d3d.rainDecl->Set();
+
+	if (sprayOn)
+	{
+		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+
+		float const sprayLook[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, AvPxWaterColumn::kSpraySeen, 0.0f };
+
+		device->SetPixelShaderConstantF(0, sprayLook, 1);
+
+		for (size_t f = 0; f < falls.size() && f < (size_t)AvPxWaterColumn::kSprayColumns; f++)
+		{
+			AvPxWaterColumn::Fall const &fall = falls[f];
+			double const startSpeed = AvPxWaterColumn::StartSpeed(fall.litres, fall.radius);
+			float const foot[4] = { (float)fall.x, (float)fall.footY, (float)fall.z, (float)AvPxWaterColumn::FootRadius(fall.radius, startSpeed, fall.footY - fall.y) };
+			float const thrown[4] = { (float)AvPxWaterColumn::SpeedAt(startSpeed, fall.footY - fall.y), now, (float)repeatSeconds, AvPxWaterColumn::kSprayWidth };
+
+			device->SetVertexShaderConstantF(7, foot, 1);
+			device->SetVertexShaderConstantF(8, thrown, 1);
+			device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(sprayCorners / 3u), spray.data(), (UINT)AvPxWaterColumn::kSprayCornerNumbers * sizeof(float));
+		}
+	}
+
 	if (cardOn)
 	{
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
@@ -4861,7 +4895,7 @@ void AvPxWaterColumn_DrawOnCard()
 	if (!told)
 	{
 		told = true;
-		LogString("AvPx water column: " + std::to_string(columnsOn ? falls.size() : 0u) + " drawn" + (ringsOn ? " with the rings where each lands" : " (no rings: the card's water pictures or the rings' shader are not there)") + " and " + std::to_string(sinksOn ? sinks.size() : 0u) + " sinks over the drains, " + std::to_string(grid.size() / 6u) + " triangles each" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
+		LogString("AvPx water column: " + std::to_string(columnsOn ? falls.size() : 0u) + " drawn" + (ringsOn ? " with the rings where each lands" : " (no rings: the card's water pictures or the rings' shader are not there)") + " and " + std::to_string(sinksOn ? sinks.size() : 0u) + " sinks over the drains" + (sprayOn ? ", the spray where a column strikes as " + std::to_string(sprayCorners / 6u) + " drops moved on the card" : ", no spray") + ", " + std::to_string(grid.size() / 6u) + " triangles each" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
 			: ", laid over the frame by the card's blend: the frame could not be copied") + " (said once)");
 	}
 }

@@ -172,52 +172,62 @@ int main()
 		Check(true, "and with nowhere to put the columns nothing is done");
 	}
 
-	printf("the foot: how wide it is, the spray drops thrown from it, and the rings that run out from it\n");
+	printf("the foot: how wide it is, the corners its spray is drawn with, and the rings that run out from it\n");
 	{
 		// a column of 1000 mm radius that leaves at 2000 mm a second and falls 3 m: thinned by the fall, then 2.2 times as wide where it strikes
 		Check(Near(FootRadius(1000.0, 2000.0, 3000.0), 1000.0 * ShareAt(2000.0, 3000.0) * 2.2, 1.0e-9) && FootRadius(1000.0, 2000.0, 3000.0) > 1000.0 * ShareAt(2000.0, 3000.0),
 			"the foot is 2.2 times the column there: the column's radius, thinned by its fall, spread where it strikes");
-		Check(DropsOfEach(0u) == 0 && DropsOfEach(1u) == kDropsInAll && DropsOfEach(3u) == 400 && DropsOfEach(100u) == kDropsInAll / kMost, "the spray's drops are shared evenly: one column has all 1200, three have 400 each, and more than sixteen columns count as sixteen");
-
 		{
-			Fall strikes;
+			// the spray's corners: six a drop, eleven numbers a corner; a drop's six corners carry the same four numbers of its own, each 0 to 1
+			std::vector<float> spray;
 
-			strikes.x = 4000.0;
-			strikes.y = -6500.0;
-			strikes.z = 6000.0;
-			strikes.footY = 0.0;
-			strikes.radius = 2000.0;
-			strikes.litres = 10000.0;
+			MakeSpray(100, &spray);
 
-			double const startAt = StartSpeed(10000.0, 2000.0), footIs = FootRadius(2000.0, startAt, 6500.0), impact = SpeedAt(startAt, 6500.0);   // about 11.3 m a second
-			double place[3], speed[3];
+			bool sized = spray.size() == 100u * 6u * (size_t)kSprayCornerNumbers, inRange = true, sameOwn = true, corners = true, differ = false;
 
-			// the gentlest drop at the foot's very middle: straight up at 0.12 of the impact, out at 0.03 of it
-			Check(BornDrop(strikes, 0.0, 0.0, 0.0, 0.0, place, speed) && Near(place[0], 4000.0) && Near(place[1], -50.0) && Near(place[2], 6000.0) && Near(speed[1], -0.12 * impact, 1.0e-6)
-				&& Near(hypot(speed[0], speed[2]), 0.03 * impact, 1.0e-6), "a drop is born 50 mm over the floor; the gentlest leaves up at 0.12 of the speed the water strikes at and out at 0.03 of it");
-			// the hardest, at the foot's edge a quarter of the way round: on the edge, thrown outward from the middle
-			Check(BornDrop(strikes, 0.25, 1.0, 1.0, 1.0, place, speed) && Near(hypot(place[0] - 4000.0, place[2] - 6000.0), footIs, 1.0e-6) && Near(speed[1], -0.38 * impact, 1.0e-6)
-				&& Near(hypot(speed[0], speed[2]), 0.18 * impact, 1.0e-6) && (place[0] - 4000.0) * speed[0] + (place[2] - 6000.0) * speed[2] > 0.0 && Near(place[2] - 6000.0, footIs, 1.0e-6),
-				"the hardest, at the foot's edge, leaves up at 0.38 and out at 0.18 of it, away from the column's middle");
-			// even over the area: half the chance of 'out' is the root of a half of the radius
-			Check(BornDrop(strikes, 0.0, 0.5, 0.5, 0.5, place, speed) && Near(place[0] - 4000.0, footIs * sqrt(0.5), 1.0e-6), "drops are spread evenly over the foot's area: half of them inside 0.71 of its radius");
+			for (size_t d = 0; sized && d < 100u; d++)
+			{
+				float const *const first = &spray[d * 6u * (size_t)kSprayCornerNumbers];
+				int tails = 0, heads = 0, lefts = 0, rights = 0;
 
-			// a small fall strikes slowly: its spray is thrown by the least impact, not by less
-			Fall low = strikes;
+				for (size_t c = 0; c < 6u; c++)
+				{
+					float const *const corner = first + c * (size_t)kSprayCornerNumbers;
 
-			low.y = -60.0;
-			low.litres = 1.0;
-			Check(BornDrop(low, 0.0, 0.0, 1.0, 0.0, place, speed) && Near(speed[1], -0.38 * kDropLeastImpact, 1.0e-6), "a fall of 60 mm throws its drops by the least impact, 1.5 m a second");
+					for (int k = 0; k < 4; k++)
+					{
+						inRange = inRange && corner[k] >= 0.0f && corner[k] <= 1.0f;
+						sameOwn = sameOwn && corner[k] == first[k];
+					}
 
-			// chances outside 0 to 1, or no numbers, count as 0; a column that is not one gives nothing and writes nothing
-			double same[3], sameSpeed[3], kept[3] = { 7.0, 7.0, 7.0 }, keptSpeed[3] = { 7.0, 7.0, 7.0 };
-			Fall noColumn = strikes;
+					lefts += corner[4] == -1.0f ? 1 : 0;
+					rights += corner[4] == 1.0f ? 1 : 0;
+					tails += corner[5] == 0.0f ? 1 : 0;
+					heads += corner[5] == 1.0f ? 1 : 0;
+					corners = corners && corner[6] == 0.0f && corner[7] == 0.0f && corner[8] == 0.0f && corner[9] == 0.0f && corner[10] == 0.0f;
+				}
 
-			noColumn.footY = (double)none;
-			Check(BornDrop(strikes, 0.0, 0.0, 0.0, 0.0, same, sameSpeed) && BornDrop(strikes, (double)none, -3.0, 9.0, (double)none, place, speed) && Near(place[0], same[0]) && Near(place[2], same[2])
-				&& Near(speed[0], sameSpeed[0]) && Near(speed[1], sameSpeed[1]) && Near(speed[2], sameSpeed[2]), "a chance outside 0 to 1, or one that is no number, counts as 0");
-			Check(!BornDrop(noColumn, 0.5, 0.5, 0.5, 0.5, kept, keptSpeed) && !BornDrop(strikes, 0.5, 0.5, 0.5, 0.5, nullptr, keptSpeed) && kept[0] == 7.0 && keptSpeed[2] == 7.0,
-				"a column whose floor is no number, or nowhere to put the drop, gives no drop and writes nothing");
+				corners = corners && lefts == 3 && rights == 3 && tails == 3 && heads == 3;   // two triangles of a four-cornered streak
+				differ = differ || (d > 0u && first[0] != spray[0]);
+			}
+
+			Check(sized, "the spray's corners: six a drop, eleven numbers a corner (the rain's corners' layout): 6,600 numbers for 100 drops");
+			Check(sized && inRange && sameOwn, "a drop's six corners carry the same four numbers of its own, each from 0 to 1");
+			Check(sized && corners, "and are the two triangles of its streak: three corners each side, three at its tail and three at its head, the rest nothing");
+			Check(sized && differ, "the drops' own numbers are not all the same (the row above could pass on one drop copied)");
+
+			std::vector<float> again;
+
+			MakeSpray(100, &again);
+			Check(again == spray, "made again, the spray is the same numbers: nothing in it is chance");
+			MakeSpray(0, &again);
+
+			bool const none0 = again.empty();
+
+			MakeSpray(20001, &again);
+			Check(none0 && again.empty(), "no drops, or more than twenty thousand, makes nothing");
+			MakeSpray(100, nullptr);
+			Check(true, "and with nowhere to put the corners nothing is done");
 		}
 
 		// the rings where it lands: four times the foot out, from 2 m to 12 m; 90 mm tall at the foot's edge under a column that strikes at 11 m a second

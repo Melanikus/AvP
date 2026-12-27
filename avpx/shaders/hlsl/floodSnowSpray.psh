@@ -1,0 +1,23 @@
+// floodSnowSpray.psh: THE SPRAY WHERE A WATER COLUMN STRIKES, a drop's pixels. Written 2026-12-27 for the AvP port.
+// floodSnowSpray.vsh moves every drop and draws each as a short streak. Here a streak's pixel: pale water in the level's light, soft at its sides and at its
+// tail, seen through by how much of the drop is shown and by one number from the game. It is laid over what is behind by its see-through, not added to it:
+// a crowd of drops stays a crowd of drops and does not burn out to white (the first spray, the game's own particles, did).
+
+struct PS_INPUT
+{
+    float4 Tex0 : TEXCOORD0;   // x: across the streak, -1 to 1; y: along it, 0 its tail to 1 its head; z: how much of the drop is shown, 0 to 1
+};
+
+float4 Look : register(c0);    // x: the sky's light on it, 0 to 1; y: the level's light there, 0 to 1; z: how see-through a whole drop is at its middle, 0 to 1
+
+// ps_main: a spray drop's streak: pale water in the level's light, soft at its sides and its tail, laid over what is behind by its see-through.
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    float across = saturate(1.0f - In.Tex0.x * In.Tex0.x);
+    float along = saturate(0.25f + 0.75f * In.Tex0.y);
+    float lit = max(saturate(Look.y), 0.3f * saturate(Look.x));
+    float alpha = across * along * saturate(In.Tex0.z) * saturate(Look.z);
+
+    clip(alpha - 0.004f);
+    return float4(float3(0.84f, 0.91f, 1.0f) * lit, alpha);
+}

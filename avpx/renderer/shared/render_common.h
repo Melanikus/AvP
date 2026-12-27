@@ -186,6 +186,7 @@ struct RenderCommon
 	effectID_t				waterColumnEffect;      // floodSnowColumn.vsh with floodSnowColumn.psh (the water falling from a source to its floor: water_column.h; added 2026-12-27)
 	effectID_t				waterSinkEffect;        // floodSnowSink.vsh with floodSnowSink.psh (the funnel in the water over a water drain: water_column.h; added 2026-12-27)
 	effectID_t				waterRingsEffect;       // floodSnowSink.vsh with floodSnowRings.psh (the rings on the water where a water column lands: water_column.h; added 2026-12-27)
+	effectID_t				waterSprayEffect;       // floodSnowSpray.vsh with floodSnowSpray.psh (the spray drops where a water column strikes, moved on the card; added 2026-12-27)
 	effectID_t				stripEffect;            // floodSnow.vsh with floodSnowStrip.psh
 	effectID_t				snowEffect;             // snow.vsh with snow.psh: the same buffer as the rain, a flake where it has a drop (the rain and snow proof of concept)
 	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)
