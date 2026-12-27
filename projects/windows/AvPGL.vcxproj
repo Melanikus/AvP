@@ -226,11 +226,13 @@
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <!-- /Zi: the compiler writes what the .pdb needs, in a file of its own. It changes nothing in the code it makes. -->
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
-      <!-- /MP: the compiler takes several source files at once, one on each processor, instead of one after another. What each file compiles to is
-           unchanged, so the program made is the same: measured 2026-12-27 on the 64-bit game, the exe built with it differs from the one built without it in
-           its identity stamps alone (67 bytes: the header's stamp, the debug directory's, the .pdb's id and the repro hash; no byte of code or data), and two
-           builds with it give the same exe byte for byte. Only the wait is shorter: about a quarter of the time on a busy 32-thread machine. (With /MP the
-           compiler turns /FS on by itself: its processes take turns writing the one .pdb.) -->
+      <!-- /MP: the compiler takes several source files at once, one on each processor, instead of one after another. THE PROGRAM MADE IS THE SAME:
+           measured 2026-12-27 on the 64-bit game (AvP.vcxproj), the exe built with it differs from the one built without it in its identity stamps alone
+           (67 bytes: the header's stamp, the debug directory's, the .pdb's id and the repro hash; no byte of code or data), and two builds with it give
+           the same exe byte for byte. THE OBJECT FILES ARE NOT the same from one build with it to the next (361 of 367 differed between those two builds);
+           the exe made from them is. Only the wait is shorter: about a quarter of the time on a busy 32-thread machine. (With /MP the compiler turns /FS
+           on by itself: its processes take turns writing the one .pdb.) This project was not measured on its own: its builds on the
+           runners, twice from one commit, are its proof. -->
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <CompileAs>Default</CompileAs>
       <DisableSpecificWarnings>4018;4013;%(DisableSpecificWarnings)</DisableSpecificWarnings>
