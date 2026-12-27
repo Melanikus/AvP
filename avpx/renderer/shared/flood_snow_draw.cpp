@@ -4775,7 +4775,7 @@ void AvPxWaterColumn_DrawOnCard()
 			float const ropes = (float)AvPxWaterColumn::RopesAround(foot);
 			// (floodSnowSink.vsh makes the piece kSinkRim times the radius it is given, its own rim over a drain; a rate of 0 says there is no flow to be a share
 			// of: the piece is whole wherever water stands round the place)
-			float const place[4] = { (float)fall.x, (float)fall.footY, (float)fall.z, (float)(reach / AvPxWaterColumn::kSinkRim) };
+			float const place[4] = { (float)fall.footX, (float)fall.footY, (float)fall.footZ, (float)(reach / AvPxWaterColumn::kSinkRim) };
 			float const flow[4] = { (float)fall.footY, now, ropes, 0.0f };
 			float const ringsLook[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, (float)AvPxWaterColumn::RingsHeight(AvPxWaterColumn::SpeedAt(startSpeed, fall.footY - fall.y)), (float)foot };
 			float const repeat[4] = { ropes, (float)AvPxWaterColumn::kPatternDown, 0.0f, 0.0f };
@@ -4797,6 +4797,21 @@ void AvPxWaterColumn_DrawOnCard()
 	{
 		AvPxWaterColumn::Fall const &fall = falls[f];
 		float const ropes = (float)AvPxWaterColumn::RopesAround(fall.radius);
+		// the way it runs: from its mouth to where its water lands, and the two ways its round is laid on (water_column.h Axes); a column with none is not drawn
+		double run[3], along[3], across1[3], across2[3], length = 0.0;
+
+		if (!AvPxWaterColumn::Axes(fall, run, along, across1, across2, &length))
+		{
+			continue;
+		}
+
+		float const runs[4] = { (float)run[0], (float)run[1], (float)run[2], (float)length };
+		float const firstAcross[4] = { (float)across1[0], (float)across1[1], (float)across1[2], 0.0f }, secondAcross[4] = { (float)across2[0], (float)across2[1], (float)across2[2], 0.0f };
+
+		device->SetVertexShaderConstantF(9, runs, 1);
+		device->SetVertexShaderConstantF(10, firstAcross, 1);
+		device->SetVertexShaderConstantF(11, secondAcross, 1);
+
 		float const mouth[4] = { (float)fall.x, (float)fall.y, (float)fall.z, (float)fall.radius };
 		float const falling[4] = { (float)(fall.footY - fall.y), (float)AvPxWaterColumn::StartSpeed(fall.litres, fall.radius), now, ropes };
 		float const repeat[4] = { ropes, (float)AvPxWaterColumn::kPatternDown, 0.0f, 0.0f };
@@ -4860,7 +4875,7 @@ void AvPxWaterColumn_DrawOnCard()
 		{
 			AvPxWaterColumn::Fall const &fall = falls[f];
 			double const startSpeed = AvPxWaterColumn::StartSpeed(fall.litres, fall.radius);
-			float const foot[4] = { (float)fall.x, (float)fall.footY, (float)fall.z, (float)AvPxWaterColumn::FootRadius(fall.radius, startSpeed, fall.footY - fall.y) };
+			float const foot[4] = { (float)fall.footX, (float)fall.footY, (float)fall.footZ, (float)AvPxWaterColumn::FootRadius(fall.radius, startSpeed, fall.footY - fall.y) };
 			float const thrown[4] = { (float)AvPxWaterColumn::SpeedAt(startSpeed, fall.footY - fall.y), now, (float)repeatSeconds, AvPxWaterColumn::kSprayWidth };
 
 			device->SetVertexShaderConstantF(7, foot, 1);

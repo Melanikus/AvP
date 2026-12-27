@@ -25,7 +25,8 @@ struct PS_INPUT
 {
     float4 Tex0 : TEXCOORD0;   // x: its place round the column, in ropes; y: the moment its water left the mouth (s); z: how far down, 0 to 1; w: the column's radius here (mm)
     float4 Tex1 : TEXCOORD1;   // x, y, z: its place in the world (mm); w: how far ahead of the eye it is (mm)
-    float4 Tex2 : TEXCOORD2;   // x, y: the way out of the column here, flat (the world's x and z, unit); z: how much the column widens for each mm down here
+    float4 Tex2 : TEXCOORD2;   // x, y, z: the way out of the column here, in the world (unit, square to its run); w: how much the column widens for each mm along its run here
+    float4 Tex3 : TEXCOORD3;   // x, y, z: the way the column runs, in the world (unit)
 };
 
 float4 Look      : register(c0);    // x: the sky's light on it, 0 to 1; y: the level's light there, 0 to 1
@@ -83,11 +84,11 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float radius = max(In.Tex0.w, 1.0f);
     float3 toEye = Unit(Eye.xyz - In.Tex1.xyz);
 
-    // THE COLUMN'S OWN SURFACE: out from its middle, leaning out where it widens downward (y grows down: a surface widening downward faces a little up, -y)
-    float3 rodNormal = Unit(float3(In.Tex2.x, -In.Tex2.z, In.Tex2.y));
-    float3 flatOut = float3(In.Tex2.x, 0.0f, In.Tex2.y);
-    float3 along = float3(-In.Tex2.y, 0.0f, In.Tex2.x);   // round the column
-    float3 downWay = float3(0.0f, 1.0f, 0.0f);
+    // THE COLUMN'S OWN SURFACE: out from its middle, leaning back up its run where it widens further on (a surface widening down the run faces a little up it)
+    float3 downWay = Unit(In.Tex3.xyz);                    // the way the column runs
+    float3 flatOut = Unit(In.Tex2.xyz);                    // out of the column, square to its run
+    float3 rodNormal = Unit(flatOut - downWay * In.Tex2.w);
+    float3 along = cross(downWay, flatOut);                // round the column
 
     // only the half that faces the eye (the far half is what this half is seen through)
     float facing = dot(flatOut, toEye);

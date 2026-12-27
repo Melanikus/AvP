@@ -127,6 +127,7 @@ namespace AvPxWaterColumn
 	{
 		double x = 0.0, y = 0.0, z = 0.0;   // the mouth's middle, world mm (y down)
 		double footY = 0.0;                 // the floor it lands on
+		double footX = 0.0, footZ = 0.0;    // where on that floor its water lands: under the mouth for a source that lies flat, along its axis for a turned one
 		double radius = 0.0;                // the column's own radius at the mouth (ColumnRadius: the mouth's, or less when its litres do not fill it)
 		double litres = 0.0;                // litres a second
 	};
@@ -167,6 +168,11 @@ namespace AvPxWaterColumn
 			fall.y = tap.y;
 			fall.z = tap.z;
 			fall.footY = laid[t].footY;
+			// (where the laying says its water lands; a place that is no number, or further off than a column may run, counts as straight under the mouth)
+			bool const lands = IsRealNumberFrom(laid[t].footX - tap.x, -kMostFall, kMostFall) && IsRealNumberFrom(laid[t].footZ - tap.z, -kMostFall, kMostFall);
+
+			fall.footX = lands ? laid[t].footX : tap.x;
+			fall.footZ = lands ? laid[t].footZ : tap.z;
 			fall.radius = ColumnRadius(tap.litres, tap.radius);
 			fall.litres = tap.litres;
 			falls->push_back(fall);
@@ -224,6 +230,55 @@ namespace AvPxWaterColumn
 			sink.litres = tap.litres;
 			sinks->push_back(sink);
 		}
+	}
+
+	// THE WAY A COLUMN RUNS, for its drawing: from its mouth to where its water lands (a turned source's column leans; one that lies flat falls straight down).
+	// run: the foot less the mouth (mm). along: that way, 1 long. across1, across2: two ways square to it and to each other, 1 long, for the round the column
+	// is drawn on; for a column straight down they are the world's x and z, so its pattern lies as it always did. length: how long the run is (mm). False,
+	// nothing given, for a column of no length or a number that is none
+	inline bool Axes(Fall const &fall, double run[3], double along[3], double across1[3], double across2[3], double *length)
+	{
+		if (!run || !along || !across1 || !across2 || !length)
+		{
+			return false;
+		}
+
+		double const r[3] = { fall.footX - fall.x, fall.footY - fall.y, fall.footZ - fall.z };
+
+		if (!IsRealNumberFrom(r[0], -kMostFall, kMostFall) || !IsRealNumberFrom(r[1], kLeastFall, kMostFall) || !IsRealNumberFrom(r[2], -kMostFall, kMostFall))
+		{
+			return false;
+		}
+
+		double const long1 = sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);   // (at least kLeastFall: its fall alone is)
+		double const a[3] = { r[0] / long1, r[1] / long1, r[2] / long1 };
+		// the world's x, less its part along the column; with a column nearly along x (never one that falls: its fall is at least kLeastFall, but held anyway)
+		// the world's z instead
+		bool const alongX = a[0] > 0.9 || a[0] < -0.9;
+		double const ref[3] = { alongX ? 0.0 : 1.0, 0.0, alongX ? 1.0 : 0.0 };
+		double const part = ref[0] * a[0] + ref[1] * a[1] + ref[2] * a[2];
+		double u[3] = { ref[0] - a[0] * part, ref[1] - a[1] * part, ref[2] - a[2] * part };
+		double const uLong = sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+
+		if (!IsRealNumberFrom(uLong, 1.0e-6, 2.0))
+		{
+			return false;
+		}
+
+		for (int k = 0; k < 3; k++)
+		{
+			u[k] /= uLong;
+			run[k] = r[k];
+			along[k] = a[k];
+			across1[k] = u[k];
+		}
+
+		// (the second way across: the first crossed with the way along; for a column straight down, x crossed with down is z)
+		across2[0] = u[1] * a[2] - u[2] * a[1];
+		across2[1] = u[2] * a[0] - u[0] * a[2];
+		across2[2] = u[0] * a[1] - u[1] * a[0];
+		*length = long1;
+		return true;
 	}
 
 	// THE RINGS WHERE A COLUMN LANDS (floodSnowRings.psh draws them on the water round its foot): how far out they run, and how tall they are at the foot's

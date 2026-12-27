@@ -11,6 +11,8 @@
 //   - a rope of the water keeps THE MOMENT IT LEFT THE MOUTH: the time now less the time its fall has taken. The pixel shader draws the water's ropes and folds
 //     by that moment, so they run faster and stretch lower down;
 //   - THE FOOT SPREADS over the last tenth of the fall, where the water strikes and is thrown outward.
+//   - IT RUNS FROM ITS MOUTH TO WHERE ITS WATER LANDS: straight down under a source that lies flat, leaning along its axis under a turned one. The game gives
+//     the run and two ways square to it (water_column.h Axes); the column's round is laid square to its run, so a leaning column is still round.
 // No picture is read here. Every number comes from the game, which checks them; the ones divided by or rooted are held to their ranges here as well, by max and
 // saturate alone (a vertex shader has no pick: both sides of a choice are worked out and mixed).
 
@@ -24,12 +26,16 @@ struct VS_OUTPUT
     float4 Position : POSITION;
     float4 Tex0     : TEXCOORD0;   // x: its place round the column, in ropes; y: the moment its water left the mouth (s); z: how far down, 0 to 1; w: the column's radius here (mm)
     float4 Tex1     : TEXCOORD1;   // x, y, z: its place in the world (mm); w: how far ahead of the eye it is (mm)
-    float4 Tex2     : TEXCOORD2;   // x, y: the way out of the column here, flat (the world's x and z, unit); z: how much the column widens for each mm down here; w: nothing
+    float4 Tex2     : TEXCOORD2;   // x, y, z: the way out of the column here, in the world (unit, square to its run); w: how much the column widens for each mm along its run here
+    float4 Tex3     : TEXCOORD3;   // x, y, z: the way the column runs, in the world (unit); w: nothing
 };
 
 float4 WorldToView[3]    : register(c0);    // the game's ViewMatrix, a line for each of x, y and z
 float4 ProjectionDown[4] : register(c3);    // the game's projection, read down its columns
 float4 Mouth             : register(c7);    // x, y, z: the mouth's middle in the world (mm, y grows down); w: the column's radius at the mouth (mm)
+float4 Run               : register(c9);    // x, y, z: from the mouth's middle to where the water lands (mm); w: how long that is (mm)
+float4 Across1           : register(c10);   // x, y, z: a way square to the run (unit): the round's first way
+float4 Across2           : register(c11);   // x, y, z: the way square to both (unit): the round's second way
 float4 Fall              : register(c8);    // x: how far the water falls (mm); y: the speed it leaves the mouth at (mm a second); z: the time now (s), kept inside
                                             // the pattern's repeat; w: how many ropes go round the column
 
@@ -63,18 +69,19 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float speed = sqrt(start * start + 2.0f * kGravity * fallen);
     float radius = RadiusAt(down, start);
     // how much it widens for each mm down, from the radius a hundredth of the fall further on (the foot's spread leans the surface outward; the thinning, inward)
-    float widens = (RadiusAt(saturate(down + 0.01f), start) - radius) / max(0.01f * whole, 1.0f);
+    float widens = (RadiusAt(saturate(down + 0.01f), start) - radius) / max(0.01f * clamp(Run.w, 0.0f, 2.0f * kMostFall), 1.0f);
 
     float turn = In.Grid.x * 6.28318530718f;
-    float2 outward = float2(cos(turn), sin(turn));
-    float4 world = float4(Mouth.x + outward.x * radius, Mouth.y + fallen, Mouth.z + outward.y * radius, 1.0f);
+    float3 outward = Across1.xyz * cos(turn) + Across2.xyz * sin(turn);
+    float4 world = float4(Mouth.xyz + Run.xyz * down + outward * radius, 1.0f);
     float3 view = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
     float4 onList = float4(view.x, -view.y, view.z, 1.0f);
 
     Out.Position = float4(dot(onList, ProjectionDown[0]), dot(onList, ProjectionDown[1]), dot(onList, ProjectionDown[2]), dot(onList, ProjectionDown[3]));
     Out.Tex0 = float4(In.Grid.x * clamp(Fall.w, 4.0f, 4096.0f), clamp(Fall.z, 0.0f, 3600.0f) - (speed - start) / kGravity, down, radius);
     Out.Tex1 = float4(world.xyz, view.z);
-    Out.Tex2 = float4(outward, widens, 0.0f);
+    Out.Tex2 = float4(outward, widens);
+    Out.Tex3 = float4(Run.xyz / max(Run.w, 1.0f), 0.0f);
 
     return Out;
 }

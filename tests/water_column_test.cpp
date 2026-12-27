@@ -238,6 +238,84 @@ int main()
 		Check(Near(kSinkRim, 1.6), "a sink's funnel is 1.6 times its drain's radius wide (the sink's vertex shader holds the same number)");
 	}
 
+	printf("the way a column runs: straight down, or leaning to where a turned source's water lands\n");
+	{
+		Fall down;
+
+		down.x = 4000.0;
+		down.y = -3000.0;
+		down.z = 6000.0;
+		down.footX = 4000.0;
+		down.footY = 0.0;
+		down.footZ = 6000.0;
+		down.radius = 500.0;
+		down.litres = 500.0;
+
+		double run[3], along[3], a1[3], a2[3], length = 0.0;
+
+		Check(Axes(down, run, along, a1, a2, &length) && Near(length, 3000.0) && Near(run[0], 0.0) && Near(run[1], 3000.0) && Near(run[2], 0.0) && Near(along[1], 1.0)
+			&& Near(a1[0], 1.0) && Near(a1[1], 0.0) && Near(a1[2], 0.0) && Near(a2[0], 0.0) && Near(a2[1], 0.0) && Near(a2[2], 1.0),
+			"a column straight down runs its fall along y, and its round is laid on the world's x and z, as it always was");
+
+		// a turned source: its water lands 4 m along x and 3 m down: a run of 5 m
+		Fall leans = down;
+
+		leans.footX = 8000.0;
+
+		bool const made = Axes(leans, run, along, a1, a2, &length);
+		double const dot1 = a1[0] * along[0] + a1[1] * along[1] + a1[2] * along[2], dot2 = a2[0] * along[0] + a2[1] * along[1] + a2[2] * along[2], dot12 = a1[0] * a2[0] + a1[1] * a2[1] + a1[2] * a2[2];
+
+		Check(made && Near(length, 5000.0) && Near(along[0], 0.8) && Near(along[1], 0.6) && Near(along[2], 0.0), "a column that lands 4 m aside and 3 m down runs 5 m, along (0.8, 0.6, 0)");
+		Check(made && Near(dot1, 0.0, 1.0e-9) && Near(dot2, 0.0, 1.0e-9) && Near(dot12, 0.0, 1.0e-9) && Near(hypot(hypot(a1[0], a1[1]), a1[2]), 1.0, 1.0e-9) && Near(hypot(hypot(a2[0], a2[1]), a2[2]), 1.0, 1.0e-9),
+			"and its round is laid on two ways square to its run and to each other, each 1 long: a leaning column is still round");
+
+		// nearly along x: the other way across is taken, and the round is still square to the run
+		Fall flat = down;
+
+		flat.footX = 4000.0 + 60000.0;
+
+		bool const flatMade = Axes(flat, run, along, a1, a2, &length);
+
+		Check(flatMade && along[0] > 0.9 && Near(a1[0] * along[0] + a1[1] * along[1] + a1[2] * along[2], 0.0, 1.0e-9) && Near(a1[2], 1.0, 1.0e-9), "a column nearly along x takes the world's z for its round's first way");
+
+		// refused: no fall, a number that is none, nowhere to put it
+		Fall none1 = down, bad = down;
+		double kept = 77.0;
+
+		none1.footY = none1.y;
+		bad.footX = (double)none;
+		Check(!Axes(none1, run, along, a1, a2, &kept) && !Axes(bad, run, along, a1, a2, &kept) && !Axes(down, nullptr, along, a1, a2, &kept) && kept == 77.0,
+			"no run for a column of no fall, a landing that is no number, or nowhere to put it; and nothing is written then");
+
+		// MakeFalls takes where the laying says the water lands; a landing that is no number counts as straight under the mouth
+		AvPxWaterTaps::Ask tap;
+
+		tap.kind = AvPxWaterTaps::kSource;
+		tap.x = 4000.0;
+		tap.y = -3000.0;
+		tap.z = 6000.0;
+		tap.litres = 500.0;
+		tap.radius = 500.0;
+
+		AvPxWaterTaps::Laid landed;
+
+		landed.cells = 1;
+		landed.hasFoot = true;
+		landed.footY = 0.0;
+		landed.footX = 8000.0;
+		landed.footZ = 6500.0;
+
+		AvPxWaterTaps::Laid lost = landed;
+
+		lost.footX = (double)none;
+
+		std::vector<Fall> falls;
+
+		MakeFalls({ tap, tap }, { landed, lost }, &falls);
+		Check(falls.size() == 2u && Near(falls[0].footX, 8000.0) && Near(falls[0].footZ, 6500.0) && Near(falls[1].footX, 4000.0) && Near(falls[1].footZ, 6000.0),
+			"a column's foot is where the laying says its water lands; a landing that is no number counts as straight under the mouth");
+	}
+
 	printf("which drains get a sink\n");
 	{
 		using AvPxWaterTaps::Ask;
