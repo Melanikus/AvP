@@ -172,6 +172,60 @@ int main()
 		Check(true, "and with nowhere to put the columns nothing is done");
 	}
 
+	printf("the foot: how wide it is, how high its spray rises, and how it stirs the water it falls into\n");
+	{
+		// a column of 1000 mm radius that leaves at 2000 mm a second and falls 3 m: thinned by the fall, then 2.2 times as wide where it strikes
+		Check(Near(FootRadius(1000.0, 2000.0, 3000.0), 1000.0 * ShareAt(2000.0, 3000.0) * 2.2, 1.0e-9) && FootRadius(1000.0, 2000.0, 3000.0) > 1000.0 * ShareAt(2000.0, 3000.0),
+			"the foot is 2.2 times the column there: the column's radius, thinned by its fall, spread where it strikes");
+		Check(Near(SprayHeight(5000.0), 900.0) && Near(SprayHeight(500.0), kSprayLeast) && Near(SprayHeight(100000.0), kSprayMost), "the spray rises 0.18 of the fall, from 300 mm to 2.5 m: 900 mm for a 5 m fall");
+
+		Fall fall;
+
+		fall.x = 4000.0;
+		fall.y = -3000.0;
+		fall.z = 6000.0;
+		fall.footY = 0.0;
+		fall.radius = 500.0;
+		fall.litres = 500.0;
+
+		double const foot = FootRadius(fall.radius, StartSpeed(fall.litres, fall.radius), 3000.0), circle = 0.6 * foot;
+		double x[3], z[3], radius[3], vx[3], vz[3];
+		bool all = true, onCircle = true, atSpeed = true, alongCircle = true, apart = true;
+
+		for (int s = 0; s < kStirrers; s++)
+		{
+			all = all && Stir(fall, 12.5, s, &x[s], &z[s], &radius[s], &vx[s], &vz[s]);
+			onCircle = onCircle && Near(hypot(x[s] - fall.x, z[s] - fall.z), circle, 1.0e-6);
+			atSpeed = atSpeed && Near(hypot(vx[s], vz[s]), kStirSpeed, 1.0e-6);
+			// its speed is along the circle: square to the way out from the middle
+			alongCircle = alongCircle && Near((x[s] - fall.x) * vx[s] + (z[s] - fall.z) * vz[s], 0.0, 1.0e-3);
+		}
+
+		for (int s = 0; s < kStirrers; s++)
+		{
+			int const next = (s + 1) % kStirrers;
+
+			apart = apart && Near(hypot(x[s] - x[next], z[s] - z[next]), circle * sqrt(3.0), 1.0e-6);   // a third of a turn apart: the side of the triangle they make
+		}
+
+		Check(all && onCircle && atSpeed && alongCircle && apart, "three stirrers go round under the foot, on a circle 0.6 of its radius, a third of a turn apart, each at 2.5 m a second along the circle");
+		Check(radius[0] >= 120.0 && radius[0] <= 800.0 && Near(radius[0], std::min(std::max(0.5 * foot, 120.0), 800.0)), "each is half the foot wide, from 120 to 800 mm");
+
+		// it moves: a tenth of a second on, each has gone 250 mm along the circle (the chord is a little shorter)
+		double x2, z2, r2, vx2, vz2;
+
+		Check(Stir(fall, 12.6, 0, &x2, &z2, &r2, &vx2, &vz2) && hypot(x2 - x[0], z2 - z[0]) > 200.0 && hypot(x2 - x[0], z2 - z[0]) <= 250.0 + 1.0e-6, "a tenth of a second on, a stirrer is 250 mm further round");
+
+		// refused: a stirrer outside its range, nowhere to put it, a clock or a column that is no number
+		double keep = 77.0;
+		Fall noFall = fall;
+
+		noFall.footY = (double)none;
+		Check(!Stir(fall, 1.0, kStirrers, &keep, &z2, &r2, &vx2, &vz2) && !Stir(fall, 1.0, -1, &keep, &z2, &r2, &vx2, &vz2) && !Stir(fall, 1.0, 0, nullptr, &z2, &r2, &vx2, &vz2)
+			&& !Stir(fall, (double)none, 0, &keep, &z2, &r2, &vx2, &vz2) && !Stir(noFall, 1.0, 0, &keep, &z2, &r2, &vx2, &vz2) && keep == 77.0,
+			"no stirrer for a number outside 0 to 2, nowhere to put it, or a clock or a floor that is no number; and nothing is written then");
+	}
+
 	printf("the grid every column is drawn with\n");
 	{
 		std::vector<float> corners;

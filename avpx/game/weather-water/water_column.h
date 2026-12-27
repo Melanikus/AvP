@@ -41,6 +41,11 @@ namespace AvPxWaterColumn
 	double const kRopesASecond = 3.0;          // how many ropes' lengths leave the mouth each second
 	int const kPatternDown = 120;              // the ropes' pattern repeats after this many down: 40 s of them, a whole number of times in the flood clock's hour
 	int const kAround = 32, kDown = 32;        // the grid: squares round the column and down it
+	double const kFootSpread = 1.2;            // the foot is this much wider than the column there, where the water strikes (floodSnowColumn.vsh kFootSpread)
+	double const kStirSpeed = 2500.0;          // mm a second: how fast each stirrer goes round under a column (a look's number)
+	int const kStirrers = 3;                   // stirrers under one column
+	double const kSprayShare = 0.18;           // the spray at the foot rises this share of the fall's height,
+	double const kSprayLeast = 300.0, kSprayMost = 2500.0;   // from 300 mm to 2.5 m (a look's numbers)
 	float const kLevelLight = 0.7f;            // the level's light a column is lit by, 0 to 1: one number for now, not the place's own (a look's number)
 	int const kMost = 16;                      // columns drawn at most (water_taps.h lets a run ask 8 sources by launch words)
 
@@ -101,6 +106,22 @@ namespace AvPxWaterColumn
 		return (int)std::max(floor(2.0 * 3.14159265358979323846 * r / width + 0.5), 4.0);
 	}
 
+	// THE COLUMN'S RADIUS AT ITS FOOT, spread where it strikes: its start's, thinned by the fall, times (1 + kFootSpread)
+	inline double FootRadius(double columnRadius, double startSpeed, double fall)
+	{
+		double const r = IsRealNumberFrom(columnRadius, kLeastColumn, AvPxWaterTaps::kTapMostRadius) ? columnRadius : kLeastColumn;
+
+		return r * ShareAt(startSpeed, fall) * (1.0 + kFootSpread);
+	}
+
+	// HOW HIGH THE SPRAY RISES where a column strikes: kSprayShare of its fall, from kSprayLeast to kSprayMost
+	inline double SprayHeight(double fall)
+	{
+		double const down = IsRealNumberFrom(fall, 0.0, kMostFall) ? fall : 0.0;
+
+		return std::min(std::max(down * kSprayShare, kSprayLeast), kSprayMost);
+	}
+
 	// ONE COLUMN: from a source's mouth down to the floor it pours onto
 	struct Fall
 	{
@@ -150,6 +171,32 @@ namespace AvPxWaterColumn
 			fall.litres = tap.litres;
 			falls->push_back(fall);
 		}
+	}
+
+	// THE COLUMN STIRS THE WATER IT FALLS INTO. The card's water takes waves from bodies that move through it (avpx_weather_buildup.h AvPxBuildUpCardBody: a place,
+	// a radius and a speed along the ground; snowCardWaves.psh lifts the water ahead of each and lets it down behind). A column is given kStirrers of them, going
+	// round under its foot at kStirSpeed, a third of a turn apart, on a circle 0.6 of the foot's radius: so the water under a column is never still and rings
+	// run out from it, by the water's own waves and nothing drawn on top. which: 0 to kStirrers - 1; seconds: any clock that runs. Gives the stirrer's x and z,
+	// its radius, and its speed along x and along z. False, nothing given, for a number that is none or a which outside its range
+	inline bool Stir(Fall const &fall, double seconds, int which, double *x, double *z, double *radius, double *vx, double *vz)
+	{
+		if (!x || !z || !radius || !vx || !vz || which < 0 || which >= kStirrers || !IsRealNumberFrom(seconds, 0.0, 1.0e9) || !IsRealNumberFrom(fall.x, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace)
+			|| !IsRealNumberFrom(fall.z, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace) || !IsRealNumberFrom(fall.footY - fall.y, kLeastFall, kMostFall)
+			|| !IsRealNumberFrom(fall.radius, kLeastColumn, AvPxWaterTaps::kTapMostRadius) || !IsRealNumberFrom(fall.litres, 0.0, AvPxWaterTaps::kTapMostLitres))
+		{
+			return false;
+		}
+
+		double const foot = FootRadius(fall.radius, StartSpeed(fall.litres, fall.radius), fall.footY - fall.y);
+		double const circle = std::max(0.6 * foot, 30.0);
+		double const turn = fmod(seconds * kStirSpeed / circle, 2.0 * 3.14159265358979323846) + 2.0 * 3.14159265358979323846 * (double)which / (double)kStirrers;
+
+		*x = fall.x + circle * cos(turn);
+		*z = fall.z + circle * sin(turn);
+		*radius = std::min(std::max(0.5 * foot, 120.0), 800.0);
+		*vx = -kStirSpeed * sin(turn);
+		*vz = kStirSpeed * cos(turn);
+		return true;
 	}
 
 	// THE GRID every column is drawn with, made once: kAround squares round by kDown down, two triangles a square, each corner two numbers: how far round

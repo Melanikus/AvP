@@ -4644,12 +4644,15 @@ void AvPxSnowAlphaTest_PutTheFrameBack()
 }
 
 // THE WATER FALLING FROM EACH WATER SOURCE TO THE FLOOR IT POURS ONTO (water_column.h; added 2026-12-27), drawn right after the flood, the snow and the water: a
-// round column of the game's own water (floodSnowColumn.vsh puts it there, floodSnowColumn.psh is its look). A look only: it takes no water and gives none.
+// round column of the game's own water (floodSnowColumn.vsh puts it there, floodSnowColumn.psh is its look), with spray at its mouth and where it strikes.
+// A look only: it takes no water and gives none. (What it does to the water it falls into is the build-up's: avpx_weather_buildup.cpp WavesFrame.)
 //   - One grid of corners, made once, drawn once for each column with that column's numbers.
 //   - THE FRAME AS IT STANDS NOW is copied for it (CopyTheFrameBehind, the water's own copy, taken again: the water on the floors is in it now), because a column
 //     of clear water is what is behind it, bent, with what it mirrors on top. Only on a frame that has a column. When the copy can't be had, the column is laid
 //     over the frame by the card's blend instead (the shader's other way).
-//   - HOW IT IS DRAWN is set here and put back after, as the stream's curtain does: blended by its alpha, the depth tested and none written, both sides.
+//   - HOW IT IS DRAWN is set here and put back after, as the stream's curtain does: blended by its alpha, the depth tested, both sides. IT WRITES ITS DEPTH:
+//     the height fog that follows reads the frame's depth, and a column that wrote none was fogged as whatever stood behind it; with only the sky behind
+//     it, that hid it whole (seen 2026-12-27: drawn against a wall, gone against the sky). Only its near half is drawn, so the depth written is its front.
 // Nothing is drawn on a level with no source, with the water not on the card, or with a shaders folder that lacks the two files.
 void AvPxWaterColumn_DrawOnCard()
 {
@@ -4690,9 +4693,6 @@ void AvPxWaterColumn_DrawOnCard()
 	float const eyeAcross[4] = { ViewMatrix[0], ViewMatrix[1], ViewMatrix[2], 0.0f };
 	float const eyeDown[4] = { ViewMatrix[4], ViewMatrix[5], ViewMatrix[6], d3d.matProjection._22 };
 	float const eyeAhead[4] = { ViewMatrix[8], ViewMatrix[9], ViewMatrix[10], d3d.matProjection._11 };
-	float const look[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, 0.0f, 0.0f };
-
-	device->SetPixelShaderConstantF(0, look, 1);
 	device->SetPixelShaderConstantF(2, eye, 1);
 	device->SetPixelShaderConstantF(13, behindOn, 1);
 	device->SetPixelShaderConstantF(14, eyeAcross, 1);
@@ -4707,7 +4707,7 @@ void AvPxWaterColumn_DrawOnCard()
 
 	D3DRENDERSTATETYPE const drawStates[10] = { D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC,
 	                                            D3DRS_CULLMODE, D3DRS_ALPHATESTENABLE, D3DRS_STENCILENABLE };
-	DWORD const drawWanted[10] = { TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD, D3DZB_TRUE, FALSE, D3DCMP_LESSEQUAL, D3DCULL_NONE, FALSE, FALSE };
+	DWORD const drawWanted[10] = { TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD, D3DZB_TRUE, TRUE, D3DCMP_LESSEQUAL, D3DCULL_NONE, FALSE, FALSE };
 	DWORD drawWas[10];
 
 	for (int k = 0; k < 10; k++)
@@ -4730,7 +4730,26 @@ void AvPxWaterColumn_DrawOnCard()
 		device->SetVertexShaderConstantF(7, mouth, 1);
 		device->SetVertexShaderConstantF(8, falling, 1);
 		device->SetPixelShaderConstantF(1, repeat, 1);
-		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(grid.size() / 6u), grid.data(), 2u * sizeof(float));
+
+		// THE COLUMN, then THE SPRAY AT THE MOUTH (a short shell from the mouth down), then THE SPRAY WHERE IT STRIKES (two shells rising from the foot, the
+		// second wider and lower). The same grid each time: Shape (c10) tells the vertex shader which, Look's z and w the pixel shader. The sprays are
+		// stronger the faster the water runs there: at the mouth by its start speed, at the foot by its speed after the fall
+		double const startSpeed = AvPxWaterColumn::StartSpeed(fall.litres, fall.radius);
+		float const mouthStrength = (float)std::min(0.25 + startSpeed / 6000.0, 0.8);
+		float const footStrength = (float)std::min(0.4 + AvPxWaterColumn::SpeedAt(startSpeed, fall.footY - fall.y) / 12000.0, 1.0);
+		float const rise = (float)AvPxWaterColumn::SprayHeight(fall.footY - fall.y);
+		float const pieces[4][4] = {   // what, the shell's width, its rise, the spray's strength
+			{ 0.0f, 1.0f, 0.0f, 0.0f }, { 2.0f, 1.0f, 0.0f, mouthStrength }, { 1.0f, 1.0f, rise, footStrength }, { 1.0f, 1.6f, 0.65f * rise, 0.8f * footStrength } };
+
+		for (int piece = 0; piece < 4; piece++)
+		{
+			float const shape[4] = { pieces[piece][0], pieces[piece][1], pieces[piece][2], 0.0f };
+			float const look[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, pieces[piece][0], pieces[piece][3] };
+
+			device->SetVertexShaderConstantF(10, shape, 1);
+			device->SetPixelShaderConstantF(0, look, 1);
+			device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(grid.size() / 6u), grid.data(), 2u * sizeof(float));
+		}
 	}
 
 	for (int k = 0; k < 10; k++)
@@ -4745,7 +4764,7 @@ void AvPxWaterColumn_DrawOnCard()
 	if (!told)
 	{
 		told = true;
-		LogString("AvPx water column: " + std::to_string(falls.size()) + " drawn, " + std::to_string(grid.size() / 6u) + " triangles each" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
+		LogString("AvPx water column: " + std::to_string(falls.size()) + " drawn, each with the spray at its mouth and where it strikes (4 draws of " + std::to_string(grid.size() / 6u) + " triangles)" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
 			: ", laid over the frame by the card's blend: the frame could not be copied") + " (said once)");
 	}
 }
