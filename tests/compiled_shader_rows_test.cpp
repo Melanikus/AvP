@@ -1981,15 +1981,22 @@ int main()
 		int shaders = 0, uses = 0, notPlain = 0;
 		std::string where, notPlainNames;
 
-		// THE FOLDER'S OWN FILES, listed once: a name that shader text gives is only ever LOOKED UP among them, and the file opened is the one the folder's
-		// own listing named. So no path is ever made from a shader's words (Tao 3: a name from outside is checked against what is present)
-		std::map<std::string, std::filesystem::path> folderFiles;
+		// THE FOLDER'S OWN FILES, EACH READ ONCE, by the folder's own listing and by nothing else. An include is then followed among these texts in memory: a
+		// name that shader text gives is only ever looked up here, and no file is opened by it (Tao 3: a name from outside is checked against what is present).
+		// A file too big to be a shader is left out, and so is taken in by nobody
+		std::map<std::string, std::string> folderTexts;
 
 		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(ShaderFolder))
 		{
-			if (entry.is_regular_file())
+			std::error_code none;
+
+			if (entry.is_regular_file() && std::filesystem::file_size(entry.path(), none) <= kMostIncludeBytes)
 			{
-				folderFiles[entry.path().filename().string()] = entry.path();
+				std::ifstream file(entry.path(), std::ios::binary);
+				std::stringstream text;
+
+				text << file.rdbuf();
+				folderTexts[entry.path().filename().string()] = text.str();
 			}
 		}
 
@@ -2019,15 +2026,14 @@ int main()
 					continue;   // a name that is no plain file name of this folder is never taken as a path: refused, and said below
 				}
 
-				const std::map<std::string, std::filesystem::path>::const_iterator listed = folderFiles.find(names[n]);
-				std::error_code none;
+				const std::map<std::string, std::string>::const_iterator listed = folderTexts.find(names[n]);
 
-				if (listed == folderFiles.end() || std::filesystem::file_size(listed->second, none) > kMostIncludeBytes)
+				if (listed == folderTexts.end())
 				{
-					continue;   // (not a file of this folder, or too big to be one of its shaders: not opened)
+					continue;   // (not a file of this folder: there is no text of it to read)
 				}
 
-				std::ifstream file(listed->second, std::ios::binary);
+				std::istringstream file(listed->second);
 				std::string line;
 				int number = 0;
 
