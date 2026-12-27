@@ -2873,11 +2873,14 @@ namespace
 		}
 
 		// THE WATER SOURCES AND DRAINS A RUN ASKED (water_taps.h), laid on the map's own sheets as the card has them now: for each, the cells it pours onto or drains
-		// and what each is sent. Only for water by the flux (the taps' pass follows the flux's fall); asked without it, the log says why nothing pours
+		// and what each is sent. The launch words' and the level's own (its AVPXTAPS items, projload.cpp), together (AllAsked). Only for water by the flux (the taps'
+		// pass follows the flux's fall); asked without it, the log says why nothing pours
 		card.taps.clear();
 		AvPxWaterColumn::Falls().clear();   // (the last level's columns are not this one's)
 
-		if (!AvPxWaterTaps::Asked().empty())
+		std::vector<AvPxWaterTaps::Ask> const asked = AvPxWaterTaps::AllAsked();
+
+		if (!asked.empty())
 		{
 			std::vector<AvPxWaterTaps::Laid> laid;
 
@@ -2885,16 +2888,16 @@ namespace
 			{
 				LogString("AvPx water taps: a source or a drain was asked, but the water is not on the card by the flux (it needs -renderweather=rain, the card, the cut and -rendercardmaterial=water), so nothing pours and nothing drains");
 			}
-			else if (!AvPxWaterTaps::Lay(m.cellsX, m.cellsZ, (double)m.originX, (double)m.originZ, (double)m.cellSize, card.cells, AvPxWaterTaps::Asked(), &card.taps, &laid))
+			else if (!AvPxWaterTaps::Lay(m.cellsX, m.cellsZ, (double)m.originX, (double)m.originZ, (double)m.cellSize, card.cells, asked, &card.taps, &laid))
 			{
 				card.taps.clear();
 				LogString("AvPx water taps: the map's lists are not a map's, so nothing pours and nothing drains");
 			}
 			else
 			{
-				for (size_t t = 0; t < laid.size() && t < AvPxWaterTaps::Asked().size(); t++)
+				for (size_t t = 0; t < laid.size() && t < asked.size(); t++)
 				{
-					AvPxWaterTaps::Ask const &tap = AvPxWaterTaps::Asked()[t];
+					AvPxWaterTaps::Ask const &tap = asked[t];
 					bool const drain = tap.kind == AvPxWaterTaps::kDrain;
 
 					LogString(std::string("AvPx water taps: the ") + (drain ? "drain" : "source") + " at " + std::to_string((long long)tap.x) + ", " + std::to_string((long long)tap.y) + ", " + std::to_string((long long)tap.z)

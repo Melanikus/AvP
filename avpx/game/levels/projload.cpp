@@ -133,6 +133,7 @@
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29)
 #include "avpx_weather_ask.h"   // what the run asked of the weather (the rain and snow proof of concept)
 #include "weather_settings.h"   // the level's own weather record: its writer, its hostile reader (the rain and snow proof of concept)
+#include "water_taps.h"         // the level's own water sources and drains (water_tap_record.h's items), made the flood's asks (FromTap)
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "sun_light.h"   // the sky a level chose, taken off at the next level's read (SunLight_GiveBackSky; added 2026-12-06 for the AvP port)
 #include "level_sky.h"   // a level's own sun (AVPXSUNS) read and put on, under the launch words (added 2026-12-06 for the AvP port)
@@ -4950,6 +4951,109 @@ static void TakeWeather(char const *file, int record, char const *body, int byte
 	          + " of its choices took their default" + (reading.fellBack ? std::string(" (the first: ") + reading.firstBad + ")" : std::string()));
 }
 
+// AVPXTAPS, the level's water sources and drains (water_tap_record.h; added 2026-12-27 for the AvP port): one item a tap, born packed. Each item is read as hostile
+// bytes and held to the level's own rules (WaterTapRecord::Take: at most 64 sources and 64 drains, one id a tap); one that fails is left out, in words, and counted.
+// They are made the flood's asks once every record is read and the level's modules stand (PutOnTheLevelsTaps)
+static WaterTapRecord::Level levelTaps;
+static std::vector<int> levelTapRecords, levelTapItems;   // each kept tap's record and item, for the log's words
+
+static std::string TapWhat(int item)
+{
+	return "AVPXTAPS, a water source or drain" + (item ? ", item " + std::to_string(item) : std::string());
+}
+
+static void TakeTap(char const *file, int record, int item, char const *body, int bytes)
+{
+	std::string why;
+
+	if (!WaterTapRecord::Take(&levelTaps, reinterpret_cast<const unsigned char *>(body), bytes, &why))
+	{
+		LeftOut(file, record, TapWhat(item), why);
+		return;
+	}
+
+	levelTapRecords.push_back(record);
+	levelTapItems.push_back(item);
+}
+
+// THE LEVEL'S TAPS PUT ON, once every record is read: each one on at the start made an ask of the flood (AvPxWaterTaps::FromTap) at the level's scale and inside the
+// level's box (its real modules' world boxes together, as AddEveryModuleToTheWeather takes each), added to what the launch words asked (AvPxWaterTaps::AllAsked).
+// One that is off at the start pours nothing (nothing turns a tap on yet: switches come later), and the log says so. One line a tap, and one for the level
+static void PutOnTheLevelsTaps(char const *file)
+{
+	AvPxWaterTaps::LevelAsked().clear();
+
+	if (levelTaps.taps.empty() && levelTaps.leftOut == 0)
+	{
+		return;
+	}
+
+	double least[3] = { 0.0, 0.0, 0.0 }, most[3] = { 0.0, 0.0, 0.0 };
+	bool haveBox = false;
+	MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
+
+	for (int place = 1; modules && modules[0] && modules[place]; place++)   // place 0 is the infinite module
+	{
+		MODULE const *const module = modules[place];
+
+		if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+		{
+			continue;
+		}
+
+		double const low[3] = { (double)module->m_world.vx + module->m_minx, (double)module->m_world.vy + module->m_miny, (double)module->m_world.vz + module->m_minz };
+		double const high[3] = { (double)module->m_world.vx + module->m_maxx, (double)module->m_world.vy + module->m_maxy, (double)module->m_world.vz + module->m_maxz };
+
+		for (int k = 0; k < 3; k++)
+		{
+			least[k] = haveBox ? std::min(least[k], low[k]) : low[k];
+			most[k] = haveBox ? std::max(most[k], high[k]) : high[k];
+		}
+
+		haveBox = true;
+	}
+
+	int asked = 0, off = 0, refused = 0;
+
+	for (size_t i = 0; i < levelTaps.taps.size(); i++)
+	{
+		WaterTapRecord::Tap const &tap = levelTaps.taps[i];
+		int const record = i < levelTapRecords.size() ? levelTapRecords[i] : 0;
+		std::string const what = TapWhat(i < levelTapItems.size() ? levelTapItems[i] : 0);
+		bool const drain = tap.kind == WaterTapRecord::kDrain;
+		std::string const named = std::string(drain ? "the drain" : "the source") + " with id " + std::to_string(tap.id) + (tap.name.empty() ? std::string() : " \"" + tap.name + "\"");
+
+		if (!tap.onAtStart)
+		{
+			off++;
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + named + " is off at the start, so it "
+			          + (drain ? "drains" : "pours") + " nothing (nothing turns a tap on yet)");
+			continue;
+		}
+
+		AvPxWaterTaps::Ask ask;
+		std::string why = haveBox ? std::string() : "the level has no module with a box";
+
+		if (haveBox && AvPxWaterTaps::FromTap(tap, local_scale, least, most, &ask, &why))
+		{
+			AvPxWaterTaps::LevelAsked().push_back(ask);
+			asked++;
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + named + " at " + std::to_string((long long)ask.x) + ", "
+			          + std::to_string((long long)ask.y) + ", " + std::to_string((long long)ask.z) + " (y grows down), " + std::to_string(ask.litres) + " litres a second" + (drain ? " at most" : "")
+			          + (ask.shape == AvPxWaterTaps::kRound ? ", a circle of radius " + std::to_string((long long)ask.radius) + " mm"
+			                                                : ", a rectangle of " + std::to_string((long long)(2.0 * ask.halfX)) + " by " + std::to_string((long long)(2.0 * ask.halfZ)) + " mm"));
+			continue;
+		}
+
+		refused++;
+		LeftOut(file, record, what, named + ": " + why);
+	}
+
+	LogString("AvPx data, " + std::string(file) + ": " + std::to_string(levelTaps.sources) + " water sources and " + std::to_string(levelTaps.drains) + " water drains read ("
+	          + std::to_string(levelTaps.leftOut) + " left out as they were read); " + std::to_string(asked) + " asked of the flood, " + std::to_string(off) + " off at the start, "
+	          + std::to_string(refused) + " left out at the level's scale and box");
+}
+
 static void TakeSun(char const *file, int record, char const *body, int bytes)
 {
 	std::string const what = "AVPXSUNS, the level's own sun";
@@ -5357,6 +5461,10 @@ void AvPxData_ForgetLevel()
 	SunLight_GiveBackSky();
 	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
 	levelWeatherRead = false;   // and its weather (TakeWeather reads the next one's)
+	levelTaps = WaterTapRecord::Level();   // and its water sources and drains (TakeTap reads the next one's), taken off the flood
+	levelTapRecords.clear();
+	levelTapItems.clear();
+	AvPxWaterTaps::LevelAsked().clear();
 	AvPxWeather_LevelToSet() = AvPxWeatherAsk();
 	levelSystemRead = false;   // and its star system (TakeSystem reads the next one's), taken off the sky
 	ForgetTheShips();          // and its ships (TakeShip reads the next one's)
@@ -5538,6 +5646,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'Y': TakeSystem(file, found.record, found.body, found.bytes); break;
 				case 'H': TakeShip(file, found.record, found.body, found.bytes); break;
 				case 'T': TakeWeather(file, found.record, found.body, found.bytes); break;
+				case 'A': TakeTap(file, found.record, found.item, found.body, found.bytes); break;
 				case 'P': TakeParent(level, file, found.record, found.item, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
@@ -5640,6 +5749,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	AvPxRain_ForgetDrops(used);
 
 	ShareTheFallsAndTiles(file, true);
+	PutOnTheLevelsTaps(file);   // the level's water sources and drains, asked of the flood once the modules stand
 
 	// the level's own sun, if it has one (added 2026-12-06 for the AvP port), then its star system, if it has one (added 2026-12-08); a black hole the
 	// sun record asked for, folded into the system first (layout 3)
@@ -5819,6 +5929,7 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 				case 'S': break;   // and the level's own sun is AvPxData_ReadSkyAgain's
 				case 'Y': break;   // and so is its star system
 				case 'T': break;   // the level's weather is read at the load only (a level's end takes it off)
+				case 'A': break;   // and so are its water sources and drains
 				case 'H': break;   // and the ships are AvPxData_ReadShipsAgain's (they were said left out here, with no reason, until 2026-12-14)
 				case 'P': break;   // and the Set Parent links stay as the load read them: the game's objects are made already
 				default: LeftOut(file, found.record, found.what, found.why); break;

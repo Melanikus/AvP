@@ -13,7 +13,9 @@
 //   -renderwatersource=x,y,z,litres[,radius]   a round source at the world place (x, y, z), pouring that many litres a second; radius in mm, 500 when not said
 //   -renderwaterdrain=x,y,z,litres[,radius]    a round drain at that place, taking at most that many litres a second; radius 1000 when not said
 //   -renderwaternorain                         the water falls from no sky: only the sources bring it (the rain is still drawn falling)
-// Several of one kind: the same word's values with a ';' between two, AvPxWaterTaps::kMostAsked at most. A level's own record of them comes after this proof.
+// Several of one kind: the same word's values with a ';' between two, AvPxWaterTaps::kMostAsked at most.
+// A LEVEL'S OWN TAPS are its AVPXTAPS items (water_tap_record.h), read at the load (projload.cpp) and made Asks here (FromTap): they add to the launch words'
+// (AllAsked), and kMostAsked stays the launch words' own limit (the record has its own: 64 sources and 64 drains).
 //
 // UNITS: the game's own. A world unit is 1 mm, and y grows DOWN: a place 300 mm above a floor has a y 300 SMALLER than the floor's. One litre over one square
 // metre is 1 mm of depth, so a source of L litres a second landing on n cells of 1 m adds L / n mm a second to each.
@@ -45,6 +47,7 @@
 #include <vector>
 
 #include "real_numbers.h"   // IsRealNumberFrom: a number told to be a real one by its bits (the game is built with /fp:fast, where no comparison is promised to catch a none)
+#include "water_tap_record.h"   // a level's own taps, as its file keeps them (FromTap makes them Asks)
 
 namespace AvPxWaterTaps
 {
@@ -58,12 +61,18 @@ namespace AvPxWaterTaps
 	double const kTapAboveSlack = 100.0;         // mm: a ground this far above a tap's height is still the tap's
 	double const kTapMostMmASecond = 60000.0;    // mm a second one cell is sent at most: a metre a step of a sixtieth of a second
 
+	enum Shape { kRound = 1, kFourSided = 2 };   // the same numbers as the record's (water_tap_record.h kCircle, kRectangle)
+
 	struct Ask
 	{
 		int kind = kSource;
 		double x = 0.0, y = 0.0, z = 0.0;   // world mm, y down
 		double litres = 0.0;                // a second: poured (a source), taken at most (a drain)
-		double radius = 0.0;                // mm
+		double radius = 0.0;                // mm: a round tap's (a launch word's taps are all round)
+		int shape = kRound;
+		double halfX = 0.0, halfZ = 0.0;    // mm: a four-sided tap's half sizes, along its own x and z
+		double turn[4] = { 0.0, 0.0, 0.0, 1.0 };   // a source's turn, x, y, z, w, 1 long (unturned: it lies flat and pours down); a drain's is always unturned
+		int id = 0;                         // the level's record's id; 0 for a launch word's
 	};
 
 	// What a run asked by launch words (winmain.cpp puts them here once, before the first level loads)
@@ -84,6 +93,97 @@ namespace AvPxWaterTaps
 	inline bool Within(double v, double most)
 	{
 		return IsRealNumberFrom(v, -most, most);
+	}
+
+	// What the level's own records asked (projload.cpp puts them here at the load, after every record is read, and the level's end clears them)
+	inline std::vector<Ask> &LevelAsked()
+	{
+		static std::vector<Ask> asked;
+		return asked;
+	}
+
+	// Every tap the flood lays: the launch words' first, then the level's own
+	inline std::vector<Ask> AllAsked()
+	{
+		std::vector<Ask> all = Asked();
+
+		all.insert(all.end(), LevelAsked().begin(), LevelAsked().end());
+		return all;
+	}
+
+	// A LEVEL'S TAP AS THE FLOOD TAKES IT: its record (read by water_tap_record.h's Read, which held every field) at the level's scale, inside the level's box.
+	//   scale: the level's, 1/16 to 16 as the loader holds it; least, most: the level's box in world mm (its real modules' boxes together), y down.
+	// False, with the reason in the log's words and *ask left as it was, when its place at the scale is past kTapMostPlace or outside the level's box, a size at
+	// the scale is outside kTapLeastRadius to kTapMostRadius, or the scale is not 1/16 to 16. Nothing is held to a bound: a tap moved or shrunk is not the one made
+	inline bool FromTap(WaterTapRecord::Tap const &tap, double scale, double const least[3], double const most[3], Ask *ask, std::string *why)
+	{
+		std::string unused;
+		std::string &said = why ? *why : unused;
+
+		if (!ask || !least || !most)
+		{
+			said = "nothing to make it into";
+			return false;
+		}
+
+		std::string const bad = WaterTapRecord::WhyNot(tap);
+
+		if (!bad.empty())
+		{
+			said = bad;
+			return false;
+		}
+
+		if (!IsRealNumberFrom(scale, 1.0 / 16.0, 16.0))
+		{
+			said = "the level's scale is not 1/16 to 16";
+			return false;
+		}
+
+		Ask made;
+		double place[3] = { 0.0, 0.0, 0.0 };
+
+		for (int i = 0; i < 3; i++)
+		{
+			place[i] = (double)tap.place[i] * scale;
+
+			if (!Within(place[i], kTapMostPlace))
+			{
+				said = std::string("its ") + "xyz"[i] + " at the level's scale is past 10 km from the world's middle";
+				return false;
+			}
+
+			if (!IsRealNumberFrom(least[i], -kTapMostPlace * 2.0, kTapMostPlace * 2.0) || !IsRealNumberFrom(most[i], least[i], kTapMostPlace * 2.0)
+				|| place[i] < least[i] || place[i] > most[i])
+			{
+				said = std::string("its place is outside the level's box (its ") + "xyz"[i] + " at the level's scale is " + std::to_string((long long)place[i]) + ")";
+				return false;
+			}
+		}
+
+		double const across = (double)tap.across * scale, along = (double)tap.along * scale;
+		bool const round = tap.shape == WaterTapRecord::kCircle;
+
+		if (!IsRealNumberFrom(across, kTapLeastRadius, kTapMostRadius) || (!round && !IsRealNumberFrom(along, kTapLeastRadius, kTapMostRadius)))
+		{
+			said = std::string("its ") + (round ? "radius" : "size") + " at the level's scale is not 50 mm to 100 m";
+			return false;
+		}
+
+		made.kind = tap.kind == WaterTapRecord::kDrain ? kDrain : kSource;
+		made.x = place[0];
+		made.y = place[1];
+		made.z = place[2];
+		made.litres = (double)tap.flow / 1000.0;
+		made.shape = round ? kRound : kFourSided;
+		made.radius = round ? across : 0.0;
+		made.halfX = round ? 0.0 : across;
+		made.halfZ = round ? 0.0 : along;
+		WaterTapRecord::TurnOneLong(tap, made.turn);
+		made.id = tap.id;
+		*ask = made;
+		said.clear();
+		return true;
 	}
 
 	// ONE TAP'S VALUES, "x,y,z,litres" or "x,y,z,litres,radius", read from text up to the first ';', space, tab or the text's end. Every number must be a whole

@@ -1,7 +1,8 @@
 // The test for a level's own water sources and drains as the level file keeps them (avpx/game/weather-water/water_tap_record.h: one AVPXTAPS item a tap, its
 // writer and its hostile reader). Written 2026-12-27 for the AvP port.
 // The rows write taps and read them back; then make every field bad in turn, in the writer's hands and in the bytes, and check that each such item is refused
-// whole, with words that name the field, and that nothing of it is kept; then fill a level past its caps and give two taps one id.
+// whole, with words that name the field, and that nothing of it is kept; then fill a level past its caps and give two taps one id; then make taps the flood's
+// asks (water_taps.h FromTap) at a level's scale and inside its box, and join them to a run's launch words (AllAsked).
 //
 // Each check prints "ok" or "FAILED"; the last line says "<n> checks, <m> failed", and the test gives back 1 when any failed.
 
@@ -14,6 +15,7 @@
 #include <vector>
 
 #include "water_tap_record.h"
+#include "water_taps.h"   // FromTap and AllAsked: a level's taps as the flood takes them
 
 using namespace WaterTapRecord;
 
@@ -510,12 +512,97 @@ static void TheLevelsList()
 	Check(!Take(&two, bad.data(), (int)bad.size(), &why) && Says(why, "kind") && two.sources == 1 && two.leftOut == 2, "a bad item is left out, counted, and not added");
 }
 
+static bool Near(double a, double b)
+{
+	return a >= b - 1.0e-6 && a <= b + 1.0e-6;
+}
+
+static void AsTheFloodTakesThem()
+{
+	printf("A level's taps as the flood takes them (water_taps.h FromTap, AllAsked)\n");
+
+	double const least[3] = { -20000.0, -10000.0, -20000.0 }, most[3] = { 20000.0, 4000.0, 20000.0 };
+	AvPxWaterTaps::Ask ask, untouched;
+	std::string why;
+	Tap const source = ASource();
+
+	untouched.x = 123.0;
+	Check(AvPxWaterTaps::FromTap(source, 1.0, least, most, &ask, &why) && why.empty() && ask.kind == AvPxWaterTaps::kSource && ask.id == 7 && Near(ask.x, 12000.0)
+		&& Near(ask.y, -2000.0) && Near(ask.z, -3500.0) && Near(ask.litres, 25.0) && ask.shape == AvPxWaterTaps::kRound && Near(ask.radius, 500.0),
+		"a round source at a scale of 1: its place, 25 litres a second, a radius of 500");
+	Check(Near(ask.turn[0], 0.70710678) && Near(ask.turn[3], 0.70710678) && ask.turn[1] == 0.0 && ask.turn[2] == 0.0, "and its turn, 1 long");
+	Check(AvPxWaterTaps::FromTap(source, 0.8, least, most, &ask, &why) && Near(ask.x, 9600.0) && Near(ask.y, -1600.0) && Near(ask.z, -2800.0) && Near(ask.radius, 400.0)
+		&& Near(ask.litres, 25.0), "at a scale of 0.8 its place and radius are 0.8 of the file's, its flow the same");
+
+	Check(AvPxWaterTaps::FromTap(ADrain(), 1.0, least, most, &ask, &why) && ask.kind == AvPxWaterTaps::kDrain && ask.shape == AvPxWaterTaps::kFourSided && Near(ask.halfX, 2000.0)
+		&& Near(ask.halfZ, 1000.0) && ask.radius == 0.0 && Near(ask.litres, 40.0) && ask.turn[3] == 1.0 && ask.turn[0] == 0.0, "a rectangular drain: its half sizes, unturned, 40 litres a second at most");
+
+	Tap outside = ASource();
+
+	outside.place[0] = 20001;
+	ask = untouched;
+	Check(!AvPxWaterTaps::FromTap(outside, 1.0, least, most, &ask, &why) && Says(why, "outside the level's box") && ask.x == 123.0, "a source past the level's box is left out, saying \"" + why + "\"");
+
+	outside = ASource();
+	outside.place[1] = 4001;
+	Check(!AvPxWaterTaps::FromTap(outside, 1.0, least, most, &ask, &why) && Says(why, "its y"), "a source under the level's lowest floor is left out, saying \"" + why + "\"");
+
+	Tap far = ASource();
+	double const wide[3] = { -2.0e7, -2.0e7, -2.0e7 }, wider[3] = { 2.0e7, 2.0e7, 2.0e7 };
+
+	far.place[0] = kFarthest;
+	Check(!AvPxWaterTaps::FromTap(far, 16.0, wide, wider, &ask, &why) && Says(why, "10 km"), "a place past 10 km at a scale of 16 is left out, saying \"" + why + "\"");
+	Check(!AvPxWaterTaps::FromTap(source, 1.0 / 16.0, least, most, &ask, &why) && Says(why, "radius at the level's scale"), "a radius of 500 at a scale of 1/16 (31 mm) is left out, saying \"" + why + "\"");
+
+	Tap smallRect = ADrain();
+
+	smallRect.along = 600;
+	Check(!AvPxWaterTaps::FromTap(smallRect, 0.08, least, most, &ask, &why) && Says(why, "size at the level's scale"), "a rectangle 48 mm long at a scale of 0.08 is left out, saying \"" + why + "\"");
+
+	bool scales = true;
+
+	for (double const scale : { 0.0, -1.0, 17.0, (double)NotANumberFloat() })
+	{
+		scales = scales && !AvPxWaterTaps::FromTap(source, scale, least, most, &ask, &why) && Says(why, "scale");
+	}
+
+	Check(scales, "a scale of 0, -1, 17 or no number leaves every tap out");
+
+	double const noBox[3] = { (double)NotANumberFloat(), -10000.0, -20000.0 };
+
+	Check(!AvPxWaterTaps::FromTap(source, 1.0, noBox, most, &ask, &why) && Says(why, "box"), "a box with no number in it holds no tap");
+
+	Tap broken = ASource();
+
+	broken.id = 0;
+	Check(!AvPxWaterTaps::FromTap(broken, 1.0, least, most, &ask, &why) && Says(why, "id"), "a tap that breaks a rule of its record is no ask either");
+
+	// the launch words' asks first, then the level's own
+	AvPxWaterTaps::Asked().clear();
+	AvPxWaterTaps::LevelAsked().clear();
+
+	AvPxWaterTaps::Ask word, level;
+
+	word.x = 1.0;
+	level.x = 2.0;
+	AvPxWaterTaps::Asked().push_back(word);
+	AvPxWaterTaps::LevelAsked().push_back(level);
+	AvPxWaterTaps::LevelAsked().push_back(level);
+
+	std::vector<AvPxWaterTaps::Ask> const all = AvPxWaterTaps::AllAsked();
+
+	Check(all.size() == 3u && all[0].x == 1.0 && all[1].x == 2.0 && all[2].x == 2.0, "every tap laid: the launch word's first, then the level's two");
+	AvPxWaterTaps::Asked().clear();
+	AvPxWaterTaps::LevelAsked().clear();
+}
+
 int main()
 {
 	WritingAndReadingBack();
 	EveryFieldBad();
 	TheItemItself();
 	TheLevelsList();
+	AsTheFloodTakesThem();
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed ? 1 : 0;
