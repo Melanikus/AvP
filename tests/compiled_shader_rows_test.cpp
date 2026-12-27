@@ -2245,7 +2245,7 @@ int main()
 				return [places, kAcross, kRows](int sampler, float u, float v, float out[4])
 				{
 					int const x = (int)floorf(u * (float)kAcross), row = (int)floorf(v * (float)kRows);
-					std::map<int, AvPxLevelCell>::const_iterator const found = places.find(row * 1024 + x);
+					const std::map<int, AvPxLevelCell>::const_iterator found = places.find(row * 1024 + x);
 					AvPxLevelCell const none = { 0.0f, 0.0f, 0.0f, false, 0.0f, false, 0.0f, 0.0f };
 					AvPxLevelCell const &c = found != places.end() ? found->second : none;
 
