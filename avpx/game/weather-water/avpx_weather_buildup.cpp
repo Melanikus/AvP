@@ -25,6 +25,7 @@
 #include "water_taps.h"          // the water sources and drains a run asked: their cells and what each is sent
 #include "water_column.h"        // the column of water drawn from each source to its floor: where each stands, from what laying the taps found
 #include "water_floor_sheets.h"  // sheets by floors: every floor under a cell, its part and its sheet (counted at the level's start, for the log)
+#include "sha256_stream.h"       // the map's sum, a developer's measure (AvPxBuildUp_MapSumAsked)
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -36,6 +37,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <cstdio>   // snprintf: the map's sum in hex
 #include <deque>
 #include <map>
 #include <set>
@@ -2954,6 +2956,182 @@ namespace
 	}
 }
 
+// THE MAP'S SUM, A DEVELOPER'S MEASURE (avpx_weather_buildup.h): asked once for the run, by the game's launch word
+bool &AvPxBuildUp_MapSumAsked()
+{
+	static bool asked = false;
+	return asked;
+}
+
+namespace
+{
+	// A SHA-256 of numbers, fed one field at a time and never as a struct's bytes: a struct's padding is no number, and its bytes could be anything. A list is
+	// fed with its length first, so two lists that only split the same numbers differently do not sum the same
+	struct MapSum
+	{
+		Sha256Stream stream;
+
+		MapSum()
+		{
+			Sha256_Start(&stream);
+		}
+
+		template <typename T> void Add(T const &number)
+		{
+			Sha256_Add(&stream, &number, sizeof(T));
+		}
+
+		template <typename T> void AddList(std::vector<T> const &list)
+		{
+			Add((unsigned long long)list.size());
+
+			if (!list.empty())
+			{
+				Sha256_Add(&stream, list.data(), list.size() * sizeof(T));
+			}
+		}
+
+		template <typename T> void AddSheets(std::vector<std::vector<T> > const &sheets)
+		{
+			Add((unsigned long long)sheets.size());
+
+			for (std::vector<T> const &sheet : sheets)
+			{
+				AddList(sheet);
+			}
+		}
+
+		// the sum as 64 hex digits; the sum is finished, so this is asked once
+		std::string Hex()
+		{
+			uint8_t out[32];
+			char text[65];
+
+			Sha256_Finish(&stream, out);
+
+			for (int i = 0; i < 32; i++)
+			{
+				snprintf(text + 2 * i, 3, "%02x", out[i]);
+			}
+
+			return std::string(text, 64);
+		}
+	};
+
+	// One list's own sum, for the line that says which list a difference is in: its first 16 hex digits
+	template <typename T> std::string ListSum(std::vector<T> const &list)
+	{
+		MapSum sum;
+
+		sum.AddList(list);
+		return sum.Hex().substr(0, 16);
+	}
+
+	template <typename T> std::string SheetsSum(std::vector<std::vector<T> > const &sheets)
+	{
+		MapSum sum;
+
+		sum.AddSheets(sheets);
+		return sum.Hex().substr(0, 16);
+	}
+
+	// THE MAP'S SUM (T1 of the water's sheets plan): once, at the level's start, right after the card's inputs are made and before anything steps, a SHA-256 of
+	// the map's cells (every map in AvPxBuildUpModules, all but their water and snow, which move with time), of the level's floors (AvPxBuildUpFloors, each floor's
+	// corners only up to its count), and of the card's inputs (its sheets, the table and the ways, the doors, the taps, and the numbers its steps take; none of what
+	// a frame sends). Two runs whose sums are the same hold the same map and give the card the same inputs, byte for byte; a second line gives each of the
+	// card's lists its own sum, so a difference says which list it is in. It reads only
+	void TellTheMapsSum()
+	{
+		MapSum maps, floors, card;
+		long long cells = 0;
+
+		for (AvPxBuildUpModule const &m : AvPxBuildUpModules)
+		{
+			maps.Add(m.module);
+			maps.Add(m.cellsX);
+			maps.Add(m.cellsZ);
+			maps.Add(m.originX);
+			maps.Add(m.originZ);
+			maps.Add(m.cellSize);
+			maps.AddList(m.groundY);
+			maps.AddList(m.faceX);
+			maps.AddList(m.faceY);
+			maps.AddList(m.faceZ);
+			maps.AddList(m.open);
+			maps.Add(m.fine);
+			maps.AddList(m.openFine);
+			maps.AddList(m.openTaper);
+			maps.AddList(m.under);
+			maps.AddList(m.underY);
+			maps.AddList(m.floor);
+			cells += (long long)m.cellsX * (long long)m.cellsZ;
+		}
+
+		for (AvPxBuildUpFloor const &f : AvPxBuildUpFloors)
+		{
+			int const corners = std::max(0, std::min(f.corners, kAvPxBuildUpFloorMostCorners));
+
+			floors.Add(f.module);
+			floors.Add(f.corners);
+
+			for (int k = 0; k < corners; k++)
+			{
+				floors.Add(f.x[k]);
+				floors.Add(f.y[k]);
+				floors.Add(f.z[k]);
+				floors.Add(f.outer[k]);
+			}
+
+			floors.Add(f.faceX);
+			floors.Add(f.faceY);
+			floors.Add(f.faceZ);
+			floors.Add(f.cells);
+			floors.Add(f.door);
+			floors.Add(f.seenFromBelow);
+		}
+
+		AvPxBuildUpCard const &c = AvPxBuildUpCardInputs;
+
+		card.Add(c.made);
+		card.Add(c.cellsX);
+		card.Add(c.cellsZ);
+		card.AddSheets(c.cells);
+		card.AddSheets(c.parts);
+		card.AddList(c.doorUnder);
+		card.AddList(c.lips);
+		card.AddSheets(c.next);
+		card.AddSheets(c.width);
+		card.AddList(c.doors);
+		card.AddSheets(c.taps);
+		card.Add(c.addedPerStep);
+		card.Add(c.spread);
+		card.Add(c.stepUp);
+		card.Add(c.stepSeconds);
+		card.Add(c.backKeeps);
+		card.Add(c.mostSteps);
+		card.Add(c.landingsDropped);
+		card.Add(c.water);
+		card.Add(c.flux);
+		card.Add(c.fluxRoughness);
+		card.Add(c.fluxSpeedCap);
+		card.Add(c.fluxCalm);
+		card.Add(c.sheenFromMms);
+		card.Add(c.capMm);
+		card.Add(c.leastY);
+		card.Add(c.mostY);
+		card.Add(c.shallowCover);
+		card.Add(c.movingMms);
+		card.Add(c.cellMm);
+
+		LogString("AvPx water map sum: " + std::to_string(AvPxBuildUpModules.size()) + " maps of " + std::to_string(cells) + " cells " + maps.Hex() + "; "
+		          + std::to_string(AvPxBuildUpFloors.size()) + " floors " + floors.Hex() + "; the card's inputs (" + std::to_string(c.cells.size()) + " sheets of "
+		          + std::to_string(c.cellsX) + " x " + std::to_string(c.cellsZ) + " cells, " + (c.made ? "made" : "not made") + ") " + card.Hex());
+		LogString("AvPx water map sum, the card's lists: cells " + SheetsSum(c.cells) + ", parts " + SheetsSum(c.parts) + ", the door's under " + ListSum(c.doorUnder)
+		          + ", lips " + ListSum(c.lips) + ", the table " + SheetsSum(c.next) + ", the ways' widths " + SheetsSum(c.width) + ", doors " + ListSum(c.doors) + ", taps "
+		          + SheetsSum(c.taps));
+	}
+}
+
 void AvPxBuildUp_Make()
 {
 	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
@@ -5351,6 +5529,12 @@ void AvPxBuildUp_Make()
 	}
 
 	MakeCardInputs();
+
+	// THE MAP'S SUM, when a developer asked (-dev -renderwatermapsum): the map, the floors and the card's inputs as they are made, before anything steps
+	if (AvPxBuildUp_MapSumAsked())
+	{
+		TellTheMapsSum();
+	}
 
 	// THE GROUND LOOKUP KEPT FOR THE LEVEL (above): the make's own lists, moved, with the map's place and the line's ends, so the stream's lips read the
 	// same ground as the balls

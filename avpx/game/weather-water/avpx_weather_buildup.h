@@ -357,6 +357,12 @@ struct AvPxBuildUpCard
 };
 extern AvPxBuildUpCard AvPxBuildUpCardInputs;
 
+// THE MAP'S SUM, A DEVELOPER'S MEASURE (added 2026-12-27 for the AvP port; T1 of the water's sheets plan): with -dev -renderwatermapsum, AvPxBuildUp_Make writes
+// once a level, right after the card's inputs are made, a SHA-256 of the map's cells, of the level's floors and of the card's inputs, and one sum for each of the
+// card's lists. Two builds whose lines are the same make the same map and hand the card the same inputs, byte for byte: the proof that moving the map's making
+// into a function of its own changed nothing. It reads only; it changes nothing
+bool &AvPxBuildUp_MapSumAsked();
+
 // The snow in the air over the lips: what has fallen off and not landed yet, by the cell it will land on, mm (the one map's size; empty without one).
 // For the card's check, which lands its snow in the same step
 void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell);
