@@ -21,6 +21,12 @@
 #include "dynamics.h"
 #include "alien_ways.h"
 #include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (2026-11-29)
+#include "frame_timing.h"   // the weather's build-up step has a clock of its own
+#include "avpx_weather_buildup.h"   // the rain and snow proof: how deep the water and the snow lie on each open cell (2026-12-22)
+#include "sky_volumes.h"   // the sky's shadow volumes, for the snow's cover by the stencil (2026-12-22)
+#include "snow_area.h"     // the exact cut of the snowed ground, and its mesh (2026-12-22)
+#include "snow_cover.h"    // whether the stencil decides where the snow lies
+#include "avpx_weather_ask.h"   // whether the level snows
 #include "avpx_water_edges.h"   // AvPx's water: where it meets the level, made at the level's start (added 2026-12-05 for the AvP port)
 #include "avpx_water_stream.h"  // and its per-corner stream, planned and made on the card at the level's start (added 2026-12-05 for the AvP port)
 #include "avpx_data.h"   // AvPx's rain: its buffer on the card, made at the level's start too (2026-11-30)
@@ -309,6 +315,25 @@ void StartGame(void)
 	AlienWays_LevelStart();
 	// AvPx's rain (avpx_rain_roofs.h): where it can fall in each ticked module, from the same list of the level's polygons the alien ways make
 	AvPxRain_BuildRoofs();
+	// the rain and snow proof (avpx_weather_buildup.h): a build-up map on every weathered module's roof map, all dry, when the launch words asked for weather
+	AvPxBuildUp_Make();
+
+	// the sky's shadow volumes, for the stencil's way of deciding where the snow lies (snow_cover.h): made once here, from the level's polygons and the
+	// build-up's floors, whenever the level snows, so J's SNOW STENCIL place can turn the stencil on while playing (their cost is in their log line)
+	if (AvPxSnowCover_Stencil() || AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow || AvPxCardWater_On())
+	{
+		AvPxSkyVolumes_Build();
+	}
+
+	// and the exact cut of the snowed ground (snow_area.h): each snowed floor cut by the polygons above it, the ground's mesh from the pieces, made once whenever the level snows,
+	// so the cut way of covering the snow can be turned on while playing
+	// (water on the card, card_material.h, is rain over the snow's machinery: it needs the cut's ground and its sky volumes as the snow does)
+	if (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow || AvPxCardWater_On())
+	{
+		AvPxSnowCut_Make();
+	}
+	// and the flood's and the snow's one-time parts on the card (their ground, light and pictures), from those maps, while the level loads
+	AvPxFloodSnow_MakeOnCard();
 	// and its drops on the card, from those roof maps, while the level loads rather than on the first frame the rain is seen
 	AvPxRain_MakeOnCard();
 	// AvPx's water (avpx_water_edges.h): for each surface, the lines where the level meets it, its calm under roofs and its rooms
@@ -427,6 +452,12 @@ void UpdateGame(void)
 	// The alien ways, before any alien moves: the log hears how the map's build went, aliens no longer on a way get their usual
 	// gravity back, and the searches for ways carry on. It does nothing with FLOORISLAVA OFF.
 	AlienWays_Frame();
+
+	// the rain and snow proof: the water and snow build up, run off and fall from edges, by this frame's game time
+	{
+		ProcessorStageClock clock(kProcessorBuildUpStep);   // (its time is in the log's weather line; frame_timing.h)
+		AvPxBuildUp_Step((double)NormalFrameTime / (double)ONE_FIXED);
+	}
 
 	/*-------------- Patrick 11/1/97 ----------------
 	Call the alien hive management function

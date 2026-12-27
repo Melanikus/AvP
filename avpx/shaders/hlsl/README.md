@@ -1,8 +1,8 @@
 # HLSL shaders (Direct3D 9)
 
-The game's shaders in HLSL, the shader language of Direct3D 9: 83 files, all plain text. A file ending `.vsh` is a vertex shader (where a
-corner goes on the screen; 29 of them), `.psh` a pixel shader (what colour a pixel gets; 43), and `.fxh` a shared piece that other files take in
-with `#include` (11). Each file's head says what it is for and what to read first. These files are also where each effect is
+The game's shaders in HLSL, the shader language of Direct3D 9: 136 files, all plain text. A file ending `.vsh` is a vertex shader (where a
+corner goes on the screen; 43 of them), `.psh` a pixel shader (what colour a pixel gets; 72), and `.fxh` a shared piece that other files take in
+with `#include` (21). Each file's head says what it is for and what to read first. These files are also where each effect is
 explained: the GLSL files in `avpx/shaders/glsl/` point back to them.
 
 ## How it runs
@@ -12,8 +12,8 @@ At the start, `avpx/renderer/shared/render_start.cpp` asks for every effect by n
 compiled copy baked into the program (`avpx/renderer/direct3d9/shader_built_in.cpp`, made at the build by
 `tools/shader_bake/shader_bake.cpp`) when the build made it from these very bytes, else compiled from its text by Microsoft's D3DX
 (`avpx/renderer/direct3d9/d3_func.cpp`). An effect a folder or a card lacks is left out, and what it draws is drawn without it, saying so in the
-log. Each frame the drawing code (`avpx/renderer/shared/d3d_render.cpp`) sets an effect, sends its numbers to the registers the file names,
-and draws. On the last drawing of a frame, in this order:
+log; only six effects are needed to start at all. Each frame the drawing code (`avpx/renderer/shared/d3d_render.cpp`) sets an effect, sends
+its numbers to the registers the file names, and draws. On the last drawing of a frame, in this order (the water and the weather have the most steps):
 
 ```
 start:  each effect = a name + a .vsh + a .psh --> the lists of effects and shaders
@@ -28,7 +28,23 @@ frame, the last drawing:
   DrawTheSun ............ sunDepth, lightSun or lightHole, the sky's bodies
                           (lightSky*), the lens (lightLensBody), the star globe
   the shoulder lamp ..... shoulderLamp.psh, lightLampShine; lightLampGlass on glass
-  AvPx's water .......... waterfall.vsh, water.vsh or lightWater.*, rain.vsh
+ the water and the weather:
+  level's water ......... waterfall.vsh, then water.vsh or lightWater.*
+  AvPxSnowCard_Step ..... a step of water: snowCardPairs x2 > snowCardFlux > snowCardFall > snowCardTaps > snowCardDoors
+                                     > snowCardLips > snowCardShed
+                          a step of snow:  snowCardFall > snowCardLips > snowCardShed
+                          then:      snowCardRead x2 > snowCardFlow > snowCardWaves > snowCardTrail
+  AvPxFloodSnow_DrawOnCard  ground (floodSnowGround/Snow), wall snow (floodSnowWall), the one water
+                            surface (waterSurface), curtains (floodSnowCurtain), balls, strips
+  AvPxWaterColumn_DrawOnCard  the rings on the water where each water source's column lands (floodSnowRings),
+                            the column itself (floodSnowColumn), the funnel over each water drain (floodSnowSink),
+                            then the spray drops where each column strikes (floodSnowSpray) and round each
+                            drain's mouth (floodSnowSinkSpray)
+                            -- these read the card's pictures through snowPools.fxh
+  HeightFog_DrawOnCard ... floodSnowFog.psh, one pass over the screen
+  AvPxRain_DrawOnCard .... rain.vsh + rain.psh, or snow.vsh + snow.psh for flakes
+  AvPxSnowCard_DrawCheck . snowCardCheck.psh (a developer's view only)
+ then:
   particles, the weapon . particle.*, vertex.vsh or lightGun.vsh + lightGunSun.psh
   DrawUnderwater ........ underwater.* or underwaterTone.*, underwaterEase.psh
 then the HUD and menus:   orthoVertex/orthoPixel, tallText, rhw; films: fmv*
@@ -77,7 +93,7 @@ The surface pictures written once a frame, then one pass over the screen for eac
 | `lightTotal.psh` | Adds one light into a total at each pixel it reaches, in two channels (red: lights baked into the walls; green: lights added per pixel), so each light can then take its share of the total. |
 | `lightShare.psh` | One light's share of all the light on a pixel, written in grey so the mask holds the part of each pixel's light that is blocked. |
 | `lightOne.psh` | One light's share of a pixel's light, with its soft shadow and glint, for the lights lit per pixel. |
-| `shadowBlur.vsh` | Vertex shader for one rectangle over the whole screen (corners already at the screen's edges); used by every full-screen pass: the lights, the sun, the black hole, the sky's bodies, the aurora, the echo, the shadows' softening. |
+| `shadowBlur.vsh` | Vertex shader for one rectangle over the whole screen (corners already at the screen's edges); used by every full-screen pass: the lights, the sun, the sky bodies, the fog, the snow card passes. |
 | `shadowBlur.psh` | Softens the edge of a shadow by averaging the mask of blocked light round each pixel (leaving out neighbours on another surface, and less with distance) and says how much of the pixel to keep; the result is what the baked-light mask is multiplied by. |
 | `volume.vsh` | Puts a kept shadow prism on the screen with one matrix (the prism's corners stay on the card in world numbers); no colour, only the stencil is marked. |
 | `volumeCut.vsh` | Finishes each corner of a kept shadow prism every frame: the game's own cut to whole numbers, then the ray from the light, near end just past the corner and far end far along it, so the prism stays in step with its wall. |
@@ -142,9 +158,9 @@ Each body of a star system drawn as a little ball, with the sky's own looks.
 | `editorHoleBall.psh` | The editor's Sky Map: a black hole as a little ball, with the sky's hole look (holeLook.fxh): its shadow and its disc of gas as two drawings. |
 | `editorPulsarBall.psh` | The editor's Sky Map: the pulsar as a little ball with the sky's pulsar look (pulsarLook.fxh): disc with cells, glow and two beams drawn under the ball. |
 
-### The level's own water, and the rain
+### The level's own water, and the rain and the flakes
 
-The water surfaces and waterfalls a level lays, and the rain falling on the card.
+The water surfaces and waterfalls a level lays, and the rain and snow falling on the card.
 
 | File | What it is for |
 |---|---|
@@ -154,7 +170,10 @@ The water surfaces and waterfalls a level lays, and the rain falling on the card
 | `lightWater.psh` | Lights the water per pixel: every light that reaches its tile with the same sums as on a wall, its wet glint, the floor's baked light under it, and (with the sun, via lightWaterSun.psh) the sun's light, its glint, the sky and the star's light in the water. |
 | `lightWaterSun.psh` | The per-pixel lit water with the sun's lines switched in (lightWater.psh with WATER_WITH_THE_SUN); used only on a frame when the sun lights the walls. |
 | `waterfall.vsh` | Lays out AvPx's waterfall sheets on the card: one 16 by 16 grid made once, placed per sheet by its own grid of squares and given the sheet's picture run down by its scroll. |
-| `rain.vsh` | Makes AvPx's rain fall on the card: each drop of every raining room moves down its fixed slanted line by the time alone, thins out far away, and stops at the roof map and at a shut door; drawn white and see-through with pixel.psh. |
+| `rain.vsh` | Makes AvPx's rain fall on the card: each drop of every raining room moves down its fixed slanted line by the time alone, thins out far away, stops at the roof map, at a shut door and at the card's water, and takes the water's sky colour. |
+| `rain.psh` | Pixel half of AvPx's rain: gives the colour and see-through the drop's corners were given, reading no picture (its own shader because rain.vsh needs shader model 3 and a card will not join the two models). |
+| `snow.vsh` | Makes AvPx's snow fall on the card from the rain's buffer: each flake falls, spins, tumbles or flutters by the clock alone, picks its crystal from the atlas, thins out far away and stops at the roof map, a shut door and the height fog. |
+| `snow.psh` | Pixel half of AvPx's snow flakes: reads the flake's crystal from the atlas of 63 crystals (a soft white dot when there is no atlas) and gives its colour and see-through. |
 
 ### Under the water
 
@@ -166,23 +185,91 @@ How the screen looks when the eye is under the water.
 | `underwater.psh` | How the screen looks from inside AvPx's water: above the water's line the frame as it was; below it the frame read to the side (wobble), tinted and faded to the water's colour by distance (murk); on the line a thin bright edge. |
 | `underwaterEase.psh` | Eases the under-water place's tone: the frame halved down to a few pixels, drawn over the last frames' by a share that follows the time, so the water's colour follows what is behind it without flicker. |
 | `underwaterTone.vsh` | Vertex half of underwaterTone.psh: the same as underwater.vsh in its own file, because a model 3 pixel shader cannot join a model 2 vertex shader. |
-| `underwaterTone.psh` | The under-water look with the water's colour taken from the place (what is behind the water, and the water's own picture): the rest as underwater.psh. Needs shader model 3. |
+| `underwaterTone.psh` | The under-water look with the water's colour taken from the place and the card's own water (pools) seen too: each pixel finds how far under the pool's drawn surface it is; the rest as underwater.psh. Needs shader model 3. |
+
+### The weather's build-up on the card
+
+Passes over pictures of the level's map, a texel a 1 m cell: the snow and the water stepped on the card and never read back (`avpx/renderer/shared/snow_card_draw.cpp` draws them).
+
+| File | What it is for |
+|---|---|
+| `snowCard.fxh` | What the weather's twelve card passes share: how a cell is found in the tall picture, how a place's name and a slot of the table of neighbours are taken apart, the sum for water over a lip, and the guard on every number written. |
+| `snowSound.fxh` | The pixel shaders' guard: tells a real number from one that is no number or endless by its range, and two whole numbers apart, in the only form both shader compilers keep. |
+| `snowCardPairs.psh` | Before each step, what each cell knows of its four pairs (their last flow and their kind), so the step reads five cells and both ends read the same numbers. |
+| `snowCardFlux.psh` | The water's one step: what each cell sends toward each side, by gravity, friction and the water it carries, never more than it has or than the other has room for. |
+| `snowCardFall.psh` | One step of the card: the rain or snow that arrives, the snow's spread, and for water each cell's sum of what it sent and was sent. |
+| `snowCardTaps.psh` | Water sources pour and water drains take: each cell under a source gets its water for the step, each cell under a drain loses water standing above the drain's height. Drawn only on a level that has one. |
+| `snowCardDoors.psh` | Water falls through an open door's cells: the face's water goes to the cell under it, only between two cells that name each other. |
+| `snowCardLips.psh` | One step over the lips: snow past a lip's hold falls off to the cell it lands on. For water the older way, still used for drops the step does not take. |
+| `snowCardShed.psh` | What each lip sheds in a step, as a flow, for the curtain to hang as thick as it. For water the older way. |
+| `snowCardRead.psh` | The picture the drawing reads: snow carried two rings under a cover's edge, whether a pool may stand in a cell, and the ghosts at a way in. |
+| `snowCardFlow.psh` | The water's net flow at each cell, ghosts included, for the drawing to read. |
+| `snowCardWaves.psh` | The waves bodies make in the water round the player: rings and a wake that spread at shallow water's speed and die down. |
+| `snowCardSeed.psh` | The card's snow started again from the time, after a lost device or at a level's start. |
+| `snowCardTrail.psh` | The trails on the card round the player: the window's scroll, a foot's or an object's press, and their filling back. |
+| `snowCardCheck.psh` | A developer's view in a corner of the screen: the card's snow against the processor's, red where the card has more, blue where less. |
+
+### The weather's drawing
+
+The snow and the water as they are drawn from the card's pictures, and the fog (`avpx/renderer/shared/flood_snow_draw.cpp` and `avpx/renderer/shared/height_fog_draw.cpp` draw them).
+
+| File | What it is for |
+|---|---|
+| `snowPools.fxh` | Where thin snow or water lies (pools that grow and join), how the card's depth, flow and a pool's level are read at a place, and how high the drawn top stands, for every shader that must meet that top. |
+| `snowLight.fxh` | How snow and water are lit, in one place, so every shader that draws them gives the same colour where two meet. |
+| `snowStream.fxh` | What the stream's curtain reads of the card: how strong the flow over its lip is and how high the snow or water stands at its foot, so the curtain lands on what is drawn. |
+| `heightFog.fxh` | How much fog lies along a line between two points, thick near the module's top and thin along the ground, worked out exactly. One sum for the fog's pass and the flakes, so the two never disagree. |
+| `waterSurface.fxh` | What a corner of the one water surface reads of the card by the names of its own four places, so the water is one mesh that knows no sheet. |
+| `waterFaces.fxh` | The sums for water on an upright face of the one water surface (the film by friction, the throw off a free brink), written so a vertex shader can run them. |
+| `waterSurface.vsh` | The one water surface's corners: every floor's water in one mesh and one draw, lifted to the water's top by the names of its places; a face's corner stands out by its film. |
+| `waterSurface.psh` | The one water surface per pixel: the water's look from the numbers its corner hands down, reading no card picture. |
+| `floodSnowGround.vsh` | The snow's ground: each corner lifted by the snow lying there, by the same sums as its pixels. For water it is the older way (one mesh a sheet). |
+| `floodSnowSnow.psh` | The snow's ground per pixel: its pools, its light, its footprints, and the developer's views of the weather. Its water branch is the older way, copied in the one surface's pixel shader. |
+| `floodSnowWall.vsh` | The wall snow's corners: the faces drawn where they are, nothing lifted. |
+| `floodSnowWall.psh` | The snow on walls and steep faces per pixel: the drift at the foot, the coat, the band under a lip, none in a doorway. |
+| `floodSnowCurtain.vsh` | Where the stream's curtain hangs from a lip and where it lands on the drawn snow or water. For water it is the older way beside the one surface's falls. |
+| `floodSnowCurtain.psh` | The look of the stream falling off a lip: dust grains for snow, streaks for water, soft at every edge. |
+| `floodSnowColumn.vsh` | Where the column of water falling from a water source stands: thinner where the water runs faster, spread at its foot, each part carrying the moment its water left the mouth. |
+| `floodSnowColumn.psh` | The look of that column: the game's own water stood up round it. What is behind it is seen bent, its dark body lies over that, and it mirrors what is around it, on a surface of ropes that stretch as they fall. |
+| `floodSnowSink.vsh` | Lays a flat round piece on the water over a water drain, at the level of the water standing round it read from the card, as wide as the swirl round the drain's mouth, and hands on how far the surface falls at the mouth. The rings where a column lands are laid by it too. |
+| `floodSnowSinkState.fxh` | The water at a water drain, read from the card's pictures by a vertex shader: its level round the drain and over it, how far the surface falls at the mouth, and the mouth's radius (the drain's own; smaller over a drain under deep water). Shared by the funnel and the spray round its mouth, so both agree. |
+| `floodSnowRings.psh` | Rings running out over the water from where a water column lands: the surface leant by two trains of waves, shown by the water's own look. They play wherever the eye is. |
+| `floodSnowSpray.vsh` | Moves every drop of the spray where a water column strikes, from the time alone: born on the column's foot, thrown up and outward by the speed the water strikes at, falling back; each drawn as a short streak. |
+| `floodSnowSpray.psh` | A spray drop's streak: pale water in the level's light, soft at its sides and its tail, laid over what is behind by its see-through. |
+| `floodSnowSprayStreak.fxh` | What the spray's vertex shaders share: a drop's life inside the pattern's repeat, its fall from where it was born, and its short streak turned to the eye. |
+| `floodSnowSinkSpray.vsh` | Moves every drop of the spray round a water drain's mouth, from the time alone: born on the lip of the funnel's mouth, which it finds from the card's pictures as the funnel does, thrown up and inward, falling into the hole. |
+| `floodSnowSink.psh` | The funnel over a water drain: finds where each pixel's line meets the funnel under the flat piece. The drain's radius is the funnel's mouth, where the surface has fallen the whole way; the swirl lies outside it and a dark hole inside. It gives the game's clear water there; nothing is painted on it. |
+| `floodSnowBalls.vsh` | Vertex shader for the box of a stretch of the snow's balls: places the eight corners; the pixel shader marches the balls' field in it. |
+| `floodSnowBalls.psh` | The snow's balls joined into one bubbling lip: sphere tracing through a box of up to 24 balls joined by ropes with a smooth union, lit as the ground snow, writing its depth. |
+| `floodSnowCornice.vsh` | The snow's cornice over a roof's or a ledge's edge, grown from the snow lying there. Switched off at this head; it holds its own copy of the ground's sums. |
+| `floodSnowCornice.psh` | The look of the snow's cornice over a roof's edge. Switched off at this head. |
+| `floodSnow.vsh` | Vertex shader for the bridge strips of the rain and snow: places each corner and hands on its world place, depth, downhill way and distance from the eye. |
+| `floodSnowStrip.psh` | A bridge strip: the water that runs over a lip and down the wall under it, as streaks running down. |
+| `floodSnowWater.vsh` | The flood lying on the ground: lifts each corner of the snow's ground to the water's surface, read bilinearly from the map's picture. |
+| `floodSnowFlood.psh` | The flood: see-through, darker and shiny water over the ground in puddles that grow and join as it rains, read from the map's picture and moved by two noise layers. |
+| `floodSnowVolume.vsh` | Places the sky's shadow volumes (prisms pushed down from the polygons that keep the sky off the ground) with the ground's own pull toward the eye. |
+| `floodSnowVolume.psh` | The sky's shadow volumes write no colour: gives nothing; only the stencil counts them. |
+| `floodSnowFog.psh` | The height fog over everything drawn: turns each pixel's depth back into a world place, sums the fog along the line from the eye and lays the fog's colour over by that much. |
 
 ## Good to know
 
 - **A file's name decides how it is compiled.** `avpx/renderer/direct3d9/shader_model.h` reads the start of the name: files starting
-  `shadow`, `surface`, `light`, `relief`, `debug`, `underwaterTone`, `editor` or `starGlobe` are compiled for shader model 3 (longer
-  programs, newer cards), all others for shader model 2. Renaming a file can change this.
+  `shadow`, `surface`, `light`, `relief`, `debug`, `underwaterTone`, `editor`, `starGlobe`, `snow`, `rain`, `waterSurface` or `floodSnow` are
+  compiled for shader model 3 (longer programs, newer cards), all others for shader model 2. Renaming a file can change this.
 - **A card will not join a model 2 shader to a model 3 one.** That is why some files are twins of another under a new name:
-  `lightGun.vsh` and `lightLampGlass.vsh` are `vertex.vsh` made as model 3, `surfaceScene.psh` is `pixel.psh`, and `underwaterTone.vsh` is
-  `underwater.vsh`.
+  `lightGun.vsh` and `lightLampGlass.vsh` are `vertex.vsh` made as model 3, `surfaceScene.psh` is `pixel.psh`, `underwaterTone.vsh` is
+  `underwater.vsh`, and `rain.psh` is a pixel shader of its own beside `rain.vsh`.
 - **A `.fxh` file is never compiled alone.** Two shaders are taken in by another as well: `lightGun.vsh` takes in `vertex.vsh`, and
   `lightWaterSun.psh` takes in `lightWater.psh`.
 - **Numbers reach a shader by a numbered slot**, written `register(c1)` in the file. The code that sends the number uses the same slot, so
   the two are changed together.
-- **A vertex shader has no instruction that picks one of two numbers**: both sides of every choice are worked out and mixed by 0 or 1. So
-  a guard in a vertex shader is a clamp or a max before the number is used, never a choice after it (`rain.vsh` clamps a door's slot so).
+- **A vertex shader has no instruction that picks one of two numbers**: both sides of every choice are worked out and mixed by 0 or 1. So a
+  vertex shader guards a number by a real `[branch] if`, never by `snowSound.fxh`'s guard, which is for pixel shaders
+  (`tests/compiled_shader_rows_test.cpp` holds every vertex shader to it).
 - **Two compilers check every shader**, because they do not always agree: `tests/compile-shaders.ps1` (Microsoft's newest) and
-  `tests/shader_test.cpp` (the game's own D3DX), which also holds each file to the slots its model may use.
-- **13 of these files have no file of the same name in `avpx/shaders/glsl/`**; `avpx/shaders/README.md` says where the GLSL of
-  each of the others is, or that it has none.
+  `tests/shader_test.cpp` (the game's own D3DX). The second holds a shader model 2 file to the slots that model allows, and prints a model 3
+  file's size without failing on it: the least a model 3 card must take is 512 slots, and eleven of the water's and the weather's shaders are
+  longer (the longest, `floodSnowSnow.psh`, 1,891). A card that takes fewer slots than a shader needs refuses it, and the game leaves that effect
+  out with a line in its log; at its start the game writes the card's own limits there.
+- **The weather's shaders have no GLSL twin**: OpenGL does not draw the weather yet. In all, 60 of these files have no file of the same name in
+  `avpx/shaders/glsl/`; `avpx/shaders/README.md` says where the GLSL of each of the others is, or that it has none.

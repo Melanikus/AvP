@@ -171,6 +171,9 @@
 #include "avpx_rain_doors.h"   // how shut each of the level's doors is, for the rain (2026-11-30)
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
+#include "avpx_weather_buildup.h"   // the build-up maps and the edges the water runs over, for the drips (the rain and snow proof of concept)
+#include "avpx_weather_ask.h"   // what the run asked of the weather: rain or snow on every module (the rain and snow proof of concept, 2026-12-22)
+#include "card_material.h"      // kAvPxWaterSkyLight: the sky's light on the water, which the rain takes too
 #include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
 #include "avpx_fall_card.h"   // a waterfall sheet's numbers, handed to whichever renderer draws it (added 2026-12-15 for the AvP port)
 #include "avpx_water_draw.h"  // a water surface's and tile's numbers, handed to whichever renderer draws them (added 2026-12-15 for the AvP port)
@@ -229,6 +232,11 @@
 #include "surface_static.h"
 #include "static_level.h"
 #include "normal_lines.h"
+#include "snow_tint.h"   // the view key's WATER/SNOW PASSES place: the snow's layers each in a colour of their own
+#include "snow_cover.h"   // its WATER/SNOW CUT place: the cover by the cut; and the console's WALLPATTERN
+#include "height_fog.h"   // the console's HEIGHTFOG, and the fog's pass after the snow (height_fog_draw.cpp)
+#include "snow_passes.h"  // the drips' pass, which can be left out for a look (-rendersnowoff=drips)
+#include "avpx_snow_balls.h"   // the console's SNOWBALLS: the snow's edge drawn without its balls
 #include "alien_ways.h"
 #include "alien_ways_view.h"
 #include "shadow_volumes.h"
@@ -558,9 +566,38 @@ static bool surfaceNormalsWereWrittenThisFrame = false;
 // What's on the game's list, for the NORMAL LINES view: see NoteCornersForNormalLines. J turns it on, which takes -dev, and a network game turns it off. Three numbers for each corner.
 int NormalLinesOn = 0;
 
-// Whether nobody else can be in this game: single player, or a skirmish with no socket open and nobody else in its list (networking.h, net_alone.h).
-// The developer's keys and views ask it, so they work in a skirmish played alone and stay off with anyone else in the game
-extern bool Net_NobodyElseCanBeHere();
+// WHICH OF THE SNOW'S AND THE WATER'S PLACES THE VIEW IS ON, by the game's own numbers (view_switches.h ViewPlace_SnowNumber): 0 none; 1 WATER/SNOW PASSES, the snow's
+// developer tint on (snow_tint.h); 5 WATER/SNOW ALPHA TEST; 7 WATER MOTION; 8 WATER MOTION CHEVRONS; 9 WATER MOTION ON THE PICTURE; 2 WATER/SNOW CUT. The dev views' key sets it, which takes -dev, and
+// a game anyone else can be in turns it off. What each place found when the view came to it is kept below, to put back when the view leaves it (View_GoToPlace).
+static int SnowPassesViewOn = 0;
+// (5: the snow's colour test view (snow_tint.h AvPxSnowAlphaTest_On), the level shaded red by its distance and every snow pass blue; whether it was on, and its launch timer, before it, to put back)
+static bool SnowAlphaTestAtStart = false;
+static long SnowAlphaSecondsAtStart = 0;
+// (7, only when the card's material is water: the same colour view with the water as its motion map (card_material.h kAvPxCardViewMotion); the card's view as it
+// was before it, to put back. 8: the motion map with a chevron in each cell whose water runs (kAvPxCardViewChevrons); 9: those two laid over the water in the
+// real picture, the colour view off (kAvPxCardViewOnPicture); the same view to put back for all three)
+static int CardViewAtStart = 0;
+
+// The snow's colour test view leaves out the fog, the flakes, the particles, the gun and the HUD and paints the level by its distance: a view the other players do not have, so in a game anyone else
+// can be in it is off whatever the launch said (-rendersnowalphatest, or J's place, which such a game cannot reach anyway: DevKeysCanAct). Asked where it is used as well as where the developer tools
+// are put back, so a card with no stencil, which leaves ToyShadows_Draw before that, still has it off. Says so once, when it turns it off
+extern bool Net_NobodyElseCanBeHere();   // networking.h: single player, or a skirmish with no socket open and nobody else in its list (net_alone.h)
+
+static void KeepTheSnowColourViewOutOfNetworkGames()
+{
+	if (!Net_NobodyElseCanBeHere() && AvPxSnowAlphaTest_On())
+	{
+		AvPxSnowAlphaTest_On() = false;
+		AvPxSnowAlphaTest_Seconds() = 0;
+		SnowAlphaTestAtStart = false;   // (J's place, if it was held, puts back nothing)
+		SnowAlphaSecondsAtStart = 0;
+		LogString("snow alpha test: this is a network game, so it's off");
+	}
+}
+// (2: the cover by the cut; what the cover was before it, to put it back)
+static bool SnowCoverAtStart = false;
+
+static int SkyLook_Colour();   // the backdrop's fill (below, with the sky's look): the height fog's colour starts from it
 
 // NormalLinesPolygon: one polygon noted for the NORMAL LINES view: where its corners are in the game's list and in normalLinesCorners,
 // and what it was drawn as.
@@ -1351,7 +1388,53 @@ static bool ExecuteBuffer()
 		FrameTiming_Mark(kStageAfter);   // the card's time for AvPx's water alone is between this mark and the next (frame_timing.h kStageWater; added 2026-12-05)
 		AvPxWater_DrawOnCard();
 		FrameTiming_Mark(kStageWater);
-		AvPxRain_DrawOnCard();
+		// (each call of the weather's has its time on the processor (frame_timing.h kProcessor...) and a card mark after it (kStage...), so the cost of each is in the log's lines; the two snow alpha
+		// test calls between them are in the time of the call whose mark follows them)
+		{
+			ProcessorStageClock clock(kProcessorCardStep);
+			AvPxSnowCard_Step();          // the snow's build-up on the card, its steps for this frame (snow_card_draw.cpp; -dev -rendersnowcard), before it is drawn
+		}
+
+		FrameTiming_Mark(kStageWeatherStep);
+		KeepTheSnowColourViewOutOfNetworkGames();   // the colour view is never drawn in a network game, even on a card that never reaches the developer tools' check
+
+		{
+			ProcessorStageClock clock(kProcessorFloodSnow);
+			AvPxSnowAlphaTest_PaintTheLevelRed();   // the snow's alpha test only (snow_tint.h, -dev -rendersnowalphatest): the level flat red, its depth kept
+			AvPxFloodSnow_DrawOnCard();   // the flood, the snow and the bridge strips (flood_snow_draw.cpp), under the rain
+			AvPxWaterColumn_DrawOnCard();   // the water falling from each water source to its floor, over the water it pours onto and under the fog and the rain
+		}
+
+		FrameTiming_Mark(kStageFloodSnow);
+
+		{
+			ProcessorStageClock clock(kProcessorHeightFog);
+			AvPxSnowAlphaTest_KeepTheFrame();   // (the alpha test only: the frame as it stands now, put back at the frame's end over all that follows)
+			HeightFog_DrawOnCard(SkyLook_Colour());   // the height fog over all of it (height_fog_draw.cpp), the backdrop's colour its own; the flakes fade into it themselves
+		}
+
+		FrameTiming_Mark(kStageHeightFog);
+
+		{
+			ProcessorStageClock clock(kProcessorRain);
+			AvPxRain_DrawOnCard();
+		}
+
+		FrameTiming_Mark(kStageRain);
+
+		{
+			ProcessorStageClock clock(kProcessorDrips);
+			AvPxDrips_DrawOnCard();   // after the rain or the snow, in the same place (the rain and snow proof of concept)
+		}
+
+		FrameTiming_Mark(kStageDrips);
+
+		{
+			ProcessorStageClock clock(kProcessorCardCheck);
+			AvPxSnowCard_DrawCheck();     // and the corner view that checks the card's snow against the processor's (the same switch)
+		}
+
+		FrameTiming_Mark(kStageCardCheck);
 	}
 
 	// The world is drawn: what follows (particles, coronas, the weapon, the HUD, the editor's panels) is drawn solid, as the game draws it
@@ -5708,7 +5791,29 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 	          + " m2) wholly another room's and left to it (double rain avoided), in "
 	          + std::to_string(ownPerSecond ? 1000.0 * (double)(ownEnded - ownStarted) / (double)ownPerSecond : 0.0) + " ms");
 
-	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops);
+	// A STORM ROUND THE EYE (the rain and snow proof of concept, 2026-12-22): when the run asked for weather on every module, the pool is not shared out by open area alone, which would
+	// give a level's far corners the flakes the player stands in. Each module's intensity is weighted by how far its box is from the camera, the player's place when this is first made:
+	// whole within 35 metres, down to a twentieth at 120 metres and more. The pool is the same; most of it falls where he is
+	std::vector<char> nearEye((size_t)count, 0);   // the modules within 35 metres of the eye, for the log
+
+	if (AvPxWeather_Ask().kind != AvPxWeatherAsk::None)
+	{
+		double const eyeX = (double)Global_VDB_Ptr->VDB_World.vx, eyeZ = (double)Global_VDB_Ptr->VDB_World.vz;
+
+		for (int r = 0; r < count && r < (int)intensities.size(); r++)
+		{
+			AvPxRainModule const &box = AvPxRainModules[r];
+			double const dx = eyeX < box.xMin ? box.xMin - eyeX : (eyeX > box.xMax ? eyeX - box.xMax : 0.0);
+			double const dz = eyeZ < box.zMin ? box.zMin - eyeZ : (eyeZ > box.zMax ? eyeZ - box.zMax : 0.0);
+			double const away = sqrt(dx * dx + dz * dz);
+			double const weight = away <= 35000.0 ? 1.0 : (away >= 120000.0 ? 0.05 : 1.0 - 0.95 * (away - 35000.0) / 85000.0);
+
+			intensities[(size_t)r] = intensities[(size_t)r] > 0 ? (int)(intensities[(size_t)r] * weight) + 1 : 0;
+			nearEye[(size_t)r] = away <= 35000.0 ? 1 : 0;
+		}
+	}
+
+	std::vector<int> const shares = AvPxRainWorld::SharesPerOpenSky(boxes, roofMaps, intensities, kAvPxRainMostDrops, AvPxWeather_Ask().kind == AvPxWeatherAsk::None ? 1 : 3);
 	int pool = 0;
 
 	for (int r = 0; r < count; r++)
@@ -5721,6 +5826,28 @@ static bool RainWorld_Make(AvPxRainSink &sink)
 	}
 
 	rainWorldPool = pool;
+
+	// THE STORM, in numbers, for the log: the flakes within 35 metres of the eye, the open sky they fall from, and what that makes in the air (their column is the lowest 12 metres of the fall)
+	if (AvPxWeather_Ask().kind != AvPxWeatherAsk::None)
+	{
+		long long nearDrops = 0, nearArea = 0;
+
+		for (int r = 0; r < count; r++)
+		{
+			if (nearEye[(size_t)r])
+			{
+				nearDrops += AvPxRainModules[r].drops;
+				nearArea += AvPxRainWorld::OpenArea(boxes[(size_t)r], roofMaps[(size_t)r]);
+			}
+		}
+
+		double const squareMetres = (double)nearArea / 1000000.0;
+
+		LogString("AvPx weather: " + std::to_string(pool) + " " + (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow ? "flakes" : "drops") + " in the level; within 35 metres of the eye "
+		          + std::to_string(nearDrops) + " from " + std::to_string((long long)squareMetres) + " square metres of open sky: "
+		          + std::to_string(squareMetres > 0.0 ? (double)nearDrops / squareMetres : 0.0) + " for each square metre, about "
+		          + std::to_string(squareMetres > 0.0 ? (double)nearDrops / squareMetres / 12.0 : 0.0) + " for each cubic metre of air above it");
+	}
 
 	if (pool <= 0)
 	{
@@ -6154,6 +6281,9 @@ void AvPxRain_DrawOnCard()
 #ifdef USE_D3D9   // drawn with Direct3D 9 only, for now: with any other renderer this is not drawn yet
 	static bool toldNoEffect = false;
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	// SNOW (-renderweather=snow, the proof of concept): the same drops' buffer, drawn as flakes by snow.vsh and snow.psh
+	bool const snow = AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow;
+	effectID_t const effect = snow ? d3d.snowEffect : d3d.rainEffect;
 	bool any = false;
 
 	for (size_t r = 0; r < rainOnScreen.size() && !any; r++)
@@ -6166,11 +6296,11 @@ void AvPxRain_DrawOnCard()
 		return;
 	}
 
-	if (d3d.rainEffect == kNullEffectID)
+	if (effect == kNullEffectID)
 	{
 		if (!toldNoEffect)
 		{
-			LogString("AvPx rain: shaders/rain.vsh didn't load, so AvPx's rain isn't drawn");
+			LogString(snow ? "AvPx snow: shaders/snow.vsh or snow.psh didn't load, so AvPx's snow isn't drawn" : "AvPx rain: shaders/rain.vsh didn't load, so AvPx's rain isn't drawn");
 			toldNoEffect = true;
 		}
 
@@ -6204,7 +6334,7 @@ void AvPxRain_DrawOnCard()
 	LARGE_INTEGER started, ended, perSecond;
 	QueryPerformanceCounter(&started);
 
-	d3d.effectSystem->SetActive(d3d.rainEffect);
+	d3d.effectSystem->SetActive(effect);
 
 	// The game's view and projection, as the water gets them
 	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
@@ -6213,10 +6343,33 @@ void AvPxRain_DrawOnCard()
 	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
 
 	float const camera[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, (float)rainTime };
-	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, 32.0f / 255.0f };
+	// the last number is the rain's see-through; for snow it is the share of the flakes that are single crystals, 0 to 1
+	// THE RAIN SEEN FOLLOWS THE RAIN THE CARD FILLS WITH (card_material.h AvPxRain_LookFor): how many times over the drops are drawn and how much of a streak is seen, from
+	// the mm an hour the card is fed (or the launch word's). Snow's flakes are not part of it: once, as they were
+	AvPxRainLook const rainLook = AvPxRain_LookFor(snow ? 0.0 : AvPxRain_LookMmPerHour(AvPxCardWater_RainMmPerHour()));
+	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, snow ? (float)AvPxWeather_Ask().crystalShare / 100.0f : rainLook.alpha };
+
+	if (!snow)
+	{
+		// said in the log when it changes (a new level, or the first frame), so a run shows which rain it drew
+		static int saidPasses = 0;
+		static float saidAlpha = 0.0f;
+
+		if (saidPasses != rainLook.passes || saidAlpha != rainLook.alpha)
+		{
+			saidPasses = rainLook.passes;
+			saidAlpha = rainLook.alpha;
+			LogString("AvPx rain: drawn as " + std::to_string((int)AvPxRain_LookMmPerHour(AvPxCardWater_RainMmPerHour())) + " mm an hour (the card fills with "
+			          + std::to_string((int)AvPxCardWater_RainMmPerHour()) + "; 0: not water on the card, the rain as it always was): the drops " + std::to_string(rainLook.passes)
+			          + " times over, a streak seen at " + std::to_string((int)(rainLook.alpha * 255.0f + 0.5f)) + " of 255");
+		}
+	}
 
 	device->SetVertexShaderConstantF(7, camera, 1);
 	device->SetVertexShaderConstantF(8, look, 1);
+
+	// (THE RAIN'S COLOUR, the sky the water mirrors under the same sky's light as the water on the ground, goes to rain.vsh's Sky c41 with each drawing below; the snow's
+	// own shader keeps its flakes' sizes in that register and is given them below)
 
 	// THE DOORS: how shut each of the level's doors is, c9 up (AvPxRainDoors_Fill: every slot written, one with no door reads 1)
 	float doors[AvPxRainDoors::kMost][4];
@@ -6233,20 +6386,130 @@ void AvPxRain_DrawOnCard()
 
 		device->GetRenderState(D3DRS_CULLMODE, &cull);
 		R_SetTexture(0, NO_TEXTURE);
+
+		// SNOW'S CRYSTALS: the atlas of 63 crystals, a picture file read once (graphics/AvPx/snow/snow-crystals-128.png, 8 by 8 slots of 128 pixels); when it isn't there the flakes are soft dots
+		// and the log says so once
+		if (snow)
+		{
+			static texID_t atlas = MISSING_TEXTURE;
+			static int framesToTry = 0;
+			char const *const atlasFile = "graphics/AvPx/snow/snow-crystals-128.png";
+
+			if (atlas == MISSING_TEXTURE && framesToTry <= 0)
+			{
+				atlas = Tex_CreateFromFile(atlasFile);
+				framesToTry = 900;   // missing: tried again in 15 seconds, not every frame
+
+				LogString(atlas == MISSING_TEXTURE ? std::string("AvPx snow: ") + atlasFile + " isn't there, so the flakes are soft dots" : std::string("AvPx snow: the crystals are from ") + atlasFile);
+			}
+
+			framesToTry--;
+
+			float const useAtlas[4] = { atlas != MISSING_TEXTURE ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+
+			// each slot's half-width in world units, 4 to a register (c41 up): its size against the others from the atlas file's json (scale), times 20 units for a crystal and 100 for a clump,
+			// by the 64 over 60 of the picture's margin: crystals about a centimetre, clumps five times that (twice what they were: they build up as puddles on the floor)
+			static const float slotScale[64] = { 0.501, 0.501, 0.501, 0.504, 0.497, 0.491, 0.506, 0.504, 0.509, 0.503, 0.509, 0.510, 0.505, 0.507, 0.506, 0.507, 0.583, 0.577, 0.548, 0.539, 0.493, 0.530, 0.528, 0.499, 0.488, 0.480, 0.535, 0.504, 0.501, 0.495, 0.500, 0.502, 0.597, 0.609, 0.530, 0.549, 0.543, 0.465, 0.462, 0.568, 0.481, 0.624, 0.537, 0.570, 0.606, 0.630, 0.623, 0.594, 0.934, 0.520, 0.494, 0.557, 0.605, 0.549, 0.586, 0.493, 0.476, 0.499, 0.512, 0.491, 0.867, 0.525, 0.529, 0.0 };
+			static float slotHalf[64];
+
+			for (int s = 0; s < 64; s++)
+			{
+				slotHalf[s] = slotScale[s] * (s < 48 ? 20.0f : 100.0f) * (64.0f / 60.0f);
+			}
+
+			device->SetVertexShaderConstantF(41, slotHalf, 16);
+
+			// the height fog the flakes fade into (height_fog.h): every frame, so with the fog off c58 says none and nothing old is read
+			float fogLook[8];
+			HeightFog_FlakeLook(fogLook);
+			device->SetVertexShaderConstantF(57, fogLook, 2);
+
+			device->SetPixelShaderConstantF(0, useAtlas, 1);
+
+			if (atlas != MISSING_TEXTURE)
+			{
+				R_SetTexture(0, atlas);
+			}
+		}
+
 		ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 		ChangeZWriteEnable(ZWRITE_DISABLED);
 		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 
-		for (int r = 0; r < (int)rainOnScreen.size() && r < AvPxRainModuleCount; r++)
-		{
-			AvPxRainModule const &rain = AvPxRainModules[r];
+		// RAIN ENDS WHERE IT MEETS THE WATER (rain.vsh): where the card's build-up is water, the rain's vertex shader is handed the card's depth and cells
+		// pictures and where the map lies, and leaves out a drop that has fallen below a pool's level at its landing. The pictures go to the vertex shader's
+		// first two samplers, read by the nearest texel and held at their edges, and are taken off again after the draw (the card writes to them next frame).
+		// With no card's water, or a picture missing, the map's numbers are all 0 and the shader reads nothing. Snow's own shader has its flakes' sizes in
+		// these registers, and is sent none of this
+		IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
+		float cardMapPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardMapSize[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardRows[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		bool const endsAtWater = !snow && AvPxCardWater_On() && AvPxCardWater_MapOnCard(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows);
+		DWORD const cardSamplers[2] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1 };
+		D3DSAMPLERSTATETYPE const cardStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+		DWORD const cardWanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+		DWORD cardWas[2][5] = {};
 
-			if (!rainOnScreen[(size_t)r] || rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > rainWorldPool - rain.firstDrop)
+		if (!snow)
+		{
+			float const noMap[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+			device->SetVertexShaderConstantF(42, endsAtWater ? cardMapPlace : noMap, 1);
+			device->SetVertexShaderConstantF(43, endsAtWater ? cardMapSize : noMap, 1);
+			device->SetVertexShaderConstantF(44, endsAtWater ? cardRows : noMap, 1);   // rain.vsh's CardRows: the card's pictures hold every sheet; the rain reads the first (water_tall.h)
+		}
+
+		if (endsAtWater)
+		{
+			for (int s = 0; s < 2; s++)
 			{
-				continue;
+				for (int k = 0; k < 5; k++)
+				{
+					device->GetSamplerState(cardSamplers[s], cardStates[k], &cardWas[s][k]);
+					device->SetSamplerState(cardSamplers[s], cardStates[k], cardWanted[k]);
+				}
 			}
 
-			device->DrawPrimitive(D3DPT_TRIANGLELIST, (UINT)rain.firstDrop * 3, (UINT)rain.drops);
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, cardDepth);
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER1, cardCells);
+		}
+
+		// once for the rain as it always was; heavier rain draws the same drops again, each time moved further down their own columns (rainLook, above). Snow: once
+		int const passes = snow ? 1 : rainLook.passes;
+
+		for (int pass = 0; pass < passes && pass < kAvPxRainMostPasses; pass++)
+		{
+			if (!snow)
+			{
+				float const sky[4] = { kAvPxWaterSkyLight, AvPxRain_PassShift(pass), kAvPxRainNearWidth, 0.0f };   // (z: a streak near the eye is thin, rain.vsh)
+
+				device->SetVertexShaderConstantF(41, sky, 1);
+			}
+
+			for (int r = 0; r < (int)rainOnScreen.size() && r < AvPxRainModuleCount; r++)
+			{
+				AvPxRainModule const &rain = AvPxRainModules[r];
+
+				if (!rainOnScreen[(size_t)r] || rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > rainWorldPool - rain.firstDrop)
+				{
+					continue;
+				}
+
+				device->DrawPrimitive(D3DPT_TRIANGLELIST, (UINT)rain.firstDrop * 3, (UINT)rain.drops);
+			}
+		}
+
+		if (endsAtWater)
+		{
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
+			device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
+
+			for (int s = 0; s < 2; s++)
+			{
+				for (int k = 0; k < 5; k++)
+				{
+					device->SetSamplerState(cardSamplers[s], cardStates[k], cardWas[s][k]);
+				}
+			}
 		}
 
 		ChangeZWriteEnable(ZWRITE_ENABLED);
@@ -6259,6 +6522,133 @@ void AvPxRain_DrawOnCard()
 #else
 	// OpenGL's own (render_gl_rain.cpp): the modules on screen this frame, the pool of drops, the rain's clock
 	AvPxRainGL_Draw(rainOnScreen.data(), rainOnScreen.size(), rainWorldPool, rainTime);
+#endif   // USE_D3D9
+}
+
+// THE DRIPS AT EDGES (the rain and snow proof of concept, 2026-12-22): where water runs over a lip with nothing under it (avpx_weather_buildup.h, AvPxBuildUpLips with
+// flush 0), it falls free to the ground below: single drops at a trickle, a thin stream when the flow is strong. A LOOK ONLY: the build-up already moves the water
+// over the lip to the cell below after its fall time, and this adds none to any map. Each drop is the rain's drop (the same corners, the same shader, rain.vsh): a slanted
+// line from the lip's y to the foot's y, moved down it by the clock alone, at the speed that makes the fall take the lip's own fallSeconds. Made again every frame from
+// the lips that have water on them (a few hundred at most), written straight to the card with no buffer kept.
+static void AvPxDrips_MakeDrops(std::vector<RainWorldCorner> *corners)
+{
+	for (const AvPxBuildUpLip &lip : AvPxBuildUpLips)
+	{
+		int const fall = lip.footY - lip.y;   // y grows down: the foot is below the lip, so more
+
+		if (lip.flush || lip.flow <= 0 || fall < 100 || lip.fallSeconds <= 0.0f || lip.width <= 0)
+		{
+			continue;
+		}
+
+		// A trickle (flow under 120): one to three separate drops. A stream (120 and over): a column of 6 to 22, so close that it reads as water running
+		int const drops = lip.flow < 120 ? 1 + lip.flow / 40 : 6 + (lip.flow - 120) / 8;
+		float const speed = (float)fall / lip.fallSeconds;
+		float const nx = (float)lip.nx / 1000.0f, nz = (float)lip.nz / 1000.0f;
+
+		for (int d = 0; d < drops; d++)
+		{
+			// where along the lip: spread across its width, each drop its own place; and out from the lip's face a few centimetres, so it falls clear of the wall
+			float const along = (((float)((d * 7 + (lip.x ^ lip.z)) % 16)) / 15.0f - 0.5f) * (float)lip.width * (lip.flow < 120 ? 1.0f : 0.15f);
+			float const startX = (float)lip.x + nx * 60.0f - nz * along;
+			float const startZ = (float)lip.z + nz * 60.0f + nx * along;
+			float const phase = (float)d / (float)drops + (float)(((lip.x * 31 + lip.z * 17) & 255)) / 256.0f / (float)drops;
+			float const rank = 0.01f + 0.5f * (float)d / (float)(drops > 1 ? drops : 1);   // under the rain's share at every distance a drip is drawn from
+
+			for (int corner = 0; corner < 3; corner++)
+			{
+				RainWorldCorner c = {};
+
+				c.x = startX;
+				c.z = startZ;
+				c.top = (float)lip.y;
+				c.stop = (float)lip.footY;
+				c.speed = speed;
+				c.phase = phase - floorf(phase);
+				c.rankAndCorner = (float)corner + rank;
+				c.slant = 0.0f;
+				c.doorStop = 0.0f;
+				c.doorSlot = 0.0f;
+				c.driftZ = 0.0f;
+				corners->push_back(c);
+			}
+		}
+	}
+}
+
+void AvPxDrips_DrawOnCard()
+{
+#ifdef USE_D3D9   // Direct3D 9 only, as the rain is for now
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+	if (!device || d3d.rainEffect == kNullEffectID || AvPxWeather_Ask().kind == AvPxWeatherAsk::None || AvPxBuildUpLips.empty() || !AvPxSnowPassOn(kSnowPassDrips) || AvPxCardWater_On())
+	{
+		return;   // (or left out for a look, -rendersnowoff=drips: snow_passes.h; or water on the card: its falls are the card's own, drawn from what the card sheds at each lip, and these drops
+		          // came from the processor's flood, which is not stepped then)
+	}
+
+	static std::vector<RainWorldCorner> corners;
+
+	corners.clear();
+	AvPxDrips_MakeDrops(&corners);
+
+	if (corners.empty())
+	{
+		return;
+	}
+
+	d3d.effectSystem->SetActive(d3d.rainEffect);
+
+	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+	D3DXMATRIX down;
+	D3DXMatrixTranspose(&down, &d3d.matProjection);
+	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+
+	// the rain's own look, but each drop's streak a little longer (so a stream reads as running water) and more seen
+	float const camera[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, (float)rainTime };
+	float const look[4] = { 0.04f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, 110.0f / 255.0f };
+
+	device->SetVertexShaderConstantF(7, camera, 1);
+	device->SetVertexShaderConstantF(8, look, 1);
+
+	// (the drips are the rain's drops in the rain's own shader: the same colour, the sky the water mirrors under the same light)
+	float const sky[4] = { kAvPxWaterSkyLight, 0.0f, 0.0f, 0.0f };
+
+	device->SetVertexShaderConstantF(41, sky, 1);
+	// (and no card's water for a drip to end at: the map's numbers all 0, so rain.vsh reads no picture; the drips are not drawn where the build-up is water)
+	float const noMap[8] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+
+	device->SetVertexShaderConstantF(42, noMap, 2);
+
+	// no door is shut for a drip: the slot every drop has is 0, which reads no door, so c9 up is not read; written once as the rain does so a stale value is never read
+	float doors[AvPxRainDoors::kMost][4];
+
+	AvPxRainDoors_Fill(doors, AvPxRainDoors::kMost);
+	device->SetVertexShaderConstantF(9, &doors[0][0], AvPxRainDoors::kMost);
+
+	if (d3d.rainDecl->Set())
+	{
+		DWORD cull = D3DCULL_NONE;
+
+		device->GetRenderState(D3DRS_CULLMODE, &cull);
+		R_SetTexture(0, NO_TEXTURE);
+		ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
+		ChangeZWriteEnable(ZWRITE_DISABLED);
+		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+
+		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(corners.size() / 3), corners.data(), sizeof(RainWorldCorner));
+
+		static bool toldDrips = false;   // the pass's one line (snow_passes.h)
+
+		if (!toldDrips)
+		{
+			LogString("AvPx snow pass: drips drawn: " + std::to_string(corners.size() / 3) + " triangles, reads the build-up's lips (AvPxBuildUpLips, at its 1 m cells) (said once)");
+			toldDrips = true;
+		}
+
+		ChangeZWriteEnable(ZWRITE_ENABLED);
+		device->SetRenderState(D3DRS_CULLMODE, cull);
+	}
 #endif   // USE_D3D9
 }
 
@@ -14485,8 +14875,8 @@ static bool PlayerKeysCanAct()
 	return AvP.MainLoopRunning && !InGameMenusAreRunning() && IOFOCUS_AcceptControls();
 }
 
-// And a developer's key? Only with -dev as well, and only where nobody else can be in the game: single player, or a skirmish played alone. A skirmish counts
-// as a network game but opens no network; a game with any other person in it keeps every one of these off, because they show what walls hide (net_alone.h has the rule).
+// And a developer's key? Only with -dev as well, and only where nobody else can be in the game: single player, or a skirmish alone. A skirmish counts as a network game but opens no
+// network; a game with any other person in it keeps every one of these off, because they show what walls hide (net_alone.h has the rule).
 static bool DevKeysCanAct()
 {
 	return DevMode && Net_NobodyElseCanBeHere() && PlayerKeysCanAct();
@@ -15694,6 +16084,31 @@ static void KeepDeveloperToolsOutOfNetworkGames()
 	{
 		NormalLinesOn = 0;
 		LogString("normal lines: this is a network game, so they're off");
+	}
+
+	if (SnowPassesViewOn == 5 || SnowPassesViewOn == 7 || SnowPassesViewOn == 8)
+	{
+		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // the view key's WATER/SNOW ALPHA TEST place undone (WATER MOTION and WATER MOTION CHEVRONS are the same test view): the test as the run started it
+		AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
+	}
+
+	if (SnowPassesViewOn == 7 || SnowPassesViewOn == 8 || SnowPassesViewOn == 9)
+	{
+		AvPxCardView_Mode() = CardViewAtStart;   // the view key's WATER MOTION place, the chevrons' or the on-picture one after it, undone: the card's view as the run started it
+	}
+
+	KeepTheSnowColourViewOutOfNetworkGames();   // after the place's own restore, which puts back what the launch said
+
+	if (SnowPassesViewOn == 2)
+	{
+		AvPxSnowCover_Cut() = SnowCoverAtStart;   // the view key's WATER/SNOW CUT place undone: the cover as the run started
+	}
+
+	if (SnowPassesViewOn || AvPxSnowTint_On())
+	{
+		SnowPassesViewOn = 0;
+		AvPxSnowTint_On() = false;
+		LogString("snow tint: this is a network game, so it's off");
 	}
 
 	// The aliens' ways aren't drawn in a network game (DrawAlienWays asks too), even with -alienwaysview. The switch stays, as it's set once at
@@ -17312,31 +17727,122 @@ static bool ViewKeyGoesBack()
 	return KeyboardInput[KEY_LEFTSHIFT] != 0 || KeyboardInput[KEY_RIGHTSHIFT] != 0;
 }
 
-// View_PlaceNow: the place the view is on now, from the shadow pass's view and whether the lines are on.
 static int View_PlaceNow()
 {
-	return ViewPlace_Of(ToyShadowsMode, NormalLinesOn != 0);
+	return ViewPlace_Of(ToyShadowsMode, NormalLinesOn != 0, SnowPassesViewOn);
 }
 
-// From the place the view is on to another: the same for every move, on or back, by either key, so no way round the places can leave a switch behind. A place
-// holds at most the normals' lines (view_switches.h ViewPlace_Holds): on at their own place, off at every other
+// From the place the view is on to another: what the first holds and the second does not is put back as the view found it, then what the second holds and the
+// first did not is set up, keeping what it finds. The same for every move, on or back, by either key, so no way round the places can leave a switch behind
 static void View_GoToPlace(int to)
 {
-	unsigned const has = ViewPlace_Holds(to);
+	unsigned const had = ViewPlace_Holds(View_PlaceNow()), has = ViewPlace_Holds(to);
+	unsigned const leaves = had & ~has, takes = has & ~had;
 
+	if (leaves & kViewHoldsCardView)
+	{
+		AvPxCardView_Mode() = CardViewAtStart;   // the card's view as the view found it
+	}
+
+	if (leaves & kViewHoldsColourTest)
+	{
+		AvPxSnowAlphaTest_On() = SnowAlphaTestAtStart;   // the colour test as the run started it (it is read at the next frame's snow, never in the middle of one: the key is taken before the frame's drawing)
+		AvPxSnowAlphaTest_Seconds() = SnowAlphaSecondsAtStart;
+	}
+
+	if (leaves & kViewHoldsTint)
+	{
+		AvPxSnowTint_On() = false;
+	}
+
+	if (leaves & kViewHoldsCut)
+	{
+		AvPxSnowCover_Cut() = SnowCoverAtStart;
+	}
+
+	if (takes & kViewHoldsTint)
+	{
+		AvPxSnowTint_On() = true;
+	}
+
+	if (takes & kViewHoldsColourTest)
+	{
+		SnowAlphaTestAtStart = AvPxSnowAlphaTest_On();
+		SnowAlphaSecondsAtStart = AvPxSnowAlphaTest_Seconds();
+		AvPxSnowAlphaTest_On() = true;
+		AvPxSnowAlphaTest_Seconds() = 0;   // on until the view moves on: the launch timer (-rendersnowalphatest=N) is for the launch, and would switch it off again at once
+	}
+
+	if (takes & kViewHoldsCardView)
+	{
+		CardViewAtStart = AvPxCardView_Mode();   // kept once, on coming to the card's view from a place without it: not again between its two places
+	}
+
+	if (has & kViewHoldsCardView)
+	{
+		AvPxCardView_Mode() = to == kViewPlaceWaterChevrons ? kAvPxCardViewChevrons : (to == kViewPlaceWaterOnPicture ? kAvPxCardViewOnPicture : kAvPxCardViewMotion);
+	}
+
+	if (takes & kViewHoldsCut)
+	{
+		SnowCoverAtStart = AvPxSnowCover_Cut();
+		AvPxSnowCover_Cut() = true;
+	}
+
+	SnowPassesViewOn = ViewPlace_SnowNumber(to);
 	NormalLinesOn = (has & kViewHoldsLines) ? 1 : 0;
 	ToyShadowsMode = ViewPlace_View(to);
 }
 
-// The place's name on the screen and in the log
+// The place's name on the screen and in the log, and for the snow's and the water's places a line saying what is seen
 static void View_SayThePlace()
 {
 	static char message[40];
+	int const place = View_PlaceNow();
 
 	_snprintf(message, sizeof(message) - 1, "VIEW: %s", NormalLinesOn ? kNormalLinesName : kToyViewNames[ToyShadowsMode]);
+
+	if (place == kViewPlaceSnowPasses)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER/SNOW PASSES");
+		LogString("snow tint: on (the view key): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, the side snow green, "
+			"the flood cyan");
+	}
+	else if (place == kViewPlaceSnowAlphaTest)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER/SNOW ALPHA TEST");
+		LogString("snow alpha test: on (the view key): the level red by its distance, every snow pass blue with its own alpha (magenta where it is see-through), nothing after the snow (fog, flakes, drips, particles, gun, HUD); leaving the place puts it back as the run started");
+	}
+	else if (place == kViewPlaceWaterMotion)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER MOTION");
+		LogString("water motion: on (the view key): the colour test view with the water as its motion map: still water grey, running water a hue for the way it runs seen from above (red toward +x, a quarter turn on toward +z) and a brightness for its speed; leaving the water's places puts the card's view back");
+	}
+	else if (place == kViewPlaceWaterChevrons)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER MOTION CHEVRONS");
+		LogString("water motion chevrons: on (the view key): the water's motion map with a chevron in each cell whose water runs, pointing the way it runs, larger the faster; leaving the water's places puts the card's view back");
+	}
+	else if (place == kViewPlaceWaterOnPicture)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER MOTION ON THE PICTURE");
+		LogString("water motion on the picture: on (the view key): the real picture, with the water's motion colours and chevrons laid over the water alone, where and as high as it is really drawn; leaving the water's places puts the card's view back");
+	}
+	else if (place == kViewPlaceSnowCut)
+	{
+		_snprintf(message, sizeof(message) - 1, "VIEW: WATER/SNOW CUT");
+		LogString("snow cover: the cut (the view key), to compare with the map at the same spot; leaving the place puts it back as the run started");
+	}
+
 	message[sizeof(message) - 1] = 0;
 	NewOnScreenMessage(message);
 	LogString(message);
+
+	// the test view puts its frame back over the HUD, the message with it: on its places the message's band is left alone for a few seconds (snow_tint.h)
+	if (ViewPlace_Holds(place) & kViewHoldsColourTest)
+	{
+		AvPxSnowAlphaTest_LeaveTheMessage();
+	}
 }
 
 // THE SHADOWS KEY'S OWN ROUND, FOR THE DEVELOPER ALONE (view_switches.h). EDGES, POLYGONS, RED VOLUMES and MASK show what walls hide, so they are reached only
@@ -17381,6 +17887,96 @@ static bool ShadowKey_StepsItsRound()
 	}
 
 	return true;
+}
+
+// THE SNOW'S BALLS, THE HEIGHT FOG AND THE SIDE SNOW'S WALL PATTERN, FROM THE CONSOLE. Each is the one switch its launch word sets (-rendersnowballs=, -renderfog=height,
+// -rendersnowwallpattern=). They change what is seen (a fog hides, no fog shows further), so they are under the developer's keys' own guard: -dev, and a game
+// nobody else can be in. Typed, so not the keys' own test for typing
+static bool DevCommandCanAct(char const *name)
+{
+	if (DevMode && Net_NobodyElseCanBeHere())
+	{
+		return true;
+	}
+
+	Con_PrintError(std::string(name) + " NEEDS -DEV, AND A GAME NOBODY ELSE IS IN");
+	return false;
+}
+
+void SnowBallsCommand(char *words)
+{
+	int asked = kAskedNothing;
+
+	if (!DevCommandCanAct("SNOWBALLS"))
+	{
+		return;
+	}
+
+	if (!SwitchWords_ShadowAmbientAsk(words, &asked))
+	{
+		SaySwitch("SNOWBALLS TAKES ON OR OFF, OR NOTHING TO SWITCH IT");
+		return;
+	}
+
+	AvPxSnowBallsDrawn() = Shadows_AfterAsking(AvPxSnowBallsDrawn() ? 1 : 0, asked) != 0;
+	SaySwitch(AvPxSnowBallsDrawn() ? "SNOWBALLS: ON" : "SNOWBALLS: OFF");
+}
+
+void HeightFogCommand(char *words)
+{
+	int asked = kAskedNothing;
+
+	if (!DevCommandCanAct("HEIGHTFOG"))
+	{
+		return;
+	}
+
+	if (!SwitchWords_ShadowAmbientAsk(words, &asked))
+	{
+		SaySwitch("HEIGHTFOG TAKES ON OR OFF, OR NOTHING TO SWITCH IT");
+		return;
+	}
+
+	HeightFog_On() = Shadows_AfterAsking(HeightFog_On() ? 1 : 0, asked) != 0;
+	SaySwitch(HeightFog_On() ? "HEIGHTFOG: ON" : "HEIGHTFOG: OFF");
+}
+
+// WATERPROBE (2026-12-23): "the water does not go there" has a reason in the table the water's two sheets were made from at the level's start, and a level the
+// hidden runner cannot load can only be asked in the player's own game. Typed where the water stops, it writes that place to the log: its cell, its grounds, where
+// each one's water passes to, the four cells beside it as fully (a wall, a shut door's face, a third floor), and the cells round it. It changes nothing. Under the
+// developer's own guard as the three above: what lies behind a wall is in it.
+// And THE WATER AS IT STANDS NOW (avpx_data.h AvPxSnowCard_TellWaterFlow): how much each sheet holds, what every way in passes against a weir of its head,
+// and the water and flux of the cells where the eye is
+void WaterProbeCommand(char *)
+{
+	if (!DevCommandCanAct("WATERPROBE"))
+	{
+		return;
+	}
+
+	bool const told = AvPxBuildUp_TellUnderCoverAtPlayer();
+	bool const measured = AvPxSnowCard_TellWaterFlow(Global_VDB_Ptr != nullptr, Global_VDB_Ptr ? (double)Global_VDB_Ptr->VDB_World.vx : 0.0, Global_VDB_Ptr ? (double)Global_VDB_Ptr->VDB_World.vz : 0.0);
+
+	SaySwitch((told || measured) ? "WATERPROBE: WRITTEN TO THE LOG" : "WATERPROBE: NOTHING TO TELL HERE (THE LOG SAYS WHY)");
+}
+
+void WallPatternCommand(char *words)
+{
+	int asked = kAskedNothing;
+
+	if (!DevCommandCanAct("WALLPATTERN"))
+	{
+		return;
+	}
+
+	if (!SwitchWords_WallPatternAsk(words, &asked))
+	{
+		SaySwitch("WALLPATTERN TAKES WORLD OR OLD, OR NOTHING TO SWITCH IT");
+		return;
+	}
+
+	AvPxSnowWallPattern_World() = Shadows_AfterAsking(AvPxSnowWallPattern_World() ? 1 : 0, asked) != 0;
+	SaySwitch(AvPxSnowWallPattern_World() ? "WALLPATTERN: WORLD" : "WALLPATTERN: OLD");
 }
 
 // Where LIGHTING and SHADOWS change. It runs after this frame's shadows, so everything the next frame reads, from its lights onwards, agrees.
@@ -17554,9 +18150,10 @@ static void ToyShadows_Draw()
 	// J, which no default control set uses, or whichever key the player has chosen on the rendering page. G was this key until it became the marine's shoulder lamp. Not while typing, or a J in the console or a chat message would change the view.
 	if (DevKeysCanAct() && ViewSettings_KeyPressed(kViewKeyDevViews))
 	{
-		// ITS ROUND (view_switches.h ViewRound_DevStep): OFF, FINAL, NORMALS, NORMAL LINES, and round to OFF; with Shift held, the same round the other way.
-		// Each place's own set-up and put-back are View_GoToPlace's, the same whichever way the view came to it
-		View_GoToPlace(ViewRound_DevStep(View_PlaceNow(), ViewKeyGoesBack(), switchesWereAllOff));
+		// ITS ROUND (view_switches.h ViewRound_DevStep): OFF, FINAL, NORMALS, NORMAL LINES, WATER/SNOW PASSES, WATER/SNOW ALPHA TEST, WATER MOTION, WATER MOTION
+		// CHEVRONS and WATER MOTION ON THE PICTURE (those three only when the card's build-up is water), WATER/SNOW CUT, and round to OFF; with Shift held, the same round the other way. Each place's own
+		// set-up and put-back are View_GoToPlace's, the same whichever way the view came to it
+		View_GoToPlace(ViewRound_DevStep(View_PlaceNow(), ViewKeyGoesBack(), switchesWereAllOff, AvPxCardWater_On()));
 		View_SayThePlace();
 	}
 

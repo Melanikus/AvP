@@ -312,6 +312,7 @@
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_edges.cpp" />
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_edges_level.cpp" />
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_stream.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_weather_buildup.cpp" />
     <ClCompile Include="..\..\avpx\game\creatures\bh_agun.cpp" />
     <ClCompile Include="..\..\avpx\game\creatures\bh_ais.cpp" />
     <ClCompile Include="..\..\avpx\game\creatures\bh_alien.cpp" />
@@ -500,6 +501,7 @@
     <ClCompile Include="..\..\avpx\testing\hudson\hudson_nav_feel.cpp" />
     <ClCompile Include="..\..\avpx\game\levels\projload.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\screenshot.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\snow_card_draw.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\strategy_chunk.cpp" />
     <ClCompile Include="..\..\avpx\game\levels\system.cpp" />
     <ClCompile Include="..\..\avpx\game\player\user_io.cpp" />
@@ -510,6 +512,9 @@
     <ClCompile Include="..\..\avpx\engine\files\ConfigFile.cpp" />
     <ClCompile Include="..\..\avpx\game\hud\console.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\d3d_render.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\flood_snow_draw.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\height_fog_draw.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\flood_snow_source.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\debug_view.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\device_reset_hooks.cpp" />
     <ClCompile Include="..\..\avpx\game\player\echo_sense.cpp" />
@@ -615,6 +620,7 @@
     <ClCompile Include="..\..\avpx\engine\files\bitmap_names.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\game_folder.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\shader_folder.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk_dummy.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk_fragments.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk_gsprites.cpp" />
@@ -934,6 +940,7 @@
     <ClInclude Include="..\..\avpx\engine\text\avp_string.hpp" />
     <ClInclude Include="..\..\avpx\renderer\shared\aw.h" />
     <ClInclude Include="..\..\avpx\engine\files\bitmap_names.hpp" />
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\card_shader_limits.h" />
     <ClInclude Include="..\..\avpx\engine\files\chunk.hpp" />
     <ClInclude Include="..\..\avpx\engine\files\chunk_dummy.hpp" />
     <ClInclude Include="..\..\avpx\engine\files\chunk_fragments.hpp" />
@@ -975,8 +982,10 @@
     <ClInclude Include="..\..\avpx\renderer\direct3d9\d3_func.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\d3d9_handles.h" />
     <ClInclude Include="..\..\avpx\renderer\shared\shader_built_in.h" />
+    <ClInclude Include="..\..\avpx\engine\files\shader_folder.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_include.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_model.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\shader_refuse.h" />
     <ClInclude Include="..\..\avpx\platform\windows\resource.h" />
   </ItemGroup>
   <ItemGroup>

@@ -1,5 +1,5 @@
 // THE SUN'S PASS OVER THE SCREEN, ALL BUT THE STAR ITSELF (moved here from lightSun.psh 2026-12-06 for the AvP port), for the two shaders
-// that draw it: lightSun.psh, with a star, and lightHole.psh, with a black hole in its place (avpx/game/weather-water/sun_light.h, A BLACK HOLE FOR A SUN).
+// that draw it: lightSun.psh, with a star, and lightHole.psh, with a black hole in its place (game/weather-water/sun_light.h, A BLACK HOLE FOR A SUN).
 // lightSun.psh's header says what the pass works out for a pixel. Here are the numbers both shaders read, how the sky round the star looks
 // (its numbers, and the sums for its banks of cloud), and three sums each shader's ps_main calls, in this order:
 //   - CrystalsHere: the ring round the star and its mock suns, over the sky and the walls alike;
@@ -27,12 +27,12 @@ sampler2D SkyPicture : register(s4);    // the sky picture: how far down from th
 
 // lightGunSun.psh, the sun on the gun, declares c1 to c10 again, with these meanings (its header says why it can't include this file):
 // a change to them here is made there too. (Added 2026-12-06 for the AvP port.)
-// All in the same space as the light list: the camera's (the eye at 0 0 0). See SunLight_Draw in avpx/game/weather-water/sun_light.cpp.
+// All in the same space as the light list: the camera's (the eye at 0 0 0). See SunLight_Draw in game/weather-water/sun_light.cpp.
 float4 SunWay       : register(c1);     // .xyz: the way TO the sun, one unit long. .w: how low the sun is, 0 from 20 degrees up to 1 on the
-                                        // horizon (avpx/game/weather-water/sun_light.h HowLow)
+                                        // horizon (game/weather-water/sun_light.h HowLow)
 float4 SunColour    : register(c2);     // .rgb: the sun's colour times its strength, where 1 lights a wall facing it to its texture's own colour.
                                         // .w: the shade's share: how much of the sun every surface gets whether or not the sun sees it, from 0 to 1.
-                                        // It follows the sun's height: see DAYLIGHT IN THE SHADE in avpx/game/weather-water/sun_light.h
+                                        // It follows the sun's height: see DAYLIGHT IN THE SHADE in game/weather-water/sun_light.h
 float4 ToPicture[3] : register(c3);     // from a place to the shadow picture: across it and down it from 0 to 1, and along the rays from 0 to 1
 float4 Picture      : register(c6);     // .x: one texel of the shadow picture, as a distance on it. .y: how many world units a texel covers.
                                         // .z: the star's width in times our sun's, as DiscColour.w: its shadows' edges are as soft (sunLook.fxh;
@@ -42,7 +42,7 @@ float4 Picture      : register(c6);     // .x: one texel of the shadow picture, 
 float4 ToSky[3]     : register(c7);     // the same three lines, to the sky picture
 float4 Sky          : register(c10);    // the same sizes, of the sky picture
 
-// THE SKY'S LOOK, by the air of the world and the sun's height (avpx/game/weather-water/sun_light.h, THE AIR OF A WORLD and SkyLook)
+// THE SKY'S LOOK, by the air of the world and the sun's height (game/weather-water/sun_light.h, THE AIR OF A WORLD and SkyLook)
 float4 SkyUp        : register(c11);    // .xyz: which way is up. .w: how strong the ring round the sun and its mock suns are, 0 for none
 float4 Horizon      : register(c12);    // .rgb: what the sky at the horizon has more than the sky overhead. .w: where the horizon's line sits for the
                                         // star: 0.5 where the sky has a ground under it, whose horizon hides the star under it; far past the

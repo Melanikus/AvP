@@ -124,11 +124,16 @@
 #include "surface_normals.h"
 #include "shadow_reach.h"
 #include "level_file_name.h"
+#include "custom_maps.h"     // CustomMaps_PlayingATestRunsMap: a test run's map may have no single-player start
+#include "test_run_start.h"  // and then the player starts at one of its multiplayer starts
 #include "model_needs.h"
 #include <string>
 #include "track.h"
 #include "bh_track.h"   // AVPXRIDE: a track object that carries its riders (TakeRide), Frost 2026-12-02
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29)
+#include "avpx_weather_ask.h"   // what the run asked of the weather (the rain and snow proof of concept)
+#include "weather_settings.h"   // the level's own weather record: its writer, its hostile reader (the rain and snow proof of concept)
+#include "water_taps.h"         // the level's own water sources and drains (water_tap_record.h's items), made the flood's asks (FromTap)
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "sun_light.h"   // the sky a level chose, taken off at the next level's read (SunLight_GiveBackSky; added 2026-12-06 for the AvP port)
 #include "level_sky.h"   // a level's own sun (AVPXSUNS) read and put on, under the launch words (added 2026-12-06 for the AvP port)
@@ -198,6 +203,60 @@ void setup_preplaced_decals(File_Chunk *fc, Environment_Data_Chunk *edc);
 // Functions which operate on RIFFHANDLEs
 /////////////////////////////////////////
 
+static_assert(kTestRunStartFlag == AVPGENFLAG_MULTIPLAYERSTART && kTestRunStartForMarine == AVPGENFLAG_AVPGAMEMODEMARINE &&
+              kTestRunStartForAlien == AVPGENFLAG_AVPGAMEMODEALIEN && kTestRunStartForPredator == AVPGENFLAG_AVPGAMEMODEPREDATOR,
+              "test_run_start.h tells a multiplayer start by the level format's own flags");
+
+// A TEST RUN'S MAP WITH NO SINGLE-PLAYER START (added 2026-12-23 for the AvP port). The player is put at the map's first multiplayer start for
+// the species played, or for want of one at its first multiplayer start of any (test_run_start.h says which). The place is held to the level's
+// limits as every place read from a level is. The facing is the one number a generator has, a turn about the upright, made into the player's
+// facing the way a multiplayer game makes it (pldnet.cpp). A map that has neither kind of start stays at 0, 0, 0, and the log says so.
+static void StartAtAMultiplayerStart(Chunk_With_Children *objects)
+{
+	uint32_t const speciesFlag = AvP.PlayerType == I_Alien ? kTestRunStartForAlien : AvP.PlayerType == I_Predator ? kTestRunStartForPredator : kTestRunStartForMarine;
+	List<Chunk *> generators;
+	AVP_Generator_Chunk *best = 0;
+	int bestIs = kTestRunStartNot;
+
+	objects->lookup_child("AVPGENER", generators);
+
+	for (LIF<Chunk *> each(&generators); !each.done(); each.next())
+	{
+		AVP_Generator_Chunk *const generator = (AVP_Generator_Chunk *)each();
+		int const howGood = TestRunStart_HowGood(generator->type, (uint32_t)generator->flags, speciesFlag);
+
+		if (TestRunStart_Takes(bestIs, howGood))
+		{
+			best = generator;
+			bestIs = howGood;
+		}
+	}
+
+	if (!best)
+	{
+		LogString("level: this test run's map has no single-player start and no multiplayer start, so the player starts at 0, 0, 0");
+		CustomMaps_ATestRunsMapStartedAt(kTestRunStartedAtNone);
+		return;
+	}
+
+	PlayerStartLocation.vx = ScaledWithin(best->location.x, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	PlayerStartLocation.vy = ScaledWithin(best->location.y, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+	PlayerStartLocation.vz = ScaledWithin(best->location.z, local_scale, kScaledPlaceMost, "a place, at the level's scale");
+
+	EULER turn;
+
+	turn.EulerX = 0;
+	turn.EulerY = best->orientation & 4095;
+	turn.EulerZ = 0;
+	CreateEulerMatrix(&turn, &PlayerStartMat);
+	TransposeMatrixCH(&PlayerStartMat);
+	CustomMaps_ATestRunsMapStartedAt(bestIs == kTestRunStartThisSpecies ? kTestRunStartedAtThisSpecies : kTestRunStartedAtOtherSpecies);
+
+	LogString(std::string("level: this test run's map has no single-player start, so the player starts at its first multiplayer start ") +
+	          (bestIs == kTestRunStartThisSpecies ? "for the species played" : "of any (it has none for the species played)") + ": " +
+	          std::to_string(PlayerStartLocation.vx) + ", " + std::to_string(PlayerStartLocation.vy) + ", " + std::to_string(PlayerStartLocation.vz));
+}
+
 void setup_start_position(RIFFHANDLE h)
 {
 	Chunk *pChunk = h->envd->lookup_single_child("SPECLOBJ");
@@ -225,6 +284,11 @@ void setup_start_position(RIFFHANDLE h)
 		PlayerStartMat.mat31 = start_chunk->orientation.mat31;
 		PlayerStartMat.mat32 = start_chunk->orientation.mat32;
 		PlayerStartMat.mat33 = start_chunk->orientation.mat33;
+
+		if (CustomMaps_PlayingATestRunsMap())
+		{
+			CustomMaps_ATestRunsMapStartedAt(kTestRunStartedAtItsOwn);   // for the run's result
+		}
 	}
 	else
 	{
@@ -241,7 +305,13 @@ void setup_start_position(RIFFHANDLE h)
 		PlayerStartMat.mat31=0;
 		PlayerStartMat.mat32=0;
 		PlayerStartMat.mat33=65536;
-	}	
+
+		// only a test run's own map is ever given another start: every other level starts where it always has
+		if (pChunk && CustomMaps_PlayingATestRunsMap())
+		{
+			StartAtAMultiplayerStart((Chunk_With_Children *)pChunk);
+		}
+	}
 }
 
 void setup_paths(RIFFHANDLE h)
@@ -3651,6 +3721,7 @@ AvPxWaterSurface AvPxWaterSurfaces[kAvPxWaterMostSurfaces];
 int AvPxWaterSurfaceCount = 0;
 AvPxRainModule AvPxRainModules[kAvPxRainMostModules];
 int AvPxRainModuleCount = 0;
+int AvPxRainModulesByRecord = 0;
 AvPxFall AvPxFalls[kAvPxFallMost];
 int AvPxFallCount = 0;
 
@@ -4841,10 +4912,148 @@ const std::vector<std::string> &LevelSky_LaunchWordsTaken()
 
 // The level's AVPXSUNS record, as SunSettings::Read gave it, until it is put on once every record is read
 static SunSettings::Settings levelSun;
+static bool levelWeatherRead = false;   // the level's AVPXWTHR was read (TakeWeather)
 static bool levelSunRead = false;
 
 // An AVPXSUNS record: read by SunSettings::Read alone, which takes its bytes as hostile and holds every choice real (a bad one takes its
 // default, and is counted). A level has one: a second is left out, and so is one Read refuses whole
+// AVPXWTHR, the level's weather (weather_settings.h; added 2026-12-22 for the AvP port, the rain and snow proof of concept): the first record the reader reads becomes the level's own ask
+// (avpx_weather_ask.h); a second is left out. A launch word of the game (-renderweather=) overrides it. Every module of the level gets it (AddEveryModuleToTheWeather)
+static void TakeWeather(char const *file, int record, char const *body, int bytes)
+{
+	std::string const what = "AVPXWTHR, the level's weather";
+
+	if (levelWeatherRead)
+	{
+		LeftOut(file, record, what, "a level has one weather, and it was read already");
+		return;
+	}
+
+	WeatherSettings::Settings read;
+	WeatherSettings::Reading const reading = WeatherSettings::Read(reinterpret_cast<const unsigned char *>(body), bytes, &read);
+
+	if (!reading.read)
+	{
+		LeftOut(file, record, what, reading.why);
+		return;
+	}
+
+	AvPxWeatherAsk &ask = AvPxWeather_LevelToSet();
+
+	ask = AvPxWeatherAsk();
+	ask.kind = read.kind == WeatherSettings::kRain ? AvPxWeatherAsk::Rain : (read.kind == WeatherSettings::kSnow ? AvPxWeatherAsk::Snow : AvPxWeatherAsk::None);
+	ask.buildUp = read.buildUp;
+	ask.density = read.density;
+	ask.crystalShare = read.crystalShare;
+	levelWeatherRead = true;
+	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + (read.kind == WeatherSettings::kSnow ? "snow" : (read.kind == WeatherSettings::kRain ? "rain" : "none"))
+	          + " on every module, build-up x" + std::to_string(read.buildUp) + ", " + std::to_string(read.crystalShare) + " in every hundred flakes single crystals, " + std::to_string(reading.fellBack)
+	          + " of its choices took their default" + (reading.fellBack ? std::string(" (the first: ") + reading.firstBad + ")" : std::string()));
+}
+
+// AVPXTAPS, the level's water sources and drains (water_tap_record.h; added 2026-12-27 for the AvP port): one item a tap, born packed. Each item is read as hostile
+// bytes and held to the level's own rules (WaterTapRecord::Take: at most 64 sources and 64 drains, one id a tap); one that fails is left out, in words, and counted.
+// They are made the flood's asks once every record is read and the level's modules stand (PutOnTheLevelsTaps)
+static WaterTapRecord::Level levelTaps;
+static std::vector<int> levelTapRecords, levelTapItems;   // each kept tap's record and item, for the log's words
+
+static std::string TapWhat(int item)
+{
+	return "AVPXTAPS, a water source or drain" + (item ? ", item " + std::to_string(item) : std::string());
+}
+
+static void TakeTap(char const *file, int record, int item, char const *body, int bytes)
+{
+	std::string why;
+
+	if (!WaterTapRecord::Take(&levelTaps, reinterpret_cast<const unsigned char *>(body), bytes, &why))
+	{
+		LeftOut(file, record, TapWhat(item), why);
+		return;
+	}
+
+	levelTapRecords.push_back(record);
+	levelTapItems.push_back(item);
+}
+
+// THE LEVEL'S TAPS PUT ON, once every record is read: each one on at the start made an ask of the flood (AvPxWaterTaps::FromTap) at the level's scale and inside the
+// level's box (its real modules' world boxes together, as AddEveryModuleToTheWeather takes each), added to what the launch words asked (AvPxWaterTaps::AllAsked).
+// One that is off at the start pours nothing (nothing turns a tap on yet: switches come later), and the log says so. One line a tap, and one for the level
+static void PutOnTheLevelsTaps(char const *file)
+{
+	AvPxWaterTaps::LevelAsked().clear();
+
+	if (levelTaps.taps.empty() && levelTaps.leftOut == 0)
+	{
+		return;
+	}
+
+	double least[3] = { 0.0, 0.0, 0.0 }, most[3] = { 0.0, 0.0, 0.0 };
+	bool haveBox = false;
+	MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
+
+	for (int place = 1; modules && modules[0] && modules[place]; place++)   // place 0 is the infinite module
+	{
+		MODULE const *const module = modules[place];
+
+		if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+		{
+			continue;
+		}
+
+		double const low[3] = { (double)module->m_world.vx + module->m_minx, (double)module->m_world.vy + module->m_miny, (double)module->m_world.vz + module->m_minz };
+		double const high[3] = { (double)module->m_world.vx + module->m_maxx, (double)module->m_world.vy + module->m_maxy, (double)module->m_world.vz + module->m_maxz };
+
+		for (int k = 0; k < 3; k++)
+		{
+			least[k] = haveBox ? std::min(least[k], low[k]) : low[k];
+			most[k] = haveBox ? std::max(most[k], high[k]) : high[k];
+		}
+
+		haveBox = true;
+	}
+
+	int asked = 0, off = 0, refused = 0;
+
+	for (size_t i = 0; i < levelTaps.taps.size(); i++)
+	{
+		WaterTapRecord::Tap const &tap = levelTaps.taps[i];
+		int const record = i < levelTapRecords.size() ? levelTapRecords[i] : 0;
+		std::string const what = TapWhat(i < levelTapItems.size() ? levelTapItems[i] : 0);
+		bool const drain = tap.kind == WaterTapRecord::kDrain;
+		std::string const named = std::string(drain ? "the drain" : "the source") + " with id " + std::to_string(tap.id) + (tap.name.empty() ? std::string() : " \"" + tap.name + "\"");
+
+		if (!tap.onAtStart)
+		{
+			off++;
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): " + named + " is off at the start, so it "
+			          + (drain ? "drains" : "pours") + " nothing (nothing turns a tap on yet)");
+			continue;
+		}
+
+		AvPxWaterTaps::Ask ask;
+		std::string why = haveBox ? std::string() : "the level has no module with a box";
+
+		if (haveBox && AvPxWaterTaps::FromTap(tap, local_scale, least, most, &ask, &why))
+		{
+			AvPxWaterTaps::LevelAsked().push_back(ask);
+			asked++;
+			LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + named + " at " + std::to_string((long long)ask.x) + ", "
+			          + std::to_string((long long)ask.y) + ", " + std::to_string((long long)ask.z) + " (y grows down), " + std::to_string(ask.litres) + " litres a second" + (drain ? " at most" : "")
+			          + (ask.shape == AvPxWaterTaps::kRound ? ", a circle of radius " + std::to_string((long long)ask.radius) + " mm"
+			                                                : ", a rectangle of " + std::to_string((long long)(2.0 * ask.halfX)) + " by " + std::to_string((long long)(2.0 * ask.halfZ)) + " mm"));
+			continue;
+		}
+
+		refused++;
+		LeftOut(file, record, what, named + ": " + why);
+	}
+
+	LogString("AvPx data, " + std::string(file) + ": " + std::to_string(levelTaps.sources) + " water sources and " + std::to_string(levelTaps.drains) + " water drains read ("
+	          + std::to_string(levelTaps.leftOut) + " left out as they were read); " + std::to_string(asked) + " asked of the flood, " + std::to_string(off) + " off at the start, "
+	          + std::to_string(refused) + " left out at the level's scale and box");
+}
+
 static void TakeSun(char const *file, int record, char const *body, int bytes)
 {
 	std::string const what = "AVPXSUNS, the level's own sun";
@@ -5251,6 +5460,12 @@ void AvPxData_ForgetLevel()
 	// was before that one (sun_light.h, THE SKY A LEVEL CHOSE). A second time gives back nothing: the sky was given back already
 	SunLight_GiveBackSky();
 	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
+	levelWeatherRead = false;   // and its weather (TakeWeather reads the next one's)
+	levelTaps = WaterTapRecord::Level();   // and its water sources and drains (TakeTap reads the next one's), taken off the flood
+	levelTapRecords.clear();
+	levelTapItems.clear();
+	AvPxWaterTaps::LevelAsked().clear();
+	AvPxWeather_LevelToSet() = AvPxWeatherAsk();
 	levelSystemRead = false;   // and its star system (TakeSystem reads the next one's), taken off the sky
 	ForgetTheShips();          // and its ships (TakeShip reads the next one's)
 	SunLight_SetSystem(0);
@@ -5265,6 +5480,7 @@ void AvPxData_ForgetLevel()
 
 	AvPxWaterSurfaceCount = 0;
 	AvPxRainModuleCount = 0;
+	AvPxRainModulesByRecord = 0;
 	AvPxRain_ForgetDrops(0);   // the last level's pool let go of, even when the next level has no AVPXDATA
 
 	for (int i = 0; i < kAvPxFallMost; i++)
@@ -5282,6 +5498,96 @@ void AvPxData_ForgetLevel()
 	// the last level's marks in the frames before its own first pass (d3d_render.cpp)
 	AvPxWater_ForgetMarks();
 	AvPxFall_ForgetSpray();   // the falls' marks, with their spray and ripples, as a read does once its falls are in
+}
+
+// THE WEATHER ON EVERY MODULE (-renderweather=rain|snow, the rain and snow proof of concept; added 2026-12-22 for the AvP port, avpx_weather_ask.h). When the run asked for weather,
+// every real module of the level that has no AVPXRAIN record of its own is added to AvPxRainModules after the records the level has, in the module array's order (its place - 1 as
+// its index), at the rain's own box (the module's world box), the density the run asked for (-renderweatherdensity=; 1000 flakes or 150 drops for each 100 square metres of open sky when it did not) and stock's drift (windLean -1). A module whose box is empty or past the reader's
+// bounds (each side more than 0, every number within +-2^24: Tao 3) is left out and the count says so. The roof maps, the drops' shares and the drawing all read AvPxRainModules,
+// so they follow: the weather falls on every module's open cells and never under a roof.
+static void AddEveryModuleToTheWeather(char const *file)
+{
+	if (AvPxWeather_Ask().kind == AvPxWeatherAsk::None)
+	{
+		return;
+	}
+
+	MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
+
+	if (!modules)
+	{
+		LogString("AvPx weather, " + std::string(file) + ": the level has no module list, so no module has weather");
+		return;
+	}
+
+	int count = 0;
+
+	while (modules[count])
+	{
+		count++;
+	}
+
+	int added = 0;
+	int already = 0;
+	int left = 0;
+	long long const bound = 1LL << 24;
+
+	for (int place = 1; place < count && AvPxRainModuleCount < kAvPxRainMostModules; place++)   // place 0 is the infinite module
+	{
+		MODULE const *const module = modules[place];
+
+		if (!module || module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+		{
+			continue;
+		}
+
+		bool have = false;
+
+		for (int i = 0; i < AvPxRainModuleCount && !have; i++)
+		{
+			have = AvPxRainModules[i].module == module;
+		}
+
+		if (have)
+		{
+			already++;
+			continue;
+		}
+
+		long long const low[3] = { (long long)module->m_world.vx + module->m_minx, (long long)module->m_world.vy + module->m_miny, (long long)module->m_world.vz + module->m_minz };
+		long long const high[3] = { (long long)module->m_world.vx + module->m_maxx, (long long)module->m_world.vy + module->m_maxy, (long long)module->m_world.vz + module->m_maxz };
+		bool real = true;
+
+		for (int k = 0; k < 3; k++)
+		{
+			real = real && low[k] >= -bound && high[k] <= bound && high[k] > low[k];
+		}
+
+		if (!real)
+		{
+			left++;
+			continue;
+		}
+
+		AvPxRainModule &kept = AvPxRainModules[AvPxRainModuleCount];
+		kept.module = module;
+		kept.index = place - 1;
+		kept.xMin = (int)low[0];
+		kept.yMin = (int)low[1];
+		kept.zMin = (int)low[2];
+		kept.xMax = (int)high[0];
+		kept.yMax = (int)high[1];
+		kept.zMax = (int)high[2];
+		kept.intensity = AvPxWeather_DensityPer100(AvPxWeather_Ask()) * 100;   // drops or flakes for each 100 square metres of open sky, in hundredths (a version 2 record's): 1 to 1000 a hundred, so 100 to 100000
+		kept.windDirection = 0;
+		kept.windLean = -1;       // stock's drift
+		kept.firstDrop = kept.drops = 0;
+		AvPxRainModuleCount++;
+		added++;
+	}
+
+	LogString("AvPx weather, " + std::string(file) + ": " + (AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow ? "snow" : "rain") + " on every module: " + std::to_string(added) + " modules added to the "
+	          + std::to_string(already) + " the level's records gave" + (left ? ", " + std::to_string(left) + " left out (a box that is empty or past the reader's bounds)" : std::string()));
 }
 
 void AvPxData_ReadLevel(RIFFHANDLE level)
@@ -5339,6 +5645,8 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'S': TakeSun(file, found.record, found.body, found.bytes); break;
 				case 'Y': TakeSystem(file, found.record, found.body, found.bytes); break;
 				case 'H': TakeShip(file, found.record, found.body, found.bytes); break;
+				case 'T': TakeWeather(file, found.record, found.body, found.bytes); break;
+				case 'A': TakeTap(file, found.record, found.item, found.body, found.bytes); break;
 				case 'P': TakeParent(level, file, found.record, found.item, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
 			}
@@ -5390,6 +5698,9 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 		}
 	}
 
+	AvPxRainModulesByRecord = AvPxRainModuleCount;   // the modules the level's own records named: the ones added next are not theirs (module_lid.h)
+	AddEveryModuleToTheWeather(file);   // -renderweather=: every module of the level, before the drops are shared out
+
 	// The drops, shared out: each raining module gets its own intensity (version 1: Colony's density) for its x, z area, at least one drop, and
 	// when the level would need more than AvPx's kAvPxRainMostDrops, one drop is kept for every module first and the rest shrinks alike by want
 	// (RainDrops), so none goes without (kAvPxRainMostModules is far below the pool); a module with none would still say so. The pool is then made
@@ -5438,6 +5749,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 	AvPxRain_ForgetDrops(used);
 
 	ShareTheFallsAndTiles(file, true);
+	PutOnTheLevelsTaps(file);   // the level's water sources and drains, asked of the flood once the modules stand
 
 	// the level's own sun, if it has one (added 2026-12-06 for the AvP port), then its star system, if it has one (added 2026-12-08); a black hole the
 	// sun record asked for, folded into the system first (layout 3)
@@ -5616,6 +5928,8 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 				case 'C': break;   // and so do the track objects that carry riders: the game's objects are made already
 				case 'S': break;   // and the level's own sun is AvPxData_ReadSkyAgain's
 				case 'Y': break;   // and so is its star system
+				case 'T': break;   // the level's weather is read at the load only (a level's end takes it off)
+				case 'A': break;   // and so are its water sources and drains
 				case 'H': break;   // and the ships are AvPxData_ReadShipsAgain's (they were said left out here, with no reason, until 2026-12-14)
 				case 'P': break;   // and the Set Parent links stay as the load read them: the game's objects are made already
 				default: LeftOut(file, found.record, found.what, found.why); break;

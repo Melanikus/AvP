@@ -1,18 +1,25 @@
 // rain.vsh: AvPx's rain in the world, on the card: the vertex shader that makes every raindrop fall and places it. Without it AvPx's rain would
-// not be drawn. AvPxRain_DrawOnCard (avpx/renderer/shared/d3d_render.cpp) draws it with the game's main pixel shader, pixel.psh, and the white
-// picture (NO_TEXTURE), so a drop is the colour and see-through this gives its corners. READ FIRST: this head.
-// Each drop has its own place in the world, not round the camera, up to 1000 drops per 100 square metres (avpx/game/levels/avpx_data.h).
-// Nothing here comes from outside the game: the buffer and the registers are the game's own numbers; a door's slot is held to 0 to 32, and the
-// register it reads to 0 to 31; every division is held off 0 by a max.
-// Written 2026-11-30 for the AvP port.
+// not be drawn (AvPxRain_DrawOnCard in avpx/renderer/shared/d3d_render.cpp draws it with this). READ FIRST: this head, then rain.psh (the colour).
 //
 // Every drop of every raining room lives in one buffer, made once at the level's start: a drop is a fixed slanted line in the world, from where it
-// starts at the level's sky, upwind of its landing, to the y it stops at, the first surface its path crosses (the room's roof map, avpx/game/weather-water/avpx_rain_roofs.h), so it
+// starts at the level's sky, upwind of its landing, to the y it stops at, the first surface its path crosses (the room's roof map), so it
 // never falls under a roof. This moves it down its column by the time alone, and draws it as the game's own rain is drawn (D3D_DrawParticle_Rain):
-// three corners, its place a frame ago and two corners 20 units either side of its place now, white, seen through. Far from the camera the
+// three corners, its place a frame ago and two corners 20 units either side of its place now, seen through. Far from the camera the
 // rain thins out by each drop's rank and fades, so it never ends at a line.
+// ITS COLOUR IS THE WATER'S SKY: a drop is the sky the water mirrors, under the sky's light, in the open (snowLight.fxh: the numbers the water on
+// the ground takes), so the rain looks like the water it makes.
+// ITS AMOUNT FOLLOWS THE RAIN THE CARD FILLS WITH: heavier rain draws these same drops more than once, each time moved further down their own
+// columns (Sky.y), and less see-through (Look.w); avpx/game/weather-water/card_material.h AvPxRain_LookFor has the numbers.
+// RAIN ENDS WHERE IT MEETS THE WATER. A drop's stop is the ground its path lands on (the roof map), and the card's water can stand metres over that
+// ground in a pool, so drops would fall on through the water to the pool's floor. The processor never learns the water's height (it is the card's
+// alone), so this reads it, as the ground's corners and the veils do: the pool's level at the drop's landing (snowPools.fxh ReadCardWaterTop, from
+// the card's depth and cells pictures), and a drop that has fallen below that level is not drawn. Only pools count: the thin film on a floor is
+// millimetres. Reading a picture here takes shader model 3 (avpx/renderer/direct3d9/shader_model.h), and so the rain has its own pixel shader (rain.psh).
 
-// What the game gives for each corner of a drop (three corners a drop, all in the one buffer made at the level's start).
+#include "snowLight.fxh"   // the sky the water mirrors, and its light
+#include "snowPools.fxh"   // a pool's level from the card's pictures: the one the ground's corners rise to
+
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float4 Column : POSITION;    // x and z where the drop starts, at the sky, upwind of its landing; the sky's y; the y it stops at (y grows down)
@@ -22,13 +29,11 @@ struct VS_INPUT
                                  // z: its drift in z for each unit it falls (wind per room; Drop.w is its drift in x)
 };
 
-// What goes on to pixel.psh: the corner's place on the screen, its colour (white, and how see-through), no shine and no picture place.
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
     float4 Diffuse  : COLOR0;
-    float4 Specular : COLOR1;
-    float2 Texture  : TEXCOORD0;
 };
 
 // These go straight into these registers: see AvPxRain_DrawOnCard
@@ -37,17 +42,24 @@ float4 ProjectionDown[4] : register(c3);    // the game's projection, read down 
 float4 Camera            : register(c7);    // the camera's x, y and z in the world; w: the time, in seconds
 float4 Look              : register(c8);    // x: a frame's seconds (the streak's length); y: every drop drawn out to this far; z: none past this
                                             // far; w: the streak's see-through, 0 to 1
+float4 Sky               : register(c41);   // x: the strength of the sky's light on the water, 0 to 1 (card_material.h kAvPxWaterSkyLight); y: how far down its column
+                                            // this drawing's drops are moved, as a share of the fall, 0 to 1 (0 the first time; AvPxRain_PassShift); z: a streak's
+                                            // half-width for each unit it is from the eye, up to the game's own 20 (0: always 20, as the drips at edges are drawn)
 float4 Doors[32]         : register(c9);    // how shut each door is, x: 0 open to 1 shut (avpx_rain_doors.cpp AvPxRainDoors_Fill); slot s is Doors[s - 1]
+float4 CardMapPlace      : register(c42);   // where the card's water map lies: its low corner's world x and z, and one over its size along each (the ground's own numbers)
+float4 CardMapSize       : register(c43);   // the card's pictures' texels across and along, and one over each; all 0 when there is no card's water to read
+sampler2D CardDepth      : register(s0);    // the card's water, mm, a texel a cell (AvPxSnowCard_Read)
+sampler2D CardCells      : register(s1);    // the cells' picture the card was sent: r, 1 where the cell is open; a, each cell's ground y
+float4 CardRows          : register(c44);   // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): CardDepth and CardCells hold every sheet, one under the other: x the map's cells along z; y the first row of the sheet read (the ground under the sky: 0); z 1 over the rows; w the rows
 
-// vs_main: moves one corner of one drop down its slanted line by the time alone, makes the streak face the camera, leaves out a drop that is
-// far (by its rank), under a shut door or not made, and places the corner on the screen.
+// vs_main: Makes AvPx's rain fall on the card: each drop of every raining room moves down its fixed slanted line by the time alone, thins out far away, stops at the roof map, at a shut door and at the card's water, and takes the water's sky colour.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;
 
     float fall  = In.Column.w - In.Column.z;                // more than 0 for a drop that was made
     float speed = max(In.Drop.x, 1.0f);
-    float down  = frac(Camera.w * speed / max(fall, 1.0f) + In.Drop.y) * fall;
+    float down  = frac(Camera.w * speed / max(fall, 1.0f) + In.Drop.y + Sky.y) * fall;
     float corner = floor(In.Drop.z);
     float rank   = frac(In.Drop.z);
 
@@ -68,7 +80,11 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float  acrossLength = length(across);
     float  useAcross = step(0.001f * length(toCamera) + 0.0001f, acrossLength);
     float3 side = lerp(float3(0.0f, 0.0f, 1.0f), across / max(acrossLength, 0.0001f), useAcross);
-    float3 here = at + first * float3(-In.Drop.w * back, -back, -In.Door.z * back) + (second - third) * side * 20.0f;
+    // A STREAK NEAR THE EYE IS THIN. The game's own drop is 40 units wide at its foot at any distance: a metre from the eye that is a wedge two degrees wide, a
+    // shard of glass more than a drop, and it showed once heavy rain made the streaks more seen. Its half-width is now so much for each unit of distance
+    // (Sky.z: a few pixels wide on the screen), up to the game's own 20, which it has from some metres out. Sky.z of 0 keeps 20 everywhere
+    float halfWidth = Sky.z > 0.0f ? min(20.0f, max(length(toCamera) * Sky.z, 0.5f)) : 20.0f;
+    float3 here = at + first * float3(-In.Drop.w * back, -back, -In.Door.z * back) + (second - third) * side * halfWidth;
 
     // Far away, fewer: a drop is drawn only while its rank is under the share for its distance, every one out to Look.y and none past Look.z.
     // Each of its three corners works this out from the same place, so a drop is drawn whole or not at all
@@ -79,9 +95,19 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     float shut   = slot > 0.5f ? Doors[index].x : 0.0f;
     float hidden = (shut >= 0.5f && at.y > In.Door.x) ? 1.0f : 0.0f;
 
+    // RAIN ENDS WHERE IT MEETS THE WATER (the top of this file): the pool's level where this drop lands, if the card's water is there and the landing is on its
+    // map and in a pool; a drop below that level is under water. Each of its three corners works this out from the same landing, so a drop is drawn whole or
+    // not at all (y grows down: below is more)
+    float2 landing = float2(In.Column.x + In.Drop.w * fall, In.Column.y + In.Door.z * fall);
+    float2 onMap = (landing - CardMapPlace.xy) * CardMapPlace.zw;
+    float haveMap = (CardMapSize.x > 0.5f && onMap.x > 0.0f && onMap.x < 1.0f && onMap.y > 0.0f && onMap.y < 1.0f) ? 1.0f : 0.0f;
+    float pooled = 0.0f;
+    float level = ReadCardWaterTop(CardDepth, CardCells, CardUvOf(saturate(onMap), CardRows), CardSizeOf(CardMapSize, CardRows), CardRows, In.Column.w, pooled);
+    float underWater = (haveMap > 0.5f && pooled > 0.0001f && at.y > level) ? 1.0f : 0.0f;
+
     float distance = length(at - Camera.xyz);
     float share = saturate((Look.z - distance) / max(Look.z - Look.y, 1.0f));
-    float drawn = (rank < share && fall > 0.0f && hidden < 0.5f) ? 1.0f : 0.0f;
+    float drawn = (rank < share && fall > 0.0f && hidden < 0.5f && underWater < 0.5f) ? 1.0f : 0.0f;
 
     float4 world = float4(here, 1.0f);
     float3 view  = float3(dot(world, WorldToView[0]), dot(world, WorldToView[1]), dot(world, WorldToView[2]));
@@ -90,9 +116,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
 
     // A drop not drawn: all three corners at one place, a triangle of no size, which the card draws nothing of
     Out.Position = drawn > 0.5f ? projected : float4(0.0f, 0.0f, 0.0f, 1.0f);
-    Out.Diffuse  = float4(1.0f, 1.0f, 1.0f, Look.w * share);
-    Out.Specular = float4(0.0f, 0.0f, 0.0f, 0.0f);
-    Out.Texture  = float2(0.0f, 0.0f);
+    Out.Diffuse  = float4(kWaterSky * WaterLightThere(1.0f, saturate(Sky.x)), Look.w * share);   // (in the open: the level's light there is taken as full)
 
     return Out;
 }

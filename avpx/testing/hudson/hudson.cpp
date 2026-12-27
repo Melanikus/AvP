@@ -237,6 +237,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "render_seam.h"    // RenderSeam_FixedTime: -renderfixedtime
 #include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19)
 #include "custom_maps.h"
+#include "test_run_start.h"   // mapstarts=any: the word for where the map started the player
 #include "hmodel.h"
 #include "weapon_hooks.h"
 #include "weapon_revolver.h"
@@ -962,6 +963,13 @@ static void WriteResult(const char *howItEnded, int code)
 				plan.menuReadAll ? "all" : "no", menuReadMaps, menuReadSums, menuReadPictures);
 		}
 
+		// mapstarts=any: where the map started the player, on a line of its own that only such a run has: a map with no start of either kind puts him at
+		// 0, 0, 0, often outside every room, and the result says so
+		if (plan.mapStartsAny)
+		{
+			fprintf(file, "mapstarts=any start=%s\n", TestRunStart_Word(CustomMaps_ATestRunsMapStart()));
+		}
+
 		// Always, so that nobody has to guess whether a run has a film, or where. run-hudson.ps1 changes this to where it moves the film to.
 		fprintf(file, "film=%s\n", videoFacts.written > 0 ? (std::string(folder ? folder : "") + videoName).c_str() : "none");
 
@@ -1265,12 +1273,27 @@ int Hudson_CheckBeforeStarting()
 			return kHudsonExitBadArguments;
 		}
 
+		// mapstarts=any: the named map may be one with multiplayer starts, which the list then takes too, for this run of the game alone, and only
+		// when the game was started with its -dev word (custom_maps.h, A TEST RUN'S MAP WITH MULTIPLAYER STARTS). Every check the list makes stays.
+		// THE -dev WORD HERE IS THE RUN'S OWN BEING ON: a run is only ever on when the command line has -dev (HudsonPlan_IsAskedFor, read at the very
+		// start of the game). The game's own DevMode can't be asked: this check runs before winmain sets it, and with it every such run was refused
+		// though -dev was given (found by the first run of a subway map, 2026-12-23).
+		if (plan.mapStartsAny)
+		{
+			if (!CustomMaps_ATestRunAlsoLists(plan.customMap, sizeof(plan.customMap), HudsonRunIsOn))
+			{
+				WriteResult("mapstarts=any: the list refused the map custommap= names (a run with no -dev word, or a name that breaks the rule)", kHudsonExitBadArguments);
+				return kHudsonExitBadArguments;
+			}
+		}
+
 		CustomMaps_Find();
 		customMapPlace = CustomMaps_Named(plan.customMap, sizeof(plan.customMap));
 
 		if (customMapPlace < 0)
 		{
-			WriteResult("custommap= isn't one of the custom maps made for single player in avp_rifs/Custom", kHudsonExitNoSuchLevel);
+			WriteResult(plan.mapStartsAny ? "custommap= isn't one of the custom maps in avp_rifs/Custom that can be read (mapstarts=any)"
+			                              : "custommap= isn't one of the custom maps made for single player in avp_rifs/Custom", kHudsonExitNoSuchLevel);
 			return kHudsonExitNoSuchLevel;
 		}
 
@@ -12843,10 +12866,10 @@ static DWORD walkSecondsLogged = 0;
 static bool walkTookTheFirstPicture = false;
 // True once the second picture from his eyes, 5 seconds after he got there, has been taken.
 static bool walkTookTheSecondPicture = false;
-// How long, in milliseconds, a walk waits after the level starts before he is made to move.
-static const DWORD kWalkWaitAfterAStart = 3000;
+static int walkBurstTaken = 0;
+static bool walkMarkPressed = false;   // walkmark=: the mark key has been pressed for him   // walkburst=: how many of its pictures are taken
 // The longest a walk may take, in milliseconds. If he is not there by then, the log says where he stuck and the pictures are taken from there.
-static const DWORD kWalkLongest = 30000;
+static const DWORD kWalkLongest = (DWORD)kHudsonWalkLongestMs;
 static const int kWalkCloseEnough = 500;   // mm, along the ground
 
 // looksun= with no sun on (no -rendersun... launch word and no SUN typed): he still turns to where a sun would stand, which is the default
@@ -12875,7 +12898,9 @@ static void WalkSaysLookSunHasNoSun()
 // Every frame of a walk: works out when it may start, turns him to walkto= and holds the forward key, and goes through the stages of WalkStage until he has looked at lookat= and the pictures are taken.
 static void WalkHim(PLAYER_STATUS *status)
 {
-	DWORD const now = Platform_TickCount();
+	// The run clock: the wall clock, except under -renderfixedtime, where each frame is 16 ms, so walkburst='s pictures (and the walk's own 2 and 5 seconds) are that far apart in the
+	// GAME's time even when saving a picture stops the game for a moment
+	DWORD const now = HudsonRunClock();
 	STRATEGYBLOCK *const me = Player->ObStrategyBlock;
 
 	// A look at the sun with no walk starts at once: he isn't moved, so there is nothing to wait for, and a film of it has him following
@@ -12883,7 +12908,7 @@ static void WalkHim(PLAYER_STATUS *status)
 	// were the 3 a walk waits, and the film showed him stuck in them)
 	if (walkMayStartAt == 0 && plan.dieAtSeconds == 0)
 	{
-		walkMayStartAt = now + ((plan.lookSunSeconds > 0 && !plan.walkSaid) ? 0 : kWalkWaitAfterAStart);
+		walkMayStartAt = now + ((plan.lookSunSeconds > 0 && !plan.walkSaid) ? 0 : (DWORD)HudsonPlan_WalkStartsAfterMs(&plan));
 	}
 
 	// looksun=: the day waits at its first minute until his look begins, so the film opens at the hour asked for and not at whatever
@@ -13032,19 +13057,38 @@ static void WalkHim(PLAYER_STATUS *status)
 	DWORD const firstPictureAt = sunLook ? (DWORD)plan.lookSunSeconds * 500 : 2000;
 	DWORD const secondPictureAt = !sunLook ? 5000 : (plan.lookSunSeconds >= 4) ? (DWORD)plan.lookSunSeconds * 1000 - 1500 : (DWORD)plan.lookSunSeconds * 750;
 
-	if (plan.pictures && !walkTookTheFirstPicture && since >= firstPictureAt)
+	// walkdwell=N: the walk's first picture waits N seconds after he gets there (0, or no word: it is taken as it always was). The later pictures of a
+	// row follow from the first, and the run's own end moves out by the same N when no walklook= says when it ends (the plan refuses a look that ends too soon)
+	DWORD const dwellMs = (DWORD)plan.walkDwellSeconds * 1000u;
+
+	// walkmark=yes: the tester's mark key (F2), pressed once for him 2 seconds after he gets there (mark_key.cpp reads it that frame)
+	if (plan.walkMark && !walkMarkPressed && since >= 2000)
+	{
+		extern unsigned char DebouncedKeyboardInput[];
+		walkMarkPressed = true;
+		DebouncedKeyboardInput[KEY_F2] = 1;
+	}
+
+	// walkburst=N: N pictures, one every 200 ms from his arrival, in place of the two (walk-b01.png and on); the run ends 1 s after the last, or as walklook= says if later
+	if (plan.pictures && plan.walkBurst > 0 && walkBurstTaken < plan.walkBurst && since >= dwellMs + (DWORD)walkBurstTaken * (DWORD)(plan.walkBurstStepMs ? plan.walkBurstStepMs : 200))
+	{
+		walkBurstTaken++;
+		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, "b%02d", walkBurstTaken);
+		pictureIsDue = true;
+	}
+	else if (plan.pictures && plan.walkBurst == 0 && !walkTookTheFirstPicture && since >= dwellMs + firstPictureAt)
 	{
 		walkTookTheFirstPicture = true;
 		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? "middle" : "2s");
 		pictureIsDue = true;
 	}
-	else if (plan.pictures && !walkTookTheSecondPicture && since >= secondPictureAt)
+	else if (plan.pictures && plan.walkBurst == 0 && !walkTookTheSecondPicture && since >= dwellMs + secondPictureAt)
 	{
 		walkTookTheSecondPicture = true;
 		_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? "low" : "5s");
 		pictureIsDue = true;
 	}
-	else if (since >= (plan.lookSunSeconds > 0 ? (DWORD)plan.lookSunSeconds * 1000 : plan.walkLookSeconds != 0 ? (DWORD)plan.walkLookSeconds * 1000 : 6000))
+	else if (since >= (plan.lookSunSeconds > 0 ? (DWORD)plan.lookSunSeconds * 1000 : plan.walkLookSeconds != 0 ? (DWORD)plan.walkLookSeconds * 1000 : plan.walkBurst > 0 ? dwellMs + (DWORD)plan.walkBurst * (DWORD)(plan.walkBurstStepMs ? plan.walkBurstStepMs : 200) + 1000u : dwellMs + 6000u))
 	{
 		// he has looked for looksun='s seconds, or walklook='s, or 6 when neither was said (the plan refuses the two together)
 		walkStage = kWalkDone;

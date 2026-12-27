@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "avpx_data_rules.h"
+#include "water_tap_record.h"   // a level's water sources and drains: real AVPXTAPS items for the walk's rows
 
 static int checks = 0, checksFailed = 0;
 
@@ -88,6 +89,20 @@ static std::vector<char> PackedByHand(int version, int count, std::vector<HandIt
 }
 
 // One item as the packer writes it: its true length, form 1 (today's body as it is)
+// One AVPXTAPS item's body, as the editor writes it (water_tap_record.h): a round source with this id
+static std::vector<char> TapBody(int id)
+{
+	WaterTapRecord::Tap tap;
+	std::vector<unsigned char> body((size_t)WaterTapRecord::kBodyBytes, 0);
+	std::string why;
+
+	tap.id = id;
+	tap.across = 500;
+	tap.flow = 25000;
+	WaterTapRecord::Write(tap, body.data(), &why);
+	return std::vector<char>(body.begin(), body.end());
+}
+
 static HandItem AsIs(std::vector<char> const &body)
 {
 	return HandItem{ (int)body.size(), 1, body };
@@ -285,6 +300,15 @@ int main()
 
 		f = AvPxRules::Walk(ship.data(), (int)ship.size());
 		Check(f.size() == 1 && f[0].kind == 'H' && f[0].body == ship.data() + 12 && f[0].why.empty(), "one AVPXSHIP: kind H, its body after the heading");
+
+		// a level's water source or drain (water_tap_record.h, read by projload.cpp's TakeTap; added 2026-12-27 for the AvP port): born packed, but a record
+		// of one tap is found as every kind's is, its body handed on whole
+		std::vector<char> const tapOne = TapBody(7);
+		std::vector<char> const tap = Chunk("AVPXTAPS", tapOne);
+
+		f = AvPxRules::Walk(tap.data(), (int)tap.size());
+		Check(f.size() == 1 && f[0].kind == 'A' && f[0].item == 0 && f[0].bytes == (int)tapOne.size() && f[0].body == tap.data() + 12 && f[0].why.empty(),
+		      "one AVPXTAPS: kind A, its 92-byte body after the heading");
 
 		char const odd[8] = { 'A', 'V', 'P', 'X', (char)0x01, 'W', (char)0xFF, 'R' };
 		std::vector<char> const hostileName = Chunk(odd, goodRain);
@@ -1436,6 +1460,15 @@ int main()
 		Check(f.size() == 5 && f[0].kind == 'W' && f[1].kind == 'F' && f[2].kind == 'C' && f[3].kind == 'R' && f[4].kind == 'R' && f[3].record == 4 &&
 		      f[0].bytes == (int)water.size() && !memcmp(f[0].body, water.data(), water.size()) && f[1].bytes == (int)fall.size() && f[2].bytes == (int)ride.size(),
 		      "packed water, a packed fall, a packed ride and the packed rain, in the file's order, each item its own body");
+
+		// the level's water sources and drains (AVPXTAPS, added 2026-12-27 for the AvP port), born packed: each tap an item, its body byte for byte
+		std::vector<char> const tapA = TapBody(11), tapB = TapBody(12);
+		std::vector<char> const taps = Chunk("AVPXTAPS", PackedByHand(packed, 2, { AsIs(tapA), AsIs(tapB) }));
+
+		f = AvPxRules::Walk(taps.data(), (int)taps.size());
+		Check(f.size() == 2 && f[0].kind == 'A' && f[1].kind == 'A' && f[0].record == 1 && f[1].record == 1 && f[0].item == 1 && f[1].item == 2 &&
+		      f[0].bytes == (int)tapA.size() && !memcmp(f[0].body, tapA.data(), tapA.size()) && f[1].bytes == (int)tapB.size() && !memcmp(f[1].body, tapB.data(), tapB.size()),
+		      "a packed AVPXTAPS of two taps: two tap items of record 1, items 1 and 2, each its own body byte for byte");
 
 		// a packed record with no item count: left out, in words
 		std::vector<char> noCount;

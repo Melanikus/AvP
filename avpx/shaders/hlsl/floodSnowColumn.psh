@@ -1,0 +1,144 @@
+// floodSnowColumn.psh: THE WATER FALLING FROM A SOURCE TO THE FLOOR IT POURS ONTO, its look. Written 2026-12-27 for the AvP port.
+// floodSnowColumn.vsh says where the column stands and what each of its corners carries. Here, per pixel, THE GAME'S OWN WATER, STOOD UP ROUND A COLUMN: clear,
+// dark-bodied and glossy as the water lying on the floors is (waterSurface.psh), with the same three parts:
+//   - WHAT IS BEHIND IT, BENT. A rod of clear water is a lens: what stands behind it is seen through it pushed across, more toward its edges, and the other way
+//     round. The frame as it stands when the column is drawn is handed in as a picture (flood_snow_draw.cpp copies it), and read to the side of the pixel by the
+//     way the column's surface leans there, across and down the screen, as far as the column is wide on the screen. This is the bending of light, sized by a
+//     look's number (kBend), not worked out from the water's own index;
+//   - THE WATER'S BODY over it, thin: its own dark colour by how much water the eye looks through (the chord through the column there), in the level's light;
+//   - WHAT IT MIRRORS, on top: water's own curve (2% square on, all of it along the surface), so the column's edges mirror what is around it and its middle is
+//     seen through. What is mirrored is the frame itself, read where the mirrored way lands on the screen (the water surface's rule: right for far things);
+//     the key light's sparkle is that mirrored light gathered at a point.
+// ITS SURFACE IS NOT SMOOTH: ROPES AND FOLDS, each keeping the moment it left the mouth (the vertex shader gives that moment), so they run faster and stretch
+// lower down as falling water does; a finer set, four to each, rides on them. They lean the surface, and everything above is read by that lean.
+// NOTHING IS PAINTED ON IT: no foam, no white, at the mouth or at the foot. It is clear water from end to end; where it strikes, the game throws spray drops
+// (d3d_render.cpp AvPxWaterColumn_SprayFrame), which are not this shader's. THE MOUTH fades in over the first hundredths of the fall, so no hard ring shows.
+// Only the half of the column that faces the eye is drawn (the far half is what the near half is seen through). The patterns repeat round the column a whole
+// number of times (the game gives the count) and down after the game's repeat, so no seam shows round it and nothing jumps when the clock wraps.
+// WHAT IT DOESN'T DO: the lights' own glints (the water surface has them); the level's own light at the place (one number from the game lights it); and the
+// bent read is not tested for depth, so something standing in front of the column beside a bent pixel can smear in.
+
+#include "snowLight.fxh"   // the water's parts as lit (WaterParts) and its sparkle (WaterSparkle), shared with the water surface and the rain
+#include "snowPools.fxh"   // hash: the numbers the noise is made of
+
+struct PS_INPUT
+{
+    float4 Tex0 : TEXCOORD0;   // x: its place round the column, in ropes; y: the moment its water left the mouth (s); z: how far down, 0 to 1; w: the column's radius here (mm)
+    float4 Tex1 : TEXCOORD1;   // x, y, z: its place in the world (mm); w: how far ahead of the eye it is (mm)
+    float4 Tex2 : TEXCOORD2;   // x, y, z: the way out of the column here, in the world (unit, square to its run); w: how much the column widens for each mm along its run here
+    float4 Tex3 : TEXCOORD3;   // x, y, z: the way the column runs, in the world (unit)
+};
+
+float4 Look      : register(c0);    // x: the sky's light on it, 0 to 1; y: the level's light there, 0 to 1
+float4 Repeat    : register(c1);    // x: how many ropes go round the column; y: the ropes repeat after this many down (both whole)
+float4 Eye       : register(c2);    // x, y, z: the eye's place in the world (mm)
+sampler2D Behind : register(s7);    // the frame as it stands when the column is drawn, smoothed between its pixels
+float4 BehindOn  : register(c13);   // x: 1 when Behind is there; y, z: one over the frame's width and height, pixels
+float4 EyeAcross : register(c14);   // x, y, z: the way that is across the screen, to the right, in the world (unit)
+float4 EyeDown   : register(c15);   // x, y, z: the way that is down the screen, in the world (unit); w: the projection's scale down the screen
+float4 EyeAhead  : register(c16);   // x, y, z: the way the eye looks, in the world (unit); w: the projection's scale across the screen
+
+static const float kRopesASecond = 3.0f;     // how many ropes' lengths leave the mouth each second (water_column.h kRopesASecond)
+static const float kRopeLean = 0.55f;        // (chosen) how far a rope's side leans the surface, as a slope
+static const float kFineLean = 0.22f;        // (chosen) and a fold of the finer set
+static const float kBend = 0.85f;            // (chosen) how far what is behind is pushed across, as a share of the column's width on the screen, at its edge
+static const float kMirrorLean = 0.35f;      // (chosen) how much of the ropes' lean the mirror's own normal takes (the water surface takes 0.15: a column's folds are real ones)
+static const float kApart = 0.33f;           // how far either side of a place the noise is read for its slope there, in ropes
+static const float kSparkleGathers = 3.0f;   // (chosen; the water surface's own) a rope's bright point is this many times what it mirrors
+
+// A smooth noise, 0 to 1, that repeats every period (x and y) with no seam (floodSnowCurtain.psh has the same: snowPools.fxh's valueNoise with its whole-number
+// corners taken round the period)
+float RepeatingNoise(float2 p, float2 period)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0f - 2.0f * f);
+    float2 i0 = i - period * floor(i / period);
+    float2 i1 = (i + 1.0f) - period * floor((i + 1.0f) / period);
+    return lerp(lerp(hash(i0), hash(float2(i1.x, i0.y)), f.x), lerp(hash(float2(i0.x, i1.y)), hash(i1), f.x), f.y);
+}
+
+// How the noise changes at p, round the column and down it: its height a third of a step either side, one from the other
+float2 NoiseSlope(float2 p, float2 period)
+{
+    return float2(RepeatingNoise(p + float2(kApart, 0.0f), period) - RepeatingNoise(p - float2(kApart, 0.0f), period),
+                  RepeatingNoise(p + float2(0.0f, kApart), period) - RepeatingNoise(p - float2(0.0f, kApart), period)) / (2.0f * kApart);
+}
+
+// A way of length 1 along v; a v of no length gives a way of no length, never a number that is none
+float3 Unit(float3 v)
+{
+    return v / max(length(v), 0.0001f);
+}
+
+// The frame read at a place of it (0 to 1 each way), held inside it
+float3 FrameAt(float2 place)
+{
+    return tex2Dlod(Behind, float4(clamp(place, 0.5f * BehindOn.yz, 1.0f - 0.5f * BehindOn.yz), 0.0f, 0.0f)).rgb;
+}
+
+// ps_main: the game's water round a falling column: what is behind it bent as a rod of water bends it, its dark body over that, what it mirrors on top, on a surface of ropes that keep the moment they left the mouth.
+float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
+{
+    float down = saturate(In.Tex0.z);
+    float radius = max(In.Tex0.w, 1.0f);
+    float3 toEye = Unit(Eye.xyz - In.Tex1.xyz);
+
+    // THE COLUMN'S OWN SURFACE: out from its middle, leaning back up its run where it widens further on (a surface widening down the run faces a little up it)
+    float3 downWay = Unit(In.Tex3.xyz);                    // the way the column runs
+    float3 flatOut = Unit(In.Tex2.xyz);                    // out of the column, square to its run
+    float3 rodNormal = Unit(flatOut - downWay * In.Tex2.w);
+    float3 along = cross(downWay, flatOut);                // round the column
+
+    // only the half that faces the eye (the far half is what this half is seen through)
+    float facing = dot(flatOut, toEye);
+    clip(facing);
+
+    // ITS ROPES AND FOLDS: the slope of the patterns round the column and down it leans the surface
+    float2 period = max(Repeat.xy, float2(4.0f, 4.0f));
+    float2 ropeAt = float2(In.Tex0.x, In.Tex0.y * kRopesASecond);
+    float2 rope = NoiseSlope(ropeAt, period);
+    float2 fine = NoiseSlope(ropeAt * 4.0f, period * 4.0f);
+    float tooFine = saturate(max(fwidth(ropeAt.x), fwidth(ropeAt.y)) * 4.0f - 0.5f);   // (folds finer than a pixel would only shimmer: left out there)
+    float2 slope = rope * kRopeLean + fine * (kFineLean * (1.0f - tooFine));
+    float3 lean = -(along * slope.x + downWay * slope.y);
+    float3 normal = Unit(rodNormal + lean);
+
+    // WHAT IS BEHIND IT, BENT: pushed across the screen by the way the surface leans there, as far as the column is wide on the screen (its radius over its
+    // distance, by the projection's two scales; a half, for the frame's place runs 0 to 1 where the screen's runs -1 to 1)
+    float2 here = (pixel + 0.5f) * BehindOn.yz;
+    float ahead = max(In.Tex1.w, 50.0f);
+    float2 wide = float2(EyeAhead.w, EyeDown.w) * (0.5f * radius / ahead);
+    float2 leans = float2(dot(normal, EyeAcross.xyz), dot(normal, EyeDown.xyz));
+    float3 behind = FrameAt(here - leans * wide * kBend);
+
+    // THE WATER'S BODY over it: by how much water the eye looks through there, the chord through the column
+    float3 body, sky, glint;
+    float shown;
+    float through = 2.0f * radius * saturate(facing);
+
+    WaterParts(normal, toEye, through, saturate(Look.y), saturate(Look.x), body, sky, glint, shown);
+
+    float holds = saturate(through / 4000.0f) * 0.55f;   // (4 m of water hide a little over half of what is behind: a column is clear)
+    float3 colour = lerp(behind, body, holds);
+
+    // WHAT IT MIRRORS, ON TOP: water's own curve by the mirror's own normal, the frame read along the mirrored way (waterSurface.psh's rule)
+    float3 mirrorNormal = Unit(rodNormal + lean * kMirrorLean);
+    float amount = 0.02f + 0.98f * pow(1.0f - saturate(dot(mirrorNormal, toEye)), 5.0f);
+    float3 away = reflect(-toEye, mirrorNormal);
+    float aheadOf = dot(away, EyeAhead.xyz);
+    float2 onScreen = float2(dot(away, EyeAcross.xyz) * EyeAhead.w, dot(away, EyeDown.xyz) * EyeDown.w) / max(aheadOf, 0.05f);
+    // (a way that points back past the eye has no place on the screen: the frame's edge on the side the surface faces)
+    float2 place = aheadOf > 0.05f ? 0.5f + 0.5f * onScreen : float2(leans.x > 0.0f ? 1.0f : 0.0f, here.y);
+    float3 mirrored = FrameAt(place);
+
+    colour = lerp(colour, mirrored, amount) + mirrored * (WaterSparkle(normal, toEye) * kSparkleGathers) + glint;
+
+    // ITS EDGE AND ITS MOUTH: soft over the last of its turn away from the eye, and in under the mouth. With no frame handed in, the column is laid over what
+    // is behind it by the card's blend instead: its body and what it would mirror, half seen through
+    float soft = smoothstep(0.0f, 0.1f, facing) * smoothstep(0.0f, 0.03f, down);
+    float4 withFrame = float4(colour, soft);
+    float4 without = float4(lerp(body, sky, 0.06f + 0.94f * shown) + glint, soft * lerp(0.45f, 0.9f, shown));
+
+    return BehindOn.x > 0.5f ? withFrame : without;
+}

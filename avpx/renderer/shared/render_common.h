@@ -156,6 +156,40 @@ struct RenderCommon
 	effectID_t				lightWaterSunEffect;    // the same WITH THE SUN: lightWater.vsh with lightWaterSun.psh, on a frame the sun is drawn (added 2026-12-05 for the AvP port)
 	class VertexDeclaration	*rainDecl;              // AvPx's rain in the world: a drop's column and fall (AvPxRain_DrawOnCard)
 	effectID_t				rainEffect;             // rain.vsh with the main pixel.psh
+	class VertexDeclaration	*floodSnowDecl;         // the flood, the snow and the bridge strips in the world (AvPxFloodSnow_DrawOnCard; flood_snow_view.h's FloodSnowCorner)
+	effectID_t				floodEffect;            // floodSnowWater.vsh with floodSnowFlood.psh (the flood, on the snow's ground and picture)
+	effectID_t				groundSnowEffect;       // floodSnowGround.vsh with floodSnowSnow.psh (the snow lying on the floors; snowEffect below is the flakes)
+	class VertexDeclaration	*waterSurfaceDecl;      // the one water surface: a FloodSnowCorner, and beside it as stream 1 what the corner reads of the field (flood_snow_view.h FloodSnowWaterCorner)
+	effectID_t				waterSurfaceEffect;     // waterSurface.vsh with waterSurface.psh (every water corner of the level, in one draw; added 2026-12-24 for the AvP port)
+	effectID_t				drapeEffect;            // floodSnowCornice.vsh with floodSnowCornice.psh (the snow's cornice over a roof's edge; added 2026-12-22 for the AvP port)
+	effectID_t				ballsEffect;            // floodSnowBalls.vsh with floodSnowBalls.psh (the snow's balls, joined along the edges; added 2026-12-22 for the AvP port)
+	effectID_t				skyVolumeEffect;        // floodSnowVolume.vsh with floodSnowVolume.psh (the sky's shadow volumes, counted in the stencil for the snow's cover; added 2026-12-22)
+	effectID_t				wallSnowEffect;         // floodSnowWall.vsh with floodSnowWall.psh (the side snow on the walls and steep faces; added 2026-12-22)
+	effectID_t				heightFogEffect;        // shadowBlur.vsh with floodSnowFog.psh (the height fog over the whole screen, read from the frame's depth: height_fog.h; added 2026-12-22)
+	// the snow's build-up on the card (snow_card_draw.cpp; added 2026-12-22), each a pass over a picture a texel a cell with shadowBlur.vsh: it falls and
+	// spreads, it falls off the lips, it is carried under the cover for the drawing to read, it starts again at a time, and the corner view that checks it
+	effectID_t				snowCardFallEffect;     // snowCardFall.psh
+	effectID_t				snowCardLipsEffect;     // snowCardLips.psh
+	effectID_t				snowCardReadEffect;     // snowCardRead.psh
+	effectID_t				snowCardSeedEffect;     // snowCardSeed.psh
+	effectID_t				snowCardCheckEffect;    // snowCardCheck.psh
+	effectID_t				snowCardTrailEffect;    // snowCardTrail.psh (the prints and the objects' places on the card)
+	effectID_t				snowCardFluxEffect;     // snowCardFlux.psh (the water's flux: what each cell sends toward its four neighbours in a step; card_material.h)
+	effectID_t				snowCardWavesEffect;    // snowCardWaves.psh (the waves bodies make in the water, one step: a fine picture round the player)
+	effectID_t				snowCardShedEffect;     // snowCardShed.psh (the snow shed over each lip in a step, as a flow: the dusty stream's)
+	effectID_t				snowCardDoorsEffect;    // snowCardDoors.psh (water falls through an open door's cells to the ground under them)
+	effectID_t				snowCardTapsEffect;     // snowCardTaps.psh (water sources pour and water drains take, a step: water_taps.h)
+	effectID_t				snowCardPairsEffect;    // snowCardPairs.psh (what each cell knows of its four pairs, for the water's step: snowCardFlux.psh)
+	effectID_t				snowCardFlowEffect;     // snowCardFlow.psh (the flow the drawing reads: each cell's net outflow, a ghost's from the first sheet)
+	class VertexDeclaration	*snowCurtainDecl;       // the dusty stream's curtains (flood_snow_draw.cpp CurtainCorner): six float4s a corner
+	effectID_t				snowCurtainEffect;      // floodSnowCurtain.vsh with floodSnowCurtain.psh (the dusty stream over the lips; added 2026-12-22)
+	effectID_t				waterColumnEffect;      // floodSnowColumn.vsh with floodSnowColumn.psh (the water falling from a source to its floor: water_column.h; added 2026-12-27)
+	effectID_t				waterSinkEffect;        // floodSnowSink.vsh with floodSnowSink.psh (the funnel in the water over a water drain: water_column.h; added 2026-12-27)
+	effectID_t				waterRingsEffect;       // floodSnowSink.vsh with floodSnowRings.psh (the rings on the water where a water column lands: water_column.h; added 2026-12-27)
+	effectID_t				waterSprayEffect;       // floodSnowSpray.vsh with floodSnowSpray.psh (the spray drops where a water column strikes, moved on the card; added 2026-12-27)
+	effectID_t				waterSinkSprayEffect;   // floodSnowSinkSpray.vsh with floodSnowSpray.psh (the spray drops round a water drain's mouth, moved on the card; added 2026-12-27)
+	effectID_t				stripEffect;            // floodSnow.vsh with floodSnowStrip.psh
+	effectID_t				snowEffect;             // snow.vsh with snow.psh: the same buffer as the rain, a flake where it has a drop (the rain and snow proof of concept)
 	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)
 	effectID_t				surfaceSceneCompareEffect;
 	effectID_t				surfaceSceneReplayEffect;

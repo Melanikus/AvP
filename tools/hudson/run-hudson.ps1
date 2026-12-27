@@ -133,7 +133,7 @@ param(
     [string]$Combat = '',
     [string]$Static = '',
     [string]$ShadowSwitches = '',
-    [string]$RenderSwitches = '', # the game's own render seam switches (avpx/renderer/shared/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55
+    [string]$RenderSwitches = '', # the game's own render seam switches (avpx/renderer/shared/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55, and word lists by commas, -rendersnowoff=walls,balls
     [string]$SimSwitches = '',    # the sim checksum's switches (avpx/testing/support/sim_checksum.h): -simchecksum=N, -simnudge=F
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
@@ -190,6 +190,11 @@ param(
     [int]$SaveAfterLoad = 0, # saveafterload=: this many seconds after -LoadAt's load has ended (1 to 3600), once in the run, a second save into the second slot, a file of its own (never over -SaveAt's), so the state the load made can be compared with the save it loaded; the result's saveafterload= line says what came of it and names the file, which is kept with the run (added 2026-12-22 for the AvP port)
     [int]$LoadAt = 0,      # loadat=: this many seconds in (after -SaveAt's, up to 3600), once in the run, the save -SaveAt made is loaded as the console's QUICKLOAD loads it; the result's load= line says what came of it (AvP #419, added 2026-12-08 for the AvP port)
     [int]$CrouchAt = 0,    # crouchat=: from this many seconds after his first frame (1 to 600) he holds crouch and stays crouched, for a crouched eye's view (added 2026-12-05 for the AvP port)
+    [switch]$WalkMark,     # walkmark=yes: the tester's mark key (F2) is pressed once, 2 seconds after he gets to -WalkTo
+    [int]$WalkWait = -1,   # walkwait=: the walk starts this many seconds (0 to 600) after the level starts, not 3, so he walks through water that has had time to stand; -1 is as before (the 3 seconds). Needs -WalkFrom and -WalkTo
+    [int]$WalkDwell = 0,   # walkdwell=: the walk's first picture is taken this many seconds (0 to 600) after he gets to -WalkTo, not when he gets there; 0 is as before. Needs -Record pictures and a walk
+    [int]$WalkBurstStep = 0, # walkburststep=: the milliseconds between -WalkBurst's pictures (50 to 1000; 200 if left out)
+    [int]$WalkBurst = 0,   # walkburst=: N pictures (1 to 30), one every 200 ms from his arrival at -WalkTo, in place of the pictures at 2 and 5 seconds. Needs -Record pictures
     [int]$WalkLook = 0,    # walklook=: once he's at -WalkTo, he looks this many seconds (6 to 600) before the run ends, not 6, to watch what he sees there for longer (added 2026-12-05 for the AvP port)
     [string]$Difficulty = '', # easy, medium or hard, in single player or for a campaign
     [switch]$Meets,        # the log says what the player meets when the level starts, for comparing runs
@@ -197,6 +202,7 @@ param(
     [string]$SiegeFar = '',  # the room a siege's xenoborgs are made in, further off so they have time to wake, with _ for a space in its name
     [string]$SiegeFrom = '', # the room a siege's enemies are made in, with _ for a space in its name. Left out, the far side of the siege's own room
     [string]$CustomMap = '', # a custom map made for single player, by its name in avp_rifs\Custom, played instead of -Level, which still says who plays
+    [switch]$MapStartsAny, # with -CustomMap: mapstarts=any, the named map may have multiplayer starts (the game is started with -dev: it always is here)
     [switch]$MenuRead,     # with -CustomMap: menuread=all, the Custom maps page reads every map it lists (its size and sum, its picture), each in the log (#229)
     [int]$LevelStart = 0,  # levelstart=: the run ends (exit 49) if the level's first frame hasn't come within this many seconds, 10 to 600; 0 leaves it out (#229)
     [string]$Siege = '',   # a pair stands in the room of this name, armed and unable to die, against every kind of enemy the host can make. Needs -Coop
@@ -540,7 +546,10 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # Since 2026-12-05 (modified for the AvP port) a switch's number may be several, whole numbers with a comma between each and nothing else, for
 # -renderwaterwind=90,50,200 and -rendersunat=270,55; the game checks each one's numbers itself
 # (From 2026-12-08 to 2026-12-17 one switch took a name, -rendersystempulsar=NAME: retired, the star system's record says which body is the pulsar, avpx/game/weather-water/pulsar_lens.h)
-if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+(,\d+)*)?( -render[a-z]+(=\d+(,\d+)*)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+# -rendershaderrefuse=<file>[,<file>...] takes shader file names (letters, digits, _ and . only, which the pattern below doesn't allow in a value): it is held to its own
+# pattern here and taken out, and what is left is checked by the pattern below as before
+$switchesToCheck = ($RenderSwitches -replace '(^| )-rendershaderrefuse=[A-Za-z0-9_.]+(,[A-Za-z0-9_.]+)*(?= |$)', ' ' -replace '\s+', ' ').Trim()
+if ($switchesToCheck -and $switchesToCheck -notmatch '^-render[a-z]+(=(-?\d+(\.\d+)?(,-?\d+(\.\d+)?)*|[a-z]+(,[a-z]+)*))?( -render[a-z]+(=(-?\d+(\.\d+)?(,-?\d+(\.\d+)?)*|[a-z]+(,[a-z]+)*))?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The sim checksum's switches (avpx/testing/support/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
 if ($SimSwitches -and $SimSwitches -notmatch '^-sim[a-z]+(=\d+)?( -sim[a-z]+(=\d+)?)*$') { Stop-Here "-SimSwitches only takes the game's -sim switches, and $SimSwitches isn't" }
@@ -618,12 +627,18 @@ if ($LoadAt -gt 0) { $arguments += " loadat=$LoadAt" }
 if ($SaveAfterLoad -gt 0) { $arguments += " saveafterload=$SaveAfterLoad" }
 if ($RestartAt -gt 0) { $arguments += " restartat=$RestartAt" }
 if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
+if ($WalkMark) { $arguments += " walkmark=yes" }
+if ($WalkBurst -gt 0) { $arguments += " walkburst=$WalkBurst" }
+if ($WalkBurstStep -gt 0) { $arguments += " walkburststep=$WalkBurstStep" }
+if ($WalkWait -ge 0) { $arguments += " walkwait=$WalkWait" }
+if ($WalkDwell -gt 0) { $arguments += " walkdwell=$WalkDwell" }
 if ($WalkLook -gt 0) { $arguments += " walklook=$WalkLook" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }
 if ($Meets) { $arguments += " meets=yes" }
 if ($LevelFilms) { $arguments += " levelfilms=yes" }
 if ($Look) { $arguments += " look=$Look" }
 if ($CustomMap) { $arguments += " custommap=$CustomMap" }
+if ($MapStartsAny) { $arguments += " mapstarts=any" }
 if ($MenuRead) { $arguments += " menuread=all" }
 if ($LevelStart -ne 0) { $arguments += " levelstart=$LevelStart" }
 if ($Siege) { $arguments += " siege=$Siege" }

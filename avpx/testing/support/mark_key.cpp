@@ -15,6 +15,8 @@
 #include "mark_files.h"
 #include "mark_png.h"          // the mark's words inside its picture (2026-12-22)
 #include "build_identity.h"     // the build's version and commit, for those words
+#include "mark_png.h"          // the mark's words inside its picture (2026-12-22)
+#include "build_identity.h"     // the build's version and commit, for those words
 #include "hudson_saymarks.h"   // SAY marks: the mark key makes one too, with -dev -saymarks only (2026-11-21)
 #include "logstring.h"
 #include "utilities.h"

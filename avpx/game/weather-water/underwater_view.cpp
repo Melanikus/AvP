@@ -38,6 +38,12 @@
 #include "pheromone.h"      // playerPherModule: the room the player is in, none while a level is still being set up
 #include "frame_timing.h"   // FrameTiming_FrameNumber: the frame's number as the log gives it
 #include "TextureManager.h"   // Tex_GetTexture: the water's own picture, for its average colour
+#include "water_tall.h"             // AvPxTall_FirstRow: where a sheet's rows start in the card's tall pictures
+#include "avpx_weather_buildup.h"   // AvPxCardWater_On, AvPxBuildUpModules: the card's water and the map it lies on (THE CARD'S WATER, below)
+#include "snow_card_draw.h"         // AvPxSnowCard_Read, AvPxSnowCard_Cells: the card's depth and cells pictures, which the look reads the pool's level from
+#include "card_material.h"          // AvPxCardView_Mode: the card's test views (the flow, the speed), which the look stays out of
+#include "snow_tint.h"              // AvPxSnowAlphaTest_On: the colour test view, which the look stays out of
+#include "flood_snow_view.h"        // FloodSnow::kLiftOffFloor and Grid().cell: how far the ground's corners stand over their floor, and the mesh's grid (the line is the drawn surface)
 
 extern float ViewMatrix[12];       // the camera's view of the level for this frame (kshape.cpp)
 extern int NormalFrameTime;        // this frame's length, in 65536ths of a second
@@ -70,6 +76,10 @@ namespace
 	int const kColumns = 16;                   // the strips the screen is drawn in, so the line can take a wave's shape
 	int const kSamples = 2 * (kColumns + 1);   // the places on the slice asked about: kColumns + 1 along its top, as many along its bottom
 	int const kMostHalvings = 16;              // enough halvings for any screen down to kToneSmallest
+	float const kCardReach = 150.0f;           // THE CARD'S WATER: a cell's pool counts whole while a place on the slice lies up to this far under that cell's ground, and not at
+	                                           // all from twice that, 300 mm, in the game's units (ours: an eye is never further under a floor it stands over; an eye close
+	                                           // under a deck that holds a pool is. snowPools.fxh ReadCardWaterTopWithin says what the reach parts). On a sloping floor the
+	                                           // cell downhill, whose ground is lower, still says the level
 
 	// the strips and the places asked about are the same number for every renderer (render_gl_underwater.h)
 	static_assert(kColumns == UnderwaterGL::kColumns && kSamples == UnderwaterGL::kSamples, "OpenGL's look must have the same strips");
@@ -168,6 +178,8 @@ namespace
 	int shownSurface = -1;
 	bool wasIn = false;
 	int logLines = 0;
+	bool wasFromCard = false;                  // the last frame's look was the card's water's
+	bool toldCard = false, toldCardNeedsTone = false;
 
 #ifdef USE_D3D9
 	void LetGoOfTheCopy(void *)
@@ -608,6 +620,58 @@ namespace
 		return done;
 	}
 
+	// THE CARD'S WATER (added 2026-12-23 for the AvP port). The water the
+	// card builds up is known only to the card and is never read back, so the game can't work out the 34 depths it works out for the old waters. The look's own
+	// shader finds the line for it (underwaterTone.psh THE CARD'S WATER): it is handed the card's depth and cells pictures, where the map lies, and the nearest
+	// slice's four corners in the world. Here: those two pictures and the map's numbers, when all are there and fit. The numbers are the ones the ground's draw
+	// sends (flood_snow_draw.cpp mapPlace, mapSize: the map's low corner, one over its size, its cells), so a place is read in the texel the ground reads.
+	// THE TALL PICTURE (water_tall.h): the card's depth and cells pictures hold EVERY sheet, one under the other, so the same two pictures serve whichever sheet; rows says
+	// where the sheet is in them (underwaterTone.psh and rain.vsh CardRows, snowPools.fxh CardUvOf): the map's cells along z, the sheet's first row, one over the tall
+	// picture's rows, and its rows. sheet: the sheet whose water is round the eye (0 the ground under the sky's; a later one the water under a deck or a roof, on whichever
+	// floor the eye is over: water_under_cover.h), when the card has that sheet this frame; else the first sheet's, as before
+	bool CardWaterPictures(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4], float rows[4], int sheet)
+	{
+		if (AvPxBuildUpModules.size() != 1)
+		{
+			return false;   // the card steps one map only
+		}
+
+		if (!AvPxFloodSnow_CanDraw())
+		{
+			return false;   // the card's water is not drawn (a card refused its shaders, or a shader file is missing): no look over water nobody sees
+		}
+
+		AvPxBuildUpModule const &map = AvPxBuildUpModules[0];
+		int const tallRows = AvPxSnowCard_TallRows();
+		int const ready = AvPxSnowCard_SheetsReady();
+		int const firstRow = (sheet >= 1 && sheet < ready) ? AvPxTall_FirstRow(map.cellsZ, ready, sheet) : 0;   // (water_tall.h; -1 for a sheet that is none: then the first sheet's)
+		IDirect3DTexture9 *const read = AvPxSnowCard_Read();     // none until the card's first step of the level, and after a lost device until its next
+		IDirect3DTexture9 *const sent = AvPxSnowCard_Cells();
+		D3DSURFACE_DESC readSize = {}, sentSize = {};
+
+		if (!read || !sent || tallRows < 1 || map.cellsX < 1 || map.cellsZ < 1 || map.cellSize < 1 || FAILED(read->GetLevelDesc(0, &readSize)) || FAILED(sent->GetLevelDesc(0, &sentSize)) ||
+		    readSize.Width != (UINT)map.cellsX || readSize.Height != (UINT)tallRows || sentSize.Width != (UINT)map.cellsX || sentSize.Height != (UINT)tallRows)
+		{
+			return false;   // a picture missing, or not the tall picture's size: a place would be read in another cell's texel
+		}
+
+		mapPlace[0] = (float)map.originX;
+		mapPlace[1] = (float)map.originZ;
+		mapPlace[2] = 1.0f / ((float)map.cellsX * (float)map.cellSize);
+		mapPlace[3] = 1.0f / ((float)map.cellsZ * (float)map.cellSize);
+		mapSize[0] = (float)map.cellsX;
+		mapSize[1] = (float)map.cellsZ;
+		mapSize[2] = 1.0f / (float)map.cellsX;
+		mapSize[3] = 1.0f / (float)map.cellsZ;
+		rows[0] = (float)map.cellsZ;
+		rows[1] = firstRow > 0 ? (float)firstRow : 0.0f;
+		rows[2] = 1.0f / (float)tallRows;
+		rows[3] = (float)tallRows;
+		*depth = read;
+		*cells = sent;
+		return true;
+	}
+
 	// The screen in kColumns strips side by side, at kQuadDepth: each is given its own four depths (c0: its top left and right, bottom left and
 	// right, from shown) and where it lies across the screen (c4), so underwater.psh spreads its four over the strip alone. Across and down are
 	// each corner's place on the frame's copy. Neighbours share their edge's numbers exactly, so no pixel is left between them or drawn twice
@@ -681,8 +745,13 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 		return;
 	}
 
-	// No level being played (the menus), or a level with no AvPx water: nothing to look under, and nothing to say
-	if (!Player || AvPxWaterSurfaceCount <= 0)
+	// THE CARD'S WATER counts as a water to look under while its level is there: the card's material is water, and the level's weathered modules are still listed.
+	// That list is forgotten when the level goes (projload.cpp AvPxData_ForgetLevel), with the old waters' count; the material is only set again at the next level's
+	// start, and the next level's loading screen draws frames in between, with the last level's pictures still on the card
+	bool const cardWater = AvPxCardWater_On() && AvPxRainModuleCount > 0;
+
+	// No level being played (the menus), or a level with no AvPx water of either kind: nothing to look under, and nothing to say
+	if (!Player || (AvPxWaterSurfaceCount <= 0 && !cardWater))
 	{
 		shownValid = false;
 		return;
@@ -748,7 +817,8 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	eyePoint.vy = (int)eye[1];
 	eyePoint.vz = (int)eye[2];
 
-	MODULE const *const eyeModule = ModuleFromPosition(&eyePoint, playerPherModule);   // the player's room first, where the eye nearly always is
+	// (asked only while the level's own waters are listed: between two levels the modules are gone, and with the card's water alone nothing reads the module)
+	MODULE const *const eyeModule = AvPxWaterSurfaceCount > 0 ? ModuleFromPosition(&eyePoint, playerPherModule) : nullptr;   // the player's room first, where the eye nearly always is
 
 	for (int s = 0; s < AvPxWaterSurfaceCount && s < kAvPxWaterMostSurfaces; s++)
 	{
@@ -868,7 +938,43 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 		wasIn = any;
 	}
 
-	if (!any)
+	// THE CARD'S WATER: when no old water's line is on the screen, the look is the card's. Nothing says whether the eye is under it (it is never read back), so
+	// the frame is copied and the look drawn every frame it is there, and the shader leaves every dry pixel as it was
+#ifdef USE_D3D9
+	IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
+	float cardMapPlace[4] = {}, cardMapSize[4] = {}, cardRows[4] = {};
+	// (not in the colour test view nor in the card's flow and speed views: those are measured, pixel by pixel, and a tint over them would change the counts)
+	bool const measuredView = AvPxSnowAlphaTest_On() || (AvPxCardView_Mode() != kAvPxCardViewNormal && AvPxCardView_Mode() != kAvPxCardViewOnPicture);   // (the on-picture view is the real picture: the look stays)
+	// THE SHEET THE EYE IS IN: an eye that lies under its
+	// cell's first ground at all, where the cell has a ground under cover, is in the room under it, and the water round it is the second sheet's: an eye is never
+	// under a ground it stands on. The margin is the ground's own unevenness inside a cell (ours, 50 mm), NOT the reader's reach: a ceiling here is one polygon
+	// thick, the roof's top and the room's ceiling in one plane, so with the reach (300 mm) an eye in the top of a room flooded to its ceiling was handed the
+	// roof's back and read dry.
+	// KNOWN, said: (1) the sheet is picked once a frame by the eye's cell, the level per pixel. For the frames the eye stands outside within the slice's reach
+	// of a doorway, the pixels over the room's side read the outside level flat where the drawn surface is the join's ramp: off by at most the ramp's fall that
+	// far in (tens of mm), on part of the screen. Picking per pixel would need both sheets' pictures here. (2) On two sheets a floor under cover that is on
+	// neither (a third floor) asks the first sheet and reads dry; with a sheet a floor the eye's own floor answers.
+	double const kEyeUnderAGround = 50.0;
+	int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], kEyeUnderAGround);
+	bool const cardLook = !any && cardWater && !measuredView && CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows, eyeSheet);
+
+	if (cardLook != wasFromCard)
+	{
+		toneFresh = toneFresh || cardLook;   // the look starting again: the place's tone starts from where the eye is
+		wasFromCard = cardLook;
+	}
+
+	if (cardLook && !toldCard)
+	{
+		toldCard = true;
+		LogString("AvPx under the water: the card's water: the line is found on the card for each pixel, from the pool's level (a place up to " + std::to_string((int)kCardReach) +
+		          " mm under a cell's ground reads its pool whole, and not at all from twice that); nothing is read back, so the frame is copied and the look drawn every frame while the card's water is there, and this log can't say when the eye goes under (said once)");
+	}
+#else
+	bool const cardLook = false;   // the card's water is Direct3D's alone
+#endif
+
+	if (!any && !cardLook)
 	{
 		return;
 	}
@@ -880,6 +986,20 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 #else
 	bool const withTone = true;   // OpenGL's one look is the tone's: with no place counted it is the plain look to the number (shaders/glsl/underwaterTone.psh.glsl)
 	bool const hasLook = UnderwaterGL::LookMade();
+#endif
+
+#ifdef USE_D3D9
+	// the card's water is found in the tone's shader alone (shader model 3, as the card's water itself needs)
+	if (cardLook && !withTone)
+	{
+		if (!toldCardNeedsTone)
+		{
+			toldCardNeedsTone = true;
+			LogString("AvPx under the water: the card's water: shaders/underwaterTone didn't load, so the look under the card's water isn't drawn (said once)");
+		}
+
+		return;
+	}
 #endif
 
 	if (!hasLook)
@@ -934,7 +1054,12 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 
 	// THE TONE, of the water shown (ToneFor). The fixed colour: the tint's when it is on, else stock water's own tones (D3D_DrawWaterPatch),
 	// darkened; a vision mode keeps its own, and the place counts for none of it then. How far one sees is the water's DISTANCE
-	Tone const tone = ToneFor(chosen);
+	Tone tone = ToneFor(cardLook ? -1 : chosen);
+
+	if (cardLook)
+	{
+		tone.picture = false;   // the card's water has no picture of its own: what is behind it, and the tint (the console's, as for any water)
+	}
 	float tint[4] = { 0.30f, 0.55f, 0.60f, tone.seeFar };
 	bool visionOwnsTheTone = true;
 
@@ -1006,6 +1131,45 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	SetStage(device, 4, depthPicture, D3DTEXF_POINT);   // a depth picture isn't smoothed between its pixels: many cards can't
 	SetStage(device, 5, placeMade ? toneEased : NULL, D3DTEXF_LINEAR);
 
+	// THE CARD'S WATER: the switch, and for it the slice's four corners in the world (its top edge's two ends, then its bottom edge's), where the map lies, and the
+	// card's two pictures, each read texel by texel
+	float const cardLine[4] = { cardLook ? 1.0f : 0.0f, kCardReach, 0.0f, 0.0f };
+
+	device->SetPixelShaderConstantF(7, cardLine, 1);
+
+	if (cardLook)
+	{
+		int const corner[4] = { 0, kColumns, kColumns + 1, kSamples - 1 };
+
+		for (int c = 0; c < 4; c++)
+		{
+			float const at[4] = { (float)sample[corner[c]][0], (float)sample[corner[c]][1], (float)sample[corner[c]][2], 0.0f };
+
+			device->SetPixelShaderConstantF(8 + c, at, 1);
+		}
+
+		device->SetPixelShaderConstantF(12, cardMapPlace, 1);
+		device->SetPixelShaderConstantF(13, cardMapSize, 1);
+		device->SetPixelShaderConstantF(16, cardRows, 1);   // underwaterTone.psh's CardRows: the sheet the eye is in, on the tall picture
+		SetStage(device, 6, cardDepth, D3DTEXF_POINT);
+		SetStage(device, 7, cardCells, D3DTEXF_POINT);
+
+		// THE LINE IS THE DRAWN SURFACE (underwaterTone.psh says why): the corners' lift-off and the mesh's grid, and the waves bodies make when the ground's corners
+		// are moved by them (a card whose vertex shader can't read that picture shows them as light only: the mesh is still, and so is the line)
+		bool wavesSmooth = false, wavesMoveTheMesh = false;
+		IDirect3DTexture9 *const waves = AvPxSnowCard_Waves(&wavesSmooth, &wavesMoveTheMesh);
+		AvPxBuildUpCard const &cardInputs = AvPxBuildUpCardInputs;
+		float const wavesSide = (float)cardInputs.wavesSize * (float)kAvPxTrailCell;
+		bool const wavesInTheLine = waves && wavesMoveTheMesh && wavesSide > 0.0f;
+		float const wavesPlace[4] = { (float)cardInputs.wavesOriginX, (float)cardInputs.wavesOriginZ, wavesInTheLine ? 1.0f / wavesSide : 0.0f, 0.0f };
+		float const grid = FloodSnow::Grid().cell >= 1.0f ? FloodSnow::Grid().cell : 250.0f;
+		float const surface[4] = { FloodSnow::kLiftOffFloor, grid, 1.0f / grid, 0.0f };
+
+		device->SetPixelShaderConstantF(14, wavesPlace, 1);
+		device->SetPixelShaderConstantF(15, surface, 1);
+		SetStage(device, 8, wavesInTheLine ? waves : NULL, wavesSmooth ? D3DTEXF_LINEAR : D3DTEXF_POINT);   // (blended between its texels where the card can, as the ground reads it)
+	}
+
 	// The world's pixels and the gun's are told apart by the depth buffer: the gun is drawn over a cleared one (1, the farthest), so after it
 	// only the gun's pixels are nearer than the screen picture's kQuadDepth. The world's take their distance from the depth picture (or an even
 	// murk without one), the gun's are kGunDistance away. With no gun drawn, or no depth test, one draw does the whole screen
@@ -1043,6 +1207,9 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	device->SetTexture(3, NULL);
 	device->SetTexture(4, NULL);
 	device->SetTexture(5, NULL);
+	device->SetTexture(6, NULL);
+	device->SetTexture(7, NULL);
+	device->SetTexture(8, NULL);
 	ChangeZWriteEnable(ZWRITE_ENABLED);
 #else
 	// OpenGL draws the same numbers (render_gl_underwater.cpp). The frame's distance picture comes as the handle the game passes Direct3D's draw; a handle OpenGL can't read is none, and the
@@ -1136,6 +1303,22 @@ void UnderwaterLineCommand(char *words)
 	}
 
 	Say(lineOn ? "UNDERWATERLINE ON: A BRIGHT LINE ON THE WATER'S EDGE AT THE EYE" : "UNDERWATERLINE OFF: NO LINE ON THE WATER'S EDGE AT THE EYE");
+}
+
+// (underwater_view.h: the same pictures and numbers the look itself reads, for the rain)
+bool AvPxCardWater_MapOnCard(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4], float rows[4])
+{
+#ifdef USE_D3D9
+	return depth && cells && mapPlace && mapSize && rows && CardWaterPictures(depth, cells, mapPlace, mapSize, rows, 0);   // (the rain falls under the sky: the first sheet)
+#else
+	// the card's water pictures are Direct3D 9's (CardWaterPictures): without them there is none to hand
+	(void)depth;
+	(void)cells;
+	(void)mapPlace;
+	(void)mapSize;
+	(void)rows;
+	return false;
+#endif
 }
 
 namespace

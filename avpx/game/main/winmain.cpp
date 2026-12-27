@@ -60,6 +60,7 @@
 #include "alien_ways.h"
 #include "window_slot.h"
 #include "build_identity.h"
+#include "shader_folder.h"   // which shaders folder this exe reads (shader_folder.h)
 #include "game_folder.h"     // which folder the game reads from: the game folder above bin (game_folder.h)
 #include "mark_key.h"
 #include "hudson.h"
@@ -119,6 +120,16 @@
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
+#include "water_taps.h"   // -dev -renderwatersource=, -renderwaterdrain=, -renderwaternorain: a water source and a drain for a developer's run (water_taps.h)
+#include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
+#include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
+#include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
+#include "card_material.h"   // -rendercardmaterial=water | snow: the card build-up's material (card_material.h)
+#include "shader_refuse.h"   // -rendershaderrefuse=: shaders the game takes as refused by the card (shader_refuse.h)
+#include "height_fog.h"    // -renderfog=height: the height fog over the snow (height_fog.h)
+#include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
+#include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
+#include "snow_card.h"     // -rendersnowcard: the snow builds up on the card too (snow_card.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -334,6 +345,7 @@ int Game_Main(char *lpCmdLine)
 	LogString(GetWindowTitle());
 	LogString(BuildIdentity_Lines());
 	LogString(GameFolder_LogWords());   // which folder the game reads from, and why (game_folder.h)
+	LogString(ShaderFolder_Words());   // which shaders folder, after the switch to the game folder (shader_folder.h)
 
 	// #180: how walls are met in this run. It always starts on, and only the console's NEWDYNAMICCOLLISIONS changes it, which logs again.
 	LogString(NewDynamicCollisions_Words(NewDynamicCollisionsOn));
@@ -852,6 +864,534 @@ int Game_Main(char *lpCmdLine)
 			{
 				LogString(line);
 			}
+		}
+		// THE WEATHER'S LAUNCH WORDS, -renderweather=rain|snow and -renderweatherbuildup=<1 to 3600>: weather on every module of the level, and how fast it builds
+		// up (added 2026-12-22 for the AvP port, the rain and snow proof of concept). Read in weather_launch_words.h; the answer is kept in AvPxWeather_Ask()
+		{
+			WeatherLaunchWords::Answer const words = WeatherLaunchWords::Read(devNumber);
+
+			AvPxWeather_AskToSet() = words.ask;
+
+			for (const std::string &line : words.lines)
+			{
+				LogString(line);
+			}
+		}
+		// THE SNOW'S DEVELOPER TINT from the start, -dev -rendersnowtint: every layer of the snow in a flat colour of its own (snow_tint.h), so a run's
+		// pictures say which layer draws what, near and far (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (devSwitch("-rendersnowtint"))
+		{
+			AvPxSnowTint_On() = true;
+			LogString("snow tint: on from the start (-rendersnowtint): the ground's snow blue (on a steep floor orange, in a footprint yellow), the cornices red, "
+				"the side snow green, the flood cyan");
+		}
+		// THE SNOW'S ALPHA TEST, -dev -rendersnowalphatest (snow_tint.h): the level flat red, every snow pass flat blue with its own alpha, nothing after
+		// the snow, so a picture shows where the snow is see-through (magenta). Off when not said (added 2026-12-22 for the AvP port)
+		// (-rendersnowalphatest=N: for the first N seconds of play only, 1 to 3600, then the normal view in the same run; any other N leaves it off and says so)
+		if (char const *const testSeconds = devNumber("-rendersnowalphatest="))
+		{
+			long seconds = 0;
+
+			if (CommandLineWholeNumber(testSeconds + strlen("-rendersnowalphatest="), &seconds) && seconds >= 1 && seconds <= 3600)
+			{
+				AvPxSnowAlphaTest_On() = true;
+				AvPxSnowAlphaTest_Seconds() = seconds;
+				LogString("snow alpha test: on for the first " + std::to_string(seconds) + " s of play (-rendersnowalphatest=" + std::to_string(seconds) + "), then the normal view");
+			}
+			else
+			{
+				LogString("snow alpha test: -rendersnowalphatest= takes a whole number of seconds from 1 to 3600, so it stays off");
+			}
+		}
+		else if (devSwitch("-rendersnowalphatest"))
+		{
+			AvPxSnowAlphaTest_On() = true;
+			LogString("snow alpha test: on from the start (-rendersnowalphatest)");
+		}
+		// THE CUT'S GRID FOR A TEST, -dev -rendersnowcutsize=<mm> (snow_cover.h): the pieces the snow's ground is cut into, 250 mm when not said; 62 to 500 is taken, any other number is refused and the
+		// default stays. Meant for a test that looks at whether the bands are the grid (a finer grid shrinks them). The mesh's caps scale with it under a hard ceiling (added 2026-12-22 for the AvP port)
+		if (char const *const gridSwitch = devNumber("-rendersnowcutsize="))
+		{
+			long millimetres = 0;
+
+			if (CommandLineWholeNumber(gridSwitch + strlen("-rendersnowcutsize="), &millimetres) && AvPxSnowCutSize_Set(millimetres))
+			{
+				LogString("snow cut grid: " + std::to_string(millimetres) + " mm (-rendersnowcutsize=" + std::to_string(millimetres) + "), the mesh's caps scaled to match under a hard ceiling");
+			}
+			else
+			{
+				LogString("snow cut grid: -rendersnowcutsize= takes a whole number of millimetres from 62 to 500, so it stays 250");
+			}
+		}
+		// THE SNOW'S PROBE, -dev -rendersnowprobe=x,z (world mm; snow_tint.h): the log lists the cut's snow outline within 6 m of there once (added
+		// 2026-12-22 for the AvP port)
+		if (char const *const probeSwitch = devNumber("-rendersnowprobe="))
+		{
+			float x = 0.0f, z = 0.0f;
+
+			if (AvPxSnowProbe_Read(probeSwitch + strlen("-rendersnowprobe="), &x, &z))
+			{
+				AvPxSnowProbe().set = true;
+				AvPxSnowProbe().x = x;
+				AvPxSnowProbe().z = z;
+				LogString("snow probe: at " + std::to_string((int)x) + " " + std::to_string((int)z) + " (-rendersnowprobe=)");
+			}
+			else
+			{
+				LogString("snow probe: -rendersnowprobe= takes x,z in whole mm (each up to 8 digits, maybe with a '-'), so it is off");
+			}
+		}
+		// HOW DENSE THE SNOW'S EDGE IS, -dev -rendersnowballs=N: balls a metre along an edge, big and small in turn (avpx_snow_balls.h), a whole number from
+		// kAvPxSnowBallsLeastPerMetre to kAvPxSnowBallsMostPerMetre; anything else keeps the first number and says so (added 2026-12-22 for the AvP port)
+		if (char const *const ballsSwitch = devNumber("-rendersnowballs="))
+		{
+			char *afterNumber = 0;
+			long const asked = strtol(ballsSwitch + strlen("-rendersnowballs="), &afterNumber, 10);
+			bool const whole = afterNumber && afterNumber != ballsSwitch + strlen("-rendersnowballs=") && (*afterNumber == '\0' || *afterNumber == ' ' || *afterNumber == '\t');
+
+			if (whole && asked == 0)
+			{
+				// 0: no balls drawn (avpx_snow_balls.h AvPxSnowBallsDrawn); the list is still made, as dense as without the knob, so nothing else changes
+				AvPxSnowBallsDrawn() = false;
+				LogString("snow balls: none drawn (-rendersnowballs=0): the snow's edge without its balls; the console's SNOWBALLS draws them again");
+			}
+			else if (whole && asked >= kAvPxSnowBallsLeastPerMetre && asked <= kAvPxSnowBallsMostPerMetre)
+			{
+				AvPxSnowBallsPerMetre() = (int)asked;
+				LogString("snow balls: " + std::to_string(asked) + " a metre along the snow's edge (-rendersnowballs)");
+			}
+			else
+			{
+				LogString("snow balls: -rendersnowballs= takes 0 (none drawn) or a whole number from " + std::to_string(kAvPxSnowBallsLeastPerMetre) + " to "
+					+ std::to_string(kAvPxSnowBallsMostPerMetre) + ", so it stays " + std::to_string(AvPxSnowBallsPerMetre()) + " a metre");
+			}
+		}
+		// HOW THE SNOW KNOWS WHERE THE SKY REACHES from the start, -dev -rendersnowcover=map | cut | stencil (snow_cover.h; the map when not said). Only those
+		// words, whole; anything else leaves the map and says so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (char const *const coverSwitch = devNumber("-rendersnowcover="))
+		{
+			char const *const value = coverSwitch + strlen("-rendersnowcover=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 7 && strncmp(value, "stencil", 7) == 0)
+			{
+				AvPxSnowCover_Stencil() = true;
+				LogString("snow cover: the stencil (-rendersnowcover=stencil): the level's polygons, pushed down as shadow volumes, say where the sky reaches");
+			}
+			else if (length == 3 && strncmp(value, "cut", 3) == 0)
+			{
+				AvPxSnowCover_Cut() = true;
+				LogString("snow cover: the cut (-rendersnowcover=cut): each floor less the straight-down shadow of the polygons above it is where the snow lies");
+				// and the snow builds up on the card (snow_card.h), whose own pictures the cut's ground reads (flood_snow_draw.cpp): nothing is read back
+				AvPxSnowCard_On() = true;
+				LogString("snow card: on with the cut: the cut's ground reads the snow's depth and its prints from the card");
+			}
+			else if (length == 3 && strncmp(value, "map", 3) == 0)
+			{
+				LogString("snow cover: the map (-rendersnowcover=map): the open-to-the-sky maps say where the sky reaches");
+			}
+			else
+			{
+				LogString("snow cover: -rendersnowcover= takes map, cut or stencil, so it stays the map");
+			}
+		}
+		// THE SNOW AT A WALL'S FOOT with the cut, -dev -rendersnowwallfoot=keep | end (snow_cover.h; keep when not said). Only those words, whole; anything
+		// else leaves keep and says so (added 2026-12-22 for the AvP port, a choice to be made by look)
+		if (char const *const wallSwitch = devNumber("-rendersnowwallfoot="))
+		{
+			char const *const value = wallSwitch + strlen("-rendersnowwallfoot=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 3 && strncmp(value, "end", 3) == 0)
+			{
+				AvPxSnowWallFoot_Keep() = false;
+				LogString("snow at a wall's foot: end (-rendersnowwallfoot=end): the snow comes down to its floor at every end of it, a wall's foot too");
+			}
+			else if (length == 4 && strncmp(value, "keep", 4) == 0)
+			{
+				LogString("snow at a wall's foot: keep (-rendersnowwallfoot=keep): against a wall tall enough to hide it, the snow keeps its height");
+			}
+			else
+			{
+				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
+			}
+		}
+		// THE SIDE SNOW'S WALL PATTERN, -dev -rendersnowwallpattern=world | old (snow_cover.h, where the default and the words asked are; J flips it live). Only those
+		// words, whole; anything else leaves the default and says so
+		if (char const *const patternSwitch = devNumber("-rendersnowwallpattern="))
+		{
+			char const *const value = patternSwitch + strlen("-rendersnowwallpattern=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 5 && strncmp(value, "world", 5) == 0)
+			{
+				AvPxSnowWallPattern_World() = true;
+				LogString("side snow wall pattern: world (-rendersnowwallpattern=world): the coat's patches from the world's noise, carried on across every seam");
+			}
+			else if (length == 3 && strncmp(value, "old", 3) == 0)
+			{
+				AvPxSnowWallPattern_World() = false;
+				LogString("side snow wall pattern: old (-rendersnowwallpattern=old): the coat's patches from the noise over each face's own coordinates");
+			}
+			else
+			{
+				LogString(std::string("side snow wall pattern: -rendersnowwallpattern= takes world or old, so it stays ") + (kAvPxSnowWallPatternWorldByDefault ? "world" : "old"));
+			}
+		}
+		// THE DEVELOPER'S REFUSED SHADERS, -dev -rendershaderrefuse=<file>[,<file>...] (shader_refuse.h): the game takes those shaders as refused by the card, so a run shows
+		// the level drawn without what they make, as on a card too small for them. The list is the person's own text and is read as input: plain file names only, 16 at most,
+		// each 64 letters at most; anything else refuses the whole word and nothing is refused (added 2026-12-23 for the AvP port)
+		if (char const *const refuseSwitch = devNumber("-rendershaderrefuse="))
+		{
+			ShaderRefuseList refused;
+			int const why = ShaderRefuse_Read(refuseSwitch + strlen("-rendershaderrefuse="), &refused);
+
+			if (why == kShaderRefuseOk)
+			{
+				ShaderRefuse_Asked() = refused;
+				std::string names;
+
+				for (int i = 0; i < refused.count; i++)
+				{
+					names += (i ? ", " : "");
+					names += refused.names[i];
+				}
+
+				LogString("shader refuse: the card is made to refuse " + std::to_string(refused.count) + " shader" + (refused.count == 1 ? "" : "s") + " (-rendershaderrefuse=): " + names);
+			}
+			else
+			{
+				LogString(std::string("shader refuse: -rendershaderrefuse= takes plain file names (letters, digits, _ and .) with a ',' between two, at most 16, each at most 64 letters; ") +
+					ShaderRefuse_WhyText(why) + ", so no shader is refused");
+			}
+		}
+		// WATER SOURCES AND DRAINS FOR A DEVELOPER'S RUN, -dev -renderwatersource=x,y,z,litres[,radius] and -dev -renderwaterdrain=x,y,z,litres[,radius] (several of
+		// one kind with a ';' between two), and -dev -renderwaternorain: no rain feeds the water, only the sources (water_taps.h says what each does; added
+		// 2026-12-27 for the AvP port, the flood's proof of a source and a drain). Every number is checked there; a value that cannot be read is left out, and said
+		{
+			std::vector<std::string> lines;
+
+			AvPxWaterTaps::Asked().clear();
+
+			if (char const *const sourceSwitch = devNumber("-renderwatersource="))
+			{
+				AvPxWaterTaps::ReadWord(sourceSwitch + strlen("-renderwatersource="), AvPxWaterTaps::kSource, &AvPxWaterTaps::Asked(), &lines);
+			}
+
+			if (char const *const drainSwitch = devNumber("-renderwaterdrain="))
+			{
+				AvPxWaterTaps::ReadWord(drainSwitch + strlen("-renderwaterdrain="), AvPxWaterTaps::kDrain, &AvPxWaterTaps::Asked(), &lines);
+			}
+
+			AvPxWaterTaps::NoRain() = devSwitch("-renderwaternorain");
+
+			if (AvPxWaterTaps::NoRain())
+			{
+				lines.push_back("water taps: no rain feeds the water on the card (-renderwaternorain): only the sources bring it; the rain is still drawn falling");
+			}
+
+			for (const std::string &line : lines)
+			{
+				LogString(line);
+			}
+		}
+		// THE CARD BUILD-UP'S MATERIAL, -dev -rendercardmaterial=water | snow (card_material.h; snow when not said). Only those words, whole; anything else leaves snow and says so
+		// (added 2026-12-23 for the AvP port: the water version of the snow's system)
+		if (char const *const materialSwitch = devNumber("-rendercardmaterial="))
+		{
+			char const *const value = materialSwitch + strlen("-rendercardmaterial=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 5 && strncmp(value, "water", 5) == 0)
+			{
+				AvPxCardMaterial_Asked() = kAvPxCardMaterialWater;
+				LogString("card material: water asked (-rendercardmaterial=water): the card's field is water when the weather is rain and the card and the cut are on");
+			}
+			else if (length == 4 && strncmp(value, "snow", 4) == 0)
+			{
+				LogString("card material: snow (-rendercardmaterial=snow), as before");
+			}
+			else
+			{
+				LogString("card material: -rendercardmaterial= takes water or snow, so it stays snow");
+			}
+		}
+		// THE WATER'S FLOW VIEW, -dev -rendercardview=flow (card_material.h; the normal view when not said). Only that word, whole; anything else leaves the normal view and says so
+		// (added 2026-12-23 for the AvP port)
+		if (char const *const viewSwitch = devNumber("-rendercardview="))
+		{
+			char const *const value = viewSwitch + strlen("-rendercardview=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 5 && strncmp(value, "speed", 5) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewSpeed;
+				LogString("card view: speed (-rendercardview=speed): in the colour view the water's blue carries its SPEED, not its depth");
+			}
+			else if (length == 4 && strncmp(value, "flow", 4) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewFlow;
+				LogString("card view: flow (-rendercardview=flow): with water the ground draws the water's own texture flowing at the field's speed, with no light, gloss, ripples or foam");
+			}
+			else if (length == 6 && strncmp(value, "motion", 6) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewMotion;
+				LogString("card view: motion (-rendercardview=motion): in the colour view the water is flat, its hue the way it runs and its brightness its speed; still water grey");
+			}
+			else if (length == 8 && strncmp(value, "chevrons", 8) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewChevrons;
+				LogString("card view: chevrons (-rendercardview=chevrons): the motion view, and in each cell of the map whose water runs a chevron pointing the way it runs, larger the faster");
+			}
+			else if (length == 9 && strncmp(value, "onpicture", 9) == 0)
+			{
+				AvPxCardView_Mode() = kAvPxCardViewOnPicture;
+				LogString("card view: onpicture (-rendercardview=onpicture): the normal picture, with the water's motion colours and chevrons laid over the water alone");
+			}
+			else
+			{
+				LogString("card view: -rendercardview= takes flow, speed, motion, chevrons or onpicture, so it stays the normal view");
+			}
+		}
+		// A SHEET A FLOOR, WHILE IT IS BEING BUILT, -dev -rendercardfloors (card_material.h: the card is handed the level's own floors; the drawing is not done)
+		if (devSwitch("-rendercardfloors"))
+		{
+			AvPxCardFloors_Asked() = true;
+			LogString("card material: a sheet a floor (-rendercardfloors): the card's water is laid on the level's own floors; the drawing still has two meshes, so what is drawn under cover may read the wrong sheet");
+		}
+		// ONE SHEET'S WATER ALONE, FOR A TEST, -dev -rendercardsheet=N (card_material.h: a single figure, 0 to 7; anything else leaves every sheet drawn, and says so)
+		if (char const *const sheetSwitch = devNumber("-rendercardsheet="))
+		{
+			int sheet = -1;
+
+			if (AvPxCardView_ReadSheet(sheetSwitch + strlen("-rendercardsheet="), &sheet))
+			{
+				AvPxCardView_OnlySheet() = sheet;
+				LogString("card view: only the water of sheet " + std::to_string(sheet) + " is drawn (-rendercardsheet=" + std::to_string(sheet) + "; 0 the ground under the sky's, 1 the ground under a cover's); the card steps every sheet");
+			}
+			else
+			{
+				LogString("card view: -rendercardsheet= takes one figure from 0 to 7, so every sheet is drawn");
+			}
+		}
+		// THE WATER'S CARD STEPS FOR EACH SIXTIETH OF A SECOND, -dev -rendercardsteps=N (card_material.h; 1, 2, 4, 8 or 16, the table's one step of 1/60 s when not said or not such a number; the log says which)
+		if (char const *const stepsSwitch = devNumber("-rendercardsteps="))
+		{
+			int steps = 0;
+
+			if (AvPxCardMaterial_ReadSteps(stepsSwitch + strlen("-rendercardsteps="), &steps))
+			{
+				AvPxCardMaterial_StepsAsked() = steps;
+				LogString("card material: the water's card takes " + std::to_string(steps) + " steps for each sixtieth of a second (-rendercardsteps=), steps of 1/" + std::to_string(60 * steps) +
+				          " s and at most " + std::to_string(16 * steps < kAvPxCardMostStepsAFrame ? 16 * steps : kAvPxCardMostStepsAFrame) + " a frame, not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardsteps= takes 1, 2, 4, 8 or 16, so the water's step stays the table's");
+			}
+		}
+		// HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N (card_material.h; whole percent, 1 to 90, the table's 5 when not said or not such a number; the log says which)
+		if (char const *const clearSwitch = devNumber("-rendercardclear="))
+		{
+			double clear = 0.0;
+
+			if (AvPxCardMaterial_ReadClear(clearSwitch + strlen("-rendercardclear="), &clear))
+			{
+				AvPxCardMaterial_ClearAsked() = clear;
+				LogString("card material: the shallowest water hides " + std::to_string((int)clear) + "% of its floor (-rendercardclear=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardclear= takes a whole percent from " + std::to_string(kAvPxCardLeastClear) + " to " + std::to_string(kAvPxCardMostClear) + ", so the shallowest water's cover stays the table's");
+			}
+		}
+		// HOW MUCH THE FLOOR SHAKES THROUGH MOVING WATER, -dev -rendercardshake=N (card_material.h; whole pixels, 0 to 200, the table's 40 when not said or not such a number; the log says which)
+		if (char const *const shakeSwitch = devNumber("-rendercardshake="))
+		{
+			double shake = 0.0;
+
+			if (AvPxCardMaterial_ReadShake(shakeSwitch + strlen("-rendercardshake="), &shake))
+			{
+				AvPxCardMaterial_ShakeAsked() = shake;
+				LogString("card material: the floor seen through moving water shakes by " + std::to_string((int)shake) + " pixels at a metre (-rendercardshake=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardshake= takes a whole number of pixels from 0 to " + std::to_string(kAvPxCardMostShake) + ", so the shake stays the table's");
+			}
+		}
+		// THE RAIN DRAWN AS ANOTHER RAIN, -dev -renderrainlook=N (card_material.h; whole mm an hour, 50 to 180000; when not said or not such a number the rain follows what the card fills with; the log says which)
+		if (char const *const rainLookSwitch = devNumber("-renderrainlook="))
+		{
+			double rainLook = 0.0;
+
+			if (AvPxRain_ReadLook(rainLookSwitch + strlen("-renderrainlook="), &rainLook))
+			{
+				AvPxRain_LookAsked() = rainLook;
+				LogString("card material: the rain in the air is drawn as " + std::to_string((int)rainLook) + " mm an hour (-renderrainlook=), whatever the card fills with");
+			}
+			else
+			{
+				LogString("card material: -renderrainlook= takes a whole number of mm an hour from " + std::to_string((int)kAvPxRainLookFrom) + " to " + std::to_string(kAvPxRainLookMost) + ", so the rain follows what the card fills with");
+			}
+		}
+		// HOW MUCH OF THE SKY'S MIRROR LIES OVER THE FLOOR SEEN THROUGH THE WATER, -dev -rendercardmirror=N (card_material.h; whole percent, 0 to 100, the table's 100 when not said or not such a number; the log says which)
+		if (char const *const mirrorSwitch = devNumber("-rendercardmirror="))
+		{
+			double mirror = 0.0;
+
+			if (AvPxCardMaterial_ReadMirror(mirrorSwitch + strlen("-rendercardmirror="), &mirror))
+			{
+				AvPxCardMaterial_MirrorAsked() = mirror;
+				LogString("card material: " + std::to_string((int)mirror) + "% of the sky's mirror is laid over the floor seen through the water (-rendercardmirror=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardmirror= takes a whole percent from 0 to " + std::to_string(kAvPxCardMostMirror) + ", so the mirror stays the table's");
+			}
+		}
+		// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (card_material.h; whole mm, 0 to its kAvPxCardMostWaveMm, the table's 40 when not said or not such a number; the log says which)
+		if (char const *const waveSwitch = devNumber("-rendercardwave="))
+		{
+			double wave = 0.0;
+
+			if (AvPxCardMaterial_ReadWave(waveSwitch + strlen("-rendercardwave="), &wave))
+			{
+				AvPxCardMaterial_WaveAsked() = wave;
+				LogString("card material: a body moving through the water carries a bump of " + std::to_string((int)wave) + " mm (-rendercardwave=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardwave= takes a whole number of mm from 0 to " + std::to_string(kAvPxCardMostWaveMm) + ", so the bump stays the table's");
+			}
+		}
+		// THE FRICTION'S ROUGHNESS FOR A TEST, -dev -rendercardroughness=N (card_material.h; Manning's n, 0.010 to 0.100, the table's 0.025 when not said or not such a number; the log says which)
+		if (char const *const roughSwitch = devNumber("-rendercardroughness="))
+		{
+			double rough = 0.0;
+
+			if (AvPxCardMaterial_ReadRoughness(roughSwitch + strlen("-rendercardroughness="), &rough))
+			{
+				AvPxCardMaterial_RoughnessAsked() = rough;
+				LogString("card material: the friction's roughness n is " + std::to_string(rough) + " (-rendercardroughness=), not the table's");
+			}
+			else
+			{
+				LogString("card material: -rendercardroughness= takes 0.010 to 0.100 (0.013, 0.03), so n stays the table's");
+			}
+		}
+		// THE SNOW'S BACK-FACE CULLING, -dev -rendersnowcull=normal | test | testflip | off (snow_cover.h; normal when not said). Only those words, whole; anything else leaves normal and says so
+		// (added 2026-12-22 for the AvP port; a measure's switch, ours)
+		if (char const *const cullSwitch = devNumber("-rendersnowcull="))
+		{
+			char const *const value = cullSwitch + strlen("-rendersnowcull=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 3 && strncmp(value, "off", 3) == 0)
+			{
+				AvPxSnowCull_Mode() = kAvPxSnowCullOff;
+				LogString("snow culling: off (-rendersnowcull=off): no culling in any pass, as before");
+			}
+			else if (length == 4 && strncmp(value, "test", 4) == 0)
+			{
+				AvPxSnowCull_Mode() = kAvPxSnowCullTest;
+				LogString("snow culling: test (-rendersnowcull=test): the ground and the side snow cull their back faces in the colour views too");
+			}
+			else if (length == 8 && strncmp(value, "testflip", 8) == 0)
+			{
+				AvPxSnowCull_Mode() = kAvPxSnowCullTestFlip;
+				LogString("snow culling: testflip (-rendersnowcull=testflip): as test, with the OTHER D3D cull value");
+			}
+			else if (length == 6 && strncmp(value, "normal", 6) == 0)
+			{
+				LogString("snow culling: normal (-rendersnowcull=normal): the ground and the side snow cull their back faces in the normal view only");
+			}
+			else
+			{
+				LogString("snow culling: -rendersnowcull= takes normal, test, testflip or off, so it stays normal");
+			}
+		}
+		// THE HEIGHT FOG from the start, -dev -renderfog=height (height_fog.h; off when not said). Only that word, whole; anything else leaves it off and says
+		// so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (char const *const fogSwitch = devNumber("-renderfog="))
+		{
+			char const *const value = fogSwitch + strlen("-renderfog=");
+			size_t length = 0;
+
+			while (value[length] != '\0' && value[length] != ' ' && value[length] != '\t' && length < 16)
+			{
+				length++;
+			}
+
+			if (length == 6 && strncmp(value, "height", 6) == 0)
+			{
+				HeightFog_On() = true;
+				LogString("height fog: on from the start (-renderfog=height): a thin fog everywhere, thick in the top tenth of each raining module and solid above it");
+			}
+			else
+			{
+				LogString("height fog: -renderfog= takes height, so it stays off");
+			}
+		}
+		// THE SNOW'S PASSES LEFT OUT, -dev -rendersnowoff=<names by commas> (snow_passes.h: ground, walls, flood, strips, balls, drips), so a run can turn
+		// them off one at a time and see which one makes a pattern (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (char const *const offSwitch = devNumber("-rendersnowoff="))
+		{
+			std::string unknown;
+			AvPxSnowPassesOff() = AvPxSnowPasses_Read(offSwitch + strlen("-rendersnowoff="), &unknown);
+			std::string named;
+
+			for (int pass = 0; pass < kSnowPassCount; pass++)
+			{
+				named += AvPxSnowPassOn(pass) ? "" : (named.empty() ? "" : ", ") + std::string(AvPxSnowPassName(pass));
+			}
+
+			LogString("snow passes: left out (-rendersnowoff=): " + (named.empty() ? std::string("none") : named) + (unknown.empty() ? "" : "; not passes, so not read: " + unknown));
+		}
+		// THE SNOW'S BUILD-UP ON THE CARD from the start, -dev -rendersnowcard (snow_card.h): the card steps the snow itself, beside the processor's own
+		// steps, and a view in the screen's corner shows where the two differ (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		if (devSwitch("-rendersnowcard"))
+		{
+			AvPxSnowCard_On() = true;
+			AvPxSnowMap_On() = true;
+			LogString("snow card: on from the start (-rendersnowcard): the snow builds up on the card too; the little map shows it, red where the card has more "
+				"than the processor and blue where less");
+		}
+		// THE LITTLE MAP from the start, -dev -rendersnowmap (snow_card.h): the level's snow from above in the screen's top-left corner, the player a yellow dot
+		if (devSwitch("-rendersnowmap"))
+		{
+			AvPxSnowMap_On() = true;
+			LogString("snow map: on from the start (-rendersnowmap): the level's snow from above in the screen's top-left corner, grey by depth, you a yellow dot");
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,
 		// 6 barium, 7 lithium, 8 planetary shield, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,

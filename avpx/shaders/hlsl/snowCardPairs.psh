@@ -1,0 +1,82 @@
+// snowCardPairs.psh: WHAT EACH CELL KNOWS OF ITS FOUR PAIRS, for the water's step. Written 2026-12-23 for the AvP port (the rain
+// and snow proof of concept; water_step.h has the step, snowCardFlux.psh runs it).
+//
+// That step works out a pair's flow from the pair's own flow of the last step and from the two pairs IN LINE with it: the one behind this cell and the one past
+// its partner. What lies past the partner is the partner's own business: read from here it meant four more cells for every cell (the cell past each partner,
+// through the partner's own table), and the game's shader compiler took twelve minutes over the result. So before each step this small pass writes, for every
+// cell, what the cell itself knows of each of its four sides (toward +x, -x, +z, -z), into two pictures:
+//   THE FLOWS (Which.x 0): the pair's flow of the last step as this cell sees it: what it sent that way less what its partner sent back, mm of depth a step;
+//       0 where no pipe joins the two (the flux's own rule: grounds within the limit, or a drowned step, or an end under cover). The partner's number for the
+//       same pair is this one with the other sign, exactly.
+//   THE KINDS (Which.x 1): THE WATER STANDING AT THE PAIR, mm (over the higher of the two grounds, up to the higher of the two surfaces), with the pair's kind
+//       as its sign: over 0 where it is a WET PAIR (each holds water over the other's ground), under 0 where it is A FALL (the lower surface lies under the
+//       higher ground), 0 where it is neither, there is no partner, or next to nothing stands there. (A wet pair is never a fall: its lower surface is over
+//       both grounds.) The step asks the kind for its weighting and its falls, and the water standing for a pair's SPEED: its flow over that water.
+// The flux pass then reads its own cell's numbers and each partner's number for the partner's own far side: five cells, and both ends of a pair read the very
+// same stored numbers.
+
+#include "snowCard.fxh"
+
+// (every picture is tall and holds every sheet: snowCard.fxh THE TALL PICTURE)
+sampler2D Sent : register(s0);         // the flux of the last step: what each cell sent toward +x, -x, +z, -z, mm of depth
+sampler2D Cells : register(s1);        // r: has a ground on its sheet; a: its ground's y
+sampler2D Depth : register(s2);        // the water now, mm
+sampler2D Next : register(s3);         // the table of neighbours (snowCardFlux.psh)
+
+float4 Which : register(c1);           // x: 0 to write the flows, 1 the kinds; y: the most two grounds may differ for a pipe, mm (the flux's Flow.z)
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    static const int kBack[4] = { 1, 0, 3, 2 };   // the side that looks back
+    float2 cell = floor(pixel);   // the cell's texel in the tall picture
+    float4 at = AtTexel(cell);
+    float4 me = tex2Dlod(Cells, at);
+
+    if (me.r < 0.5f)
+    {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+
+    float depthRead = tex2Dlod(Depth, at).r;
+    float depth = max(Sound(depthRead), 0.0f);   // (a number that is none counts as no water: snowSound.fxh)
+    float4 sentRead = tex2Dlod(Sent, at);
+    float sentMe[4] = { sentRead.x, sentRead.y, sentRead.z, sentRead.w };
+    float4 partners = tex2Dlod(Next, at);
+    float partner[4] = { partners.r, partners.g, partners.b, partners.a };
+    float told[4];
+
+    [unroll] for (int k = 0; k < 4; k++)
+    {
+        // the partner on this side, whichever sheet it is on (a name that is no texel is none: the table is sent, not trusted)
+        float name = NameInSlot(partner[k]);   // (a partner's name, or the cell a fall of its own lands on: snowCard.fxh A SLOT OF THE TABLE)
+        float2 next = TexelNamed(name);
+        bool onTheMap = IsNamed(name, next);
+        float4 there = AtTexel(onTheMap ? next : float2(0.0f, 0.0f));
+        float4 other = tex2Dlod(Cells, there);
+        float otherRead = tex2Dlod(Depth, there).r;
+        float4 otherSent = tex2Dlod(Sent, there);
+        float otherDepth = max(Sound(otherRead), 0.0f);
+        float sentBack[4] = { otherSent.x, otherSent.y, otherSent.z, otherSent.w };
+        bool has = onTheMap && other.r > 0.5f;
+        // whether a pipe joins the two at all: the flux's own rule (snowCardFlux.psh)
+        bool drowned = (me.a > other.a) ? (me.a - depth) < other.a : (other.a - otherDepth) < me.a;
+        bool underCover = UnderCover(me.g) || UnderCover(other.g);
+        bool piped = has && (abs(other.a - me.a) <= Which.y || drowned || underCover);
+        // the pair's flow of the last step, + toward this side (a number that is none counts as nothing sent)
+        float mine = max(Sound(sentMe[k]), 0.0f);
+        // (nothing comes back up a fall of its own: what its low cell sent on that side went to another cell)
+        float theirs = SlotIsAPartner(partner[k]) ? max(Sound(sentBack[kBack[k]]), 0.0f) : 0.0f;
+        float flow = piped ? mine - theirs : 0.0f;
+        // its kind (water_step.h AvPxStep_WetPair, AvPxStep_IsAFall)
+        bool wet = has && depth > 0.0f && otherDepth > 0.0f && me.a - depth < other.a && other.a - otherDepth < me.a;
+        bool fall = has && max(me.a - depth, other.a - otherDepth) > min(me.a, other.a);
+        // the water standing at it (water_step.h AvPxStep_Head), and the two as one number (AvPxStep_PairStands)
+        float bedMe = -me.a, bedOther = -other.a;
+        float head = max(bedMe + depth, bedOther + otherDepth) - max(bedMe, bedOther);
+        float kind = (has && head > 0.01f) ? (wet ? head : (fall ? -head : 0.0f)) : 0.0f;
+
+        told[k] = Sound(Which.x > 0.5f ? kind : flow);   // (a ground that is no number makes neither a flow nor a kind: snowSound.fxh)
+    }
+
+    return float4(told[0], told[1], told[2], told[3]);
+}

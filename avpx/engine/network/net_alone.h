@@ -10,6 +10,12 @@
 // a real game. With no socket, no other machine can send or hear a thing; with nobody else in the list, nobody else is playing. Anything else, and any number
 // that can't be real, is "someone can be here".
 //
+// TWO THINGS IT STANDS ON, both held by rows of the test, so that whoever changes either is sent here:
+//   - IT IS ASKED EVERY FRAME, never once at a level's start: each view's own drawing refuses, and what puts the tools back runs with the frame's shadows.
+//     So a view left on in a skirmish is off on the first frame after the player hosts or joins anything. Asked once, the rule would be a hole.
+//   - THE ONE HOST OBJECT IS THE ONLY WAY TWO MACHINES MEET. Every network host the game makes is made in one place (net_host.cpp) and kept in networking.cpp's
+//     one `host`. A second way in (another host, another transport) must be added to "a socket is open" here before it carries a single packet.
+//
 // Pure, so tests/net_alone_test.cpp tries it; networking.cpp Net_NobodyElseCanBeHere gives it the game's own numbers.
 
 #ifndef NET_ALONE_H

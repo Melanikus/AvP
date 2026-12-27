@@ -22,6 +22,13 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+// ShaderManager.cpp: the game's lists of its compiled shaders and of its effects. An effect is one vertex shader and one pixel shader drawn together,
+// asked for by name (renderer/shared/render_start.cpp makes them all at the start). Each shader file is made once and shared by every effect that names
+// it, counted so it is let go of with its last use; and an id that names nothing on a list (an effect that never compiled, on a card that refused it or
+// with a shader file changed in the game folder) is refused by every setter, so it never reads past a list. Without it each effect would compile its own
+// copy of a shared shader. READ FIRST: EffectManager::Add, then the pools' SetActive and constant setters. The card's own calls are the renderer's
+// (renderer/direct3d9/d3_func.cpp R_CreateVertexShader and the rest).
+
 #include "ShaderManager.h"
 #include "frame_timing.h"
 #include <vector>
@@ -386,6 +393,8 @@ effectID_t EffectManager::Add(const std::string &effectName, const std::string &
 	vertexID = vsPool.GetShaderByName(vertexShaderName);
 
 	// load a vertex shader if required
+	bool vertexMadeHere = false;   // made for this effect just now: let go of again if the effect's pixel shader can't be made (below)
+
 	if (vertexID == kNullShaderID) // we have no slot or we don't already exist
 	{
 		r_VertexShader newVertexShader;
@@ -399,6 +408,7 @@ effectID_t EffectManager::Add(const std::string &effectName, const std::string &
 			newVertexShader.shaderName = vertexShaderName;
 
 			vertexID = vsPool.Add(newVertexShader);
+			vertexMadeHere = true;
 		}
 		else
 		{
@@ -427,7 +437,14 @@ effectID_t EffectManager::Add(const std::string &effectName, const std::string &
 		}
 		else
 		{
-			// we errored out in R_CreatePixelShader()
+			// we errored out in R_CreatePixelShader(). A vertex shader made just now for this effect has no use: it is let go of, not left on the list
+			// until the game ends (a card that takes a vertex shader and refuses its pixel shader, as one that is too long for it). One that another
+			// effect uses stays
+			if (vertexMadeHere)
+			{
+				vsPool.Remove(vertexID);
+			}
+
 			return kNullShaderID;
 		}
 	}

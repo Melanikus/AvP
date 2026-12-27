@@ -17,6 +17,11 @@
 //
 // This file holds only the decisions, with nothing of the game in it, so that tests/view_switches_test.cpp can run them.
 //
+// IT ALSO HOLDS the console's other view commands for this run of the game (the weather's, the water's, the sun's and the sky's, the shoulder lamp's,
+// the pixel look's and the relief's), each defined in d3d_render.cpp; the readers of the words each command takes, which refuse anything but their own
+// words (a line typed or read from a file is outside input); and the developer's two key rounds (THE VIEW KEYS' ROUNDS, below): J and Shift+J walk the
+// developer's views, H and Shift+H the shadow views, so the J paragraph above describes the round as it was before the shadow views moved to H.
+//
 // Modified 2026-11-08 for the AvP port:
 //   a new player starts with the lighting per pixel and the shadows on, not with everything off (view_settings_start.h)
 
@@ -49,6 +54,12 @@ void ViewSwitches_SetAtStart(int lighting, int volumes);
 void ShadowsCommand(char *words);
 // The console's LIGHTING command: notes the choice asked for (the change is made at the end of the frame)
 void LightingCommand(char *words);
+// The snow's balls, the height fog and the side snow's wall pattern, from the console: for the developer alone (d3d_render.cpp DevCommandCanAct)
+void SnowBallsCommand(char *words);
+void HeightFogCommand(char *words);
+void WallPatternCommand(char *words);
+// WATERPROBE: what the card's water knows of the place the player stands on, written to the log (avpx_weather_buildup.h AvPxBuildUp_TellUnderCoverAtPlayer): for the developer alone
+void WaterProbeCommand(char *words);
 // The console's SHADOWAMBIENT command: notes whether lights with no corona cast shadows too
 void ShadowAmbientCommand(char *words);
 
@@ -106,7 +117,8 @@ void LampSpotSizeCommand(char *words);
 // The console's LAMPINTENSITY command: how strong the lamp's spot is
 void LampIntensityCommand(char *words);
 
-// How the player's own lamp looks when it could be a real light, playing alone: see LAMPLOOK in shoulder_lamp.h. Added 2026-11-11 for the AvP port.
+// How the player's own lamp looks when it could be a real light, playing alone: see LAMPLOOK in shoulder_lamp.h. Added 2026-11-11
+// for the AvP port.
 void LampLookCommand(char *words);
 
 // The lamp's look, playing alone: its strength, its half-distance, its cone, its spill, where the painted cone starts, and how the painted spot falls away. A network
@@ -462,6 +474,38 @@ inline bool SwitchWords_DotsAsk(char const *words, int *number)
 	return true;
 }
 
+// WALLPATTERN: nothing switches it, OLD is the face's own pattern (0) and WORLD the world's noise (1). Shadows_AfterAsking works out what that comes to.
+inline bool SwitchWords_WallPatternAsk(char const *words, int *asked)
+{
+	if (!words)
+	{
+		return false;
+	}
+
+	char const *start;
+	size_t length;
+	SwitchWords_Trim(words, &start, &length);
+
+	if (length == 0)
+	{
+		*asked = kAskedNext;
+	}
+	else if (SwitchWords_Are(start, length, "OLD"))
+	{
+		*asked = 0;
+	}
+	else if (SwitchWords_Are(start, length, "WORLD"))
+	{
+		*asked = 1;
+	}
+	else
+	{
+		return false;
+	}
+
+	return true;
+}
+
 // The shadows switch after a command: unchanged for nothing asked, flipped for "next", else 1 or 0 as asked
 inline int Shadows_AfterAsking(int now, int asked)
 {
@@ -624,34 +668,50 @@ inline int View_AfterSwitches(int viewNow, int viewOff, bool wereAllOff, bool ar
 	return viewNow;
 }
 
-// THE VIEW KEYS' ROUNDS (2026-12-23).
+// THE VIEW KEYS' ROUNDS (2026-12-23: Shift+J goes back a view, the shadow views moved to H, and the snow's balls, the fog and the wall pattern
+// are console commands, no longer places of J).
 // A developer's view is ONE PLACE at a time, of the places below. Two keys walk them, each its own round, and with Shift held the same round the other way:
-//   THE DEV VIEWS' KEY (J): OFF, FINAL, NORMALS, NORMAL LINES, and round to OFF. FINAL is passed over when LIGHTING and SHADOWS are both off (the top of
-//     this file says why).
+//   THE DEV VIEWS' KEY (J): OFF, FINAL, NORMALS, NORMAL LINES, WATER/SNOW PASSES, WATER/SNOW ALPHA TEST, WATER MOTION, WATER MOTION CHEVRONS, WATER MOTION ON THE
+//     PICTURE (the real picture with the motion colours and chevrons over the water alone, laid on the real water mesh; 2026-12-23),
+//     WATER/SNOW CUT, and
+//     round to OFF (the three named for both show the snow's and the water's passes alike: anything that is about both is named
+//     for both).
+//     FINAL is passed over when LIGHTING and SHADOWS are both off (the top of this file says why), and the three water places when the card's build-up is not water.
 //   THE SHADOWS KEY (H), for the developer alone: SHADOWS ON, SHADOWS OFF, EDGES, POLYGONS, RED VOLUMES, MASK, and round to ON. The first two are the key's own
 //     switch, which is all it does for everyone else; the other four are places like the dev views' and are reached under the same guard as theirs.
-// The order and the passing over are here, pure, so that going back can never disagree with going on: both are one step along one list. What a place sets up
-// is said by what it HOLDS (d3d_render.cpp View_GoToPlace). Each key leaves the other's place: one view at a time.
+// The order and the passing over are here, pure, so that going back can never disagree with going on: both are one step along one list. What each place sets up
+// and puts back is said by what it HOLDS; the game moves from a place to another by putting back what the first holds and the second does not, then setting up
+// what the second holds and the first did not (d3d_render.cpp View_GoToPlace). Each key leaves the other's place: one view at a time.
 enum ViewPlace
 {
-	kViewPlaceOff, kViewPlaceFinal, kViewPlaceNormals, kViewPlaceLines,           // the dev views' key's round, in its order: the first kViewDevPlaces
+	kViewPlaceOff, kViewPlaceFinal, kViewPlaceNormals, kViewPlaceLines, kViewPlaceSnowPasses, kViewPlaceSnowAlphaTest, kViewPlaceWaterMotion, kViewPlaceWaterChevrons,
+	kViewPlaceWaterOnPicture, kViewPlaceSnowCut,                                                       // the dev views' key's round, in its order: the first kViewDevPlaces
 	kViewPlaceEdges, kViewPlacePolygons, kViewPlaceRedVolumes, kViewPlaceMask,   // the shadow views, on the shadows key
 	kViewPlaces
 };
 
-// kViewDevPlaces: how many places the dev views' round has (OFF to NORMAL LINES).
-int const kViewDevPlaces = kViewPlaceLines + 1;
+int const kViewDevPlaces = kViewPlaceSnowCut + 1;
 
-// What a place holds while the view is on it: the normals' lines
+// What a place holds while the view is on it: the normals' lines; the snow's tint; the colour test view; the card's own view (its motion map, or that with
+// chevrons); the cover by the cut
 enum
 {
-	kViewHoldsLines = 1
+	kViewHoldsLines = 1, kViewHoldsTint = 2, kViewHoldsColourTest = 4, kViewHoldsCardView = 8, kViewHoldsCut = 16
 };
 
-// ViewPlace_Holds: what a place holds: the normals' lines at their own place, nothing anywhere else.
 inline unsigned ViewPlace_Holds(int place)
 {
-	return place == kViewPlaceLines ? kViewHoldsLines : 0;
+	switch (place)
+	{
+		case kViewPlaceLines: return kViewHoldsLines;
+		case kViewPlaceSnowPasses: return kViewHoldsTint;
+		case kViewPlaceSnowAlphaTest: return kViewHoldsColourTest;
+		case kViewPlaceWaterMotion: return kViewHoldsColourTest | kViewHoldsCardView;      // the colour test stays on from the place before
+		case kViewPlaceWaterChevrons: return kViewHoldsColourTest | kViewHoldsCardView;    // the same two; only the card's view differs
+		case kViewPlaceWaterOnPicture: return kViewHoldsCardView;                          // the card's view alone: the colour test is put back, the picture is the real one
+		case kViewPlaceSnowCut: return kViewHoldsCut;
+		default: return 0;
+	}
 }
 
 // The shadow pass's view a place is drawn in, by that pass's own numbers (d3d_render.cpp ToyShadowsView: 0 OFF, 1 FINAL, 2 EDGES, 3 POLYGONS, 4 RED VOLUMES,
@@ -670,10 +730,33 @@ inline int ViewPlace_View(int place)
 	}
 }
 
-// The place the view is on, from the two things the game keeps: the shadow pass's view, and whether the lines are on. The lines count first, then the view;
-// anything that is neither reads as OFF
-inline int ViewPlace_Of(int view, bool linesOn)
+// The game's own number for one of the snow's and the water's places (d3d_render.cpp SnowPassesViewOn), 0 for a place that is none of them
+inline int ViewPlace_SnowNumber(int place)
 {
+	switch (place)
+	{
+		case kViewPlaceSnowPasses: return 1;
+		case kViewPlaceSnowCut: return 2;
+		case kViewPlaceSnowAlphaTest: return 5;
+		case kViewPlaceWaterMotion: return 7;
+		case kViewPlaceWaterChevrons: return 8;
+		case kViewPlaceWaterOnPicture: return 9;
+		default: return 0;
+	}
+}
+
+// The place the view is on, from the three things the game keeps: the shadow pass's view, whether the lines are on, and the snow's number. A snow number counts
+// first, then the lines, then the view; anything that is none of them reads as OFF
+inline int ViewPlace_Of(int view, bool linesOn, int snowNumber)
+{
+	for (int place = 0; snowNumber != 0 && place < kViewPlaces; place++)
+	{
+		if (ViewPlace_SnowNumber(place) == snowNumber)
+		{
+			return place;
+		}
+	}
+
 	if (linesOn)
 	{
 		return kViewPlaceLines;
@@ -691,21 +774,20 @@ inline int ViewPlace_Of(int view, bool linesOn)
 	}
 }
 
-// ViewPlace_IsAShadowView: whether a place is one of the four shadow views (EDGES to MASK).
 inline bool ViewPlace_IsAShadowView(int place)
 {
 	return place >= kViewPlaceEdges && place <= kViewPlaceMask;
 }
 
-// Whether the dev views' round passes a place over: FINAL with LIGHTING and SHADOWS both off
-inline bool ViewRound_DevPassesOver(int place, bool allOff)
+// Whether the dev views' round passes a place over: FINAL with LIGHTING and SHADOWS both off, the water's three places when the card's build-up is not water
+inline bool ViewRound_DevPassesOver(int place, bool allOff, bool water)
 {
-	return place == kViewPlaceFinal && allOff;
+	return (place == kViewPlaceFinal && allOff) || ((place == kViewPlaceWaterMotion || place == kViewPlaceWaterChevrons || place == kViewPlaceWaterOnPicture) && !water);
 }
 
 // The place the dev views' key moves to: the next on its round, or with back the one before, passing over what is passed over. From a place that is not on its
 // round (a shadow view, a number that is no place) it steps as from OFF
-inline int ViewRound_DevStep(int place, bool back, bool allOff)
+inline int ViewRound_DevStep(int place, bool back, bool allOff, bool water)
 {
 	int at = (place >= 0 && place < kViewDevPlaces) ? place : kViewPlaceOff;
 
@@ -713,7 +795,7 @@ inline int ViewRound_DevStep(int place, bool back, bool allOff)
 	{
 		at = (at + (back ? kViewDevPlaces - 1 : 1)) % kViewDevPlaces;
 
-		if (!ViewRound_DevPassesOver(at, allOff))
+		if (!ViewRound_DevPassesOver(at, allOff, water))
 		{
 			return at;
 		}
@@ -734,7 +816,6 @@ inline int ShadowRound_Of(bool shadowsOn, int viewPlace)
 	return ViewPlace_IsAShadowView(viewPlace) ? kShadowRoundEdges + (viewPlace - kViewPlaceEdges) : (shadowsOn ? kShadowRoundOn : kShadowRoundOff);
 }
 
-// ShadowRound_Step: the next place on the shadows key's round, or with back the one before; a number that is no place steps as from ON.
 inline int ShadowRound_Step(int place, bool back)
 {
 	int const at = (place >= 0 && place < kShadowRoundPlaces) ? place : kShadowRoundOn;

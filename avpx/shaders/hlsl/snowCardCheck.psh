@@ -1,0 +1,65 @@
+// snowCardCheck.psh: THE CORNER VIEW THAT CHECKS THE SNOW ON THE CARD. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// With -dev -rendersnowcard the processor's steps still run, as the reference, and the card's are checked against them by eye, never by reading the card
+// back: the map, seen from above, in a rectangle at the screen's corner (snow_card_draw.cpp), a cell to a few pixels. Each cell: grey as deep as the
+// card's snow (white at 60 cm), dark where it isn't open; RED where the card has more than the processor by past the tolerance, BLUE where it has less.
+// A run with no red or blue is a card that does what the processor does. The tolerance is the processor's own rounding for its readers (4 mm) and a
+// little more; the processor's snow still in the air over the lips is counted in its twin as landed, as the card lands it in the same step.
+// A developer's view only (-dev): nothing a player sees depends on it; it is how the card is told right without being read back.
+// THE LITTLE MAP (kept on purpose): the same view without the card (-dev -rendersnowmap) shows the processor's
+// snow against itself, grey only; the player's place is a yellow dot.
+
+#include "snowCard.fxh"
+
+sampler2D Card : register(s0);    // the card's snow, mm, a texel a cell
+sampler2D Twin : register(s1);    // the processor's, mm, the same (sent as data)
+sampler2D Cells : register(s2);   // r: open to the sky (1 or 0)
+
+float4 Corner : register(c4);     // the view's rectangle on the screen: left, top, width, height, in pixels
+float4 Check : register(c5);      // x: the tolerance, mm; y: 0 the snow's map, 1 the trails' window (the prints: no open to check, a dent dark, a rim light); z: 1 for WATER (no check against the twin: the card's depth by intensity); w: the most water a cell holds, mm (the top of the blue ramp)
+float4 Sheet : register(c7);      // x: which sheet of the card's pictures the view shows (snowCard.fxh THE TALL PICTURE): 0 the ground under the sky
+float4 You : register(c6);        // x, y: the player's place in cells; z: the dot's radius, cells; w: 1 to draw it
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 share = (floor(pixel) + 0.5f - Corner.xy) / Corner.zw;   // 0 to 1 across the view
+
+    if (You.w > 0.5f && length(share * Size.xy - You.xy) < You.z)
+    {
+        return float4(1.0f, 0.85f, 0.1f, 1.0f);
+    }
+
+    float2 cell = min(floor(share * Size.xy), Size.xy - 1.0f);
+    float4 at = AtTexel(float2(cell.x, cell.y + Sheet.x * Tall.x));
+    float card = tex2Dlod(Card, at).r;
+    float twin = tex2Dlod(Twin, at).r;
+    bool trails = Check.y > 0.5f;
+    bool open = trails || tex2Dlod(Cells, at).r > 0.5f;
+
+    if (!open)
+    {
+        return float4(0.08f, 0.08f, 0.12f, 1.0f);
+    }
+
+    // WATER (card_material.h): where the card has 0.1 mm or more, (255, 160, a blue by its depth) as the colour view counts the water that is in the texture; the map's own grey elsewhere,
+    // never red or blue (the same blue as floodSnowSnow.psh: 64 + 191 x log2(1 + mm) / log2(1 + the most a cell holds))
+    if (Check.z > 0.5f && card >= 0.1f)
+    {
+        return float4(1.0f, 160.0f / 255.0f, (64.0f + floor(191.0f * log2(1.0f + min(card, max(Check.w, 1.0f))) / log2(1.0f + max(Check.w, 1.0f)) + 0.5f)) / 255.0f, 1.0f);
+    }
+
+    float grey = trails ? saturate(0.6f + card / 200.0f) : 0.25f + 0.75f * saturate(card / 600.0f);
+    float apart = Check.z > 0.5f ? 0.0f : card - twin;
+
+    if (apart > Check.x)
+    {
+        return float4(1.0f, 0.15f, 0.1f, 1.0f);
+    }
+
+    if (apart < -Check.x)
+    {
+        return float4(0.1f, 0.3f, 1.0f, 1.0f);
+    }
+
+    return float4(grey, grey, grey, 1.0f);
+}

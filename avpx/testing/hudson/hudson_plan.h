@@ -31,6 +31,8 @@
 // Modified 2026-11-27 for the AvP port (#229, RIF-HOSTILE-1: broken copies of levels tried through a player's own custom-map path):
 //   menuread=all, with custommap=, has the Custom maps page read every map it lists, as a player's menu does: its size and sum, and its picture
 //   levelstart= ends a run that hasn't reached its level's first frame within that many seconds (kHudsonExitNeverInLevel), saying how far it got
+// Modified 2026-12-23 for the AvP port:
+//   mapstarts=any, with custommap= and the game's -dev word, lets custommap= name a map that has multiplayer starts, played in single player
 // What a Hudson run has been asked to do, read from the command line. Written 2026-11-04 for the AvP port.
 //
 // Hudson is a marine the camera follows, so that the game can be measured with nobody at the keyboard: see hudson.cpp. A run is asked for like this:
@@ -92,6 +94,8 @@ enum
 	kHudsonFewestSeconds = 10,
 	kHudsonMostSeconds = 14400,        // four hours
 	kHudsonDefaultSeconds = 1800,
+	kHudsonWalkWaitMs = 3000,         // a walk starts this long after the level starts, unless walkwait= says another time (HudsonPlan_WalkStartsAfterMs)
+	kHudsonWalkLongestMs = 30000,     // a walk that has not got there by now is given up (hudson.cpp WalkHim)
 	kHudsonMostRooms = 1000,           // more than any level has
 	kHudsonMostViews = 8,
 	kHudsonMostAliens = 50,
@@ -310,6 +314,16 @@ struct HudsonPlan
 	int walkLookSeconds;  // walklook=: once he's at walkto=, he looks this many seconds before the run ends (6 to 600), so what he sees there (a
 	                      // crouched eye at the water's line, crouchat=) can be watched for longer. 0: 6 seconds, as before. Needs walkfrom= and
 	                      // walkto=. Added 2026-12-05 for the AvP port
+	int walkBurst;        // walkburst=N: a row of N pictures, one every 200 ms by the game's clock from the moment he gets to walkto=, named walk-b01.png and on (1 to 30, so at most 6 s of them),
+	                      // for the look at something that takes a second (a drop of snow). Needs walkfrom=, walkto= and record=pictures; stands in for the two pictures at 2 and 5 seconds. 0: the two, as before
+	bool walkMark;        // walkmark=yes: once, 2 seconds after he gets to walkto=, the tester's mark key (F2) is pressed for him, so a run can try the mark and its picture. Needs walkfrom= and walkto=
+	int walkBurstStepMs;  // walkburststep=: the milliseconds between walkburst='s pictures (50 to 1000). 0: 200
+	int walkDwellSeconds; // walkdwell=N: the walk's first picture is taken N whole seconds after he gets to walkto=, not when he gets there (0 to 600); the later pictures of walkburst=
+	                      // follow from that first one as they do from the moment he gets there. 0, or no word: the pictures are taken as before. Needs walkfrom=, walkto= and record=pictures
+	                      // when it is more than 0
+	bool walkDwellSaid;   // walkdwell= was said (so saying it twice is refused, even when the first said 0)
+	int walkWaitSeconds;  // walkwait=N: the walk starts N whole seconds after the level starts, not 3 (0 to 600), so he walks through water that has had time to stand. Needs walkfrom= and walkto=
+	bool walkWaitSaid;    // walkwait= was said (so saying it twice is refused, even when the first said 0)
 	int difficulty;       // difficulty=: the game's number for it. Medium unless asked.
 	bool windowOnMainScreen; // screen=main: the window stays on the main screen. Otherwise, or with screen=second, it goes on the first screen that isn't the main one, if there is one
 	bool windowAway;      // screen=away: the window goes past every screen, so nobody sees it; pictures and films still record, as they read
@@ -323,6 +337,7 @@ struct HudsonPlan
 	char siegeRoom[kHudsonLongestWallName + 1]; // siege=: after the smoke test both players go to the room of this name, armed and unable to die, and the host keeps enemies coming. Nothing means none
 	char siegeFar[kHudsonLongestWallName + 1];  // siegefar=: the room a siege's xenoborgs are made in, further off, so that they have time to wake. Nothing means where the others come from
 	char customMap[kCustomMapNameMost + 1]; // custommap=: a custom map made for single player, played instead of level=, which still says who plays. Nothing means none
+	bool mapStartsAny;    // mapstarts=any, with custommap= and the game's -dev word: the map may be one with multiplayer starts, which the single-player list leaves out (custom_maps.h, A TEST RUN'S MAP WITH MULTIPLAYER STARTS). The run plays it in single player
 	bool menuReadAll;     // menuread=all, with custommap=: the Custom maps page reads every map it lists (its size and sum, its picture), each said in the run's lines
 	int levelStartSeconds; // levelstart=: the run ends, kHudsonExitNeverInLevel, if the level's first frame hasn't come within this many seconds, 10 to 600. 0: no such limit
 	char siegeFrom[kHudsonLongestWallName + 1]; // siegefrom=: the room a siege's enemies are made in, with _ for a space in its name. Nothing means the far side of siegeRoom
@@ -508,6 +523,9 @@ bool HudsonPlan_StopFileCounts(bool there, bool isFolder, bool isLink, long long
 
 // Reads what comes after -hudson, up to the next word starting with a dash. Gives back 0 if it's all good, or one of the reasons below.
 const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan);
+
+// How long after the level starts a walk may start, in milliseconds: walkwait= seconds when it was said, else kHudsonWalkWaitMs. hudson.cpp WalkHim reads its time here
+int HudsonPlan_WalkStartsAfterMs(const HudsonPlan *plan);
 
 // Why a plan was refused.
 extern const char *const kHudsonRefusedNotNameAndValue;
@@ -823,6 +841,8 @@ extern const char *const kHudsonRefusedCustomMapEmpty;
 extern const char *const kHudsonRefusedCustomMapName;
 // The words a run is refused with: "menuread= can only be all"
 extern const char *const kHudsonRefusedMenuReadValue;
+extern const char *const kHudsonRefusedMapStartsValue;
+extern const char *const kHudsonRefusedMapStartsWithoutCustomMap;
 // The words a run is refused with: "menuread=all reads the Custom maps page, so it needs custommap="
 extern const char *const kHudsonRefusedMenuReadWithoutCustomMap;
 // The words a run is refused with: "levelstart= is a whole number of seconds from 10 to 600"
@@ -889,6 +909,13 @@ extern const char *const kHudsonRefusedCrouchAtNotANumber;
 extern const char *const kHudsonRefusedCrouchAtWithPlay;
 // The words a run is refused with: "walklook= isn't a number of seconds from 6 to 600"
 extern const char *const kHudsonRefusedWalkLookNotANumber;
+extern const char *const kHudsonRefusedWalkDwellNotANumber;
+extern const char *const kHudsonRefusedWalkDwellWithoutWalk;
+extern const char *const kHudsonRefusedWalkDwellWithLookSun;
+extern const char *const kHudsonRefusedWalkDwellPastLook;
+extern const char *const kHudsonRefusedWalkWaitNotANumber;
+extern const char *const kHudsonRefusedWalkWaitWithoutWalk;
+extern const char *const kHudsonRefusedWalkWaitWithDieAt;
 // The words a run is refused with: "walklook= is how long he looks once he has walked, so it needs walkfrom= and walkto="
 extern const char *const kHudsonRefusedWalkLookWithoutWalk;
 // The words a run is refused with: "watchmost= is the most seconds of game time the watch plays, from 60 to 7200"

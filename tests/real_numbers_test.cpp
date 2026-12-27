@@ -188,6 +188,7 @@ int main()
 	TestDoubles();
 	TestTheConsolesDecimal();
 	TestTheNormalisersLength();
+	Check(IsNaN(NotANumberFloat()) && !IsRealNumber(NotANumberFloat()), "the one number that is none the game makes on purpose, NotANumberFloat, is none");
 
 	if (checksFailed)
 	{

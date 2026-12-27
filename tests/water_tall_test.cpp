@@ -1,0 +1,219 @@
+// The test for avpx/game/weather-water/water_tall.h: THE TALL PICTURE, where every sheet of the water lies one under the other with an empty row between.
+// What must hold: the rows of a tall picture and the first row of each sheet; which sheet a row belongs to, and that the rows between sheets belong to none; a
+// place's texel and a texel's place are each other's undoing, for every place of every sheet, and no two places share a texel; a sheet's numbers laid into a
+// tall picture come back out the same and leave the empty rows as they were; and numbers that are no map's, no sheet's or no place's give nothing (Tao 3: a
+// level gives the map's size and a table gives a place); and a place's name on the card (its texel's row x 1024 + x) taken apart in 32-bit numbers
+// gives that texel again, for every place of the largest map there can be. Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this, and the program gives back a
+// non-zero result if any check failed. It runs none of the game.
+
+#include <math.h>
+#include <stdio.h>
+
+#include <limits>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "card_sent_sound.h"
+#include "water_tall.h"
+
+static int checksRun = 0, checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+int main()
+{
+	printf("the rows\n");
+	{
+		Check(AvPxTall_Rows(171, 1) == 171 && AvPxTall_Rows(171, 2) == 343 && AvPxTall_Rows(171, 8) == 1375, "a map 171 cells along: one sheet 171 rows, two 343 (one empty row between), eight 1375");
+		Check(AvPxTall_FirstRow(171, 2, 0) == 0 && AvPxTall_FirstRow(171, 2, 1) == 172 && AvPxTall_FirstRow(171, 8, 7) == 1204, "the second sheet starts at row 172, the eighth of eight at 1204");
+		Check(AvPxTall_SheetOfRow(171, 2, 0) == 0 && AvPxTall_SheetOfRow(171, 2, 170) == 0 && AvPxTall_SheetOfRow(171, 2, 171) == -1 && AvPxTall_SheetOfRow(171, 2, 172) == 1 && AvPxTall_SheetOfRow(171, 2, 342) == 1,
+			"rows 0 to 170 are the first sheet's, row 171 is nobody's, rows 172 to 342 the second's");
+		Check(AvPxTall_SheetOfRow(171, 2, 343) == -1 && AvPxTall_SheetOfRow(171, 2, -1) == -1 && AvPxTall_SheetOfRow(171, 1, 171) == -1, "a row past the picture, or before it, is nobody's");
+	}
+
+	printf("a place and its texel\n");
+	{
+		int const cellsX = 5, cellsZ = 3, sheets = 3;
+		std::set<long long> texels;
+		bool back = true, inItsSheet = true;
+
+		for (long long place = 0; place < (long long)cellsX * cellsZ * sheets; place++)
+		{
+			int x = -1, row = -1;
+			bool const found = AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, place, &x, &row);
+
+			back = back && found && AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, x, row) == place;
+			inItsSheet = inItsSheet && found && AvPxTall_SheetOfRow(cellsZ, sheets, row) == (int)(place / (cellsX * cellsZ)) && x == (int)(place % cellsX);
+			texels.insert((long long)row * 1000 + x);
+		}
+
+		Check(back && texels.size() == (size_t)(cellsX * cellsZ * sheets), "every one of a small map's 45 places has a texel of its own, and that texel's place is the place again");
+		Check(inItsSheet, "and it lies in its own sheet's rows, at its own x");
+
+		int empties = 0, named = 0;
+
+		for (int row = 0; row < AvPxTall_Rows(cellsZ, sheets); row++)
+		{
+			for (int x = 0; x < cellsX; x++)
+			{
+				long long const place = AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, x, row);
+
+				empties += place < 0 ? 1 : 0;
+				named += place >= 0 ? 1 : 0;
+			}
+		}
+
+		Check(empties == 2 * cellsX && named == 45, "the two empty rows' ten texels are no place's");
+
+		int x = 7, row = 7;
+
+		Check(!AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, -1, &x, &row) && !AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, 45, &x, &row) && x == 7 && row == 7,
+			"a place under nothing, or one past the last, has no texel, and nothing is written");
+		Check(AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, 5, 0) == -1 && AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, -1, 0) == -1 && AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, 0, 11) == -1,
+			"a texel off the picture's side or past its last row is no place's");
+		Check(!AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, 0, nullptr, &row), "and with nowhere to write, nothing is asked");
+	}
+
+	printf("a map that does not fit\n");
+	{
+		int x = 0, row = 0;
+
+		Check(AvPxTall_Rows(0, 2) == 0 && AvPxTall_Rows(171, 0) == 0 && AvPxTall_Rows(171, 9) == 0 && AvPxTall_Rows(4097, 2) == 0 && AvPxTall_Rows(-3, 2) == 0,
+			"no rows for a map of no length, of a length past the most, or with no sheet or more than eight");
+		Check(AvPxTall_FirstRow(171, 2, 2) == -1 && AvPxTall_FirstRow(171, 2, -1) == -1, "a sheet past the last, or before the first, has no first row");
+		Check(!AvPxTall_TexelOfPlace(0, 3, 2, 0, &x, &row) && !AvPxTall_TexelOfPlace(5, 3, 9, 0, &x, &row) && AvPxTall_PlaceOfTexel(4097, 3, 2, 0, 0) == -1, "and such a map has neither texels nor places");
+	}
+
+	printf("a sheet's numbers laid into the tall picture and taken back\n");
+	{
+		int const cellsX = 4, cellsZ = 3, sheets = 2;
+		std::vector<float> const filler = { 0.0f, 0.0f, 1.0f, 9.0e8f };
+		std::vector<float> tall, first((size_t)cellsX * cellsZ * 4u), second((size_t)cellsX * cellsZ * 4u), out;
+
+		for (size_t i = 0; i < first.size(); i++)
+		{
+			first[i] = (float)i + 1.0f;
+			second[i] = -((float)i + 1.0f);
+		}
+
+		Check(AvPxTall_Start(cellsX, cellsZ, sheets, filler, &tall) && tall.size() == (size_t)cellsX * 7u * 4u, "a tall picture of two sheets of 4 by 3 has 4 by 7 texels");
+		Check(AvPxTall_Lay(first, cellsX, cellsZ, sheets, 0, 4u, &tall) && AvPxTall_Lay(second, cellsX, cellsZ, sheets, 1, 4u, &tall), "each sheet's numbers are laid in");
+
+		bool emptyKept = true;
+
+		for (int x = 0; x < cellsX; x++)
+		{
+			for (size_t k = 0; k < 4u; k++)
+			{
+				emptyKept = emptyKept && tall[((size_t)3 * cellsX + (size_t)x) * 4u + k] == filler[k];
+			}
+		}
+
+		Check(emptyKept, "the empty row between them keeps what it was started with: no ground, a ground's y far from any floor");
+		Check(AvPxTall_Take(tall, cellsX, cellsZ, sheets, 0, 4u, &out) && out == first && AvPxTall_Take(tall, cellsX, cellsZ, sheets, 1, 4u, &out) && out == second, "and each sheet's come back out as they went in");
+		Check(tall[0] == 1.0f && tall[((size_t)4 * cellsX) * 4u] == -1.0f, "the first sheet's first number is the picture's first; the second sheet's is at row 4");
+
+		std::vector<float> wrong((size_t)cellsX * cellsZ * 4u - 1u), kept = tall;
+
+		Check(!AvPxTall_Lay(wrong, cellsX, cellsZ, sheets, 0, 4u, &tall) && !AvPxTall_Lay(first, cellsX, cellsZ, sheets, 2, 4u, &tall) && !AvPxTall_Lay(first, cellsX, cellsZ, sheets, 0, 5u, &tall) && tall == kept,
+			"a sheet's list of the wrong size, a sheet that is none, or five numbers a cell: refused, and the picture as it was");
+		Check(!AvPxTall_Take(wrong, cellsX, cellsZ, sheets, 0, 4u, &out) && out.empty() && !AvPxTall_Take(tall, cellsX, cellsZ, sheets, 2, 4u, &out) && out.empty() && !AvPxTall_Take(tall, cellsX, cellsZ, sheets, 0, 4u, nullptr),
+			"a tall picture of the wrong size, or a sheet that is none: nothing taken");
+		Check(!AvPxTall_Start(cellsX, cellsZ, 9, filler, &tall) && tall.empty() && !AvPxTall_Start(cellsX, cellsZ, sheets, std::vector<float>(), &tall) && !AvPxTall_Start(cellsX, cellsZ, sheets, std::vector<float>(5u, 0.0f), &tall),
+			"and a picture is not started for a map that does not fit, nor with no filler or one of five numbers");
+
+		std::vector<float> one;
+
+		Check(AvPxTall_Start(cellsX, cellsZ, 1, std::vector<float>(1u, 0.0f), &one) && one.size() == (size_t)cellsX * cellsZ, "with ONE sheet the tall picture is the map's own size: nothing changes for snow, or for water with no cover");
+	}
+
+	printf("a place's name on the card\n");
+	{
+		// its texel's row x 1024 + x: taken apart again by a multiplication by 1 over 1024 and a floor, as the card's passes do it, in 32-bit numbers
+		int const sizes[3][3] = { { 264, 171, 2 }, { 511, 509, 2 }, { 512, 512, 8 } };
+		long long places = 0, wrong = 0;
+		float largest = 0.0f;
+
+		for (int s = 0; s < 3; s++)
+		{
+			int const cellsX = sizes[s][0], cellsZ = sizes[s][1], sheets = sizes[s][2];
+
+			for (long long place = 0; place < (long long)cellsX * cellsZ * sheets; place++)
+			{
+				int x = 0, row = 0;
+				float const name = AvPxTall_NameOfPlace(cellsX, cellsZ, sheets, place);
+				float const nameRow = floorf(name * (1.0f / 1024.0f)), nameX = name - nameRow * 1024.0f;
+
+				places++;
+				wrong += (AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, place, &x, &row) && nameRow == (float)row && nameX == (float)x && AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, (int)nameX, (int)nameRow) == place) ? 0 : 1;
+				largest = name > largest ? name : largest;
+			}
+		}
+
+		Check(places == 264LL * 171 * 2 + 511LL * 509 * 2 + 512LL * 512 * 8 && wrong == 0, "every place of a 264 by 171 map of two sheets, a 511 by 509 one of two and the largest there can be (512 by 512, eight sheets: "
+			+ std::to_string(places) + " places): its name taken apart in 32-bit numbers gives its own texel, in " + std::to_string(places - wrong));
+		Check(largest == 4102.0f * 1024.0f + 511.0f && largest < 16777216.0f, "the largest name is 4102 x 1024 + 511: far under where a 32-bit number stops counting by ones");
+		Check(AvPxTall_NameOfPlace(5, 3, 2, -1) == -1.0f && AvPxTall_NameOfPlace(5, 3, 2, 30) == -1.0f && AvPxTall_NameOfPlace(513, 3, 2, 0) == -1.0f, "a place that is none, or a map that does not fit, has no name");
+		Check(AvPxTall_Fits(512, 512, 8) && !AvPxTall_Fits(513, 512, 1) && !AvPxTall_Fits(512, 513, 1) && kAvPxTallMostCellsAside < kAvPxTallNameAcross, "a map fits to 512 cells aside, under the 1024 a name counts across by");
+
+		// a table's numbers made names where they stand: the marked numbers of each cell, the others left
+		std::vector<float> table = { 0.0f, 14.0f, -1.0f, 3.5f, 15.0f, 29.0f, 30.0f, 7.0f };   // two cells of four numbers, a map of 5 by 3 and two sheets (30 places)
+		float const none = std::numeric_limits<float>::quiet_NaN();
+
+		Check(AvPxTall_NameThePlaces(5, 3, 2, 4u, 7u, &table) && table[0] == 0.0f && table[1] == 2.0f * 1024.0f + 4.0f && table[2] == -1.0f && table[3] == 3.5f && table[4] == 4.0f * 1024.0f + 0.0f
+			&& table[5] == 6.0f * 1024.0f + 4.0f && table[6] == -1.0f && table[7] == 7.0f, "a table's places become names (place 14 is row 2, x 4; place 15 the second sheet's first, row 4; 29 its last, row 6), none stays none, a number past the last place becomes none, and a number not marked is left");
+
+		std::vector<float> hostile = { none, 1.0e30f, -1.0e30f, std::numeric_limits<float>::infinity() };
+
+		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &hostile) && hostile[0] == -1.0f && hostile[1] == -1.0f && hostile[2] == -1.0f && hostile[3] == -1.0f, "a number that is none, endless or past any place names nothing");
+
+		// A FALL OF ITS OWN in the table of neighbours: -(place + 2) becomes -(name + 2); in any other list it is none
+		std::vector<float> withFalls = { -2.0f, -16.0f, -31.0f, -32.0f, -1.0f, 14.0f, -3.5f, -1.0e30f }, notATable = withFalls;
+
+		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &withFalls, true) && withFalls[0] == -2.0f && withFalls[1] == -(2.0f * 1024.0f + 4.0f + 2.0f) && withFalls[2] == -(6.0f * 1024.0f + 4.0f + 2.0f)
+			&& withFalls[3] == -1.0f && withFalls[4] == -1.0f && withFalls[5] == 2.0f * 1024.0f + 4.0f && withFalls[7] == -1.0f,
+			"in the table of neighbours a fall of its own keeps its mark on the name (to place 0: -2; to place 14: -(row 2, x 4, and 2); to the last place 29); one to a place past the last, and one past any number, are none");
+		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &notATable) && notATable[0] == -1.0f && notATable[1] == -1.0f && notATable[5] == 2.0f * 1024.0f + 4.0f, "in any other list a number under -1 is none");
+
+		std::vector<float> odd(7u, 0.0f), kept = odd;
+
+		Check(!AvPxTall_NameThePlaces(5, 3, 2, 4u, 15u, &odd) && odd == kept && !AvPxTall_NameThePlaces(5, 3, 9, 1u, 1u, &odd) && !AvPxTall_NameThePlaces(5, 3, 2, 4u, 15u, nullptr), "a list that is not whole cells, or a map that does not fit, is left as it is");
+	}
+
+	// THE WAY A PICTURE IS SENT (snow_card_draw.cpp SendTall): the sheets' numbers laid, a cell holding a number that may not be sent made no cell, THEN the places
+	// named. A table of 3 by 2 cells and two sheets (5 rows, the third empty); the second sheet's last cell holds a number that is none
+	{
+		float const none = std::numeric_limits<float>::quiet_NaN();
+		std::vector<float> next0(24u, -1.0f), next1(24u, -1.0f), picture;
+
+		next0[0] = 1.0f; next0[4] = 0.0f; next0[5] = 2.0f; next0[8] = 1.0f; next0[9] = 11.0f;   // (cell 2 names the second sheet's last cell: place 11)
+		next1[20] = 2.0f; next1[21] = none;
+
+		bool const laidOut = AvPxTall_Start(3, 2, 2, { -1.0f, -1.0f, -1.0f, -1.0f }, &picture) && AvPxTall_Lay(next0, 3, 2, 2, 0, 4u, &picture) && AvPxTall_Lay(next1, 3, 2, 2, 1, 4u, &picture);
+		long long const laid = AvPxSent_LayNoCell(picture.data(), 15u, 4, kAvPxSentNone, nullptr);
+		bool const named = AvPxTall_NameThePlaces(3, 2, 2, 4u, 15u, &picture);
+		bool sound = true;
+
+		for (float number : picture)
+		{
+			sound = sound && AvPxSent_MayBeSent(number);
+		}
+
+		Check(laidOut && named && laid == 1 && sound, "a table of two sheets with a number that is none in one cell, sent the way the card sends it: 1 cell laid as no cell, and the picture holds only numbers fit to send");
+		Check(picture[(4u * 3u + 2u) * 4u] == -1.0f && picture[(4u * 3u + 2u) * 4u + 1u] == -1.0f, "that cell names no neighbour on any side: the sound number beside the one that is none went with it");
+		Check(picture[0] == 0.0f * 1024.0f + 1.0f && picture[4] == 0.0f && picture[5] == 2.0f && picture[8] == 1.0f && picture[9] == 4.0f * 1024.0f + 2.0f, "and the other cells' places are named as ever (the second sheet's last cell is row 4, x 2)");
+	}
+
+	printf("%d checks, %d failed\n", checksRun, checksFailed);
+	return checksFailed == 0 ? 0 : 1;
+}

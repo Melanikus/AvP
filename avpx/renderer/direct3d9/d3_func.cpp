@@ -75,6 +75,8 @@
 #include "plain_write_picture.h"   // a picture is written only through plain_write.h, never through a link (card 6, Tao 1)
 #include "underwater_view.h"   // the look under AvPx's water: its pair of shaders, loaded with the others (added 2026-12-05 for the AvP port)
 #include "device_reset_hooks.h"   // what else lives on the card alone, let go in ReleaseVolatileResources
+#include "height_fog.h"   // the height fog's readable depth buffer, set at a frame's start (added 2026-12-22 for the AvP port)
+#include "snow_tint.h"    // the snow's alpha test: the frame right after the snow, put back at the scene's end (added 2026-12-22 for the AvP port)
 #include "hudson.h"
 #include "window_slot.h"
 #include "surface_normals.h"
@@ -85,6 +87,9 @@
 #include "texture_relief.h"
 #include "shader_model.h"
 #include "shader_built_in.h"   // the shaders compiled while the game was built (TakeTheBuiltInShader)
+#include "card_shader_limits.h"   // the one line the log says about what the card says it can run (added 2026-12-24 for the AvP port)
+#include "shader_folder.h"   // which shaders folder this exe reads: its own shaders-<name> beside the game, or shaders (added 2026-12-23 for the AvP port)
+#include "shader_refuse.h"   // the developer's word that makes the game take some shaders as refused by the card (-rendershaderrefuse=; added 2026-12-23 for the AvP port)
 #include "shader_include.h"   // what a shader compiled from the shaders folder may #include (FileInclude; added 2026-12-18 for the AvP port)
 #include "FileStream.h"   // a picture file read by name (R_CreateTextureFromFile; added 2026-12-18 for the AvP port)
 #include "sha256_stream.h"
@@ -164,11 +169,12 @@ D3DINFO d3d;
 // usingStencil: no code reads it now.
 bool usingStencil = false;
 
-// Always this folder beside the game. It used to come from the settings file, and a file someone shared could point it at another computer, so that the game fetched
-// shaders from there and ran them. tests/settings_file_test.cpp keeps it out.
-static const std::string shaderPath = "shaders/";
+// The shaders folder is "shaders/" beside the game, or "shaders-<name>/" for an exe named AvPx-<name>.exe, when that folder is there (shader_folder.h). It used to come from
+// the settings file, and a file someone shared could point it at another computer, so that the game fetched shaders from there and ran them. It is worked out from the exe's
+// own file name alone, and tests/settings_file_test.cpp keeps the settings file, the command line and the environment out of it. Each function that needs it asks for it
+// when it runs (ShaderFolder_ForThisExe), after the switch to the game folder.
 
-// R_SetShaderTextSource (renderer.h): null in the game, so shaders come from shaderPath; the level editor sets it to its own baked-in text
+// R_SetShaderTextSource (renderer.h): null in the game, so shaders come from the shaders folder; the level editor sets it to its own baked-in text
 static R_ShaderTextSource shaderTextSource = nullptr;
 
 // R_SetShaderTextSource: see renderer.h and the line above.
@@ -244,6 +250,7 @@ namespace
 			return true;
 		}
 
+		std::string const &shaderPath = ShaderFolder_ForThisExe();
 		std::string why;
 		HANDLE const file = PlainRead_Open(shaderPath.substr(0, shaderPath.size() - 1), name, &why);   // the folder: shaderPath without its /
 
@@ -850,6 +857,10 @@ bool R_BeginScene()
 
 	saidBeginFailed = false;
 
+	// The height fog's depth buffer, one the card can read as a picture, set as the frame's while the fog is on (height_fog.h), so the frame is cleared
+	// and drawn on it; the game's own is put back when the fog is off. Added 2026-12-22 for the AvP port (the rain and snow proof of concept)
+	HeightFog_BeforeClear();
+
 	LastError = d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(0,0,0), 1.0f, 0);
 	if (FAILED(LastError))
 	{
@@ -880,6 +891,10 @@ bool R_EndScene()
 	{
 		return true;
 	}
+
+	// The snow's alpha test (snow_tint.h, -dev -rendersnowalphatest): the frame as it stood right after the snow, put back over all that was drawn
+	// after it (the fog, the flakes, the particles, the gun, the HUD), so the picture shows only the red level and the blue snow. Nothing otherwise
+	AvPxSnowAlphaTest_PutTheFrameBack();
 
 	LastError = d3d.lpD3DDevice->EndScene();
 	if (FAILED(LastError))
@@ -1925,6 +1940,8 @@ bool R_ReleaseVertexDeclaration(class VertexDeclaration &declaration)
 // log says why.
 bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexShader, VertexDeclaration *vertexDeclaration)
 {
+	std::string const &shaderPath = ShaderFolder_ForThisExe();
+
 	// none in a run with no screen (R_CreateVertexBuffer says why): nothing is compiled
 	if (Headless)
 	{
@@ -1969,10 +1986,13 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 		return false;
 	}
 
-	LastError = d3d.lpD3DDevice->CreateVertexShader((DWORD*)pCode->GetBufferPointer(), &vertexShader.shader);
+	// -dev -rendershaderrefuse= (shader_refuse.h): a shader on the developer's list is not asked of the device, and what follows is what a card that refuses it
+	// gets (the failure, the log line and the two things let go of below), so a run can show the level drawn without what the shader makes
+	bool const refusedByTheWord = ShaderRefuse_Asks(ShaderRefuse_Asked(), fileName);
+	LastError = refusedByTheWord ? D3DERR_NOTAVAILABLE : d3d.lpD3DDevice->CreateVertexShader((DWORD*)pCode->GetBufferPointer(), &vertexShader.shader);
 	if (FAILED(LastError))
 	{
-		LogErrorString("CreateVertexShader failed for '" + actualPath + "'", __LINE__, kThisFile);
+		LogErrorString(refusedByTheWord ? "CreateVertexShader refused for '" + actualPath + "' (the developer's -rendershaderrefuse= word: the device was not asked)" : "CreateVertexShader failed for '" + actualPath + "'", __LINE__, kThisFile);
 
 		// A card with no shader model 3 ends up here, once for each shader that needs it, so these two are given back.
 		pCode->Release();
@@ -2035,6 +2055,8 @@ bool R_CreateVertexShader(const std::string &fileName, r_VertexShader &vertexSha
 // R_CreatePixelShader: the same for a pixel shader.
 bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader)
 {
+	std::string const &shaderPath = ShaderFolder_ForThisExe();
+
 	// none in a run with no screen (R_CreateVertexBuffer says why): nothing is compiled
 	if (Headless)
 	{
@@ -2079,10 +2101,12 @@ bool R_CreatePixelShader(const std::string &fileName, r_PixelShader &pixelShader
 		return false;
 	}
 
-	LastError = d3d.lpD3DDevice->CreatePixelShader((DWORD*)pCode->GetBufferPointer(), &pixelShader.shader);
+	// as for the vertex shader above
+	bool const refusedByTheWord = ShaderRefuse_Asks(ShaderRefuse_Asked(), fileName);
+	LastError = refusedByTheWord ? D3DERR_NOTAVAILABLE : d3d.lpD3DDevice->CreatePixelShader((DWORD*)pCode->GetBufferPointer(), &pixelShader.shader);
 	if (FAILED(LastError))
 	{
-		LogErrorString("CreatePixelShader failed for '" + actualPath + "'", __LINE__, kThisFile);
+		LogErrorString(refusedByTheWord ? "CreatePixelShader refused for '" + actualPath + "' (the developer's -rendershaderrefuse= word: the device was not asked)" : "CreatePixelShader failed for '" + actualPath + "'", __LINE__, kThisFile);
 
 		// the same as for a vertex shader, above
 		pCode->Release();
@@ -3284,6 +3308,9 @@ bool InitialiseDirect3D()
 		d3d.lpD3DDevice->GetDeviceCaps(&d3dCaps);
 	}
 
+	// what the card says it can run, in one plain line (a run with no screen gives the zeros it was made with: "none given"); nothing is decided from it here
+	LogString(CardShaderLimits_Line(d3dCaps.VertexShaderVersion, d3dCaps.PixelShaderVersion, d3dCaps.MaxVertexShader30InstructionSlots, d3dCaps.MaxPixelShader30InstructionSlots, d3dCaps.MaxTextureWidth, d3dCaps.MaxTextureHeight));
+
 	// set this to true initially
 	d3d.supportsShaders = true;
 
@@ -3512,6 +3539,9 @@ void ReleaseDirect3D()
 	delete d3d.waterDecl;
 	delete d3d.waterEdgeDecl;
 	delete d3d.rainDecl;
+	delete d3d.floodSnowDecl;
+	delete d3d.waterSurfaceDecl;
+	delete d3d.snowCurtainDecl;
 
 	delete d3d.volumeDecl;
 	delete d3d.volumeCutDecl;

@@ -510,14 +510,14 @@ static void CheckTheShapes()
 
 static void CheckJ()
 {
-	Check(ViewRound_DevStep(kViewPlaceNormals, false, false) == kViewPlaceLines, "after NORMALS, J gets the lines");
+	Check(ViewRound_DevStep(kViewPlaceNormals, false, false, true) == kViewPlaceLines, "after NORMALS, J gets the lines");
 	Check(ViewPlace_View(kViewPlaceLines) == 1 && (ViewPlace_Holds(kViewPlaceLines) & kViewHoldsLines) != 0, "on the real picture: the view is FINAL, and the place holds the lines");
-	Check(ViewRound_DevStep(kViewPlaceLines, true, false) == kViewPlaceNormals, "back from them is NORMALS again");
-	Check((ViewPlace_Holds(ViewRound_DevStep(kViewPlaceLines, false, false)) & kViewHoldsLines) == 0 && (ViewPlace_Holds(ViewRound_DevStep(kViewPlaceLines, true, false)) & kViewHoldsLines) == 0,
+	Check(ViewRound_DevStep(kViewPlaceLines, true, false, true) == kViewPlaceNormals, "back from them is NORMALS again");
+	Check((ViewPlace_Holds(ViewRound_DevStep(kViewPlaceLines, false, false, true)) & kViewHoldsLines) == 0 && (ViewPlace_Holds(ViewRound_DevStep(kViewPlaceLines, true, false, true)) & kViewHoldsLines) == 0,
 		"and the place either side of them does not hold them, so leaving turns them off");
 
 	// LIGHTING and SHADOWS can take the view to OFF while the lines are on
-	Check(ViewPlace_Of(0, true) == kViewPlaceLines && ViewRound_DevStep(ViewPlace_Of(0, true), false, false) != kViewPlaceLines, "J from there still leaves them");
+	Check(ViewPlace_Of(0, true, 0) == kViewPlaceLines && ViewRound_DevStep(ViewPlace_Of(0, true, 0), false, false, true) != kViewPlaceLines, "J from there still leaves them");
 }
 
 static void CheckTheGame()

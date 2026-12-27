@@ -5,13 +5,14 @@
 #include <math.h>
 
 #include "avpx_water_card.h"
+#include "real_numbers.h"   // IsNaN, IsRealNumber: a number that isn't one, told by its bits (the release build's fast rules can't be trusted to)
 
 namespace
 {
 	// A number held inside 16 bits (-32767 to 32767), rounded to the nearest whole one; one that isn't a number (NaN) is `otherwise`
 	short StreamHeld(double v, short otherwise)
 	{
-		if (!(v == v))
+		if (IsNaN(v))
 		{
 			return otherwise;
 		}
@@ -39,7 +40,8 @@ namespace
 	// A place inside the world AvPx reads (kAvPxRoofFarthest), and a number
 	bool StreamPlaceFits(double x, double z)
 	{
-		return fabs(x) <= (double)kAvPxRoofFarthest && fabs(z) <= (double)kAvPxRoofFarthest;
+		// the bits first: under the release build's fast rules the 64-bit compiler makes "fabs(x) <= far" true for a number that is none
+		return IsRealNumber(x) && IsRealNumber(z) && fabs(x) <= (double)kAvPxRoofFarthest && fabs(z) <= (double)kAvPxRoofFarthest;
 	}
 
 	// The calm byte at (x, z): AvPxWaterCalm_At times 255, rounded; 255 (open) for a place past the world or a calm that isn't a number
@@ -47,7 +49,7 @@ namespace
 	{
 		double const calm = StreamPlaceFits(x, z) ? AvPxWaterCalm_At(edges.calm, x, z) : 1.0;
 
-		return (short)(!(calm == calm) ? 255 : lround((calm < 0.0 ? 0.0 : (calm > 1.0 ? 1.0 : calm)) * 255.0));
+		return (short)(IsNaN(calm) ? 255 : lround((calm < 0.0 ? 0.0 : (calm > 1.0 ? 1.0 : calm)) * 255.0));
 	}
 
 	// Where corner (i, j) of a tile lies: x0 + min(i x square, reachX), z0 + min(j x square, reachZ), as water.vsh places it (64 bits)

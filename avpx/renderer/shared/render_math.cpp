@@ -17,6 +17,7 @@
 #ifndef USE_D3D9
 
 #include "render_math.h"
+#include "real_numbers.h"   // NotANumberFloat: the edges' answer, made from its bits
 
 #include <math.h>
 
@@ -42,7 +43,7 @@ namespace
 		return (r + r) - x * r * r;
 #else
 		// what the estimate and the step make of a zero, so the answers at the edges are the same: not-a-number
-		return (x == 0.0f) ? nanf("") : 1.0f / x;
+		return (x == 0.0f) ? NotANumberFloat() : 1.0f / x;
 #endif
 	}
 
@@ -55,7 +56,7 @@ namespace
 		return 0.5f * r * (3.0f - x * r * r);
 #else
 		// what the estimate and the step make of an infinity, so the answers at the edges are the same: not-a-number
-		return (x == INFINITY) ? nanf("") : 1.0f / sqrtf(x);
+		return (x == INFINITY) ? NotANumberFloat() : 1.0f / sqrtf(x);
 #endif
 	}
 }
