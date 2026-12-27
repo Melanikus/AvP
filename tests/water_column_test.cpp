@@ -1,0 +1,245 @@
+// The test for the water column (avpx/game/weather-water/water_column.h: the water that falls from a source to the floor it pours onto, drawn as a round
+// column). Written 2026-12-27 for the AvP port.
+// The rows run the header's own sums, which the column's vertex shader has line for line (avpx/shaders/hlsl/floodSnowColumn.vsh): the speed water leaves a
+// mouth at, its speed and the column's width after a fall, the moment a streak left the mouth; which sources get a column and where it stands; the grid every
+// column is drawn with; and numbers that are no numbers. Heights are y in mm, y grows DOWN as in the level.
+//
+// Each check prints "ok" or "FAILED"; the last line says "<n> checks, <m> failed", and the test gives back 1 when any failed.
+
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <string>
+#include <vector>
+
+#include "water_column.h"
+
+static int checks = 0, checksFailed = 0;
+
+static void Check(bool ok, std::string const &what)
+{
+	checks++;
+	checksFailed += ok ? 0 : 1;
+	printf("  %s  %s\n", ok ? "ok    " : "FAILED", what.c_str());
+}
+
+static bool Near(double a, double b, double within = 1.0e-6)
+{
+	return a >= b - within && a <= b + within;
+}
+
+// a map of cellsX x cellsZ cells of 1 m at the world's middle, one sheet, every cell real ground at groundY that holds 10 m
+static std::vector<float> Sheet(int cellsX, int cellsZ, float groundY)
+{
+	std::vector<float> cells((size_t)cellsX * (size_t)cellsZ * 4u);
+
+	for (size_t c = 0; c < (size_t)cellsX * (size_t)cellsZ; c++)
+	{
+		cells[c * 4u + 0u] = 1.0f;
+		cells[c * 4u + 1u] = 1.0f;
+		cells[c * 4u + 2u] = 10000.0f;
+		cells[c * 4u + 3u] = groundY;
+	}
+
+	return cells;
+}
+
+int main()
+{
+	using namespace AvPxWaterColumn;
+
+	float none;
+	uint32_t const noneBits = 0x7fc00000u;
+
+	memcpy(&none, &noneBits, sizeof(none));
+
+	printf("falling water's own sums\n");
+	{
+		// 1000 litres a second through a mouth of 500 mm radius: a cubic metre a second over 0.785 square metres is 1.273 m a second
+		Check(Near(StartSpeed(1000.0, 500.0), 1273.2395447, 1.0e-3), "1000 litres a second through a mouth of 500 mm radius leave it at 1273 mm a second");
+		Check(Near(StartSpeed(1.0, 2000.0), kLeastStartSpeed), "a mouth far wider than its flow still lets the water go at the least speed, 300 mm a second");
+		Check(Near(SpeedAt(1000.0, 0.0), 1000.0), "at the mouth the speed is the start speed");
+		// from rest-like 300 mm a second, 5 m down: the root of (90,000 + 2 x 9810 x 5000) = 9909.09
+		Check(Near(SpeedAt(300.0, 5000.0), sqrt(90000.0 + 2.0 * 9810.0 * 5000.0), 1.0e-6) && Near(SpeedAt(300.0, 5000.0), 9909.0867, 1.0e-3), "after 5 m the water runs at 9.9 m a second");
+		Check(SpeedAt(1000.0, 2000.0) > SpeedAt(1000.0, 1000.0) && SpeedAt(1000.0, 1000.0) > SpeedAt(1000.0, 0.0), "it runs faster the further it has fallen");
+		Check(Near(ShareAt(2000.0, 0.0), 1.0), "at the mouth the column is as wide as the mouth");
+		// the same water through each height: area x speed is the same, so the radius goes by the root of (start speed / speed)
+		Check(Near(ShareAt(8000.0, 1000.0), sqrt(8000.0 / SpeedAt(8000.0, 1000.0)), 1.0e-9) && ShareAt(8000.0, 1000.0) < 1.0 && ShareAt(8000.0, 1000.0) > 0.9,
+			"a fast, full column barely thins in a metre (the same water passes every height each second)");
+		Check(Near(ShareAt(300.0, 20000.0), kLeastShare), "a slow one thins to the least share of its mouth and no further");
+		Check(ShareAt(1000.0, 500.0) >= ShareAt(1000.0, 1500.0) && ShareAt(1000.0, 1500.0) >= ShareAt(1000.0, 6000.0), "it never widens on the way down");
+		Check(Near(TimeTo(1000.0, 0.0), 0.0) && Near(TimeTo(300.0, 5000.0), (9909.0867 - 300.0) / 9810.0, 1.0e-6), "the fall to a place takes (its speed there - the start speed) / g: 5 m from the least speed, 0.98 s");
+		// the moment a streak left the mouth is the same along its whole way down: the place it has reached after t seconds is where TimeTo gives t
+		double const fallenIn1s = 1000.0 * 1.0 + 0.5 * kGravity * 1.0 * 1.0;
+
+		Check(Near(TimeTo(1000.0, fallenIn1s), 1.0, 1.0e-9), "a streak that left a second ago is where a second's fall puts it (start speed x 1 + half g)");
+		// a column's ropes are 0.6 of its radius across, from 60 to 600 mm: round a 500 mm column 2 pi x 500 / 300 = 10.5, so 10; round 50 mm, 2 pi x 50 / 60 = 5.2, so 5
+		Check(RopesAround(500.0) == 10 && RopesAround(50.0) == 5 && RopesAround(5000.0) == 52 && RopesAround(5.0) == 4, "ropes go round a column a whole number of times, at least 4: 10 round a 500 mm radius");
+		Check(kPatternDown % (int)kRopesASecond == 0 && (3600 * (int)kRopesASecond) % kPatternDown == 0 && kPatternDown % 4 == 0, "the ropes' pattern repeats a whole number of times in the clock's hour, so its wrap shows no jump, and a whole number of the finer pattern's four");
+		// 200 litres a second at the least speed fill 0.2 / 0.3 = 0.667 square metres: a radius of 460.7 mm
+		Check(Near(ColumnRadius(200.0, 2000.0), sqrt(200.0e6 / (3.14159265358979323846 * 300.0)), 1.0e-9) && Near(ColumnRadius(200.0, 2000.0), 460.6589, 1.0e-3), "200 litres a second from a mouth of 2 m radius fall as a column of 461 mm radius: the mouth is not filled");
+		Check(Near(ColumnRadius(100000.0, 2000.0), 2000.0) && Near(ColumnRadius(200.0, 100.0), 100.0), "a mouth its litres fill at the least speed or faster gives a column as wide as itself");
+		Check(Near(ColumnRadius(0.0001, 500.0), kLeastColumn) && ColumnRadius(1.0, 500.0) < ColumnRadius(10.0, 500.0), "a trickle is the thinnest column, 5 mm; more litres, a wider one");
+	}
+
+	printf("which sources get a column, and where it stands\n");
+	{
+		using AvPxWaterTaps::Ask;
+		using AvPxWaterTaps::Laid;
+
+		std::vector<std::vector<float> > taps;
+		std::vector<Laid> laid;
+		std::vector<Fall> falls;
+		Ask source;
+
+		source.kind = AvPxWaterTaps::kSource;
+		source.x = 4500.0;
+		source.y = -3000.0;
+		source.z = 4500.0;
+		source.litres = 200.0;
+		source.radius = 500.0;
+
+		Ask drain = source;
+
+		drain.kind = AvPxWaterTaps::kDrain;
+		drain.x = 1500.0;
+
+		// a floor at y 0, the source 3 m over it
+		Check(AvPxWaterTaps::Lay(8, 8, 0.0, 0.0, 1000.0, { Sheet(8, 8, 0.0f) }, { source, drain }, &taps, &laid) && laid.size() == 2u && laid[0].hasFoot && Near(laid[0].footY, 0.0),
+			"laying a source 3 m over a floor says the floor it lands on");
+		MakeFalls({ source, drain }, laid, &falls);
+		Check(falls.size() == 1u && Near(falls[0].x, 4500.0) && Near(falls[0].y, -3000.0) && Near(falls[0].z, 4500.0) && Near(falls[0].footY, 0.0) && Near(falls[0].radius, ColumnRadius(200.0, 500.0)) && falls[0].radius < 500.0 && Near(falls[0].litres, 200.0),
+			"a source gets one column from its mouth to that floor, as wide as its litres make it; a drain gets none");
+
+		// two floors, one under the other: the source between them lands on the lower; over both, on the upper
+		std::vector<float> upper = Sheet(8, 8, -1000.0f), lower = Sheet(8, 8, 2000.0f);
+		Ask between = source;
+
+		between.y = 500.0;
+		Check(AvPxWaterTaps::Lay(8, 8, 0.0, 0.0, 1000.0, { upper, lower }, { source, between }, &taps, &laid) && laid[0].hasFoot && Near(laid[0].footY, -1000.0) && laid[1].hasFoot && Near(laid[1].footY, 2000.0),
+			"over two floors it lands on the upper; between them, on the lower");
+		MakeFalls({ source, between }, laid, &falls);
+		Check(falls.size() == 2u && Near(falls[0].footY - falls[0].y, 2000.0) && Near(falls[1].footY - falls[1].y, 1500.0), "and each column is as tall as its own fall: 2 m and 1.5 m");
+
+		// its own cell has no ground (a hole), the cells round it do: it lands on the lowest of those
+		std::vector<float> holed = Sheet(8, 8, 0.0f);
+		Ask wide = source;
+
+		wide.radius = 1500.0;
+		holed[(4u * 8u + 4u) * 4u + 0u] = 0.0f;                    // cell (4, 4), the source's own, has no ground
+		holed[(4u * 8u + 5u) * 4u + 3u] = 700.0f;                  // cell (5, 4) is a step down
+		Check(AvPxWaterTaps::Lay(8, 8, 0.0, 0.0, 1000.0, { holed }, { wide }, &taps, &laid) && laid[0].hasFoot && Near(laid[0].footY, 700.0), "with no ground in its own cell it lands on the lowest ground of the cells round it");
+
+		// its own cell's ground wins over a lower neighbour's
+		std::vector<float> stepped = Sheet(8, 8, 0.0f);
+
+		stepped[(4u * 8u + 5u) * 4u + 3u] = 700.0f;
+		Check(AvPxWaterTaps::Lay(8, 8, 0.0, 0.0, 1000.0, { stepped }, { wide }, &taps, &laid) && laid[0].hasFoot && Near(laid[0].footY, 0.0), "its own cell's ground is the floor it lands on, though a neighbour's is lower");
+
+		// no column: at its floor, under it, a fall past the most, no litres, no cell
+		Ask atFloor = source, tooHigh = source, dry = source, off = source;
+
+		atFloor.y = -20.0;
+		tooHigh.y = -250000.0;
+		dry.litres = 0.0;
+		off.x = 900000.0;
+		Check(AvPxWaterTaps::Lay(8, 8, 0.0, 0.0, 1000.0, { Sheet(8, 8, 0.0f) }, { atFloor, tooHigh, dry, off }, &taps, &laid), "four sources that should draw nothing are laid");
+		MakeFalls({ atFloor, tooHigh, dry, off }, laid, &falls);
+		Check(falls.empty(), "no column for a source 20 mm over its floor, one 250 m over it, one of no litres, and one off the map");
+
+		// more sources than the most: only the first kMost, in the order asked
+		std::vector<Ask> many((size_t)kMost + 4u, source);
+		std::vector<Laid> manyLaid((size_t)kMost + 4u);
+
+		for (size_t i = 0; i < many.size(); i++)
+		{
+			many[i].litres = 10.0 + (double)i;
+			manyLaid[i].cells = 1;
+			manyLaid[i].hasFoot = true;
+			manyLaid[i].footY = 0.0;
+		}
+
+		MakeFalls(many, manyLaid, &falls);
+		Check((int)falls.size() == kMost && Near(falls[0].litres, 10.0) && Near(falls[(size_t)kMost - 1u].litres, 10.0 + (double)(kMost - 1)), "of more sources than the most, the first sixteen get a column, in the order asked");
+
+		// the two lists of different lengths: nothing past the shorter; nowhere to put them: nothing done
+		manyLaid.resize(2u);
+		MakeFalls(many, manyLaid, &falls);
+		Check(falls.size() == 2u, "nothing is read past the shorter of the two lists");
+		MakeFalls(many, manyLaid, nullptr);
+		Check(true, "and with nowhere to put the columns nothing is done");
+	}
+
+	printf("the grid every column is drawn with\n");
+	{
+		std::vector<float> corners;
+
+		MakeGrid(&corners);
+
+		bool inside = true, closes = false, reachesFoot = false, startsAtMouth = false;
+
+		for (size_t i = 0; i + 1u < corners.size(); i += 2u)
+		{
+			inside = inside && corners[i] >= 0.0f && corners[i] <= 1.0f && corners[i + 1u] >= 0.0f && corners[i + 1u] <= 1.0f;
+			closes = closes || corners[i] == 1.0f;
+			reachesFoot = reachesFoot || corners[i + 1u] == 1.0f;
+			startsAtMouth = startsAtMouth || corners[i + 1u] == 0.0f;
+		}
+
+		Check(corners.size() == (size_t)kAround * (size_t)kDown * 12u, "two triangles a square, three corners each, two numbers a corner: 32 x 32 squares are 12,288 numbers");
+		Check(inside && closes && reachesFoot && startsAtMouth, "every corner is from 0 to 1 round and down; the last column is at 1 (the column closes), the rows run from the mouth to the floor");
+		MakeGrid(nullptr);
+		Check(true, "with nowhere to put the grid nothing is done");
+	}
+
+	printf("numbers that are no numbers\n");
+	{
+		Check(Near(StartSpeed((double)none, 500.0), kLeastStartSpeed) && Near(StartSpeed(100.0, (double)none), kLeastStartSpeed) && Near(StartSpeed(-5.0, 500.0), kLeastStartSpeed),
+			"litres or a radius that is no number, or litres under 0, give the least start speed");
+		Check(Near(SpeedAt((double)none, 1000.0), SpeedAt(kLeastStartSpeed, 1000.0)) && Near(SpeedAt(1000.0, (double)none), 1000.0) && Near(SpeedAt(1000.0, -400.0), 1000.0),
+			"a start speed that is none counts as the least; a fall that is none or under 0 counts as no fall");
+		Check(ShareAt((double)none, (double)none) >= kLeastShare && ShareAt((double)none, (double)none) <= 1.0 && TimeTo((double)none, (double)none) >= 0.0 && TimeTo((double)none, (double)none) < 1.0,
+			"and the width and the time made from them are still real numbers in their ranges");
+		Check(RopesAround((double)none) == RopesAround(kLeastColumn) && RopesAround(-1.0) >= 4, "a radius that is none gives the thinnest column's count of ropes");
+		Check(Near(ColumnRadius((double)none, 500.0), kLeastColumn) && Near(ColumnRadius(200.0, (double)none), kLeastColumn), "litres or a mouth that is no number give the thinnest column");
+
+		using AvPxWaterTaps::Ask;
+		using AvPxWaterTaps::Laid;
+
+		Ask bad;
+
+		bad.kind = AvPxWaterTaps::kSource;
+		bad.x = 4500.0;
+		bad.y = -3000.0;
+		bad.z = 4500.0;
+		bad.litres = 200.0;
+		bad.radius = 500.0;
+
+		Laid found;
+
+		found.cells = 1;
+		found.hasFoot = true;
+		found.footY = 0.0;
+
+		std::vector<Fall> falls;
+		Ask badX = bad, badY = bad, badZ = bad, badLitres = bad, badRadius = bad;
+		Laid badFoot = found;
+
+		badX.x = (double)none;
+		badY.y = (double)none;
+		badZ.z = (double)none;
+		badLitres.litres = (double)none;
+		badRadius.radius = (double)none;
+		badFoot.footY = (double)none;
+		MakeFalls({ badX, badY, badZ, badLitres, badRadius, bad }, { found, found, found, found, found, badFoot }, &falls);
+		Check(falls.empty(), "a source whose place, litres, radius or floor is no number gets no column (each in turn)");
+		MakeFalls({ bad }, { found }, &falls);
+		Check(falls.size() == 1u, "and the same source with every number real gets its column: the row above can fail");
+	}
+
+	printf("%d checks, %d failed\n", checks, checksFailed);
+
+	return checksFailed ? 1 : 0;
+}

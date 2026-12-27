@@ -2055,7 +2055,8 @@ int main()
 		static Whole const wholes[] = { { "floodSnowGround.vsh", "vs_main", "vs_3_0" }, { "floodSnowSnow.psh", "ps_main", "ps_3_0" }, { "floodSnowWall.psh", "ps_main", "ps_3_0" },
 			{ "floodSnow.vsh", "vs_main", "vs_3_0" }, { "floodSnowBalls.vsh", "vs_main", "vs_3_0" }, { "floodSnowCornice.vsh", "vs_main", "vs_3_0" }, { "floodSnowCurtain.vsh", "vs_main", "vs_3_0" },
 			{ "floodSnowVolume.vsh", "vs_main", "vs_3_0" }, { "floodSnowWall.vsh", "vs_main", "vs_3_0" }, { "floodSnowWater.vsh", "vs_main", "vs_3_0" },
-			{ "waterSurface.vsh", "vs_main", "vs_3_0" }, { "waterSurface.psh", "ps_main", "ps_3_0" } };
+			{ "waterSurface.vsh", "vs_main", "vs_3_0" }, { "waterSurface.psh", "ps_main", "ps_3_0" },
+			{ "floodSnowColumn.vsh", "vs_main", "vs_3_0" }, { "floodSnowColumn.psh", "ps_main", "ps_3_0" } };
 
 		for (Whole const &whole : wholes)
 		{

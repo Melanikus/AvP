@@ -19,6 +19,7 @@ game's own.
 | `avpx/game/weather-water/avpx_water_edges.h` | Where a water surface meets the level: where walls cut it, where it is calm, and which rooms it lies in. |
 | `avpx/game/weather-water/avpx_water_card.h` | The sums the processor does for each tile of water and for waterfalls before the graphics card draws them. |
 | `avpx/game/weather-water/water_taps.h` | Water sources and drains for the flood: a source pours litres a second onto the floor under it, a drain takes water out above its height. Asked by developer launch words for now. |
+| `avpx/game/weather-water/water_column.h` | The column of water drawn falling from each water source to the floor it pours onto: where each stands, falling water's sums (its speed, its width, the moment a rope left the mouth) and the grid it is drawn with. A look only. |
 | `avpx/game/weather-water/underwater_view.h` | The look of the screen when the eye is in the water: a tint, a little movement, and fading with distance. |
 | `avpx/game/weather-water/water_rings.h` | The rule for when something moving through a water surface makes rings on it. |
 

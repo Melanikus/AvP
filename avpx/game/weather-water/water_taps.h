@@ -259,6 +259,8 @@ namespace AvPxWaterTaps
 		int noGround = 0;            // cells under its shape with no ground at or under its height (they take nothing)
 		double mmASecond = 0.0;      // what each of its cells is sent, mm a second
 		bool held = false;           // the rate was held to kTapMostMmASecond for a cell
+		bool hasFoot = false;        // it has a floor: footY is one
+		double footY = 0.0;          // the floor it lands on (y down): the ground of the cell its own place is in when that cell has one, else the lowest of its cells' grounds
 	};
 
 	// THE TAPS' PICTURE, A LIST A SHEET as the card's cells are (four numbers a cell: mm a second a source adds; mm a second a drain takes at most; the drain's
@@ -303,6 +305,7 @@ namespace AvPxWaterTaps
 
 			// the cells whose middle lies within the radius, and the cell the place itself is in; and in each, the sheet of the first ground at or under the tap
 			std::vector<size_t> places;   // sheet x cells + cell
+			bool ownFound = false;        // the cell the place itself is in has a ground
 			double const ownX = floor((tap.x - originX) / cellSize), ownZ = floor((tap.z - originZ) / cellSize);
 			double const reach = ceil(tap.radius / cellSize) + 1.0;
 			long long const x0 = (long long)std::max(ownX - reach, 0.0), x1 = (long long)std::min(ownX + reach, (double)(cellsX - 1));
@@ -344,6 +347,14 @@ namespace AvPxWaterTaps
 					}
 
 					places.push_back((size_t)best * cells + cell);
+
+					// the floor it lands on: its own cell's ground, or, with none there, the lowest ground of the others (the larger y)
+					if (own || (!ownFound && (!told.hasFoot || bestY > told.footY)))
+					{
+						told.footY = bestY;
+						told.hasFoot = true;
+						ownFound = ownFound || own;
+					}
 				}
 			}
 

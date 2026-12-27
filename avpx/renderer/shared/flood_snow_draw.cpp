@@ -63,6 +63,7 @@
 #include "snow_cover.h"  // whether the stencil decides where the snow lies (-rendersnowcover=stencil)
 #include "card_material.h"   // the card build-up's material: snow or water (the ground draws the field as water)
 #include "water_tall.h"   // the tall picture's rows: where each sheet's first row lies (AvPxTall_FirstRow)
+#include "water_column.h"   // the water falling from each source to its floor: where each column stands, its sums and its grid (AvPxWaterColumn_DrawOnCard)
 #include "avpx_weather_buildup.h"   // AvPxCardWater_On: whether this level's card field is water; kAvPxEdgeDropsFrom: the hard angle's drop (the curtain is whole from it)
 #include "snow_card.h"       // whether the snow builds up on the card (-rendersnowcard)
 #include "snow_card_draw.h"  // the card's own pictures of the snow and its prints, read by the ground with the cut
@@ -4642,4 +4643,110 @@ void AvPxSnowAlphaTest_PutTheFrameBack()
 	}
 }
 
+// THE WATER FALLING FROM EACH WATER SOURCE TO THE FLOOR IT POURS ONTO (water_column.h; added 2026-12-27), drawn right after the flood, the snow and the water: a
+// round column of the game's own water (floodSnowColumn.vsh puts it there, floodSnowColumn.psh is its look). A look only: it takes no water and gives none.
+//   - One grid of corners, made once, drawn once for each column with that column's numbers.
+//   - THE FRAME AS IT STANDS NOW is copied for it (CopyTheFrameBehind, the water's own copy, taken again: the water on the floors is in it now), because a column
+//     of clear water is what is behind it, bent, with what it mirrors on top. Only on a frame that has a column. When the copy can't be had, the column is laid
+//     over the frame by the card's blend instead (the shader's other way).
+//   - HOW IT IS DRAWN is set here and put back after, as the stream's curtain does: blended by its alpha, the depth tested and none written, both sides.
+// Nothing is drawn on a level with no source, with the water not on the card, or with a shaders folder that lacks the two files.
+void AvPxWaterColumn_DrawOnCard()
+{
+	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+	std::vector<AvPxWaterColumn::Fall> const &falls = AvPxWaterColumn::Falls();
+	FloodSnowSource const *const source = FloodSnow_Source();
+
+	if (!device || !source || falls.empty() || d3d.waterColumnEffect == kNullEffectID || !AvPxCardWater_On() || !Global_VDB_Ptr)
+	{
+		return;
+	}
+
+	static std::vector<float> grid;
+
+	if (grid.empty())
+	{
+		AvPxWaterColumn::MakeGrid(&grid);
+	}
+
+	if (grid.size() < 6u || !d3d.effectSystem->SetActive(d3d.waterColumnEffect) || !d3d.waterDecl->Set())
+	{
+		return;
+	}
+
+	UINT frameWidth = 0, frameHeight = 0;
+	IDirect3DTexture9 *const behind = CopyTheFrameBehind(device, &frameWidth, &frameHeight);
+	float const behindOn[4] = { (behind && frameWidth > 0 && frameHeight > 0) ? 1.0f : 0.0f, frameWidth > 0 ? 1.0f / (float)frameWidth : 0.0f, frameHeight > 0 ? 1.0f / (float)frameHeight : 0.0f, 0.0f };
+
+	device->SetVertexShaderConstantF(0, ViewMatrix, 3);
+
+	D3DXMATRIX down;
+
+	D3DXMatrixTranspose(&down, &d3d.matProjection);
+	device->SetVertexShaderConstantF(3, (const float *)&down, 4);
+
+	// the eye, and its three ways in the world with the projection's two scales (as the water on the floors is given them: floodSnowColumn.psh c13 to c16)
+	float const eye[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, 0.0f };
+	float const eyeAcross[4] = { ViewMatrix[0], ViewMatrix[1], ViewMatrix[2], 0.0f };
+	float const eyeDown[4] = { ViewMatrix[4], ViewMatrix[5], ViewMatrix[6], d3d.matProjection._22 };
+	float const eyeAhead[4] = { ViewMatrix[8], ViewMatrix[9], ViewMatrix[10], d3d.matProjection._11 };
+	float const look[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, 0.0f, 0.0f };
+
+	device->SetPixelShaderConstantF(0, look, 1);
+	device->SetPixelShaderConstantF(2, eye, 1);
+	device->SetPixelShaderConstantF(13, behindOn, 1);
+	device->SetPixelShaderConstantF(14, eyeAcross, 1);
+	device->SetPixelShaderConstantF(15, eyeDown, 1);
+	device->SetPixelShaderConstantF(16, eyeAhead, 1);
+	device->SetTexture(7, behind);
+	device->SetSamplerState(7, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	device->SetSamplerState(7, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+	device->SetSamplerState(7, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+	device->SetSamplerState(7, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	device->SetSamplerState(7, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+
+	D3DRENDERSTATETYPE const drawStates[10] = { D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_ZENABLE, D3DRS_ZWRITEENABLE, D3DRS_ZFUNC,
+	                                            D3DRS_CULLMODE, D3DRS_ALPHATESTENABLE, D3DRS_STENCILENABLE };
+	DWORD const drawWanted[10] = { TRUE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD, D3DZB_TRUE, FALSE, D3DCMP_LESSEQUAL, D3DCULL_NONE, FALSE, FALSE };
+	DWORD drawWas[10];
+
+	for (int k = 0; k < 10; k++)
+	{
+		device->GetRenderState(drawStates[k], &drawWas[k]);
+		device->SetRenderState(drawStates[k], drawWanted[k]);
+	}
+
+	// the time now, kept inside the ropes' repeat down (water_column.h kPatternDown: the pattern is the same again after it, so nothing jumps)
+	double const repeatSeconds = (double)AvPxWaterColumn::kPatternDown / AvPxWaterColumn::kRopesASecond;
+	float const now = (float)fmod(source->time >= 0.0 ? source->time : 0.0, repeatSeconds);
+
+	for (AvPxWaterColumn::Fall const &fall : falls)
+	{
+		float const ropes = (float)AvPxWaterColumn::RopesAround(fall.radius);
+		float const mouth[4] = { (float)fall.x, (float)fall.y, (float)fall.z, (float)fall.radius };
+		float const falling[4] = { (float)(fall.footY - fall.y), (float)AvPxWaterColumn::StartSpeed(fall.litres, fall.radius), now, ropes };
+		float const repeat[4] = { ropes, (float)AvPxWaterColumn::kPatternDown, 0.0f, 0.0f };
+
+		device->SetVertexShaderConstantF(7, mouth, 1);
+		device->SetVertexShaderConstantF(8, falling, 1);
+		device->SetPixelShaderConstantF(1, repeat, 1);
+		device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(grid.size() / 6u), grid.data(), 2u * sizeof(float));
+	}
+
+	for (int k = 0; k < 10; k++)
+	{
+		device->SetRenderState(drawStates[k], drawWas[k]);
+	}
+
+	device->SetTexture(7, NULL);   // (the copy is held by no stage after its draw, so a reset can let it go)
+
+	static bool told = false;
+
+	if (!told)
+	{
+		told = true;
+		LogString("AvPx water column: " + std::to_string(falls.size()) + " drawn, " + std::to_string(grid.size() / 6u) + " triangles each" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
+			: ", laid over the frame by the card's blend: the frame could not be copied") + " (said once)");
+	}
+}
 #endif   // USE_D3D9

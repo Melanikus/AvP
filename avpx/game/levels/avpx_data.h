@@ -231,6 +231,7 @@ void AvPxDrips_DrawOnCard();   // the drips at edges (d3d_render.cpp), drawn rig
 // ask it. False, and one line saying why, when there is nothing to measure
 #ifdef USE_D3D9
 void AvPxFloodSnow_DrawOnCard();
+void AvPxWaterColumn_DrawOnCard();   // the water falling from each water source to the floor it pours onto (flood_snow_draw.cpp; water_column.h), right after the flood and the snow: a look only
 void AvPxFloodSnow_MakeOnCard();
 bool AvPxFloodSnow_CanDraw();   // whether the card's flood, snow and water can be drawn at all (flood_snow_draw.cpp: asked before their water is read for a look)
 void AvPxSnowCard_Step();
@@ -238,6 +239,7 @@ void AvPxSnowCard_DrawCheck();
 bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ);
 #else
 inline void AvPxFloodSnow_DrawOnCard() {}
+inline void AvPxWaterColumn_DrawOnCard() {}
 inline void AvPxFloodSnow_MakeOnCard() {}
 inline bool AvPxFloodSnow_CanDraw() { return false; }
 inline void AvPxSnowCard_Step() {}

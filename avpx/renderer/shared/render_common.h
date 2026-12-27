@@ -183,6 +183,7 @@ struct RenderCommon
 	effectID_t				snowCardFlowEffect;     // snowCardFlow.psh (the flow the drawing reads: each cell's net outflow, a ghost's from the first sheet)
 	class VertexDeclaration	*snowCurtainDecl;       // the dusty stream's curtains (flood_snow_draw.cpp CurtainCorner): six float4s a corner
 	effectID_t				snowCurtainEffect;      // floodSnowCurtain.vsh with floodSnowCurtain.psh (the dusty stream over the lips; added 2026-12-22)
+	effectID_t				waterColumnEffect;      // floodSnowColumn.vsh with floodSnowColumn.psh (the water falling from a source to its floor: water_column.h; added 2026-12-27)
 	effectID_t				stripEffect;            // floodSnow.vsh with floodSnowStrip.psh
 	effectID_t				snowEffect;             // snow.vsh with snow.psh: the same buffer as the rain, a flake where it has a drop (the rain and snow proof of concept)
 	effectID_t				fallEffect;             // AvPx's waterfall sheets on the card: waterfall.vsh with the main pixel.psh, on waterDecl (AvPxFall_DrawOnCard)

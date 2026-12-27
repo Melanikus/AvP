@@ -1340,6 +1340,7 @@ static bool ExecuteBuffer()
 			ProcessorStageClock clock(kProcessorFloodSnow);
 			AvPxSnowAlphaTest_PaintTheLevelRed();   // the snow's alpha test only (snow_tint.h, -dev -rendersnowalphatest): the level flat red, its depth kept
 			AvPxFloodSnow_DrawOnCard();   // the flood, the snow and the bridge strips (flood_snow_draw.cpp), under the rain
+			AvPxWaterColumn_DrawOnCard();   // the water falling from each water source to its floor, over the water it pours onto and under the fog and the rain
 		}
 
 		FrameTiming_Mark(kStageFloodSnow);

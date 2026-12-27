@@ -23,6 +23,7 @@
 #include "snow_tint.h"    // AvPxSnowProbe: -rendersnowprobe=x,z, the place the water twin's log looks round when it is given, and the walls left in the air near it
 #include "water_under_cover.h"   // the table of neighbours when a cell has a ground under its cover
 #include "water_taps.h"          // the water sources and drains a run asked: their cells and what each is sent
+#include "water_column.h"        // the column of water drawn from each source to its floor: where each stands, from what laying the taps found
 #include "water_floor_sheets.h"  // sheets by floors: every floor under a cell, its part and its sheet (counted at the level's start, for the log)
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
@@ -2855,6 +2856,7 @@ namespace
 		// THE WATER SOURCES AND DRAINS A RUN ASKED (water_taps.h), laid on the map's own sheets as the card has them now: for each, the cells it pours onto or drains
 		// and what each is sent. Only for water by the flux (the taps' pass follows the flux's fall); asked without it, the log says why nothing pours
 		card.taps.clear();
+		AvPxWaterColumn::Falls().clear();   // (the last level's columns are not this one's)
 
 		if (!AvPxWaterTaps::Asked().empty())
 		{
@@ -2880,6 +2882,16 @@ namespace
 						+ ": " + std::to_string(tap.litres) + " litres a second" + (drain ? " at most" : "") + " over " + std::to_string(laid[t].cells) + " cells of the map, " + std::to_string(laid[t].mmASecond)
 						+ " mm a second each" + (laid[t].held ? " (held to the most a cell is sent)" : "") + "; " + std::to_string(laid[t].noGround) + " cells under its shape have no ground at or under its height"
 						+ (laid[t].cells == 0 ? (drain ? ": IT DRAINS NOTHING" : ": IT POURS NOTHING") : ""));
+				}
+
+				// the column of water drawn from each source to the floor it pours onto (water_column.h; a look only)
+				AvPxWaterColumn::MakeFalls(AvPxWaterTaps::Asked(), laid, &AvPxWaterColumn::Falls());
+
+				for (AvPxWaterColumn::Fall const &fall : AvPxWaterColumn::Falls())
+				{
+					LogString("AvPx water column: from the source at " + std::to_string((long long)fall.x) + ", " + std::to_string((long long)fall.y) + ", " + std::to_string((long long)fall.z) + " down to its floor at y "
+						+ std::to_string((long long)fall.footY) + ": a fall of " + std::to_string((long long)(fall.footY - fall.y)) + " mm, " + std::to_string((long long)fall.radius) + " mm in radius at the mouth, leaving it at "
+						+ std::to_string((long long)AvPxWaterColumn::StartSpeed(fall.litres, fall.radius)) + " mm a second");
 				}
 			}
 		}
