@@ -97,3 +97,17 @@ extern bool AvPxRainSkyKnown;
 // At the level's start (game.cpp, right after the alien ways list the level), on the game's thread: a roof map for every raining module, and a
 // log line for each (its cells, how many are open, how many of those land on something raised, how many are shut). A restart makes them again, the same
 void AvPxRain_BuildRoofs();
+
+// THE DOORS COUNTED, A DEVELOPER'S MEASURE (added 2026-12-27 for the AvP port): whether two programs that load one level (the game, and the level editor,
+// which runs the game's own loader and StartGame) hold the same doors, shut the same way, and the same level as the sky sees it. Asked by -dev
+// -renderdoorcount in the game and by the editor's own switch; StartGame (game.cpp) tells it right after AvPxRain_BuildRoofs. One log line a door: its
+// module's number, whether its morph control is there, its open and shut shapes' numbers, how many of its faces move, and a sum of its shut polygons'
+// corners in their order; then one line for the level: its doors, the polygons of the level with its doors shut (AvPxSkyLevelPolygons) and a sum of all
+// their corners and door numbers (in their order, and in any order), its real modules' boxes and their sum, the raining modules (and how many a record named), and the sky's height.
+// Two programs whose lines are the same hold the same doors shut the same way. It reads only; it changes nothing
+bool &AvPxRainDoors_CountAsked();
+// THE LIST AS WELL, a developer's measure for when two counts differ (added 2026-12-27 for the AvP port): after the level's line, one log line for each polygon of the level
+// as the sky sees it, in the order the sums take them: its door number and its corners. Asked by -dev -renderdoorlist in the game (which asks for the count too) and
+// by the editor's own switch. It reads only; it changes nothing
+bool &AvPxRainDoors_ListAsked();
+void AvPxRainDoors_TellCounts();
