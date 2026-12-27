@@ -425,6 +425,7 @@
     <ClCompile Include="..\..\avpx\game\level-objects\track_carry.cpp" />
     <ClCompile Include="..\..\avpx\game\level-objects\triggers.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\view.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\water_map.cpp" />
     <ClCompile Include="..\..\avpx\game\weather-water\water_rings.cpp" />
     <ClCompile Include="..\..\avpx\game\weapons\weapons.cpp" />
     <ClCompile Include="..\..\avpx\game\weapons\weapon_hooks.cpp" />

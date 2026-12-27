@@ -2425,3 +2425,177 @@ static void TellSnowBreaks()
 		          acrossName[breaks[k].across] + (breaks[k].across <= kAlongStep ? " (gap " + std::to_string((int)breaks[k].gap) + " mm)" : std::string()));
 	}
 }
+
+// THE DOORS COUNTED (avpx_rain_roofs.h): asked once for the run, by the game's launch word or by the editor
+bool &AvPxRainDoors_CountAsked()
+{
+	static bool asked = false;
+	return asked;
+}
+
+// THE LIST AS WELL (avpx_rain_roofs.h): asked once for the run, by the game's launch word or by the editor
+bool &AvPxRainDoors_ListAsked()
+{
+	static bool asked = false;
+	return asked;
+}
+
+namespace
+{
+	// A sum of whole numbers, in their order, the same on every machine and in both programs (FNV-1a over each number's eight bytes, low first)
+	struct DoorSum
+	{
+		unsigned long long value = 1469598103934665603ULL;
+
+		void Add(long long number)
+		{
+			unsigned long long const bits = (unsigned long long)number;
+
+			for (int b = 0; b < 8; b++)
+			{
+				value ^= (bits >> (8 * b)) & 0xFFu;
+				value *= 1099511628211ULL;
+			}
+		}
+
+		std::string Hex() const
+		{
+			char text[24];
+
+			snprintf(text, sizeof(text), "%016llx", value);
+			return text;
+		}
+	};
+
+	// One polygon's corners and its door number into a sum, the corner count first
+	void AddPolygon(DoorSum *sum, AlienWaysPolygon const &p)
+	{
+		sum->Add(p.corners);
+		sum->Add(p.door);
+
+		for (int k = 0; k < p.corners && k < kAlienWaysMostCorners; k++)
+		{
+			sum->Add((long long)p.x[k]);
+			sum->Add((long long)p.y[k]);
+			sum->Add((long long)p.z[k]);
+		}
+	}
+}
+
+void AvPxRainDoors_TellCounts()
+{
+	std::vector<AlienWaysPolygon> polygons;
+	std::vector<AlienWaysRange> ranges;
+	std::vector<AlienWaysLevelDoor> doors;
+	AlienWaysLevelCounts counts;
+	char const *const why = AlienWaysLevel_List(&polygons, &ranges, &doors, &counts);
+
+	if (why)
+	{
+		LogString(std::string("AvPx doors count: the level's polygons can't be listed (") + why + "), so nothing is counted");
+		return;
+	}
+
+	int withMorph = 0;
+
+	for (size_t d = 0; d < doors.size(); d++)
+	{
+		int openShape = -1, shutShape = -1;
+		std::vector<bool> moving;
+		bool const morph = AvPxRainDoors_MovingPolygonsOf(doors[d].module, &openShape, &shutShape, &moving);
+		long long movingFaces = 0;
+		std::vector<AlienWaysPolygon> shut;
+		DoorSum sum;
+		long long corners = 0;
+
+		withMorph += morph ? 1 : 0;
+
+		for (bool const one : moving)
+		{
+			movingFaces += one ? 1 : 0;
+		}
+
+		if (morph)
+		{
+			AlienWaysLevel_ModuleShapePolygons(doors[d].module, shutShape, nullptr, &shut);
+		}
+
+		for (AlienWaysPolygon const &p : shut)
+		{
+			AddPolygon(&sum, p);
+			corners += p.corners;
+		}
+
+		LogString("AvPx doors count: door " + std::to_string(d + 1) + " of " + std::to_string(doors.size()) + ": module " + std::to_string(doors[d].module) + ", morph control "
+		          + (morph ? "yes" : "no") + ", open shape " + std::to_string(openShape) + ", shut shape " + std::to_string(shutShape) + ", " + std::to_string(movingFaces)
+		          + " moving faces, shut: " + std::to_string(shut.size()) + " polygons, " + std::to_string(corners) + " corners, sum " + sum.Hex());
+	}
+
+	// the level as the sky sees it, its doors shut (AvPxRain_BuildRoofs made it just before)
+	std::vector<AlienWaysPolygon> const &shutLevel = AvPxSkyLevelPolygons();
+	DoorSum levelSum;
+	unsigned long long anyOrder = 0;   // each polygon's own sum, added: the same for the same polygons in any order
+	long long levelCorners = 0;
+
+	for (AlienWaysPolygon const &p : shutLevel)
+	{
+		DoorSum one;
+
+		AddPolygon(&levelSum, p);
+		AddPolygon(&one, p);
+		anyOrder += one.value;
+		levelCorners += p.corners;
+	}
+
+	char anyOrderText[24];
+
+	snprintf(anyOrderText, sizeof(anyOrderText), "%016llx", anyOrder);
+
+	// the real modules' boxes, in the module array's order (as AddEveryModuleToTheWeather takes each)
+	DoorSum boxSum;
+	int boxes = 0;
+	MODULE **const modules = MainSceneArray[0] ? MainSceneArray[0]->sm_marray : 0;
+
+	for (int place = 1; modules && modules[0] && modules[place]; place++)
+	{
+		MODULE const *const module = modules[place];
+
+		if (module->m_type != mtype_module || (module->m_flags & m_flag_infinite))
+		{
+			continue;
+		}
+
+		boxes++;
+		boxSum.Add(place);
+		boxSum.Add((long long)module->m_world.vx + module->m_minx);
+		boxSum.Add((long long)module->m_world.vy + module->m_miny);
+		boxSum.Add((long long)module->m_world.vz + module->m_minz);
+		boxSum.Add((long long)module->m_world.vx + module->m_maxx);
+		boxSum.Add((long long)module->m_world.vy + module->m_maxy);
+		boxSum.Add((long long)module->m_world.vz + module->m_maxz);
+	}
+
+	LogString("AvPx doors count: the level: " + std::to_string(doors.size()) + " doors, " + std::to_string(withMorph) + " with a morph control; as the sky sees it, its doors shut: "
+	          + std::to_string(shutLevel.size()) + " polygons, " + std::to_string(levelCorners) + " corners, sum " + levelSum.Hex() + " (in any order " + anyOrderText + "); " + std::to_string(boxes)
+	          + " real modules, boxes sum " + boxSum.Hex() + "; " + std::to_string(AvPxRainModuleCount) + " raining modules (" + std::to_string(AvPxRainModulesByRecord)
+	          + " by the level's records); the sky " + (AvPxRainSkyKnown ? "at y " + std::to_string(AvPxRainSky) : std::string("not worked out")));
+
+	// THE LIST ITSELF, when it is asked as well: every polygon the sums above were made from, in their order, one line each, with its door number and its corners. Two runs
+	// whose sums differ are then told apart polygon by polygon: a diff of their two logs names the polygons that differ, and their corners say where they are
+	if (AvPxRainDoors_ListAsked())
+	{
+		for (size_t i = 0; i < shutLevel.size(); i++)
+		{
+			AlienWaysPolygon const &p = shutLevel[i];
+			std::string line = "AvPx doors list: polygon " + std::to_string(i + 1) + " of " + std::to_string(shutLevel.size()) + ": door " + std::to_string(p.door) + ", "
+			                   + std::to_string(p.corners) + " corners:";
+
+			for (int k = 0; k < p.corners && k < kAlienWaysMostCorners; k++)
+			{
+				line += " (" + std::to_string(p.x[k]) + ", " + std::to_string(p.y[k]) + ", " + std::to_string(p.z[k]) + ")";
+			}
+
+			LogString(line);
+		}
+	}
+}
