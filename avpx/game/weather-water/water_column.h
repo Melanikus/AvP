@@ -42,7 +42,7 @@ namespace AvPxWaterColumn
 	int const kPatternDown = 120;              // the ropes' pattern repeats after this many down: 40 s of them, a whole number of times in the flood clock's hour
 	int const kAround = 32, kDown = 32;        // the grid: squares round the column and down it
 	double const kFootSpread = 1.2;            // the foot is this much wider than the column there, where the water strikes (floodSnowColumn.vsh kFootSpread)
-	double const kSinkRim = 1.6;               // a sink's funnel is this many times its drain's radius wide (floodSnowSink.vsh kRim: the same number)
+	double const kSinkRim = 1.6;               // the rings' piece is this many times the radius it is given wide (floodSnowSink.vsh kRim: the same number)
 	double const kRingsFeet = 4.0;             // the rings where a column lands run out this many times its foot's radius,
 	double const kRingsLeast = 2000.0, kRingsMost = 12000.0;   // from 2 m to 12 m (a look's numbers)
 	double const kRingsTall = 90.0;            // mm: how tall the rings are at the foot's edge under a column that strikes at kRingsAt,
@@ -53,7 +53,7 @@ namespace AvPxWaterColumn
 	float const kSprayWidth = 14.0f;           // mm: a drop's streak is this wide
 	float const kSpraySeen = 0.5f;             // how much a whole drop hides of what is behind it at its middle, 0 to 1 (a look's number)
 	int const kSprayCornerNumbers = 11;        // numbers a corner of a drop is sent as: the rain's corners' layout (four, four and three)
-	float const kSinkWhite = 1.0f;             // how much white is painted where the water runs down a sink's walls, 0 to 1 (a look's number; 0: clear water alone)
+	int const kSpraySinks = 4;                 // sinks that get the spray round their mouth, the first asked
 	float const kLevelLight = 0.7f;            // the level's light a column is lit by, 0 to 1: one number for now, not the place's own (a look's number)
 	int const kMost = 16;                      // columns drawn at most (water_taps.h lets a run ask 8 sources by launch words)
 

@@ -4831,9 +4831,7 @@ void AvPxWaterColumn_DrawOnCard()
 	{
 		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
 
-		float const sinkLook[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, AvPxWaterColumn::kSinkWhite, 0.0f };
-
-		device->SetPixelShaderConstantF(0, sinkLook, 1);
+		device->SetPixelShaderConstantF(0, look, 1);   // (clear water: nothing is painted on a funnel)
 
 		for (AvPxWaterColumn::Sink const &sink : sinks)
 		{
@@ -4861,13 +4859,12 @@ void AvPxWaterColumn_DrawOnCard()
 	}
 
 	size_t const sprayCorners = spray.size() / (size_t)AvPxWaterColumn::kSprayCornerNumbers;
+	float const sprayLook[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, AvPxWaterColumn::kSpraySeen, 0.0f };
 	bool const sprayOn = !falls.empty() && sprayCorners >= 3u && d3d.waterSprayEffect != kNullEffectID && d3d.effectSystem->SetActive(d3d.waterSprayEffect) && d3d.rainDecl->Set();
 
 	if (sprayOn)
 	{
 		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-
-		float const sprayLook[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, AvPxWaterColumn::kSpraySeen, 0.0f };
 
 		device->SetPixelShaderConstantF(0, sprayLook, 1);
 
@@ -4880,6 +4877,32 @@ void AvPxWaterColumn_DrawOnCard()
 
 			device->SetVertexShaderConstantF(7, foot, 1);
 			device->SetVertexShaderConstantF(8, thrown, 1);
+			device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(sprayCorners / 3u), spray.data(), (UINT)AvPxWaterColumn::kSprayCornerNumbers * sizeof(float));
+		}
+	}
+
+	// THE SPRAY ROUND EACH DRAIN'S MOUTH: the same corners, moved on the card by floodSnowSinkSpray.vsh, which finds the mouth's lip from the card's water
+	// pictures by the funnel's own sums (floodSnowSinkState.fxh), so the processor still learns nothing of the water. The depth tested and none written. For
+	// the first kSpraySinks sinks
+	bool const sinkSprayOn = cardOn && !sinks.empty() && sprayCorners >= 3u && d3d.waterSinkSprayEffect != kNullEffectID && d3d.effectSystem->SetActive(d3d.waterSinkSprayEffect) && d3d.rainDecl->Set();
+
+	if (sinkSprayOn)
+	{
+		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+		device->SetPixelShaderConstantF(0, sprayLook, 1);
+
+		float const thrown[4] = { (float)repeatSeconds, AvPxWaterColumn::kSprayWidth, 0.0f, 0.0f };
+
+		device->SetVertexShaderConstantF(9, thrown, 1);
+
+		for (size_t s = 0; s < sinks.size() && s < (size_t)AvPxWaterColumn::kSpraySinks; s++)
+		{
+			AvPxWaterColumn::Sink const &sink = sinks[s];
+			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
+			float const flow[4] = { (float)sink.groundY, now, 0.0f, (float)sink.litres };
+
+			device->SetVertexShaderConstantF(7, drain, 1);
+			device->SetVertexShaderConstantF(8, flow, 1);
 			device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(sprayCorners / 3u), spray.data(), (UINT)AvPxWaterColumn::kSprayCornerNumbers * sizeof(float));
 		}
 	}

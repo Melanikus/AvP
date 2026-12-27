@@ -2058,7 +2058,7 @@ int main()
 			{ "waterSurface.vsh", "vs_main", "vs_3_0" }, { "waterSurface.psh", "ps_main", "ps_3_0" },
 			{ "floodSnowColumn.vsh", "vs_main", "vs_3_0" }, { "floodSnowColumn.psh", "ps_main", "ps_3_0" },
 			{ "floodSnowSink.vsh", "vs_main", "vs_3_0" }, { "floodSnowSink.psh", "ps_main", "ps_3_0" }, { "floodSnowRings.psh", "ps_main", "ps_3_0" },
-			{ "floodSnowSpray.vsh", "vs_main", "vs_3_0" }, { "floodSnowSpray.psh", "ps_main", "ps_3_0" } };
+			{ "floodSnowSpray.vsh", "vs_main", "vs_3_0" }, { "floodSnowSpray.psh", "ps_main", "ps_3_0" }, { "floodSnowSinkSpray.vsh", "vs_main", "vs_3_0" } };
 
 		for (Whole const &whole : wholes)
 		{

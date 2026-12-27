@@ -1,18 +1,19 @@
 // floodSnowSink.psh: THE FUNNEL IN THE WATER OVER A WATER DRAIN, its shape and its look. Written 2026-12-27 for the AvP port.
-// floodSnowSink.vsh lays a flat round piece on the water over the drain and says how deep the funnel in it is. Here, per pixel:
+// floodSnowSink.vsh lays a flat round piece on the water over the drain and says how far the surface falls at the drain's mouth. Here, per pixel:
 //   - WHERE THE PIXEL'S LINE MEETS THE FUNNEL. The eye's line through the pixel is walked down from the water's surface in kSteps equal steps, as far as the
 //     funnel's bottom lies along it, and where it first passes under the funnel's surface the meeting place is taken between that step and the one before, by
 //     how far each was from the surface. So the funnel is seen as a hole with near and far walls from any side, though only a flat piece is drawn (the water's
 //     own surface writes its depth, and corners sunk under it would be hidden).
-//   - THE FUNNEL'S SHAPE is a whirlpool's: nearly flat at the rim and steep at the middle (the surface of water going round a drain falls as one over the
-//     square of the distance from its middle; kCore keeps the middle from going down without end).
+//   - THE FUNNEL'S SHAPE. THE DRAIN'S RADIUS IS ITS MOUTH: at the mouth's lip the surface has fallen the whole way (to the drain's own height, when the
+//     drain keeps the water over itself down: no water stands over the drain there). OUTSIDE the mouth lies the swirl: the surface rises back to the
+//     water's level by a whirlpool's own law (as one over the square of the distance from the middle), flat again at the piece's rim, kSwirl mouths out.
+//     INSIDE the mouth is the hole: the wall goes on down, steep at the lip. Over a drain under deep water the mouth is smaller (the vertex shader's number).
 //   - ITS LOOK is the game's own water, as the water column's (floodSnowColumn.psh): what is behind it is read bent by the way the funnel's wall leans there;
-//     the water's dark body lies over that, darker the deeper the wall is under the surface (a dark throat); what it mirrors is laid on top by water's own
-//     curve. Its surface carries ropes that wind inward and run down the wall with the time.
-//   - THE WATER RUNNING DOWN ITS WALLS is painted white where the wall is steep: streaks along the way in, as water falls into a shaft, and a white core at
-//     the throat. How much is one number from the game (Look.z; 0: none, the funnel is clear water alone).
-//   - IT GROWS FROM NO FLOW TO THE WHOLE FLOW: its depth comes from the vertex shader by the share of its flow the drain takes, and the white and the ropes'
-//     lean go by the same share. At its rim it is the water around it: no line shows where it starts.
+//     the water's dark body lies over that, darker the deeper the wall is under the surface, and the hole inside the mouth goes dark; what it mirrors is laid
+//     on top by water's own curve. Its surface carries ropes that wind inward and run down the wall with the time. NOTHING IS PAINTED ON IT: it is clear
+//     water. The spray round the mouth is drops of its own (floodSnowSinkSpray.vsh).
+//   - IT GROWS FROM NO FLOW TO THE WHOLE FLOW: with no water running in the surface does not fall and there is no funnel; it is as deep as the surface
+//     really falls. At its rim it is the water around it: no line shows where it starts.
 // WHAT IT DOESN'T DO: it does not move the water's own surface (waves that lift the water over the piece hide it there); the lights' own glints; the level's
 // own light at the place.
 
@@ -21,13 +22,13 @@
 
 struct PS_INPUT
 {
-    float4 Tex0 : TEXCOORD0;   // x: the water's level over the drain (y, mm; y grows down); y: how deep the funnel is at its middle (mm); z: how much of its whole flow the
-                               // drain takes, 0 to 1; w: the funnel's radius at its rim (mm)
+    float4 Tex0 : TEXCOORD0;   // x: the level of the water round the drain (y, mm; y grows down); y: how far the funnel's surface is under it at the mouth's lip (mm);
+                               // z: how much funnel there is, 0 to 1; w: the piece's radius at its rim, where the swirl ends (mm)
     float4 Tex1 : TEXCOORD1;   // x, y, z: this pixel's place on the flat piece, in the world (mm); w: how far ahead of the eye it is (mm)
-    float4 Tex2 : TEXCOORD2;   // x, y: the drain's middle, the world's x and z (mm); z: the time now (s), inside the pattern's repeat; w: how many ropes go round the funnel
+    float4 Tex2 : TEXCOORD2;   // x, y: the drain's middle, the world's x and z (mm); z: the time now (s), inside the pattern's repeat; w: the mouth's radius (mm)
 };
 
-float4 Look      : register(c0);    // x: the sky's light on it, 0 to 1; y: the level's light there, 0 to 1; z: how much white is painted where the water runs down, 0 to 1
+float4 Look      : register(c0);    // x: the sky's light on it, 0 to 1; y: the level's light there, 0 to 1
 float4 Repeat    : register(c1);    // x: how many ropes go round the funnel; y: the ropes repeat after this many along the way in (both whole)
 float4 Eye       : register(c2);    // x, y, z: the eye's place in the world (mm)
 sampler2D Behind : register(s7);    // the frame as it stands when the funnel is drawn, smoothed between its pixels
@@ -37,7 +38,7 @@ float4 EyeDown   : register(c15);   // x, y, z: the way that is down the screen,
 float4 EyeAhead  : register(c16);   // x, y, z: the way the eye looks, in the world (unit); w: the projection's scale across the screen
 
 static const int kSteps = 12;                // steps of the walk down the pixel's line
-static const float kCore = 0.07f;            // how sharp the funnel's middle is (less: a narrower, steeper throat)
+static const float kThroat = 1.0f;           // inside the mouth the hole goes on down by this many times the mouth's radius (floodSnowSinkState.fxh: the same number)
 static const float kTwist = 0.6f;            // the water winds this share of a turn on its way from the rim to the middle
 static const float kRopesIn = 6.0f;          // ropes along the way in, from the rim to the middle
 static const float kRopesASecond = 3.0f;     // how many ropes' lengths run inward each second (water_column.h kRopesASecond)
@@ -78,23 +79,30 @@ float3 FrameAt(float2 place)
     return tex2Dlod(Behind, float4(clamp(place, 0.5f * BehindOn.yz, 1.0f - 0.5f * BehindOn.yz), 0.0f, 0.0f)).rgb;
 }
 
-// THE FUNNEL'S SHAPE: how far under the water's level its surface is, as a share of its depth at the middle, at s of the way out (0 the middle, 1 the rim and
-// past it): one over (s squared + kCore), made 0 at the rim and 1 at the middle
-float ShapeAt(float s)
+// THE FUNNEL'S SHAPE: how far under the water's level its surface is, r mm from its middle. Outside the mouth the swirl: the whole fall at the mouth's lip,
+// none at the rim, as one over the square of the distance between. Inside the mouth the hole: the fall, and the throat besides, steep at the lip.
+float SunkAt(float r, float fall, float mouth, float rim, float throat)
 {
-    float held = saturate(s);
-    float atRim = 1.0f / (1.0f + kCore), atMiddle = 1.0f / kCore;
+    float m = max(mouth, 1.0f);
+    float e = max(rim, m * 1.05f);
+    float held = clamp(r, m, e);
+    float atRim = (m / e) * (m / e);
+    float swirl = ((m / held) * (m / held) - atRim) / (1.0f - atRim);
+    float q = saturate(r / m);
 
-    return (1.0f / (held * held + kCore) - atRim) / (atMiddle - atRim);
+    return fall * swirl + throat * (1.0f - q * q * q * q);
 }
 
-// ps_main: the funnel over a water drain: finds where the pixel's line meets the funnel's surface under the flat piece drawn, and gives the game's water there: bent, dark in the throat, mirroring, with the water running down its walls.
+// ps_main: the funnel over a water drain: finds where the pixel's line meets the funnel's surface under the flat piece drawn (the swirl outside the drain's mouth, the hole inside it), and gives the game's water there: bent, dark in the hole, mirroring; nothing painted on it.
 float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
 {
     float level = In.Tex0.x;
-    float most = max(In.Tex0.y, 0.0f);
-    float takes = saturate(In.Tex0.z);
+    float fall = max(In.Tex0.y, 0.0f);
+    float much = saturate(In.Tex0.z);
     float rim = max(In.Tex0.w, 1.0f);
+    float mouth = clamp(In.Tex2.w, 1.0f, rim);
+    float throat = mouth * kThroat * much;
+    float most = fall + throat;
     float2 middle = In.Tex2.xy;
     float now = In.Tex2.z;
     float2 period = max(Repeat.xy, float2(4.0f, 4.0f));
@@ -110,7 +118,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     for (int i = 1; i <= kSteps; i++)
     {
         float3 at = In.Tex1.xyz + way * (reach * (float)i / (float)kSteps);
-        float under = (at.y - level) - most * ShapeAt(length(at.xz - middle) / rim);   // over 0: this place is under the funnel's surface
+        float under = (at.y - level) - SunkAt(length(at.xz - middle), fall, mouth, rim, throat);   // over 0: this place is under the funnel's surface
 
         if (found < 0.5f && under >= 0.0f)
         {
@@ -124,13 +132,15 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
         before = under;
     }
 
-    // THE FUNNEL THERE: how far out, how far under the water's level, how steep, and which way is out
+    // THE FUNNEL THERE: how far out, how far under the water's level, how steep (read either side of the place), and which way is out
     float2 fromMiddle = meets.xz - middle;
     float out1 = length(fromMiddle);
     float s = saturate(out1 / rim);
     float2 outward = fromMiddle / max(out1, 0.001f);
-    float sunk = most * ShapeAt(s);
-    float steep = most * (2.0f * s / ((s * s + kCore) * (s * s + kCore))) / ((1.0f / kCore - 1.0f / (1.0f + kCore)) * rim);   // mm down for each mm inward
+    float sunk = SunkAt(out1, fall, mouth, rim, throat);
+    float aside = max(0.02f * mouth, 1.0f);
+    float steep = max((SunkAt(max(out1 - aside, 0.0f), fall, mouth, rim, throat) - SunkAt(out1 + aside, fall, mouth, rim, throat)) / (2.0f * aside), 0.0f);   // mm down for each mm inward
+    float inHole = saturate((sunk - fall) / max(0.6f * throat, 1.0f));   // 0 on the swirl, 1 well down the hole
 
     float3 toEye = -line0;
     float3 up = float3(0.0f, -1.0f, 0.0f);
@@ -140,7 +150,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float round1 = atan2(outward.y, outward.x + (out1 < 0.001f ? 1.0f : 0.0f)) / 6.28318530718f;   // (at the very middle there is no way out: taken as along x)
     float2 ropeAt = float2((round1 + (1.0f - s) * (1.0f - s) * kTwist + now / kTurnsEvery) * period.x, (1.0f - s) * kRopesIn - now * kRopesASecond);
     float tooFine = saturate(fwidth(ropeAt.y) * 4.0f - 0.5f);   // (folds finer than a pixel would only shimmer: left out there)
-    float2 slope = (NoiseSlope(ropeAt, period) + NoiseSlope(ropeAt * 4.0f, period * 4.0f) * (0.4f * (1.0f - tooFine))) * (kRopeLean * takes * (1.0f - s * s));
+    float2 slope = (NoiseSlope(ropeAt, period) + NoiseSlope(ropeAt * 4.0f, period * 4.0f) * (0.4f * (1.0f - tooFine))) * (kRopeLean * much * (1.0f - s * s));
     float3 along = float3(-outward.y, 0.0f, outward.x);
     float3 inward = float3(-outward.x, 0.0f, -outward.y);
     float3 normal = Unit(wall - (along * slope.x + inward * slope.y));
@@ -152,16 +162,15 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float3 leans = normal - up;
     float3 behind = FrameAt(here - float2(dot(leans, EyeAcross.xyz), dot(leans, EyeDown.xyz)) * wide * kBend);
 
-    // THE WATER'S BODY over it, darker the deeper the wall is under the surface: the throat is dark
+    // THE WATER'S BODY over it, darker the deeper the wall is under the surface; inside the mouth the hole goes dark
     float3 body, sky, glint;
     float shown;
-    float lit = max(saturate(Look.y), 0.3f * saturate(Look.x));
 
     WaterParts(normal, toEye, 100.0f + 2.0f * sunk, saturate(Look.y), saturate(Look.x), body, sky, glint, shown);
 
-    float3 colour = lerp(behind, body, saturate(sunk / 1200.0f) * 0.8f);
+    float3 colour = lerp(behind, body, saturate(sunk / 1200.0f) * 0.8f) * (1.0f - 0.9f * inHole);
 
-    // WHAT IT MIRRORS, ON TOP (waterSurface.psh's rule: water's own curve by the mirror's own normal, the frame read along the mirrored way)
+    // WHAT IT MIRRORS, ON TOP (waterSurface.psh's rule: water's own curve by the mirror's own normal, the frame read along the mirrored way); none down the hole
     float3 mirrorNormal = Unit(wall - (along * slope.x + inward * slope.y) * kMirrorLean);
     float amount = 0.02f + 0.98f * pow(1.0f - saturate(dot(mirrorNormal, toEye)), 5.0f);
     float3 away = reflect(-toEye, mirrorNormal);
@@ -170,16 +179,11 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     float2 place = aheadOf > 0.05f ? 0.5f + 0.5f * onScreen : float2(here.x, 0.0f);
     float3 mirrored = FrameAt(float2(place.x, min(place.y, here.y)));
 
-    colour = lerp(colour, mirrored, amount * saturate(steep * 4.0f + 0.15f)) + mirrored * (WaterSparkle(normal, toEye) * kSparkleGathers) + glint;
+    colour = lerp(colour, mirrored, amount * saturate(steep * 4.0f + 0.15f) * (1.0f - inHole)) + (mirrored * (WaterSparkle(normal, toEye) * kSparkleGathers) + glint) * (1.0f - inHole);
 
-    // THE WATER RUNNING DOWN ITS WALLS, white where the wall is steep: streaks along the way in, and a white core at the throat
-    float streaks = smoothstep(0.5f, 0.78f, RepeatingNoise(float2(ropeAt.x * 6.0f, ropeAt.y * 0.5f), float2(period.x * 6.0f, period.y * 0.5f)));
-    float white = saturate(streaks * saturate(steep * 1.4f) + smoothstep(0.3f, 0.0f, s) * 0.85f) * takes * saturate(Look.z);
-    colour = lerp(colour, float3(0.86f, 0.92f, 1.0f) * lit, white);
-
-    // AT ITS RIM it is the water around it: seen through wholly over the last tenth of the way out, and wholly while nothing flows
-    float soft = (1.0f - smoothstep(0.88f, 1.0f, s)) * saturate(takes * 6.0f) * found;
-    float4 without = float4(lerp(body, float3(0.86f, 0.92f, 1.0f) * lit, white), soft * saturate(sunk / 600.0f + white));
+    // AT ITS RIM it is the water around it: seen through wholly over the last tenth of the way out, and wholly while the surface does not fall
+    float soft = (1.0f - smoothstep(0.88f, 1.0f, s)) * much * found;
+    float4 without = float4(body * (1.0f - 0.9f * inHole), soft * saturate(sunk / 600.0f));
 
     clip(soft - 0.004f);
     return BehindOn.x > 0.5f ? float4(colour, soft) : without;

@@ -235,7 +235,8 @@ int main()
 			"the rings run out four times the foot's radius, from 2 m to 12 m: 5.28 m round a foot of 1.32 m; a foot that is no number, the least");
 		Check(Near(RingsHeight(11000.0), 90.0) && Near(RingsHeight(500.0), kRingsLow) && Near(RingsHeight(60000.0), kRingsHigh) && Near(RingsHeight((double)none), kRingsLow),
 			"the rings are 90 mm tall at the foot's edge under a column that strikes at 11 m a second, from 20 to 150 mm by that speed");
-		Check(Near(kSinkRim, 1.6), "a sink's funnel is 1.6 times its drain's radius wide (the sink's vertex shader holds the same number)");
+		Check(Near(kSinkRim, 1.6), "the rings' piece is 1.6 times the radius it is given wide (the sink's vertex shader holds the same number)");
+		Check(kSpraySinks == 4, "the first four sinks get the spray round their mouth");
 	}
 
 	printf("the way a column runs: straight down, or leaning to where a turned source's water lands\n");
