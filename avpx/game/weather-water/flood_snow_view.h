@@ -476,8 +476,8 @@ namespace FloodSnow
 	// slope.
 
 	static const float kSameGround = 600.0f;   // mm: a floor this near a cell's own ground (at the cell's middle) is drawn in it
-	static const float kSnowGrow = 50.0f;      // mm (a game unit is a mm; his words: "let's increase to like 5cm", "50 game units right?"): each floor is grown outward this much in its own plane, so a crack or a small step between two of the
-	                                           // level's polygons (his words: "imperfections on the underlying geometry show as gaps") is covered
+	static const float kSnowGrow = 50.0f;      // mm (a game unit is a mm; 5 cm): each floor is grown outward this much in its own plane, so a crack or a small step between two of the
+	                                           // level's polygons (flaws in the geometry underneath would show as gaps) is covered
 
 	// Which floors lie in each cell of one map, made once (the level does not change): a cell that is open, or next to an open cell, takes every floor
 	// whose (grown) outline's box meets its square and whose plane, at the cell's middle, is within kSameGround of the cell's ground. The cell's ground is

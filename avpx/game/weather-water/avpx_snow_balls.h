@@ -1,4 +1,4 @@
-// avpx_snow_balls.h: the snow's edge as balls, for the 3D drawing of the rain and snow proof (2026-12-22). Written 2026-12-22 by Melanikus for the
+// avpx_snow_balls.h: the snow's edge as balls, for the 3D drawing of the rain and snow proof (2026-12-22). Written 2026-12-22 for the
 // AvP port. The balls are made and moved by the build-up maps (avpx_weather_buildup.cpp: made at the level's start, sized each frame); the drawing reads
 // them and never writes them. A ball's drawn centre is (x, y, z) + (outX, 0, outZ) x lean.
 #pragma once

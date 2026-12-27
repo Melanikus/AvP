@@ -2,7 +2,7 @@
 // Written 2026-11-06 for the AvP port. Behaviour worked out from Mupp's M5 version of the game.
 // Modified 2026-11-07 for the AvP port:
 //   declarations written so the security scanner can read this file (CODING-STANDARD.md, rule 1)
-// Modified 2026-12-24 by Melanikus for the AvP port:
+// Modified 2026-12-24 for the AvP port:
 //   a saved zoom is told by its bits first (real_numbers.h): the 64-bit release build took a zoom that is no number as a good one
 //
 // This file knows nothing about the rest of the game, so tests/weapon_sniper_test.cpp can try every path through it

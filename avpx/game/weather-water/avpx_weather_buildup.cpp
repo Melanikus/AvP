@@ -1,5 +1,5 @@
 // See avpx_weather_buildup.h: the build-up maps of the rain and snow proof, made at the level's start from the roof maps and filled each frame.
-// Written 2026-12-22 by Melanikus for the AvP port.
+// Written 2026-12-22 for the AvP port.
 
 #include "3dc.h"
 #include "module.h"

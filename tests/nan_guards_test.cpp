@@ -1,4 +1,4 @@
-// The test that the game's code tells a number that is none (NaN) only by its bits, through real_numbers.h. Written 2026-12-24 by Melanikus for
+// The test that the game's code tells a number that is none (NaN) only by its bits, through real_numbers.h. Written 2026-12-24 for
 // the AvP port.
 //
 // WHY. The game's release build uses the compiler's fast rules for fractions (/fp:fast, projects/windows/AvP.vcxproj). Under them the compiler may

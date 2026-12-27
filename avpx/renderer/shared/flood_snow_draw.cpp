@@ -217,8 +217,8 @@ namespace
 	// The map's picture on the card (the snow's pixel and vertex shaders read it bilinearly; flood_snow_view.h says why): a texel a cell, red the snow's
 	// depth (0 to kSnowPictureTop, 600 mm: the build-up's kAvPxSnowDriftDepth, the deepest a drift against a wall grows), green full where the cell is
 	// open to the sky with a floor (0 elsewhere, so the snow's edge ramps between cells), blue the level's light there, alpha the FLOOD's depth (0 to
-	// 500 mm, kAvPxWaterFullDepth: the flood's pass reads the same picture). 16 BITS A CHANNEL (A16B16G16R16; his words, relayed, on rings in the snow:
-	// "shading looks weird"): at 8 bits the depth went in steps of 2.3 mm, which the mounds and their light turned into contour rings. A card that will not
+	// 500 mm, kAvPxWaterFullDepth: the flood's pass reads the same picture). 16 BITS A CHANNEL (A16B16G16R16; seen as rings in the
+	// snow's shading): at 8 bits the depth went in steps of 2.3 mm, which the mounds and their light turned into contour rings. A card that will not
 	// make a 16-bit picture gets the 8-bit one (A8R8G8B8), read the same way. Made when missing or when the map's size changed; written whole each time
 	// (a map a few hundred cells a side is a few hundred KB to a MB). False when the card would not make or lock it.
 	const int kSnowPictureTop = 600;   // mm of snow at red's top (the shaders read red back x600: floodSnowGround.vsh, floodSnowSnow.psh)
@@ -3408,7 +3408,7 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetPixelShaderConstantF(0, clock, 1);
 		device->SetPixelShaderConstantF(1, eye, 1);
 
-		// EACH PIXEL TAKES THE SNOW ONCE (his words: the overlay "shows white lines/brither lines as the snow builds up"). Each floor is grown a little so
+		// EACH PIXEL TAKES THE SNOW ONCE (drawn twice, it shows as brighter lines as the snow builds up). Each floor is grown a little so
 		// the level's cracks are covered (flood_snow_view.h kSnowGrow), so where two floors meet both draw their see-through snow on the same pixels,
 		// which would be brighter there. With the stencil buffer, the first snow drawn on a pixel marks it and any other is left out. A pixel with
 		// nothing showing (alpha 0) marks nothing. Only when the depth buffer has a stencil (the game asks for D24S8); else it draws as before.
