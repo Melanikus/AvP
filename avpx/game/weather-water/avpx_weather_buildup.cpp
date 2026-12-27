@@ -2907,7 +2907,7 @@ namespace
 				}
 
 				// the column of water drawn from each source to the floor it pours onto (water_column.h; a look only)
-				AvPxWaterColumn::MakeFalls(AvPxWaterTaps::Asked(), laid, &AvPxWaterColumn::Falls());
+				AvPxWaterColumn::MakeFalls(asked, laid, &AvPxWaterColumn::Falls());   // (the list laid, the launch words' and the level's: laid[t] is asked[t]'s)
 
 				for (AvPxWaterColumn::Fall const &fall : AvPxWaterColumn::Falls())
 				{

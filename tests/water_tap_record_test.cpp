@@ -2,7 +2,8 @@
 // writer and its hostile reader). Written 2026-12-27 for the AvP port.
 // The rows write taps and read them back; then make every field bad in turn, in the writer's hands and in the bytes, and check that each such item is refused
 // whole, with words that name the field, and that nothing of it is kept; then fill a level past its caps and give two taps one id; then make taps the flood's
-// asks (water_taps.h FromTap) at a level's scale and inside its box, and join them to a run's launch words (AllAsked).
+// asks (water_taps.h FromTap) at a level's scale and inside its box, join them to a run's launch words (AllAsked), and lay them on a made map, where a
+// level's source gets its falling column as a launch word's does (water_column.h MakeFalls).
 //
 // Each check prints "ok" or "FAILED"; the last line says "<n> checks, <m> failed", and the test gives back 1 when any failed.
 
@@ -16,6 +17,7 @@
 
 #include "water_tap_record.h"
 #include "water_taps.h"   // FromTap and AllAsked: a level's taps as the flood takes them
+#include "water_column.h"   // MakeFalls: the falling column of each source laid
 
 using namespace WaterTapRecord;
 
@@ -594,6 +596,61 @@ static void AsTheFloodTakesThem()
 	Check(all.size() == 3u && all[0].x == 1.0 && all[1].x == 2.0 && all[2].x == 2.0, "every tap laid: the launch word's first, then the level's two");
 	AvPxWaterTaps::Asked().clear();
 	AvPxWaterTaps::LevelAsked().clear();
+
+	// LAID AND FALLING: a map of 8 x 8 cells of 1 m from (0, 0), one sheet, every cell a ground at y 0; a launch word's drain, then a level's round source 2 m
+	// above the floor at (3500, 3500). The source gets its cells and its foot, and its column, as a launch word's source does
+	{
+		int const side = 8;
+		std::vector<std::vector<float> > sheets(1u, std::vector<float>((size_t)side * side * 4u, 0.0f));
+
+		for (size_t c = 0; c < (size_t)side * side; c++)
+		{
+			sheets[0][c * 4u + 0u] = 1.0f;      // a ground
+			sheets[0][c * 4u + 1u] = 1.0f;      // under the sky
+			sheets[0][c * 4u + 2u] = 300.0f;    // holds 300 mm
+			sheets[0][c * 4u + 3u] = 0.0f;      // at y 0
+		}
+
+		double const levelLeast[3] = { 0.0, -5000.0, 0.0 }, levelMost[3] = { 8000.0, 0.0, 8000.0 };
+		Tap round = ASource();
+
+		round.place[0] = 3500;
+		round.place[1] = -2000;
+		round.place[2] = 3500;
+		round.turn[0] = 0.0f;
+		round.turn[3] = 1.0f;
+
+		AvPxWaterTaps::Ask fromRecord, word;
+		std::vector<std::vector<float> > taps;
+		std::vector<AvPxWaterTaps::Laid> laid;
+		std::vector<AvPxWaterColumn::Fall> falls;
+
+		word.kind = AvPxWaterTaps::kDrain;
+		word.x = 6500.0;
+		word.y = 0.0;
+		word.z = 6500.0;
+		word.litres = 10.0;
+		word.radius = 1000.0;
+		AvPxWaterTaps::Asked().push_back(word);
+
+		bool const made = AvPxWaterTaps::FromTap(round, 1.0, levelLeast, levelMost, &fromRecord, &why);
+
+		if (made)
+		{
+			AvPxWaterTaps::LevelAsked().push_back(fromRecord);
+		}
+
+		std::vector<AvPxWaterTaps::Ask> const both = AvPxWaterTaps::AllAsked();
+		bool const layed = made && AvPxWaterTaps::Lay(side, side, 0.0, 0.0, 1000.0, sheets, both, &taps, &laid);
+
+		Check(layed && laid.size() == 2u && laid[1].cells >= 1 && laid[1].hasFoot && laid[1].footY == 0.0 && laid[0].cells >= 1,
+			"the level's source is laid on its cells with its foot at y 0, beside the launch word's drain");
+		AvPxWaterColumn::MakeFalls(both, laid, &falls);
+		Check(falls.size() == 1u && falls[0].x == 3500.0 && falls[0].y == -2000.0 && falls[0].footY == 0.0 && falls[0].litres == 25.0,
+			"and it falls as a column, from its mouth at y -2000 to its floor, 25 litres a second (the drain has none)");
+		AvPxWaterTaps::Asked().clear();
+		AvPxWaterTaps::LevelAsked().clear();
+	}
 }
 
 int main()
