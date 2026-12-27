@@ -47,3 +47,18 @@ game's own.
   level's polygons through the list made in `avpx/game/alien-paths/alien_ways_level.cpp`.
 - **For test runs.** `sun_launch_words.h` reads the command-line words that put a sun up before the first level loads.
 - **The 1999 rain and ripples are not here.** They are in `avpx/game/effects/particle.cpp`.
+
+## Whose work the flood stands on
+
+The water that runs over a level is stepped by sums that are not ours. With thanks to their authors:
+
+- **Robert Manning**, for the law of friction the water runs by (the roughness "Manning's n" in `water_step.h`). R. Manning, "On the flow of water in
+  open channels and pipes", Transactions of the Institution of Civil Engineers of Ireland, 20 (1891), 161-207.
+- **Paul Bates, Matthew Horritt and Timothy Fewtrell**, for the simple form of the shallow water equations that the step is built on. P. D. Bates,
+  M. S. Horritt and T. J. Fewtrell, "A simple inertial formulation of the shallow water equations for efficient two-dimensional flood inundation
+  modelling", Journal of Hydrology, 387 (2010), 33-45.
+- **Gustavo de Almeida, Paul Bates, Jim Freer and Maxime Souvignet**, for the form of it that stays stable: the step is their equation 23, and its
+  weighting their equation 41. G. A. M. de Almeida, P. Bates, J. E. Freer and M. Souvignet, "Improving the stability of a simple formulation of the
+  shallow water equations for 2-D flood modeling", Water Resources Research, 48 (2012), W05528.
+
+`water_step.h` says how each is used, and what of the step is this game's own.
