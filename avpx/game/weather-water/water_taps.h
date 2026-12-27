@@ -62,6 +62,7 @@ namespace AvPxWaterTaps
 	double const kTapMostMmASecond = 60000.0;    // mm a second one cell is sent at most: a metre a step of a sixtieth of a second
 	double const kTapMostReach = 200000.0;       // mm: how far along a turned source's axis its landing is looked for (a fall of 200 m at most, as a column is drawn)
 	double const kTapLeastDown = 0.05234;        // a turned source's axis pointing less than 3 degrees below level (or up) falls straight down from its mouth
+	double const kTapLeastStep = 50.0;           // mm: the shortest step along that axis (a quarter cell otherwise), so a map of fine cells is never walked in millions
 
 	enum Shape { kRound = 1, kFourSided = 2 };   // the same numbers as the record's (water_tap_record.h kCircle, kRectangle)
 
@@ -367,7 +368,9 @@ namespace AvPxWaterTaps
 	};
 
 	// A SOURCE'S TURN AS ITS OWN AXES: axes[i] is the tap's own x, y or z in the world (y down), from the turn's four fractions x, y, z, w, made 1 long. False when
-	// they are no turn: a part that is no real number from -2 to 2, or squares that do not add to 1 give or take 2% (the record's own rule, water_tap_record.h)
+	// they are no turn: a part that is no real number from -2 to 2, or squares that do not add to 1 give or take 2% (the record's own rule, water_tap_record.h).
+	// The turn means what a placed object's does: the game turns an object by the matrix of (-x, -y, -z, w) (object_setup.cpp) and turns a point by that
+	// matrix's transpose (RotateVector, maths.cpp), which together are the matrix of (x, y, z, w) below
 	inline bool TurnAxes(double const turn[4], double axes[3][3])
 	{
 		double squares = 0.0;
@@ -487,7 +490,7 @@ namespace AvPxWaterTaps
 			// its own x laid flat on the ground (its own z laid flat, a quarter turned, when its own x stands upright); its own z on the ground is a quarter turn from it
 			double alongX = axes[0][0], alongZ = axes[0][2];
 
-			if (alongX * alongX + alongZ * alongZ < 1.0e-12)
+			if (alongX * alongX + alongZ * alongZ < 1.0e-6)
 			{
 				alongX = axes[2][2];
 				alongZ = -axes[2][0];
@@ -504,7 +507,9 @@ namespace AvPxWaterTaps
 
 			if (tap.kind == kSource && down < 1.0 - 1.0e-9 && down >= kTapLeastDown)
 			{
-				double const step = cellSize / 4.0;
+				// stepped a quarter cell at a time (the build-up's cells are 1 m or more, kAvPxBuildUpCell doubled to fit, so a step is 250 mm or more; on a finer map
+				// the step is held to kTapLeastStep, and a step may then pass over a cell it never tests), each step testing the cells of both its ends
+				double const step = std::max(cellSize / 4.0, kTapLeastStep);
 				long long const steps = (long long)ceil(kTapMostReach / step);
 				double previous = tap.y - kTapAboveSlack;   // the axis's height a step before (a ground a hair over the mouth still counts)
 				bool met = false;
@@ -512,32 +517,52 @@ namespace AvPxWaterTaps
 
 				for (long long k = 1; k <= steps && !met; k++)
 				{
-					double const along = step * (double)k;
-					double const qx = tap.x + axes[1][0] * along, qy = tap.y + axes[1][1] * along, qz = tap.z + axes[1][2] * along;
-					double const cx = floor((qx - originX) / cellSize), cz = floor((qz - originZ) / cellSize);
+					double const qy = tap.y + axes[1][1] * step * (double)k;
+					bool endOnMap = false;
+					long long tested = -1;
 
-					if (!(cx >= 0.0 && cz >= 0.0 && cx < (double)cellsX && cz < (double)cellsZ))
+					for (int end = 0; end < 2; end++)
 					{
-						break;   // (off the map: no ground of its is there)
-					}
+						double const along = step * (double)(k - 1 + end);
+						double const cx = floor((tap.x + axes[1][0] * along - originX) / cellSize), cz = floor((tap.z + axes[1][2] * along - originZ) / cellSize);
 
-					size_t const cell = (size_t)cz * (size_t)cellsX + (size_t)cx;
-
-					// a ground the axis crossed in this step: over it a step before, at or under it now; the first it meets is the highest such (the smallest y)
-					for (size_t s = 0; s < sheets.size(); s++)
-					{
-						float const *const info = &sheets[s][cell * 4u];
-						double const ground = (double)info[3];
-
-						if (IsRealNumberFrom(info[0], 0.5f, 1.5f) && IsRealNumberFrom(info[1], -0.5f, 1.5f) && Within(ground, kTapMostPlace * 2.0) && ground > previous && ground <= qy
-							&& (!met || ground < metY))
+						if (!(cx >= 0.0 && cz >= 0.0 && cx < (double)cellsX && cz < (double)cellsZ))
 						{
-							met = true;
-							metY = ground;
+							continue;   // (off the map: no ground of its is there)
+						}
+
+						endOnMap = endOnMap || end == 1;
+
+						long long const cell = (long long)cz * (long long)cellsX + (long long)cx;
+
+						if (cell == tested)
+						{
+							continue;   // (both ends in one cell)
+						}
+
+						tested = cell;
+
+						// a ground the axis crossed in this step: over it a step before, at or under it now; the first it meets is the highest such (the smallest y)
+						for (size_t s = 0; s < sheets.size(); s++)
+						{
+							float const *const info = &sheets[s][(size_t)cell * 4u];
+							double const ground = (double)info[3];
+
+							if (IsRealNumberFrom(info[0], 0.5f, 1.5f) && IsRealNumberFrom(info[1], -0.5f, 1.5f) && Within(ground, kTapMostPlace * 2.0) && ground > previous && ground <= qy
+								&& (!met || ground < metY))
+							{
+								met = true;
+								metY = ground;
+							}
 						}
 					}
 
 					previous = qy;
+
+					if (!endOnMap)
+					{
+						break;   // the step ends off the map: nothing further along is on it
+					}
 				}
 
 				if (!met)

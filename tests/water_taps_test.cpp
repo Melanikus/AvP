@@ -270,6 +270,14 @@ int main()
 		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, stepped, { tilted }, &taps, &laid) && laid[0].cells == 1 && sentTo(9, 10) > 0.0 && laid[0].footY == -1000.0 && Near(laid[0].footX, -500.0, 1.0),
 			"its axis meets the raised floor 1 m below its mouth first: it lands on cell (9, 10) at y -1000");
 
+		// a step that starts over the raised floor and ends over the lower one: the axis crosses the raised floor's height inside the step's FIRST cell
+		Ask edge = tilted;
+
+		edge.x = -1050.0;     // tilted toward +x this time: it crosses y -1000 at x -50, a step that runs from x -166 (cell 9) to x 11 (cell 10)
+		edge.turn[2] = -s225;
+		Check(Lay(20, 20, -10000.0, -10000.0, 1000.0, stepped, { edge }, &taps, &laid) && laid[0].cells == 1 && sentTo(9, 10) > 0.0 && laid[0].footY == -1000.0 && Near(laid[0].footX, -50.0, 1.0),
+			"a floor crossed while the step is still over it is met, though the step ends over the lower floor: it lands at x -50 on cell (9, 10)");
+
 		Ask level = tilted;
 
 		level.turn[2] = s45;   // a quarter turn about z: its axis runs level, toward -x
