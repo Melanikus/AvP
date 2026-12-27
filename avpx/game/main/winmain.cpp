@@ -1902,7 +1902,8 @@ int Game_Main(char *lpCmdLine)
 
 	// A RUN AS A PLAYER'S GAME (the driver's asplayer=yes, hudson_plan.h). The driver's gate (-dev and -hudson) was passed as for every run, and each -dev word above
 	// was read as always; from here on DevMode is 0, so the run plays as a player's game does: no developer key, view, console command or -dev-only path is
-	// reachable. It grants nothing and opens nothing. The log names the launch words the start read with -dev, so a run that said one is never taken for a
+	// reachable, but the two that read -dev from the command line itself, -windowed's window (below) and -secondcopy's save folder (above, decided first of all),
+	// which the log names when said. It grants nothing and opens nothing. The log names the launch words the start read with -dev, so a run that said one is never taken for a
 	// player's: those words keep what they set
 	if (Hudson_AsPlayer())
 	{
@@ -1914,10 +1915,11 @@ int Game_Main(char *lpCmdLine)
 		char const *start = 0;
 		size_t length = 0;
 
-		// (the words before -hudson that start with -, but -dev: after -hudson come the driver's own words)
-		while (CommandLineNextWord(&at, &start, &length) && !(length == 7 && strncmp(start, "-hudson", 7) == 0))
+		// (every word of the line that starts with -, wherever it stands, but -dev and -hudson themselves: the driver's own words are name=value and never start
+		// with -, so a game word put after them is named too)
+		while (CommandLineNextWord(&at, &start, &length))
 		{
-			if (length > 1 && start[0] == '-' && !(length == 4 && strncmp(start, "-dev", 4) == 0) && said.size() < 1000)
+			if (length > 1 && start[0] == '-' && !(length == 4 && strncmp(start, "-dev", 4) == 0) && !(length == 7 && strncmp(start, "-hudson", 7) == 0) && said.size() < 1000)
 			{
 				said += " " + std::string(start, length);
 			}
