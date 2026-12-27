@@ -835,7 +835,7 @@ int main()
 		};
 
 		static ARow const passes[] = { { "snowCardFall.psh", 1, -1, 3, "c1", 3, 2.0f }, { "snowCardFlux.psh", 1, -1, 3, "c2", 1, 0.1f }, { "snowCardPairs.psh", 1, -1, 3, "c1", 0, 1.0f }, { "snowCardLips.psh", 1, 2, -1, "c1", 0, 1.0f },
-			{ "snowCardSeed.psh", 1, 2, -1, "c3", 1, 1.0f }, { "snowCardShed.psh", 2, 1, -1, "c1", 1, 1.0f }, { "snowCardDoors.psh", 2, -1, -1, "c40", 0, 1.0f }, { "snowCardFlow.psh", 1, -1, 2, "c1", 0, 1.0f }, { "snowCardRead.psh", 1, -1, 3, "c2", 0, 1.0f } };
+			{ "snowCardSeed.psh", 1, 2, -1, "c3", 1, 1.0f }, { "snowCardShed.psh", 2, 1, -1, "c1", 1, 1.0f }, { "snowCardDoors.psh", 2, -1, -1, "c40", 0, 1.0f }, { "snowCardTaps.psh", 1, -1, -1, "c1", 0, 1.0f / 60.0f }, { "snowCardFlow.psh", 1, -1, 2, "c1", 0, 1.0f }, { "snowCardRead.psh", 1, -1, 3, "c2", 0, 1.0f } };
 
 		for (ARow const &pass : passes)
 		{
@@ -1636,7 +1636,7 @@ int main()
 		// and its code run with one picture at a time holding a bad number in all four places (none, endless either way, and the largest number there is),
 		// under the HARDER reading of the card (a none spreads through the greater and the lesser of two numbers, 1 over nothing is endless): what it writes
 		// must be real numbers. A guard written as a test of a number against itself does not pass this: both compilers take such a test out
-		char const *const passes[] = { "snowCardFall.psh", "snowCardFlux.psh", "snowCardLips.psh", "snowCardRead.psh", "snowCardSeed.psh", "snowCardShed.psh", "snowCardDoors.psh",
+		char const *const passes[] = { "snowCardFall.psh", "snowCardFlux.psh", "snowCardLips.psh", "snowCardRead.psh", "snowCardSeed.psh", "snowCardShed.psh", "snowCardDoors.psh", "snowCardTaps.psh",
 			"snowCardTrail.psh", "snowCardWaves.psh", "snowCardFlow.psh", "snowCardPairs.psh" };
 		float const bad[4] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(), FLT_MAX };
 		char const *const badName[4] = { "none", "endless", "endless under nothing", "the largest number" };

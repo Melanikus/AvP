@@ -5,7 +5,8 @@
 // the card, as passes over pictures a texel a cell of the build-up's one map (snowCard.fxh says how they are laid out):
 //   SENT ONCE A LEVEL (AvPxBuildUpCard, made by the build-up): each cell's open, share, hold and ground (cells), and the lips' table (lips).
 //   (For WATER BY THE FLUX a step is more passes than the two below: what each cell knows of its pairs, twice (snowCardPairs.psh), the flux
-//   (snowCardFlux.psh), the fall that adds up what was sent (snowCardFall.psh), the open doors (snowCardDoors.psh), the lips and the shed (FluxAndFall,
+//   (snowCardFlux.psh), the fall that adds up what was sent (snowCardFall.psh), the water sources and drains on a level that has any (snowCardTaps.psh;
+//   water_taps.h), the open doors (snowCardDoors.psh), the lips and the shed (FluxAndFall,
 //   OneStep); after the steps the read, the flow the drawing reads (snowCardFlow.psh) and the bodies' waves (snowCardWaves.psh). The sent pictures are then
 //   the table of neighbours, its landings and widths, the doors' cells and the ghosts' sources too. READ FIRST: AvPxSnowCard_Step, then Ready and OneStep.)
 //   EACH FRAME: only how many steps to take (the build-up counts them by the same clock as its own). For each step, two passes: the fall and the spread
@@ -49,6 +50,7 @@
 #include "snow_tint.h"        // the probe's place (-dev -rendersnowprobe=x,z): a run made with it measures the water's flow there
 #include "water_flow_tell.h"  // the measure itself: the card's water and flux added up, against a weir
 #include "water_tall.h"       // the tall picture: where each sheet lies in it, and a place's name on the card
+#include "water_taps.h"       // the water sources and drains: whether the level's picture holds any (AvPxWaterTaps::Any)
 #include "water_under_cover.h" // the ghosts' sources: which cell each cell with no floor on its sheet is the copy of
 #include "flood_snow_view.h"  // kFloodSnowMostCellsAside
 #include "module.h"   // what kshape.h needs first
@@ -117,6 +119,11 @@ namespace
 		// THE GHOSTS' SOURCES (snowCardRead.psh, snowCardFlow.psh): sent, one number a cell: the name of the cell it is the copy of, or none
 		IDirect3DTexture9 *ghosts = nullptr;
 		IDirect3DTexture9 *doorAside = nullptr;
+		// THE WATER SOURCES AND DRAINS (snowCardTaps.psh; water_taps.h): sent, four numbers a cell (AvPxBuildUpCard taps), only when the level has a source or a drain; and a
+		// picture on the card alone that the pass writes into, then changed places with the fallen water (like for like: R32F, the tall picture's size)
+		IDirect3DTexture9 *taps = nullptr;
+		IDirect3DTexture9 *tapAside = nullptr;
+		bool tapsSaidOff = false;             // the log has said why the taps do nothing on this card (said once)
 		// THE WATER'S STEP KEEPS EACH PAIR'S FLOW (water_step.h): before each step a small pass writes what each cell knows of its four pairs
 		// (snowCardPairs.psh): their flows of the last step, and their kinds (each kind's number is the water standing at the pair, over 0 for a wet pair
 		// and under 0 for a fall: the step takes a pair's speed from it), a picture each (A32B32G32R32F, on the card alone). Made with the flux's picture
@@ -162,6 +169,7 @@ namespace
 		if (c.pairs) { c.pairs->Release(); c.pairs = nullptr; }
 		if (c.kinds) { c.kinds->Release(); c.kinds = nullptr; }
 		if (c.doorAside) { c.doorAside->Release(); c.doorAside = nullptr; }
+		if (c.tapAside) { c.tapAside->Release(); c.tapAside = nullptr; }
 		if (c.flow) { c.flow->Release(); c.flow = nullptr; }
 		c.flowMade = false;
 		for (int f = 0; f < 2; f++) { if (c.waves[f]) { c.waves[f]->Release(); c.waves[f] = nullptr; } }
@@ -186,6 +194,7 @@ namespace
 		if (c.next) { c.next->Release(); c.next = nullptr; }
 		if (c.widths) { c.widths->Release(); c.widths = nullptr; }
 		if (c.landings) { c.landings->Release(); c.landings = nullptr; }
+		if (c.taps) { c.taps->Release(); c.taps = nullptr; }
 		if (c.doors) { c.doors->Release(); c.doors = nullptr; }
 		if (c.ghosts) { c.ghosts->Release(); c.ghosts = nullptr; }
 		if (c.twin) { c.twin->Release(); c.twin = nullptr; }
@@ -504,7 +513,7 @@ namespace
 		Known const known[] =
 		{
 			{ d3d.snowCardPairsEffect, kStagePassPairs }, { d3d.snowCardFluxEffect, kStagePassFlux }, { d3d.snowCardFallEffect, kStagePassFall }, { d3d.snowCardLipsEffect, kStagePassLips },
-			{ d3d.snowCardShedEffect, kStagePassShed }, { d3d.snowCardDoorsEffect, kStagePassDoors }, { d3d.snowCardReadEffect, kStagePassRead }, { d3d.snowCardFlowEffect, kStagePassFlow },
+			{ d3d.snowCardShedEffect, kStagePassShed }, { d3d.snowCardDoorsEffect, kStagePassDoors }, { d3d.snowCardTapsEffect, kStagePassTaps }, { d3d.snowCardReadEffect, kStagePassRead }, { d3d.snowCardFlowEffect, kStagePassFlow },
 			{ d3d.snowCardWavesEffect, kStagePassWaves }, { d3d.snowCardTrailEffect, kStagePassTrail }, { d3d.snowCardSeedEffect, kStagePassSeed }
 		};
 
@@ -714,6 +723,28 @@ namespace
 		return true;
 	}
 
+	// THE WATER SOURCES POUR AND THE DRAINS TAKE (snowCardTaps.psh says what and why), after the fall and before the doors and the lips. Drawn in one draw into a
+	// picture of its own, from the fallen water as it stands; only when the draw is done do the two pictures change places (two pointers, nothing drawn). So a draw
+	// that fails leaves every picture that counts as it was, and the step is dropped whole, as FluxAndFall promises. Nothing is drawn on a level with no source and
+	// no drain: true, and the step goes on as it always did
+	bool TapsPourAndDrain(AvPxBuildUpCard const &inputs)
+	{
+		if (!card.taps || !card.tapAside || d3d.snowCardTapsEffect == kNullEffectID)
+		{
+			return true;
+		}
+
+		float const numbers[4] = { inputs.stepSeconds, 0.0f, 0.0f, 0.0f };   // c1: the step's length, seconds
+
+		if (!Pass(d3d.snowCardTapsEffect, card.tapAside, { { 0, card.scratch }, { 1, card.cells }, { 2, card.taps } }, 1, numbers, 1))
+		{
+			return false;
+		}
+
+		std::swap(card.tapAside, card.scratch);
+		return true;
+	}
+
 	bool FluxAndFall(AvPxBuildUpCard const &inputs, const float *step)
 	{
 		// c1: the cell mm, the step's seconds, Manning's roughness, the fastest water runs; c2: 0 not the start, the most of the step's weighting, the share a jump asks of
@@ -735,6 +766,12 @@ namespace
 		}
 
 		if (!Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux }, { 3, card.next }, { 4, card.landings } }, 1, fall, 2))
+		{
+			return false;
+		}
+
+		// the water sources pour and the drains take, on the fallen water (a level with neither draws nothing here)
+		if (!TapsPourAndDrain(inputs))
 		{
 			return false;
 		}
@@ -1012,6 +1049,17 @@ namespace
 				}
 
 				card.widths = card.next ? SendTall(device, sent(widthSent), 4u, rowNoWidth, 0u, rowNoWidth.data(), laid) : nullptr;
+			}
+
+			// THE WATER SOURCES AND DRAINS (water_taps.h), laid as the cells are (a list a sheet from the build-up), only when the level has one and its lists are a
+			// list for every sheet of the level. A number that may not be sent is no tap: nothing poured, nothing taken. A place the map's numbers made no cell has
+			// no ground in the cells' picture, and the pass pours nothing into a cell that is not there
+			if (card.next && inputs.taps.size() == inputs.cells.size() && AvPxWaterTaps::Any(inputs.taps))
+			{
+				std::vector<float> const rowNoTap = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+				card.taps = SendTall(device, sent(inputs.taps), 4u, rowNoTap, 0u, rowNoTap.data(), laid);
+				LogString(std::string("AvPx water taps: the sources' and drains' picture is ") + (card.taps ? "sent to the card" : "not taken by the card, so no source pours and no drain takes on this level"));
 			}
 
 			if (landingsMade > 0 || fallsDropped > 0)
@@ -1344,6 +1392,27 @@ void AvPxSnowCard_Step()
 	}
 
 	card.fluxOn = inputs.flux && card.flux && card.pairs && card.kinds && card.next && card.widths;
+
+	// the taps' picture to draw into, only when the level sent sources or drains, the water runs by the flux and the pass loaded; without it nothing pours and
+	// nothing drains (said once for each making: after a lost device it is made again, and the sources go on)
+	if (card.taps && !card.tapAside)
+	{
+		if (card.fluxOn && d3d.snowCardTapsEffect != kNullEffectID)
+		{
+			card.tapAside = MakeTarget(device, card.cellsX, TallRows());
+		}
+
+		if (!card.tapAside && !card.tapsSaidOff)
+		{
+			card.tapsSaidOff = true;
+			LogString(std::string("AvPx water taps: no source pours and no drain takes: ") + (!card.fluxOn ? "the water does not run by the flux on this card"
+				: (d3d.snowCardTapsEffect == kNullEffectID ? "the shaders folder has no snowCardTaps.psh" : "the card wouldn't make the pass's picture")));
+		}
+		else if (card.tapAside)
+		{
+			LogString("AvPx water taps: the pass's picture is made: the sources pour and the drains take, each step of the card");
+		}
+	}
 
 	// the doors' picture, with a sheet under a cover and only when the level has doors' cells and the pass loaded; without it an open door's water stays on its face
 	if (card.fluxOn && card.sheets > 1 && card.doors && d3d.snowCardDoorsEffect != kNullEffectID && !card.doorAside)

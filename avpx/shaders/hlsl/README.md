@@ -21,7 +21,7 @@ start:  each effect = a name + a .vsh + a .psh --> the lists of effects and shad
 
 frame, the last drawing:
   level's water ......... waterfall.vsh, then water.vsh or lightWater.*
-  AvPxSnowCard_Step ..... a step of water: snowCardPairs x2 > snowCardFlux > snowCardFall > snowCardDoors
+  AvPxSnowCard_Step ..... a step of water: snowCardPairs x2 > snowCardFlux > snowCardFall > snowCardTaps > snowCardDoors
                                      > snowCardLips > snowCardShed
                           a step of snow:  snowCardFall > snowCardLips > snowCardShed
                           then:      snowCardRead x2 > snowCardFlow > snowCardWaves > snowCardTrail
@@ -181,6 +181,7 @@ Passes over pictures of the level's map, a texel a 1 m cell: the snow and the wa
 | `snowCardPairs.psh` | Before each step, what each cell knows of its four pairs (their last flow and their kind), so the step reads five cells and both ends read the same numbers. |
 | `snowCardFlux.psh` | The water's one step: what each cell sends toward each side, by gravity, friction and the water it carries, never more than it has or than the other has room for. |
 | `snowCardFall.psh` | One step of the card: the rain or snow that arrives, the snow's spread, and for water each cell's sum of what it sent and was sent. |
+| `snowCardTaps.psh` | Water sources pour and water drains take: each cell under a source gets its water for the step, each cell under a drain loses water standing above the drain's height. Drawn only on a level that has one. |
 | `snowCardDoors.psh` | Water falls through an open door's cells: the face's water goes to the cell under it, only between two cells that name each other. |
 | `snowCardLips.psh` | One step over the lips: snow past a lip's hold falls off to the cell it lands on. For water the older way, still used for drops the step does not take. |
 | `snowCardShed.psh` | What each lip sheds in a step, as a flow, for the curtain to hang as thick as it. For water the older way. |

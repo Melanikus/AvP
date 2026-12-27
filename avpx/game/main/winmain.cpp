@@ -120,6 +120,7 @@
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
+#include "water_taps.h"   // -dev -renderwatersource=, -renderwaterdrain=, -renderwaternorain: a water source and a drain for a developer's run (water_taps.h)
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
@@ -1023,6 +1024,36 @@ int Game_Main(char *lpCmdLine)
 			{
 				LogString(std::string("shader refuse: -rendershaderrefuse= takes plain file names (letters, digits, _ and .) with a ',' between two, at most 16, each at most 64 letters; ") +
 					ShaderRefuse_WhyText(why) + ", so no shader is refused");
+			}
+		}
+		// WATER SOURCES AND DRAINS FOR A DEVELOPER'S RUN, -dev -renderwatersource=x,y,z,litres[,radius] and -dev -renderwaterdrain=x,y,z,litres[,radius] (several of
+		// one kind with a ';' between two), and -dev -renderwaternorain: no rain feeds the water, only the sources (water_taps.h says what each does; added
+		// 2026-12-27 for the AvP port, the flood's proof of a source and a drain). Every number is checked there; a value that cannot be read is left out, and said
+		{
+			std::vector<std::string> lines;
+
+			AvPxWaterTaps::Asked().clear();
+
+			if (char const *const sourceSwitch = devNumber("-renderwatersource="))
+			{
+				AvPxWaterTaps::ReadWord(sourceSwitch + strlen("-renderwatersource="), AvPxWaterTaps::kSource, &AvPxWaterTaps::Asked(), &lines);
+			}
+
+			if (char const *const drainSwitch = devNumber("-renderwaterdrain="))
+			{
+				AvPxWaterTaps::ReadWord(drainSwitch + strlen("-renderwaterdrain="), AvPxWaterTaps::kDrain, &AvPxWaterTaps::Asked(), &lines);
+			}
+
+			AvPxWaterTaps::NoRain() = devSwitch("-renderwaternorain");
+
+			if (AvPxWaterTaps::NoRain())
+			{
+				lines.push_back("water taps: no rain feeds the water on the card (-renderwaternorain): only the sources bring it; the rain is still drawn falling");
+			}
+
+			for (const std::string &line : lines)
+			{
+				LogString(line);
 			}
 		}
 		// THE CARD BUILD-UP'S MATERIAL, -dev -rendercardmaterial=water | snow (card_material.h; snow when not said). Only those words, whole; anything else leaves snow and says so

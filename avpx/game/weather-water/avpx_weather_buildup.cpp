@@ -22,6 +22,7 @@
 #include "snow_cover.h"   // AvPxSnowCover_Cut: water on the card needs the cut
 #include "snow_tint.h"    // AvPxSnowProbe: -rendersnowprobe=x,z, the place the water twin's log looks round when it is given, and the walls left in the air near it
 #include "water_under_cover.h"   // the table of neighbours when a cell has a ground under its cover
+#include "water_taps.h"          // the water sources and drains a run asked: their cells and what each is sent
 #include "water_floor_sheets.h"  // sheets by floors: every floor under a cell, its part and its sheet (counted at the level's start, for the log)
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
@@ -2851,6 +2852,38 @@ namespace
 			          " mm/s), moving from " + std::to_string((int)card.movingMms) + " mm/s, a sheen from " + std::to_string((int)card.sheenFromMms) + " mm/s, rain " + std::to_string(waterRainMmPerHour) + " mm an hour times the build-up's x" + std::to_string(AvPxWeather_Ask().buildUp >= 1 && AvPxWeather_Ask().buildUp <= 3600 ? AvPxWeather_Ask().buildUp : 1));
 		}
 
+		// THE WATER SOURCES AND DRAINS A RUN ASKED (water_taps.h), laid on the map's own sheets as the card has them now: for each, the cells it pours onto or drains
+		// and what each is sent. Only for water by the flux (the taps' pass follows the flux's fall); asked without it, the log says why nothing pours
+		card.taps.clear();
+
+		if (!AvPxWaterTaps::Asked().empty())
+		{
+			std::vector<AvPxWaterTaps::Laid> laid;
+
+			if (!(waterMaterial && card.flux))
+			{
+				LogString("AvPx water taps: a source or a drain was asked, but the water is not on the card by the flux (it needs -renderweather=rain, the card, the cut and -rendercardmaterial=water), so nothing pours and nothing drains");
+			}
+			else if (!AvPxWaterTaps::Lay(m.cellsX, m.cellsZ, (double)m.originX, (double)m.originZ, (double)m.cellSize, card.cells, AvPxWaterTaps::Asked(), &card.taps, &laid))
+			{
+				card.taps.clear();
+				LogString("AvPx water taps: the map's lists are not a map's, so nothing pours and nothing drains");
+			}
+			else
+			{
+				for (size_t t = 0; t < laid.size() && t < AvPxWaterTaps::Asked().size(); t++)
+				{
+					AvPxWaterTaps::Ask const &tap = AvPxWaterTaps::Asked()[t];
+					bool const drain = tap.kind == AvPxWaterTaps::kDrain;
+
+					LogString(std::string("AvPx water taps: the ") + (drain ? "drain" : "source") + " at " + std::to_string((long long)tap.x) + ", " + std::to_string((long long)tap.y) + ", " + std::to_string((long long)tap.z)
+						+ ": " + std::to_string(tap.litres) + " litres a second" + (drain ? " at most" : "") + " over " + std::to_string(laid[t].cells) + " cells of the map, " + std::to_string(laid[t].mmASecond)
+						+ " mm a second each" + (laid[t].held ? " (held to the most a cell is sent)" : "") + "; " + std::to_string(laid[t].noGround) + " cells under its shape have no ground at or under its height"
+						+ (laid[t].cells == 0 ? (drain ? ": IT DRAINS NOTHING" : ": IT POURS NOTHING") : ""));
+				}
+			}
+		}
+
 		card.addedPerStep = (float)(rate * subStep);
 		card.spread = (float)(waterMaterial ? numbers.spread : kSnowSpread);
 		card.stepUp = (float)(numbers.pipeLimit > 0.0 ? numbers.pipeLimit : (double)kAvPxBuildUpStep);   // the most two grounds may differ for water to pass: water's pipe limit, the snow's step
@@ -2966,6 +2999,14 @@ void AvPxBuildUp_Make()
 	int const multiplier = ask.buildUp >= 1 && ask.buildUp <= 3600 ? ask.buildUp : 1;
 	double const fullDepth = AvPxBuildUpLayers == kAvPxBuildUpSnow ? kAvPxSnowFullDepth : kAvPxWaterFullDepth;
 	rate = waterRainMmPerHour > 0.0 ? waterRainMmPerHour * multiplier / 3600.0 : fullDepth * multiplier / 3600.0;   // water on the card: its own rain times the multiplier, as the old line multiplied its full depth
+
+	// NO RAIN FEEDS THE WATER, when a run asks so (-dev -renderwaternorain; water_taps.h): its own switch, since a rain of 0 above means the build-up's own rate. The
+	// card is then fed nothing from the sky and only the sources bring water (the rain is still drawn falling)
+	if (waterMaterial && AvPxWaterTaps::NoRain())
+	{
+		rate = 0.0;
+		LogString("AvPx water taps: no rain feeds the water on the card (-renderwaternorain): only the sources bring it");
+	}
 
 	// the trails: a window round the player (or the level's middle until he is known), all of it unchanged
 	AvPxTrail = AvPxTrailMap();

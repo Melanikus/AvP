@@ -68,7 +68,7 @@ static char const *const frameStageNames[] =
 {
 	"scene", "surface pictures", "light total", "prisms sent", "prisms kept", "clearing the stencil", "shading", "softening", "dimming", "adding lights", "AvPx water", "after",
 	"the card's step outside its passes", "flood and snow", "height fog", "rain", "drips", "the card's check view",
-	"pairs", "flux", "fall", "lips", "shed", "doors", "read", "flow", "waves", "trail", "seed"
+	"pairs", "flux", "fall", "lips", "shed", "doors", "taps", "read", "flow", "waves", "trail", "seed"
 };
 
 static char const *const processorStageNames[] =

@@ -1,0 +1,46 @@
+// snowCardTaps.psh: WATER SOURCES POUR AND WATER DRAINS TAKE, one step on the card. Written 2026-12-27 for the AvP port (the flood's proof of a source and a drain).
+//
+// The flood's water arrives only as rain (snowCardFall.psh). This pass is the second way in and the first way out: after the fall has moved the water and added
+// the rain, each cell under a SOURCE gets the source's water for this step, and each cell under a DRAIN loses water while its surface stands above the drain's
+// height. The game sends one picture for it (water_taps.h AvPxWaterTaps::Lay makes its numbers from the map's own sheets), and runs this pass only on a level
+// that has a source or a drain. The sum is water_taps.h's AvPxWaterTaps::After, line for line; tests/water_taps_test.cpp holds it by its rows.
+//   FIRST THE SOURCE, THEN THE DRAIN, both from the water as it stands AFTER the step's fall (never from the water before the step: the flux has already sent
+//   part of that away, and a drain worked out from it would take water that is no longer there).
+//   y GROWS DOWN: a drain at height Taps.b over a ground at Cells.a leaves Cells.a - Taps.b mm standing, nothing when it is at or under the ground.
+// snowCard.fxh says how the pictures are laid out. Drawn into a picture of its own, which then changes places with the fall's (snow_card_draw.cpp).
+
+#include "snowCard.fxh"
+
+sampler2D Fallen : register(s0);   // every sheet's water after the step's fall, mm, a texel a cell
+sampler2D Cells  : register(s1);   // r: the cell has a ground (1 or 0); b: the most it holds, mm (under nothing: an empty row's cell); a: its ground's y
+sampler2D Taps   : register(s2);   // r: mm a second a source adds here; g: mm a second a drain takes here at most; b: the drain's height, y down; a: 1 a drain is here, else 0
+
+float4 Step : register(c1);        // x: the step's length, seconds
+
+static const float kTapMost = 60000.0f;   // mm a second a cell is sent at most (water_taps.h kTapMostMmASecond): a number past it is held to it
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 cell = floor(pixel);   // the cell's texel in the tall picture
+    float4 at = AtTexel(cell);
+    float4 me = tex2Dlod(Cells, at);
+    float4 tap = tex2Dlod(Taps, at);
+    // (each number guarded where it is read: snowSound.fxh. A rate that is no number pours or takes nothing; a height that is none leaves nothing standing)
+    float water = max(Sound(tex2Dlod(Fallen, at).r), 0.0f);
+    float most = max(Sound(me.b), 0.0f);
+    float pours = clamp(Sound(tap.r), 0.0f, kTapMost), takes = clamp(Sound(tap.g), 0.0f, kTapMost);
+    float seconds = clamp(Sound(Step.x), 0.0f, 1.0f);
+    float had = min(water, most);
+
+    // THE SOURCE: what it adds this step, up to the most the cell holds
+    float poured = min(had + pours * seconds, most);
+    // THE DRAIN: what stands above what it leaves, at most its rate times the step
+    float leaves = max(Sound(me.a - tap.b), 0.0f);
+    // (whether a drain is here, told by its range: a mark that is no number is no drain. snowSound.fxh says why not a plain "more than")
+    bool drains = tap.a >= 0.5f && tap.a <= 1.5f;
+    float taken = drains ? min(takes * seconds, max(poured - leaves, 0.0f)) : 0.0f;
+
+    // a place with no ground keeps its water as the fall left it (it has none): nothing pours into a cell that is not there
+    bool ground = me.r >= 0.5f && me.r <= 1.5f;
+    return float4(Clean(ground ? poured - taken : water, me.b), 0.0f, 0.0f, 0.0f);
+}

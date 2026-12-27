@@ -45,6 +45,7 @@ enum FrameStage
 	kStagePassLips,
 	kStagePassShed,
 	kStagePassDoors,
+	kStagePassTaps,
 	kStagePassRead,
 	kStagePassFlow,
 	kStagePassWaves,

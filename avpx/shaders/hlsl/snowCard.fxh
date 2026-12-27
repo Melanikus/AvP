@@ -1,5 +1,5 @@
 // snowCard.fxh: what every pass of the weather's build-up on the card shares, the snow's and the water's alike. Written 2026-12-22 for the AvP port
-// (the rain and snow proof of concept). All twelve passes take it in (snowCardCheck, Doors, Fall, Flow, Flux, Lips, Pairs, Read, Seed, Shed, Trail and
+// (the rain and snow proof of concept). All thirteen passes take it in (snowCardCheck, Doors, Fall, Flow, Flux, Lips, Pairs, Read, Seed, Shed, Taps, Trail and
 // Waves .psh; renderer/shared/snow_card_draw.cpp draws them). Without it each pass would find a cell, take a place's name apart and read a slot of the
 // table of neighbours in its own way, and one that read them differently would move water to the wrong cell with nothing to show it. READ FIRST: the
 // layout below (A PICTURE A TEXEL A CELL, THE TALL PICTURE, A PLACE'S NAME), then the slot's decode (NameInSlot) and the guard on what is written (Clean).

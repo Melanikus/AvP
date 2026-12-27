@@ -311,6 +311,8 @@ struct AvPxBuildUpCard
 	std::vector<float> doors;     // WATER UNDER COVER: one number a cell: the door (1 to AvPxRainDoors::kMost) whose moving face is the cell's ground under the sky, where the
 	                              // cell has a second ground under it (water_under_cover.h AvPxUnderCover_DoorOfCell); 0 for every other cell. Empty: no such cell this level.
 	                              // While that door is open the card moves the face's water to the ground under it (snowCardDoors.psh)
+	std::vector<std::vector<float> > taps;    // WATER SOURCES AND DRAINS (water_taps.h), a list a sheet as `cells`, four numbers a cell: mm a second a source adds, mm a second a drain takes at
+	                              // most, the drain's height (y down), 1 where a drain is. No lists at all when the run asked none: the card then draws no pass for them
 	float addedPerStep = 0.0f;    // mm of snow a step adds where the share is 1 (the snowfall's rate x the step)
 	float spread = 0.0f;          // the share of a difference a step moves to a neighbour (the steps' kSnowSpread)
 	float stepUp = 0.0f;          // the most two neighbours' grounds may differ and still pass snow (kAvPxBuildUpStep)
