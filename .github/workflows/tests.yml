@@ -284,8 +284,18 @@ jobs:
       # none was taken as good by the 64-bit game only. A test whose .args carries /fp:fast tests such guards with the game's own flags; each is built
       # here at 64 bits as well (tests/build.ps1 -Platform x64, its own folder) and run, and one that fails to build or to pass fails this check. The
       # parts below run the 32-bit programs as before. A tree with no such test fails too: the step would test nothing.
-      - name: Build and run the NaN-guard tests at 64 bits
+      # One of those tests compiles shaders with the game's shader compiler and runs their code (water_faces_shader_test), so at 64 bits it loads the
+      # 64-bit compiler, which the fetch above (32-bit) does not bring. Fetched here, the same way, for that step alone
+      - name: Fetch the 64-bit shader compiler, for the NaN-guard tests that compile shaders
+        id: libraries64
         if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+        uses: ./.github/actions/fetch-test-libraries
+        with:
+          ports: dxsdk-d3dx
+          platform: x64
+
+      - name: Build and run the NaN-guard tests at 64 bits
+        if: ${{ !cancelled() && steps.libraries.outcome == 'success' && steps.libraries64.outcome == 'success' }}
         shell: pwsh
         run: |
           $names = @(Get-ChildItem -Path tests -Filter '*.args' -File | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName) -match '/fp:fast' } | ForEach-Object { $_.BaseName } | Sort-Object)
