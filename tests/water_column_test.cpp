@@ -172,7 +172,7 @@ int main()
 		Check(true, "and with nowhere to put the columns nothing is done");
 	}
 
-	printf("the foot: how wide it is, the spray drops thrown from it, and how it stirs the water it falls into\n");
+	printf("the foot: how wide it is, the spray drops thrown from it, and the rings that run out from it\n");
 	{
 		// a column of 1000 mm radius that leaves at 2000 mm a second and falls 3 m: thinned by the fall, then 2.2 times as wide where it strikes
 		Check(Near(FootRadius(1000.0, 2000.0, 3000.0), 1000.0 * ShareAt(2000.0, 3000.0) * 2.2, 1.0e-9) && FootRadius(1000.0, 2000.0, 3000.0) > 1000.0 * ShareAt(2000.0, 3000.0),
@@ -220,51 +220,12 @@ int main()
 				"a column whose floor is no number, or nowhere to put the drop, gives no drop and writes nothing");
 		}
 
-		Fall fall;
-
-		fall.x = 4000.0;
-		fall.y = -3000.0;
-		fall.z = 6000.0;
-		fall.footY = 0.0;
-		fall.radius = 500.0;
-		fall.litres = 500.0;
-
-		double const foot = FootRadius(fall.radius, StartSpeed(fall.litres, fall.radius), 3000.0), circle = 0.6 * foot;
-		double x[3], z[3], radius[3], vx[3], vz[3];
-		bool all = true, onCircle = true, atSpeed = true, alongCircle = true, apart = true;
-
-		for (int s = 0; s < kStirrers; s++)
-		{
-			all = all && Stir(fall, 12.5, s, &x[s], &z[s], &radius[s], &vx[s], &vz[s]);
-			onCircle = onCircle && Near(hypot(x[s] - fall.x, z[s] - fall.z), circle, 1.0e-6);
-			atSpeed = atSpeed && Near(hypot(vx[s], vz[s]), kStirSpeed, 1.0e-6);
-			// its speed is along the circle: square to the way out from the middle
-			alongCircle = alongCircle && Near((x[s] - fall.x) * vx[s] + (z[s] - fall.z) * vz[s], 0.0, 1.0e-3);
-		}
-
-		for (int s = 0; s < kStirrers; s++)
-		{
-			int const next = (s + 1) % kStirrers;
-
-			apart = apart && Near(hypot(x[s] - x[next], z[s] - z[next]), circle * sqrt(3.0), 1.0e-6);   // a third of a turn apart: the side of the triangle they make
-		}
-
-		Check(all && onCircle && atSpeed && alongCircle && apart, "three stirrers go round under the foot, on a circle 0.6 of its radius, a third of a turn apart, each at 2.5 m a second along the circle");
-		Check(radius[0] >= 120.0 && radius[0] <= 800.0 && Near(radius[0], std::min(std::max(0.5 * foot, 120.0), 800.0)), "each is half the foot wide, from 120 to 800 mm");
-
-		// it moves: a tenth of a second on, each has gone 250 mm along the circle (the chord is a little shorter)
-		double x2, z2, r2, vx2, vz2;
-
-		Check(Stir(fall, 12.6, 0, &x2, &z2, &r2, &vx2, &vz2) && hypot(x2 - x[0], z2 - z[0]) > 200.0 && hypot(x2 - x[0], z2 - z[0]) <= 250.0 + 1.0e-6, "a tenth of a second on, a stirrer is 250 mm further round");
-
-		// refused: a stirrer outside its range, nowhere to put it, a clock or a column that is no number
-		double keep = 77.0;
-		Fall noFall = fall;
-
-		noFall.footY = (double)none;
-		Check(!Stir(fall, 1.0, kStirrers, &keep, &z2, &r2, &vx2, &vz2) && !Stir(fall, 1.0, -1, &keep, &z2, &r2, &vx2, &vz2) && !Stir(fall, 1.0, 0, nullptr, &z2, &r2, &vx2, &vz2)
-			&& !Stir(fall, (double)none, 0, &keep, &z2, &r2, &vx2, &vz2) && !Stir(noFall, 1.0, 0, &keep, &z2, &r2, &vx2, &vz2) && keep == 77.0,
-			"no stirrer for a number outside 0 to 2, nowhere to put it, or a clock or a floor that is no number; and nothing is written then");
+		// the rings where it lands: four times the foot out, from 2 m to 12 m; 90 mm tall at the foot's edge under a column that strikes at 11 m a second
+		Check(Near(RingsReach(1320.0), 5280.0) && Near(RingsReach(100.0), kRingsLeast) && Near(RingsReach(9000.0), kRingsMost) && Near(RingsReach((double)none), kRingsLeast),
+			"the rings run out four times the foot's radius, from 2 m to 12 m: 5.28 m round a foot of 1.32 m; a foot that is no number, the least");
+		Check(Near(RingsHeight(11000.0), 90.0) && Near(RingsHeight(500.0), kRingsLow) && Near(RingsHeight(60000.0), kRingsHigh) && Near(RingsHeight((double)none), kRingsLow),
+			"the rings are 90 mm tall at the foot's edge under a column that strikes at 11 m a second, from 20 to 150 mm by that speed");
+		Check(Near(kSinkRim, 1.6), "a sink's funnel is 1.6 times its drain's radius wide (the sink's vertex shader holds the same number)");
 	}
 
 	printf("which drains get a sink\n");
@@ -293,8 +254,8 @@ int main()
 		Check(AvPxWaterTaps::Lay(8, 8, 0.0, 0.0, 1000.0, { Sheet(8, 8, 0.0f) }, { source, drain }, &taps, &laid) && laid.size() == 2u && laid[1].hasFoot && Near(laid[1].footY, 0.0) && laid[1].cells == 1,
 			"laying a drain says the floor under it");
 		MakeSinks({ source, drain }, laid, &sinks);
-		Check(sinks.size() == 1u && Near(sinks[0].x, 4500.0) && Near(sinks[0].y, -300.0) && Near(sinks[0].z, 4500.0) && Near(sinks[0].groundY, 0.0) && Near(sinks[0].radius, 500.0) && Near(sinks[0].mmASecond, 600.0),
-			"a drain gets one sink: its middle, its height, the floor under it, its radius and what one of its cells takes; a source gets none");
+		Check(sinks.size() == 1u && Near(sinks[0].x, 4500.0) && Near(sinks[0].y, -300.0) && Near(sinks[0].z, 4500.0) && Near(sinks[0].groundY, 0.0) && Near(sinks[0].radius, 500.0) && Near(sinks[0].litres, 600.0),
+			"a drain gets one sink: its middle, its height, the floor under it, its radius and the most it takes; a source gets none");
 
 		// no sink: a drain off the map, one that takes nothing, and numbers that are none (each in turn)
 		Ask off = drain, dry = drain;
@@ -310,19 +271,19 @@ int main()
 		found.cells = 1;
 		found.hasFoot = true;
 		found.footY = 0.0;
-		found.mmASecond = 600.0;
 
 		Ask badX = drain, badY = drain, badZ = drain, badRadius = drain;
-		Laid badFoot = found, badRate = found, noFoot = found;
+		Ask badRate = drain;
+		Laid badFoot = found, noFoot = found;
 
 		badX.x = (double)none;
 		badY.y = (double)none;
 		badZ.z = (double)none;
 		badRadius.radius = (double)none;
 		badFoot.footY = (double)none;
-		badRate.mmASecond = (double)none;
+		badRate.litres = (double)none;
 		noFoot.hasFoot = false;
-		MakeSinks({ badX, badY, badZ, badRadius, drain, drain, drain }, { found, found, found, found, badFoot, badRate, noFoot }, &sinks);
+		MakeSinks({ badX, badY, badZ, badRadius, drain, badRate, drain }, { found, found, found, found, badFoot, found, noFoot }, &sinks);
 		Check(sinks.empty(), "a drain whose place, radius, floor or rate is no number, or that has no floor, gets no sink (each in turn)");
 		MakeSinks({ drain }, { found }, &sinks);
 		Check(sinks.size() == 1u, "and the same drain with every number real gets its sink: the row above can fail");

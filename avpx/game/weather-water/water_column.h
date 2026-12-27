@@ -42,8 +42,12 @@ namespace AvPxWaterColumn
 	int const kPatternDown = 120;              // the ropes' pattern repeats after this many down: 40 s of them, a whole number of times in the flood clock's hour
 	int const kAround = 32, kDown = 32;        // the grid: squares round the column and down it
 	double const kFootSpread = 1.2;            // the foot is this much wider than the column there, where the water strikes (floodSnowColumn.vsh kFootSpread)
-	double const kStirSpeed = 2500.0;          // mm a second: how fast each stirrer goes round under a column (a look's number)
-	int const kStirrers = 3;                   // stirrers under one column
+	double const kSinkRim = 1.6;               // a sink's funnel is this many times its drain's radius wide (floodSnowSink.vsh kRim: the same number)
+	double const kRingsFeet = 4.0;             // the rings where a column lands run out this many times its foot's radius,
+	double const kRingsLeast = 2000.0, kRingsMost = 12000.0;   // from 2 m to 12 m (a look's numbers)
+	double const kRingsTall = 90.0;            // mm: how tall the rings are at the foot's edge under a column that strikes at kRingsAt,
+	double const kRingsAt = 11000.0;           // mm a second; by the speed it strikes at, from kRingsLow to kRingsHigh
+	double const kRingsLow = 20.0, kRingsHigh = 150.0;   // mm
 	int const kDropsInAll = 1200;              // spray drops in the air where the columns strike, every column together (a pool of the drawing's own)
 	double const kDropLeastImpact = 1500.0, kDropMostImpact = 15000.0;   // mm a second: the speed at the foot the spray is thrown by is held between these
 	double const kDropUpFrom = 0.12, kDropUpTo = 0.38;      // a drop leaves upward at this share of the speed the water strikes at,
@@ -182,7 +186,7 @@ namespace AvPxWaterColumn
 		double y = 0.0;               // the drain's height (y down): water is taken while its surface stands above it
 		double groundY = 0.0;         // the floor under it
 		double radius = 0.0;          // the drain's radius
-		double mmASecond = 0.0;       // what one of its cells takes at most, mm a second (what laying it found)
+		double litres = 0.0;          // the most it takes, litres a second
 	};
 
 	// The sinks of the level being played, made when its taps are laid (avpx_weather_buildup.cpp) and read by the drawing
@@ -207,7 +211,7 @@ namespace AvPxWaterColumn
 		{
 			AvPxWaterTaps::Ask const &tap = asked[t];
 
-			if (tap.kind != AvPxWaterTaps::kDrain || laid[t].cells < 1 || !laid[t].hasFoot || !IsRealNumberFrom(laid[t].mmASecond, 1.0e-6, AvPxWaterTaps::kTapMostMmASecond)
+			if (tap.kind != AvPxWaterTaps::kDrain || laid[t].cells < 1 || !laid[t].hasFoot || !IsRealNumberFrom(tap.litres, 1.0e-6, AvPxWaterTaps::kTapMostLitres)
 				|| !IsRealNumberFrom(tap.radius, AvPxWaterTaps::kTapLeastRadius, AvPxWaterTaps::kTapMostRadius)
 				|| !IsRealNumberFrom(tap.x, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace) || !IsRealNumberFrom(tap.y, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace)
 				|| !IsRealNumberFrom(tap.z, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace)
@@ -223,35 +227,25 @@ namespace AvPxWaterColumn
 			sink.z = tap.z;
 			sink.groundY = laid[t].footY;
 			sink.radius = tap.radius;
-			sink.mmASecond = laid[t].mmASecond;
+			sink.litres = tap.litres;
 			sinks->push_back(sink);
 		}
 	}
 
-	// THE COLUMN STIRS THE WATER IT FALLS INTO. The card's water takes waves from bodies that move through it (avpx_weather_buildup.h AvPxBuildUpCardBody: a place,
-	// a radius and a speed along the ground; snowCardWaves.psh lifts the water ahead of each and lets it down behind). A column is given kStirrers of them, going
-	// round under its foot at kStirSpeed, a third of a turn apart, on a circle 0.6 of the foot's radius: so the water under a column is never still and rings
-	// run out from it, by the water's own waves and nothing drawn on top. which: 0 to kStirrers - 1; seconds: any clock that runs. Gives the stirrer's x and z,
-	// its radius, and its speed along x and along z. False, nothing given, for a number that is none or a which outside its range
-	inline bool Stir(Fall const &fall, double seconds, int which, double *x, double *z, double *radius, double *vx, double *vz)
+	// THE RINGS WHERE A COLUMN LANDS (floodSnowRings.psh draws them on the water round its foot): how far out they run, and how tall they are at the foot's
+	// edge. They are a look laid on the water, worked out from the place and the time alone, so they play wherever the eye is.
+	inline double RingsReach(double footRadius)
 	{
-		if (!x || !z || !radius || !vx || !vz || which < 0 || which >= kStirrers || !IsRealNumberFrom(seconds, 0.0, 1.0e9) || !IsRealNumberFrom(fall.x, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace)
-			|| !IsRealNumberFrom(fall.z, -AvPxWaterTaps::kTapMostPlace, AvPxWaterTaps::kTapMostPlace) || !IsRealNumberFrom(fall.footY - fall.y, kLeastFall, kMostFall)
-			|| !IsRealNumberFrom(fall.radius, kLeastColumn, AvPxWaterTaps::kTapMostRadius) || !IsRealNumberFrom(fall.litres, 0.0, AvPxWaterTaps::kTapMostLitres))
-		{
-			return false;
-		}
+		double const foot = IsRealNumberFrom(footRadius, 0.0, AvPxWaterTaps::kTapMostRadius * 4.0) ? footRadius : 0.0;
 
-		double const foot = FootRadius(fall.radius, StartSpeed(fall.litres, fall.radius), fall.footY - fall.y);
-		double const circle = std::max(0.6 * foot, 30.0);
-		double const turn = fmod(seconds * kStirSpeed / circle, 2.0 * 3.14159265358979323846) + 2.0 * 3.14159265358979323846 * (double)which / (double)kStirrers;
+		return std::min(std::max(foot * kRingsFeet, kRingsLeast), kRingsMost);
+	}
 
-		*x = fall.x + circle * cos(turn);
-		*z = fall.z + circle * sin(turn);
-		*radius = std::min(std::max(0.5 * foot, 120.0), 800.0);
-		*vx = -kStirSpeed * sin(turn);
-		*vz = kStirSpeed * cos(turn);
-		return true;
+	inline double RingsHeight(double strikesAt)
+	{
+		double const speed = IsRealNumberFrom(strikesAt, 0.0, 1.0e9) ? strikesAt : 0.0;
+
+		return std::min(std::max(kRingsTall * speed / kRingsAt, kRingsLow), kRingsHigh);
 	}
 
 	// ONE DROP IS BORN: where, and how fast it leaves. It starts anywhere on the foot (even over its area) 50 mm over the floor, and is thrown up and outward

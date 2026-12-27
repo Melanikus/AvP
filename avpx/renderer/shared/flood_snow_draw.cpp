@@ -4730,6 +4730,68 @@ void AvPxWaterColumn_DrawOnCard()
 	double const repeatSeconds = (double)AvPxWaterColumn::kPatternDown / AvPxWaterColumn::kRopesASecond;
 	float const now = (float)fmod(source->time >= 0.0 ? source->time : 0.0, repeatSeconds);
 
+	// THE CARD'S WATER PICTURES, for the two pieces that lie on the water (the rings where a column lands, the sink over a drain): their vertex shader reads the
+	// pool's own level from them, as the rain's does. Handed over once here and taken back at the end
+	IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
+	float cardMapPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardMapSize[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardRows[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	bool const cardOn = AvPxCardWater_MapOnCard(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows) && cardDepth && cardCells;
+	DWORD const cardSamplers[2] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1 };
+	D3DSAMPLERSTATETYPE const cardStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
+	DWORD const cardWanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
+	DWORD cardWas[2][5] = {};
+
+	if (cardOn)
+	{
+		for (int s = 0; s < 2; s++)
+		{
+			for (int k = 0; k < 5; k++)
+			{
+				device->GetSamplerState(cardSamplers[s], cardStates[k], &cardWas[s][k]);
+				device->SetSamplerState(cardSamplers[s], cardStates[k], cardWanted[k]);
+			}
+		}
+
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, cardDepth);
+		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, cardCells);
+		device->SetVertexShaderConstantF(42, cardMapPlace, 1);
+		device->SetVertexShaderConstantF(43, cardMapSize, 1);
+		device->SetVertexShaderConstantF(44, cardRows, 1);
+	}
+
+	// THE RINGS WHERE EACH COLUMN LANDS, drawn before the columns (a column stands in its rings): a flat piece on the pool's own level round the column's
+	// middle (floodSnowSink.vsh, with the floor as the height to stand over and a pace of nothing, so the piece is there wherever a pool is), rings running
+	// outward on it (floodSnowRings.psh). No depth written: it lies on the water. They are worked out from the place and the time alone, so they play wherever
+	// the eye is (the waves bodies make are a picture round the player and do not reach a far column)
+	bool const ringsOn = cardOn && !falls.empty() && d3d.waterRingsEffect != kNullEffectID && d3d.effectSystem->SetActive(d3d.waterRingsEffect);
+
+	if (ringsOn)
+	{
+		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+
+		for (AvPxWaterColumn::Fall const &fall : falls)
+		{
+			double const startSpeed = AvPxWaterColumn::StartSpeed(fall.litres, fall.radius);
+			double const foot = AvPxWaterColumn::FootRadius(fall.radius, startSpeed, fall.footY - fall.y);
+			double const reach = AvPxWaterColumn::RingsReach(foot);
+			float const ropes = (float)AvPxWaterColumn::RopesAround(foot);
+			// (floodSnowSink.vsh makes the piece kSinkRim times the radius it is given, its own rim over a drain; a rate of 0 says there is no flow to be a share
+			// of: the piece is whole wherever water stands round the place)
+			float const place[4] = { (float)fall.x, (float)fall.footY, (float)fall.z, (float)(reach / AvPxWaterColumn::kSinkRim) };
+			float const flow[4] = { (float)fall.footY, now, ropes, 0.0f };
+			float const ringsLook[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, (float)AvPxWaterColumn::RingsHeight(AvPxWaterColumn::SpeedAt(startSpeed, fall.footY - fall.y)), (float)foot };
+			float const repeat[4] = { ropes, (float)AvPxWaterColumn::kPatternDown, 0.0f, 0.0f };
+
+			device->SetVertexShaderConstantF(7, place, 1);
+			device->SetVertexShaderConstantF(8, flow, 1);
+			device->SetPixelShaderConstantF(0, ringsLook, 1);
+			device->SetPixelShaderConstantF(1, repeat, 1);
+			device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(grid.size() / 6u), grid.data(), 2u * sizeof(float));
+		}
+
+		device->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);   // (the columns write theirs)
+		device->SetPixelShaderConstantF(0, look, 1);
+	}
+
 	bool const columnsOn = !falls.empty() && d3d.effectSystem->SetActive(d3d.waterColumnEffect);
 
 	for (size_t f = 0; columnsOn && f < falls.size(); f++)
@@ -4749,32 +4811,10 @@ void AvPxWaterColumn_DrawOnCard()
 	// THE SINKS: the funnel in the water over each water drain (floodSnowSink.vsh lays a flat piece on the pool's own level, which it reads from the card's
 	// pictures; floodSnowSink.psh finds the funnel under it). The same grid, the same frame behind and the eye's same numbers as the columns. It writes NO depth:
 	// it lies on the water, whose own surface has written the depth there. The card's water pictures go to the vertex shader as the rain is given them
-	IDirect3DTexture9 *cardDepth = nullptr, *cardCells = nullptr;
-	float cardMapPlace[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardMapSize[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, cardRows[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-	bool const sinksOn = !sinks.empty() && AvPxCardWater_MapOnCard(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows) && cardDepth && cardCells
-		&& d3d.effectSystem->SetActive(d3d.waterSinkEffect);
+	bool const sinksOn = cardOn && !sinks.empty() && d3d.effectSystem->SetActive(d3d.waterSinkEffect);
 
 	if (sinksOn)
 	{
-		DWORD const cardSamplers[2] = { D3DVERTEXTEXTURESAMPLER0, D3DVERTEXTEXTURESAMPLER1 };
-		D3DSAMPLERSTATETYPE const cardStates[5] = { D3DSAMP_MINFILTER, D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_ADDRESSU, D3DSAMP_ADDRESSV };
-		DWORD const cardWanted[5] = { D3DTEXF_POINT, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP };
-		DWORD cardWas[2][5] = {};
-
-		for (int s = 0; s < 2; s++)
-		{
-			for (int k = 0; k < 5; k++)
-			{
-				device->GetSamplerState(cardSamplers[s], cardStates[k], &cardWas[s][k]);
-				device->SetSamplerState(cardSamplers[s], cardStates[k], cardWanted[k]);
-			}
-		}
-
-		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, cardDepth);
-		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, cardCells);
-		device->SetVertexShaderConstantF(42, cardMapPlace, 1);
-		device->SetVertexShaderConstantF(43, cardMapSize, 1);
-		device->SetVertexShaderConstantF(44, cardRows, 1);
 		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
 
 		float const sinkLook[4] = { kAvPxWaterSkyLight, AvPxWaterColumn::kLevelLight, AvPxWaterColumn::kSinkWhite, 0.0f };
@@ -4785,7 +4825,7 @@ void AvPxWaterColumn_DrawOnCard()
 		{
 			float const ropes = (float)AvPxWaterColumn::RopesAround(sink.radius);
 			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
-			float const flow[4] = { (float)sink.groundY, now, ropes, (float)sink.mmASecond };
+			float const flow[4] = { (float)sink.groundY, now, ropes, (float)sink.litres };
 			float const repeat[4] = { ropes, (float)AvPxWaterColumn::kPatternDown, 0.0f, 0.0f };
 
 			device->SetVertexShaderConstantF(7, drain, 1);
@@ -4793,7 +4833,10 @@ void AvPxWaterColumn_DrawOnCard()
 			device->SetPixelShaderConstantF(1, repeat, 1);
 			device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(grid.size() / 6u), grid.data(), 2u * sizeof(float));
 		}
+	}
 
+	if (cardOn)
+	{
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER0, NULL);
 		device->SetTexture(D3DVERTEXTEXTURESAMPLER1, NULL);
 
@@ -4818,7 +4861,7 @@ void AvPxWaterColumn_DrawOnCard()
 	if (!told)
 	{
 		told = true;
-		LogString("AvPx water column: " + std::to_string(columnsOn ? falls.size() : 0u) + " drawn and " + std::to_string(sinksOn ? sinks.size() : 0u) + " sinks over the drains, " + std::to_string(grid.size() / 6u) + " triangles each" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
+		LogString("AvPx water column: " + std::to_string(columnsOn ? falls.size() : 0u) + " drawn" + (ringsOn ? " with the rings where each lands" : " (no rings: the card's water pictures or the rings' shader are not there)") + " and " + std::to_string(sinksOn ? sinks.size() : 0u) + " sinks over the drains, " + std::to_string(grid.size() / 6u) + " triangles each" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
 			: ", laid over the frame by the card's blend: the frame could not be copied") + " (said once)");
 	}
 }

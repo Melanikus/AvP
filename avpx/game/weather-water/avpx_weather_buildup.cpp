@@ -2348,25 +2348,6 @@ namespace
 			}
 		}
 
-		// THE WATER COLUMNS STIR THE WATER THEY FALL INTO (water_column.h Stir): each column's stirrers go in as bodies moving under its foot, so the card's own
-		// waves run out from where it lands. They take their turn with the other bodies by their distance from the player, the nearest first
-		static double stirSeconds = 0.0;
-
-		stirSeconds += seconds > 0.0 ? std::min(seconds, 1.0) : 0.0;
-
-		for (AvPxWaterColumn::Fall const &fall : AvPxWaterColumn::Falls())
-		{
-			for (int s = 0; s < AvPxWaterColumn::kStirrers && found.size() < 4096; s++)
-			{
-				double x = 0.0, z = 0.0, radius = 0.0, vx = 0.0, vz = 0.0;
-
-				if (AvPxWaterColumn::Stir(fall, stirSeconds, s, &x, &z, &radius, &vx, &vz))
-				{
-					found.push_back({ std::hypot(x - px, z - pz), { (float)x, (float)fall.footY, (float)z, (float)radius, (float)vx, (float)vz } });
-				}
-			}
-		}
-
 		std::sort(found.begin(), found.end(), [](std::pair<double, AvPxBuildUpCardBody> const &a, std::pair<double, AvPxBuildUpCardBody> const &b) { return a.first < b.first; });
 
 		for (size_t k = 0; k < found.size(); k++)
@@ -2914,8 +2895,8 @@ namespace
 				for (AvPxWaterColumn::Sink const &sink : AvPxWaterColumn::Sinks())
 				{
 					LogString("AvPx water sink: over the drain at " + std::to_string((long long)sink.x) + ", " + std::to_string((long long)sink.y) + ", " + std::to_string((long long)sink.z) + ": its floor at y "
-						+ std::to_string((long long)sink.groundY) + ", " + std::to_string((long long)sink.radius) + " mm in radius; its funnel is whole when the water stands "
-						+ std::to_string(sink.mmASecond / 60.0) + " mm or more over the drain's height, and there is none at or under it");
+						+ std::to_string((long long)sink.groundY) + ", " + std::to_string((long long)sink.radius) + " mm in radius; its funnel grows with the water that runs in to it, by the head of the water standing round it, whole at "
+						+ std::to_string(sink.litres) + " litres a second");
 				}
 
 				for (AvPxWaterColumn::Fall const &fall : AvPxWaterColumn::Falls())
