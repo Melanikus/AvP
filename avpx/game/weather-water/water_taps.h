@@ -60,6 +60,8 @@ namespace AvPxWaterTaps
 	double const kSourceRadius = 500.0, kDrainRadius = 1000.0;        // mm, when a word gives none
 	double const kTapAboveSlack = 100.0;         // mm: a ground this far above a tap's height is still the tap's
 	double const kTapMostMmASecond = 60000.0;    // mm a second one cell is sent at most: a metre a step of a sixtieth of a second
+	double const kTapMostReach = 200000.0;       // mm: how far along a turned source's axis its landing is looked for (a fall of 200 m at most, as a column is drawn)
+	double const kTapLeastDown = 0.05234;        // a turned source's axis pointing less than 3 degrees below level (or up) falls straight down from its mouth
 
 	enum Shape { kRound = 1, kFourSided = 2 };   // the same numbers as the record's (water_tap_record.h kCircle, kRectangle)
 
@@ -364,12 +366,78 @@ namespace AvPxWaterTaps
 		double footX = 0.0, footZ = 0.0;   // where on that floor its water lands (world mm)
 	};
 
+	// A SOURCE'S TURN AS ITS OWN AXES: axes[i] is the tap's own x, y or z in the world (y down), from the turn's four fractions x, y, z, w, made 1 long. False when
+	// they are no turn: a part that is no real number from -2 to 2, or squares that do not add to 1 give or take 2% (the record's own rule, water_tap_record.h)
+	inline bool TurnAxes(double const turn[4], double axes[3][3])
+	{
+		double squares = 0.0;
+
+		for (int i = 0; i < 4; i++)
+		{
+			if (!IsRealNumberFrom(turn[i], -2.0, 2.0))
+			{
+				return false;
+			}
+
+			squares += turn[i] * turn[i];
+		}
+
+		if (squares < 0.98 || squares > 1.02)
+		{
+			return false;
+		}
+
+		double const n = sqrt(squares), x = turn[0] / n, y = turn[1] / n, z = turn[2] / n, w = turn[3] / n;
+
+		// the turn's own x, y and z (the columns of its matrix)
+		axes[0][0] = 1.0 - 2.0 * (y * y + z * z);
+		axes[0][1] = 2.0 * (x * y + z * w);
+		axes[0][2] = 2.0 * (x * z - y * w);
+		axes[1][0] = 2.0 * (x * y - z * w);
+		axes[1][1] = 1.0 - 2.0 * (x * x + z * z);
+		axes[1][2] = 2.0 * (y * z + x * w);
+		axes[2][0] = 2.0 * (x * z + y * w);
+		axes[2][1] = 2.0 * (y * z - x * w);
+		axes[2][2] = 1.0 - 2.0 * (x * x + y * y);
+		return true;
+	}
+
+	// THE FIRST GROUND AT OR UNDER A HEIGHT in one cell of the map's sheets (y down: a ground whose y is the height's or more, less kTapAboveSlack): a ground on its
+	// sheet, not the back of a ceiling (what reaches one drains away, card_material.h), a real number. False when the cell has none
+	inline bool GroundAtOrUnder(std::vector<std::vector<float> > const &sheets, size_t cell, double height, int *sheet, double *y)
+	{
+		int best = -1;
+		double bestY = 0.0;
+
+		for (size_t s = 0; s < sheets.size(); s++)
+		{
+			float const *const info = &sheets[s][cell * 4u];
+			double const ground = (double)info[3];
+
+			if (IsRealNumberFrom(info[0], 0.5f, 1.5f) && IsRealNumberFrom(info[1], -0.5f, 1.5f) && Within(ground, kTapMostPlace * 2.0) && ground >= height - kTapAboveSlack && (best < 0 || ground < bestY))
+			{
+				best = (int)s;
+				bestY = ground;
+			}
+		}
+
+		*sheet = best;
+		*y = bestY;
+		return best >= 0;
+	}
+
 	// THE TAPS' PICTURE, A LIST A SHEET as the card's cells are (four numbers a cell: mm a second a source adds; mm a second a drain takes at most; the drain's
 	// height, y down; 1 where a drain is, else 0), made from the map's own sheets.
 	//   cellsX, cellsZ, originX, originZ, cellSize: the map (world mm; cell (x, z) is [z * cellsX + x]);
 	//   sheets: the card's cells, a list a sheet, four numbers a cell: whether it has a ground there (over a half), its share of the rain (-1: the back of a
 	//   ceiling), the most it holds, its ground's y.
 	// Two sources on one cell add up; two drains on one cell add their rates and keep the LOWER height (the larger y): the one that leaves less.
+	// A TAP'S CELLS (its footprint): a round tap's, the cells whose middle lies within its radius; a four-sided one's, those whose middle lies within its half sizes
+	// along its own x and z, as its turn lays them on the ground (turned about y only; a drain is never turned); and always the cell its water lands in.
+	// WHERE A SOURCE'S WATER LANDS: under its place, unless its turn points its axis (its own +y, the way its water leaves the mouth) away from straight down; then
+	// where that axis first meets a ground of the map's sheets (the turn picks the landing; the water is given no push sideways), and the footprint is laid round that
+	// point, each cell taking the first ground at or under the height the water arrives at. An axis less than 3 degrees below level, or pointing up (a mouth in a
+	// wall), falls straight down. One that leaves the map, or runs kTapMostReach, before it meets a ground pours nothing (counted as a place with no ground).
 	// False, with nothing made, when the map's numbers or a list's size are not a map's (sizes that would not fit a 32-bit count included)
 	inline bool Lay(int cellsX, int cellsZ, double originX, double originZ, double cellSize, std::vector<std::vector<float> > const &sheets, std::vector<Ask> const &asked,
 		std::vector<std::vector<float> > *taps, std::vector<Laid> *laid)
@@ -398,17 +466,100 @@ namespace AvPxWaterTaps
 			Ask const &tap = asked[t];
 			Laid &told = (*laid)[t];
 
-			if ((tap.kind != kSource && tap.kind != kDrain) || !Within(tap.x, kTapMostPlace) || !Within(tap.y, kTapMostPlace) || !Within(tap.z, kTapMostPlace)
-				|| !IsRealNumberFrom(tap.litres, 0.0, kTapMostLitres) || !IsRealNumberFrom(tap.radius, kTapLeastRadius, kTapMostRadius))
+			bool const round = tap.shape == kRound;
+
+			if ((tap.kind != kSource && tap.kind != kDrain) || (!round && tap.shape != kFourSided) || !Within(tap.x, kTapMostPlace) || !Within(tap.y, kTapMostPlace)
+				|| !Within(tap.z, kTapMostPlace) || !IsRealNumberFrom(tap.litres, 0.0, kTapMostLitres)
+				|| (round && !IsRealNumberFrom(tap.radius, kTapLeastRadius, kTapMostRadius))
+				|| (!round && (!IsRealNumberFrom(tap.halfX, kTapLeastRadius, kTapMostRadius) || !IsRealNumberFrom(tap.halfZ, kTapLeastRadius, kTapMostRadius))))
 			{
-				continue;   // (a tap that was not read by ReadOne is no tap)
+				continue;   // (a tap that was not read by ReadOne or FromTap is no tap)
 			}
 
-			// the cells whose middle lies within the radius, and the cell the place itself is in; and in each, the sheet of the first ground at or under the tap
+			// its own axes: a source's from its turn (one that is no turn is no tap), a drain's the world's
+			double axes[3][3] = { { 1.0, 0.0, 0.0 }, { 0.0, 1.0, 0.0 }, { 0.0, 0.0, 1.0 } };
+
+			if (tap.kind == kSource && !TurnAxes(tap.turn, axes))
+			{
+				continue;
+			}
+
+			// its own x laid flat on the ground (its own z laid flat, a quarter turned, when its own x stands upright); its own z on the ground is a quarter turn from it
+			double alongX = axes[0][0], alongZ = axes[0][2];
+
+			if (alongX * alongX + alongZ * alongZ < 1.0e-12)
+			{
+				alongX = axes[2][2];
+				alongZ = -axes[2][0];
+			}
+
+			double const flat = sqrt(alongX * alongX + alongZ * alongZ);
+
+			alongX /= flat;
+			alongZ /= flat;
+
+			// where its water lands, and the height it arrives at there: under its place at its own height, or along its turned axis
+			double landX = tap.x, landZ = tap.z, height = tap.y;
+			double const down = axes[1][1];
+
+			if (tap.kind == kSource && down < 1.0 - 1.0e-9 && down >= kTapLeastDown)
+			{
+				double const step = cellSize / 4.0;
+				long long const steps = (long long)ceil(kTapMostReach / step);
+				double previous = tap.y - kTapAboveSlack;   // the axis's height a step before (a ground a hair over the mouth still counts)
+				bool met = false;
+				double metY = 0.0;
+
+				for (long long k = 1; k <= steps && !met; k++)
+				{
+					double const along = step * (double)k;
+					double const qx = tap.x + axes[1][0] * along, qy = tap.y + axes[1][1] * along, qz = tap.z + axes[1][2] * along;
+					double const cx = floor((qx - originX) / cellSize), cz = floor((qz - originZ) / cellSize);
+
+					if (!(cx >= 0.0 && cz >= 0.0 && cx < (double)cellsX && cz < (double)cellsZ))
+					{
+						break;   // (off the map: no ground of its is there)
+					}
+
+					size_t const cell = (size_t)cz * (size_t)cellsX + (size_t)cx;
+
+					// a ground the axis crossed in this step: over it a step before, at or under it now; the first it meets is the highest such (the smallest y)
+					for (size_t s = 0; s < sheets.size(); s++)
+					{
+						float const *const info = &sheets[s][cell * 4u];
+						double const ground = (double)info[3];
+
+						if (IsRealNumberFrom(info[0], 0.5f, 1.5f) && IsRealNumberFrom(info[1], -0.5f, 1.5f) && Within(ground, kTapMostPlace * 2.0) && ground > previous && ground <= qy
+							&& (!met || ground < metY))
+						{
+							met = true;
+							metY = ground;
+						}
+					}
+
+					previous = qy;
+				}
+
+				if (!met)
+				{
+					told.noGround++;   // its water meets no ground of the map: it pours nothing
+					continue;
+				}
+
+				double const reachMet = (metY - tap.y) / down;   // along the axis to where it meets that ground exactly
+
+				landX = tap.x + axes[1][0] * reachMet;
+				landZ = tap.z + axes[1][2] * reachMet;
+				height = metY;
+			}
+
+			// the cells of its footprint laid round where its water lands, and the cell that is in; and in each, the sheet of the first ground at or under the height
+			// its water arrives at
 			std::vector<size_t> places;   // sheet x cells + cell
-			bool ownFound = false;        // the cell the place itself is in has a ground
-			double const ownX = floor((tap.x - originX) / cellSize), ownZ = floor((tap.z - originZ) / cellSize);
-			double const reach = ceil(tap.radius / cellSize) + 1.0;
+			bool ownFound = false;        // the cell its water lands in has a ground
+			double const ownX = floor((landX - originX) / cellSize), ownZ = floor((landZ - originZ) / cellSize);
+			double const widest = round ? tap.radius : sqrt(tap.halfX * tap.halfX + tap.halfZ * tap.halfZ);
+			double const reach = ceil(widest / cellSize) + 1.0;
 			long long const x0 = (long long)std::max(ownX - reach, 0.0), x1 = (long long)std::min(ownX + reach, (double)(cellsX - 1));
 			long long const z0 = (long long)std::max(ownZ - reach, 0.0), z1 = (long long)std::min(ownZ + reach, (double)(cellsZ - 1));
 
@@ -416,10 +567,12 @@ namespace AvPxWaterTaps
 			{
 				for (long long x = x0; x <= x1; x++)
 				{
-					double const midX = originX + ((double)x + 0.5) * cellSize - tap.x, midZ = originZ + ((double)z + 0.5) * cellSize - tap.z;
+					double const midX = originX + ((double)x + 0.5) * cellSize - landX, midZ = originZ + ((double)z + 0.5) * cellSize - landZ;
 					bool const own = (double)x == ownX && (double)z == ownZ;
+					double const u = midX * alongX + midZ * alongZ, v = -midX * alongZ + midZ * alongX;   // along its own x and z, on the ground
+					bool const inside = round ? midX * midX + midZ * midZ <= tap.radius * tap.radius : fabs(u) <= tap.halfX && fabs(v) <= tap.halfZ;
 
-					if (!own && midX * midX + midZ * midZ > tap.radius * tap.radius)
+					if (!own && !inside)
 					{
 						continue;
 					}
@@ -428,18 +581,7 @@ namespace AvPxWaterTaps
 					int best = -1;
 					double bestY = 0.0;
 
-					for (size_t s = 0; s < sheets.size(); s++)
-					{
-						float const *const info = &sheets[s][cell * 4u];
-						double const ground = (double)info[3];
-
-						// a ground on this sheet, not the back of a ceiling, a real number, at or under the tap (y down: its y is the tap's or more)
-						if (IsRealNumberFrom(info[0], 0.5f, 1.5f) && IsRealNumberFrom(info[1], -0.5f, 1.5f) && Within(ground, kTapMostPlace * 2.0) && ground >= tap.y - kTapAboveSlack && (best < 0 || ground < bestY))
-						{
-							best = (int)s;
-							bestY = ground;
-						}
-					}
+					GroundAtOrUnder(sheets, cell, height, &best, &bestY);
 
 					if (best < 0)
 					{
@@ -449,10 +591,12 @@ namespace AvPxWaterTaps
 
 					places.push_back((size_t)best * cells + cell);
 
-					// the floor it lands on: its own cell's ground, or, with none there, the lowest ground of the others (the larger y)
+					// the floor it lands on: its own cell's ground, or, with none there, the lowest ground of the others (the larger y); where on it: where its water lands
 					if (own || (!ownFound && (!told.hasFoot || bestY > told.footY)))
 					{
 						told.footY = bestY;
+						told.footX = landX;
+						told.footZ = landZ;
 						told.hasFoot = true;
 						ownFound = ownFound || own;
 					}
