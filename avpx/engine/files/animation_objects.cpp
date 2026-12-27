@@ -4,7 +4,7 @@
 // Modified 2026-12-06 for the AvP port:
 //   whether a sequence can be played checks its frames' places itself, with the same check as the level is read: FramesByPlace
 //   the game's model building gets a sequence's frames in their places with that check too: get_frames_by_place
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed code only the level editor used: the game itself never runs it
 //   counted lists are measured against their chunks before they're made
 //   a sequence checks that each of its frames has a place of its own
@@ -70,6 +70,7 @@ void Object_Animation_Sequence_Frame_Chunk::fill_data_block (char *data_start)
 	}
 }
 
+// Object_Animation_Sequence_Frame_Chunk::Object_Animation_Sequence_Frame_Chunk: The reader of OBASEQFR chunks, Object_Animation_Sequence_Frame_Chunk, inside any chunk, holding at least 40 bytes. Reads the frame from its bytes: the turn, the movement, the start time, the place, the flags, then the list of extra numbers (its count is measured against the bytes left, ReadListCount). The movement has to stay inside the level (CheckPlace) and the turn has to fit (CheckTurn).
 Object_Animation_Sequence_Frame_Chunk::Object_Animation_Sequence_Frame_Chunk (Chunk_With_Children * parent,const char *data_start, size_t size)
 : Chunk (parent, "OBASEQFR")
 {
@@ -115,6 +116,7 @@ Object_Animation_Sequence_Frame_Chunk::Object_Animation_Sequence_Frame_Chunk (Ch
 	}
 }
 
+// Object_Animation_Sequence_Frame_Chunk::set_sound_index: Sets the sound number in the flags (bits 24 to 30) to ind; a number outside 0 to 127 changes nothing.
 void Object_Animation_Sequence_Frame_Chunk::set_sound_index(int ind)
 {
 	if(ind>=0 && ind<=127)
@@ -124,8 +126,10 @@ void Object_Animation_Sequence_Frame_Chunk::set_sound_index(int ind)
 	}
 }
 
+// The reader of OBASEQHD chunks, Object_Animation_Sequence_Header_Chunk, inside any chunk, holding at least 12 bytes. A chunk that breaks the rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("OBASEQHD",Object_Animation_Sequence_Header_Chunk,12)
 
+// Object_Animation_Sequence_Header_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the number of frames, the sequence number and sub-sequence number, the extra numbers and the name.
 void Object_Animation_Sequence_Header_Chunk::fill_data_block (char *data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -165,6 +169,7 @@ void Object_Animation_Sequence_Header_Chunk::fill_data_block (char *data_start)
 	
 }
 
+// Object_Animation_Sequence_Header_Chunk::~Object_Animation_Sequence_Header_Chunk: Frees the name and the extra numbers.
 Object_Animation_Sequence_Header_Chunk::~Object_Animation_Sequence_Header_Chunk()
 {
 	if (sequence_name)
@@ -173,6 +178,7 @@ Object_Animation_Sequence_Header_Chunk::~Object_Animation_Sequence_Header_Chunk(
 		delete[] extra_data;
 }
 
+// Object_Animation_Sequence_Header_Chunk::Object_Animation_Sequence_Header_Chunk: Reads the header from its bytes: the number of frames, the sequence number and sub-sequence number, the list of extra numbers (its count is measured against the bytes left, ReadListCount) and the name, which may be missing (it is copied only as far as the end of the chunk).
 Object_Animation_Sequence_Header_Chunk::Object_Animation_Sequence_Header_Chunk (Chunk_With_Children * parent,const char * data_start, size_t size)
 : Chunk (parent, "OBASEQHD"), sequence_name (0)
 {
@@ -202,6 +208,7 @@ Object_Animation_Sequence_Header_Chunk::Object_Animation_Sequence_Header_Chunk (
 	sequence_name = CopyOptionalNameFromChunk(start, size, data_start);
 }
 
+// Object_Animation_Sequence_Chunk::get_header: Gives the header child (OBASEQHD), or 0 if there is none.
 Object_Animation_Sequence_Header_Chunk * Object_Animation_Sequence_Chunk::get_header()
 {
 	return(Object_Animation_Sequence_Header_Chunk *) lookup_single_child("OBASEQHD");
@@ -233,6 +240,7 @@ static bool FramesByPlace(List <Object_Animation_Sequence_Frame_Chunk *> & frame
 	return true;
 }
 
+// Object_Animation_Sequence_Chunk::post_input_processing: Refuses the level, with a line in the log, if a frame's place is outside the sequence or two frames take the same place (FramesByPlace); then does what every chunk with children does after reading.
 void Object_Animation_Sequence_Chunk::post_input_processing()
 {
 	List <Object_Animation_Sequence_Frame_Chunk *> frames;
@@ -304,6 +312,7 @@ bool Object_Animation_Sequence_Chunk::can_be_played()
 	return good;
 }
 
+// Object_Animation_Sequence_Chunk::get_frames: Puts the frames (the OBASEQFR children) in the list, in the order the chunk has them, not in the order of their places.
 void Object_Animation_Sequence_Chunk::get_frames(List <Object_Animation_Sequence_Frame_Chunk*> *pList)
 {
 	List <Chunk *> cl;
@@ -327,8 +336,10 @@ bool Object_Animation_Sequence_Chunk::get_frames_by_place(std::vector <Object_An
 
 ////////////////////////////////
 
+// The reader of OBANSEQS chunks, Object_Animation_Sequences_Chunk, inside any chunk. Its children are read by the loader at the end of this file.
 RIF_IMPLEMENT_DYNCREATE("OBANSEQS",Object_Animation_Sequences_Chunk)
 
+// Object_Animation_Sequences_Chunk::list_sequences: Puts the sequences (the OBANSEQC children) in pList, in the order the chunk has them.
 void Object_Animation_Sequences_Chunk::list_sequences(List <Object_Animation_Sequence_Chunk *> * pList)
 {
 	List <Chunk *> cl; 
@@ -341,6 +352,7 @@ void Object_Animation_Sequences_Chunk::list_sequences(List <Object_Animation_Seq
 }
 
 
+// Object_Animation_Sequences_Chunk::get_sequence: Gives the sequence whose header has the sequence number num and the sub-sequence number sub_num, or 0 if there is none.
 Object_Animation_Sequence_Chunk * Object_Animation_Sequences_Chunk::get_sequence (int num, int subnum)
 {
 	List <Object_Animation_Sequence_Chunk *> seq_list;
@@ -367,6 +379,7 @@ Object_Animation_Sequence_Chunk * Object_Animation_Sequences_Chunk::get_sequence
 	return(0);
 }
 
+// Object_Animation_Sequence_Chunk::get_sequence_time: Gives how long the sequence lasts in milliseconds, from its time chunk (OBASEQTM), or 0 if it has none.
 int Object_Animation_Sequence_Chunk::get_sequence_time()
 {
 	Object_Animation_Sequence_Time_Chunk* time_chunk=(Object_Animation_Sequence_Time_Chunk*)lookup_single_child("OBASEQTM");
@@ -377,6 +390,7 @@ int Object_Animation_Sequence_Chunk::get_sequence_time()
 	return 0;
 }
 
+// Object_Animation_Sequence_Chunk::get_sequence_speed: Gives the speed of the sequence in millimetres a second, from its speed chunk (OBASEQSP), or 0 if it has none.
 int Object_Animation_Sequence_Chunk::get_sequence_speed()
 {
 	Object_Animation_Sequence_Speed_Chunk* speed_chunk=(Object_Animation_Sequence_Speed_Chunk*)lookup_single_child("OBASEQSP");
@@ -387,6 +401,7 @@ int Object_Animation_Sequence_Chunk::get_sequence_speed()
 	return 0;
 }
 
+// Object_Animation_Sequence_Chunk::get_sequence_vector: Puts the direction the sequence moves in into direction, as a vector: straight ahead (0, 0, 1) unless the sequence has a speed chunk (OBASEQSP), in which case it is turned by that chunk's angle in degrees. The answer is FALSE when direction is 0 or there is no speed chunk, and TRUE otherwise.
 BOOL Object_Animation_Sequence_Chunk::get_sequence_vector(ChunkVectorFloat* direction)
 {
 	if(!direction) return FALSE;
@@ -412,6 +427,7 @@ BOOL Object_Animation_Sequence_Chunk::get_sequence_vector(ChunkVectorFloat* dire
 	}
 }
 
+// Object_Animation_Sequence_Chunk::get_sequence_flags: Gives the flags of the sequence from its flags chunk (OBASEQFL), or 0 if it has none.
 int Object_Animation_Sequence_Chunk::get_sequence_flags()
 {
 	Object_Animation_Sequence_Flags_Chunk* flag_chunk=(Object_Animation_Sequence_Flags_Chunk*)lookup_single_child("OBASEQFL");
@@ -422,6 +438,7 @@ int Object_Animation_Sequence_Chunk::get_sequence_flags()
 	return 0;
 }
 
+// Object_Animation_Sequence_Chunk::get_bounding_box: Gives the bounding box child (HIERBBOX), or 0 if there is none.
 Hierarchy_Bounding_Box_Chunk* Object_Animation_Sequence_Chunk::get_bounding_box()
 {
    return (Hierarchy_Bounding_Box_Chunk*)lookup_single_child("HIERBBOX");
@@ -432,6 +449,7 @@ Hierarchy_Bounding_Box_Chunk* Object_Animation_Sequence_Chunk::get_bounding_box(
 				** Object_Animation_Sequence_Time_Chunk **
 				**--------------------------------------*/
 
+// The reader of OBASEQTM chunks, Object_Animation_Sequence_Time_Chunk, inside any chunk, holding at least 4 bytes. A chunk that breaks the rule refuses the level and is kept as plain bytes. The constructor reads its one number.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("OBASEQTM",Object_Animation_Sequence_Time_Chunk,4)
 
 Object_Animation_Sequence_Time_Chunk::Object_Animation_Sequence_Time_Chunk (Chunk_With_Children * parent,const char * data_start, size_t)
@@ -440,6 +458,7 @@ Object_Animation_Sequence_Time_Chunk::Object_Animation_Sequence_Time_Chunk (Chun
 	sequence_time=*(unsigned int*) data_start;	
 }
 
+// Object_Animation_Sequence_Time_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Object_Animation_Sequence_Time_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -455,6 +474,7 @@ void Object_Animation_Sequence_Time_Chunk::fill_data_block(char* data_start)
 				** Object_Animation_Sequence_Speed_Chunk **
 				**---------------------------------------*/
 
+// The reader of OBASEQSP chunks, Object_Animation_Sequence_Speed_Chunk, inside any chunk, holding at least 12 bytes. A chunk that breaks the rule refuses the level and is kept as plain bytes. The constructor reads its three numbers.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("OBASEQSP",Object_Animation_Sequence_Speed_Chunk,12)
 
 Object_Animation_Sequence_Speed_Chunk::Object_Animation_Sequence_Speed_Chunk (Chunk_With_Children * parent,const char * data, size_t)
@@ -465,6 +485,7 @@ Object_Animation_Sequence_Speed_Chunk::Object_Animation_Sequence_Speed_Chunk (Ch
 	CHUNK_EXTRACT(spare,int)
 }
 
+// Object_Animation_Sequence_Speed_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Object_Animation_Sequence_Speed_Chunk::fill_data_block(char* data)
 {
 	CHUNK_FILL_START
@@ -479,6 +500,7 @@ void Object_Animation_Sequence_Speed_Chunk::fill_data_block(char* data)
 				**---------------------------------------*/
 
 
+// The reader of OBASEQFL chunks, Object_Animation_Sequence_Flags_Chunk, inside any chunk, holding at least 4 bytes. A chunk that breaks the rule refuses the level and is kept as plain bytes. The constructor reads its one number.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("OBASEQFL",Object_Animation_Sequence_Flags_Chunk,4)
 
 Object_Animation_Sequence_Flags_Chunk::Object_Animation_Sequence_Flags_Chunk (Chunk_With_Children * parent,const char * data, size_t)
@@ -487,6 +509,7 @@ Object_Animation_Sequence_Flags_Chunk::Object_Animation_Sequence_Flags_Chunk (Ch
 	CHUNK_EXTRACT(flags,int)
 }
 
+// Object_Animation_Sequence_Flags_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Object_Animation_Sequence_Flags_Chunk::fill_data_block(char* data)
 {
 	CHUNK_FILL_START
@@ -495,6 +518,7 @@ void Object_Animation_Sequence_Flags_Chunk::fill_data_block(char* data)
 
 ////////////////////////////////////////////////////////////////////////////////
 
+// The reader of OBANALLS chunks, Object_Animation_All_Sequence_Chunk, inside any chunk; the reader is the constructor from bytes below. This constructor makes an empty list, with no sequences.
 RIF_IMPLEMENT_DYNCREATE("OBANALLS",Object_Animation_All_Sequence_Chunk)
 
 Object_Animation_All_Sequence_Chunk::Object_Animation_All_Sequence_Chunk(Chunk_With_Children* parent)
@@ -504,6 +528,7 @@ Object_Animation_All_Sequence_Chunk::Object_Animation_All_Sequence_Chunk(Chunk_W
 	sequences=0;
 }
 
+// Object_Animation_All_Sequence_Chunk::Object_Animation_All_Sequence_Chunk: Reads the list from its bytes: a count of sequences (measured against the bytes left, ReadListCount), then for each sequence its number of frames, sequence number, sub-sequence number and time, then its frames, copied as they are, 36 bytes each. A sequence whose frames are more than the bytes left refuses the level and stops the list, and so does one that does not even have room for its four numbers. The movement of each frame has to stay inside the level (CheckPlace) and its turn has to fit (CheckTurn).
 Object_Animation_All_Sequence_Chunk::Object_Animation_All_Sequence_Chunk(Chunk_With_Children * const parent,const char * data, const size_t size)
 :Chunk(parent,"OBANALLS")
 {
@@ -586,6 +611,7 @@ bool Object_Animation_All_Sequence_Chunk::sequences_can_be_played()
 	return true;
 }
 
+// Object_Animation_All_Sequence_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Object_Animation_All_Sequence_Chunk::fill_data_block(char* data)
 {
 	strncpy (data, identifier, 8);
@@ -617,6 +643,7 @@ void Object_Animation_All_Sequence_Chunk::fill_data_block(char* data)
 	}
 }
 
+// Object_Animation_All_Sequence_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Object_Animation_All_Sequence_Chunk::size_chunk()
 {
 	chunk_size=12+4;

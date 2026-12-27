@@ -1,4 +1,4 @@
-// spelled_path.h: a path as the disk spells it (written 2026-12-15 by Melanikus for the AvP port).
+// spelled_path.h: a path as the disk spells it (written 2026-12-15 for the AvP port).
 //
 // WHY. Windows finds "FMVs/marineintro.bik" when the disk says "MarineIntro.bik": it ignores capital letters itself. Linux tells them apart, and Steam's files are never renamed,
 // so the game's own spelling of a file name has to be looked up against what the disk holds, one part of the path at a time, ignoring the capitals A to Z (the name finder,
@@ -24,6 +24,7 @@
 extern bool Posix_SpellPath(const char *path, char *spelled, size_t room);
 #endif
 
+// Gives a path as the disk spells it. On Windows that is the path as it is. Elsewhere a name the disk holds twice in different capitals is refused, and false is given.
 inline bool SpelledPath(const std::string &path, std::string *spelled)
 {
 #ifdef _WIN32

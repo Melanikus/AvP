@@ -1,4 +1,4 @@
-// See hudson_grid_level.h. Written 2026-11-05 by Melanikus for the AvP port.
+// See hudson_grid_level.h. Written 2026-11-05 for the AvP port.
 //
 // The grid itself knows nothing about the game. This is the one place that does. It goes through every module of the level, and every object that stands still, and makes
 // a plain list of their polygons in the world's numbers.
@@ -29,10 +29,13 @@
 #include <vector>
 #include "platform_time.h"
 
+// The game's own scene: the level as it is loaded.
 extern SCENE Global_Scene;
 
+// Names of this file's own: the sizes and costs the search uses, kept out of the names the rest of the program sees.
 namespace
 {
+	// How the polygons of one shape count in the grid: whether they block, can be stood on, or are in a room marked as an air duct.
 	struct HowItCounts
 	{
 		bool blocks;
@@ -40,6 +43,7 @@ namespace
 		bool crawl;
 	};
 
+	// How many rooms, objects and polygons went into the grid, how many polygons were bad, and how many had no normal, for the log.
 	struct Counts
 	{
 		size_t modules, objects, polygons, badPolygons, noNormal;
@@ -140,6 +144,7 @@ static void AddShape(const SHAPEHEADER *shape, const VECTORCH &place, const MATR
 	}
 }
 
+// Adds the polygons of the level's rooms, counting each room.
 static void AddModules(std::vector<HudsonGridPolygon> *polygons, Counts *counts)
 {
 	if (!Global_ModulePtr)
@@ -180,13 +185,14 @@ static void AddModules(std::vector<HudsonGridPolygon> *polygons, Counts *counts)
 	}
 }
 
+// Adds the polygons of the level's active objects that have a shape and take part in collisions, counting each object. A prop the game is about to take away is left out.
 static void AddStillObjects(std::vector<HudsonGridPolygon> *polygons, Counts *counts)
 {
 	for (int i = 0; i < NumActiveStBlocks; i++)
 	{
 		STRATEGYBLOCK const *const object = ActiveStBlockList[i];
 
-		// a prop the game is about to take away (shot glass: please_destroy_me) isn't in his way (Frost 2026-11-20, doorwalls=yes's new grid after a prop breaks)
+		// a prop the game is about to take away (shot glass: please_destroy_me) isn't in his way (doorwalls=yes's new grid after a prop breaks)
 		if (!object || !object->DynPtr || object->containingModule == 0 || object->shapeIndex < 0 || object->DynPtr->DynamicsType == DYN_TYPE_NO_COLLISIONS ||
 			object->SBflags.please_destroy_me)
 		{
@@ -228,6 +234,7 @@ static void AddStillObjects(std::vector<HudsonGridPolygon> *polygons, Counts *co
 	}
 }
 
+// Lists the level's polygons as the grid's own polygons, for the grid to be built from them. Gives nothing if it worked, or the words that say why not.
 const char *HudsonGridLevel_ListPolygons(std::vector<HudsonGridPolygon> *polygons)
 {
 	Counts counts = { 0, 0, 0, 0, 0 };
@@ -251,6 +258,7 @@ const char *HudsonGridLevel_ListPolygons(std::vector<HudsonGridPolygon> *polygon
 	return 0;
 }
 
+// Builds the grid from the level's polygons and says in the log what went in. Gives nothing if it worked, or the words that say why not.
 const char *HudsonGridLevel_Build(HudsonGrid *grid, const std::vector<HudsonGridPolygon> &polygons)
 {
 	DWORD const started = Platform_TickCount();

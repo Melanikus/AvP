@@ -1,4 +1,4 @@
-// The game's shaders, compiled while it was built. Written 2026-12-12 by Melanikus for the AvP port.
+// The game's shaders, compiled while it was built. Written 2026-12-12 for the AvP port.
 //
 // tools/shader_bake compiles every .vsh and .psh of the shaders folder while the game is built, and avpx/renderer/direct3d9/shader_built_in.cpp keeps the
 // code inside AvPx.exe. The game hands the list to the renderer at its start (R_SetBuiltInShaders, renderer.h), and the renderer uses a

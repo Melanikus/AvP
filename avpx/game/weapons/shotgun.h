@@ -1,12 +1,12 @@
-// The sums for the marine's shotgun, which the game takes from MelPyth M5 by Mupp. Only how the gun behaves was read from that mod, and this is written new. Written 2026-11-06 by Melanikus for the AvP port.
+// The sums for the marine's shotgun, which the game takes from MelPyth M5 by Mupp. Only how the gun behaves was read from that mod, and this is written new. Written 2026-11-06 for the AvP port.
 //
-// WHAT IT DOES: one press fires 32 pellets at once, each making its own hit. Each goes a little off from where he's aiming, up or down and left or right, and each of the two is chosen at random. Eleven pellets stay close to the middle, eleven go wider and ten go widest, so the shot makes a tight group with a looser ring round it. M5 fires 12 at 10 impact and 10 penetrating each; this game chose more, weaker pellets, for a fuller spray with about the same damage if they all land.
+// WHAT IT DOES: one press fires 32 pellets at once, each making its own hit. Each goes a little off from where the player is aiming, up or down and left or right, and each of the two is chosen at random. Eleven pellets stay close to the middle, eleven go wider and ten go widest, so the shot makes a tight group with a looser ring round it. M5 fires 12 at 10 impact and 10 penetrating each; this game chose more, weaker pellets, for a fuller spray with about the same damage if they all land.
 //
-// THE SLOWDOWN: firing slows him right down, to a quarter of his speed, for moving, turning and jumping. That's as M5 has it, and it's kept on purpose: this is what makes the gun feel heavy.
+// THE SLOWDOWN: firing slows the player right down, to a quarter of the player's speed, for moving, turning and jumping. That's as M5 has it, and it's kept on purpose: this is what makes the gun feel heavy.
 //
-// LOADING IT: shells go in one at a time, until the gun's full, or he has no more, or he presses fire. See weapon_shotgun.cpp.
+// LOADING IT: shells go in one at a time, until the gun's full, or the player has no more, or the player presses fire. See weapon_shotgun.cpp.
 //
-// THE STOCK: secondary fire opens the stock, for a shot at longer range. He looks along the gun, so the view zooms in a little, the pellets stay closer together, and he moves more slowly. Secondary fire again closes it.
+// THE STOCK: secondary fire opens the stock, for a shot at longer range. The player looks along the gun, so the view zooms in a little, the pellets stay closer together, and the player moves more slowly. Secondary fire again closes it.
 //
 // This file knows nothing about the game, so that tests/shotgun_test.cpp can try all of it.
 
@@ -29,7 +29,7 @@ enum
 	kShotgunPelletPenetrating = 4
 };
 
-// A quarter of his speed, in the game's numbers, where 65536 is all of it
+// A quarter of the player's speed, in the game's numbers, where 65536 is all of it
 enum
 {
 	kShotgunFiringSlowdown = 65536 / 4
@@ -59,12 +59,13 @@ inline int Shotgun_SpreadOfPellet(int pellet, bool stockOpen)
 
 // How far the view is zoomed: 1 is as it always is, and smaller is closer in.
 const float kShotgunZoomStockClosed = 1.0f;
+// The view's zoom with the stock open, as a fraction of the usual field of view.
 const float kShotgunZoomStockOpen = 0.65f;
 
 // How much of that it can change in a second
 const float kShotgunZoomChangeEachSecond = 2.0f;
 
-// How fast he goes with the stock open, in the game's numbers, where 65536 is all of it
+// How fast the player goes with the stock open, in the game's numbers, where 65536 is all of it
 enum
 {
 	kShotgunStockOpenMoving = 65536 / 2,
@@ -99,7 +100,7 @@ inline int Shotgun_PelletTurn(int randomNumber, int spread)
 	return (along - spread / 2) & (kAngleStepsInACircle - 1);
 }
 
-// How many shells go in as one loading state ends. It's one, unless the game is running so slowly that its timer has gone a whole state's length past 0, and then one more for each, so that loading takes the same time however slow the game is. It's never more than he has, or more than there's room for.
+// How many shells go in as one loading state ends. It's one, unless the game is running so slowly that its timer has gone a whole state's length past 0, and then one more for each, so that loading takes the same time however slow the game is. It's never more than the player has, or more than there's room for.
 // timerLeft is the state's timer, which has reached 0 or gone past it. 65536 is a state's whole length.
 inline int Shotgun_ShellsThatGoIn(int timerLeft, int shellsInGun, int spareShells)
 {
@@ -119,7 +120,7 @@ inline int Shotgun_ShellsThatGoIn(int timerLeft, int shellsInGun, int spareShell
 	return shells < 0 ? 0 : shells;
 }
 
-// Is that the end of loading? Yes if the gun is full, or he has no more. Pressing fire stops it too, as long as there's a shell in the gun to fire.
+// Is that the end of loading? Yes if the gun is full, or the player has no more. Pressing fire stops it too, as long as there's a shell in the gun to fire.
 inline bool Shotgun_LoadingIsOver(int shellsInGun, int spareShells, bool heWantsToFire)
 {
 	return shellsInGun >= kShotgunShells || spareShells <= 0 || (heWantsToFire && shellsInGun > 0);
@@ -128,10 +129,10 @@ inline bool Shotgun_LoadingIsOver(int shellsInGun, int spareShells, bool heWants
 // What the shotgun remembers for itself, and what goes into a save: plain numbers, each 0 or 1.
 struct ShotgunOwnState
 {
-	// Was the gun empty when he began to load it? Then it needs its pump worked at the end.
+	// Was the gun empty when the player began to load it? Then it needs its pump worked at the end.
 	int EmptyWhenLoadingBegan;
 
-	// Has he pressed fire while loading?
+	// Has the player pressed fire while loading?
 	int StopLoading;
 
 	// Is the stock open?

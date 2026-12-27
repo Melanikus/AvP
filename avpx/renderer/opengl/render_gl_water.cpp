@@ -18,6 +18,7 @@
 
 extern float ViewMatrix[12];   // the camera's view of the level for this frame (kshape.cpp)
 
+// What the water keeps for itself: its three programs (plain, lit, lit with the sun), the one this frame draws with, its one grid and the stream and wave count of the tile being drawn
 namespace
 {
 	// water.vsh.glsl's two inputs: the corner's place in its tile (the grid) and its four numbers from the level (the stream)
@@ -27,10 +28,15 @@ namespace
 	RenderGLCard::Program litProgram;    // the water lit per pixel
 	RenderGLCard::Program sunProgram;    // the same, with the sun on it
 	RenderGLCard::Program *now = &program;   // the one this frame draws with
+	// Whether this frame's water is lit per pixel
 	bool litNow = false;
+	// The grid every tile is drawn from, with the second stream of each tile's own numbers
 	RenderGLCard::GridWithStream grid;
+	// Whether the grid was made or tried; a refused grid is not tried again
 	bool gridTried = false;
+	// How many waves the surface being drawn has (2 when the number is not one the shader takes)
 	int waveCount = 2;
+	// The stream of the tile being drawn; 0 when none is chosen
 	uint32_t streamNow = 0;
 }
 
@@ -88,26 +94,31 @@ bool AvPxWaterGL_MakeGrid(const int *squareOrder, int across)
 	return true;
 }
 
+// Makes a tile's stream of per-corner numbers from bytes in memory; 0 when refused (the grid is not made, or the size is not the grid's)
 uint32_t AvPxWaterGL_MakeStream(const void *bytes, size_t size)
 {
 	return grid.MakeStream(bytes, size);
 }
 
+// Lets a tile's stream go
 void AvPxWaterGL_ReleaseStream(uint32_t stream)
 {
 	grid.ReleaseStream(stream);
 }
 
+// True when the programs for water lit per pixel can be made
 bool AvPxWaterGL_LitReady()
 {
 	return RenderGLCard::Ready() && litProgram.Make("lightWater", "lightWater", kInputs, 2);
 }
 
+// True when the programs for lit water with the sun on it can be made
 bool AvPxWaterGL_SunReady()
 {
 	return RenderGLCard::Ready() && sunProgram.Make("lightWater", "lightWaterSun", kInputs, 2);
 }
 
+// Starts a frame of water: chooses the plain, the lit or the sun's program, sends the game's view and projection and, for lit water, how a light looks, the lamp and the sun's numbers and pictures; sets the mixing and depth the way Direct3D 9 does. False when the grid or the program cannot be made.
 bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *lit)
 {
 	litNow = lit != 0 && AvPxWaterGL_LitReady();
@@ -170,6 +181,7 @@ bool AvPxWaterGL_Begin(const AvPxWaterLitFrame *lit)
 	return true;
 }
 
+// Sends one surface's numbers: its picture, how many waves it has, its height, wave directions and the wind. False when its picture cannot be bound.
 bool AvPxWaterGL_Surface(const AvPxWaterSurfaceNumbers &surface)
 {
 	if (!RenderGLCard::BindPicture(0, (texID_t)surface.texture, true, false))
@@ -185,6 +197,7 @@ bool AvPxWaterGL_Surface(const AvPxWaterSurfaceNumbers &surface)
 	return true;
 }
 
+// Chooses one tile's stream and sends its numbers (waves, gusts, sides, place, reach, picture, colour) and, for lit water, the lights that reach it (held to the room the shader has), the lamp's aim and the floor's baked light. False for no stream, or lit water with no lit numbers.
 bool AvPxWaterGL_Tile(uint32_t stream, const AvPxWaterTileNumbers &tile, const AvPxWaterLitTile *lit)
 {
 	if (!stream || (litNow && !lit))
@@ -220,6 +233,7 @@ bool AvPxWaterGL_Tile(uint32_t stream, const AvPxWaterTileNumbers &tile, const A
 	return true;
 }
 
+// Draws squares of the chosen tile from firstSquare on, with the ripples written for them (at most 200). False when the count is not one or no tile is chosen.
 bool AvPxWaterGL_Area(const float *ripples, int written, uint32_t firstSquare, uint32_t squares)
 {
 	if (written < 0 || written > 200 || !streamNow)
@@ -236,6 +250,7 @@ bool AvPxWaterGL_Area(const float *ripples, int written, uint32_t firstSquare, u
 	return grid.DrawIndexed(streamNow, firstSquare * 6, squares * 6);
 }
 
+// Ends the frame of water: forgets the chosen tile
 void AvPxWaterGL_End()
 {
 	streamNow = 0;

@@ -30,9 +30,12 @@
 
 /* Function prototypes **************************************************/
 	#if UseGadgets
+		// Defined in iofocus.cpp: says whether key presses go to the game's controls (true) and not to the typing line.
 		extern bool IOFOCUS_AcceptControls(void);
+		// Defined in iofocus.cpp: says whether key presses go to the typing line (true) and not to the game's controls.
 		extern bool IOFOCUS_AcceptTyping(void);
 
+		// Defined in iofocus.cpp: switches the keys between the game's controls and the typing line, unless the in-game menus are running.
 		extern void IOFOCUS_Toggle(void);
 	#else
 		/* Otherwise: the functions collapse to macros: */

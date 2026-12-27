@@ -1,4 +1,4 @@
-// Counts how much of a picture flickers from frame to frame. Written 2026-11-04 by Melanikus for the AvP port.
+// Counts how much of a picture flickers from frame to frame. Written 2026-11-04 for the AvP port.
 // See flicker_meter.cpp for how it works. This file knows nothing about the game, so a test can check it on its own.
 
 #ifndef FLICKER_METER_H
@@ -19,6 +19,7 @@ inline int FlickerBandFor(float distance)
 	return (distance <= 1.0f) ? 4 : (distance >= 50000.0f) ? 3 : (distance >= 20000.0f) ? 2 : (distance >= 5000.0f) ? 1 : 0;
 }
 
+// What one frame's picture showed against the last two: how many places were compared, changed, and came back, and the last by distance band
 struct FlickerCounts
 {
 	int samples;     // how many places in the picture were compared
@@ -27,6 +28,7 @@ struct FlickerCounts
 	int cameBackInBand[kFlickerBands];   // the same, by distance. All zero if no distances were given
 };
 
+// Counts how much of a picture flickers from frame to frame, holding the last two pictures
 class FlickerMeter
 {
 public:

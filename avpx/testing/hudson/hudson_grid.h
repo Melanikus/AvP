@@ -1,4 +1,4 @@
-// A 3D grid of a whole level, for finding a marine's way through it. Written 2026-11-05 by Melanikus for the AvP port.
+// A 3D grid of a whole level, for finding a marine's way through it. Written 2026-11-05 for the AvP port.
 //
 // WHY. Hudson's first map was made by feeling about with rays, a stride at a time, which only works in rooms the game has loaded and costs a lot of rays. This one is worked
 // out once, from the level's own polygons. It was tried on 2026-11-05 with no game running, as a copy written in JavaScript, on copies of the stock level files: of the 1,344
@@ -29,8 +29,11 @@
 #include <stdint.h>
 #include <vector>
 
+// How wide a column is, in millimetres.
 int const kHudsonGridCell = 300;
+// Half the width of the marine's box, in millimetres.
 int const kHudsonGridMarineHalfWidth = 450;
+// The marine's height, in millimetres.
 int const kHudsonGridMarineHeight = 1950;
 int const kHudsonGridCrawlHeight = 1200;      // his box's top in a room marked as an air duct: MarineShouldBeCrawling, in bh_marine.cpp
 int const kHudsonGridStepUp = 450;            // MAXIMUM_STEP_HEIGHT
@@ -38,8 +41,10 @@ int const kHudsonGridMostFall = 8000;         // Marine_Terminal_Velocity: a fal
 
 // What counts as floor: how much a polygon has to face up, out of 1. This is the game's FLOOR_THRESHOLD, and its nearly flat one.
 float const kHudsonGridFloorFacing = 30000.0f / 65536.0f;
+// How much a polygon has to face up, out of 1, to count as nearly flat in the game's own rule.
 float const kHudsonGridNearlyFlatFacing = 60000.0f / 65536.0f;
 
+// The most corners a polygon is given: more than the game's polygons have.
 int const kHudsonGridMostCorners = 8;
 
 // THE LIMITS. What a stock level needs is in brackets: the most on any of the 32.
@@ -59,6 +64,7 @@ struct HudsonGridLimits
 	size_t polygons, bits, places, moves;
 };
 
+// The four limits the game makes its grid with.
 HudsonGridLimits const kHudsonGridLimits = { kHudsonGridMostPolygons, kHudsonGridMostBits, kHudsonGridMostPlaces, kHudsonGridMostMoves };
 int const kHudsonGridSpotReach = 3000;                // how far sideways a spot can be from the floor that's taken for it
 int const kHudsonGridSpotAbove = 30000;               // how far a spot can be above its floor: a join between rooms can be well up in the air
@@ -81,6 +87,7 @@ struct HudsonGridPolygon
 // Which way round the corners go was measured on the stock levels, not worked out from first principles. The game's own stored normal is better, where a polygon has one.
 float HudsonGrid_HowMuchItFacesUp(const HudsonGridPolygon &polygon);
 
+// How a search stands: still going, found a way all the way, or found none and went as near as it got.
 enum HudsonGridSearch
 {
 	kHudsonGridSearching,    // not finished: call Work again
@@ -88,6 +95,7 @@ enum HudsonGridSearch
 	kHudsonGridNoWay         // there's none. Way goes as near as it got
 };
 
+// A point of a way, on the floor, in the world's numbers.
 struct HudsonGridPoint
 {
 	int x, y, z;             // on the floor, in the world's numbers
@@ -108,6 +116,7 @@ struct HudsonGridBox
 	int minX, minY, minZ, maxX, maxY, maxZ;
 };
 
+// One place, for anything drawing the map: where its column's middle is, on the floor, what kind it is, where a drop lands, and its number.
 struct HudsonGridCell
 {
 	int x, y, z;             // the middle of its column, on the floor
@@ -116,16 +125,19 @@ struct HudsonGridCell
 	int number;              // this place's own number
 };
 
+// The 3D grid of a level: columns 300 mm square, each with the heights where polygons pass. It is built once from the level's polygons and then searched for ways.
 class HudsonGrid
 {
 public:
-	explicit HudsonGrid(HudsonGridLimits const &limits = kHudsonGridLimits);
+	explicit HudsonGrid(HudsonGridLimits const &limits = kHudsonGridLimits);   // an empty map, held to these limits
 
+	// Forgets the whole map and everything kept for a search.
 	void Clear();
 
 	// Works out the whole map. This is the slow part: seconds, on a big level. It gives back nothing if the map's ready, or why there's no map, in words. If there's no map, nothing is left of it.
 	const char *Build(const std::vector<HudsonGridPolygon> &polygons);
 
+	// True once a map has been built.
 	bool Ready() const { return ready; }
 
 	// Starts looking for a way between two places. They don't have to be exactly on a floor: the nearest suitable floor is taken for each. toY can be in mid-air.
@@ -139,9 +151,12 @@ public:
 
 	// The floor it took for where it's going, in the world's numbers. Only means anything if GoalWasFound is true.
 	int GoalFloorY() const { return goalFloorY; }
+	// True when a floor was found for where the last search was going.
 	bool GoalWasFound() const { return goalWasFound; }
+	// True when a floor was found for where the last search started.
 	bool StartWasFound() const { return startWasFound; }
 
+	// How many places the last search looked at.
 	int LastSearchLooks() const { return looks; }
 
 	// Marks every place that can be walked to from a point, with the same moves a search uses, drops and all: reached gets one entry for each place, 1 for each one he can get to. False if the
@@ -152,19 +167,21 @@ public:
 	bool IsMarked(const std::vector<uint8_t> &marks, int x, int y, int z) const;
 
 	// Is the floor at a point one where only a crouched marine fits: something in his square between a step up and his height, and nothing below his crouched height?
-	// Measured from the level's polygons, whatever the floor is marked as. This is where Hudson crouches when he plays (hudson_play.cpp; the owner 11-20, watching him
-	// on test levels whose rooms are marked as ducts: "hudson doesn't need to follow that flag"). False with no map, or for a point on no floor the map knows.
-	// Added 2026-11-20 by Melanikus (Frost) for the AvP port.
+	// Measured from the level's polygons, whatever the floor is marked as. This is where Hudson crouches when he plays (hudson_play.cpp, watching him
+	// on test levels whose rooms are marked as ducts, where the flag need not be followed). False with no map, or for a point on no floor the map knows.
+	// Added 2026-11-20 for the AvP port.
 	bool OnlyCrouchedFits(int x, int y, int z) const;
 
-	// crouchanywhere=yes (added 2026-11-20 by Melanikus (Frost) for the AvP port: shft21's crouch-only walkway, and with Airduct off no duct is marked at all): the next
+	// crouchanywhere=yes (added 2026-11-20 for the AvP port: shft21's crouch-only walkway, and with Airduct off no duct is marked at all): the next
 	// Build makes a place wherever a crouched marine fits, as it does in a marked duct, whatever the floor's mark. Off unless asked; kept across builds until asked off.
 	void SetCrouchAnywhere(bool on) { crouchAnywhere = on; }
+	// True when crouchanywhere=yes asked for a place wherever a crouched marine fits.
 	bool CrouchesAnywhere() const { return crouchAnywhere; }
 
-	// doorwalls=yes (added 2026-11-20 by Melanikus (Frost) for the AvP port, the full Genshd1 run: his way ran through doors that were shut): the places inside
+	// doorwalls=yes (added 2026-11-20 for the AvP port, the full Genshd1 run: his way ran through doors that were shut): the places inside
 	// these boxes are left out of every search and every reach, until it's asked again without them. A Build forgets them, as its places are new.
 	void SetShut(const std::vector<HudsonGridBox> &boxes);
+	// How many places are left out because they are inside a shut door's box.
 	size_t ShutPlaces() const { return shutPlaces; }
 
 	// The places near a point, up to most of them. It gives back how many it wrote. This is what a drawing of the map reads, and it never looks further than radius, so it can't take long.
@@ -173,12 +190,19 @@ public:
 	// One place, by its number, up to Places(). False if there's no such place.
 	bool CellAt(int number, HudsonGridCell *cell) const;
 
+	// How many places the map has.
 	size_t Places() const { return placeHeight.size(); }
+	// How many moves the map has.
 	size_t Moves() const { return moves.size(); }
+	// How many of the moves are drops.
 	size_t Drops() const { return drops; }
+	// How many polygons were left out, because they were a sky, too big, or too far from the middle of the world.
 	size_t PolygonsLeftOut() const { return polygonsLeftOut; }
+	// How many polygons went into the map.
 	size_t PolygonsUsed() const { return polygonsUsed; }
+	// How many polygon pieces crossed columns before they were joined into spans, as a measure of how much the build took.
 	size_t BitsBeforeJoining() const { return bitsBeforeJoining; }
+	// How many bytes the map keeps.
 	size_t BytesKept() const;
 
 private:
@@ -199,23 +223,41 @@ private:
 	};
 
 
+	// Marks every column one polygon passes through. False if there is too much of it all.
 	bool MarkOnePolygon(const HudsonGridPolygon &polygon, std::vector<Bit> *bits);
+	// Puts each column's bits in height order and joins those that touch. What is left is one list of spans for each column.
 	void JoinBitsIntoSpans(std::vector<Bit> *bits);
+	// Which entry in the list of columns this one is, or -1 if nothing is in it.
 	int ColumnAt(int ix, int iz) const;
+	// Whether anything that blocks the marine is within his square, between two heights.
 	bool InTheWay(int ix, int iz, int fromHeight, int toHeight) const;
+	// Whether this column at this height is in a room marked as an air duct, where the marine crawls.
 	bool CrawlingHere(int ix, int iz, int height) const;
+	// Makes the places: each column at each height where the marine fits and there is a floor. False if there would be more than the limit.
 	bool MakePlaces();
+	// Makes the moves between neighbouring places, in the eight ways round: a step or a drop. False if there would be more than the limit.
 	bool MakeMoves();
+	// Whether there is a place in this column that can be walked to from this height.
 	bool WalkableInto(int ix, int iz, int height) const;
+	// How far each place is from a wall, in moves, which makes the middle of a room cost less than its edge.
 	void WorkOutHowFarFromWalls();
+	// Marks the places on a patch of floor too small to count as somewhere to go, such as the top of a lamp.
 	void WorkOutWhichPatchesAreSmall();
+	// The places a spot could mean: the floor under it first, then whatever is nearest. floorY is the one that scored best.
 	void PlacesNearSpot(int x, int y, int z, std::vector<int> *found, int *floorY) const;
+	// Fills a cell with what a place is: its middle, its kind and where a drop lands.
 	void FillCell(int place, HudsonGridCell *cell) const;
+	// How far across the floor a place is from where the search is going.
 	float HowFarToGoal(int place) const;
+	// Walks back along how each place was reached and keeps about a point a metre, and both ends of every drop, because a drop cannot be cut across.
 	void MakeTheWay(int lastPlace, bool arrived);
+	// Puts a place on the search's queue with its cost, so that the cheapest comes out first.
 	void Push(float cost, int place);
+	// Takes the cheapest place off the search's queue.
 	int Pop();
+	// The world x of the middle of a column.
 	int WorldX(int ix) const { return minX + ix * kHudsonGridCell + kHudsonGridCell / 2; }
+	// The world z of the middle of a column.
 	int WorldZ(int iz) const { return minZ + iz * kHudsonGridCell + kHudsonGridCell / 2; }
 
 	bool ready;

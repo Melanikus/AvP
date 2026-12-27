@@ -31,11 +31,13 @@
 
 #define	FORCE_INLINE __attribute__((always_inline))
 
+// Turns the bits of a 32-bit number left by r places, those that go off the end coming round to the start.
 inline uint32_t rotl32 ( uint32_t x, int8_t r )
 {
   return (x << r) | (x >> (32 - r));
 }
 
+// Turns the bits of a 64-bit number left by r places, those that go off the end coming round to the start.
 inline uint64_t rotl64 ( uint64_t x, int8_t r )
 {
   return (x << r) | (x >> (64 - r));
@@ -52,11 +54,13 @@ inline uint64_t rotl64 ( uint64_t x, int8_t r )
 // Block read - if your platform needs to do endian-swapping or can only
 // handle aligned reads, do the conversion here
 
+// Reads the i-th word of the key, as a 32-bit or a 64-bit number.
 FORCE_INLINE uint32_t getblock ( const uint32_t * p, int i )
 {
   return p[i];
 }
 
+// Reads the i-th word of the key, as a 32-bit or a 64-bit number.
 FORCE_INLINE uint64_t getblock ( const uint64_t * p, int i )
 {
   return p[i];
@@ -65,6 +69,7 @@ FORCE_INLINE uint64_t getblock ( const uint64_t * p, int i )
 //-----------------------------------------------------------------------------
 // Finalization mix - force all bits of a hash block to avalanche
 
+// The last mixing step of the hash: makes every bit of the hash depend on all of the bits before it.
 FORCE_INLINE uint32_t fmix ( uint32_t h )
 {
   h ^= h >> 16;
@@ -78,6 +83,7 @@ FORCE_INLINE uint32_t fmix ( uint32_t h )
 
 //----------
 
+// The last mixing step of the hash: makes every bit of the hash depend on all of the bits before it.
 FORCE_INLINE uint64_t fmix ( uint64_t k )
 {
   k ^= k >> 33;
@@ -91,6 +97,7 @@ FORCE_INLINE uint64_t fmix ( uint64_t k )
 
 //-----------------------------------------------------------------------------
 
+// MurmurHash3's 32-bit hash, for 32-bit machines: hashes len bytes of key with a seed and writes the 4 bytes of the result to out.
 void MurmurHash3_x86_32 ( const void * key, int len,
                           uint32_t seed, void * out )
 {
@@ -147,6 +154,7 @@ void MurmurHash3_x86_32 ( const void * key, int len,
 
 //-----------------------------------------------------------------------------
 
+// MurmurHash3's 128-bit hash, for 32-bit machines: hashes len bytes of key with a seed and writes the 16 bytes of the result to out.
 void MurmurHash3_x86_128 ( const void * key, const int len,
                            uint32_t seed, void * out )
 {
@@ -252,6 +260,7 @@ void MurmurHash3_x86_128 ( const void * key, const int len,
 
 //-----------------------------------------------------------------------------
 
+// MurmurHash3's 128-bit hash, for 64-bit machines: hashes len bytes of key with a seed and writes the 16 bytes of the result to out.
 void MurmurHash3_x64_128 ( const void * key, const int len,
                            const uint32_t seed, void * out )
 {

@@ -1,4 +1,4 @@
-// The surface pictures, drawn from the level's fixed buffer. Written 2026-11-04 by Melanikus for the AvP port.
+// The surface pictures, drawn from the level's fixed buffer. Written 2026-11-04 for the AvP port.
 // See surface_static.cpp for how it works.
 
 #ifndef SURFACE_STATIC_H
@@ -9,6 +9,7 @@
 #else
 // No Direct3D here: the card's things are named so that the declarations below read, and nothing more (modified 2026-12-15 for the AvP port)
 struct IDirect3DDevice9;
+// A pointer to the Direct3D 9 device; here it is only named so the declarations below read
 typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
 #endif
 

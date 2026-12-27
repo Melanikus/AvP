@@ -1,6 +1,8 @@
-// pulsarLook.fxh.glsl: a star system's pulsar's own look (its disc and glow, its two turning beams, the cells on a small ball's face), for the
-// OpenGL 3.3 core renderer. Written 2026-12-15 for the AvP port. It is shaders/pulsarLook.fxh (HLSL) line for line, and that file says what
-// is real and what is picked, and what every number does: change a number there and here together. lightSkyPulsar.psh.glsl takes it in.
+// pulsarLook.fxh.glsl: A pulsar's own look at one place on its disc or round it: disc darker toward the edge, glow, two turning beams, and on a small ball the cells of its face; shared by the sky and the editor's ball.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/pulsarLook.fxh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the sky's pulsar and the editor's would each hold these sums and could look different.
+// Taken in by #include in editorPulsarBall.psh.glsl, lightSkyPulsar.psh.glsl.
+// Written 2026-12-15 for the AvP port.
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - It reads the body's registers (BodyWay, BodyAcross, BodyUp, BodyColour, BodyAxis), which the shader that takes it in declares first, as
@@ -9,17 +11,23 @@
 
 // A PULSAR'S TWO BEAMS
 const float kJetLength = 0.6;
+// kJetThin: how wide a beam is at the star, in lengths of the look (times beams).
 const float kJetThin   = 0.003;
+// kJetWidens: how much wider it gets for each unit of look along it.
 const float kJetWidens = 0.03;
+// kJetBright: how bright a beam is at the star, times the star's colour.
 const float kJetBright = 1.5;
 
 // A STAR'S EDGE IS DARKER THAN ITS MIDDLE, and its glow
 const float kStarEdge   = 0.6;
+// kGlowReach: how far the glow reaches, in times the star's radius.
 const float kGlowReach  = 3.0;
+// kGlowBright: how bright the glow is at the star's edge, a share of the edge's light.
 const float kGlowBright = 0.35;
 
 // A STAR TOO SMALL TO SEE IS A SMALL BALL
 const float kBallCells     = 4.0;
+// kBallCellsDeep: how much light the noise takes from the brightest cell to the darkest, a share of the ball's light.
 const float kBallCellsDeep = 0.25;
 
 // The noise at a place: its square's four corners' numbers, blended on a smooth curve

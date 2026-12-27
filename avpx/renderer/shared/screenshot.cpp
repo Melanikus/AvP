@@ -1,5 +1,9 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+//
+// screenshot.cpp: the keys that take a screen shot (F8) and run the module-link tool (F7), both in a debug build only. WITHOUT IT a developer would have no key for
+// a screen shot. The saving itself is the renderer's (CreateScreenShotImage). READ FIRST: HandleScreenShot.
+//
+// Modified 2026-11-03 for the AvP port:
 //   the module-link file path is written with a size limit; if it does not fit, an error is logged and
 //   no file is written;
 //   the camera log file path (debug builds only) is built with a size limit
@@ -16,14 +20,21 @@
 
 #include "menus.h"
 
+// The game's record of the screen
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
+// The video mode type in use
 extern int VideoModeTypeScreen;
+// The keys held now
 extern unsigned char KeyboardInput[];
+// The keys pressed since the last look, each once
 extern unsigned char DebouncedKeyboardInput[];
+// The view being drawn
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
 
+// Loads the modules' data; used by the module-link tool
 extern void LoadModuleData();
 
+// For the module-link tool: checks that the player is in a module with a name, and does nothing more
 void LogCameraPosForModuleLinking()
 {
 	if (!playerPherModule) return;
@@ -39,7 +50,7 @@ void LogCameraPosForModuleLinking()
 	}
 	Filename[sizeof(Filename) - 1] = '\0';
 
-	// The line: the module's name, ended and padded to a whole 4 bytes, then three places. (Fixed 2026-11-26 by Melanikus (Drake) for the AvP
+	// The line: the module's name, ended and padded to a whole 4 bytes, then three places. (Fixed 2026-11-26 for the AvP
 	// port: the name comes from the level file, and it was copied in whole, so a name of about 236 letters or more wrote past the 300 bytes.)
 	// A name too long for the line is said and left out, before the file is even opened.
 	char output_buffer[300];
@@ -77,9 +88,12 @@ void LogCameraPosForModuleLinking()
 	textprint("Saving camera for module links");
 }
 
+// Whether the module-link key (F7) is held, so a press counts once
 int SaveCameraPosKeyPressed = 0;
+// Whether the module-link helper is on: set by a shift-F7 in a debug build
 static BOOL ModuleLinkAssist = FALSE;
 
+// Reads the screen-shot and module-link keys: F8 takes a screen shot, F7 the module-link keys; only in a debug build
 void HandleScreenShot()
 {
 	#ifdef AVP_DEBUG_VERSION
@@ -115,8 +129,10 @@ void HandleScreenShot()
 	#endif
 }
 
+// Defined with the renderer: saves the screen
 extern void CreateScreenShotImage();
 
+// Takes a screen shot through the renderer
 void ScreenShot()
 {
 	// in d3_func.cpp

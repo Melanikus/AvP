@@ -1,6 +1,8 @@
-// lightHole.psh.glsl: the sun's light when the star is a black hole, for the OpenGL 3.3 core renderer. Written 2026-12-15 for the AvP port.
-// It is shaders/lightHole.psh (HLSL) line for line, and that file says what the pass works out and why; holeLook.fxh says the hole's own
-// look, lightBend.fxh the sky bent round it, and sunPass.fxh all the two sun passes share.
+// lightHole.psh.glsl: The sun's light when the star is a black hole: the hole's shadow, gas and glow in the star's place, the sky bent round it, the gas covering what is behind it.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightHole.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, a black hole in the sun's place would be an ordinary sun.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightHole.psh.glsl for the effect lightHole (made in avpx/renderer/shared/render_start.cpp).
+// Written 2026-12-15 for the AvP port.
 //
 // HOW IT IS DRAWN (light_passes.cpp, LightPasses_AddSun, as pixel_lights.cpp's PixelLights_AddSun asks Direct3D 9): in place of lightSun.psh,
 // with the same numbers and pictures, and c20 Hole; the clouds' picture on stage 5, the copy of the frame on 6 and the gas's picture on 7;
@@ -17,13 +19,17 @@
 #include "holeLook.fxh"
 #include "holeGas.fxh"
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
+// kHoleShadow: how wide the shadow is, as times the disc a star of this width would have; picked for the look (the hole's own look and numbers are in holeLook.fxh.glsl).
 const float kHoleShadow = 2.20;
+// kGasThick: how much the gas hides what is behind it, at its densest (THE GAS COVERS).
 const float kGasThick   = 1.5;
 
 uniform vec4 Hole;   // register(c20): .x how far the gas has turned, 0 to 1. .y the disc's tilt, its rise for one unit across. .z how much brighter it is drawn at night. .w how strongly the sky is bent
 
+// main: The sun's light when the star is a black hole: the hole's shadow, gas and glow in the star's place, the sky bent round it, the gas covering what is behind it.
 void main()
 {
 	vec2 screenPlace = ScreenPlace();

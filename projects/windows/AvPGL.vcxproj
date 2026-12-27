@@ -226,6 +226,14 @@
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <!-- /Zi: the compiler writes what the .pdb needs, in a file of its own. It changes nothing in the code it makes. -->
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <!-- /MP: the compiler takes several source files at once, one on each processor, instead of one after another. THE PROGRAM MADE IS THE SAME:
+           measured 2026-12-27 on the 64-bit game (AvP.vcxproj), the exe built with it differs from the one built without it in its identity stamps alone
+           (67 bytes: the header's stamp, the debug directory's, the .pdb's id and the repro hash; no byte of code or data), and two builds with it give
+           the same exe byte for byte. THE OBJECT FILES ARE NOT the same from one build with it to the next (361 of 367 differed between those two builds);
+           the exe made from them is. Only the wait is shorter: about a quarter of the time on a busy 32-thread machine. (With /MP the compiler turns /FS
+           on by itself: its processes take turns writing the one .pdb.) AvPGL.vcxproj is made from this file by tools/make-avpgl-vcxproj.js and carries
+           this comment as it is: that project was not measured on its own, and its builds on the runners, twice from one commit, are its proof. -->
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <CompileAs>Default</CompileAs>
       <DisableSpecificWarnings>4018;4013;%(DisableSpecificWarnings)</DisableSpecificWarnings>
       <!-- THE 64-BIT GAME STOPS ON A POINTER OR A FORMAT OF THE WRONG WIDTH (added 2026-12-21 for the AvP port, after the 64-bit game was found to throw away the
@@ -809,6 +817,7 @@
     <ClInclude Include="..\..\avpx\game\weapons\weapon_scope.h" />
     <ClInclude Include="..\..\avpx\game\weapons\weapon_slots.h" />
     <ClInclude Include="..\..\avpx\game\weapons\weapon_reload.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\wristblade_strike.h" />
     <ClInclude Include="..\..\avpx\game\weapons\revolver.h" />
     <ClInclude Include="..\..\avpx\game\weapons\shotgun.h" />
     <ClInclude Include="..\..\avpx\engine\files\avp_chunk.hpp" />

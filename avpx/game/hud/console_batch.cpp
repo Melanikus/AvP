@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   temporary text objects are let go automatically when the code using them ends, instead of by hand
 /*******************************************************************
  *
@@ -24,6 +24,7 @@
 
 /* Constants *******************************************************/
 
+	// The longest line of a batch file of console lines that is read (300 characters, 301 with the end mark).
 	enum
 	{
 		MaxBatchFileLineLength=300,

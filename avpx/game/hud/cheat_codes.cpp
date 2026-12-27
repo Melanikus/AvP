@@ -1,4 +1,4 @@
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the GOD cheat is there in a beta, for testers (see beta_build.h)
 /*******************************************************************
  *
@@ -49,8 +49,10 @@
 /* Imported data ***************************************************/
 		extern int DebuggingCommandsActive;
 	
+		// Defined in io.cpp: not 0 when text written with textprint is shown.
 		extern int bEnableTextprint;
 
+		// Defined in the engine: the number of the scene that is loaded.
 		extern SCENE Global_Scene;
 
 /* Exported globals ************************************************/
@@ -60,7 +62,9 @@
 /* Internal function prototypes ************************************/
 	namespace Cheats
 	{
+		// ToggleImmortality: Switches the player's immortality on and off, and says so on the screen (defined further down).
 		void ToggleImmortality(void);
+		// CommitSuicide: Kills the player: takes off immortality and does enough damage to kill (defined further down).
 		void CommitSuicide(void);
 	};
 
@@ -314,6 +318,7 @@ void Cheats :: ToggleImmortality(void)
 	}		
 }
 
+// Cheats::CommitSuicide: Kills the player: takes off immortality and does enough damage to kill.
 void Cheats :: CommitSuicide(void)
 {
 	// First, disable immortality:

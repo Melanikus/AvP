@@ -12,6 +12,8 @@
 // This file's name in the error log, written by hand (d3_func.cpp says why __FILE__ isn't used)
 static const char kThisFile[] = "avpx/renderer/direct3d9/one_pixel_picture.cpp";
 
+// MakeOnePixelPicture: makes a 1 by 1 picture of colour on the card and gives its id in id; when the card makes or locks nothing, the id is
+// still given (with no picture behind it) and notMade or notLocked goes to the console.
 void MakeOnePixelPicture(IDirect3DDevice9 *device, const char *name, D3DCOLOR colour, texID_t &id, const char *notMade, const char *notLocked)
 {
 	r_Texture texture = NULL;

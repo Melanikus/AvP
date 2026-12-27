@@ -1,4 +1,4 @@
-// The list's key from its certificate (net_server_key.h says why only the key). Written 2026-11-10 by Melanikus for the AvP port (#175).
+// The list's key from its certificate (net_server_key.h says why only the key). Written 2026-11-10 for the AvP port (#175).
 
 #define WIN32_LEAN_AND_MEAN
 #include "os_header.h"
@@ -12,6 +12,7 @@
 // Windows' own certificate code, which comes with Windows
 #pragma comment(lib, "crypt32.lib")
 
+// Reads the public key (SubjectPublicKeyInfo, DER) out of a server's certificate with Windows' own certificate code. key is wiped first; false for no room, no certificate, one too big, or one Windows cannot read; *keySize is then 0.
 bool NetServerKey_OfCertificate(const uint8_t *certificate, size_t certificateSize, uint8_t *key, size_t room, size_t *keySize)
 {
 	if (keySize)

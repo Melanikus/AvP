@@ -1,12 +1,12 @@
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   a zone alert's line is held to the room its text has, as a module's name comes from the level file
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a save can't turn the level's walls off for a marine; its gravity is as saved, as its own code turns it off
 //   (Save_RestoreDynamics, save_checks.h)
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   in a Hudson run, a marine's landing is told to Hudson, by the game's own rule for whether it would kill, instead of being skipped;
 //   outside a run, a fall is exactly as it was
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a marine can hear the gun of a player on another machine;
 //   an NPC's voice is heard on other machines in a game that plays as single player;
 //   he remembers which set of clothes and face he got, so that other machines can draw it;
@@ -14,16 +14,16 @@
 //   when this dies on the host, its death target reaches the other machines
 //   a marine targets a player on another machine by his species, and leaves a dead player alone
 //   a marine forgets the part of a target he last hit when that part may be gone, leaves a target that has left, and can be hit while far in a network game
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   a marine's weapon named by a level or save file is checked: a level's gets the ordinary marine's, a save's part is left out
 //   a marine or civilian whose model isn't loaded isn't made, and the log says which model, instead of the game reading
-//   through a model that isn't there (MODEL-NULL-1; found through Bobblen's avp-forever, commit 207704e, a civilian
+//   through a model that isn't there (found through Bobblen's avp-forever, commit 207704e, a civilian
 //   crash in skirmish; written fresh here)
 /*------------------------Patrick 2/7/97-----------------------------
   Source file for Marine and Seal AI behaviour functions....
   --------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   deleted old alternative versions of seven if-statements that were switched off with #if 0 (or #if 1 / #else)
 //   and never compiled, so code scanners can read the file; the game runs the same code as before;
 //   a burning android no longer reads sound slot -1 (one place before the start of the sound list)
@@ -33,18 +33,18 @@
 //   a save file can no longer give a marine an unknown weapon, or a model that does not suit its weapon
 //   the head and the elevation animation are checked before use, because either can be missing
 //   a save can no longer put someone with no firing code into a firing state
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
 //   a saved marine has to be on a real path
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   an NPC marine turns his shoulder lamp on in dark places, and off again once it's been clearly light twice in a row, deciding every couple of seconds
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   CreateMarineBot gives back the marine it made, and a marine can be told to stand guard here and face a point, or to guard another spot, or to hurry
 //   in a Hudson run a marine has nothing to aim at, unless the run asked for a fight
 //   a run with a fight is told when something hits him
 //   a marine in a Hudson run isn't hurt by a fall
 //   a marine can be told to take no notice of what his squad suspects, and a test can ask what that is. Nobody is told, in a normal game
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a marine firing with no target no longer works out its aim from numbers nothing set;
 //   a target standing exactly on the marine no longer divides by nothing
 #include "3dc.h"
@@ -116,186 +116,334 @@ extern int LightIntensityAtPoint(VECTORCH *pointPtr);   // kshape.cpp
 
 /* external global variables used in this file */
 extern int ModuleArraySize;
+// Defined in view.cpp: one byte for each module, not 0 when that module can be seen this frame.
 extern char *ModuleCurrVisArray;
+// Defined in game.cpp: an eight-byte name of no thing, which creatures use to say they have no target.
 extern unsigned char Null_Name[8];
+// Defined in openal_audio.cpp: the sounds that are playing, with where each is and whether it loops, which DoMarineHearing goes through.
 extern ACTIVESOUNDSAMPLE ActiveSounds[];
+// Defined in player.cpp: how much light there is where the player is.
 extern int CurrentLightAtPlayer;
 
+// Defined in pfarlocs.cpp: how many AI modules the level has.
 extern int AIModuleArraySize;
+// Defined in pfarlocs.cpp: the level's AI modules.
 extern AIMODULE *AIModuleArray;
+// Defined in equipment.cpp: the damage of a fall that is too far (the ammunition AMMO_FALLING_POSTMAX).
 extern DAMAGE_PROFILE FallingDamage;
 
+// GetBloodType: Defined in weapons.cpp: the kind of blood that sbPtr bleeds.
 extern enum PARTICLE_ID GetBloodType(STRATEGYBLOCK *sbPtr);
+// GetHierarchyAlternateShapeSetFromLibrary: Defined in projload.cpp: the shapes that the set called setname in the model file rif_name replaces, or 0 if the file has no such set.
 extern HIERARCHY_SHAPE_REPLACEMENT* GetHierarchyAlternateShapeSetFromLibrary(const char* rif_name,const char* shape_set_name);
+// GetHierarchyAlternateShapeSetCollectionNumber: Defined in projload.cpp: the number of the look variant in the model file rif_name.
 extern int GetHierarchyAlternateShapeSetCollectionNumber(const char* rif_name, HIERARCHY_VARIANT_DATA const* variant);
+// GetHierarchyAlternateShapeSetCollectionFromLibrary: Defined in projload.cpp: the look variant of the model file rif_name with that number (0 picks one the level allows), or 0 if there is none.
 extern HIERARCHY_VARIANT_DATA* GetHierarchyAlternateShapeSetCollectionFromLibrary(const char* rif_name,int collection_index);
+// GetNamedHierarchyFromLibrary: Defined in projload.cpp: the root of the model hierarchy called hier_name in the hierarchies of the level file rif_name, or 0 if it is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// CreateGrenadeKernel: Defined in bh_weapon.cpp: makes a grenade of the kind behaviourID at position, along orient; gives its strategy block.
 extern STRATEGYBLOCK* CreateGrenadeKernel(AVP_BEHAVIOUR_TYPE behaviourID, VECTORCH *position, MATRIXCH *orient,int fromplayer);
+// CreateRocketKernel: Defined in bh_weapon.cpp: makes a rocket at position, along orient; gives its strategy block.
 extern STRATEGYBLOCK* CreateRocketKernel(VECTORCH *position, MATRIXCH *orient,int fromplayer);
+// CreateFrisbeeKernel: Defined in bh_weapon.cpp: makes a disc at position, along orient; gives its strategy block.
 extern STRATEGYBLOCK* CreateFrisbeeKernel(VECTORCH *position, MATRIXCH *orient, int fromplayer);
+// AlienPCIsCurrentlyVisible: Defined in player.cpp: says whether the player, when the player is an alien, can be seen by the viewer sbPtr: farther than a distance that grows with the light where the player is (halved when crouching) he cannot, and in the dark he is seen only within it; checktime lets the chance be rolled only at the viewer's turns. A player who is not an alien is always seen.
 extern int AlienPCIsCurrentlyVisible(int checktime,STRATEGYBLOCK *sbPtr);
+// ObjectShouldAppearOnMotionTracker: Defined in hud.cpp: says whether sbPtr shows on a motion tracker.
 extern int ObjectShouldAppearOnMotionTracker(STRATEGYBLOCK *sbPtr);
+// SBIsEnvironment: Defined in bh_weapon.cpp: says whether sbPtr is part of the level itself.
 extern int SBIsEnvironment(STRATEGYBLOCK *sbPtr);
+// Marine_SwitchExpression: Changes the face of a marine to expression number state (0 neutral, 1 grimace, 2 panic, 3 to 5 the same with the eyes shut, 6 and 7 the winks) by changing the animation of the texture on his head, and ends any blink (defined further down).
 void Marine_SwitchExpression(STRATEGYBLOCK *sbPtr,int state);
+// PrintDebuggingText: Defined in io.cpp: writes a formatted line to the debugging text.
 int PrintDebuggingText(const char* t, ...);
+// GetTargetingPointOfObject_Far: Defined in targeting.cpp: the place to aim at on sbPtr, written into targetPtr: for a drawn thing the one its model gives, otherwise its place 500 units up.
 void GetTargetingPointOfObject_Far(STRATEGYBLOCK *sbPtr, VECTORCH *targetPtr);
 
+// PrintSpottedNumber: Defined in game_statistics.cpp: writes how many times the player has been spotted to the debugging text.
 extern void PrintSpottedNumber(void);
 
 /* prototypes for this file */
 static STATE_RETURN_CONDITION Execute_MFS_Wait(STRATEGYBLOCK *sbPtr);
 
+// Execute_MFS_Wander: Runs a marine out of sight that is wandering (defined further down).
 static STATE_RETURN_CONDITION Execute_MFS_Wander(STRATEGYBLOCK *sbPtr);
+// Execute_MFS_Approach: Runs a marine out of sight that is approaching a target (defined further down).
 static STATE_RETURN_CONDITION Execute_MFS_Approach(STRATEGYBLOCK *sbPtr);
+// Execute_MFS_Firing: Runs a marine out of sight that was firing (defined further down).
 static STATE_RETURN_CONDITION Execute_MFS_Firing(STRATEGYBLOCK *sbPtr);
+// Execute_MFS_Return: Runs a guard of his own module, or a pathfinder, that is out of sight and on his way back to his post (defined further down).
 static STATE_RETURN_CONDITION Execute_MFS_Return(STRATEGYBLOCK *sbPtr);
+// Execute_MFS_Pathfinder: Runs a pathfinder that is out of sight, following his path (defined further down).
 static STATE_RETURN_CONDITION Execute_MFS_Pathfinder(STRATEGYBLOCK *sbPtr);
+// Execute_MFS_Avoidance: Runs a marine out of sight that was getting round something (defined further down).
 static STATE_RETURN_CONDITION Execute_MFS_Avoidance(STRATEGYBLOCK *sbPtr);
+// Execute_MFS_SentryMode: Runs a guard out of sight that is on sentry duty (defined further down).
 static STATE_RETURN_CONDITION Execute_MFS_SentryMode(STRATEGYBLOCK *sbPtr);
 
+// Execute_MNS_Approach: Runs a drawn marine that is approaching a target or a place he suspects (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_Approach(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_Avoidance: Defined further down in this file.
 static STATE_RETURN_CONDITION Execute_MNS_Avoidance(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_Wander: Runs a drawn marine that is wandering (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_Wander(STRATEGYBLOCK *sbPtr);
 static const STRATEGYBLOCK *marineBeingSteered = 0;    // the one marine told where to go by Marine_GuardThisSpot. Nobody, in a normal game
+// Execute_MNS_Wait: Runs a drawn marine that is waiting (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_Wait(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_DischargeLOSWeapon: Runs a drawn marine firing a rifle that hits by line of sight (the pulse rifle, smartgun and the like) (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_DischargeLOSWeapon(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_DischargeShotgun: Runs a drawn marine firing a shotgun, in two stages (internalState) (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_DischargeShotgun(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_DischargePistol: Runs a drawn marine firing a pistol (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_DischargePistol(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_DischargeSADAR: Runs a drawn marine with a SADAR rocket launcher (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_DischargeSADAR(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_DischargeFlamethrower: Runs a drawn marine firing a flame thrower (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_DischargeFlamethrower(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_ThrowMolotov: Runs a drawn civilian with a molotov cocktail (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_ThrowMolotov(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_DischargeMinigun: Runs a drawn marine firing a minigun (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_DischargeMinigun(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_SentryMode: Runs a drawn guard on sentry duty (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_SentryMode(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_Respond: Runs a drawn marine that is answering an alert (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_Respond(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_Retreat: Runs a drawn marine that is running away (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_Retreat(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_Return: Runs a drawn marine going back to his post or module (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_Return(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_Pathfinder: Runs a drawn pathfinder, who follows a path of modules from the level (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_Pathfinder(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_Taunting: Runs a drawn marine that is taunting: he plays the taunt animation and, when it has finished, asks to wait (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_Taunting(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_Reloading: Runs a drawn marine that is reloading (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_Reloading(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_GetWeapon: Runs a drawn marine that is pulling out his pistol: when the animation has finished, he asks to wait (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_GetWeapon(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_NewDischargeGL: Runs a drawn marine with a grenade launcher, the newer version (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_NewDischargeGL(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_DischargeSmartgun: Runs a drawn marine firing a smartgun: he turns to his target and, when he can see it, fires volleys as the rifle does (DischargeLOSWeapon_Core), with the clip count going down (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_DischargeSmartgun(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_PanicReloading: Runs a drawn marine that is reloading in a panic (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_PanicReloading(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_DischargeTwoPistols: Runs a drawn marine firing two pistols: he turns to his target and fires one round at a time, each hit or miss rolled as for the pistol, with the clip count going down (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_DischargeTwoPistols(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_DischargeSkeeter: Runs a drawn marine with a skeeter (a launcher of discs) (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_DischargeSkeeter(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_AcidAvoidance: Runs a drawn marine that is getting away from acid (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_AcidAvoidance(STRATEGYBLOCK *sbPtr);
 
+// MarineMisfireFlameThrower: Sends out the flame of a flame thrower from the muzzle section of a marine's weapon, and keeps its timer in timer; it is what a dying marine, or a corpse, does with the trigger still held (defined further down).
 static void MarineMisfireFlameThrower(SECTION_DATA *muzzle, int *timer);
+// Execute_MNS_NullPanicFire: The panic fire of a weapon that has none: the marine stops and asks to wait (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_NullPanicFire(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_PanicFireLOSWeapon: Runs a drawn marine firing a rifle in a panic (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireLOSWeapon(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_PanicFireFlamethrower: Runs a drawn marine firing a flame thrower in a panic: he stands still, plays the wild fire animation, and the flame goes where his gun points (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireFlamethrower(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_PanicFireGL: Runs a drawn marine firing a grenade launcher in a panic (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireGL(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_PanicFireMinigun: Runs a drawn marine firing a minigun in a panic: he stands still, plays the wild fire animation and fires when the barrels are up to speed (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireMinigun(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_PanicFirePistol: Runs a drawn marine firing a pistol in a panic: he stands still, plays the wild fire animation and fires one round at a time where his gun points (CastLOSProjectile) (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_PanicFirePistol(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_PanicFireShotgun: Runs a drawn marine firing a shotgun in a panic: he stands still, plays the wild fire animation and fires the pellets of ShotgunBlast where his gun points (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireShotgun(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_PanicFireUnarmed: Runs a drawn marine with no weapon who is in a panic (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireUnarmed(STRATEGYBLOCK *sbPtr);
 
+// NPC_Maintain_Minigun: Keeps the barrels of a minigun turning for the frame (defined further down).
 void NPC_Maintain_Minigun(STRATEGYBLOCK *sbPtr, DELTA_CONTROLLER *mgd);
+// Marine_AssumePanicExpression: Puts a marine's face to panic (his mouth open), or, if he is blinking, to the panic blink (defined further down).
 void Marine_AssumePanicExpression(STRATEGYBLOCK *sbPtr);
+// Execute_MFS_Respond: Runs a marine out of sight that is answering an alert (defined further down).
 static STATE_RETURN_CONDITION Execute_MFS_Respond(STRATEGYBLOCK *sbPtr);
+// Execute_MNS_PumpAction: Runs a drawn marine that is pumping his gun: he stands still while the animation plays (defined further down).
 static STATE_RETURN_CONDITION Execute_MNS_PumpAction(STRATEGYBLOCK *sbPtr);
+// Execute_MFS_Retreat: Runs a marine out of sight that is running away (defined further down).
 static STATE_RETURN_CONDITION Execute_MFS_Retreat(STRATEGYBLOCK *sbPtr);
 
 static void Execute_Dying(STRATEGYBLOCK *sbPtr); /* used for near and far */
 
+// ProcessFarMarineTargetModule: Acts on how a marine out of sight can get into targetModule (GetTargetAIModuleStatus) (defined further down).
 static void ProcessFarMarineTargetModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetModule);
+// LobAGrenade: Defined further down in this file.
 static void LobAGrenade(STRATEGYBLOCK *sbPtr);
+// Marine_TargetFilter: Says whether a marine should make candidate his target (1) or not (0) (defined further down).
 int Marine_TargetFilter(STRATEGYBLOCK *candidate);
+// CreateMarineGunFlash: Defined further down in this file.
 static void CreateMarineGunFlash(STRATEGYBLOCK *sbPtr);
 
+// MarineFireFlameThrower: Fires the marine's flame thrower from the section of his gun flash: the flame goes forward from the muzzle, and the timer of the weapon (weapon_variable) is kept (defined further down).
 static void MarineFireFlameThrower(STRATEGYBLOCK *sbPtr);
 
+// Marine_ConsiderFallingDamage: Each frame, keeps the marine's falling speed; when he lands from a fall faster than Marine_Terminal_Velocity, he is hurt (FallingDamage), with a burst of blood (defined further down).
 static void	Marine_ConsiderFallingDamage(STRATEGYBLOCK *sbPtr);
+// Marine_MirrorSuspectPoint: Turns the place a marine suspects round to the other side of him, as far from him as it was, so that he looks away from a wall that he looked at (defined further down).
 static void	Marine_MirrorSuspectPoint(STRATEGYBLOCK *sbPtr);
+// MarineCanSeeTarget: Says whether the marine sees his target now (1) or not (0) (defined further down).
 static int MarineCanSeeTarget(STRATEGYBLOCK *sbPtr);
+// MarineCanSeeObject: Says whether the marine sees the creature target (1) or not (0), the way MarineCanSeeTarget does for his target (cloaks, chance of seeing through them when suspicious, being lost when moving fast, burning ones always seen, then NPCCanSeeTarget), except that nothing is remembered from the last frame and a marine that did not have a target is surprised (a sound) when something that was cloaked is seen (defined further down).
 static int MarineCanSeeObject(STRATEGYBLOCK *sbPtr,STRATEGYBLOCK *target);
+// MarineIsAwareOfTarget: Says whether the marine knows of his target, seen or not, near or out of sight (1) or not (0) (defined further down).
 static int MarineIsAwareOfTarget(STRATEGYBLOCK *sbPtr);
+// MarineShouldBeCrawling: Says whether the marine should crawl, which is whether the module he is in is an air duct (defined further down).
 static int MarineShouldBeCrawling(STRATEGYBLOCK *sbPtr);
+// MarineRetreatsInTheFaceOfDanger: Says (1) or not (0) whether a marine loses his nerve (defined further down).
 static int MarineRetreatsInTheFaceOfDanger(STRATEGYBLOCK *sbPtr);
+// SetMarineAnimationSequence: Defined further down in this file.
 static void SetMarineAnimationSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweening);
+// SetMarineAnimationSequence_Null: Plays an animation on the marine's model as SetMarineAnimationSequence does, when the old animation system is in use; the new animation system has nothing to do here (defined further down).
 static void SetMarineAnimationSequence_Null(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweening);
+// Marine_Enter_Respond_State: Makes a marine answer the squad's alert (defined further down).
 void Marine_Enter_Respond_State(STRATEGYBLOCK *sbPtr);
 
+// SpeedRangeMods: Gives a number from the speed and the distance of a target (a vector range from the marine and the speed of it), which makes a marine miss more the further the target is and the faster it crosses his line of fire: a quarter of the distance, plus eight times the part of the speed that is across the line of fire (0 when the distance is 0) (defined further down).
 int SpeedRangeMods(VECTORCH *range,VECTORCH *speed);
+// Marine_GetNewTarget: Picks a new target for a marine at marinepos (defined further down).
 STRATEGYBLOCK *Marine_GetNewTarget(VECTORCH *marinepos, STRATEGYBLOCK *me);
+// FakeTrackerWheepGenerator: Lets a marine's motion tracker wheep, when its scan comes round, if any creature in front of him that shows on a tracker is within MOTIONTRACKER_RANGE, though it is not his target (defined further down).
 void FakeTrackerWheepGenerator(VECTORCH *marinepos, STRATEGYBLOCK *me);
 
+// InitMission: Gives the marine his mission and the state it starts in (defined further down).
 void InitMission(STRATEGYBLOCK *sbPtr,MARINE_MISSION mission);
 
+// WanderMission_Control: Runs a marine on the wandering mission (and one who waits until seen, then wanders) for one frame (defined further down).
 void WanderMission_Control(STRATEGYBLOCK *sbPtr);
+// PathfinderMission_Control: Runs a marine on the pathfinder mission, who follows a path of waypoints from the level, for one frame (defined further down).
 void PathfinderMission_Control(STRATEGYBLOCK *sbPtr);
+// GuardMission_Control: Runs a marine on guard for one frame (defined further down).
 void GuardMission_Control(STRATEGYBLOCK *sbPtr);
+// LocalGuardMission_Control: Runs a marine who guards his own module for one frame (defined further down).
 void LocalGuardMission_Control(STRATEGYBLOCK *sbPtr);
+// LoiterMission_Control: Runs a marine with the mission of having nothing to do (an unarmed marine, a scientist or a civilian) for one frame (defined further down).
 void LoiterMission_Control(STRATEGYBLOCK *sbPtr);
+// RunAroundOnFireMission_Control: Runs a marine on the mission of running about on fire for one frame (defined further down).
 void RunAroundOnFireMission_Control(STRATEGYBLOCK *sbPtr);
 
+// WanderMission_SwitchState: Acts on what a wandering marine's state asked for (defined further down).
 void WanderMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result);
+// PathfinderMission_SwitchState: Acts on what a pathfinding marine's state asked for (defined further down).
 void PathfinderMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result);
+// GuardMission_SwitchState: Acts on what a guard's state asked for (defined further down).
 void GuardMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result);
+// LocalGuardMission_SwitchState: Acts on what a local guard's state asked for (defined further down).
 void LocalGuardMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result);
+// LoiterMission_SwitchState: Acts on what the state of a marine with nothing to do asked for (defined further down).
 void LoiterMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result);
 
+// Marine_Enter_SentryMode_State: Puts a marine on sentry duty: he stands still with a neutral face, plays his waiting animation and picks a point to look at (defined further down).
 void Marine_Enter_SentryMode_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Wait_State: Makes a marine wait: he stands with a neutral face, plays his waiting animation, picks a point to look at, and waits for a time of between 1 and 2 seconds before he decides anything else (defined further down).
 void Marine_Enter_Wait_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Firing_State: Makes a marine start firing at his target: his volley is cleared, his firing time is that of his weapon and his weapon aims at the target's place (defined further down).
 void Marine_Enter_Firing_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Avoidance_State: Makes a marine get round whatever blocks him (defined further down).
 void Marine_Enter_Avoidance_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Wander_State: Makes a marine wander: his movement, wander place and waypoints are cleared, he has a neutral face and plays his moving animation (defined further down).
 void Marine_Enter_Wander_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Approach_State: Makes a marine approach the place he is going to (a target or a place he suspects): his movement and waypoints are cleared, he has a neutral face and plays his moving animation (defined further down).
 void Marine_Enter_Approach_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Hunt_State: Makes a marine go and look for his target: his movement and waypoints are cleared, he has a neutral face and runs (or crawls, if crouched) (defined further down).
 void Marine_Enter_Hunt_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Retreat_State: Makes a marine run away: his movement and waypoints are cleared, the module he fears is forgotten, and half the time he looks panicked and screams, otherwise he grimaces (defined further down).
 void Marine_Enter_Retreat_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Return_State: Makes a marine go back to his post or module: his movement and waypoints are cleared, he has a neutral face and plays his moving animation (defined further down).
 void Marine_Enter_Return_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Pathfinder_State: Makes a marine follow his path: his movement and waypoints are cleared, he has a neutral face and plays his moving animation (defined further down).
 void Marine_Enter_Pathfinder_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Taunt_State: Makes a marine taunt: if his model has a taunt animation, it is played with a shout and sometimes a wink, for a time of 1 to 2 seconds; if not, he waits instead (defined further down).
 void Marine_Enter_Taunt_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_PanicFire_State: Makes a marine fire wildly (defined further down).
 void Marine_Enter_PanicFire_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_Reload_State: Makes a marine reload: his gun flash and firing sound are stopped, he grimaces and plays the reload animation of his weapon (defined further down).
 void Marine_Enter_Reload_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_PumpAction_State: Makes a marine pump his gun (a shotgun between two shots): his gun flash and firing sound are stopped, he grimaces and plays the pumping animation, crouched or standing (defined further down).
 void Marine_Enter_PumpAction_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_PullPistol_State: Makes a marine put away his weapon and pull a pistol (defined further down).
 void Marine_Enter_PullPistol_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_OneArmShotgun_State: Makes an android that has lost a hand carry on with the weapon of a one-handed android (MNPCW_AndroidSpecial): his model is changed to it and he waits (defined further down).
 void Marine_Enter_OneArmShotgun_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_OneArmPistol_State: Makes an android that has lost a hand carry on with the pistol of a one-handed android (MNPCW_Android_Pistol_Special): his model is changed to it and he waits (defined further down).
 void Marine_Enter_OneArmPistol_State(STRATEGYBLOCK *sbPtr);
+// Marine_Enter_PanicReload_State: Makes a marine reload in a panic: half the time he looks panicked and screams (angrily, if he has a weapon), and his gun flash and firing sound are stopped (defined further down).
 void Marine_Enter_PanicReload_State(STRATEGYBLOCK *sbPtr);
 
+// Marine_Activate_AcidAvoidance_State: Makes a marine get away from acid (defined further down).
 void Marine_Activate_AcidAvoidance_State(STRATEGYBLOCK *sbPtr, VECTORCH *incidence);
 
+// Marine_QueueNeutralExpression: Asks for the marine's face to go to neutral when Marine_UpdateFace next can change it (defined further down).
 void Marine_QueueNeutralExpression(STRATEGYBLOCK *sbPtr);
+// Marine_QueueGrimaceExpression: Asks for the marine's face to go to a grimace when Marine_UpdateFace next can change it (defined further down).
 void Marine_QueueGrimaceExpression(STRATEGYBLOCK *sbPtr);
+// Marine_QueuePanicExpression: Asks for the marine's face to go to panic when Marine_UpdateFace next can change it (defined further down).
 void Marine_QueuePanicExpression(STRATEGYBLOCK *sbPtr);
+// Marine_QueueWink1Expression: Asks for the marine's face to go to the first wink when Marine_UpdateFace next can change it (defined further down).
 void Marine_QueueWink1Expression(STRATEGYBLOCK *sbPtr);
+// Marine_QueueWink2Expression: Asks for the marine's face to go to the second wink when Marine_UpdateFace next can change it (defined further down).
 void Marine_QueueWink2Expression(STRATEGYBLOCK *sbPtr);
+// Marine_HasHisMouthOpen: Says whether the marine's face is one with his mouth open (the panic face, or its blink), which is 1, or not, which is 0 (defined further down).
 int Marine_HasHisMouthOpen(STRATEGYBLOCK *sbPtr);
+// Marine_UpdateFace: Changes the marine's face to the one that was asked for (Target_Expression), unless it is the one he has, he has his mouth open and is speaking, or he is in the middle of a blink of that face (defined further down).
 void Marine_UpdateFace(STRATEGYBLOCK *sbPtr);
 
+// Marine_MuteVoice: Stops the marine's voice (his scream, shout or whisper), if one is playing (defined further down).
 void Marine_MuteVoice(STRATEGYBLOCK *sbPtr);
+// Marine_WoundedScream: Plays the marine's scream of pain (SC_Pain), when his voice is not already playing (defined further down).
 void Marine_WoundedScream(STRATEGYBLOCK *sbPtr);
+// Marine_AcidScream: Plays the marine's scream of being burnt by acid (SC_Acid), when his voice is not already playing (defined further down).
 void Marine_AcidScream(STRATEGYBLOCK *sbPtr);
+// Marine_BurningScream: Plays the marine's scream of burning (SC_OnFire), when his voice is not already playing (defined further down).
 void Marine_BurningScream(STRATEGYBLOCK *sbPtr);
+// Marine_DeathScream: Plays the marine's scream of dying (SC_Death), when his voice is not already playing (defined further down).
 void Marine_DeathScream(STRATEGYBLOCK *sbPtr);
+// Marine_ElectrocutionScream: Plays the marine's scream of being electrocuted (SC_Electrocution), when his voice is not already playing (defined further down).
 void Marine_ElectrocutionScream(STRATEGYBLOCK *sbPtr);
+// Marine_BurningDeathScream: Plays the marine's scream of dying in flames (SC_OnFire), when his voice is not already playing (defined further down).
 void Marine_BurningDeathScream(STRATEGYBLOCK *sbPtr);
+// Marine_AngryScream: Plays the marine's angry shout (SC_Angry), when his voice is not already playing (defined further down).
 void Marine_AngryScream(STRATEGYBLOCK *sbPtr);
+// Marine_PanicScream: Plays the marine's scream of panic (SC_Panic), when his voice is not already playing (defined further down).
 void Marine_PanicScream(STRATEGYBLOCK *sbPtr);
+// Marine_OoophSound: Plays the marine's grunt of being hit hard in the body (SC_Oooph), when his voice is not already playing (defined further down).
 void Marine_OoophSound(STRATEGYBLOCK *sbPtr);
+// Marine_SurpriseSound: Plays the marine's cry of surprise (SC_Surprise) when his voice is not already playing, which takes 5000 off his courage, and makes his face panic (defined further down).
 void Marine_SurpriseSound(STRATEGYBLOCK *sbPtr);
+// Marine_Sobbing: Plays the marine's sobbing (SC_Sobbing), when his voice is not already playing (defined further down).
 void Marine_Sobbing(STRATEGYBLOCK *sbPtr);
+// Marine_TauntShout: Plays the marine's taunting shout (SC_Taunt), when his voice is not already playing (defined further down).
 void Marine_TauntShout(STRATEGYBLOCK *sbPtr);
 
+// NPC_GetBimbleTarget: Picks a place for a marine to wander to in the module he is in, and writes it into output (defined further down).
 void NPC_GetBimbleTarget(STRATEGYBLOCK *sbPtr,VECTORCH *output);
+// CreateMarineBot: Gives back the new marine, or nothing if he couldn't be made (defined further down).
 STRATEGYBLOCK *CreateMarineBot(VECTORCH *Position,int weapon);
+// Convert_To_RunningOnFire: Makes a marine run about on fire (defined further down).
 void Convert_To_RunningOnFire(STRATEGYBLOCK *sbPtr);
+// GetPointToFaceMarineTowards: Picks a point for a marine to look at and writes it into output, and says (gotapoint) whether it is one he chose (defined further down).
 void GetPointToFaceMarineTowards(STRATEGYBLOCK *sbPtr,VECTORCH *output);
+// DoMarineHearing: Makes a marine hear: each sound that is playing in the world, in a place, not a loop and not one marines ignore, changes his courage (not an android's) and, if it interests him (Marine_SoundInterest), within its range, counts towards the one that interests him most for its distance (defined further down).
 void DoMarineHearing(STRATEGYBLOCK *sbPtr);
 
+// HandleWaitingAnimations: Plays the animation for a marine that is waiting (defined further down).
 static void HandleWaitingAnimations(STRATEGYBLOCK *sbPtr);
+// HandleMovingAnimations: Plays the animation for a marine that is moving, and sets how fast he moves (defined further down).
 static void HandleMovingAnimations(STRATEGYBLOCK *sbPtr);
+// MakeModifiedTargetNum: Makes a chance of seeing something smaller the further it is (defined further down).
 int MakeModifiedTargetNum(int targetnum,int dist);
 
 
 /* Console Variables */
 
+// How good the marines' aim is: each marine copies it when he is made, and the in-game console can change it for the marines made after that.
 int Marine_Skill=20000;
+// The falling speed above which landing hurts a marine badly (see Marine_ConsiderFallingDamage); the in-game console can change it.
 int Marine_Terminal_Velocity=20000;
 
 /* Console Variables */
 
+// The kinds of marine and civilian the game can make, one row each, in the order of MARINE_NPC_WEAPONS and ended by a row of MNPCW_End. A row says what a kind carries and does: the functions that fire it normally, when it misfires and when it panics; the file and model it is made from, its gun flash, its aiming section and the table that says where it can be hit; the ranges it fires in; its accuracy, firing rate and time; the ammunition, clip size and reload animation; its sounds; and whether it throws grenades, aims up and down, has a motion tracker, is a real marine or is an android. Rows with no firing function are civilians and scientists, who never fire.
 MARINE_WEAPON_DATA NPC_Marine_Weapons[] = {
 	{
 		MNPCW_PulseRifle,					/* ID */
@@ -975,6 +1123,7 @@ MARINE_WEAPON_DATA NPC_Marine_Weapons[] = {
 	},
 };
 
+// Where each pellet of a marine's shotgun goes, as offsets in the muzzle section's own space: one straight ahead and four a little to either side, 400 units out. A vz of 0 or less ends the list.
 VECTORCH ShotgunBlast[] = {
 	{0,0,400,},
 	{100,0,400,},
@@ -984,15 +1133,24 @@ VECTORCH ShotgunBlast[] = {
 	{-1,-1,-1,},
 };
 
+// The marines' shared state: how alarmed they are and where, how many are answering, how nervous the squad is, and the morale it adds or takes from each marine every frame. Reset when a level starts (InitSquad) and kept up each frame (DoSquad).
 SQUAD_COMMAND_STATE NpcSquad;
+// A debugging switch the in-game console can set: when it is not 0 the squad's state and each marine's suspicion are written to the debugging text every frame.
 int ShowSquadState=0;
+// A debugging switch the in-game console can set: when it is not 0 the drawn marines write their name and suspicion to the debugging text every frame.
 int ShowNearSquad=0;
+// Defined in the engine: the number of the scene that is loaded.
 extern SCENE Global_Scene;
+// The modules of the scene that is loaded, which Console_ZoneAlert looks a module up in by its number.
 static MODULE **Global_ModuleArrayPtr;
+// Defined in the engine: how many modules the scene has.
 extern int ModuleArraySize;
+// The room Console_ZoneAlert writes its screen message in.
 static char tempstring[256];
+// The sound a marine's motion tracker makes this frame: 1 is a click, 2 is a wheep, 0 is none. Cleared and set again as each marine is run, and played for the drawn ones at the end of MarineBehaviour.
 static int tracker_noise;
 
+// ForceCaps: Turns every lower case letter of the text input into a capital, in place.
 void ForceCaps(char *input) {
 	char *p;
 	p=input;
@@ -1007,6 +1165,7 @@ void ForceCaps(char *input) {
 
 /* Squad functions, CDF 27/5/98 */
 
+// InitSquad: Puts the marines' shared state (NpcSquad) back to calm: no alert, no suspicion, no one answering, no morale to add or take.
 void InitSquad(void)
 {
 	/* Maybe level specific later? */
@@ -1037,6 +1196,7 @@ void InitSquad(void)
 	NpcSquad.Nextframe_Squad_Delta_Morale=0;
 }
 
+// DoSquad: Keeps the marines' shared state up for one frame: keeps the alert zone in view (MaintainMarineTargetZone), counts the squad's suspicion down, makes the counts that were gathered during the last frame the current ones, and works out the morale to add or take next frame (marines who are calm give it, panicked and burning ones take it, and in terror mode everyone loses it). It prints the state when ShowSquadState is on.
 void DoSquad(void)
 {
 
@@ -1117,6 +1277,7 @@ void DoSquad(void)
 	PrintSpottedNumber();
 }
 
+// ZoneAlert: Raises the alarm in the zone targetModule. An alarm of a lower level than the one that is already set is ignored. Otherwise the zone and level are kept, and the number of marines that should answer is worked out from the alert (1, 3 or 5 for status 1, 2 or 3); if fewer than that are answering, the difference is put in NpcSquad.responseLevel.
 void ZoneAlert(int level, AIMODULE *targetModule)
 {
 
@@ -1164,6 +1325,7 @@ void ZoneAlert(int level, AIMODULE *targetModule)
 	}
 }
 
+// PointAlert: Raises the alarm where point is: the squad becomes suspicious of that point (unless it already is), and, when the point is in a module, ZoneAlert is called for that module's zone.
 void PointAlert(int level, VECTORCH *point)
 {
 
@@ -1185,6 +1347,7 @@ void PointAlert(int level, VECTORCH *point)
 	ZoneAlert(level,alertModule->m_aimodule);
 }
 
+// DeprioritiseAlert: Lets the alarm in aimodule be replaced: if it is the squad's present alert zone, its priority goes back to 0.
 void DeprioritiseAlert(AIMODULE *aimodule)
 {
 	/* Parameterised, to make sure we're doing it right. */
@@ -1195,6 +1358,7 @@ void DeprioritiseAlert(AIMODULE *aimodule)
 	}
 }
 
+// Console_ZoneAlert: The in-game console's command that raises a level 3 alarm in the module with the number input; a number of 0 or less, or past the end of the list, means the module the player is in. A message on the screen names the module, or says there is none.
 void Console_ZoneAlert(int input)
 {
 
@@ -1204,7 +1368,7 @@ void Console_ZoneAlert(int input)
 	smptr = Global_ModulePtr[Global_Scene];
 	Global_ModuleArrayPtr = smptr->sm_marray;
 
-	// The number typed names a module; 0, or one past the level's, means the player's own. (Fixed 2026-11-26 by Melanikus (Drake) for the AvP
+	// The number typed names a module; 0, or one past the level's, means the player's own. (Fixed 2026-11-26 for the AvP
 	// port: a number below 0 was read as a place before the start of the module list, and the player's module is none while the player is
 	// between modules, so both read through a pointer to nothing.) A number below 1 means the player's own too, and with no module to name,
 	// nothing is alerted.
@@ -1223,8 +1387,8 @@ void Console_ZoneAlert(int input)
 		return;
 	}
 
-	// A module's name comes from the level file, so the line is held to the room tempstring has, and always ends. (Added 2026-11-14 by
-	// Melanikus for the AvP port; it was a sprintf with no limit.)
+	// A module's name comes from the level file, so the line is held to the room tempstring has, and always ends. (Added 2026-11-14 for the AvP port;
+	// it was a sprintf with no limit.)
 	_snprintf(tempstring,sizeof(tempstring)-1,"NEW ZONE ALERT IN %d, '%s'\n",target->m_index,target->name);
 	tempstring[sizeof(tempstring)-1]=0;
 	ForceCaps(tempstring);
@@ -1242,6 +1406,7 @@ static void NoteRefusedFromAFile(char const *why)
 	LogString(std::string("npc: refused: ") + why);
 }
 
+// GetThisNPCMarineWeapon: Gives the row of NPC_Marine_Weapons for this_id, or 0 if no row has it.
 MARINE_WEAPON_DATA *GetThisNPCMarineWeapon(MARINE_NPC_WEAPONS this_id)
 {
 	int a;
@@ -1259,6 +1424,7 @@ MARINE_WEAPON_DATA *GetThisNPCMarineWeapon(MARINE_NPC_WEAPONS this_id)
 	return(NULL);
 }
 
+// GetThisManAWeapon: Picks a weapon at random for a marine that has not been given one: smartgun 1 time in 8, flamethrower about 5 in 24, pulse rifle 1 in 3, otherwise shotgun. If the model for the weapon can't be found in the library, he gets the pulse rifle.
 MARINE_NPC_WEAPONS GetThisManAWeapon(void)
 {
 
@@ -1302,6 +1468,7 @@ MARINE_NPC_WEAPONS GetThisManAWeapon(void)
 	return(thisweap);
 }
 
+// ChangeToAlternateAccoutrementSet: Gives a marine or civilian a look from the collection of looks in his model's file: the one numbered index (or one the level allows, when it is 0). It sets whether he is female and his voice, and swaps the shapes of the sections that look different (and their textures). Nothing happens if the file has no such look.
 void ChangeToAlternateAccoutrementSet(STRATEGYBLOCK *sbPtr, int index) {
 
 	HIERARCHY_VARIANT_DATA* variant_data;
@@ -1354,6 +1521,7 @@ void ChangeToAlternateAccoutrementSet(STRATEGYBLOCK *sbPtr, int index) {
 
 }
 
+// ChangeToAlternateShapeSet: Swaps the shapes of the sections of a marine that the set called setname in his model's file replaces, and their textures. Nothing happens if the file has no such set.
 void ChangeToAlternateShapeSet(STRATEGYBLOCK *sbPtr, char *setname) {
 
 	HIERARCHY_SHAPE_REPLACEMENT* replacement_array;
@@ -1391,6 +1559,7 @@ void ChangeToAlternateShapeSet(STRATEGYBLOCK *sbPtr, char *setname) {
 
 /* CDF 3/4/98 */
 
+// CastMarineBot: The in-game console's command that makes a marine with this weapon number 2000 units in front of the player. In a network game it makes none and the screen says so.
 void CastMarineBot(int weapon) {
 
 	#define BOTRANGE 2000
@@ -1737,6 +1906,7 @@ void Marine_GuardAndFace(STRATEGYBLOCK *sbPtr, const VECTORCH *point)
 // The one marine who always moves at his combat speed, whatever he's doing. Nobody, in a normal game. A Hudson run can ask for it: see hudson_nav.cpp.
 static const STRATEGYBLOCK *marineWhoHurries = 0;
 
+// Marine_Hurry: Makes the marine sbPtr the one who always moves at his combat speed. Only one marine can have it; another call takes it from the first.
 void Marine_Hurry(STRATEGYBLOCK *sbPtr)
 {
 	marineWhoHurries = sbPtr;
@@ -1787,6 +1957,7 @@ void Marine_GuardThisSpot(STRATEGYBLOCK *sbPtr, const VECTORCH *spot, AIMODULE *
   Marine/Seal behaviour shell functions
   --------------------------------------------------------------------*/
 
+// InitMarineBehaviour: Makes the marine the level file asks for. bhdata is the file's TOOLS_DATA_MARINE. In a game that does not play like a single player game, the strategy block is removed; so it is if no dynamics block or data block can be made, or the model for his weapon is not loaded. A kind of marine the list does not have becomes a pulse rifle marine, and the log says so. It sets his place, name, health and how fast he moves (a little different for each marine), his weapon, his model with its gun flash and aiming section, what happens when he dies, his look and voice, and starts his mission (none if he cannot fire).
 void InitMarineBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 {
 	TOOLS_DATA_MARINE *toolsData = (TOOLS_DATA_MARINE *)bhdata;
@@ -2112,6 +2283,7 @@ void InitMarineBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// InitSealBehaviour: Makes a marine the same way as InitMarineBehaviour; it only calls it.
 void InitSealBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 {
 	/* Die, superfluous function!!! */
@@ -2119,6 +2291,7 @@ void InitSealBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 
 }
 
+// CreateMarineDynamic: Makes a marine at the place of a generator, with the weapon weapon_for_marine, when the generator gives one: the same as the level file makes, except that it starts out of sight, its place is the generator's, its look is chosen at random from those the level allows, and its mission is to follow a path if the generator has one, otherwise to wander (none if he cannot fire). Nothing is made in a game that does not play like a single player game, or if no module holds the place.
 void CreateMarineDynamic(STRATEGYBLOCK *Generator, MARINE_NPC_WEAPONS weapon_for_marine)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -2423,6 +2596,7 @@ void CreateMarineDynamic(STRATEGYBLOCK *Generator, MARINE_NPC_WEAPONS weapon_for
 	}
 }
 
+// SetMarineElevation: Aims the marine's weapon up or down at his weaponTarget with the Elevation animation, for weapons that elevate (UseElevation); weapons that do not are left alone. How far up or down is worked out from the height and distance of the target from the aiming section, and which animation is used depends on whether he is crouched or firing from the hip. The pistol and the shotgun and grenade launcher in some states are held level.
 void SetMarineElevation(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -2522,6 +2696,7 @@ void SetMarineElevation(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// CentreMarineElevation: Brings the elevation of the marine's weapon back to the middle (the Elevation animation), for weapons that elevate.
 void CentreMarineElevation(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -2558,6 +2733,7 @@ void CentreMarineElevation(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// MarineBehaviour: Runs a marine for one frame, drawn or not. One with no module is destroyed. Otherwise: a real marine that is drawn decides every couple of seconds whether his lamp is on; he forgets a target that is gone and takes a new one when he has none (and the squad is alerted to where it is); his suspicion counts down, and the squad's suspicion can become his; a creature that brushes against him is something to suspect; his motion tracker clicks and wheeps; he blinks and hears (DoMarineHearing); his courage rises when he is left alone and changes with the squad's morale; a gibbed marine is dead and a burning one is hurt and starts running about on fire. Then the function for his mission is run (MM_Wander and MM_Wait_Then_Wander, MM_Guard, MM_LocalGuard, MM_NonCom, MM_Pathfinder, MM_RunAroundOnFire); in terror mode he retreats; a dead one whose time has run out is destroyed; the squad's counts are added to; he heals a little; and his face and fall are looked after.
 void MarineBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -2588,7 +2764,7 @@ void MarineBehaviour(STRATEGYBLOCK *sbPtr)
 		marineIsNear=0;
 	}
 
-	// His lamp, by the user's rule for NPC marines: only in dark places. This machine decides for the marines it runs, and every other machine
+	// His lamp, for NPC marines, is on only in dark places. This machine decides for the marines it runs, and every other machine
 	// decides for its copies of them (NpcGhosts_ApplyState), because the lamp is only a look. Only a real marine, not an android, and only one near
 	// enough to be seen, because the light where he stands is only worked out for those. Every couple of seconds, not every frame: see
 	// LampPick_MarineWantsItOn in lamp_pick.h. He's firing while his gun's flash shows, which panic fire has too.
@@ -3067,6 +3243,7 @@ void MarineBehaviour(STRATEGYBLOCK *sbPtr)
 
 }
 
+// EndMarineMuzzleFlash: Takes away the flash of the marine's gun, and stops the firing sound with a short sound that ends it.
 void EndMarineMuzzleFlash(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -3087,6 +3264,7 @@ void EndMarineMuzzleFlash(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// InitMission: Gives the marine his mission and the state it starts in: running about on fire starts wandering; a guard starts on sentry duty; a local guard, a marine with no weapon to fire and one who waits then wanders start waiting; a pathfinder starts pathfinding; a wanderer starts by approaching.
 void InitMission(STRATEGYBLOCK *sbPtr,MARINE_MISSION mission) {
 
 	MARINE_STATUS_BLOCK *marineStatus;
@@ -3142,6 +3320,7 @@ void InitMission(STRATEGYBLOCK *sbPtr,MARINE_MISSION mission) {
 
 }
 
+// WanderMission_Control: Runs a marine on the wandering mission (and one who waits until seen, then wanders) for one frame: the function for his state is run, the near one when he is drawn and the far one when he is not (or the one state both share), and what it asks for is acted on by WanderMission_SwitchState. A dying marine plays his death. One that is not drawn opens a proximity door he is in. It writes a line about what he is doing when ShowSquadState or ShowNearSquad is on.
 void WanderMission_Control(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -3481,6 +3660,7 @@ void WanderMission_Control(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// PathfinderMission_Control: Runs a marine on the pathfinder mission, who follows a path of waypoints from the level, for one frame: the same as WanderMission_Control, with pathfinding as a state of its own, and PathfinderMission_SwitchState to act on what he asks for.
 void PathfinderMission_Control(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -3836,6 +4016,7 @@ void PathfinderMission_Control(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// GuardMission_Control: Runs a marine on guard for one frame: the function for his state is run, the near one when he is drawn and the far one when he is not, and GuardMission_SwitchState acts on what it asks for. A guard who is waiting or responding runs his sentry function while he is drawn (he stands at his post and looks about) and asks to wait again when he is not; a state a guard should not be in (returning, pathfinding) is turned into wandering.
 void GuardMission_Control(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -4161,6 +4342,7 @@ void GuardMission_Control(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// LocalGuardMission_Control: Runs a marine who guards his own module for one frame: the function for his state is run, the near one when he is drawn and the far one when he is not, and LocalGuardMission_SwitchState acts on what it asks for. He can respond to something and return to his module; a pathfinding state, which he should not be in, becomes returning.
 void LocalGuardMission_Control(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -4511,6 +4693,7 @@ void LocalGuardMission_Control(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// LoiterMission_Control: Runs a marine with the mission of having nothing to do (an unarmed marine, a scientist or a civilian) for one frame: the function for his state is run, the near one when he is drawn and the far one when he is not, and LoiterMission_SwitchState acts on what it asks for. A state he should not be in (returning, pathfinding) is turned into wandering.
 void LoiterMission_Control(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -4801,6 +4984,7 @@ void LoiterMission_Control(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// WanderMission_SwitchState: Acts on what a wandering marine's state asked for. A request to fire or approach becomes a retreat, with the gun flash taken away, if he loses his nerve (MarineRetreatsInTheFaceOfDanger); then the state asked for is entered (Marine_Enter_*_State), and no change leaves him as he is.
 void WanderMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result) {
 
 	STATE_RETURN_CONDITION real_state_result;
@@ -4902,6 +5086,7 @@ void WanderMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state
 
 }
 
+// PathfinderMission_SwitchState: Acts on what a pathfinding marine's state asked for. A request to fire or approach becomes a retreat, with the gun flash taken away, if he loses his nerve (MarineRetreatsInTheFaceOfDanger); then the state asked for is entered, and no change leaves him as he is. He may also be asked to return, which the wandering mission cannot ask for.
 void PathfinderMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result) {
 
 	STATE_RETURN_CONDITION real_state_result;
@@ -5006,6 +5191,7 @@ void PathfinderMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION s
 	}
 }
 
+// GuardMission_SwitchState: Acts on what a guard's state asked for. A request to fire or approach becomes panic fire, with the gun flash taken away, if he loses his nerve (MarineRetreatsInTheFaceOfDanger), because a guard stands his ground; then the state asked for is entered, and no change leaves him as he is.
 void GuardMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result) {
 
 	STATE_RETURN_CONDITION real_state_result;
@@ -5109,6 +5295,7 @@ void GuardMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_
 
 }
 
+// LocalGuardMission_SwitchState: Acts on what a local guard's state asked for. A request to fire or approach becomes a retreat, with the gun flash taken away, if he loses his nerve (MarineRetreatsInTheFaceOfDanger); a request to wait makes him wait if he is in his own module and return to it if not; the other requests enter their states.
 void LocalGuardMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result) {
 
 	STATE_RETURN_CONDITION real_state_result;
@@ -5219,6 +5406,7 @@ void LocalGuardMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION s
 	}
 }
 
+// LoiterMission_SwitchState: Acts on what the state of a marine with nothing to do asked for. A request to fire or approach becomes a retreat, with the gun flash taken away, if he has a target and loses his nerve; asking to fire, reload or pump the gun (which an unarmed marine should never do) makes him retreat, and so does asking to approach a target, while approaching because he is only suspicious is allowed; the other requests enter their states.
 void LoiterMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state_result) {
 
 	STATE_RETURN_CONDITION real_state_result;
@@ -5312,6 +5500,7 @@ void LoiterMission_SwitchState(STRATEGYBLOCK *sbPtr,STATE_RETURN_CONDITION state
 
 }
 
+// MakeMarineNear: Makes the marine drawn: when too many generated marines are already drawn he is destroyed and a generator is asked for another one in his place; otherwise a display block is made for him at his place and turn, with his model, sized as a marine (CollisionExtents), and he starts with no speed. His elevation is centred and his waypoints cleared; he crouches if he should crawl; one that was firing begins firing again if the target is still there, and waits if not; a marine waiting to wander becomes a wanderer; a pathfinder gets a new module to head for. If no display block can be made he stays far.
 void MakeMarineNear(STRATEGYBLOCK *sbPtr)
 {
 	extern MODULEMAPBLOCK AlienDefaultMap;
@@ -5419,6 +5608,7 @@ void MakeMarineNear(STRATEGYBLOCK *sbPtr)
 	marineStatusPointer->lastframe_fallingspeed=-1;
 }
 
+// MakeMarineFar: Takes the marine's display block away, with a velocity of 0 and a new move time; his gun flash and sounds are stopped. A dying marine is removed here. For the others the state is chosen for being out of sight (what he was doing is kept where a far state can do it).
 void MakeMarineFar(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -5461,6 +5651,7 @@ void MakeMarineFar(STRATEGYBLOCK *sbPtr)
 
 }
 
+// KillMarine: Kills the marine: a real marine takes 10000 off the squad's morale and the alarm is raised in his module (level 3); his voice is stopped; what the level wanted done at his death is requested (his death target) and the level is told; his gun flash and sound go. How he dies is worked out from the damage: a hard enough explosion or a fast heavy hit gibs him, and fire and electricity matter. His scream is chosen (burning, electrocuted, a grunt for a hit in the middle of the body by a predator's rifle, or a death scream), the death animation is chosen from his wounds, the side of the hit and his posture (GetMarineDeathSequence), and he turns into a corpse (Convert_Marine_To_Corpse). Every marine who can see where he died loses courage (more if he was gibbed or lost his head, less if not; not androids) and becomes suspicious of the place.
 void KillMarine(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int wounds,SECTION_DATA *Section,VECTORCH *incoming) {
 
 	int deathtype,gibbFactor;
@@ -5717,6 +5908,7 @@ void KillMarine(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int 
 	}
 }
 
+// MarineIsDamaged: Deals with a hit on a marine. A marine that is dying, or that is not drawn when it is not a network game, is not hurt further (the one that is not drawn is destroyed). Wounds are added up; if he is still alive he screams (burning, acid or wounded; acid makes him step away from it), looks panicked, and forgets his target; an android loses its health if both hands are gone. When his health has run out his face changes, the kill is counted for the game's statistics unless the player is a marine, and KillMarine is called. Otherwise the part of his body that was hit chooses a hit animation (for the side of the hit), the alarm is raised in his module, and he suspects the place the hit came from; an android with a hand shot off takes his one-handed weapon.
 void MarineIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int wounds,SECTION_DATA *Section,VECTORCH *incoming)
 {
 
@@ -5958,6 +6150,7 @@ void MarineIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple,
   Marine far state behaviour functions
   --------------------------------------------------------------------*/
 
+// Execute_MFS_Firing: Runs a marine out of sight that was firing: a marine out of sight cannot fire, so his gun flash is taken away, his firing sound is stopped with the one that ends it, and he is asked to wait.
 static STATE_RETURN_CONDITION Execute_MFS_Firing(STRATEGYBLOCK *sbPtr)
 {
 
@@ -5985,6 +6178,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Firing(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MFS_Avoidance: Runs a marine out of sight that was getting round something: nothing blocks a marine out of sight, so the avoidance is reset and he is asked to go back to the state he came from (retreating, returning, responding, approaching), or to wander if it was another.
 static STATE_RETURN_CONDITION Execute_MFS_Avoidance(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6022,6 +6216,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Avoidance(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_MFS_Wait: Runs a marine out of sight that is waiting: he turns to face what he is suspicious of, or, if he has nothing to face, picks a point to look at (GetPointToFaceMarineTowards) and turns to it. A marine who waits to wander, and a guard, answer no alerts; of the others, all but a marine who guards his own module and one with nothing to do ask to respond when the squad's alert is in another module he can get to. When his move time has run out, he asks to wander now and then (about 1 time in 32), otherwise he waits on.
 static STATE_RETURN_CONDITION Execute_MFS_Wait(STRATEGYBLOCK *sbPtr)
 {
 
@@ -6110,6 +6305,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Wait(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MFS_SentryMode: Runs a guard out of sight that is on sentry duty. In the module of his post he turns to face what he is suspicious of, or looks about (like a marine waiting), and if he has been pushed off his spot, he is put back on it when it is further than SENTRY_SENSITIVITY away. In any other module, he moves, when his move time has run out, to the next module on the way to his post (or wanders if there is none), and never engages or answers the squad.
 static STATE_RETURN_CONDITION Execute_MFS_SentryMode(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6216,6 +6412,7 @@ static STATE_RETURN_CONDITION Execute_MFS_SentryMode(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 #if 0
+// Execute_MFS_Hunt: Runs a marine out of sight that is hunting: when his move time has run out, he asks to wander if he is not aware of a target; otherwise he moves towards the module of his target (FarNPC_GetTargetAIModuleForHunt), or asks to wait if there is no way to it. Nothing calls it.
 static STATE_RETURN_CONDITION Execute_MFS_Hunt(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6259,6 +6456,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Hunt(STRATEGYBLOCK *sbPtr)
 }
 #endif
 
+// Execute_MFS_Approach: Runs a marine out of sight that is approaching a target: he wanders if he is not aware of a target; asks to fire if the module of the target can be seen from his; otherwise he moves one module on the way to the target, and asks to return (a pathfinder) or wait if there is none.
 static STATE_RETURN_CONDITION Execute_MFS_Approach(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6317,6 +6515,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Approach(STRATEGYBLOCK *sbPtr) {
 }
 
 
+// Execute_MFS_Respond: Runs a marine out of sight that is answering an alert: when his move time has run out, he approaches if he is aware of a target; waits when he has arrived in the alert zone (the alert is then deprioritised) or when there is no way there; otherwise he moves one module on the way.
 static STATE_RETURN_CONDITION Execute_MFS_Respond(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6377,6 +6576,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Respond(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MFS_Wander: Runs a marine out of sight that is wandering: when his move time has run out, he approaches if he is aware of a target; responds to an alert in another module he can get to (not a marine who guards his own module); sometimes (about 1 time in 32) asks to wait; and otherwise moves to a module to wander to (FarNPC_GetTargetAIModuleForWander).
 static STATE_RETURN_CONDITION Execute_MFS_Wander(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6442,6 +6642,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Wander(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MFS_Return: Runs a guard of his own module, or a pathfinder, that is out of sight and on his way back to his post: when his move time has run out, he approaches if he is aware of a target; waits when he has got back; otherwise he moves one module on the way to the module of his mission, or wanders if there is none. If that module is not a real place, a wandering mission replaces his mission (not for a marine with nothing to do) and he waits.
 static STATE_RETURN_CONDITION Execute_MFS_Return(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6521,6 +6722,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Return(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MFS_Pathfinder: Runs a pathfinder that is out of sight, following his path: when his move time has run out, he approaches if he is aware of a target; wanders if he has no path or step, or the step is not in the level; asks to return if he is not in the module of his step (it becomes his mission module); otherwise he moves to the next module of the path and the step number moves on with him.
 static STATE_RETURN_CONDITION Execute_MFS_Pathfinder(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6591,6 +6793,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Pathfinder(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MFS_Retreat: Runs a marine out of sight that is running away: the module he fears is the one of his target if he is aware of one (otherwise where he is); he picks a module away from it (General_GetAIModuleForRetreat) and moves one module on the way there each time his move time runs out; he asks to wait if there is no way.
 static STATE_RETURN_CONDITION Execute_MFS_Retreat(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6641,6 +6844,7 @@ static STATE_RETURN_CONDITION Execute_MFS_Retreat(STRATEGYBLOCK *sbPtr)
 
 }
 
+// ProcessFarMarineTargetModule: Acts on how a marine out of sight can get into targetModule (GetTargetAIModuleStatus): he moves into a room, an air duct, an open lift door, an open proximity door or an open security door (LocateFarNPCInAIModule); he triggers a closed proximity or security door so as to catch it open next time; and at a lift or a closed lift door, or with no way in, he turns round.
 static void ProcessFarMarineTargetModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetModule)
 {
 	NPC_TARGETMODULESTATUS targetStatus;
@@ -6733,6 +6937,7 @@ static void ProcessFarMarineTargetModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetM
   Marine near state behaviour functions
   --------------------------------------------------------------------*/
 
+// Marine_Enter_SentryMode_State: Puts a marine on sentry duty: he stands still with a neutral face, plays his waiting animation and picks a point to look at.
 void Marine_Enter_SentryMode_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6772,6 +6977,7 @@ void Marine_Enter_SentryMode_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Wait_State: Makes a marine wait: he stands with a neutral face, plays his waiting animation, picks a point to look at, and waits for a time of between 1 and 2 seconds before he decides anything else.
 void Marine_Enter_Wait_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer = NULL;
@@ -6809,6 +7015,7 @@ void Marine_Enter_Wait_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Firing_State: Makes a marine start firing at his target: his volley is cleared, his firing time is that of his weapon and his weapon aims at the target's place. He may crouch (more likely when the target is near or well above him; never an android), and may fire from the hip, if his model has that animation (less likely the more courage he has, and never for a guard). The animation for the posture is started, his face is a grimace (a wink for a pulse rifle fired standing), and a grenade launcher or shotgun starts in its first stage.
 void Marine_Enter_Firing_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6939,6 +7146,7 @@ void Marine_Enter_Firing_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Avoidance_State: Makes a marine get round whatever blocks him: the way to go is worked out from what is in the way (NPCGetAvoidanceDirection), his waypoints are cleared, the moving animation is played, and the time for it is NPC_AVOIDTIME. The state he came from is remembered.
 void Marine_Enter_Avoidance_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -6973,6 +7181,7 @@ void Marine_Enter_Avoidance_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Wander_State: Makes a marine wander: his movement, wander place and waypoints are cleared, he has a neutral face and plays his moving animation. The state he came from is remembered.
 void Marine_Enter_Wander_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7009,6 +7218,7 @@ void Marine_Enter_Wander_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Approach_State: Makes a marine approach the place he is going to (a target or a place he suspects): his movement and waypoints are cleared, he has a neutral face and plays his moving animation. The state he came from is remembered.
 void Marine_Enter_Approach_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7052,6 +7262,7 @@ void Marine_Enter_Approach_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Hunt_State: Makes a marine go and look for his target: his movement and waypoints are cleared, he has a neutral face and runs (or crawls, if crouched). The state of the marine is set to wandering, so that it is the wandering function that runs him. Nothing calls it.
 void Marine_Enter_Hunt_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7081,6 +7292,7 @@ void Marine_Enter_Hunt_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Respond_State: Makes a marine answer the squad's alert: one is taken off the number of marines still needed (NpcSquad.responseLevel); his movement is cleared; he has a neutral face; he is suspicious of the place of the alert (or of the squad's own suspect point if there is none), and plays his moving animation. The state he came from is remembered.
 void Marine_Enter_Respond_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7129,6 +7341,7 @@ void Marine_Enter_Respond_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Return_State: Makes a marine go back to his post or module: his movement and waypoints are cleared, he has a neutral face and plays his moving animation. The state he came from is remembered.
 void Marine_Enter_Return_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7163,6 +7376,7 @@ void Marine_Enter_Return_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Pathfinder_State: Makes a marine follow his path: his movement and waypoints are cleared, he has a neutral face and plays his moving animation. The state he came from is remembered.
 void Marine_Enter_Pathfinder_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7197,6 +7411,7 @@ void Marine_Enter_Pathfinder_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Retreat_State: Makes a marine run away: his movement and waypoints are cleared, the module he fears is forgotten, and half the time he looks panicked and screams, otherwise he grimaces. He plays his moving animation. The state he came from is remembered.
 void Marine_Enter_Retreat_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7236,6 +7451,7 @@ void Marine_Enter_Retreat_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Taunt_State: Makes a marine taunt: if his model has a taunt animation, it is played with a shout and sometimes a wink, for a time of 1 to 2 seconds; if not, he waits instead.
 void Marine_Enter_Taunt_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7278,6 +7494,7 @@ void Marine_Enter_Taunt_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_Reload_State: Makes a marine reload: his gun flash and firing sound are stopped, he grimaces and plays the reload animation of his weapon.
 void Marine_Enter_Reload_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7324,6 +7541,7 @@ void Marine_Enter_Reload_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_PanicReload_State: Makes a marine reload in a panic: half the time he looks panicked and screams (angrily, if he has a weapon), and his gun flash and firing sound are stopped. He plays the panic reload animation if his model has one, and the reload animation of his weapon if not.
 void Marine_Enter_PanicReload_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7382,6 +7600,7 @@ void Marine_Enter_PanicReload_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_PumpAction_State: Makes a marine pump his gun (a shotgun between two shots): his gun flash and firing sound are stopped, he grimaces and plays the pumping animation, crouched or standing.
 void Marine_Enter_PumpAction_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7431,6 +7650,7 @@ void Marine_Enter_PumpAction_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_PanicFire_State: Makes a marine fire wildly. A marine with a SADAR or a skeeter pulls his pistol instead (Marine_Enter_PullPistol_State), and one with a molotov goes to firing if he has a target and waits if not. For the others, the volley and firing time are cleared, the gun aims at his target, and half the time he looks panicked and screams, otherwise he grimaces. If his model has no wild fire animation, he retreats instead and is suspicious for MARINE_PANIC_TIME.
 void Marine_Enter_PanicFire_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7521,6 +7741,7 @@ void Marine_Enter_PanicFire_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_PullPistol_State: Makes a marine put away his weapon and pull a pistol: his model is changed to the one of a marine with a pistol, with a full clip, and the animation of getting the weapon is played, while the gun flash and sound of the old weapon stop.
 void Marine_Enter_PullPistol_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7608,6 +7829,7 @@ void Marine_Enter_PullPistol_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_OneArmShotgun_State: Makes an android that has lost a hand carry on with the weapon of a one-handed android (MNPCW_AndroidSpecial): his model is changed to it and he waits.
 void Marine_Enter_OneArmShotgun_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7692,6 +7914,7 @@ void Marine_Enter_OneArmShotgun_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_Enter_OneArmPistol_State: Makes an android that has lost a hand carry on with the pistol of a one-handed android (MNPCW_Android_Pistol_Special): his model is changed to it and he waits.
 void Marine_Enter_OneArmPistol_State(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -7776,6 +7999,7 @@ void Marine_Enter_OneArmPistol_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_MNS_Approach: Runs a drawn marine that is approaching a target or a place he suspects. He plays his moving animation. With no target in mind and nothing suspected he waits. With a target he asks to fire when it is closer than his weapon's ForceFireRange, or, each time his time between shots runs out, when he can see it and it is in the weapon's range. Otherwise he walks (nearSpeed) towards the module on the way to it, using the waypoints in the module, and in the module of the target to the target itself; towards a suspected place he goes the same way and, when he is within SUSPECT_SENSITIVITY of it, he stops suspecting it and waits (a pathfinder returns). A way that is blocked, or one he cannot reach, asks for avoidance; an obstacle that can be destroyed is damaged.
 static STATE_RETURN_CONDITION Execute_MNS_Approach(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -8288,6 +8512,7 @@ static STATE_RETURN_CONDITION Execute_MNS_Avoidance(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MNS_Wander: Runs a drawn marine that is wandering: he plays his moving animation; asks to approach if he is aware of a target or suspicious; asks to respond to an alert in another module he can get to (not a marine who guards his own module); and, when his time runs out, asks to wait now and then (1 time in 8). Otherwise he walks (nearSpeed) to a place to wander to, one in another module (NPC_FindAIWanderTarget) or, in a module with no way to leave, one in the module itself (NPC_GetBimbleTarget). A blocked way asks for avoidance, and an obstacle that can be destroyed is damaged.
 static STATE_RETURN_CONDITION Execute_MNS_Wander(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -8429,6 +8654,7 @@ static STATE_RETURN_CONDITION Execute_MNS_Wander(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MNS_Return: Runs a drawn marine going back to his post or module: he plays his moving animation; asks to approach if he is aware of a target; asks to wait when he is in the module of his mission; otherwise he walks (nearSpeed) to the module on the way there; with no way, he asks to wander. A blocked way asks for avoidance, and an obstacle that can be destroyed is damaged.
 static STATE_RETURN_CONDITION Execute_MNS_Return(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -8573,6 +8799,7 @@ static STATE_RETURN_CONDITION Execute_MNS_Return(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MNS_Pathfinder: Runs a drawn pathfinder, who follows a path of modules from the level: he plays his moving animation; asks to approach if he is aware of a target, or to approach (or wait, if he loses his nerve) if he is suspicious of a place in a module that can be seen from his; wanders if he has no path or step, or the step is not in the level; asks to return if he is not in the module of his step; otherwise he walks (nearSpeed) to the module of the next step of the path, and the step number moves on. A blocked way asks for avoidance, and an obstacle that can be destroyed is damaged.
 static STATE_RETURN_CONDITION Execute_MNS_Pathfinder(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -8759,6 +8986,7 @@ static STATE_RETURN_CONDITION Execute_MNS_Pathfinder(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// NPC_GetBimbleTarget: Picks a place for a marine to wander to in the module he is in, and writes it into output: a place chosen at random until it is inside the module's bounds and, where the module has waypoints, in a place they allow (if they say it is not, the nearest place they give is used).
 void NPC_GetBimbleTarget(STRATEGYBLOCK *sbPtr,VECTORCH *output) {
 
 	MODULE *my_module;
@@ -8823,6 +9051,7 @@ void NPC_GetBimbleTarget(STRATEGYBLOCK *sbPtr,VECTORCH *output) {
 	}
 }
 
+// HandleFidgetAnimations: Plays an idle animation for a standing marine: a crouched one plays his crouching animation; a standing one fidgets, going from his stance into a fidget animation, and, each time one has ended, picks another of his fidgets at random (or goes on standing) if his model has them.
 static void HandleFidgetAnimations(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -8915,6 +9144,7 @@ static void HandleFidgetAnimations(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// HandleWaitingAnimations: Plays the animation for a marine that is waiting: his jump animation if he is in the air and moving, and otherwise, after deciding whether he should be crouched (MarineShouldBeCrawling), his crouching animation, his alert stance if he is suspicious and his model has it, or his fidgets.
 static void HandleWaitingAnimations(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -8992,6 +9222,7 @@ static void HandleWaitingAnimations(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// HandleMovingAnimations: Plays the animation for a marine that is moving, and sets how fast he moves. A marine in the air plays his jump animation. The style of movement is chosen from his state, his target and suspicion (MMS_Bored, MMS_Alert, MMS_Sprint, MMS_Combat), and is combat for the marine who hurries (Marine_Hurry) and stationary when he is hardly moving. The animation for the style is played (a crawl if he is crouched), and nearSpeed and acceleration are taken from the table of movement data for it (MDI_Marine_* for a marine, MDI_Civilian_* for a civilian), scaled by his own speed and acceleration constants; the speed of the animation is matched to the speed he is really moving at. A civilian sprinting away looks over his shoulder now and then.
 static void HandleMovingAnimations(STRATEGYBLOCK *sbPtr) 
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -9358,6 +9589,7 @@ static void HandleMovingAnimations(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Execute_MNS_SentryMode: Runs a drawn guard on sentry duty. On his spot (within SENTRY_SENSITIVITY of it, in the module of his post) he plays his waiting animation and turns to face the target he is aware of, or the place he is suspicious of (turning to look at a wall near the head, if one is that close, as if it were a mirror: Marine_MirrorSuspectPoint), or a point picked to look at; he asks to fire when he can see the target and it is in his weapon's range. Not on his spot, he plays his moving animation and walks back to it, along the way through the modules; a blocked way asks for avoidance and one that can be destroyed is damaged.
 static STATE_RETURN_CONDITION Execute_MNS_SentryMode(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -9619,6 +9851,7 @@ static STATE_RETURN_CONDITION Execute_MNS_SentryMode(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_MNS_Wait: Runs a drawn marine that is waiting. If he is aware of a target, he asks to approach or to fire (half and half). If he is suspicious, he asks to approach a place further than SUSPECT_SENSITIVITY away, or turns to face the place; a burning marine does not turn. He plays his waiting animation; asks to respond to an alert in another module he can get to (not a marine who guards his own module); and, when his time runs out, asks to wander now and then (about 1 time in 32). Otherwise he faces a point picked to look at.
 static STATE_RETURN_CONDITION Execute_MNS_Wait(STRATEGYBLOCK *sbPtr)
 {
 	/* wait until near state timer runs out, then wander:
@@ -9863,6 +10096,7 @@ static void Execute_Dying(STRATEGYBLOCK *sbPtr)
 
 }
 
+// MarineFireFlameThrower: Fires the marine's flame thrower from the section of his gun flash: the flame goes forward from the muzzle, and the timer of the weapon (weapon_variable) is kept.
 static void MarineFireFlameThrower(STRATEGYBLOCK *sbPtr) {
 
 	VECTORCH null_vec;
@@ -9883,6 +10117,7 @@ static void MarineFireFlameThrower(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// MarineMisfireFlameThrower: Sends out the flame of a flame thrower from the muzzle section of a marine's weapon, and keeps its timer in timer; it is what a dying marine, or a corpse, does with the trigger still held.
 void MarineMisfireFlameThrower(SECTION_DATA *muzzle, int *timer) {
 
 	VECTORCH null_vec;
@@ -10024,6 +10259,7 @@ static void SetMarineAnimationSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPE
 	ProveHModel_Far(&marineStatusPointer->HModelController,sbPtr);
 }
 
+// SetMarineAnimationSequence_Null: Plays an animation on the marine's model as SetMarineAnimationSequence does, when the old animation system is in use; the new animation system has nothing to do here.
 static void SetMarineAnimationSequence_Null(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweening) {
 	/* Ha! */
 	#if (NEW_ANIM_SYSTEM==0)
@@ -10044,6 +10280,7 @@ static int TargetIsACloakedGhost(STRATEGYBLOCK *target)
 	return (ghost&&(ghost->type==I_BehaviourPredatorPlayer)&&ghost->CloakingEffectiveness)?1:0;
 }
 
+// MarineCanSeeTarget: Says whether the marine sees his target now (1) or not (0). Not if there is none; not if a cloaked player or predator (or a cloaked predator's ghost) is not given away, or an alien player is not visible. When he is suspicious, a chance each incident (made smaller with distance, MakeModifiedTargetNum) or being within MARINE_AUTODETECT_RANGE makes him see through a cloak. A target he saw last frame may be lost, the sooner the faster it moves; a burning one is always seen. Then it must be in his view (NPCCanSeeTarget with MARINE_NEAR_VIEW_WIDTH): if not, but he saw it last frame, he becomes suspicious of where it was. A player who has just taunted is found if within 16834.
 static int MarineCanSeeTarget(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -10214,6 +10451,7 @@ static int MarineCanSeeTarget(STRATEGYBLOCK *sbPtr)
 	return(1);
 }
 
+// MarineCanSeeObject: Says whether the marine sees the creature target (1) or not (0), the way MarineCanSeeTarget does for his target (cloaks, chance of seeing through them when suspicious, being lost when moving fast, burning ones always seen, then NPCCanSeeTarget), except that nothing is remembered from the last frame and a marine that did not have a target is surprised (a sound) when something that was cloaked is seen.
 static int MarineCanSeeObject(STRATEGYBLOCK *sbPtr,STRATEGYBLOCK *target)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -10388,6 +10626,7 @@ static int MarineCanSeeObject(STRATEGYBLOCK *sbPtr,STRATEGYBLOCK *target)
 	return(1);
 }
 
+// WarnMarineOfAttack: Tells the marine that attacker is attacking: if he can see it, it becomes his target, what he suspected before is kept, he is suspicious and the squad is alerted (level 2) of where it is. A marine in a watched Hudson fight who holds fire is not told.
 void WarnMarineOfAttack(STRATEGYBLOCK *marine,STRATEGYBLOCK *attacker) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -10424,6 +10663,7 @@ void WarnMarineOfAttack(STRATEGYBLOCK *marine,STRATEGYBLOCK *attacker) {
 
 }
 
+// MarineIsAwareOfTarget: Says whether the marine knows of his target, seen or not, near or out of sight (1) or not (0). A target in front of him on the motion tracker, within MOTIONTRACKER_RANGE, makes him suspicious of its place and wheeps the tracker. Otherwise it is the same as for MarineCanSeeTarget (cloaks, suspicion, being lost); then a marine out of sight knows of a target if its module can be seen from his, a drawn one if he sees it (MarineCanSeeTarget). With nothing seen, a suspicious marine out of sight looks into the module of the place he suspects, and if he can see that module he lets his suspicion run out (it is set to 1), drops the target and gives 0; a drawn one does the same when the place is inside his cone of view (MarineSight_FrustumReject) and in sight.
 static int MarineIsAwareOfTarget(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -10687,12 +10927,14 @@ static int MarineIsAwareOfTarget(STRATEGYBLOCK *sbPtr)
 	return(0);
 }
 
+// MarineShouldBeCrawling: Says whether the marine should crawl, which is whether the module he is in is an air duct.
 static int MarineShouldBeCrawling(STRATEGYBLOCK *sbPtr)
 {
 	if(sbPtr->containingModule->m_flags & MODULEFLAG_AIRDUCT) return 1;
 	return 0;
 }
 
+// Execute_MNS_DischargeFlamethrower: Runs a drawn marine firing a flame thrower: the gun flash is taken away (the flame is the effect); if he cannot see his target the flame stops and he asks to wait; he aims at the target, alerts the squad where it is, asks to approach if it is out of range, and turns to face it, holding fire (and the flame sound) until he is facing it and no animation is tweening. With an empty clip he asks to reload; otherwise the flame goes out from the muzzle (MarineFireFlameThrower), with its start and loop sounds, and the clip count goes down. When his firing time runs out he asks to approach.
 static STATE_RETURN_CONDITION Execute_MNS_DischargeFlamethrower(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -10852,6 +11094,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargeFlamethrower(STRATEGYBLOCK *s
 	}
 }
 
+// DischargeLOSWeapon_Core: Does the shooting of a marine's rifle, for the volley of the frame: the gun flash and firing sound are kept up; the number of rounds the time and the firing rate give since the last frame is worked out (no more than the clip has), and each round either hits or misses by a roll made from his skill, the weapon's accuracy, the target's speed and range (SpeedRangeMods) and, against an alien or a cloaked predator player, the light on the player; a hit damages the part of the target that the roll picked (CauseDamageToHModel) or the whole of it (CauseDamageToObject), when nothing is in the way (VerifyHitShot). Rounds that miss are sent past the target (ProjectNPCShot), or straight ahead when there is no target.
 static void DischargeLOSWeapon_Core(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -11049,6 +11292,7 @@ static void DischargeLOSWeapon_Core(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MNS_DischargeLOSWeapon: Runs a drawn marine firing a rifle that hits by line of sight (the pulse rifle, smartgun and the like). Until his minimum burst is fired, he fires on; after it, if he cannot see his target he stops and asks to wait. With an empty clip he asks to reload; he aims at the target, alerts the squad where it is, and turns to it, stopping fire while he turns. Sometimes (when a roll of MARINE_CHANCEOFGRENADE comes up, standing, beyond MARINE_TOO_CLOSE_TO_GRENADE_FOOL, with a weapon that allows it) he lobs a grenade (LobAGrenade) and asks to approach. Otherwise the round is fired (DischargeLOSWeapon_Core); a marine whose target is dead takes a new one or taunts, and when the firing time runs out he fires again if the target is within MARINE_CLOSE_APPROACH_DISTANCE and asks to approach if not.
 static STATE_RETURN_CONDITION Execute_MNS_DischargeLOSWeapon(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -11327,6 +11571,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargeLOSWeapon(STRATEGYBLOCK *sbPt
 	return(SRC_No_Change);
 }
 
+// SpeedRangeMods: Gives a number from the speed and the distance of a target (a vector range from the marine and the speed of it), which makes a marine miss more the further the target is and the faster it crosses his line of fire: a quarter of the distance, plus eight times the part of the speed that is across the line of fire (0 when the distance is 0).
 int SpeedRangeMods(VECTORCH *range,VECTORCH *speed) {
 
 	int dot,theta,sinthet,rmod;
@@ -11369,6 +11614,7 @@ int SpeedRangeMods(VECTORCH *range,VECTORCH *speed) {
 
 }
 
+// Validate_Target: Says whether target (a strategy block that was kept, with its name in SBname) can still be a marine's target (1) or not (0): it must still be there with that name (it may have been removed and the block used for another), it must not be the player while the player is only observing, and it must not be dead.
 int Validate_Target(STRATEGYBLOCK *target,char *SBname) {
 	/* General purpose function. */
 
@@ -11391,6 +11637,7 @@ int Validate_Target(STRATEGYBLOCK *target,char *SBname) {
 	}
 }
 
+// Validate_Strategy: Says whether target (a strategy block that was kept, with its name in SBname) is still the same one (1) or not (0): it must still be there with that name, and it must not be the player while the player is only observing. A dead one still counts.
 int Validate_Strategy(STRATEGYBLOCK *target,char *SBname) {
 	/* General purpose function Too. */
 
@@ -11409,10 +11656,11 @@ int Validate_Strategy(STRATEGYBLOCK *target,char *SBname) {
 	}
 }
 
+// Marine_TargetFilter: Says whether a marine should make candidate his target (1) or not (0): the player and other players when they are an alien or a predator (not another marine, nor an observer), aliens that are alive and awake, queens, face huggers, predators, xenoborgs, seals and predator-aliens, and the ghosts of players on other machines that are aliens or predators. Another marine is a target only on the ANARCHY setting. In a Hudson run marines take nothing as a target unless the run is a live fight where they may fire.
 int Marine_TargetFilter(STRATEGYBLOCK *candidate) {
 
 	// The others in a Hudson run aren't running, so they can't fight back, and a marine would just stand there shooting them.
-	// A run that asked for a fight has everyone running, and this is what it's for. A watched fight with holdfire=yes is the
+	// A run set up as a fight has everyone running, and this is what it's for. A watched fight with holdfire=yes is the
 	// exception: he's there to be reached, so the alien's way to him can be filmed, and he takes nothing as a target.
 	if (HudsonMarineIsOn && (!HudsonWorldIsLive || HudsonMarineHoldsFire)) {
 		return(0);
@@ -11529,6 +11777,7 @@ int Marine_TargetFilter(STRATEGYBLOCK *candidate) {
 	}
 }
 
+// Marine_GetNewTarget: Picks a new target for a marine at marinepos: of the creatures that pass the filter (Marine_TargetFilter) and are in front of him, the nearest he can see (a drawn one he can see, MarineCanSeeObject, or one in a module he can see into, IsModuleVisibleFromModule). One that shows on his motion tracker, when it is scanning, makes him suspicious and the tracker wheeps, though it is not a target. He alerts the squad where the target is (level 2) or where a blip was (level 1), and may be startled with a sound. It gives the target, or 0.
 STRATEGYBLOCK *Marine_GetNewTarget(VECTORCH *marinepos, STRATEGYBLOCK *me)
 {
 	int neardist, newblip;
@@ -11655,6 +11904,7 @@ STRATEGYBLOCK *Marine_GetNewTarget(VECTORCH *marinepos, STRATEGYBLOCK *me)
 
 }
 
+// FakeTrackerWheepGenerator: Lets a marine's motion tracker wheep, when its scan comes round, if any creature in front of him that shows on a tracker is within MOTIONTRACKER_RANGE, though it is not his target.
 void FakeTrackerWheepGenerator(VECTORCH *marinepos, STRATEGYBLOCK *me) {
 
 	int a,dist;
@@ -11698,6 +11948,7 @@ void FakeTrackerWheepGenerator(VECTORCH *marinepos, STRATEGYBLOCK *me) {
 }
 
 #if 0
+// Execute_MNS_Hunt: Runs a drawn marine that is hunting: he plays his moving animation, approaches if he sees his target and waits if he is not aware of one; otherwise he walks (nearSpeed) to the module on the way to it, and asks for avoidance when he is blocked, damaging an obstacle that can be destroyed. Nothing calls it.
 static STATE_RETURN_CONDITION Execute_MNS_Hunt(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -11838,6 +12089,7 @@ static STATE_RETURN_CONDITION Execute_MNS_Hunt(STRATEGYBLOCK *sbPtr)
 }
 #endif
 
+// Execute_MNS_Respond: Runs a drawn marine that is answering an alert: he plays his moving animation; approaches if he is aware of a target, or when he has arrived in the alert zone (the alert is then deprioritised); waits if there is no way there; otherwise he walks (nearSpeed) to the module on the way to the alert, asking for avoidance when he is blocked and damaging an obstacle that can be destroyed.
 static STATE_RETURN_CONDITION Execute_MNS_Respond(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -11987,6 +12239,7 @@ static STATE_RETURN_CONDITION Execute_MNS_Respond(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// MarineRetreatsInTheFaceOfDanger: Says (1) or not (0) whether a marine loses his nerve: never an android, and, for a marine with any mission but running about on fire, when a roll against his courage beats it (the less courage, the more often).
 static int MarineRetreatsInTheFaceOfDanger(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -12029,6 +12282,7 @@ static int MarineRetreatsInTheFaceOfDanger(STRATEGYBLOCK *sbPtr)
 	return(0);
 }
 
+// Execute_MNS_Retreat: Runs a drawn marine that is running away: he plays his moving animation; the module he fears is the one of his target, and he runs (nearSpeed) to a module away from it (General_GetAIModuleForRetreat), but not in the direction of the target; he asks to panic fire when there is nowhere to run, or the target is in his way, and to wait when there is no target; he screams in panic now and then; and a blocked way asks for avoidance and damages an obstacle that can be destroyed.
 static STATE_RETURN_CONDITION Execute_MNS_Retreat(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -12188,6 +12442,7 @@ static STATE_RETURN_CONDITION Execute_MNS_Retreat(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MNS_DischargeShotgun: Runs a drawn marine firing a shotgun, in two stages (internalState): he turns to the target and, when he can see it, fires a shot, which is one round from each of the pellet directions of ShotgunBlast (CastLOSProjectile), with the clip count down by 1; when the shot is over and its animation has finished, he asks to pump the action. With an empty clip he asks to reload, and without a view of the target he stops and asks to wait.
 static STATE_RETURN_CONDITION Execute_MNS_DischargeShotgun(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -12425,6 +12680,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargeShotgun(STRATEGYBLOCK *sbPtr)
 
 #define PISTOL_RELOAD_TIME 65536
 
+// Execute_MNS_DischargePistol: Runs a drawn marine firing a pistol: he turns to his target and fires one round at a time, each hit or miss rolled as for the rifle (the damage of a hit goes to a part of the target chosen by the roll), the clip count goes down, and the shot is sent past when it misses (ProjectNPCShot). With an empty clip he asks to reload; without a view of the target he stops and asks to wait; after the first round, or if he loses his nerve, he takes a new target or taunts; when the firing time runs out he asks to approach.
 static STATE_RETURN_CONDITION Execute_MNS_DischargePistol(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -12739,6 +12995,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargePistol(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MNS_ThrowMolotov: Runs a drawn civilian with a molotov cocktail: he turns to his target, plays the throwing animation, and at the keyframe throws it (SpawnMolotovCocktail); then he has no weapon, his mission is to do nothing and his model is changed to an unarmed one, and he asks to retreat. Without a view of the target he stops and asks to wait.
 static STATE_RETURN_CONDITION Execute_MNS_ThrowMolotov(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -12885,6 +13142,7 @@ static STATE_RETURN_CONDITION Execute_MNS_ThrowMolotov(STRATEGYBLOCK *sbPtr)
 }
 
 #if 0
+// Execute_MNS_DischargeGL: Runs a drawn marine with a grenade launcher, the older version of Execute_MNS_NewDischargeGL, which the weapon table now uses instead: he turns to the target and, when he can see it, fires a grenade (CreateGrenadeKernel) from the muzzle section, and the clip count goes down. If the target is closer than the weapon's MinRange, he pulls his pistol (or retreats if he loses his nerve). With an empty clip he asks to reload; without a view of the target he stops and asks to wait; when his firing time runs out he fires again if the target is close, and asks to approach if not. Nothing calls it.
 static STATE_RETURN_CONDITION Execute_MNS_DischargeGL(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -13143,6 +13401,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargeGL(STRATEGYBLOCK *sbPtr)
 }
 #endif
 
+// Execute_MNS_NewDischargeGL: Runs a drawn marine with a grenade launcher, the newer version: he turns to the target and, when he can see it, fires a grenade (CreateGrenadeKernel) from the muzzle section and the clip count goes down; when the shot is over he asks to pump the action. If the target is closer than the weapon's MinRange, he pulls his pistol (or retreats if he loses his nerve). With an empty clip he asks to reload; without a view of the target he stops and asks to wait.
 static STATE_RETURN_CONDITION Execute_MNS_NewDischargeGL(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -13353,6 +13612,7 @@ static STATE_RETURN_CONDITION Execute_MNS_NewDischargeGL(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MNS_DischargeSADAR: Runs a drawn marine with a SADAR rocket launcher: he turns to the target and, when he can see it, fires a rocket (CreateRocketKernel) from the rocket section of his model, and the clip count goes down. If the target is closer than the weapon's MinRange, he pulls his pistol (or retreats if he loses his nerve). With an empty clip he asks to reload; without a view of the target he stops and asks to wait; when his firing time runs out he fires again if the target is close, and asks to approach if not.
 static STATE_RETURN_CONDITION Execute_MNS_DischargeSADAR(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -13600,6 +13860,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargeSADAR(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// GetNewRandomDirection: Picks a new angle at random for a marine running about on fire to turn towards, keeping it in the upper half of his lastroundhit (the lower half holds the angle he is facing now).
 void GetNewRandomDirection(MARINE_STATUS_BLOCK *marineStatusPointer) {
 
 	int rnum;
@@ -13611,6 +13872,7 @@ void GetNewRandomDirection(MARINE_STATUS_BLOCK *marineStatusPointer) {
 
 }
 
+// GetFirstRandomDirection: Picks the first direction for a marine that has just caught fire: an angle at random, written as a vector into output, and kept in his lastroundhit as both the angle he faces and the one he is turning to.
 void GetFirstRandomDirection(MARINE_STATUS_BLOCK *marineStatusPointer,VECTORCH *output) {
 
 	int rnum;
@@ -13638,6 +13900,7 @@ void GetFirstRandomDirection(MARINE_STATUS_BLOCK *marineStatusPointer,VECTORCH *
 
 }
 
+// TurnToFaceRandomDirection: Turns a burning marine a little towards the angle he has picked (the higher half of lastroundhit, from the lower half), without overshooting, and writes the direction he now faces as a vector into output.
 void TurnToFaceRandomDirection(MARINE_STATUS_BLOCK *marineStatusPointer,VECTORCH *output) {
 
 	int currentangle,targetangle,deltaangle,deltaangle2;
@@ -13685,6 +13948,7 @@ void TurnToFaceRandomDirection(MARINE_STATUS_BLOCK *marineStatusPointer,VECTORCH
 
 }
 
+// Convert_To_RunningOnFire: Makes a marine run about on fire: his motion tracker is burnt off, he screams, the gun flash goes, the parts he carries are trimmed to those of a model without a weapon, the animation of running on fire is played, he picks a first direction, his speed is half of MARINE_NEAR_SPEED, and his mission becomes MM_RunAroundOnFire. Nothing is done to one who is dying.
 void Convert_To_RunningOnFire(STRATEGYBLOCK *sbPtr) {
 
 	SECTION *root;
@@ -13745,6 +14009,7 @@ void Convert_To_RunningOnFire(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_MNS_RunAroundOnFire: Runs a drawn marine that is running about on fire: while he is on fire he stays in the state; he crouches or stands (a crawl) as the module he is in needs; once a second he picks a new direction, and he turns to it and runs (NPCSetVelocity); his fire sound follows him; hitting a wall or another creature makes him pick a new direction and asks for avoidance; an obstacle that can be destroyed is damaged.
 static STATE_RETURN_CONDITION Execute_MNS_RunAroundOnFire(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -13831,6 +14096,7 @@ static STATE_RETURN_CONDITION Execute_MNS_RunAroundOnFire(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// RunAroundOnFireMission_Control: Runs a marine on the mission of running about on fire for one frame: a dying one plays his death; otherwise the drawn marine runs the function above, and one that is not drawn waits. One not drawn also opens a proximity door he is in.
 void RunAroundOnFireMission_Control(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -13913,6 +14179,7 @@ void RunAroundOnFireMission_Control(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// GetPointToFaceMarineTowards: Picks a point for a marine to look at and writes it into output, and says (gotapoint) whether it is one he chose: when he is suspicious, the place he suspects if it is in his module or in sight, or else the entry point of the module on the way to it; a guard looks at the point he was set to face; when there is an alert, the entry point of the module on the way to it; otherwise the entry point of one of the adjacent modules (not air ducts) that a marine can use, chosen at random. With none of these, gotapoint stays 0 and the marine looks about at random.
 void GetPointToFaceMarineTowards(STRATEGYBLOCK *sbPtr,VECTORCH *output) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer = NULL;
@@ -14091,6 +14358,7 @@ void GetPointToFaceMarineTowards(STRATEGYBLOCK *sbPtr,VECTORCH *output) {
 	return;
 }
 
+// MarineSight_FrustumReject: Says whether a target is inside a marine's cone of view (1) or not (0), given localOffset, the offset between the marine's head and the target in the marine's own directions (a target in front of him has a negative z). With no target of his own, the half in front of him, less the 45 degrees cut off at the top; for anything that is not his own target, the half in front of him; for his own target, all round him except a 90 degree cone straight behind him.
 int MarineSight_FrustumReject(STRATEGYBLOCK *sbPtr,VECTORCH *localOffset,STRATEGYBLOCK *target)
 {
 
@@ -14140,6 +14408,7 @@ int MarineSight_FrustumReject(STRATEGYBLOCK *sbPtr,VECTORCH *localOffset,STRATEG
 	}
 }
 
+// Marine_SoundInterest: Gives how much a marine takes notice of a sound, as a number on a scale from 0 to ONE_FIXED<<1: 0 is ignored; a smaller number is more interesting (the sounds of aliens, predators, deaths and weapons are more so than others).
 int Marine_SoundInterest(SOUNDINDEX soundIndex)
 {
 	/* Returns 0->ONE_FIXED scale.  0 is ignored.  Otherwise, larger value means
@@ -14375,6 +14644,7 @@ int Marine_SoundInterest(SOUNDINDEX soundIndex)
 
 }
 
+// Marine_SoundCourageBonus: Gives how much a sound changes a marine's courage in this frame, to be added to it: mostly negative (scaled by the frame time; scary sounds are about -3000, environment sounds -300, others -1500), and a few are positive (+300).
 int Marine_SoundCourageBonus(SOUNDINDEX soundIndex) {
 
 	/* Returns a FRI value. + is GOOD! */
@@ -14613,6 +14883,7 @@ int Marine_SoundCourageBonus(SOUNDINDEX soundIndex) {
 	}
 }
 
+// DoMarineHearing: Makes a marine hear: each sound that is playing in the world, in a place, not a loop and not one marines ignore, changes his courage (not an android's) and, if it interests him (Marine_SoundInterest), within its range, counts towards the one that interests him most for its distance. The player, when making a noise within 100000, and in a network game any other player whose gun flash is on, are counted as well. What he hears makes him suspicious of its place, and alerts the squad there, at a level that comes from how much it interested him.
 void DoMarineHearing(STRATEGYBLOCK *sbPtr) {
 
 	int a,nearest,neardist,dist,priority;
@@ -14760,6 +15031,7 @@ void DoMarineHearing(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Execute_MNS_Taunting: Runs a drawn marine that is taunting: he plays the taunt animation and, when it has finished, asks to wait.
 static STATE_RETURN_CONDITION Execute_MNS_Taunting(STRATEGYBLOCK *sbPtr)
 {
 
@@ -14788,6 +15060,7 @@ static STATE_RETURN_CONDITION Execute_MNS_Taunting(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MNS_Reloading: Runs a drawn marine that is reloading: he plays the reload animation of his weapon; at its keyframes the used clip vanishes from his gun (flag 4), it is thrown off as debris (flag 1), and a new one is put back (flag 2; a SADAR or skeeter has the model put back together instead); when the animation has finished, the clip is full again (clip_size) and he asks to approach.
 static STATE_RETURN_CONDITION Execute_MNS_Reloading(STRATEGYBLOCK *sbPtr)
 {
 
@@ -14855,6 +15128,7 @@ static STATE_RETURN_CONDITION Execute_MNS_Reloading(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MNS_PanicReloading: Runs a drawn marine that is reloading in a panic: he reloads as Execute_MNS_Reloading does, and now and then, when he is not already speaking, he screams (in anger if his mouth is open, otherwise in panic with a panic face); when the animation has finished, the clip is full again and he asks to approach.
 static STATE_RETURN_CONDITION Execute_MNS_PanicReloading(STRATEGYBLOCK *sbPtr)
 {
 
@@ -14939,6 +15213,7 @@ static STATE_RETURN_CONDITION Execute_MNS_PanicReloading(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MNS_GetWeapon: Runs a drawn marine that is pulling out his pistol: when the animation has finished, he asks to wait.
 static STATE_RETURN_CONDITION Execute_MNS_GetWeapon(STRATEGYBLOCK *sbPtr)
 {
 
@@ -14967,6 +15242,7 @@ static STATE_RETURN_CONDITION Execute_MNS_GetWeapon(STRATEGYBLOCK *sbPtr)
 
 }
 
+// NPCFireMinigun_Core: Fires a marine's minigun for a frame if it has spun up to MINIGUN_MAX_SPEED (then it fires as a rifle does, DischargeLOSWeapon_Core, and it gives 1); if not, nothing is fired and it gives 0.
 int NPCFireMinigun_Core(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -14994,6 +15270,7 @@ int NPCFireMinigun_Core(STRATEGYBLOCK *sbPtr) {
 }
 
 
+// NPC_Maintain_Minigun: Keeps the barrels of a minigun turning for the frame: when the marine is not firing, the spin slows to MINIGUN_IDLE_SPEED; the animation mgd of the barrels is sped up or slowed down to follow his weapon's spin when it has changed.
 void NPC_Maintain_Minigun(STRATEGYBLOCK *sbPtr, DELTA_CONTROLLER *mgd) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -15034,6 +15311,7 @@ void NPC_Maintain_Minigun(STRATEGYBLOCK *sbPtr, DELTA_CONTROLLER *mgd) {
 
 }
 
+// Execute_MNS_DischargeMinigun: Runs a drawn marine firing a minigun: if he cannot see his target after the minimum burst he stops and asks to wait; the barrels spin up first (weapon_variable), and he turns to the target and fires only once they are up to speed (NPCFireMinigun_Core); a marine whose target is dead takes a new one or taunts; when his firing time runs out he asks to fire again if the target is close and approaches if not.
 static STATE_RETURN_CONDITION Execute_MNS_DischargeMinigun(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -15251,6 +15529,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargeMinigun(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MNS_NullPanicFire: The panic fire of a weapon that has none: the marine stops and asks to wait.
 static STATE_RETURN_CONDITION Execute_MNS_NullPanicFire(STRATEGYBLOCK *sbPtr) {
 
 	/* This MUST exist to redirect weapons with no panic fire. */
@@ -15265,6 +15544,7 @@ static STATE_RETURN_CONDITION Execute_MNS_NullPanicFire(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_MNS_PanicFireLOSWeapon: Runs a drawn marine firing a rifle in a panic: he stands still and plays the wild fire animation that fits the angle between his gun and his target (0, 22, 45, 67 or 90 degrees, as far as his model has them), and fires volleys as the rifle does, but they are sent along the way his gun points (CastLOSProjectile) with no aim at the target. He asks to reload (in a panic) when the clip is empty, to wait when he has no target and keeps his nerve at an incident (he is then suspicious of where he aimed), and to retreat when his firing time runs out.
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireLOSWeapon(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -15617,6 +15897,7 @@ static STATE_RETURN_CONDITION Execute_MNS_PanicFireLOSWeapon(STRATEGYBLOCK *sbPt
 
 }
 
+// Execute_MNS_PanicFireFlamethrower: Runs a drawn marine firing a flame thrower in a panic: he stands still, plays the wild fire animation, and the flame goes where his gun points. He asks to pull his pistol or reload in a panic when the clip is empty, to wait when he has no target and keeps his nerve at an incident (he is then suspicious of where he aimed), and to retreat when his firing time runs out.
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireFlamethrower(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -15895,6 +16176,7 @@ static STATE_RETURN_CONDITION Execute_MNS_PanicFireFlamethrower(STRATEGYBLOCK *s
 
 }
 
+// Marine_SwitchExpression: Changes the face of a marine to expression number state (0 neutral, 1 grimace, 2 panic, 3 to 5 the same with the eyes shut, 6 and 7 the winks) by changing the animation of the texture on his head, and ends any blink.
 void Marine_SwitchExpression(STRATEGYBLOCK *sbPtr,int state) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -15925,6 +16207,7 @@ void Marine_SwitchExpression(STRATEGYBLOCK *sbPtr,int state) {
 	}
 }
 
+// Execute_MNS_PanicFireGL: Runs a drawn marine firing a grenade launcher in a panic: he stands still, plays the wild fire animation, and shoots grenades (CreateGrenadeKernel) from his muzzle where his gun points. He asks to reload in a panic or pull his pistol when the clip is empty, to wait when he has no target and keeps his nerve at an incident (he is then suspicious of where he aimed), and to retreat when his firing time runs out.
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireGL(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -16220,6 +16503,7 @@ static STATE_RETURN_CONDITION Execute_MNS_PanicFireGL(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MNS_PanicFireMinigun: Runs a drawn marine firing a minigun in a panic: he stands still, plays the wild fire animation and fires when the barrels are up to speed. He asks to pull his pistol or reload in a panic when the clip is empty, to wait when he has no target and keeps his nerve at an incident (he is then suspicious of where he aimed), and to retreat when his firing time runs out.
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireMinigun(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -16474,6 +16758,7 @@ static STATE_RETURN_CONDITION Execute_MNS_PanicFireMinigun(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MNS_PanicFirePistol: Runs a drawn marine firing a pistol in a panic: he stands still, plays the wild fire animation and fires one round at a time where his gun points (CastLOSProjectile). He asks to reload in a panic when the clip is empty, to wait when he has no target and keeps his nerve at an incident (he is then suspicious of where he aimed), and to retreat when his firing time runs out.
 static STATE_RETURN_CONDITION Execute_MNS_PanicFirePistol(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -16770,6 +17055,7 @@ static STATE_RETURN_CONDITION Execute_MNS_PanicFirePistol(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_MNS_PanicFireShotgun: Runs a drawn marine firing a shotgun in a panic: he stands still, plays the wild fire animation and fires the pellets of ShotgunBlast where his gun points. He asks to reload in a panic when the clip is empty, to wait when he has no target and keeps his nerve at an incident (he is then suspicious of where he aimed), and to retreat when his firing time runs out.
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireShotgun(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17058,6 +17344,7 @@ static STATE_RETURN_CONDITION Execute_MNS_PanicFireShotgun(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Marine_EnterExtremePanicAnimation: Starts a panic animation of a marine who has lost his nerve, the sort that fires wildly: the wild fire at 90 degrees, 45 degrees or straight ahead, one in three each.
 static void Marine_EnterExtremePanicAnimation(STRATEGYBLOCK *sbPtr) {
 
 	if ((FastRandom()&65535)<21845) {
@@ -17070,6 +17357,7 @@ static void Marine_EnterExtremePanicAnimation(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_EnterLesserPanicAnimation: Starts a lesser panic animation, for a marine with nothing to fire (one of two, half and half).
 static void Marine_EnterLesserPanicAnimation(STRATEGYBLOCK *sbPtr) {
 
 	if ((FastRandom()&65535)<32767) {
@@ -17080,6 +17368,7 @@ static void Marine_EnterLesserPanicAnimation(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_MNS_PanicFireUnarmed: Runs a drawn marine with no weapon who is in a panic: he stands still and plays panic animations, a wild one (fire in the air) if he loses his nerve (MarineRetreatsInTheFaceOfDanger) or a threat is closer than 3000 (his courage drops), a lesser one if not. He turns to face his target, and the squad is alerted where it is; he sobs when his mouth is open and looks panicked otherwise. With no target, at an incident he becomes suspicious of where he last aimed, and asks to wait once a lesser panic animation has played; and at an incident, once the lesser panic animation is playing, he asks to retreat (his courage drops if he had just started it).
 static STATE_RETURN_CONDITION Execute_MNS_PanicFireUnarmed(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17313,6 +17602,7 @@ static STATE_RETURN_CONDITION Execute_MNS_PanicFireUnarmed(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Marine_AssumeNeutralExpression: Puts a marine's face to neutral, or, if he is blinking, to the neutral blink.
 void Marine_AssumeNeutralExpression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17334,6 +17624,7 @@ void Marine_AssumeNeutralExpression(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_AssumeGrimaceExpression: Puts a marine's face to a grimace, or, if he is blinking, to the grimace blink.
 void Marine_AssumeGrimaceExpression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17355,6 +17646,7 @@ void Marine_AssumeGrimaceExpression(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_AssumePanicExpression: Puts a marine's face to panic (his mouth open), or, if he is blinking, to the panic blink.
 void Marine_AssumePanicExpression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17376,6 +17668,7 @@ void Marine_AssumePanicExpression(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_AssumeWink1Expression: Puts a marine's face to the first wink.
 void Marine_AssumeWink1Expression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17389,6 +17682,7 @@ void Marine_AssumeWink1Expression(STRATEGYBLOCK *sbPtr) {
 	marineStatusPointer->Blink=-1;
 }
 
+// Marine_AssumeWink2Expression: Puts a marine's face to the second wink.
 void Marine_AssumeWink2Expression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17402,6 +17696,7 @@ void Marine_AssumeWink2Expression(STRATEGYBLOCK *sbPtr) {
 	marineStatusPointer->Blink=-1;
 }
 
+// Execute_MNS_PumpAction: Runs a drawn marine that is pumping his gun: he stands still while the animation plays. When it has finished, he asks to wait if he has no target; asks to fire while his firing time lasts, or if he is within MARINE_CLOSE_APPROACH_DISTANCE (when it is renewed); and asks to approach if the target is further, or to fire if he is an android.
 static STATE_RETURN_CONDITION Execute_MNS_PumpAction(STRATEGYBLOCK *sbPtr)
 {
 
@@ -17471,6 +17766,7 @@ static STATE_RETURN_CONDITION Execute_MNS_PumpAction(STRATEGYBLOCK *sbPtr)
 	return(SRC_Request_Fire);
 }
 
+// Marine_CorpseSightingTest: Called for a corpse: each marine who has no target, who is not suspicious (or whose suspicion is the squad's), and who is at an incident of his own, becomes suspicious of the corpse's place if he can see it.
 void Marine_CorpseSightingTest(STRATEGYBLOCK *corpse) {
 
 	int a;
@@ -17505,6 +17801,7 @@ void Marine_CorpseSightingTest(STRATEGYBLOCK *corpse) {
 	}
 }
 
+// Marine_MuteVoice: Stops the marine's voice (his scream, shout or whisper), if one is playing.
 void Marine_MuteVoice(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17531,6 +17828,7 @@ static void MarineScreamOnEveryMachine(int voice, int category, int pitch, int *
 	PlayMarineScream(voice, category, pitch, handle, place);
 }
 
+// Marine_OoophSound: Plays the marine's grunt of being hit hard in the body (SC_Oooph), when his voice is not already playing. An android does not.
 void Marine_OoophSound(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17549,6 +17847,7 @@ void Marine_OoophSound(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_SurpriseSound: Plays the marine's cry of surprise (SC_Surprise) when his voice is not already playing, which takes 5000 off his courage, and makes his face panic. An android does not.
 void Marine_SurpriseSound(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17573,6 +17872,7 @@ void Marine_SurpriseSound(STRATEGYBLOCK *sbPtr) {
 	Marine_AssumePanicExpression(sbPtr);
 }
 
+// Marine_WoundedScream: Plays the marine's scream of pain (SC_Pain), when his voice is not already playing. An android does not.
 void Marine_WoundedScream(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17591,6 +17891,7 @@ void Marine_WoundedScream(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_AcidScream: Plays the marine's scream of being burnt by acid (SC_Acid), when his voice is not already playing. An android does not.
 void Marine_AcidScream(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17609,6 +17910,7 @@ void Marine_AcidScream(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_BurningScream: Plays the marine's scream of burning (SC_OnFire), when his voice is not already playing. An android does not.
 void Marine_BurningScream(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17628,6 +17930,7 @@ void Marine_BurningScream(STRATEGYBLOCK *sbPtr) {
 	/* Urgh, that was really grim. */
 }
 
+// Marine_DeathScream: Plays the marine's scream of dying (SC_Death), when his voice is not already playing. An android does not.
 void Marine_DeathScream(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17648,6 +17951,7 @@ void Marine_DeathScream(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Marine_ElectrocutionScream: Plays the marine's scream of being electrocuted (SC_Electrocution), when his voice is not already playing. An android does not.
 void Marine_ElectrocutionScream(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17667,6 +17971,7 @@ void Marine_ElectrocutionScream(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_BurningDeathScream: Plays the marine's scream of dying in flames (SC_OnFire), when his voice is not already playing. An android does not.
 void Marine_BurningDeathScream(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17687,6 +17992,7 @@ void Marine_BurningDeathScream(STRATEGYBLOCK *sbPtr) {
 	/* That too was really quite unpleasant. */
 }
 
+// Marine_AngryScream: Plays the marine's angry shout (SC_Angry), when his voice is not already playing. An android does not.
 void Marine_AngryScream(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17705,6 +18011,7 @@ void Marine_AngryScream(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_PanicScream: Plays the marine's scream of panic (SC_Panic), when his voice is not already playing. An android does not.
 void Marine_PanicScream(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17723,6 +18030,7 @@ void Marine_PanicScream(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_Sobbing: Plays the marine's sobbing (SC_Sobbing), when his voice is not already playing. An android does not.
 void Marine_Sobbing(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17743,6 +18051,7 @@ void Marine_Sobbing(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_TauntShout: Plays the marine's taunting shout (SC_Taunt), when his voice is not already playing. An android does not.
 void Marine_TauntShout(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17761,6 +18070,7 @@ void Marine_TauntShout(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_HasHisMouthOpen: Says whether the marine's face is one with his mouth open (the panic face, or its blink), which is 1, or not, which is 0.
 int Marine_HasHisMouthOpen(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17777,6 +18087,7 @@ int Marine_HasHisMouthOpen(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_QueueNeutralExpression: Asks for the marine's face to go to neutral when Marine_UpdateFace next can change it.
 void Marine_QueueNeutralExpression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17788,6 +18099,7 @@ void Marine_QueueNeutralExpression(STRATEGYBLOCK *sbPtr) {
 	marineStatusPointer->Target_Expression=0;
 }
 
+// Marine_QueueGrimaceExpression: Asks for the marine's face to go to a grimace when Marine_UpdateFace next can change it.
 void Marine_QueueGrimaceExpression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17799,6 +18111,7 @@ void Marine_QueueGrimaceExpression(STRATEGYBLOCK *sbPtr) {
 	marineStatusPointer->Target_Expression=1;
 }
 
+// Marine_QueuePanicExpression: Asks for the marine's face to go to panic when Marine_UpdateFace next can change it.
 void Marine_QueuePanicExpression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17810,6 +18123,7 @@ void Marine_QueuePanicExpression(STRATEGYBLOCK *sbPtr) {
 	marineStatusPointer->Target_Expression=2;
 }
 
+// Marine_QueueWink1Expression: Asks for the marine's face to go to the first wink when Marine_UpdateFace next can change it.
 void Marine_QueueWink1Expression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17821,6 +18135,7 @@ void Marine_QueueWink1Expression(STRATEGYBLOCK *sbPtr) {
 	marineStatusPointer->Target_Expression=6;
 }
 
+// Marine_QueueWink2Expression: Asks for the marine's face to go to the second wink when Marine_UpdateFace next can change it.
 void Marine_QueueWink2Expression(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17832,6 +18147,7 @@ void Marine_QueueWink2Expression(STRATEGYBLOCK *sbPtr) {
 	marineStatusPointer->Target_Expression=7;
 }
 
+// Marine_UpdateFace: Changes the marine's face to the one that was asked for (Target_Expression), unless it is the one he has, he has his mouth open and is speaking, or he is in the middle of a blink of that face.
 void Marine_UpdateFace(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17904,6 +18220,7 @@ void Marine_UpdateFace(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Marine_MirrorSuspectPoint: Turns the place a marine suspects round to the other side of him, as far from him as it was, so that he looks away from a wall that he looked at.
 static void	Marine_MirrorSuspectPoint(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -17925,6 +18242,7 @@ static void	Marine_MirrorSuspectPoint(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// SendRequestToMarine: Acts on a request from the level to a marine. When bit 0 of extended_data is set and state is true, it gives him a new mission: wait then wander, wander, guard (the module of his post, where his spot is, becomes his mission module), local guard, or pathfinder (on the path the request gives, if it can be followed, starting at the step nearest him); the mission number is in bits 7 to 14 and the path in bits 15 to 22. A marine with nothing to do, or one running about on fire, is left alone.
 void SendRequestToMarine(STRATEGYBLOCK* sbPtr,BOOL state,int extended_data)
 {
 	//handle RequestState (from switches etc.)
@@ -17996,6 +18314,7 @@ void SendRequestToMarine(STRATEGYBLOCK* sbPtr,BOOL state,int extended_data)
 
 }
 
+// Marine_ConsiderFallingDamage: Each frame, keeps the marine's falling speed; when he lands from a fall faster than Marine_Terminal_Velocity, he is hurt (FallingDamage), with a burst of blood. In a Hudson run it only reports what the landing would do.
 static void	Marine_ConsiderFallingDamage(STRATEGYBLOCK *sbPtr) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -18046,6 +18365,7 @@ static void	Marine_ConsiderFallingDamage(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Execute_MNS_DischargeSmartgun: Runs a drawn marine firing a smartgun: he turns to his target and, when he can see it, fires volleys as the rifle does (DischargeLOSWeapon_Core), with the clip count going down. He asks to reload when the clip is empty, to wait when he can no longer see the target, to approach when it is out of range; a marine whose target is dead takes a new one or taunts.
 static STATE_RETURN_CONDITION Execute_MNS_DischargeSmartgun(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -18332,6 +18652,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargeSmartgun(STRATEGYBLOCK *sbPtr
 	return(SRC_No_Change);
 }
 
+// MakeModifiedTargetNum: Makes a chance of seeing something smaller the further it is: beyond 10000 units the number targetnum is multiplied by a factor that falls to an eighth at 110000 units, and within 10000 it is not changed.
 int MakeModifiedTargetNum(int targetnum,int dist) {
 
 	/* Adjust targetnum by range? */
@@ -18362,6 +18683,7 @@ int MakeModifiedTargetNum(int targetnum,int dist) {
 **--------------------*/
 #include "savegame.h"
 #include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
+// The marine as a saved game keeps it: the header, his health, volley, states, mission, post and the point he faces, speeds, motion tracker, suspicion, falling, path and step, timers, where his weapon aims, his obstruction report, wander data, whether he is crouched, his hit and wound record, incident flag and timer, weapon values and clip, his looks, voice, courage, skill, firing animation, expression and blink, the indexes of the modules he remembers, the names of his target and generator, the number of his weapon, and the damage and dynamics blocks.
 typedef struct marine_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -18462,7 +18784,9 @@ static constexpr SaveLayoutRegion kMarineRegions[] =
 	SAVE_LAYOUT_NEST(MARINE_SAVE_BLOCK, SBDamageBlock, 296, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(MARINE_SAVE_BLOCK, dynamics, 312),
 };
+// The layout of the marine block in a save file (save_layout_map.h): the 32-bit Windows layout, 640 bytes, on every build.
 static constexpr SaveLayoutKind kSaveLayoutMarineLocal = SAVE_LAYOUT_KIND(MARINE_SAVE_BLOCK, 640, kMarineRegions);
+// kSaveLayoutMarine is kSaveLayoutMarineLocal, named here so that the code that checks the save format can use it.
 extern const SaveLayoutKind kSaveLayoutMarine = kSaveLayoutMarineLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutMarineLocal), "MARINE_SAVE_BLOCK's save layout map is not sound");
 
@@ -18545,6 +18869,7 @@ static BOOL Marine_Can_Carry_On(STRATEGYBLOCK *sbPtr, MARINE_STATUS_BLOCK *marin
 	return (marineStatusPointer->My_Gunflash_Section != NULL);
 }
 
+// LoadStrategy_Marine: Puts a saved marine back: a block of the wrong size is ignored, and so is one that names a weapon not on the list or one this level has no model for. A marine that is already in the level is the one that gets the saved values; if not, one is made at the saved place, which must be in a module. His numbers, the modules he remembers, his target (only if it has a place in the world), his generator, his weapon, his dynamics, his model and his sounds are put back. A marine that cannot carry on with what the save left him is removed again.
 void LoadStrategy_Marine(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -18710,6 +19035,7 @@ void LoadStrategy_Marine(SAVE_BLOCK_STRATEGY_HEADER* header)
 	}
 }
 
+// SaveStrategy_Marine: Saves a marine: his numbers, the modules he remembers, the name of his target and of his generator, his weapon, his damage and dynamics blocks, then his model and sounds.
 void SaveStrategy_Marine(STRATEGYBLOCK* sbPtr)
 {
 	MARINE_SAVE_BLOCK *block;
@@ -18820,6 +19146,7 @@ void SaveStrategy_Marine(STRATEGYBLOCK* sbPtr)
 **----------------------------*/
 
 
+// The marines' shared state as a saved game keeps it: the header, the alert, response level and priority, the squad's suspicion and where it points, the counts of marines, the morale and the index of the alert zone.
 typedef struct marine_squad_save_block
 {
 	SAVE_BLOCK_HEADER header;
@@ -18857,6 +19184,7 @@ static_assert(sizeof(MARINE_SQUAD_SAVE_BLOCK) == 80, "MARINE_SQUAD_SAVE_BLOCK is
 #define SAVELOAD_BEHAV (&NpcSquad)
 
 
+// LoadMarineSquadState: Puts back the saved shared state of the marines (NpcSquad): a block of the wrong size is ignored.
 void LoadMarineSquadState(SAVE_BLOCK_HEADER* header)
 {
 	MARINE_SQUAD_SAVE_BLOCK *block = (MARINE_SQUAD_SAVE_BLOCK*) header;
@@ -18887,6 +19215,7 @@ void LoadMarineSquadState(SAVE_BLOCK_HEADER* header)
 
 }
 
+// SaveMarineSquadState: Saves the shared state of the marines (NpcSquad).
 void SaveMarineSquadState()
 {
 	MARINE_SQUAD_SAVE_BLOCK *block;
@@ -18919,6 +19248,7 @@ void SaveMarineSquadState()
 	block->alertZone_index = GetIndexFromAIModulePointer(NpcSquad.alertZone);
 }
 
+// Execute_MNS_DischargeTwoPistols: Runs a drawn marine firing two pistols: he turns to his target and fires one round at a time, each hit or miss rolled as for the pistol, with the clip count going down. He asks to reload when the clip is empty, to wait when he cannot see the target, and to approach when his firing time is over; after the first round, or if he loses his nerve, he takes a new target or taunts.
 static STATE_RETURN_CONDITION Execute_MNS_DischargeTwoPistols(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -19235,6 +19565,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargeTwoPistols(STRATEGYBLOCK *sbP
 	return(SRC_No_Change);
 }
 
+// Execute_MNS_DischargeSkeeter: Runs a drawn marine with a skeeter (a launcher of discs): he turns to the target and, when he can see it, throws one (CreateFrisbeeKernel) from the section of the model for it, with the clip count going down. If the target is closer than MinRange, he pulls his pistol. He asks to reload when the clip is empty and to wait when he cannot see the target; when his firing time is over he asks to approach.
 static STATE_RETURN_CONDITION Execute_MNS_DischargeSkeeter(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -19463,6 +19794,7 @@ static STATE_RETURN_CONDITION Execute_MNS_DischargeSkeeter(STRATEGYBLOCK *sbPtr)
 	return(SRC_No_Change);
 }
 
+// Execute_MNS_AcidAvoidance: Runs a drawn marine that is getting away from acid: he moves away from it (nearSpeed) with his moving animation until a second has passed, then asks to approach; a blocked way asks for avoidance.
 static STATE_RETURN_CONDITION Execute_MNS_AcidAvoidance(STRATEGYBLOCK *sbPtr)
 {
 	MARINE_STATUS_BLOCK *marineStatusPointer;
@@ -19497,6 +19829,7 @@ static STATE_RETURN_CONDITION Execute_MNS_AcidAvoidance(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Marine_Activate_AcidAvoidance_State: Makes a marine get away from acid: the state is acid avoidance for a second, and he moves along the direction the acid was travelling (incidence), or, if there is none, along the way his own orientation matrix gives, flattened to the floor (AlignVelocityToGravity); he plays his moving animation.
 void Marine_Activate_AcidAvoidance_State(STRATEGYBLOCK *sbPtr, VECTORCH *incidence) {
 
 	MARINE_STATUS_BLOCK *marineStatusPointer;

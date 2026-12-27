@@ -26,7 +26,7 @@ static_assert(sizeof(RainWorldCorner) == 44, "rain.vsh's two float4s and its flo
 class AvPxRainSink
 {
 public:
-	virtual ~AvPxRainSink() {}
+	virtual ~AvPxRainSink() {}   // nothing of its own to let go
 
 	// room for this many bytes of corners, or 0 when the card will not have them
 	virtual RainWorldCorner *Begin(uint32_t bytes) = 0;

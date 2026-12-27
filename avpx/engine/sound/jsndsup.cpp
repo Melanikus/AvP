@@ -1,4 +1,4 @@
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a sound's name from a level file has to pass the check in level_file_name.h before it's opened
 #include "3dc.h"
 #include "inline.h"
@@ -12,11 +12,14 @@
 #include "level_file_name.h"
 #include <string>
 
+// Whether sound is on at all, from the game.
 extern int SoundSwitchedOn;
 // Pat sets this up
 
+// The sounds a level has loaded, each shared by everything that uses it.
 List <LOADED_SOUND *> loaded_sounds;
 
+// Lets go of one use of a loaded sound. When nothing uses it any more it is unloaded and its record freed, but a permanent sound stays loaded.
 void LoseSound (LOADED_SOUND const * ls)
 {
 	LOADED_SOUND ** ucls_p = (LOADED_SOUND **) &ls;
@@ -52,6 +55,7 @@ void LoseSound (LOADED_SOUND const * ls)
 	}
 }
 
+// Unloads every sound the level loaded and frees the records, except that the permanent sounds stay loaded.
 void LoseAllNonCommonSounds()
 {
 	LOADED_SOUND* ls;
@@ -70,6 +74,7 @@ void LoseAllNonCommonSounds()
 	}
 }
 
+// Finds a free slot among the loadable slots of the game's sounds, or -1 if sound is off or none is free.
 static int find_empty_game_sound()
 {
 	if (!SoundSwitchedOn) return -1;
@@ -84,6 +89,7 @@ static int find_empty_game_sound()
 	return -1;
 }
 
+// Finds the sound that was loaded under a file's name, among all the game's sounds, or -1 if there is none or sound is off.
 static int find_permanent_game_sound(const char * wavname)
 {
 	if (!SoundSwitchedOn) return -1;
@@ -98,6 +104,7 @@ static int find_permanent_game_sound(const char * wavname)
 	return -1;
 }
 
+// Gives a sound by the name of its file, loading it if it is not loaded and counting one more use. The name comes from the level file, so a name the game will not open is refused and gives no sound.
 LOADED_SOUND const * GetSound(char const *fname)
 {
 	if (!SoundSwitchedOn) return 0;

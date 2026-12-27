@@ -6,14 +6,14 @@
  *
  */
 // AvP port by Barry Duncan.
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   DecalWithinFrustum is gone. Nothing called it, and it read a decal's module number, which can come from
 //   another player, as a place in a list
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the polygon clipping is one whole macro (Clip_Polygon) instead of a start and an end macro, so code scanners
 //   can read it; the compiled code is the same;
 //   Global_ShapePoints is declared as what it holds, a list of VECTORCH
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   clipping leaves corners out rather than write past the end of its lists
 // Modified 2026-12-06 for the AvP port:
 //   a corner made by clipping faces the sun as much as the two corners it lies between say (kshape.h SunFacing)
@@ -39,12 +39,18 @@
 *                                       G L O B A L S                                       *
 ****************************************************************************************KJL*/
 extern VECTORCH RotatedPts[];
+// MorphDisplay: the morphing shape being drawn now, if any (avpx/renderer/shared/kshape.cpp).
 extern MORPHDISPLAY MorphDisplay;
+// Global_ODB_Ptr: the object being drawn now.
 extern DISPLAYBLOCK *Global_ODB_Ptr;
+// Global_ShapeHeaderPtr: the shape being drawn now.
 extern SHAPEHEADER *Global_ShapeHeaderPtr;
+// Global_ShapePoints: that shape's corners.
 extern VECTORCH *Global_ShapePoints;
+// Global_ShapeNormals: that shape's polygons' normals.
 extern int *Global_ShapeNormals;
 
+// LocalView: the camera's place in the shape's own space, for the back-face test.
 extern VECTORCH LocalView;
 
 #define FAR_Z_CLIP 0
@@ -65,63 +71,107 @@ clipping fns for different polygon types with the minimum of fuss */
 ****************************************************************************************KJL*/
 /* GOURAUD POLYGON CLIPPING */
 void (*GouraudPolygon_ClipWithNegativeX)(void);
+// GouraudPolygon_ClipWithPositiveY: the clip of a Gouraud-shaded polygon (light by corner) against its top or bottom plane (y <= z; 2z in place of z with the wide frustum), as SetFrustumType chose.
 void (*GouraudPolygon_ClipWithPositiveY)(void);
+// GouraudPolygon_ClipWithNegativeY: the clip of a Gouraud-shaded polygon (light by corner) against its top or bottom plane (-y <= z; 2z in place of z with the wide frustum), as SetFrustumType chose.
 void (*GouraudPolygon_ClipWithNegativeY)(void);
+// GouraudPolygon_ClipWithPositiveX: the clip of a Gouraud-shaded polygon (light by corner) against its side plane (x <= z; 2z in place of z with the wide frustum), as SetFrustumType chose.
 void (*GouraudPolygon_ClipWithPositiveX)(void);
 
 /* TEXTURED POLYGON CLIPPING */
 void (*TexturedPolygon_ClipWithNegativeX)(void);
+// TexturedPolygon_ClipWithPositiveY: the clip of a textured polygon against its top or bottom plane (y <= z; 2z in place of z with the wide frustum), as SetFrustumType chose.
 void (*TexturedPolygon_ClipWithPositiveY)(void);
+// TexturedPolygon_ClipWithNegativeY: the clip of a textured polygon against its top or bottom plane (-y <= z; 2z in place of z with the wide frustum), as SetFrustumType chose.
 void (*TexturedPolygon_ClipWithNegativeY)(void);
+// TexturedPolygon_ClipWithPositiveX: the clip of a textured polygon against its side plane (x <= z; 2z in place of z with the wide frustum), as SetFrustumType chose.
 void (*TexturedPolygon_ClipWithPositiveX)(void);
 
 /* GOURAUD TEXTURED POLYGON CLIPPING */
 void (*GouraudTexturedPolygon_ClipWithNegativeX)(void);
+// GouraudTexturedPolygon_ClipWithPositiveY: the clip of a textured, Gouraud-shaded polygon against its top or bottom plane (y <= z; 2z in place of z with the wide frustum), as SetFrustumType chose.
 void (*GouraudTexturedPolygon_ClipWithPositiveY)(void);
+// GouraudTexturedPolygon_ClipWithNegativeY: the clip of a textured, Gouraud-shaded polygon against its top or bottom plane (-y <= z; 2z in place of z with the wide frustum), as SetFrustumType chose.
 void (*GouraudTexturedPolygon_ClipWithNegativeY)(void);
+// GouraudTexturedPolygon_ClipWithPositiveX: the clip of a textured, Gouraud-shaded polygon against its side plane (x <= z; 2z in place of z with the wide frustum), as SetFrustumType chose.
 void (*GouraudTexturedPolygon_ClipWithPositiveX)(void);
 
 /* FRUSTUM TESTS */
 int (*ObjectWithinFrustum)(DISPLAYBLOCK *dbPtr);
+// ObjectCompletelyWithinFrustum: the test of whether an object lies wholly inside the frustum, the normal one's or the wide one's.
 int (*ObjectCompletelyWithinFrustum)(DISPLAYBLOCK *dbPtr);
+// VertexWithinFrustum: which of the frustum's planes a corner is inside, as INSIDE_FRUSTUM_ flags (frustum.h).
 int (*VertexWithinFrustum)(RENDERVERTEX *vertexPtr);
+// TestVerticesWithFrustum: fills FrustumFlagForVertex for every corner of the shape being drawn.
 void (*TestVerticesWithFrustum)(void);
 
 
+// GouraudPolygon_Norm_ClipWithNegativeX: clips a Gouraud-shaded polygon (light by corner) against the normal frustum's side plane where x >= -z, keeping what is inside.
 static void GouraudPolygon_Norm_ClipWithNegativeX(void);
+// GouraudPolygon_Wide_ClipWithNegativeX: clips a Gouraud-shaded polygon (light by corner) against the wide frustum's side plane where x >= -2z, keeping what is inside.
 static void GouraudPolygon_Wide_ClipWithNegativeX(void);
+// GouraudPolygon_Norm_ClipWithPositiveY: clips a Gouraud-shaded polygon (light by corner) against the normal frustum's top or bottom plane where y <= z, keeping what is inside.
 static void GouraudPolygon_Norm_ClipWithPositiveY(void);
+// GouraudPolygon_Wide_ClipWithPositiveY: clips a Gouraud-shaded polygon (light by corner) against the wide frustum's top or bottom plane where y <= 2z, keeping what is inside.
 static void GouraudPolygon_Wide_ClipWithPositiveY(void);
+// GouraudPolygon_Norm_ClipWithNegativeY: clips a Gouraud-shaded polygon (light by corner) against the normal frustum's top or bottom plane where -y <= z, keeping what is inside.
 static void GouraudPolygon_Norm_ClipWithNegativeY(void);
+// GouraudPolygon_Wide_ClipWithNegativeY: clips a Gouraud-shaded polygon (light by corner) against the wide frustum's top or bottom plane where -y <= 2z, keeping what is inside.
 static void GouraudPolygon_Wide_ClipWithNegativeY(void);
+// GouraudPolygon_Norm_ClipWithPositiveX: clips a Gouraud-shaded polygon (light by corner) against the normal frustum's side plane where x <= z, keeping what is inside.
 static void GouraudPolygon_Norm_ClipWithPositiveX(void);
+// GouraudPolygon_Wide_ClipWithPositiveX: clips a Gouraud-shaded polygon (light by corner) against the wide frustum's side plane where x <= 2z, keeping what is inside.
 static void GouraudPolygon_Wide_ClipWithPositiveX(void);
 
+// TexturedPolygon_Norm_ClipWithNegativeX: clips a textured polygon against the normal frustum's side plane where x >= -z, keeping what is inside.
 static void TexturedPolygon_Norm_ClipWithNegativeX(void);
+// TexturedPolygon_Wide_ClipWithNegativeX: clips a textured polygon against the wide frustum's side plane where x >= -2z, keeping what is inside.
 static void TexturedPolygon_Wide_ClipWithNegativeX(void);
+// TexturedPolygon_Norm_ClipWithPositiveY: clips a textured polygon against the normal frustum's top or bottom plane where y <= z, keeping what is inside.
 static void TexturedPolygon_Norm_ClipWithPositiveY(void);
+// TexturedPolygon_Wide_ClipWithPositiveY: clips a textured polygon against the wide frustum's top or bottom plane where y <= 2z, keeping what is inside.
 static void TexturedPolygon_Wide_ClipWithPositiveY(void);
+// TexturedPolygon_Norm_ClipWithNegativeY: clips a textured polygon against the normal frustum's top or bottom plane where -y <= z, keeping what is inside.
 static void TexturedPolygon_Norm_ClipWithNegativeY(void);
+// TexturedPolygon_Wide_ClipWithNegativeY: clips a textured polygon against the wide frustum's top or bottom plane where -y <= 2z, keeping what is inside.
 static void TexturedPolygon_Wide_ClipWithNegativeY(void);
+// TexturedPolygon_Norm_ClipWithPositiveX: clips a textured polygon against the normal frustum's side plane where x <= z, keeping what is inside.
 static void TexturedPolygon_Norm_ClipWithPositiveX(void);
+// TexturedPolygon_Wide_ClipWithPositiveX: clips a textured polygon against the wide frustum's side plane where x <= 2z, keeping what is inside.
 static void TexturedPolygon_Wide_ClipWithPositiveX(void);
 
+// GouraudTexturedPolygon_Norm_ClipWithNegativeX: clips a textured, Gouraud-shaded polygon against the normal frustum's side plane where x >= -z, keeping what is inside.
 static void GouraudTexturedPolygon_Norm_ClipWithNegativeX(void);
+// GouraudTexturedPolygon_Wide_ClipWithNegativeX: clips a textured, Gouraud-shaded polygon against the wide frustum's side plane where x >= -2z, keeping what is inside.
 static void GouraudTexturedPolygon_Wide_ClipWithNegativeX(void);
+// GouraudTexturedPolygon_Norm_ClipWithPositiveY: clips a textured, Gouraud-shaded polygon against the normal frustum's top or bottom plane where y <= z, keeping what is inside.
 static void GouraudTexturedPolygon_Norm_ClipWithPositiveY(void);
+// GouraudTexturedPolygon_Wide_ClipWithPositiveY: clips a textured, Gouraud-shaded polygon against the wide frustum's top or bottom plane where y <= 2z, keeping what is inside.
 static void GouraudTexturedPolygon_Wide_ClipWithPositiveY(void);
+// GouraudTexturedPolygon_Norm_ClipWithNegativeY: clips a textured, Gouraud-shaded polygon against the normal frustum's top or bottom plane where -y <= z, keeping what is inside.
 static void GouraudTexturedPolygon_Norm_ClipWithNegativeY(void);
+// GouraudTexturedPolygon_Wide_ClipWithNegativeY: clips a textured, Gouraud-shaded polygon against the wide frustum's top or bottom plane where -y <= 2z, keeping what is inside.
 static void GouraudTexturedPolygon_Wide_ClipWithNegativeY(void);
+// GouraudTexturedPolygon_Norm_ClipWithPositiveX: clips a textured, Gouraud-shaded polygon against the normal frustum's side plane where x <= z, keeping what is inside.
 static void GouraudTexturedPolygon_Norm_ClipWithPositiveX(void);
+// GouraudTexturedPolygon_Wide_ClipWithPositiveX: clips a textured, Gouraud-shaded polygon against the wide frustum's side plane where x <= 2z, keeping what is inside.
 static void GouraudTexturedPolygon_Wide_ClipWithPositiveX(void);
 
+// VertexWithin_Norm_Frustum: VertexWithinFrustum for the normal frustum (defined below).
 static int VertexWithin_Norm_Frustum(RENDERVERTEX *vertexPtr);
+// VertexWithin_Wide_Frustum: VertexWithinFrustum for the wide frustum. With USE_FRUSTUM_CULL off, as built, every plane is said to hold the corner.
 static int VertexWithin_Wide_Frustum(RENDERVERTEX *vertexPtr);
+// ObjectWithin_Norm_Frustum: whether an object can be in the normal frustum (defined below).
 static int ObjectWithin_Norm_Frustum(DISPLAYBLOCK *dbPtr);
+// ObjectWithin_Wide_Frustum: whether an object can be in the wide frustum, by its sphere; with USE_FRUSTUM_CULL off, as built, always yes.
 static int ObjectWithin_Wide_Frustum(DISPLAYBLOCK *dbPtr);
+// ObjectCompletelyWithin_Norm_Frustum: whether an object lies wholly inside the normal frustum, by its sphere; with USE_FRUSTUM_CULL off, as built, always yes.
 static int ObjectCompletelyWithin_Norm_Frustum(DISPLAYBLOCK *dbPtr);
+// ObjectCompletelyWithin_Wide_Frustum: for the wide frustum the answer is always no, so its objects are always clipped.
 static int ObjectCompletelyWithin_Wide_Frustum(DISPLAYBLOCK *dbPtr);
+// TestVerticesWith_Norm_Frustum: each corner's INSIDE_FRUSTUM_ flags for the normal frustum, into FrustumFlagForVertex.
 static void TestVerticesWith_Norm_Frustum(void);
+// TestVerticesWith_Wide_Frustum: the same for the wide frustum.
 static void TestVerticesWith_Wide_Frustum(void);
 
 /*KJL****************************************************************************************
@@ -464,6 +514,7 @@ static void GouraudPolygon_Norm_ClipWithNegativeX(void)
 	Clip_Polygon((RenderPolygon.Vertices), Clip_NX_Test, Clip_NX_Lambda, Clip_NX_OutputXYZ, Clip_OutputI);
 }
 
+// GouraudPolygon_Wide_ClipWithNegativeX: clips a Gouraud-shaded polygon (light by corner) against the wide frustum's side plane where x >= -2z, keeping what is inside.
 static void GouraudPolygon_Wide_ClipWithNegativeX(void)
 {
 	RENDERVERTEX *curVertexPtr = (RenderPolygon.Vertices);
@@ -497,6 +548,7 @@ static void GouraudPolygon_Norm_ClipWithPositiveY(void)
 	Clip_Polygon(VerticesBuffer, Clip_PY_Test, Clip_PY_Lambda, Clip_PY_OutputXYZ, Clip_OutputI);
 }
 
+// GouraudPolygon_Wide_ClipWithPositiveY: clips a Gouraud-shaded polygon (light by corner) against the wide frustum's top or bottom plane where y <= 2z, keeping what is inside.
 static void GouraudPolygon_Wide_ClipWithPositiveY(void)
 {
 	RENDERVERTEX *curVertexPtr = VerticesBuffer;
@@ -530,6 +582,7 @@ static void GouraudPolygon_Norm_ClipWithNegativeY(void)
 	Clip_Polygon((RenderPolygon.Vertices), Clip_NY_Test, Clip_NY_Lambda, Clip_NY_OutputXYZ, Clip_OutputI);
 }
 
+// GouraudPolygon_Wide_ClipWithNegativeY: clips a Gouraud-shaded polygon (light by corner) against the wide frustum's top or bottom plane where -y <= 2z, keeping what is inside.
 static void GouraudPolygon_Wide_ClipWithNegativeY(void)
 {
 	RENDERVERTEX *curVertexPtr = (RenderPolygon.Vertices);
@@ -563,6 +616,7 @@ static void GouraudPolygon_Norm_ClipWithPositiveX(void)
 	Clip_Polygon(VerticesBuffer, Clip_PX_Test, Clip_PX_Lambda, Clip_PX_OutputXYZ, Clip_OutputI);
 }
 
+// GouraudPolygon_Wide_ClipWithPositiveX: clips a Gouraud-shaded polygon (light by corner) against the wide frustum's side plane where x <= 2z, keeping what is inside.
 static void GouraudPolygon_Wide_ClipWithPositiveX(void)
 {
 	RENDERVERTEX *curVertexPtr = VerticesBuffer;
@@ -617,6 +671,7 @@ static void TexturedPolygon_Norm_ClipWithNegativeX(void)
 	Clip_Polygon((RenderPolygon.Vertices), Clip_NX_Test, Clip_NX_Lambda, Clip_NX_OutputXYZ, Clip_OutputUVI);
 }
 
+// TexturedPolygon_Wide_ClipWithNegativeX: clips a textured polygon against the wide frustum's side plane where x >= -2z, keeping what is inside.
 static void TexturedPolygon_Wide_ClipWithNegativeX(void)
 {
 	RENDERVERTEX *curVertexPtr = (RenderPolygon.Vertices);
@@ -650,6 +705,7 @@ static void TexturedPolygon_Norm_ClipWithPositiveY(void)
 	Clip_Polygon(VerticesBuffer, Clip_PY_Test, Clip_PY_Lambda, Clip_PY_OutputXYZ, Clip_OutputUVI);
 }
 
+// TexturedPolygon_Wide_ClipWithPositiveY: clips a textured polygon against the wide frustum's top or bottom plane where y <= 2z, keeping what is inside.
 static void TexturedPolygon_Wide_ClipWithPositiveY(void)
 {
 	RENDERVERTEX *curVertexPtr = VerticesBuffer;
@@ -683,6 +739,7 @@ static void TexturedPolygon_Norm_ClipWithNegativeY(void)
 	Clip_Polygon((RenderPolygon.Vertices), Clip_NY_Test, Clip_NY_Lambda, Clip_NY_OutputXYZ, Clip_OutputUVI);
 }
 
+// TexturedPolygon_Wide_ClipWithNegativeY: clips a textured polygon against the wide frustum's top or bottom plane where -y <= 2z, keeping what is inside.
 static void TexturedPolygon_Wide_ClipWithNegativeY(void)
 {
 	RENDERVERTEX *curVertexPtr = (RenderPolygon.Vertices);
@@ -716,6 +773,7 @@ static void TexturedPolygon_Norm_ClipWithPositiveX(void)
 	Clip_Polygon(VerticesBuffer, Clip_PX_Test, Clip_PX_Lambda, Clip_PX_OutputXYZ, Clip_OutputUVI);
 }
 
+// TexturedPolygon_Wide_ClipWithPositiveX: clips a textured polygon against the wide frustum's side plane where x <= 2z, keeping what is inside.
 static void TexturedPolygon_Wide_ClipWithPositiveX(void)
 {
 	RENDERVERTEX *curVertexPtr = VerticesBuffer;
@@ -771,6 +829,7 @@ static void GouraudTexturedPolygon_Norm_ClipWithNegativeX(void)
 	Clip_Polygon((RenderPolygon.Vertices), Clip_NX_Test, Clip_NX_Lambda, Clip_NX_OutputXYZ, Clip_OutputUVI);
 }
 
+// GouraudTexturedPolygon_Wide_ClipWithNegativeX: clips a textured, Gouraud-shaded polygon against the wide frustum's side plane where x >= -2z, keeping what is inside.
 static void GouraudTexturedPolygon_Wide_ClipWithNegativeX(void)
 {
 	RENDERVERTEX *curVertexPtr = (RenderPolygon.Vertices);
@@ -804,6 +863,7 @@ static void GouraudTexturedPolygon_Norm_ClipWithPositiveY(void)
 	Clip_Polygon(VerticesBuffer, Clip_PY_Test, Clip_PY_Lambda, Clip_PY_OutputXYZ, Clip_OutputUVI);
 }
 
+// GouraudTexturedPolygon_Wide_ClipWithPositiveY: clips a textured, Gouraud-shaded polygon against the wide frustum's top or bottom plane where y <= 2z, keeping what is inside.
 static void GouraudTexturedPolygon_Wide_ClipWithPositiveY(void)
 {
 	RENDERVERTEX *curVertexPtr = VerticesBuffer;
@@ -837,6 +897,7 @@ static void GouraudTexturedPolygon_Norm_ClipWithNegativeY(void)
 	Clip_Polygon((RenderPolygon.Vertices), Clip_NY_Test, Clip_NY_Lambda, Clip_NY_OutputXYZ, Clip_OutputUVI);
 }
 
+// GouraudTexturedPolygon_Wide_ClipWithNegativeY: clips a textured, Gouraud-shaded polygon against the wide frustum's top or bottom plane where -y <= 2z, keeping what is inside.
 static void GouraudTexturedPolygon_Wide_ClipWithNegativeY(void)
 {
 	RENDERVERTEX *curVertexPtr = (RenderPolygon.Vertices);
@@ -870,6 +931,7 @@ static void GouraudTexturedPolygon_Norm_ClipWithPositiveX(void)
 	Clip_Polygon(VerticesBuffer, Clip_PX_Test, Clip_PX_Lambda, Clip_PX_OutputXYZ, Clip_OutputUVI);
 }
 
+// GouraudTexturedPolygon_Wide_ClipWithPositiveX: clips a textured, Gouraud-shaded polygon against the wide frustum's side plane where x <= 2z, keeping what is inside.
 static void GouraudTexturedPolygon_Wide_ClipWithPositiveX(void)
 {
 	RENDERVERTEX *curVertexPtr = VerticesBuffer;
@@ -886,6 +948,8 @@ static void GouraudTexturedPolygon_Wide_ClipWithPositiveX(void)
 	Clip_Polygon(VerticesBuffer, Clip_Wide_PX_Test, Clip_Wide_PX_Lambda, Clip_Wide_PX_OutputXYZ, Clip_OutputUVI);
 }
 
+// PolygonWithinFrustum: whether a polygon of the shape is drawn: 0 when it is marked not seen or faces away from the camera, 2 when
+// all its corners are inside (no clipping), 1 when it is drawn and clipped. It fills RenderPolygon with its corners.
 int PolygonWithinFrustum(POLYHEADER *polyPtr)
 {
     char inFrustumFlag = 0;
@@ -991,6 +1055,7 @@ int PolygonWithinFrustum(POLYHEADER *polyPtr)
 }
 
 #if 0
+// PolygonShouldBeDrawn: compiled out (#if 0). Nothing calls it.
 int PolygonShouldBeDrawn(POLYHEADER *polyPtr)
 {
 
@@ -1080,6 +1145,7 @@ static int VertexWithin_Norm_Frustum(RENDERVERTEX *vertexPtr)
 	return vertexFlag;
 }
 
+// VertexWithin_Wide_Frustum: VertexWithinFrustum for the wide frustum. With USE_FRUSTUM_CULL off, as built, every plane is said to hold the corner.
 static int VertexWithin_Wide_Frustum(RENDERVERTEX *vertexPtr)
 {
 	int vertexFlag = 0;
@@ -1148,6 +1214,7 @@ static int ObjectWithin_Norm_Frustum(DISPLAYBLOCK *dbPtr)
 	return 0;
 }
 
+// ObjectCompletelyWithin_Norm_Frustum: whether an object lies wholly inside the normal frustum, by its sphere; with USE_FRUSTUM_CULL off, as built, always yes.
 static int ObjectCompletelyWithin_Norm_Frustum(DISPLAYBLOCK *dbPtr)
 {
 
@@ -1170,11 +1237,13 @@ static int ObjectCompletelyWithin_Norm_Frustum(DISPLAYBLOCK *dbPtr)
 	return 0;
 }
 
+// ObjectCompletelyWithin_Wide_Frustum: for the wide frustum the answer is always no, so its objects are always clipped.
 static int ObjectCompletelyWithin_Wide_Frustum(DISPLAYBLOCK *dbPtr)
 {
 	return 0;
 }
 
+// ObjectWithin_Wide_Frustum: whether an object can be in the wide frustum, by its sphere; with USE_FRUSTUM_CULL off, as built, always yes.
 static int ObjectWithin_Wide_Frustum(DISPLAYBLOCK *dbPtr)
 {
 
@@ -1197,8 +1266,10 @@ static int ObjectWithin_Wide_Frustum(DISPLAYBLOCK *dbPtr)
 }
 
 
+// FrustumFlagForVertex: each corner's INSIDE_FRUSTUM_ flags, by its number in the shape (TestVerticesWithFrustum).
 char FrustumFlagForVertex[maxrotpts];
 
+// TestVerticesWith_Norm_Frustum: each corner's INSIDE_FRUSTUM_ flags for the normal frustum, into FrustumFlagForVertex.
 void TestVerticesWith_Norm_Frustum(void)
 {
 	int v = Global_ShapeHeaderPtr->numpoints;
@@ -1255,6 +1326,7 @@ void TestVerticesWith_Norm_Frustum(void)
 	}
 }
 
+// TestVerticesWith_Wide_Frustum: the same for the wide frustum.
 void TestVerticesWith_Wide_Frustum(void)
 {
 	int v = Global_ShapeHeaderPtr->numpoints;
@@ -1307,6 +1379,8 @@ void TestVerticesWith_Wide_Frustum(void)
 
 
 
+// QuadWithinFrustum: whether the four corners in VerticesBuffer need clipping: 2 for none. With USE_FRUSTUM_CULL off, as built,
+// it gives 2 at once and the card clips.
 int QuadWithinFrustum(void)
 {
 	char inFrustumFlag;
@@ -1347,6 +1421,7 @@ int QuadWithinFrustum(void)
 	return 1;
 }
 
+// TriangleWithinFrustum: the same for three corners.
 int TriangleWithinFrustum(void)
 {
 	char inFrustumFlag;

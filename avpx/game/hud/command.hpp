@@ -24,6 +24,7 @@
 	class Command : public RefCountObject
 	{
 	public:
+		// Does what the command does, and says whether it was done successfully; every kind of command has its own.
 		virtual bool Execute(void) = 0;
 			// return value is "was command completed successfully?"
 

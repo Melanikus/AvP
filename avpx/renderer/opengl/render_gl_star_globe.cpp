@@ -27,15 +27,21 @@
 
 extern float ViewMatrix[12];   // the eye's view of the level for this frame (kshape.cpp)
 
+// What the star globe keeps for itself: its program, the globe's faces, the noise and whether the log has said why there is no globe
 namespace
 {
 	// A corner as starGlobe.vsh.glsl reads it: its place in the eye's view
 	RenderGLCard::Input const kInputs[1] = { { "Position", 3, 0 } };
 
+	// The program that draws the globe (starGlobe.vsh.glsl with starGlobe.psh.glsl)
 	RenderGLCard::Program program;
+	// The globe's faces, sent again every frame because they move with the view
 	RenderGLCard::Corners corners;
+	// The noise the clouds are made from, a cube of bytes made once
 	RenderGLCard::Volume noise;
+	// Whether the noise was made or tried; a refused noise is not tried again until the card's shaders go
 	bool noiseTried = false;
+	// Whether the log has already said why there is no globe
 	bool saidWhy = false;
 
 	// Said once, so a run with no globe says why
@@ -48,6 +54,7 @@ namespace
 		}
 	}
 
+	// Makes the noise cube from the game's own bytes, once. False (and the log says why once) when OpenGL would not take it.
 	bool MakeTheNoise()
 	{
 		if (noise.IsMade())
@@ -76,6 +83,7 @@ namespace
 	}
 }
 
+// Draws the star globe round the system, the same one Direct3D 9 draws. seed picks the stars and clouds; colourOnly leaves the alpha alone. False when nothing was drawn (no window, no shader, no noise, or the card refused something).
 bool StarGlobe_Draw(IDirect3DDevice9 *, unsigned int seed, bool colourOnly)
 {
 	int width = 0, height = 0;

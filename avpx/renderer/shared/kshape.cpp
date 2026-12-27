@@ -2,54 +2,54 @@
 * kshape.c - replacement for all the pipeline stuff previously done in shape.c & clip.c *
 ************************************************************************************KJL*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-18 by Melanikus (Dietrich) for the AvP port:
+// Modified 2026-11-18 for the AvP port:
 //   the level editor's plain polygons (the file's engine type 2, inteng's kind 2 / 3; R_SetEditorDrawPolylines, the editor's flag): drawn in their own colour times the light (the
 //   colour word's three low bytes, R G B), and one with iflag_nolight (I_ZB_Polygon, which the game leaves out) in its colour, as inteng draws them; the game's own untextured way
 //   (the light's grey into red and green) is unchanged. The game never sets the flag
-// Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-17 for the AvP port:
 //   the level editor's lines (R_SetEditorDrawPolylines): a polygon the level loader made a line, because its picture can't be had (I_Polyline), is drawn as white lines, the way
 //   inteng draws it, where the game leaves it out. The game never sets it
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   a point's light from the lights around it is only worked out for a light whose range is above 0, so it never divides by 0
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   two commented-out calls to DecalWithinFrustum are gone, with the function (see frustum.cpp)
 //   the shoulder lamp's place on the light list carries its own aim, and whether it was a real light is worked out again each frame
 //   other marines' lamps are gathered once a frame, as the lights are chosen, and the walls near their beams are kept as the level is drawn
 //   with lights added per pixel and shadows on, the nearest of other marines' lamps are real lights, ahead of the level's lamps
 //   with lights added per pixel, the player can turn the beams in the air off, and a lamp's pool is left out only where it's a real light
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the thermal-vision blue fade far away uses Rebellion's original factor (4096) again; the 2021 value
 //   overflowed;
 //   Global_ShapePoints is declared as what it holds, a list of VECTORCH
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   the shadow code is told which polygons show both sides, and on a report frame which ones the game draws
 //   the shadow code is told which shapes are staying still, so their prisms can be kept
 //   the rule for a module that never moves is one function, which the static level uses too
 //   a wall drawn from the fixed buffer is collected as a group, and its polygons can be read without being drawn
 //   a shape the game places by the camera is never kept
 //   -shadowshoot: finds the polygon under the crosshair, and a polygon says which shape it came from. Only the shoot tool asks, and that needs -dev
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   with Gouraud lighting, a flare's shadow takes only what the flare really gave, and lamps alone are drawn from several positions
 //   with the shadow volumes off, nothing is collected for casting, and the shadow code is only told that the world was drawn
 //   the marine's shoulder lamp is a real light on the chosen list, when lights are added per pixel
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   can say what shape is being drawn, for the NORMAL LINES view's log
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   up to 20 steady and 12 brief lights are chosen, and the choosing counts what became of each light, for the log
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   only the map's lights you can see take a place on the shadow list, unless SHADOWAMBIENT says otherwise. See light_choice.h
 //   up to 20 steady and 12 brief lights are chosen, and the choosing counts what became of each light, for the log
 //   the lights that get a place are the ones that put the most light on what's on screen, not the nearest. See light_choice.h
 //   the list of see-through polygons leaves out what doesn't fit, where only an assert stood before, and a texture animation sequence a shape doesn't have is no longer looked for past the end of its list
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   when you play the alien, a marine's glow no longer reads his details as if he were another player's stand-in.
 //   Found while reading Bobblen's avp-forever fork
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   when you play the alien, facehuggers and the queen glow in the alien colour, in a network game too, and so do parts
 //   blown off them. Found through Bobblen's avp-forever (commit 12e3cd1), rewritten
-//   an animated texture's corners between two frames are worked out in 16.16 again, exactly, so flowing ones move smoothly (#97,
-//   reported by Bobblen). See texture_animation.h
-// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+//   an animated texture's corners between two frames are worked out in 16.16 again, exactly, so flowing ones move smoothly (#97).
+//   See texture_animation.h
+// Modified 2026-12-01 for the AvP port:
 //   a display block with no shape behind its number is drawn as nothing (AddShape), and so is a part of a model (AddHierarchicalShape)
 // Modified 2026-12-06 for the AvP port:
 //   each corner of the gun and the hands says how squarely it faces the sun (GunSunFacing; a first look), for d3d_render.cpp's THE SUN ON THE GUN
@@ -119,175 +119,296 @@
 #include "view_switches.h"
 #include "render_seam.h"   // RenderSeam_FlickerSeconds
 
+// ALIENS_LIFEFORCE_GLOW_COLOUR: an Alien's glow in the Alien's sense of life (DoAlienEnergyView): faint red.
 const RCOLOR ALIENS_LIFEFORCE_GLOW_COLOUR    = 0x20ff8080;
+// MARINES_LIFEFORCE_GLOW_COLOUR: a marine's: faint blue.
 const RCOLOR MARINES_LIFEFORCE_GLOW_COLOUR   = 0x208080ff;
+// PREDATORS_LIFEFORCE_GLOW_COLOUR: a Predator's: faint green.
 const RCOLOR PREDATORS_LIFEFORCE_GLOW_COLOUR = 0x2080ff80;
 
+// Global_VDB_Ptr: the view being drawn (view.cpp).
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
+// ScreenDescriptorBlock: the screen's size and middle (avpx/engine/world/vdb.cpp).
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
+// Global_ODB_Ptr: the object being drawn now (view.cpp).
 extern DISPLAYBLOCK *Global_ODB_Ptr;
+// Global_EID_Ptr: the shape's extra data for each polygon (view.cpp).
 extern EXTRAITEMDATA *Global_EID_Ptr;
+// Global_EID_IPtr: the same, read as numbers (view.cpp).
 extern int *Global_EID_IPtr;
+// SmartTargetSightX, SmartTargetSightY: the smart gun's sight on the screen, which hud.cpp draws (avpx/game/weapons/targeting.cpp).
 extern fixed_t SmartTargetSightX, SmartTargetSightY;
+// ScreenDescriptorBlock: named again (above).
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 
+// Global_ShapeHeaderPtr: the shape being drawn (view.cpp).
 extern SHAPEHEADER *Global_ShapeHeaderPtr;
+// Global_ShapePoints: its corners (view.cpp).
 extern VECTORCH *Global_ShapePoints;
+// Global_ShapeItems: its polygons (view.cpp).
 extern int **Global_ShapeItems;
+// Global_ShapeNormals: its polygons' normals (view.cpp).
 extern int *Global_ShapeNormals;
+// Global_ShapeVNormals: its corners' normals (view.cpp).
 extern VECTORCH *Global_ShapeVNormals;
+// Global_ShapeTextures: its pictures (view.cpp).
 extern int **Global_ShapeTextures;
 
+// LToVMat: from the shape's own space to the view (view.cpp).
 extern MATRIXCH LToVMat;
+// LToVMat_Euler: LToVMat's angles (view.cpp).
 extern EULER LToVMat_Euler;
+// WToLMat: from the world to the shape's own space (view.cpp).
 extern MATRIXCH WToLMat;
+// LocalView: the camera's place in the shape's own space (view.cpp).
 extern VECTORCH LocalView;
 
+// NumLightSourcesForObject: how many lights reach the object being drawn (view.cpp).
 extern int NumLightSourcesForObject;
+// LightSourcesForObject: those lights (view.cpp).
 extern LIGHTBLOCK *LightSourcesForObject[];
 
+// PredatorVisionChangeCounter: how far the Predator's change of vision mode has gone (avpx/game/player/vision.cpp).
 extern int PredatorVisionChangeCounter;
 
 #if SupportMorphing
+// MorphDisplay: the morph of the shape being drawn (view.cpp).
 extern MORPHDISPLAY MorphDisplay;
 #endif
 
+// VideoModeType: the kind of video mode in use (avpx/engine/core/io.cpp).
 extern int VideoModeType;
+// GlobalAmbience: the level's ambient light (view.cpp).
 extern int GlobalAmbience;
+// NumActiveBlocks: how many objects are in play (avpx/engine/world/object.cpp).
 extern int NumActiveBlocks;
 
+// ActiveBlockList: the objects in play (avpx/engine/world/object.cpp).
 extern DISPLAYBLOCK *ActiveBlockList[];
 
+// MirroringActive: the mirror is on this frame (view.cpp, CheckIfMirroringIsRequired).
 bool MirroringActive = false;
 
+// MirroringAxis: twice the x of the mirror's plane (x = -149, the same in every level: nothing changes it). A point's x in the world is
+// mirrored to MirroringAxis less that x.
 int MirroringAxis = -149 * 2;
+// CameraZoomScale: the field of view is multiplied by it (d3d_render.cpp): 1 for no zoom, smaller to zoom in (the Predator's zoom, the scopes).
 float CameraZoomScale = 1.0f;
 
+// FogPosition: where the fog is centred, for FogValue below, which is built only when VOLUMETRIC_FOG is 1 (it is 0).
 VECTORCHF FogPosition;
+// FogMagnitude: how strong that fog is.
 float FogMagnitude;
 #define VOLUMETRIC_FOG 0
 #define UNDERWATER 0
 #define SPATIAL_SHOCKWAVE 0
 
+// DrawFullBright: every corner drawn at full light (a developer's view), not by the lights.
 int DrawFullBright;
 
+// TripTasticPhase: the see-through value of every solid polygon under the TRIPTASTIC cheat, 64 to 192 and back (game.cpp).
 int TripTasticPhase;
 
+// SetupShapePipeline: chooses this frame's way of lighting and drawing the shapes (defined below).
 void SetupShapePipeline(void);
+// ShapePipeline: draws one shape (defined below).
 void ShapePipeline(SHAPEHEADER *shapePtr);
 
+// GouraudPolygon_Construct: a Gouraud-shaded polygon's corners into VerticesBuffer (defined below).
 static void GouraudPolygon_Construct(POLYHEADER *polyPtr);
+// GouraudPolygon_Output: declared only: nothing defines or calls it.
 static void GouraudPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr);
+// GouraudTexturedPolygon_Construct: a textured, Gouraud-shaded polygon's corners into VerticesBuffer (defined below).
 static void GouraudTexturedPolygon_Construct(POLYHEADER *polyPtr);
 
+// TexturedPolygon_Construct: declared only: nothing defines or calls it.
 static void TexturedPolygon_Construct(POLYHEADER *polyPtr);
+// TexturedPolygon_Output: declared only: nothing defines or calls it.
 static void TexturedPolygon_Output(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr);
 
+// VertexIntensity: the way a corner is lit now, one of the VertexIntensity_ functions below, chosen by ChooseLightingModel.
 static void (*VertexIntensity)(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_Hierarchical: declared only: nothing defines or calls it.
 static void VertexIntensity_Hierarchical(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_PreLit: declared only: nothing defines or calls it.
 static void VertexIntensity_PreLit(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_Pred_Thermal: a corner in the Predator's heat vision (defined below).
 static void VertexIntensity_Pred_Thermal(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_Pred_SeeAliens: a corner in the Predator's vision that sees Aliens (defined below).
 static void VertexIntensity_Pred_SeeAliens(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_Pred_SeePredatorTech: a corner in the Predator's vision that sees Predator things (defined below).
 static void VertexIntensity_Pred_SeePredatorTech(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_ImageIntensifier: a corner in the marine's night vision (defined below).
 static void VertexIntensity_ImageIntensifier(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_Standard: declared only: nothing defines or calls it.
 static void VertexIntensity_Standard(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_Alien_Sense: a corner in the Alien's sense (defined below).
 static void VertexIntensity_Alien_Sense(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_Standard_Opt: a corner by the game's own lights, the usual way (defined below).
 static void VertexIntensity_Standard_Opt(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_FullBright: a corner at full light (defined below).
 static void VertexIntensity_FullBright(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_DiscoInferno: a corner in the DISCOINFERNO and TRIPTASTIC cheats' colours (defined below).
 static void VertexIntensity_DiscoInferno(RENDERVERTEX *renderVertexPtr);
+// VertexIntensity_Underwater: a corner in the UNDERWATER cheat's look (defined below).
 static void VertexIntensity_Underwater(RENDERVERTEX *renderVertexPtr);
 
 
+// AddParticle: a particle onto the frame (d3d_render.cpp).
 void AddParticle(PARTICLE *particlePtr, RENDERVERTEX *renderVerticesPtr);
+// CreateTxAnimUVArray: an animated picture's places on it for this frame (defined below).
 extern void CreateTxAnimUVArray(int *txa_data, int *uv_array, int *shapeitemptr);
+// RotateVertex: turns a point of the screen by an angle (avpx/game/hud/hud.cpp).
 extern void RotateVertex(VECTOR2D *vertexPtr, int theta);
 
+// PredatorThermalVision_ShapePipeline: draws one shape in the Predator's heat vision (defined below).
 void PredatorThermalVision_ShapePipeline(SHAPEHEADER *shapePtr);
+// PredatorSeeAliensVision_ShapePipeline: draws one shape in the Predator's vision that sees Aliens (defined below).
 void PredatorSeeAliensVision_ShapePipeline(SHAPEHEADER *shapePtr);
+// CloakedPolygon_Construct: a cloaked body's polygon's corners into VerticesBuffer (defined below).
 static void CloakedPolygon_Construct(POLYHEADER *polyPtr);
+// PredatorThermalVisionPolygon_Construct: a polygon's corners for the heat vision (defined below).
 static void PredatorThermalVisionPolygon_Construct(POLYHEADER *polyPtr);
+// PredatorSeeAliensVisionPolygon_Construct: a polygon's corners for the vision that sees Aliens (defined below).
 static void PredatorSeeAliensVisionPolygon_Construct(POLYHEADER *polyPtr);
+// DoAlienEnergyView: the Alien's sense of life: a glow, in the colour of its kind, on each big part of a body (defined below).
 void DoAlienEnergyView(DISPLAYBLOCK *dispPtr);
+// FindAlienEnergySource_Recursion: walks a model's parts and draws that glow on each part bigger than the detail level's threshold
+// (defined below).
 static void FindAlienEnergySource_Recursion(HMODELCONTROLLER *controllerPtr, SECTION_DATA *sectionDataPtr, unsigned int colour);
+// SquishPoints: a shape's corners squashed down to its lowest point and widened, by the object's ObFlags2, into RotatedPts (defined below).
 void SquishPoints(SHAPEINSTR *shapeinstrptr);
+// MorphPoints: a morphing shape's corners, between its two shapes (defined below).
 void MorphPoints(SHAPEINSTR *shapeinstrptr);
+// TranslateShapeVertices: turns a shape's corners into the view, into RotatedPts (defined below).
 void TranslateShapeVertices(SHAPEINSTR *shapeinstrptr);
+// ParticlePolygon_Construct: a particle's corners into VerticesBuffer (defined below).
 static void ParticlePolygon_Construct(PARTICLE *particlePtr);
+// RenderMirroredDecal: a decal's corners mirrored at MirroringAxis, into VerticesBuffer (defined below).
 void RenderMirroredDecal(DECAL *decalPtr);
+// DecalPolygon_Construct: a decal's corners into VerticesBuffer (defined below).
 static void DecalPolygon_Construct(DECAL *decalPtr);
+// FindIntersectionWithYPlane: where a line meets the level plane at the answer's y (defined below).
 void FindIntersectionWithYPlane(VECTORCH *startPtr, VECTORCH *directionPtr, VECTORCH *intersectionPtr);
+// FindZFromXYIntersection: the z where a line reaches the answer's x (defined below).
 void FindZFromXYIntersection(VECTORCH *startPtr, VECTORCH *directionPtr, VECTORCH *intersectionPtr);
+// AddToTranslucentPolyList: keeps a see-through polygon to draw later (defined below).
 void AddToTranslucentPolyList(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr);
+// DrawWaterFallPoly: one four-cornered polygon of a waterfall, drawn see-through with the cloudy picture (defined below).
 void DrawWaterFallPoly(VECTORCH *v);
+// RenderAllParticlesFurtherAwayThan: draws the particles not drawn yet that are farther away than a depth
+// (avpx/game/effects/particle.cpp).
 void RenderAllParticlesFurtherAwayThan(int zThreshold);
 
+// UpdateViewMatrix: sets the renderer's view (d3d.matView) from the game's ViewMatrix (d3d_render.cpp).
 extern void UpdateViewMatrix(float *viewMat);
+// UpdateProjectionMatrix: sets the renderer's projection, with the field of view times CameraZoomScale (d3d_render.cpp).
 extern void UpdateProjectionMatrix();
+// BuildFrustum: the frustum's six planes from the view and the projection (avpx/renderer/direct3d9/d3_func.cpp).
 extern void BuildFrustum();
 
+// TransformToViewspace: turns a point of the world into the view (d3d_render.cpp).
 extern void TransformToViewspace(VECTORCHF *vector);
+// AddCorona: keeps a glow round a light, drawn later with the others (d3d_render.cpp).
 extern void AddCorona(PARTICLE *particlePtr, VECTORCHF *coronaPoint);
+// MakeMatrixFromDirection: a turn that points along a way (avpx/game/weapons/weapons.cpp).
 void MakeMatrixFromDirection(VECTORCH *directionPtr, MATRIXCH *matrixPtr);
 
+// Global_LightVector: no code reads or sets it now.
 VECTORCH Global_LightVector;
 
+// ToyShadows_Collect: takes the lamp beams' walls from a shape, then puts its polygons on the shadow casters' list (defined below).
 void ToyShadows_Collect(DISPLAYBLOCK *dptr, SHAPEHEADER *shapePtr, int kind);
+// ToyShadows_CollectStaticModule: the shadows of a wall drawn from the fixed buffer, made from the shape itself (defined below).
 void ToyShadows_CollectStaticModule(DISPLAYBLOCK *dptr, SHAPEHEADER *shapePtr);
+// DrawingAReflection: the mirror's reflection is being drawn now (view.cpp).
 extern int DrawingAReflection;
+// ToyShadows_NoteObjectLights: logs the most lights on one object so far (defined below).
 void ToyShadows_NoteObjectLights();
+// ToyShadows_AddCaster: adds one polygon to the shadow casters (d3d_render.cpp).
 void ToyShadows_AddCaster(const float *pts, int count, int kind, const void *owner, const CasterFacts &facts);
+// ShadowGroup_Start: starts a group of polygons whose shadow prisms can be kept, and gives back its number, or -1 when there is no room
+// (d3d_render.cpp).
 int ShadowGroup_Start(const void *shape, unsigned int listNumber, const int *place);
+// ShadowGroup_StartWalked: notes a module drawn from the fixed buffer this frame, with all that is known of it: its ball (d3d_render.cpp).
 void ShadowGroup_StartWalked(const void *shape, unsigned int listNumber, const int *place, int numPolygons, const float *ballInWorld, const ShadowReachBall &ballOnTheList);
+// ShadowReportIsDue: whether the frame being collected is one ToyShadows_Draw reports on in the log (d3d_render.cpp).
 bool ShadowReportIsDue();
+// ToyShadows_NoteModelPart: adds a body part to the log's count of how big each model is (d3d_render.cpp).
 void ToyShadows_NoteModelPart(const void *model, int polygons);
+// ToyShadows_NoteWorldDrawn: notes that the world was drawn this frame (d3d_render.cpp).
 void ToyShadows_NoteWorldDrawn();
+// ToyShadows_VolumesInThisView: whether the shadow prisms are drawn in this view: the switch is on, or it is a view that shows the
+// shadow code at work (d3d_render.cpp).
 bool ToyShadows_VolumesInThisView();
 
 /*
  Global variables and arrays
 */
 
+// RotatedPts: the shape being drawn's corners, turned into the view.
 VECTORCH RotatedPts[maxrotpts];
 
 #if SupportMorphing
 
 #if (LazyEvaluationForMorphing == FALSE)
+// MorphedPts: a morphing shape's corners, between its two shapes.
 VECTORCH MorphedPts[maxmorphPts];
 #endif
 
 
 #endif  /* SupportMorphing */
 
+// ColourIntensityArray: each corner's light, kept with the ObjectCounter it was worked out at, so a corner that several polygons of one
+// shape share is lit once.
 static COLOURINTENSITIES ColourIntensityArray[maxrotpts];
 
 
 
+// RenderPolygon: the polygon being built now: its number of corners, how it is see-through, and one of the two lists of its corners
+// (Vertices). Each clip of frustum.cpp copies the corners from VerticesBuffer into it, or back.
 RENDERPOLYGON RenderPolygon;
+// VerticesBuffer: the other list of its corners. The _Construct functions write the corners here, and a polygon that needs no clipping
+// is drawn from here.
 RENDERVERTEX VerticesBuffer[9];
+// TriangleVerticesBuffer: the second triangle's corners, kept aside while a four-cornered polygon that has to be clipped is drawn as two
+// triangles.
 static RENDERVERTEX TriangleVerticesBuffer[3];
 
+// VertexNumberPtr: the corner number being read from the polygon being built.
 static int *VertexNumberPtr = 0;
 
+// KItemList: the polygons gathered to draw (kzsort.cpp).
 extern struct KItem KItemList[maxpolyptrs];
+// MorphedObjectPointsPtr: a morphing object's corners (kzsort.cpp).
 extern int *MorphedObjectPointsPtr;
 
 #define MAX_NO_OF_TRANSLUCENT_POLYGONS 1000
+// TranslucentPolygons, TranslucentPolygonHeaders: the see-through polygons kept to draw after the rest, CurrentNumberOfTranslucentPolygons
+// of them, at most MAX_NO_OF_TRANSLUCENT_POLYGONS.
 RENDERPOLYGON TranslucentPolygons[MAX_NO_OF_TRANSLUCENT_POLYGONS];
-POLYHEADER TranslucentPolygonHeaders[MAX_NO_OF_TRANSLUCENT_POLYGONS];
-int CurrentNumberOfTranslucentPolygons;
+POLYHEADER TranslucentPolygonHeaders[MAX_NO_OF_TRANSLUCENT_POLYGONS];   // their polygon headers
+int CurrentNumberOfTranslucentPolygons;   // how many are kept
 
+// ObjectCentre: the middle of the object being drawn, in the view.
 static VECTORCH ObjectCentre;
+// HierarchicalObjectsLowestYValue: the lowest y of a model made of parts.
 static int HierarchicalObjectsLowestYValue;
 
+// HeatSourceList: this frame's hot places, NumberOfHeatSources of them.
 HEATSOURCE HeatSourceList[MAX_NUMBER_OF_HEAT_SOURCES];
-int NumberOfHeatSources;
+int NumberOfHeatSources;   // how many hot places are listed
+// CloakingMode: how much a cloaked body shows, ONE_FIXED * 5/4 less its cloak's strength (ShapePipeline).
 int CloakingMode;
+// CloakedPredatorIsMoving: no code reads or sets it now (d3d_render.cpp only names it).
 char CloakedPredatorIsMoving;
+// LocalCameraZAxis: no code reads or sets it now.
 static VECTORCH LocalCameraZAxis;
 
+// ObjectCounter: counts the shapes set up for drawing (SetupShapePipeline); 0 again at InitialiseLightIntensityStamps.
 static int ObjectCounter;
 
-// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look, asked for as "Weapon/screen space is not lit by sun"). The sun lights
+// THE SUN ON THE GUN (added 2026-12-06 for the AvP port; a first look: the gun and the hands were not lit by the sun). The sun lights
 // the walls in a pass over the screen, from the surface pictures, and the gun and the hands are drawn after that pass and are in none of
 // those pictures, so the sun never reached them. Their corners are lit here, by the game's own lights. GunSunFacing says, for each corner of
 // the gun and the hands, how squarely it faces the sun: 0 when it is edge on or faces away, 255 when it faces the sun square on. It is worked
@@ -302,6 +423,8 @@ static int gunSunStamp = -1;          // the object (ObjectCounter) the way belo
 static bool gunSunLightsIt = false;   // the sun lights the gun on this object's frame
 static VECTORCH gunSunWay;            // the way to the sun in this object's own space, ONE_FIXED long
 
+// GunSunFacing: how squarely a corner of the gun or the hands faces the sun, 0 to 255, from its normal (see above). The way to the sun is
+// turned into the object's own space once for each object (gunSunStamp).
 static unsigned char GunSunFacing(VECTORCH const *normal)
 {
 	if (gunSunStamp != ObjectCounter)
@@ -329,18 +452,23 @@ static unsigned char GunSunFacing(VECTORCH const *normal)
 	return GunSun_Facing(normal->vx, normal->vy, normal->vz, gunSunWay.vx, gunSunWay.vy, gunSunWay.vz);
 }
 
+// kNumStars: how many stars the starfield has.
 const int kNumStars = 500;
 
 // starfield rendering
 typedef struct {
 	VECTORCH Position;
 	int Colour;
-} STARDESC;
+} STARDESC;   // STARDESC: one star: its place on the sky and its colour.
+// StarArray: the stars, made by CreateStarArray and drawn by RenderStarfield.
 static STARDESC StarArray[kNumStars];
 
+// LoadStars: declared only: nothing defines or calls it.
 extern void LoadStars();
+// mainList: the list the level's polygons are drawn from (d3d_render.cpp); the sky adds its depth-writing switches to it.
 extern RenderList *mainList;
 
+// InitialiseLightIntensityStamps: forgets every corner's kept light (ColourIntensityArray) and starts ObjectCounter again from 0.
 extern void InitialiseLightIntensityStamps(void)
 {
 	int i = maxrotpts;
@@ -355,6 +483,8 @@ extern void InitialiseLightIntensityStamps(void)
 }
 
 
+// SetupShapePipeline: points the Global_Shape names at the shape being drawn (its corners, pictures, extra data and normals),
+// counts it in ObjectCounter, and starts its surface normals.
 void SetupShapePipeline(void)
 {
 	/* Set up these global pointers */
@@ -387,6 +517,7 @@ void SetupShapePipeline(void)
 	SurfaceNormals_StartObject();
 }
 
+// ChooseLightingModel: sets VertexIntensity, the way corners are lit: full light, a cheat's colours, or the vision mode in use.
 void ChooseLightingModel(DISPLAYBLOCK *dispPtr)
 {
 	LOCALASSERT(dispPtr);
@@ -445,9 +576,13 @@ extern bool RenderListTintNow;
 extern bool RenderListLinesNow;    // RenderList.cpp: the level editor's line mark for a polygon whose picture isn't known
 extern bool EditorDrawPolylines;   // RenderList.cpp: R_SetEditorDrawPolylines
 extern bool EditorPlainWhite;      // RenderList.cpp: R_SetEditorPlainWhite
+// RenderListTintColour: the colour the level editor's mark is drawn in (RenderList.cpp).
 extern unsigned int RenderListTintColour;
+// EditorHighlightColour: the colour of the editor's highlighted polygons (d3d_render.cpp).
 extern unsigned int EditorHighlightColour;
+// EditorHighlightedCount: how many polygons the editor highlights, 0 in the game (d3d_render.cpp).
 extern int EditorHighlightedCount;
+// EditorHighlightedItemsOf: the highlighted polygon numbers of one object, in order; false when it has none (d3d_render.cpp).
 extern bool EditorHighlightedItemsOf(const DISPLAYBLOCK *block, const int **items, int *count);
 
 // A shape with no polygons (or no list of them) draws nothing. Every walk below takes its first item before it asks whether there is one (do { } while (--numitems)), so with none it would
@@ -458,6 +593,9 @@ static bool ShapeHasNothingToDraw(SHAPEHEADER const *shapePtr)
 	return shapePtr == NULL || shapePtr->numitems <= 0 || shapePtr->items == NULL;
 }
 
+// ShapePipeline: draws one shape. In the Predator's visions a body they show is handed to their own pipelines, and a cloaked body is
+// drawn the cloaked way; otherwise each polygon inside the frustum is built, clipped when it crosses an edge, and drawn, or kept to
+// draw later when it is see-through.
 void ShapePipeline(SHAPEHEADER *shapePtr)
 {
 	if (ShapeHasNothingToDraw(shapePtr))
@@ -838,7 +976,7 @@ void ShapePipeline(SHAPEHEADER *shapePtr)
 				}
 
 				// A polygon whose picture isn't known: the level loader made it a white, unlit line (I_Polyline, chunk_load.cpp), which the game leaves out. The level editor
-				// draws it as inteng does (its kind 0xe): the untextured polygon's way, its items marked as lines (R_SetEditorDrawPolylines; Frost 2026-11-17)
+				// draws it as inteng does (its kind 0xe): the untextured polygon's way, its items marked as lines (R_SetEditorDrawPolylines; 2026-11-17)
 				case I_Polyline:
 					if (!EditorDrawPolylines)
 					{
@@ -848,7 +986,7 @@ void ShapePipeline(SHAPEHEADER *shapePtr)
 					RenderListLinesNow = true;
 					// and on into the untextured polygon's way
 
-				// A plain polygon with iflag_nolight (post_process_shape leaves it I_Polygon, so I_ZB_Polygon), which the game leaves out: the level editor draws it in its colour (Dietrich 2026-11-18)
+				// A plain polygon with iflag_nolight (post_process_shape leaves it I_Polygon, so I_ZB_Polygon), which the game leaves out: the level editor draws it in its colour (2026-11-18)
 				case I_ZB_Polygon:
 					if (polyPtr->PolyItemType == I_ZB_Polygon && !EditorDrawPolylines)
 					{
@@ -1011,6 +1149,8 @@ void ShapePipeline(SHAPEHEADER *shapePtr)
 	RenderListLinesNow = false;
 }
 
+// PredatorThermalVision_ShapePipeline: draws a shape that has hot places in the Predator's heat vision: each polygon inside the frustum
+// is drawn whole, unclipped (its clipping is switched off by the if (0)), coloured by PredatorThermalVisionPolygon_Construct.
 void PredatorThermalVision_ShapePipeline(SHAPEHEADER *shapePtr)
 {
 	if (ShapeHasNothingToDraw(shapePtr))
@@ -1071,6 +1211,8 @@ void PredatorThermalVision_ShapePipeline(SHAPEHEADER *shapePtr)
 	} while (--numitems);
 }
 
+// PredatorSeeAliensVision_ShapePipeline: draws a body the Predator's vision that sees Aliens shows: its textured polygons inside the
+// frustum, unclipped, coloured by PredatorSeeAliensVisionPolygon_Construct; polygons of other kinds are left out.
 void PredatorSeeAliensVision_ShapePipeline(SHAPEHEADER *shapePtr)
 {
 	if (ShapeHasNothingToDraw(shapePtr))
@@ -1246,6 +1388,9 @@ static void CloakedPolygon_Construct(POLYHEADER *polyPtr)
 	}
 }
 
+// PredatorThermalVisionPolygon_Construct: a polygon's corners for the heat vision, into VerticesBuffer. A body the heat affects is coloured
+// by each corner's distance to its nearest hot place (HeatSourceList), which wavers with CloakingPhase: red when near, through yellow,
+// green and light blue, to blue when far; anything else is the far colour.
 static void PredatorThermalVisionPolygon_Construct(POLYHEADER *polyPtr)
 {
 	RENDERVERTEX *renderVerticesPtr = VerticesBuffer;
@@ -1320,6 +1465,9 @@ static void PredatorThermalVisionPolygon_Construct(POLYHEADER *polyPtr)
 	} while (--i);
 }
 
+// PredatorSeeAliensVisionPolygon_Construct: a polygon's corners for the vision that sees Aliens, into VerticesBuffer: blue light in bands
+// that move over the body with CloakingPhase, with a white shine where a band is brightest. A body melting into the ground is drawn
+// see-through, by how far it has melted (ObFlags2).
 static void PredatorSeeAliensVisionPolygon_Construct(POLYHEADER *polyPtr)
 {
 	int *texture_defn_ptr;
@@ -1691,6 +1839,9 @@ static void GouraudTexturedPolygon_Construct(POLYHEADER *polyPtr)
 	}
 }
 
+// VertexIntensity_Pred_Thermal: a corner of something cool in the heat vision: blue, full up to 9096 away, then less, as 4096 over (the depth less 5000); green from the lights
+// that reach it (each light's share is taken by how squarely the corner faces it twice over, so by the square of that); a white shine
+// from the lights marked as hot (LFlag_Thermal). Kept in ColourIntensityArray for the rest of the shape.
 static void VertexIntensity_Pred_Thermal(RENDERVERTEX *renderVertexPtr)
 {
 	int redI, blueI, specular = 0;
@@ -1793,6 +1944,8 @@ static void VertexIntensity_Pred_Thermal(RENDERVERTEX *renderVertexPtr)
 	ColourIntensityArray[vertexNumber].Stamp = ObjectCounter;
 }
 
+// VertexIntensity_Pred_SeeAliens: a corner of anything else in the vision that sees Aliens: green from the lights that reach it, dark red
+// full up to 9096 away, then less, as 4096 over (the depth less 5000), and a white shine from the electric lights (LFlag_Electrical). Kept in ColourIntensityArray.
 static void VertexIntensity_Pred_SeeAliens(RENDERVERTEX *renderVertexPtr)
 {
 	int redI, blueI, specular = 0;
@@ -1878,6 +2031,8 @@ static void VertexIntensity_Pred_SeeAliens(RENDERVERTEX *renderVertexPtr)
 	ColourIntensityArray[vertexNumber].SpecularB = specular;//specularB;
 }
 
+// VertexIntensity_Pred_SeePredatorTech: a corner in the vision that sees Predator things: purple, with green added full up to 9096 away, then less, as 4096 over (the depth less 5000)
+// (so white when near), and a purple shine that the lights reaching it turn white. Kept in ColourIntensityArray.
 static void VertexIntensity_Pred_SeePredatorTech(RENDERVERTEX *renderVertexPtr)
 {
 	int redI, blueI;
@@ -1953,6 +2108,8 @@ static void VertexIntensity_Pred_SeePredatorTech(RENDERVERTEX *renderVertexPtr)
 	ColourIntensityArray[vertexNumber].SpecularB = 255;//specularB;
 }
 
+// VertexIntensity_ImageIntensifier: a corner in the marine's night vision: green, full up to 9096 away, then less, as 4096 over (the depth less 5000), and a white shine from the
+// lights that reach it. Kept in ColourIntensityArray.
 static void VertexIntensity_ImageIntensifier(RENDERVERTEX *renderVertexPtr)
 {
 	int greenI;
@@ -2076,6 +2233,8 @@ static void VertexIntensity_ImageIntensifier(RENDERVERTEX *renderVertexPtr)
 	ColourIntensityArray[vertexNumber].SpecularB = specular;
 }
 
+// VertexIntensity_Alien_Sense: a corner in the Alien's sense: white, full up to 6024 away, then less, as 1024 over (the depth less 5000), with no shine (black in AvPx's echo
+// mode, echo_sense.h). Kept in ColourIntensityArray.
 static void VertexIntensity_Alien_Sense(RENDERVERTEX *renderVertexPtr)
 {
 	int intensity;
@@ -2113,6 +2272,10 @@ static void VertexIntensity_Alien_Sense(RENDERVERTEX *renderVertexPtr)
 	renderVertexPtr->SpecularB = 0;
 }
 
+// VertexIntensity_Standard_Opt: a corner lit the usual way. A pre-lit shape starts from the colour its file gives each corner; each light
+// in range adds its colour, by how near it is and by how squarely the corner faces it (half of that and an eighth of the light, or an
+// eighth when it faces away), the sums held at their largest (LightSumHeld). Lights neither pre-lit nor marked LFlag_NoSpecular add a
+// shine too. A body on fire is drawn darker. The gun and the hands also get GunSunFacing. Kept in ColourIntensityArray.
 static void VertexIntensity_Standard_Opt(RENDERVERTEX *renderVertexPtr)
 {
 	int redI, greenI, blueI;
@@ -2297,6 +2460,7 @@ static void VertexIntensity_Standard_Opt(RENDERVERTEX *renderVertexPtr)
 	ColourIntensityArray[vertexNumber].SunFacing = sunFacing;
 }
 
+// VertexIntensity_FullBright: a corner at full light, white, with no shine.
 static void VertexIntensity_FullBright(RENDERVERTEX *renderVertexPtr)
 {
 	int vertexNumber = *VertexNumberPtr;
@@ -2314,6 +2478,8 @@ static void VertexIntensity_FullBright(RENDERVERTEX *renderVertexPtr)
 	ColourIntensityArray[vertexNumber].SpecularB = 0;
 }
 
+// VertexIntensity_DiscoInferno: a corner lit as VertexIntensity_Standard_Opt does, then its light and shine shared out between red, green
+// and blue by waves that cross the world on x, y and z and move with CloakingPhase (the DISCOINFERNO and TRIPTASTIC cheats).
 static void VertexIntensity_DiscoInferno(RENDERVERTEX *renderVertexPtr)
 {
 	int redI, greenI, blueI;
@@ -2513,6 +2679,8 @@ static void VertexIntensity_DiscoInferno(RENDERVERTEX *renderVertexPtr)
 	ColourIntensityArray[vertexNumber].SpecularB = specularB;
 }
 
+// VertexIntensity_Underwater: a corner lit as VertexIntensity_Standard_Opt does, with a blue shine of at least four times its depth, so
+// the far world fades to blue (the UNDERWATER cheat).
 static void VertexIntensity_Underwater(RENDERVERTEX *renderVertexPtr)
 {
 	int redI, greenI, blueI;
@@ -2705,6 +2873,8 @@ static void VertexIntensity_Underwater(RENDERVERTEX *renderVertexPtr)
 
 */
 
+// GetTxAnimArrayZ: the list of picture-animation sequences of polygon item of a shape, or nothing when the polygon is not animated or
+// the shape is not there. Every caller passes a number from a walk of the shape's polygons (item_num < numitems).
 int *GetTxAnimArrayZ(int shape, int item)
 {
 	int **item_array_ptr;
@@ -2748,6 +2918,7 @@ static TXANIMHEADER *FindTxAnimSequence(TXANIMHEADER **sequences, int sequence)
 	return sequences[sequence];
 }
 
+// GetTxAnimDataZ: sequence number sequence of that list, found by FindTxAnimSequence, or nothing when it is not there.
 TXANIMHEADER *GetTxAnimDataZ(int shape, int item, int sequence)
 {
 	TXANIMHEADER **txah_ptr;
@@ -2780,6 +2951,8 @@ TXANIMHEADER *GetTxAnimDataZ(int shape, int item, int sequence)
 
 */
 
+// GetTxAnimHeaderFromShape: copies the sequence a control block chose, from the shape into the block (see above), and gives it back.
+// With no such sequence it gives back nothing and the block's flags are 0, so nothing plays.
 TXANIMHEADER *GetTxAnimHeaderFromShape(TXACTRLBLK *taptr, int shape)
 {
 	TXANIMHEADER *txah = GetTxAnimDataZ(shape, taptr->tac_item, taptr->tac_sequence);
@@ -2811,6 +2984,8 @@ TXANIMHEADER *GetTxAnimHeaderFromShape(TXACTRLBLK *taptr, int shape)
 
 */
 
+// UpdateTxAnim: moves a playing animation on by this frame's time times its speed, backwards when it plays in reverse; at an end it
+// stops there (txa_flag_noloop) or goes round again.
 void UpdateTxAnim(TXANIMHEADER *txah)
 {
 	int UpdateRate;
@@ -2881,6 +3056,9 @@ void ControlTextureAnimation(DISPLAYBLOCK *dptr)
 	}
 }
 
+// CreateTxAnimUVArray: an animated polygon's places on its picture for this frame, into uv_array (maxpolypts pairs): the frame shown and
+// the next one blended by how far between them it is, turned and scaled by the frames' own turn and scale. The polygon's picture number
+// is set to the frame's (written into the shape data).
 void CreateTxAnimUVArray(int *txa_data, int *uv_array, int *shapeitemptr)
 {
 	TXANIMHEADER **txah_ptr;
@@ -3075,6 +3253,7 @@ void CreateTxAnimUVArray(int *txa_data, int *uv_array, int *shapeitemptr)
 
 */
 
+// ShapeSpritePointsInstr: a sprite's corners moved to the object's place in the view, into RotatedPts, not turned.
 void ShapeSpritePointsInstr(SHAPEINSTR *shapeinstrptr)
 {
 	int **shapeitemarrayptr = shapeinstrptr->sh_instr_data;
@@ -3098,13 +3277,17 @@ void ShapeSpritePointsInstr(SHAPEINSTR *shapeinstrptr)
 //bool IsSphereInFrustum(Sphere_t &sphere);
 
 extern bool RenderListTintNow;               // RenderList.cpp
-extern unsigned int RenderListTintColour;
+extern unsigned int RenderListTintColour;   // the colour of the mark (RenderList.cpp)
 extern unsigned int EditorSelectedColours[];  // d3d_render.cpp: the colour of each tinted block
 extern DISPLAYBLOCK *EditorSelectedBlocks[];   // d3d_render.cpp: the objects the level editor has selected (always none in the game)
-extern int EditorSelectedCount;
+extern int EditorSelectedCount;   // d3d_render.cpp: how many objects the editor has selected
 extern int EditorHiddenCount;                   // d3d_render.cpp: the level editor's hidden objects (always none in the game)
-extern bool EditorBlockIsHidden(const DISPLAYBLOCK *block);
+extern bool EditorBlockIsHidden(const DISPLAYBLOCK *block);   // d3d_render.cpp: whether the editor hid this object
 
+// AddShape: puts one object into the frame. It marks the editor's selected objects; takes a morph's or an animation's frame; chooses the
+// lighting; runs the picture animations. A wall that the fixed buffer draws stops there, giving only its shadows. Otherwise it sets the
+// view matrices for the object. A model made of parts goes to DoHModel (with the Alien's sense of life, and the heat vision's hot places,
+// first); anything else gets its lights and corners, its shadows, its polygons (ShapePipeline) and its effects.
 void AddShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 {
 	// An object the level editor has hidden is not drawn at all. Nothing here runs in the game.
@@ -3166,7 +3349,7 @@ void AddShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 
 		// A display block with no shape behind its number (a shape the game asked for by a name no loaded file holds) is drawn as nothing:
 		// everything below reads the shape's header. What made the block says so in the log (ShapeMissing_Say, chunk_load.h).
-		// (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+		// (Added 2026-12-01 for the AvP port.)
 		if (!shapeheaderptr) {
 			return;
 		}
@@ -3312,6 +3495,9 @@ void AddShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 	}
 }
 
+// DoAlienEnergyView: the Alien's sense of life on one body made of parts: a glow in its kind's colour (an Alien's, a Predator's or a
+// marine's, from what the body is, or for a stand-in or a corpse or a blown-off part from what it was) on each part big enough. An android,
+// an auto-gun, or anything else, gets none. A body melting into the ground glows less as it melts.
 void DoAlienEnergyView(DISPLAYBLOCK *dispPtr)
 {
 	HMODELCONTROLLER *controllerPtr = dispPtr->HModelControlBlock;
@@ -3325,7 +3511,7 @@ void DoAlienEnergyView(DISPLAYBLOCK *dispPtr)
 			switch (sbPtr->I_SBtype) {
 				// Every kind of alien glows in the alien colour: the alien itself (which is also the predalien and the praetorian),
 				// the facehugger and the queen. The facehugger and the queen used to have no line here, so they got the colour every
-				// body starts with, the marine's. The user's ruling, 2026-11-07: "they get the alien colour". Found through
+				// body starts with, the marine's. Since 2026-11-07 they get the alien colour. Found through
 				// Bobblen's avp-forever (commit 12e3cd1), rewritten.
 				case I_BehaviourAlien:
 				case I_BehaviourFaceHugger:
@@ -3434,6 +3620,8 @@ void DoAlienEnergyView(DISPLAYBLOCK *dispPtr)
 	D3D_DecalSystem_End();
 }
 
+// FindAlienEnergySource_Recursion: walks a model's parts, children first, and draws the glow (a particle twice the part's size) at each
+// part larger than the detail level's AlienEnergyViewThreshold.
 static void FindAlienEnergySource_Recursion(HMODELCONTROLLER *controllerPtr, SECTION_DATA *sectionDataPtr, unsigned int colour)
 {
 	/* KJL 16:29:40 10/02/98 - Recurse through hmodel */
@@ -3460,6 +3648,10 @@ static void FindAlienEnergySource_Recursion(HMODELCONTROLLER *controllerPtr, SEC
 	}
 }
 
+// AddHierarchicalShape: puts one part of a model into the frame (the gun, the bodies' parts), when it is inside the frustum: its picture
+// animations, its view matrices, its lights, its corners (squashed when it melts into the ground), its shadows, its polygons and its
+// effects. Under the PIPECLEANER and BALLSOFFIRE cheats the parts of a thing in play are not drawn, and BALLSOFFIRE puts flames in
+// their place (HandleObjectOnFire).
 void AddHierarchicalShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 {
 	// players gun, player, alien, predator models..
@@ -3474,7 +3666,7 @@ void AddHierarchicalShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 	shapeheaderptr = dptr->ObShapeData;
 
 	// A part of a model with no shape behind it is drawn as nothing, as AddShape draws a display block with none: everything below reads
-	// the shape's header. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+	// the shape's header. (Added 2026-12-01 for the AvP port.)
 	if (!shapeheaderptr) {
 		return;
 	}
@@ -3553,14 +3745,22 @@ void AddHierarchicalShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr)
 }
 
 
+// ViewMatrix: the camera's turn and place, three rows of four (TranslationSetup): a point times it is in the view.
 float ViewMatrix[12];
+// ObjectViewMatrix: an object's turn and place in the world, the same way (TranslateShapeVertices).
 float ObjectViewMatrix[12];
+// Source, Dest: the point in and the point out of TranslatePoint, shared by the functions below.
 float Source[3];
-float Dest[3];
+float Dest[3];   // see Source
 
+// p: how much the projection is stretched up and down (UpdateProjectionMatrix, d3d_render.cpp): 1, more while the Predator's vision
+// changes, and waving under the NAUSEA cheat.
 float p = 1.0f;
+// o: the same, across; 1, waving under the NAUSEA cheat.
 float o = 1.0f;
 
+// TranslationSetup: the camera of the view being drawn, for this frame: ViewMatrix from its turn and place (turned over under the MIRROR
+// cheat), p and o, then the renderer's view, projection and frustum.
 extern void TranslationSetup(void)
 {
 	VECTORCH v = Global_VDB_Ptr->VDB_World;
@@ -3613,6 +3813,7 @@ extern void TranslationSetup(void)
 	BuildFrustum();
 }
 
+// TranslatePoint: dest is source times matrix, three rows of four.
 static void TranslatePoint(const float *source, float *dest, const float *matrix)
 {
 	dest[0] = matrix[ 0] * source[0] + matrix[ 1] * source[1] + matrix[ 2] * source[2] + matrix[ 3];
@@ -3620,6 +3821,7 @@ static void TranslatePoint(const float *source, float *dest, const float *matrix
 	dest[2] = matrix[ 8] * source[0] + matrix[ 9] * source[1] + matrix[10] * source[2] + matrix[11];
 }
 
+// TranslatePointIntoViewspace: turns a point of the world into the view, in place, cut to whole numbers.
 void TranslatePointIntoViewspace(VECTORCH *pointPtr)
 {
 #ifndef USE_D3DVIEWTRANSFORM
@@ -3633,6 +3835,7 @@ void TranslatePointIntoViewspace(VECTORCH *pointPtr)
 #endif
 }
 
+// TranslatePointIntoViewspace2: the same, also when USE_D3DVIEWTRANSFORM is defined (it never is, so the two give the same answer).
 void TranslatePointIntoViewspace2(VECTORCH *pointPtr)
 {
 	Source[0] = (float)pointPtr->vx;
@@ -3644,6 +3847,7 @@ void TranslatePointIntoViewspace2(VECTORCH *pointPtr)
 	pointPtr->vz = (int)Dest[2];
 }
 
+// TranslatePointIntoViewspaceF: the same for a point in floating point, not cut.
 void TranslatePointIntoViewspaceF(VECTORCHF *pointPtr)
 {
 	float Dest[3];
@@ -3657,6 +3861,8 @@ void TranslatePointIntoViewspaceF(VECTORCHF *pointPtr)
 	pointPtr->vz = Dest[2];
 }
 
+// SquishPoints: a body melting into the ground: its corners turned and placed in the world, its height squashed down to its lowest point
+// by ObFlags2 (ONE_FIXED for none) and widened as it squashes, then turned into the view, into RotatedPts.
 void SquishPoints(SHAPEINSTR *shapeinstrptr)
 {
 	int **shapeitemarrayptr = shapeinstrptr->sh_instr_data;
@@ -3690,6 +3896,8 @@ void SquishPoints(SHAPEINSTR *shapeinstrptr)
 	}
 }
 
+// MorphPoints: a morphing shape's corners: the first shape's, the second's, or each blended between the two (into MorphedPts, which
+// Global_ShapePoints then points at), placed in the world and turned into the view, into RotatedPts.
 void MorphPoints(SHAPEINSTR *shapeinstrptr)
 {
 	VECTORCH *srcPtr;
@@ -3764,6 +3972,8 @@ void MorphPoints(SHAPEINSTR *shapeinstrptr)
 	}
 }
 
+// TranslateShapeVertices: a shape's corners into the view, into RotatedPts: moved by the object's place in the view when its corners
+// are already turned (ObFlag_ArbRot), else turned and placed in the world (ObjectViewMatrix) and then turned into the view.
 void TranslateShapeVertices(SHAPEINSTR *shapeinstrptr)
 {
 	VECTORCH *destPtr = RotatedPts;
@@ -3821,6 +4031,8 @@ void TranslateShapeVertices(SHAPEINSTR *shapeinstrptr)
 	}
 }
 
+// RenderDecal: draws one decal (a scorch, a hole, blood on a wall): its corners turned into the view, its picture places, drawn unclipped;
+// and its reflection too while the mirror is on.
 void RenderDecal(DECAL *decalPtr)
 {
 #ifndef USE_D3DVIEWTRANSFORM
@@ -3908,6 +4120,9 @@ void RenderDecal(DECAL *decalPtr)
 #endif
 }
 
+// RenderParticle: draws one particle as four corners round its place in the view. A streak (sparks, blood, the beams, tracers, the
+// flechettes) runs from its place to its Offset, widened by its size across the streak; anything else is a square of its size, turned
+// at random for a muzzle flash, and by CloakingPhase for smoke and flame. It goes on the list unclipped (AddParticle).
 void RenderParticle(PARTICLE *particlePtr)
 {
 	int particleSize = particlePtr->Size;
@@ -4113,6 +4328,7 @@ void RenderParticle(PARTICLE *particlePtr)
 	}
 }
 
+// RenderFlechetteParticle: the Predator pistol's flechette as two see-through triangles crossing along its way of flight, in its colour.
 extern void RenderFlechetteParticle(PARTICLE *particlePtr)
 {
 	VECTORCH vertices[5];
@@ -4259,6 +4475,7 @@ extern void RenderFlechetteParticle(PARTICLE *particlePtr)
 	} while (0);
 }
 
+// ParticlePolygon_Construct: a particle's four places on its picture, from ParticleDescription,, into VerticesBuffer.
 static void ParticlePolygon_Construct(PARTICLE *particlePtr)
 {
 	PARTICLE_DESC *particleDescPtr = &ParticleDescription[particlePtr->ParticleID];
@@ -4273,6 +4490,7 @@ static void ParticlePolygon_Construct(PARTICLE *particlePtr)
 	VerticesBuffer[3].V = particleDescPtr->EndV;
 }
 
+// RenderMirroredDecal: a decal's reflection: its corners mirrored at MirroringAxis and turned into the view, drawn unclipped.
 void RenderMirroredDecal(DECAL *decalPtr)
 {
 	VECTORCH translatedPosition;
@@ -4350,6 +4568,7 @@ void RenderMirroredDecal(DECAL *decalPtr)
 	}
 }
 
+// DecalPolygon_Construct: a decal's four places on its picture, from DecalDescription moved by its UOffset, into VerticesBuffer.
 static void DecalPolygon_Construct(DECAL *decalPtr)
 {
 	DECAL_DESC *decalDescPtr = &DecalDescription[decalPtr->DecalID];
@@ -4364,6 +4583,7 @@ static void DecalPolygon_Construct(DECAL *decalPtr)
 	VerticesBuffer[3].V = decalDescPtr->EndV;
 }
 
+// FindIntersectionWithYPlane: where the line from start along direction reaches the y already in intersection: fills in its x and z.
 void FindIntersectionWithYPlane(VECTORCH *startPtr, VECTORCH *directionPtr, VECTORCH *intersectionPtr)
 {
 	int lambda = DIV_FIXED(intersectionPtr->vy - startPtr->vy, directionPtr->vy);
@@ -4372,6 +4592,7 @@ void FindIntersectionWithYPlane(VECTORCH *startPtr, VECTORCH *directionPtr, VECT
 	//  textprint("%d %d %d\n",intersectionPtr->vx,intersectionPtr->vy,intersectionPtr->vz);
 }
 
+// FindZFromXYIntersection: where that line reaches the x already in intersection: fills in its z.
 void FindZFromXYIntersection(VECTORCH *startPtr, VECTORCH *directionPtr, VECTORCH *intersectionPtr)
 {
 	float a = (float)(intersectionPtr->vx - startPtr->vx);
@@ -4380,6 +4601,7 @@ void FindZFromXYIntersection(VECTORCH *startPtr, VECTORCH *directionPtr, VECTORC
 	//  textprint("%d %d %d\n",intersectionPtr->vx,intersectionPtr->vy,intersectionPtr->vz);
 }
 
+// ClearTranslucentPolyList: empties the list of see-through polygons, for a new frame.
 void ClearTranslucentPolyList(void)
 {
 	CurrentNumberOfTranslucentPolygons = 0;
@@ -4387,7 +4609,7 @@ void ClearTranslucentPolyList(void)
 
 // How many corners the see-through polygons waiting in the list will add to the main list when OutputTranslucentPolyList draws them, each its
 // own number of corners. AvPx's rain and waterfalls ask it before they write to the main list, and leave that room, so the game's own writer
-// never finds the list full and draws it out early (d3d_render.cpp AvPxMainList_RoomToLeave; added 2026-11-30 by Melanikus (Frost))
+// never finds the list full and draws it out early (d3d_render.cpp AvPxMainList_RoomToLeave; added 2026-11-30)
 int TranslucentPolygons_Corners(void)
 {
 	int corners = 0;
@@ -4400,6 +4622,8 @@ int TranslucentPolygons_Corners(void)
 	return corners;
 }
 
+// AddToTranslucentPolyList: keeps a see-through polygon (its corners and its header, and its farthest depth) to draw after the rest;
+// one that does not fit in the list is left out (see below).
 void AddToTranslucentPolyList(POLYHEADER *inputPolyPtr, RENDERVERTEX *renderVerticesPtr)
 {
 	// The list has a fixed size, and a level decides how many see-through polygons are in view. One that doesn't fit is left
@@ -4483,6 +4707,7 @@ static void OutputTheSeeThroughPolygons(bool withParticles)
 	}
 }
 
+// OutputTranslucentPolyList: draws the see-through polygons kept, farthest first, with the particles behind each (the game's way).
 void OutputTranslucentPolyList(void)
 {
 	OutputTheSeeThroughPolygons(true);
@@ -4494,7 +4719,10 @@ void OutputTranslucentPolyListWithoutParticles(void)
 	OutputTheSeeThroughPolygons(false);
 }
 
+// CubeOrient: no code reads it now.
 EULER CubeOrient = {0, 0, 0};
+// CuboidPolyVertexU, CuboidPolyVertexV: picture places for the four corners of a box's sides; only row 3 is read now
+// (RenderInsideAlienTongue).
 int CuboidPolyVertexU[][4] = {
 	{1, 1, 1, 1},
 
@@ -4505,7 +4733,7 @@ int CuboidPolyVertexU[][4] = {
 	{128, 128, 255, 255},
 };
 
-int CuboidPolyVertexV[][4] = {
+int CuboidPolyVertexV[][4] = {   // see CuboidPolyVertexU
 	{1, 1, 1, 1},
 
 	{127, 0, 0, 127},
@@ -4614,6 +4842,8 @@ void RenderMirrorSurface2(void)
 	D3D_ZBufferedGouraudTexturedPolygon_Output(&fakeHeader, /*RenderPolygon.Vertices*/&VerticesBuffer[0]);
 }
 
+// RenderWaterFall: a waterfall at one place, made of see-through pieces on a curve with a pool below: no code calls it now. Its
+// numbers (179450, 4742, 66572) are places in one level's world.
 void RenderWaterFall(int xOrigin, int yOrigin, int zOrigin)
 {
 	VECTORCH v[4];
@@ -4707,6 +4937,8 @@ void RenderWaterFall(int xOrigin, int yOrigin, int zOrigin)
 		}
 }
 
+// DrawWaterFallPoly: one piece of RenderWaterFall: its four corners turned into the view, pale blue, the cloudy picture moving down it,
+// kept with the see-through polygons.
 void DrawWaterFallPoly(VECTORCH *v)
 {
 	POLYHEADER fakeHeader;
@@ -4759,6 +4991,8 @@ void DrawWaterFallPoly(VECTORCH *v)
 	*/
 }
 
+// RenderPredatorTargetingSegment: one of the three pieces of the Predator's targeting triangle (hud.cpp), turned by theta and placed on
+// the smart sight's point, closer as scale grows; glowing white, or red with a second red edge once the target is locked (drawInRed).
 void RenderPredatorTargetingSegment(int theta, int scale, int drawInRed)
 {
 	VECTOR2D offset[4];
@@ -4769,15 +5003,15 @@ void RenderPredatorTargetingSegment(int theta, int scale, int drawInRed)
 
 	z = MUL_FIXED(MUL_FIXED(z, z), 2048);
 
-	// Modified 2026-11-10 by Melanikus for the AvP port (#179): the triangle's height has a 3/4. SmartTarget (targeting.cpp) puts the sight's
+	// Modified 2026-11-10 for the AvP port (#179): the triangle's height has a 3/4. SmartTarget (targeting.cpp) puts the sight's
 	// height on the screen at 4/3 of the plain sum, because the 1999 game drew its world 4/3 tall and drew this triangle in that same
 	// stretched space. This game draws the world without the stretch, through the same projection as this triangle (d3d.matProjection,
 	// which the list D3D_ZBufferedGouraudPolygon_Output fills is drawn with), so the 4/3 is taken off here, as the gun's aim takes it off
 	// (CalculateWhereGunIsPointing). Without it, the triangle stood 4/3 as far above or below the middle of the screen as its target, so
-	// it slid off the target as the Predator looked up or down (Bobblen147, on beta.1).
+	// it slid off the target as the Predator looked up or down (seen on beta.1).
 	// The first fix (2026-11-09) put this 3/4 in a second copy of this function, which was never compiled: it sat under
-	// #ifdef USE_D3DVIEWTRANSFORM, and nothing defines that. The copy is gone, so this is the only one. (Mel's note in it called the
-	// vertical error in widescreen "almost unnoticeable": that error was this 4/3.)
+	// #ifdef USE_D3DVIEWTRANSFORM, and nothing defines that. The copy is gone, so this is the only one. (A note in it called the
+	// vertical error in widescreen almost unnoticeable: that error was this 4/3.)
 	centreY = MUL_FIXED((((SmartTargetSightY-(ScreenDescriptorBlock.SDB_Height<<15)) / Global_VDB_Ptr->VDB_ProjY) * 3) / 4, z);
 	if (MIRROR_CHEATMODE) {
 		centreX = MUL_FIXED(( - (SmartTargetSightX-(ScreenDescriptorBlock.SDB_Width<<15))) / Global_VDB_Ptr->VDB_ProjX, z);
@@ -4786,7 +5020,7 @@ void RenderPredatorTargetingSegment(int theta, int scale, int drawInRed)
 		centreX = MUL_FIXED((SmartTargetSightX-(ScreenDescriptorBlock.SDB_Width<<15)) / Global_VDB_Ptr->VDB_ProjX, z);
 	}
 
-	// Modified 2026-11-10 by Melanikus for the AvP port (#179): the triangle's depth isn't multiplied by the zoom. The 1999 game zoomed by
+	// Modified 2026-11-10 for the AvP port (#179): the triangle's depth isn't multiplied by the zoom. The 1999 game zoomed by
 	// multiplying every depth in its world by CameraZoomScale (TranslationSetup's view matrix), and this triangle's with them, so the two
 	// stayed together. This game zooms through the projection's field of view instead (UpdateProjectionMatrix, d3d_render.cpp), for the
 	// world and for this triangle alike, and TranslationSetup no longer multiplies the world's depths. Multiplying this one alone put the
@@ -4926,6 +5160,8 @@ void RenderPredatorTargetingSegment(int theta, int scale, int drawInRed)
 	}
 }
 
+// RenderPredatorPlasmaCasterCharge: the plasma caster's charge as a glowing bar on the weapon, value of ONE_FIXED long, placed by the
+// weapon part's place and turn.
 void RenderPredatorPlasmaCasterCharge(int value, VECTORCH *worldOffsetPtr, MATRIXCH *orientationPtr)
 {
 	POLYHEADER fakeHeader;
@@ -5010,6 +5246,8 @@ void RenderPredatorPlasmaCasterCharge(int value, VECTORCH *worldOffsetPtr, MATRI
 	}
 }
 
+// RenderLightFlare: a glow (corona) of this colour round a point of the world, nothing when the point is closer than 64 in front of the
+// eye or behind it (AddCorona).
 void RenderLightFlare(VECTORCH *positionPtr, uint32_t colour)
 {
 	int z;
@@ -5076,6 +5314,8 @@ void RenderLightFlare(VECTORCH *positionPtr, uint32_t colour)
 
 #if VOLUMETRIC_FOG
 
+// FogValue: how much of the line from the eye to a corner lies inside the fog's ball (FogPosition, FogMagnitude). Built only when
+// VOLUMETRIC_FOG is 1, which it is not.
 int FogValue(VECTORCH *vertexPtr)
 {
 	float a, b, c, d, lMax, lMin;
@@ -5134,8 +5374,11 @@ int FogValue(VECTORCH *vertexPtr)
 }
 #endif
 
+// Alpha: no code reads it now.
 int Alpha[SPHERE_VERTICES];
 
+// RenderExplosionSurface: an explosion's ball, each of its triangles drawn: burning while it bursts, then a smoke cloud fading with its
+// life; white, green in night vision, purple in the Predator's visions.
 void RenderExplosionSurface(VOLUMETRIC_EXPLOSION *explosionPtr)
 {
 	int red, green, blue;
@@ -5309,6 +5552,8 @@ void RenderExplosionSurface(VOLUMETRIC_EXPLOSION *explosionPtr)
 	}
 }
 
+// RenderInsideAlienTongue: the inside of the Alien's tongue round the eye while it strikes (hud.cpp): four sides of a box ahead of the
+// eye in the view's own space, glowing with the tongue's picture, coming closer and brighter as offset grows to ONE_FIXED.
 void RenderInsideAlienTongue(int offset)
 {
 #define TONGUE_SCALE 1024
@@ -5385,19 +5630,23 @@ void RenderInsideAlienTongue(int offset)
 }
 
 #define OCTAVES 3
+// u, v: where each of the three cloud layers is on its picture, moved each frame by du, dv (set at random on the first RenderSky).
 int u[OCTAVES];
-int v[OCTAVES];
+int v[OCTAVES];   // see u
+// du, dv: how fast each layer drifts, faster for the finer layers.
 int du[OCTAVES];
-int dv[OCTAVES];
+int dv[OCTAVES];   // see du
 
+// skySetup: the layers have their places and drifts.
 bool skySetup = false;
 
+// SkyColour_R, _G, _B: the level's cloud colour, 0 to 255 after RenderSky holds it there (projload.cpp reads it from the level).
 int SkyColour_R = 200;
-int SkyColour_G = 200;
-int SkyColour_B = 200; 
+int SkyColour_G = 200;   // see SkyColour_R
+int SkyColour_B = 200;   // see SkyColour_R
 
-// THE CLOUDS TAKE THE SKY'S COLOUR (added 2026-12-14 for the AvP port, the pick relayed that day: "Air's colour, any star"; asked: "the
-// clouds are white when not illuminated, shouldn't they just reflect the atmosphere color?"). While a sun is up, under any kind of star,
+// THE CLOUDS TAKE THE SKY'S COLOUR (added 2026-12-14 for the AvP port: clouds that nothing lit were white; they take the air's colour,
+// under any star). While a sun is up, under any kind of star,
 // the level's own cloud colour is tinted by the colour the sky has this moment (sun_light.h SunLight_SkyFill: by day, at night, in a
 // pulsar's flash, with what the air's afterglow holds): each of red, green and blue times the sky's own share of it out of 255. So the
 // clouds take the sky's hue and go dark when nothing lights the sky, but are never brighter than the level made them. (The clouds are
@@ -5407,6 +5656,7 @@ int SkyColour_B = 200;
 // front of the sun takes from them (SunLight_CloudLight: dim in a total eclipse, never gone); with no sun the level's colour is dimmed here
 // by SunLight_CloudsLeft
 static int cloudColour[3] = { 200, 200, 200 };
+// cloudsFromTheSky: this frame's cloudColour came from the sky's light (a sun is up), not from the level's colour.
 static bool cloudsFromTheSky = false;
 
 // One corner of the sky's colour and how much it shows: the sky's colour in a plain view, green through the image intensifier, blue in
@@ -5442,7 +5692,7 @@ static void SkyCornerColour(RENDERVERTEX *corner, int alpha)
 	corner->A = alpha;
 }
 
-// THE SKY AS A DOME (asked for 2026-12-06: "make our clouds, sky a huge dome not a flat plane"; added for the AvP port). The game lays
+// THE SKY AS A DOME (added 2026-12-06 for the AvP port: the clouds and the sky as a huge dome, not a flat plane). The game lays
 // its clouds on a flat sheet 1000 units over the eye (kSkyHeight), and a flat sheet runs away to a thin line at the horizon. On a frame
 // lit per pixel the sheet is bent into a shell round the world instead, so the clouds curve down to meet the horizon; Gouraud is the
 // classic look and keeps the flat sheet. The shell is the one sunPass.fxh lays the banks in a lattice on (THE SKY IS A DOME there), so
@@ -5462,7 +5712,9 @@ static void SkyCornerColour(RENDERVERTEX *corner, int alpha)
 // filled on the Colony's roof, and the weapon and arms, drawn last, went to the card early and were see-through to the sun (found
 // 2026-12-06, "early flush" in the log).
 static float const kDomeRadius = 4.0f;   // the world's radius in heights of the cloud layer; sunPass.fxh's kDomeRadius is the same
+// kDomeRings: the rings round the eye (see above).
 static int const kDomeRings = 16;
+// kDomeSpokes: the spokes that cut them.
 static int const kDomeSpokes = 64;
 static int const kDomeCorners = 1 + kDomeRings * kDomeSpokes;                       // straight up, then each ring's: 1,025
 static int const kDomeTriangles = kDomeSpokes + (kDomeRings - 1) * kDomeSpokes * 2;  // one round the top for each spoke, two a piece below: 1,984
@@ -5613,6 +5865,9 @@ static void RenderSkyAsADome(POLYHEADER *header)
 	}
 }
 
+// RenderSky: the level's clouds: three layers drifting at their own speeds, in the level's colour (or the sky's, while a sun is up),
+// added over the sky without writing depth. Lit per pixel they are the dome above; with Gouraud, a flat sheet of 21 by 21 pieces 1000
+// over the eye.
 void RenderSky(void)
 {
 	POLYHEADER fakeHeader;
@@ -5750,6 +6005,7 @@ void RenderSky(void)
 	mainList->AddCommand(kCommandZWriteEnable);
 }
 
+// CreateStarArray: places the kNumStars stars at random round the eye, one ONE_FIXED away each, grey to white.
 void CreateStarArray(void)
 {
 	SetSeededFastRandom(FastRandom());
@@ -5851,6 +6107,8 @@ static unsigned int StarColourShown(unsigned int colour, float shown)
 	return (colour & 0xff000000u) | (red << 16) | (green << 8) | blue;
 }
 
+// RenderStarfield: draws every star a body of the star system does not hide, as a small particle round the eye, as bright as the sky
+// lets the stars show this moment (SkyLook_StarsShown).
 void RenderStarfield()
 {
 	int sizeX;
@@ -5968,12 +6226,14 @@ void RenderStarfield()
 }
 
 #if 0 // unused
+// The force field's points and InitForceField are under #if 0: not built, and nothing calls InitForceField.
 signed int ForceFieldPointDisplacement[15 * 3 + 1][16];
-signed int ForceFieldPointDisplacement2[15 * 3 + 1][16];
-signed int ForceFieldPointVelocity[15 * 3 + 1][16];
-unsigned char ForceFieldPointColour1[15 * 3 + 1][16];
-unsigned char ForceFieldPointColour2[15 * 3 + 1][16];
+signed int ForceFieldPointDisplacement2[15 * 3 + 1][16];   // not built (see above)
+signed int ForceFieldPointVelocity[15 * 3 + 1][16];   // not built
+unsigned char ForceFieldPointColour1[15 * 3 + 1][16];   // not built
+unsigned char ForceFieldPointColour2[15 * 3 + 1][16];   // not built
 
+// InitForceField: would set every point of the force field at rest; not built, and its one call (particle.cpp) is commented out.
 void InitForceField()
 {
 	for (int x = 0; x < 15 * 3 + 1; x++) {
@@ -5986,6 +6246,9 @@ void InitForceField()
 }
 #endif
 
+// LightIntensityAtPoint: how much light reaches a point of the world from every light of every object in play, by distance over
+// each light's range; at most ONE_FIXED, at least the level's ambience and never under 10 * 256. The game uses it for the light on the
+// player and for a marine's lamp.
 int LightIntensityAtPoint(VECTORCH *pointPtr)
 {
 	int intensity = 0;
@@ -6005,8 +6268,8 @@ int LightIntensityAtPoint(VECTORCH *pointPtr)
 				dist = Approximate3dMagnitude(&disp);
 
 				// It divides by the light's range, so only for a range above 0. A level that loads can still have a light of range 0 here: a
-				// level at a scale below 1 makes a range of 1 into 0 (R-RIF-2; the bounds trace, 2026-11-14), and such a light reaches nothing.
-				// It's asked first, so the division never depends on the distance being what it should be. (Added 2026-11-14 by Melanikus.)
+				// level at a scale below 1 makes a range of 1 into 0 (the bounds trace, 2026-11-14), and such a light reaches nothing.
+				// It's asked first, so the division never depends on the distance being what it should be. (Added 2026-11-14.)
 				if (lptr->LightRange > 0 && dist < lptr->LightRange) {
 					intensity = LightSumHeld(intensity, WideMulNarrowDiv(lptr->LightBright, lptr->LightRange - dist, lptr->LightRange));
 				}
@@ -6031,23 +6294,26 @@ int LightIntensityAtPoint(VECTORCH *pointPtr)
 
 // ---- toy-shadows ------------------------------------------------------------------------------------------------
 
-extern int ToyShadowsMode;
-extern int NumActiveLightElements;
-extern LIGHTELEMENT LightElementStorage[];
-extern int DrawingAReflection;
-extern bool gunLayer;
-extern int ToyShadowsLightsByPixel;
-extern int ToyShadowsMaxLights;
-extern int ToyShadowsMaxBrief;
-extern int LightScale;
-extern int ToyShadowsFlareCap;
-extern int ToyShadowsFlareReach;
-extern int ToyShadowsCasters;
-extern int ToyShadowsInMirror;
+extern int ToyShadowsMode;   // which shadow view is shown, kToyViewFinal for the real picture (d3d_render.cpp)
+extern int NumActiveLightElements;   // how many light elements (sparks, explosions) are lit (avpx/game/effects/lighting.cpp)
+extern LIGHTELEMENT LightElementStorage[];   // those light elements (lighting.cpp)
+extern int DrawingAReflection;   // the mirror's reflection is being drawn (view.cpp)
+extern bool gunLayer;   // the gun's and the hands' polygons are being drawn (d3d_render.cpp)
+extern int ToyShadowsLightsByPixel;   // chosen live lights leave the game's lighting and are added per pixel (d3d_render.cpp)
+extern int ToyShadowsMaxLights;   // -shadowlights=N: how many steady lights, 1 to 20 (d3d_render.cpp)
+extern int ToyShadowsMaxBrief;   // -shadowbrief=N: how many brief lights, 0 to 12 (d3d_render.cpp)
+extern int LightScale;   // what every light is multiplied by (view.cpp)
+extern int ToyShadowsFlareCap;   // -shadowflare=N: the brightest a flare's light gets, in percent (d3d_render.cpp)
+extern int ToyShadowsFlareReach;   // -shadowflarereach=N: how far a flare's light goes, in percent (d3d_render.cpp)
+extern int ToyShadowsCasters;   // -shadowcasters=N: what may cast shadows, 1 the level, 2 objects, 4 models (d3d_render.cpp)
+extern int ToyShadowsInMirror;   // a body part is being drawn again as its reflection (kzsort.cpp sets it)
 
+// toyMostLightsOnAnObject: the most lights one object has had, for the log (ToyShadows_NoteObjectLights).
 static int toyMostLightsOnAnObject = 0;
+// toyMostLightsInAFrame: the most active lights a frame has had, for the log's record line.
 static int toyMostLightsInAFrame = 0;
 
+// ToyShadows_NoteObjectLights: writes a log line each time an object has more lights than any before (only with the shadow views on).
 void ToyShadows_NoteObjectLights()
 {
 	if (ToyShadowsMode && NumLightSourcesForObject > toyMostLightsOnAnObject)
@@ -6064,18 +6330,23 @@ void ToyShadows_NoteObjectLights()
 // The camera and the view of the frame the polygons came from, kept for when the lights are chosen at the end of the frame.
 static float toyViewMatrix[12];
 static float samplesViewMatrix[12];  // the view of the frame before, which is the one its polygons were seen from. See light_choice.h
-extern LightChoiceSamples lightChoiceSamples;
-extern int StaticSceneOn;
-extern int ShadowLightsByNearest;
+extern LightChoiceSamples lightChoiceSamples;   // what was on screen, for choosing the lights that show the most (d3d_render.cpp)
+extern int StaticSceneOn;   // -staticscene: the walls drawn from the fixed buffer (avpx/renderer/direct3d9/static_scene.cpp)
+extern int ShadowLightsByNearest;   // -shadownearest: lights chosen by distance, as the game used to (d3d_render.cpp)
 static float toyCameraPlace[3];   // where the camera was when toyViewMatrix was kept
+// toyCameraWorld: the camera's place in the world when the lights were chosen.
 static VECTORCH toyCameraWorld;
 
 // Which modules ToyShadows_Collect took polygons from. Each module has a place here holding the number of the frame it was last
 // collected on, so nothing needs wiping between frames, and "was it collected?" is only "does its number match this frame's?".
 extern int ModuleArraySize;
+// toyModuleLastCollected: for each module, the collecting frame it last gave polygons on (see above).
 static std::vector<unsigned int> toyModuleLastCollected;
+// toyCollectingFrame: this collecting frame's number.
 static unsigned int toyCollectingFrame = 1;
 
+// ToyNoteModuleCollected: notes that a module gave polygons this frame (the list is sized again when the level's module count changes;
+// a module number outside it is not noted).
 static void ToyNoteModuleCollected(const MODULE *module)
 {
 	if (toyModuleLastCollected.size() != (size_t)ModuleArraySize)
@@ -6089,12 +6360,14 @@ static void ToyNoteModuleCollected(const MODULE *module)
 	}
 }
 
+// ToyModuleWasCollected: whether a module gave polygons this frame.
 static bool ToyModuleWasCollected(const MODULE *module)
 {
 	return module->m_index >= 0 && (size_t)module->m_index < toyModuleLastCollected.size()
 		&& toyModuleLastCollected[module->m_index] == toyCollectingFrame;
 }
 
+// ToyShadows_NextCollectingFrame: starts a new collecting frame, so every module reads as not collected.
 void ToyShadows_NextCollectingFrame()
 {
 	toyCollectingFrame++;
@@ -6106,6 +6379,7 @@ void ToyShadows_NextCollectingFrame()
 // been thrown away does no harm.
 static const int kToyStayQuarters = 3;
 
+// ToyFoundLight: a light found while the lights are gathered: what carries it, whether it comes first, its order and its distance.
 struct ToyFoundLight
 {
 	LIGHTBLOCK *light;
@@ -6121,20 +6395,28 @@ struct ToyFoundLight
 // nothing in a free place. These are only compared, never read through, for the reason kToyStayQuarters gives.
 static LIGHTBLOCK *lightInPlace[kToyMostLights];
 static bool placeHasPositions[kToyMostLights];   // whether the lamp in this place is one of those drawn from several positions
+// placesChangedLastFrame: how many places changed light on the last frame, for the log.
 static int placesChangedLastFrame = 0;
+// placesChangedSinceReport: how many since the last report line.
 static int placesChangedSinceReport = 0;
 
 // For the log, to tell walking past lights from a light flipping on and off the list: the lights that left most recently, and when. A light that
 // comes back soon after it left was flipping. Only compared, never read through.
 static const int kLightsLeftKept = 64;
+// kBackSoonFrames: a light back within this many frames of leaving counts as flipping.
 static const int kBackSoonFrames = 60;
+// lightsThatLeft: the latest kLightsLeftKept lights to leave the list, in a ring (nextLightThatLeft is the next to write).
 static LIGHTBLOCK *lightsThatLeft[kLightsLeftKept];
+// lightsLeftFrame: the frame (placesFrame) each of those left on.
 static unsigned int lightsLeftFrame[kLightsLeftKept];
+// nextLightThatLeft: where in the ring the next light that leaves goes.
 static int nextLightThatLeft = 0;
+// placesFrame: counts the frames the places were given out on.
 static unsigned int placesFrame = 0;
+// lightsBackSoon: how many lights came back soon after leaving since the last report.
 static int lightsBackSoon = 0;
 
-extern int ToyShadowsNearLights;
+extern int ToyShadowsNearLights;   // -shadownearlights=N: how many lights besides flares get several positions (d3d_render.cpp)
 
 // What the log says about the lights chosen most recently. These are copies, so the log never reads a light that may have gone.
 struct ToyChosenNote
@@ -6142,7 +6424,9 @@ struct ToyChosenNote
 	int distance, range, bright, flags;
 };
 
+// toyChosen: the log's copy of each place's light (ToyChosenNote).
 static ToyChosenNote toyChosen[kToyMostLights];
+// toyNumChosen: how many places the list of chosen lights uses this frame.
 static int toyNumChosen = 0;
 
 // A light that only lasts a moment: a muzzle flash, remade with a new brightness every frame, or a light element such as
@@ -6204,6 +6488,7 @@ static bool ToyLightCanReachTheView(const LIGHTBLOCK *light, bool hasAPlace)
 	return (fabs(view[0]) - view[2] * kWideSlope <= reach) && (fabs(view[1]) - view[2] * kWideSlope <= reach);
 }
 
+// ToyLightIsLit: whether a light gives anything: it has a brightness, a range above 0 and a colour.
 static bool ToyLightIsLit(const LIGHTBLOCK *light)
 {
 	return light->LightBright && light->LightRange > 0 && (light->RedScale || light->GreenScale || light->BlueScale);
@@ -6215,6 +6500,7 @@ static bool LightIsDarkForNow(const LIGHTBLOCK *light)
 	return !light->LightBright && light->LightRange > 0 && (light->RedScale || light->GreenScale || light->BlueScale);
 }
 
+// LightHasAPlace: whether a light is in one of the places of the list now.
 static bool LightHasAPlace(const LIGHTBLOCK *light)
 {
 	for (int place = 0; place < kToyMostLights; place++)
@@ -6228,6 +6514,7 @@ static bool LightHasAPlace(const LIGHTBLOCK *light)
 	return false;
 }
 
+// ToyDistanceToCamera: a light's distance from the camera (toyCameraWorld), roughly (Approximate3dMagnitude).
 static int ToyDistanceToCamera(const LIGHTBLOCK *light)
 {
 	VECTORCH toLight;
@@ -6275,15 +6562,16 @@ struct LightsLookedAt
 	int briefChosen;
 };
 
+// lightsThisFrame: what became of the lights the latest frame looked at.
 static LightsLookedAt lightsThisFrame;
 
 // Other marines' lamps as real lights, this frame: see ConsiderTheOtherLamps. Never in the game's own list of lights: that's what a marine's hit roll and the
 // player's stealth read, so a lamp there would change the game. These only ever go on the list of lights the pictures are drawn with.
 static LIGHTBLOCK otherLampLights[kLampMostReal];
-static float otherLampAims[kLampMostReal][3];
+static float otherLampAims[kLampMostReal][3];   // the way each one points
 static int otherLampNumbers[kLampMostReal];              // which of the lamps in other_lamps.h each one is
 static bool otherLampIsALight[kLampMostShown * 2];       // and which of those lamps really got a place on the list
-static int numOtherLampLights = 0;
+static int numOtherLampLights = 0;   // how many of them there are this frame
 
 // Which of those this is, or -1 for any other light
 static int OtherLampLightNumber(const LIGHTBLOCK *light)
@@ -6480,11 +6768,16 @@ static int KeepTheLightsThatShowMost(ToyFoundLight *found, int numFound, int mos
 // The lights chosen for this frame, already in the space the polygons are collected in. ToyShadows_ChooseLights works them out once
 // and the shadow pass reads this copy at the end of the frame, so the lighting and the pass always agree on the same list.
 static float toyChosenLights[kToyMostLights * kToyLightFloats];
+// toyChosenOwners: what carries each place's light, or nothing; the shadow pass reads a copy.
 static void const *toyChosenOwners[kToyMostLights];
+// toyLightsByPixel: the chosen live lights added per pixel this frame, toyNumLightsByPixel of them.
 static LIGHTBLOCK const *toyLightsByPixel[kToyMostLights];
+// toyRoomName: the log's copy of the name of the room the player is in.
 static char toyRoomName[32] = "none";
+// levelViewRan: a level was shown since ToyShadows_TakeViewRan was last asked.
 static bool levelViewRan = false;
 
+// ToyShadows_RoomName: the room's name, for the log.
 const char *ToyShadows_RoomName()
 {
 	return toyRoomName;
@@ -6505,11 +6798,12 @@ bool ToyShadows_TakeViewRan()
 	levelViewRan = false;
 	return ran;
 }
+// toyNumLightsByPixel: how many lights toyLightsByPixel holds.
 static int toyNumLightsByPixel = 0;
 
 // While shadows are on, a flare can still reach the game's lighting: one that wasn't chosen, which lights the room but casts no shadow, and
 // any flare on glass or in a mirror. At the game's own brightness it would turn white, because a new flare is so bright that all three colours
-// clip. So every flare is held to the cap, and stays the dim red the user chose. This only changes the number the lighting reads this frame:
+// clip. So every flare is held to the cap, and stays the dim red chosen for it. This only changes the number the lighting reads this frame:
 // UpdateObjectLights works that out afresh every frame from the flare's real brightness, so the flare itself isn't touched, and a save is
 // no different. A card that can't add lights per pixel is held to the cap as well, and so is Gouraud lighting with shadows on, so they get the dim red too. The OFF view
 // and the vision modes keep the game's own flares, except for the one frame after switching, while ToyShadowsLightsByPixel is still set.
@@ -6543,6 +6837,7 @@ static void ToyHoldFlaresToTheirCap()
 	}
 }
 
+// LightIsInPlaces: whether a light is in one of a list of places.
 static bool LightIsInPlaces(LIGHTBLOCK *const *places, const LIGHTBLOCK *light)
 {
 	for (int place = 0; place < kToyMostLights; place++)
@@ -6684,18 +6979,23 @@ static void PickLampsForPositions(const ToyFoundLight *chosen, int numChosen, co
 	}
 }
 
+// ToyShadows_WorldAxes: the world's three directions in the light list's space (defined below).
 void ToyShadows_WorldAxes(float *axes);
 
 // The marine's shoulder lamp as a real light: see shoulder_lamp.h. It belongs to nothing in the game, so the game's own lighting never hears of it, and it's only ever added per pixel. That's why it only goes on the list when lights are being added per pixel:
 // anywhere else it would be a shadow with no light to take away.
 static LIGHTBLOCK shoulderLampLight;
+// shoulderLampIsChosen: the shoulder lamp is one of this frame's chosen lights.
 static bool shoulderLampIsChosen = false;
 
+// ToyShadows_ShoulderLampIsChosen: whether it is.
 bool ToyShadows_ShoulderLampIsChosen()
 {
 	return shoulderLampIsChosen;
 }
 
+// ConsiderTheShoulderLamp: puts the marine's shoulder lamp on the list of found lights as a real light, placed and aimed from the eyes,
+// when lights are added per pixel and the lamp can be one (shoulder_lamp.h); most is the list's room.
 static void ConsiderTheShoulderLamp(ToyFoundLight *found, int *numFound, int most)
 {
 	// With the shadows off it is still the same real light, only without its shadow (modified 2026-12-21 for the AvP port: it was left out then, and the
@@ -6731,6 +7031,7 @@ static void ConsiderTheShoulderLamp(ToyFoundLight *found, int *numFound, int mos
 // the level is drawn, each wall a beam could meet is kept, and d3d_render.cpp draws the beams from those at the end of the frame. A frame
 // with no lamp shown keeps no walls and draws nothing, so it's drawn exactly as it was before there were beams.
 
+// LampBeam: one shown lamp's beam this frame: where it starts, its way, its strength and which lamp it is.
 struct LampBeam
 {
 	float from[3];
@@ -6743,11 +7044,16 @@ struct LampBeam
 // goes through them.
 static const int kLampBeamMostWalls = 4096;
 
+// lampBeams: this frame's beams, numLampBeams of them.
 static LampBeam lampBeams[kLampMostShown];
+// numLampBeams: how many beams there are.
 static int numLampBeams = 0;
+// lampBeamWalls: the walls near any beam this frame, numLampBeamWalls of them, which stop the beams' rays.
 static LampVolumeTriangle lampBeamWalls[kLampBeamMostWalls];
 static LampVolumeTriangle lampBeamWallsNearOne[kLampBeamMostWalls];   // the kept walls near the beam being made, so its rays test only those
+// numLampBeamWalls: how many walls are kept.
 static int numLampBeamWalls = 0;
+// lampBeamWallsLeftOut: how many walls did not fit, for the log.
 static int lampBeamWallsLeftOut = 0;
 
 // The beams only last a frame. The menus and the intro end their frames the same way a level does, without choosing any lights, so without this
@@ -6892,6 +7198,7 @@ static void LampBeams_TakeWalls(DISPLAYBLOCK *dptr, SHAPEHEADER *shapePtr)
 	}
 }
 
+// LampBeams_Count: how many beams there are this frame.
 int LampBeams_Count()
 {
 	return numLampBeams;
@@ -6929,17 +7236,19 @@ int LampBeams_Make(int which, LampVolumeVertex *vertices, unsigned short *indice
 	return LampVolume_Parts(triangles, air, pool, first);
 }
 
+// LampBeams_WallsKept: how many walls were kept for the beams.
 int LampBeams_WallsKept()
 {
 	return numLampBeamWalls;
 }
 
+// LampBeams_WallsLeftOut: how many were left out.
 int LampBeams_WallsLeftOut()
 {
 	return lampBeamWallsLeftOut;
 }
 
-// Puts the nearest of the shown lamps forward as real lights: the user's "real light, with shadows". They come first, so a lamp doesn't lose its place to a lamp on
+// Puts the nearest of the shown lamps forward as real lights, with shadows. They come first, so a lamp doesn't lose its place to a lamp on
 // the wall, and they leave the rest of the places to the level. Only with lights added per pixel, which is what draws them, and only with shadow volumes in this
 // view: with none, nothing stops a light, and a lamp would show what's on the other side of a wall.
 static void ConsiderTheOtherLamps(ToyFoundLight *found, int *numFound, int most)
@@ -7175,7 +7484,7 @@ void ToyShadows_ChooseLights()
 			// Only a flare has an order below 0. A flare's brightness is its seconds left divided by 4, from 4 down to nothing over
 			// 16 seconds, with a flicker on top. So it's capped: at 1.5 a flare holds steady, with no flicker, until its last 6
 			// seconds, and then fades out. The cap is also what gives a flare its look: its colour is a pink, and the game only
-			// makes it white by being so bright that all three colours clip. The user chose this dim red look, so don't raise it
+			// makes it white by being so bright that all three colours clip. This dim red look was chosen, so don't raise it
 			// to match the game.
 			if (chosen[i].order < 0)
 			{
@@ -7228,14 +7537,14 @@ void ToyShadows_ChooseLights()
 
 // The largest each number has reached since the game started, whichever frames they were on. This is the log's answer to how many lights there really are.
 static int mostInReach = 0;
-static int mostInReachFrame = 0;
-static char mostInReachRoom[sizeof(toyRoomName)] = "none";
-static int mostChosen = 0;
-static int mostSteady = 0;
-static int mostBrief = 0;
-static int framesNoted = 0;
-static int mostPasses = 0;
-static float mostMilliseconds = 0.0f;
+static int mostInReachFrame = 0;   // the frame it was on
+static char mostInReachRoom[sizeof(toyRoomName)] = "none";   // and the room
+static int mostChosen = 0;   // the most lights chosen
+static int mostSteady = 0;   // the most steady ones
+static int mostBrief = 0;   // the most brief ones
+static int framesNoted = 0;   // how many frames were noted
+static int mostPasses = 0;   // the most passes the shadow pass drew
+static float mostMilliseconds = 0.0f;   // the longest the shadow pass took
 
 // The shadow pass calls this at the end of every frame it finishes.
 void ShadowLights_NoteFrame(int frame, int passes, float milliseconds)
@@ -7320,13 +7629,16 @@ bool ToyShadows_LightIsByPixel(const LIGHTBLOCK *light)
 
 // The lights left out of the object being lit. Each one's LocalLP has been set for that object, the same as a light that stayed in.
 static LIGHTBLOCK *lightsLeftOut[kToyMostLights];
+// numLightsLeftOut: how many lights lightsLeftOut holds.
 static int numLightsLeftOut = 0;
 
+// PixelLights_ForgetLeftOut: empties the list of lights left out, for a new object.
 void PixelLights_ForgetLeftOut()
 {
 	numLightsLeftOut = 0;
 }
 
+// PixelLights_NoteLeftOut: adds a light left out of the object being lit; past kToyMostLights it is not noted.
 void PixelLights_NoteLeftOut(LIGHTBLOCK *light)
 {
 	if (numLightsLeftOut < kToyMostLights)
@@ -7335,6 +7647,7 @@ void PixelLights_NoteLeftOut(LIGHTBLOCK *light)
 	}
 }
 
+// AddUpTo255: value and more added, held at 255.
 static unsigned char AddUpTo255(unsigned char value, int more)
 {
 	int const total = value + more;
@@ -7405,8 +7718,8 @@ void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber)
 	corner->SpecularB = AddUpTo255(corner->SpecularB, glowBlue >> 10);
 }
 
-// THE WATER'S LIGHTS (added 2026-12-05 for the AvP port, a PROOF; asked for as "if we have pixel shader selected in AVPx it should render water with it, if they go
-// to gouraud drawn as now"). AvPx's water can be seen through, so it isn't in the surface pictures the light passes read, and no light is baked into it as into
+// THE WATER'S LIGHTS (added 2026-12-05 for the AvP port, a PROOF: with lighting by pixel chosen the water is lit by it, and with Gouraud
+// it is drawn as before). AvPx's water can be seen through, so it isn't in the surface pictures the light passes read, and no light is baked into it as into
 // a wall: lightWater.psh lights it on its own, a tile at a time, from this table (AvPxWater_DrawOnCard, d3d_render.cpp). Every light that lights the walls
 // beside it counts, each the way it lights them (lightShapes.fxh's shapes): the level's own lights, baked into the walls, with the bake's shape; the game's live
 // lights left in its own lighting, with its straight fade; and the lights added per pixel this frame, as they were chosen (a flare's own look, the player's lamp's
@@ -7416,11 +7729,12 @@ void PixelLights_LightSeeThroughCorner(RENDERVERTEX *corner, int vertexNumber)
 namespace
 {
 	float const kWaterShapeBaked = 0.0f;   // lightShapes.fxh's kShapeBaked, kShapeGame, kShapeFlare and kShapeCone
-	float const kWaterShapeGame = 1.0f;
-	float const kWaterShapeFlare = 2.0f;
-	float const kWaterShapeCone = 3.0f;
+	float const kWaterShapeGame = 1.0f;   // a light of the game's own kind
+	float const kWaterShapeFlare = 2.0f;   // a flare
+	float const kWaterShapeCone = 3.0f;   // the marine's own shoulder lamp, a cone
 	int const kWaterLightsWeighed = 256;   // the most lights weighed for one tile: any past them are left out, and counted
 
+	// WaterLightFound: a light found for a tile of the water: its place, colour and shape, and how strong it is there.
 	struct WaterLightFound
 	{
 		float place[4];    // x y z in the shaders' space, and one over its range
@@ -7599,11 +7913,13 @@ void ToyShadows_WorldAxes(float *axes)
 	}
 }
 
+// ToyShadows_ViewMatrix: the view kept when the lights were chosen, three rows of four.
 void ToyShadows_ViewMatrix(float *matrix)
 {
 	memcpy(matrix, toyViewMatrix, sizeof(toyViewMatrix));
 }
 
+// ToyShadows_CameraPlace: where the camera was then.
 void ToyShadows_CameraPlace(float *place)
 {
 	memcpy(place, toyCameraPlace, sizeof(toyCameraPlace));
@@ -7807,6 +8123,7 @@ static void ToyPlaneInWorld(const SurfacePolygon &polygon, const VECTORCH &place
 	plane[3] = polygon.distance + polygon.nx * (float)place.vx + polygon.ny * (float)place.vy + polygon.nz * (float)place.vz;
 }
 
+// ShadowReach_StartDrawnThing: the polygons added after this belong to a new thing on the list of what is drawn (d3d_render.cpp).
 void ShadowReach_StartDrawnThing(const void *owner);
 
 // Is this block staying where it is? One with no dynamics can't move by itself. Where it is doesn't matter here: a new place is simply a new shadow.
@@ -7861,6 +8178,7 @@ int ToyShadows_CornersInWorld(const void *shapePointer, int polygonNumber, const
 	return count;
 }
 
+// ToyModuleBallOnTheList: a module's ball turned to match the camera, in the numbers of the lights and polygons (defined below).
 static ShadowReachBall ToyModuleBallOnTheList(const MODULE *module);
 
 // A wall on the fixed buffer's route has no corners on the list, because it never went through the pipeline, so this is where its shadows are collected from.
@@ -7918,9 +8236,10 @@ int ToyShadows_PolygonInWorld(const void *shapePointer, int polygonNumber, const
 
 // ---- for the shoot tool, -shadowshoot: see shadow_shoot.cpp ----
 
-extern int maxshapes;
-extern fixed_t GunMuzzleSightX, GunMuzzleSightY;
+extern int maxshapes;   // how many places mainshapelist has (avpx/engine/world/compiled_shapes.cpp)
+extern fixed_t GunMuzzleSightX, GunMuzzleSightY;   // where on the screen the gun's muzzle points, 16.16 (avpx/game/hud/hud.cpp)
 
+// ShadowShoot_ShapeNumber: a shape's number in the level's list, or -1 when it is not there.
 int ShadowShoot_ShapeNumber(const void *shape)
 {
 	for (int i = 0; shape && i < maxshapes; i++)
@@ -8056,6 +8375,9 @@ void ShadowShoot_FindTarget(const float *direction, ShootTarget *target, const v
 	}
 }
 
+// ToyShadows_Collect: takes the lamp beams' walls from a shape (in any view), then puts its polygons on the shadow casters' list: only
+// in the normal view of the real picture, not for the gun, a reflection or a sprite, and only for a kind ToyShadowsCasters lets cast. Polygons
+// that are hidden, see-through or a corona are left out, and so is a polygon with a corner number outside the shape (from the file).
 void ToyShadows_Collect(DISPLAYBLOCK *dptr, SHAPEHEADER *shapePtr, int kind)
 {
 	// The beams' walls first, in any view, before the shadows' own tests leave
@@ -8167,11 +8489,13 @@ void ToyShadows_Collect(DISPLAYBLOCK *dptr, SHAPEHEADER *shapePtr, int kind)
 // A wall only reaches ToyShadows_Collect if it's drawn, so a wall that leaves the screen would stop casting, and its shadow would
 // vanish from what's still on screen. The code below finds those walls and adds them as casters that are never drawn.
 
+// ToyShadows_StartUnseenModule: starts a module of walls out of view, whose cast-only polygons follow; false when there is no room (d3d_render.cpp).
 bool ToyShadows_StartUnseenModule(const ShadowReachBall &ball);
+// ModuleShadowCanShow: whether a module's shadow could show, from any light on the list and any of its positions (d3d_render.cpp).
 bool ModuleShadowCanShow(const ShadowReachBall &ball, const float *lights, int numLights, const float *axes);
 
-extern int ToyShadowsLampSize;
-extern int ToyShadowsFlareSize;
+extern int ToyShadowsLampSize;   // -shadowlampsize=N: how wide a lamp's light is (d3d_render.cpp)
+extern int ToyShadowsFlareSize;   // -shadowflaresize=N: how wide a flare's light is (d3d_render.cpp)
 
 // The most polygons a frame adds here. It only matters for lights with a huge range, which can reach most of a level. If the log
 // shows exactly this many out of view, the limit was reached, and some walls were left out.
@@ -8197,6 +8521,7 @@ bool ModuleNeverMoves(const MODULE *module)
 	return !(module->m_mapptr->MapFlags & ObFlag_NotVis);
 }
 
+// ToyModuleCanCastUnseen: a module can cast while it is not drawn: it never moves and gave no polygons this frame.
 static bool ToyModuleCanCastUnseen(const MODULE *module)
 {
 	return ModuleNeverMoves(module) && !ToyModuleWasCollected(module);

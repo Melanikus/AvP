@@ -1,4 +1,4 @@
-// The rendering page of the menus, and the settings it keeps. Written 2026-11-05 by Melanikus for the AvP port. See view_settings.cpp.
+// The rendering page of the menus, and the settings it keeps. Written 2026-11-05 for the AvP port. See view_settings.cpp.
 
 #ifndef VIEW_SETTINGS_H
 #define VIEW_SETTINGS_H

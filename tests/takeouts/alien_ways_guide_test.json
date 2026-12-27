@@ -580,7 +580,7 @@
 			"changes": [
 				{
 					"file": "avpx/game/creatures/bh_near.cpp",
-					"from": "\tbool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Wander; modified 2026-11-11 by Melanikus (Third), #109)",
+					"from": "\tbool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Wander; modified 2026-11-11, #109)",
 					"to": "\tbool const onAWay = false;   // (Wander)"
 				}
 			]
@@ -620,7 +620,7 @@
 			"changes": [
 				{
 					"file": "avpx/game/creatures/bh_near.cpp",
-					"from": "\tbool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Hunt; modified 2026-11-11 by Melanikus (Third), #109)",
+					"from": "\tbool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Hunt; modified 2026-11-11, #109)",
 					"to": "\tbool const onAWay = false;   // (Hunt)"
 				}
 			]
@@ -660,7 +660,7 @@
 			"changes": [
 				{
 					"file": "avpx/game/creatures/bh_near.cpp",
-					"from": "\tbool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Hunt; modified 2026-11-11 by Melanikus (Third), #109)",
+					"from": "\tbool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Hunt; modified 2026-11-11, #109)",
 					"to": "\tbool const onAWay = (dynPtr->UseStandardGravity == 0);   // its way steers it this frame (Hunt)"
 				}
 			]
@@ -670,7 +670,7 @@
 			"changes": [
 				{
 					"file": "avpx/game/creatures/bh_near.cpp",
-					"from": "\tbool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Wander; modified 2026-11-11 by Melanikus (Third), #109)",
+					"from": "\tbool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Wander; modified 2026-11-11, #109)",
 					"to": "\tbool const onAWay = (dynPtr->UseStandardGravity == 0);   // its way steers it this frame (Wander)"
 				}
 			]

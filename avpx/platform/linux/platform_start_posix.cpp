@@ -11,8 +11,10 @@
 #include <string>
 #include <vector>
 
+// The game's start as winmain.cpp names it on this system
 extern int AvpxGameMain(HINSTANCE instance, HINSTANCE previous, LPTSTR commandLine, int show);
 
+// Not built (cmake builds main_posix.cpp instead): joins the words into one line and calls the game's start
 int main(int argc, char **argv)
 {
 	std::string line;

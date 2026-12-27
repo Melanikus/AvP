@@ -2,21 +2,21 @@
 //   how much of a body a gibbing message blows apart, as a game sends it (NetGibbFactorIsGood; gate 5, G8)
 //   how far a player looks up or down, as a game sends it (NetElevationIsGood, NetElevationMadeGood; gate 5, G2)
 //   a chat line has 1 to 253 letters, as a game sends it and the reader takes it: an empty one, or one of 254, stopped the reader (gate 5, G1)
-// Modified 2026-11-10 by Melanikus for the AvP port:
+// Modified 2026-11-10 for the AvP port:
 //   whether an address is on the player's home network (NetAddress_IsThisNetwork, #188), and who has asked about games lately
-//   (NetAddressHasRoom): both went the same day with the plain game (the owner's ruling for beta.2, "Everything over nyc3": every game
+//   (NetAddressHasRoom): both went the same day with the plain game (for beta.2, every game goes
 //   through a server's relay)
 //   in the mode that plays as single player, someone waits at a lift's far end only on its half of the shaft and near it, never
 //   by the size of the car's whole shape (NetLiftIsWaitingAtTheFarEnd, #189)
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   how long ago a joiner heard about a lift car is counted by the machine's own clock (NetLiftMsSince, #90)
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the table of refusal reasons has a place for each reason there is
-//   a message's parts can be held up against a short list of kinds, for the co-op lobby. Credit: Melanikus and Bobblen (the co-op
-//   campaign system follows Bobblen's avp-forever, rewritten)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+//   a message's parts can be held up against a short list of kinds, for the co-op lobby. Credit: the co-op
+//   campaign system follows Bobblen's avp-forever, rewritten
+// Modified 2026-11-06 for the AvP port:
 //   the difficulty a host says a campaign is at is checked
-// Checks on what arrives from other players' machines. Written 2026-11-06 by Melanikus for the AvP port.
+// Checks on what arrives from other players' machines. Written 2026-11-06 for the AvP port.
 //
 // Anyone on the network can send anything, so what's in a message is only something someone said until it's been checked. These are kept apart from the game's network code, and need none of its headers, so that a test can run them on their own.
 
@@ -62,8 +62,9 @@ static const unsigned long long kDropsLoggedInFull = 5;
 // Each reason needs a place of its own, or a stranger who sends other refused things first can choose which reasons share the last place, and
 // hide one flood behind another. tests/coop_lobby_test.cpp counts the reasons in the source, and fails if they get near this.
 static const int kMostRefusalReasons = 128;
-static const unsigned long long kRefusalsLoggedInFull = 20;
+static const unsigned long long kRefusalsLoggedInFull = 20;   // how many of each reason are logged in full, before only the powers of two (NetLogThisRefusal)
 
+// Each reason seen so far, kMostRefusalReasons at most, and how many times it has stopped a message.
 struct NetRefusalCounts
 {
 	const char *reasons[kMostRefusalReasons];
@@ -101,6 +102,7 @@ inline bool NetLevelIsOnItsList(int level, int listLength)
 	return level >= 0 && level < listLength;
 }
 
+// Counts one more drop, and says whether to log it: the first kDropsLoggedInFull, then each power of two (above).
 inline bool LogThisDrop(unsigned long long &count)
 {
 	count++;
@@ -141,6 +143,7 @@ struct NetPartRule
 	unsigned short mostEachSecond; // how many of these a client may send in a second, for a kind that costs every machine something. 0 means there's no limit.
 };
 
+// What NetCheckParts makes of a message's parts: all good, a kind there isn't, a kind only the host may send, or a part longer than what's left.
 enum NetPartsAnswer
 {
 	kNetPartsGood,
@@ -152,6 +155,7 @@ enum NetPartsAnswer
 // How long this part really is, for a kind whose length varies. It's told how many bytes there are, and it has at least the rule's bytes to look at. 0 means it doesn't fit.
 typedef size_t (*NetPartLength)(unsigned char kind, const unsigned char *part, size_t bytesLeft);
 
+// Walks a message's parts by the rules table: each one's kind has to be a kind there is, be one a client may send unless it came from the host, and fit in what's left, at the rule's own length or as lengthOf measures it.
 inline NetPartsAnswer NetCheckParts(const unsigned char *parts, size_t size, const NetPartRule *rules, size_t ruleCount, bool fromTheHost, NetPartLength lengthOf)
 {
 	size_t at = 0;
@@ -205,6 +209,7 @@ struct NetPartsSpent
 	int used[256];
 };
 
+// Whether one message's parts stay inside what this client may still spend this second, kind by kind; true spends them, and false, for the whole message, spends nothing.
 inline bool NetPartsFitTheBudget(const unsigned char *parts, size_t size, const NetPartRule *rules, size_t ruleCount, NetPartLength lengthOf, NetPartsSpent &spent, unsigned int now)
 {
 	if (now - spent.secondStarted >= 1000)
@@ -368,6 +373,7 @@ inline bool NetThisSecondHasRoom(unsigned int now, unsigned int *secondStarted, 
 // How many times over one hit may count, in the game's fixed point. The damage sums go round a loop this many times, and a negative number would go round about four billion. A real hit is well under this: 65536 is once.
 static const int kNetMostDamageMultiple = 65536 * 1000;
 
+// Whether a hit's multiple is one a game sends: 0 to kNetMostDamageMultiple.
 inline bool NetDamageMultipleIsGood(int multiple)
 {
 	return multiple >= 0 && multiple <= kNetMostDamageMultiple;
@@ -378,6 +384,7 @@ inline bool NetDamageMultipleIsGood(int multiple)
 // with no letters is never sent either. Both used to pass this check, and the reader then stopped on its LOCALASSERT.
 static const size_t kNetMostChatLetters = 253;
 
+// A chat part's length, its zero included (above); 0 if it isn't a line.
 inline size_t NetChatPartLength(const unsigned char *part, size_t bytesLeft)
 {
 	for (size_t i = 1; i < bytesLeft && i <= kNetMostChatLetters + 1; i++)
@@ -396,8 +403,9 @@ inline size_t NetChatPartLength(const unsigned char *part, size_t bytesLeft)
 // the view between them), so 0 to 1024 or 3072 to 4095, and a ghost's gun is posed from it by ExtractTimerFromElevation (pldghost.cpp), which
 // takes nothing else. A message with any other number is something no game sends.
 static const int kNetElevationQuarterTurn = 1024;
-static const int kNetElevationWholeTurn = 4096;
+static const int kNetElevationWholeTurn = 4096;   // a whole turn: the elevation counts from 0 to this, less one
 
+// Whether an elevation is one a game sends: up to a quarter turn either way (above).
 inline bool NetElevationIsGood(int elevation)
 {
 	return (elevation >= 0 && elevation <= kNetElevationQuarterTurn) || (elevation >= kNetElevationWholeTurn - kNetElevationQuarterTurn && elevation < kNetElevationWholeTurn);
@@ -423,6 +431,7 @@ inline int NetElevationMadeGood(int elevation)
 // plus to turn into, so a message with any number outside these is refused before that.
 static const int kNetMostGibbFactor = 65536;
 
+// Whether a gibbing message's factor is one a game sends: -65536 to 65536 (above).
 inline bool NetGibbFactorIsGood(int factor)
 {
 	return factor >= -kNetMostGibbFactor && factor <= kNetMostGibbFactor;
@@ -523,6 +532,7 @@ inline bool NetCampaignMoveIsGood(int campaign, int place, int campaignNow, int 
 // to the host, unless it came from the host in the first place.
 enum NetBreakableHit { kNetHitIsIgnored, kNetHitGoesToTheHost, kNetHitCounts };
 
+// What happens to a hit on a breakable track object (above), by the game's mode and who sent it.
 inline NetBreakableHit NetBreakableHitGoes(bool inNetworkGame, bool sameAsSinglePlayer, bool isAClient, bool cameFromTheHost)
 {
 	if (!inNetworkGame)

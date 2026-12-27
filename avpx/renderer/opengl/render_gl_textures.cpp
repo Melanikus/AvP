@@ -40,12 +40,17 @@
 #include <string>
 #include <vector>
 
+// Whether the game running is the demo (the game's own answer)
 extern bool IsDemoVersion();
+// The font of the intro screens, whose picture is made here from its bytes
 extern AVPIndexedFont IntroFont_Light;
 
+// What the pictures' file keeps for itself: the picture on each stage, how each stage wraps, and how many pictures were made
 namespace
 {
+	// The most stages a picture may be set on
 	const uint32_t kMaxTextureStages = 8;
+	// The picture number that means "not known": what a stage holds before anything is set on it, or after it is forgotten
 	texID_t const kTextureNotKnown = (texID_t)-1;
 
 	// byte order of an A8R8G8B8 picture in memory, as the game writes it
@@ -57,14 +62,19 @@ namespace
 		BO_ALPHA
 	};
 
+	// The picture the game last set on each stage
 	texID_t setTexture[kMaxTextureStages] = { kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown, kTextureNotKnown };
+	// How each stage's picture wraps at its edges: repeated or clamped
 	TEXTURE_ADDRESS_MODE wrapOfStage[kMaxTextureStages] = { TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP, TEXTURE_WRAP };
 
 	// How many pictures were made and how many bytes they hold, said in the log every 64 pictures, so a log shows the level's pictures reached OpenGL
 	uint32_t picturesMade = 0;
+	// The bytes of the pictures made so far
 	uint64_t bytesMade = 0;
+	// How many pictures were refused
 	uint32_t picturesRefused = 0;
 
+	// The renderer's picture a game Texture holds
 	GLPicture *PictureOf(const Texture &texture)
 	{
 		return reinterpret_cast<GLPicture *>(texture.texture);
@@ -131,7 +141,9 @@ namespace
 	// put on stage 0 as a picture the renderer holds itself (RenderGL_SetStagePicture), so the next picture the game sets on stage 0 takes it off (BindOnStage), as a
 	// Direct3D SetTexture takes the plain texture off.
 	GLPicture *plainPicture = 0;
+	// The colour (0xAARRGGBB, plus 1) the plain picture was last written with; 0 before it is made
 	uint32_t plainColour = 0;
+	// Whether the plain picture is what stage 0 holds now
 	bool plainIsOnStageZero = false;
 
 	// OpenGL's own wrap word for the game's
@@ -170,16 +182,19 @@ namespace
 	}
 }
 
+// The OpenGL texture name of one of the game's pictures by its number; 0 for a number it does not have
 unsigned int RenderGL_PictureName(texID_t picture)
 {
 	return GLPicture_Name(PictureOfNumber(picture));
 }
 
+// The OpenGL texture name of the picture set on a stage; 0 for none or a stage that is not one
 unsigned int RenderGL_StagePictureName(uint32_t stage)
 {
 	return stage < kMaxTextureStages ? GLPicture_Name(PictureOfNumber(setTexture[stage])) : 0;
 }
 
+// Whether the picture on a stage is clamped at its edges (true) or repeated (false)
 bool RenderGL_StageIsClamped(uint32_t stage)
 {
 	return stage < kMaxTextureStages && wrapOfStage[stage] == TEXTURE_CLAMP;
@@ -196,6 +211,7 @@ void NoteTextureUse(texID_t textureID)
 	}
 }
 
+// Sets a picture on a stage (0 to 7); false, and says so on the console, for a stage that is not one. Does nothing when it is set already.
 bool R_SetTexture(uint32_t stage, texID_t textureID)
 {
 	if (stage > kMaxTextureStages - 1)
@@ -224,6 +240,7 @@ void R_ForgetTexture(uint32_t stage)
 	}
 }
 
+// Takes a picture off every stage that holds it, because the picture is going
 void R_UnsetTexture(texID_t textureID)
 {
 	for (uint32_t stage = 0; stage < kMaxTextureStages; stage++)
@@ -247,6 +264,7 @@ void R_StraightSetPicture(uint32_t stage, texID_t textureID, enum TEXTURE_ADDRES
 	BindOnStage(stage, textureID);
 }
 
+// Changes how a stage wraps its picture; the picture on stage 0 takes the new wrap at once
 void ChangeTextureAddressMode(uint32_t samplerIndex, enum TEXTURE_ADDRESS_MODE textureAddressMode)
 {
 	if (samplerIndex >= kMaxTextureStages || wrapOfStage[samplerIndex] == textureAddressMode)
@@ -263,6 +281,7 @@ void ChangeTextureAddressMode(uint32_t samplerIndex, enum TEXTURE_ADDRESS_MODE t
 	}
 }
 
+// Makes a picture of 8, 16 or 32 bits a pixel for the game to write. A picture drawn into (render target) is not made here. False, with a message, for a usage or a bit count that is not one, when there is no context, or when the picture is refused.
 bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enum TextureUsage usageType, Texture &texture)
 {
 	// ensure this will be 0 unless we successfully create it
@@ -293,6 +312,7 @@ bool R_CreateTexture(uint32_t width, uint32_t height, uint32_t bitsPerPixel, enu
 	return TheContextIsThere("R_CreateTexture") && MakeInto(width, height, bitsPerPixel, 1, false, usageType, texture);
 }
 
+// Lets a picture go and takes it off any stage that holds it
 void R_ReleaseTexture(Texture &texture)
 {
 	if (texture.texture)
@@ -315,6 +335,7 @@ void R_ReleaseTexture(Texture &texture)
 	}
 }
 
+// Opens the picture's bytes for writing: gives the bytes and the pitch. False, with a message, for a lock type that is not one or a picture already open.
 bool R_LockTexture(Texture &texture, uint8_t **data, uint32_t *pitch, enum TextureLock lockType)
 {
 	if (lockType != TextureLock_Normal && lockType != TextureLock_Discard)
@@ -334,6 +355,7 @@ bool R_LockTexture(Texture &texture, uint8_t **data, uint32_t *pitch, enum Textu
 	return true;
 }
 
+// Closes the picture and sends its bytes to the card. False, with a message, when the picture is not open or the card refused.
 bool R_UnlockTexture(Texture &texture)
 {
 	if (!texture.texture || !PlatformGL_IsReady() || !GLPicture_Unlock(PictureOf(texture), 0))
@@ -371,6 +393,7 @@ bool R_CreateDxt5TextureWithCopies(uint32_t width, uint32_t height, uint32_t lev
 	return true;
 }
 
+// Opens one smaller copy of a picture for writing: its bytes and pitch. False when the copy is not there or is open already.
 bool R_LockTextureCopy(Texture &texture, uint32_t level, uint8_t **data, uint32_t *pitch)
 {
 	if (!texture.texture || !GLPicture_Lock(PictureOf(texture), level, data, pitch))
@@ -382,6 +405,7 @@ bool R_LockTextureCopy(Texture &texture, uint32_t level, uint8_t **data, uint32_
 	return true;
 }
 
+// Closes one smaller copy and sends its bytes to the card
 bool R_UnlockTextureCopy(Texture &texture, uint32_t level)
 {
 	if (!texture.texture || !PlatformGL_IsReady() || !GLPicture_Unlock(PictureOf(texture), level))
@@ -621,15 +645,18 @@ void DeRedTexture(Texture &texture)
 // was made from, made again when the version moves. Each is put on stage 0 as a picture the renderer holds itself (the same mark as the plain picture's), so the game's next picture on stage 0 takes it off.
 namespace
 {
+	// One of the level editor's own pictures on the card, and the version of the editor's picture it was made from
 	struct EditorCardPicture
 	{
 		GLPicture *picture = 0;
 		unsigned int version = 0;
 	};
 
+	// The editor's pictures on the card, by their number
 	EditorCardPicture editorOnCard[kEditorMostPictures];
 }
 
+// Puts one of the level editor's pictures (numbers 0xAARRGGBB, top row first) on stage 0, stretched over the card's power-of-two sides and made again when its version changes. False for no window, a number that is not one or a size under 1, or when the picture cannot be made.
 bool R_SetEditorPictureOnStage(int number, unsigned int version, const unsigned int *argb, int width, int height)
 {
 	if (!PlatformGL_IsReady() || number < 0 || number >= kEditorMostPictures || !argb || width <= 0 || height <= 0)

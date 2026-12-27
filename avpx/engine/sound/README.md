@@ -21,6 +21,24 @@ library for sound.
 
 A good file to start with is `avpx/engine/sound/psnd.h`: it lists what the rest of the game may ask of the sound system.
 
+## How it runs
+
+At the start of the game `SoundSys_Start` (`avpx/engine/sound/psnd.cpp`) asks the lower layer to start OpenAL (`PlatStartSoundSys`), and `LoadSounds` (`avpx/engine/sound/psndproj.cpp`) loads the game's own sounds from its sound bank, with the WAV checks of `avpx/engine/sound/wav_chunks.h`. A level then asks for the sounds its file names through `GetSound` (`avpx/engine/sound/jsndsup.cpp`), which loads each once and counts who uses it. To play a sound, the game calls `Sound_Play`; the upper layer finds a place for it in its table of playing sounds, stops a sound of lower priority if the table is full, and asks the lower layer to play it on an OpenAL source. Each frame `SoundSys_Management` ends the sounds that have stopped and updates the 3D ones, and the lower layer moves OpenAL's listener to where the player is (`PlatUpdatePlayer`). Music and a film's sound are streams (`avpx/engine/sound/openal_stream.cpp`): the user writes pieces of sound into free buffers, and the stream's own thread takes back the buffers OpenAL has played. `SoundSys_End` stops everything and closes OpenAL.
+
+```
+the game
+   |-- SoundSys_Start ----> PlatStartSoundSys: OpenAL opens   (psnd.cpp, openal_audio.cpp)
+   |-- LoadSounds --------> the sound bank, each WAV checked   (psndproj.cpp, wav_chunks.h)
+   |-- GetSound / LoseSound: the sounds a level names, shared  (jsndsup.cpp)
+   |-- Sound_Play --------> a place in ActiveSounds -> PlatPlaySound -> an OpenAL source
+   |-- each frame: SoundSys_Management, PlatUpdatePlayer   (the listener follows the player)
+   |-- Music_Check -------> a Bink file played for its sound only   (MusicPlayer.cpp)
+   '-- SoundSys_End ------> stop all, close OpenAL
+a stream (music, a film's sound)
+   user: WriteData -> a free buffer -> queued on the source
+   stream's thread: takes back each played buffer, so it is free again
+```
+
 ## Good to know
 
 - The game plays its sounds through the upper layer (`Sound_Play` in `psnd.h`). OpenAL's own functions are called only in

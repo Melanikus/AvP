@@ -1,4 +1,4 @@
-// Lighting each pixel from the surface pictures. Written 2026-11-04 by Melanikus for the AvP port.
+// Lighting each pixel from the surface pictures. Written 2026-11-04 for the AvP port.
 // See pixel_lights.cpp for how it works. Include this after 3dc.h and kshape.h, which it takes LIGHTBLOCK and RENDERVERTEX from.
 
 #ifndef PIXEL_LIGHTS_H
@@ -9,6 +9,7 @@
 #include "os_header.h"
 struct IDirect3DDevice9;
 struct IDirect3DTexture9;
+// LPDIRECT3DDEVICE9: Direct3D 9's name for a pointer to the device, named here only, so this header needs no DirectX header.
 typedef struct IDirect3DDevice9 *LPDIRECT3DDEVICE9;
 
 // Whether lights can be worked out from the pictures, making what's needed the first time it's asked. If this is false, no light may leave
@@ -50,11 +51,14 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 // THE PULSAR'S OWN LENS (pixel_lights.cpp): the pulsar's own picture, drawn on between Begin (false: not this frame) and End,
 // then bent round the hole and added to the frame by PixelLights_LensBody, with lightLensBody.psh's twenty-eight numbers (c1 to c7)
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
+// PixelLights_BodyPictureEnd: ends the pulsar's own picture and puts back the screen drawn on before (see above).
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
+// PixelLights_LensBody: the pulsar bent round the black hole and added to the frame (see above).
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
 // THE AURORA (avpx/game/weather-water/aurora_sums.h, sun_light.cpp DrawTheAurora): its pass over the whole screen, on the sky only, added to the frame, with
 // lightSkyAurora.psh's thirty-two numbers (c1 to c8)
 void PixelLights_AddAurora(LPDIRECT3DDEVICE9 device, const float *numbers);
+// PixelLights_AddLight: one light added per pixel onto the frame, less what its shadows block (the mask), with soft shadow edges.
 void PixelLights_AddLight(LPDIRECT3DDEVICE9 device, const float *light, IDirect3DTexture9 *mask, IDirect3DTexture9 *depth, float softWidth, float softStaysWideTo);
 
 // Sends the lamp's look (c26 and c27: LampCone and LampFall in lightShapes.fxh) to the shader that's ready, for a shader drawn outside this file that
@@ -65,6 +69,7 @@ void PixelLights_SetLampLook(LPDIRECT3DDEVICE9 device);
 // LightSourcesInRangeOfObject tells this which lights it left out of the object it's working on, because they're being added per pixel.
 // These three are kshape.cpp's, so every renderer has them (moved there from this file 2026-12-15 for the AvP port).
 void PixelLights_ForgetLeftOut();
+// PixelLights_NoteLeftOut: notes a light that was left out of the game's own sum because it is added per pixel.
 void PixelLights_NoteLeftOut(LIGHTBLOCK *light);
 
 // A polygon you can see through isn't in the surface pictures, so per-pixel lights never reach it. This gives one corner of it back the

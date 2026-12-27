@@ -1,4 +1,4 @@
-// Hudson's map of a level, made from what his lidar finds. Written 2026-11-05 by Melanikus for the AvP port. hudson_nav_graph.h says what it is.
+// Hudson's map of a level, made from what his lidar finds. Written 2026-11-05 for the AvP port. hudson_nav_graph.h says what it is.
 
 #include "hudson_nav_graph.h"
 #include "hudson_nav_plan.h"
@@ -9,6 +9,7 @@
 
 // The eight ways round, in strides along x and z
 static int const kWayX[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+// The z part of each of the eight ways round, in strides, in the same order as kWayX.
 static int const kWayZ[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
 
 // Which place on the grid a number is in. Rounded down, whichever side of zero it's on.
@@ -25,11 +26,13 @@ static int MiddleOfGrid(int grid)
 	return grid * kHudsonNavGridStep + kHudsonNavGridStep / 2;
 }
 
+// One number for a place on the grid, from its x and z, to find the spots on it.
 static uint64_t ColumnKey(int gridX, int gridZ)
 {
 	return ((uint64_t)(uint32_t)gridX << 32) | (uint32_t)gridZ;
 }
 
+// Makes an empty map.
 HudsonNavGraph::HudsonNavGraph()
 {
 	Clear();
@@ -38,6 +41,7 @@ HudsonNavGraph::HudsonNavGraph()
 // How many of the grid's places to look at for each ray a frame would be allowed. Looking at a place costs far less than a ray.
 static int const kGridPlacesForARay = 64;
 
+// If the grid is finding the way, the floor it took for where he is going, which is what arriving has to be measured against.
 bool HudsonNavGraph::GridGoalFloor(int *y) const
 {
 	if (!searchIsOnTheGrid || !gridToUse || !gridToUse->Ready() || !gridToUse->GoalWasFound())
@@ -49,6 +53,7 @@ bool HudsonNavGraph::GridGoalFloor(int *y) const
 	return true;
 }
 
+// Forgets everything: a new level is a new map.
 void HudsonNavGraph::Clear()
 {
 	gridToUse = 0;
@@ -74,6 +79,7 @@ void HudsonNavGraph::Clear()
 	raysThisWork = 0;
 }
 
+// Sends one ray through the rays, and counts it.
 HudsonNavRayAnswer HudsonNavGraph::Ray(HudsonNavRays &rays, int x, int y, int z, int directionX, int directionY, int directionZ, int longest)
 {
 	raysUsed++;
@@ -296,6 +302,7 @@ void HudsonNavGraph::TryStep(HudsonNavRays &rays, int number, int way)
 	nodes[number].next[way] = spot;
 }
 
+// Looks at one spot: tries a step from it each of the eight ways round, and notes which search looked at it.
 void HudsonNavGraph::LookAt(HudsonNavRays &rays, int number)
 {
 	for (int way = 0; way < 8; way++)
@@ -316,6 +323,7 @@ double HudsonNavGraph::GuessFrom(int number) const
 	return sqrt(x * x + y * y + z * z);
 }
 
+// The spot of this number, for anything that wants to look at the map. A number that is not a spot gives one with no ways out of it, at the origin.
 HudsonNavSpot HudsonNavGraph::SpotAt(size_t number) const
 {
 	HudsonNavSpot spot = { 0, 0, 0, false, { -1, -1, -1, -1, -1, -1, -1, -1 }, 0, 0 };
@@ -340,6 +348,7 @@ HudsonNavSpot HudsonNavGraph::SpotAt(size_t number) const
 	return spot;
 }
 
+// Starts looking for a way between two places, each at floor height. The spots it knows are kept, but each is looked at again, because a door may have opened since.
 void HudsonNavGraph::StartSearch(int fromX, int fromY, int fromZ, int goalX, int goalY, int goalZ)
 {
 	waiting = std::priority_queue<Waiting>();
@@ -388,6 +397,7 @@ void HudsonNavGraph::StartSearch(int fromX, int fromY, int fromZ, int goalX, int
 	waiting.push(first);
 }
 
+// Makes the way from the chain of spots that led to the last one, from where it started to where it was going.
 void HudsonNavGraph::MakeTheWay(int lastNode)
 {
 	way.clear();
@@ -407,6 +417,7 @@ void HudsonNavGraph::MakeTheWay(int lastNode)
 	alongTheWay = 0;
 }
 
+// Carries on looking for the way, using about the number of rays allowed, and says how the search stands.
 HudsonNavSearch HudsonNavGraph::Work(HudsonNavRays &rays, int raysAllowed)
 {
 	if (!searching)
@@ -527,6 +538,7 @@ HudsonNavSearch HudsonNavGraph::Work(HudsonNavRays &rays, int raysAllowed)
 	return kHudsonNavNoWay;
 }
 
+// Whether both rays, at the knee and at the head, get from one place to another at floor height. Doors count as in the way unless doorsCount is false.
 bool HudsonNavGraph::LineIsClear(HudsonNavRays &rays, int fromX, int fromY, int fromZ, int goalX, int goalZ, bool doorsCount)
 {
 	double const acrossX = (double)goalX - fromX;
@@ -556,6 +568,7 @@ bool HudsonNavGraph::LineIsClear(HudsonNavRays &rays, int fromX, int fromY, int 
 	return true;
 }
 
+// Whether there is floor all the way along a line, no lower than a step, a ray straight down each stride, up to mostStrides of them.
 bool HudsonNavGraph::LineHasFloor(HudsonNavRays &rays, int fromX, int fromY, int fromZ, int goalX, int goalZ, int mostStrides)
 {
 	(void)fromZ;
@@ -594,6 +607,7 @@ bool HudsonNavGraph::LineHasFloor(HudsonNavRays &rays, int fromX, int fromY, int
 	return true;
 }
 
+// Whether the line is clear (doors not counted as in the way) and also clear for his width: two more rays at the knee, each as far to the side as he is wide, so that a corner he would really hit counts as in the way though a line down his middle would miss it.
 bool HudsonNavGraph::WayIsWideEnough(HudsonNavRays &rays, int fromX, int fromY, int fromZ, int goalX, int goalZ)
 {
 	if (!LineIsClear(rays, fromX, fromY, fromZ, goalX, goalZ, false))
@@ -630,6 +644,7 @@ bool HudsonNavGraph::WayIsWideEnough(HudsonNavRays &rays, int fromX, int fromY, 
 	return true;
 }
 
+// The point just past the one he has got to, for when he can see none of the way ahead, or -1 if there is no way.
 int HudsonNavGraph::NextAlong() const
 {
 	if (way.empty())
@@ -640,6 +655,7 @@ int HudsonNavGraph::NextAlong() const
 	return (int)(std::min)(way.size() - 1, alongTheWay + 1);
 }
 
+// Whether he is at the last point of the way, so that there is nothing more of it to walk. False if there is no way.
 bool HudsonNavGraph::HasComeToTheEnd(int x, int z) const
 {
 	if (way.empty())
@@ -653,6 +669,7 @@ bool HudsonNavGraph::HasComeToTheEnd(int x, int z) const
 	return acrossX * acrossX + acrossZ * acrossZ <= (double)kHudsonNavEndOfTheWayIsWithin * kHudsonNavEndOfTheWayIsWithin;
 }
 
+// Goes along the way as far as he has got and gives how far along it the furthest point ahead is that he can see from where he stands, so that he cuts corners that are safe and goes round the ones that are not. -1 when there is no way or he can see none of it.
 int HudsonNavGraph::FurthestInSight(HudsonNavRays &rays, int x, int y, int z, int mostAhead)
 {
 	if (way.empty())

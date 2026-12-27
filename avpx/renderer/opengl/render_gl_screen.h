@@ -18,6 +18,7 @@ struct RenderGLMode
 
 // The sides a size is held to (the window layer's own: platform_x11.h)
 int const kRenderGLLeastSide = 64;
+// The most a side of the screen may be, as the window layer holds it
 int const kRenderGLMostSide = 16384;
 
 // The most sizes on the list. The usual sizes are 20, and the window's and the desktop's make 22.
@@ -139,6 +140,7 @@ inline int RenderGLScreen_NextPlace(int place, int count)
 	return place + 1;
 }
 
+// The place before this one on the list of sizes, round to the last one from the first; 0 for an empty list or a place that is not on it
 inline int RenderGLScreen_PreviousPlace(int place, int count)
 {
 	if (count <= 0)

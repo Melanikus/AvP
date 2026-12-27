@@ -1,5 +1,5 @@
 // A game's protocol version 2 session with one relay: the cookie round, handshake A with its resends, then the sealed control channel.
-// Written 2026-11-09 by Melanikus for the AvP port.
+// Written 2026-11-09 for the AvP port.
 //
 // WHAT IT DOES, as the game sees it (CRYPTO.md sections 6 and 7, in the AVPx-Dedicated-Server repository):
 //
@@ -40,8 +40,8 @@ size_t const kNetRelayV2MostSends = 8;        // what can wait to be sent at onc
 size_t const kNetRelayV2MostOpened = 8;       // sealed messages opened and not yet taken
 size_t const kNetRelayV2A1Fragments = 5;      // A1's 4,930 bytes (pqIK)
 size_t const kNetRelayV2A2Fragments = 3;      // A2's 3,257 bytes
-uint32_t const kNetRelayV2GiveUpMs = 7500;
-static const uint32_t kNetRelayV2ResendAtMs[3] = { 500, 1500, 3500 };
+uint32_t const kNetRelayV2GiveUpMs = 7500;   // a phase with no answer for this long ends the session (LOSSES, above)
+static const uint32_t kNetRelayV2ResendAtMs[3] = { 500, 1500, 3500 };   // when a phase's message goes again, from its first send
 
 // Why a session ended: CRYPTO.md section 16's numbers where it has one, or net_handshake_a.h's
 int const kNetRelayV2NoAnswer = 7;            // "the relay doesn't answer"
@@ -71,6 +71,7 @@ struct NetRelayV2Drops
 	uint32_t full;             // nowhere to keep it: the game didn't take what came before
 };
 
+// A game's one session with one relay (above): Start, then hand it every datagram from the relay and call Tick each frame; send what TakeSends gives, and take the opened messages with TakeOpened. Seal sends a version 1 message once the channel is open.
 class NetRelayV2Session
 {
 public:
@@ -80,7 +81,7 @@ public:
 		NetCrypto_Wipe(this, sizeof(*this));
 	}
 
-	~NetRelayV2Session()
+	~NetRelayV2Session()   // every key wiped as it goes
 	{
 		Wipe();
 	}
@@ -223,12 +224,12 @@ public:
 		return taken;
 	}
 
-	bool Ready() const
+	bool Ready() const   // handshake A is done, and the sealed channel is open
 	{
 		return step == kReady;
 	}
 
-	bool Failed() const
+	bool Failed() const   // the session has ended for good: Why says why
 	{
 		return step == kFailed;
 	}
@@ -239,7 +240,7 @@ public:
 		return why;
 	}
 
-	const NetRelayV2Drops &Drops() const
+	const NetRelayV2Drops &Drops() const   // what was dropped, by why, for the log
 	{
 		return drops;
 	}
@@ -260,12 +261,14 @@ private:
 	static int const kReady = 3;
 	static int const kFailed = 4;
 
+	// A phase starts: its message's first send is now, and none has gone again yet.
 	void Phase(uint32_t now)
 	{
 		phaseStarted = now;
 		resends = 0;
 	}
 
+	// A datagram waits to be sent to one of the relay's ports; one that doesn't fit, or past kNetRelayV2MostSends, is dropped.
 	void Queue(uint16_t toPort, const uint8_t *bytes, size_t size)
 	{
 		if (sendCount >= kNetRelayV2MostSends || size > sizeof(sends[0].bytes))
@@ -280,6 +283,7 @@ private:
 		sendCount++;
 	}
 
+	// The phase's message again: A0 while it waits for the cookie, all of A1's datagrams while it waits for A2.
 	void SendPhaseAgain()
 	{
 		if (step == kAskCookie)
@@ -294,6 +298,7 @@ private:
 		}
 	}
 
+	// The session ends for good: every key and secret wiped, and why kept.
 	void Fail(int reason)
 	{
 		Wipe();
@@ -481,14 +486,16 @@ struct NetRelayV2PickerSend
 
 size_t const kNetRelayV2MostPickerSends = kNetRelayMostRelays;   // one round of asks to every relay
 
+// THE PICKER (above): times relays by the cookie round, Start, then Hear and Tick until Done, and take the nearest with Best.
 class NetRelayV2Picker
 {
 public:
-	NetRelayV2Picker()
+	NetRelayV2Picker()   // starts empty
 	{
 		Reset();
 	}
 
+	// Back to empty: nothing timed, nothing to send.
 	void Reset()
 	{
 		memset(this, 0, sizeof(*this));
@@ -576,7 +583,7 @@ public:
 		return best;
 	}
 
-	uint32_t BestMs() const
+	uint32_t BestMs() const   // the nearest relay's round trip, in ms; 0 if none answered in time
 	{
 		int const best = Best();
 		return best < 0 ? 0 : bestMs[best];
@@ -594,6 +601,7 @@ public:
 		return true;
 	}
 
+	// Takes up to most of the asks waiting to be sent, oldest first; the rest wait.
 	size_t TakeSends(NetRelayV2PickerSend *out, size_t most)
 	{
 		size_t const n = sendCount < most ? sendCount : most;
@@ -612,12 +620,12 @@ public:
 		return n;
 	}
 
-	uint32_t NotOurs() const
+	uint32_t NotOurs() const   // datagrams from a relay's control port that answered no ask of this one
 	{
 		return notOurs;
 	}
 
-	uint32_t SendsDropped() const
+	uint32_t SendsDropped() const   // asks dropped for want of room
 	{
 		return sendsDropped;
 	}

@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 
+// Writes a line of text for a debugger on stderr; nothing for no text
 void Platform_DebugText(const char *text)
 {
 	if (text != NULL)

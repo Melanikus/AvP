@@ -1,6 +1,7 @@
 #ifndef scream_h
 #define scream_h 1
 
+// The kinds of sound a marine's voice makes.
 typedef enum sound_category {
 	SC_Angry=0,
 	SC_Panic,
@@ -17,8 +18,9 @@ typedef enum sound_category {
 	SC_Taunt,
 	SC_Falling,
 	SC_Jump,
-} SOUND_CATERGORY;
+} SOUND_CATERGORY;   // the name the game uses for it, spelt as it has always been
 
+// The kinds of sound an alien makes.
 typedef enum alien_sound_category
 {
 	ASC_TailSound,
@@ -30,8 +32,9 @@ typedef enum alien_sound_category
 	ASC_LimbLoss,
 	ASC_Death,
 	ASC_PC_OnFire,
-}ALIEN_SOUND_CATEGORY;
+}ALIEN_SOUND_CATEGORY;   // the name the game uses for it
 
+// The kinds of sound a Predator makes.
 typedef enum predator_sound_category
 {
 	PSC_Swipe,
@@ -44,26 +47,36 @@ typedef enum predator_sound_category
 	PSC_PC_OnFire,
 	PSC_Jump,
 	PSC_Medicomp_Special,
-}PREDATOR_SOUND_CATEGORY;
+}PREDATOR_SOUND_CATEGORY;   // the name the game uses for it
 
+// The kinds of sound the Queen makes.
 typedef enum queen_sound_category
 {
 	QSC_Hiss,
 	QSC_Scream_Hurt,
 
 	QSC_Object_Bounce, //not actually used by the queen , but only occurs in queen's level
-}QUEEN_SOUND_CATEGORY;
+}QUEEN_SOUND_CATEGORY;   // the name the game uses for it
 
+// Lets go of the voices of all four kinds of character.
 void UnloadScreamSounds();
 
+// Loads the marines' voices.
 void LoadMarineScreamSounds();
+// Loads the aliens' voices.
 void LoadAlienScreamSounds();
+// Loads the Predators' voices.
 void LoadPredatorScreamSounds();
+// Loads the Queen's voices.
 void LoadQueenScreamSounds();
 
+// Plays a marine's voice of a kind (VoiceType, one of the file's voice types; SoundCategory, one of the kinds in SOUND_CATERGORY) with a pitch shift, at a place, unless the external reference says a sound is already playing.
 void PlayMarineScream(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location);
+// Plays an alien's sound of a kind, as PlayMarineScream does.
 void PlayAlienSound(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location);
+// Plays a Predator's sound of a kind, as PlayMarineScream does.
 void PlayPredatorSound(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location);
+// Plays the Queen's sound of a kind, as PlayMarineScream does.
 void PlayQueenSound(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location);
 
 #endif

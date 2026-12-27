@@ -1,8 +1,8 @@
-// How the marine's 14 weapon slots fit with a save made when there were 11. Written 2026-11-06 by Melanikus for the AvP port.
+// How the marine's 14 weapon slots fit with a save made when there were 11. Written 2026-11-06 for the AvP port.
 //
 // WHAT CHANGED: the first 10 slots hold the same guns as they always did, in the same places (the 10th was empty, and now holds the shotgun). The cudgel was in slot 11 and is now in slot 14, and slots 11, 12 and 13 are the new guns.
 //
-// WHY A SAVE CARES: a save holds a copy of every slot, so the part of the file that holds them has grown. The old code looks at the size of that part and quietly skips it if it's not what it expects, and he'd come back with the level's starting weapons, health and position. So a part with the older size is made into today's shape first: everything he had stays his, the cudgel moves, and the new slots stay as the level set them up.
+// WHY A SAVE CARES: a save holds a copy of every slot, so the part of the file that holds them has grown. The old code looks at the size of that part and quietly skips it if it's not what it expects, and the player would come back with the level's starting weapons, health and position. So a part with the older size is made into today's shape first: everything the player had stays the player's, the cudgel moves, and the new slots stay as the level set them up.
 //
 // A save is a file, so anybody could have changed it. Each number here is checked before it's used.
 //
@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <string.h>
 
+// The slot numbers of an older save (11 slots) and of today (14): how many slots each has, how many stay in the same places, where the cudgel is, and the number that means no weapon is being swapped to.
 enum
 {
 	kSlotsInOlderSaves = 11,
@@ -93,7 +94,7 @@ inline size_t Slots_UpgradeArray(const void *older, size_t olderSize, void *toda
 // What the search needs to know about one of the player's slots. weapons.cpp fills these in.
 struct SlotForChanging
 {
-	bool possessed;     // he's carrying a weapon in this slot. An empty slot is false.
+	bool possessed;     // the player is carrying a weapon in this slot. An empty slot is false.
 	bool mayBeChosen;   // false for a disc launcher with no discs, and for a Gold edition weapon when they aren't allowed
 	bool isCudgel;
 	bool hasAmmo;
@@ -101,9 +102,9 @@ struct SlotForChanging
 
 // The slot that Next Weapon (step 1) or Previous Weapon (step -1) goes to, starting from the slot "from", round the whole list and past its ends.
 //
-// WHAT HE CAN STAY ON. The game moves a marine off the cudgel, and off a gun with no ammunition, as soon as he's holding it, and on to the first gun on its list that has some
-// (MarineZeroAmmoFunctionality in weapons.cpp). A search that offered one of those would send him there, and then back to the same gun every time, so that no gun beyond it could be reached.
-// So while any gun has ammunition, the search passes over the cudgel and the empty guns. When no gun has any, the game leaves him on the cudgel if he's carrying it, so that's where the search
+// WHAT THE PLAYER CAN STAY ON. The game moves a marine off the cudgel, and off a gun with no ammunition, as soon as the player is holding it, and on to the first gun on its list that has some
+// (MarineZeroAmmoFunctionality in weapons.cpp). A search that offered one of those would send the player there, and then back to the same gun every time, so that no gun beyond it could be reached.
+// So while any gun has ammunition, the search passes over the cudgel and the empty guns. When no gun has any, the game leaves the player on the cudgel if the player is carrying it, so that's where the search
 // goes. Other species keep holding an empty gun, so emptyGunsMoveOn is only true for a marine.
 //
 // The original game went to the cudgel from any gun as soon as the pulse rifle had run out, and from there back to the first gun on the list, so the other guns could only be reached by their number

@@ -22,7 +22,7 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   declares DxErrorToString and LogErrorStringC (see logString.cpp)
 
 #ifndef LOGSTRING_H
@@ -33,18 +33,27 @@
 #include <fstream>
 #include "os_header.h"
 
+// Starts the log afresh: the logs of earlier runs move along by one and this run's file is empty. If the save folder could not be found or made, the log says why now that it can write.
 void ClearLog();
+// Puts one line in the log. It goes on a waiting list in memory and is written by the log's own thread.
 void WriteToLog(const std::string &logLine);
 void WriteErrorToLog(const std::string &logLine);   // writes this and everything waiting ahead of it, here and now, so that a crash can't lose them
 void LogTakeWriteTimes(int *writes, float *slowestMilliseconds, int *linesLost);   // since the last time this was asked
+// Logs a Direct3D result with its name and the line and file where it was found, as an error.
 void LogDxError(HRESULT hr, int LINE, const char* FILE);
 std::string DxErrorToString(HRESULT hr); // name + system message of a Direct3D / D3DX / COM result (replaces dxerr)
+// Logs an error line; with a line and file when they are given.
 void LogErrorString(const std::string &errorString, int LINE, const char* FILE);
+// Logs an error line; with a line and file when they are given.
 void LogErrorString(const std::string &errorString);
 void LogErrorStringC(const char *errorString); // same, for files that do not include the C++ string headers
+// Logs a debug message: with a line and file when they are given.
 void LogDebugString(const std::string &debugString, int LINE, const char* FILE);
+// Logs a debug message: with a line and file when they are given.
 void LogDebugString(const std::string &debugString);
+// The last error line that was logged.
 const std::string& GetLastErrorMessage();
+// Logs one line of the game's story, with a new line added.
 void LogString(const std::string &logString);
 
 #ifndef _WIN32

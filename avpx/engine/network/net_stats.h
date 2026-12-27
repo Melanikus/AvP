@@ -1,4 +1,4 @@
-// The network's own numbers, in the log, for testers playing across the world. Written 2026-11-07 by Melanikus for the AvP port.
+// The network's own numbers, in the log, for testers playing across the world. Written 2026-11-07 for the AvP port.
 //
 // WHAT IT'S FOR: when a tester says "it lagged at the lift", the log should say what the network was doing then. So in a network game,
 // every 10 seconds, the log gets one line for each connection this machine has, and one for how much went in and out:
@@ -8,7 +8,7 @@
 //
 // And a line the moment a connection starts to struggle (a round trip over 500 ms, or more than 10% of packets lost) and another when
 // it's fine again, so a bad patch stands out without reading every line. A connection is named by its number, the same one the screen
-// names when a player joins, and never by its address (the user's ruling: "You can save times it took, no IPs, no usernames").
+// names when a player joins, and never by its address (times may be kept; addresses and user names never).
 //
 // WHERE THE NUMBERS COME FROM: ENet keeps them for each connection. The round trip and how much it varies are its running averages.
 // Loss and resends are what ENet has counted in its own count of about 10 seconds, which it starts again after each one: a resend is a
@@ -29,11 +29,11 @@ static const unsigned int kNetStatsEveryMilliseconds = 10000;
 
 // A connection struggles above these: a round trip in milliseconds, and a share of packets lost, as a percentage
 static const unsigned int kNetStatsSlowRoundTrip = 500;
-static const unsigned int kNetStatsLossyPercent = 10;
+static const unsigned int kNetStatsLossyPercent = 10;   // the share of packets lost, as a percentage
 
 // And it's only fine again below these, a little under, so that a connection right on the line doesn't fill the log going back and forth
 static const unsigned int kNetStatsFineRoundTrip = 450;
-static const unsigned int kNetStatsFinePercent = 8;
+static const unsigned int kNetStatsFinePercent = 8;   // and the share lost
 
 // ENet gives loss as a share of this (its ENET_PEER_PACKET_LOSS_SCALE). networking.cpp checks the two are the same when it's built.
 static const unsigned int kNetStatsLossScale = 1 << 16;

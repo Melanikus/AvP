@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   key bindings are made by a small function that hands them back (it works the same as before);
 //   a comment now says correctly who frees them
 /*
@@ -65,29 +65,37 @@
 /* Type definitions *****************************************************/
 #ifdef __cplusplus
 	#if KeyBindingUses_KEY_ID
+	// The kind of number a key is given in a binding: the game's own key numbers (the key id).
 	typedef enum KEY_ID BindableKey;
 	#endif
 
 	#if KeyBindingUses_WM_KEYDOWN
+	// The kind of number a key is given in a binding: the code the window gave when the key went down.
 	typedef WPARAM BindableKey;
 	#endif
 
+	// A key tied to a line of console text, which is run when the key is pressed. All the bindings are in one list; the console's BIND, UNBIND and key list commands make, remove and show them.
 	class KeyBinding
 	{
 	public:
+		// Takes the words of a bind command, a key and the text for it, and makes the binding (replacing one the key had); says on the screen when the key is not known.
 		static void ParseBindCommand
 		(
 			ProjChar* pProjCh_ToParse
 		);
+		// Takes the words of an unbind command, a key, and removes the binding that key has.
 		static void ParseUnbindCommand
 		(
 			ProjChar* pProjCh_ToParse
 		);
 
+		// Removes every key binding.
 		static void UnbindAll(void);
 
+		// Shows every key binding on the screen.
 		static void ListAllBindings(void);
 
+		// Writes a file of console lines that make every present binding again, and removes the bindings, so that the next time into the game they are not made twice.
 		static void WriteToConfigFile(char* Filename);
 			// overwrites the file with a batch file that'll
 			// restore current bindings
@@ -96,6 +104,7 @@
 			// lot when the config file is processed
 
 		#if KeyBindingUses_WM_KEYDOWN
+		// Takes a key that went down: if it has a binding, its text is queued to run.
 		static void Process_WM_KEYDOWN
 		(
 			WPARAM wParam
@@ -103,6 +112,7 @@
 		#endif
 
 		#if KeyBindingUses_KEY_ID
+		// Looks at which keys went down this frame, and queues the text of each one that has a binding.
 		static void Maintain(void);
 		#endif
 
@@ -116,6 +126,7 @@
 			BindableKey theKey_ToUse,
 			SCString* pSCString_ToBind
 		);
+		// Lets go of the console text the key was bound to.
 		~KeyBinding();
 
 		// creates a binding, which adds itself to List_pKeyBindings. The list only holds a pointer and frees nothing:
@@ -129,11 +140,14 @@
 			return new KeyBinding(theKey_ToUse, pSCString_ToBind);
 		}
 
+		// Says on the screen that the word given is not a key.
 		static void ErrorDontRecogniseKey( SCString* pSCString_Key );
 
+		// Shows this binding on the screen, as the key's name and the text bound to it.
 		void ListThis(void) const;
 			// used by ListAllBindings()
 
+		// Gives a new string with the name of a key.
 		static SCString* MakeStringForKey
 		(
 			BindableKey theKey

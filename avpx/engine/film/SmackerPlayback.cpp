@@ -22,16 +22,16 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   a Smacker video with a frame rate below 1, no sound track or an odd sound buffer size can no longer crash
 //   the game or write past its sound buffers
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   took out what was only for the XAudio2 sound backend, which nothing has built since OpenAL replaced it
 //   the ring of sound is big enough for a film with very little of it; running out of memory for a sound stream is noticed
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a video bigger than the picture it plays on only fills that picture, instead of writing past the end of it;
 //   closing a video lets go of its decoder, and can't be held up by what's left of its sound; failing to start a thread counts as failing to open
-// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+// Modified 2026-11-30 for the AvP port:
 //   the frames come by the film's own clock (FmvPlayback_FrameDueMs), so its sound can't run dry while the picture goes on; the log says
 //   when a film starts and ends, how far it has got every 1,000 frames, and when its sound ran dry
 
@@ -47,11 +47,16 @@
 #include <string>
 #include "platform_time.h"
 
+// How many bytes of sound make one piece the stream is given: 4096.
 static const int kAudioBufferSize  = 4096;
+// How many pieces the stream holds at once: 3.
 static const int kAudioBufferCount = 3;
+// How long a thread waits, in milliseconds, when it has nothing to do, so that it does not use the whole processor: a sixtieth of a second.
 static const int kQuantum = 1000 / 60;
 
+// The thread that decodes a Smacker film: frame after frame, it asks the decoder for the next frame, puts the frame's sound into the ring, waits until the frame is due on the film's own clock, says in the log how far it has got every 1,000 frames, and ends the film after the last frame (going back to the first frame of a looped film is commented out).
 void *SmackerDecodeThread(void *args);
+// The thread that plays a Smacker film's sound: whenever the ring holds a whole stream piece it reads it out and gives it to the stream, which says if the sound had run dry and was played again.
 void *SmackerAudioThread(void *args);
 
 // ---- The film's lines in the log
@@ -130,6 +135,7 @@ void SmackerPlayback::LogHowFar(uint32_t frame)
 	LogString(line);
 }
 
+// Stops the film and lets go of everything: the sound stream first, then both threads are waited for, then the buffers and the decoder.
 SmackerPlayback::~SmackerPlayback()
 {
 	// for the end line: how much of its sound has been heard, before Stop cuts off what's left
@@ -191,6 +197,7 @@ SmackerPlayback::~SmackerPlayback()
 	Smacker_Close(_handle);
 }
 
+// Opens a Smacker film for playing: the name is spelled as the disk has it, the decoder opens the file, the picture buffer is made, the sound stream, ring and buffers are made from the first sound track, and the threads start. Gives FMV_OK, or an error that says which part failed. The log says what the film is.
 int SmackerPlayback::Open(const std::string &fileName, bool isLooped)
 {
 #ifdef _XBOX
@@ -330,16 +337,19 @@ int SmackerPlayback::Open(const std::string &fileName, bool isLooped)
 	return FMV_OK;
 }
 
+// Asks the film to stop.
 void SmackerPlayback::Close()
 {
 	_fmvPlaying = false;
 }
 
+// Whether the film is still playing.
 bool SmackerPlayback::IsPlaying()
 {
 	return _fmvPlaying;
 }
 
+// Copies the film's present picture, through its palette, into the buffer given as bytes of blue, green, red and alpha. It fills only the rows and columns that both the film and the buffer have, so a video of another size than the buffer is clipped, never written past it. With no buffer it only takes the frame.
 bool SmackerPlayback::ConvertFrame(uint32_t width, uint32_t height, uint8_t *bufferPtr, uint32_t pitch)
 {
 	if (!_fmvPlaying) {
@@ -385,6 +395,7 @@ bool SmackerPlayback::ConvertFrame(uint32_t width, uint32_t height, uint8_t *buf
 	return true;
 }
 
+// The thread that decodes a Smacker film: frame after frame, it asks the decoder for the next frame, puts the frame's sound into the ring, waits until the frame is due on the film's own clock, says in the log how far it has got every 1,000 frames, and ends the film after the last frame (going back to the first frame of a looped film is commented out).
 void *SmackerDecodeThread(void *args)
 {
 	SmackerPlayback *fmv = static_cast<SmackerPlayback*>(args);
@@ -484,6 +495,7 @@ void *SmackerDecodeThread(void *args)
 	return 0;
 }
 
+// The thread that plays a Smacker film's sound: whenever the ring holds a whole stream piece it reads it out and gives it to the stream, which says if the sound had run dry and was played again.
 void *SmackerAudioThread(void *args)
 {
 

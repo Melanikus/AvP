@@ -1,5 +1,5 @@
-// game_folder.h: WHICH FOLDER AvPx READS THE GAME FROM (the owner, 2026-11-30, through Bishop: "bin\ + finds the game folder"; Frost's design).
-// Written 2026-11-30 by Melanikus (Dietrich) for the AvP port.
+// game_folder.h: WHICH FOLDER AvPx READS THE GAME FROM (2026-11-30: the program may sit in a bin folder, and then the game folder is the one above it).
+// Written 2026-11-30 for the AvP port.
 //
 // The package puts AvPx.exe in the game's bin folder, beside Steam's own AvP_Classic.exe, while the game's files (avp_rifs, fastfile, graphics,
 // shaders) are one level up, in the game folder. AvPx reads every one of them by a path from the folder it was started in, so started from bin
@@ -16,6 +16,7 @@
 
 #include <string>
 
+// What the choice of the game's folder came to: switched to the folder above bin, not in a bin folder, in bin but no game above it, or refused because the program's path is cut off, empty, not whole, or too long.
 enum class GameFolderOutcome
 {
 	Switched,       // the exe is in bin and the folder above holds the game: switched there
@@ -24,6 +25,7 @@ enum class GameFolderOutcome
 	Refused,        // the exe's own path is cut off, empty, not absolute, or too long to switch to: stays where it was started
 };
 
+// The decision about the game's folder: its outcome, and the folder to switch to when it is a switch.
 struct GameFolderChoice
 {
 	GameFolderOutcome outcome = GameFolderOutcome::Refused;
@@ -45,4 +47,5 @@ std::string GameFolder_Words(GameFolderChoice const &choice);
 // has), the decision, and SetCurrentDirectoryW when it says to switch (a switch Windows refuses is said so, and the game stays). Its words are
 // kept for the log, which is opened later: GameFolder_LogWords
 void GameFolder_UseTheExesOwn();
+// The words the choice of folder left for the log, which is opened after the choice is made.
 std::string const &GameFolder_LogWords();

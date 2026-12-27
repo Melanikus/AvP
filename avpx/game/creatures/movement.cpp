@@ -38,6 +38,7 @@
 /* Individual marines vary this by +/- 12.5%. */
 /* Predators and xenoborgs don't at the moment. */
 
+// The movement table: for each kind of movement (MOVEMENT_DATA_INDEX) its top speed in mm/s and its acceleration in mm/s^2, ending with MDI_End. Individual marines vary the numbers by up to 12.5% either way; predators and xenoborgs do not.
 static const MOVEMENT_DATA Movement_Stats[] = {
 	{
 		MDI_Marine_Mooch_Bored,
@@ -101,6 +102,7 @@ static const MOVEMENT_DATA Movement_Stats[] = {
 	},
 };
 
+// GetThisMovementData: Gives the row of the movement table for this kind of movement, or 0 if the index is below 0 or not in the table.
 const MOVEMENT_DATA *GetThisMovementData(MOVEMENT_DATA_INDEX index) 
 {	
 	if (index < 0) 

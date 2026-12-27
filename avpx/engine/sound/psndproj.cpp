@@ -1,12 +1,12 @@
-// Modified 2026-11-06 by Melanikus for the AvP port: reads the new guns' sounds from their own small file, and gives the shotgun its own firing sound.
+// Modified 2026-11-06 for the AvP port: reads the new guns' sounds from their own small file, and gives the shotgun its own firing sound.
 //   and the revolver's shot makes its sound
 /* Patrick 5/6/97 -------------------------------------------------------------
   AvP Project sound source
   ----------------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a sound bank that cannot be opened, or that has no end mark, no longer makes the game hang
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a sound in the bank that can't be read isn't counted as loaded, so the game tries that sound's own WAV file
 #include "3dc.h"
 #include "logstring.h"
@@ -33,6 +33,7 @@
 #include <string>
 #include <vector>
 
+// Loads the next sound of a sound bank as the sound of a number (defined with the OpenAL sound code).
 int ExtractWavFile(int soundNum, FileStream &fStream);
 
 #define PRED_PISTOL_PITCH_CHANGE 300
@@ -44,7 +45,9 @@ int ExtractWavFile(int soundNum, FileStream &fStream);
 #define USE_REBSND_LOADERS  (LOAD_USING_FASTFILES||PREDATOR_DEMO||MARINE_DEMO||ALIEN_DEMO||DEATHMATCH_DEMO)
 #define USE_COMMON_FLL_FILE  (LOAD_USING_FASTFILES||PREDATOR_DEMO||MARINE_DEMO||ALIEN_DEMO||DEATHMATCH_DEMO)
 
+// A second sound folder. Nothing else in the program sets or reads it.
 char * SecondSoundDir = 0;
+// The folder sounds are looked for in first, as a relative path.
 static const char *FirstSoundDir = "sound/";
 
 /* Andy 9/6/97 ----------------------------------------------------------------
@@ -53,19 +56,27 @@ static const char *FirstSoundDir = "sound/";
 int weaponHandle = SOUND_NOACTIVEINDEX;
 
 #if 0
+// Compiled out. Whether the weapon is reloading.
 static int weaponReloading = 0;
+// Compiled out. The handle of the background sound.
 static int backgroundHandle = SOUND_NOACTIVEINDEX;
 #endif
+// How long is left of the reload time of the SADAR, in the game's units. When it ends the player has made a noise.
 static int sadarReloadTimer = 0;
+// A timer for the pitch of a weapon's sound, in the game's units. It is only used by code that is commented out.
 static int weaponPitchTimer = 0;
+// 1 while a weapon's one-shot sound may be played. It is 0 once it has been played, and 1 again when the weapon stops firing.
 static int playOneShotWS = 1;
+// The last random number a cudgel swipe used, so that the same sound is not played twice in a row.
 static int oldRandomValue = -1;
 
 #if SOUND_TEST_3D
+// Compiled out. The handle of a test loop for 3D sound.
 static int testLoop = SOUND_NOACTIVEINDEX;
 #endif
 
 #if CDDA_TEST
+// Compiled out. Whether the test of the CD player has started.
 static int doneCDDA = 0;
 #endif
 
@@ -85,6 +96,7 @@ extern ACTIVESOUNDSAMPLE ActiveSounds[];
   A.N.Other background sound management function  
 ------------------------------------------------------------------------------*/
 
+// Each frame: plays the sounds that come from the player's own weapon and its state, for the weapon held and whether it is firing, reloading or idle, and notes when the player has made a noise.
 void DoPlayerSounds(void)
 {
 	PLAYER_STATUS *playerStatusPtr;
@@ -479,7 +491,9 @@ void DoPlayerSounds(void)
 	}
 }
 
+// The handle of the clicking noise of an empty weapon, so that it is not played again while it plays.
 static int SpotEffectWeaponHandle = SOUND_NOACTIVEINDEX;
+// Plays the clicking noise of a weapon with nothing to fire, for the pulse rifle, the smartgun and the Predator's spear gun. Nothing is played while a click is still playing.
 void PlayWeaponClickingNoise(enum WEAPON_ID weaponIDNumber)
 {
 	if (SpotEffectWeaponHandle != SOUND_NOACTIVEINDEX)
@@ -517,6 +531,7 @@ void PlayWeaponClickingNoise(enum WEAPON_ID weaponIDNumber)
 	}
 }
 
+// Plays one of four ricochet sounds, chosen from the frame time, at a place and at a random pitch.
 void MakeRicochetSound(VECTORCH *position)
 {
 	switch (NormalFrameTime & 0x3)
@@ -538,21 +553,25 @@ void MakeRicochetSound(VECTORCH *position)
 	}
 }
 
+// Plays the alien's swipe sound at a random pitch.
 void PlayAlienSwipeSound(void)
 {
 	PlayAlienSound(0, ASC_Swipe,((FastRandom()&255)-128), &weaponHandle, NULL);
 }
 
+// Plays the alien's tail sound at a random pitch.
 void PlayAlienTailSound(void)
 {
 	PlayAlienSound(0, ASC_TailSound, ((FastRandom()&255)-128), &weaponHandle, NULL);
 }
 
+// Plays the Predator's slash sound at a random pitch.
 void PlayPredSlashSound(void)
 {
 	PlayPredatorSound(0, PSC_Swipe, ((FastRandom()&255)-128), &weaponHandle, NULL);
 }
 
+// Plays one of four swipe sounds for a cudgel, never the one played last.
 void PlayCudgelSound(void)
 {
 	unsigned int rand=FastRandom() % 4;
@@ -587,6 +606,7 @@ void PlayCudgelSound(void)
 	}
 }
 
+// Loads a WAV file from the first sound folder as the sound of a number. 0 if it could not.
 int FindAndLoadWavFile(int soundNum, const char* wavFileName)
 {
 	std::string fileName = FirstSoundDir;
@@ -610,6 +630,7 @@ struct NewWeaponSound
 	SOUNDINDEX number;
 };
 
+// The new guns' sounds taken from the mod's small sound file: the revolver's shot, the headshot, the shotgun's shot and the sniper rifle's shot.
 static const NewWeaponSound kNewWeaponSounds[] =
 {
 	{ "Revolver_Fire.wav", SID_WEAPON_REVOLVER_FIRE },
@@ -690,6 +711,7 @@ static void LoadNewWeaponSounds()
 	}
 }
 
+// Loads the game's sounds from its sound bank, common.ffl, when sound is on: for each sound in the bank its number and pitch, then the WAV. A bank that is cut short ends the loop, and a sound that cannot be read is left unloaded. After them the new weapon sounds are loaded.
 void LoadSounds(char *soundDirectory)
 {
 	int soundIndex;

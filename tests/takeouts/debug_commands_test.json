@@ -260,8 +260,8 @@
 			"changes": [
 				{
 					"file": "avpx/game/hud/console_variable.cpp",
-					"from": "\tif (IsRefusedNow())\n\t{\n\t\treturn;\n\t}\n\n\tint OldValue = GetValue();\n\n\tSetValue( Val_New );\n\n\tOutputResultOfSetValue( OldValue );\n}\n\nvoid ConsoleVariable :: ProcessSetValue\n(\n\tfloat Val_New\n)\n",
-					"to": "\tint OldValue = GetValue();\n\n\tSetValue( Val_New );\n\n\tOutputResultOfSetValue( OldValue );\n}\n\nvoid ConsoleVariable :: ProcessSetValue\n(\n\tfloat Val_New\n)\n"
+					"from": "\tif (IsRefusedNow())\n\t{\n\t\treturn;\n\t}\n\n\tint OldValue = GetValue();\n\n\tSetValue( Val_New );\n\n\tOutputResultOfSetValue( OldValue );\n}\n\n// ConsoleVariable::ProcessSetValue: Sets a decimal typed at the console and says what it changed on the screen, unless the variable is refused now.\nvoid ConsoleVariable :: ProcessSetValue\n(\n\tfloat Val_New\n)\n",
+					"to": "\tint OldValue = GetValue();\n\n\tSetValue( Val_New );\n\n\tOutputResultOfSetValue( OldValue );\n}\n\n// ConsoleVariable::ProcessSetValue: Sets a decimal typed at the console and says what it changed on the screen, unless the variable is refused now.\nvoid ConsoleVariable :: ProcessSetValue\n(\n\tfloat Val_New\n)\n"
 				}
 			]
 		},

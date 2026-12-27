@@ -25,20 +25,21 @@
 #ifndef _onscreenKeyboard_h_
 #define _onscreenKeyboard_h_
 
+// A key the on-screen keyboard gives: a letter typed (asciiCode), or a key such as Enter or Backspace (keyCode); 0 for none.
 struct KEYPRESS
 {
 	char asciiCode;
 	char keyCode;
 };
 
-void Osk_Draw();
-bool Osk_IsActive();
-void Osk_MoveLeft();
-void Osk_MoveRight();
-void Osk_MoveUp();
-void Osk_MoveDown();
-void Osk_Activate();
-void Osk_Deactivate();
-KEYPRESS Osk_HandleKeypress();
+void Osk_Draw();   // draws the keyboard while it is up (switched off: does nothing)
+bool Osk_IsActive();   // whether the keyboard is up (never: it is switched off)
+void Osk_MoveLeft();   // moves the selection one key left
+void Osk_MoveRight();   // moves the selection one key right
+void Osk_MoveUp();   // moves the selection one row up
+void Osk_MoveDown();   // moves the selection one row down
+void Osk_Activate();   // puts the keyboard up (switched off: does nothing)
+void Osk_Deactivate();   // takes the keyboard down (switched off: does nothing)
+KEYPRESS Osk_HandleKeypress();   // the key the selected key stands for
 
 #endif

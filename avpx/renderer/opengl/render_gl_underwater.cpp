@@ -38,6 +38,7 @@
 
 extern RENDERSTATES CurrentRenderStates;   // the record of the card's settings (render_gl_states.cpp keeps it)
 
+// What the look under the water keeps for itself: its programs, the strips' corners and the pictures it draws into
 namespace
 {
 	int const kMostHalvings = 16;           // enough halvings for any screen down to kToneSmallest (underwater_view.cpp has the same two)
@@ -47,27 +48,39 @@ namespace
 
 	// The corner of a quad: where it is on the screen (x and y, -1 to 1, y up), its depth in Direct3D's 0 to 1, and its place on the picture (0, 0 at the top left)
 	RenderGLCard::Input const kInputs[2] = { { "Corner", 3, 0 }, { "Picture", 2, 3 * sizeof(float) } };
+	// The bytes of one corner of a quad: five floats
 	uint32_t const kStride = 5 * sizeof(float);
 
+	// The program that draws the look, strip by strip (underwater.vsh.glsl with underwaterTone.psh.glsl)
 	RenderGLCard::Program lookProgram;
+	// The program that eases the place's tone toward the new one
 	RenderGLCard::Program easeProgram;
 	RenderGLCard::Program halfProgram;   // one halving of a picture, in whole numbers (shaders/glsl/underwaterHalf.psh.glsl)
+	// Whether the log has said that the halving shader could not be made
 	bool toldNoHalf = false;
+	// The quads: one for each strip and one for the whole screen after them, made once
 	RenderGLCard::Corners quads;
+	// Whether the quads were made or tried; refused quads are not tried again
 	bool quadsTried = false;
 
 	// What the card was drawn into, for the screen's size it was made at
 	GLTargetId copyId = 0;
+	// The pictures the copy is halved into, each half the one before; the last is a few pixels across
 	GLTargetId halves[kMostHalvings] = {};
+	// How many halvings were made for this screen's size
 	int halvings = 0;
 	GLTargetId toneId = 0;       // the tone eased so far: what the look reads
 	GLTargetId toneNext = 0;     // the other of the pair: the next tone is drawn here, and the two swap
+	// The screen size the pictures above were made at
 	int madeWidth = 0, madeHeight = 0;
 	bool toneFresh = true;     // the eased tone is to be filled in full: made new, or the look starting again
+	// Whether the log has said that the tone's pictures could not be made
 	bool toldNoTone = false;
+	// Whether the hook that lets these pictures go when the device is reset was added
 	bool hookAdded = false;
 	int resetHolder = 0;       // what the reset hook is held by: only its address is used
 
+	// True when the target is there and has this size
 	bool TargetIsThere(GLTargetId id, int width, int height)
 	{
 		int w = 0, h = 0;
@@ -126,6 +139,7 @@ namespace
 		return true;
 	}
 
+	// Called when the device is reset (added with DeviceReset_Add): lets the pictures made here go, so they are made again
 	void LetGoOfThem(void *)
 	{
 		UnderwaterGL::LetGo();
@@ -226,6 +240,7 @@ namespace
 		return drawn;
 	}
 
+	// Draws the look in its strips, each given its four places along the water's line and its own strip numbers
 	void DrawTheStrips(const UnderwaterGL::Look &look, const float *edge)
 	{
 		int const columns = UnderwaterGL::kColumns;
@@ -244,23 +259,28 @@ namespace
 	}
 }
 
+// The look under the water that render_gl_underwater.h lists
 namespace UnderwaterGL
 {
+	// True when OpenGL can be drawn with: a window and the card layer's functions are there
 	bool Ready()
 	{
 		return RenderGLCard::Ready() && PlatformGL_IsReady();
 	}
 
+	// True when the strips' quads and the look's program are made
 	bool LookMade()
 	{
 		return Ready() && MakeTheQuads() && lookProgram.Make("underwater", "underwaterTone", kInputs, 2);
 	}
 
+	// Starts the place's tone again from where the eye is now, not from where it last was
 	void LookStartsAgain()
 	{
 		toneFresh = true;
 	}
 
+	// Gives back the pictures made here, so the next frame makes them again
 	void LetGo()
 	{
 		// a target that is already gone (the renderer let all of them go together) is told by its size, so only the ones still there are given back
@@ -302,6 +322,7 @@ namespace UnderwaterGL
 		toneFresh = true;
 	}
 
+	// Copies the finished frame into a picture of its own (made at the screen's size, again when that changes) and gives its size. False with no window, a size not from 1 to 16384, or a picture the card would not make.
 	bool CopyFrame(int *width, int *height)
 	{
 		int w = 0, h = 0;
@@ -332,6 +353,7 @@ namespace UnderwaterGL
 		return true;
 	}
 
+	// Halves the copy, picture by picture, down to a few pixels and eases that tone into the place's tone over the seconds given (copied in full when it was just made or the look starts again). False when a picture is missing or the card would not draw.
 	bool MakePlaceTone(double seconds)
 	{
 		if (halvings <= 0 || toneId == 0 || toneNext == 0 || copyId == 0 || !Ready())
@@ -408,6 +430,7 @@ namespace UnderwaterGL
 		return drawn;
 	}
 
+	// The average colour of a 32 bits a pixel picture of the game's, 0 to 1 each for red, green and blue, read from its smallest copy. False for a picture that is not one or cannot be read; rgb is then left as it was.
 	bool PictureAverage(texID_t picture, float rgb[3])
 	{
 		if (picture == (texID_t)-1 || !rgb)
@@ -478,11 +501,13 @@ namespace UnderwaterGL
 		return read;
 	}
 
+	// True when the handle is a picture the card can read, so the frame's distance picture is used; false for none
 	bool DepthUsable(const void *depthPicture)
 	{
 		return depthPicture != 0 && Ready() && GLTarget_TextureOfHandle(depthPicture) != 0;
 	}
 
+	// Draws the look over the copied frame: the world's pixels, then the gun's when it was drawn. Does nothing when there is no copy or the look's programs cannot be made.
 	void Draw(const Look &look)
 	{
 		int width = 0, height = 0;

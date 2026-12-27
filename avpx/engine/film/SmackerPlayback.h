@@ -22,9 +22,9 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a new player's decoder handle starts out as no handle, so that closing one that never opened does nothing
-// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+// Modified 2026-11-30 for the AvP port:
 //   the frame being played is an atomic, because the sound thread reads it for the log; what the film's log lines need (its name, its
 //   number of frames, when it started, how much sound it decoded)
 
@@ -40,6 +40,7 @@
 #include <atomic>
 #include <string>
 
+// A Smacker film being played: the decoder, its picture, its sound (stream, ring and buffers), the threads that decode and play it, and what the log says of it.
 class SmackerPlayback
 {
 	private:
@@ -87,15 +88,23 @@ class SmackerPlayback
 		uint32_t		_filmStartMs;
 		uint64_t		_soundBytesDecoded;
 		uint32_t		_wallMsAtEnd;
+		// Says in the log how far the film has got at a frame: the wall clock against the film's own, and how far its sound is ahead.
 		void LogHowFar(uint32_t frame);
+		// Says where the film is, for the log: its name, frame and number of frames.
 		std::string WhereForLog();
 
+		// Opens the film for playing.
 		int	Open(const std::string &fileName, bool isLooped = false);
+		// Asks the film to stop.
 		void Close();
+		// Whether the film is still playing.
 		bool IsPlaying();
+		// Copies the film's present picture, through its palette, into the buffer given as bytes of blue, green, red and alpha, only the rows and columns both have.
 		bool ConvertFrame(uint32_t width, uint32_t height, uint8_t *bufferPtr, uint32_t pitch);
 
+		// Stops the film and lets go of everything: the sound stream, the threads, the buffers and the decoder.
 		~SmackerPlayback();
+		// Makes a film that is not open yet: no decoder handle, no sound, no threads.
 		SmackerPlayback() :
 			_decodeThreadInited(false),
 			_audioThreadInited(false),

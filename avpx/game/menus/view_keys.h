@@ -1,4 +1,4 @@
-// The rules for the keys on the rendering page of the menus: which key each of its lines may have. Written 2026-11-05 by Melanikus for the AvP port.
+// The rules for the keys on the rendering page of the menus: which key each of its lines may have. Written 2026-11-05 for the AvP port.
 //
 // WHY THERE ARE RULES: pressing one key shouldn't do two jobs, and the settings file can't be trusted, because anyone can edit it. So a line only gets a key that nothing else has. That's asked when the
 // player chooses a key in the menu, and when the game reads the settings file.
@@ -42,6 +42,7 @@ struct ViewKeyRules
 	int controlsCount;
 };
 
+// Whether this key is one of the first count keys of the list.
 bool ViewKey_IsInList(int key, const unsigned char *list, int count);
 
 // May this line have this key, given the keys the page's lines have now? Having no key is always allowed.

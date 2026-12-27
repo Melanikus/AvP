@@ -1,4 +1,4 @@
-// Hudson's map of a level, made from what his lidar finds. Written 2026-11-05 by Melanikus for the AvP port.
+// Hudson's map of a level, made from what his lidar finds. Written 2026-11-05 for the AvP port.
 //
 // WHY THERE'S A MAP. The marine code walks in a straight line. A straight line to the next door can go through a wall, and it leaves him pressed against that wall. So when the line isn't clear, he works out
 // a way round, from the real shape of the level, the way a person glancing round a room would: can I step there? And from there?
@@ -46,16 +46,20 @@ struct HudsonNavRayAnswer
 class HudsonNavRays
 {
 public:
-	virtual ~HudsonNavRays() {}
+	virtual ~HudsonNavRays() {}   // nothing of its own to let go
+	// Sends one ray from a point in a direction (one whole length is 65536) as far as longest, and says what it found.
 	virtual HudsonNavRayAnswer Cast(int x, int y, int z, int directionX, int directionY, int directionZ, int longest) = 0;
 };
 
 // All in millimetres, and these are the marine's own: extents.cpp, dynamics.h.
 int const kHudsonNavGridStep = 1000;       // about a stride
+// The marine's radius, in millimetres.
 int const kHudsonNavMarineRadius = 450;
+// The marine's height, in millimetres.
 int const kHudsonNavMarineHeight = 1950;
 int const kHudsonNavStepUp = 450;          // MAXIMUM_STEP_HEIGHT: the most the game's collisions lift him without a slope
 int const kHudsonNavKneeHeight = 600;      // just above that, because a ray lower than that would stop at every stair
+// How high above the floor, in millimetres, a ray is sent from for his head.
 int const kHudsonNavHeadHeight = 1700;
 int const kHudsonNavRayOverlap = 20;       // how far a ray from one foot goes past the next. Feet are in whole millimetres, so without this a wall exactly at a foot could be just past the end of one ray and just behind the start of the next
 int const kHudsonNavFootStep = 250;        // how far apart the floor is looked at along a stride: shorter than any stair anyone can climb, and the game's are 780 deep, so that it can't miss one
@@ -71,6 +75,7 @@ int const kHudsonNavMostFeet = 9;          // the most feet in a stride, for the
 int const kHudsonNavMostRaysForASpot = 160; // what looking at one spot can take: for each of eight ways, the head, the room above, and a ray at the knee and one down for each foot
 int const kHudsonNavEndOfTheWayIsWithin = 600; // this close to the last point of a way, sideways, he's come to the end of it
 
+// How a search for a way stands: still going, found the way, or found none.
 enum HudsonNavSearch
 {
 	kHudsonNavSearching,    // not finished: call Work again
@@ -95,10 +100,11 @@ struct HudsonNavSpot
 	uint8_t drops;
 };
 
+// The map of the places he can stand, built as he looks, and the search for a way over it. It asks rays what is there, or the grid when map=grid is on.
 class HudsonNavGraph
 {
 public:
-	HudsonNavGraph();
+	HudsonNavGraph();   // an empty map
 
 	// Forgets everything. A new level is a new map.
 	void Clear();
@@ -142,20 +148,26 @@ public:
 	// The same, and also two more at the knee, each as far to the side as he is wide. So that a corner he'd really hit counts as in the way, though a line down his middle would miss it.
 	bool WayIsWideEnough(HudsonNavRays &rays, int fromX, int fromY, int fromZ, int toX, int toZ);
 
+	// How many spots the map has.
 	size_t Spots() const { return nodes.size(); }
 
 	// The spot of this number, up to Spots(). A number that isn't one gives a spot with no ways out of it, at the origin.
 	HudsonNavSpot SpotAt(size_t number) const;
 
+	// How many of the map's spots are flat.
 	size_t FlatSpots() const { return flatSpots; }
+	// How many of the map's spots are sloping.
 	size_t SlopeSpots() const { return slopeSpots; }
+	// How many spots the last search looked at.
 	int LastSearchLooks() const { return looks; }
+	// How many rays the map has used in all.
 	uint64_t RaysUsed() const { return raysUsed; }
 
 private:
 	HudsonGrid *gridToUse;
 	bool searchIsOnTheGrid;   // a search goes on the way it began, whichever map is set meanwhile
 
+	// One spot of the map: where it is, which place on the grid it is on, where each of the eight ways round leads, which of them go through a door or have a drop, whether it slopes, and which search looked at it last.
 	struct Node
 	{
 		int x, y, z;
@@ -167,6 +179,7 @@ private:
 		uint32_t lookedAtIn;    // which search last looked at it
 	};
 
+	// A spot waiting in a search, with how far it is by way of that spot. It is ordered so that the shortest comes out first, and two runs choose the same one.
 	struct Waiting
 	{
 		double total;           // how far it is by way of this spot, as far as anyone can tell
@@ -180,12 +193,19 @@ private:
 		}
 	};
 
+	// Sends one ray through the rays, and counts it.
 	HudsonNavRayAnswer Ray(HudsonNavRays &rays, int x, int y, int z, int directionX, int directionY, int directionZ, int longest);
+	// The spot on this place of the grid that is the same floor as this height, or -1.
 	int NodeAt(int gridX, int gridZ, int floorHeight) const;
+	// Adds a spot of the map at a place of the grid and gives its number.
 	int AddNode(int x, int y, int z, int gridX, int gridZ, int normalY);
+	// Looks at one spot: tries a step from it each of the eight ways round, and notes which search looked at it.
 	void LookAt(HudsonNavRays &rays, int number);
+	// Tries a step from a spot one of the eight ways round, and notes where it leads.
 	void TryStep(HudsonNavRays &rays, int number, int way);
+	// The straight-line distance from a spot to where he is going. The real way can only be longer, which is what makes the first way found the shortest.
 	double GuessFrom(int number) const;
+	// Makes the way from the chain of spots that led to the last one, from where it started to where it was going.
 	void MakeTheWay(int lastNode);
 
 	std::vector<Node> nodes;

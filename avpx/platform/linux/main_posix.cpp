@@ -58,6 +58,7 @@ static bool JoinTheWords(int argc, char **argv, std::string *line)
 	return true;
 }
 
+// The program's start: joins the words into the one line Windows would give (refused, with exit code 2, when it is longer than Windows allows), chooses the sound system, and runs the game, whose answer is the exit code
 int main(int argc, char **argv)
 {
 	std::string line;

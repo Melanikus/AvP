@@ -1,11 +1,12 @@
 #include "detaillevels.h"
 
-DETAIL_LEVELS LocalDetailLevels;
-MENU_DETAIL_LEVEL_OPTIONS MenuDetailLevelOptions;
+DETAIL_LEVELS LocalDetailLevels;   // the detail the game draws with, set from the detail page (SetDetailLevelsFromMenu)
+MENU_DETAIL_LEVEL_OPTIONS MenuDetailLevelOptions;   // the detail page's choices, which a profile keeps
 
-extern int GlobalLevelOfDetail_Hierarchical;
+extern int GlobalLevelOfDetail_Hierarchical;   // Defined in hmodel.cpp: how far away models drop to simpler shapes
 
 
+// The default detail: everything on, the most decals and the most detailed characters.
 extern void SetToDefaultDetailLevels(void)
 {
 	MenuDetailLevelOptions.DecalNumber = 3;
@@ -17,6 +18,7 @@ extern void SetToDefaultDetailLevels(void)
 	SetDetailLevelsFromMenu();
 }
 
+// The least detail: everything off or at its lowest.
 extern void SetToMinimalDetailLevels(void)
 {
 	MenuDetailLevelOptions.DecalNumber = 0;
@@ -29,6 +31,7 @@ extern void SetToMinimalDetailLevels(void)
 }
 
 
+// Puts the detail page's choices into use: the decals allowed, coronas, decals on characters, explosions that deform, how far away characters simplify, and the particles (blood that hits walls, smoke, the alien's energy view, ghost flames); a choice off the list counts as the lowest.
 extern void SetDetailLevelsFromMenu(void)
 {
 	switch (MenuDetailLevelOptions.DecalNumber)

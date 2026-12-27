@@ -14,12 +14,14 @@
 
 #include <limits.h>
 
+// The fitted page's layout: the gap above each row and where the first row starts.
 struct MenuFit
 {
 	int gap;   // the gap above each row
 	int top;   // where the first row starts
 };
 
+// A 64-bit number held to what an int can hold.
 inline int MenuFit_ClampedToInt(long long value)
 {
 	return value > INT_MAX ? INT_MAX : (value < INT_MIN ? INT_MIN : (int)value);

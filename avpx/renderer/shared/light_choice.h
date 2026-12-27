@@ -1,4 +1,4 @@
-// Which lights may throw a shadow. Written 2026-11-06 by Melanikus for the AvP port.
+// Which lights may throw a shadow. Written 2026-11-06 for the AvP port.
 //
 // A map has two kinds of light of its own. A level light is a bare point the level's makers placed to paint the walls with colour, and a map is pitch black without them. Nothing
 // can be seen there, so a shadow from one comes from nowhere the player can point to. A placed light is a lamp you can see: an object with a shape, and when one of that shape's
@@ -18,6 +18,7 @@
 #ifndef LIGHT_CHOICE_H
 #define LIGHT_CHOICE_H
 
+// LightKindForShadows: what kind of light it is, for whether it may cast shadows (LightChoice_MayCast).
 enum LightKindForShadows
 {
 	kLightFromTheLevel,      // a bare point in the level file
@@ -58,7 +59,9 @@ inline bool LightChoice_MayCast(LightKindForShadows kind, bool ambientCasts)
 // THE COST, on any frame: at most kLightChoiceMostCandidates steady and the same again of brief lights, each summed over kLightChoiceSamplesKept surfaces, which is 32,768 sums, and noting at most the
 // 60,000 polygons of kToyMaxCasters. Measured on one PC in a small program, 2026-11-06: 0.16 ms for the sums and 1.0 ms to note that many polygons. Nothing here takes more with more lights or polygons.
 
+// kLightChoiceSamplesKept: how many samples a score is worked out over.
 int const kLightChoiceSamplesKept = 256;
+// kLightChoiceSamplesHeld: how many are held while a frame is noted, before the largest are kept.
 int const kLightChoiceSamplesHeld = kLightChoiceSamplesKept * 2;
 int const kLightChoiceMostCorners = 16;         // the most corners a polygon can have here. ToyShadows_AddCaster keeps to the same
 int const kLightChoiceMostCandidates = 64;      // the nearest this many are scored. The rest go without
@@ -76,6 +79,7 @@ struct LightChoiceSample
 	float spread;      // how far it goes from that spot
 };
 
+// LightChoiceSamples: the polygons noted this frame (count of them), the least one still worth keeping, and the screen all of them covered.
 struct LightChoiceSamples
 {
 	LightChoiceSample list[kLightChoiceSamplesHeld];
@@ -93,6 +97,7 @@ struct LightChoiceCandidate
 	bool keepsItsPlace;  // a lamp that's only dark for the moment, which must not lose its place for it. See ToyConsiderLight in kshape.cpp
 };
 
+// LightChoice_Forget: empties the samples, for a new frame.
 void LightChoice_Forget(LightChoiceSamples *samples);
 
 // Notes one polygon: count corners, x y z each, in the space the camera sees with y going up. across and up are how much the view magnifies things.

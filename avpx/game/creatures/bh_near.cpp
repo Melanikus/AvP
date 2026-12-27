@@ -1,15 +1,15 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-20 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-20 for the AvP port:
 //   a Hudson lane probe is told what a near alien reads, before and after its state runs (HudsonLanes_AlienBefore / _AlienAfter, hudson_lanes.h); the calls only read
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a wandering alien's crouching changes only for a standard alien on a way, or clinging between ways, so predaliens, praetorians
-//   and any alien off the ways wander as they did in 1999 (R-LAVA-2; Secondary's plan for floor is lava, F4)
-// Modified 2026-11-03 by Melanikus for the AvP port:
+//   and any alien off the ways wander as they did in 1999 (the floor-is-lava plan, F4)
+// Modified 2026-11-03 for the AvP port:
 //   deleted an old, switched-off (#if 0) version of one if-statement in the alien's jump code, which was never
 //   compiled, and the "#if 1" lines around its closing bracket, so code scanners can read the file; the game runs
 //   the same code as before;
 //   the debug text names an unknown state "Unknown", instead of using a pointer that was never set
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   a standard alien coming for its target follows its way up the walls and along the ceilings, when the alien ways map
 //   has one for it (alien_ways.h), and crawls while it does; without one it moves as it always has (#109);
 //   a standard alien that's hunting, or wandering from module to module, follows its way across the walls and ceilings too, to the
@@ -48,48 +48,75 @@
 #include "particle.h"
 #include "scream.h"
 #include "alien_ways.h"
-#include "hudson_lanes.h"   // the lane probe's two calls in NearAlienBehaviour (added 2026-11-20 by Melanikus (Frost))
-#include "hudson.h"   // Hudson_AlienStrikes: which alien a claw is, in Hudson's runs only (added 2026-11-11 by Melanikus (Third))
+#include "hudson_lanes.h"   // the lane probe's two calls in NearAlienBehaviour (added 2026-11-20)
+#include "hudson.h"   // Hudson_AlienStrikes: which alien a claw is, in Hudson's runs only (added 2026-11-11)
 
+// Defined in bh_generator.cpp: a debugging switch; when it is on, text about the aliens is shown.
 extern int ShowHiveState;
+// Defined in the sound code (openal_audio.cpp): the table of the sounds that are playing.
 extern ACTIVESOUNDSAMPLE ActiveSounds[];
 
 /* Patrick 27/6/97 *********************************
 Prototypes for behaviour functions
 ****************************************************/
 static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Attack: Runs a drawn alien that is attacking (defined further down).
 static void AlienNearState_Attack(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Wander: Runs a drawn alien that is wandering (defined further down).
 static void AlienNearState_Wander(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Wait: Runs a drawn alien that is waiting: if it should attack the target it approaches; if it is aware of it, it hunts; when its wait (NearStateTimer) runs out it wanders (defined further down).
 static void AlienNearState_Wait(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Avoidance: Runs a drawn alien that is getting round something that blocked it (the avoidance kernel, AllNewAvoidanceKernel) (defined further down).
 static void AlienNearState_Avoidance(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Hunt: Runs a drawn alien that is hunting a target out of sight (defined further down).
 static void AlienNearState_Hunt(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Retreat: Runs a drawn alien that is retreating (defined further down).
 static void AlienNearState_Retreat(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Pounce: Runs a drawn alien that is pouncing (defined further down).
 static void AlienNearState_Pounce(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Jump: Runs a drawn alien that is jumping (defined further down).
 static void AlienNearState_Jump(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Taunting: Runs an alien that is taunting, near or far (defined further down).
 void AlienNearState_Taunting(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Dormant: Runs a dormant alien, near or far (defined further down).
 void AlienNearState_Dormant(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Awakening: Runs an alien that is waking, near or far: it keeps still, and when its unfurling animation has finished it goes to approaching (Alien_GoToApproach) (defined further down).
 void AlienNearState_Awakening(STRATEGYBLOCK *sbPtr);
+// GoToJump: Starts the alien's jump if it can (CheckJumpingAbility): the animation, a push towards its target, and its state is jumping; gives 1 if it did, 0 if it could not (defined further down).
 static int GoToJump(STRATEGYBLOCK *sbPtr);
+// TargetIsFiringFlamethrowerAtAlien: Whether the alien's target is firing a flamethrower at it (defined further down).
 int TargetIsFiringFlamethrowerAtAlien(STRATEGYBLOCK *sbPtr);
+// StartAlienTaunt: Starts a taunt: a crouching alien that cannot stand uses its crouch taunt if the model has one; a standing one picks at random one of the standing taunts the model has (AlienStandingTauntList) (defined further down).
 static int StartAlienTaunt(STRATEGYBLOCK *sbPtr);
+// StartAlienMovementSequence: Starts the alien's moving animation: the crawl if it is crouched, else the run, then works out its speed again (RecomputeAlienSpeed) (defined further down).
 void StartAlienMovementSequence(STRATEGYBLOCK *sbPtr);
+// PrintDebuggingText: Defined in io.cpp: writes a formatted line to the debugging text.
 int PrintDebuggingText(const char* t, ...);
+// Execute_Alien_Dying: Defined in bh_alien.cpp: what a dying alien does each frame.
 extern void Execute_Alien_Dying(STRATEGYBLOCK *sbPtr);
 
+// AlienIsAbleToClimb: Whether the alien can climb: not a praetorian, and not one that has lost a hand (defined further down).
 int AlienIsAbleToClimb(STRATEGYBLOCK *sbPtr);
+// AlienIsAbleToStand: Whether the alien can stand: not if its wounds hold either leg or both feet (defined further down).
 int AlienIsAbleToStand(STRATEGYBLOCK *sbPtr);
+// StartAlienPounce: Starts the alien's pounce if it is able to (AlienIsAbleToPounce) and gives 1; gives 0 if it cannot (defined further down).
 static int StartAlienPounce(STRATEGYBLOCK *sbPtr);
-static int StartAlienWaysPounce(STRATEGYBLOCK *sbPtr, int distanceToTarget);   // THE POUNCE (alien_ways.h; added 2026-11-11, Third)
+static int StartAlienWaysPounce(STRATEGYBLOCK *sbPtr, int distanceToTarget);   // THE POUNCE (alien_ways.h; added 2026-11-11)
+// BeginAlienPounce: 1999's pounce, begun with the attack it plays (split out of StartAlienPounce 2026-11-11 for the AvP port, #109) (defined further down).
 static void BeginAlienPounce(STRATEGYBLOCK *sbPtr, ATTACK_DATA *thisAttack);
+// AlienPounceAttackIfAble: 1999's rules for a pounce after its flat floor: not in an air duct, its legs, not badly hurt, the target near and in a clear line of sight, and a pounce sequence to play (defined further down).
 static ATTACK_DATA *AlienPounceAttackIfAble(STRATEGYBLOCK *sbPtr);
+// AlienHasPathToTarget: Whether the alien has a way to its target: for the player, unless the player is an alien; for other targets, if the target's module can be seen from the alien's (with no target, 0) (defined further down).
 static int AlienHasPathToTarget(STRATEGYBLOCK *sbPtr);
 
+// Defined in deaths.cpp: the attack an alien makes while it grips its victim.
 extern ATTACK_DATA Alien_Special_Gripping_Attack;
 
 /* Patrick 27/6/97 *********************************
 Functions...
 ****************************************************/
 
+// The animations an alien standing may taunt with, tried in this order (a model that lacks one is skipped), ending with -1.
 int AlienStandingTauntList[] = {
 	(int)ASSS_Taunt,
 	(int)ASSS_Taunt2,
@@ -98,6 +125,7 @@ int AlienStandingTauntList[] = {
 	-1,
 };
 
+// Alien_ElectToCrawl: Decides at random whether this alien prefers to crouch (crawl) when it can: a standard alien does 1 time in 4, a predalien never, and a praetorian turns its preference over 1 time in 4.
 void Alien_ElectToCrawl(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -127,6 +155,7 @@ void Alien_ElectToCrawl(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Alien_ElectToPounce: Decides whether this alien may pounce: not if it has no pounce animation (PounceDetected); a standard alien chooses to 1 time in 4, a predalien 3 times in 4, and a praetorian always when it prefers to crouch, otherwise 3 times in 4. The answer is kept in EnablePounce.
 void Alien_ElectToPounce(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -170,6 +199,7 @@ void Alien_ElectToPounce(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// NearAlienBehaviour: Runs a drawn alien each frame: its velocity is set to 0 and the function for its state is run (wait, approach, jump, hunt, wander, retreat, attack, pounce, avoidance, dying, dormant, awakening or taunting; see AlienBhState). An alien that is following a way across the walls and ceilings (AlienWays) is kept on it for a frame in which its state did not ask. When the hive debugging switch is on, text about the alien is shown.
 void NearAlienBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -305,10 +335,10 @@ void NearAlienBehaviour(STRATEGYBLOCK *sbPtr)
   		}
   	}
 
-	// Modified 2026-11-08 by Melanikus for the AvP port: an alien on its way keeps going on a frame its state didn't ask (#109).
+	// Modified 2026-11-08 for the AvP port: an alien on its way keeps going on a frame its state didn't ask (#109).
 	// A hunting alien that finds no next module by the marine scent goes to Wander for a frame, and Wander sends it straight back to Hunt.
 	// On the Hunt frame nothing asks the alien ways for its way, so its speed stays at the 0 it was given above, and its grip goes. A step
-	// onto another surface needs it to cling for a few frames running, so it never got made: Sixth's 37e6ba96 film had 23 of those stuck.
+	// onto another surface needs it to cling for a few frames running, so it never got made: the 37e6ba96 film had 23 of those stuck.
 	// So when its state didn't ask this frame, the guide drives it along the way it already has, for as long as the guide keeps it (half a
 	// second since it last asked, alien_ways_guide.h), and it keeps hold of what it's on. Its state still decides everything else, as in
 	// 1999: this only stops it standing still and letting go between two frames that both want it on its way.
@@ -351,6 +381,7 @@ void NearAlienBehaviour(STRATEGYBLOCK *sbPtr)
 	#endif
 }
 
+// GetAlienCrawlMode: Gives the animation an alien that is crouched crawls with: the standard crawl on a wall or ceiling, the hurt crawl if its wounds mean it lost a leg or both feet, else the scamper, when the model has it (the standard crawl when it does not).
 int GetAlienCrawlMode(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -386,6 +417,7 @@ int GetAlienCrawlMode(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// AlienHandleStandingAnimation: Makes sure the alien is playing its standing-still animation (standard for the crouched or the upright posture), tweening to it if not.
 void AlienHandleStandingAnimation(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -409,6 +441,7 @@ void AlienHandleStandingAnimation(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// AlienHandleMovingAnimation: Makes sure a moving alien plays the animation for moving: if it has moved much less than 100 a second since last frame it stands still instead, else it plays the crawl (by GetAlienCrawlMode) or the run, starting it if it is not already playing.
 void AlienHandleMovingAnimation(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -451,6 +484,7 @@ void AlienHandleMovingAnimation(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// StartAlienMovementSequence: Starts the alien's moving animation: the crawl if it is crouched, else the run, then works out its speed again (RecomputeAlienSpeed).
 void StartAlienMovementSequence(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -470,6 +504,7 @@ void StartAlienMovementSequence(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Force_Alien_Running_Sequence: Makes sure an alien that should be running is playing its moving animation, starting it again if it is playing the wrong crawl or run, or is standing or crouching.
 void Force_Alien_Running_Sequence(STRATEGYBLOCK *sbPtr) {
 
 	int redo;
@@ -531,6 +566,7 @@ void Force_Alien_Running_Sequence(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// StartAlienAttackSequence: Starts an alien's attack: the gripping attack when the model has one, the target is within about 75 degrees of the alien's gravity direction and the alien is touching it; otherwise one of the attacks that fit its wounds and posture (GetAlienAttackSequence). The animation is started and the attack is remembered in current_attack.
 void StartAlienAttackSequence(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -601,6 +637,7 @@ void StartAlienAttackSequence(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// GetAttackDamageType: Gives the ammunition that the attack animation flag flagnum of this alien's kind hurts with: a standard alien's as the attack says; a predalien's and a praetorian's claw, tail and bite are changed to their own kinds.
 static enum AMMO_ID GetAttackDamageType(STRATEGYBLOCK *sbPtr,int flagnum) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -661,6 +698,7 @@ static enum AMMO_ID GetAttackDamageType(STRATEGYBLOCK *sbPtr,int flagnum) {
 }
 
 #if 0
+// DoAlienAIAttackSound: Plays the sound of an alien swiping, at its place.
 static void DoAlienAIAttackSound(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -693,6 +731,7 @@ static void DoAlienAIAttackSound(STRATEGYBLOCK *sbPtr) {
 }
 #endif
 
+// DoAlienAIRandomHiss: Plays a general scream of the alien's type at its place, unless one of its sounds is already playing; in a network game the others are told.
 static void DoAlienAIRandomHiss(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -720,6 +759,7 @@ static void DoAlienAIRandomHiss(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// DoAlienAITauntHiss: Plays a taunt of the alien's type at its place, unless one of its sounds is already playing; in a network game the others are told.
 static void DoAlienAITauntHiss(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr;
@@ -747,6 +787,7 @@ static void DoAlienAITauntHiss(STRATEGYBLOCK *sbPtr) {
 }
 
 
+// AlienNearDamageShell: Does the damage of the alien's attack: for each attack flag the animation has set this frame, and if the target is within ALIEN_ATTACKRANGE, the target is hurt with the ammunition for that flag (GetAttackDamageType), by body part when it has a model that can be hit by part (HtoHDamageToHModel).
 static void AlienNearDamageShell(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -794,7 +835,7 @@ static void AlienNearDamageShell(STRATEGYBLOCK *sbPtr)
 					GetDirectionOfAttack(alienStatusPointer->Target,&rel_pos,&attack_dir);
 
 					// Hudson's runs only: which alien this claw is, so his log puts the blow down to it (hudson.h; nothing outside a run).
-					// Added 2026-11-11 by Melanikus (Third) for the AvP port
+					// Added 2026-11-11 for the AvP port
 					Hudson_AlienStrikes(sbPtr);
 
 					if (alienStatusPointer->Target->SBdptr->HModelControlBlock) {
@@ -814,7 +855,7 @@ static void AlienNearDamageShell(STRATEGYBLOCK *sbPtr)
 
 					GetDirectionOfAttack(alienStatusPointer->Target,&rel_pos,&attack_dir);
 
-					Hudson_AlienStrikes(sbPtr);   // Hudson's runs only, as above (added 2026-11-11 by Melanikus (Third))
+					Hudson_AlienStrikes(sbPtr);   // Hudson's runs only, as above (added 2026-11-11)
 					CauseDamageToObject(alienStatusPointer->Target,&TemplateAmmo[GetAttackDamageType(sbPtr,flagnum)].MaxDamage[AvP.Difficulty], ONE_FIXED,&attack_dir);
 					Hudson_AlienStrikes(NULL);
 				}
@@ -827,6 +868,7 @@ static void AlienNearDamageShell(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Alien_Special_Pounce_Condition: Whether an alien with no waypoints in its module may pounce at once: it may when its target is directly above it.
 int Alien_Special_Pounce_Condition(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -851,6 +893,7 @@ int Alien_Special_Pounce_Condition(STRATEGYBLOCK *sbPtr) {
 }
 
 #define ALIEN_CURVETOPLAYERDIST 8000
+// AlienNearState_Approach: Runs a drawn alien that is approaching its target: it hunts if it has none; an alien that follows a way across walls pounces at the right moment (AlienWays_PounceNow); it moves towards the target, curving to it on a random arc when it is not in a waypoint module, or along the waypoints or the standard direction finding (NPCGetMovementDirection) otherwise, and clings to what it touches; it crouches or stands up as its position says; it pounces, jumps, taunts at a flamethrower, or attacks when the target is near enough (StartAlienPounce, GoToJump, StartAlienTaunt, StartAlienAttackSequence); and goes to avoidance when it is blocked or cannot reach the target.
 static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -875,17 +918,17 @@ static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr)
 		return;
 	}
 
-	// Modified 2026-11-08 by Melanikus for the AvP port:
+	// Modified 2026-11-08 for the AvP port:
 	//   this used to come before the check above, so an alien with no target read through an empty pointer and the game crashed
 	distanceToPlayer = VectorDistance(&(dynPtr->Position),&(alienStatusPointer->Target->DynPtr->Position));
 
 	/* Update sequence! */
 	AlienHandleMovingAnimation(sbPtr);
 
-	// THE POUNCE (alien_ways.h; the owner's R-LAVA-11, 2026-11-11: "if I wanted to kill me, I would've pounced in range instead of
-	// following the beautiful path"). A standard alien with the alien ways on pounces at its target the moment it's close, in a clear line
+	// THE POUNCE (alien_ways.h; 2026-11-11: an alien in range should pounce instead of
+	// following its path). A standard alien with the alien ways on pounces at its target the moment it's close, in a clear line
 	// of sight, from the floor, a wall or a ceiling (a leap down: THE CEILING LEAP): before its way, and before 1999's own pounce below.
-	// Added 2026-11-11 by Melanikus (Third) for
+	// Added 2026-11-11 for
 	// the AvP port, #109.
 	if ((alienStatusPointer->Type == AT_Standard) && AlienWays_PounceNow(sbPtr, distanceToPlayer) && StartAlienWaysPounce(sbPtr, distanceToPlayer)) {
 		return;
@@ -919,7 +962,7 @@ static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr)
 		curveToPlayer=0;
 	}
 
-	// Modified 2026-11-08 by Melanikus for the AvP port:
+	// Modified 2026-11-08 for the AvP port:
 	//   a standard alien that can climb, and is further away than it attacks from, follows its way across the walls and ceilings
 	//   to the point picked above, when the alien ways map has one for it. The floor is dear on that map, so the way keeps off it.
 	//   Without one, it's steered below as it always was. The last stretch, the attack and the pounce stay as they were.
@@ -932,7 +975,7 @@ static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr)
 		/* Stick to whatever it's touching, and go along it towards the way's next point */
 		dynPtr->UseStandardGravity=0;
 		NPCSetVelocity(sbPtr, &wayDirection, alienStatusPointer->MaxSpeed);
-		AlienWays_Slide(sbPtr);   // a stuck one slides past what stopped it (alien_ways.h; added 2026-11-11 by Melanikus (Third), #109)
+		AlienWays_Slide(sbPtr);   // a stuck one slides past what stopped it (alien_ways.h; added 2026-11-11, #109)
 		alienStatusPointer->CurveTimeOut=0; /* forces curve init next time curving is used */
 		onAWay = true;
 	}
@@ -1201,14 +1244,14 @@ static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr)
 		InitWaypointManager(&alienStatusPointer->waypointManager);
 	}
 
-	// Modified 2026-11-11 by Melanikus (Third) for the AvP port (#109): resting after it was found stuck, or waiting for a re-plan's way, an
-	// alien is held back from avoiding as well, so 1999's Avoidance can't carry it off from its target in that rest (Primary's placed runs:
+	// Modified 2026-11-11 for the AvP port (#109): resting after it was found stuck, or waiting for a re-plan's way, an
+	// alien is held back from avoiding as well, so 1999's Avoidance can't carry it off from its target in that rest (in placed runs:
 	// from 19 m out to 37 m). The game's own code still moves it, and the guide ends the rest early when it doesn't get on (THE REST, HELD
 	// FROM AVOIDING, alien_ways_guide.h). Only with the alien ways on.
 	// And it keeps clinging to what it's on then, as do an alien waiting for its next way and one handed over but not yet near its target, so
-	// 1999's far branch above can't drop it off a wall or a ceiling (Secondary's read: 7 of the owner's 16 stucks fell so). Only the game's
+	// 1999's far branch above can't drop it off a wall or a ceiling (7 of 16 stuck aliens fell so). Only the game's
 	// own curve at its target, near it and in clear sight, decides its gravity, as in 1999 (KeepsClinging, alien_ways_guide.h; added
-	// 2026-11-11 by Melanikus (Third) for the AvP port, #109).
+	// 2026-11-11 for the AvP port, #109).
 	if (!onAWay && AlienIsAbleToClimb(sbPtr) && AlienWays_KeepsClinging(sbPtr))
 	{
 		dynPtr->UseStandardGravity=0;
@@ -1217,7 +1260,7 @@ static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr)
 	onAWay = onAWay || AlienWays_HoldsBackAvoiding(sbPtr);
 
 	/* test here for impeding collisions, and not being able to reach target... */
-	// Modified 2026-11-08 by Melanikus for the AvP port:
+	// Modified 2026-11-08 for the AvP port:
 	//   on a frame its way steers it (onAWay), these tests still run, but they don't send the alien off to avoid anything. To climb, an alien on
 	//   a way runs straight into the foot of a wall, and its body takes a few frames to turn onto it. These tests count that as being blocked,
 	//   or as turning back, and would send it off for 2 s before it could climb: the films showed an alien 9 seconds in 10 in Avoidance. When
@@ -1295,6 +1338,7 @@ static void AlienNearState_Approach(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// AlienNearState_Attack: Runs a drawn alien that is attacking: it hunts if it has no target; it turns to face the target; when the target is out of reach it goes back to approaching, and so it does when it has been hurt so that it must fall over; each time the attack animation sets a damage flag the target is hurt (AlienNearDamageShell); and at the end of the attack it goes back to approaching if the target has moved out of range.
 static void AlienNearState_Attack(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -1429,6 +1473,7 @@ static void AlienNearState_Attack(STRATEGYBLOCK *sbPtr)
 }
 
 
+// AlienNearState_Wander: Runs a drawn alien that is wandering: it crouches or stands up as its position says; if it is aware of its target it hunts, and if it should attack the player it approaches; it picks a place to go (NPC_FindAIWanderTarget) and waits if there is none; it moves along the waypoints or the way to that place; and it goes to avoidance when it is blocked or cannot reach its target, damaging a destructible object in its way.
 static void AlienNearState_Wander(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -1445,16 +1490,16 @@ static void AlienNearState_Wander(STRATEGYBLOCK *sbPtr)
 	dynPtr->UseStandardGravity=1;
 
 	/* check if we should be crouched or standing up */
-	// Modified 2026-11-08 by Melanikus for the AvP port:
+	// Modified 2026-11-08 for the AvP port:
 	//   until now nothing was here, and a wandering alien never changed whether it was crouched. Now it does as a hunting one does
 	//   (AlienNearState_Hunt): it crawls when AlienShouldBeCrawling says so, which it does for an alien on its way across the walls and
 	//   ceilings (alien_ways.h), as well as for the reasons it always had (not upright, in an air duct, too wounded to stand, told to
 	//   crawl, or a praetorian that prefers to), and it stands up again when that stops.
 	//   So an alien on a way crawls in every state that steers it, rather than climbing the walls upright. Wandering has no air duct to
 	//   head for, so that's all it asks.
-	//   Modified 2026-11-11 by Melanikus (Third) for the AvP port (#109; Secondary's plan for floor is lava, F4): only for a standard alien
-	//   on a way, or clinging between ways (KeepsClinging, alien_ways.h). Wander runs for every kind of alien, and the owner's ruling
-	//   R-LAVA-2 is "standard aliens only (predaliens keep today's paths)"; and an alien off the ways is left as it was in 1999, since
+	//   Modified 2026-11-11 for the AvP port (#109; the floor-is-lava plan, F4): only for a standard alien
+	//   on a way, or clinging between ways (KeepsClinging, alien_ways.h). Wander runs for every kind of alien, and the plan is
+	//   standard aliens only (predaliens keep today's paths); and an alien off the ways is left as it was in 1999, since
 	//   those older reasons would otherwise change the game for every alien, ways or no ways. Its last Steer says whether it's on a way
 	//   (AlienWays_Following), as this comes before Wander asks for its way this frame. It used to be only "the ways switched on", which
 	//   after the flip would have been every alien of every kind.
@@ -1503,7 +1548,7 @@ static void AlienNearState_Wander(STRATEGYBLOCK *sbPtr)
 	}
 	#endif
 
-	// Modified 2026-11-08 by Melanikus for the AvP port: the target this frame's way heads for, when the alien knows where its target is.
+	// Modified 2026-11-08 for the AvP port: the target this frame's way heads for, when the alien knows where its target is.
 	// See below, where it's kept, and the call to AlienWays_Steer that it's given to.
 	STRATEGYBLOCK *huntedTarget = 0;
 
@@ -1526,11 +1571,11 @@ static void AlienNearState_Wander(STRATEGYBLOCK *sbPtr)
 		InitWaypointManager(&alienStatusPointer->waypointManager);
 		AlienWays_WatchNote(sbPtr, "Wander knows of its target, so it goes back to Hunt");
 
-		// Modified 2026-11-08 by Melanikus for the AvP port:
+		// Modified 2026-11-08 for the AvP port:
 		//   the target is kept here, before it's let go just below, so that this frame's way heads where Hunt's does. The 1999 code
 		//   sends an alien that knows where its target is back and forth between Hunt and Wander, one frame each, and Hunt's way is given
 		//   the target (AlienNearState_Hunt). Without this, the two frames asked for different places, the target and the wander point,
-		//   and the way changed its mind every frame, so hunting aliens never got anywhere (Fifth's reading of Sixth's 5-alien film).
+		//   and the way changed its mind every frame, so hunting aliens never got anywhere (seen in a 5-alien film).
 		//   It's only used during this frame: the game checks each frame, before any state runs, that an alien's target is still the
 		//   same live thing (Validate_Target in bh_alien.cpp), and AlienIsAwareOfTarget is never true of no target at all.
 		huntedTarget = alienStatusPointer->Target;
@@ -1561,7 +1606,7 @@ static void AlienNearState_Wander(STRATEGYBLOCK *sbPtr)
 	}
 
 	/* ok: should have a current target at this stage... */
-	// Modified 2026-11-08 by Melanikus for the AvP port:
+	// Modified 2026-11-08 for the AvP port:
 	//   a standard alien that can climb, and is further from its wander point than it attacks from, follows its way across the walls and
 	//   ceilings to that point, when the alien ways map has one for it, as one coming for its target does (AlienNearState_Approach). The
 	//   point is the way into a module next to this one, picked above, so the way changes only how it gets there, never where. Without a
@@ -1585,16 +1630,16 @@ static void AlienNearState_Wander(STRATEGYBLOCK *sbPtr)
 	NPCSetVelocity(sbPtr, &velocityDirection, alienStatusPointer->MaxSpeed);
 
 	// As in Approach: a climbing alien the alien ways have keeps clinging when no way steers it, so Wander's "don't climb on walls" above
-	// can't drop it off a wall or a ceiling in its rest (KeepsClinging; Secondary's review, S4; added 2026-11-11 by Melanikus (Third), #109)
+	// can't drop it off a wall or a ceiling in its rest (KeepsClinging; S4; added 2026-11-11, #109)
 	if (!AlienWays_GuidedThisFrame(sbPtr) && AlienIsAbleToClimb(sbPtr) && AlienWays_KeepsClinging(sbPtr))
 	{
 		dynPtr->UseStandardGravity=0;
 	}
 
-	bool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Wander; modified 2026-11-11 by Melanikus (Third), #109): the way's branch above ran, and never with the switch off
+	bool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Wander; modified 2026-11-11, #109): the way's branch above ran, and never with the switch off
 
 	/* test here for impeding collisions, and not being able to reach target... */
-	// Modified 2026-11-08 by Melanikus for the AvP port:
+	// Modified 2026-11-08 for the AvP port:
 	//   in Wander, as in Approach: on a frame its way steers it (onAWay), these tests still run, but they don't send the alien off to avoid
 	//   anything, because running into a wall's foot is how it climbs onto it. When one would have, the log says which
 	//   (AlienWays_WouldHaveAvoided). The alien ways' own rule hands back an alien that really can't get on (no headway for 1.5 s), and
@@ -1656,6 +1701,7 @@ static void AlienNearState_Wander(STRATEGYBLOCK *sbPtr)
 	#endif
 }
 
+// AlienNearState_Wait: Runs a drawn alien that is waiting: if it should attack the target it approaches; if it is aware of it, it hunts; when its wait (NearStateTimer) runs out it wanders.
 static void AlienNearState_Wait(STRATEGYBLOCK *sbPtr)
 {
 	/* wait until near state timer runs out, then wander:
@@ -1717,6 +1763,7 @@ static void AlienNearState_Wait(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// AlienNearState_Avoidance: Runs a drawn alien that is getting round something that blocked it (the avoidance kernel, AllNewAvoidanceKernel): it moves in the direction found, and when the avoiding is over it goes back to approaching, or to hunting if it is aware of the target and has not got to approach, or to wandering.
 static void AlienNearState_Avoidance(STRATEGYBLOCK *sbPtr)
 {
 	int terminateState = 0;
@@ -1802,6 +1849,7 @@ static void AlienNearState_Avoidance(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// AlienNearState_Retreat: Runs a drawn alien that is retreating: it approaches again as soon as it is aware of its target; otherwise it picks a module to retreat to (NearNPC_GetTargetAIModuleForRetreat), moves there, and goes to avoidance when it is blocked or cannot reach it, damaging a destructible object in its way.
 static void AlienNearState_Retreat(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -1930,6 +1978,7 @@ static void AlienNearState_Retreat(STRATEGYBLOCK *sbPtr)
 	#endif
 }
 
+// AlienNearState_Hunt: Runs a drawn alien that is hunting a target out of sight: it crouches or stands up as its position says, approaches as soon as it should attack the target, otherwise it picks the module to hunt in (a target module from the smell, or the wander if there is none), walks to it along the waypoints or the standard direction finding, and goes to avoidance when it is blocked or cannot reach it.
 static void AlienNearState_Hunt(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2045,9 +2094,9 @@ static void AlienNearState_Hunt(STRATEGYBLOCK *sbPtr)
 			alienStatusPointer->BehaviourState = ABS_Wander;
 			alienStatusPointer->CurveTimeOut = 0;
 			#endif
-			// Modified 2026-11-08 by Melanikus for the AvP port: the watch on one alien says which way Hunt left (-alienwayswatch, alien_ways.h)
+			// Modified 2026-11-08 for the AvP port: the watch on one alien says which way Hunt left (-alienwayswatch, alien_ways.h)
 			AlienWays_WatchNote(sbPtr, "Hunt found no next module by the marine scent, so it goes to Wander");
-			HudsonLanes_HuntWent(sbPtr, kHudsonHuntWander);   // the lane probe is told which way Hunt went (only tells; Frost 2026-11-21)
+			HudsonLanes_HuntWent(sbPtr, kHudsonHuntWander);   // the lane probe is told which way Hunt went (only tells; 2026-11-21)
 			return;
 		}
 
@@ -2099,14 +2148,14 @@ static void AlienNearState_Hunt(STRATEGYBLOCK *sbPtr)
 	HudsonLanes_HuntWent(sbPtr, kHudsonHuntTarget);   // it goes for a module
 
 	/* ok: should have a current target at this stage... */
-	// Modified 2026-11-08 by Melanikus for the AvP port:
+	// Modified 2026-11-08 for the AvP port:
 	//   a standard alien that can climb, and is further from the point picked above than it attacks from, follows its way across the
 	//   walls and ceilings, when the alien ways map has one for it, as one coming for its target does (AlienNearState_Approach). Without
 	//   a way, or within that distance of the point, it's steered as it always was. Either way the direction goes through the same checks
 	//   below.
 	//   Its target is given, so when the target's module can be seen from the alien's, the way goes all the way to the target, and not
 	//   only to the point, the way into the next module, a few metres off. Over a few metres the floor always wins, so given only the point,
-	//   a hunting alien never climbed (Sixth's 5-alien film, 2026-11-08). When the target's module can't be seen, or there's no target,
+	//   a hunting alien never climbed (a 5-alien film, 2026-11-08). When the target's module can't be seen, or there's no target,
 	//   the way goes to the point, as before.
 	if ((alienStatusPointer->Type == AT_Standard) && AlienIsAbleToClimb(sbPtr)
 		&& (VectorDistance(&(dynPtr->Position), &(alienStatusPointer->wanderData.worldPosition)) > ALIEN_ATTACKDISTANCE_MIN)
@@ -2121,10 +2170,10 @@ static void AlienNearState_Hunt(STRATEGYBLOCK *sbPtr)
 	}
 	NPCSetVelocity(sbPtr, &velocityDirection, alienStatusPointer->MaxSpeed);
 	// Not read from gravity: this state's own 1999 code turns gravity off for a crouched alien that can climb, with no way at all
-	bool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Hunt; modified 2026-11-11 by Melanikus (Third), #109): the way's branch above ran, and never with the switch off
+	bool const onAWay = AlienWays_GuidedThisFrame(sbPtr) || AlienWays_HoldsBackAvoiding(sbPtr);   // its way steers it this frame, or it rests after a stuck (Hunt; modified 2026-11-11, #109): the way's branch above ran, and never with the switch off
 
 	/* test here for impeding collisions, and not being able to reach target... */
-	// Modified 2026-11-08 by Melanikus for the AvP port:
+	// Modified 2026-11-08 for the AvP port:
 	//   in Hunt, as in Approach: on a frame its way steers it (onAWay), these tests still run, but they don't send the alien off to avoid
 	//   anything, because running into a wall's foot is how it climbs onto it. When one would have, the log says which
 	//   (AlienWays_WouldHaveAvoided). The alien ways' own rule hands back an alien that really can't get on (no headway for 1.5 s), and
@@ -2231,12 +2280,14 @@ void SetAlienShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr, HMODEL_SEQUENCE_TYPES 
 	/* Might be unset... */
 }
 
+// SetAlienShapeAnimSequence: Starts the alien's animation: sequence set type, animation subtype, of length length, tweened from the last pose over a quarter of a second (SetAlienShapeAnimSequence_Core).
 void SetAlienShapeAnimSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length) {
 
 	SetAlienShapeAnimSequence_Core(sbPtr,type,subtype,length,(ONE_FIXED>>2));
 
 }
 
+// AlienHasNoArms: Whether the alien has lost both arms (its wounds hold the left and the right arm).
 int AlienHasNoArms(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatus=(ALIEN_STATUS_BLOCK *)(sbPtr->SBdataptr);
@@ -2251,6 +2302,7 @@ int AlienHasNoArms(STRATEGYBLOCK *sbPtr) {
 	return(0);
 }
 
+// AlienIsAbleToStand: Whether the alien can stand: not if its wounds hold either leg or both feet.
 int AlienIsAbleToStand(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatus=(ALIEN_STATUS_BLOCK *)(sbPtr->SBdataptr);
@@ -2265,6 +2317,7 @@ int AlienIsAbleToStand(STRATEGYBLOCK *sbPtr) {
 	return(1);
 }
 
+// AlienShouldBeCrawling: Whether the alien should crawl. Yes when its body is tilted off upright, in an air duct, and when its wounds mean it cannot stand. No when it is attacking, and when it has lost both arms. Yes when it is following a way across walls and ceilings, when it is encouraged to crawl and uses waypoints, or when it prefers to crouch.
 int AlienShouldBeCrawling(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatus=(ALIEN_STATUS_BLOCK *)(sbPtr->SBdataptr);
@@ -2288,7 +2341,7 @@ int AlienShouldBeCrawling(STRATEGYBLOCK *sbPtr)
 		return(0);
 	}
 
-	// Modified 2026-11-08 by Melanikus for the AvP port:
+	// Modified 2026-11-08 for the AvP port:
 	//   an alien following its way across the walls and ceilings crawls all the way along it (alien_ways.h)
 	if (AlienWays_Following(sbPtr)) {
 		return(1);
@@ -2306,6 +2359,7 @@ int AlienShouldBeCrawling(STRATEGYBLOCK *sbPtr)
 	return(0);
 }
 
+// AlienIsAbleToClimb: Whether the alien can climb: not a praetorian, and not one that has lost a hand.
 int AlienIsAbleToClimb(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatus=(ALIEN_STATUS_BLOCK *)(sbPtr->SBdataptr);
@@ -2325,6 +2379,7 @@ int AlienIsAbleToClimb(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// AlienIsAwareOfTarget: Whether the alien knows where its target is: when the target is the player, unless the player is an alien; for any other target, when the target's module can be seen from the alien's (with no target, no).
 int AlienIsAwareOfTarget(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer=(ALIEN_STATUS_BLOCK *)(sbPtr->SBdataptr);
@@ -2386,6 +2441,7 @@ int AlienIsAwareOfTarget(STRATEGYBLOCK *sbPtr) {
 	return 1;
 }
 
+// AlienHasPathToTarget: Whether the alien has a way to its target: for the player, unless the player is an alien; for other targets, if the target's module can be seen from the alien's (with no target, 0).
 static int AlienHasPathToTarget(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer=(ALIEN_STATUS_BLOCK *)(sbPtr->SBdataptr);
@@ -2446,6 +2502,7 @@ static int AlienHasPathToTarget(STRATEGYBLOCK *sbPtr) {
 	return 1;
 }
 
+// AlienIsAbleToPounce: Whether the alien can pounce now, and with which attack: it has to be on a flat floor, then AlienPounceAttackIfAble decides; gives 0 if it cannot.
 ATTACK_DATA *AlienIsAbleToPounce(STRATEGYBLOCK *sbPtr) {
 
 	LOCALASSERT(sbPtr);
@@ -2458,13 +2515,13 @@ ATTACK_DATA *AlienIsAbleToPounce(STRATEGYBLOCK *sbPtr) {
 		return(NULL);
 	}
 
-	// The rest of 1999's rules, which THE POUNCE asks too (modified 2026-11-11 by Melanikus (Third) for the AvP port, #109: they were here)
+	// The rest of 1999's rules, which THE POUNCE asks too (modified 2026-11-11 for the AvP port, #109: they were here)
 	return AlienPounceAttackIfAble(sbPtr);
 }
 
 // 1999's rules for a pounce after its flat floor: not in an air duct, its legs, not badly hurt, the target near and in a clear line of
 // sight, and a pounce sequence to play. Gives back the attack, or NULL. AlienIsAbleToPounce asks them after the flat floor; THE POUNCE
-// (alien_ways.h) asks them from a wall too. (Split out of AlienIsAbleToPounce 2026-11-11 by Melanikus (Third) for the AvP port, #109.)
+// (alien_ways.h) asks them from a wall too. (Split out of AlienIsAbleToPounce 2026-11-11 for the AvP port, #109.)
 static ATTACK_DATA *AlienPounceAttackIfAble(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2534,6 +2591,7 @@ static ATTACK_DATA *AlienPounceAttackIfAble(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// StartAlienPounce: Starts the alien's pounce if it is able to (AlienIsAbleToPounce) and gives 1; gives 0 if it cannot.
 static int StartAlienPounce(STRATEGYBLOCK *sbPtr) {
 
 	ATTACK_DATA *thisAttack;
@@ -2553,10 +2611,10 @@ static int StartAlienPounce(STRATEGYBLOCK *sbPtr) {
 	return(1);
 }
 
-// THE POUNCE's start (alien_ways.h): 1999's pounce, without its 25% election and without its flat-floor rule, as the owner asked for one
+// THE POUNCE's start (alien_ways.h): 1999's pounce, without its 25% election and without its flat-floor rule, so that it can start
 // from a wall too. 1999's other rules hold (AlienPounceAttackIfAble). Its slide ends first and the guide lets it go (AlienWays_PounceStarts),
 // then it's 1999's own pounce state: gravity back, the body righting itself, turning to face its target, and one leap. Added 2026-11-11
-// by Melanikus (Third) for the AvP port, #109.
+// for the AvP port, #109.
 static int StartAlienWaysPounce(STRATEGYBLOCK *sbPtr, int distanceToTarget) {
 
 	ATTACK_DATA *const thisAttack = AlienPounceAttackIfAble(sbPtr);
@@ -2570,7 +2628,7 @@ static int StartAlienWaysPounce(STRATEGYBLOCK *sbPtr, int distanceToTarget) {
 	return 1;
 }
 
-// 1999's pounce, begun with the attack it plays (split out of StartAlienPounce 2026-11-11 by Melanikus (Third) for the AvP port, #109)
+// 1999's pounce, begun with the attack it plays (split out of StartAlienPounce 2026-11-11 for the AvP port, #109)
 static void BeginAlienPounce(STRATEGYBLOCK *sbPtr, ATTACK_DATA *thisAttack) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2590,6 +2648,7 @@ static void BeginAlienPounce(STRATEGYBLOCK *sbPtr, ATTACK_DATA *thisAttack) {
 	alienStatusPointer->NearStateTimer=0;
 }
 
+// CheckPounceIntegrity: Checks a pouncing alien is still in a state to pounce, and goes back to approaching if not: no target, a target that is far or too far below, no clear line to the target, the target out of reach, or a new wound that means it cannot stand. It turns to face the target.
 static void CheckPounceIntegrity(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2610,7 +2669,7 @@ static void CheckPounceIntegrity(STRATEGYBLOCK *sbPtr) {
 	}
 
 	// THE POUNCE (alien_ways.h): from a wall its target is often below it, so an alien ways pounce isn't dropped for that (added 2026-11-11
-	// by Melanikus (Third) for the AvP port, #109)
+	// for the AvP port, #109)
 	if ((alienStatusPointer->Target->SBdptr==NULL)
 		||(((alienStatusPointer->Target->DynPtr->Position.vy-sbPtr->DynPtr->Position.vy)>1000)
 			&&!AlienWays_PounceIsOurs(sbPtr))) {
@@ -2700,6 +2759,7 @@ static void CheckPounceIntegrity(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// ApplyPounceImpulse: Gives the pouncing alien its push: a velocity of the alien's jump speed (scaled by the speed factor of its running animation) towards its target's middle, corrected for the distance and always at least a little upwards.
 static void ApplyPounceImpulse(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2756,8 +2816,8 @@ static void ApplyPounceImpulse(STRATEGYBLOCK *sbPtr) {
 }
 
 // THE CEILING LEAP's impulse (alien_ways.h): 1999's speed for a standard alien's leap, by how fast it can run (as ApplyPounceImpulse
-// has it), along the line to its target's middle, with none of it up (AlienWays_CeilingLeapImpulse). Added 2026-11-11 by Melanikus
-// (Third) for the AvP port, #109.
+// has it), along the line to its target's middle, with none of it up (AlienWays_CeilingLeapImpulse). Added 2026-11-11
+// for the AvP port, #109.
 static void ApplyCeilingLeapImpulse(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer=(ALIEN_STATUS_BLOCK *)(sbPtr->SBdataptr);
@@ -2770,6 +2830,7 @@ static void ApplyCeilingLeapImpulse(STRATEGYBLOCK *sbPtr) {
 	AlienWays_CeilingLeapImpulse(&dynPtr->Position, &targetPoint, speed, &dynPtr->LinImpulse);
 }
 
+// AlienNearState_Pounce: Runs a drawn alien that is pouncing: it keeps checking it may (CheckPounceIntegrity), applies the push when its animation reaches it (ApplyPounceImpulse), flies until it lands, then attacks the target if it hit it and goes back to approaching.
 static void AlienNearState_Pounce(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2789,7 +2850,7 @@ static void AlienNearState_Pounce(STRATEGYBLOCK *sbPtr)
 
 	if (alienStatusPointer->NearStateTimer==0) {
 		// THE CEILING LEAP (alien_ways.h): from a ceiling the alien ways' pounce leaps at once, down at its target, without waiting to face
-		// it, as 1999's leap would go up into the ceiling. Added 2026-11-11 by Melanikus (Third) for the AvP port, #109.
+		// it, as 1999's leap would go up into the ceiling. Added 2026-11-11 for the AvP port, #109.
 		if (alienStatusPointer->Target && alienStatusPointer->Target->SBdptr && AlienWays_LeapsFromTheCeiling(sbPtr)) {
 			ApplyCeilingLeapImpulse(sbPtr);
 			alienStatusPointer->HModelController.Playing=1;
@@ -2826,7 +2887,7 @@ static void AlienNearState_Pounce(STRATEGYBLOCK *sbPtr)
 			CheckPounceIntegrity(sbPtr);
 		}
 	} else {
-		// THE CEILING LEAP turns to face its target in the air, as its body rights itself (added 2026-11-11 by Melanikus (Third), #109)
+		// THE CEILING LEAP turns to face its target in the air, as its body rights itself (added 2026-11-11, #109)
 		if (alienStatusPointer->Target && AlienWays_LeapsFromTheCeiling(sbPtr)) {
 			VECTORCH towards;
 			towards.vx = alienStatusPointer->Target->DynPtr->Position.vx - sbPtr->DynPtr->Position.vx;
@@ -2860,6 +2921,7 @@ static void AlienNearState_Pounce(STRATEGYBLOCK *sbPtr)
 
 }
 
+// CheckJumpingAbility: Whether the alien can jump: it needs a jump animation, to be upright and not to have lost a leg.
 static int CheckJumpingAbility(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2889,6 +2951,7 @@ static int CheckJumpingAbility(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// GoToJump: Starts the alien's jump if it can (CheckJumpingAbility): the animation, a push towards its target, and its state is jumping; gives 1 if it did, 0 if it could not.
 static int GoToJump(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -2945,6 +3008,7 @@ static int GoToJump(STRATEGYBLOCK *sbPtr) {
 	return(1);
 }
 
+// AlienNearState_Jump: Runs a drawn alien that is jumping: it flies until it hits something (the environment, or a thing), then it clings to a surface it hit if it should crawl, and goes back to approaching.
 static void AlienNearState_Jump(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -3011,6 +3075,7 @@ static void AlienNearState_Jump(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// AlienNearState_Dormant: Runs a dormant alien, near or far: it stays still with gravity on; out of sight its animation goes on only until it has finished tweening; and it wakes (Alien_Awaken) when it is touched by a marine, an alien, predator or net player (the player only if the player is not an alien), a xenoborg, predator-alien, queen or facehugger.
 void AlienNearState_Dormant(STRATEGYBLOCK *sbPtr)
 {
 	/* wait until near state timer runs out, then wander:
@@ -3075,6 +3140,7 @@ void AlienNearState_Dormant(STRATEGYBLOCK *sbPtr)
 
 }
 
+// AlienNearState_Awakening: Runs an alien that is waking, near or far: it keeps still, and when its unfurling animation has finished it goes to approaching (Alien_GoToApproach).
 void AlienNearState_Awakening(STRATEGYBLOCK *sbPtr)
 {
 	/* wait until near state timer runs out, then wander:
@@ -3110,6 +3176,7 @@ void AlienNearState_Awakening(STRATEGYBLOCK *sbPtr)
 
 }
 
+// AlienNearState_Taunting: Runs an alien that is taunting, near or far: it turns to face its target; when the taunt has finished, or the alien is on fire, it goes to approaching if it has a way to the target (and warns a marine that is its target), to hunting if it is aware of the target, else to wandering.
 void AlienNearState_Taunting(STRATEGYBLOCK *sbPtr)
 {
 
@@ -3177,6 +3244,7 @@ void AlienNearState_Taunting(STRATEGYBLOCK *sbPtr)
 
 }
 
+// TargetIsFiringFlamethrowerAtAlien: Whether the alien's target is firing a flamethrower at it: the target has to be the player as a marine with the flamethrower firing, or a marine with a flamethrower in its firing state; and the alien and the target each have to be inside the other's forward 90-degree view. A network ghost never counts.
 int TargetIsFiringFlamethrowerAtAlien(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -3285,6 +3353,7 @@ int TargetIsFiringFlamethrowerAtAlien(STRATEGYBLOCK *sbPtr)
 	return(1);
 }
 
+// StartAlienTaunt: Starts a taunt: a crouching alien that cannot stand uses its crouch taunt if the model has one; a standing one picks at random one of the standing taunts the model has (AlienStandingTauntList). The animation is started, not looping, the state becomes taunting, and now and then a taunt hiss plays. Gives 1 if it started, 0 if the model has no taunt.
 static int StartAlienTaunt(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;

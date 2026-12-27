@@ -22,19 +22,25 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// RenderList.cpp: see RenderList.h. A list's work: taking a shape (AddItem, checked against the buffers' room), joining it to the item before it when every state is the
+// same, sorting the items on their key (Sort), and drawing them (Draw, DrawOpaqueAgain, DrawSeeThroughAgain). The level editor's switches that change how a list
+// draws (R_SetEditorUntextured and the others) are kept here too.
+// WITHOUT IT nothing the game adds to a list would reach the card, and a shape too big for a buffer could be written past its end.
+// READ FIRST: AddItem, then Draw.
+//
+// Modified 2026-11-04 for the AvP port:
 //   a list no longer takes a shape its buffers have no room for, or a shape while its buffers are closed. It leaves
 //   the shape out and says so once in the log. Adding a command can no longer run off the end of the list. The log
 //   also says when a list passes each quarter of its room. GetNumIndices moved here from d3d_render.cpp, because
 //   this file is the one that writes the index numbers it counts. A shape with any number of corners gets its index
 //   numbers, a list's buffers can be missing without harm, and index numbers can't go past the end of their buffer
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   DrawOpaqueAgain can draw the list backwards, to find where polygons tie in the surface pictures
-// Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-17 for the AvP port:
 //   the level editor's No Textures fill (R_SetEditorFillUntextured): while the card draws lines, an untextured solid polygon of the level's list is drawn filled, and in the editor's
 //   tint pass a tinted one is filled in its tint times its light; DrawOpaqueAgain can draw only the items with a texture of their own (the fill's plain lines). The game never sets it
 //   the level editor's lines for polygons whose picture can't be had (R_SetEditorDrawPolylines, kshape.cpp): an item added while kshape draws one is drawn as lines
-// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+// Modified 2026-12-01 for the AvP port:
 //   a mesh that writes its own triangles says how many index numbers it writes (AddItem with numIndices), and GetNumIndices counts only a polygon's: its
 //   256-corner special case is gone, and a mesh of any other size no longer loses its last triangles
 // Modified 2026-12-03 for the AvP port:
@@ -68,6 +74,7 @@
 // polygons. This function calculates the number of indices required based on the number of vertices.
 // AvP code defined these, so hence the magic numbers.
 
+// The number of index numbers a polygon of numVerts corners takes: two fewer triangles than corners, three numbers each; none for fewer than three corners
 uint32_t GetNumIndices(uint32_t numVerts)
 {
 	// (a mesh that writes its own triangles, with AddTriangle, says how many itself: AddItem with numIndices)
@@ -110,6 +117,7 @@ uint32_t GetNumIndices(uint32_t numVerts)
 #define set_texAddressType(out, in)	out |= (in << 6)
 
 
+// Makes an empty list with room for size items, drawing from the vertex and index buffers and the layout given (which may be missing)
 RenderList::RenderList(const std::string &listName, size_t size, VertexBuffer **vb, IndexBuffer **ib, VertexDeclaration **decl)
 {
 	this->listName = listName;
@@ -132,11 +140,13 @@ RenderList::RenderList(const std::string &listName, size_t size, VertexBuffer **
 	this->decl = decl;
 }
 
+// Sets the useIndicesOffset flag; nothing else in the list reads it
 void RenderList::EnableIndicesOffset()
 {
 	useIndicesOffset = true;
 }
 
+// Adds nI to the index buffer's size without writing anything; the tests use it
 void RenderList::IncrementIndexCount(uint32_t nI)
 {
 	if (!BuffersExist())
@@ -148,11 +158,13 @@ void RenderList::IncrementIndexCount(uint32_t nI)
 	(**ib).SetSize(iCount + nI);
 }
 
+// Nothing to let go: the buffers belong to the caller
 RenderList::~RenderList()
 {
 	// nothing to do here
 }
 
+// Writes one triangle's index numbers (the caller says which corners just added make it)
 void RenderList::AddTriangle(uint16_t *indexArray, uint32_t a, uint32_t b, uint32_t c, uint32_t n)
 {
 	AddIndices(indexArray, a,b,c, n);
@@ -252,6 +264,7 @@ void RenderList::MakeRoomForOneMoreItem()
 	}
 }
 
+// Adds a command item, room made first: a command uses none of the buffers
 void RenderList::AddCommand(int commandType)
 {
 	// Commands use none of the buffers, so they only need room in the list itself. Two in a row at the very end of the
@@ -264,6 +277,7 @@ void RenderList::AddCommand(int commandType)
 	listIndex++;
 }
 
+// Sets the layer the next shapes are added to
 void RenderList::SetLayer(int layer)
 {
 	this->layer = layer;
@@ -310,11 +324,13 @@ void RenderList::NoteLeftOutBecauseFull()
 	leftOutBecauseFull++;
 }
 
+// Takes a shape of numVerts corners: reserves its corners and (numVerts - 2) x 3 index numbers. False, and nothing reserved, when the buffers are closed or full.
 bool RenderList::AddItem(uint32_t numVerts, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
 {
 	return AddItem(numVerts, GetNumIndices(numVerts), textureID, translucencyMode, filteringMode, textureAddress);
 }
 
+// Takes a mesh of numVerts corners that writes numIndices index numbers itself. The shape joins the item before it when every state is the same (picture, mixing, filtering, edges, tint, lines, kept); else it starts a new item. False, and nothing reserved, when the buffers are closed or full.
 bool RenderList::AddItem(uint32_t numVerts, uint32_t numIndices, texID_t textureID, enum TRANSLUCENCY_TYPE translucencyMode, enum FILTERING_MODE_ID filteringMode, enum TEXTURE_ADDRESS_MODE textureAddress)
 {
 	assert(numVerts != 0);
@@ -386,6 +402,7 @@ bool RenderList::AddItem(uint32_t numVerts, uint32_t numIndices, texID_t texture
 	return true;
 }
 
+// Sorts the items on their sort key, so equal states are neighbours; only the items in use are sorted
 void RenderList::Sort()
 {
 	// sort the list on the sortKey int value. We use the vector
@@ -426,6 +443,7 @@ void RenderList::ReportHowFullItGot()
 	}
 }
 
+// Ends a frame: reports how full the list got, forgets its items and sets both buffers to size 0
 void RenderList::Reset()
 {
 	// the frame's numbers are about to go, so this is the moment to look at them
@@ -452,8 +470,10 @@ bool RenderListTintNow = false;
 
 // The level editor's Untextured (R_SetEditorUntextured, renderer.h): the main draw binds a 1 by 1 texture of one plain colour in place of each polygon's texture
 bool EditorUntextured = false;
+// The colour the level editor's Untextured binds in place of each picture
 static unsigned int editorUntexturedColour = 0xFFFFFFFFu;
 
+// Sets the level editor's Untextured: the main draw binds one plain colour in place of each polygon's picture
 void R_SetEditorUntextured(bool on, unsigned int colour)
 {
 	EditorUntextured = on;
@@ -469,16 +489,20 @@ static void BindThePlainTexture()
 		R_ForgetTexture(0);   // what R_SetTexture remembers about this stage is no longer so
 	}
 }
+// The colour the editor's tint pass draws the selected object in
 uint32_t RenderListTintColour = 0xFF00FF00u;
 bool RenderListKeepNow = false;   // set only for a marked polygon of the level editor's lit looks (d3d_render.cpp, EditorMarkKeeping): never in the game
+// Whether the editor's tint pass draws lines in the colour as it is, rather than half see-through solids
 bool RenderListTintLines = false;
 int RenderListTintedDrawn = 0;   // how many tinted items the last editor green pass drew (for the editor's report)
 
 // The level editor's No Textures fill (R_SetEditorFillUntextured, renderer.h): untextured polygons filled while the card draws lines, the rest drawn again as lines in one plain colour
 bool EditorFillUntextured = false;
+// The colour of the lines the No Textures fill draws
 unsigned int EditorFillUntexturedLineColour = 0xFFFFFFFFu;
 extern RENDERSTATES CurrentRenderStates;   // the game's record of the card's settings (d3_func.cpp): its fill, lines or solid
 
+// Sets the level editor's No Textures fill: untextured polygons filled while the card draws lines, the rest as lines in lineColour
 void R_SetEditorFillUntextured(bool on, unsigned int lineColour)
 {
 	EditorFillUntextured = on;
@@ -488,8 +512,10 @@ void R_SetEditorFillUntextured(bool on, unsigned int lineColour)
 // The level editor's polygons whose picture isn't known (R_SetEditorDrawPolylines, renderer.h): the game's level loader makes a textured polygon whose picture can't be had a
 // line (I_Polyline, white, unlit: chunk_load.cpp), which the game never draws; inteng draws it (its kind 0xe), so the editor does too, as a line
 bool RenderListLinesNow = false;
+// Whether the level editor draws the polygons whose picture can't be had, as lines
 bool EditorDrawPolylines = false;
 
+// Switches the level editor's lines for polygons whose picture can't be had
 void R_SetEditorDrawPolylines(bool on)
 {
 	EditorDrawPolylines = on;
@@ -498,6 +524,7 @@ void R_SetEditorDrawPolylines(bool on)
 // The level editor's plain polygons painted white (R_SetEditorPlainWhite, renderer.h): kshape.cpp draws the level's plain polygon white instead of in its own colour
 bool EditorPlainWhite = false;
 
+// Switches the level editor's plain polygons painted white
 void R_SetEditorPlainWhite(bool on)
 {
 	EditorPlainWhite = on;
@@ -509,7 +536,7 @@ static bool UntexturedSolid(RenderItem const *it)
 	return EditorFillUntextured && get_texID(it->sortKey) == NO_TEXTURE && get_transType(it->sortKey) == TRANSLUCENCY_OFF;
 }
 
-// A BATCH IN PARTS THE CARD CAN TAKE (Bishop's ruling, 2026-11-30): the card draws at most R_MostTrianglesInOneDraw triangles in one call (its
+// A BATCH IN PARTS THE CARD CAN TAKE (2026-11-30): the card draws at most R_MostTrianglesInOneDraw triangles in one call (its
 // MaxPrimitiveCount: 65,535 on a card from Direct3D 9's time), and a call over it fails, so what it held goes undrawn. The main list's 245,760 index
 // numbers let one batch of same-picture meshes pass that: 150 water meshes in a row are 67,500 triangles, and the most, 160 of them filling all
 // 40,960 corners, 72,000 (the old 138,240 held at most 46,080). So a
@@ -683,6 +710,7 @@ void RenderList::DrawSeeThroughAgain()
 	}
 }
 
+// Draws the list as the game does: each item's picture, filtering and edges set, then its triangles (in parts the card can take), the commands carried out between. part chooses everything, the solid half or the see-through half; with declarationWithHeights the corners also get what that layout gives them, for the relief map.
 void RenderList::Draw(Part part, VertexDeclaration *declarationWithHeights)
 {
 	// The render seam (render_seam.h): with -dev -rendernew the seam draws the list instead, and with -dev -rendercompare=N it draws
@@ -707,7 +735,7 @@ void RenderList::Draw(Part part, VertexDeclaration *declarationWithHeights)
 	// see-through by its kind, but it has to stay in the solid half, or it would be drawn over the level.
 	bool depthWritesOff = false;
 
-	// Added 2026-11-09 by Melanikus for the AvP port (#177): between kCommandSeeThroughWithoutDepth and kCommandSeeThroughWithDepth, a
+	// Added 2026-11-09 for the AvP port (#177): between kCommandSeeThroughWithoutDepth and kCommandSeeThroughWithDepth, a
 	// see-through polygon is drawn with depth writes off, and a solid one with them on. Only what this stretch turned off is turned back
 	// on, so a list drawn with depth writes off by its caller (the decals) is left as it is, and the sky's own commands still win.
 	bool seeThroughWithoutDepth = false;

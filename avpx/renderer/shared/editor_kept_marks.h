@@ -92,11 +92,12 @@ inline bool EditorKeptMarks_Triangle(uint32_t corners, uint32_t triangle, uint32
 	return true;
 }
 
+// The level editor's marks that are kept to the end of the frame: the corners of each kept item and the runs they make, to be drawn after the lights and the sun
 template <typename Corner>
 class EditorKeptMarks
 {
 	public:
-		explicit EditorKeptMarks(uint32_t mostCorners) : most(mostCorners) {}
+		explicit EditorKeptMarks(uint32_t mostCorners) : most(mostCorners) {}   // an empty list with room for mostCorners corners
 
 		// Is there room for a polygon of this many corners, three corners for each of its triangles? None for fewer than three corners.
 		bool HasRoomFor(uint32_t corners) const
@@ -161,8 +162,11 @@ class EditorKeptMarks
 			runs.clear();
 		}
 
+		// True when nothing is kept
 		bool Empty() const { return kept.empty(); }
+		// The corners kept, in order
 		const std::vector<Corner> &Corners() const { return kept; }
+		// The runs of kept corners: which run of corners each kept item is
 		const std::vector<EditorKeptMarkRun> &Runs() const { return runs; }
 
 	private:

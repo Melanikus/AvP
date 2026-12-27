@@ -36,10 +36,13 @@
 // The game's log, when this program has one (see SayRefusalInTheLog below)
 void LogErrorStringC(const char *errorString) __attribute__((weak));
 
+// What the Windows calls below keep for themselves: the last error, the kinds of handle and the name finder
 namespace
 {
+	// The last error of this thread, as GetLastError gives it
 	thread_local DWORD lastError = 0;
 
+	// Sets the last error to the Windows error that matches a POSIX errno
 	void ErrorFromErrno(int number)
 	{
 		switch (number)
@@ -62,22 +65,26 @@ namespace
 	// What a HANDLE points at: its first member says which kind it is
 	enum HandleKind { kHandleFile = 0x46494c45, kHandleFind = 0x46494e44, kHandleEvent = 0x4556454e, kHandleThread = 0x54485244 };
 
+	// What a Windows handle points at here: its first member says which kind it is
 	struct OsHandle
 	{
 		int kind;
 	};
 
+	// A file handle: the POSIX file number
 	struct FileHandle : OsHandle
 	{
 		int fd = -1;
 	};
 
+	// A folder search handle: the entries found, and which comes next
 	struct FindHandle : OsHandle
 	{
 		std::vector<WIN32_FIND_DATAA> entries;
 		size_t next = 0;
 	};
 
+	// An event handle: its lock, its signal, whether it is set and whether it stays set until reset
 	struct EventHandle : OsHandle
 	{
 		std::mutex lock;
@@ -86,6 +93,7 @@ namespace
 		bool manualReset = false;
 	};
 
+	// What a thread and the one waiting for it share: the lock, the signal and whether it is done
 	struct ThreadState
 	{
 		std::mutex lock;
@@ -93,6 +101,7 @@ namespace
 		bool done = false;
 	};
 
+	// A thread handle: the shared state and the thread itself
 	struct ThreadHandle : OsHandle
 	{
 		std::shared_ptr<ThreadState> state;
@@ -101,11 +110,13 @@ namespace
 
 	// ---- the name finder, on the real disk
 
+	// A folder or file's change mark: its last-change time in nanoseconds
 	uint64_t MarkOf(const struct stat &about)
 	{
 		return (uint64_t)about.st_mtim.tv_sec * 1000000000ull + (uint64_t)about.st_mtim.tv_nsec;
 	}
 
+	// Reads the names in a folder, and its change mark, for the name finder; false when the folder cannot be opened
 	bool ReadFolderNames(const std::string &folder, std::vector<std::string> *names, uint64_t *changeMark)
 	{
 		DIR *directory = opendir(folder.c_str());
@@ -130,6 +141,7 @@ namespace
 		return true;
 	}
 
+	// The change mark of a folder alone, for the name finder; false when it is not there
 	bool MarkOfFolder(const std::string &folder, uint64_t *changeMark)
 	{
 		struct stat about;
@@ -143,6 +155,7 @@ namespace
 		return true;
 	}
 
+	// The one name finder (platform_name_finder.h) over the real disk
 	PlatformNameFinder &Finder()
 	{
 		static PlatformNameFinder finder(ReadFolderNames, MarkOfFolder);
@@ -331,6 +344,7 @@ namespace
 		return true;
 	}
 
+	// Fills a Windows file time (100 nanoseconds since 1601) from a POSIX time
 	void FillTime(FILETIME *to, const struct timespec &when)
 	{
 		uint64_t const value = ((uint64_t)when.tv_sec + 11644473600ull) * 10000000ull + (uint64_t)when.tv_nsec / 100u;
@@ -339,6 +353,7 @@ namespace
 		to->dwHighDateTime = (DWORD)(value >> 32);
 	}
 
+	// The Windows attributes of a file: directory or normal, and read-only when no one may write it
 	DWORD AttributesOf(const struct stat &about)
 	{
 		DWORD attributes = S_ISDIR(about.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
@@ -351,6 +366,7 @@ namespace
 		return attributes;
 	}
 
+	// Fills a Windows find record (attributes, times, size, name) from what stat says
 	void FillFind(WIN32_FIND_DATAA *to, const struct stat &about, const char *name)
 	{
 		memset(to, 0, sizeof(*to));
@@ -363,6 +379,7 @@ namespace
 		strncpy(to->cFileName, name, sizeof(to->cFileName) - 1);
 	}
 
+	// The text with its capital letters made small
 	std::string Small(const char *text)
 	{
 		std::string made = text;
@@ -375,6 +392,7 @@ namespace
 		return made;
 	}
 
+	// The file behind a handle, or NULL for a handle that is not a file
 	FileHandle *FileOf(HANDLE handle)
 	{
 		OsHandle *any = (OsHandle *)handle;
@@ -382,22 +400,28 @@ namespace
 		return (any && handle != INVALID_HANDLE_VALUE && any->kind == kHandleFile) ? static_cast<FileHandle *>(any) : NULL;
 	}
 
+	// The POSIX seek origin for a Windows move method
 	int WhenceOf(DWORD method)
 	{
 		return method == FILE_CURRENT ? SEEK_CUR : (method == FILE_END ? SEEK_END : SEEK_SET);
 	}
 }
 
+// Windows' GetLastError: this thread's last error
 DWORD GetLastError()
 {
 	return lastError;
 }
 
+// Windows' SetLastError
 void SetLastError(DWORD error)
 {
 	lastError = error;
 }
 
+// Windows' CreateFileA: opens a plain file only: a folder only when the caller asks to hold one (FILE_FLAG_BACKUP_SEMANTICS), and a pipe or a
+// device never. The path goes through the name finder; the disposition and the access become the POSIX open flags; a link is followed
+// unless the caller asks for the link itself (FILE_FLAG_OPEN_REPARSE_POINT).
 HANDLE PosixShim_CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIBUTES, DWORD disposition, DWORD flags, HANDLE)
 {
 	std::string spelled;
@@ -465,6 +489,7 @@ HANDLE PosixShim_CreateFileA(LPCSTR path, DWORD access, DWORD, LPSECURITY_ATTRIB
 	return made;
 }
 
+// Windows' CreateFileW: the wide path turned to text, then CreateFileA
 HANDLE PosixShim_CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile)
 {
 	std::string name;
@@ -477,6 +502,7 @@ HANDLE PosixShim_CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY
 	return PosixShim_CreateFileA(name.c_str(), access, share, security, disposition, flags, templateFile);
 }
 
+// Windows' ReadFile: reads up to the bytes asked for from the file; gives how many were read
 BOOL PosixShim_ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED)
 {
 	FileHandle *handle = FileOf(file);
@@ -530,6 +556,7 @@ BOOL PosixShim_ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOV
 	return TRUE;
 }
 
+// Windows' WriteFile: writes the bytes to the file; gives how many were written
 BOOL PosixShim_WriteFile(HANDLE file, LPCVOID from, DWORD bytes, LPDWORD written, LPOVERLAPPED)
 {
 	FileHandle *handle = FileOf(file);
@@ -578,6 +605,7 @@ BOOL PosixShim_WriteFile(HANDLE file, LPCVOID from, DWORD bytes, LPDWORD written
 	return TRUE;
 }
 
+// Windows' CloseHandle: lets any kind of handle go (a file is closed, a search let go, an event destroyed, a thread joined or let go)
 BOOL CloseHandle(HANDLE handle)
 {
 	OsHandle *any = (OsHandle *)handle;
@@ -619,6 +647,7 @@ BOOL CloseHandle(HANDLE handle)
 	}
 }
 
+// Windows' GetFileSize: the file's size, low half (and the high half when asked)
 DWORD GetFileSize(HANDLE file, LPDWORD high)
 {
 	FileHandle *handle = FileOf(file);
@@ -638,6 +667,7 @@ DWORD GetFileSize(HANDLE file, LPDWORD high)
 	return (DWORD)((uint64_t)about.st_size & 0xFFFFFFFFu);
 }
 
+// Windows' GetFileSizeEx: the file's size in one number
 BOOL GetFileSizeEx(HANDLE file, PLARGE_INTEGER size)
 {
 	FileHandle *handle = FileOf(file);
@@ -653,6 +683,7 @@ BOOL GetFileSizeEx(HANDLE file, PLARGE_INTEGER size)
 	return TRUE;
 }
 
+// Windows' SetFilePointer: moves the file's place by the distance from the start, the place or the end; gives the new low half
 DWORD SetFilePointer(HANDLE file, LONG low, PLONG high, DWORD method)
 {
 	FileHandle *handle = FileOf(file);
@@ -680,6 +711,7 @@ DWORD SetFilePointer(HANDLE file, LONG low, PLONG high, DWORD method)
 	return (DWORD)((uint64_t)place & 0xFFFFFFFFu);
 }
 
+// Windows' SetFilePointerEx: the same with a 64-bit distance, giving the new place
 BOOL SetFilePointerEx(HANDLE file, LARGE_INTEGER distance, PLARGE_INTEGER newPlace, DWORD method)
 {
 	FileHandle *handle = FileOf(file);
@@ -706,6 +738,7 @@ BOOL SetFilePointerEx(HANDLE file, LARGE_INTEGER distance, PLARGE_INTEGER newPla
 	return TRUE;
 }
 
+// Windows' SetEndOfFile: cuts the file at its place
 BOOL SetEndOfFile(HANDLE file)
 {
 	FileHandle *handle = FileOf(file);
@@ -720,6 +753,7 @@ BOOL SetEndOfFile(HANDLE file)
 	return TRUE;
 }
 
+// Windows' FlushFileBuffers: writes what the system holds of the file out to the disk
 BOOL FlushFileBuffers(HANDLE file)
 {
 	FileHandle *handle = FileOf(file);
@@ -727,11 +761,13 @@ BOOL FlushFileBuffers(HANDLE file)
 	return handle && fsync(handle->fd) == 0;
 }
 
+// Windows' GetFileType: a disk file for any file handle, else unknown
 DWORD GetFileType(HANDLE file)
 {
 	return FileOf(file) ? FILE_TYPE_DISK : FILE_TYPE_UNKNOWN;
 }
 
+// Windows' GetFileInformationByHandle: fills the file's attributes, times and size
 BOOL GetFileInformationByHandle(HANDLE file, LPBY_HANDLE_FILE_INFORMATION information)
 {
 	FileHandle *handle = FileOf(file);
@@ -757,6 +793,7 @@ BOOL GetFileInformationByHandle(HANDLE file, LPBY_HANDLE_FILE_INFORMATION inform
 	return TRUE;
 }
 
+// Windows' GetFileTime: the file's creation, access and write times
 BOOL GetFileTime(HANDLE file, LPFILETIME created, LPFILETIME accessed, LPFILETIME written)
 {
 	BY_HANDLE_FILE_INFORMATION information;
@@ -808,6 +845,7 @@ DWORD GetFileAttributesA(LPCSTR path)
 	return attributes;
 }
 
+// Windows' GetFileAttributesW: the wide path turned to text, then GetFileAttributesA
 DWORD GetFileAttributesW(LPCWSTR path)
 {
 	std::string name;
@@ -820,6 +858,7 @@ DWORD GetFileAttributesW(LPCWSTR path)
 	return GetFileAttributesA(name.c_str());
 }
 
+// Windows' GetFileAttributesExA: the attributes, times and size of a path
 BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS, LPVOID information)
 {
 	std::string spelled;
@@ -847,6 +886,7 @@ BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS, LPVOID informatio
 	return TRUE;
 }
 
+// Windows' GetFileAttributesExW: the wide path turned to text, then the same
 BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information)
 {
 	std::string name;
@@ -859,6 +899,7 @@ BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID inf
 	return GetFileAttributesExA(name.c_str(), level, information);
 }
 
+// Windows' MoveFileExA: renames a file or folder; both paths go through the name finder
 BOOL PosixShim_MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
 {
 	std::string source;
@@ -890,6 +931,7 @@ BOOL PosixShim_MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags)
 	return TRUE;
 }
 
+// Windows' MoveFileExW: the wide paths turned to text, then MoveFileExA
 BOOL PosixShim_MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags)
 {
 	std::string fromName, toName;
@@ -902,6 +944,7 @@ BOOL PosixShim_MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags)
 	return PosixShim_MoveFileExA(fromName.c_str(), toName.c_str(), flags);
 }
 
+// Windows' DeleteFileA: removes a file; the path goes through the name finder
 BOOL PosixShim_DeleteFileA(LPCSTR path)
 {
 	std::string spelled;
@@ -920,6 +963,7 @@ BOOL PosixShim_DeleteFileA(LPCSTR path)
 	return TRUE;
 }
 
+// Windows' DeleteFileW: the wide path turned to text, then DeleteFileA
 BOOL PosixShim_DeleteFileW(LPCWSTR path)
 {
 	std::string name;
@@ -932,6 +976,7 @@ BOOL PosixShim_DeleteFileW(LPCWSTR path)
 	return PosixShim_DeleteFileA(name.c_str());
 }
 
+// Windows' CreateDirectoryA: makes a folder
 BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES)
 {
 	std::string spelled;
@@ -958,6 +1003,7 @@ BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES)
 	return TRUE;
 }
 
+// Windows' CreateDirectoryW: the wide path turned to text, then CreateDirectoryA
 BOOL CreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES security)
 {
 	std::string name;
@@ -970,6 +1016,7 @@ BOOL CreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES security)
 	return CreateDirectoryA(name.c_str(), security);
 }
 
+// Windows' SetCurrentDirectoryW: makes the folder the current one
 BOOL SetCurrentDirectoryW(LPCWSTR path)
 {
 	std::string spelled, name;
@@ -989,6 +1036,7 @@ BOOL SetCurrentDirectoryW(LPCWSTR path)
 	return TRUE;
 }
 
+// Windows' FindFirstFileA: lists the folder the pattern names (with * and ? in the last part) and gives the first match; a handle to the rest
 HANDLE FindFirstFileA(LPCSTR pattern, LPWIN32_FIND_DATAA found)
 {
 	std::string text = pattern ? pattern : "";
@@ -1066,6 +1114,7 @@ HANDLE FindFirstFileA(LPCSTR pattern, LPWIN32_FIND_DATAA found)
 	return made;
 }
 
+// Windows' FindNextFileA: the next match
 BOOL FindNextFileA(HANDLE search, LPWIN32_FIND_DATAA found)
 {
 	OsHandle *any = (OsHandle *)search;
@@ -1088,11 +1137,13 @@ BOOL FindNextFileA(HANDLE search, LPWIN32_FIND_DATAA found)
 	return TRUE;
 }
 
+// Windows' FindClose: lets the search go
 BOOL FindClose(HANDLE search)
 {
 	return CloseHandle(search);
 }
 
+// Windows' GetModuleFileNameA: the path of the program (from /proc/self/exe), or of a module the loader gave out
 DWORD GetModuleFileNameA(HMODULE module, LPSTR into, DWORD room)
 {
 	char path[4096];
@@ -1135,6 +1186,7 @@ DWORD GetModuleFileNameA(HMODULE module, LPSTR into, DWORD room)
 	return (DWORD)length;
 }
 
+// Windows' GetModuleHandleExA: the module that holds an address (only by address)
 BOOL GetModuleHandleExA(DWORD flags, LPCSTR nameOrAddress, HMODULE *module)
 {
 	Dl_info about;
@@ -1193,6 +1245,7 @@ static const char *SettingOfThisSystem(const char *name, std::string *made)
 	return getenv(name);
 }
 
+// Windows' GetEnvironmentVariableA: the value of a setting of this system
 DWORD GetEnvironmentVariableA(LPCSTR name, LPSTR into, DWORD room)
 {
 	std::string made;
@@ -1216,21 +1269,25 @@ DWORD GetEnvironmentVariableA(LPCSTR name, LPSTR into, DWORD room)
 	return (DWORD)length;
 }
 
+// Windows' timeBeginPeriod: nothing to do here; says it worked
 UINT timeBeginPeriod(UINT)
 {
 	return TIMERR_NOERROR;
 }
 
+// Windows' timeEndPeriod: nothing to do here; says it worked
 UINT timeEndPeriod(UINT)
 {
 	return TIMERR_NOERROR;
 }
 
+// Windows' GetCurrentProcess: a stand-in handle that always means this process
 HANDLE GetCurrentProcess(void)
 {
 	return (HANDLE)(intptr_t)-1;   // Windows' own answer: a stand-in handle that always means this process
 }
 
+// Windows' TerminateProcess: ends this process at once, with nothing else run; refuses any other handle
 BOOL TerminateProcess(HANDLE process, UINT code)
 {
 	if (process != GetCurrentProcess())
@@ -1243,21 +1300,25 @@ BOOL TerminateProcess(HANDLE process, UINT code)
 	_exit((int)code);
 }
 
+// Windows' SetErrorMode: nothing to do here
 UINT SetErrorMode(UINT)
 {
 	return 0;   // no box from the system asks anyone anything here
 }
 
+// Windows' GetForegroundWindow: there is no window here, so none
 HWND GetForegroundWindow(void)
 {
 	return NULL;
 }
 
+// Windows' MoveFileA: MoveFileExA with no flags
 BOOL PosixShim_MoveFileA(LPCSTR from, LPCSTR to)
 {
 	return PosixShim_MoveFileExA(from, to, 0);
 }
 
+// Windows' K32GetProcessMemoryInfo: fills the memory counters from /proc/self/status; only for this process
 BOOL K32GetProcessMemoryInfo(HANDLE process, PROCESS_MEMORY_COUNTERS *counters, DWORD size)
 {
 	if (process != GetCurrentProcess() || !counters || size < sizeof(PROCESS_MEMORY_COUNTERS))
@@ -1303,12 +1364,14 @@ BOOL K32GetProcessMemoryInfo(HANDLE process, PROCESS_MEMORY_COUNTERS *counters, 
 	return TRUE;
 }
 
+// Windows' GetCursorPos: refused here
 BOOL GetCursorPos(LPPOINT)
 {
 	lastError = ERROR_ACCESS_DENIED;
 	return FALSE;
 }
 
+// Windows' GetUserNameA: the name of the user running the game
 BOOL GetUserNameA(LPSTR into, LPDWORD size)
 {
 	struct passwd *const user = getpwuid(geteuid());
@@ -1334,6 +1397,7 @@ BOOL GetUserNameA(LPSTR into, LPDWORD size)
 	return TRUE;
 }
 
+// Windows' GetComputerNameA: the machine's name
 BOOL GetComputerNameA(LPSTR into, LPDWORD size)
 {
 	char host[256];
@@ -1359,6 +1423,7 @@ BOOL GetComputerNameA(LPSTR into, LPDWORD size)
 	return TRUE;
 }
 
+// Windows' GetModuleFileNameW: the same as GetModuleFileNameA, in wide letters
 DWORD GetModuleFileNameW(HMODULE module, LPWSTR into, DWORD room)
 {
 	char narrow[4096];
@@ -1379,6 +1444,7 @@ DWORD GetModuleFileNameW(HMODULE module, LPWSTR into, DWORD room)
 	return put;
 }
 
+// Windows' GetShortPathNameA: the path as it is (there are no short names here)
 DWORD GetShortPathNameA(LPCSTR path, LPSTR into, DWORD room)
 {
 	size_t const length = strlen(path);
@@ -1392,6 +1458,7 @@ DWORD GetShortPathNameA(LPCSTR path, LPSTR into, DWORD room)
 	return (DWORD)length;
 }
 
+// Windows' GetDiskFreeSpaceExW: the free and total space of the disk holding the folder
 BOOL GetDiskFreeSpaceExW(LPCWSTR folder, PULARGE_INTEGER available, PULARGE_INTEGER total, PULARGE_INTEGER free)
 {
 	struct statvfs about;
@@ -1416,6 +1483,7 @@ BOOL GetDiskFreeSpaceExW(LPCWSTR folder, PULARGE_INTEGER available, PULARGE_INTE
 
 // ---- file times
 
+// Windows' GetSystemTimeAsFileTime: the time now as a file time
 void GetSystemTimeAsFileTime(LPFILETIME now)
 {
 	struct timespec real;
@@ -1424,6 +1492,7 @@ void GetSystemTimeAsFileTime(LPFILETIME now)
 	FillTime(now, real);
 }
 
+// Windows' FileTimeToLocalFileTime: a file time moved to the machine's own zone
 BOOL FileTimeToLocalFileTime(const FILETIME *from, LPFILETIME to)
 {
 	uint64_t const value = ((uint64_t)from->dwHighDateTime << 32) | from->dwLowDateTime;
@@ -1442,6 +1511,7 @@ BOOL FileTimeToLocalFileTime(const FILETIME *from, LPFILETIME to)
 	return TRUE;
 }
 
+// Windows' FileTimeToSystemTime: a file time as a date and time (UTC)
 BOOL FileTimeToSystemTime(const FILETIME *from, LPSYSTEMTIME to)
 {
 	uint64_t const value = ((uint64_t)from->dwHighDateTime << 32) | from->dwLowDateTime;
@@ -1464,6 +1534,7 @@ BOOL FileTimeToSystemTime(const FILETIME *from, LPSYSTEMTIME to)
 	return TRUE;
 }
 
+// Windows' SystemTimeToFileTime: a date and time as a file time
 BOOL SystemTimeToFileTime(const SYSTEMTIME *from, LPFILETIME to)
 {
 	struct tm broken;
@@ -1485,27 +1556,32 @@ BOOL SystemTimeToFileTime(const SYSTEMTIME *from, LPFILETIME to)
 
 // ---- threads, locks and events
 
+// Windows' InitializeCriticalSection: makes a lock that the same thread can take again
 void InitializeCriticalSection(LPCRITICAL_SECTION section)
 {
 	section->room[0] = new std::recursive_mutex();
 }
 
+// Windows' DeleteCriticalSection: lets the lock go
 void DeleteCriticalSection(LPCRITICAL_SECTION section)
 {
 	delete static_cast<std::recursive_mutex *>(section->room[0]);
 	section->room[0] = NULL;
 }
 
+// Windows' EnterCriticalSection: takes the lock, waiting if another thread has it
 void EnterCriticalSection(LPCRITICAL_SECTION section)
 {
 	static_cast<std::recursive_mutex *>(section->room[0])->lock();
 }
 
+// Windows' LeaveCriticalSection: gives the lock back
 void LeaveCriticalSection(LPCRITICAL_SECTION section)
 {
 	static_cast<std::recursive_mutex *>(section->room[0])->unlock();
 }
 
+// Windows' CreateEventA: makes an event, set or not, that stays set until reset or is let through one waiter at a time
 HANDLE CreateEventA(LPSECURITY_ATTRIBUTES, BOOL manualReset, BOOL initiallySet, LPCSTR)
 {
 	EventHandle *made = new(std::nothrow) EventHandle();
@@ -1522,11 +1598,13 @@ HANDLE CreateEventA(LPSECURITY_ATTRIBUTES, BOOL manualReset, BOOL initiallySet, 
 	return made;
 }
 
+// Windows' CreateEventW: CreateEventA
 HANDLE CreateEventW(LPSECURITY_ATTRIBUTES security, BOOL manualReset, BOOL initiallySet, LPCWSTR)
 {
 	return CreateEventA(security, manualReset, initiallySet, NULL);
 }
 
+// Windows' SetEvent: sets the event and wakes the waiters
 BOOL SetEvent(HANDLE event)
 {
 	OsHandle *any = (OsHandle *)event;
@@ -1548,6 +1626,7 @@ BOOL SetEvent(HANDLE event)
 	return TRUE;
 }
 
+// Windows' ResetEvent: clears the event
 BOOL ResetEvent(HANDLE event)
 {
 	OsHandle *any = (OsHandle *)event;
@@ -1565,6 +1644,7 @@ BOOL ResetEvent(HANDLE event)
 	return TRUE;
 }
 
+// Windows' WaitForSingleObject: waits for an event to be set or a thread to end, for the milliseconds given (or without end); gives what ended the wait
 DWORD WaitForSingleObject(HANDLE object, DWORD milliseconds)
 {
 	OsHandle *any = (OsHandle *)object;
@@ -1618,6 +1698,7 @@ DWORD WaitForSingleObject(HANDLE object, DWORD milliseconds)
 	return WAIT_FAILED;
 }
 
+// Windows' _beginthreadex: starts a thread on the function, with the argument; gives its handle
 uintptr_t _beginthreadex(void *, unsigned, unsigned (*start)(void *), void *argument, unsigned, unsigned *threadId)
 {
 	ThreadHandle *made = new(std::nothrow) ThreadHandle();
@@ -1660,6 +1741,7 @@ uintptr_t _beginthreadex(void *, unsigned, unsigned (*start)(void *), void *argu
 	return (uintptr_t)made;
 }
 
+// Windows' CreateThread: the same, with the function's answer thrown away
 HANDLE CreateThread(LPSECURITY_ATTRIBUTES, SIZE_T, DWORD (*start)(LPVOID), LPVOID argument, DWORD, LPDWORD threadId)
 {
 	// the same thread, with the start function's answer thrown away
@@ -1699,11 +1781,13 @@ HANDLE CreateThread(LPSECURITY_ATTRIBUTES, SIZE_T, DWORD (*start)(LPVOID), LPVOI
 	return (HANDLE)made;
 }
 
+// Windows' GetCurrentThreadId: the number of this thread
 DWORD GetCurrentThreadId()
 {
 	return (DWORD)syscall(SYS_gettid);
 }
 
+// Windows' SystemParametersInfoA: refused here (no window or screen to ask about)
 BOOL SystemParametersInfoA(UINT, UINT, PVOID, UINT)
 {
 	// no window, no monitors, no accessibility settings: Windows would answer for a screen; here there is none
@@ -1842,6 +1926,7 @@ int WideCharToMultiByte(UINT, DWORD flags, LPCWSTR from, int fromChars, LPSTR to
 	return (int)put;
 }
 
+// Windows' GetLocalTime: the date and time now in the machine's zone
 void GetLocalTime(LPSYSTEMTIME now)
 {
 	struct timespec real;
@@ -1865,6 +1950,7 @@ void GetLocalTime(LPSYSTEMTIME now)
 	}
 }
 
+// Windows' CompareFileTime: -1, 0 or 1 as the first is before, the same or after the second
 LONG CompareFileTime(const FILETIME *first, const FILETIME *second)
 {
 	uint64_t const a = ((uint64_t)first->dwHighDateTime << 32) | first->dwLowDateTime;
@@ -1875,13 +1961,16 @@ LONG CompareFileTime(const FILETIME *first, const FILETIME *second)
 
 // ---- _findfirst64 and its friends (corecrt_io.h): the folder lister again, in the C library's shape
 
+// The C library's folder lister (_findfirst64 and the others) made from FindFirstFileA
 namespace
 {
+	// What _findfirst64 gives back: the search handle
 	struct CFindSearch
 	{
 		HANDLE search;
 	};
 
+	// Fills the C library's find record from a Windows one
 	void FromFindData(const WIN32_FIND_DATAA &from, struct __finddata64_t *to)
 	{
 		to->attrib = 0;
@@ -1919,6 +2008,7 @@ namespace
 	}
 }
 
+// The C library's _findfirst64: starts a search for the mask; -1 when there is nothing
 intptr_t _findfirst64(const char *mask, struct __finddata64_t *found)
 {
 	WIN32_FIND_DATAA data;
@@ -1942,6 +2032,7 @@ intptr_t _findfirst64(const char *mask, struct __finddata64_t *found)
 	return (intptr_t)made;
 }
 
+// The C library's _findnext64: the next match; -1 at the end
 int _findnext64(intptr_t search, struct __finddata64_t *found)
 {
 	WIN32_FIND_DATAA data;
@@ -1955,6 +2046,7 @@ int _findnext64(intptr_t search, struct __finddata64_t *found)
 	return 0;
 }
 
+// The C library's _findclose: lets the search go
 int _findclose(intptr_t search)
 {
 	if (search == -1)
@@ -1985,6 +2077,7 @@ static bool FolderIsThereOrMade(const char *path)
 	return errno == ENOENT && mkdir(path, 0700) == 0;
 }
 
+// The folder the player's data goes in, by the XDG rule ($XDG_DATA_HOME if it is a whole path, else $HOME/.local/share), made if it is not there; false when it cannot be, or is too long
 bool Posix_PlayersFolder(char *into, size_t room)
 {
 	// The player's data folder, by the XDG rule: $XDG_DATA_HOME if it is set to a whole path (one that starts at the root: a relative one is
@@ -2031,6 +2124,7 @@ bool Posix_PlayersFolder(char *into, size_t room)
 	return wrote >= 0 && (size_t)wrote < room;
 }
 
+// The path as the name finder spells it on the real disk; false when it cannot be found or does not fit
 bool Posix_SpellPath(const char *path, char *spelled, size_t room)
 {
 	std::string made;
@@ -2044,6 +2138,7 @@ bool Posix_SpellPath(const char *path, char *spelled, size_t room)
 	return true;
 }
 
+// A handle for a POSIX file number, so the game's Windows code can read and write it
 HANDLE Posix_HandleOfDescriptor(int descriptor)
 {
 	FileHandle *made = new(std::nothrow) FileHandle();

@@ -1,5 +1,5 @@
-// hudson_saymarks.cpp: SAY marks (hudson_saymarks.h says what they are, and what they never do). Written 2026-11-21 by Melanikus (Frost) for
-// the AvP port, Bishop for the owner: "if I say 'stuck' in SAY log do you see it".
+// hudson_saymarks.cpp: SAY marks (hudson_saymarks.h says what they are, and what they never do). Written 2026-11-21 for
+// the AvP port.
 #include "command_line_word.h"
 #include "say_words.h"
 #include "hudson.h"
@@ -10,6 +10,7 @@
 // read only in the first check of the watch-only functions it lists.
 bool SayMarksAreOn = false;
 
+// True when the command line has both -dev and -saymarks.
 bool HudsonSayMarks_IsAskedFor(const char *commandLine)
 {
 	return CommandLineHasWord(commandLine, "-dev") && CommandLineHasWord(commandLine, "-saymarks");

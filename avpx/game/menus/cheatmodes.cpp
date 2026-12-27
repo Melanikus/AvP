@@ -1,6 +1,6 @@
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a level only starts from the menu if what the sliders say is allowed
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   the menu's sliders go once round their choices instead of searching for ever, so a crafted profile can't hang the menu
 
 #include "3dc.h"
@@ -11,19 +11,20 @@
 #include "profile_checks.h"
 #include "menus.h"
 
-int CheatMode_Active=0;
-int CheatMode_Species=0;
-int CheatMode_Environment=0;
+int CheatMode_Active=0;   // the cheat chosen on the cheats page, and in use in a level (CHEATMODE_NONACTIVE for none)
+int CheatMode_Species=0;   // the species chosen on the cheats page
+int CheatMode_Environment=0;   // the level chosen on the cheats page (the marine's, then the predator's, then the alien's)
 
 
-extern void CheatMode_GetNextAllowedSpecies(int *speciesPtr, int searchForward);
-extern void CheatMode_GetNextAllowedEnvironment(int *environmentPtr, int searchForward);
-extern void CheatMode_CheckOptionsAreValid(void);
-static int ThereIsAnAllowedEnvironment(void);
-static int EnvironmentPlayableBySpecies(int environment);
+extern void CheatMode_GetNextAllowedSpecies(int *speciesPtr, int searchForward);   // moves the cheats page's species on to one the cheat can be played as, with a level the profile has done for it (once round, at most)
+extern void CheatMode_GetNextAllowedEnvironment(int *environmentPtr, int searchForward);   // moves the cheats page's level on to one the cheat and the species can be played on (once round, at most)
+extern void CheatMode_CheckOptionsAreValid(void);   // declared, never defined, and nothing calls it
+static int ThereIsAnAllowedEnvironment(void);   // whether the species chosen has any level the profile has done
+static int EnvironmentPlayableBySpecies(int environment);   // whether a level (by its place across the three species' lists) is one of the chosen species' and the profile has done it
 
 #define NUMBER_OF_ENVIRONMENTS (MAX_NO_OF_MARINE_EPISODES+MAX_NO_OF_PREDATOR_EPISODES+MAX_NO_OF_ALIEN_EPISODES)
 #define NUMBER_OF_SPECIES 3
+// Which species and which levels a cheat can be played with.
 typedef struct
 {
 	unsigned char PlayableForSpecies[3];
@@ -31,6 +32,7 @@ typedef struct
 	
 } CHEATMODEDESC;
 
+// Each cheat's species and levels, in CHEATMODE_ID's order.
 CHEATMODEDESC CheatModeDesc[] =
 {
 	// CHEATMODE_PIGSTICKING,
@@ -1024,6 +1026,7 @@ CHEATMODEDESC CheatModeDesc[] =
 
 };
 
+// Moves the cheats page's species on to one the cheat can be played as, with a level the profile has done for it (once round, at most).
 extern void CheatMode_GetNextAllowedSpecies(int *speciesPtr, int searchForward)
 {
 	ProfileChecks_StepToAllowed(speciesPtr, NUMBER_OF_SPECIES, searchForward, [](int species)
@@ -1032,6 +1035,7 @@ extern void CheatMode_GetNextAllowedSpecies(int *speciesPtr, int searchForward)
 	});
 }
 
+// Whether the species chosen has any level the profile has done.
 static int ThereIsAnAllowedEnvironment(void)
 {
 	int i;
@@ -1042,6 +1046,7 @@ static int ThereIsAnAllowedEnvironment(void)
 	return 0;
 }
 
+// Whether a level (by its place across the three species' lists) is one of the chosen species' and the profile has done it.
 static int EnvironmentPlayableBySpecies(int environment)
 {
 	switch (CheatMode_Species)
@@ -1073,6 +1078,7 @@ static int EnvironmentPlayableBySpecies(int environment)
 		}
 	}
 }
+// Moves the cheats page's level on to one the cheat and the species can be played on (once round, at most).
 extern void CheatMode_GetNextAllowedEnvironment(int *environmentPtr, int searchForward)
 {
 	ProfileChecks_StepToAllowed(environmentPtr, NUMBER_OF_ENVIRONMENTS, searchForward, [](int environment)
@@ -1081,6 +1087,7 @@ extern void CheatMode_GetNextAllowedEnvironment(int *environmentPtr, int searchF
 	});
 }
 
+// Moves the cheats page's cheat on to one the profile has earned (once round, at most).
 extern void CheatMode_GetNextAllowedMode(int *cheatModePtr, int searchForward)
 {
 	ProfileChecks_StepToAllowed(cheatModePtr, MAX_NUMBER_OF_CHEATMODES, searchForward, [](int cheatMode)
@@ -1106,6 +1113,7 @@ extern int CheatMode_SelectionIsAllowed(void)
 		&& EnvironmentPlayableBySpecies(CheatMode_Environment);
 }
 
+// Whether the profile has earned any cheat.
 extern int AnyCheatModesAllowed(void)
 {
 	int i;

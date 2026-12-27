@@ -1,15 +1,15 @@
-// Modified 2026-11-23 by Melanikus (Drake) for the AvP port (card 6, Tao 1 and 3):
+// Modified 2026-11-23 for the AvP port (Tao 1 and 3):
 //   avp_open_userfile, avp_fopen and avp_CreateFile write only through plain_write.h: never through a link, into a second name of
 //   another file, or to a device. Reading is as it was.
-// Modified 2026-11-22 by Melanikus for the AvP port:
+// Modified 2026-11-22 for the AvP port:
 //   the window title names the build's version (tools/build-and-package.ps1 writes it), not the time the compiler ran, so the same commit makes the same bytes
-// Modified 2026-11-14 by Melanikus for the AvP port:
-//   the map editor can give the game a folder of its own to keep its files in (SaveFolder_UseThisFolder, SAVE-FOLDER-1)
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
+//   the map editor can give the game a folder of its own to keep its files in (SaveFolder_UseThisFolder)
+// Modified 2026-11-08 for the AvP port:
 //   a second copy of the game on the same machine keeps its files in a folder of its own, by a fixed name (-dev -secondcopy)
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a run keeps its files beside the game, and has nobody to show a message to
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   the save folder is never missing: without one the path is empty and the log says why once, where before the log and this went round until the game crashed
 // Copyright (C) 2010 Barry Duncan. All Rights Reserved.
 // The original author of this code can be contacted at: bduncan22@hotmail.com
@@ -35,7 +35,7 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   took out avp_GetCommandLineArgs, which nothing called, and which read a command line from the settings file
 //   what went wrong finding the save folder is kept for the log to say, because the log asks for that folder first
 // Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
@@ -60,7 +60,9 @@
 	#include <shlwapi.h>
 #endif
 
+// The save folder's path once it has been found, ending in a slash, or empty.
 static char saveFolder[MAX_PATH] = {0};
+// True once the save folder was found not to be there to make.
 static bool noSaveFolder = false;
 
 // Whether this is the second copy, whose files go in a folder of their own (SaveFolder_UseTheSecondCopy, save_folder.h)
@@ -74,6 +76,7 @@ static char saveFolderProblem[MAX_PATH + 100] = {0};
 extern void ReleaseDirect3D();
 
 #ifdef _WIN32
+	// The handle of the game's window, defined elsewhere.
 	extern HWND	hWndMain;
 #endif
 
@@ -102,14 +105,17 @@ static FILE *OpenedIfReadable(FILE *file, const std::string &name)
 	return file;
 }
 
+// Small helpers for text and file names that the game's files share.
 namespace Util {
 
+// Changes every backslash in a path to a forward slash.
 void ChangeSlashes(std::string &theString)
 {
 	// change backslashes in path to forwardslashes
 	std::replace(theString.begin(), theString.end(), '\\', '/');
 }
 
+// Changes every forward slash in a path to a backslash.
 void FtoBslash(std::string &theString)
 {
 	// change forwardslashes in path to backslashes
@@ -164,11 +170,13 @@ int StringToInt(const std::string &string)
 
 }
 
+// What went wrong finding the save folder, or null if nothing did.
 char const *GetSaveFolderProblem()
 {
 	return noSaveFolder ? saveFolderProblem : NULL;
 }
 
+// Makes this copy of the game a second one on the machine, with a save folder of its own. It has to come before anything asks for the folder, and gives false, changing nothing, if it comes too late.
 bool SaveFolder_UseTheSecondCopy()
 {
 	// Once the folder has been found, or found not to be there, everything since has gone where it said, so it isn't changed
@@ -181,7 +189,7 @@ bool SaveFolder_UseTheSecondCopy()
 	return true;
 }
 
-// Added 2026-11-14 by Melanikus for the AvP port (SAVE-FOLDER-1): a folder of the caller's choosing, the map editor's own. save_folder.h
+// Added 2026-11-14 for the AvP port: a folder of the caller's choosing, the map editor's own. save_folder.h
 // checks it (SaveFolder_WhyNotUsable), and what it gives back, ending in one '\', becomes the save folder, so GetSaveFolderPath just
 // gives it from then on. A refusal changes nothing, and nothing falls back to My Games here: the caller stops.
 bool SaveFolder_UseThisFolder(const char *folder)
@@ -213,11 +221,13 @@ bool SaveFolder_IsTheSecondCopy()
 	return saveFolderIsTheSecondCopy;
 }
 
+// Whether this run is a Hudson run (-dev -hudson).
 bool SaveFolder_IsAHudsonRun()
 {
 	return HudsonRunIsOn;
 }
 
+// The folder the game keeps its files in, ending in a slash: the game's folder in the player's Documents, or for a Hudson run a folder beside the game, or the one the map editor named. It is empty, never null, if the game has nowhere to keep them, and then its files go in the folder it started from.
 char *GetSaveFolderPath()
 {
 	// check if we've got the path previously and use it again, or if we've found there isn't one
@@ -315,6 +325,7 @@ FILE *avp_open_userfile(const char *fileName, const char *mode)
 #endif
 }
 
+// Opens a file like fopen. A mode that writes goes only through the plain write, never through a link; any other way of opening has the path spelled as the disk has it (a name the disk holds twice in different capitals is refused), and a file too big for the game's reading is closed again as if it could not be opened. On the Xbox the name is put under d:/.
 FILE *avp_fopen(const char *fileName, const char *mode)
 {
 	std::string finalPath;
@@ -354,6 +365,7 @@ FILE *avp_fopen(const char *fileName, const char *mode)
 #endif
 }
 
+// GetFileAttributes for the game: on the Xbox the name is put under d:/ with backslashes, and elsewhere it is given as it is.
 DWORD avp_GetFileAttributes(LPCTSTR lpFileName)
 {
 #ifdef _XBOX
@@ -373,6 +385,7 @@ DWORD avp_GetFileAttributes(LPCTSTR lpFileName)
 #endif
 }
 
+// CreateFile for the game: on the Xbox the name is put under d:/ with backslashes. Elsewhere a plain read of a file that is there opens as it was; anything that writes, makes or changes the file goes through the plain write, never through a link; and a file too big for the game's reading is not opened.
 HANDLE avp_CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMode, LPSECURITY_ATTRIBUTES lpSecurityAttributes, DWORD dwCreationDisposition, DWORD dwFlagsAndAttributes, HANDLE hTemplateFile)
 {
 #ifdef _XBOX
@@ -392,7 +405,7 @@ HANDLE avp_CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMo
 	// Only a plain read of a file that is there opens as it was. Anything else goes through PlainWrite_Open, never through a link
 	// (plain_write.h says why): an access beyond reading (writing its data, and also FILE_WRITE_ATTRIBUTES, FILE_WRITE_EA, DELETE,
 	// WRITE_DAC, WRITE_OWNER, MAXIMUM_ALLOWED, which change a file without writing its data), and any way but OPEN_EXISTING (OPEN_ALWAYS
-	// makes a file even for reading). (Frost's review of #294, SHOULD 1.) Every caller gives no security attributes and no template file,
+	// makes a file even for reading). Every caller gives no security attributes and no template file,
 	// so the open is the same but for that.
 	DWORD const reads = GENERIC_READ | FILE_READ_DATA | FILE_READ_ATTRIBUTES | FILE_READ_EA | READ_CONTROL | SYNCHRONIZE;
 
@@ -416,6 +429,7 @@ HANDLE avp_CreateFile(LPCTSTR lpFileName, DWORD dwDesiredAccess, DWORD dwShareMo
 #endif
 }
 
+// FindFirstFile for the game: on the Xbox the name is put under d:/ with backslashes, and elsewhere it is given as it is.
 HANDLE avp_FindFirstFile(LPCTSTR lpFileName, LPWIN32_FIND_DATA lpFindFileData)
 {
 #ifdef _XBOX
@@ -435,6 +449,7 @@ HANDLE avp_FindFirstFile(LPCTSTR lpFileName, LPWIN32_FIND_DATA lpFindFileData)
 #endif
 }
 
+// Shows a message and waits, or for a game with no screen puts the words on the error output.
 void avp_MessageBox(const char* message, int type)
 {
 #ifdef _WIN32
@@ -449,6 +464,7 @@ void avp_MessageBox(const char* message, int type)
 #endif
 }
 
+// Ends the game with an exit code, after the game's own tidying.
 void avp_exit(int code)
 {
 #ifndef _XBOX
@@ -468,17 +484,20 @@ void avp_exit(int code)
 #define AVP_RELEASE_VERSION "not known (not built by tools/build-and-package.ps1)"
 #endif
 
+// The title of the game's window: the game's name and the build's version.
 char windowTitle[256];
 
+// The title of the game's window.
 char *GetWindowTitle()
 {
 	assert(strlen(windowTitle) != 0);
 	return windowTitle;
 }
 
+// Makes the title of the game's window from the build's version, as text of the title's own size.
 void SetWindowTitle()
 {
 	// the build's version, never the compiler's __DATE__ and __TIME__: those put the time of each build into the program, so no two builds of one commit were
-	// the same bytes, and a scan of one could not speak for another (Bishop 2026-11-22, the editor's reproducible builds)
+	// the same bytes, and a scan of one could not speak for another (2026-11-22, the editor's reproducible builds)
 	snprintf(windowTitle, sizeof(windowTitle), "AvPx %s", AVP_RELEASE_VERSION);
 }

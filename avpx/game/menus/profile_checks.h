@@ -1,4 +1,4 @@
-// What a player's profile file is allowed to say. Written 2026-11-04 by Melanikus for the AvP port.
+// What a player's profile file is allowed to say. Written 2026-11-04 for the AvP port.
 //
 // A profile is a file in the player's own folder, read straight into memory, so any number in it can be anything. Most of them can't do harm, because whatever they do goes
 // through a check already. These can. It's on its own here, away from the game, so that a test can check it.
@@ -120,6 +120,7 @@ inline void ProfileChecks_MakeTimeText(const SYSTEMTIME &when, DWORD dateKind, c
 #define DATE_LONGDATE  0x00000002
 #endif
 
+// The time text where there is no Windows: written the one way, ProfileChecks_FormatTimeFields; the kind of date and the two formats are not used.
 inline void ProfileChecks_MakeTimeText(const SYSTEMTIME &when, DWORD, const char *, const char *, char *text, size_t size)
 {
 	ProfileChecks_FormatTimeFields(when, text, size);

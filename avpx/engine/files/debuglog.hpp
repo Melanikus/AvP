@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the log lines not yet written are kept in a list that cleans up after itself (the old list could lose
 //   memory, and two copies of a log could share it by mistake); the fallback log text is written with a size limit
 
@@ -36,18 +36,22 @@
 		#include "dump_context.hpp"
 	#endif
 
+// A log file that writes through the save folder. A line goes in at once; when the file cannot be opened the lines wait and are written as soon as it can be, or when the log is let go of.
 struct LogFile : public R_DumpContext
 {
 private:
 	char * fname;
 	std::vector<std::string> unwritten;
 	int ever_written;
+	// Writes the lines that were waiting to the open file, and forgets them.
 	void FlushOut(FILE * fp);
 
 public:
-	LogFile(char const * const _fname);
+	LogFile(char const * const _fname);   // makes a log: empties the file of this name in the save folder, or in the TEMP folder
+	// Writes any lines still waiting, trying ten times a tenth of a second apart, and lets go of the file's name.
 	virtual ~LogFile();
 	LogFile & operator = (LogFile const & l);
+	// Copies a log: its name, its waiting lines and whether it ever wrote.
 	LogFile(LogFile const & l);
 
 	// {{{ Virtual dump implementations:
@@ -68,6 +72,7 @@ public:
 		return rv;
 	}
 
+	// Writes a formatted line to the log: a dump function of R_DumpContext.
 	inline int dprintf(char const * format, ... )
 	{
 		if (!fname) return -1;
@@ -94,6 +99,7 @@ public:
 		return rv;
 	}
 
+	// Writes a formatted line, with the arguments as a list, to the log: a dump function of R_DumpContext.
 	inline int vdprintf(char const * format, va_list ap)
 	{
 		if (!fname) return -1;
@@ -125,6 +131,7 @@ public:
 		return dputs(buf);
 	}
 
+	// Older name: writes a formatted line to the log.
 	inline int lprintf(char const * format, ... )
 	{
 		if (!fname) return -1;
@@ -151,6 +158,7 @@ public:
 		return rv;
 	}
 
+	// Older name: writes a formatted line, with the arguments as a list, to the log.
 	inline int vlprintf(char const * format, va_list ap)
 	{
 		if (!fname) return -1;

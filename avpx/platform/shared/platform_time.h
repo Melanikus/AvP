@@ -30,6 +30,7 @@ uint32_t Platform_Milliseconds();
 // A counter that only goes up, and how many of its steps make one second. Windows: QueryPerformanceCounter and
 // QueryPerformanceFrequency. A step is whatever the machine's counter makes it, so only ever divide a difference by Platform_TicksPerSecond.
 int64_t Platform_Ticks();
+// How many steps of the counter make one second
 int64_t Platform_TicksPerSecond();
 
 // Waits at least this many milliseconds. Windows: Sleep. 0 gives up the rest of the turn without waiting.
@@ -47,6 +48,7 @@ struct PlatformLocalTime
 	int milliseconds;   // 0 to 999
 };
 
+// Fills in the local time of day and date
 void Platform_LocalTime(PlatformLocalTime *now);
 
 #endif

@@ -1,5 +1,5 @@
-// The level's still polygons, sent to the graphics card once. Written 2026-11-04 by Melanikus for the AvP port.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// The level's still polygons, sent to the graphics card once. Written 2026-11-04 for the AvP port.
+// Modified 2026-11-06 for the AvP port:
 //   hands over what was sent to the card, for the NORMAL LINES view
 // See static_level.cpp for how it works. The first half of this file knows nothing about the graphics card, so a test can check it on its own.
 
@@ -85,6 +85,7 @@ struct StaticLevelData
 	// Is everything of this module that the game draws in the list? If not, the module has to go the old way, all of it.
 	bool ModuleIsWhole(int moduleNumber) const;
 
+	// Empties every list and count of the data, and forgets why it was refused
 	void Clear();
 
 	// the workings of those two: for each module number, where its ranges and its polygons' bits are
@@ -126,15 +127,19 @@ bool StaticLevel_Ready();
 
 // See StaticLevelData. Safe to ask whether or not there's a list.
 const StaticRange *StaticLevel_RangesOf(int moduleNumber, int *count);
+// Whether a polygon of a module is in the list; false for no list or a number that is not one
 bool StaticLevel_PolygonIsIn(int moduleNumber, int polygonNumber);
+// Whether everything of the module that the game draws is in the list; false for no list or a number that is not one
 bool StaticLevel_ModuleIsWhole(int moduleNumber);
 
 // What the card was sent, for the NORMAL LINES view. Only kept with -dev, and otherwise these give back nothing.
 const StaticVertex *StaticLevel_KeptVertices(size_t *count);
+// The index numbers the card was sent, for the NORMAL LINES view; none, and *count 0, when they were not kept
 const uint32_t *StaticLevel_KeptIndices(size_t *count);
 
 // The buffers, for the code that draws them. It sets the stream, the indices and the declaration itself.
 IDirect3DVertexBuffer9 *StaticLevel_VertexBuffer();
+// The card's index buffer, for the code that draws the list
 IDirect3DIndexBuffer9 *StaticLevel_IndexBuffer();
 
 // The baked colours: one D3DCOLOR for each vertex, in the same order, as a stream of their own so the vertices never change. See StaticLevelData::colours.

@@ -30,6 +30,7 @@
 
 #include <stddef.h>
 
+// The four ways the world can be lit
 enum LightingChoice
 {
 	kLightingGouraud,   // the game's own lighting, worked out at each polygon's corners and blended across it. Where -shadowsoff starts, and a card that can't draw the others
@@ -51,6 +52,7 @@ void ViewSwitches_SetAtStart(int lighting, int volumes);
 
 // The two commands, for the console to call
 void ShadowsCommand(char *words);
+// The console's LIGHTING command: notes the choice asked for (the change is made at the end of the frame)
 void LightingCommand(char *words);
 // The snow's balls, the height fog and the side snow's wall pattern, from the console: for the developer alone (d3d_render.cpp DevCommandCanAct)
 void SnowBallsCommand(char *words);
@@ -58,11 +60,13 @@ void HeightFogCommand(char *words);
 void WallPatternCommand(char *words);
 // WATERPROBE: what the card's water knows of the place the player stands on, written to the log (avpx_weather_buildup.h AvPxBuildUp_TellUnderCoverAtPlayer): for the developer alone
 void WaterProbeCommand(char *words);
+// The console's SHADOWAMBIENT command: notes whether lights with no corona cast shadows too
 void ShadowAmbientCommand(char *words);
 
 // AvPx's water as its triangles' lines (d3d_render.cpp, THE WATER'S WIRE IN THE GAME; added 2026-12-05 for the AvP port): the console's WATERWIRE, and
 // on from the start with the launch word -renderwaterwire (winmain.cpp)
 void WaterWireCommand(char *words);
+// Turns the water's wire view on or off
 void WaterWire_Set(bool on);
 
 // The wind on AvPx's water, the game's own (d3d_render.cpp, THE WIND ON THE WATER, FOR NOW; added 2026-12-05 for the AvP port): it blows on every
@@ -82,16 +86,27 @@ void WaterWind_SetFromLaunch(char const *value, size_t length);
 // sun_settings.h), but not the sky's colour, clouds or stars. For everyone: they only change how this machine draws the level. See
 // d3d_render.cpp.
 void SunCommand(char *words);
+// The console's SUNTIME command, with the words typed after it (see sun_light.h)
 void SunTimeCommand(char *words);
+// The console's SUNDAY command, with the words typed after it
 void SunDayCommand(char *words);
+// The console's SUNSHOW command, with the words typed after it
 void SunShowCommand(char *words);
+// The console's AIR command, with the words typed after it
 void AirCommand(char *words);
+// The console's PULSAR command, with the words typed after it
 void PulsarCommand(char *words);
+// The console's BLACKHOLE command, with the words typed after it
 void BlackHoleCommand(char *words);
+// The console's LATTICE command, with the words typed after it
 void LatticeCommand(char *words);
+// The console's DOTS command: the size of the lattice's dots, or OFF
 void DotsCommand(char *words);
+// The console's SKY command, with the words typed after it
 void SkyCommand(char *words);
+// The console's SKYCLOUDS command, with the words typed after it
 void SkyCloudsCommand(char *words);
+// The console's SKYSTARS command, with the words typed after it
 void SkyStarsCommand(char *words);
 
 // How long the shoulder lamp takes to catch up with the view, for this run of the game. See shoulder_lamp.h.
@@ -99,6 +114,7 @@ void LampFollowCommand(char *words);
 
 // How big and how strong its spot is, for this run of the game, playing alone. A network game keeps them as built. See shoulder_lamp.h.
 void LampSpotSizeCommand(char *words);
+// The console's LAMPINTENSITY command: how strong the lamp's spot is
 void LampIntensityCommand(char *words);
 
 // How the player's own lamp looks when it could be a real light, playing alone: see LAMPLOOK in shoulder_lamp.h. Added 2026-11-11
@@ -108,17 +124,24 @@ void LampLookCommand(char *words);
 // The lamp's look, playing alone: its strength, its half-distance, its cone, its spill, where the painted cone starts, and how the painted spot falls away. A network
 // game keeps them as built. See THE LAMP'S LOOK in shoulder_lamp.h (R-LAMP-1). Added 2026-11-14 for the AvP port.
 void LampStrengthCommand(char *words);
+// The console's LAMPHALFDISTANCE command: the lamp's half-distance
 void LampHalfDistanceCommand(char *words);
 void LampRangeCommand(char *words);   // LAMPRANGE: how far the lamp reaches (added 2026-12-21 for the AvP port)
 void LampAutoByRangeCommand(char *words);   // LAMPAUTOBYRANGE: one knob for the lamp, in metres (added 2026-12-21 for the AvP port)
+// The console's LAMPCONE command: the lamp's cone
 void LampConeCommand(char *words);
+// The console's LAMPSPILL command: the lamp's spill
 void LampSpillCommand(char *words);
+// The console's LAMPSHOULDER command: where the painted cone starts
 void LampShoulderCommand(char *words);
+// The console's LAMPSPOTHALFDISTANCE command: how the painted spot falls away
 void LampSpotHalfDistanceCommand(char *words);
 
 // How a lamp's light looks per pixel, for this run of the game, playing alone with -dev. See pixel_look.h.
 void PixelGlowCommand(char *words);
+// The console's PIXELCURVE command: the curve of a lamp's light per pixel
 void PixelCurveCommand(char *words);
+// The console's PIXELLEVEL command: the level of a lamp's light per pixel
 void PixelLevelCommand(char *words);
 
 // For developers, to judge a depth map or a normal map on the spot: which way round is it, and how deep should it be? They do nothing without -dev, or in a network game, and the tag shows them.
@@ -126,14 +149,21 @@ void PixelLevelCommand(char *words);
 //   TILTFLIP            swaps bumps and dents, in the normal map
 //   RELIEFDEPTH 0.08    how deep the depth map's deepest part is, as a fraction of a picture's width
 void ReliefFlipCommand();
+// The console's TILTFLIP command: swaps bumps and dents in the normal map
 void TiltFlipCommand();
+// The console's SHADOWEVENGAP command, with the words typed after it
 void ShadowEvenGapCommand(char *words);
+// The console's RELIEFDEPTH command: how deep the depth map's deepest part is
 void ReliefDepthCommand(char *words);
 
+// Whether the depth map's black and white are swapped (RELIEFFLIP)
 extern bool ReliefHeightFlipped;
+// Whether bumps and dents are swapped in the normal map (TILTFLIP)
 extern bool ReliefTiltFlipped;
+// How deep the depth map's deepest part is now, as a fraction of a picture's width
 extern float ReliefDepthNow;
 
+// How deep it starts
 float const kReliefDepthAtStart = 0.06f;
 float const kReliefDepthMost = 0.2f;     // Past about this the walk's 16 steps are too far apart to land on anything thin.
 
@@ -156,6 +186,7 @@ enum
 	kAskedNext = -2     // SHADOWS: the opposite of what it is now. LIGHTING: the next choice along
 };
 
+// True for a space, tab or line end
 inline bool SwitchWords_IsSpace(char c)
 {
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n';
@@ -399,6 +430,7 @@ inline int SwitchWords_LatticeAsk(char const *words, int *number)
 // false for words it doesn't know, and then number is left as it was.
 int const kDotsMost = 100;   // sun_light.h's SunSums::kLargestDots
 
+// Reads the words of DOTS: OFF gives -1; a whole number of one to three digits up to kDotsMost gives that number. Anything else is refused and number is left as it was.
 inline bool SwitchWords_DotsAsk(char const *words, int *number)
 {
 	if (!words)
@@ -474,6 +506,7 @@ inline bool SwitchWords_WallPatternAsk(char const *words, int *asked)
 	return true;
 }
 
+// The shadows switch after a command: unchanged for nothing asked, flipped for "next", else 1 or 0 as asked
 inline int Shadows_AfterAsking(int now, int asked)
 {
 	if (asked == kAskedNothing)

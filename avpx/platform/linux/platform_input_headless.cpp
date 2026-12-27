@@ -7,7 +7,7 @@
 // says what is true there: no key is down, no mouse, joystick or pad is present, nothing moved, and there is no window to place or mouse to centre. A name
 // that starts or stops something that is not there does nothing.
 //
-// It is not a pretend player. A run that needs a key pressed (a menu, a console command) gets none, and a test driver (Hudson) puts its own input in
+// It is not a pretend player. A run that needs a key pressed (a menu, a console command) gets none, and a test driver (the run tool) puts its own input in
 // through the game's own switches, as it does on Windows. The Linux keyboard, mouse and pad come later, with the Linux window and its own
 // platform_input header: this file goes then.
 //
@@ -26,22 +26,30 @@
 // ---- Keys: none is down. "Debounced" is the keyboard as the game sees it once a held key is counted only the frame it went down.
 // (KeyboardInput is defined in avpx/engine/core/io.cpp, which is built here now)
 bool DebouncedGotAnyKey = false;
+// The keys that went down this frame: none, ever
 unsigned char DebouncedKeyboardInput[MAX_NUMBER_OF_INPUT_KEYS] = {};
 
 // ---- The mouse: none is there, and it has not moved
 bool GotMouse = false;
+// How fast the mouse moved across: none
 int MouseVelX = 0;
+// How fast the mouse moved down: none
 int MouseVelY = 0;
 
 // ---- The joystick: none is there, and none is switched on
 int GotJoystick = 0;
+// Whether the joystick is on: never
 int JoystickEnabled = 0;
 
 // ---- The pad: none is plugged in, and its sticks are at rest
 BOOL GotXPad = FALSE;
+// The right stick across: at rest
 int xPadLookX = 0;
+// The right stick up: at rest
 int xPadLookY = 0;
+// The left stick across: at rest
 int xPadMoveX = 0;
+// The left stick up: at rest
 int xPadMoveY = 0;
 
 // Throws away the keys typed but not yet read. With no keyboard, nothing was typed.
@@ -55,11 +63,13 @@ BOOL InitialiseDirectInput(void)
 	return FALSE;
 }
 
+// There is no keyboard to start: answers FALSE
 BOOL InitialiseDirectKeyboard()
 {
 	return FALSE;
 }
 
+// There is no mouse to start: answers FALSE
 BOOL InitialiseDirectMouse()
 {
 	return FALSE;
@@ -75,6 +85,7 @@ void DirectReadKeyboard(void)
 {
 }
 
+// There is no mouse to read: nothing changes
 void DirectReadMouse(void)
 {
 }
@@ -84,6 +95,7 @@ void InitCentreMouseThread()
 {
 }
 
+// There is no thread keeping the mouse in the middle to stop
 void FinishCentreMouseThread()
 {
 }

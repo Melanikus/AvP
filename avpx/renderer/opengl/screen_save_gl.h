@@ -1,9 +1,9 @@
 // screen_save_gl.h: with OpenGL, what is on the screen now, saved as a PNG file. Written 2026-12-18 for the AvP port.
 //
 // WHO SAVES WITH IT. Two parts of the game save the whole screen. The picture asked for at a frame (-dev -renderscreenat, -renderscreenevery:
-// render_gl_compare.cpp), which is a developer's tool of the game's own and needs no run of Hudson's; and Hudson, for a run's pictures (hudson.cpp
-// SaveTheScreen). Until 2026-12-18 the saving was written in hudson.cpp only, and the picture at a frame called Hudson for it: so with OpenGL a
-// developer's tool ran Hudson's code without a run, which tools/check-hudson-asleep.ps1 (rule 4) rightly refuses. Direct3D 9's picture at a frame never
+// render_gl_compare.cpp), which is a developer's tool of the game's own and needs no run of the run tool; and the run tool, for a run's pictures (hudson.cpp
+// SaveTheScreen). Until 2026-12-18 the saving was written in hudson.cpp only, and the picture at a frame called the run tool for it: so with OpenGL a
+// developer's tool ran the run tool's code without a run, which tools/check-hudson-asleep.ps1 (rule 4) rightly refuses. Direct3D 9's picture at a frame never
 // did (render_compare.cpp saves it on its own). So the saving moved here, into the game's own code, and both call it.
 //
 // HOW. The back buffer as it is now, the frame the game has drawn so far, read the way a film's frame is (platform_gl_readback.h), made into a PNG by our

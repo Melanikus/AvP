@@ -1,9 +1,15 @@
+// sunPass.fxh.glsl: Everything the sun's pass over the screen works out except the star itself: the sky round it, the ice rings, the cloud banks, and the sun's share on a surface. Shared by the star's shader and the black hole's.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/sunPass.fxh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the sun and the black hole in its place would each hold these sums and could disagree.
+// Taken in by #include in lightHole.psh.glsl, lightSun.psh.glsl.
+// Modified 2026-12-15 for the AvP port.
+//
 // sunPass.fxh.glsl: the sun's pass over the screen, all but the star itself, for the OpenGL 3.3 core renderer. Written 2026-12-15 for the AvP
-// port. It is shaders/sunPass.fxh (HLSL) line for line, and that file says what every number does and why: change it there and here together.
+// port. It is avpx/shaders/hlsl/sunPass.fxh (HLSL) line for line, and that file says what every number does and why: change it there and here together.
 // lightSun.psh.glsl and lightHole.psh.glsl take it in, after lightShapes.fxh and sunLook.fxh, which this file uses (an included file can't take
 // in another here: render_gl.cpp, THE RULES FOR A GLSL FILE). Its three sums, as in the HLSL: CrystalsHere (the ring round the star and its mock
 // suns), SkyRoundTheStar (on a pixel of sky, all that is round the star) and SunOnTheSurface (on a pixel with a surface, the sun's light there).
-// (Modified 2026-12-15 for the AvP port: until then this file held only SunOnTheSurface, and the sky was not drawn.)
+// (: until then this file held only SunOnTheSurface, and the sky was not drawn.)
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - Names. The HLSL's Picture (c6, the shadow picture's sizes) is PictureSizes here: Picture is lightShapes.fxh.glsl's own function, and GLSL
@@ -18,7 +24,7 @@ uniform sampler2D Tex3;   // SunPicture, register(s3): the sun's shadow picture:
 uniform sampler2D Tex4;   // SkyPicture, register(s4): the sky picture: how far down from the level's top each spot's first roof or ground is
 uniform sampler2D Tex5;   // Clouds, register(s5): the game's own cloud picture, tiled
 
-// All in the same space as the light list: the camera's (the eye at 0 0 0). See SunLight_ForThisFrame in 3dc/sun_light.cpp.
+// All in the same space as the light list: the camera's (the eye at 0 0 0). See SunLight_ForThisFrame in avpx/game/weather-water/sun_light.cpp.
 uniform vec4 SunWay;         // register(c1): .xyz the way TO the sun, one unit long; .w how low the sun is
 uniform vec4 SunColour;      // register(c2): .rgb the sun's colour times its strength; .w the shade's share, 0 to 1
 uniform vec4 ToPicture[3];   // register(c3): from a place to the shadow picture: across it and down it from 0 to 1, and along the rays
@@ -26,7 +32,7 @@ uniform vec4 PictureSizes;   // register(c6): the HLSL's Picture: one texel, a t
 uniform vec4 ToSky[3];       // register(c7): the same three lines, to the sky picture
 uniform vec4 Sky;            // register(c10): the same sizes, of the sky picture
 
-// THE SKY'S LOOK, by the air of the world and the sun's height (3dc/sun_light.h, THE AIR OF A WORLD and SkyLook)
+// THE SKY'S LOOK, by the air of the world and the sun's height (avpx/game/weather-water/sun_light.h, THE AIR OF A WORLD and SkyLook)
 uniform vec4 SkyUp;          // register(c11): .xyz which way is up; .w how strong the ring round the sun and its mock suns are
 uniform vec4 Horizon;        // register(c12): .rgb what the horizon has more than overhead; .w where the horizon's line sits for the star
 uniform vec4 GlowColour;     // register(c13): .rgb the glow's colour; .w 1 for a star that is only a point
@@ -39,86 +45,151 @@ uniform vec4 SkyDrawn;       // register(c19): .x which banks of cloud; .y 1 for
 
 // ---- HOW THE SUN ITSELF LOOKS IN THE SKY (the HLSL says what each is)
 const float kDiscInsideDegrees  = 1.5;
+// kDiscOutsideDegrees: where the disc has faded out, in degrees for our sun. No shader reads it now: the disc's edges come in DiscEdges, worked out by sun_light.h.
 const float kDiscOutsideDegrees = 1.8;
 
+// kPointHaloAt: A POINT'S HALO. A star that is only a point (GlowColour.w) is too bright to look at, and an eye or a camera sees a ring of light round it: here 8 degrees out (0.990 as a cosine), in times the disc's colour. Its glow is also one plus the last number times wider. Only on the sky, since it is made in the eye by a star in sight, not by anything in the air. Picked for the look, checked against nothing yet.
 const float kPointHaloAt     = 0.990;
+// kPointHaloWidth: how wide the halo's ring is, as a cosine either side of kPointHaloAt.
 const float kPointHaloWidth  = 0.004;
+// kPointHaloBright: how bright the halo is, times the disc's colour.
 const float kPointHaloBright = 0.10;
+// kPointGlowWider: a point's glow is one plus this times wider.
 const float kPointGlowWider  = 3.0;
 
+// kGlowStrength: THE GLOW round it: strongest at the disc and falling away. The first number is how strong it is beside the disc, and the second how fast it falls: higher is a tighter glow. At 1500 it has faded to a tenth about 3 degrees out. (First tried at 0.45 and 300: a white patch 10 degrees across on a blue sky, because what is added to a bright sky burns out quickly.).
 const float kGlowStrength  = 0.30;
+// kGlowTightness: how fast the glow falls (the power on how near the look is to the sun): higher is tighter.
 const float kGlowTightness = 1500.0;
 
+// kGlowLowStronger: A LOW SUN'S GLOW IS LARGER. A sun near the horizon shines through much more air, which spreads its light into a wide patch of sky in the colour the air has left it: the red of a sunset. So as the sun gets low (SunWay.w) the glow gets stronger, up to one plus the first number times as strong on the horizon, and wider: its tightness is divided by up to one plus the second, which at 9 makes it fade to a tenth about 10 degrees out. The sky is darker by then, so the wide patch doesn't burn out as it did by day.
 const float kGlowLowStronger = 2.0;
+// kGlowLowWider: on the horizon the tightness is divided by one plus this.
 const float kGlowLowWider    = 9.0;
 
+// kHorizonTightness: THE HORIZON. The sky is filled with the colour it has overhead, and this adds what the horizon has more, fading upward: the first number is how fast, where 4 leaves about a third of it 15 degrees up and almost none at 45. With the sun low the horizon is lit mostly on the sun's side: straight away from the sun it keeps only the second number of it.
 const float kHorizonTightness   = 4.0;
+// kHorizonAwayFromSun: with the sun low, the share of the horizon's colour kept straight away from the sun.
 const float kHorizonAwayFromSun = 0.2;
 
+// kRingAt: THE RING AND THE MOCK SUNS that ice crystals make: a thin ring 22 degrees from the sun (0.927 as a cosine), and a bright spot on it at either side of the sun, at the sun's own height. In times the disc's colour. They are drawn over walls too (2026-12-06: the ring was cut off behind buildings): the crystals are taken to hang in the air all the way down to the ground, between the eye and the wall, as they do in very cold air on Earth ("diamond dust"). But only over a wall that has the open sky above it: there is no such air inside a room.
 const float kRingAt        = 0.927;
+// kRingWidth: how wide the ring is, as a cosine either side of kRingAt.
 const float kRingWidth     = 0.012;
+// kRingBright: how bright the ring is, times the disc's colour.
 const float kRingBright    = 0.12;
+// kMockSunTall: how far up or down from the sun's height a mock sun fades, in the look's height (the sine of its angle up).
 const float kMockSunTall   = 0.035;
+// kMockSunBright: how bright a mock sun is on top of the ring, times the disc's colour.
 const float kMockSunBright = 0.45;
 
+// kSecondRingAt: A SECOND RING (added 2026-12-06 for the AvP port), for a cargo of crystals that asks for one (SkyDrawn.y; sun_light.h, CargoEffects secondRing). The first ring is light bent 22 degrees on its way through two of a crystal's sides; through a side and an end it is bent 46 degrees, and makes a second ring round the first (0.695 as a cosine), wider and fainter, as on Earth. Only where there is a first ring (its strength, SkyUp.w), and drawn as it is, over walls with the open sky above them too. The angle is real; how wide and how bright are picked.
 const float kSecondRingAt     = 0.695;
+// kSecondRingWidth: how wide the second ring is, as a cosine either side of kSecondRingAt.
 const float kSecondRingWidth  = 0.035;
+// kSecondRingBright: how bright the second ring is, times the disc's colour.
 const float kSecondRingBright = 0.05;
 
+// kJetLength: A PULSAR'S JETS (2026-12-06): two thin beams out of the star, opposite each other, turning with it (sun_light.h, A PULSAR'S JETS). On the sky each is a streak from the star: this long when it lies square to the eye (0.6 is about 35 degrees), shorter as it turns toward or away from the eye, and gone into the star as it points straight at it. The flash comes when the streaks are at their longest. The second number is half its width at the star (0.003 is a sixth of a degree), the third how fast it widens along its length, and the last how bright it is at the star in times the disc's colour. Picked for the look, checked against nothing yet.
 const float kJetLength = 0.6;
+// kJetThin: half a jet's width at the star.
 const float kJetThin   = 0.003;
+// kJetWidens: how much wider a jet gets for each unit along it.
 const float kJetWidens = 0.03;
+// kJetBright: how bright a jet is at the star, times the disc's colour.
 const float kJetBright = 1.5;
 
+// kShellAlong: THE LATTICE'S HAZE (2026-12-06: a three-dimensional haze in the air, in place of a disc that just went see-through as it set). The lattice is a layer high over the whole world, so a look near the horizon goes through far more of it than a look straight up: about six times as much (sun_light.h, LatticeCrossed; kShellAlong is the same sum's (world radius / layer radius) squared). So each pixel of the sky has its own amount of haze in front of it. What is behind the haze there (the star's disc, its halo, a pulsar's jets) is dimmed by that amount, so a big star sinks into the haze bottom first; and the haze itself is lit: by the horizon's colour everywhere, and brightly round where the star is, seen or not. kEyeSees: an eye still sees a disc a thousand times dimmer, so the haze hides less than it takes of the light on the ground. Picked for the look, like the three after it.
 const float kShellAlong = 0.97535;
+// kEyeSees: the share of the haze's tenfolds that dims what the eye sees behind it.
 const float kEyeSees    = 0.35;
+// kHazeBright: how bright the haze is, in the horizon's colour.
 const float kHazeBright = 0.6;
+// kHazeBySun: how much brighter the haze is round the star, in the glow's colour.
 const float kHazeBySun  = 1.2;
+// kHazeLobe: how tight that brighter part is (the power on how near the look is to the star).
 const float kHazeLobe   = 6.0;
 
+// kCloudSize: CLOUDS IN THE LATTICE, OVER THE STAR (2026-12-06: the sky's cloud picture drawn over the star: a big star behind an even haze looked like a spotlight pointed at the sky). The lattice is not even: it drifts in banks, like cloud. The banks are the game's own cloud picture, laid on a dome high overhead (THE SKY IS A DOME) and read twice at two sizes drifting two ways, the two multiplied, so the banks change shape as they go. Where a bank is, it hides a share of what is behind it (the disc, the halo, the jets) and is itself lit a little, hardly more near the star: banks that shone where the star passed behind them looked lit from the front, so they are not. The star is spread first (A THICKER LATTICE SPREADS THE STAR'S LIGHT) and the banks are laid over the spread star. Only under a lattice. The banks fade out over the last few degrees above the horizon, where the haze has taken over anyway. All picked for the look. raised from 0.45 (2026-12-06: a dome further away): the banks look smaller, so higher up.
 const float kCloudSize      = 0.85;
+// kCloudSecond: the picture's second reading is this many times smaller.
 const float kCloudSecond    = 2.3;
+// kCloudWhite: how fast the two readings' white turns to bank.
 const float kCloudWhite     = 2.2;
+// kCloudFrom: the mask's value under which a bank starts, with no lattice.
 const float kCloudFrom      = 0.18;
+// kCloudEdge: was 0.22 (2026-12-14, a fix): soft edges, so a bank reads as thin cloud drifting by, not a cut-out.
 const float kCloudEdge      = 0.60;
+// kCloudMoreBlack: how much higher that value goes for each tenfold of thickness.
 const float kCloudMoreBlack = 0.03;
+// kCloudHides: was 0.85 (2026-12-14, a fix, the same): a bank dims the glow behind it, never darkens it to a hole.
 const float kCloudHides     = 0.35;
+// kCloudLit: how much a bank is lit, a share of the horizon's colour.
 const float kCloudLit       = 0.10;
+// kCloudBySun: how much more a bank is lit near the star, in the glow's colour.
 const float kCloudBySun     = 0.2;
+// kCloudLobe: how tight that part near the star is (the power on how near the look is to the star).
 const float kCloudLobe      = 3.0;
 
+// kCloudThinnest: THE PICTURE AS A MASK (the same night: the picture's black and white is the mask, and the thicker the air the more of it is a bank). The cloud picture is white cloud on a dark sky. Where both readings are white cloud there is a bank, with a soft edge (kCloudEdge wide); everywhere else the star shows at its full brightness (BanksFromPicture turns the readings over for this; the white is the cloud, 2026-12-06). (Changed 2026-12-14, a fix: with a hard edge and 85% hidden, the banks cut dark shapes out of a black hole's wide glow that moved and changed shape, hard shadows and a moving blur over the clouds; so they are softer and fainter. The drift is the sky clouds' own, so it is left as it is.) A thicker lattice has more of the sky under banks (kCloudMoreBlack more of the picture counts as cloud for each tenfold) and darker ones: a bank hides kCloudThinnest of kCloudHides at no thickness and kCloudByThick more for each tenfold.
 const float kCloudThinnest = 0.45;
+// kCloudByThick: how much more of what is behind it a bank hides, for each tenfold of thickness.
 const float kCloudByThick  = 0.18;
 
+// kMadeSquares: THE BANKS MADE HERE (added 2026-12-06 for the AvP port; -renderbanks=2, SkyDrawn.x), a second kind of bank to set beside the picture's. They are made in the shader with no picture, so nothing in them repeats where it can be seen: the picture repeats every 1 / kCloudSize units of the layer (1.2), and the dome reaches 3 units out each way, so the sky holds it several times over. They are value noise: the layer is cut into squares, each corner of a square gets a number from 0 to 1 that looks random (MadeRandom), and inside a square the four are blended on a smooth curve. That is done at two sizes, the second 2.24 times smaller than the first and turned 27 degrees against it so that no grid's lines show, and added up with the second half as strong: a bank's outline, then its lumps (a third size, for the fringe, was taken out to leave the shader room). The two drift two ways (SkyDrawn.zw, turned for the second), so the banks change shape as they go, as the picture's two readings do. What comes out goes into the same mask as the picture's value (THE PICTURE AS A MASK), spread by kMadeLevel and kMadeSpread so that as much of the sky is under a bank as under the picture's, at every thickness; kMadeSquares is how many squares of the larger size one unit of the layer holds, so the banks are as large as the picture's (a value stops being like its neighbour's at the same distance): 10.87 squares to one width of the picture, so it follows kCloudSize. Those three were measured against the picture on the device (scratch proof, 2026-12-06); the rest is picked. Both sizes repeat exactly every 256 squares (kMadeStep, one over 256: a power of two, so a corner's place on it comes out exact however the card arranges the sums, and the number it gets never flickers), and the drift is kept under that (sun_light.h kMadeBanksRepeat), so it never jumps. For the larger size that is 256 / kMadeSquares, 28 units of the layer: more than four times as far as from one horizon to the other (THE SKY IS A DOME). All for the look.
 const float kMadeSquares = kCloudSize * 10.87;
+// kMadeStep: one over 256: the banks made here repeat every 256 squares.
 const float kMadeStep    = 1.0 / 256.0;
+// kMadeSecond: how strong the second, smaller size is against the first.
 const float kMadeSecond  = 0.5;
+// kMadeLevel: where the two sizes' average is moved to (measured against the picture's banks).
 const float kMadeLevel   = 0.28;
+// kMadeSpread: how far it is spread about there (measured, the same).
 const float kMadeSpread  = 0.79;
+// kMadeShare: the two sizes' sum to the spread: divided by 1.5, never 0.
 const float kMadeShare   = kMadeSpread / (1.0 + kMadeSecond);
 
+// kDiffuseByThick: A THICKER LATTICE SPREADS THE STAR'S LIGHT (2026-12-06: a thicker air makes the sun more diffuse). Light that comes through a thick layer of fine stuff is scattered on the way, so the star's edge is no longer a line: the disc is brightest in its middle and falls away to well outside its true edge, and is less bright overall, the same light over more sky. diffuse is 0 with no lattice and kDiffuseByThick more for each tenfold of thickness, up to 1. At 1 the falling-away starts kDiffuseIn of the way in from the edge and ends kDiffuseOut of a width outside it, and the disc is kDiffuseDims dimmer. The banks' edges soften the same way. Picked for the look.
 const float kDiffuseByThick = 0.5;
+// kDiffuseIn: halved from 0.8 (2026-12-06: the star half again as sharp).
 const float kDiffuseIn      = 0.4;
+// kDiffuseOut: halved from 1.2, for the same.
 const float kDiffuseOut     = 0.6;
+// kDiffuseDims: how much dimmer the disc is when it is spread the most.
 const float kDiffuseDims    = 0.35;
+// kDiffuseBanks: halved from 2.0 (2026-12-06: less of the clouds' spread everywhere).
 const float kDiffuseBanks   = 1.0;
 
+// kHorizonEdge: how soft the horizon's line across the star and its sky is: a smoothstep from minus this to this, in the look's height (SkyRoundTheStar, where the ground hides what is under the horizon).
 const float kHorizonEdge = 0.004;
 
+// kFilmRings: WHAT A CARGO DOES IN THE SKY (sun_light.h, WHAT A CARGO DOES BESIDES ITS COLOUR). All picked for the look. - Rings of colour: near the star the banks take colours that run through red, green and blue kFilmRings times between the star and a quarter of the sky away, as thin cloud near the sun really does, strongest in the banks. - Sparkle: fine grains all over the dome, each lighting for a moment in its own time, with no pattern that repeats (the first try read the cloud picture finely, and its repeats showed as tiles). - Across the sky: green added from none on one side of the sky to kAcrossMost on the other, which turns a red sky orange and then yellow.
 const float kFilmRings      = 3.0;
+// kFilmBright: how bright the rings of colour are next to the star.
 const float kFilmBright     = 0.35;
+// kSparkleGrains: how many grains fit across the sky straight overhead to a third of the way down.
 const float kSparkleGrains  = 260.0;
+// kSparkleShare: the share of the grains that ever light.
 const float kSparkleShare   = 0.35;
+// kSparkleSlowest: how many times a grain comes round while the clouds drift once across the picture.
 const float kSparkleSlowest = 30.0;
+// kSparkleFaster: and how many more times the quickest grain does.
 const float kSparkleFaster  = 90.0;
+// kSparkleShort: how short each flash is: the higher, the shorter.
 const float kSparkleShort   = 10.0;
+// kSparkleBright: how bright a lit grain is.
 const float kSparkleBright  = 0.3;
 
+// kAirGlowBright: THE AIR ITSELF GLOWS (2026-12-06: like Cherenkov light in the air, but green). A crystal that turns one hard ray into one flash would sparkle only if the rays came a few at a time. Under a pulsar they come by the billion, and the eye sees no grains: it sees the air glow, smooth and a little uneven, like the blue glow round a reactor under water. So a sparkling cargo's sky is mostly this glow, with the grains a faint shimmer on top. Under a pulsar the glow lies in a broad band along its two beams and sweeps round with them (kAirBeamWide: how wide, as a part of the sky); between the beams, and under a star with no beams, kAirGlowLeast of it is left. Its unevenness is the cloud picture's, read once for the banks already (four more made-up numbers here made the shader longer than a card must take). That such stuff glows smoothly is real; the band along the beams is for the look.
 const float kAirGlowBright = 0.55;
+// kAirGlowLeast: the share of the air's glow left between the beams, or under a star with no beams.
 const float kAirGlowLeast  = 0.25;
+// kAirBeamWide: how wide the band along the beams is, as a part of the sky.
 const float kAirBeamWide   = 0.38;
 
+// kDomeRadius: THE SKY IS A DOME (2026-12-06: a huge dome, not a flat plane). The cloud layer is a shell round the world, not a flat sheet over it. A flat sheet runs away to a line at the horizon; a shell curves down to meet it. kDomeRadius is the world's radius counted in heights of the layer: along a look straight up the layer is 1 away, and along a level look it is the square root of twice that plus one (3 here). Picked for the look: a real world's is far larger, and its clouds do crowd at the horizon.
 const float kDomeRadius = 4.0;
+// kAcrossMost: the most green added across the sky, from one side to the other (WHAT A CARGO DOES IN THE SKY).
 const float kAcrossMost = 0.45;
 
 // A surface with no direction of its own (NormalHere makes it exactly zero) takes this much of the sun, as if half turned to it.

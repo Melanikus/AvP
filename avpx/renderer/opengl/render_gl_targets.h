@@ -1,4 +1,4 @@
-// render_gl_targets.h: pictures the OpenGL renderer draws INTO, and back to the screen (written 2026-12-15 by Melanikus for the AvP port).
+// render_gl_targets.h: pictures the OpenGL renderer draws INTO, and back to the screen (written 2026-12-15 for the AvP port).
 //
 // WHY. The game's lights, shadows, water and the like draw into pictures and read them back as pictures: Direct3D's device->SetRenderTarget, CreateTexture(D3DUSAGE_RENDERTARGET),
 // StretchRect (avpx/renderer/direct3d9/surface_pictures.cpp, pixel_lights.cpp, d3d_render.cpp's shadow pass, underwater_view.cpp, sun_light.cpp). OpenGL does it with framebuffer objects, and this file is
@@ -46,8 +46,10 @@ enum GLTargetDepth
 	kGLTargetD24X8      // D3DFMT_D24X8: 24 bits of depth, no stencil (GL_DEPTH_COMPONENT24)
 };
 
+// The most colour pictures one target draws into at once (outputs 0 to 3 of the shader)
 const int kGLTargetMostColours = 4;
 
+// What a target is made of: its size, the kind of each colour picture, the kind of depth, and the pictures it takes from other targets
 struct GLTargetSpec
 {
 	int width = 0;                                                  // 1 to the card's most (16384 at the most here)
@@ -74,8 +76,11 @@ GLTargetId GLTarget_Create(const GLTargetSpec &spec);
 //  - GLTarget_CreateLightTotal: totalTexture (pixel_lights.cpp BestTotalFormat): one RG16F picture (RGBA16F when the card can't draw into RG16F), no depth.
 // The size is the screen's in every use; a pass that needs the world's depth in one of them calls GLTarget_CopyWorldDepth.
 GLTargetId GLTarget_CreateDistancePicture(int width, int height);
+// The surface pictures' target: distance, normals and texture colour, with an own depth. Takes the distance from distancePicture's output 0 when one is given.
 GLTargetId GLTarget_CreateSurfacePictures(int width, int height, GLTargetId distancePicture);
+// The shadows' mask target: one picture and an own depth
 GLTargetId GLTarget_CreateShadowMask(int width, int height);
+// The lights' total target: one picture, no depth
 GLTargetId GLTarget_CreateLightTotal(int width, int height);
 
 // Whether a picture of this kind can be drawn into on this card, found by trying one (as Direct3D's CheckDeviceFormat is asked): so a caller can try its formats in order (RG16F, then
@@ -107,7 +112,9 @@ unsigned int GLTarget_Colour(GLTargetId id, int output);
 // The renderer that is handed such a pointer gives it back through GLTarget_TextureOfHandle, or GLTarget_WhichPicture for the target and the output. A pointer that is not one of these (a
 // real Direct3D picture, NULL, anything) gives 0 and false.
 void *GLTarget_PictureHandle(GLTargetId id, int output);
+// The OpenGL texture a handle from GLTarget_PictureHandle stands for; 0 for a pointer that is not one of those
 unsigned int GLTarget_TextureOfHandle(const void *handle);
+// Which target and which output a handle from GLTarget_PictureHandle stands for. False, and nothing written, for a pointer that is not one of those.
 bool GLTarget_WhichPicture(const void *handle, GLTargetId *id, int *output);
 
 // The target's size. False (and nothing written) for the screen or a number that is not a target; the screen's is the window's (PlatformGL_Size).

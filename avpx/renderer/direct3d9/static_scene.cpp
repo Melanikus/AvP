@@ -1,4 +1,4 @@
-// The level's walls, drawn from the fixed buffer in place of working them out each frame. Written 2026-11-04 by Melanikus for the AvP port.
+// The level's walls, drawn from the fixed buffer in place of working them out each frame. Written 2026-11-04 for the AvP port.
 //
 // Each frame the game takes every polygon of every wall in view, turns its corners to face the camera and adds up its light, one corner at a time, on the
 // processor. But a wall that never moves is the same every frame, so static_level.cpp put them all on the graphics card when the level loaded. On a frame
@@ -40,11 +40,15 @@
 
 #include <vector>
 
+// WireFrameMode: the game's wire-frame view, which keeps the old route.
 extern int WireFrameMode;
 extern bool EditorUntextured;   // RenderList.cpp: the level editor's Untextured
+// DrawFullBright: the full-bright view, which keeps the old route.
 extern int DrawFullBright;
 extern int DrawFilledOutlines;      // d3d_render.cpp: the level editor's Filled polyline switch
+// MirroringActive: a frame drawn through a mirror, which keeps the old route.
 extern bool MirroringActive;
+// RequestedGammaSetting: the player's gamma, sent to surfaceScene.vsh (SetLightNumbers).
 extern int RequestedGammaSetting;
 
 bool StaticScene_ViewAllows();      // d3d_render.cpp: is this a view of the real picture, on a frame that isn't being compared?
@@ -52,32 +56,44 @@ bool ShadowReportIsDue();           // d3d_render.cpp: is this frame one the sha
 
 // What this route took, for the log, so that a run can say whether it really ran. A switch that's on and a route that said no look the same on the screen.
 static int modulesTakenThisFrame = 0;
+// modulesNotWholeThisFrame: this frame's modules on the old route because not every polygon is in the buffer.
 static int modulesNotWholeThisFrame = 0;
+// modulesNoRoomThisFrame: modules on the old route because ranges had no room left for their runs.
 static int modulesNoRoomThisFrame = 0;
+// framesAsked, framesWithWalls: frames since the last report, and how many of them drew walls from the buffer.
 static int framesAsked = 0;
-static int framesWithWalls = 0;
+static int framesWithWalls = 0;   // the frames that drew walls from the buffer, since the last report
+// framesAskedInAllLevel, framesWithWallsInAllLevel: the same over the whole level.
 static int framesAskedInAllLevel = 0;
-static int framesWithWallsInAllLevel = 0;
+static int framesWithWallsInAllLevel = 0;   // the frames that drew walls, over the whole level
 int StaticScene_GatherLights(float *table, int mostLights, bool *passedLimit);   // view.cpp, where the game's own list of lights lives
 
 int StaticSceneOn = 0;              // -staticscene
 int StaticSceneNoLiveLights = 0;    // -staticnolivelights
 
+// kMostRanges: the most runs one frame may draw; a module whose runs would not fit stays on the old route.
 static const int kMostRanges = 16384;
 static const int kMostLightsOnWalls = 64;   // Lights in surfaceScene.vsh holds this many
 
+// ranges: this frame's runs, numRanges of them, sorted and joined when the choosing ends.
 static StaticRange ranges[kMostRanges];
-static int numRanges = 0;
+static int numRanges = 0;   // how many of ranges are filled
 
 static std::vector<uint32_t> frameTaken;   // by module number: the last frame that took it
+// frameNumber: this frame's number, for frameTaken; it comes back to 1 when it would wrap, and frameTaken is cleared then.
 static uint32_t frameNumber = 0;
 
+// choosing: modules are being offered for this frame (between StaticScene_StartChoosing and StaticScene_FinishChoosing).
 static bool choosing = false;
+// wallsAreDue: there are runs to draw this frame and they have not been drawn yet.
 static bool wallsAreDue = false;
 static bool refused = false;               // something failed on this level, so this route is off until the next one
+// modulesNotLit: this frame's modules on the old route because they are not marked as lit.
 static int modulesNotLit = 0;
+// toldAboutNotLit: whether the log has been told so this level.
 static bool toldAboutNotLit = false;
 
+// RefuseForThisLevel: turns this route off until the next level, saying why once in the log.
 static void RefuseForThisLevel(char const *why)
 {
 	if (!refused)
@@ -87,6 +103,7 @@ static void RefuseForThisLevel(char const *why)
 	}
 }
 
+// StaticScene_StartLevel: a new level: the route is allowed again, and the counts start from 0.
 void StaticScene_StartLevel()
 {
 	refused = false;
@@ -97,11 +114,13 @@ void StaticScene_StartLevel()
 	framesWithWallsInAllLevel = 0;
 }
 
+// StaticScene_FramesAskedThisLevel: the frames this level that asked for this route.
 int StaticScene_FramesAskedThisLevel()
 {
 	return framesAskedInAllLevel;
 }
 
+// StaticScene_FramesWithWallsThisLevel: the frames this level that drew walls from the buffer.
 int StaticScene_FramesWithWallsThisLevel()
 {
 	return framesWithWallsInAllLevel;
@@ -125,6 +144,8 @@ static void ReportIfDue()
 	framesWithWalls = 0;
 }
 
+// FrameCanUseThisRoute: whether this frame may draw walls from the buffer: the switch on, the lists and shaders there, and an ordinary
+// frame (WHICH FRAMES, above).
 static bool FrameCanUseThisRoute()
 {
 	if (!StaticSceneOn || refused || !StaticLevel_Ready() || !StaticLevel_ColourBuffer() || !d3d.surfaceSceneDecl || d3d.surfaceSceneEffect == kNullEffectID)
@@ -145,6 +166,7 @@ static bool FrameCanUseThisRoute()
 	return true;
 }
 
+// StaticScene_StartChoosing: a frame starts: empties the runs and the counts and decides whether this frame may use the route.
 void StaticScene_StartChoosing()
 {
 	numRanges = 0;
@@ -171,6 +193,8 @@ void StaticScene_StartChoosing()
 	}
 }
 
+// StaticScene_OfferModule: a module in view is offered: taken whole (its runs added, the module marked as taken this frame) when every
+// polygon is in the buffer, it is marked as lit and its runs fit; else it stays on the old route and is counted.
 void StaticScene_OfferModule(const DISPLAYBLOCK *block)
 {
 	if (!choosing || !block || !block->ObMyModule)
@@ -221,6 +245,8 @@ void StaticScene_OfferModule(const DISPLAYBLOCK *block)
 	}
 }
 
+// StaticScene_FinishChoosing: the choosing ends: the runs are sorted and joined (no run longer than the card draws at once), and the walls
+// are due if there are any.
 void StaticScene_FinishChoosing()
 {
 	if (!choosing)
@@ -258,16 +284,19 @@ void StaticScene_FinishChoosing()
 	ReportIfDue();
 }
 
+// StaticScene_TookModule: whether this frame took that module, so the old route leaves it out.
 bool StaticScene_TookModule(int moduleNumber)
 {
 	return moduleNumber >= 0 && (size_t)moduleNumber < frameTaken.size() && frameTaken[moduleNumber] == frameNumber;
 }
 
+// StaticScene_TookAny: whether this frame took any module.
 bool StaticScene_TookAny()
 {
 	return numRanges > 0;
 }
 
+// StaticScene_WallsAreDue: whether the walls still have to be drawn this frame.
 bool StaticScene_WallsAreDue()
 {
 	return wallsAreDue;
@@ -362,11 +391,13 @@ static bool DrawRuns(LPDIRECT3DDEVICE9 device, const StaticRange *runs, int coun
 	return worked;
 }
 
+// StaticScene_DrawForComparing: draws the given runs with surfaceSceneCompare.psh, for comparing the two routes (CompareSceneRoutes).
 bool StaticScene_DrawForComparing(LPDIRECT3DDEVICE9 device, const StaticRange *runs, int count)
 {
 	return DrawRuns(device, runs, count, d3d.surfaceSceneCompareEffect, false);
 }
 
+// StaticScene_DrawWalls: draws this frame's runs; when the card refuses, the route is off for the rest of the level (IF THE CARD REFUSES).
 void StaticScene_DrawWalls(LPDIRECT3DDEVICE9 device)
 {
 	wallsAreDue = false;

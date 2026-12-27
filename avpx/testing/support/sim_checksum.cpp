@@ -19,14 +19,19 @@
 #include <stdio.h>
 #include <string>
 
+// How many frames the game has drawn
 extern int GlobalFrameCounter;
 extern char LevelName[];   // winmain.cpp: the level being played, by the name it was loaded by
 extern int CurrentLightAtPlayer;   // player.cpp: the light at the player, worked out in the tick
 
+// Every how many frames the checksum is written to the log; 0 for never
 int SimChecksum_Every = 0;
+// The frame at which the control moves one thing 1 mm, to show the checksum notices; 0 for none
 int SimChecksum_NudgeAt = 0;
+// The frame at which every active thing gets a line of its own in the log; 0 for none
 int SimChecksum_ListAt = 0;
 
+// What the checksum keeps for itself: telling the player apart, reading a creature's state, the control and the list
 namespace
 {
 	// Whether this thing is the player, whatever species they play
@@ -194,6 +199,7 @@ namespace
 	}
 }
 
+// Once a frame: on the control's frame moves one thing, on the list's frame lists every active thing, and every N frames writes the sum of the world to the log
 void SimChecksum_Frame(void)
 {
 	if (SimChecksum_Every <= 0)

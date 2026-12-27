@@ -1,5 +1,5 @@
 // The thinking behind Hudson playing a level on foot, with no game in it, so that a test can run all of it. hudson_play.cpp joins it to the game.
-// Written 2026-11-06 by Melanikus for the AvP port.
+// Written 2026-11-06 for the AvP port.
 //
 // A level's list of what to do is tools/hudson/chains/<level>.play, and the README beside it gives the format. It comes from outside the code, so
 // everything in it is checked before it's used, and a file with anything wrong in it is refused whole, for a reason that names the line.
@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+// The kinds of step in a level's list: press a switch, walk into a place, pick something up, destroy something, kill someone, go to a place, be moved to a place, jump up onto one, or drop to one.
 enum HudsonPlayKind
 {
 	kHudsonPlayPress,     // walk up to a switch, look at it and press the use key
@@ -19,12 +20,13 @@ enum HudsonPlayKind
 	kHudsonPlayPickUp,    // walk onto something
 	kHudsonPlayDestroy,   // get within sight of something, and shoot it until it's gone
 	kHudsonPlayKill,      // the same, for someone
-	kHudsonPlayGoTo,      // walk to a place, and nothing else: no object of its name (the lane probe v3's list, added 2026-11-20 by Melanikus (Frost))
-	kHudsonPlayMoveTo,    // "teleport": he's put at a place, a logged cheat, for a lift he can't board (the full Genshd1 run, added 2026-11-20 by Melanikus (Frost))
-	kHudsonPlayJumpUp,    // "jump": he walks straight at a place higher than a step, no grid, and jumps up onto it (the bypass dais in med02, 780 mm; Drake, Frost 2026-11-20)
-	kHudsonPlayDrop       // "drop": he walks straight at a place, no grid, till he has fallen 2 m or is there (a ledge's edge: Genshd1's glass; Frost 2026-11-20)
+	kHudsonPlayGoTo,      // walk to a place, and nothing else: no object of its name (the lane probe v3's list, added 2026-11-20)
+	kHudsonPlayMoveTo,    // "teleport": he's put at a place, a logged cheat, for a lift he can't board (the full Genshd1 run, added 2026-11-20)
+	kHudsonPlayJumpUp,    // "jump": he walks straight at a place higher than a step, no grid, and jumps up onto it (the bypass dais in med02, 780 mm)
+	kHudsonPlayDrop       // "drop": he walks straight at a place, no grid, till he has fallen 2 m or is there (a ledge's edge: Genshd1's glass)
 };
 
+// One step of a level's list: its kind, the place it is at and its name.
 struct HudsonPlayStep
 {
 	HudsonPlayKind kind;
@@ -34,8 +36,11 @@ struct HudsonPlayStep
 
 // Limits on the file. Far more than any level has: the longest of the 32 has 19 steps.
 static const size_t kHudsonPlayMostBytes = 256 * 1024;
+// The most characters a line of the list of steps may have.
 static const size_t kHudsonPlayLongestLine = 300;
+// The most characters a step's name may have.
 static const size_t kHudsonPlayLongestName = 80;
+// The most steps a level's list may have.
 static const size_t kHudsonPlayMostSteps = 256;
 static const int kHudsonPlayFurthest = 64000000; // 64 km from the middle of the world, in millimetres
 
@@ -251,6 +256,7 @@ inline bool HudsonPlay_ReadSteps(std::string const &text, std::vector<HudsonPlay
 
 // ---- Steering. The game measures angles so that 4096 is a whole turn.
 
+// The game's number for a whole turn, 4096, which is how it measures angles.
 static const int kHudsonPlayWholeTurn = 4096;
 
 // How far he has to turn to face that way, from -2048 to 2048. A number above nothing means to his right, which is the way the game's right turn goes.
@@ -313,8 +319,10 @@ inline bool HudsonPlay_MayWalk(int angle)
 // How hard he walks, as the game's control where 65536 is flat out. He runs at about 13 m/s and turns half a circle in a second, which on its own is a turn about 8 m across, far too wide
 // for a stair or a doorway. So the further he has to turn, the slower he goes: flat out when nearly facing it, and a quarter of that when he's as far off as he may walk at all.
 static const int kHudsonPlayFacingItWithin = 60;     // about 5 degrees
+// The slowest he walks, as the game's control where 65536 is flat out, when he has to turn as far as he may and still walk.
 static const int kHudsonPlaySlowestWalk = 16384;
 
+// How hard he walks, as the game's control, from how far he has to turn: flat out when nearly facing the way, and slower the further off.
 inline int HudsonPlay_WalkControl(int angle)
 {
 	int const off = angle < 0 ? -angle : angle;
@@ -338,8 +346,7 @@ inline bool HudsonPlay_AimedWell(int angle)
 	return angle > -60 && angle < 60;
 }
 
-// A FIGHT HE CAN'T WIN FROM HERE MUSTN'T STOP HIM WALKING. Added 2026-11-09, from the owner watching a run: "I see the path, it works, he's
-// just not following it". He stood still beside his way for minutes, because an alien he could see now and then, but not hurt, kept
+// A FIGHT HE CAN'T WIN FROM HERE MUSTN'T STOP HIM WALKING. Added 2026-11-09, from watching a run in which he did not follow his path. He stood still beside his way for minutes, because an alien he could see now and then, but not hurt, kept
 // starting a fight: every time it came back into sight, it counted as a new fight, so the fight's own time limit never came, and between
 // the moments he saw it, he was never turned back to his way long enough to walk.
 // So: out of sight for less than kHudsonPlaySameFightWithin and back again is still the same fight, with the same clock. And firing at it
@@ -360,13 +367,14 @@ inline bool HudsonPlay_CantHurtIt(unsigned long fightingFor, int healthAtStart, 
 	return fightingFor >= kHudsonPlayCantHurtItAfter && healthNow >= healthAtStart;
 }
 
-// FLARES (flares=yes; added 2026-11-20 by Melanikus (Frost), the owner, watching the lane probe: "throwing flares when aliens approach him"): one at an alien he can
+// FLARES (flares=yes; added 2026-11-20): one at an alien he can
 // see within kHudsonPlayFlareWithin, once he faces it within kHudsonPlayFlareFacing (the game throws a flare along his view), and none again for kHudsonPlayFlareEvery.
 // The game keeps 4 flares in the world at most (pmove.cpp's ThrowAFlare).
 static const int kHudsonPlayFlareWithin = 8000;              // mm
 static const int kHudsonPlayFlareFacing = 256;               // of a whole turn's 4096: 22.5 degrees either way
 static const unsigned long kHudsonPlayFlareEvery = 6000;     // ms
 
+// Whether a flare is due now: an alien seen within kHudsonPlayFlareWithin, and none thrown before or the last long enough ago.
 inline bool HudsonPlay_FlareIsDue(int distance, bool seen, unsigned long sinceTheLast, bool thrownBefore)
 {
 	return seen && distance < kHudsonPlayFlareWithin && (!thrownBefore || sinceTheLast >= kHudsonPlayFlareEvery);
@@ -378,14 +386,16 @@ inline bool HudsonPlay_FacesItToThrow(int angleToTurn)
 	return angleToTurn <= kHudsonPlayFlareFacing && angleToTurn >= -kHudsonPlayFlareFacing;
 }
 
-// AIM AT THE NEAREST (aimnearest=yes; added 2026-11-20 by Melanikus (Frost), the owner: "I want hudson to run backwards pointing (but not firing) always at the nearest
-// alien"): of the aliens within kHudsonPlayAimWithin, the nearest he can see, else the nearest. He keeps the one he has unless another is under
+// AIM AT THE NEAREST (aimnearest=yes; added 2026-11-20, so that he runs backwards pointing at the nearest alien without firing): of the aliens within kHudsonPlayAimWithin, the nearest he can see, else the nearest. He keeps the one he has unless another is under
 // kHudsonPlayAimSwitchShare of its distance, or he has lost sight of his and sees another, so his view doesn't flick between two. -1: none near, and he faces along his
 // way as before. His view turns kHudsonPlayAimTurnsOneIn of the way to it each frame, as his view goes after his way, so a recording isn't jittery.
 static const int kHudsonPlayAimWithin = 20000;            // mm
+// Of the distance of the alien his view is on, how much nearer another has to be before the view switches to it.
 static const double kHudsonPlayAimSwitchShare = 0.75;
+// His view turns one in this many of the way to the alien each frame, so that a recording is not jittery.
 static const int kHudsonPlayAimTurnsOneIn = 4;
 
+// An alien that may be aimed at: its number, how far it is in millimetres, and whether he sees it.
 struct HudsonPlayAimCandidate
 {
 	int id;
@@ -393,6 +403,7 @@ struct HudsonPlayAimCandidate
 	bool seen;
 };
 
+// Chooses which alien his view goes to from those within kHudsonPlayAimWithin: the nearest he can see, keeping the one he has unless another is much nearer. -1 for none.
 inline int HudsonPlay_PickTheNearest(std::vector<HudsonPlayAimCandidate> const &aliens, int current)
 {
 	int seenId = -1, seenDistance = kHudsonPlayAimWithin, anyId = -1, anyDistance = kHudsonPlayAimWithin;
@@ -434,7 +445,7 @@ inline int HudsonPlay_PickTheNearest(std::vector<HudsonPlayAimCandidate> const &
 	return pick;
 }
 
-// HOLD HIS GROUND (holdground=yes; added 2026-11-20 by Melanikus (Frost), Bishop for the owner, the snowplow: an alien in Attack is held still by its own state, and he,
+// HOLD HIS GROUND (holdground=yes; added 2026-11-20, the snowplow: an alien in Attack is held still by its own state, and he,
 // unkillable, walked it 50 to 100 m down a corridor, twice in run 200126): while an alien within kHudsonPlayHoldWithin is ahead of him on his way (on his way's side of
 // him), he doesn't walk on: under kHudsonPlayBackOffWithin he backs off from it, else he stands, as a clawed player would. At most kHudsonPlayHoldMost at a time, then he
 // walks on for kHudsonPlayHoldRest before he holds again: a clawed player pushes past or dies, and the run mustn't stand still for good. The snowplow check
@@ -444,6 +455,7 @@ static const int kHudsonPlayBackOffWithin = 1000;           // mm
 static const unsigned long kHudsonPlayHoldMost = 4000;      // ms
 static const unsigned long kHudsonPlayHoldRest = 2000;      // ms
 
+// What he does about an alien close ahead on his way (holdground=): walk on, stand, or back off.
 enum HudsonPlayHold
 {
 	kHudsonPlayWalkOn,
@@ -457,11 +469,11 @@ inline bool HudsonPlay_AlienAheadOnHisWay(int toAlienX, int toAlienZ, int wayX, 
 	return distance <= kHudsonPlayHoldWithin && (double)toAlienX * wayX + (double)toAlienZ * wayZ > 0.0;
 }
 
-// SHOOTING (shootwithin=, shootdelay=; added 2026-11-20 by Melanikus (Frost), the owner 21:33: "his crosshair on top of an alien for more tha 500ms", "attack things
-// tha are really close ( less than say 2m) and attackihg him", "If they are not attacking hi keeps moving and observing"): he fires only at an alien nearer than
+// SHOOTING (shootwithin=, shootdelay=; added 2026-11-20 so that he attacks things that are really close, under about 2 m and attacking him, and otherwise keeps moving and observing):
+// he fires only at an alien nearer than
 // within that is attacking him (in Attack), once his crosshair has been on it for more than delay; he holds his fire otherwise.
 // distance: -1 for none; crosshairOnFor: how long his aim has been on it (HudsonPlay_AimedWell)
-// A BURST THAT HOLDS (Frost 2026-11-20; the full run 2026-11-20-235943: facer01's burst began at 3.2 m and ended the next frame when its leap put his crosshair past
+// A BURST THAT HOLDS (the full run 2026-11-20-235943: facer01's burst began at 3.2 m and ended the next frame when its leap put his crosshair past
 // the 5.3 degree window, "5.0 -> 5.0, alive", and it latched): a burst that has begun goes on while his crosshair is within 3 times HudsonPlay_AimedWell's window.
 // And he's on a target when he's within that window, or when the miss across, at its distance, is under its half-width (a facehugger at 1.1 m is 10 degrees wide)
 inline bool HudsonPlay_KeepsFiring(bool begun, int angle)
@@ -469,6 +481,7 @@ inline bool HudsonPlay_KeepsFiring(bool begun, int angle)
 	return begun && angle > -180 && angle < 180;
 }
 
+// Whether the crosshair is on a target: within a small angle, or the miss across at its distance under its half-width.
 inline bool HudsonPlay_OnTarget(int angle, int distance, int halfWidth)
 {
 	if (angle > -60 && angle < 60)
@@ -481,19 +494,20 @@ inline bool HudsonPlay_OnTarget(int angle, int distance, int halfWidth)
 	return angle > -1024 && angle < 1024 && (double)distance * fabs(sin(radians)) <= (double)halfWidth;
 }
 
+// Whether he fires now: the alien is nearer than within, is attacking him, and the crosshair has been on it for longer than the delay.
 inline bool HudsonPlay_ShootNow(int distance, bool attacking, unsigned long crosshairOnFor, int within, unsigned long delay)
 {
 	return distance >= 0 && distance < within && attacking && crosshairOnFor > delay;
 }
 
-// THE REAR GUARD (rearguard=MM; added 2026-11-20 by Melanikus (Frost), the owner 22:24 and 22:27: "sprint to the end and just look back (and turn fast, 3x faster
-// than he does today) if an alien comes within 5 meters", "run backwards ... following his plotted course focusing the closest wall crawling item? Focus on the
-// ceiling ones"). An alien's surface by its down's y, as the lane probe reads it: under -46000 a ceiling (0), over 46000 the floor (2), else a wall or slope (1)
+// THE REAR GUARD (rearguard=MM; added 2026-11-20: he sprints to the end of his way and looks back, turning 3 times as fast as he otherwise does, if an alien comes within 5 m, or he runs
+// backwards along his course, focusing on the closest alien crawling on a wall, the ones on the ceiling first). An alien's surface by its down's y, as the lane probe reads it: under -46000 a ceiling (0), over 46000 the floor (2), else a wall or slope (1)
 inline int HudsonPlay_SurfaceRank(int downY)
 {
 	return downY < -46000 ? 0 : downY > 46000 ? 2 : 1;
 }
 
+// An alien the rear guard may look at: its number, its distance in millimetres and the rank of the surface it is on (HudsonPlay_SurfaceRank).
 struct HudsonPlayRearCandidate
 {
 	int id;
@@ -502,17 +516,19 @@ struct HudsonPlayRearCandidate
 };
 
 // Of the aliens within the rear guard (the caller leaves out the rest): the nearest on a ceiling, else the nearest on a wall, else the nearest. -1: none
-// FACEHUGGERS (the owner 22:51: "He must kill facehuggers"): a hugger within kHudsonPlayHuggerWithin comes first for the rear guard, before any alien (its rank
-// is under the ceiling's), and he shoots it from there; an alien from shootwithin=. Beyond kHudsonPlayHuggerSeenWithin only one he can see counts. Frost 2026-11-20
+// FACEHUGGERS: a hugger within kHudsonPlayHuggerWithin comes first for the rear guard, before any alien (its rank
+// is under the ceiling's), and he shoots it from there; an alien from shootwithin=. Beyond kHudsonPlayHuggerSeenWithin only one he can see counts
 static const int kHudsonPlayHuggerRank = -1;
 static const int kHudsonPlayHuggerWithin = 10000;       // mm
 static const int kHudsonPlayHuggerSeenWithin = 3000;    // mm
 
+// How far away he shoots from: further for a facehugger than shootwithin= says, so that one coming at his face is shot first.
 inline int HudsonPlay_ShootsFrom(bool hugger, int shootingWithin)
 {
 	return hugger && shootingWithin < kHudsonPlayHuggerWithin ? kHudsonPlayHuggerWithin : shootingWithin;
 }
 
+// Of the aliens within the rear guard: the nearest on a ceiling, else the nearest on a wall, else the nearest. -1 for none.
 inline int HudsonPlay_PickTheRearTarget(std::vector<HudsonPlayRearCandidate> const &aliens)
 {
 	int best = -1, bestRank = 3, bestDistance = 0;
@@ -540,27 +556,29 @@ inline int HudsonPlay_AimTurnControl(int angle, bool rearGuard, int fullTurnsPer
 
 // Is a destroy (or kill) step's target gone? Not there, being taken away (please_destroy_me), or its health run out from more than none. A one-hit Static
 // (integrity 0, Genshd1's SHED04 glass) has no health to begin with, so its health alone says nothing (the 22:14 run read all seven panes gone at once and
-// never shot them). Added 2026-11-20 by Melanikus (Frost)
+// never shot them). Added 2026-11-20
 inline bool HudsonPlay_TargetIsGone(bool there, bool beingTakenAway, int healthAtStart, int healthNow)
 {
 	return !there || beingTakenAway || (healthAtStart > 0 && healthNow <= 0);
 }
 
-// THE LIFT RULE (added 2026-11-20 by Melanikus (Frost), the owner: "have him not teleport until he fails to get in the lift"): he's moved past a lift, to the landing
+// THE LIFT RULE (added 2026-11-20): he's moved past a lift, to the landing
 // of the stop he needed (a logged cheat), only when he has failed it: kHudsonPlayMostBoardings failed boardings, or kHudsonPlayMostAtALift at it without riding,
 // or one ride without getting off at his stop
 static const int kHudsonPlayMostBoardings = 3;
 static const unsigned long kHudsonPlayMostAtALift = 60000;   // ms
 
+// Whether a ride on a lift has failed: too many failed boardings, too long at the lift without riding, or one ride without getting off at his stop.
 inline bool HudsonPlay_RideFailed(int boardFailures, unsigned long atTheLiftFor, bool rodeOnce, bool gotOff)
 {
 	return boardFailures >= kHudsonPlayMostBoardings || (!rodeOnce && atTheLiftFor >= kHudsonPlayMostAtALift) || (rodeOnce && !gotOff);
 }
 
 // Where he stands on a lift's car, from its shape's top and bottom (y down): on a flat car, its top; on a car taller than kHudsonPlayCageTaller (a cage, Genshd1's
-// liftcar01, 4.3 m), its floor, the shape's bottom. Added 2026-11-20 by Melanikus (Frost): his finder took liftcar01's roof for its floor, so its foot had no landing
+// liftcar01, 4.3 m), its floor, the shape's bottom. Added 2026-11-20: his finder took liftcar01's roof for its floor, so its foot had no landing
 static const int kHudsonPlayCageTaller = 2500;   // mm
 
+// Where he stands on a lift's car, from its shape's top and bottom: the top of a flat car, and the floor of a tall one such as a cage.
 inline int HudsonPlay_CarStandOffset(int shapeMinY, int shapeMaxY)
 {
 	return shapeMaxY - shapeMinY >= kHudsonPlayCageTaller ? shapeMaxY : shapeMinY;
@@ -620,6 +638,7 @@ inline int HudsonPlay_HowFarOffTheLine(int fromX, int fromZ, int toX, int toZ, i
 	return (int)sqrt(offX * offX + offZ * offZ);
 }
 
+// Where to aim for on his way: the place to make for, a place further on that says which way the way goes, the next point ahead, how far across he is from the way, and whether any of the way near him is on his level.
 struct HudsonPlayAim
 {
 	int x, y, z;            // the place on the way to make for
@@ -752,18 +771,19 @@ inline void HudsonPlay_WalkControls(double ahead, double side, int howHard, int 
 	*sideControl = (int)(side * howHard);
 }
 
-// rearguard=: is an alien within the rear guard chasing him (the owner 22:36: "always facing aliens chasing him")? It is when it's after him (Approach, Hunt or
+// rearguard=: is an alien within the rear guard chasing him ? It is when it's after him (Approach, Hunt or
 // Attack with him its target), or when it's nearer now than half a second ago by more than kHudsonPlayClosingBy. 0 for then means there's no reading yet.
-// Frost 2026-11-20
+//
 static const int kHudsonPlayClosingBy = 250;   // mm in half a second: half a metre a second, more than an idle alien's shuffle
 
+// Whether an alien within the rear guard is chasing him: it is after him, or it is nearer now than half a second ago by more than kHudsonPlayClosingBy.
 inline bool HudsonPlay_IsChasing(bool afterHim, int distanceNow, int distanceHalfASecondAgo)
 {
 	return afterHim || (distanceHalfASecondAgo > 0 && distanceHalfASecondAgo - distanceNow > kHudsonPlayClosingBy);
 }
 
-// Which way of his facing a second's move went (the owner 22:41: "he should move looking at aliens as fast as he can run forward"): forwards within 45 degrees of
-// it, backwards over 135, else sideways. facingX and facingZ are his view's ahead (OrientMat mat31, mat33). Frost 2026-11-20
+// Which way of his facing a second's move went: forwards within 45 degrees of
+// it, backwards over 135, else sideways. facingX and facingZ are his view's ahead (OrientMat mat31, mat33)
 enum HudsonPlayMoveKind
 {
 	kHudsonPlayMovedForwards,
@@ -771,6 +791,7 @@ enum HudsonPlayMoveKind
 	kHudsonPlayMovedBackwards
 };
 
+// Which way of his facing a move went: forwards, sideways or backwards.
 inline HudsonPlayMoveKind HudsonPlay_MoveKind(int facingX, int facingZ, double movedX, double movedZ)
 {
 	double const facing = sqrt((double)facingX * facingX + (double)facingZ * facingZ), moved = sqrt(movedX * movedX + movedZ * movedZ);
@@ -791,32 +812,35 @@ static const int kHudsonPlayViewTurnsOneIn = 6;
 // ---- Getting stuck. Every so often it's asked how far he's come. Someone who's trying to walk and hasn't got anywhere is stuck, and the
 // answer is a list of things to try before he gives up. A fight isn't trying to walk, so it doesn't count.
 
-// A STEP HE CAN'T GET ONTO (Frost 2026-11-20; shft21 in three full runs: his grid joins the floor to a stair's first step across its side, 383 mm up, and the game
-// stops him there, Drake: poly 99 and the step sides): stuck kHudsonPlayStucksBeforeShutting times with the same way point ahead, a step up (more than 150 mm)
+// A STEP HE CAN'T GET ONTO (shft21 in three full runs: his grid joins the floor to a stair's first step across its side, 383 mm up, and the game
+// stops him there: poly 99 and the step sides): stuck kHudsonPlayStucksBeforeShutting times with the same way point ahead, a step up (more than 150 mm)
 // within 2.4 m across, and that step is left out of his grid, a learned shut box like a shut door's, so the way goes round (by the stair's foot)
 static const int kHudsonPlayStucksBeforeShutting = 3;
 
-// THE JUMP STEP (Frost 2026-11-20; the medlab section run 2026-11-20-232611: his jump at full speed, 812 mm from the place, carried him over the 3.9 m dais and off its
+// THE JUMP STEP (the medlab section run 2026-11-20-232611: his jump at full speed, 812 mm from the place, carried him over the 3.9 m dais and off its
 // far side): how hard he walks at it, by how far across it is: flat out till 1.5 m, half speed nearer, nothing within 600 mm (over the place); and when he's up:
 // on the floor, a step or less under its height, within 1.5 m across
-// THE AIM THROUGH A STEP (Bishop 23:4x: only getting on, riding and getting off a lift pause the aim; the medlab section run's facehugger latch came in the jump step,
+// THE AIM THROUGH A STEP (only getting on, riding and getting off a lift pause the aim; the medlab section run's facehugger latch came in the jump step,
 // which had none): a press or a destroy has to face its switch or its glass, so it has his view in the even seconds and the aim the odd ones (the full run's try 2
-// stood at genlev04 240 s when the aim never let go of it); every other step leaves it to the aim. now in ms. Frost 2026-11-20
+// stood at genlev04 240 s when the aim never let go of it); every other step leaves it to the aim. now in ms
 inline bool HudsonPlay_StepTakesHisView(bool pressOrDestroy, unsigned long now)
 {
 	return pressOrDestroy && (now / 1000) % 2 == 0;
 }
 
+// How hard he walks towards the place of a jump step, by how far across it is: flat out far away, half nearby, none close.
 inline int HudsonPlay_JumpWalk(int across)
 {
 	return across > 1500 ? 65536 : across > 600 ? 32768 : 0;
 }
 
+// Whether a jump step has worked: he is on the floor, within 1500 mm across and no more than 450 mm below the place.
 inline bool HudsonPlay_JumpedUp(int across, int below, bool onTheFloor)
 {
 	return onTheFloor && across <= 1500 && below <= 450;
 }
 
+// Whether a step he cannot get onto is to be left out of his grid: stuck at the same point enough times, close across, and the step rises over 150 mm.
 inline bool HudsonPlay_ShutsTheStepAhead(int stucksAtThePoint, int across, int rise)
 {
 	return stucksAtThePoint >= kHudsonPlayStucksBeforeShutting && across <= 2400 && rise > 150;   // 2.4 m: 004422's second step was 2142 mm ahead
@@ -825,6 +849,7 @@ inline bool HudsonPlay_ShutsTheStepAhead(int stucksAtThePoint, int across, int r
 static const int kHudsonPlayStuckWithin = 800;          // mm: he hasn't really moved if he's still this close
 static const unsigned int kHudsonPlayStuckAfter = 1000; // milliseconds of trying to walk. At his speed that's about 13 m, so he isn't just slow.
 
+// The moves tried when he is stuck, from the smallest: back up, look for the way again, step left or right, crouch, jump, and last the cheat of being moved along his way.
 enum HudsonPlayRescue
 {
 	kHudsonPlayBackUp,
@@ -836,13 +861,13 @@ enum HudsonPlayRescue
 	kHudsonPlayTeleport      // a cheat: everything else has failed, so he's moved along his way
 };
 
+// The rescue move to try the next time he is stuck at the same place, by how many times he has been: small things first, a second go at them, and the cheat last.
 inline HudsonPlayRescue HudsonPlay_NextRescue(int timesStuckHere)
 {
 	switch (timesStuckHere)
 	{
 		// The small things first, because they're usually enough and looking for a new way can send him a long way round. He gets a second go at them before he's moved, because being moved is a cheat.
-		// Nudges left and right first, a back-up last (the owner 11-20: "he should just try to nudge himself left and right first before running back or move
-		// backward less"; a first back-up dropped him into a lift's shaft twice). Changed 2026-11-20 by Melanikus (Frost)
+		// Nudges left and right first, a back-up last, because a first back-up dropped him into a lift's shaft twice. Changed 2026-11-20
 		case 0: return kHudsonPlayStepLeft;
 		case 1: return kHudsonPlayStepRight;
 		case 2: return kHudsonPlayFindTheWayAgain;
@@ -857,6 +882,7 @@ inline HudsonPlayRescue HudsonPlay_NextRescue(int timesStuckHere)
 	}
 }
 
+// The words for a rescue move, for the log.
 inline char const *HudsonPlay_RescueWords(HudsonPlayRescue rescue)
 {
 	switch (rescue)
@@ -873,6 +899,7 @@ inline char const *HudsonPlay_RescueWords(HudsonPlayRescue rescue)
 
 // ---- Cheats, for when he can't get on. A short hop along his way goes at least this far, in mm, so that it gets him past what stopped him.
 
+// How far, in millimetres, a short hop along his way goes at least, so that it gets him past what stopped him.
 static const int kHudsonPlayHopAtLeast = 3000;
 
 // Which point of the way a hop lands on: the first that far along from the one he's going to, or the last if the way's shorter than that. Only across is measured,

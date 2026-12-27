@@ -1,5 +1,5 @@
-// The words that go to and from the relay server's list: the bodies the game sends, and the answers it reads back. Written 2026-11-08 by
-// Melanikus for the AvP port.
+// The words that go to and from the relay server's list: the bodies the game sends, and the answers it reads back. Written 2026-11-08
+// for the AvP port.
 //
 // The list is a page on the relay server, over HTTPS (relay_shared.h says what the relay is). A host puts its game on it, and a player
 // reads it to pick a game. It also gives its own relay's keys. PROTOCOL.md in the server's repository, section 4, is the whole of
@@ -12,13 +12,13 @@
 //
 // tests/relay_list_test.cpp tries every refusal, and the bodies.
 //
-// Modified 2026-11-09 by Melanikus for the AvP port: every game on the list carries its host's id, the whole name of the identity that
+// Modified 2026-11-09 for the AvP port: every game on the list carries its host's id, the whole name of the identity that
 // host proves in protocol version 2's handshake B (net_identity.h), so a joiner knows which host to expect before it says a word. A host
 // sends its own with its listing. On this version of the game every listing has one: an answer with a game that hasn't is refused.
-// (Modified 2026-11-10 by Melanikus for the AvP port, SERVER-BLOCKERS item 6: the field is "id", the 48-byte id as 96 hex digits, in
+// (Modified 2026-11-10 for the AvP port: the field is "id", the 48-byte id as 96 hex digits, in
 // place of "fingerprint", its first 16 bytes. The list refuses the old field.)
 //
-// Modified 2026-11-10 by Melanikus for the AvP port (#175): the server is a servers.cfg line, with one relay at its own address, so the
+// Modified 2026-11-10 for the AvP port (#175): the server is a servers.cfg line, with one relay at its own address, so the
 // relays' list (GET /v1/relays) isn't read any more, and a relay's keys come with their region from the list's own relay. The readers only
 // the -dev settings used are gone too: the pin and the shown name.
 
@@ -31,6 +31,7 @@
 #include "relay_shared.h"
 #include "net_identity.h"   // an id's size, and the one rule for its 96 hex digits, which the joining code uses too
 
+// The list's limits, as the protocol has them (PROTOCOL.md, section 4): each number the list sends or takes is held to these.
 enum
 {
 	kRelayListMostGames = 100,           // the list sends at most this many games
@@ -81,7 +82,7 @@ struct RelayListRelay
 };
 
 // What kind of address an address is, for the servers.cfg reader's rule of which can be a server's (servers_cfg.h). Some never are: a
-// wrong or hostile line could otherwise aim the game's messages at many machines at once. Modified 2026-11-10 by Melanikus for the AvP
+// wrong or hostile line could otherwise aim the game's messages at many machines at once. Modified 2026-11-10 for the AvP
 // port (#175): this was the rule for the address a relay's name looked up to, until the server became a servers.cfg line with no names.
 enum RelayAddressRefusal
 {
@@ -94,7 +95,7 @@ enum RelayAddressRefusal
 	kRelayAddressLoopback       // 127/8: this machine itself
 };
 
-// The kind of an address, given with its first number in the highest byte (192.168.0.1 is 0xC0A80001). (Modified 2026-11-10 by Melanikus
+// The kind of an address, given with its first number in the highest byte (192.168.0.1 is 0xC0A80001). (Modified 2026-11-10
 // for the AvP port, #175: -dev's way, which took private and loopback addresses as usable, is gone with the -dev settings it was for.)
 RelayAddressRefusal RelayList_AddressRefusal(uint32_t address);
 
@@ -144,7 +145,7 @@ enum RelayListRefusal
 	kRelayListEndsTooSoon,     // the text stops before its end
 	kRelayListNotWhatComesNext, // something else where a , : } or ] has to be
 	kRelayListMoreAfterTheEnd, // more after the closing }
-	kRelayListBadHostId,       // a game's host id that isn't 96 hex digits, small letters (added 2026-11-10, SERVER-BLOCKERS item 6)
+	kRelayListBadHostId,       // a game's host id that isn't 96 hex digits, small letters (added 2026-11-10)
 	// (Modified 2026-12-03 for the AvP port, version 118: the four refusals only an access answer could give went with that request.)
 	kRelayListOlderServer      // a field only a server older than this game sends: relay-keys' "open" (added 2026-12-03, version 118)
 };
@@ -154,17 +155,17 @@ const char *RelayList_RefusalWords(RelayListRefusal why);
 
 // Reads a GET /v1/games answer. games has room for kRelayListMostGames. ourVersion is the version that was asked for. On a refusal,
 // count is 0 and nothing in games is to be used.
-// Modified 2026-11-09 by Melanikus for the AvP port: every game carries its host's id, and a game without one is refused. (Modified
+// Modified 2026-11-09 for the AvP port: every game carries its host's id, and a game without one is refused. (Modified
 // 2026-11-10, #175 PR 3a: version 1's answer, with no id field, went with version 1.)
 RelayListRefusal RelayList_ReadGames(const char *body, size_t bytes, int ourVersion, RelayListGame *games, int *count);
 
 // Reads a POST's answer, {"owner"}: the 16 bytes a host proves its listing with afterwards
 RelayListRefusal RelayList_ReadOwner(const char *body, size_t bytes, uint8_t owner[kRelayListSecretBytes]);
 
-// Added 2026-11-09 by Melanikus for the AvP port (protocol version 2's draft, step 7): a relay's static public keys, the answer to
+// Added 2026-11-09 for the AvP port (protocol version 2's draft, step 7): a relay's static public keys, the answer to
 // GET /v1/relay-keys (CRYPTO.md 12.1): {"region", "p384", "mlkem"}, the P-384 key's 97 bytes and the ML-KEM-1024 key's 1,568, each as
 // exactly twice as many hex digits in small letters. Read as hostile, as every answer is.
-// Modified 2026-11-10 by Melanikus for the AvP port (#175): the game asks with no region (the keys of the relay on the list's own machine,
+// Modified 2026-11-10 for the AvP port (#175): the game asks with no region (the keys of the relay on the list's own machine,
 // the one the servers.cfg line names), so the answer's region is given back in region, held to a region's own rule, instead of being
 // compared with one asked about.
 // - On a refusal, region is empty, p384 and kem are left all 0, and nothing of the answer is kept.
@@ -187,7 +188,7 @@ RelayListRefusal RelayList_ReadRelayKeys(const char *body, size_t bytes, char re
 
 // The body of a POST /v1/games (owner NULL) or a PUT (owner given). False, with nothing to send, if any of it is outside the protocol's
 // limits: the game checks its own words before they go, so the list never has to refuse them. room is the space in body, its 0 included.
-// A listing with no host id, or one that's all 0 (no identity was made for this run), is one of those. (Modified 2026-11-10 by Melanikus for
+// A listing with no host id, or one that's all 0 (no identity was made for this run), is one of those. (Modified 2026-11-10 for
 // the AvP port, #175 PR 3a: version 1's body, with no id field, went with version 1.)
 bool RelayList_ListingBody(const RelayListListing &listing, const uint8_t *owner, char *body, size_t room);
 
@@ -209,7 +210,7 @@ bool RelayList_IsRegion(const char *region);
 // open, with a password where it asks. The request's body, the reader of its answer, the answer's words and the rule for the name it
 // sent went with it. REMOVED-CODE.md says where to read them.)
 
-// ---- An address written plainly. Added 2026-11-09 by Melanikus for the AvP port, for -dev's test server; modified 2026-11-10 (#175): the
+// ---- An address written plainly. Added 2026-11-09 for the AvP port, for -dev's test server; modified 2026-11-10 (#175): the
 // game's one reader of an address, for a servers.cfg line (servers_cfg.cpp) and a Hudson run's relay beyond this machine (networking.cpp).
 // The -dev settings it was first written for (RelayServer, RelayListPin, RelayServerName) are gone, with the pin's and the shown name's
 // readers.
@@ -226,29 +227,29 @@ enum RelayIPv4Refusal
 	kRelayIPv4TooBig,        // a part past 255, or of more than three digits
 	kRelayIPv4WrongShape     // not four parts with a dot between each and nothing after
 };
-RelayIPv4Refusal RelayList_IPv4Refusal(const char *text, uint32_t *hostOrder);
+RelayIPv4Refusal RelayList_IPv4Refusal(const char *text, uint32_t *hostOrder);   // why text isn't one plain IPv4 address, or kRelayIPv4Read with its address in hostOrder
 bool RelayList_ReadIPv4(const char *text, uint32_t *hostOrder);   // RelayList_IPv4Refusal(...) == kRelayIPv4Read
 
 // The most letters of a server's name the online screens make room for: a servers.cfg line's name is at most 31 (servers_cfg.h)
 int const kRelayListShownNameLetters = 32;
 
-// ---- A servers.cfg line's address, as a person reads it on the yes page and the server lists. Added 2026-11-10 by Melanikus for the AvP
+// ---- A servers.cfg line's address, as a person reads it on the yes page and the server lists. Added 2026-11-10 for the AvP
 // port (#175's last part). "104.131.35.41", or with both ports when either isn't the usual one (servers_cfg.h's kServersCfgListPort and
 // kServersCfgRelayPort): "203.0.113.7:8443:27500". The longest, "255.255.255.255:65535:65535", is 27 letters, so kRelayListShownAddressBytes
 // holds any address with its 0. address has its first number in the highest byte, as servers_cfg.h keeps it.
 // It's written whole or not at all: false, with out empty, if room is too small or a port isn't 1 to 65535, so a screen never shows an
 // address cut short. (The yes page's first address was 24 bytes, and an address with both ports written out could be cut.)
 size_t const kRelayListShownAddressBytes = 28;
-bool RelayList_ShownAddress(uint32_t address, int listPort, int relayPort, char *out, size_t room);
+bool RelayList_ShownAddress(uint32_t address, int listPort, int relayPort, char *out, size_t room);   // the address and its ports into out, whole or not at all
 
-// ---- Which lines a find visits (one model for every line). Added 2026-11-11 by Melanikus for the AvP port; it was RelayList_FindGames'
+// ---- Which lines a find visits (one model for every line). Added 2026-11-11 for the AvP port; it was RelayList_FindGames'
 // own, and it's here so relay_list_test can run it, with 1, 2 and 9 lines. It contacts nothing: it only chooses.
 
 int const kRelayListMostVisits = 8;   // the most good lines asked in one find
 
 // How a good line stands after the last find
 int const kRelayLineNoYes = 0;       // the player hasn't said yes to it: it isn't asked, and its row says to say yes to see its games
-int const kRelayLineAsking = 1;
+int const kRelayLineAsking = 1;   // it's being asked, and hasn't answered yet
 int const kRelayLineAnswered = 2;    // its games are among RelayList_FoundAllGames's (it may have none)
 int const kRelayLineNoAnswer = 3;    // it couldn't be reached, its keys don't match its line, or its answer was refused: why says which
 int const kRelayLineNotAsked = 4;    // past the first kRelayListMostVisits agreed lines, so not asked this time
@@ -267,7 +268,7 @@ int RelayList_ChooseVisits(const bool *agreed, int count, int inUse, int *visits
 // wait that grows. Nothing of such a call went, so making it again can't send anything twice. A call that connected is never made again,
 // whatever it got back (a refusal, a key that doesn't match, a slow answer), and only after the last try does the call say why it failed.
 
-int const kRelayListFirstCallTries = 3;
+int const kRelayListFirstCallTries = 3;   // the most times a server's first call is made, while it never connects
 
 // How long to wait, in ms, before making the first call again after triesDone tries: -1 when it isn't made again (it connected, or that
 // was the last try). With each try's 5 s, the longest it can all take is 3 x 5 s + 1 s + 2 s = 18 s.
