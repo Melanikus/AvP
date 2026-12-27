@@ -230,8 +230,11 @@ int main()
 		Check(average.find("the card's step ") != std::string::npos && average.find("the card's check view ") != std::string::npos && average.find("build-up step ") != std::string::npos,
 			"it names the build-up's step and each of the six calls", 0);
 
-		size_t const at = average.find("the card's step ");
-		double const us = at == std::string::npos ? -1.0 : atof(average.c_str() + at + strlen("the card's step "));
+		// the number after the words: read from the rest of the line, and only when the words and something after them are really inside it
+		std::string const lead = "the card's step ";
+		size_t const at = average.find(lead);
+		bool const inside = at != std::string::npos && at <= average.size() && lead.size() < average.size() - at;
+		double const us = inside ? atof(average.substr(at).substr(lead.size()).c_str()) : -1.0;
 
 		Check(us >= 500.0 && us < 20000.0, "and the card's step, a frame's millisecond of waiting, reads about a thousand microseconds", (int)us);
 	}

@@ -1936,7 +1936,14 @@ int main()
 					while (from > 0 && ofAName(line[from - 1])) { from--; }
 					while (to < line.size() && ofAName(line[to])) { to++; }
 
-					std::string const before = line.substr(from, at - from), after = line.substr(at + 4, to - at - 4);
+					// (the two names lie either side of the four letters, inside the line: said here before any length is worked out from the places)
+					if (from > at || to < at + 4 || to > line.size())
+					{
+						continue;
+					}
+
+					std::string const before(line.begin() + (std::ptrdiff_t)from, line.begin() + (std::ptrdiff_t)at);
+					std::string const after(line.begin() + (std::ptrdiff_t)(at + 4), line.begin() + (std::ptrdiff_t)to);
 
 					if (!before.empty() && before == after && !(before[0] >= '0' && before[0] <= '9'))
 					{
@@ -1974,6 +1981,18 @@ int main()
 		int shaders = 0, uses = 0, notPlain = 0;
 		std::string where, notPlainNames;
 
+		// THE FOLDER'S OWN FILES, listed once: a name that shader text gives is only ever LOOKED UP among them, and the file opened is the one the folder's
+		// own listing named. So no path is ever made from a shader's words (Tao 3: a name from outside is checked against what is present)
+		std::map<std::string, std::filesystem::path> folderFiles;
+
+		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(ShaderFolder))
+		{
+			if (entry.is_regular_file())
+			{
+				folderFiles[entry.path().filename().string()] = entry.path();
+			}
+		}
+
 		for (std::filesystem::directory_entry const &entry : std::filesystem::directory_iterator(ShaderFolder))
 		{
 			if (!entry.is_regular_file() || entry.path().extension().string() != ".vsh")
@@ -2000,15 +2019,15 @@ int main()
 					continue;   // a name that is no plain file name of this folder is never taken as a path: refused, and said below
 				}
 
-				std::string const path = std::string(ShaderFolder) + "/" + names[n];
+				const std::map<std::string, std::filesystem::path>::const_iterator listed = folderFiles.find(names[n]);
 				std::error_code none;
 
-				if (!std::filesystem::is_regular_file(path, none) || std::filesystem::file_size(path, none) > kMostIncludeBytes)
+				if (listed == folderFiles.end() || std::filesystem::file_size(listed->second, none) > kMostIncludeBytes)
 				{
-					continue;
+					continue;   // (not a file of this folder, or too big to be one of its shaders: not opened)
 				}
 
-				std::ifstream file(path.c_str(), std::ios::binary);
+				std::ifstream file(listed->second, std::ios::binary);
 				std::string line;
 				int number = 0;
 
