@@ -1,6 +1,6 @@
 // card_material.h: THE CARD BUILD-UP'S MATERIAL, SNOW OR WATER: this one table holds BOTH. Written 2026-12-23 for the AvP port (the rain and snow proof of concept).
 //
-// Asked for in these words, relayed: "the water version of our current system with faster flowing water instead of snow". The card's build-up (snow_card_draw.cpp, snowCard*.psh)
+// THE WANT: the water version of the snow's build-up, with fast flowing water in the snow's place. The card's build-up (snow_card_draw.cpp, snowCard*.psh)
 // steps a field a cell a texel, and every pass reads it; what makes it SNOW or WATER is a few numbers and one rule, kept here and chosen by one launch word:
 //   -dev -rendercardmaterial=water | snow   (snow when not said; with snow every number below is the one the build-up always had, so nothing changes)
 // Water needs the card (-rendersnowcard), the cut (-rendersnowcover=cut) and rain (-renderweather=rain); asked without them it is left as snow and the log says why.
@@ -40,17 +40,14 @@ struct AvPxCardMaterialNumbers
 	int mostSteps;        // the most steps a frame (a long frame never stalls)
 	double spread;        // the share of a difference one pair moves in a step; below 0: the build-up's own (the snow's, from the cell's size)
 	double lipHold;       // mm a lip's high cell holds; what is past it falls to the low cell
-	double capMm;         // mm a cell holds at most; 0: the build-up's own for each cell (the snow's drifts against a wall). WATER: 10 m (ours; asked in these words, relayed
-	                      // 2026-12-23: "it needs to go meters not 1/2 meter", "Like snow that can grow up to the level's height"): a bound only, so a pool fills a basin to its rim.
+	double capMm;         // mm a cell holds at most; 0: the build-up's own for each cell (the snow's drifts against a wall). WATER: 10 m (ours): a bound only, so a pool fills a basin to its rim.
 	                      // Past about 2 m of water a 32-bit depth no longer takes x1 rain's 0.0002 mm a step, so a deep pool there rises by its inflow alone
 	float liftCap;        // mm: the most the drawn film stands over its floor (water; 0: the snow's mounds)
 	float poolDepth;      // mm: the depth at which the pool line is fully passed (floodSnowSnow.psh PoolOver: 120 for snow)
 	bool flux;            // water with momentum: the flux pictures (below); false: the pair rule
 	double movingMms;     // mm a second: water running at least this fast (over 1 mm deep) is MOVING, else still
 	double roughness;     // Manning's n for the step's friction (0.013 smooth concrete, 0.03 stone; ours 0.025, -rendercardroughness= for a test); 0 for snow
-	double speedCapMms;   // mm a second: no pipe sends faster than this; 0 for snow. 10 m/s since 2026-12-23 (asked in these words, relayed: "the max speed of a bad
-	                      // deep flood going down that path is 10m/s", then "10m/s will cover us leave it at that", and "A natural rapid, like colorado river, is
-	                      // half that at most (4m/s) so 10m/s is our max absolute value"; 3 m/s, ours, before). It is the CEILING: the friction (roughness, above)
+	double speedCapMms;   // mm a second: no pipe sends faster than this; 0 for snow. 10 m/s since 2026-12-23. It is the CEILING: the friction (roughness, above)
 	                      // sets the speed a stream really takes, a metre of water on a 1 in 100 slope about 4 m/s, and only deep water on a steep floor reaches
 	                      // the ceiling. WHY THE STEP STAYS SOUND AT IT: a pipe sends at most speed x step / cell of what stands at its edge, 10 m/s x 1/60 s over a
 	                      // 1 m cell = a sixth; a cell has four pipes, so at most two thirds leaves in a step even if all four run at the ceiling, and the scaling
@@ -62,8 +59,7 @@ struct AvPxCardMaterialNumbers
 	double pipeLimit;     // mm: the most the grounds of two cells may differ for water to pass between them, and a lip is only past it; 0: the build-up's own step (the snow's 300)
 	double waveMm;        // mm: the height of the bump a body moving through the water carries (snowCardWaves.psh), in water 200 mm deep or deeper: a bigger number makes a body's
 	                      // waves on the water taller (ours, 40: high enough to show on the ground's 25 cm pieces; -rendercardwave= for another); 0 for snow
-	double shallowPercent; // percent: how much of its floor the SHALLOWEST water hides (5, asked for in these words, relayed 2026-12-23: "I want the zebra stripes out and the down to 5% alpha thin
-	                      // water next"; it was 30, after "at most down to 30% visibility"; -rendercardclear= for another); it rises evenly to 90% at a metre of water. 0 for snow
+	double shallowPercent; // percent: how much of its floor the SHALLOWEST water hides (5); it rises evenly to 90% at a metre of water. 0 for snow
 	double shakePixels;   // pixels: how far the floor seen THROUGH moving water is moved on the screen by a ripple at its steepest, a metre from the eye, on a screen 1080 lines
 	                      // high (floodSnowSnow.psh THE FLOOR SHAKES THROUGH MOVING WATER; ours, 40; -rendercardshake= for another); 0: no shake. 0 for snow
 	double mirrorPercent; // percent: how much of the sky's mirror, by the angle it is seen at, is laid OVER the floor seen through the water (floodSnowSnow.psh THE SKY ON TOP;
@@ -74,7 +70,7 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 {
 	if (kind == kAvPxCardMaterialWater)
 	{
-		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 500.0, 0.025, 10000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0, 100.0 };   // moving from 500 mm/s (asked in these words, relayed: "I want 0.5 m/s"): the one constant every reader takes
+		return { 1.0 / 60.0, 16, 0.2, 0.0, 10000.0, 40.0f, 8.0f, true, 500.0, 0.025, 10000.0, 50.0, 10.0, 1000.0, 40.0, 5.0, 40.0, 100.0 };   // moving from 500 mm/s: the one constant every reader takes
 	}
 
 	return { 1.0 / 30.0, 8, -1.0, 150.0, 0.0, 0.0f, 120.0f, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // snow: the steps of 1/30 s, at most 8 a frame, a lip's hold 150 mm (kAvPxSnowLipHold), as before
@@ -83,19 +79,16 @@ inline AvPxCardMaterialNumbers AvPxCardMaterial_Numbers(int kind)
 // THE VIEWS OF THE WATER, -dev -rendercardview=flow | speed | motion | chevrons | onpicture (whole words; anything else leaves the normal view and says so):
 //   flow:  see below. speed: the colour view's water, its B carrying the water's SPEED (64 + 191 x log2(1 + mm/s) / log2(10001), 0 to 10000 mm/s) instead of its depth, so a run's bins show how
 //          much of the sheet runs over the moving line.
-//   motion: THE WATER'S MOTION MAP, flat (asked for in these words, relayed 2026-12-23: "I want, when pressing J to see a flat shader of the water motion map"): in the colour view the
+//   motion: THE WATER'S MOTION MAP, flat: in the colour view the
 //          water is coloured by the card's flux alone, no light, no texture. THE COLOUR, so a tool can count it: STILL water (under the sheen's floor, 10 mm a second, or no flux) is
 //          grey, 128 128 128. RUNNING water has a HUE for the way it runs seen from above (the colour wheel: red toward +x, yellow-green a quarter turn on toward +z, cyan toward -x,
 //          violet toward -z) and a BRIGHTNESS for its speed on the speed view's own scale (its largest number = 64 + 191 x log2(1 + mm/s) / log2(10001)); the colour is three quarters
 //          full, so its smallest number is a quarter of its largest and never 0: the level round it is drawn in red alone. J's WATER MOTION place is this view (d3d_render.cpp).
-//   chevrons: THE MOTION MAP WITH AN ARROWHEAD IN EACH CELL (asked for in these words, relayed 2026-12-23: "Can you draw little direction chevrons shader for my monkey brain to see
-//          on top of water surface on a grid in perspective?", "add a water motion+chevrons please as another view mode"): the motion map as above, and on it, in every cell of
-//          the map (1 m) whose water runs, one chevron lying flat on the water, its point the way that cell's water runs, in the OPPOSITE of that cell's motion colour (asked, relayed: "Draw them invering the clors
-//          they don't have (i.e. green max/aligend direction has a chevron of color red+blue)": one less each of the cell's three numbers), larger the faster it runs
+//   chevrons: THE MOTION MAP WITH AN ARROWHEAD IN EACH CELL: the motion map as above, and on it, in every cell of
+//          the map (1 m) whose water runs, one chevron lying flat on the water, its point the way that cell's water runs, in the OPPOSITE of that cell's motion colour, larger the faster it runs
 //          (from under half a cell to a whole one, on the speed view's scale); none on still water. It is the cell's own flux, read at the cell's middle, so each chevron is
 //          one number of the map and not a blend. For the eye: a tool counts the motion view, not this one. J's WATER MOTION CHEVRONS place is this view.
-//   onpicture: THE MOTION MAP AND ITS CHEVRONS LAID OVER THE REAL PICTURE (asked for in these words, relayed 2026-12-23: "I need to see the normals and chevrons rendered on
-//          top of the real water mesh, I saw a bug on water level that required me to switch views back to see it was really water overflowing from one side to the other"):
+//   onpicture: THE MOTION MAP AND ITS CHEVRONS LAID OVER THE REAL PICTURE:
 //          the NORMAL view, the level lit and textured with its HUD, and the water drawn as it really is (its height, its waves, where it is drawn at all); over the water
 //          alone the motion colour is laid at kAvPxCardOnPictureShare of full (ours: the water's own look and the floor under it still show through the rest), and the
 //          chevrons whole. So the water is seen where it stands in the level, with the way it runs. Not the colour test view: nothing here is for a tool to count.
@@ -109,8 +102,7 @@ inline int &AvPxCardView_Mode()
 	return mode;
 }
 
-// A SHEET A FLOOR, WHILE IT IS BEING BUILT, -dev -rendercardfloors (water_floor_sheets.h; asked for in these words, relayed 2026-12-24: "Stacking water by floor
-// is what I wanted next"). With the word the card is handed the level's own floors: the first faces on the first sheet, every floor under cover on a sheet of
+// A SHEET A FLOOR, WHILE IT IS BEING BUILT, -dev -rendercardfloors (water_floor_sheets.h). With the word the card is handed the level's own floors: the first faces on the first sheet, every floor under cover on a sheet of
 // its own, so a third floor has water. Without it the water lies on two sheets, as it did. THE WORD IS HERE ONLY UNTIL THE DRAWING DRAWS A MESH A SHEET: until
 // then a level with more than two sheets is drawn by the two meshes there are, and what is drawn under cover reads the wrong sheet. When the drawing is done
 // the word goes and the floors are the way
@@ -195,9 +187,7 @@ inline int AvPxCardMaterial_MostStepsOf(AvPxCardMaterialNumbers const &row, int 
 	return most > (long long)kAvPxCardMostStepsAFrame && asked > 0 && AvPxCardMaterial_IsWater(kind) ? kAvPxCardMostStepsAFrame : (int)most;
 }
 
-// RAIN ONLY WHERE THERE IS SKY, AND A CEILING'S BACK DRAINS (2026-12-24; asked for in these words, relayed, of two ways to deal with rain landing on the outside
-// of rooms: "I would think B and if anything falls outsid drains as a safeguard right?", and of a level with no open sky: "B yes, if they apply water and there
-// is no open sky we see nothing"). A level with no weather of its own, made to rain on every module by a developer's word, has no sky over its rooms: the line
+// RAIN ONLY WHERE THERE IS SKY, AND A CEILING'S BACK DRAINS (2026-12-24). A level with no weather of its own, made to rain on every module by a developer's word, has no sky over its rooms: the line
 // from above lands on the BACKS OF CEILINGS, the outside of the level's shell. Rain was made there all the same: on one level nine tenths of the storm stood on
 // those backs, metres deep, drawn by nothing and feeding falls nobody could account for. So:
 //   the rain is made only on REAL GROUND: a cell whose floor is not a ceiling's back (avpx_weather_buildup.h AvPxBuildUp_FloorIsACeilingsBack: the one asker,
@@ -271,8 +261,7 @@ inline bool AvPxCardMaterial_ReadRoughness(const char *text, double *value)
 // THE MOST OF THE WATER'S STEP'S WEIGHTING (water_step.h calm), where the water is slow for its depth: ours, the method's own number (its paper's weight 0.9)
 double const kAvPxCardStepCalm = 0.1;
 
-// THE WATER'S FLOW VIEW (asked for in these words, relayed: "I want to see the water flowing texture with no effects"; intent, ours: "The water's own texture flows at the field's speed, with
-// nothing else on it."): -dev -rendercardview=flow (winmain.cpp; whole word, anything else leaves the normal view and says so). With water the ground pass is then opaque and draws, wherever the card
+// THE WATER'S FLOW VIEW: -dev -rendercardview=flow (winmain.cpp; whole word, anything else leaves the normal view and says so). With water the ground pass is then opaque and draws, wherever the card
 // has 0.1 mm or more, one flat blue by the depth with a pattern slid along the flow at the true speed: no light, no fresnel, no gloss, no ripples, no foam; and the little map is bigger. Water
 // without the switch, and snow, are as they were.
 inline bool AvPxCardView_Flow()
@@ -280,9 +269,9 @@ inline bool AvPxCardView_Flow()
 	return AvPxCardView_Mode() == kAvPxCardViewFlow;
 }
 
-// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (asked in these words, relayed 2026-12-23: "I want deformable water strenght"): N whole mm, the height of the bump a moving
+// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N: N whole mm, the height of the bump a moving
 // body carries (the table's waveMm, 40, when not said). A bigger number makes a body's waves on the water taller; 0 and they push nothing. The range is 0 to
-// kAvPxCardMostWaveMm: 3000 since 2026-12-23 (asked in these words, relayed: "I want water deform to go to 3000 is it possible?"; 300, ours, before). It is THE ONE
+// kAvPxCardMostWaveMm: 3000 since 2026-12-23. It is THE ONE
 // NUMBER for the most: the wave's shader is sent it (snow_card_draw.cpp, with the bump) and holds the bump, every texel of the wave picture and how fast a texel
 // may change by it, so the word, the bump and the picture can never be three limits. A bump is still never taller than the water it is in (snowCardWaves.psh), so
 // a 3 m bump needs 3 m of water. Anything else leaves the table's, and the log says why. -1: not asked
@@ -320,8 +309,7 @@ inline bool AvPxCardMaterial_ReadWave(const char *text, double *value)
 	return true;
 }
 
-// HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N (asked in these words, relayed 2026-12-23: "But 30% might be too much?", after "never 0%, at most
-// down to 30% visibility and 90% on deep water"): N whole percent, the table's 5 when not said ("the down to 5% alpha thin water", the same day). The water's cover then rises evenly from N to 90% at a metre of water, the same from
+// HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N: N whole percent, the table's 5 when not said (thin water down to 5%, the same day). The water's cover then rises evenly from N to 90% at a metre of water, the same from
 // any angle. The range is ours: from kAvPxCardLeastClear (1: never 0, by the words above) to kAvPxCardMostClear (90: the deep water's own, so shallow never hides more than deep).
 // Anything else leaves the table's, and the log says why. -1: not asked
 int const kAvPxCardLeastClear = 1;
@@ -363,8 +351,7 @@ inline bool AvPxCardMaterial_ReadClear(const char *text, double *value)
 // it (rain.vsh Sky.x), so the two are lit alike. One number until the level's own hour and sky feed it
 float const kAvPxWaterSkyLight = 0.85f;
 
-// THE RAIN SEEN FOLLOWS THE RAIN THE CARD FILLS WITH (asked for in these words, relayed 2026-12-23: "Rain is dark and doesn't correspond to the flood, can we fix?", and to
-// both readings, colour and amount: "Both"). The drops in the air were one pool for the level at one see-through, whatever the build-up's multiplier: a flood that filled a
+// THE RAIN SEEN FOLLOWS THE RAIN THE CARD FILLS WITH. The drops in the air were one pool for the level at one see-through, whatever the build-up's multiplier: a flood that filled a
 // hundred times faster fell out of the same thin rain. Now the rain's look is worked out from the millimetres an hour the card really fills with
 // (avpx_weather_buildup.h AvPxCardWater_RainMmPerHour): at the table's own 50 (heavy rain) it is drawn as it always was, and each time that DOUBLES it gets heavier, two ways:
 //   MORE DROPS: the level's pool is all in use at 50 (Stranded: 131,040 of AvPx's 131,072), so the same drops are drawn again, each time further down their own
@@ -467,8 +454,7 @@ inline double AvPxRain_LookMmPerHour(double cardFillsWith)
 	return AvPxRain_LookAsked() > 0.0 ? AvPxRain_LookAsked() : cardFillsWith;
 }
 
-// HOW MUCH THE FLOOR SHAKES THROUGH MOVING WATER, -dev -rendercardshake=N (asked for in these words, relayed 2026-12-23: "The shaky trhough the water is what shwos it's speed at
-// low alpha/high transparency", "When I see through moving water I want to see the fresnel effect"): N whole pixels, the table's shakePixels (40) when not said: how far a
+// HOW MUCH THE FLOOR SHAKES THROUGH MOVING WATER, -dev -rendercardshake=N: N whole pixels, the table's shakePixels (40) when not said: how far a
 // ripple at its steepest moves the floor's picture, a metre from the eye, on a screen 1080 lines high. A bigger number shakes more; 0 and the floor is still (and the frame
 // behind the water is not copied). It is a look's number, not the bending of light: through 2 mm of real water a floor moves a quarter of a millimetre, which nobody
 // sees, and what was asked for is a sign of the water's speed. The range is ours: 0 to kAvPxCardMostShake. Anything else leaves the table's, and the log says why. -1: not asked
@@ -512,8 +498,7 @@ inline double AvPxCardMaterial_Shake(int material)
 	return AvPxCardMaterial_ShakeAsked() >= 0.0 ? AvPxCardMaterial_ShakeAsked() : AvPxCardMaterial_Numbers(material).shakePixels;
 }
 
-// HOW MUCH OF THE SKY'S MIRROR LIES OVER THE FLOOR SEEN THROUGH THE WATER, -dev -rendercardmirror=N (asked for in these words, relayed 2026-12-23: "When I see through moving
-// water I want to see the fresnel effect"; then, put to him as a reflection on top that grows at low angles and ripples with the flow: "Cool, tell me when I can see it"):
+// HOW MUCH OF THE SKY'S MIRROR LIES OVER THE FLOOR SEEN THROUGH THE WATER, -dev -rendercardmirror=N:
 // N whole percent, the table's mirrorPercent (100) when not said. 100 lays on all the angle shows (2% looking straight down, all of it along the surface); 0 lays on none, and
 // the water is as it was with the shake alone. The range is ours: 0 to 100. Anything else leaves the table's, and the log says why. -1: not asked
 int const kAvPxCardMostMirror = 100;

@@ -16,6 +16,7 @@
 #ifndef POINTER_MOTION_H
 #define POINTER_MOTION_H
 
+// What is kept of the pointer between events: where it last was, whether it was asked to go to the middle, how many events were passed over, and the failures
 struct PointerMotion
 {
 	bool known = false;        // x and y are where the pointer was at the last motion that counted
@@ -32,6 +33,7 @@ int const kPointerMostStepPerEvent = 2000;
 
 // How many events that were made before the move are passed over before the game decides the move is not coming, and how many moves in a row that never came end the asking
 int const kPointerMostIgnoredAfterAWarp = 64;
+// How many moves in a row that never came end the asking
 int const kPointerMostFailures = 4;
 
 // What one motion event comes to
@@ -64,11 +66,13 @@ inline void PointerMotion_WarpNotAsked(PointerMotion &m)
 	m.warpPending = false;
 }
 
+// A step held to the most a person moves between two events
 inline int PointerMotion_Clamped(int step)
 {
 	return step > kPointerMostStepPerEvent ? kPointerMostStepPerEvent : (step < -kPointerMostStepPerEvent ? -kPointerMostStepPerEvent : step);
 }
 
+// The distance between two positions, worked out in 64 bits so no pair overflows
 inline int PointerMotion_Distance(int a, int b)
 {
 	// a position is any int: the difference is made in 64 bits so that no pair can overflow

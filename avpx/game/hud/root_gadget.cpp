@@ -30,15 +30,25 @@
 /* Imported data ***************************************************/
 
 		#if 0
+		// Not compiled (inside #if 0): a debugging switch of the old interface code; nothing defines it.
 		extern bool			DaveDebugOn;
+		// Not compiled (inside #if 0): a name from the old interface code; nothing defines it.
 		extern FDIEXTENSIONTAG	FDIET_Dummy;
+		// Not compiled (inside #if 0): a name from the old interface code; nothing defines it.
 		extern IFEXTENSIONTAG	IFET_Dummy;
+		// Not compiled (inside #if 0): a name from the old interface code; nothing defines it.
 		extern FDIQUAD			FDIQuad_WholeScreen;
+		// Not compiled (inside #if 0): a name from the old interface code; nothing defines it.
 		extern FDIPOS			FDIPos_Origin;
+		// Not compiled (inside #if 0): a name from the old interface code; nothing defines it.
 		extern FDIPOS			FDIPos_ScreenCentre;
+		// Not compiled (inside #if 0): a name from the old interface code; nothing defines it.
 		extern IFOBJECTLOCATION IFObjLoc_Origin;
+		// Not compiled (inside #if 0): a name from the old interface code; nothing defines it.
 		extern UncompressedGlobalPlotAtomID UGPAID_StandardNull;
+		// Not compiled (inside #if 0): a name from the old interface code; nothing defines it.
 		extern IFCOLOUR			IFColour_Dummy;
+ 		// Not compiled (inside #if 0): a name from the old interface code; nothing defines it.
  		extern IFVECTOR			IFVec_Zero;
 		#endif
 
@@ -105,6 +115,7 @@ void RootGadget :: Render
 	}
 }
 
+// RootGadget::RefreshHUD: Deletes the HUD gadget and, in a level, makes a new one for the player's species.
 void RootGadget :: RefreshHUD(void)
 {
 	/* PRECONDITION */
@@ -165,6 +176,7 @@ RootGadget :: RootGadget
 	}
 }
 
+// RootGadget::~RootGadget: Deletes the HUD gadget and forgets the root gadget.
 RootGadget :: ~RootGadget()
 {
 	/* PRECONDITION */

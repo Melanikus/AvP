@@ -13,17 +13,19 @@
 #include <stdint.h>
 
 // The size of the lists' buffers: a corner's bytes in each list, and how many corners and index numbers each list has
-// THE MAIN LIST'S ROOM: how many corners the level, its glass and the player's weapon can put in it in one frame (Frost's finding, 2026-11-30).
+// THE MAIN LIST'S ROOM: how many corners the level, its glass and the player's weapon can put in it in one frame (found 2026-11-30).
 // It was kMaxVertices*5, 20,480, and Colony as a Predator needed 20,892 (18,983 for the level before its glass, 228 of glass, about 1,680 for the
 // weapon): the list was drawn early to make room, and the walls drawn in that early part missed the lamp pass and their shadows. Twice that now.
 // - Its corners are numbered with 16 bits, so it could go to 65,536; 40,960 leaves the frame above almost as much again.
 // - The surface normals keep one entry for each corner of this list, so they're made the same size (avpx/renderer/direct3d9/d3_func.cpp CreateVolatileResources), and stay so.
 // render_list_test reads this line, and the three that use it, and fills a list of this size with the measured frame.
 const uint32_t kMaxVertices = 4096;
+// kMaxIndices: the index numbers of a list of kMaxVertices corners.
 const uint32_t kMaxIndices  = 9216;
+// kMainListCorners: the main list's room (THE MAIN LIST'S ROOM, above).
 const uint32_t kMainListCorners = 40960;
 
-// THE MAIN LIST'S INDEX NUMBERS: 6 for each of its corners, so its corners always run out first (Drake's review, 2026-11-30). A polygon of n
+// THE MAIN LIST'S INDEX NUMBERS: 6 for each of its corners, so its corners always run out first (2026-11-30). A polygon of n
 // corners asks (n - 2) x 3 of them, fewer than 3 a corner. The stock water and molten-metal meshes ask the most: 1,350 for their 256 corners, about
 // 5.3 a corner (kNumMeshIndices, d3d_render.cpp). With the old (kMaxIndices*5)*3 = 138,240, a frame of meshes ran out of index numbers at 102 meshes
 // (26,112 corners), before the corners did, and that is an early flush too. 245,760 numbers of 2 bytes each: 480 KB on the card.
@@ -31,8 +33,9 @@ const uint32_t kMainListIndices = kMainListCorners * 6;
 
 // The screen list's (orthoList's) room: its corners are numbered with 16 bits, so 65536 is the most, 16384 quads of 4 corners and 6 index numbers
 // each. The game's HUD and menus use a few hundred a frame; the level editor's panels, every letter a quad, used more than the game's 4096 at
-// 2560 x 1440 (Frost 2026-11-18).
+// 2560 x 1440 (2026-11-18).
 const uint32_t kMaxOrthoVertices = 65536;
+// kMaxOrthoIndices: the screen list's index numbers, 6 for each quad of 4 corners.
 const uint32_t kMaxOrthoIndices  = (kMaxOrthoVertices / 4) * 6;
 
 // Makes the vertex declarations, then the two pictures the game keeps for what is drawn with none (makeThePictures: each renderer makes them its own way, and

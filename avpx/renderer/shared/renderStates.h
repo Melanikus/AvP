@@ -1,4 +1,8 @@
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// renderStates.h: the names of the settings the game asks the card for (how a polygon mixes with what is there, how a picture is read, whether depth is written) and the record
+// that keeps them, which every renderer answers (render_gl_states.cpp has OpenGL's, avpx/renderer/direct3d9/d3_func.cpp Direct3D 9's).
+// WITHOUT IT the game's files that only need these names would have to include a renderer's own header. READ FIRST: RENDERSTATES.
+//
+// Modified 2026-11-05 for the AvP port:
 //   a way of blending that brightens what's already there, for the shoulder lamp
 #ifndef _RenderStates_h_
 #define _RenderStates_h_
@@ -22,6 +26,7 @@ enum TRANSLUCENCY_TYPE
 	NUM_TRANSLUCENCY_TYPES
 };
 
+// How a stage's picture is read between its pixels: smooth or blocky
 enum FILTERING_MODE_ID
 {
 	FILTERING_BILINEAR_OFF,
@@ -30,6 +35,7 @@ enum FILTERING_MODE_ID
 	NUM_FILTERING_TYPES
 };
 
+// What a picture does past its edges: holds its last pixel or repeats
 enum TEXTURE_ADDRESS_MODE
 {
 	TEXTURE_CLAMP,
@@ -37,12 +43,14 @@ enum TEXTURE_ADDRESS_MODE
 	NUM_TEXTURE_ADDRESS_MODES
 };
 
+// Whether a polygon writes its depth
 enum ZWRITE_ENABLE
 {
 	ZWRITE_DISABLED,
 	ZWRITE_ENABLED
 };
 
+// The card's settings the game keeps a record of: the way of mixing, each stage's filtering and edges, depth writes, fog and wire frame
 typedef struct
 {
 	enum TRANSLUCENCY_TYPE		TranslucencyMode;
@@ -53,6 +61,7 @@ typedef struct
 	unsigned int FogIsOn :1;
 	unsigned int WireFrameModeIsOn :1;
 
+// The type's name: the record of the card's settings
 } RENDERSTATES;
 
 #endif

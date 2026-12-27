@@ -1,21 +1,21 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a save can't turn the level's walls off for a thrown weapon; its gravity is as saved, as a flare turns it off
 //   (Save_RestoreDynamics, save_checks.h)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the M79 fires its grenades through the same function as the grenade launcher, and sets their speed
 //   a grenade that bursts on contact bursts on a ghost of any NPC the host runs
 //   so does a mine, and the smart disc and the Predator's disc seek those ghosts as they seek the real NPCs
 //   running out of dynamics blocks or lights no longer crashes, and a molotov with no strategy block gives back its display block
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   deleted an old, switched-off (#if 0) version of the first line of one if-statement, which was never compiled,
 //   so code scanners can read the file; the game runs the same code as before
 //   a disc whose model has no disc part no longer crashes
 //   a thrown weapon that a save file leaves without a model is left out of the game
 //   a Molotov starts from cleared memory, so loading one no longer reads a model from random memory
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   a disc whose target has no name flies free, since every object in the level has a name and a target with none isn't one of them
 #include "3dc.h"
 #include "module.h"
@@ -73,60 +73,105 @@
 *                                    P R O T O T Y P E S	                                *
 ****************************************************************************************KJL*/
 static void InitialiseRocketBehaviour(void);
+// InitialiseGrenadeBehaviour: Makes a grenade of this kind at the muzzle of the player's weapon, facing the way it points, and gives its strategy block (defined further down).
 STRATEGYBLOCK *InitialiseGrenadeBehaviour(AVP_BEHAVIOUR_TYPE behaviourID);
+// InitialisePulseGrenadeBehaviour: Makes the pulse rifle's grenade at the muzzle of the player's weapon and gives its strategy block (defined further down).
 static STRATEGYBLOCK* InitialisePulseGrenadeBehaviour(void);
+// InitialisePPPlasmaBoltBehaviour: Makes the Predator pistol's bolt at the part of the model that the shot comes from (defined further down).
 static void InitialisePPPlasmaBoltBehaviour(void);
+// InitialiseSpeargunBoltBehaviour: The old way of making the speargun's bolt at the model's muzzle part, with its model, dynamics and a life of 5 seconds (defined further down).
 static void InitialiseSpeargunBoltBehaviour(void);
+// InitialiseEnergyBoltBehaviour: Makes a Predator energy bolt (the plasma caster's) in front of the player's view, with this damage and factor (defined further down).
 void InitialiseEnergyBoltBehaviour(DAMAGE_PROFILE *damage, int factor);
+// InitialiseFlameThrowerBehaviour: Makes the flame of the player's own flamethrower for this frame, from the muzzle of the weapon (defined further down).
 static void InitialiseFlameThrowerBehaviour(void);
+// InitialiseDiscBehaviour: Makes the Predator's disc, from the part of the model that holds it, for a target (or none): with its model, its sound and its dynamics, a time and the way it goes to its target (defined further down).
 void InitialiseDiscBehaviour(STRATEGYBLOCK *target,SECTION_DATA *disc_section);
+// InitialiseAlienSpitBehaviour: Makes the globules of alien spit at the alien's mouth, as the player fires it: several at once, each with its own course (defined further down).
 static void InitialiseAlienSpitBehaviour(void);
+// InitialiseFragmentationGrenade: Makes one of the small grenades that a cluster grenade throws out, at its place, with a short life (defined further down).
 static void InitialiseFragmentationGrenade(VECTORCH *originPtr);
+// InitialiseEnergyBoltBehaviourKernel: Makes a Predator energy bolt at a place and a facing, for the player's or for another's, with its damage and a factor that scales its blast (defined further down).
 STRATEGYBLOCK* InitialiseEnergyBoltBehaviourKernel(VECTORCH *position,MATRIXCH *orient, int player, DAMAGE_PROFILE *damage, int factor);
+// InitialiseFrisbeeBehaviour: Makes a disc at the muzzle of the player's weapon, as the player fires it (defined further down).
 static void InitialiseFrisbeeBehaviour(void);
+// InitialiseFrisbeeBoltBehaviourKernel: Makes the energy bolt of the marine's disc launcher at a place and a facing, with its damage and a factor that scales its blast (defined further down).
 STRATEGYBLOCK* InitialiseFrisbeeBoltBehaviourKernel(VECTORCH *position,MATRIXCH *orient, int player, DAMAGE_PROFILE *damage, int factor);
 
+// GetGunDirection: The direction from a place to what the player is aiming at, as a unit vector (defined further down).
 static void GetGunDirection(VECTORCH *gunDirectionPtr, VECTORCH *positionPtr);
+// PredDisc_GetFirstTarget: Picks the disc's first target when it is thrown: what is under the player's sights if it may be a target, and otherwise the nearest valid one the new-target search finds in the modules the disc can see (defined further down).
 void PredDisc_GetFirstTarget(PC_PRED_DISC_BEHAV_BLOCK *bptr, DISPLAYBLOCK *target, VECTORCH *position);
+// PredDisc_TargetFilter: Whether the disc may go for this object: the creatures that count as targets, and in the mode that plays as single player, the copies of them that the host runs (defined further down).
 int PredDisc_TargetFilter(STRATEGYBLOCK *candidate);
+// EulerAnglesHoming: Turns a set of angles a step towards facing from a place to another, no more than a rate at a time: how a disc homes in (defined further down).
 void EulerAnglesHoming(VECTORCH *source, VECTORCH *Target, EULER *eulr, int rate);
+// SetEulerAngles: Turns a set of angles to face from a place towards another (defined further down).
 void SetEulerAngles(VECTORCH *source, VECTORCH *Target, EULER *eulr);
+// PredDisc_GetNewTarget: Picks a target for the disc: the nearest valid creature within a range, other than the one it had last and the player (defined further down).
 STRATEGYBLOCK *PredDisc_GetNewTarget(PC_PRED_DISC_BEHAV_BLOCK *bptr,VECTORCH *discpos, STRATEGYBLOCK *prevtarg, int mine);
+// ObjectIsOnScreen: Whether a display block is on the list of what is on the screen (defined further down).
 int ObjectIsOnScreen(DISPLAYBLOCK *object);
+// Frisbee_Hit_Environment: A marine's disc has hit the level: it bounces, turning away from the surface, and keeps going (defined further down).
 void Frisbee_Hit_Environment(STRATEGYBLOCK *sbPtr,COLLISIONREPORT *reportPtr);
+// Crunch_Position_For_Players_Weapon: Pulls a place at the player's weapon in towards the player's eye, to a quarter of its distance from it, so that what is made there starts close to the player (defined further down).
 void Crunch_Position_For_Players_Weapon(VECTORCH *position);
+// SBForcesBounce: Whether this object makes a thrown disc bounce off it: the doors, switches, lifts, platforms and tracks, some of the inanimate objects, and another disc (defined further down).
 static int SBForcesBounce(STRATEGYBLOCK *sbPtr);
+// Reflect: Works out the direction something goes off in after bouncing off a surface, from the way it came in and the surface's normal, as angles (defined further down).
 static int Reflect(VECTORCH *Incident, VECTORCH *Normal, EULER *Output);
+// NPCCanSeeTarget: Defined in ai_sight.cpp: whether a creature can see another within a range.
 int NPCCanSeeTarget(STRATEGYBLOCK *sbPtr, STRATEGYBLOCK *target, int viewRange);
+// GetTargetingPointOfObject_Far: Defined in targeting.cpp: the point of an object to aim at, for a target far away.
 void GetTargetingPointOfObject_Far(STRATEGYBLOCK *sbPtr, VECTORCH *targetPtr);
+// SlotForThisWeapon: Defined in inventory.cpp: which slot of the player's holds this weapon, or -1 if it is in none.
 int SlotForThisWeapon(enum WEAPON_ID weaponID);
+// CurrentGameStats_WeaponHit: Defined in game_statistics.cpp: counts a hit for the weapon in a slot, for the statistics shown at the end of a level.
 extern void CurrentGameStats_WeaponHit(enum WEAPON_SLOT slot,unsigned int rounds);
+// MakeGrenadeTrailParticles: Defined in particle.cpp: leaves the smoke of a grenade along the line from where it was last frame to where it is now.
 void MakeGrenadeTrailParticles(VECTORCH *prevPositionPtr, VECTORCH *positionPtr);
+// ValidTargetForProxMine: Whether a proximity mine goes off for this object: the creatures and the players (defined further down).
 int ValidTargetForProxMine(STRATEGYBLOCK *obstaclePtr);
+// RubberDuckBehaviour: Defined in bh_rubberduck.cpp: what a rubber duck does each frame.
 void RubberDuckBehaviour(STRATEGYBLOCK *sbPtr);
+// MakePlasmaTrailParticles: Defined in particle.cpp: leaves the glowing trail of a plasma bolt along its path.
 void MakePlasmaTrailParticles(DYNAMICSBLOCK *dynPtr, int number);
+// NewTrailPoint: Defined in particle.cpp: adds a point to the trail that creatures may follow, at the place of the object.
 void NewTrailPoint(DYNAMICSBLOCK *dynPtr);
 
 /*KJL****************************************************************************************
 *  										G L O B A L S 	            					    *
 ****************************************************************************************KJL*/
 extern int ProjectilesFired;
+// Defined in weapons.cpp: the part of the player's weapon model that the muzzle flash and the shots come from.
 extern SECTION_DATA *PWMFSDP;
+// GetNamedHierarchyFromLibrary: Defined in projload.cpp: finds the model of this name in the loaded file of this name; none when the file or the model is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// Defined in openal_audio.cpp: the table of the sounds that are playing now.
 extern ACTIVESOUNDSAMPLE ActiveSounds[];
+// AccuracyStats_TargetFilter: Defined in weapons.cpp: whether a hit on this object counts for the player's accuracy statistics: the creatures and players, a corpse that still counts, and the thrown weapons and players of other machines. Gives 1 if so.
 extern int AccuracyStats_TargetFilter(STRATEGYBLOCK *sbPtr);
+// CalculateFiringSolution: Defined in targeting.cpp: works out where to aim, at a moving target, for a shot of a given speed to meet it. Gives whether there is a way to hit it.
 extern BOOL CalculateFiringSolution(VECTORCH* firing_pos,VECTORCH* target_pos,VECTORCH* target_vel,int projectile_speed,VECTORCH* solution);
 
+// The sideways part of the push a thrown fire bottle starts with, in the gun's own directions.
 int mx=0;
+// The upward part of the push a thrown fire bottle starts with, in the gun's own directions: it goes a little up.
 int my=-2000;
+// The forward part of the push a thrown fire bottle starts with, in the gun's own directions.
 int mz=12000;
 
+// Defined in particle.cpp: how many flares are burning now, so the game does not light too many.
 extern int NumberOfFlaresActive;
+// How much of its full speed a Predator pistol's bolt is given when it is made, where 65536 is all of it. A console command can change it.
 int PredPistolBoltSpeed=32767;
+// How hard gravity pulls on a Predator pistol's bolt, in the game's numbers: less than the usual. A console command can change it.
 int PredPistolBoltGravity=80000;
 
+// How far the blast of a plasma caster's bolt reaches: the base that each bolt's charge scales. A console command can change it.
 int Caster_BlastRadius=5000;
 
+// The sound data that every explosion's sound is played with: the place of the explosion is put in it before the sound starts.
 SOUND3DDATA Explosion_SoundData={
 	{0,0,0,},
 	{0,0,0,},
@@ -134,6 +179,7 @@ SOUND3DDATA Explosion_SoundData={
 	150000,
 };
 
+// The sound data for the explosion of a Predator pistol's bolt, with a shorter reach than the other explosions.
 SOUND3DDATA PredPistolExplosion_SoundData={
 	{0,0,0,},
 	{0,0,0,},
@@ -145,6 +191,7 @@ SOUND3DDATA PredPistolExplosion_SoundData={
 *                                     F U N C T I O N S	                                    *
 ****************************************************************************************KJL*/
 
+// FireProjectileAmmo: Makes the thing that flies for a kind of ammunition the player fires: the grenade of the kind the grenade launcher has chosen, a pulse grenade, a rocket, a disc, a spear bolt, a pistol bolt, an energy bolt, flame or alien spit. The player's disc is made elsewhere.
 void FireProjectileAmmo(enum AMMO_ID AmmoID)
 {
 	switch (AmmoID)
@@ -239,6 +286,7 @@ void FireProjectileAmmo(enum AMMO_ID AmmoID)
 
 /* CDF 12/7/99 Smart Frisbee for expansion pack? */
 
+// FrisbeeSight_FrustumReject: Whether a target is to be left out because, from the signs of its offset from the disc, it lies in the part of the view the disc cannot see. Gives 1 if so.
 int FrisbeeSight_FrustumReject(STRATEGYBLOCK *sbPtr,VECTORCH *localOffset,STRATEGYBLOCK *target) {
 
 	FRISBEE_BEHAV_BLOCK *frisbeeStatusPointer;
@@ -267,6 +315,7 @@ int FrisbeeSight_FrustumReject(STRATEGYBLOCK *sbPtr,VECTORCH *localOffset,STRATE
 	}
 }
 
+// Frisbee_TargetFilter: Whether the disc may go for this object: the creatures, and the marines and players the disc's own player is against. Gives 1 if it may.
 int Frisbee_TargetFilter(STRATEGYBLOCK *candidate) {
 
 	switch (candidate->I_SBtype) {
@@ -419,6 +468,7 @@ static STRATEGYBLOCK* InitialiseFrisbeeBehaviour_ForLoad() {
 	return dispPtr->ObStrategyBlock;
 }
 
+// CreateFrisbeeKernel: Makes the disc that the marine's launcher fires, at a place and a facing, for the player's or for another's, with its model, its light and its dynamics. Gives its strategy block, or none if there is no room.
 STRATEGYBLOCK* CreateFrisbeeKernel(VECTORCH *position, MATRIXCH *orient, int fromplayer) {
 
 	DISPLAYBLOCK *dispPtr;
@@ -533,6 +583,7 @@ STRATEGYBLOCK* CreateFrisbeeKernel(VECTORCH *position, MATRIXCH *orient, int fro
 	return dispPtr->ObStrategyBlock;
 }
 
+// FrisbeeBehaviour: What a disc does each frame: it bounces off what makes it bounce and sparks, explodes on a creature, when its time is up, or when it hits the level, and while it flies it spins with its sound and goes for a target in sight.
 extern void FrisbeeBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -803,6 +854,7 @@ extern void FrisbeeBehaviour(STRATEGYBLOCK *sbPtr)
 
 /* KJL 14:08:18 02/21/97 - New rocket & grenade functions */
 
+// CreateRocketKernel: Makes a rocket at a place and a facing, for the player's or for another's, with its model, its light and its dynamics. Gives its strategy block, or none if there is no room.
 STRATEGYBLOCK* CreateRocketKernel(VECTORCH *position, MATRIXCH *orient, int fromplayer) {
 
 	DISPLAYBLOCK *dispPtr;
@@ -872,6 +924,7 @@ STRATEGYBLOCK* CreateRocketKernel(VECTORCH *position, MATRIXCH *orient, int from
 	return dispPtr->ObStrategyBlock;
 }
 
+// InitialiseFrisbeeBehaviour: Makes a disc at the muzzle of the player's weapon, as the player fires it.
 static void InitialiseFrisbeeBehaviour(void)
 {
 	VECTORCH position;
@@ -896,6 +949,7 @@ static void InitialiseFrisbeeBehaviour(void)
 	CreateFrisbeeKernel(&position,&PlayersWeapon.ObMat,1);
 }
 
+// InitialiseRocketBehaviour: Makes a rocket at the muzzle of the player's weapon, as the player fires it.
 static void InitialiseRocketBehaviour(void)
 {
 	VECTORCH position;
@@ -920,6 +974,7 @@ static void InitialiseRocketBehaviour(void)
 	CreateRocketKernel(&position,&PlayersWeapon.ObMat,1);
 }
 
+// RocketBehaviour: What a rocket does each frame: leaves its trail, and when it touches something or its time is up, harms what it hit, makes its explosion, plays the sound, tells other machines and removes itself.
 extern void RocketBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -985,6 +1040,7 @@ extern void RocketBehaviour(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// CreateGrenadeKernel: Makes a grenade of this kind (standard, flare, cluster, proximity or one of the M79's) at a place and a facing, for the player's or for another's, with its model and its dynamics. Gives its strategy block, or none if there is no room.
 STRATEGYBLOCK* CreateGrenadeKernel(AVP_BEHAVIOUR_TYPE behaviourID, VECTORCH *position, MATRIXCH *orient, int fromplayer)
 {
 
@@ -1096,6 +1152,7 @@ STRATEGYBLOCK* CreateGrenadeKernel(AVP_BEHAVIOUR_TYPE behaviourID, VECTORCH *pos
 	return dispPtr->ObStrategyBlock;
 }
 
+// InitialiseGrenadeBehaviour: Makes a grenade of this kind at the muzzle of the player's weapon, facing the way it points, and gives its strategy block.
 STRATEGYBLOCK *InitialiseGrenadeBehaviour(AVP_BEHAVIOUR_TYPE behaviourID)
 {
 	VECTORCH position;
@@ -1122,6 +1179,7 @@ STRATEGYBLOCK *InitialiseGrenadeBehaviour(AVP_BEHAVIOUR_TYPE behaviourID)
 }
 
 
+// GrenadeBehaviour: What a standard grenade does each frame: leaves its trail, bounces with a sound off what it hits, explodes when it touches a creature or its time is up, and then harms what is near, plays the sound, tells other machines and removes itself.
 extern void GrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -1229,6 +1287,7 @@ extern void GrenadeBehaviour(STRATEGYBLOCK *sbPtr)
         DynamicallyRotateObject(dynPtr);
 	}
 }
+// ClusterGrenadeBehaviour: What a cluster grenade does each frame: as a standard grenade, but when it goes off it makes the burst of flying pieces and a set of fragmentation grenades from its place.
 extern void ClusterGrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -1334,6 +1393,7 @@ extern void ClusterGrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 }
 
 #if 0
+// InitialiseFragmentationGrenade: Makes one of the small grenades that a cluster grenade throws out, at its place, with a short life.
 static void InitialiseFragmentationGrenade(VECTORCH *originPtr)
 {
 	DISPLAYBLOCK *dispPtr;
@@ -1393,6 +1453,7 @@ static void InitialiseFragmentationGrenade(VECTORCH *originPtr)
 	if(AvP.Network != I_No_Network)	/*AddNetGameObjectID*/AssignNewSBName(dispPtr->ObStrategyBlock);
 }
 #endif
+// ProximityGrenadeBehaviour: What a proximity grenade does each frame: it flies, sticks to what it hits, arms itself, and when something that counts comes near it starts its countdown and then explodes, harming what is near.
 extern void ProximityGrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -1526,6 +1587,7 @@ extern void ProximityGrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 
 }
 
+// ValidTargetForProxMine: Whether a proximity mine goes off for this object: the creatures and the players. Gives 1 if so.
 int ValidTargetForProxMine(STRATEGYBLOCK *obstaclePtr)
 {
 	if((obstaclePtr->I_SBtype == I_BehaviourAlien)
@@ -1558,6 +1620,7 @@ int ValidTargetForProxMine(STRATEGYBLOCK *obstaclePtr)
 }
 
 
+// FlareGrenadeBehaviour: What a flare does each frame: burns with a light and sparks, sticks where it hits and burns on, and when its life is up it stops its sound and is removed.
 extern void FlareGrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 {
     FLARE_BEHAV_BLOCK *bbPtr = (FLARE_BEHAV_BLOCK * ) sbPtr->SBdataptr;
@@ -1668,6 +1731,7 @@ extern void FlareGrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// InitialisePulseGrenadeBehaviour: Makes the pulse rifle's grenade at the muzzle of the player's weapon and gives its strategy block.
 static STRATEGYBLOCK* InitialisePulseGrenadeBehaviour(void)
 {
 	/* more of a rocket than a grenade... */
@@ -1743,6 +1807,7 @@ static STRATEGYBLOCK* InitialisePulseGrenadeBehaviour(void)
 }
 
 
+// PulseGrenadeBehaviour: What the pulse rifle's grenade does each frame: leaves its trail, and when it touches something or its time is up, harms what it hit, makes its explosion, plays the sound, tells other machines and removes itself.
 extern void PulseGrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -1811,6 +1876,7 @@ extern void PulseGrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// InitialiseEnergyBoltBehaviourKernel: Makes a Predator energy bolt at a place and a facing, for the player's or for another's, with its damage and a factor that scales its blast. Gives its strategy block, or none if there is no room.
 STRATEGYBLOCK* InitialiseEnergyBoltBehaviourKernel(VECTORCH *position,MATRIXCH *orient, int player, DAMAGE_PROFILE *damage, int factor) {
 
 	DISPLAYBLOCK *dispPtr;
@@ -1907,6 +1973,7 @@ STRATEGYBLOCK* InitialiseEnergyBoltBehaviourKernel(VECTORCH *position,MATRIXCH *
 	return dispPtr->ObStrategyBlock;
 }
 
+// InitialiseEnergyBoltBehaviour: Makes a Predator energy bolt (the plasma caster's) in front of the player's view, with this damage and factor.
 void InitialiseEnergyBoltBehaviour(DAMAGE_PROFILE *damage, int factor)
 {
 	VECTORCH position={-300,0,0};
@@ -2003,6 +2070,7 @@ void InitialiseEnergyBoltBehaviour(DAMAGE_PROFILE *damage, int factor)
 /****/
 
 #if NEW_PREDPISTOL_BOLT
+// CreatePPPlasmaBoltKernel: Makes the Predator pistol's bolt at a place and a facing, for the player's or for another's, flying under gravity. Gives its strategy block, or none if there is no room.
 STRATEGYBLOCK* CreatePPPlasmaBoltKernel(VECTORCH *position,MATRIXCH *orient, int player)
 {
 	DISPLAYBLOCK *dispPtr;
@@ -2095,6 +2163,7 @@ STRATEGYBLOCK* CreatePPPlasmaBoltKernel(VECTORCH *position,MATRIXCH *orient, int
 	return dispPtr->ObStrategyBlock;
 }
 #else
+// CreatePPPlasmaBoltKernel: The older way of making the Predator pistol's bolt, which is switched off (NEW_PREDPISTOL_BOLT is 1).
 void CreatePPPlasmaBoltKernel(VECTORCH *position,MATRIXCH *orient, int player)
 {
 	DISPLAYBLOCK *dispPtr;
@@ -2174,6 +2243,7 @@ void CreatePPPlasmaBoltKernel(VECTORCH *position,MATRIXCH *orient, int player)
 }
 #endif
 
+// InitialisePPPlasmaBoltBehaviour: Makes the Predator pistol's bolt at the part of the model that the shot comes from.
 static void InitialisePPPlasmaBoltBehaviour(void)
 {
 	VECTORCH position;
@@ -2204,6 +2274,7 @@ static void InitialisePPPlasmaBoltBehaviour(void)
 }
 
 #if NEW_PREDPISTOL_BOLT
+// PPPlasmaBoltBehaviour: What the Predator pistol's bolt does each frame: counts its time down, and when it hits something harms it, makes a burst of flechettes, tells other machines and removes itself.
 extern void PPPlasmaBoltBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	/* Now, kinda explosive. */
@@ -2272,6 +2343,7 @@ extern void PPPlasmaBoltBehaviour(STRATEGYBLOCK *sbPtr)
 	}
 }
 #else
+// PPPlasmaBoltBehaviour: The older way the Predator pistol's bolt behaved, which is switched off (NEW_PREDPISTOL_BOLT is 1).
 extern void PPPlasmaBoltBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -2311,6 +2383,7 @@ extern void PPPlasmaBoltBehaviour(STRATEGYBLOCK *sbPtr)
 #define SPEAR_FUDGE_FACTOR		(500)
 /* Was 50000. */
 
+// InitialiseSpeargunBoltBehaviour: The old way of making the speargun's bolt at the model's muzzle part, with its model, dynamics and a life of 5 seconds. Its first line says it is not meant to be called.
 static void InitialiseSpeargunBoltBehaviour(void)
 {
 	DISPLAYBLOCK *dispPtr;
@@ -2398,6 +2471,7 @@ static void InitialiseSpeargunBoltBehaviour(void)
 	if(AvP.Network != I_No_Network)	/*AddNetGameObjectID*/AssignNewSBName(dispPtr->ObStrategyBlock);
 }
 
+// InitialiseSpeargunBoltBehaviour_ForLoad: Makes a speargun bolt to be filled in from a save: a bolt at nowhere, with its model and dynamics. Gives its display block, or none if there is no room.
 static DISPLAYBLOCK* InitialiseSpeargunBoltBehaviour_ForLoad(void)
 {
 	DISPLAYBLOCK *dispPtr;
@@ -2444,6 +2518,7 @@ static DISPLAYBLOCK* InitialiseSpeargunBoltBehaviour_ForLoad(void)
 }
 
 
+// SpeargunBoltBehaviour: What a speargun bolt does each frame: flies and, when it hits a wall, sticks in it for 20 seconds; when it hits a creature it harms it, tells other machines and removes itself.
 extern void SpeargunBoltBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -2563,6 +2638,7 @@ extern void SpeargunBoltBehaviour(STRATEGYBLOCK *sbPtr)
 
 /****/
 
+// Crunch_Position_For_Players_Weapon: Pulls a place at the player's weapon in towards the player's eye, to a quarter of its distance from it, so that what is made there starts close to the player.
 void Crunch_Position_For_Players_Weapon(VECTORCH *position) 
 {
 	VIEWDESCRIPTORBLOCK *VDBPtr = ActiveVDBList[0];
@@ -2578,6 +2654,7 @@ void Crunch_Position_For_Players_Weapon(VECTORCH *position)
 
 }
 
+// FireFlameThrower: Makes the flame of a flamethrower for this frame: as time passes, burning particles from the base position, thrown in a spread along the way the weapon points.
 void FireFlameThrower(VECTORCH *base_position,VECTORCH *base_offset,MATRIXCH *orientmat,int player, int *timer) {
 
 	/* Simple function containing flamethrower function. */
@@ -2623,6 +2700,7 @@ void FireFlameThrower(VECTORCH *base_position,VECTORCH *base_offset,MATRIXCH *or
 
 }
 
+// FireNetGhostFlameThrower: Makes the flame of another machine's player's flamethrower for this frame, as the particles of FireFlameThrower but for a player who is not here.
 void FireNetGhostFlameThrower(VECTORCH *positionPtr, MATRIXCH *orientMatPtr)
 {
 	/* KJL 16:31:42 27/01/98 - these particles aren't colliding, so I'll
@@ -2665,6 +2743,7 @@ void FireNetGhostFlameThrower(VECTORCH *positionPtr, MATRIXCH *orientMatPtr)
 }
 
 
+// InitialiseFlameThrowerBehaviour: Makes the flame of the player's own flamethrower for this frame, from the muzzle of the weapon.
 static void InitialiseFlameThrowerBehaviour(void)
 {
 	VECTORCH position;
@@ -2888,6 +2967,7 @@ extern void PredatorEnergyBoltBehaviour(STRATEGYBLOCK *sbPtr)
 
 }
 
+// XenoborgEnergyBoltBehaviour: What a xenoborg's energy bolt does each frame: counts its time down, and when it hits something harms it by the xenoborg's damage, tells other machines and removes itself.
 extern void XenoborgEnergyBoltBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -2919,6 +2999,7 @@ extern void XenoborgEnergyBoltBehaviour(STRATEGYBLOCK *sbPtr)
 #define DISC_FREETIME (1*ONE_FIXED)
 #define DISC_MAX_BOUNCES	(10)
 
+// InitialiseDiscBehaviour: Makes the Predator's disc, from the part of the model that holds it, for a target (or none): with its model, its sound and its dynamics, a time and the way it goes to its target.
 void InitialiseDiscBehaviour(STRATEGYBLOCK *target,SECTION_DATA *disc_section) {
 
 	DISPLAYBLOCK *dispPtr;
@@ -3120,6 +3201,7 @@ static STRATEGYBLOCK* InitialiseDiscBehaviour_ForLoad() {
 	return dispPtr->ObStrategyBlock;
 }
 
+// NPCDiscBehaviour: What the disc a creature throws does each frame. It does nothing now: its old code is switched off, and creatures' discs run as the player's does (DiscBehaviour_SeekTrack).
 extern void NPCDiscBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	/* I have change this: mainly because npc preds fire them too... patrick */
@@ -3208,6 +3290,7 @@ extern void NPCDiscBehaviour(STRATEGYBLOCK *sbPtr)
 }
 
 
+// InitialiseAlienSpitBehaviour: Makes the globules of alien spit at the alien's mouth, as the player fires it: several at once, each with its own course.
 static void InitialiseAlienSpitBehaviour(void)
 {
 	DISPLAYBLOCK *dispPtr;
@@ -3308,6 +3391,7 @@ static void InitialiseAlienSpitBehaviour(void)
 	}
 }
 
+// AlienSpitBehaviour: What a globule of alien spit does each frame: counts its time down, and when it hits something harms it, plays a sound, tells other machines and removes itself.
 extern void AlienSpitBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -3350,6 +3434,7 @@ extern void AlienSpitBehaviour(STRATEGYBLOCK *sbPtr)
 }
 
 
+// GetGunDirection: The direction from a place to what the player is aiming at, as a unit vector.
 static void GetGunDirection(VECTORCH *gunDirectionPtr, VECTORCH *positionPtr)
 {
  	gunDirectionPtr->vx = PlayersTarget.Position.vx - positionPtr->vx;
@@ -3358,6 +3443,7 @@ static void GetGunDirection(VECTORCH *gunDirectionPtr, VECTORCH *positionPtr)
 	Normalise(gunDirectionPtr);
 }
 
+// Reflect: Works out the direction something goes off in after bouncing off a surface, from the way it came in and the surface's normal, as angles. Gives the dot product of the two.
 static int Reflect(VECTORCH *Incident, VECTORCH *Normal, EULER *Output) {
 
 	int dot,retval;
@@ -3387,6 +3473,7 @@ static int Reflect(VECTORCH *Incident, VECTORCH *Normal, EULER *Output) {
 	return(retval);
 }
 
+// SBForcesBounce: Whether this object makes a thrown disc bounce off it: the doors, switches, lifts, platforms and tracks, some of the inanimate objects, and another disc. Gives 1 if so.
 static int SBForcesBounce(STRATEGYBLOCK *sbPtr) {
 
 	if (sbPtr==NULL) {
@@ -3439,6 +3526,7 @@ static int SBForcesBounce(STRATEGYBLOCK *sbPtr) {
 	return(0);
 }
 
+// SBIsEnvironment: Whether this object is part of the level itself: nothing, or something that belongs to a module. Gives 1 if so.
 int SBIsEnvironment(STRATEGYBLOCK *sbPtr) {
 
 	if (sbPtr==NULL) {
@@ -3454,6 +3542,7 @@ int SBIsEnvironment(STRATEGYBLOCK *sbPtr) {
 	return(0);
 }
 
+// Frisbee_Hit_Environment: A marine's disc has hit the level: it bounces, turning away from the surface, and keeps going.
 void Frisbee_Hit_Environment(STRATEGYBLOCK *sbPtr,COLLISIONREPORT *reportPtr) {
 
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -3492,6 +3581,7 @@ void Frisbee_Hit_Environment(STRATEGYBLOCK *sbPtr,COLLISIONREPORT *reportPtr) {
 
 }
 
+// Disc_Hit_Environment: The Predator's disc has hit the level: it bounces, turning away from the surface, with a sound, and keeps going.
 void Disc_Hit_Environment(STRATEGYBLOCK *sbPtr,COLLISIONREPORT *reportPtr) {
 
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -3533,6 +3623,7 @@ void Disc_Hit_Environment(STRATEGYBLOCK *sbPtr,COLLISIONREPORT *reportPtr) {
 
 }
 
+// DiscBehaviour_SeekTrack: What the Predator's disc does each frame: while it flies it spins with its sound, homes on its target (or on the player when it is coming back), bounces off the level and harms what it hits; a disc stuck in the level is caught by the player who comes close to it, who gets the disc back with the catching sound, and it is removed.
 extern void DiscBehaviour_SeekTrack(STRATEGYBLOCK *sbPtr)
 {
 
@@ -3704,7 +3795,7 @@ extern void DiscBehaviour_SeekTrack(STRATEGYBLOCK *sbPtr)
 			if (bbPtr->Stuck) {
 				/* Don't hurt anyone. */
 				if ((reportPtr->ObstacleSBPtr==Player->ObStrategyBlock)&&(AvP.PlayerType==I_Predator)) {
-					/* Hit the owner.  Recover it! */
+					/* Hit the one who threw it.  Recover it! */
 					PLAYER_STATUS *psptr;
 					int a;
 					psptr=(PLAYER_STATUS *)Player->ObStrategyBlock->SBdataptr;
@@ -3835,14 +3926,14 @@ extern void DiscBehaviour_SeekTrack(STRATEGYBLOCK *sbPtr)
 					Sound_Play(SID_PREDATOR_DISK_HITTING_TARGET,"dp",&(dynPtr->Position),((FastRandom()&511)-255));
 
 					if (NAME_ISEQUAL(reportPtr->ObstacleSBPtr->SBname,bbPtr->Target_SBname)) {
-						/* Got him!  Seek the player. */
+						/* Got it!  Seek the player. */
 						bbPtr->Target=Player->ObStrategyBlock;
 						bbPtr->counter = DISC_LIFETIME;
 						COPY_NAME(bbPtr->Target_SBname,bbPtr->Target->SBname);
 					}
 				}
 			} else {
-				/* Hit the owner.  Catch it! */
+				/* Hit the one who threw it.  Catch it! */
 				PLAYER_STATUS *psptr;
 				int a;
 				psptr=(PLAYER_STATUS *)Player->ObStrategyBlock->SBdataptr;
@@ -3951,6 +4042,7 @@ extern void DiscBehaviour_SeekTrack(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// SetEulerAngles: Turns a set of angles to face from a place towards another.
 void SetEulerAngles(VECTORCH *source, VECTORCH *Target, EULER *eulr) {
 
 	int offsetx,offsety,offsetz;
@@ -3973,6 +4065,7 @@ void SetEulerAngles(VECTORCH *source, VECTORCH *Target, EULER *eulr) {
 
 }
 
+// EulerAnglesHoming: Turns a set of angles a step towards facing from a place to another, no more than a rate at a time: how a disc homes in.
 void EulerAnglesHoming(VECTORCH *source, VECTORCH *Target, EULER *eulr, int rate) {
 
 	int offsetx,offsety,offsetz,angle1,angle2,testangle;
@@ -4024,6 +4117,7 @@ void EulerAnglesHoming(VECTORCH *source, VECTORCH *Target, EULER *eulr, int rate
 
 }
 
+// PredDisc_TargetFilter: Whether the disc may go for this object: the creatures that count as targets, and in the mode that plays as single player, the copies of them that the host runs. Gives 1 if so.
 int PredDisc_TargetFilter(STRATEGYBLOCK *candidate) {
 
 	switch (candidate->I_SBtype) {
@@ -4081,6 +4175,7 @@ int PredDisc_TargetFilter(STRATEGYBLOCK *candidate) {
 	}
 }
 
+// PredDisc_GetFirstTarget: Picks the disc's first target when it is thrown: what is under the player's sights if it may be a target, and otherwise the nearest valid one the new-target search finds in the modules the disc can see. If there is none, the disc has no target.
 void PredDisc_GetFirstTarget(PC_PRED_DISC_BEHAV_BLOCK *bptr, DISPLAYBLOCK *target, VECTORCH *position)
 {
 	int a;
@@ -4119,6 +4214,7 @@ void PredDisc_GetFirstTarget(PC_PRED_DISC_BEHAV_BLOCK *bptr, DISPLAYBLOCK *targe
 	}
 }
 
+// ObjectIsOnScreen: Whether a display block is on the list of what is on the screen. Gives 1 if so.
 int ObjectIsOnScreen(DISPLAYBLOCK *object)
 {
 	int a;
@@ -4138,6 +4234,7 @@ int ObjectIsOnScreen(DISPLAYBLOCK *object)
 
 #define DISC_PROX_RANGE 90000
 
+// PredDisc_GetNewTarget: Picks a target for the disc: the nearest valid creature within a range, other than the one it had last and the player. In the proximity mode it must be within the mine range and in view, and in the other mode in a module the disc can see. Gives none if there is none.
 STRATEGYBLOCK *PredDisc_GetNewTarget(PC_PRED_DISC_BEHAV_BLOCK *bptr,VECTORCH *discpos, STRATEGYBLOCK *prevtarg, int mine) {
 
 	int a,neardist;
@@ -4202,6 +4299,7 @@ STRATEGYBLOCK *PredDisc_GetNewTarget(PC_PRED_DISC_BEHAV_BLOCK *bptr,VECTORCH *di
 
 
 
+// NukeObject: Kills an object at once, by giving it a damage that is enough to kill anything.
 void NukeObject(STRATEGYBLOCK *sbPtr)
 {
 	CauseDamageToObject(sbPtr, &certainDeath, ONE_FIXED,NULL);
@@ -4209,6 +4307,7 @@ void NukeObject(STRATEGYBLOCK *sbPtr)
 
 
 
+// SpawnMolotovCocktail: Makes a thrown fire bottle at the part of the model that holds it, with its model and its dynamics, and a push in the gun's own directions. Gives its display block, or none if there is no room.
 DISPLAYBLOCK *SpawnMolotovCocktail(SECTION_DATA *root, MATRIXCH *master_orient)
 {
 
@@ -4351,6 +4450,7 @@ DISPLAYBLOCK *SpawnMolotovCocktail(SECTION_DATA *root, MATRIXCH *master_orient)
     return dispPtr;
 
 }
+// MolotovBehaviour: What a thrown fire bottle does each frame: counts its time down, and when it hits something or its time is up, makes its burst of fire, harms what is near, plays the sound, tells other machines and removes itself.
 extern void MolotovBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -4434,6 +4534,7 @@ extern void MolotovBehaviour(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// FirePredPistolFlechettes: Makes the flechettes of the Predator pistol's burst for this frame: as time passes, particles from the base position in a narrow spread along the way it points, which harm what they hit only if they are damaging ones.
 void FirePredPistolFlechettes(VECTORCH *base_position,VECTORCH *base_offset,MATRIXCH *orientmat,int player, int *timer,BOOL damaging) {
 
 	/* A cheap knock off of the flamethrower function, so as not to rock the boat. */
@@ -4508,6 +4609,7 @@ SAVE_LAYOUT_DYNAMICS_ONLY(Grenade, GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 #define SAVELOAD_BLOCK block
 #define SAVELOAD_BEHAV behav
 
+// LoadStrategy_Grenade: Makes a standard grenade again from a save. It is ignored if the block is not the right size or its place is not one the level has, and its dynamics go through the checks every object's do.
 void LoadStrategy_Grenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -4531,6 +4633,7 @@ void LoadStrategy_Grenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsGravityOff);
 }
 
+// SaveStrategy_Grenade: Writes a standard grenade in the air into a save.
 void SaveStrategy_Grenade(STRATEGYBLOCK* sbPtr)
 {
 	GRENADE_BEHAV_BLOCK* behav;
@@ -4561,9 +4664,11 @@ typedef struct cluster_grenade_save_block
 	DYNAMICSBLOCK dynamics;
 }CLUSTER_GRENADE_SAVE_BLOCK;
 static_assert(sizeof(CLUSTER_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "CLUSTER_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+// SAVE_LAYOUT_DYNAMICS_ONLY: THE SAVE FILE'S LAYOUT of the cluster grenade's block: 356 bytes, with the dynamics block at 28 (defined further down).
 SAVE_LAYOUT_DYNAMICS_ONLY(ClusterGrenade, CLUSTER_GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 
 
+// LoadStrategy_ClusterGrenade: Makes a cluster grenade again from a save. It is ignored if the block is not the right size or its place is not one the level has, and its dynamics go through the checks every object's do.
 void LoadStrategy_ClusterGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -4587,6 +4692,7 @@ void LoadStrategy_ClusterGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsGravityOff);
 }
 
+// SaveStrategy_ClusterGrenade: Writes a cluster grenade in the air into a save.
 void SaveStrategy_ClusterGrenade(STRATEGYBLOCK* sbPtr)
 {
 	GRENADE_BEHAV_BLOCK* behav;
@@ -4617,8 +4723,10 @@ typedef struct flare_grenade_save_block
 	DYNAMICSBLOCK dynamics;
 }FLARE_GRENADE_SAVE_BLOCK;
 static_assert(sizeof(FLARE_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "FLARE_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+// SAVE_LAYOUT_DYNAMICS_ONLY: THE SAVE FILE'S LAYOUT of the flare's block: 356 bytes, with the dynamics block at 28 (defined further down).
 SAVE_LAYOUT_DYNAMICS_ONLY(FlareGrenade, FLARE_GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 
+// LoadStrategy_FlareGrenade: Makes a flare again from a save. It is ignored if the block is not the right size or its place is not one the level has, and its dynamics go through the checks every object's do.
 void LoadStrategy_FlareGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -4644,6 +4752,7 @@ void LoadStrategy_FlareGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Load_SoundState(&behav->SoundHandle);
 }
 
+// SaveStrategy_FlareGrenade: Writes a flare in the air or stuck into a save.
 void SaveStrategy_FlareGrenade(STRATEGYBLOCK* sbPtr)
 {
 	FLARE_BEHAV_BLOCK* behav;
@@ -4675,8 +4784,10 @@ typedef struct prox_grenade_save_block
 	DYNAMICSBLOCK dynamics;
 }PROX_GRENADE_SAVE_BLOCK;
 static_assert(sizeof(PROX_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "PROX_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+// SAVE_LAYOUT_DYNAMICS_ONLY: THE SAVE FILE'S LAYOUT of the proximity grenade's block: 356 bytes, with the dynamics block at 28 (defined further down).
 SAVE_LAYOUT_DYNAMICS_ONLY(ProxGrenade, PROX_GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 
+// LoadStrategy_ProxGrenade: Makes a proximity grenade again from a save. It is ignored if the block is not the right size or its place is not one the level has, and its dynamics go through the checks every object's do.
 void LoadStrategy_ProxGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -4702,6 +4813,7 @@ void LoadStrategy_ProxGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Load_SoundState(&behav->SoundHandle);
 }
 
+// SaveStrategy_ProxGrenade: Writes a proximity grenade into a save.
 void SaveStrategy_ProxGrenade(STRATEGYBLOCK* sbPtr)
 {
 	PROX_GRENADE_BEHAV_BLOCK* behav;
@@ -4733,8 +4845,10 @@ typedef struct rocket_save_block
 	DYNAMICSBLOCK dynamics;
 }ROCKET_SAVE_BLOCK;
 static_assert(sizeof(ROCKET_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "ROCKET_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+// SAVE_LAYOUT_DYNAMICS_ONLY: THE SAVE FILE'S LAYOUT of the rocket's block: 356 bytes, with the dynamics block at 28 (defined further down).
 SAVE_LAYOUT_DYNAMICS_ONLY(Rocket, ROCKET_SAVE_BLOCK, 356, dynamics, 28);
 
+// LoadStrategy_Rocket: Makes a rocket again from a save. It is ignored if the block is not the right size or its place is not one the level has, and its dynamics go through the checks every object's do.
 void LoadStrategy_Rocket(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -4758,6 +4872,7 @@ void LoadStrategy_Rocket(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsGravityOff);
 }
 
+// SaveStrategy_Rocket: Writes a rocket in the air into a save.
 void SaveStrategy_Rocket(STRATEGYBLOCK* sbPtr)
 {
 	PREDPISTOL_BEHAV_BLOCK* behav;
@@ -4788,8 +4903,10 @@ typedef struct ppplasma_save_block
 	DYNAMICSBLOCK dynamics;
 }PPPLASMA_SAVE_BLOCK;
 static_assert(sizeof(PPPLASMA_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "PPPLASMA_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
+// SAVE_LAYOUT_DYNAMICS_ONLY: THE SAVE FILE'S LAYOUT of the Predator pistol bolt's block: 356 bytes, with the dynamics block at 28 (defined further down).
 SAVE_LAYOUT_DYNAMICS_ONLY(PPPlasma, PPPLASMA_SAVE_BLOCK, 356, dynamics, 28);
 
+// LoadStrategy_PPPlasmaBolt: Makes a Predator pistol bolt again from a save. It is ignored if the block is not the right size or its place is not one the level has, and its dynamics go through the checks every object's do.
 void LoadStrategy_PPPlasmaBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -4813,6 +4930,7 @@ void LoadStrategy_PPPlasmaBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsGravityOff);
 }
 
+// SaveStrategy_PPPlasmaBolt: Writes a Predator pistol bolt in the air into a save.
 void SaveStrategy_PPPlasmaBolt(STRATEGYBLOCK* sbPtr)
 {
 	PREDPISTOL_BEHAV_BLOCK* behav;
@@ -4836,6 +4954,7 @@ void SaveStrategy_PPPlasmaBolt(STRATEGYBLOCK* sbPtr)
 ** Load/Save energy bolt **
 **-------------------*/
 #include "save_layout_map.h"   // the save file's layout of these blocks (added 2026-12-22 for the AvP port)
+// What a Predator energy bolt in the air is saved as: its time, whether it is the player's, its damage, the size of its blast and its dynamics block.
 typedef struct pred_energy_bolt_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -4855,10 +4974,13 @@ static constexpr SaveLayoutRegion kPredatorEnergyBoltRegions[] =
 	SAVE_LAYOUT_BITS_AFTER(PREDATOR_ENERGY_BOLT_SAVE_BLOCK, damage.Acid, damage.Id, 40, 0x7FFu),
 	SAVE_LAYOUT_DYNAMICS(PREDATOR_ENERGY_BOLT_SAVE_BLOCK, dynamics, 52),
 };
+// The layout of the energy bolt's saved block as it is on this build, for the save-layout checks.
 static constexpr SaveLayoutKind kSaveLayoutPredatorEnergyBoltLocal = SAVE_LAYOUT_KIND(PREDATOR_ENERGY_BOLT_SAVE_BLOCK, 380, kPredatorEnergyBoltRegions);
+// The layout of the energy bolt's saved block that the save-layout checks use, shared with the other files.
 extern const SaveLayoutKind kSaveLayoutPredatorEnergyBolt = kSaveLayoutPredatorEnergyBoltLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutPredatorEnergyBoltLocal), "PREDATOR_ENERGY_BOLT_SAVE_BLOCK's save layout map is not sound");
 
+// LoadStrategy_PredatorEnergyBolt: Makes a Predator energy bolt again from a save. It is ignored if the block is not the right size or its place is not one the level has, and its dynamics go through the checks every object's do.
 void LoadStrategy_PredatorEnergyBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -4884,6 +5006,7 @@ void LoadStrategy_PredatorEnergyBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsGravityOff);
 }
 
+// SaveStrategy_PredatorEnergyBolt: Writes a Predator energy bolt in the air into a save.
 void SaveStrategy_PredatorEnergyBolt(STRATEGYBLOCK* sbPtr)
 {
 	CASTER_BOLT_BEHAV_BLOCK* behav;
@@ -4920,6 +5043,7 @@ typedef struct pulse_grenade_save_block
 static_assert(sizeof(PULSE_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368), "PULSE_GRENADE_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 SAVE_LAYOUT_DYNAMICS_ONLY(PulseGrenade, PULSE_GRENADE_SAVE_BLOCK, 356, dynamics, 28);   // the molotov is saved in this block too (SaveStrategy_Molotov)
 
+// LoadStrategy_PulseGrenade: Makes the pulse rifle's grenade again from a save. It is ignored if the block is not the right size. It is made at a starting place, and its saved dynamics go through the checks every object's do (Save_RestoreDynamics).
 void LoadStrategy_PulseGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -4942,6 +5066,7 @@ void LoadStrategy_PulseGrenade(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsGravityOff);
 }
 
+// SaveStrategy_PulseGrenade: Writes the pulse rifle's grenade in the air into a save.
 void SaveStrategy_PulseGrenade(STRATEGYBLOCK* sbPtr)
 {
 	PREDPISTOL_BEHAV_BLOCK* behav;
@@ -4971,6 +5096,7 @@ typedef struct molotov_save_block
 }MOLOTOV_SAVE_BLOCK;
 static_assert(sizeof(MOLOTOV_SAVE_BLOCK) == (sizeof(void *) == 4 ? 352 : 360), "MOLOTOV_SAVE_BLOCK is kept in a file or sent over the network: its size is part of the format");   // a 32-bit build, a 64-bit build
 
+// LoadStrategy_Molotov: Makes a thrown fire bottle again from a save. It is ignored if the block is not the right size or its place is not one the level has, and its dynamics go through the checks every object's do.
 void LoadStrategy_Molotov(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -5012,6 +5138,7 @@ void LoadStrategy_Molotov(SAVE_BLOCK_STRATEGY_HEADER* header)
 	}
 }
 
+// SaveStrategy_Molotov: Writes a thrown fire bottle into a save.
 void SaveStrategy_Molotov(STRATEGYBLOCK* sbPtr)
 {
 	MOLOTOV_BEHAV_BLOCK* behav;
@@ -5036,6 +5163,7 @@ void SaveStrategy_Molotov(STRATEGYBLOCK* sbPtr)
 **-------------------------*/
 
 
+// What the Predator's disc is saved as: its time, whether it is to destroy itself, is stuck or has bounced, how often it bounced, the names of its last target, of the last thing it damaged and of its target, its integrity and damage block and its dynamics block.
 typedef struct predator_disc_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -5066,10 +5194,13 @@ static constexpr SaveLayoutRegion kPredatorDiscRegions[] =
 	SAVE_LAYOUT_NEST(PREDATOR_DISC_SAVE_BLOCK, SBDamageBlock, 60, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(PREDATOR_DISC_SAVE_BLOCK, dynamics, 76),
 };
+// The layout of the disc's saved block as it is on this build, for the save-layout checks.
 static constexpr SaveLayoutKind kSaveLayoutPredatorDiscLocal = SAVE_LAYOUT_KIND(PREDATOR_DISC_SAVE_BLOCK, 404, kPredatorDiscRegions);
+// The layout of the disc's saved block that the save-layout checks use, shared with the other files.
 extern const SaveLayoutKind kSaveLayoutPredatorDisc = kSaveLayoutPredatorDiscLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutPredatorDiscLocal), "PREDATOR_DISC_SAVE_BLOCK's save layout map is not sound");
 
+// LoadStrategy_PredatorDisc: Makes the Predator's disc again from a save. It is ignored if the block is not the right size. Its target is found by the name saved, and kept only if that is something with a place in the world; its saved dynamics go through the checks every object's do (Save_RestoreDynamics).
 void LoadStrategy_PredatorDisc(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -5122,6 +5253,7 @@ void LoadStrategy_PredatorDisc(SAVE_BLOCK_STRATEGY_HEADER* header)
 	}
 }
 
+// SaveStrategy_PredatorDisc: Writes the Predator's disc into a save.
 void SaveStrategy_PredatorDisc(STRATEGYBLOCK* sbPtr)
 {
 	PREDATOR_DISC_SAVE_BLOCK *block;
@@ -5160,6 +5292,7 @@ void SaveStrategy_PredatorDisc(STRATEGYBLOCK* sbPtr)
 ** Load/Save speargun bolt **
 **-------------------------*/
 
+// What a speargun bolt is saved as: its time, its facing and place, what it is stuck in and whether it passed through a fragment, whether it is stuck and its dynamics block.
 typedef struct spear_bolt_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -5186,7 +5319,9 @@ static constexpr SaveLayoutRegion kSpearBoltRegions[] =
 	SAVE_LAYOUT_BITS_AFTER(SPEAR_BOLT_SAVE_BLOCK, SpearThroughFragment, dynamics, 88, 0x1u),
 	SAVE_LAYOUT_DYNAMICS(SPEAR_BOLT_SAVE_BLOCK, dynamics, 92),
 };
+// The layout of the spear bolt's saved block as it is on this build, for the save-layout checks.
 static constexpr SaveLayoutKind kSaveLayoutSpearBoltLocal = SAVE_LAYOUT_KIND(SPEAR_BOLT_SAVE_BLOCK, 420, kSpearBoltRegions);
+// The layout of the spear bolt's saved block that the save-layout checks use, shared with the other files.
 extern const SaveLayoutKind kSaveLayoutSpearBolt = kSaveLayoutSpearBoltLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutSpearBoltLocal), "SPEAR_BOLT_SAVE_BLOCK's save layout map is not sound");
 
@@ -5235,6 +5370,7 @@ void LoadStrategy_SpearBolt(/*SAVE_BLOCK_HEADER*/SAVE_BLOCK_STRATEGY_HEADER* hea
 	}
 }
 
+// SaveStrategy_SpearBolt: Writes a speargun bolt into a save.
 void SaveStrategy_SpearBolt(STRATEGYBLOCK* sbPtr)
 {
 	SPEAR_BOLT_SAVE_BLOCK *block;
@@ -5259,6 +5395,7 @@ void SaveStrategy_SpearBolt(STRATEGYBLOCK* sbPtr)
 	SaveHierarchy(&behav->HierarchicalFragment);
 }
 
+// What a marine's disc is saved as: its time, whether it has bounced and how often, its integrity and damage block and its dynamics block.
 typedef struct frisbee_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -5282,10 +5419,13 @@ static constexpr SaveLayoutRegion kFrisbeeRegions[] =
 	SAVE_LAYOUT_NEST(FRISBEE_SAVE_BLOCK, SBDamageBlock, 36, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(FRISBEE_SAVE_BLOCK, dynamics, 52),
 };
+// The layout of the disc's saved block as it is on this build, for the save-layout checks.
 static constexpr SaveLayoutKind kSaveLayoutFrisbeeLocal = SAVE_LAYOUT_KIND(FRISBEE_SAVE_BLOCK, 380, kFrisbeeRegions);
+// The layout of the disc's saved block that the save-layout checks use, shared with the other files.
 extern const SaveLayoutKind kSaveLayoutFrisbee = kSaveLayoutFrisbeeLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutFrisbeeLocal), "FRISBEE_SAVE_BLOCK's save layout map is not sound");
 
+// LoadStrategy_Frisbee: Makes a marine's disc again from a save. It is ignored if the block is not the right size. It is made at a starting place, and its saved dynamics go through the checks every object's do (Save_RestoreDynamics).
 void LoadStrategy_Frisbee(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -5327,6 +5467,7 @@ void LoadStrategy_Frisbee(SAVE_BLOCK_STRATEGY_HEADER* header)
 	}
 }
 
+// SaveStrategy_Frisbee: Writes a marine's disc into a save.
 void SaveStrategy_Frisbee(STRATEGYBLOCK* sbPtr)
 {
 	FRISBEE_SAVE_BLOCK *block;
@@ -5353,6 +5494,7 @@ void SaveStrategy_Frisbee(STRATEGYBLOCK* sbPtr)
 	Save_SoundState(&behav->soundHandle);
 }
 
+// InitialiseFrisbeeBoltBehaviourKernel: Makes the energy bolt of the marine's disc launcher at a place and a facing, with its damage and a factor that scales its blast. Gives its strategy block, or none if there is no room.
 STRATEGYBLOCK* InitialiseFrisbeeBoltBehaviourKernel(VECTORCH *position,MATRIXCH *orient, int player, DAMAGE_PROFILE *damage, int factor) {
 
 	DISPLAYBLOCK *dispPtr;
@@ -5451,6 +5593,7 @@ STRATEGYBLOCK* InitialiseFrisbeeBoltBehaviourKernel(VECTORCH *position,MATRIXCH 
 	return dispPtr->ObStrategyBlock;
 }
 
+// FrisbeeEnergyBoltBehaviour: What the disc launcher's energy bolt does each frame: leaves its trail, and when it hits something or its time is up, harms it and what is near, makes its plasma burst, tells other machines and removes itself.
 extern void FrisbeeEnergyBoltBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -5550,6 +5693,7 @@ extern void FrisbeeEnergyBoltBehaviour(STRATEGYBLOCK *sbPtr)
 
 }
 
+// LoadStrategy_FrisbeeEnergyBolt: Makes the disc launcher's energy bolt again from a save. It is ignored if the block is not the right size or its place is not one the level has, and its dynamics go through the checks every object's do.
 void LoadStrategy_FrisbeeEnergyBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -5575,6 +5719,7 @@ void LoadStrategy_FrisbeeEnergyBolt(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsGravityOff);
 }
 
+// SaveStrategy_FrisbeeEnergyBolt: Writes the disc launcher's energy bolt into a save.
 void SaveStrategy_FrisbeeEnergyBolt(STRATEGYBLOCK* sbPtr)
 {
 	CASTER_BOLT_BEHAV_BLOCK* behav;

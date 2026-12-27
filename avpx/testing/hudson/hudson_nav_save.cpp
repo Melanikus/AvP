@@ -1,19 +1,22 @@
-// See hudson_nav_save.h. Written 2026-11-05 by Melanikus for the AvP port.
+// See hudson_nav_save.h. Written 2026-11-05 for the AvP port.
 #include "hudson_nav_save.h"
 #include "plain_write.h"   // a file is written only through PlainWrite_FOpen, never through a link (card 6, Tao 1)
 
 #include <stdarg.h>
 #include <string.h>
 
+// Makes a file that is not open.
 HudsonNavSaveFile::HudsonNavSaveFile() : file(0), bytes(0), most(0), why(0)
 {
 }
 
+// Closes the file if it is still open.
 HudsonNavSaveFile::~HudsonNavSaveFile()
 {
 	Close();
 }
 
+// Starts a new file at path, emptying any left by an earlier run, which will stop at mostBytes. False if it cannot be opened. Only plain files are written, never through a link.
 bool HudsonNavSaveFile::Open(const char *path, long mostBytes)
 {
 	Close();
@@ -31,6 +34,7 @@ bool HudsonNavSaveFile::Open(const char *path, long mostBytes)
 	return file != 0;
 }
 
+// Adds a line, cut to kHudsonNavSaveMostLine characters. It stops being written at the size limit or at the first time the disk says no.
 void HudsonNavSaveFile::Line(const char *format, ...)
 {
 	if (!file)
@@ -79,6 +83,7 @@ void HudsonNavSaveFile::Line(const char *format, ...)
 	bytes += length;
 }
 
+// Puts what has been written on the disk, so that a run that dies part way still leaves it all up to here.
 void HudsonNavSaveFile::Flush()
 {
 	if (file && fflush(file) != 0)
@@ -89,6 +94,7 @@ void HudsonNavSaveFile::Flush()
 	}
 }
 
+// Closes the file.
 void HudsonNavSaveFile::Close()
 {
 	if (file)

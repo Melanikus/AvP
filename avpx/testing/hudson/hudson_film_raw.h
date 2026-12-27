@@ -2,7 +2,7 @@
 // tests/hudson_film_raw_read.h (moved there 2026-12-18: the game only writes a film, and the converter and the tests read it).
 //
 // WHY A FILE OF OUR OWN. On Windows a Hudson run films itself with Media Foundation (hudson_video_writer.cpp) into an MP4. Linux has no such writer in the
-// system and the game takes no library for one ("No dependencies other than opengl, we write our own stuff"), so a Linux run writes the pictures as they are
+// system and the game takes no library for one (it depends on nothing but OpenGL, and writes the rest itself), so a Linux run writes the pictures as they are
 // (avpx/platform/linux/hudson_film_raw_posix.cpp), and a small program on Windows (tests/avpx_raw_to_mp4_test.cpp) hands them to the game's own film writer to make the MP4.
 //
 // THE FILE (film.avpxraw; the format is fixed by the lead). A header of 32 bytes, then frameCount pictures one after another. Every number is 4 bytes, the
@@ -25,14 +25,19 @@
 #include <string.h>
 #include <string>
 
+// The size of a raw film file's header, in bytes.
 static const uint32_t kHudsonFilmRawHeaderBytes = 32;
+// The most pixels a raw film's picture may have across or down. A header that claims more is refused.
 static const uint32_t kHudsonFilmRawMostSide = 16384;
+// The most pictures a second a raw film may say it has.
 static const uint32_t kHudsonFilmRawMostPerSecond = 120;
+// Flag bit 0: the pictures' rows go from the bottom up, as the card gives them.
 static const uint32_t kHudsonFilmRawFlagBottomUp = 1;
 // flags bit 1 (added 2026-12-15 for a film too long for one file): the film goes on in the next file, named by HudsonFilmRaw_PartPath. Every file of a film made in parts
 // has it set but the last, and each file's header counts that file's own pictures. The Linux writer makes parts only when it is asked to (AVPX_FILM_PARTS).
 static const uint32_t kHudsonFilmRawFlagContinues = 2;
 
+// What a raw film's header says: the size of its pictures, how many a second, how many there are (0 for not said), and the flags.
 struct HudsonFilmRawHeader
 {
 	uint32_t width, height;
@@ -41,6 +46,7 @@ struct HudsonFilmRawHeader
 	uint32_t flags;
 };
 
+// Writes a number as four bytes, the smallest part first.
 inline void HudsonFilmRaw_Put32(uint8_t *at, uint32_t value)
 {
 	at[0] = (uint8_t)(value & 0xFF);
@@ -49,6 +55,7 @@ inline void HudsonFilmRaw_Put32(uint8_t *at, uint32_t value)
 	at[3] = (uint8_t)((value >> 24) & 0xFF);
 }
 
+// Writes a header of kHudsonFilmRawHeaderBytes bytes: the file's marker, then the numbers, then a last word of 0.
 inline void HudsonFilmRaw_PutHeader(uint8_t *out, const HudsonFilmRawHeader &header)
 {
 	memcpy(out, "AVPXRAW1", 8);

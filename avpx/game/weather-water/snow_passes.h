@@ -1,6 +1,6 @@
 // snow_passes.h: THE SNOW'S PASSES, each one that can be left out for a look. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// Asked for in these words (relayed): "Are we like... still running old stuff?", "Some shader pass we never disabled?", "Have D&D actually check it".
+// THE QUESTION THIS ANSWERS: is an old pass still running that was never turned off?
 // Every pass that draws the snow or the flood each frame is named here: the ground (the cut's mesh with the cut, else each map's own ground), the walls
 // (the side snow), the flood (the water, drawn on each map's own ground), the strips (the bridge strips), the balls and the drips. Each one says in the
 // log, the first frame it draws, how many triangles it drew and what it reads (flood_snow_draw.cpp, d3d_render.cpp). -dev -rendersnowoff=<names>

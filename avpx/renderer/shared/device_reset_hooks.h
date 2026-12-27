@@ -1,8 +1,8 @@
-// device_reset_hooks.h: what else lives on the card alone, let go before the device is reset. Written 2026-11-23 by Melanikus (Frost) for the AvP port.
+// device_reset_hooks.h: what else lives on the card alone, let go before the device is reset. Written 2026-11-23 for the AvP port.
 //
 // When Direct3D loses its device (another program takes the screen, the window is resized, the computer sleeps), everything on the card alone
 // (D3DPOOL_DEFAULT) has to be let go before the device can be reset: Direct3D refuses the reset while one such thing is held (D3DERR_INVALIDCALL), and the
-// game then stays lost, every frame (Drake's second hole in the level editor's live picker panes' safety case). The game's own (its card-only textures,
+// game then stays lost, every frame (a second hole in the level editor's live picker panes' safety case). The game's own (its card-only textures,
 // vertex and index buffers, queries) are let go by d3_func.cpp ReleaseVolatileResources itself. A part of the program the game knows nothing of adds a hook
 // here for its own: the level editor's live picker panes keep their atlas's depth surface and the state block that holds the device's settings this way.
 // ReleaseVolatileResources calls every hook first, before the game's own are let go. Each owner makes its own again when it next draws (Direct3D allows that

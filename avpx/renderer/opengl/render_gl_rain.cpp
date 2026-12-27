@@ -20,16 +20,21 @@
 #include <string.h>
 #include <vector>
 
+// The game's record of the view being drawn (view, eye place and the rest)
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
+// How long the last frame took, in the game's time units
 extern int NormalFrameTime;
 extern float ViewMatrix[12];   // the camera's view of the level for this frame (kshape.cpp)
 
+// What rain keeps for itself: its program, its buffer of drops and the sink that gathers them
 namespace
 {
 	// A corner as rain.vsh.glsl reads it (RainWorldCorner, avpx_rain_card.h)
 	RenderGLCard::Input const kInputs[3] = { { "Column", 4, 0 }, { "Drop", 4, 16 }, { "Door", 3, 32 } };
 
+	// The program that moves and draws a drop (rain.vsh.glsl with pixel.psh.glsl)
 	RenderGLCard::Program program;
+	// The level's drops on the card, made once a level
 	RenderGLCard::Corners drops;
 	bool tried = false;   // the level's drops were made, or tried and refused: not tried again this level
 
@@ -39,6 +44,7 @@ namespace
 	public:
 		std::vector<RainWorldCorner> corners;
 
+		// Gives the maker room for the drops: bytes must be a whole number of corners and no more than a buffer here may hold. Gives back 0 when it is not.
 		RainWorldCorner *Begin(uint32_t bytes)
 		{
 			if (bytes == 0 || bytes % sizeof(RainWorldCorner) != 0 || bytes > RenderGLCard::kMostBufferBytes)
@@ -50,18 +56,21 @@ namespace
 			return corners.data();
 		}
 
+		// The maker is done; nothing more to do because the card is given the corners afterwards
 		void End()
 		{
 		}
 	};
 }
 
+// Lets go of the level's drops and allows them to be made again for the next level
 void AvPxRainGL_Forget()
 {
 	drops.Release();
 	tried = false;
 }
 
+// Makes the level's drops (pool of them) and sends them to the card, once a level. Does nothing when they are made or tried already, when pool is not above 0, or when OpenGL cannot be called; says in the log what was refused.
 void AvPxRainGL_Make(int pool)
 {
 	if (drops.IsMade() || tried || pool <= 0 || !RenderGLCard::Ready())

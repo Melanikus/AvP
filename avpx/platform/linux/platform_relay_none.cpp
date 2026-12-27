@@ -20,6 +20,7 @@
 
 #include <string.h>
 
+// The words a refusal gives: this build has no network
 static const char kNoNetworkWords[] = "this build has no network";
 
 // ---- A host's game: nothing is listed, so there is nothing to tell the list and nothing to take off it
@@ -27,22 +28,27 @@ void RelayList_HostIdentity(const uint8_t[kNetIdentityIdBytes])
 {
 }
 
+// A host's room is opened: nothing is listed, so nothing is told
 void RelayList_HostRoomOpened(const char *, const char[kRelayCodeLetters], const uint8_t[kRelayListSecretBytes], uint64_t, int, const SessionDescription &)
 {
 }
 
+// A host's room is kept: nothing is listed, so nothing is told
 void RelayList_HostKept(const uint8_t[kRelayListSecretBytes], uint64_t, int)
 {
 }
 
+// A host's session changed: nothing is listed, so nothing is told
 void RelayList_HostSessionNow(const SessionDescription &)
 {
 }
 
+// A host's room is closed: nothing is listed, so nothing is taken off
 void RelayList_HostRoomClosed(void)
 {
 }
 
+// The game is quitting: nothing is listed, so nothing to take off
 void RelayList_BeforeQuitting(unsigned int)
 {
 }
@@ -53,11 +59,13 @@ int RelayList_LineCount(void)
 	return 0;
 }
 
+// No line of servers.cfg was refused: 0
 int RelayList_RefusedLineCount(void)
 {
 	return 0;
 }
 
+// There is no refused line to give; the outputs are cleared
 bool RelayList_RefusedLineAt(int, int *lineNumber, const char **words)
 {
 	if (lineNumber != NULL)
@@ -79,6 +87,7 @@ const char *RelayList_FileWords(void)
 	return kNoNetworkWords;
 }
 
+// This build does not play online: false
 bool RelayList_PlaysOnline(void)
 {
 	return false;
@@ -89,6 +98,7 @@ void RelayList_FindGames(void)
 {
 }
 
+// No game is found: none listed, the count is 0
 bool RelayList_FoundAllGames(RelayListServerGame *, int *count)
 {
 	if (count != NULL)
@@ -110,15 +120,18 @@ bool RelayList_LineNow(int, RelayListLineNow *out)
 	return false;
 }
 
+// No password: NULL
 char *RelayList_PasswordTextOn(int)
 {
 	return NULL;
 }
 
+// Nothing to say about a refused password
 void RelayList_PasswordRefusedOn(int)
 {
 }
 
+// No line to agree to: the output is wiped, false
 bool RelayList_LineToAgreeAt(int, RelayListLineToAgree *out)
 {
 	if (out != NULL)
@@ -129,6 +142,7 @@ bool RelayList_LineToAgreeAt(int, RelayListLineToAgree *out)
 	return false;
 }
 
+// Nothing is agreed to: false
 bool RelayList_AgreeToTheLineAt(int)
 {
 	return false;
@@ -150,6 +164,7 @@ bool RelayList_RelayOf(int, uint32_t *address, int *port)
 	return false;
 }
 
+// No relay keys can be had: false
 bool RelayList_AskForRelayKeysOn(int, const char *)
 {
 	return false;
@@ -204,11 +219,13 @@ int RelayList_AnsweredLines(int *, int)
 	return 0;
 }
 
+// This build hosts nothing: false
 bool RelayList_HostOn(int)
 {
 	return false;
 }
 
+// No hosting line: -1
 int RelayList_HostLine(void)
 {
 	return -1;

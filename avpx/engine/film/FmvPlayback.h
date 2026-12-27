@@ -1,6 +1,6 @@
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   says how big a film's ring of sound has to be, so a film with very little sound can't freeze
-// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port:
+// Modified 2026-11-30 for the AvP port:
 //   a film's own clock, which says when each frame is due (FmvPlayback_FrameDueMs)
 #ifndef _FmvPlayback_h_
 #define _FmvPlayback_h_
@@ -12,6 +12,7 @@
 #include "AudioStreaming.h"
 #include "TextureManager.h"
 
+// What a film's calls give back: all well, no such file, or an error.
 enum fmvErrors
 {
 	FMV_OK,
@@ -20,6 +21,7 @@ enum fmvErrors
 };
 
 /* structure holds pointers to y, u, v channels */
+// A picture as three planes: the pointers, and each plane's width, height and pitch.
 typedef struct _OggPlayYUVChannels 
 {
 	unsigned char * ptry;
@@ -34,6 +36,7 @@ typedef struct _OggPlayYUVChannels
 } OggPlayYUVChannels;
 
 /* structure holds pointers to y, u, v channels */
+// A picture as bytes of colour: the pointer, its width, height and pitch.
 typedef struct _OggPlayRGBChannels 
 {
 	unsigned char * ptro;
@@ -42,6 +45,7 @@ typedef struct _OggPlayRGBChannels
 	int				rgb_pitch;
 } OggPlayRGBChannels;
 
+// Turns a picture of three planes into bytes of colour, two pixels along a row at a time, each colour held to 0 to 255.
 void oggplay_yuv2rgb(OggPlayYUVChannels * yuv, OggPlayRGBChannels * rgb);
 
 
@@ -61,7 +65,7 @@ inline uint32_t FmvPlayback_RingSize(uint32_t frameSoundSize, uint32_t streamBuf
 // of sound (a 15-frames-a-second film's frame, 66.67 ms of it), and the sound plays at its own rate, so the frames have to come at exactly
 // that rate on average, or the sound already decoded ahead of what's playing (about a second, at the start) is used up, and the sound runs
 // dry while the picture goes on. Before, each frame waited 1000 / (whole frames a second) ms less the time it took to decode, from when it
-// started: 66 ms for 66.67 ms of sound, and every wait a little longer than asked for (the owner, 2026-11-30: his film's sound died at about
+// started: 66 ms for 66.67 ms of sound, and every wait a little longer than asked for (2026-11-30: a film's sound died at about
 // 2:20 in AvPx, its picture on). Waiting until each frame's own time on this clock instead means a late frame is made up on the next one.
 // A frame rate below 1 (or not a number) is played at 1 frame a second, as the decoding thread does.
 inline uint64_t FmvPlayback_FrameDueMs(uint32_t frame, float frameRate)

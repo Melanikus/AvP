@@ -1,9 +1,9 @@
 /* KJL 14:30:27 06/05/98 - weapon targeting code */
 // AvP port by Barry Duncan.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the smart gun can see the M79's grenades, like other grenades;
 //   a ghost of an NPC can be locked on to as the real one can, in a game that plays as single player
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the smart gun's target filter only reads characters whose data it knows how to read
 #include "3dc.h"
 #include "module.h"
@@ -53,31 +53,49 @@
 *                                       G L O B A L S                                       *
 *****************************************************************************************KJL*/
 
+// SmartTarget_GetCofM: Where the smart gun aims at a target, as a place in view space (defined further down).
 void SmartTarget_GetCofM(DISPLAYBLOCK *target,VECTORCH *viewSpaceOutput);
+// GetTargetingPointOfObject: Where to aim at an object that is near: its chest when it has one, or else the middle of its shape (defined further down).
 void GetTargetingPointOfObject(DISPLAYBLOCK *objectPtr, VECTORCH *targetPtr);
 
+// Defined in view.cpp: how many objects are on the screen this frame.
 extern int NumOnScreenBlocks;
+// Defined in view.cpp: the objects on the screen this frame.
 extern DISPLAYBLOCK *OnScreenBlockList[];
+// Defined in weapons.cpp: what the player's gun is pointing at now.
 extern struct Target PlayersTarget;
+// Defined in weapons.cpp: the direction the gun's muzzle points, in view space, not normalised.
 extern VECTORCH GunMuzzleDirectionInVS;
+// Defined in weapons.cpp: the direction the gun's muzzle points, in world space, normalised.
 extern VECTORCH GunMuzzleDirectionInWS;
+// Defined in weapons.cpp: how many shots of the present burst have been fired.
 extern int Weapon_ThisBurst;
 
 /* stuff to do with where a gun is pointing */
 extern fixed_t GunMuzzleSightX, GunMuzzleSightY;
 /* In 16.16 for smoothness. On-screen coords indicating to where the gun's muzzle is pointing */
 
+// Where the smart gun's sight is on the screen, how far down, in fixed point; SmartTargetSightX is across.
 fixed_t SmartTargetSightX, SmartTargetSightY;
+// Whether the smart gun is following an object now.
 char CurrentlySmartTargetingObject;
+// The object the smart gun is following now.
 DISPLAYBLOCK *SmartTarget_Object;
+// The object the smart gun was following on the frame before.
 DISPLAYBLOCK *Old_SmartTarget_Object;
 
+// CalculateWhereGunIsPointing: Works out the direction of the gun's muzzle in view space and in world space from where the sight is on the screen, with the judder of a rapid-firing gun added (defined further down).
 void CalculateWhereGunIsPointing(TEMPLATE_WEAPON_DATA *twPtr, PLAYER_WEAPON_DATA *weaponPtr);
+// CalculatePlayersTarget: Works out what the player's gun is pointing at: the direction of the muzzle, then the first thing along it, its distance and the section of its model, kept in PlayersTarget (defined further down).
 void CalculatePlayersTarget(TEMPLATE_WEAPON_DATA *twPtr, PLAYER_WEAPON_DATA *weaponPtr);
+// SmartTarget_GetNewTarget: Picks what the smart gun follows: from the objects on the screen that the filter allows, the nearest that can be seen; none when nothing qualifies (defined further down).
 DISPLAYBLOCK *SmartTarget_GetNewTarget(void);
+// SmartTarget_TargetFilter: Whether the smart gun or the Predator's shoulder cannon may follow this creature, which for the Predator's weapons depends on the vision mode it is in (defined further down).
 int SmartTarget_TargetFilter(STRATEGYBLOCK *candidate);
+// PrintDebuggingText: Defined in io.cpp: prints a line of text, like printf, in the debug text on the screen.
 int PrintDebuggingText(const char* t, ...);
 
+// CalculateWhereGunIsPointing: Works out the direction of the gun's muzzle in view space and in world space from where the sight is on the screen, with the judder of a rapid-firing gun added.
 void CalculateWhereGunIsPointing(TEMPLATE_WEAPON_DATA *twPtr, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	VIEWDESCRIPTORBLOCK *VDBPtr = ActiveVDBList[0];
@@ -92,7 +110,7 @@ void CalculateWhereGunIsPointing(TEMPLATE_WEAPON_DATA *twPtr, PLAYER_WEAPON_DATA
 	GunMuzzleDirectionInVS.vz = 65536;
 	GunMuzzleDirectionInVS.vx = 
 		(GunMuzzleSightX-(ScreenDescriptorBlock.SDB_Width<<15))/(VDBPtr->VDB_ProjX);
-	// Modified 2026-11-09 by Melanikus for the AvP port (#179): the 3/4 is back, as the 1999 game has it. SmartTarget (below) puts a
+	// Modified 2026-11-09 for the AvP port: the 3/4 is back, as the 1999 game has it. SmartTarget (below) puts a
 	// sight's height on the screen at 4/3 of the plain sum, so turning the sight back into a direction takes that 4/3 off again. With the
 	// 3/4 left out, a smart gun or plasma caster locked on a target above or below the middle of the screen aimed 4/3 too steeply, and
 	// missed by more the further up or down the target was.
@@ -174,6 +192,7 @@ void CalculateWhereGunIsPointing(TEMPLATE_WEAPON_DATA *twPtr, PLAYER_WEAPON_DATA
 	Normalise(&GunMuzzleDirectionInWS);
 }
 
+// CalculatePlayersTarget: Works out what the player's gun is pointing at: the direction of the muzzle, then the first thing along it, its distance and the section of its model, kept in PlayersTarget.
 void CalculatePlayersTarget(TEMPLATE_WEAPON_DATA *twPtr, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	CalculateWhereGunIsPointing(twPtr,weaponPtr);
@@ -228,7 +247,7 @@ void CalculatePlayersTarget(TEMPLATE_WEAPON_DATA *twPtr, PLAYER_WEAPON_DATA *wea
 		GLOBALASSERT(PlayersTarget.DispPtr->HModelControlBlock==PlayersTarget.HModelSection->my_controller);
 	}
 
-	// Modified 2026-11-06 by Melanikus for the AvP port: only a Predator holding one of these two has sights for other machines to draw (decal.cpp), so nobody else sends them
+	// Modified 2026-11-06 for the AvP port: only a Predator holding one of these two has sights for other machines to draw (decal.cpp), so nobody else sends them
 	if ((AvP.Network!=I_No_Network)
 	   &&(AvP.PlayerType == I_Predator)
 	   &&((weaponPtr->WeaponIDNumber == WEAPON_PRED_RIFLE)
@@ -286,6 +305,7 @@ void CalculatePlayersTarget(TEMPLATE_WEAPON_DATA *twPtr, PLAYER_WEAPON_DATA *wea
 	}
 }
 
+// CalculateFiringSolution: Works out the direction to fire a projectile of this speed from firing_pos so that it hits a target at target_pos that moves at target_vel; false when the target is as fast as the projectile or the two are in the same place.
 BOOL CalculateFiringSolution(VECTORCH* firing_pos,VECTORCH* target_pos, VECTORCH* target_vel, int projectile_speed, VECTORCH* solution)
 {
 	VECTORCH normal; //normal from firer to target
@@ -386,6 +406,7 @@ BOOL CalculateFiringSolution(VECTORCH* firing_pos,VECTORCH* target_pos, VECTORCH
 	return TRUE;
 }
 
+// SmartTarget: Moves the smart gun's sight each frame towards the object it follows, or back to the middle when it follows none, at a speed that depends on speed.
 void SmartTarget(int speed,int projectile_speed)
 {
 	DISPLAYBLOCK *trackedObject;
@@ -552,6 +573,7 @@ void SmartTarget(int speed,int projectile_speed)
 
 #define SMART_TRACKABLE_TARGETS 100
 
+// SmartTarget_GetNewTarget: Picks what the smart gun follows: from the objects on the screen that the filter allows, the nearest that can be seen; none when nothing qualifies.
 DISPLAYBLOCK *SmartTarget_GetNewTarget(void) {
 
 	int a,b,c;
@@ -586,7 +608,7 @@ DISPLAYBLOCK *SmartTarget_GetNewTarget(void) {
 						track_array[a]=objectPtr;
 						a++;
 					} else {
-						/* Arse. Well, I said I didn't like this way. */
+						/* Arse. Well, this way was never liked. */
 					}
 				}
 			}
@@ -650,6 +672,7 @@ DISPLAYBLOCK *SmartTarget_GetNewTarget(void) {
 	return(target);
 }
 
+// SmartTarget_GetCofM: Where the smart gun aims at a target, as a place in view space.
 void SmartTarget_GetCofM(DISPLAYBLOCK *target,VECTORCH *viewSpaceOutput) {
 
 	AVP_BEHAVIOUR_TYPE targetType;
@@ -784,6 +807,7 @@ void SmartTarget_GetCofM(DISPLAYBLOCK *target,VECTORCH *viewSpaceOutput) {
 	}
 }
 
+// SmartTarget_TargetFilter: Whether the smart gun or the Predator's shoulder cannon may follow this creature, which for the Predator's weapons depends on the vision mode it is in.
 int SmartTarget_TargetFilter(STRATEGYBLOCK *candidate)
 {
 	PLAYER_WEAPON_DATA *weaponPtr = &(PlayerStatusPtr->WeaponSlot[PlayerStatusPtr->SelectedWeaponSlot]);
@@ -1055,6 +1079,7 @@ int SmartTarget_TargetFilter(STRATEGYBLOCK *candidate)
 	}
 }
 
+// GetTargetingPointOfObject_Far: Where to aim at an object that may be far: the same as for a near one when it has a display block, or else its position a little lower.
 void GetTargetingPointOfObject_Far(STRATEGYBLOCK *sbPtr, VECTORCH *targetPtr)
 {
 	/* Can we use the near one?  This is a more general shell. */
@@ -1073,6 +1098,7 @@ void GetTargetingPointOfObject_Far(STRATEGYBLOCK *sbPtr, VECTORCH *targetPtr)
 	}
 }
 
+// GetTargetingPointOfObject: Where to aim at an object that is near: its chest when it has one, or else the middle of its shape.
 void GetTargetingPointOfObject(DISPLAYBLOCK *objectPtr, VECTORCH *targetPtr)
 {
 	/* try to look at the centre of the object */

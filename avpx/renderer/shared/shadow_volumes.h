@@ -1,4 +1,4 @@
-// Shadow prisms kept from one frame to the next. Written 2026-11-04 by Melanikus for the AvP port.
+// Shadow prisms kept from one frame to the next. Written 2026-11-04 for the AvP port.
 // See shadow_volumes.cpp for how it works. This file knows nothing about the game or the graphics card, so a test can check it on its own.
 
 #ifndef SHADOW_VOLUMES_H
@@ -24,6 +24,7 @@ struct ShadowVolumeRun
 	int corners;
 };
 
+// The store's sizes: the corners it keeps, the numbers compared for each light, the lights, and the frames between two emptyings.
 enum
 {
 	kShadowVolumeMostCorners = 1200000,    // how many corners can be kept, which is what the graphics card's list has to hold
@@ -53,8 +54,11 @@ void ShadowVolumes_Keep(const ShadowVolumeKey &key, int corners);
 // Starts a new list of what to draw, and adds to it. A run that starts where the last one ended joins it, so one draw covers both.
 // false means the list is full and this run isn't on it.
 void ShadowVolumes_StartRuns();
+// ShadowVolumes_AddRun: adds a run (see above).
 bool ShadowVolumes_AddRun(const ShadowVolumeRun &run);
+// ShadowVolumes_NumRuns: how many runs the list holds.
 int ShadowVolumes_NumRuns();
+// ShadowVolumes_Run: the run at that place, from 0 to ShadowVolumes_NumRuns() - 1.
 const ShadowVolumeRun &ShadowVolumes_Run(int number);
 
 // What the store has been doing, for the log.
@@ -67,6 +71,7 @@ struct ShadowVolumeCounts
 	int cornersInUse;
 	int entriesInUse;
 };
+// ShadowVolumes_TakeCounts: gives the counts so far and starts them again.
 void ShadowVolumes_TakeCounts(ShadowVolumeCounts *counts);
 
 #endif

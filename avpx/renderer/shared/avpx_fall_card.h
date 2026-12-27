@@ -1,7 +1,7 @@
 // avpx_fall_card.h: AvPx's waterfall sheets on the card, for every renderer. Written 2026-12-15 for the AvP port.
 //
 // d3d_render.cpp works out each sheet's numbers (where its lip is, how tall it is, how its picture runs down it, its colour: AvPxFall_DrawOnCard) and hands them to the
-// renderer that draws: Direct3D 9's own code is in d3d_render.cpp, OpenGL's is render_gl_fall.cpp. These are the numbers shaders/waterfall.vsh takes, one sheet each.
+// renderer that draws: Direct3D 9's own code is in d3d_render.cpp, OpenGL's is render_gl_fall.cpp. These are the numbers avpx/shaders/hlsl/waterfall.vsh takes, one sheet each.
 
 #ifndef AVPX_FALL_CARD_H
 #define AVPX_FALL_CARD_H
@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// The numbers of one waterfall sheet: its lip, size, picture, colour and picture number
 struct AvPxFallSheet
 {
 	float place[4];     // x: the lip's start, along it; y: the sheet's top; z: where the sheet stands across the lip; w: 0 when the lip runs along x, 1 when along z

@@ -1,6 +1,6 @@
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   a state message that sets a flag this version doesn't know is refused, where it used to be quietly ignored
-// The kinds of NPC the host runs and tells the other machines about, apart from aliens, which have always had messages of their own. Written 2026-11-06 by Melanikus for the AvP port.
+// The kinds of NPC the host runs and tells the other machines about, apart from aliens, which have always had messages of their own. Written 2026-11-06 for the AvP port.
 //
 // These numbers go over the network, so they mean only what this file says, and don't depend on how the game numbers its behaviours. A number that arrives is treated as hostile:
 // the receiver asks these before using one for anything.
@@ -10,6 +10,7 @@
 #ifndef NPC_KINDS_H
 #define NPC_KINDS_H
 
+// The kinds of NPC the host tells the other machines about; a message's kind is one of these, below kNpcKindCount.
 enum
 {
 	kNpcKindMarine = 0,
@@ -36,6 +37,7 @@ static inline bool NpcFlags_AreKnown(int flags)
 	return (flags & ~kNpcFlagsKnown) == 0;
 }
 
+// Whether a kind from a message is one of the kinds above.
 static inline bool NpcKind_IsKnown(int kind)
 {
 	return kind >= 0 && kind < kNpcKindCount;
@@ -76,6 +78,7 @@ static inline unsigned char NpcCloak_ToByte(int effectiveness)
 	return (unsigned char)(byte > 255 ? 255 : (byte < 1 ? 1 : byte));
 }
 
+// A cloak's strength from its byte: the byte times 256.
 static inline int NpcCloak_FromByte(unsigned char byte)
 {
 	return (int)byte << 8;
@@ -105,6 +108,7 @@ enum
 	kNpcLongestDeathTime = 16 * 65536
 };
 
+// Whether a death's time from a message is one the game plays: more than 0 and at most 16 seconds.
 static inline bool NpcDeathTime_IsGood(int deathTime)
 {
 	return deathTime > 0 && deathTime <= kNpcLongestDeathTime;
@@ -139,6 +143,7 @@ static inline unsigned char NpcDelta_ToByte(int timer)
 	return (unsigned char)((timer > 65535 ? 65535 : timer) >> 8);
 }
 
+// A delta sequence's timer from its byte: the byte times 256.
 static inline int NpcDelta_FromByte(unsigned char byte)
 {
 	return (int)byte << 8;

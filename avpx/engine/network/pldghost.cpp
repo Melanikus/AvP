@@ -1,4 +1,4 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a dead player leaves no gun in a game that plays as single player
 //   a marine holding one of M5's guns has its model and firing sound, and a dropped one has a shape
 //   a ghost of a kind this game can't show, or with a shape it hasn't loaded, isn't made
@@ -7,7 +7,7 @@
 //   a ghost holding a gun this level has no body for keeps the body it has, or isn't made, and a ghost gives back an effect block it can't use
 //   a corpse with no display block stays far
 //   a ghost's new data block is checked before it's cleared, not after
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   each frame, a ghost that waited more than 100 ms for news tells the 10-second report how long, and how far the news moved it
 //   (net_watch.h)
 //   a player's figure's guess between messages is worked out by ghost_guess.h, the same sums moved there so a test can run them
@@ -15,7 +15,7 @@
   Source for Multi-Player ghost object support header
 d  ----------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   angles received from other players are kept between 0 and 4095 before a sine or cosine lookup
 //   a ghost whose model has no elevation animation no longer crashes
 //   the disc and gun flash parts are checked before use; a landed disc no longer reads a part after freeing it
@@ -63,9 +63,9 @@ d  ----------------------------------------------------------------------*/
   External globals
   ----------------------------------------------------------------------*/
 extern int GlobalFrameCounter;
-extern ACTIVESOUNDSAMPLE ActiveSounds[];
-extern DEATH_DATA Alien_Deaths[];
-extern HITLOCATIONTABLE *GetThisHitLocationTable(char *id);
+extern ACTIVESOUNDSAMPLE ActiveSounds[];   // the table of playing sounds (openal_audio.cpp): a ghost's sound is looked up there by its handle
+extern DEATH_DATA Alien_Deaths[];   // the aliens' deaths (deaths.cpp)
+extern HITLOCATIONTABLE *GetThisHitLocationTable(char *id);   // a hit-location table, by its name (weapons.cpp)
 
 extern MATRIXCH Identity_RotMat; /* From HModel.c */
 
@@ -73,10 +73,11 @@ extern MATRIXCH Identity_RotMat; /* From HModel.c */
   Prototypes
   ----------------------------------------------------------------------*/
 
-static void SetPlayerGhostAnimationSequence(STRATEGYBLOCK *sbPtr, int sequence, int special);
-static void InitPlayerGhostAnimSequence(STRATEGYBLOCK *sbPtr);
-static void UpdatePlayerGhostAnimSequence(STRATEGYBLOCK *sbPtr, int sequence, int special);
+static void SetPlayerGhostAnimationSequence(STRATEGYBLOCK *sbPtr, int sequence, int special);   // starts a player ghost's sequence on its model (further down)
+static void InitPlayerGhostAnimSequence(STRATEGYBLOCK *sbPtr);   // a player ghost's first sequence: standing (further down)
+static void UpdatePlayerGhostAnimSequence(STRATEGYBLOCK *sbPtr, int sequence, int special);   // a player ghost is told its sequence, which changes only if it must (further down)
 
+// The sound of an explosion a ghost makes (PlayOtherSound): its place is set each time, and it's heard fully within 15000 and up to 150000 away.
 SOUND3DDATA Ghost_Explosion_SoundData={
 	{0,0,0,},
 	{0,0,0,},
@@ -84,15 +85,15 @@ SOUND3DDATA Ghost_Explosion_SoundData={
 	150000,
 };
 
-void UpdateObjectTrails(STRATEGYBLOCK *sbPtr);
-void CreateMarineHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon);
-void CreateAlienHModel(NETGHOSTDATABLOCK *ghostDataPtr,int alienType);
-void CreatePredatorHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon);
-static void CalculatePosnForGhostAutoGunMuzzleFlash(STRATEGYBLOCK *sbPtr,VECTORCH *position, EULER *orientation);
-void UpdateAlienAIGhostAnimSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);
-void MakePlasmaTrailParticles(DYNAMICSBLOCK *dynPtr, int number);
-void MakeGrenadeTrailParticles(VECTORCH *prevPositionPtr, VECTORCH *positionPtr);
-int ValidTargetForProxMine(STRATEGYBLOCK *obstaclePtr);
+void UpdateObjectTrails(STRATEGYBLOCK *sbPtr);   // a flying ghost's trail of particles, each frame (further down)
+void CreateMarineHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon);   // a marine ghost's model, for the gun it holds (further down)
+void CreateAlienHModel(NETGHOSTDATABLOCK *ghostDataPtr,int alienType);   // an alien ghost's model, for its kind (further down)
+void CreatePredatorHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon);   // a predator ghost's model, for the weapon it holds (further down)
+static void CalculatePosnForGhostAutoGunMuzzleFlash(STRATEGYBLOCK *sbPtr,VECTORCH *position, EULER *orientation);   // where an autogun ghost's muzzle flash goes (further down)
+void UpdateAlienAIGhostAnimSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);   // an alien NPC ghost's sequence (further down)
+void MakePlasmaTrailParticles(DYNAMICSBLOCK *dynPtr, int number);   // a plasma bolt's trail (particle.cpp)
+void MakeGrenadeTrailParticles(VECTORCH *prevPositionPtr, VECTORCH *positionPtr);   // a grenade's smoke trail (particle.cpp)
+int ValidTargetForProxMine(STRATEGYBLOCK *obstaclePtr);   // whether a proximity mine goes off for what it touched (bh_weapon.cpp)
 
 /*-----------------------------------------------------------------------
   Functions...
@@ -231,6 +232,7 @@ void UpdateGhost(STRATEGYBLOCK *sbPtr,VECTORCH *position,EULER *orientation,int 
 	ghostData->integrity = GHOST_INTEGRITY;		
 
 }
+// Each frame, a flying ghost's trail: smoke behind a rocket or a pulse grenade, plasma behind a predator's energy bolt, the dewline behind a smart disc's bolt, four flare sparks behind a smart disc, and smoke behind a grenade.
 void UpdateObjectTrails(STRATEGYBLOCK *sbPtr)
 {
 	NETGHOSTDATABLOCK *ghostDataPtr;
@@ -285,7 +287,7 @@ void UpdateObjectTrails(STRATEGYBLOCK *sbPtr)
 }
 
 
-extern PLAYER_STATUS *PlayerStatusPtr;
+extern PLAYER_STATUS *PlayerStatusPtr;   // the player's own status (player.cpp): a facehugger on this player lets go when its ghost goes
 
 /* removes a ghost */
 void RemoveGhost(STRATEGYBLOCK *sbPtr)
@@ -448,10 +450,12 @@ STRATEGYBLOCK *FindGhost(NetID Id, int obId)
 	return NULL;
 }
 
+extern void Hudson_NetSayARefusedGhost(int kind, int subtype);   // hudson.cpp: a test run's log says which kind of ghost was refused
+
 /* create a new ghost: doesn't do shape animation stuff: this is performed using a
 seperate set of functions */
-extern void Hudson_NetSayARefusedGhost(int kind, int subtype);
-
+// NULL, with nothing made, when position is in no module, the game is short of blocks or memory, or the level hasn't loaded the model or
+// shape the ghost needs (the log says so).
 STRATEGYBLOCK *CreateNetGhost(NetID playerId, int objectId, VECTORCH *position, EULER* orientation, AVP_BEHAVIOUR_TYPE type, unsigned char IOType, unsigned char subtype)
 {
 	int i;
@@ -862,8 +866,9 @@ STRATEGYBLOCK *CreateNetGhost(NetID playerId, int objectId, VECTORCH *position, 
  	return sbPtr;
 }
 
-int UseExtrapolation=1;
+int UseExtrapolation=1;   // whether ghosts are moved on between messages by their speed: 1, they are
 #if EXTRAPOLATION_TEST
+// Each frame, before the dynamics: every player and NPC ghost that's near counts the news that came this frame, for the report (net_watch.h), and is moved on by its speed until the next message comes (GhostGuess_FrameSpeed, ghost_guess.h); one that has stopped stands still.
 void PlayerGhostExtrapolation()
 {
 	int sbIndex = 0;
@@ -959,6 +964,7 @@ void PlayerGhostExtrapolation()
 	}	
 }
 
+// After the dynamics: each player ghost's gun flash follows it, and a player watching another (MultiplayerObservedPlayer) sees from where that ghost now is.
 void PostDynamicsExtrapolationUpdate()
 {
 	int sbIndex = 0;
@@ -1001,7 +1007,8 @@ void PostDynamicsExtrapolationUpdate()
 }
 #endif //EXTRAPOLATION_TEST
 
-extern HIERARCHY_VARIANT_DATA* GetHierarchyAlternateShapeSetCollectionFromLibrary(const char* rif_name, int index);
+extern HIERARCHY_VARIANT_DATA* GetHierarchyAlternateShapeSetCollectionFromLibrary(const char* rif_name, int index);   // one of a model's sets of other parts, by its number (projload.cpp)
+// A marine ghost wears the clothes of its player's place in the game: that place, plus one, picks one of hnpcmarine's sets of other parts, and each part the set names is put on the model.
 void ChangeGhostMarineAccoutrementSet(HMODELCONTROLLER *HModelController, NetID playerId)
 {
 
@@ -1151,6 +1158,7 @@ static SECTION *MarineBodyForGun(int weapon)
 	return root_section;
 }
 
+// A marine ghost's model for the gun it holds (MarineBodyForGun), in its player's clothes, standing, with its muzzle flash's section, its elevation and hit sequences, and the marine's hit table. A gun this level has no model for makes nothing, and the refusal is counted.
 void CreateMarineHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon)
 {
 	SECTION *const root_section = MarineBodyForGun(weapon);
@@ -1210,6 +1218,7 @@ bool AlienModelIsLoaded(int alienType)
 	}
 }
 
+// An alien ghost's model for its kind (a predalien, a praetorian, or the alien), standing, with its elevation sequence off and its kind's hit table. Nothing is made if the level hasn't loaded that model.
 void CreateAlienHModel(NETGHOSTDATABLOCK *ghostDataPtr,int alienType)
 {
 	SECTION *root_section;
@@ -1305,6 +1314,7 @@ static SECTION *PredatorBodyForGun(int weapon)
 	return root_section;
 }
 
+// A predator ghost's model for the weapon it holds (PredatorBodyForGun), standing, with its elevation sequence off, its hit sequence if the model has one, and the predator's hit table. A weapon this level has no model for makes nothing, and the refusal is counted.
 void CreatePredatorHModel(NETGHOSTDATABLOCK *ghostDataPtr, int weapon)
 {
 	SECTION *const root_section = PredatorBodyForGun(weapon);
@@ -1477,6 +1487,7 @@ void MakeGhostNear(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// A ghost that has gone out of sight loses its display block (the other half of MakeGhostNear, above).
 void MakeGhostFar(STRATEGYBLOCK *sbPtr)
 {
 	int i;
@@ -1863,6 +1874,7 @@ Set selects the correct sequence/type, infers the speed and follow-on sequences,
 etc, and sets it.
 ------------------------------------------------------------------------------*/
 #if 0
+// A player ghost's shape animation starts, standing as its species stands.
 static void InitPlayerGhostAnimSequence(STRATEGYBLOCK *sbPtr)
 {
 	NETGHOSTDATABLOCK *ghostData;
@@ -1901,6 +1913,7 @@ static void InitPlayerGhostAnimSequence(STRATEGYBLOCK *sbPtr)
 }
 #endif
 
+// A player ghost is told its sequence by its player's messages: one it's already playing, or a death it has already played, changes nothing; anything else is started (SetPlayerGhostAnimationSequence).
 static void UpdatePlayerGhostAnimSequence(STRATEGYBLOCK *sbPtr, int sequence, int special)
 {
 	NETGHOSTDATABLOCK *ghostData;
@@ -2034,6 +2047,7 @@ static void UpdatePlayerGhostAnimSequence(STRATEGYBLOCK *sbPtr, int sequence, in
 	}
 }
 
+// Starts a player ghost's sequence on its model, by its species and the gun it holds, tweened in. A ghost with no display block only keeps the sequence's number, for when it's seen again.
 static void SetPlayerGhostAnimationSequence(STRATEGYBLOCK *sbPtr, int sequence, int special)
 {
 	NETGHOSTDATABLOCK *ghostData;
@@ -3474,6 +3488,7 @@ void HandlePlayerGhostWeaponSound(STRATEGYBLOCK *sbPtr, int weapon, int firingPr
 	}
 }
 
+// A ghost's gun's up-and-down pose from how far its player looks up or down (0 to 1024 or 3072 to 4095, as NetElevationMadeGood keeps it): the elevation sequence's timer, from 0 at one end to 65535 at the other.
 int ExtractTimerFromElevation(int elevation) {
 	
 	int fake_timer,angle1;
@@ -3508,6 +3523,7 @@ static DELTA_CONTROLLER *GetGhostElevation(HMODELCONTROLLER *controller)
 	return elevation ? elevation : &spareElevation;
 }
 
+// A player ghost's gun follows where its player looks: a marine whose gun has changed gets the new gun's model first; then the elevation sequence is set from the elevation, or turned off where the ghost's sequence has no room for it (dying, dead, a taunt, and the like).
 void HandleWeaponElevation(STRATEGYBLOCK *sbPtr, int elevation, int weapon)
 {
 	NETGHOSTDATABLOCK *ghostDataPtr;
@@ -4035,6 +4051,7 @@ Added for autogun ghost support
 #define AGUNGHOST_FIRINGPOINT_ACROSS	0
 #define AGUNGHOST_FIRINGPOINT_UP		200
 
+// An autogun ghost's muzzle flash: made while it fires, kept at its barrel, and taken away when it stops.
 void HandleGhostAutoGunMuzzleFlash(STRATEGYBLOCK *sbPtr, int firing)
 {
 	NETGHOSTDATABLOCK *ghostData;
@@ -4082,6 +4099,7 @@ void HandleGhostAutoGunMuzzleFlash(STRATEGYBLOCK *sbPtr, int firing)
 	}
 }
 
+// An autogun ghost's sound: the sentry gun's while it fires, then its end, once.
 void HandleGhostAutoGunSound(STRATEGYBLOCK *sbPtr, int firing)
 {
 	NETGHOSTDATABLOCK *ghostData;
@@ -4108,6 +4126,7 @@ void HandleGhostAutoGunSound(STRATEGYBLOCK *sbPtr, int firing)
 	}
 }
 
+// Where an autogun ghost's muzzle flash goes: in front of it, to its side and up by the AGUNGHOST_FIRINGPOINT distances, facing the way it faces.
 static void CalculatePosnForGhostAutoGunMuzzleFlash(STRATEGYBLOCK *sbPtr,VECTORCH *position, EULER *orientation)
 {
 	VECTORCH upNormal = {0,-65536,0};
@@ -4249,6 +4268,7 @@ extern void NetGhostBehaviour(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// A ghost's burning follows what the machine that owns it says: set alight when its messages say so, and put out when they stop saying so.
 void MaintainGhostFireStatus(STRATEGYBLOCK *sbPtr, int IsOnFire)
 {
 	NETGHOSTDATABLOCK *ghostData;
@@ -4279,6 +4299,7 @@ void MaintainGhostFireStatus(STRATEGYBLOCK *sbPtr, int IsOnFire)
 	}
 }
 
+// A death that changes a body's model: its deltas go, the model becomes root's (Transmogrify_HModels), and the death's sequence is tweened in.
 void Engage_Template_Death(STRATEGYBLOCK *sbPtr,SECTION *root,HMODELCONTROLLER *controller,int type, int subtype,
 	int length, int tweening) {
 
@@ -4288,6 +4309,7 @@ void Engage_Template_Death(STRATEGYBLOCK *sbPtr,SECTION *root,HMODELCONTROLLER *
 
 }
 
+// A marine's death on hnpcmarine's template model, from the standing death's pose.
 void Create_Marine_Standing_Template_Death(STRATEGYBLOCK *sbPtr,HMODELCONTROLLER *controller,int type, int subtype,
 	int length, int tweening) {
 
@@ -4306,6 +4328,7 @@ void Create_Marine_Standing_Template_Death(STRATEGYBLOCK *sbPtr,HMODELCONTROLLER
 
 }
 
+// A predator's death on hnpcpredator's template model, from the standing death's pose.
 void Create_Predator_Standing_Template_Death(STRATEGYBLOCK *sbPtr,HMODELCONTROLLER *controller,int type, int subtype,
 	int length, int tweening) {
 
@@ -4415,6 +4438,7 @@ void KillGhost(STRATEGYBLOCK *sbPtr,int objectId)
 //	KillRandomSections(ghostData->HModelController.section_data,(ONE_FIXED>>2));
 }
 
+// A corpse ghost's death, by the death's code from the machine that owns it: its model becomes its species' template (whole, or trimmed to it), and the death's sequence plays. A code that isn't one gives the first death (GetThisDeath_FromCode).
 extern void ApplyGhostCorpseDeathAnim(STRATEGYBLOCK *sbPtr,int deathId)
 {
 	extern DEATH_DATA Marine_Deaths[];
@@ -4495,6 +4519,7 @@ extern void ApplyGhostCorpseDeathAnim(STRATEGYBLOCK *sbPtr,int deathId)
 	
 }
 
+// The same for this machine's own corpse (a NETCORPSEDATABLOCK), by its death's code.
 extern void ApplyCorpseDeathAnim(STRATEGYBLOCK *sbPtr,int deathId)
 {
 	extern DEATH_DATA Marine_Deaths[];
@@ -4571,6 +4596,7 @@ extern void ApplyCorpseDeathAnim(STRATEGYBLOCK *sbPtr,int deathId)
 	
 }
 
+// An alien NPC ghost dies as the host says: one that's only valid far away just goes; otherwise its sounds stop, its flash goes, and it becomes a corpse with the death its code names.
 extern void KillAlienAIGhost(STRATEGYBLOCK *sbPtr,int death_code,int death_time,int GibbFactor) {
 
 	NETGHOSTDATABLOCK *ghostData;
@@ -4661,6 +4687,7 @@ extern void KillAlienAIGhost(STRATEGYBLOCK *sbPtr,int death_code,int death_time,
 
 }
 
+// A death for this player's own body: one of eight at random, its code even when crouched and the odd one after it when standing.
 int Deduce_PlayerDeathSequence(void) {
 
 	int a;
@@ -4675,6 +4702,7 @@ int Deduce_PlayerDeathSequence(void) {
 
 }
 
+// Which death this player's marine corpse plays, from the damage that killed it, how much of it there was and where it came from: the death's code.
 int Deduce_PlayerMarineDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,int multiple,VECTORCH* incoming)
 {
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
@@ -4812,6 +4840,7 @@ int Deduce_PlayerMarineDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage
 	}
 }
 
+// Which death this player's alien corpse plays, from the damage that killed it, how much of it there was and where it came from: the death's code.
 int Deduce_PlayerAlienDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,int multiple,VECTORCH* incoming)
 {
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
@@ -4905,6 +4934,7 @@ int Deduce_PlayerAlienDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,
 	
 }
 
+// Which death this player's predator corpse plays, from the damage that killed it, how much of it there was and where it came from: the death's code.
 int Deduce_PlayerPredatorDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* damage,int multiple,VECTORCH* incoming)
 {
 	PLAYER_STATUS *playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
@@ -5017,6 +5047,7 @@ int Deduce_PlayerPredatorDeathSequence(STRATEGYBLOCK* sbPtr,DAMAGE_PROFILE* dama
 	
 }
 
+// This player's own corpse as it dies: a body where the player stands, with its species' model (a marine's for its gun), and, outside the mode that plays as single player, the marine's gun left as a pickup this player can't see until they start again.
 STRATEGYBLOCK *MakeNewCorpse()
 {
 	int i;
@@ -5328,6 +5359,7 @@ STRATEGYBLOCK *MakeNewCorpse()
 	return(sbPtr);
 }
 
+// An alien NPC ghost's sequence, as the host says: one it's playing already only changes speed (when not tweening); another starts, tweened in if tweeningtime says so.
 void UpdateAlienAIGhostAnimSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime)
 {
 
@@ -5415,6 +5447,7 @@ void UpdateAlienAIGhost(STRATEGYBLOCK *sbPtr,VECTORCH *position,EULER *orientati
 	ghostData->integrity = GHOST_INTEGRITY;		
 }
 
+// A smart disc ghost becomes the disc's ammunition, a pickup: it stops, and its model becomes its disc's plain shape.
 void Convert_DiscGhost_To_PickupGhost(STRATEGYBLOCK *sbPtr) {
 
 	DYNAMICSBLOCK *dynPtr = sbPtr->DynPtr;
@@ -5468,6 +5501,7 @@ void Convert_DiscGhost_To_PickupGhost(STRATEGYBLOCK *sbPtr) {
 
 
 
+// A player ghost flinches: the hit sequence its message named plays on its model, if the model has it.
 void PlayHitDeltaOnGhost(STRATEGYBLOCK *sbPtr,char delta_seq,char delta_sub_seq)
 {
 	DELTA_CONTROLLER *hitdelta;
@@ -5492,6 +5526,7 @@ void PlayHitDeltaOnGhost(STRATEGYBLOCK *sbPtr,char delta_seq,char delta_sub_seq)
 	
 }
 
+// A sound a ghost's owner said to play, where it was played: an explosion's at Ghost_Explosion_SoundData's range, any other at the sound's own.
 void PlayOtherSound(enum soundindex SoundIndex, VECTORCH *position, int explosion) {
 
 	if (explosion) {

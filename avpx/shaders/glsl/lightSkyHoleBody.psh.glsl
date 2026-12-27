@@ -1,6 +1,7 @@
-// lightSkyHoleBody.psh.glsl: a black hole that is not the map's sun, on the sky, for the OpenGL 3.3 core renderer. Written 2026-12-15 for the
-// AvP port. It is shaders/lightSkyHoleBody.psh (HLSL) line for line, and that file says what the pass draws and why, with every register of
-// it: change a number there and here together.
+// lightSkyHoleBody.psh.glsl: Draws a black hole that is not the map's sun (a system can hold two) on the sky, with the look of the editor's hole ball (holeLook.fxh): its shadow hides what is behind it and its disc's light is added; it bends no sky.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightSkyHoleBody.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the second hole would be drawn as an ordinary ball.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightSkyHoleBody.psh.glsl for the effect lightSkyHoleBody (made in avpx/renderer/shared/render_start.cpp).
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - Pictures by register: FrameAfterSun (s6) is Tex6. OpenGL drew it, so it is read at the place the HLSL means (lightShapes.fxh.glsl,
@@ -16,15 +17,19 @@
 uniform vec4 HoleHere;   // register(c16): .x how far its gas has turned, 0 to under 1. .y its disc's tilt, its rise for one unit across. .z how
                          // many times its colour its disc is drawn, less 1. .w its shadow's radius as a share of the angle of its drawn half-width
 
+// kGlowEnd: how far its soft glow reaches, in shadow radii, as the ball's (editorHoleBall.psh).
 const float kGlowEnd  = 7.5;
+// kDayHides: how much less a body hides of what is behind it by day, as lightSkyBody.psh has it.
 const float kDayHides = 1.0;
 
 // the frame as it was after the sun's pass, and whether there is such a copy
 uniform sampler2D Tex6;   // FrameAfterSun, register(s6)
 uniform vec4 FrameCopy;   // register(c21)
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
+// main: Draws a black hole that is not the map's sun (a system can hold two) on the sky, with the look of the editor's hole ball (holeLook.fxh): its shadow hides what is behind it and its disc's light is added; it bends no sky.
 void main()
 {
 	BodyHere here = FindTheBodyHere(ScreenPlace());

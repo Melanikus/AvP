@@ -22,16 +22,16 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   reading past the end of a file gives zero, not whatever was in memory
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a file inside a fastfile stops at the end of its own bytes, whoever reads it
 //   RanOutOfData says a read came up short, and PeekByte steps back only after it really read a byte
-// Modified 2026-11-23 by Melanikus (Drake) for the AvP port (card 6, Tao 1 and 3):
+// Modified 2026-11-23 for the AvP port (Tao 1 and 3):
 //   a file opened to be written is opened through PlainWrite_Open (plain_write.h), so it never writes through a link, into a
 //   second name of another file, or to a device; WhyNotOpened says why one was refused. FileReadWrite opens the named file
 //   itself, as FileWrite does, never a fast file archive in its place.
-// Modified 2026-11-23 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-23 for the AvP port:
 //   ReadBytes counts its reads (ReadsMade)
 // Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
 //   WriteBytes says it wrote only when every byte was written, and ReadBytes and WriteBytes refuse more bytes at once than Windows'
@@ -51,6 +51,7 @@
 // The most bytes one ReadFile or WriteFile can be asked for: its size is a DWORD, 32 bits on every build (the posix stand-ins pin it so too)
 static const size_t kMostBytesAtOnce = (std::numeric_limits<DWORD>::max)();
 
+// Gives a number with its bytes in the opposite order.
 template <class T>
 T swapBytes(T a) {
 	
@@ -68,21 +69,25 @@ T swapBytes(T a) {
 	return result;
 }
 
+// Closes the file if it is still open.
 FileStream::~FileStream()
 {
 	Close();
 }
 
+// Whether a file is open and ready to be read or written.
 bool FileStream::IsGood()
 {
 	return isGood;
 }
 
+// True once a read has asked for more than the file had left, or failed. It stays true.
 bool FileStream::RanOutOfData()
 {
 	return ranOutOfData;
 }
 
+// Opens a file. For reading, a loose copy comes first, then (unless told to skip it) the fast file archives. For writing, the named file itself, never an archive. A file the game would not read, by its size, is refused. A member of a fast file is seeked to its start.
 bool FileStream::Open(const std::string &fileName, eAccess accessType, eFastFileCheck skipFastFileCheck)
 {
 	// TODO - write this properly. Also, add write append mode
@@ -155,6 +160,7 @@ bool FileStream::Open(const std::string &fileName, eAccess accessType, eFastFile
 	return true;
 }
 
+// Opens the named file on the disk, for reading, for writing or for both, with the sharing described in the comment inside. False if it cannot.
 bool FileStream::OpenActual(const std::string &fileName, eAccess accessType)
 {
 	DWORD desiredAccess;       // GENERIC_READ, GENERIC_WRITE, or both (GENERIC_READ | GENERIC_WRITE). 
@@ -189,7 +195,7 @@ bool FileStream::OpenActual(const std::string &fileName, eAccess accessType)
 #else
 	// try open the file. A file opened only for reading lets other readers in (FILE_SHARE_READ): editors run side by side read the same fast files (.FFL), and with no
 	// sharing the second reader's open failed and that fast file's textures were missing. A file opened for writing keeps share mode 0: nobody else may read it while it is
-	// written. (Added 2026-11-16 by Melanikus for the AvP port.)
+	// written. (Added 2026-11-16 for the AvP port.)
 	if (desiredAccess == GENERIC_READ)
 	{
 		fileHandle = ::CreateFile(fileName.c_str(), desiredAccess, FILE_SHARE_READ, NULL, creationDisposition, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -210,6 +216,7 @@ bool FileStream::OpenActual(const std::string &fileName, eAccess accessType)
 	return true;
 }
 
+// Closes the file, if one is open.
 void FileStream::Close()
 {
 	// avoid closing handle twice if user calls Close() and then destructor runs
@@ -222,6 +229,7 @@ void FileStream::Close()
 	isGood = false;
 }
 
+// The place in the file, or -1 if it cannot be found.
 int64_t FileStream::GetCurrentPos()
 {
 	LARGE_INTEGER theOffset;
@@ -236,6 +244,7 @@ int64_t FileStream::GetCurrentPos()
 	return theOffset2.QuadPart;
 }
 
+// Moves the place of reading or writing, counted from the current place, the start or the end. False if it cannot. In a fast file's member the bytes left are worked out again.
 bool FileStream::Seek(int64_t offset, eSeek seekType)
 {
 	DWORD moveMethod = FILE_CURRENT;
@@ -272,6 +281,7 @@ bool FileStream::Seek(int64_t offset, eSeek seekType)
 	return true;
 }
 
+// Writes nBytes from buffer, in one call to Windows, so no more than a DWORD's worth. True only when every byte was written.
 bool FileStream::WriteBytes(const uint8_t *buffer, size_t nBytes)
 {
 	DWORD nBytesWritten = 0;
@@ -289,6 +299,7 @@ bool FileStream::WriteBytes(const uint8_t *buffer, size_t nBytes)
 	return nBytesWritten == nBytes;
 }
 
+// Reads up to nBytes into buffer and gives how many came in. A member of a fast file ends where its own bytes end. A read of more than a DWORD can hold, a failed read or a short read sets RanOutOfData.
 DWORD FileStream::ReadBytes(uint8_t *buffer, size_t nBytes)
 {
 	DWORD nBytesRead = 0;
@@ -348,6 +359,7 @@ uint64_t FileStream::BytesLeft()
 	return (place < start || place > end) ? 0 : (uint64_t)(end - place);
 }
 
+// The size of the file in bytes: for a member of a fast file, its own size and not the archive's. A loose file's size is the low 32 bits, which is all of it for a file Open accepted.
 uint32_t FileStream::GetFileSize()
 {
 	if (fromFastFile) {
@@ -428,6 +440,7 @@ uint8_t FileStream::GetByte()
 	return ret;
 }
 
+// Reads a 16-bit number stored with its smaller byte first, or 0 if the file has nothing left.
 uint16_t FileStream::GetUint16LE()
 {
 	uint16_t ret = 0; // stays zero if the file has nothing left to read
@@ -435,6 +448,7 @@ uint16_t FileStream::GetUint16LE()
 	return ret;
 }
 
+// Reads a 16-bit number stored with its bigger byte first, or 0 if the file has nothing left.
 uint16_t FileStream::GetUint16BE()
 {
 	uint16_t ret = 0; // stays zero if the file has nothing left to read
@@ -443,6 +457,7 @@ uint16_t FileStream::GetUint16BE()
 	return swapBytes<uint16_t>(ret);
 }
 
+// Reads a signed 32-bit number stored with its smallest byte first, or 0 if the file has nothing left.
 int32_t FileStream::GetInt32LE()
 {
 	int32_t ret = 0; // stays zero if the file has nothing left to read
@@ -450,6 +465,7 @@ int32_t FileStream::GetInt32LE()
 	return ret;
 }
 
+// Reads a 32-bit number stored with its smallest byte first, or 0 if the file has nothing left.
 uint32_t FileStream::GetUint32LE()
 {
 	uint32_t ret = 0; // stays zero if the file has nothing left to read
@@ -457,6 +473,7 @@ uint32_t FileStream::GetUint32LE()
 	return ret;
 }
 
+// Reads a 32-bit number stored with its biggest byte first, or 0 if the file has nothing left.
 uint32_t FileStream::GetUint32BE()
 {
 	uint32_t ret = 0; // stays zero if the file has nothing left to read
@@ -465,6 +482,7 @@ uint32_t FileStream::GetUint32BE()
 	return swapBytes<uint32_t>(ret);
 }
 
+// Reads a 64-bit number stored with its smallest byte first, or 0 if the file has nothing left.
 uint64_t FileStream::GetUint64LE()
 {
 	uint64_t ret = 0; // stays zero if the file has nothing left to read
@@ -491,6 +509,7 @@ uint8_t FileStream::PeekByte()
 	return ret;
 }
 
+// Moves the place on by nBytes, which may be negative. False if it cannot.
 bool FileStream::SkipBytes(int64_t nBytes)
 {
 	return Seek(nBytes, SeekCurrent);
@@ -502,11 +521,13 @@ void FileStream::PutByte(uint8_t value)
 	WriteBytes(&value, sizeof(value));
 }
 
+// Writes a 16-bit number with its smaller byte first.
 void FileStream::PutUint16LE(uint16_t value)
 {
 	WriteBytes(reinterpret_cast<uint8_t*>(&value), sizeof(value));
 }
 
+// Writes a 16-bit number with its bigger byte first.
 void FileStream::PutUint16BE(uint16_t value)
 {
 //	value = _byteswap_ushort(value);
@@ -514,16 +535,19 @@ void FileStream::PutUint16BE(uint16_t value)
 	WriteBytes(reinterpret_cast<uint8_t*>(&value), sizeof(value));
 }
 
+// Writes a 32-bit number with its smallest byte first.
 void FileStream::PutUint32LE(uint32_t value)
 {
 	WriteBytes(reinterpret_cast<uint8_t*>(&value), sizeof(value));
 }
 
+// Writes a signed 32-bit number with its smallest byte first.
 void FileStream::PutInt32LE(int32_t value)
 {
 	WriteBytes(reinterpret_cast<uint8_t*>(&value), sizeof(value));
 }
 
+// Writes a 32-bit number with its biggest byte first.
 void FileStream::PutUint32BE(uint32_t value)
 {
 //	value = _byteswap_ulong(value);
@@ -531,11 +555,13 @@ void FileStream::PutUint32BE(uint32_t value)
 	WriteBytes(reinterpret_cast<uint8_t*>(&value), sizeof(value));
 }
 
+// Writes a 64-bit number with its smallest byte first.
 void FileStream::PutUint64LE(uint64_t value)
 {
 	WriteBytes(reinterpret_cast<uint8_t*>(&value), sizeof(value));
 }
 
+// Writes a 64-bit number with its biggest byte first.
 void FileStream::PutUint64BE(uint64_t value)
 {
 //	value = _byteswap_uint64(value);
@@ -543,6 +569,7 @@ void FileStream::PutUint64BE(uint64_t value)
 	WriteBytes(reinterpret_cast<uint8_t*>(&value), sizeof(value));
 }
 
+// Whether a loose file of this name exists.
 bool DoesFileExist(const std::string &fileName)
 {
 	DWORD fileAttributes = ::GetFileAttributes(fileName.c_str());
@@ -554,6 +581,7 @@ bool DoesFileExist(const std::string &fileName)
 	return true;
 }
 
+// Finds the loose files that match a name (it may have wildcards) and gives their names.
 bool FindFiles(const std::string &fileName, std::vector<std::string> &filesFound)
 {
 	WIN32_FIND_DATA findData;

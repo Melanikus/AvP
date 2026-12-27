@@ -3,7 +3,7 @@
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a list of enums is measured against its chunk before it's read
 //   a name is only read as far as the end of its chunk
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
@@ -24,6 +24,7 @@ Enum_Constant::Enum_Constant(char const * const _cname, int const _value) : cnam
 	}
 }
 
+// Enum_Constant::Enum_Constant: Makes a copy with its own copy of the name.
 Enum_Constant::Enum_Constant(Enum_Constant const & ec2) : cname(0), value(ec2.value), reserved(ec2.reserved)
 {
 	if (ec2.cname)
@@ -33,6 +34,7 @@ Enum_Constant::Enum_Constant(Enum_Constant const & ec2) : cname(0), value(ec2.va
 	}
 }
 
+// Enum_Constant::operator=: Makes this constant a copy of ec2: its own name is freed first, then a copy of the name of ec2 is kept, with the value and the reserved number.
 Enum_Constant & Enum_Constant::operator = (Enum_Constant const & ec2)
 {
 	delete[] cname;
@@ -48,6 +50,7 @@ Enum_Constant & Enum_Constant::operator = (Enum_Constant const & ec2)
 	return *this;
 }
 
+// Enum_Constant::operator==: Whether both constants have a name and the names are the same (the case of the letters counts).
 BOOL Enum_Constant::operator == (Enum_Constant const & ec2) const
 {
 	if (cname && ec2.cname)
@@ -55,6 +58,7 @@ BOOL Enum_Constant::operator == (Enum_Constant const & ec2) const
 	return FALSE;
 }
 
+// Enum_Constant::operator !=: Whether the two constants differ: they do unless both have a name and the names are the same.
 BOOL Enum_Constant::operator != (Enum_Constant const & ec2) const
 {
 	if (cname && ec2.cname)
@@ -62,6 +66,7 @@ BOOL Enum_Constant::operator != (Enum_Constant const & ec2) const
 	return TRUE;
 }
 
+// Enum_Constant::operator <: Whether the name of this constant sorts before the name of ec2; the answer is no when either has no name.
 BOOL Enum_Constant::operator < (Enum_Constant const & ec2) const
 {
 	if (cname && ec2.cname)
@@ -70,6 +75,7 @@ BOOL Enum_Constant::operator < (Enum_Constant const & ec2) const
 }
 
 
+// Enum_Constant::Enum_Constant: Reads the constant from a level file's bytes: the value, the reserved number, then the name (none when its first byte is the zero byte). The chunk's reader has checked that the name ends inside the chunk before it makes the constant.
 Enum_Constant::Enum_Constant(char const * sdata)
 : cname(0), value(*(int *)sdata), reserved(*(int *)(sdata+4))
 {
@@ -81,11 +87,13 @@ Enum_Constant::Enum_Constant(char const * sdata)
 	}
 }
 
+// Enum_Constant::size_chunk: How many bytes the constant takes in a level file: 8 for the value and the reserved number, then its name with its zero byte (1 byte when it has no name), brought to a multiple of 4.
 size_t Enum_Constant::size_chunk() const
 {
 	return 8 + ((cname ? strlen(cname)+1 : 1) +3 &~3);
 }
 
+// Enum_Constant::fill_data_block: Writes the constant at data_start: the value, the reserved number, then the name (an empty one when it has none). It writes no chunk header.
 void Enum_Constant::fill_data_block (char * data_start)
 {
 	*(int*)data_start = value;
@@ -98,6 +106,7 @@ void Enum_Constant::fill_data_block (char * data_start)
 
 
 ///////
+// The reader of BMPENUMS chunks, BMP_Enums_Chunk, inside any chunk, holding at least 8 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("BMPENUMS",BMP_Enums_Chunk,8)
 
 BMP_Enums_Chunk::BMP_Enums_Chunk(Chunk_With_Children * const parent, char const * sdata, size_t const ssize)
@@ -136,6 +145,7 @@ BMP_Enums_Chunk::BMP_Enums_Chunk(Chunk_With_Children * const parent, char const 
 	}
 }
 
+// BMP_Enums_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t BMP_Enums_Chunk::size_chunk ()
 {
 	chunk_size = 12 + 8 + (ctype ? strlen(ctype)+1 : 1) + 4 +3 &~3;
@@ -147,6 +157,7 @@ size_t BMP_Enums_Chunk::size_chunk ()
 	return chunk_size;
 }
 
+// BMP_Enums_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void BMP_Enums_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);

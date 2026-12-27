@@ -25,7 +25,7 @@ inline bool &AvPxSnowAlphaTest_On()
 	return on;
 }
 
-// THE VIEW'S NAME IN THE TEST VIEW (2026-12-23, asked about in these words, relayed: "There is a J mode that doesn't name"). The view key's places say their name
+// THE VIEW'S NAME IN THE TEST VIEW (2026-12-23). The view key's places say their name
 // on the screen with the HUD's message, and the test view puts its kept frame back over the HUD: its places (WATER/SNOW ALPHA TEST and the water's two) showed no name. So
 // for a few seconds after the key lands on one of them the put-back LEAVES THE MESSAGE'S BAND of the screen alone: the top sixth, from side to side. The HUD writes
 // its messages as a block of lines in the middle of the screen's width, from the top down (text_report_gadget.cpp GetPos_Rel; alien_hud_gadget.cpp moves it down
@@ -52,8 +52,7 @@ inline bool AvPxSnowAlphaTest_PartUnderTheMessage(long width, long height, long 
 int const kAvPxSnowAlphaTestNameSeconds = 3;   // ours: a second longer than the HUD keeps a message (huddefs.h ON_SCREEN_MESSAGE_LIFETIME, 2 s)
 
 // -rendersnowalphatest=N: the test for the first N seconds of play only (from the first frame the snow is drawn), then the normal view in the same run,
-// so a picture of each can be taken from the same place (asked for in these words, relayed: "show me the picture for 2 seconds and then switch to
-// normal view"). 0: on for the whole run (plain -rendersnowalphatest)
+// so a picture of each can be taken from the same place. 0: on for the whole run (plain -rendersnowalphatest)
 inline long &AvPxSnowAlphaTest_Seconds()
 {
 	static long seconds = 0;

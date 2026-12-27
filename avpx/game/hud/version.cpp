@@ -1,7 +1,9 @@
 /* KJL 16:41:33 29/03/98 - not the most complicated code I've ever written... */
 #include "version.h"
+// NewOnScreenMessage: Defined in hud.cpp: shows the text messagePtr on the screen for ON_SCREEN_MESSAGE_LIFETIME, in place of any message still showing.
 extern void NewOnScreenMessage(char *messagePtr);
 
+// GiveVersionDetails: Shows the game's version on the screen: the name, the build number and the maker's name and date.
 void GiveVersionDetails(void)
 {
 	/* KJL 15:54:25 29/03/98 - give version details; this is not language localised since I thought that would be a little odd */

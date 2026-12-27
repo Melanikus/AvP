@@ -5,10 +5,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// The bounds of a volume, held before a byte of it is made
 namespace RenderGLCard
 {
 	// The most texels each way, and the least: a volume is one of ours (the star globe's noise is 32 each way), never a size from outside
 	size_t const kMostVolumeTexels = 64;
+	// The least texels each way a volume has
 	size_t const kLeastVolumeTexels = 4;
 
 	// Whether a cube of this many texels each way, with this many bytes, is one the card layer takes: between the least and the most, a multiple of four (so a row is a whole number of the card's

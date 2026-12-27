@@ -1,9 +1,9 @@
 // The M79. The game takes this from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new.
-// Written 2026-11-06 by Melanikus for the AvP port.
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port: a saved grenade's dynamics block is put back through Save_RestoreDynamics
+// Written 2026-11-06 for the AvP port.
+// Modified 2026-11-11 for the AvP port: a saved grenade's dynamics block is put back through Save_RestoreDynamics
 // (save_checks.h), as every other object's is.
 //
-// The sums are in m79.h, which says what the gun does. This file joins them to the game: the gun in his hands, the list
+// The sums are in m79.h, which says what the gun does. This file joins them to the game: the gun in the player's hands, the list
 // of kinds on the screen, and the grenades once they've left the gun.
 //
 // WHERE THE NUMBERS LIVE: the common weapon code looks after the rounds and spares in the gun's slot, and those are always
@@ -41,23 +41,39 @@
 #define UseLocalAssert FALSE
 #include "ourasert.h"
 
+// Defined in weapons.cpp: the display block of the gun in the player's hands.
 extern DISPLAYBLOCK PlayersWeapon;
+// Defined in weapons.cpp: the controller of the animated model of the gun in the player's hands.
 extern HMODELCONTROLLER PlayersWeaponHModelController;
+// Defined in bh_weapon.cpp: the sound data that every explosion's sound is played with; the place of the explosion is put in it before the sound starts.
 extern SOUND3DDATA Explosion_SoundData;
+// Defined in vdb.cpp: the size of the screen and its safe margins.
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
+// Defined in d3d_hud.cpp: how much the heads-up display is scaled for the size of the screen, where 65536 is the normal size.
 extern fixed_t HUDScaleFactor;
+// Defined in io.cpp: how long the last frame took, in the game's time where 65536 is a second, at the speed the game is running.
 extern int NormalFrameTime;
 
+// PulseRifleFidget: Defined in weapons.cpp: the idle fidget of the pulse rifle's model, which the M79 borrows for its own idle.
 extern void PulseRifleFidget(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr);
+// NewOnScreenMessage: Defined in hud.cpp: puts a line of text among the messages shown on the screen.
 extern void NewOnScreenMessage(char *messagePtr);
+// D3D_RenderHUDString_Centred: Defined in d3d_render.cpp: draws a line of text on the screen, centred on a point, in a colour.
 extern void D3D_RenderHUDString_Centred(char *stringPtr, uint32_t centreX, uint32_t y, uint32_t colour);
+// D3D_RenderHUDNumber_Centred: Defined in d3d_render.cpp: draws a number on the screen, centred on a point, in a colour.
 extern void D3D_RenderHUDNumber_Centred(uint32_t number, uint32_t x, uint32_t y, uint32_t colour);
+// InitialiseGrenadeBehaviour: Defined in bh_weapon.cpp: makes a grenade of this behaviour at the player's gun, facing the way it points, and gives its strategy block. Gives none if there is no room.
 extern STRATEGYBLOCK *InitialiseGrenadeBehaviour(AVP_BEHAVIOUR_TYPE behaviourID);
+// CreateGrenadeKernel: Defined in bh_weapon.cpp: makes a grenade of this behaviour at a place and a facing, for the player's or for another's, and gives its strategy block. Gives none if there is no room.
 extern STRATEGYBLOCK *CreateGrenadeKernel(AVP_BEHAVIOUR_TYPE behaviourID, VECTORCH *position, MATRIXCH *orient, int fromplayer);
+// MakeGrenadeTrailParticles: Defined in particle.cpp: leaves the smoke of a grenade along the line from where it was last frame to where it is now.
 extern void MakeGrenadeTrailParticles(VECTORCH *prevPositionPtr, VECTORCH *positionPtr);
+// MakeFlechetteExplosionAt: Defined in particle.cpp: makes the burst of flying pieces of a frag grenade at a place, and plays its sound.
 extern void MakeFlechetteExplosionAt(VECTORCH *positionPtr, int seed);
+// MakeMolotovExplosionAt: Defined in particle.cpp: makes the burst of fire of a fire grenade at a place.
 extern void MakeMolotovExplosionAt(VECTORCH *positionPtr, int seed);
 
+// The M79's own numbers: which kind is chosen, what is loaded, the spares of each kind and any change of kind that is waiting. They go into a save.
 static M79OwnState Own;
 
 // The part of the model that shows the grenade. It's the same part whichever kind is loaded.
@@ -73,6 +89,7 @@ struct M79KindDetails
 	enum TEXTSTRING_ID name;
 };
 
+// The three kinds of grenade, in the order of the kinds: for each, its ammunition, the grenade's behaviour once thrown, the two shapes that show it in the gun (loaded and spent) and its name on the screen.
 static const M79KindDetails kKinds[kM79Kinds] =
 {
 	{ AMMO_M79_STANDARD, I_BehaviourM79Grenade, "M79Granade01", "M79Granade01_Empty", TEXTSTRING_AMMO_SHORTNAME_M79_STANDARD },
@@ -85,14 +102,17 @@ static const int kM79GrenadeSpeed = 110000;
 
 // How long each move takes, in the game's time, where 65536 is a second
 static const int kM79QuickMove = 65536 * 3 / 4;
+// The time of the longer moves (a reload, or a change of kind that has to load), in the game's time where 65536 is a second.
 static const int kM79LongMove = 65536 * 3 / 2;
 
+// M79_NumbersFromSlot: Copies what the weapon slot holds for the chosen kind (a round in the gun or not, the spares) into the gun's own numbers.
 static void M79_NumbersFromSlot(PLAYER_WEAPON_DATA const *weaponPtr)
 {
 	Own.RoundsInGun[Own.Kind] = weaponPtr->PrimaryRoundsRemaining > 0 ? 1 : 0;
 	Own.Spares[Own.Kind] = weaponPtr->PrimaryMagazinesRemaining > kM79MostSpares ? kM79MostSpares : weaponPtr->PrimaryMagazinesRemaining;
 }
 
+// M79_NumbersToSlot: Copies the gun's own numbers for the chosen kind into the weapon slot, so the rest of the game sees the same rounds and spares.
 static void M79_NumbersToSlot(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	weaponPtr->PrimaryRoundsRemaining = Own.RoundsInGun[Own.Kind] > 0 ? ONE_FIXED : 0;
@@ -129,6 +149,7 @@ static void M79_Play(enum MarineHUDSubSequences move, int time)
 	}
 }
 
+// M79_Idle: The idle state of the gun: the model fidgets the way the pulse rifle's does.
 void M79_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (PlayersWeapon.HModelControlBlock)
@@ -137,6 +158,7 @@ void M79_Idle(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// M79_Recoil: The state after a shot: at its start, plays the model's firing move.
 void M79_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT)
@@ -145,6 +167,7 @@ void M79_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// M79_SwapIn: The state of bringing the gun up: at its start, plays the model's move for coming in.
 void M79_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT)
@@ -153,6 +176,7 @@ void M79_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// M79_SwapOut: The state of putting the gun away: at its start, plays the model's move for going out.
 void M79_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT)
@@ -170,6 +194,7 @@ static void M79_WatchForNewGrenade(int flag)
 	}
 }
 
+// M79_Reload: The state of loading a grenade: at its start, plays the long loading move, and shows the new grenade when the model marks the moment.
 void M79_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (weaponPtr->StateTimeOutCounter == WEAPONSTATE_INITIALTIMEOUTCOUNT)
@@ -191,6 +216,7 @@ void M79_ChangingKind(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	M79_WatchForNewGrenade(Own.GunWasEmptyAtChange ? 2 : 1);
 }
 
+// FireM79: Fires the gun: makes a grenade of the chosen kind and sends it faster than the game's other grenades, empties the gun, counts the shot for the statistics and shows the spent shape. Gives 1.
 int FireM79(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	PLAYER_STATUS *const playerStatusPtr = (PLAYER_STATUS *)(Player->ObStrategyBlock->SBdataptr);
@@ -228,6 +254,7 @@ void M79_WhenBroughtUp(PLAYER_WEAPON_DATA *weaponPtr)
 	M79_ShowShell(weaponPtr->PrimaryRoundsRemaining == 0);
 }
 
+// M79_AtPlayerStart: Resets the gun's own numbers when a player starts: the standard kind, nothing loaded, no spares, no change waiting.
 static void M79_AtPlayerStart(void)
 {
 	Own.Kind = kM79Standard;
@@ -243,6 +270,7 @@ static void M79_AtPlayerStart(void)
 	}
 }
 
+// M79_DoWaitingChange: Makes the change of kind that has been waiting: puts the loaded grenade back with the spares, loads one of the new kind, shows the kind's name on the screen and enters the change-of-kind state. Nothing happens if there is no other kind with a grenade left.
 static void M79_DoWaitingChange(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (M79_ChangeKind(Own, Own.KindToChangeTo))
@@ -253,6 +281,7 @@ static void M79_DoWaitingChange(PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// M79_EveryFrame: Every frame while the M79 is held: counts down a waiting change, takes a tap of the secondary key to pick the next kind, and makes the change once the gun is idle and the time is up. Gives 1 when the frame was dealt with here and the usual idle handling should not run.
 static int M79_EveryFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	PLAYER_STATUS const *const playerStatusPtr = (PLAYER_STATUS const *)playerStatus;
@@ -271,7 +300,7 @@ static int M79_EveryFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 		}
 	}
 
-	// A tap counts while he's loading or firing as well, and the change then waits until the gun's idle
+	// A tap counts while the player is loading or firing as well, and the change then waits until the gun's idle
 	bool const canTap = state == WEAPONSTATE_IDLE || state == WEAPONSTATE_FIRING_PRIMARY || state == WEAPONSTATE_RECOIL_PRIMARY
 		|| state == WEAPONSTATE_RELOAD_PRIMARY || state == kM79State_ChangeKind;
 
@@ -293,14 +322,14 @@ static int M79_EveryFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 		return 1;
 	}
 
-	// This kind has run out but another hasn't, so he changes to it, and doesn't put the gun away
+	// This kind has run out but another hasn't, so the player changes to it, and doesn't put the gun away
 	if (!Own.ChangeIsWaiting && !M79_KindHasAmmo(Own, Own.Kind) && M79_TapChangeKey(Own))
 	{
 		Own.ChangeCountdown = 0;
 		return 1;
 	}
 
-	// While he's choosing, the gun can still fire, but it won't start loading a grenade he's about to take out
+	// While the player is choosing, the gun can still fire, but it won't start loading a grenade the player is about to take out
 	if (Own.ChangeIsWaiting && !(playerStatusPtr->Mvt_InputRequests.Flags.Rqst_FirePrimaryWeapon && weaponPtr->PrimaryRoundsRemaining > 0))
 	{
 		return 1;
@@ -330,13 +359,14 @@ static int M79_StateEnded(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// M79_SavedStateIsGood: Whether a saved set of the gun's own numbers can be used (the hook's name for M79_OwnStateIsGood). Gives 1 if so.
 static int M79_SavedStateIsGood(const void *state)
 {
 	return M79_OwnStateIsGood(*(const M79OwnState *)state) ? 1 : 0;
 }
 
 // The list on the screen, down the right-hand side where the usual rounds and magazines go. Each kind has its name and how
-// many he has. The chosen one is solid, with its count in red. The one the taps have reached so far is green, and a kind
+// many the player has. The chosen one is solid, with its count in red. The one the taps have reached so far is green, and a kind
 // with none left is grey.
 static void M79_DrawList(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
@@ -382,6 +412,7 @@ static void M79_DrawList(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	D3D_RenderHUDString_Centred(GetTextString(TEXTSTRING_INGAME_M79), x, ScreenDescriptorBlock.SDB_Height - MUL_FIXED(HUDScaleFactor, fromTheBottom + 25) - margin, 0xffffffffu);
 }
 
+// What the M79 gives the common weapon code: its start, its every-frame part, its end-of-state part, its own numbers and their size for a save, the check of a saved set and the list drawn on the screen. The parts it does not use are left empty.
 const WEAPON_HOOKS M79_Hooks =
 {
 	M79_AtPlayerStart,
@@ -399,6 +430,7 @@ const WEAPON_HOOKS M79_Hooks =
 	M79_DrawList
 };
 
+// M79_TakeAmmo: Takes a box of the M79's ammunition if the kind is one of the gun's and there is room. Gives 1 if it was taken, and 0 if not.
 int M79_TakeAmmo(enum AMMO_ID ammo, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	for (int kind = 0; kind < kM79Kinds; kind++)
@@ -420,6 +452,7 @@ int M79_TakeAmmo(enum AMMO_ID ammo, PLAYER_WEAPON_DATA *weaponPtr)
 	return 0;
 }
 
+// M79_SetEveryKind: Gives every kind the same number of spares, and copies the chosen kind's numbers to the weapon slot.
 void M79_SetEveryKind(PLAYER_WEAPON_DATA *weaponPtr, int spares)
 {
 	for (int kind = 0; kind < kM79Kinds; kind++)
@@ -430,6 +463,7 @@ void M79_SetEveryKind(PLAYER_WEAPON_DATA *weaponPtr, int spares)
 	M79_NumbersToSlot(weaponPtr);
 }
 
+// M79_FillEveryKind: Gives every kind the most spares there can be (for the cheat that gives every weapon).
 void M79_FillEveryKind(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	M79_SetEveryKind(weaponPtr, kM79MostSpares);
@@ -470,6 +504,7 @@ static void M79_HitDirectly(DYNAMICSBLOCK *dynPtr, STRATEGYBLOCK *target, enum A
 	CauseDamageToObject(target, &TemplateAmmo[ammo].MaxDamage[AvP.Difficulty], ONE_FIXED, &incoming);
 }
 
+// M79_GoOff: Makes a grenade go off at its place: harms what is near by the kind's row of ammunition, adds the fire or the flying pieces for the fire and frag kinds, plays the sound if it is in a module, tells other machines and removes the grenade.
 static void M79_GoOff(STRATEGYBLOCK *sbPtr, int kind)
 {
 	DYNAMICSBLOCK *const dynPtr = sbPtr->DynPtr;
@@ -508,6 +543,7 @@ static void M79_GoOff(STRATEGYBLOCK *sbPtr, int kind)
 	DestroyAnyStrategyBlock(sbPtr);
 }
 
+// M79GrenadeBehaviour: What a grenade does each frame once it has left the gun: leaves its trail and tumbles while its time runs and nothing has been hit; when the time is out or it hits something, a standard or fire grenade first does a direct hit to what it touched, and then it goes off.
 void M79GrenadeBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *const dynPtr = sbPtr->DynPtr;
@@ -560,6 +596,7 @@ static_assert(sizeof(M79_GRENADE_SAVE_BLOCK) == (sizeof(void *) == 4 ? 356 : 368
 // thrown grenades' (bh_weapon.cpp): the strategy header, two ints and the dynamics block at 28. Offsets: MSVC x86, /d1reportAllClassLayout (the save-layout probe).
 SAVE_LAYOUT_DYNAMICS_ONLY(M79Grenade, M79_GRENADE_SAVE_BLOCK, 356, dynamics, 28);
 
+// LoadStrategy_M79Grenade: Makes a grenade again from a save. It is ignored if the block is not the right size or its place is not one the level has. The timer is kept between 0 and 2 seconds.
 void LoadStrategy_M79Grenade(SAVE_BLOCK_STRATEGY_HEADER *header)
 {
 	M79_GRENADE_SAVE_BLOCK const *const block = (M79_GRENADE_SAVE_BLOCK const *)header;
@@ -589,10 +626,11 @@ void LoadStrategy_M79Grenade(SAVE_BLOCK_STRATEGY_HEADER *header)
 	behaviour->bouncelastframe = block->bouncelastframe ? 1 : 0;
 
 	// The saved dynamics block goes through the checks every object's does (Save_RestoreDynamics, save_checks.h). An M79 grenade's own
-	// code never turns the level's walls or its gravity off. Modified 2026-11-11 by Melanikus (Third) for the AvP port (SAVE-HOSTILE-1).
+	// code never turns the level's walls or its gravity off. Modified 2026-11-11 for the AvP port.
 	Save_RestoreDynamics(sbPtr->DynPtr, &block->dynamics, kSaveHoldsNeitherOff);
 }
 
+// SaveStrategy_M79Grenade: Writes a grenade in the air into a save: its timer, whether it bounced last frame and its dynamics block (without the report of what it touched).
 void SaveStrategy_M79Grenade(STRATEGYBLOCK *sbPtr)
 {
 	GRENADE_BEHAV_BLOCK const *const behaviour = (GRENADE_BEHAV_BLOCK const *)sbPtr->SBdataptr;

@@ -1,4 +1,4 @@
-// How Hudson feels his way as he walks. Written 2026-11-05 by Melanikus for the AvP port.
+// How Hudson feels his way as he walks. Written 2026-11-05 for the AvP port.
 //
 // WHY THIS IS HERE. The map says where he should go next. It can't say whether he can really take the next few steps that way: it thinks of him as a point, a stride apart, and he's a box. So he can press against a
 // corner for as long as anyone lets him, with the map quite sure there's a way. This looks at the next metre, in the shape he really is, a few times a second, the way a person does without thinking about it.
@@ -31,6 +31,7 @@ int const kHudsonNavMostFeelRays = 300;     // the most one choice can use: nine
 // How much of the next metre he could walk this way, in millimetres. wayX and wayZ are the way he's going, one long.
 int HudsonNav_FreeAhead(HudsonNavRays &rays, int x, int y, int z, double wayX, double wayZ);
 
+// What feeling the way chose: whether there is a way worth setting off along, which way (one long), how far it is clear, and how many degrees that is from the way he asked for.
 struct HudsonNavFeel
 {
 	bool canGo;       // false if there's no way worth setting off along. The way in x and z is then the one he asked for

@@ -1,14 +1,14 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   an angle from a save file is kept between 0 and 4095 before a sine or cosine lookup
-// Modified 2026-11-11 by Melanikus for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   the effects sheet is loaded as a sheet of small pictures (kEffectsSheetCell), so the light flare's glow has no white line along its
 //   bottom
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   the HUD's size comes from the screen's height and the player's HUD size, for every species, and a change shows from the next frame
-//   (HUD-SCALE-1, see hud_scale.h); the alien's health bar is as wide as a 4:3 screen; the gunsight is drawn at the HUD's size;
+//   (see hud_scale.h); the alien's health bar is as wide as a 4:3 screen; the gunsight is drawn at the HUD's size;
 //   DrawPredatorEnergyBar is gone, because nothing ever called it; the log says each new size the HUD is drawn at. Reported by Bobblen;
-//   follows his avp-forever (commit a53f482), rewritten
+//   follows Bobblen's avp-forever (commit a53f482), rewritten
 #include "3dc.h"
 #include "module.h"
 #include "strategy_def.h"
@@ -32,10 +32,12 @@
 #include "hud_scale.h"
 #include "view_settings.h"
 #include "logstring.h"
-#include "avpx_data.h"   // AvPx's stock water pictures, made here beside the stock water's own (Frost, 2026-11-29)
-#include "planet_picture.h"   // AvPxPictures_Where: our clouds' picture, the game's folder's copy or the editor's own
+#include "avpx_data.h"   // AvPx's stock water pictures, made here beside the stock water's own (2026-11-29)
+#include "planet_picture.h"   // AvPxPictures_Where: the sky clouds' picture, the game's folder's copy or the editor's own
 
+// D3D_RenderHUDString_Centred: Defined in d3d_render.cpp: draws the text stringPtr in the HUD's font, centred on centreX, at the row y, in the colour given.
 extern void D3D_RenderHUDString_Centred(char *stringPtr, uint32_t centreX, uint32_t y, uint32_t colour);
+// D3D_RenderHUDNumber_Centred: Defined in d3d_render.cpp: draws the number in the HUD's font, centred on x, at the row y, in the colour given.
 extern void D3D_RenderHUDNumber_Centred(uint32_t number, uint32_t x, uint32_t y, uint32_t colour);
 
 #define RGBLIGHT_MAKE(rr,gg,bb) \
@@ -52,41 +54,61 @@ extern void D3D_RenderHUDNumber_Centred(uint32_t number, uint32_t x, uint32_t y,
 		RGBA_MAKE(rr,gg,bb,aa) \
 )
 
+// D3D_DrawHUDFontCharacter: Draws one character of the HUD's font, as the description charDescPtr says: which character, where, and its colour and transparency (defined further down).
 void D3D_DrawHUDFontCharacter(HUDCharDesc *charDescPtr);
+// D3D_DrawHUDDigit: Draws one numeral of the marine's or alien's HUD, as the description charDescPtr says (defined further down).
 void D3D_DrawHUDDigit(HUDCharDesc *charDescPtr);
 
+// YClipMotionTrackerVertices: Cuts the line between two corners of the motion tracker's picture off where it crosses the top of the screen (row 0), moving the corner that is outside and what it reads of the picture with it.
 extern void YClipMotionTrackerVertices(struct VertexTag *v1, struct VertexTag *v2);
 /* HUD globals */
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
+// Defined in game.cpp: the name of the level that is loaded.
 extern char LevelName[];
+// How see-through the HUD is drawn, 0 (not drawn) to 255 (solid); the console variable of that name sets it.
 signed int HUDTranslucencyLevel = 64;
 
 // The effects sheet (graphics/Common/partclfx.RIM) is many small pictures side by side: the particles' and the light flare's glow, in
 // squares of 64 texels, and some of those cut into squares of 32. Loaded with 32, a see-through texel takes colour only from its own
 // square, never from the next picture across the line (rim_edges.h). Before, the glow's bottom row took the white of the picture below
-// it, and every light's glow had a thin white line under it. Added 2026-11-11 by Melanikus for the AvP port.
+// it, and every light's glow had a thin white line under it. Added 2026-11-11 for the AvP port.
 static uint32_t const kEffectsSheetCell = 32;
+// Half the width of the motion tracker's picture on the screen, in pixels.
 static int MotionTrackerHalfWidth;
+// The size of the motion tracker's picture in its texture, in pixels.
 static int MotionTrackerTextureSize;
+// The row of the screen that is the centre of the motion tracker.
 static int MotionTrackerCentreY;
+// The column of the screen that is the centre of the motion tracker.
 static int MotionTrackerCentreX;
+// The height of a motion tracker blip, in pixels.
 static int MT_BlipHeight;
+// The width of a motion tracker blip, in pixels.
 static int MT_BlipWidth;
+// The blue bar along the bottom of the marine's HUD that the motion tracker and the numbers sit on: where it is, and its picture.
 static HUDImageDesc BlueBar;
 
+// The texture of the marine's HUD picture.
 texID_t HUDImageNumber;
+// The texture of the effects picture (particles, glows and the alien's health bar).
 texID_t SpecialFXImageNumber;
+// The texture of the smoke picture.
 texID_t SmokyImageNumber;
+// The texture of the water picture the level uses for its shiny surfaces.
 texID_t ChromeImageNumber;
+// The texture of the cloud picture the game has always had.
 texID_t CloudyImageNumber;
+// The texture of the sky's clouds picture of AvPx, or MISSING_TEXTURE when its file is not there.
 texID_t SkyCloudsImageNumber = MISSING_TEXTURE;
-static bool skyCloudsAreEditorsOwn = false;   // ours was read from the editor's own copy (THE SECOND FOLDER, planet_picture.h)
+static bool skyCloudsAreEditorsOwn = false;   // the picture was read from the editor's own copy (THE SECOND FOLDER, planet_picture.h)
 
+// SkyCloudsPicture: Gives the texture to draw the sky's clouds with: AvPx's own picture, or the game's cloud picture when that is not there.
 texID_t SkyCloudsPicture()
 {
 	return (SkyCloudsImageNumber != MISSING_TEXTURE) ? SkyCloudsImageNumber : CloudyImageNumber;
 }
 
+// SkyClouds_From: Says in words which picture the sky's clouds are drawn from, for the editor's state line.
 char const *SkyClouds_From()
 {
 	static std::string const editorsOwn = std::string(kSkyCloudsFile) + kAvPxPicturesEditorsOwn;
@@ -98,20 +120,32 @@ char const *SkyClouds_From()
 
 	return (CloudyImageNumber != MISSING_TEXTURE) ? "graphics/Common/cloudy.RIM" : "none";
 }
+// The texture of the burning picture.
 texID_t BurningImageNumber;
+// The texture of the HUD's fonts.
 texID_t HUDFontsImageNumber;
+// The texture of the predator's vision change picture.
 texID_t PredatorVisionChangeImageNumber;
+// The texture of the numbers of the predator's HUD.
 texID_t PredatorNumbersImageNumber;
+// The texture of the picture of static.
 texID_t StaticImageNumber;
+// The texture of the alien's tongue picture.
 texID_t AlienTongueImageNumber;
+// The texture of the menu font's picture.
 texID_t AAFontImageNumber;
+// The texture of the water shaft's water picture.
 texID_t WaterShaftImageNumber;
 
+// How big the HUD is drawn, in fixed point where 65536 is 1; HUD_FollowTheScreen sets it, for every species.
 fixed_t HUDScaleFactor;
+// How big the motion tracker is drawn, in fixed point; the console variable of that name can change it.
 fixed_t MotionTrackerScale;
 
+// The word for the kind of game whose HUD pictures are loaded: "marine", "alien", "predator" or "multip" for a network game.
 const char *cl_pszGameMode = NULL;
 
+// Where one font's characters are in its picture: the offset of the first, and the height and width of each.
 static struct HUDFontDescTag HUDFontDesc[] =
 {
 	//MARINE_HUD_FONT_BLUE,
@@ -143,17 +177,22 @@ static struct HUDFontDescTag HUDFontDesc[] =
 #define BLUE_BAR_WIDTH ((203-0)+1)
 #define BLUE_BAR_HEIGHT ((226-195)+1)
 
+// D3D_BLTDigitToHUD: Draws one digit of a HUD number in the font given, at x and y (a negative x counts from the right of the screen) (defined further down).
 void D3D_BLTDigitToHUD(char digit, int x, int y, int font);
 
+// LoadCommonTextures: Loads the pictures every species' HUD needs: the species' own, the fonts, the effects picture, the clouds, the burning picture and the level's water picture (defined further down).
 void LoadCommonTextures(void);
+// D3D_InitialiseMarineHUD: Loads the marine's HUD picture and places the blue bar, the motion tracker and its blips, and the HUD's size on this screen (defined further down).
 void D3D_InitialiseMarineHUD(void);
 
+// PlatformSpecificInitMarineHUD: Sets up the marine's HUD pictures: the marine's own and the common ones.
 void PlatformSpecificInitMarineHUD()
 {
 	D3D_InitialiseMarineHUD();
 	LoadCommonTextures();
 }
 
+// PlatformSpecificInitAlienHUD: Sets up the alien's HUD pictures; in a network game the marine's as well.
 void PlatformSpecificInitAlienHUD()
 {
 	/* set game mode: different, though for multiplayer game */
@@ -172,6 +211,7 @@ void PlatformSpecificInitAlienHUD()
 	}
 }
 
+// PlatformSpecificInitPredatorHUD: Sets up the predator's HUD pictures; in a network game the marine's as well.
 void PlatformSpecificInitPredatorHUD()
 {
 	/* set game mode: different, though for multiplayer game */
@@ -191,6 +231,7 @@ void PlatformSpecificInitPredatorHUD()
 	}
 }
 
+// Draw_HUDImage: Draws one picture of the HUD as imageDescPtr says: the part of the texture, where, the scale, the colour and the transparency.
 void Draw_HUDImage(HUDImageDesc *imageDescPtr)
 {
 	int scaledWidth;
@@ -238,6 +279,7 @@ void Draw_HUDImage(HUDImageDesc *imageDescPtr)
 }
 
 
+// D3D_InitialiseMarineHUD: Loads the marine's HUD picture and places the blue bar, the motion tracker and its blips, and the HUD's size on this screen.
 void D3D_InitialiseMarineHUD(void)
 {
 	/* set game mode: different though for multiplayer game */
@@ -329,6 +371,7 @@ void HUD_FollowTheScreen(bool evenIfUnchanged)
 	}
 }
 
+// LoadCommonTextures: Loads the pictures every species' HUD needs: the species' own, the fonts, the effects picture, the clouds, the burning picture and the level's water picture.
 void LoadCommonTextures(void)
 {
 	if (AvP.Network == I_No_Network)
@@ -365,10 +408,10 @@ void LoadCommonTextures(void)
 	HUDFontsImageNumber  = Tex_CreateFromRIM("graphics/Common/HUDfonts.RIM");
 	SpecialFXImageNumber = Tex_CreateFromRIM("graphics/Common/partclfx.RIM", kEffectsSheetCell);
 	CloudyImageNumber    = Tex_CreateFromRIM("graphics/Common/cloudy.RIM");
-	// THE SKY'S CLOUDS (d3d_hud.h): ours, the game's folder's copy, else the editor's own (THE SECOND FOLDER, planet_picture.h)
+	// THE SKY'S CLOUDS (d3d_hud.h): AvPx's own, the game's folder's copy, else the editor's own (THE SECOND FOLDER, planet_picture.h)
 	{
 		AvPxPictureFile const clouds = AvPxPictures_Where(kSkyCloudsFile);
-		// opened by its path (the editor's copy is a whole one), named and said by our own name: the log never holds the editor's folder
+		// opened by its path (the editor's copy is a whole one), named and said by its own name: the log never holds the editor's folder
 		std::string const said = std::string(kSkyCloudsFile) + (clouds.editorsOwn ? kAvPxPicturesEditorsOwn : "");
 		SkyCloudsImageNumber = Tex_CreateFromRIMAt(clouds.path, kSkyCloudsFile, said);
 		skyCloudsAreEditorsOwn = clouds.editorsOwn;
@@ -394,7 +437,7 @@ void LoadCommonTextures(void)
 	}
 }
 
-// AvPx's built-in stock water pictures (avpx_data.h; Frost, 2026-11-29): the five the stock water above loads, by the same fixed paths. A
+// AvPx's built-in stock water pictures (avpx_data.h; 2026-11-29): the five the stock water above loads, by the same fixed paths. A
 // level's AVPXWATR or AVPXFALL record picks one by number (stock_water, 1 to 5), never by a name, so no file is opened by a name a level gives
 static char const *const kAvPxStockWater[5] = {
 	"graphics/Envrnmts/fall/stream_water.RIM",
@@ -403,14 +446,18 @@ static char const *const kAvPxStockWater[5] = {
 	"graphics/Envrnmts/Derelict/water.RIM",
 	"graphics/Envrnmts/GenShd1/colonywater.RIM",
 };
+// Whether each of AvPx's five stock water pictures has been made (loaded) yet.
 static bool avpxStockMade[5] = { false, false, false, false, false };
+// The texture of each of AvPx's five stock water pictures, once made.
 static texID_t avpxStockImage[5];
 
+// AvPxStockWater_Name: Gives the file name of AvPx's stock water number stock (1 to 5), or an empty word for another number.
 char const *AvPxStockWater_Name(int stock)
 {
 	return stock >= 1 && stock <= 5 ? kAvPxStockWater[stock - 1] : "";
 }
 
+// AvPxStockWater_Picture: Gives the texture of AvPx's stock water number stock (1 to 5), made the first time it is asked for, or -1 if there is none.
 int AvPxStockWater_Picture(int stock)
 {
 	if (stock < 1 || stock > 5)
@@ -427,6 +474,7 @@ int AvPxStockWater_Picture(int stock)
 	return avpxStockImage[stock - 1] == MISSING_TEXTURE ? -1 : (int)avpxStockImage[stock - 1];
 }
 
+// AvPxStockWater_Release: Lets go of the stock water pictures that were made.
 void AvPxStockWater_Release()
 {
 	for (int i = 0; i < 5; i++)
@@ -439,6 +487,7 @@ void AvPxStockWater_Release()
 	}
 }
 
+// YClipMotionTrackerVertices: Cuts the line between two corners of the motion tracker's picture off where it crosses the top of the screen (row 0), moving the corner that is outside and what it reads of the picture with it.
 void YClipMotionTrackerVertices(struct VertexTag *v1, struct VertexTag *v2)
 {
 	char vertex1Inside=0,vertex2Inside=0;
@@ -476,6 +525,7 @@ void YClipMotionTrackerVertices(struct VertexTag *v1, struct VertexTag *v2)
 	}
 }
 
+// D3D_BLTMotionTrackerToHUD: Draws the marine's motion tracker: its picture, cut off at the top of the screen and shown through the scan line's size, the blue bar, and the distance of the nearest contact as four digits.
 void D3D_BLTMotionTrackerToHUD(int scanLineSize)
 {
 	MotionTrackerCentreY = BlueBar.TopLeftY;
@@ -591,6 +641,7 @@ void D3D_BLTMotionTrackerToHUD(int scanLineSize)
 }
 
 
+// D3D_BLTMotionTrackerBlipToHUD: Draws one blip of the motion tracker at x and y from its centre; a brighter blip is more solid, and one that falls partly off the left of the screen is clipped.
 void D3D_BLTMotionTrackerBlipToHUD(int x, int y, int brightness)
 {
 	HUDImageDesc imageDesc;
@@ -632,6 +683,7 @@ void D3D_BLTMotionTrackerBlipToHUD(int x, int y, int brightness)
 	Draw_HUDImage(&imageDesc);
 }
 
+// D3D_BlitWhiteChar: Draws one character at x and y in white with the menu font; a space draws nothing.
 extern void D3D_BlitWhiteChar(int x, int y, unsigned char c)
 {
 	HUDImageDesc imageDesc;
@@ -660,6 +712,7 @@ extern void D3D_BlitWhiteChar(int x, int y, unsigned char c)
 	Draw_HUDImage(&imageDesc);
 }
 
+// D3D_DrawHUDFontCharacter: Draws one character of the HUD's font, as the description charDescPtr says: which character, where, and its colour and transparency.
 void D3D_DrawHUDFontCharacter(HUDCharDesc *charDescPtr)
 {
 	HUDImageDesc imageDesc;
@@ -686,6 +739,7 @@ void D3D_DrawHUDFontCharacter(HUDCharDesc *charDescPtr)
 	Draw_HUDImage(&imageDesc);
 }
 
+// D3D_DrawHUDDigit: Draws one numeral of the marine's or alien's HUD, as the description charDescPtr says.
 void D3D_DrawHUDDigit(HUDCharDesc *charDescPtr)
 {
 	HUDImageDesc imageDesc;
@@ -718,6 +772,7 @@ void D3D_DrawHUDDigit(HUDCharDesc *charDescPtr)
 	Draw_HUDImage(&imageDesc);
 }
 
+// D3D_DrawHUDPredatorDigit: Draws one numeral or symbol of the predator's HUD, at the scale given, on the left or right of the screen by where charDescPtr is.
 void D3D_DrawHUDPredatorDigit(HUDCharDesc *charDescPtr, int scale)
 {
 	HUDImageDesc imageDesc;
@@ -770,6 +825,7 @@ void D3D_DrawHUDPredatorDigit(HUDCharDesc *charDescPtr, int scale)
 	Draw_HUDImage(&imageDesc);
 }
 
+// D3D_BLTDigitToHUD: Draws one digit of a HUD number in the font given, at x and y (a negative x counts from the right of the screen).
 void D3D_BLTDigitToHUD(char digit, int x, int y, int font)
 {
 	HUDImageDesc imageDesc;
@@ -825,6 +881,7 @@ void D3D_BLTDigitToHUD(char digit, int x, int y, int font)
 	Draw_HUDImage(&imageDesc);
 }
 
+// D3D_BLTGunSightToHUD: Draws a gunsight of the shape given, centred on screenX and screenY, at the size of the HUD.
 void D3D_BLTGunSightToHUD(int screenX, int screenY, enum GUNSIGHT_SHAPE gunsightShape)
 {
 	HUDImageDesc imageDesc;
@@ -871,6 +928,7 @@ static void PutQuadOnBar(struct VertexTag *quadVertices, const HUDBar &bar)
 	quadVertices[3].Y = top + bar.thickness;
 }
 
+// Render_HealthAndArmour: Draws the health and the armour: for the marine as numbers with their words, for the alien as its health bar (a blue bar with a white one on it, shorter as its health goes down).
 void Render_HealthAndArmour(unsigned int health, unsigned int armour)
 {
 	unsigned int healthColour;
@@ -958,6 +1016,7 @@ void Render_HealthAndArmour(unsigned int health, unsigned int armour)
 	}
 }
 
+// Render_MarineAmmo: Draws the marine's ammunition panel: the words and numbers for the magazines, the rounds and, when there are some, the second weapon's rounds.
 void Render_MarineAmmo(enum TEXTSTRING_ID ammoText, enum TEXTSTRING_ID magazinesText, unsigned int magazines, enum TEXTSTRING_ID roundsText, unsigned int rounds, int primaryAmmo)
 {
 	int xCentre = (MUL_FIXED(HUDLayout_RightmostTextCentre, HUDScaleFactor) + ScreenDescriptorBlock.SDB_Width) - ScreenDescriptorBlock.SDB_SafeZoneWidthOffset;

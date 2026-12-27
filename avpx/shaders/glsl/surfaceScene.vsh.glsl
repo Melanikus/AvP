@@ -1,5 +1,7 @@
-// surfaceScene.vsh.glsl: a polygon of the level's fixed buffer, drawn into the scene, for the OpenGL 3.3 core renderer. Written 2026-12-15 for the
-// AvP port. It is shaders/surfaceScene.vsh (HLSL) line for line, and that file says what it does and why (3dc/static_scene.cpp draws it).
+// surfaceScene.vsh.glsl: Draws the level's fixed-buffer walls into the scene: puts each corner where the game's own sum and its cut to whole numbers put it, and works out the game's light for it (baked light plus up to 64 live lights, then the game's gamma curve) on the card.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/surfaceScene.vsh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the walls kept on the card would not be drawn or lit.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/surfaceScene.vsh.glsl for the effects surfaceScene, surfaceSceneCompare (made in avpx/renderer/shared/render_start.cpp).
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - The light baked into a corner (the HLSL's Baked, COLOR0) is the input Diffuse here: the loader names a corner's first colour so.
@@ -9,13 +11,18 @@
 // It hands on vViewPosition besides the usual three, which only surfaceSceneCompare.psh.glsl reads.
 
 in vec4 Position;   // in the world (three numbers in the buffer: w is 1)
+// Texture0: where the corner is on the picture, from the game's buffer.
 in vec2 Texture0;
 in vec4 Normal;     // which way this point faces, in the world (three numbers in the buffer)
 in vec4 Diffuse;    // the HLSL's Baked. red green blue: the light baked into this corner. alpha: 1 if live lights reach this polygon, 0 if it glows on its own
 
+// vDiffuse: the corner's colour, the game's light on it, handed on to the pixel shader.
 out vec4 vDiffuse;
+// vSpecular: the corner's glint (its specular colour), handed on to the pixel shader.
 out vec4 vSpecular;
+// vTexture0: where this corner is on the picture, handed on to the pixel shader.
 out vec2 vTexture0;
+// vViewPosition: only the comparison reads this (handed on to the pixel shader).
 out vec3 vViewPosition;
 
 uniform vec4 WorldToView[3];      // register(c0): the game's ViewMatrix, a line for each of x, y and z
@@ -38,6 +45,7 @@ vec3 Gamma(vec3 number)
 	return clamp(GammaStep(GammaStep(clamp(number, 0.0, 1.0))) * (256.0 / 255.0), 0.0, 1.0);
 }
 
+// main: Draws the level's fixed-buffer walls into the scene: puts each corner where the game's own sum and its cut to whole numbers put it, and works out the game's light for it (baked light plus up to 64 live lights, then the game's gamma curve) on the card.
 void main()
 {
 	vec4 world = vec4(Position.xyz, 1.0);

@@ -27,7 +27,7 @@ int    RippleCount       : register(i0);
 // out on the processor in 64 bits and kept inside one turn, so the numbers here stay small. With no wind the list is stock's two waves, as they always
 // were: (1, 1, 32, x + z + phase) and (1, -2, 16, x - 2z + phase / 2) at the tile's first corner (AvPxWater_DrawOnCard). WaveCount (i1) says how many
 float4 Waves[12]         : register(c213);
-int    WaveCount         : register(i1);
+int    WaveCount         : register(i1);   // how many of Waves the loop reads: 2 with no wind (stock's two), 10 for the wind's sea (avpx_water_card.h WindSea), never more than 12
 
 // THE WIND'S SEA (added 2026-12-05 for the AvP port; avpx_water_card.h WindSea says what its waves are). For each of Waves: x, z: the way it runs,
 // one long; z: how far it moves a corner along that way at most (its crest's shape, a Gerstner crest), already at the surface's height; w: 1 where
@@ -84,6 +84,7 @@ float GustAt(float2 here)
 static const float kRingBorn  = 200.0f;    // a ring's radius when it is made: none of it shows
 static const float kRingGrown = 2400.0f;   // and from here on, all of it
 
+// RingGrownIn: how much of a ring shows, 0 to 1, from its radius in world units (none at kRingBorn, all from kRingGrown).
 float RingGrownIn(float radius)
 {
     return smoothstep(kRingBorn, kRingGrown, radius);
@@ -113,6 +114,7 @@ float RingLift(float2 here, float4 ripple)
 // a big sea is meant to stand that high. The processor holds the rings the same way (avpx_water_card.h RingsHeld)
 static const float kRingsMostLift = 256.0f;
 
+// RingsHeld: the rings' summed lift at a corner, held to kRingsMostLift up or down.
 float RingsHeld(float rings)
 {
     return clamp(rings, -kRingsMostLift, kRingsMostLift);

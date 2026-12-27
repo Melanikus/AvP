@@ -217,8 +217,8 @@ namespace
 	// The map's picture on the card (the snow's pixel and vertex shaders read it bilinearly; flood_snow_view.h says why): a texel a cell, red the snow's
 	// depth (0 to kSnowPictureTop, 600 mm: the build-up's kAvPxSnowDriftDepth, the deepest a drift against a wall grows), green full where the cell is
 	// open to the sky with a floor (0 elsewhere, so the snow's edge ramps between cells), blue the level's light there, alpha the FLOOD's depth (0 to
-	// 500 mm, kAvPxWaterFullDepth: the flood's pass reads the same picture). 16 BITS A CHANNEL (A16B16G16R16; his words, relayed, on rings in the snow:
-	// "shading looks weird"): at 8 bits the depth went in steps of 2.3 mm, which the mounds and their light turned into contour rings. A card that will not
+	// 500 mm, kAvPxWaterFullDepth: the flood's pass reads the same picture). 16 BITS A CHANNEL (A16B16G16R16; seen as rings in the
+	// snow's shading): at 8 bits the depth went in steps of 2.3 mm, which the mounds and their light turned into contour rings. A card that will not
 	// make a 16-bit picture gets the 8-bit one (A8R8G8B8), read the same way. Made when missing or when the map's size changed; written whole each time
 	// (a map a few hundred cells a side is a few hundred KB to a MB). False when the card would not make or lock it.
 	const int kSnowPictureTop = 600;   // mm of snow at red's top (the shaders read red back x600: floodSnowGround.vsh, floodSnowSnow.psh)
@@ -1122,7 +1122,7 @@ namespace
 		TellTornSeams(mesh);
 	}
 
-	// THE TORN SEAMS, MEASURED (asked: "There should be zero green everywhere"; the slivers "look like cracks"). Two corners at the same place seen from
+	// THE TORN SEAMS, MEASURED (the aim: no torn seam anywhere; the slivers read as cracks). Two corners at the same place seen from
 	// above (within 1 mm) and of the same ground (within 12 cm in height), but not the same corner, are a seam: two pieces (of two floors, or of one floor
 	// not welded there) meeting. The snow over each is lifted by that corner's own numbers, so where they differ the sheet tears open there and its far
 	// side shows. The lift's own numbers per corner are its floor's height (y), the slope's hold (u) and the shoulder (v); the depth and the spots are the
@@ -2068,16 +2068,13 @@ void AvPxFloodSnow_MakeOnCard()
 	LogString("AvPx flood and snow: made at the level's start in " + std::to_string((int)ms) + " ms (the ground, its light and picture, the masks, the side snow)");
 }
 
-// ---- THE DUSTY STREAM (added 2026-12-22 for the AvP port; asked for in these words, relayed: "put a little particle system on the edge (will work for
-// water) and drip pixels to the next layer intesnifying with how many (pixels!) are transfered right, let's replace the huge dropping balls with a little
-// dusty stream") ----
+// ---- THE DUSTY STREAM (added 2026-12-22 for the AvP port) ----
 //
 // Over each lip (snow_stream.h: where the snow is shed over an edge to the ground below) hangs a veil of dust, as thick as the snow the card sheds over that
 // lip each second (snow_card_draw.h AvPxSnowCard_Shed), landing on the snow's drawn top below (floodSnowCurtain.vsh). Its corners are in ONE buffer, made
 // once a level from the lips (MakeStream, MakeCurtains); each frame only the time and the card's pictures are read. Nothing is read back. Only with the card
 // stepping the snow (the cut's way). In the colour test view and under the developer tint it is pure yellow (255, 255, 0) and solid, a colour no other class
-// of the view has, so the stream is counted in the same picture as the rest. (It was first drawn as specks, small squares falling one by one: "barely
-// viewable with the storm"; the curtain was picked over them in these words, relayed: "Let's remove specs and leave curtain, yes".)
+// of the view has, so the stream is counted in the same picture as the rest. (It was first drawn as specks, small squares falling one by one, hard to see in a storm; the curtain was picked over them)
 namespace
 {
 	const float kStreamWholeFlow = 5.0f;      // mm a second shed over a lip at which its stream is whole (ours, 2026-12-22)
@@ -2355,7 +2352,7 @@ namespace
 			}
 		}
 
-		// THE FALL'S SHAPE, a lip at a time (asked for in these words, relayed: "Veis with 2 faces in a wedge shape instead of 1 flush with the geometry").
+		// THE FALL'S SHAPE, a lip at a time.
 		// Where a face's top edge lies under the lip (the build-up's wall tops, avpx_weather_buildup.h: the listed walls', the list the stacked faces read too,
 		// and the bare faces': a roof's fascia, a beam's side, which most lips hang over), the veil runs DOWN THAT FACE, kCurtainStandOff off it, and on down
 		// the faces stacked under it, to the ground at the wall's foot; where the last face ends above the ground (a fascia, a beam) it falls free from that
@@ -3385,7 +3382,7 @@ void AvPxFloodSnow_DrawOnCard()
 	// R_SetTexture remembers what it last gave a stage and skips a picture it thinks is there already. These lines once said R_SetTexture(stage, NO_TEXTURE), meaning
 	// "empty", but NO_TEXTURE is the WHITE picture's own name: the record then read "white is set" over a stage with nothing in it, and whatever drew next and asked
 	// for white was given nothing. The rain is what draws next: its drops are white times that picture, and with none the card reads black, so the rain fell as
-	// dark streaks (asked about in these words, relayed 2026-12-23: "Rain is dark"). R_ForgetTexture says "not known", and the next to ask is truly given its picture
+	// dark streaks. R_ForgetTexture says "not known", and the next to ask is truly given its picture
 	// (stage 0 the map's picture, 1 the trail map, 2 the fine open mask, 3 the card's depth, 4 its cells, 5 the water's flux, 6 the bodies' waves, 7 the frame behind
 	// the water)
 	for (uint32_t stage = 0; stage < 8; stage++)
@@ -3408,7 +3405,7 @@ void AvPxFloodSnow_DrawOnCard()
 		device->SetPixelShaderConstantF(0, clock, 1);
 		device->SetPixelShaderConstantF(1, eye, 1);
 
-		// EACH PIXEL TAKES THE SNOW ONCE (his words: the overlay "shows white lines/brither lines as the snow builds up"). Each floor is grown a little so
+		// EACH PIXEL TAKES THE SNOW ONCE (drawn twice, it shows as brighter lines as the snow builds up). Each floor is grown a little so
 		// the level's cracks are covered (flood_snow_view.h kSnowGrow), so where two floors meet both draw their see-through snow on the same pixels,
 		// which would be brighter there. With the stencil buffer, the first snow drawn on a pixel marks it and any other is left out. A pixel with
 		// nothing showing (alpha 0) marks nothing. Only when the depth buffer has a stencil (the game asks for D24S8); else it draws as before.
@@ -3564,8 +3561,7 @@ void AvPxFloodSnow_DrawOnCard()
 			toldNoCut = true;
 		}
 
-		// THE BUILD-UP ON THE CARD, READ BY THE CUT'S GROUND (snow_card.h; asked for in these words, relayed: "I want our vertex shader to be a vertex shader
-		// and do all this stuff on GPU and we just send data to update and never download back"). When the card steps the snow, the cut's ground takes its
+		// THE BUILD-UP ON THE CARD, READ BY THE CUT'S GROUND (snow_card.h). When the card steps the snow, the cut's ground takes its
 		// depth and its prints from the card's own pictures (AvPxSnowCard_Read, AvPxSnowCard_Trail) and none of the processor's: the depth at the pixel
 		// shader's stage 3 and the vertex shader's third sampler (FineOn.w 1), the prints at stage 1 in the card's own millimetres (TrailSize.z 1). Nothing
 		// is read back from the card. Each is taken only at the size the drawing expects (the map's cells; the trails' window), and the depth only when this
@@ -3831,8 +3827,7 @@ void AvPxFloodSnow_DrawOnCard()
 					// (a developer's word draws one sheet's water alone: card_material.h AvPxCardView_OnlySheet; only with water, never the snow)
 					int const onlySheet = water ? AvPxCardView_OnlySheet() : -1;
 
-					// THE ONE WATER SURFACE (asked for in these words, relayed 2026-12-24: "we need to unify a single shader for falling walls, ground and specially a
-					// covered+uncovered ground shader"). When the level has it (every floor in one mesh, a record beside each corner: flood_snow_view.h) and the card has
+					// THE ONE WATER SURFACE. When the level has it (every floor in one mesh, a record beside each corner: flood_snow_view.h) and the card has
 					// what its corners read, ALL the water is this one draw, by its own shaders (waterSurface.vsh / .psh), and the grounds a sheet below are not drawn. A
 					// corner names the places it reads, so no sheet's rows are set here. The shaders keep the ground's own registers, so what this pass has sent stays
 					// as it is; three settings are the surface's own (c21 the tall pictures' size and the rows a sheet, c22 the map's place, c23 the step's numbers for
@@ -3887,8 +3882,7 @@ void AvPxFloodSnow_DrawOnCard()
 					// THE GROUND UNDER COVER (water under cover: water_under_cover.h), right after it and through the same shaders: the second sheet's ground with the SAME THREE
 					// PICTURES (the tall picture, water_tall.h: its depth at the pixels' stage 3 and the corners' third sampler, its cells at stage 4 and the fourth, its flux at stage 5)
 					// read from the SECOND SHEET's rows: CardRows.y is its first row (the map's cells along z + 1). The same place on the map names the same cell in each sheet.
-					// THE BODIES' WAVES ARE THE SAME PICTURE FOR BOTH SHEETS (2026-12-23, asked about in these words, relayed: "mark 95 shows the step between deformable
-					// outside water and the downstream river downstrais, it looks great but disconnected"). Until now the ground under cover was drawn with no waves
+					// THE BODIES' WAVES ARE THE SAME PICTURE FOR BOTH SHEETS (2026-12-23). Until now the ground under cover was drawn with no waves
 					// (their place's size sent 0), so wherever the two sheets meet the open sheet's edge rose and fell with every wave and the covered sheet's stayed:
 					// the surface tore along the line whenever a body moved nearby. The picture is one, laid round the player by the world's x and z, so a corner of
 					// either sheet on the line reads the same rise: the stage and the two constants are left as the first sheet's draw set them. (The waves themselves

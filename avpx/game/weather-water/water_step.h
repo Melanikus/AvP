@@ -2,8 +2,7 @@
 // The card runs it (snowCardFlux.psh holds these sums line for line), and a test runs them first (tests/water_step_test.cpp), as water_level_read.h is for
 // the level's reader: a line is changed here and held by its rows before it is changed in the shader.
 //
-// WHY THIS STEP. Asked about in these words, relayed: "the underground is still slowly flooding (faster but not 4m/s, more like 1m/s spread to new tiles) while
-// the outside is full of water".
+// WHY THIS STEP. What was seen: the underground flooded slowly, spreading to new cells at about a metre a second, while the outside stood full of water.
 // A step that moves a SHARE OF THE SURFACE'S DROP between two cells (the card's first: a fifth of the drop a step, never more than friction lets through) does
 // not know how deep the water is. A fifth of a 10 mm drop is 2 mm whether the water is a film or a metre deep: so the deeper the water, the slower it runs, and
 // on a nearly level floor a knee-high flood moves at a few centimetres a second. Measured on a level with that step: 95 to 97 in 100 of the deep pairs were held
@@ -22,7 +21,7 @@
 // game's shader compiler took twelve minutes over the pass.)
 //
 // CALM WHERE THE WATER IS SLOW FOR ITS DEPTH. Plain, the step never lets a pool lie still: water falling unevenly into one end sets a swell running, the size
-// of the flicker that a kept share of the last step's flow once made in the deep pools (in these words, relayed: "-rendercarddamp=0 ... This fixed the flicker at 1000 yes"). De Almeida's weighting
+// of the flicker that a kept share of the last step's flow once made in the deep pools. De Almeida's weighting
 // (equation 41: the pair's old flow mixed with the flows of the two pairs in line with it) calms it, but laid everywhere it slows a flood's front. So it is
 // laid only where the flow is slow against the speed a wave travels in that depth (ours, not the paper's), and, since 2026-12-24, where a JUMP is (below):
 //     theta = 1 - calm x saturate( 1 - 2 x |q| / (h x sqrt(g h)) ),     q is taken as theta x q + (1 - theta) / 2 x (the two pairs in line)
@@ -41,8 +40,7 @@
 // 3 tenths). The weighting is then the larger of the step's own and the jump's. In a steady line the three flows are equal, nothing is slowed, and the jump moves nothing there.
 // BUT A PAIR THAT RUNS AGAINST BOTH THE PAIR BEFORE IT AND THE PAIR AFTER IT IN LINE IS ONE TOOTH OF A ZIGZAG, and its drop is the zigzag's own height: it
 // keeps the weighting whatever its drop. Without this a zigzag over 30 mm switched off the one thing that kills it, and GREW: found on a level, at a flooded
-// stair's foot, 2 to 3 m of water whose cells side by side stood up to 1.9 m apart, high and low in turn, and never settled (asked about in these words,
-// relayed, of that water under a torch: it "reads like broken glass"). On 3 m of still water a metre's zigzag went to more than three metres apart within
+// stair's foot, 2 to 3 m of water whose cells side by side stood up to 1.9 m apart, high and low in turn, and never settled. On 3 m of still water a metre's zigzag went to more than three metres apart within
 // seconds; it is now under a tenth of a metre after five (tests/water_step_test.cpp). BOTH, not either: a crest that pours two ways (a kerb's top, the cell a
 // fall lands in) runs against the pair on its other side and WITH the pair beyond, and so does a hollow filling from two sides; those are streams, and with
 // "either" the crest passed a third of what it should (the same test holds it).

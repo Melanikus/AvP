@@ -1,11 +1,11 @@
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a save can't turn the level's walls or its gravity off for a xenoborg (Save_RestoreDynamics, save_checks.h)
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   a xenoborg's block starts cleared, and the pointers to its moving parts are set as soon as it's made, not on its
 //   first turn, so waking it before then can't write through whatever the memory last held
-//   a xenoborg whose model isn't loaded isn't made, and the log says which model (MODEL-NULL-1; found through
+//   a xenoborg whose model isn't loaded isn't made, and the log says which model (found through
 //   Bobblen's avp-forever, commit 207704e)
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a network game that plays the same as single player has xenoborgs, on the host
 //   when this dies on the host, its death target reaches the other machines
 //   a xenoborg that has just been killed no longer has its freed block read and written
@@ -14,14 +14,14 @@
   Source file for Xenoborg AI behaviour functions....
   --------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   deleted an old, switched-off (#if 0) version of a few lines of the head-turning code, which was never
 //   compiled, so code scanners can read the file; the game runs the same code as before;
 //   a pointer the compiler could not prove was set now starts at a safe value; the game runs the same as before
 //   a Xenoborg placed outside every module is left out, instead of crashing
 //   a Xenoborg left without its animations by a save file is left out of the game
 //   the neck is checked before use, because a save file can leave it out
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
 
 /* ChrisF 6/7/98.  Hopeless.  I'll have to take off and nuke the
@@ -76,94 +76,167 @@
 
 /* external global variables used in this file */
 extern int ModuleArraySize;
+// Defined in view.cpp: one byte for each module, not 0 when that module can be seen this frame.
 extern char *ModuleCurrVisArray;
+// Defined in game.cpp: an eight-byte name of no thing, which creatures use to say they have no target.
 extern unsigned char Null_Name[8];
 
+// A vector of no length, (0, 0, 0).
 VECTORCH null_vec={0,0,0};
 
+// GetHierarchyAlternateShapeSetFromLibrary: Defined in the level loader (projload.cpp): the alternative shapes a model hierarchy can have, found by the level file name and the name of the shape set.
 extern HIERARCHY_SHAPE_REPLACEMENT* GetHierarchyAlternateShapeSetFromLibrary(const char* rif_name,const char* shape_set_name);
+// GetNamedHierarchyFromLibrary: Defined in the level loader (projload.cpp): the root of the model hierarchy called hier_name in the hierarchies of the level file rif_name, or 0 if it is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// HandleWeaponImpact: Defined in the weapons code (weapons.cpp): what happens where a shot of the ammunition AmmoID hits sbPtr at positionPtr, coming along directionPtr, multiple times over.
 extern void HandleWeaponImpact(VECTORCH *positionPtr, STRATEGYBLOCK *sbPtr, enum AMMO_ID AmmoID, VECTORCH *directionPtr, int multiple, SECTION_DATA *section_pointer);
+// PrintDebuggingText: Defined in io.cpp: writes a formatted line to the debugging text.
 int PrintDebuggingText(const char* t, ...);
+// CurrentGameStats_CreatureKilled: Defined in the game statistics code: counts the kill of the creature sbPtr (and the part sectionDataPtr that was hit) in the game's statistics.
 extern void CurrentGameStats_CreatureKilled(STRATEGYBLOCK *sbPtr, SECTION_DATA *sectionDataPtr);
 
+// A debugging switch; when it is on, text about the xenoborgs is shown.
 int ShowXenoStats=0;
 
+// A number added to the right arm's pan angle when it aims (in Xeno_RightArmMovement_TrackToAngles), 40 to start with; the game's variables (cconvars.cpp) can change it.
 int RATweak=40;
 
+// EnforceXenoborgShapeAnimSequence_Core: Starts the xenoborg's animation only if it is not already playing that sequence and animation (defined further down).
 void EnforceXenoborgShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);
+// SetXenoborgShapeAnimSequence_Core: Starts the xenoborg's animation: sequence set type, animation subtype, of length length, tweened over tweeningtime (none if it is 0 or less), and playing (defined further down).
 void SetXenoborgShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime);
+// SetXenoborgShapeAnimSequence: Starts the xenoborg's animation, tweened from the last pose over a quarter of a second (defined further down).
 void SetXenoborgShapeAnimSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length);
+// XenoborgHandleMovingAnimation: Plays the xenoborg's walking animation at the speed it is really moving at (fast or slow), or its standing animation when it is hardly moving (defined further down).
 void XenoborgHandleMovingAnimation(STRATEGYBLOCK *sbPtr);
 
+// ComputeDeltaValues: Turns the xenoborg's head pan and tilt, arm pans and tilts and torso twist (kept in the status block as angles) into the positions of its seven delta animations, kept within each part's limits (defined further down).
 static void ComputeDeltaValues(STRATEGYBLOCK *sbPtr);
+// KillXeno: Defined further down in this file.
 static void KillXeno(STRATEGYBLOCK *sbPtr,int wounds,DAMAGE_PROFILE *damage, int multiple,VECTORCH *incoming);
+// CreateXenoborg: Makes a xenoborg at Position, as the game's command does (defined further down).
 void CreateXenoborg(VECTORCH *Position,int type);
+// VerifyDeltaControllers: Looks up the xenoborg's seven delta animations (HeadPan, HeadTilt, LeftArmPan, LeftArmTilt, RightArmPan, RightArmTilt, TorsoTwist) and keeps pointers to them in its data (defined further down).
 static void VerifyDeltaControllers(STRATEGYBLOCK *sbPtr);
+// Xenoborg_ActivateAllDeltas: Marks all seven delta animations of the xenoborg's moving parts as active (defined further down).
 void Xenoborg_ActivateAllDeltas(STRATEGYBLOCK *sbPtr);
+// Xenoborg_DeactivateAllDeltas: Marks all seven delta animations of the xenoborg's moving parts as not active (defined further down).
 void Xenoborg_DeactivateAllDeltas(STRATEGYBLOCK *sbPtr);
+// Xenoborg_GetNewTarget: Picks the nearest target for a xenoborg at xenopos (defined further down).
 STRATEGYBLOCK *Xenoborg_GetNewTarget(VECTORCH *xenopos, STRATEGYBLOCK *me);
+// Xenoborg_GetRelativeAngles: Works out the angles anglex (sideways) and angley (up) at which the target's tracking point lies from pivotPoint, in the xenoborg's own directions (defined further down).
 void Xenoborg_GetRelativeAngles(STRATEGYBLOCK *sbPtr, int *anglex, int *angley, VECTORCH *pivotPoint);
+// Xeno_UpdateTargetTrackPos: Records where the target is now (its targeting point) in targetTrackPos; with no target it leaves it (defined further down).
 void Xeno_UpdateTargetTrackPos(STRATEGYBLOCK *sbPtr);
+// Xeno_Activation_Test: Whether a xenoborg should wake (defined further down).
 int Xeno_Activation_Test(STRATEGYBLOCK *sbPtr);
 
+// Xeno_HeadMovement_ScanLeftRight: Swings the xenoborg's head from side to side between its pan limits (XENO_HEADPAN_GIMBALL), by NormalFrameTime shifted right by rate each frame; headpandir says which way it goes now (defined further down).
 void Xeno_HeadMovement_ScanLeftRight(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_HeadMovement_ScanUpDown: Swings the xenoborg's head up and down between its tilt limits (XENO_HEADTILT_GIMBALL), by NormalFrameTime shifted right by rate each frame; headtiltdir says which way it goes now (defined further down).
 void Xeno_HeadMovement_ScanUpDown(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_LeftArmMovement_TrackLeftRight: Swings the left arm from side to side between its pan limits (XENO_LEFTARM_CW_GIMBALL and XENO_LEFTARM_ACW_GIMBALL), by NormalFrameTime shifted right by rate each frame (defined further down).
 void Xeno_LeftArmMovement_TrackLeftRight(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_LeftArmMovement_TrackUpDown: Swings the left arm up and down between its tilt limits, by NormalFrameTime shifted right by rate each frame (defined further down).
 void Xeno_LeftArmMovement_TrackUpDown(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_RightArmMovement_TrackLeftRight: Swings the right arm from side to side between its pan limits (XENO_RIGHTARM_CW_GIMBALL and XENO_RIGHTARM_ACW_GIMBALL), by NormalFrameTime shifted right by rate each frame (defined further down).
 void Xeno_RightArmMovement_TrackLeftRight(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_RightArmMovement_TrackUpDown: Swings the right arm up and down between its tilt limits, by NormalFrameTime shifted right by rate each frame (defined further down).
 void Xeno_RightArmMovement_TrackUpDown(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_TorsoMovement_TrackLeftRight: Twists the torso from side to side between its limits (XENO_TORSO_GIMBALL), by NormalFrameTime shifted right by rate each frame, and marks the torso as moving, and the right arm's tilt animation as active (defined further down).
 void Xeno_TorsoMovement_TrackLeftRight(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_LeftArmMovement_WaveUp: Waves the left arm up and down between the head tilt limit and the arm pitch limit (XENO_ARM_PITCH_GIMBALL), by NormalFrameTime shifted right by rate each frame (defined further down).
 void Xeno_LeftArmMovement_WaveUp(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_RightArmMovement_WaveUp: Waves the right arm up and down between the head tilt limit and the arm pitch limit (XENO_ARM_PITCH_GIMBALL), by NormalFrameTime shifted right by rate each frame (defined further down).
 void Xeno_RightArmMovement_WaveUp(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_TorsoMovement_TrackToAngle: Turns the torso's twist towards in_anglex, by NormalFrameTime shifted right by rate each frame, kept to the torso's limit (XENO_TORSO_GIMBALL) (defined further down).
 void Xeno_TorsoMovement_TrackToAngle(STRATEGYBLOCK *sbPtr,int rate,int in_anglex);
 
+// Xenoborg_MaintainLeftGun: Fires the left gun while it is firing (defined further down).
 void Xenoborg_MaintainLeftGun(STRATEGYBLOCK *sbPtr);
+// Xenoborg_MaintainRightGun: Fires the right gun while it is firing (defined further down).
 void Xenoborg_MaintainRightGun(STRATEGYBLOCK *sbPtr);
+// Xeno_MaintainLasers: Keeps the three targeting lasers (head and two arms) going (defined further down).
 void Xeno_MaintainLasers(STRATEGYBLOCK *sbPtr);
+// Xeno_SwitchLED: Sets the animation of the xenoborg's light section ("led") to state, which turns the light on or off (defined further down).
 void Xeno_SwitchLED(STRATEGYBLOCK *sbPtr,int state);
+// Xeno_Stomp: Plays the sound of a footstep at the right or left foot when the walking animation says one has come down (defined further down).
 void Xeno_Stomp(STRATEGYBLOCK *sbPtr);
+// Xeno_MaintainSounds: Keeps the sounds of the xenoborg's moving parts: for the head, each arm and the torso, a start sound and a looping whirr while it moves, and an end sound when it stops (defined further down).
 void Xeno_MaintainSounds(STRATEGYBLOCK *sbPtr);
 
+// Xeno_HeadMovement_TrackToAngles: Turns the head's pan (counted from the torso's twist) and tilt towards in_anglex and in_angley, by NormalFrameTime shifted right by rate each frame, kept to the head's limits (defined further down).
 int Xeno_HeadMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex,int in_angley);
+// Xeno_TorsoMovement_TrackToAngles: Nothing defines it, and nothing calls it.
 void Xeno_TorsoMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex);
+// Xeno_LeftArmMovement_TrackToAngles: Turns the left arm's pan (counted from the torso's twist) and tilt towards in_anglex and in_angley, by NormalFrameTime shifted right by rate each frame, kept to the arm's limits (defined further down).
 int Xeno_LeftArmMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex,int in_angley);
+// Xeno_RightArmMovement_TrackToAngles: Turns the right arm's pan (counted from the torso's twist) and tilt towards in_anglex and in_angley, by NormalFrameTime shifted right by rate each frame, kept to the arm's limits (defined further down).
 int Xeno_RightArmMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex,int in_angley);
+// Xeno_TorsoMovement_Centre: Brings the torso's twist back to the middle, by NormalFrameTime shifted right by rate each frame (defined further down).
 void Xeno_TorsoMovement_Centre(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_LeftArmMovement_Centre: Brings the left arm's pan and tilt back to the middle, by NormalFrameTime shifted right by rate each frame (defined further down).
 void Xeno_LeftArmMovement_Centre(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_RightArmMovement_Centre: Brings the right arm's pan and tilt back to the middle, by NormalFrameTime shifted right by rate each frame (defined further down).
 void Xeno_RightArmMovement_Centre(STRATEGYBLOCK *sbPtr,int rate);
+// Xeno_Limbs_ShootTheRoof: Raises both arms and sets both to fire, so that the xenoborg shoots into the air (defined further down).
 void Xeno_Limbs_ShootTheRoof(STRATEGYBLOCK *sbPtr);
 
+// Xeno_Enter_PowerUp_State: Starts the xenoborg powering up (only from the inactive state) (defined further down).
 void Xeno_Enter_PowerUp_State(STRATEGYBLOCK *sbPtr);
+// Xeno_Enter_PowerDown_State: Starts the xenoborg powering down (not when it is already inactive) (defined further down).
 void Xeno_Enter_PowerDown_State(STRATEGYBLOCK *sbPtr);
+// Xeno_Enter_ActiveWait_State: Puts the xenoborg in the active waiting state: the powered-up standing animation, no velocity, its power sounds stopped (defined further down).
 void Xeno_Enter_ActiveWait_State(STRATEGYBLOCK *sbPtr);
+// Xeno_Enter_Dormant_State: Puts the xenoborg in the inactive state: the powered-down standing animation, no velocity, and its sounds stopped (defined further down).
 void Xeno_Enter_Dormant_State(STRATEGYBLOCK *sbPtr);
+// Xeno_Enter_TurnToFace_State: Puts the xenoborg in the turning state (the animation is chosen as it turns), with no velocity and its sounds stopped (defined further down).
 void Xeno_Enter_TurnToFace_State(STRATEGYBLOCK *sbPtr);
+// Xeno_Enter_Following_State: Puts the xenoborg in the following state, in which it follows its target (defined further down).
 void Xeno_Enter_Following_State(STRATEGYBLOCK *sbPtr);
+// Xeno_Enter_Returning_State: Puts the xenoborg in the returning state, in which it goes back to its own place; it forgets its target (defined further down).
 void Xeno_Enter_Returning_State(STRATEGYBLOCK *sbPtr);
+// Xeno_Enter_ShootingTheRoof_State: Puts the xenoborg in the shooting-the-roof state, with no velocity and its sounds stopped (defined further down).
 void Xeno_Enter_ShootingTheRoof_State(STRATEGYBLOCK *sbPtr);
 
+// Execute_Xeno_Dying: Runs a dying xenoborg: it keeps still and counts its dying time down; if it is drawn it melts into the ground (defined further down).
 void Execute_Xeno_Dying(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_Inactive: Runs an inactive xenoborg (defined further down).
 void Execute_Xeno_Inactive(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_PowerUp: Runs a xenoborg that is powering up (defined further down).
 void Execute_Xeno_PowerUp(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_PowerDown: Runs a xenoborg that is powering down: it waits for the animation to finish (out of sight it counts the time itself), then goes to the inactive state (defined further down).
 void Execute_Xeno_PowerDown(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_ActiveWait: Runs a drawn xenoborg that is waiting, powered up (defined further down).
 void Execute_Xeno_ActiveWait(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_TurnToFace: Runs a drawn xenoborg that is turning to face its target (defined further down).
 void Execute_Xeno_TurnToFace(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_Follow: Runs a drawn xenoborg that is following a target it cannot see (defined further down).
 void Execute_Xeno_Follow(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_Return: Runs a drawn xenoborg that is going back to its own place (defined further down).
 void Execute_Xeno_Return(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_Avoidance: Runs a drawn xenoborg that is getting round something that blocked it (defined further down).
 void Execute_Xeno_Avoidance(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_ShootTheRoof: Runs a drawn xenoborg that is shooting at a target above it (defined further down).
 void Execute_Xeno_ShootTheRoof(STRATEGYBLOCK *sbPtr);
 
+// Execute_Xeno_ActiveWait_Far: Runs a xenoborg out of sight that is waiting, powered up (defined further down).
 void Execute_Xeno_ActiveWait_Far(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_TurnToFace_Far: Runs a xenoborg out of sight that is turning to face its target: with no target it goes back to waiting; otherwise it turns quickly, and goes back to waiting when it faces it (defined further down).
 void Execute_Xeno_TurnToFace_Far(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_Follow_Far: Runs a xenoborg out of sight that is following a target it cannot see (defined further down).
 void Execute_Xeno_Follow_Far(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_Return_Far: Runs a xenoborg out of sight that is going back to its own place (defined further down).
 void Execute_Xeno_Return_Far(STRATEGYBLOCK *sbPtr);
+// Execute_Xeno_Avoidance_Far: Runs a xenoborg out of sight that was avoiding something: far xenoborgs meet no obstacles, so it goes straight back to the state it came from (defined further down).
 void Execute_Xeno_Avoidance_Far(STRATEGYBLOCK *sbPtr);
 
+// XenoActivation_FrustumReject: Whether a target is inside the xenoborg's cone for waking up (defined further down).
 int XenoActivation_FrustumReject(VECTORCH *localOffset);
 
 /* Begin Code! */
 
+// CastXenoborg: Makes a xenoborg 2000 units in front of the player, in the direction the player faces. In a multiplayer game it makes none and the screen says so.
 void CastXenoborg(void) {
 
 	#define BOTRANGE 2000
@@ -184,6 +257,7 @@ void CastXenoborg(void) {
 
 }
 
+// CreateXenoborg: Makes a xenoborg at Position, as the game's command does: a strategy block with a dynamics block (mass 500), the NPC data of a xenoborg, inactive, with its model and seven delta animations (head, arms, torso); it must be inside a module, else it is removed again. Then it is made near.
 void CreateXenoborg(VECTORCH *Position,int type)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -449,6 +523,7 @@ void CreateXenoborg(VECTORCH *Position,int type)
 	}
 }
 
+// VerifyDeltaControllers: Looks up the xenoborg's seven delta animations (HeadPan, HeadTilt, LeftArmPan, LeftArmTilt, RightArmPan, RightArmTilt, TorsoTwist) and keeps pointers to them in its data.
 static void VerifyDeltaControllers(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -746,6 +821,7 @@ void InitXenoborgBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 
 }
 
+// XenoborgBehaviour: Runs a xenoborg each frame: with no module it destroys itself; it finds its seven delta animations again, notes whether it is out of sight (far), drops a target that is gone or can no longer be shot at, looks for a new one when it has none, and runs the function for its state, one for near and one for far where they differ (active waiting, turning, following, returning, avoiding), or inactive, powering up or down, dying or shooting the roof. A dying one whose time is out is destroyed; a damaged one at 25% health or less powers down to recover. Then it moves its parts to match, plays its sounds and lasers when it is drawn, and fires its guns.
 void XenoborgBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -994,6 +1070,7 @@ void XenoborgBehaviour(STRATEGYBLOCK *sbPtr)
 	xenoStatusPointer->ShotThisFrame=0;
 }
 
+// MakeXenoborgNear: Makes the xenoborg drawn: a display block for it, at its place and turn, with its model and a velocity of 0, and sized as a xenoborg (CollisionExtents). If no display block can be made it stays far.
 void MakeXenoborgNear(STRATEGYBLOCK *sbPtr)
 {
 	extern MODULEMAPBLOCK AlienDefaultMap;
@@ -1051,6 +1128,7 @@ void MakeXenoborgNear(STRATEGYBLOCK *sbPtr)
 	//Sound_Play(SID_ALIEN_HISS,"d",&sbPtr->DynPtr->Position);
 }
 
+// MakeXenoborgFar: Takes the xenoborg's display block away, with a velocity of 0, and marks it as far.
 void MakeXenoborgFar(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1080,6 +1158,7 @@ void MakeXenoborgFar(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xenoborg_ActivateAllDeltas: Marks all seven delta animations of the xenoborg's moving parts as active.
 void Xenoborg_ActivateAllDeltas(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1118,6 +1197,7 @@ void Xenoborg_ActivateAllDeltas(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xenoborg_DeactivateAllDeltas: Marks all seven delta animations of the xenoborg's moving parts as not active.
 void Xenoborg_DeactivateAllDeltas(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1163,6 +1243,7 @@ void Xenoborg_DeactivateAllDeltas(STRATEGYBLOCK *sbPtr)
 
 }
 
+// XenoborgIsDamaged: Deals with a hit on a xenoborg: when its health has run out and it is not dying yet, the kill is counted for the game's statistics and it is killed (KillXeno, which may free its data); an inactive xenoborg that is hit wakes up.
 void XenoborgIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int wounds,VECTORCH *incoming)
 {
 
@@ -1336,6 +1417,7 @@ static void KillXeno(STRATEGYBLOCK *sbPtr,int wounds,DAMAGE_PROFILE *damage, int
 
 }
 
+// Execute_Xeno_Dying: Runs a dying xenoborg: it keeps still and counts its dying time down; if it is drawn it melts into the ground.
 void Execute_Xeno_Dying(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1359,6 +1441,7 @@ void Execute_Xeno_Dying(STRATEGYBLOCK *sbPtr)
 	xenoStatusPointer->stateTimer -= NormalFrameTime;
 }
 
+// EnforceXenoborgShapeAnimSequence_Core: Starts the xenoborg's animation only if it is not already playing that sequence and animation.
 void EnforceXenoborgShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime) {
 
 	XENO_STATUS_BLOCK *xenoStatus;
@@ -1373,6 +1456,7 @@ void EnforceXenoborgShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_
 	}
 }
 
+// SetXenoborgShapeAnimSequence_Core: Starts the xenoborg's animation: sequence set type, animation subtype, of length length, tweened over tweeningtime (none if it is 0 or less), and playing.
 void SetXenoborgShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length, int tweeningtime)
 {
 
@@ -1391,12 +1475,14 @@ void SetXenoborgShapeAnimSequence_Core(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPE
 	/* Might be unset... */
 }
 
+// SetXenoborgShapeAnimSequence: Starts the xenoborg's animation, tweened from the last pose over a quarter of a second.
 void SetXenoborgShapeAnimSequence(STRATEGYBLOCK *sbPtr,HMODEL_SEQUENCE_TYPES type, int subtype, int length) {
 
 	SetXenoborgShapeAnimSequence_Core(sbPtr,type,subtype,length,(ONE_FIXED>>2));
 
 }
 
+// Xenoborg_GetRelativeAngles: Works out the angles anglex (sideways) and angley (up) at which the target's tracking point lies from pivotPoint, in the xenoborg's own directions.
 void Xenoborg_GetRelativeAngles(STRATEGYBLOCK *sbPtr, int *anglex, int *angley, VECTORCH *pivotPoint) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1459,6 +1545,7 @@ void Xenoborg_GetRelativeAngles(STRATEGYBLOCK *sbPtr, int *anglex, int *angley, 
 
 }
 
+// Execute_Xeno_Inactive: Runs an inactive xenoborg: out of sight it keeps its animation going; it heals a little each frame (and its parts grow back, HModel_Regen) over XENO_REGEN_TIME, and once it has rested XENO_POWERDOWN_TIME it wakes (powers up) when Xeno_Activation_Test finds something to shoot at.
 void Execute_Xeno_Inactive(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1506,6 +1593,7 @@ void Execute_Xeno_Inactive(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Xeno_Enter_PowerUp_State: Starts the xenoborg powering up (only from the inactive state): it forgets its target, plays the power-up animation and sound, activates its moving parts and switches its light on; the state is activating.
 void Xeno_Enter_PowerUp_State(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1546,6 +1634,7 @@ void Xeno_Enter_PowerUp_State(STRATEGYBLOCK *sbPtr)
 	Sound_Play(SID_POWERUP,"de",&sbPtr->DynPtr->Position,&xenoStatusPointer->soundHandle1);
 }
 
+// Xeno_Enter_PowerDown_State: Starts the xenoborg powering down (not when it is already inactive): it plays the power-down animation, stops its velocity and sounds, and switches its light off; the state is deactivating.
 void Xeno_Enter_PowerDown_State(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1588,6 +1677,7 @@ void Xeno_Enter_PowerDown_State(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_Enter_ActiveWait_State: Puts the xenoborg in the active waiting state: the powered-up standing animation, no velocity, its power sounds stopped.
 void Xeno_Enter_ActiveWait_State(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1614,6 +1704,7 @@ void Xeno_Enter_ActiveWait_State(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_Enter_TurnToFace_State: Puts the xenoborg in the turning state (the animation is chosen as it turns), with no velocity and its sounds stopped.
 void Xeno_Enter_TurnToFace_State(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1641,6 +1732,7 @@ void Xeno_Enter_TurnToFace_State(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_Enter_Following_State: Puts the xenoborg in the following state, in which it follows its target.
 void Xeno_Enter_Following_State(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1663,6 +1755,7 @@ void Xeno_Enter_Following_State(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_Enter_Returning_State: Puts the xenoborg in the returning state, in which it goes back to its own place; it forgets its target.
 void Xeno_Enter_Returning_State(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1688,6 +1781,7 @@ void Xeno_Enter_Returning_State(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_Enter_Dormant_State: Puts the xenoborg in the inactive state: the powered-down standing animation, no velocity, and its sounds stopped.
 void Xeno_Enter_Dormant_State(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1715,6 +1809,7 @@ void Xeno_Enter_Dormant_State(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_Enter_Avoidance_State: Puts the xenoborg in the avoidance state to get round something in its way, for NPC_AVOIDTIME (the state it was in is remembered).
 void Xeno_Enter_Avoidance_State(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1740,6 +1835,7 @@ void Xeno_Enter_Avoidance_State(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Xeno_Enter_ShootingTheRoof_State: Puts the xenoborg in the shooting-the-roof state, with no velocity and its sounds stopped.
 void Xeno_Enter_ShootingTheRoof_State(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1767,6 +1863,7 @@ void Xeno_Enter_ShootingTheRoof_State(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_CopeWithLossOfHome: Makes the place the xenoborg is in now its home (my_module and my_spot_therin), for when its old one is lost.
 void Xeno_CopeWithLossOfHome(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1782,6 +1879,7 @@ void Xeno_CopeWithLossOfHome(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_Xeno_PowerUp: Runs a xenoborg that is powering up: it waits for the animation to finish (out of sight it counts the time itself), starts the sound of the power being on, then goes to the active waiting state.
 void Execute_Xeno_PowerUp(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1819,6 +1917,7 @@ void Execute_Xeno_PowerUp(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_PowerDown: Runs a xenoborg that is powering down: it waits for the animation to finish (out of sight it counts the time itself), then goes to the inactive state.
 void Execute_Xeno_PowerDown(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1853,6 +1952,7 @@ void Execute_Xeno_PowerDown(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_TurnAndTarget: Turns the xenoborg to face its target and aims its moving parts: it works out the angles from the neck to the target (given in ref_anglex and ref_angley), twists the torso towards it, turns the head, and, once the head is on, each arm that can reach (from its bicep and forearm) turns to the target; it switches the head laser on.
 void Xeno_TurnAndTarget(STRATEGYBLOCK *sbPtr, int *ref_anglex,int *ref_angley) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1944,6 +2044,7 @@ void Xeno_TurnAndTarget(STRATEGYBLOCK *sbPtr, int *ref_anglex,int *ref_angley) {
 	xenoStatusPointer->UseHeadLaser=1;
 }
 
+// Xeno_Limbs_ShootTheRoof: Raises both arms and sets both to fire, so that the xenoborg shoots into the air.
 void Xeno_Limbs_ShootTheRoof(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -1972,6 +2073,7 @@ void Xeno_Limbs_ShootTheRoof(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_Xeno_ActiveWait: Runs a drawn xenoborg that is waiting, powered up: with no target it waves its head about and goes back (Returning) when it is away from its place, or faces the way it should; after UpTime without a target it powers down; with a target it can see it turns to face it; with one it cannot see it follows it, or returns if it is out of range.
 void Execute_Xeno_ActiveWait(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -2070,6 +2172,7 @@ void Execute_Xeno_ActiveWait(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_TurnToFace: Runs a drawn xenoborg that is turning to face its target: with no target it goes back to waiting; otherwise it plays the turn-left or turn-right animation by which side the target is on, turns its body to the target (slowly, by XENO_FOOT_TURN_RATE) and aims its parts at it (Xeno_TurnAndTarget). When the target is above the head tilt limit it goes to shooting the roof; when it faces the target it goes back to waiting.
 void Execute_Xeno_TurnToFace(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -2133,6 +2236,7 @@ void Execute_Xeno_TurnToFace(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_ShootTheRoof: Runs a drawn xenoborg that is shooting at a target above it: with no target it goes back to waiting; otherwise it keeps its body turned to the target, raises both arms and fires (Xeno_Limbs_ShootTheRoof), and when the target is below the head tilt limit again it goes back to turning to face it.
 void Execute_Xeno_ShootTheRoof(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -2201,6 +2305,7 @@ void Execute_Xeno_ShootTheRoof(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_Follow: Runs a drawn xenoborg that is following a target it cannot see: it waves its head about; with no target it returns to its place; it follows (towards the next module or the target's last position, along the waypoints or the direction finding) while the target is within the range of its module, otherwise it waits or returns; when it sees the target again it waits (if it is too far from its place) or turns to face it; and it goes to avoidance when it is blocked or cannot reach it.
 void Execute_Xeno_Follow(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -2366,6 +2471,7 @@ void Execute_Xeno_Follow(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_Return: Runs a drawn xenoborg that is going back to its own place: it goes to waiting as soon as it sees a target; otherwise it walks to its own module and then to its spot, along the waypoints or the direction finding, and goes to waiting when it is near the spot; it goes to avoidance when it is blocked or cannot reach it.
 void Execute_Xeno_Return(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -2503,6 +2609,7 @@ void Execute_Xeno_Return(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_Avoidance: Runs a drawn xenoborg that is getting round something that blocked it: it moves in the direction found and counts its timer down; when the avoiding is over it goes back to the state it came from (returning, following, or waiting).
 void Execute_Xeno_Avoidance(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -2579,6 +2686,7 @@ void Execute_Xeno_Avoidance(STRATEGYBLOCK *sbPtr)
 	return;
 }
 
+// Xenoborg_TargetFilter: Whether a xenoborg may shoot at candidate: it shoots the player (when the player is an alien, a predator or a marine, and not in the observer's view), a dummy of any kind, a living alien that is not dormant, a living queen, facehugger, predator, seal, predator-alien or marine, and the ghost of a marine, alien or predator player on another machine; never another xenoborg.
 int Xenoborg_TargetFilter(STRATEGYBLOCK *candidate) {
 
 	/* Let's face it, Xenos shoot everything but other xenos. */
@@ -2678,6 +2786,7 @@ int Xenoborg_TargetFilter(STRATEGYBLOCK *candidate) {
 	}
 }
 
+// Xenoborg_GetNewTarget: Picks the nearest target for a xenoborg at xenopos: of the creatures that are active and pass Xenoborg_TargetFilter, the nearest within 65536 units that it can see (NPCCanSeeTarget), that is alive, and whose module is visible from its own. Gives 0 if there is none.
 STRATEGYBLOCK *Xenoborg_GetNewTarget(VECTORCH *xenopos, STRATEGYBLOCK *me)
 {
 
@@ -2737,6 +2846,7 @@ STRATEGYBLOCK *Xenoborg_GetNewTarget(VECTORCH *xenopos, STRATEGYBLOCK *me)
 
 }
 
+// ComputeDeltaValues: Turns the xenoborg's head pan and tilt, arm pans and tilts and torso twist (kept in the status block as angles) into the positions of its seven delta animations, kept within each part's limits.
 static void ComputeDeltaValues(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3016,6 +3126,7 @@ static void ComputeDeltaValues(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_HeadMovement_ScanLeftRight: Swings the xenoborg's head from side to side between its pan limits (XENO_HEADPAN_GIMBALL), by NormalFrameTime shifted right by rate each frame; headpandir says which way it goes now. The head is marked as moving and its pan animation as active.
 void Xeno_HeadMovement_ScanLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3048,6 +3159,7 @@ void Xeno_HeadMovement_ScanLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_HeadMovement_ScanUpDown: Swings the xenoborg's head up and down between its tilt limits (XENO_HEADTILT_GIMBALL), by NormalFrameTime shifted right by rate each frame; headtiltdir says which way it goes now. The head is marked as moving and its tilt animation as active.
 void Xeno_HeadMovement_ScanUpDown(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3080,6 +3192,7 @@ void Xeno_HeadMovement_ScanUpDown(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_LeftArmMovement_TrackLeftRight: Swings the left arm from side to side between its pan limits (XENO_LEFTARM_CW_GIMBALL and XENO_LEFTARM_ACW_GIMBALL), by NormalFrameTime shifted right by rate each frame. The arm is marked as moving and its pan animation as active.
 void Xeno_LeftArmMovement_TrackLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3113,6 +3226,7 @@ void Xeno_LeftArmMovement_TrackLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_LeftArmMovement_TrackUpDown: Swings the left arm up and down between its tilt limits, by NormalFrameTime shifted right by rate each frame. The arm is marked as moving and its tilt animation as active.
 void Xeno_LeftArmMovement_TrackUpDown(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3146,6 +3260,7 @@ void Xeno_LeftArmMovement_TrackUpDown(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_LeftArmMovement_WaveUp: Waves the left arm up and down between the head tilt limit and the arm pitch limit (XENO_ARM_PITCH_GIMBALL), by NormalFrameTime shifted right by rate each frame. The arm is marked as moving and its tilt animation as active.
 void Xeno_LeftArmMovement_WaveUp(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3179,6 +3294,7 @@ void Xeno_LeftArmMovement_WaveUp(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_RightArmMovement_TrackLeftRight: Swings the right arm from side to side between its pan limits (XENO_RIGHTARM_CW_GIMBALL and XENO_RIGHTARM_ACW_GIMBALL), by NormalFrameTime shifted right by rate each frame. The arm is marked as moving and its pan animation as active.
 void Xeno_RightArmMovement_TrackLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3212,6 +3328,7 @@ void Xeno_RightArmMovement_TrackLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_RightArmMovement_TrackUpDown: Swings the right arm up and down between its tilt limits, by NormalFrameTime shifted right by rate each frame. The arm is marked as moving and its tilt animation as active.
 void Xeno_RightArmMovement_TrackUpDown(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3245,6 +3362,7 @@ void Xeno_RightArmMovement_TrackUpDown(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_RightArmMovement_WaveUp: Waves the right arm up and down between the head tilt limit and the arm pitch limit (XENO_ARM_PITCH_GIMBALL), by NormalFrameTime shifted right by rate each frame. The arm is marked as moving and its tilt animation as active.
 void Xeno_RightArmMovement_WaveUp(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3278,6 +3396,7 @@ void Xeno_RightArmMovement_WaveUp(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_TorsoMovement_TrackLeftRight: Twists the torso from side to side between its limits (XENO_TORSO_GIMBALL), by NormalFrameTime shifted right by rate each frame, and marks the torso as moving, and the right arm's tilt animation as active. Nothing calls it.
 void Xeno_TorsoMovement_TrackLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3311,6 +3430,7 @@ void Xeno_TorsoMovement_TrackLeftRight(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_HeadMovement_TrackToAngles: Turns the head's pan (counted from the torso's twist) and tilt towards in_anglex and in_angley, by NormalFrameTime shifted right by rate each frame, kept to the head's limits. It gives 1 once the head is on those angles or the head laser is on the target, else 0, and marks the head as still moving while it has not got there.
 int Xeno_HeadMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex,int in_angley)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3421,6 +3541,7 @@ int Xeno_HeadMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex,
 	}
 }
 
+// Xeno_TorsoMovement_TrackToAngle: Turns the torso's twist towards in_anglex, by NormalFrameTime shifted right by rate each frame, kept to the torso's limit (XENO_TORSO_GIMBALL).
 void Xeno_TorsoMovement_TrackToAngle(STRATEGYBLOCK *sbPtr,int rate,int in_anglex)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3466,6 +3587,7 @@ void Xeno_TorsoMovement_TrackToAngle(STRATEGYBLOCK *sbPtr,int rate,int in_anglex
 
 }
 
+// Xeno_TorsoMovement_Centre: Brings the torso's twist back to the middle, by NormalFrameTime shifted right by rate each frame.
 void Xeno_TorsoMovement_Centre(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3502,6 +3624,7 @@ void Xeno_TorsoMovement_Centre(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_LeftArmMovement_TrackToAngles: Turns the left arm's pan (counted from the torso's twist) and tilt towards in_anglex and in_angley, by NormalFrameTime shifted right by rate each frame, kept to the arm's limits. It gives 1 once the arm is on those angles or its laser is on the target, and then the arm fires if there is a target; else 0.
 int Xeno_LeftArmMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex,int in_angley)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3614,6 +3737,7 @@ int Xeno_LeftArmMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_angl
 
 }
 
+// Xeno_LeftArmMovement_Centre: Brings the left arm's pan and tilt back to the middle, by NormalFrameTime shifted right by rate each frame.
 void Xeno_LeftArmMovement_Centre(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3678,6 +3802,7 @@ void Xeno_LeftArmMovement_Centre(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// Xeno_RightArmMovement_TrackToAngles: Turns the right arm's pan (counted from the torso's twist) and tilt towards in_anglex and in_angley, by NormalFrameTime shifted right by rate each frame, kept to the arm's limits. It gives 1 once the arm is on those angles or its laser is on the target, and then the arm fires if there is a target; else 0.
 int Xeno_RightArmMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_anglex,int in_angley)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3790,6 +3915,7 @@ int Xeno_RightArmMovement_TrackToAngles(STRATEGYBLOCK *sbPtr,int rate,int in_ang
 
 }
 
+// Xeno_RightArmMovement_Centre: Brings the right arm's pan and tilt back to the middle, by NormalFrameTime shifted right by rate each frame.
 void Xeno_RightArmMovement_Centre(STRATEGYBLOCK *sbPtr,int rate)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3854,6 +3980,7 @@ void Xeno_RightArmMovement_Centre(STRATEGYBLOCK *sbPtr,int rate)
 
 }
 
+// XenoActivation_FrustumReject: Whether a target is inside the xenoborg's cone for waking up: 90 degrees across and 90 degrees up and down in front of it, given the offset to the target in the xenoborg's own directions.
 int XenoActivation_FrustumReject(VECTORCH *localOffset) {
 
 	if ( (localOffset->vz <0)
@@ -3870,6 +3997,7 @@ int XenoActivation_FrustumReject(VECTORCH *localOffset) {
 
 }
 
+// XenoSight_FrustumReject: Whether a target is inside a xenoborg's cone of view, given the offset to the target in its own directions: everything on its front side (180 by 180 degrees); and everything else when it has a target or has been shot this frame.
 int XenoSight_FrustumReject(STRATEGYBLOCK *sbPtr,VECTORCH *localOffset) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3891,6 +4019,7 @@ int XenoSight_FrustumReject(STRATEGYBLOCK *sbPtr,VECTORCH *localOffset) {
 
 }
 
+// Xeno_UpdateTargetTrackPos: Records where the target is now (its targeting point) in targetTrackPos; with no target it leaves it.
 void Xeno_UpdateTargetTrackPos(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -3910,6 +4039,7 @@ void Xeno_UpdateTargetTrackPos(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// ProcessFarXenoborgTargetModule: Acts on how the xenoborg can get into targetModule (GetTargetAIModuleStatus): it moves into a normal room, an air duct or an open door (LocateFarNPCInAIModule), opens a closed proximity door by triggering it, and does nothing for a lift teleporter, a closed lift door, a closed security door or no entry point.
 static void ProcessFarXenoborgTargetModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetModule)
 {
 	NPC_TARGETMODULESTATUS targetStatus;
@@ -3996,6 +4126,7 @@ static void ProcessFarXenoborgTargetModule(STRATEGYBLOCK *sbPtr, AIMODULE* targe
 	}
 }
 
+// Execute_Xeno_ActiveWait_Far: Runs a xenoborg out of sight that is waiting, powered up: with no target it returns to its place when it is away from it, and powers down after UpTime; with a target it cannot see it follows or returns; one that it can see makes it turn to face it.
 void Execute_Xeno_ActiveWait_Far(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4107,6 +4238,7 @@ void Execute_Xeno_ActiveWait_Far(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_TurnToFace_Far: Runs a xenoborg out of sight that is turning to face its target: with no target it goes back to waiting; otherwise it turns quickly, and goes back to waiting when it faces it.
 void Execute_Xeno_TurnToFace_Far(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4167,6 +4299,7 @@ void Execute_Xeno_TurnToFace_Far(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_Follow_Far: Runs a xenoborg out of sight that is following a target it cannot see: with no target it returns to its place; when its far timer has run out it picks the module to move to and moves there (ProcessFarXenoborgTargetModule), or waits or returns when the target is out of range; when it sees it again it waits or turns to face it.
 void Execute_Xeno_Follow_Far(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4275,6 +4408,7 @@ void Execute_Xeno_Follow_Far(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_Return_Far: Runs a xenoborg out of sight that is going back to its own place: it goes to waiting as soon as it sees a target; otherwise it moves to the next module towards its own (ProcessFarXenoborgTargetModule) and, in its own module, to its spot.
 void Execute_Xeno_Return_Far(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4365,6 +4499,7 @@ void Execute_Xeno_Return_Far(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_Xeno_Avoidance_Far: Runs a xenoborg out of sight that was avoiding something: far xenoborgs meet no obstacles, so it goes straight back to the state it came from.
 void Execute_Xeno_Avoidance_Far(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4421,6 +4556,7 @@ void Execute_Xeno_Avoidance_Far(STRATEGYBLOCK *sbPtr)
 
 #define FIRING_RATE_LEFT	25
 
+// Xenoborg_MaintainLeftGun: Fires the left gun while it is firing: a bolt along the arm's muzzle, shaken by up to XENO_NEAR_ACCURACY, hits the first thing in line (not itself), which is struck with AMMO_XENOBORG; a far target is hit directly. The beam picture is moved to the hit point, or to the end of its range if nothing is hit; when it is not firing the beam is taken away.
 void Xenoborg_MaintainLeftGun(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4533,6 +4669,7 @@ void Xenoborg_MaintainLeftGun(STRATEGYBLOCK *sbPtr)
 
 #define FIRING_RATE_RIGHT	25
 
+// Xenoborg_MaintainRightGun: Fires the right gun while it is firing: a bolt along the arm's muzzle, shaken by up to XENO_NEAR_ACCURACY, hits the first thing in line (not itself), which is struck with AMMO_XENOBORG; a far target is hit directly. The beam picture is moved to the hit point, or to the end of its range if nothing is hit; when it is not firing the beam is taken away.
 void Xenoborg_MaintainRightGun(STRATEGYBLOCK *sbPtr)
 {
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4643,6 +4780,7 @@ void Xenoborg_MaintainRightGun(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Xeno_Activation_Test: Whether a xenoborg should wake: 1 if there is a creature that it may shoot at (Xenoborg_TargetFilter) inside the waking cone (XenoActivation_FrustumReject), that it can see, that is alive and whose module is visible from its own; else 0.
 int Xeno_Activation_Test(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4692,6 +4830,7 @@ int Xeno_Activation_Test(STRATEGYBLOCK *sbPtr) {
 	return(0);
 }
 
+// Xeno_MaintainLasers: Keeps the three targeting lasers (head and two arms) going: each one in use is cast from its part along where it points, the beam is shortened to what it hits, and whether it is on the target is noted; the ones not in use are taken away.
 void Xeno_MaintainLasers(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4812,6 +4951,7 @@ void Xeno_MaintainLasers(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Xeno_SwitchLED: Sets the animation of the xenoborg's light section ("led") to state, which turns the light on or off.
 void Xeno_SwitchLED(STRATEGYBLOCK *sbPtr,int state) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4831,6 +4971,7 @@ void Xeno_SwitchLED(STRATEGYBLOCK *sbPtr,int state) {
 	}
 }
 
+// Xeno_Stomp: Plays the sound of a footstep at the right or left foot when the walking animation says one has come down.
 void Xeno_Stomp(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4854,6 +4995,7 @@ void Xeno_Stomp(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Xeno_MaintainSounds: Keeps the sounds of the xenoborg's moving parts: for the head, each arm and the torso, a start sound and a looping whirr while it moves, and an end sound when it stops.
 void Xeno_MaintainSounds(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -4970,6 +5112,7 @@ void Xeno_MaintainSounds(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// XenoborgHandleMovingAnimation: Plays the xenoborg's walking animation at the speed it is really moving at (fast or slow), or its standing animation when it is hardly moving.
 void XenoborgHandleMovingAnimation(STRATEGYBLOCK *sbPtr) {
 
 	XENO_STATUS_BLOCK *xenoStatusPointer;
@@ -5022,6 +5165,7 @@ void XenoborgHandleMovingAnimation(STRATEGYBLOCK *sbPtr) {
 #include "savegame.h"
 #include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 
+// The xenoborg as a saved game keeps it: the header, its health, states, timers, home module and spot, wander and movement data, the angles of its head, arms and torso (and the old ones), its two main beams and three targeting lasers, its flags, the incident flag and timer, its death target, the name of its target, its strategy block's integrity and damage block, and its dynamics block. Its model and sounds follow it in the save.
 typedef struct xenoborg_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -5122,8 +5266,10 @@ static_assert(sizeof(XENOBORG_SAVE_BLOCK) == (sizeof(void *) == 4 ? 692 : 704), 
 // those of the obstruction report and of the damage block (inside their own maps). Offsets: MSVC x86, /d1reportSingleClassLayout of xenoborg_save_block.
 // A laser beam's padding: from the end of its last member, BeamIsOn, to the end of the struct, both from the compiler, so a map can't name a member's byte as padding
 static constexpr size_t kBeamPadAt = offsetof(LASER_BEAM_DESC, BeamIsOn) + sizeof(((LASER_BEAM_DESC *)0)->BeamIsOn);
+// The number of bytes of padding at the end of a laser beam block in the save, beyond the part the save keeps.
 static constexpr size_t kBeamPadBytes = sizeof(LASER_BEAM_DESC) - kBeamPadAt;
 static_assert(kBeamPadAt == 26 && kBeamPadBytes == 2 && sizeof(LASER_BEAM_DESC) == 28, "a laser beam's 2 padding bytes are at 26 and 27, as the file offsets below say");
+// The regions of the xenoborg's save block that are not plain numbers: the beams' padding, the damage block and the dynamics block.
 static constexpr SaveLayoutRegion kXenoborgRegions[] =
 {
 	SAVE_LAYOUT_NEST(XENOBORG_SAVE_BLOCK, obstruction, 52, kSaveLayoutObstructionKind, kSaveLayoutObstructionFileSize),
@@ -5136,7 +5282,9 @@ static constexpr SaveLayoutRegion kXenoborgRegions[] =
 	SAVE_LAYOUT_NEST(XENOBORG_SAVE_BLOCK, SBDamageBlock, 348, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(XENOBORG_SAVE_BLOCK, dynamics, 364),
 };
+// The layout of the xenoborg block in a save file (save_layout_map.h): the 32-bit Windows layout, on every build.
 static constexpr SaveLayoutKind kSaveLayoutXenoborgLocal = SAVE_LAYOUT_KIND(XENOBORG_SAVE_BLOCK, 692, kXenoborgRegions);
+// kSaveLayoutXenoborg is kSaveLayoutXenoborgLocal, named here so that the code that checks the save format can use it.
 extern const SaveLayoutKind kSaveLayoutXenoborg = kSaveLayoutXenoborgLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutXenoborgLocal), "XENOBORG_SAVE_BLOCK's save layout map is not sound");
 
@@ -5148,7 +5296,7 @@ static_assert(SaveLayout_KindIsSound(kSaveLayoutXenoborgLocal), "XENOBORG_SAVE_B
 #define SAVELOAD_BEHAV xenoStatusPointer
 
 
-// THE LEVEL'S REACH (save_checks.h; added 2026-11-30 by Melanikus (Drake) for the AvP port, Vasquez's review): a saved beam's two ends are
+// THE LEVEL'S REACH (save_checks.h; added 2026-11-30 for the AvP port): a saved beam's two ends are
 // places, held to the level; a beam with one past it keeps the xenoborg's own, counted
 static void HoldBeam(LASER_BEAM_DESC *live, LASER_BEAM_DESC const *saved)
 {
@@ -5161,6 +5309,7 @@ static void HoldBeam(LASER_BEAM_DESC *live, LASER_BEAM_DESC const *saved)
 	Save_NoteRefused("a place");
 }
 
+// LoadStrategy_Xenoborg: Puts a saved xenoborg back: a block of the wrong size is ignored, and so is one that names no xenoborg in the level. It takes the saved numbers (its places and directions held to the level's reach), finds its target by name, restores its two main beams, its dynamics and damage block, its model and sounds from the blocks that follow, and its delta animations; one that lacks any of the seven is destroyed.
 void LoadStrategy_Xenoborg(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	int i;
@@ -5299,6 +5448,7 @@ void LoadStrategy_Xenoborg(SAVE_BLOCK_STRATEGY_HEADER* header)
 }
 
 
+// SaveStrategy_Xenoborg: Saves a xenoborg: its numbers, the name of its target, its beams, its damage and dynamics blocks (without the collision list), then its model and sounds.
 void SaveStrategy_Xenoborg(STRATEGYBLOCK* sbPtr)
 {
 	int i;

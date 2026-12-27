@@ -22,9 +22,9 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   each packed file keeps its name, so a lookup can check it (see FastFile.cpp)
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   adds FF_FileIsThere
 
 #ifndef _FastFile_h_
@@ -33,6 +33,7 @@
 #include <stdint.h>
 #include <string>
 
+// Where a file is in a fast file: which fast file, where its data starts, how long it is, and its name in lower case with forward slashes.
 struct FastFileHandle
 {
 	int32_t  fastFileIndex;
@@ -42,12 +43,15 @@ struct FastFileHandle
 	std::string fileName;   // the file's name in the fast file (lowercase, '/' separators), checked by FF_Find
 };
 
+// Finds the fast files, those named *.FFL in the fast file folder, leaving out common.ffl, and reads the list of files in each into the table. False if none were found.
 bool FF_Init();
+// The place of a file in the fast files, found by its name in lower case through the hash table, or none if it is not in one, or if the fast files have not been started. A name longer than any packed file's is not looked for.
 FastFileHandle* FF_Find(const std::string &fileName);
 
 // Is this file there to be read, loose in the game's folder or packed in a fast file? Those are the two places FileStream::Open looks. It writes nothing either way, so it's the way to ask about a file that's allowed
 // not to be there, such as a texture's hand-made map. Use FF_Find, or just open it, for a file that should be there, so that the log says if it isn't.
 bool FF_FileIsThere(const std::string &fileName);
+// The name of the fast file that has this number.
 const std::string & FF_GetFastFileName(int32_t fastFileIndex);
 
 #endif

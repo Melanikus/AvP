@@ -1,6 +1,6 @@
 // snow_cover.h: HOW THE SNOW KNOWS WHERE THE SKY REACHES, chosen in one place. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
 //
-// The ways, side by side, so they can be compared at the same spot (asked for in these words: "Keep the old method for reference for now"):
+// The ways, side by side, so they can be compared at the same spot:
 //   the MAP (the default): the build-up's open-to-the-sky maps (a cell's 1 m flag and the 25 cm mask) say where the snow lies, read at the snow's corners and pixels;
 //   the CUT: at load, each floor's outline less the straight-down shadow of every polygon above it, so the snow's ground is exactly the open area, its edges
 //   on the real edges of the roofs and beams; each corner carries its exact distance to the nearest edge, and the snow thins to nothing there. Nothing about
@@ -34,11 +34,10 @@ inline bool &AvPxSnowWallFoot_Keep()
 	return keep;
 }
 
-// THE SIDE SNOW'S WALL PATTERN, TWO WAYS KEPT ON PURPOSE (asked for in these words, relayed, 2026-12-23: "Save A too", "Make a toggle"; so the two ways here
-// are asked for, not a slip of Tao 5's one way). WORLD: the coat's patches from the world's noise in three ways (snowPools.fxh faceNoise), so a patch
+// THE SIDE SNOW'S WALL PATTERN, TWO WAYS KEPT ON PURPOSE. WORLD: the coat's patches from the world's noise in three ways (snowPools.fxh faceNoise), so a patch
 // carries on across every seam. OLD: the noise over the face's own coordinates (along it, up it from its foot), as before. -dev -rendersnowwallpattern=world | old
 // (winmain.cpp), and live from the console (WALLPATTERN WORLD | OLD, d3d_render.cpp WallPatternCommand). The stacked faces and the corner places are the same in both.
-// THE DEFAULT is this one constant: WORLD, the latest leaning asked (relayed: "A is less agressive and actually seems more correct on walls"), until the pick is made
+// THE DEFAULT is this one constant: WORLD, the latest leaning (the world's pattern is the less harsh and reads right on walls), until the pick is made
 static const bool kAvPxSnowWallPatternWorldByDefault = true;
 
 inline bool &AvPxSnowWallPattern_World()
@@ -47,7 +46,7 @@ inline bool &AvPxSnowWallPattern_World()
 	return world;
 }
 
-// THE SNOW'S BACK-FACE CULLING (asked in these words, relayed: "Can we like turn backface culling for this now?" ... "in the game not in the RGmaxB shader"): with the cut, the ground pass and the
+// THE SNOW'S BACK-FACE CULLING: with the cut, the ground pass and the
 // side snow's pass draw only the front of their triangles in the NORMAL view; the colour test views keep the back faces (green). -dev -rendersnowcull=normal | test | testflip | off (normal
 // when not said; ours: test and testflip are for a measure). normal: the normal view only. test: the colour views cull too, so a run can count what is left of the green. testflip: as test
 // with the OTHER D3D cull value (a wrong value drops the front's pixels at once, which a run shows). off: no culling anywhere, as before. Every other pass (balls, stream, strips) stays uncut.

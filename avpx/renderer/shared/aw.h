@@ -1,8 +1,11 @@
+// aw.h: a picture held in memory by the game (AVPTEXTURE) and the names of colours as the game packs them (RCOLOR). Nothing of any renderer is in it.
+
 #ifndef _INCLUDED_AW_H_
 #define _INCLUDED_AW_H_
 
 #include <stdint.h>
 
+// A picture held in memory: its bytes, width and height
 typedef struct AVPTEXTURE
 {
 	uint8_t *buffer;
@@ -10,6 +13,7 @@ typedef struct AVPTEXTURE
 	uint32_t width;
 	uint32_t height;
 
+// The type's name: a picture held in memory
 } AVPTEXTURE;
 
 // taken from d3dtypes.h

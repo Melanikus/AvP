@@ -1,4 +1,9 @@
-// editorHoleBall.psh.glsl: shaders/editorHoleBall.psh in GLSL, for the OpenGL renderer's drawing of the level editor's Sky Map: a black hole as a little ball (3dc/editor_sky_map.h). Written
+// editorHoleBall.psh.glsl: The editor's Sky Map: a black hole as a little ball, with the sky's hole look (holeLook.fxh): its shadow and its disc of gas as two drawings.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/editorHoleBall.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, a black hole in the Sky Map would be drawn as a plain ball.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, for the effect editorHoleBall that avpx/renderer/opengl/render_gl_editor_sky_map.cpp makes from the Sky Map's kinds (kKinds).
+//
+// editorHoleBall.psh.glsl: avpx/shaders/hlsl/editorHoleBall.psh in GLSL, for the OpenGL renderer's drawing of the level editor's Sky Map: a black hole as a little ball (avpx/renderer/shared/editor_sky_map.h). Written
 // 2026-12-16 for the AvP port. The HLSL file says what the pass draws and why, with every register of it: change a number there and here together. What differs is what editorBall.psh.glsl
 // says differs: the depth is gl_FragDepth, clip() is discard, and no AlphaTested (the editor draws with Direct3D's alpha test off; the shadow's alpha is the hole's own and the light's is 0).
 
@@ -14,13 +19,15 @@ uniform vec4 Part;        // register(c10): .x 0 for the shadow, 1 for the light
 uniform vec4 Extra;       // register(c11): .x how far the gas has turned, 0 to under 1. .y the disc's tilt, its rise for one unit across. .z how many times its colour the disc is drawn, less 1.
                           // .w the shadow's radius as a share of the ball's, more than 0 and at most 1
 
-// Where the glow has faded out, in shadow radii: picked, past the gas's outer edge (kGasTo, 5.6); 3dc/editor_sky_map.cpp's square reaches beyond it
+// Where the glow has faded out, in shadow radii: picked, past the gas's outer edge (kGasTo, 5.6); avpx/renderer/direct3d9/editor_sky_map.cpp's square reaches beyond it
 const float kGlowEnd = 7.5;
 
 in vec3 vLook;   // the way this pixel looks, in the camera's view (editorBall.vsh.glsl); any length
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
+// main: takes the way the pixel looks; gives, for the shadow part (Part.x 0), black with the shadow's alpha and the depth of its round face, and for the light part (Part.x 1), the gas, rim, arches and glow as added light (alpha 0).
 void main()
 {
 	// which way this pixel looks, how near the ball's own way that is, and where that look meets its disc, in the ball's radii (skyBody.fxh.glsl)

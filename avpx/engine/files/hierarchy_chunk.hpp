@@ -1,8 +1,8 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   added a check on the shape set collection numbers a level file gives
 //   a hierarchy can say whether the game can build it
-// Modified 2026-12-01 by Melanikus for the AvP port:
+// Modified 2026-12-01 for the AvP port:
 //   a model's list of detail-level distances gives its distances only when it holds exactly ten
 
 #ifndef _hierchnk_hpp
@@ -23,20 +23,22 @@ class Shape_Chunk;
 #endif
 
 
+// Object_Hierarchy_Chunk (OBJCHIER): one section of a hierarchical model, such as a creature's body: its data, its name, and the sections below it as children.
 class Object_Hierarchy_Chunk : public Chunk_With_Children
 {
 public:
 
+	// A new one with no children.
 	Object_Hierarchy_Chunk(Chunk_With_Children * parent)
 	: Chunk_With_Children (parent, "OBJCHIER")
 	{}
 	// constructor from buffer
 	Object_Hierarchy_Chunk (Chunk_With_Children * const parent,const char *, size_t const);
 
-	List <Object_Hierarchy_Chunk *> list_h_children();
+	List <Object_Hierarchy_Chunk *> list_h_children();   // the sections right below it
 
-	Object_Hierarchy_Data_Chunk * get_data ();
-	Object_Hierarchy_Name_Chunk * get_name ();
+	Object_Hierarchy_Data_Chunk * get_data ();   // its data chunk, or none
+	Object_Hierarchy_Name_Chunk * get_name ();   // its name chunk, or none
 
 	// Can the game build this hierarchy? Asked of a hierarchy's outermost chunk, once all the file's chunks have checked themselves. See the .cpp.
 	bool can_be_built();
@@ -48,29 +50,30 @@ public:
 
 private:
 
-	bool section_can_be_built();
+	bool section_can_be_built();   // whether this section, and every section below it, can be built: see the .cpp
 
 };
 
+// Object_Hierarchy_Data_Chunk (OBJHIERD): a section's data: the name of its object, the object once found, and a list of extra numbers.
 class Object_Hierarchy_Data_Chunk : public Chunk
 {
 public:
 
-	Object_Hierarchy_Data_Chunk (Object_Hierarchy_Chunk * parent, const char * obname);
+	Object_Hierarchy_Data_Chunk (Object_Hierarchy_Chunk * parent, const char * obname);   // a new one for the object of that name
 	Object_Hierarchy_Data_Chunk (Chunk_With_Children * parent, const char * sdata, size_t /*ssize*/);
 
-	~Object_Hierarchy_Data_Chunk ();
+	~Object_Hierarchy_Data_Chunk ();   // lets what it holds go
 
 	int num_extra_data;
 	int* extra_data;
 
 	Object_Chunk * const object;
 
-	virtual size_t size_chunk ();
+	virtual size_t size_chunk ();   // how many bytes it takes written, its heading included
 
-	virtual void fill_data_block (char * data_start);
+	virtual void fill_data_block (char * data_start);   // writes its bytes into a block
 
-	virtual void post_input_processing();
+	virtual void post_input_processing();   // finishes once the whole file is read
 
 	void find_object_for_this_section(); //find the object_chunk from the name
 
@@ -89,19 +92,20 @@ class Object_Hierarchy_Name_Chunk : public Chunk
 {
 public:
 
-	Object_Hierarchy_Name_Chunk (Object_Hierarchy_Chunk * parent, const char * hname);
+	Object_Hierarchy_Name_Chunk (Object_Hierarchy_Chunk * parent, const char * hname);   // a new one with a name
 	Object_Hierarchy_Name_Chunk (Chunk_With_Children * parent, const char * sdata, size_t /*ssize*/);
-	~Object_Hierarchy_Name_Chunk();
+	~Object_Hierarchy_Name_Chunk();   // lets what it holds go
 
 	char * hierarchy_name;
 
+	// how many bytes it takes written, its heading included
 	virtual size_t size_chunk ()
 	{
 		size_t hierarchy_name_length = strlen (hierarchy_name);
 		return(chunk_size = 12 + hierarchy_name_length + 4 - hierarchy_name_length%4);
 	}
 
-	virtual void fill_data_block (char * data_start);
+	virtual void fill_data_block (char * data_start);   // writes its bytes into a block
 
 private:
 
@@ -111,8 +115,10 @@ private:
 };
 
 
+// Replaced_Shape_Details: in a set of other shapes, the object whose shape is replaced and the object that replaces it.
 struct Replaced_Shape_Details
 {
+	// lets what it holds go
 	~Replaced_Shape_Details()
 	{
 		delete[] old_object_name;
@@ -129,17 +135,18 @@ struct Replaced_Shape_Details
 #define Avp_ShapeSet_Flag_Female 0x00000001
 
 #define List_Object_Hierarchy_Alternate_Shape_Set_Chunk(parent,list) (parent)->lookup_child("OBHALTSH",list)
+// Object_Hierarchy_Alternate_Shape_Set_Chunk (OBHALTSH): a set of other shapes for a model, such as another look of a creature: its name, number, the shapes it replaces and flags.
 class Object_Hierarchy_Alternate_Shape_Set_Chunk : public Chunk
 {
 public :
-	Object_Hierarchy_Alternate_Shape_Set_Chunk(Chunk_With_Children* parent,int num,const char* name);
-	Object_Hierarchy_Alternate_Shape_Set_Chunk(Chunk_With_Children* parent,const char* name);
+	Object_Hierarchy_Alternate_Shape_Set_Chunk(Chunk_With_Children* parent,int num,const char* name);   // a new one with a number and a name
+	Object_Hierarchy_Alternate_Shape_Set_Chunk(Chunk_With_Children* parent,const char* name);   // a new one with a name and the next free number
 	Object_Hierarchy_Alternate_Shape_Set_Chunk (Chunk_With_Children * parent, const char * data, size_t /*ssize*/);
-	~Object_Hierarchy_Alternate_Shape_Set_Chunk();
+	~Object_Hierarchy_Alternate_Shape_Set_Chunk();   // lets what it holds go
 
-	virtual size_t size_chunk();
+	virtual size_t size_chunk();   // how many bytes it takes written, its heading included
 
-	virtual void fill_data_block (char * data_start);
+	virtual void fill_data_block (char * data_start);   // writes its bytes into a block
 
 	char* Shape_Set_Name;
 	int Shape_Set_Num;
@@ -162,13 +169,13 @@ private:
 class Hierarchy_Shape_Set_Collection_Chunk : public Chunk
 {
 public :
-	Hierarchy_Shape_Set_Collection_Chunk(Chunk_With_Children* parent,int num,const char* name);
+	Hierarchy_Shape_Set_Collection_Chunk(Chunk_With_Children* parent,int num,const char* name);   // a new one with a number and a name
 	Hierarchy_Shape_Set_Collection_Chunk (Chunk_With_Children * parent, const char * data, size_t /*ssize*/);
-	~Hierarchy_Shape_Set_Collection_Chunk();
+	~Hierarchy_Shape_Set_Collection_Chunk();   // lets what it holds go
 
-	virtual size_t size_chunk();
+	virtual size_t size_chunk();   // how many bytes it takes written, its heading included
 
-	virtual void fill_data_block (char * data_start);
+	virtual void fill_data_block (char * data_start);   // writes its bytes into a block
 
 	char* Set_Collection_Name;
 	int Set_Collection_Num;
@@ -184,19 +191,20 @@ public :
 	// run from 2 to 18, so this limit leaves plenty of room. Anything using the number as a place in a list must skip a
 	// collection that fails this check.
 	static const int Max_Set_Collection_Number = 4095;
-	bool number_is_valid() const { return Set_Collection_Num >= 0 && Set_Collection_Num <= Max_Set_Collection_Number; }
+	bool number_is_valid() const { return Set_Collection_Num >= 0 && Set_Collection_Num <= Max_Set_Collection_Number; }   // whether its number is 0 to Max_Set_Collection_Number
 };
 
+// Hierarchy_Degradation_Distance_Chunk (HIDEGDIS): a model's distances for its detail levels.
 class Hierarchy_Degradation_Distance_Chunk : public Chunk
 {
 public :
-	Hierarchy_Degradation_Distance_Chunk(Chunk_With_Children * parent, const char * data, size_t /*ssize*/);
-	Hierarchy_Degradation_Distance_Chunk(Chunk_With_Children* parent,int _num_detail_levels);
-	~Hierarchy_Degradation_Distance_Chunk();
+	Hierarchy_Degradation_Distance_Chunk(Chunk_With_Children * parent, const char * data, size_t /*ssize*/);   // reads it from its bytes in the file
+	Hierarchy_Degradation_Distance_Chunk(Chunk_With_Children* parent,int _num_detail_levels);   // a new one with room for a number of detail levels
+	~Hierarchy_Degradation_Distance_Chunk();   // lets what it holds go
 
-	virtual size_t size_chunk();
+	virtual size_t size_chunk();   // how many bytes it takes written, its heading included
 
-	virtual void fill_data_block (char * data_start);
+	virtual void fill_data_block (char * data_start);   // writes its bytes into a block
 
 	int num_detail_levels;
 	int* distance_array;
@@ -209,17 +217,20 @@ public :
 private:
 };
 
+// Hierarchy_Bounding_Box_Chunk (HIERBBOX): a model's box: its least and greatest corners.
 class Hierarchy_Bounding_Box_Chunk :public Chunk
 {
 public :
-	Hierarchy_Bounding_Box_Chunk(Chunk_With_Children * parent,const char*data,size_t datasize);
+	Hierarchy_Bounding_Box_Chunk(Chunk_With_Children * parent,const char*data,size_t datasize);   // reads it from its bytes in the file
 
+	// A new one with no box set.
 	Hierarchy_Bounding_Box_Chunk(Chunk_With_Children * parent)
 	:Chunk(parent,"HIERBBOX")
 	{}
 
-	virtual void fill_data_block (char * data_start);
+	virtual void fill_data_block (char * data_start);   // writes its bytes into a block
 
+	// how many bytes it takes written, its heading included
 	virtual size_t size_chunk()
 	{return chunk_size=12+6*4;}
 

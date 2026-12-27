@@ -1,5 +1,5 @@
 // Where a polygon's corner falls on its texture, in the numbers Direct3D reads: 0 at one edge of the texture and 1 at the other.
-// Written 2026-11-08 by Melanikus for the AvP port (#148). Reported by the user; Bobblen (avp-forever) pointed at the old fixed-point maths.
+// Written 2026-11-08 for the AvP port (#148). The cause was the old fixed-point maths.
 //
 // THE GAME'S NUMBERS: a corner names a texel. 0 is the first texel of a row, and 127 the last of a texture 128 wide. A polygon using
 // texels 192 to 255 of a 256-wide texture says 192 and 255, both ends included. That was right for the 1999 game's own drawing, which
@@ -25,6 +25,7 @@
 #ifndef TEXEL_CENTRE_H
 #define TEXEL_CENTRE_H
 
+// The place on the texture, 0 to 1, of the middle of the texel a corner number names
 inline float TexelCentre(int corner, float cornerNumbersPerTexel, float recipOfTextureInCornerNumbers)
 {
 	return ((float)corner + 0.5f * cornerNumbersPerTexel) * recipOfTextureInCornerNumbers;

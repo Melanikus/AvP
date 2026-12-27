@@ -2560,7 +2560,7 @@
 			"changes": [
 				{
 					"file": "avpx/engine/network/networking.cpp",
-					"from": "\t\tRelayEndToEndForget();   // B's keys and the channel go too (Secondary's finding 4.2; added 2026-11-09 by Melanikus for the AvP port)\n",
+					"from": "\t\tRelayEndToEndForget();   // B's keys and the channel go too (a review's finding 4.2; added 2026-11-09 for the AvP port)\n",
 					"to": ""
 				}
 			]
@@ -2590,7 +2590,7 @@
 			"changes": [
 				{
 					"file": "avpx/engine/network/networking.cpp",
-					"from": "\t\t\tRelayEndToEndForget();   // every way a join fails forgets and wipes (Secondary's finding 4.2; added 2026-11-09 by Melanikus for the AvP port)\n",
+					"from": "\t\t\tRelayEndToEndForget();   // every way a join fails forgets and wipes (a review's finding 4.2; added 2026-11-09 for the AvP port)\n",
 					"to": ""
 				}
 			]
@@ -2600,7 +2600,7 @@
 			"changes": [
 				{
 					"file": "avpx/engine/network/networking.cpp",
-					"from": "\tRelayEndToEndForget();   // the last game's handshakes and channel, if anything kept them (added 2026-11-09 by Melanikus for the AvP port)\n",
+					"from": "\tRelayEndToEndForget();   // the last game's handshakes and channel, if anything kept them (added 2026-11-09 for the AvP port)\n",
 					"to": ""
 				}
 			]
@@ -2620,7 +2620,7 @@
 			"changes": [
 				{
 					"file": "avpx/engine/network/net_relay.h",
-					"from": "\t\tmemset(sends, 0, sizeof(sends));   // the messages still here hold the token and the cookie (added 2026-11-09 by Melanikus for the AvP port)\n",
+					"from": "\t\tmemset(sends, 0, sizeof(sends));   // the messages still here hold the token and the cookie (added 2026-11-09 for the AvP port)\n",
 					"to": ""
 				}
 			]
@@ -2630,7 +2630,7 @@
 			"changes": [
 				{
 					"file": "avpx/engine/network/net_relay.h",
-					"from": "\t\tmemset(sends, 0, sizeof(sends));   // the messages still here hold the ticket and the cookie (added 2026-11-09 by Melanikus for the AvP port)\n",
+					"from": "\t\tmemset(sends, 0, sizeof(sends));   // the messages still here hold the ticket and the cookie (added 2026-11-09 for the AvP port)\n",
 					"to": ""
 				}
 			]
@@ -2680,7 +2680,7 @@
 			"changes": [
 				{
 					"file": "avpx/engine/network/networking.cpp",
-					"from": "\t\tLogString(\"net: handshake B with the host is done: from here the game is sealed end to end\");   // fixed words (added 2026-11-09 by Melanikus for the AvP port)\n",
+					"from": "\t\tLogString(\"net: handshake B with the host is done: from here the game is sealed end to end\");   // fixed words (added 2026-11-09 for the AvP port)\n",
 					"to": ""
 				}
 			]

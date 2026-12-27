@@ -1,4 +1,4 @@
-// Hudson's navigation: how he walks through a level by himself. Written 2026-11-05 by Melanikus for the AvP port. See hudson_nav.cpp.
+// Hudson's navigation: how he walks through a level by himself. Written 2026-11-05 for the AvP port. See hudson_nav.cpp.
 
 #ifndef HUDSON_NAV_H
 #define HUDSON_NAV_H
@@ -8,7 +8,9 @@
 
 struct strategyblock;
 struct vectorch;
+// The game's own name for the record that holds one thing in a level, such as a creature or a door. Only its name is needed here.
 typedef struct strategyblock STRATEGYBLOCK;
+// The game's own name for a point or direction in the world. Only its name is needed here.
 typedef struct vectorch VECTORCH;
 
 // Where to stand in a room: as near its middle as there's a floor with space to stand on it, by the game's own test, which reads the room's polygons and so works for a room that isn't loaded yet. room is
@@ -26,7 +28,9 @@ bool HudsonNav_EndOfFrame(STRATEGYBLOCK *marine, long frame);
 
 // How many new modules he reached on his own feet, and how many times he had to be moved. These are kept apart, so that being moved can never read as walking.
 int HudsonNav_ModulesWalkedInto();
+// How many times he had to be moved on because he was stuck, kept apart from the modules he walked into so that being moved never reads as walking.
 int HudsonNav_TimesMovedOn();
+// How many new modules he reached by being put in them, not by walking.
 int HudsonNav_ModulesPutInto();
 
 // How many times his box caught on the lip of a stair and he had to shuffle forward: see HudsonNav_BoxIsCaughtOnALip.
@@ -43,13 +47,17 @@ const HudsonGrid &HudsonNav_TheGrid();
 
 // For anything else that walks by the grid. Start builds it on its own thread, and it's ready when StillBuilding says no.
 void HudsonNav_StartTheGrid();
+// True while the grid is still being built on its own thread. It is ready once this says false.
 bool HudsonNav_TheGridIsStillBuilding();
 
-// doorwalls=yes (added 2026-11-20 by Melanikus (Frost)): a new grid of the level as it is now (a prop he broke is gone), built on its own thread while the game
+// doorwalls=yes (added 2026-11-20): a new grid of the level as it is now (a prop he broke is gone), built on its own thread while the game
 // goes on; TookTheNewGrid swaps it in once it's built (true once, with how long it took) and keeps the crouch setting. False to start: one is building already
 bool HudsonNav_StartANewGrid();
+// True while a new grid, started by HudsonNav_StartANewGrid, is still being built.
 bool HudsonNav_NewGridIsBuilding();
+// Swaps in the new grid once it is built. True once, with how long it took in milliseconds; the crouch setting is kept.
 bool HudsonNav_TookTheNewGrid(unsigned long *milliseconds);
+// The grid a search for a way is to use, which can be changed.
 HudsonGrid &HudsonNav_TheGridToSearch();
 
 // How many times a rescue put him somewhere he couldn't stay, and he was put back: nothing to stand on, or the game pushed him out.
@@ -57,6 +65,7 @@ int HudsonNav_RescuesRefused();
 
 // Which step of the route he's on, counting from 1, and how many there are. Both 0 with no route.
 int HudsonNav_StepNow();
+// How many steps the route has, or 0 with no route.
 int HudsonNav_StepsInTheRoute();
 
 // How far he's walked on his own feet, in metres.
@@ -70,7 +79,9 @@ HudsonNavEnding HudsonNav_HowItEnded();
 
 // How many things he's pressed with the game's own use key, how many had to be asked directly when that did nothing, and how many of all those changed.
 int HudsonNav_ThingsPressed();
+// How many of the things pressed had to be asked directly because the use key did nothing.
 int HudsonNav_ThingsPressedByAsking();
+// How many of all the presses changed what they were aimed at.
 int HudsonNav_PressesThatDidSomething();
 
 // Makes his matrix a clean one, so that neither he nor the camera slowly stretches: see HudsonNav_UprightTurn.

@@ -34,6 +34,13 @@ inline SEQUENCE *HModel_FindSequence(SECTION *section, int sequence_id)
 	return &(section->sequence_array[0]);
 }
 
+// Whether the controller has a model to read sequences from: a controller, its root section and its section data. The root section alone does not say: Dispel_HModel takes the section
+// data away and leaves the controller still naming the root section it had, which is then a section nothing keeps alive for it.
+inline bool HModel_HasModel(HMODELCONTROLLER const *controller)
+{
+	return controller != NULL && controller->Root_Section != NULL && controller->section_data != NULL;
+}
+
 // NULL when the controller can start a sequence found for it, else the words (no file name: the caller adds the controller's own)
 inline char const *HModel_WhyNotStarted(HMODELCONTROLLER const *controller, SEQUENCE const *sequence)
 {
@@ -42,7 +49,7 @@ inline char const *HModel_WhyNotStarted(HMODELCONTROLLER const *controller, SEQU
 		return "there is no model controller";
 	}
 
-	if (controller->Root_Section == NULL || controller->section_data == NULL)
+	if (!HModel_HasModel(controller))
 	{
 		return "its model was never made: the file that should hold it has no such hierarchy";
 	}

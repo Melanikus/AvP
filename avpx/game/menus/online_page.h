@@ -2,8 +2,8 @@
 // password where it asks for one, and where it stands. Written 2026-11-11 for the AvP port (beta.2), in place of the Servers page and
 // the one-server Online access page; modified 2026-12-03 (version 118: no access request is sent any more).
 //
-// WHY ONE PAGE. The owner, 2026-11-11: "They don't PICK a server, all authorized ones show up", "UNIFY THE UI", "SAME CODE, FOR 2 OR MORE
-// SERVERS". There's no server "in use" and no pick: Find games shows the games of every server that answered, and a host chooses where
+// WHY ONE PAGE (2026-11-11): a player doesn't pick a server, every server agreed to shows up, with one way of showing them, and the
+// same code for two servers or more. There's no server "in use" and no pick: Find games shows the games of every server that answered, and a host chooses where
 // to host on the host page (host_page.h). So this page is where the player meets each server once: says yes to it, types its password
 // where it asks for one, and sees where it stands. Every row is drawn and pressed by the same code (online_page_rules.h), whichever line it
 // is, the lines the game ships with too: a server is added by adding a line, and nothing else.
@@ -62,6 +62,7 @@ int OnlineLines_OwnRowTopOf(const AVPMENU_ELEMENT *row);
 // For a Hudson run pressing the rows (hudson_plan.h's access=): how many lines there are, and whether a line is being asked (modified
 // 2026-12-03 for the AvP port, version 118: its find, as no access request is sent)
 int OnlineLines_LineCount(void);
+// Whether a line is being asked now, for a Hudson run that presses the rows.
 bool OnlineLines_AskingOn(int place);
 
 // Whether a line still needs the player's yes (for a Hudson run's yespage=)

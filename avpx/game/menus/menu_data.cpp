@@ -1,24 +1,24 @@
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   the rendering page, and the way to it from both audio and video pages
 //   the marine's controls page has the shoulder lamp
 //   the rendering page's lines for choosing a key
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the rendering page's two lamp lines: whether lamps cast shadows, and whether their beams show in the air
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the multiplayer and skirmish pages have a row for a campaign's difficulty
 //   the class menus reach the new classes and have the sidearm, with limit and allow rows, and Allow Staff
 //   the reload key has its line on the marine's keys page
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the co-op pause menu, its Players page, and the host's question before leaving
-//   the single player Custom maps page, and the way to it. Credit: Melanikus and Bobblen (the custom single-player maps follow Bobblen's avp-forever, rewritten)
-//   the co-op campaign pages, and the way to them from the multiplayer page. Credit: Melanikus and Bobblen (the co-op campaign system follows Bobblen's avp-forever, rewritten)
-// Modified 2026-11-08 by Melanikus for the AvP port:
-//   both sound pages have a Room echo row (REVERB-TOGGLE-1). Reported by Bobblen; the setting follows the idea in his avp-forever, rewritten
-//   the rendering page's last line, the HUD size (HUD-SCALE-1). Reported by Bobblen; follows his avp-forever (commit a53f482), rewritten
-// Modified 2026-11-09 by Melanikus for the AvP port:
+//   the single player Custom maps page, and the way to it. Credit: the custom single-player maps follow Bobblen's avp-forever, rewritten
+//   the co-op campaign pages, and the way to them from the multiplayer page. Credit: the co-op campaign system follows Bobblen's avp-forever, rewritten
+// Modified 2026-11-08 for the AvP port:
+//   both sound pages have a Room echo row. Reported by Bobblen; the setting follows the idea in Bobblen's avp-forever, rewritten
+//   the rendering page's last line, the HUD size. Reported by Bobblen; follows Bobblen's avp-forever (commit a53f482), rewritten
+// Modified 2026-11-09 for the AvP port:
 //   the page of games found has a row for each game the online-play screens show (online_screens_page.h)
 //   the Online access pages (server #24), and the Multiplayer page's row to them, which is there only with -dev
-// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line):
+// Modified 2026-11-11 for the AvP port (one model for every line):
 //   the Online page (online_page.h), every servers.cfg line on its own row, in place of the Servers page and the one-server access page
 //   the Join page's first row is "Find Games": its search looks on this network, and with -dev asks the online list of games too
 //   (language.cpp's words, which promise a player only this network)
@@ -52,42 +52,43 @@
 #define MPLAYER_SUPPORT 0
 
 #define MAX_IPADDRESS_LENGTH 15
-char MP_PlayerName[NET_PLAYERNAMELENGTH+3] = "";
-char MP_SessionName[MAX_MULTIPLAYER_NAME_LENGTH+23] = "TEST SESH";
-char IPAddressString[MAX_IPADDRESS_LENGTH+1]= "";
-char CommandLineIPAddressString[MAX_IPADDRESS_LENGTH+1]= "";
-char UserProfileName[MAX_SIZE_OF_USERS_NAME+1]="";
-char IP_Address_Name[22];
+char MP_PlayerName[NET_PLAYERNAMELENGTH+3] = "";   // the player's name for a network game, as typed on the multiplayer pages
+char MP_SessionName[MAX_MULTIPLAYER_NAME_LENGTH+23] = "TEST SESH";   // the name of a game being hosted, as typed
+char IPAddressString[MAX_IPADDRESS_LENGTH+1]= "";   // the address typed to join a game at
+char CommandLineIPAddressString[MAX_IPADDRESS_LENGTH+1]= "";   // the address given on the command line
+char UserProfileName[MAX_SIZE_OF_USERS_NAME+1]="";   // the name typed for a new profile
+char IP_Address_Name[22];   // the name typed for an address to be saved
 
-int MP_Species=0;
+int MP_Species=0;   // the species, or marine kind, chosen for a network game (the class slider)
 int MP_Sidearm=0; // kSidearmPistol or kSidearmRevolver: what this player chose, kept on this machine only
-int MP_GameStyle=0;
-int MP_LevelNumber=0;
+int MP_GameStyle=0;   // the game style chosen for a network game
+int MP_LevelNumber=0;   // the level chosen for a network game
 
-int AlienEpisodeToPlay;
-int MarineEpisodeToPlay;
-int PredatorEpisodeToPlay;
+int AlienEpisodeToPlay;   // the alien's level chosen on its levels page
+int MarineEpisodeToPlay;   // the marine's level chosen on its levels page
+int PredatorEpisodeToPlay;   // the predator's level chosen on its levels page
 
 // The Custom maps page's choices: which map (a place in CustomMaps_Name's list), who plays it (0 marine, 1 predator, 2 alien, as the
 // words TEXTSTRING_MULTIPLAYER_MARINE on come), and how hard (0 easy, 1 medium, 2 hard)
 int CustomMapToPlay = 0;
-int CustomMapSpecies = 0;
-int CustomMapDifficulty = 1;
+int CustomMapSpecies = 0;   // the species chosen for the custom map
+int CustomMapDifficulty = 1;   // the difficulty chosen for the custom map
 int UserProfileNumber = -1;	/* set to -1 for first time into game */
 
-extern CONTROL_METHODS PlayerControlMethods;
-extern JOYSTICK_CONTROL_METHODS PlayerJoystickControlMethods;
-extern int FmvSoundVolume;
-extern int EffectsSoundVolume;
+extern CONTROL_METHODS PlayerControlMethods;   // Defined in menus.cpp: the mouse settings while their page is open, which its rows change
+extern JOYSTICK_CONTROL_METHODS PlayerJoystickControlMethods;   // Defined in menus.cpp: the joystick settings while their page is open
+extern int FmvSoundVolume;   // Defined in FmvCutscenes.cpp: the films' sound volume, for the sound page's slider
+extern int EffectsSoundVolume;   // Defined in psnd.cpp: the effects' sound volume, for the sound page's slider
 extern int ReverbIsOn;   // openal_audio.cpp: the Room echo setting, 1 on and 0 off (reverb_choice.h)
-extern int MoviesAreActive;
-extern int IntroOutroMoviesAreActive;
+extern int MoviesAreActive;   // Defined in FmvCutscenes.cpp: not 0 when the films in levels are played
+extern int IntroOutroMoviesAreActive;   // Defined in FmvCutscenes.cpp: not 0 when the opening and closing films are played
 
 
-extern AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadConfig;
-extern AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadIPAddress;
+extern AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadConfig;   // Defined in mp_config.cpp: the rows of the page that loads a saved multiplayer configuration
+extern AVPMENU_ELEMENT* AvPMenu_Multiplayer_LoadIPAddress;   // Defined in mp_config.cpp: the rows of the page that loads a saved address
 
 #if MARINE_DEMO
+// The main page in the marine demo: start the demo, options, sound and video, exit.
 static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 {
 	{AVPMENU_ELEMENT_STARTMARINEDEMO, TEXTSTRING_START_MARINE_DEMO,		0},
@@ -97,6 +98,7 @@ static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 #elif PREDATOR_DEMO
+// The main page in the predator demo.
 static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 {
 	{AVPMENU_ELEMENT_STARTPREDATORDEMO, TEXTSTRING_START_PREDATOR_DEMO,	0},
@@ -106,6 +108,7 @@ static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 #elif ALIEN_DEMO
+// The main page in the alien demo.
 static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 {
 	{AVPMENU_ELEMENT_STARTALIENDEMO, TEXTSTRING_START_ALIEN_DEMO,		0},
@@ -115,6 +118,7 @@ static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 #elif DEATHMATCH_DEMO
+// The main page in the deathmatch demo: multiplayer, options, sound and video, exit.
 static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 {
 //	{AVPMENU_ELEMENT_GOTOMENU, TEXTSTRING_MAINMENU_STARTSINGLEPLAYER,	AVPMENU_SINGLEPLAYER},
@@ -125,6 +129,7 @@ static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 #else
+// The main page: single player, load a game, multiplayer, skirmish, options, sound and video, change profile, exit.
 static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 {
 	{AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_MAINMENU_STARTSINGLEPLAYER},	{AVPMENU_SINGLEPLAYER},{0},{0},		TEXTSTRING_MAINMENU_STARTSINGLEPLAYER_HELP},
@@ -140,6 +145,7 @@ static AVPMENU_ELEMENT AvPMenu_MainMenu[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 #endif
+// The main page with the cheats row, once a cheat has been earned.
 static AVPMENU_ELEMENT AvPMenu_MainMenu_WithCheats[] =
 {
 	{AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_MAINMENU_STARTSINGLEPLAYER},	{AVPMENU_SINGLEPLAYER},{0},{0},		TEXTSTRING_MAINMENU_STARTSINGLEPLAYER_HELP},
@@ -155,6 +161,7 @@ static AVPMENU_ELEMENT AvPMenu_MainMenu_WithCheats[] =
 	{AVPMENU_ELEMENT_QUITGAME, {TEXTSTRING_MAINMENU_EXITGAME},			{0}, {0}, {0},                          TEXTSTRING_MAINMENU_EXITGAME_HELP},
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
+// The main page of a debugging build (no multiplayer row).
 static AVPMENU_ELEMENT AvPMenu_Debug_MainMenu[] =
 {
 	{AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_MAINMENU_STARTSINGLEPLAYER},	{AVPMENU_SINGLEPLAYER},{0},{0},		TEXTSTRING_MAINMENU_STARTSINGLEPLAYER_HELP},
@@ -168,6 +175,7 @@ static AVPMENU_ELEMENT AvPMenu_Debug_MainMenu[] =
 	{AVPMENU_ELEMENT_QUITGAME, {TEXTSTRING_MAINMENU_EXITGAME},			{0}, {0}, {0},                          TEXTSTRING_MAINMENU_EXITGAME_HELP},
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
+// The main page of a debugging build, with the cheats row.
 static AVPMENU_ELEMENT AvPMenu_Debug_MainMenu_WithCheats[] =
 {
 	{AVPMENU_ELEMENT_GOTOMENU, {TEXTSTRING_MAINMENU_STARTSINGLEPLAYER},	{AVPMENU_SINGLEPLAYER},{0},{0},			TEXTSTRING_MAINMENU_STARTSINGLEPLAYER_HELP},
@@ -183,6 +191,7 @@ static AVPMENU_ELEMENT AvPMenu_Debug_MainMenu_WithCheats[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page asking whether to leave the game: No, Yes.
 static AVPMENU_ELEMENT AvPMenu_ExitGame[] = 
 {
 	{AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_NO},	{AVPMENU_MAIN}},
@@ -200,6 +209,7 @@ static AVPMENU_ELEMENT AvPMenu_ExitGame[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The mouse settings page.
 static AVPMENU_ELEMENT AvPMenu_ControlsOptions[] =
 {
 	{AVPMENU_ELEMENT_TEXTSLIDER,	{TEXTSTRING_MOUSECONTROLS_VERTICAL_AXIS},	{1}, {(int*)&PlayerControlMethods.VAxisIsMovement},	{TEXTSTRING_MOUSECONTROLS_LOOKING}, TEXTSTRING_MOUSECONTROLS_VERTICAL_AXIS_HELP},
@@ -217,6 +227,7 @@ static AVPMENU_ELEMENT AvPMenu_ControlsOptions[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The joystick settings page.
 static AVPMENU_ELEMENT AvPMenu_JoystickControlsOptions[] =
 {
 	{AVPMENU_ELEMENT_TEXTSLIDER,	{TEXTSTRING_JOYSTICKCONTROLS_ENABLED},		{1},	{(int*)&PlayerJoystickControlMethods.JoystickEnabled},	{TEXTSTRING_NO},	TEXTSTRING_JOYSTICKCONTROLS_ENABLED_HELP},
@@ -246,6 +257,7 @@ static AVPMENU_ELEMENT AvPMenu_JoystickControlsOptions[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The video mode page: the mode, and the row that puts it into use.
 static AVPMENU_ELEMENT AvPMenu_VideoModeOptions[] =
 {
 	{AVPMENU_ELEMENT_VIDEOMODE,		{TEXTSTRING_VIDEOOPTIONS_TITLE},	{0},	{0},	{0},	TEXTSTRING_VIDEOOPTIONS_TITLE_HELP},
@@ -284,11 +296,13 @@ void RenderingPage_SayWhatLinesDo(bool shadowsCanBeOn, bool mapsAreRead)
 	AvPMenu_Rendering[2].HelpString = mapsAreRead ? TEXTSTRING_RENDERING_AUTOGENERATE_HELP : TEXTSTRING_RENDERING_AUTOGENERATE_NOTHING;
 }
 
+// Gives the rendering page's lamp row the help line that says whether the lamps can really light the level.
 void RenderingPage_SayWhatLampLineDoes(bool lampsCanBeReal)
 {
 	AvPMenu_Rendering[3].HelpString = lampsCanBeReal ? TEXTSTRING_RENDERING_LAMPSREAL_HELP : TEXTSTRING_RENDERING_LAMPSREAL_NOTHING;
 }
 
+// Gives the rendering page's beam row the help line that says whether the lamps' beams can be left out.
 void RenderingPage_SayWhatBeamLineDoes(bool beamsCanBeLeftOut)
 {
 	AvPMenu_Rendering[4].HelpString = beamsCanBeLeftOut ? TEXTSTRING_RENDERING_LAMPBEAMS_HELP : TEXTSTRING_RENDERING_LAMPBEAMS_NOTHING;
@@ -330,6 +344,7 @@ void RenderingPage_SayWhatKeyLineDoes(int line, ViewKeyAnswer lastAnswer, bool h
 	}
 }
 
+// The sound and video page of the in-game menus.
 static AVPMENU_ELEMENT AvPMenu_InGameAVOptions[] = 
 {
 	{AVPMENU_ELEMENT_GOTOMENU,      {TEXTSTRING_VIDEOOPTIONS_TITLE},  {AVPMENU_INGAMEVIDEOMODE}}, // bjd - for ingame resolution changing
@@ -345,6 +360,7 @@ static AVPMENU_ELEMENT AvPMenu_InGameAVOptions[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The sound and video page of the main menus.
 static AVPMENU_ELEMENT AvPMenu_MainMenuAVOptions[] = 
 {
 	{AVPMENU_ELEMENT_GOTOMENU,		{TEXTSTRING_VIDEOOPTIONS_TITLE},	{AVPMENU_VIDEOMODE},	{0},	{0},	TEXTSTRING_VIDEOOPTIONS_TITLE_HELP},
@@ -360,12 +376,14 @@ static AVPMENU_ELEMENT AvPMenu_MainMenuAVOptions[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The profile page: one row for every profile, scrolled.
 static AVPMENU_ELEMENT AvPMenu_UserProfileSelect[] =
 {
 	{AVPMENU_ELEMENT_USERPROFILE,		{TEXTSTRING_MARINELEVELS_1},	{0}, {&UserProfileNumber}, {0}, TEXTSTRING_USERPROFILE_HELP},
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page for typing a new profile's name (the row is pointed at its name when the page opens).
 static AVPMENU_ELEMENT AvPMenu_UserProfileEnterName[] =
 {
 	{AVPMENU_ELEMENT_TEXTFIELD,		{TEXTSTRING_BLANK}, {MAX_SIZE_OF_USERS_NAME},	{NULL}},
@@ -373,6 +391,7 @@ static AVPMENU_ELEMENT AvPMenu_UserProfileEnterName[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page asking whether to delete a profile: No, Yes.
 static AVPMENU_ELEMENT AvPMenu_UserProfileDelete[] = 
 {
 	{AVPMENU_ELEMENT_GOTOMENU,				{TEXTSTRING_NO},	{AVPMENU_USERPROFILESELECT}, {0}, {0}, TEXTSTRING_USERPROFILE_DELETE_HELP},
@@ -416,6 +435,7 @@ AVPMENU_ELEMENT AvPMenu_CoopHost[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page a player joining a co-op campaign sees: the game's settings, shown, not chosen.
 AVPMENU_ELEMENT AvPMenu_CoopJoin[] =
 {
 	{AVPMENU_ELEMENT_DUMMYTEXTFIELD,	{TEXTSTRING_MULTIPLAYER_SESSIONNAME},	{MAX_MULTIPLAYER_NAME_LENGTH},	{(int*)MP_SessionName},	{TEXTSTRING_BLANK},	TEXTSTRING_COOP_JOIN_HELP},
@@ -440,18 +460,21 @@ AVPMENU_ELEMENT AvPMenu_CoopOut[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The marine's levels page.
 static AVPMENU_ELEMENT AvPMenu_MarineLevels[] =
 {
 	{AVPMENU_ELEMENT_MARINEEPISODE,		{TEXTSTRING_MARINELEVELS_1},	{MAX_NO_OF_MARINE_EPISODES-1}, {&MarineEpisodeToPlay}},
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The alien's levels page.
 static AVPMENU_ELEMENT AvPMenu_AlienLevels[] =
 {
 	{AVPMENU_ELEMENT_ALIENEPISODE,		{TEXTSTRING_ALIENLEVELS_1},		{MAX_NO_OF_ALIEN_EPISODES-1}, {&AlienEpisodeToPlay}},
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The predator's levels page.
 static AVPMENU_ELEMENT AvPMenu_PredatorLevels[] =
 {
 	{AVPMENU_ELEMENT_PREDATOREPISODE,	{TEXTSTRING_PREDATORLEVELS_1}, 	{MAX_NO_OF_PREDATOR_EPISODES-1}, {&PredatorEpisodeToPlay}},
@@ -460,16 +483,17 @@ static AVPMENU_ELEMENT AvPMenu_PredatorLevels[] =
 
 // The Multiplayer page: the player's name, the Online row (every servers.cfg line, with its yes and its access), then Start game, Co-op
 // campaign and Join game, as in 1999. The rows are written each time the page opens (MenuData_SetMultiplayerRows, below); until then it
-// has its four rows of 1999, and room for the Online row. Modified 2026-11-10 and 2026-11-11 by Melanikus for the AvP port (beta.2): the
+// has its four rows of 1999, and room for the Online row. Modified 2026-11-10 and 2026-11-11 for the AvP port (beta.2): the
 // Online row in place of the Servers and Online access rows, and no Host on row: Start game and Co-op campaign open the host page, where
 // the player chooses the server (host_page.h).
 static AVPMENU_ELEMENT const PlayerNameRow = {AVPMENU_ELEMENT_TEXTFIELD,	{TEXTSTRING_MULTIPLAYER_PLAYERNAME},	{NET_PLAYERNAMELENGTH-1},	{(int*)MP_PlayerName},	{0},	TEXTSTRING_MULTIPLAYER_PLAYERNAME_HELP};
-static AVPMENU_ELEMENT const OnlineRow = {AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_ONLINE_ROW},	{AVPMENU_ONLINE},	{0},	{0},	TEXTSTRING_ONLINE_ROW_HELP};
-static AVPMENU_ELEMENT const StartGameRow = {AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_MULTIPLAYER_STARTGAME},	{AVPMENU_MULTIPLAYER_CONFIG},	{0},	{0},	TEXTSTRING_MULTIPLAYER_STARTGAME_HELP};
-static AVPMENU_ELEMENT const CoopRow = {AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_COOP_TITLE},	{AVPMENU_COOP_HOST},	{0},	{0},	TEXTSTRING_COOP_TITLE_HELP};
-static AVPMENU_ELEMENT const JoinGameRow = {AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_MULTIPLAYER_JOINGAME},	{AVPMENU_MULTIPLAYERJOINGAME},	{0},	{0},	TEXTSTRING_MULTIPLAYER_JOINGAME_HELP};
-static AVPMENU_ELEMENT const EndOfTheRows = {AVPMENU_ELEMENT_ENDOFMENU};
+static AVPMENU_ELEMENT const OnlineRow = {AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_ONLINE_ROW},	{AVPMENU_ONLINE},	{0},	{0},	TEXTSTRING_ONLINE_ROW_HELP};   // the Online row, to the Online page
+static AVPMENU_ELEMENT const StartGameRow = {AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_MULTIPLAYER_STARTGAME},	{AVPMENU_MULTIPLAYER_CONFIG},	{0},	{0},	TEXTSTRING_MULTIPLAYER_STARTGAME_HELP};   // the Start game row, to the multiplayer settings page
+static AVPMENU_ELEMENT const CoopRow = {AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_COOP_TITLE},	{AVPMENU_COOP_HOST},	{0},	{0},	TEXTSTRING_COOP_TITLE_HELP};   // the Co-op campaign row, to the co-op host page
+static AVPMENU_ELEMENT const JoinGameRow = {AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_MULTIPLAYER_JOINGAME},	{AVPMENU_MULTIPLAYERJOINGAME},	{0},	{0},	TEXTSTRING_MULTIPLAYER_JOINGAME_HELP};   // the Join game row, to the join page
+static AVPMENU_ELEMENT const EndOfTheRows = {AVPMENU_ELEMENT_ENDOFMENU};   // a page's end
 
+// The Multiplayer page's rows.
 static AVPMENU_ELEMENT AvPMenu_Multiplayer[]=
 {
 	PlayerNameRow,
@@ -483,22 +507,23 @@ static AVPMENU_ELEMENT AvPMenu_Multiplayer[]=
 	EndOfTheRows
 };
 
-static int const kMultiplayerRowRoom = sizeof(AvPMenu_Multiplayer) / sizeof(AvPMenu_Multiplayer[0]);
+static int const kMultiplayerRowRoom = sizeof(AvPMenu_Multiplayer) / sizeof(AvPMenu_Multiplayer[0]);   // how many rows the Multiplayer page has room for
 static_assert(sizeof(AvPMenu_Multiplayer) / sizeof(AvPMenu_Multiplayer[0]) == 7, "the page's four rows of 1999, the Online row, and two ends");
 
+// Writes the Multiplayer page's rows as it opens: the name, the Online row, then Start game, Co-op campaign and Join game only when servers.cfg has a good line, and the end.
 void MenuData_SetMultiplayerRows(void)
 {
 	int row = 0;
 	AvPMenu_Multiplayer[row++] = PlayerNameRow;
 
 	// Every servers.cfg line, each with its yes and its access (online_page.h). Always there, so that even with no servers.cfg at all its
-	// page can say why (modified 2026-11-11 by Melanikus for the AvP port: the Online page, in place of the Servers row)
+	// page can say why (modified 2026-11-11 for the AvP port: the Online page, in place of the Servers row)
 	AvPMenu_Multiplayer[row++] = OnlineRow;
 
 	// Start game, Co-op campaign and Join game only when servers.cfg has a good line. Every game is played through a server (there's no
 	// plain game), so with none they'd lead only to pages with nothing in them. The Online page says why there's none. Added 2026-11-11
-	// by Melanikus for the AvP port: the owner's ruling R-GOAL-9 ("Online off in beta.2", so it ships no servers.cfg), and his pick of how
-	// the page shows it: "Hide them".
+	// for the AvP port: beta.2 has online off and ships no servers.cfg, and then the three rows are
+	// hidden.
 	if (RelayList_LineCount() > 0)
 	{
 		AvPMenu_Multiplayer[row++] = StartGameRow;
@@ -514,16 +539,16 @@ void MenuData_SetMultiplayerRows(void)
 }
 
 // The host page (host_page.h): its rows are written as it opens, the question, a row for each servers.cfg line, and the end, so only its
-// first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11 by Melanikus for
+// first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11 for
 // the AvP port, in place of the Multiplayer page's Host on row.
 static AVPMENU_ELEMENT AvPMenu_HostOn[kHostPageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };
 
 // The Online page (online_page.h): its rows are written as it opens, a row for each servers.cfg line, then its own rows and the end, so
-// only its first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11 by
-// Melanikus for the AvP port, in place of the Servers page and the one-server Online access page.
+// only its first is set here. The rest are never read before then: the menus count a page's rows up to its end. Added 2026-11-11
+// for the AvP port, in place of the Servers page and the one-server Online access page.
 static AVPMENU_ELEMENT AvPMenu_Online[kOnlinePageRowRoom] = { {AVPMENU_ELEMENT_ENDOFMENU} };
 
-// The player's yes to one servers.cfg line (server_yes_page.h; added 2026-11-10 by Melanikus for the AvP port, #175's last part): No
+// The player's yes to one servers.cfg line (server_yes_page.h; added 2026-11-10 for the AvP port, #175's last part): No
 // comes first, so an Enter pressed by chance sends nothing to the server
 static AVPMENU_ELEMENT AvPMenu_ServerYes[]=
 {
@@ -532,6 +557,7 @@ static AVPMENU_ELEMENT AvPMenu_ServerYes[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The multiplayer page for a game started by a lobby, as its host.
 static AVPMENU_ELEMENT AvPMenu_Multiplayer_LobbiedServer[]=
 {
 	{AVPMENU_ELEMENT_TEXTFIELD,	{TEXTSTRING_MULTIPLAYER_PLAYERNAME},	{NET_PLAYERNAMELENGTH-1},	{(int*)MP_PlayerName},	{0},	TEXTSTRING_MULTIPLAYER_PLAYERNAME_HELP},
@@ -540,6 +566,7 @@ static AVPMENU_ELEMENT AvPMenu_Multiplayer_LobbiedServer[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The multiplayer page for a game started by a lobby, as a joiner.
 static AVPMENU_ELEMENT AvPMenu_Multiplayer_LobbiedClient[]=
 {
 	{AVPMENU_ELEMENT_TEXTFIELD,		{TEXTSTRING_MULTIPLAYER_PLAYERNAME},	{NET_PLAYERNAMELENGTH-1},	{(int*)MP_PlayerName},	{0},	TEXTSTRING_MULTIPLAYER_PLAYERNAME_HELP},
@@ -548,6 +575,7 @@ static AVPMENU_ELEMENT AvPMenu_Multiplayer_LobbiedClient[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The skirmish page: the player's name, and on to its settings.
 static AVPMENU_ELEMENT AvPMenu_Multiplayer_Skirmish[]=
 {
 	{AVPMENU_ELEMENT_TEXTFIELD,	{TEXTSTRING_MULTIPLAYER_PLAYERNAME},	{NET_PLAYERNAMELENGTH-1},	{(int*)MP_PlayerName},	{0},	TEXTSTRING_MULTIPLAYER_PLAYERNAME_HELP},
@@ -555,6 +583,7 @@ static AVPMENU_ELEMENT AvPMenu_Multiplayer_Skirmish[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page for starting a game: its name, the species, the game style, the level, and Start.
 static AVPMENU_ELEMENT AvPMenu_MultiplayerStartGame[]=
 {
 	{AVPMENU_ELEMENT_TEXTFIELD, 	{TEXTSTRING_MULTIPLAYER_SESSIONNAME},	{MAX_MULTIPLAYER_NAME_LENGTH},	{(int*)MP_SessionName}},
@@ -565,13 +594,15 @@ static AVPMENU_ELEMENT AvPMenu_MultiplayerStartGame[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The join page: Find Games.
 static AVPMENU_ELEMENT AvPMenu_MultiplayerJoinGame[]=
 {
 	{AVPMENU_ELEMENT_GOTOMENU,		{TEXTSTRING_MULTIPLAYER_FINDGAMES},	{AVPMENU_MULTIPLAYERSELECTSESSION},	{0},	{0},	TEXTSTRING_MULTIPLAYER_FINDGAMES_HELP},
-	// (Removed 2026-11-10 by Melanikus for the AvP port, the owner's ruling for beta.2: "Everything over nyc3": Open address, as a game at a typed address is plain.)
+	// (Removed 2026-11-10 for the AvP port, for beta.2, as every game goes over a server's relay: Open address, as a game at a typed address is plain.)
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page of a game being joined: its name, style and level shown, the species chosen, and Start.
 static AVPMENU_ELEMENT AvPMenu_MultiplayerJoinGame2[]=
 {
 	{AVPMENU_ELEMENT_DUMMYTEXTFIELD,	{TEXTSTRING_MULTIPLAYER_SESSIONNAME},	{MAX_MULTIPLAYER_NAME_LENGTH},		{(int*)MP_SessionName}},
@@ -602,6 +633,7 @@ static AVPMENU_ELEMENT AvPMenu_MultiplayerSelectSession[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page of ways to connect, written by MakeConnectionSelectMenu.
 static AVPMENU_ELEMENT AvPMenu_MultiplayerConnection[]=
 {
 	{AVPMENU_ELEMENT_ENDOFMENU}, // 1
@@ -613,6 +645,7 @@ static AVPMENU_ELEMENT AvPMenu_MultiplayerConnection[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page for typing an address to join at: the address, a name to keep it under, Connect, and Load a kept address.
 static AVPMENU_ELEMENT AvPMenu_MultiplayerOpenAddress[]=
 {
 	{AVPMENU_ELEMENT_TEXTFIELD, {TEXTSTRING_MULTIPLAYER_ADDRESS},	{MAX_IPADDRESS_LENGTH},	{(int*)IPAddressString},	{0},	TEXTSTRING_MPHELP_IPADDRESS},
@@ -622,6 +655,7 @@ static AVPMENU_ELEMENT AvPMenu_MultiplayerOpenAddress[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The multiplayer settings page of a host: every setting of the game, its level and its weapons.
 AVPMENU_ELEMENT AvPMenu_Multiplayer_Config[]=
 {
 	{AVPMENU_ELEMENT_RESETMPCONFIG,	{TEXTSTRING_CONTROLS_RESETTODEFAULT},	{0},	{0},	{TEXTSTRING_BLANK},	TEXTSTRING_CONTROLS_RESETTODEFAULT_HELP},
@@ -707,6 +741,7 @@ AVPMENU_ELEMENT AvPMenu_Multiplayer_Config[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The multiplayer settings page of a joiner: the host's settings, shown, not chosen.
 AVPMENU_ELEMENT AvPMenu_Multiplayer_Config_Join[]=
 {
 	{AVPMENU_ELEMENT_GOTOMENU, 	{TEXTSTRING_LEVELSELECT_START},	{AVPMENU_MULTIPLAYER_SPECIES_JOIN},	{0},	{TEXTSTRING_BLANK},	TEXTSTRING_LEVELSELECT_START_HELP},
@@ -783,6 +818,7 @@ AVPMENU_ELEMENT AvPMenu_Multiplayer_Config_Join[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The skirmish settings page.
 AVPMENU_ELEMENT AvPMenu_Skirmish_Config[]=
 {
 	{AVPMENU_ELEMENT_RESETMPCONFIG,	{TEXTSTRING_CONTROLS_RESETTODEFAULT},	{0},	{0},	{TEXTSTRING_BLANK},	TEXTSTRING_CONTROLS_RESETTODEFAULT_HELP},
@@ -839,6 +875,7 @@ AVPMENU_ELEMENT AvPMenu_Skirmish_Config[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page where a host chooses the species, or marine kind, to play.
 static AVPMENU_ELEMENT AvPMenu_Multiplayer_Species_Host[]=
 {
 	{AVPMENU_ELEMENT_SPECIES_TEXTSLIDER,		{TEXTSTRING_MULTIPLAYER_SPECIES},		{kClassSliderLast},	{&MP_Species},		{TEXTSTRING_MULTIPLAYER_MARINE},	TEXTSTRING_MULTIPLAYER_SPECIES_HELP},
@@ -847,6 +884,7 @@ static AVPMENU_ELEMENT AvPMenu_Multiplayer_Species_Host[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page where a joiner chooses the species, or marine kind, to play.
 static AVPMENU_ELEMENT AvPMenu_Multiplayer_Species_Join[]=
 {
 	{AVPMENU_ELEMENT_SPECIES_TEXTSLIDER,		{TEXTSTRING_MULTIPLAYER_SPECIES},		{kClassSliderLast},	{&MP_Species},		{TEXTSTRING_MULTIPLAYER_MARINE},	TEXTSTRING_MULTIPLAYER_SPECIES_HELP},
@@ -855,9 +893,10 @@ static AVPMENU_ELEMENT AvPMenu_Multiplayer_Species_Join[]=
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
-char MP_Config_Name[22];
-char MP_Config_Description[202]="";
+char MP_Config_Name[22];   // the name typed for a multiplayer configuration to be saved
+char MP_Config_Description[202]="";   // the description typed for it
 
+// The page for saving a multiplayer configuration: its name and its description.
 static AVPMENU_ELEMENT AvPMenu_Multiplayer_SaveConfig[] =
 {
 	{AVPMENU_ELEMENT_TEXTFIELD,		{TEXTSTRING_FILENAME}, {20},	{(int*)MP_Config_Name},	{0},	TEXTSTRING_CONFIGFILENAME_HELP},
@@ -866,6 +905,7 @@ static AVPMENU_ELEMENT AvPMenu_Multiplayer_SaveConfig[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page asking whether to delete a multiplayer configuration: No, Yes.
 static AVPMENU_ELEMENT AvPMenu_Multiplayer_DeleteConfig[] =
 {
 	{AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_NO},	{AVPMENU_MULTIPLAYER_CONFIG},	{0},	{0},	TEXTSTRING_DELETECONFIGURATION_HELP},
@@ -873,12 +913,14 @@ static AVPMENU_ELEMENT AvPMenu_Multiplayer_DeleteConfig[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page shown while a game is joined: how far the join has got.
 static AVPMENU_ELEMENT AvPMenu_Multiplayer_Joining[] =
 {
 	{AVPMENU_ELEMENT_DUMMYTEXTSLIDER, 	{TEXTSTRING_BLANK},	{1},	{&netGameData.joiningGameStatus},	{TEXTSTRING_MULTIPLAYER_WAITSTART},	TEXTSTRING_MULTIPLAYER_WAIT_HELP},
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The in-game menus' first page in single player: resume, save, load, restart, mouse, joystick, keys, sound and video, quit to the main menus.
 static AVPMENU_ELEMENT AvPMenu_InGame[] =
 {
 	{AVPMENU_ELEMENT_RESUMEGAME,{TEXTSTRING_INGAMEMENU_RESUMEGAME},			{0}},
@@ -939,6 +981,7 @@ static AVPMENU_ELEMENT AvPMenu_CoopHostQuits[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The in-game menus' first page in a network game (no restart).
 static AVPMENU_ELEMENT AvPMenu_InNetGame[] =
 {
 	{AVPMENU_ELEMENT_RESUMEGAME, {TEXTSTRING_INGAMEMENU_RESUMEGAME},		{0}},
@@ -958,6 +1001,7 @@ I'll add it to keep things honest.
 */
 static AVPMENU_ELEMENT AvPMenu_KeyConfig[NUMBER_OF_PREDATOR_INPUTS+2+1];
 
+// The options page: the mouse, the joystick, and the three species' key set-up pages.
 static AVPMENU_ELEMENT AvPMenu_Options[] =
 {
 	{AVPMENU_ELEMENT_GOTOMENU,	{TEXTSTRING_MOUSECONTROLS_TITLE},		{AVPMENU_CONTROLS},			{0},	{0},	TEXTSTRING_MOUSECONTROLS_TITLE_HELP},
@@ -974,6 +1018,7 @@ static AVPMENU_ELEMENT AvPMenu_Options[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The page for choosing the difficulty before a level.
 static AVPMENU_ELEMENT AvPMenu_DifficultyLevelSelect[] =
 {
 	{AVPMENU_ELEMENT_DIFFICULTYLEVEL, {TEXTSTRING_DIFFICULTY_EASY},	  {0},	{0},	{0},	TEXTSTRING_DIFFICULTY_EASY_HELP},
@@ -982,12 +1027,14 @@ static AVPMENU_ELEMENT AvPMenu_DifficultyLevelSelect[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The briefing page before a bonus level: start.
 static AVPMENU_ELEMENT AvPMenu_BriefingBonus[] =
 {
 	{AVPMENU_ELEMENT_DIFFICULTYLEVEL, {TEXTSTRING_LEVELSELECT_START}},
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The cheats page: the cheat, the species and the level.
 static AVPMENU_ELEMENT AvPMenu_CheatOptions[] =
 {
 	{AVPMENU_ELEMENT_CHEATMODE_TEXTSLIDER,	{TEXTSTRING_MAINMENU_CHEATMODE},	{MAX_NUMBER_OF_CHEATMODES-1}, {&CheatMode_Active}, {TEXTSTRING_CHEATOPTIONS_1}, TEXTSTRING_CHEATOPTIONS_CHEATMODE_HELP},
@@ -998,6 +1045,7 @@ static AVPMENU_ELEMENT AvPMenu_CheatOptions[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The detail page: decals, light coronas, decals on characters, explosions that deform, character and particle detail, and Use these settings.
 static AVPMENU_ELEMENT AvPMenu_DetailLevels[] =
 {
 	{AVPMENU_ELEMENT_TEXTSLIDER,	{TEXTSTRING_DETAILLEVELS_DECALNUMBER},			{3},	{&MenuDetailLevelOptions.DecalNumber},			{TEXTSTRING_DETAILLEVELS_VERYLOW},	TEXTSTRING_DETAILLEVELS_DECALNUMBER_HELP},
@@ -1010,6 +1058,7 @@ static AVPMENU_ELEMENT AvPMenu_DetailLevels[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The load page: one row for each save slot.
 static AVPMENU_ELEMENT AvPMenu_LoadGame[] =
 {
 	{AVPMENU_ELEMENT_LOADGAME,	{TEXTSTRING_BLANK},	{0},	{0},	{0},	TEXTSTRING_LOADGAME_INSTRUCTIONS},
@@ -1025,6 +1074,7 @@ static AVPMENU_ELEMENT AvPMenu_LoadGame[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// The save page: one row for each save slot.
 static AVPMENU_ELEMENT AvPMenu_SaveGame[] =
 {
 	{AVPMENU_ELEMENT_SAVEGAME,	{TEXTSTRING_BLANK},	{0},	{0},	{0},	TEXTSTRING_SAVEGAME_INSTRUCTIONS},
@@ -1040,6 +1090,7 @@ static AVPMENU_ELEMENT AvPMenu_SaveGame[] =
 	{AVPMENU_ELEMENT_ENDOFMENU}
 };
 
+// Every page of the menus, by its AVPMENU_ID: its rows, its title, its font, the page Esc goes back to, and the row selected first.
 AVPMENU AvPMenusData[]=
 {
 	// AVPMENU_MAIN
@@ -1273,6 +1324,7 @@ extern void MakeSelectSessionMenu(void)
 	AvPMenusData[AVPMENU_MULTIPLAYERSELECTSESSION].ParentMenu = AVPMENU_MULTIPLAYERJOINGAME;
 }
 
+// Sets the in-game menus' key row to the player's species' own key set-up page, in single player and in a network game.
 extern void MakeInGameMenu(void)
 {
 	/* KJL 14:51:28 06/11/98 - set the only available key config to be that of the player's
@@ -1310,6 +1362,7 @@ extern void MakeInGameMenu(void)
 	}
 }
 
+// Writes the key set-up page for the predator: Save these settings, Reset to default, then one row for each of its keys.
 extern void MakePredatorKeyConfigMenu(void)
 {
 	int i=0;
@@ -1336,9 +1389,10 @@ extern void MakePredatorKeyConfigMenu(void)
 	AvPMenu_KeyConfig[i+j].ElementID = AVPMENU_ELEMENT_ENDOFMENU;
 }
 
-extern int AutoWeaponChangeOn;
-int AutoWeaponChangeOn_Temp;
+extern int AutoWeaponChangeOn;   // Defined in inventory.cpp: a weapon picked up that the player didn't have is taken up at once
+int AutoWeaponChangeOn_Temp;   // the key set-up page's copy of it, kept until the page is saved
 
+// Writes the key set-up page for the marine: Save, Reset, one row for each of its keys, and the automatic weapon change row.
 extern void MakeMarineKeyConfigMenu(void)
 {
 	int i=0;
@@ -1364,7 +1418,7 @@ extern void MakeMarineKeyConfigMenu(void)
 	}
 
 	//store the value of AutoWeaponChange in a seperate variable , so we can restore the value
-	//if the user decides to cancel
+	//if the player decides to cancel
 	AutoWeaponChangeOn_Temp = AutoWeaponChangeOn;
 	//add autoweapon change option , for lack of anywhere better to put it
 	AvPMenu_KeyConfig[i+j].ElementID = AVPMENU_ELEMENT_TEXTSLIDER;
@@ -1377,6 +1431,7 @@ extern void MakeMarineKeyConfigMenu(void)
 	AvPMenu_KeyConfig[i+j+1].ElementID = AVPMENU_ELEMENT_ENDOFMENU;
 }
 
+// Writes the key set-up page for the alien: Save, Reset, then one row for each of its keys.
 extern void MakeAlienKeyConfigMenu(void)
 {
 	int i=0;
@@ -1403,6 +1458,7 @@ extern void MakeAlienKeyConfigMenu(void)
 	AvPMenu_KeyConfig[i+j].ElementID = AVPMENU_ELEMENT_ENDOFMENU;
 }
 
+// Sets the profile page's rows to the profiles there are, the first selected (or the New Profile row when there are none).
 extern void MakeUserProfileSelectMenu(void)
 {
 	int n = NumberOfUserProfiles();
@@ -1412,6 +1468,7 @@ extern void MakeUserProfileSelectMenu(void)
 	else UserProfileNumber=0;
 }
 
+// Writes the page of ways to connect: only TCP/IP.
 extern void MakeConnectionSelectMenu()
 {
 	AvPMenu_MultiplayerConnection[0].ElementID = AVPMENU_ELEMENT_CONNECTIONCHOICE;
@@ -1423,6 +1480,7 @@ extern void MakeConnectionSelectMenu()
 	AvPMenu_MultiplayerConnection[1].ElementID = AVPMENU_ELEMENT_ENDOFMENU;
 }
 
+// Clears the address name, and offers the load row only when there are saved addresses (BuildLoadIPAddressMenu).
 extern void MakeOpenIPAddressMenu()
 {
 	IP_Address_Name[0] = 0;

@@ -1,7 +1,7 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-20 for the AvP port:
 //   the numbers of a character sound file are copied out of its bytes (bytes_read.h), not read in place after a name of any length
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the character sound files are read only inside their size, and one that is too large or cannot be loaded
 //   is refused; the folder and sound names are copied with size limits, so they can never overflow
 //   a count from the file is checked once more where it becomes a request for memory
@@ -16,9 +16,11 @@
 #include "bytes_read.h"
 #include "logstring.h"
 
+// The game's record of the player's body in the level.
 extern DISPLAYBLOCK* Player;
 
 
+// One sound of a voice: the loaded sound, its pitch and its volume.
 struct ScreamSound
 {
 	struct loaded_sound const * sound_loaded;
@@ -26,6 +28,7 @@ struct ScreamSound
 	int volume;	
 };
 
+// One kind of sound of a voice: how many sounds it has, the sounds, and the one played last, so that the same one is not played twice in a row.
 struct ScreamSoundCategory
 {
 	int num_sounds;
@@ -34,11 +37,13 @@ struct ScreamSoundCategory
 	SOUNDINDEX last_sound;
 };
  
+// One voice: its kinds of sound.
 struct ScreamVoiceType
 {
 	ScreamSoundCategory* category;
 };
 
+// All the voices of one kind of character, loaded from its data file: how many voices and kinds, the voices, and the sound played last.
 struct CharacterSoundEffects
 {
 	int num_voice_types;
@@ -46,14 +51,21 @@ struct CharacterSoundEffects
 	ScreamVoiceType* voice_types;
 	SOUNDINDEX global_last_sound;
 
+	// Plays a voice's sound of a kind (see CharacterSoundEffects).
 	void PlaySound(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location);
+	// Lets go of the voices' sounds.
 	void UnloadSounds();
+	// Loads the voices from a data file in a folder.
 	void LoadSounds(const char* filename,const char* directory);
 };
 
+// The marines' voices.
 static CharacterSoundEffects MarineSounds={0,0,0,SID_NOSOUND};
+// The aliens' voices.
 static CharacterSoundEffects AlienSounds={0,0,0,SID_NOSOUND};
+// The Predators' voices.
 static CharacterSoundEffects PredatorSounds={0,0,0,SID_NOSOUND};
+// The Queen's voices.
 static CharacterSoundEffects QueenSounds={0,0,0,SID_NOSOUND};
 
 #if ALIEN_DEMO
@@ -153,6 +165,7 @@ static void* AllocateScreamList(int count, size_t size)
 	return PoolAllocateMem(count * size);
 }
 
+// Loads a character's voices from a data file in the sound folder. The file's layout is checked before it is parsed and a file that does not check out is refused.
 void CharacterSoundEffects::LoadSounds(const char* filename, const char* directory)
 {
 	if (voice_types) 
@@ -292,6 +305,7 @@ void CharacterSoundEffects::LoadSounds(const char* filename, const char* directo
 	delete[] buffer;
 }
 
+// Lets go of the voices' sounds and forgets them.
 void CharacterSoundEffects::UnloadSounds()
 {
 	if(!voice_types) return;
@@ -313,6 +327,7 @@ void CharacterSoundEffects::UnloadSounds()
 	num_voice_cats=0;
 }
 
+// Plays one of the voices' sounds of a kind, picked at random, and when the kind has more than two, one that is not the last played of that kind or of the voice. Nothing is played when the voice or the kind is out of range, or the external reference says a sound is already playing.
 void CharacterSoundEffects::PlaySound(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location)
 {
 //	GLOBALASSERT(Location);
@@ -380,6 +395,7 @@ void CharacterSoundEffects::PlaySound(int VoiceType,int SoundCategory,int PitchS
 	global_last_sound=cat->last_sound=(SOUNDINDEX)sound->sound_loaded->sound_num;
 }
 
+// Lets go of the voices of all four kinds of character.
 void UnloadScreamSounds()
 {
 	MarineSounds.UnloadSounds();
@@ -388,41 +404,49 @@ void UnloadScreamSounds()
 	QueenSounds.UnloadSounds();
 }
 
+// Loads the marines' voices.
 void LoadMarineScreamSounds()
 {
 	MarineSounds.LoadSounds("marsound.dat","npc/marinevoice/");
 }
 
+// Loads the aliens' voices.
 void LoadAlienScreamSounds()
 {
 	AlienSounds.LoadSounds("aliensound.dat","npc/alienvoice/");
 }
 
+// Loads the Predators' voices.
 void LoadPredatorScreamSounds()
 {
 	PredatorSounds.LoadSounds("predsound.dat","npc/predatorvoice/");
 }
 
+// Loads the Queen's voices.
 void LoadQueenScreamSounds()
 {
 	QueenSounds.LoadSounds("queensound.dat","npc/queenvoice/");
 }
 
+// Plays a marine's voice of a kind (VoiceType, one of the file's voice types; SoundCategory, one of the kinds in SOUND_CATERGORY) with a pitch shift, at a place, unless the external reference says a sound is already playing.
 void PlayMarineScream(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location)
 {
 	MarineSounds.PlaySound(VoiceType,SoundCategory,PitchShift,ExternalRef,Location);
 }
 
+// Plays an alien's sound of a kind, as PlayMarineScream does.
 void PlayAlienSound(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location)
 {
 	AlienSounds.PlaySound(VoiceType,SoundCategory,PitchShift,ExternalRef,Location);
 }
 
+// Plays a Predator's sound of a kind, as PlayMarineScream does.
 void PlayPredatorSound(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location)
 {
 	PredatorSounds.PlaySound(VoiceType,SoundCategory,PitchShift,ExternalRef,Location);
 }
 
+// Plays the Queen's sound of a kind, as PlayMarineScream does.
 void PlayQueenSound(int VoiceType,int SoundCategory,int PitchShift,int* ExternalRef,VECTORCH* Location)
 {
 	QueenSounds.PlaySound(VoiceType,SoundCategory,PitchShift,ExternalRef,Location);

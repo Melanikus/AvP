@@ -36,65 +36,80 @@
 #include <d3d9.h>
 #include <d3dx9.h>
 
+// The 4 by 4 matrix: D3DX's own type here, so the Windows game is what it always was
 typedef D3DXMATRIX R_MATRIX;
+// The plane (a, b, c, d): D3DX's own type here
 typedef D3DXPLANE R_PLANE;
+// The vector of three floats: D3DX's own type here
 typedef D3DXVECTOR3 R_VECTOR3;
 
+// D3DX's MatrixIdentity: the matrix that changes nothing
 inline R_MATRIX *R_MatrixIdentity(R_MATRIX *out)
 {
 	return D3DXMatrixIdentity(out);
 }
 
+// D3DX's MatrixTranspose: rows turned into columns
 inline R_MATRIX *R_MatrixTranspose(R_MATRIX *out, const R_MATRIX *in)
 {
 	return D3DXMatrixTranspose(out, in);
 }
 
+// D3DX's MatrixMultiply: first, then second
 inline R_MATRIX *R_MatrixMultiply(R_MATRIX *out, const R_MATRIX *first, const R_MATRIX *second)
 {
 	return D3DXMatrixMultiply(out, first, second);
 }
 
+// D3DX's MatrixPerspectiveFovLH: a perspective view from the field of view up and down (radians), the width over the height and the near and far planes
 inline R_MATRIX *R_MatrixPerspectiveFovLH(R_MATRIX *out, float fovY, float aspect, float zNear, float zFar)
 {
 	return D3DXMatrixPerspectiveFovLH(out, fovY, aspect, zNear, zFar);
 }
 
+// D3DX's MatrixOrthoLH: a flat view of a box of this width and height between the near and far planes
 inline R_MATRIX *R_MatrixOrthoLH(R_MATRIX *out, float width, float height, float zNear, float zFar)
 {
 	return D3DXMatrixOrthoLH(out, width, height, zNear, zFar);
 }
 
+// D3DX's Vec3Dot: the dot product of two vectors
 inline float R_Vec3Dot(const R_VECTOR3 *first, const R_VECTOR3 *second)
 {
 	return D3DXVec3Dot(first, second);
 }
 
+// D3DX's Vec3Cross: the cross product of two vectors
 inline R_VECTOR3 *R_Vec3Cross(R_VECTOR3 *out, const R_VECTOR3 *first, const R_VECTOR3 *second)
 {
 	return D3DXVec3Cross(out, first, second);
 }
 
+// D3DX's Vec3Normalize: the vector made 1 long
 inline R_VECTOR3 *R_Vec3Normalize(R_VECTOR3 *out, const R_VECTOR3 *in)
 {
 	return D3DXVec3Normalize(out, in);
 }
 
+// D3DX's Vec3TransformCoord: the point carried by the matrix and divided by the w that comes out
 inline R_VECTOR3 *R_Vec3TransformCoord(R_VECTOR3 *out, const R_VECTOR3 *point, const R_MATRIX *matrix)
 {
 	return D3DXVec3TransformCoord(out, point, matrix);
 }
 
+// D3DX's PlaneDotCoord: how far a point is from the plane, times the length of (a, b, c)
 inline float R_PlaneDotCoord(const R_PLANE *plane, const R_VECTOR3 *point)
 {
 	return D3DXPlaneDotCoord(plane, point);
 }
 
+// D3DX's PlaneNormalize: the plane's (a, b, c) made 1 long, with d scaled the same
 inline R_PLANE *R_PlaneNormalize(R_PLANE *out, const R_PLANE *in)
 {
 	return D3DXPlaneNormalize(out, in);
 }
 
+// D3DX's ToRadian: degrees turned into radians
 inline float R_ToRadian(float degrees)
 {
 	return D3DXToRadian(degrees);
@@ -104,19 +119,25 @@ inline float R_ToRadian(float degrees)
 
 #include <stddef.h>
 
+// Three floats: x, y, z, in that order
 struct R_VECTOR3
 {
 	float x, y, z;
 
+	// Starts with nothing set (as D3DX's does)
 	R_VECTOR3() {}
+	// Starts with the three numbers given
 	R_VECTOR3(float newX, float newY, float newZ) : x(newX), y(newY), z(newZ) {}
 };
 
+// Four floats: a, b, c, d, in that order
 struct R_PLANE
 {
 	float a, b, c, d;
 
+	// Starts with nothing set
 	R_PLANE() {}
+	// Starts with the four numbers given
 	R_PLANE(float newA, float newB, float newC, float newD) : a(newA), b(newB), c(newC), d(newD) {}
 };
 
@@ -124,6 +145,7 @@ struct R_PLANE
 // A struct inside a union that has no name of its own is something both gcc and Microsoft's compiler take (D3D9's header does the same).
 struct R_MATRIX
 {
+	// The same 16 floats under two names: by place (_11 to _44) or as m[row][column]
 	union
 	{
 		struct
@@ -136,7 +158,9 @@ struct R_MATRIX
 		float m[4][4];
 	};
 
+	// Starts with nothing set
 	R_MATRIX() {}
+	// Starts with the sixteen numbers given, row after row
 	R_MATRIX(float f11, float f12, float f13, float f14,
 		float f21, float f22, float f23, float f24,
 		float f31, float f32, float f33, float f34,
@@ -144,6 +168,7 @@ struct R_MATRIX
 
 	// m(row, column), counted from 0, held to the matrix: a row or column of 4 or more is taken as 3 (the last), never a place outside it
 	float &operator()(unsigned row, unsigned column);
+	// The number at (row, column), counted from 0; a row or column of 4 or more is taken as 3
 	float operator()(unsigned row, unsigned column) const;
 
 	// the product, a * b: a's carrying first, then b's (R_MatrixMultiply)
@@ -166,7 +191,9 @@ static_assert(offsetof(R_MATRIX, _44) == 60 && offsetof(R_MATRIX, _14) == 12 && 
 // Each function writes its answer to out and answers out, as the D3DX one does, so a call can be used inside another. The caller's out may be one of the inputs
 // (R_Vec3Normalize(&v, &v), R_MatrixMultiply(&a, &a, &b)): every function reads what it needs before it writes.
 R_MATRIX *R_MatrixIdentity(R_MATRIX *out);
+// Row and column swapped, as D3DX's MatrixTranspose does
 R_MATRIX *R_MatrixTranspose(R_MATRIX *out, const R_MATRIX *in);
+// The product of two matrices, first then second, as D3DX's MatrixMultiply does
 R_MATRIX *R_MatrixMultiply(R_MATRIX *out, const R_MATRIX *first, const R_MATRIX *second);
 
 // fovY is the field of view up and down, in radians; aspect is the width over the height; the picture is clipped between zNear and zFar (both in front of the eye)
@@ -175,8 +202,11 @@ R_MATRIX *R_MatrixPerspectiveFovLH(R_MATRIX *out, float fovY, float aspect, floa
 // a box of this width and height around the line of sight, between zNear and zFar. A negative height turns the picture over (the game's flat pictures do that).
 R_MATRIX *R_MatrixOrthoLH(R_MATRIX *out, float width, float height, float zNear, float zFar);
 
+// The dot product of two vectors
 float R_Vec3Dot(const R_VECTOR3 *first, const R_VECTOR3 *second);
+// The cross product of two vectors
 R_VECTOR3 *R_Vec3Cross(R_VECTOR3 *out, const R_VECTOR3 *first, const R_VECTOR3 *second);
+// The vector made 1 long; a vector of no length comes out as zeros
 R_VECTOR3 *R_Vec3Normalize(R_VECTOR3 *out, const R_VECTOR3 *in);
 
 // Carries the point by the matrix with its fourth number 1, then divides by the fourth number that comes out (w): the way a point reaches the screen

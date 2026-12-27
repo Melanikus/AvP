@@ -1,8 +1,7 @@
 // water_faces.h: THE FALLS OF THE ONE WATER SURFACE, AND THE WAY OUT OF EVERY FACE. Written 2026-12-24 for the AvP port (the one water surface: the risers,
 // the walls under a brink and the falls are faces of the same mesh as the floors' water).
 //
-// WHY (asked for in these words, relayed 2026-12-24: "we need to unify a single shader for falling walls, ground and specially a covered+uncovered ground
-// shader"). A fall was drawn by the snow stream's curtain: its own corners in its own format, its own draw, hung from a lip's place on the cells' grid and not
+// WHY. A fall was drawn by the snow stream's curtain: its own corners in its own format, its own draw, hung from a lip's place on the cells' grid and not
 // from the mesh's edge, so the water on a floor and the water falling off it were two drawings that met along a line. Here a fall is ROWS OF THE SAME MESH,
 // hung from the mesh's own BRINK, and the brink's corners are the floor's own (the same records): nothing can open along the brink, whatever the numbers are.
 //

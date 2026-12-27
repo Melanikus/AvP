@@ -1,9 +1,9 @@
-// The online-play screens, drawn. Written 2026-11-09 by Melanikus for the AvP port. online_screens_page.h says what each part is for.
+// The online-play screens, drawn. Written 2026-11-09 for the AvP port. online_screens_page.h says what each part is for.
 //
 // Everything here is in the menus' own 640 by 480 (the drawing code scales it to the screen), in the game's small font, with the tail
 // lit by the menus' own highlight glow (Menus/glowy_middle.RIM), drawn the way the HUD draws the motion tracker's turning disc.
 //
-// Modified 2026-11-09 by Melanikus for the AvP port: the check code on the joiner's asking screen and for the host's waiting request
+// Modified 2026-11-09 for the AvP port: the check code on the joiner's asking screen and for the host's waiting request
 // (CRYPTO.md section 8). (The words for a host that's another v2 test build, JBLD, went on 2026-11-10 with the v2 draft's same-commit
 // rule, #175 PR 3a.)
 
@@ -36,10 +36,14 @@
 #include <string.h>
 #include "platform_time.h"
 
+// Defined in menu_gfx.cpp: how wide each letter of the small font is, in pixels, by the letter's code.
 extern char AAFontWidths[256];
+// Defined in the platform's input files (di_func.cpp on Windows): one flag for each key, set for the one frame in which the key went down.
 extern unsigned char DebouncedKeyboardInput[];
+// Defined in win_proj.cpp (and the Linux window files): true while the game is running; the run of made-up screens ends when it is cleared.
 extern bool bRunning;
 extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;   // the screen's size in play, for the line kept at its top right
+// DrawMainMenusBackdrop: Defined in menus.cpp: draws the menus' backdrop for a frame, the film behind them or the starfield picture.
 extern void DrawMainMenusBackdrop(void);
 extern int GlobalFrameCounter;   // the game's frame count, the one the sim checksum's lines carry (added 2026-12-03 for the AvP port)
 extern bool HudsonRunIsOn;       // hudson.cpp: a test run is going (added 2026-12-03 for the AvP port)
@@ -57,13 +61,20 @@ static const uint32_t kFailedLineMs = 8000;
 
 // Where things go on the page, in the menus' 640 by 480: the Search box and the Refresh row under the title, then the table
 static const int kSearchTop = 100;
+// Where the Refresh row is drawn, down the menus' 480 pixels.
 static const int kRefreshTop = 130;
+// Where the table's column headings are drawn.
 static const int kHeadingsTop = 170;
+// Where the first game's row is drawn; each next row is kRowStep lower.
 static const int kFirstRowTop = 190;
+// How far apart the games' rows are, in pixels.
 static const int kRowStep = 18;
+// Where the tail is drawn (its middle, across and down) and how big it is (kTailY and kTailSize are the other two).
 static const int kTailX = 320, kTailY = 215, kTailSize = 34;
+// Where the first line of words under the tail is drawn; the second is 20 lower.
 static const int kWordsTop = 270;
 
+// One column of the table: where it starts across, how wide it is, and the words of its heading.
 struct Column
 {
 	int x;
@@ -71,6 +82,7 @@ struct Column
 	OnlineWords heading;
 };
 
+// The table's five columns from left to right: game, level, players, region and ping.
 static const Column kColumns[5] =
 {
 	{ 35, 195, kOnlineWordsColumnGame },
@@ -82,10 +94,12 @@ static const Column kColumns[5] =
 
 // ---- The page's state
 
+// The games the page shows: those the networking code lists now, in the order they were first seen, and each game that was there at the last fetch and is not now, marked gone and left up until the next fetch.
 static OnlineRow shownRows[kOnlineMostRows];
+// How many rows of shownRows are in use.
 static int shownCount = 0;
 
-// What the page is showing (the user's design): the tail while the open sessions are fetched, the count once connected, a failure that
+// What the page is showing: the tail while the open sessions are fetched, the count once connected, a failure that
 // stays until Enter tries again, or the list itself, with its Search box and Refresh row
 enum PageState
 {
@@ -96,11 +110,17 @@ enum PageState
 	kPageList
 };
 
+// Which of the page's screens is showing now.
 static PageState pageState = kPageFetching;
+// When the page changed to the screen it shows now, by the clock (Now).
 static uint32_t pageStateSince = 0;
+// Whether the games are to be fetched again at the start of the next frame (set by Refresh, or by Enter on a failure).
 static bool askNow = false;
+// Whether the relay server's list has answered since this fetch began, well or badly.
 static bool listAnswered = false;
+// Whether that answer was a failure to reach the server at all, rather than a server that gave no games.
 static bool listCantConnect = false;
+// How many games were found at the end of the fetch, for the "Connected: N sessions open" words.
 static int connectedSessions = 0;
 
 // "Connected: N sessions open" stays this long before the list comes
@@ -111,9 +131,12 @@ static char searchBox[kOnlineSearchLetters + 1];
 
 // The rows of shownRows the search lets through, in their order. On the list, the menu's rows are the Search box, the Refresh row, then these.
 static int visibleRows[kOnlineMostRows];
+// How many rows of visibleRows are in use.
 static int visibleCount = 0;
+// The menu row of the first game: row 0 is the Search box and row 1 the Refresh row.
 static const int kFirstGameElement = 2;
 
+// TwoLines: Draws two lines of words in the middle of the page, with the tail above the first when something is being waited for (defined further down) (defined further down).
 static void TwoLines(const char *first, const char *second, bool tail);
 
 // Each relay game's hostMs, by its code, from the list's last answer
@@ -123,29 +146,38 @@ struct RelayTime
 	int hostMs;
 };
 
+// The time each relay game's host took to answer the server, by the game's code, from the list's last answer (OnlinePage_RelayGamesCame).
 static RelayTime relayTimes[kRelayListMostGames];
+// How many entries of relayTimes are in use.
 static int relayTimesKept = 0;
 
 static char failedLine[200];   // modified 2026-11-10: room for the home network's refusals (#188)
+// When the failed join's line was put up, by the clock (Now).
 static uint32_t failedAt = 0;
+// Whether a failed join's line has been put up; it stays on the screen kFailedLineMs after failedAt.
 static bool failedShown = false;
 
 // The list's last answer failed, and why, in the list code's own words: shown, dim, under the failure
 static char listFailedLine[96];
+// Whether the list's last answer was a failure.
 static bool listFailed = false;
 
 // The game last joined, to select again when the page opens after the join ends
 static OnlineGameKey joinedKey;
+// Whether joinedKey holds a game to select again, which it does from the join's start until the list finds that game.
 static bool joinedKeyKept = false;
 
 // The game the selection was last on while the list was shown, and its row among the games shown then. To press Refresh the player moves
 // the selection up onto the Refresh row, so this is what it goes back to when the list comes back (OnlineScreens_SelectAgain). A page
 // just opened has none, and starts on its first game.
-// Added 2026-11-09 by Melanikus for the AvP port.
+// Added 2026-11-09 for the AvP port.
 static OnlineGameKey lastGame;
+// The place of lastGame among the games the search let through when it was last selected.
 static int lastGameRow = 0;
+// Whether lastGame holds a game to go back to when the list comes back.
 static bool lastGameKept = false;
 
+// Now: The time now in milliseconds, from the platform's clock, as the page counts every wait.
 static uint32_t Now(void)
 {
 	return (uint32_t)Platform_TickCount();
@@ -169,7 +201,7 @@ static void Put(char *to, size_t size, const char *from)
 	to[size - 1] = '\0';
 }
 
-// Whether this game has a list of games to ask: whenever servers.cfg has a line (modified 2026-11-11 by Melanikus for the AvP port, one
+// Whether this game has a list of games to ask: whenever servers.cfg has a line (modified 2026-11-11 for the AvP port, one
 // model for every line). Without one, the page says there's nothing to ask.
 static bool ThereIsAList(void)
 {
@@ -186,6 +218,7 @@ int OnlinePage_SmallWidth(int letter)
 
 // ---- Making the rows
 
+// KeyOf: The key that names a session: its relay code for a game through a relay, or its address and port for one on this network.
 static OnlineGameKey KeyOf(const SESSION_DESC &session)
 {
 	OnlineGameKey key;
@@ -205,6 +238,7 @@ static OnlineGameKey KeyOf(const SESSION_DESC &session)
 	return key;
 }
 
+// HostMsFor: The time the host of the relay game with this code took to answer the server, from the list's last answer, or 0 when the list gave none.
 static int HostMsFor(const char code[kRelayCodeLetters])
 {
 	for (int i = 0; i < relayTimesKept; i++)
@@ -248,7 +282,7 @@ static void PlayersWords(const SESSION_DESC &session, const char *bracket, char 
 }
 
 // The servers.cfg line a game came from (SESSION_DESC's serverLine), as it stands now. False when there's no such line. Added 2026-11-11
-// by Melanikus for the AvP port.
+// for the AvP port.
 static bool LineOfTheGame(int line, RelayListLineNow *out)
 {
 	return line >= 0 && RelayList_LineNow(line, out);
@@ -256,8 +290,8 @@ static bool LineOfTheGame(int line, RelayListLineNow *out)
 
 // "Games from New York", "Games from New York and Frankfurt", "Games from New York, Frankfurt and Sydney": every good line whose server
 // answered the last find, each by its own name in servers.cfg, made safe, and only ever a %s's argument. Before any has answered, the
-// name of the line this run uses, as before. False with no server named at all. Added 2026-11-11 by Melanikus for the AvP port (the
-// owner's ruling: every server in servers.cfg goes through the same page).
+// name of the line this run uses, as before. False with no server named at all. Added 2026-11-11 for the AvP port (every
+// server in servers.cfg goes through the same page).
 static bool ServersTheGamesComeFrom(char *out, size_t size)
 {
 	char names[kRelayListMostVisits][kServersCfgNameLetters + 1];
@@ -298,10 +332,11 @@ static const int kLinesBottom = 460;
 // Where a line stands, in words, when its games aren't simply on the list: "<its name>: <why>", its name made safe and the words the
 // game's own (the why of a line that didn't answer is the list code's fixed words, made safe too, as anything drawn here is), then its ping
 // when one was measured. False for a line whose server answered and listed games, which are the list's rows. Added
-// 2026-11-11 by Melanikus for the AvP port; modified the same day: an approved line with no games up says so, with its ping.
+// 2026-11-11 for the AvP port; modified the same day: an approved line with no games up says so, with its ping.
 // Modified 2026-12-03 for the AvP port (version 118: approval is gone): a line that answered is read by its games alone.
 static_assert(kRelayListMostVisits == 8, "the not-asked words say the first 8 servers");
 
+// OnlineScreens_LineStandsWords: Where one servers.cfg line stands, in words, for a line that has no games on the list: its name, then why (not yet asked, being asked, no yes, no answer or no games up), then its ping when one was measured. False for a line whose games are the list's rows, or for a place that has no line.
 bool OnlineScreens_LineStandsWords(int place, char *out, size_t size)
 {
 	RelayListLineNow now;
@@ -324,8 +359,8 @@ bool OnlineScreens_LineStandsWords(int place, char *out, size_t size)
 		case kRelayLineAsking: words = TEXTSTRING_FINDGAMES_LINE_ASKING; break;
 		case kRelayLineNoAnswer: words = TEXTSTRING_FINDGAMES_LINE_NOANSWER; break;
 		case kRelayLineNotAsked: words = TEXTSTRING_FINDGAMES_LINE_NOTASKED; break;
-		// An approved line whose server has no games up says so, with its ping (modified 2026-11-11 by Melanikus for the AvP port, the
-		// owner's "We should show the server ping to the user if no games are up"); one with games is the list's rows, with their own pings
+		// An approved line whose server has no games up says so, with its ping (modified 2026-11-11 for the AvP port: a line
+		// shows its ping even with no games up); one with games is the list's rows, with their own pings
 		// (modified 2026-12-03 for the AvP port, version 118: approval is gone, so a line that answered is read by its games alone)
 		default:
 			words = now.games > 0 ? -1 : TEXTSTRING_FINDGAMES_LINE_NOGAMES;
@@ -379,7 +414,7 @@ static int LiveRows(OnlineRow *rows, int most)
 
 		OnlineScreens_SplitName(session.Name, sizeof(session.Name), row.name, sizeof(row.name), bracket, sizeof(bracket));
 
-		// Modified 2026-11-10 by Melanikus for the AvP port (PO's ruling): a co-op game on one of the 32 campaign places is named by its
+		// Modified 2026-11-10 for the AvP port: a co-op game on one of the 32 campaign places is named by its
 		// place, in the game's own words, never by the name its host sent. An honest host sends no name for a campaign level (mp_config.cpp's
 		// GetCustomMultiplayerLevelName), so the column said "-", and a dishonest one could send any. Every other game keeps the host's name,
 		// made safe.
@@ -395,7 +430,7 @@ static int LiveRows(OnlineRow *rows, int most)
 		if (session.throughRelay)
 		{
 			OnlineScreens_SafeName(session.relayRegion, sizeof(session.relayRegion), row.region, sizeof(row.region));
-			// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): the joiner's round trip is the channel's, once a
+			// Modified 2026-11-11 for the AvP port (one model for every line): the joiner's round trip is the channel's, once a
 			// join has made one, or else the list's own last visit to the game's line (relay_list.h's pingMs)
 			RelayListLineNow gameLine;
 			bool const lineKnown = LineOfTheGame(session.serverLine, &gameLine);
@@ -403,7 +438,7 @@ static int LiveRows(OnlineRow *rows, int most)
 			int const joinerMs = channelMs >= 0 ? channelMs : lineKnown ? gameLine.pingMs : -1;
 			OnlineScreens_PingWords(true, joinerMs, HostMsFor(session.relayCode), row.ping, sizeof(row.ping));
 
-			// Modified 2026-11-11 by Melanikus for the AvP port (the owner's ruling: every server in servers.cfg goes through the same page): the
+			// Modified 2026-11-11 for the AvP port (every server in servers.cfg goes through the same page): the
 			// column names the server whose line listed the game, by the line's own name in servers.cfg, made safe, never by anything a server
 			// sent. The region above only chose the relay to time.
 			if (lineKnown)
@@ -421,6 +456,7 @@ static int LiveRows(OnlineRow *rows, int most)
 	return count;
 }
 
+// SameRow: Whether two rows would be drawn the same, so the page can tell the menu its rows have changed only when they have.
 static bool SameRow(const OnlineRow &a, const OnlineRow &b)
 {
 	return OnlineScreens_SameGame(a.key, b.key) && a.gone == b.gone && a.canJoin == b.canJoin && strcmp(a.name, b.name) == 0 &&
@@ -454,7 +490,7 @@ static void UpdateAndAdd(const OnlineRow *live, int liveCount)
 // ---- The games page
 
 // The servers being asked, for the page's "asking" words: the one line with a yes by its own name, made safe, or, with several, the
-// first such line's name and how many more. Never a name a server sent (AVP Tao 3). Modified 2026-11-11 by Melanikus for the AvP port
+// first such line's name and how many more. Never a name a server sent (AVP Tao 3). Modified 2026-11-11 for the AvP port
 // (one model for every line).
 static void ServerName(char *name, size_t size)
 {
@@ -491,6 +527,7 @@ static void ServerName(char *name, size_t size)
 	}
 }
 
+// StartFetching: Starts a fetch: the fetching screen is shown and the last answer is forgotten.
 static void StartFetching(void)
 {
 	pageState = kPageFetching;
@@ -500,6 +537,7 @@ static void StartFetching(void)
 	listCantConnect = false;
 }
 
+// OnlinePage_Opened: The page has just been opened: the rows start empty, the fetch starts, and the selection that was kept is forgotten.
 void OnlinePage_Opened(void)
 {
 	// A failed join's line stays: the menus come back here after a join that ended, and the line says why. It goes by itself in a few
@@ -512,6 +550,7 @@ void OnlinePage_Opened(void)
 	StartFetching();
 }
 
+// OnlinePage_RelayGamesCame: The relay server's list has answered with these games. The page keeps each one's hostMs for its ping column. why is NULL for a good answer, or the list code's own words for one that failed.
 void OnlinePage_RelayGamesCame(const RelayListGame *games, int count, const char *why)
 {
 	listAnswered = true;
@@ -533,6 +572,7 @@ void OnlinePage_RelayGamesCame(const RelayListGame *games, int count, const char
 	}
 }
 
+// OnlinePage_TimeToAskAgain: Each frame, before OnlinePage_Frame: whether to fetch again, because Refresh was pressed or Enter on a failure. True once for each such press.
 bool OnlinePage_TimeToAskAgain(void)
 {
 	if (!askNow)
@@ -545,6 +585,7 @@ bool OnlinePage_TimeToAskAgain(void)
 	return true;
 }
 
+// OnlinePage_FindAgain: Refresh on the list, or Enter on a failure: asks for the games again at the next frame. Not while a fetch is going.
 void OnlinePage_FindAgain(void)
 {
 	// The Refresh row on the list, or Enter on a failure. Not while a fetch is going: one at a time.
@@ -554,16 +595,19 @@ void OnlinePage_FindAgain(void)
 	}
 }
 
+// OnlinePage_ShowsTheList: Whether the page is showing the list (with its Search box and Refresh row), and not the fetching screen.
 bool OnlinePage_ShowsTheList(void)
 {
 	return pageState == kPageList;
 }
 
+// OnlinePage_SearchBox: The Search box's own buffer, for the menus' text field to type into.
 char *OnlinePage_SearchBox(void)
 {
 	return searchBox;
 }
 
+// OnlinePage_SearchLetters: How many letters the Search box takes (it has room for those and a 0).
 int OnlinePage_SearchLetters(void)
 {
 	return kOnlineSearchLetters;
@@ -586,6 +630,7 @@ static void Filter(void)
 	}
 }
 
+// VisibleIndexOf: The place among the games the search lets through of the game with this key, or -1 when the search has left it out or it isn't shown.
 static int VisibleIndexOf(const OnlineGameKey &key)
 {
 	for (int i = 0; i < visibleCount; i++)
@@ -599,6 +644,7 @@ static int VisibleIndexOf(const OnlineGameKey &key)
 	return -1;
 }
 
+// OnlinePage_Frame: Each frame of the page: brings the rows up to date from the networking code's list, moves the page on from fetching to the list when it is time, and says where the selection goes. True when the rows have changed, so the menu must make its rows again.
 bool OnlinePage_Frame(bool listChanged, int *selectedElement)
 {
 	(void)listChanged;   // the rows are read from the list every frame: there are at most ten, and that keeps them right whatever changed
@@ -738,11 +784,13 @@ bool OnlinePage_Frame(bool listChanged, int *selectedElement)
 	return changed;
 }
 
+// OnlinePage_RowCount: How many games the search lets through, which is how many game rows the menu has; 0 when the list isn't showing.
 int OnlinePage_RowCount(void)
 {
 	return pageState == kPageList ? visibleCount : 0;
 }
 
+// OnlinePage_RowName: The name to give the menu's row for a game, made safe already; an empty one for a row that isn't a game's.
 char *OnlinePage_RowName(int row)
 {
 	static char none[1] = { 0 };
@@ -756,6 +804,7 @@ static int ShownRowOf(int menuRow)
 	return (pageState == kPageList && r >= 0 && r < visibleCount) ? visibleRows[r] : -1;
 }
 
+// OnlinePage_SessionForRow: Where the game on a menu row is in the networking code's list now, found by its key and never by its row number; -1 when it has gone from the list or the row isn't a game's.
 int OnlinePage_SessionForRow(int menuRow)
 {
 	int const row = ShownRowOf(menuRow);
@@ -778,6 +827,7 @@ int OnlinePage_SessionForRow(int menuRow)
 	return -1;
 }
 
+// OnlinePage_JoinFailed: A join failed for these words (the networking code's own, or the page's): puts up the line "Couldn't join: " and the words, made safe, for kFailedLineMs.
 void OnlinePage_JoinFailed(const char *why)
 {
 	char safe[160];
@@ -789,6 +839,7 @@ void OnlinePage_JoinFailed(const char *why)
 	failedShown = true;
 }
 
+// OnlinePage_JoinGivenUp: The player gave up a join with Esc: puts up the line that says so.
 void OnlinePage_JoinGivenUp(void)
 {
 	Put(failedLine, sizeof(failedLine), OnlineScreens_Words(kOnlineWordsGaveUp));
@@ -807,7 +858,7 @@ static void Words(const char *text, int x, int y, int alpha, enum AVPMENUFORMAT_
 }
 
 // Words in the small font wrapped between the menus' edges, in at most the lines given from top: one line is centred, more are lined
-// up on the left. Added 2026-11-10 by Melanikus for the AvP port, for words longer than a line (#188's refusals).
+// up on the left. Added 2026-11-10 for the AvP port, for words longer than a line (#188's refusals).
 static void WrappedWords(const char *text, int top, int lines, int alpha)
 {
 	char words[256];
@@ -822,7 +873,7 @@ static_assert(kOnlineHelpLineHeight == HUD_FONT_HEIGHT, "the check code's help l
 static_assert(kOnlineHelpLeft == MENU_LEFTXEDGE && kOnlineHelpRight == MENU_RIGHTXEDGE, "the help lines' widest box is the menus' own edges");
 
 // The narrowest width, at most widest, that keeps the text to as many lines as widest gives it: so a text of two lines is cut into two of
-// about the same length, never a full line and a last word on its own (the owner, 2026-11-10). A narrower box can only give it as many
+// about the same length, never a full line and a last word on its own (2026-11-10). A narrower box can only give it as many
 // lines or more, so the narrowest that keeps the count is found by halving the gap between a width too narrow and one that keeps it.
 int OnlinePage_BalancedWidth(const char *text, int widest)
 {
@@ -871,7 +922,7 @@ static void HelpText(const char *text, int width, int top, int lines)
 	RenderSmallFontString_Wrapped(words, &area, ONE_FIXED / 2, &x, &y);
 }
 
-// Added 2026-11-10 by Melanikus for the AvP port (online_screens_page.h says why)
+// Added 2026-11-10 for the AvP port (online_screens_page.h says why)
 void OnlinePage_DrawCheckCodeHelp(const char *first, const char *second, int codeTop, int limit)
 {
 	int const widest = kOnlineHelpRight - kOnlineHelpLeft;
@@ -921,6 +972,7 @@ static void DrawTail(int x, int y, int size, int alpha)
 	}
 }
 
+// DrawCell: Draws one cell of the table: the text cut to fit its column's width, at the column's left, at height y.
 static void DrawCell(const char *text, int column, int y, int alpha)
 {
 	char fitted[kOnlineRowLetters];
@@ -930,6 +982,7 @@ static void DrawCell(const char *text, int column, int y, int alpha)
 	RenderSmallMenuText(fitted, kColumns[column].x, y, alpha, AVPMENUFORMAT_LEFTJUSTIFIED);
 }
 
+// DrawHeadings: Draws the five column headings.
 static void DrawHeadings(void)
 {
 	for (int c = 0; c < 5; c++)
@@ -938,6 +991,7 @@ static void DrawHeadings(void)
 	}
 }
 
+// DrawOneRow: Draws one game's row at height y: its cells, dimmed to half for a game that has gone, which shows "gone" for its players and no ping.
 static void DrawOneRow(const OnlineRow &row, int y, int brightness)
 {
 	int const alpha = row.gone ? brightness / 2 : brightness;
@@ -991,6 +1045,7 @@ static void DrawFetching(void)
 	}
 }
 
+// OnlinePage_DrawTop: Draws the page's own part each frame: the fetching screen, or, on the list, the headings, which servers the games come from, "no open sessions" for an empty list, a failed join's line, and the line for each servers.cfg line that has no games.
 void OnlinePage_DrawTop(void)
 {
 	if (pageState != kPageList)
@@ -1001,7 +1056,7 @@ void OnlinePage_DrawTop(void)
 
 	DrawHeadings();
 
-	// Which servers the games come from (#175 2b, PO's ruling A; added 2026-11-10 by Melanikus for the AvP port; modified 2026-11-11: every
+	// Which servers the games come from (#175 2b; added 2026-11-10 for the AvP port; modified 2026-11-11: every
 	// line whose server answered, ServersTheGamesComeFrom)
 	char from[192];
 
@@ -1026,7 +1081,7 @@ void OnlinePage_DrawTop(void)
 	}
 
 	// Every line that has no games on the list says why, by its own name: no yes yet, being asked, no answer and why, not asked, or not
-	// approved yet (added 2026-11-11 by Melanikus for the AvP port: "Nobody blocked silently", and every server through the same page)
+	// approved yet (added 2026-11-11 for the AvP port: "Nobody blocked silently", and every server through the same page)
 	// (modified 2026-12-03 for the AvP port, version 118: no line is "not approved" any more; one that answered with no games says so)
 	for (int place = 0; place < RelayList_LineCount() && linesTop + HUD_FONT_HEIGHT <= kLinesBottom; place++)
 	{
@@ -1040,11 +1095,13 @@ void OnlinePage_DrawTop(void)
 	}
 }
 
+// OnlinePage_ControlTop: The height at which the menus draw the control on this row: the Search box for row 0 and the Refresh row for the other.
 int OnlinePage_ControlTop(int element)
 {
 	return element == 0 ? kSearchTop : kRefreshTop;
 }
 
+// OnlinePage_DrawRow: Draws the game on a menu row, at the brightness the menu gives it; nothing for a row that isn't a game's.
 void OnlinePage_DrawRow(int element, int brightness)
 {
 	int const row = ShownRowOf(element);
@@ -1064,6 +1121,7 @@ static void DrawJoiningBody(const char *line)
 	Words(OnlineScreens_Words(kOnlineWordsEscGivesUp), MENU_CENTREX, kWordsTop + 20, ONE_FIXED / 2, AVPMENUFORMAT_CENTREJUSTIFIED);
 }
 
+// JoiningLine: Makes the joining page's line for this step of the relay join: "Introducing you", or "Reaching the relay" with its region when it has one.
 static void JoiningLine(int step, const char *region, char *line, size_t size)
 {
 	if (step == kNetRelayJoinStepIntroducing)
@@ -1089,12 +1147,13 @@ static void JoiningLine(int step, const char *region, char *line, size_t size)
 // wait is over (OnlinePage_JoinWaitOver)
 static bool joinDrewFrames = false;
 
-// Whether the wait closed a frame that was open when it began. Added 2026-11-10 by Melanikus for the AvP port (#202): a player's Enter
+// Whether the wait closed a frame that was open when it began. Added 2026-11-10 for the AvP port (#202): a player's Enter
 // starts the join inside the menus' open frame, which the wait closes and gives back after; but a Hudson run presses the row between
 // frames, with none open, and giving it one back then left a frame open that nobody finished, so the run's next frame couldn't begin
 // (D3DERR_INVALIDCALL from BeginScene, once a join). So the wait gives back only what it closed.
 static bool joinClosedAFrame = false;
 
+// OnlinePage_DrawJoining: Draws one whole frame of the joining screen from inside the join's wait, closing the menus' own frame first, once, because a frame can't be opened inside another.
 void OnlinePage_DrawJoining(const char *region)
 {
 	char line[96];
@@ -1122,6 +1181,7 @@ void OnlinePage_DrawJoining(const char *region)
 	FlipBuffers();
 }
 
+// OnlinePage_JoinWaitOver: The join's wait is over: if it drew frames of its own, opens one for the menus' loop to finish, as it expects (only when the wait closed the loop's own).
 void OnlinePage_JoinWaitOver(void)
 {
 	// The menus' loop goes on to finish its frame and show it, but the wait closed that frame. So a new one is opened, with the menus'
@@ -1164,8 +1224,10 @@ static void SayOnThePage(const char *words)
 // ---- Asking the host: J4 and J5
 
 static uint32_t askedAt = 0;          // when this joiner's request began to wait, for its seconds
+// Whether askedAt has been set for the request now waiting.
 static bool askTimed = false;
 
+// OnlinePage_Joining: The joiner is about to join the game on this menu row: remembers which game it was, so the selection goes back to it when the join ends.
 void OnlinePage_Joining(int menuRow)
 {
 	// the menu's row, as the menus number them (the Search box and Refresh first), to the game the search showed on it
@@ -1182,7 +1244,7 @@ void OnlinePage_Joining(int menuRow)
 }
 
 // This joiner's check code, under the two lines, once its handshake with the host is done (CRYPTO.md section 8: always shown on the join
-// screen). Nothing is drawn before then, or in a game on this network, which has no handshake. Added 2026-11-09 by Melanikus for the AvP
+// screen). Nothing is drawn before then, or in a game on this network, which has no handshake. Added 2026-11-09 for the AvP
 // port.
 static void DrawTheCheckCode(void)
 {
@@ -1198,13 +1260,14 @@ static void DrawTheCheckCode(void)
 
 	if (line[0])
 	{
-		// Modified 2026-11-10 by Melanikus for the AvP port: the two help lines wrapped and spaced, never on each other (online_screens.h)
+		// Modified 2026-11-10 for the AvP port: the two help lines wrapped and spaced, never on each other (online_screens.h)
 		Words(line, MENU_CENTREX, kWordsTop + 50, ONE_FIXED, AVPMENUFORMAT_CENTREJUSTIFIED);
 		OnlinePage_DrawCheckCodeHelp(OnlineScreens_Words(kOnlineWordsCheckCodeMeans), OnlineScreens_Words(kOnlineWordsCheckCodeSkipped),
 			kWordsTop + 50, kOnlineHelpPageBottom);
 	}
 }
 
+// OnlinePage_DrawAsking: Draws the joining page while the host is asked (the tail, the seconds left and Esc) or after the host has answered yes. False when there is no request, and the page shows its own row as before.
 bool OnlinePage_DrawAsking(void)
 {
 	int const answer = Net_JoinAnswerNow();
@@ -1234,6 +1297,7 @@ bool OnlinePage_DrawAsking(void)
 	return false;
 }
 
+// OnlinePage_JoinEnded: The joining page's connection has ended before the game was joined: puts up the line that says why when it was the request's own end, and tells the menus to go back to the games page. False for any other end.
 bool OnlinePage_JoinEnded(void)
 {
 	askTimed = false;
@@ -1260,11 +1324,16 @@ bool OnlinePage_JoinEnded(void)
 
 // ---- The host's side: H1
 
+// The joiner whose request this host is asking about now.
 static NetJoinWho askingWho;
+// Whether a request is waiting at this host, so that askingWho and hostAskedAt mean something.
 static bool hostIsAsked = false;
+// When the waiting request was first seen, by the clock (Now), for its seconds left.
 static uint32_t hostAskedAt = 0;
+// When the line in play that says who asks is to be put up next.
 static uint32_t nextInPlayLineAt = 0;
 
+// OnlineHost_AskWaiting: The request waiting at this host, if there is one: its joiner's name made safe to draw, and how many seconds are left to answer it. The seconds start when a new request, or another joiner's, is first seen.
 bool OnlineHost_AskWaiting(char *safeName, size_t size, int *secondsLeft)
 {
 	char raw[64];
@@ -1292,7 +1361,7 @@ bool OnlineHost_AskWaiting(char *safeName, size_t size, int *secondsLeft)
 	return true;
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port: see online_screens_page.h
+// Added 2026-11-09 for the AvP port: see online_screens_page.h
 bool OnlineHost_AskCheckCode(char *line, size_t size)
 {
 	if (size == 0)
@@ -1312,6 +1381,7 @@ bool OnlineHost_AskCheckCode(char *line, size_t size)
 	return line[0] != '\0';
 }
 
+// OnlineHost_Answer: The host's answer to the request waiting. An answer for a request that has gone does nothing.
 void OnlineHost_Answer(bool yes)
 {
 	if (!hostIsAsked)
@@ -1326,7 +1396,9 @@ void OnlineHost_Answer(bool yes)
 	LogString(yes ? "online screens: the host let the player in" : "online screens: the host said no to the player");
 }
 
+// NewOnScreenMessage: Defined in hud.cpp: shows a message on the screen for a few seconds; the words must stay in place while it shows.
 extern void NewOnScreenMessage(char *messagePtr);
+// D3D_RenderHUDString_Centred: Defined in d3d_render.cpp: draws a line in the HUD's font, centred across centreX at height y, in a colour.
 extern void D3D_RenderHUDString_Centred(char *stringPtr, uint32_t centreX, uint32_t y, uint32_t colour);
 
 // H1 in play: who asks, every 5 s while they wait
@@ -1356,7 +1428,9 @@ static void AskingLineInPlay(void)
 
 static unsigned int newsSeen = 0;          // the relay state's count of changes, when the page last looked
 static char newsLine[128];                 // the latest news, kept for as long as the game runs, as the screen keeps what it's given
+// When the relay's latest news came, by the clock (Now); the news is shown for kFailedLineMs after it.
 static uint32_t newsAt = 0;
+// Whether any news has come from the relay yet in this game.
 static bool newsCame = false;
 
 // Looks at the host's relay state (Net_RelayHostStateNow, which changes nothing by being asked), and makes the words when it has changed.
@@ -1401,6 +1475,7 @@ static bool NewsHasCome(void)
 	return true;
 }
 
+// OnlineHost_NewsLine: The relay's latest news for the co-op lobby page: true, with its words, for the 8 seconds after it came. While held is true (a join request's rows are up) it is false and the 8 seconds start again, so the news never covers the request's check code.
 bool OnlineHost_NewsLine(char *line, size_t size, bool held)
 {
 	NewsHasCome();
@@ -1410,7 +1485,7 @@ bool OnlineHost_NewsLine(char *line, size_t size, bool held)
 		return false;
 	}
 
-	// Modified 2026-11-09 by Melanikus for the AvP port: while a join request's rows are up, the news waits, its 8 s starting again each
+	// Modified 2026-11-09 for the AvP port: while a join request's rows are up, the news waits, its 8 s starting again each
 	// frame, so it never covers the check code (online_screens_page.h)
 	if (held)
 	{
@@ -1453,10 +1528,9 @@ static void LineAtTheTopRight(char *words, int y, int margin)
 	D3D_RenderHUDString_Centred(words, (uint32_t)centreX, (uint32_t)y, (uint32_t)RCOLOR_ARGB(255, 220, 220, 220));
 }
 
-// The line kept up in play, large, at the HUD's own size, so it can be read in a film, even with two films side by side (the owner,
-// 2026-11-09: "Larger text"). Before, it was drawn at the font's own size whatever the screen's, which is tiny on a big one. A line too
+// The line kept up in play, large, at the HUD's own size, so it can be read in a film, even with two films side by side (2026-11-09). Before, it was drawn at the font's own size whatever the screen's, which is tiny on a big one. A line too
 // wide for the picture goes on two, split before its first bracket, which is where its explaining starts. line is cut there to do that.
-// Modified 2026-11-09 by Melanikus for the AvP port: the HUD's size, the split, and the start under the -dev tag.
+// Modified 2026-11-09 for the AvP port: the HUD's size, the split, and the start under the -dev tag.
 static void PlayLineAtTheTopRight(char *line)
 {
 	int const margin = MUL_FIXED(HUDScaleFactor, 12);
@@ -1464,7 +1538,7 @@ static void PlayLineAtTheTopRight(char *line)
 	char *const bracket = strstr(line, " (");
 
 	// With -dev, the developers' tag is at the top right too (d3d_render.cpp), so the line starts under the most the tag can ever reach,
-	// whatever it says and whatever the window's size: the two never overlap (the owner saw the tag drawn over this line, in the first
+	// whatever it says and whatever the window's size: the two never overlap (the tag was drawn over this line in the first
 	// footage), and the line doesn't jump about as the tag's lines change. While the tag is off, that's 0, and the line is at the top.
 	int const top = ShadowStatus_Bottom() + margin;
 
@@ -1480,6 +1554,7 @@ static void PlayLineAtTheTopRight(char *line)
 	}
 }
 
+// RelayLineInPlay: Draws the line kept at the top right in play when the game goes through a relay: HOST or CLIENT, the server's name and the round trip's time.
 static void RelayLineInPlay(void)
 {
 	NetRelayPlayState state;
@@ -1490,11 +1565,11 @@ static void RelayLineInPlay(void)
 		return;
 	}
 
-	// The server by the name people see for it (its servers.cfg line's name: modified 2026-11-10 by Melanikus for the AvP port, #175) when it
+	// The server by the name people see for it (its servers.cfg line's name: modified 2026-11-10 for the AvP port, #175) when it
 	// has one, otherwise by the relay's region, made safe either way, as anything drawn here is
 	char place[kRelayListShownNameLetters + 1];
 	char line[160];
-	// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): the line this game is played through, by its own name
+	// Modified 2026-11-11 for the AvP port (one model for every line): the line this game is played through, by its own name
 	RelayListLineNow playedOn;
 
 	if (state.line >= 0 && RelayList_LineNow(state.line, &playedOn))
@@ -1521,6 +1596,7 @@ static void RelayLineInPlay(void)
 // so two games started by hand and filmed by a screen recorder can be lined up by their frames as well.
 static bool syncLineAsked = false;
 
+// OnlinePlay_ReadCommandLine: Reads -syncline (once -dev has been read): the word does nothing without -dev, and the log says which.
 void OnlinePlay_ReadCommandLine(const char *commandLine, bool developer)
 {
 	bool const asked = CommandLineHasWord(commandLine, "-syncline");
@@ -1533,6 +1609,7 @@ void OnlinePlay_ReadCommandLine(const char *commandLine, bool developer)
 	}
 }
 
+// SyncLineInPlay: Draws the line at the top left that lines two games' films up (HOST or JOIN, the game's frame number and its round trip), in a test run or with -dev -syncline, while the game goes through a relay.
 static void SyncLineInPlay(void)
 {
 	NetRelayPlayState state;
@@ -1562,6 +1639,7 @@ static void SyncLineInPlay(void)
 	D3D_RenderHUDString_Centred(line, (uint32_t)(left + width / 2), (uint32_t)kHudsonStampFromTheEdge, (uint32_t)RCOLOR_ARGB(255, 220, 220, 220));
 }
 
+// OnlinePlay_Frame: Each frame of play, from the game's loop once the HUD is drawn: the host's line saying who asks to join, the relay's news as it comes, and the lines kept up while the game goes through a relay.
 void OnlinePlay_Frame(void)
 {
 	AskingLineInPlay();
@@ -1577,13 +1655,16 @@ void OnlinePlay_Frame(void)
 
 // ---- -dev -findgames
 
+// Whether the first menus are to go straight to the page of games found (-dev -findgames).
 static bool findGamesAtStart = false;
 
+// OnlinePage_FindGamesAtStart: Turns on going straight to the page of games found at the first menus (-dev -findgames).
 void OnlinePage_FindGamesAtStart(void)
 {
 	findGamesAtStart = true;
 }
 
+// OnlinePage_GoStraightToFindGames: Whether the first menus are to go straight to the page of games found; true once, then the menus open as usual.
 bool OnlinePage_GoStraightToFindGames(void)
 {
 	bool const go = findGamesAtStart;
@@ -1595,8 +1676,10 @@ bool OnlinePage_GoStraightToFindGames(void)
 
 // ---- -dev -onlinescreens
 
+// Whether the run of made-up screens (-dev -onlinescreens) is still to be made; it is made once.
 static bool demoIsOn = false;
 
+// OnlineDemo_TurnOn: Turns on the run of made-up screens (-dev -onlinescreens), which winmain.cpp does only with -dev.
 void OnlineDemo_TurnOn(void)
 {
 	demoIsOn = true;
@@ -1633,6 +1716,7 @@ static const char *const kDemoSteps[] =
 static const int kDemoFirstJoining = 6, kDemoFirstBackOnTheList = 10, kDemoAsked = 15, kDemoFirstNews = 16, kDemoFirstPlayLine = 20;
 static_assert(sizeof(kDemoSteps) / sizeof(kDemoSteps[0]) == kDemoFirstPlayLine + 2, "kDemoSteps and the places of its screens must agree");
 
+// How many screens the run has.
 static const int kDemoStepCount = (int)(sizeof(kDemoSteps) / sizeof(kDemoSteps[0]));
 
 // Made-up games: one of each kind the page has to show. Each name goes through the same making safe a real one does.
@@ -1646,6 +1730,7 @@ struct DemoGame
 	bool relay, canJoin, gone;
 };
 
+// The made-up games the run's lists show, one of each kind the page has to draw: a short name, a long one, one with a mark the font lacks, a full game, another version's, one on this network, and one that has gone.
 static const DemoGame kDemoGames[] =
 {
 	{ "Hicks's game", "Derelict", "2/4", "saopaulo", 41, 29, true, true, false },
@@ -1657,8 +1742,10 @@ static const DemoGame kDemoGames[] =
 	{ "Vasquez", "Trapped", "2/4", "virginia", 133, 51, true, false, true }
 };
 
+// How many made-up games there are.
 static const int kDemoGameCount = (int)(sizeof(kDemoGames) / sizeof(kDemoGames[0]));
 
+// DemoRow: Makes a made-up game into a row as the page would show it, with its words made safe the way a real game's are.
 static void DemoRow(const DemoGame &game, OnlineRow *row)
 {
 	memset(row, 0, sizeof(*row));
@@ -1703,6 +1790,7 @@ static void DrawDemoControls(const char *typed)
 	RenderMenuText(GetTextString(TEXTSTRING_MULTIPLAYER_REFRESH), MENU_CENTREX, kRefreshTop, BRIGHTNESS_OF_DARKENED_ELEMENT, AVPMENUFORMAT_CENTREJUSTIFIED);
 }
 
+// DrawDemoStep: Draws one screen of the run, with its number, its name and its words, in the corner.
 static void DrawDemoStep(int step)
 {
 	char line[160];
@@ -1850,6 +1938,7 @@ static void DrawDemoStep(int step)
 	Words(line, 30, 450, ONE_FIXED / 3, AVPMENUFORMAT_LEFTJUSTIFIED);
 }
 
+// OnlineDemo_Run: The run of made-up screens, in frames of its own from the main menus' start: F2 saves a picture and goes on to the next, Esc ends it. It runs once.
 void OnlineDemo_Run(void)
 {
 	if (!demoIsOn)

@@ -7,18 +7,18 @@
 //   it's loaded (ShapeCopyBytes)
 //   a shape's fragment type is found by its name in a set sorted by name, not by walking the list of all the level's types
 //   a named shape is found by its name in a set sorted by name, not by walking a list of every name whose letters add up the same
-// Modified 2026-11-17 by Melanikus (Frost) for the AvP port:
+// Modified 2026-11-17 for the AvP port:
 //   a level with no list of pictures (no BMPNAMES) has no list of picture numbers to look in: each of its textured polygons is made a line, as one whose picture can't be had
 //   the level editor's count of missing pictures (R_SetEditorCountMissingPictures): each of the level's own pictures that can't be loaded is named in the log and counted, with the
 //   polygons made lines for it. The game never sets it
-// Modified 2026-11-14 by Melanikus for the AvP port:
-//   every value the level's scale multiplies is held to the bound it has at a scale of 1 (R-RIF-2, level_scale.h)
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
+//   every value the level's scale multiplies is held to the bound it has at a scale of 1 (level_scale.h)
+// Modified 2026-11-14 for the AvP port:
 //   a level file can be loaded on a "try" path (try_load_rif), which gives a refused file back as INVALID_RIFFHANDLE with nothing
 //   shown, for the map editor; load_rif, the game's, still shows its message and stops the game at the same place
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   can give a shape's name from its position, for the NORMAL LINES view's log
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the "Error loading" message is built in text that grows as needed, instead of a fixed 200-byte box;
 //   text is copied using its exact measured length, so it always fits
 //   a shape stored in a level as a raw copy of memory is no longer read, because nothing could check it
@@ -27,15 +27,15 @@
 //   a shape stays still if a frame of its texture animation names a picture that isn't real
 //   the list of a level's image numbers is freed the way it was made
 //   a level file can only ask for so many pictures
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a shape records how long each of its texture coordinate lists is
-// Modified 2026-11-08 by Melanikus for the AvP port:
+// Modified 2026-11-08 for the AvP port:
 //   a shape stays still if a frame of its texture animation has a place on its picture too far out to work out in 16.16 (#97). See
 //   texture_animation.h
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   an animated shape's radius is worked out from squares that are fractions, as whole numbers can't hold them
 //   an outside shape or a skin with no name isn't put on the list of named shapes
-// Modified 2026-12-01 by Melanikus (Frost) for the AvP port:
+// Modified 2026-12-01 for the AvP port:
 //   ShapeMissing_Say: a shape the game asks for by name that no loaded file holds is said in the log, once for each name
 
 #include <stdlib.h>
@@ -71,41 +71,47 @@
 #include <math.h>
 // for log file
 void SetupAnimatedTextures(Shape_Chunk *sc, SHAPEHEADER *shp, Animation_Chunk *ac, Shape_Merge_Data_Chunk *smdc, int local_max_index, int *local_tex_index_nos);
-void SetupAnimOnTriangle(SHAPEHEADER *shp, TEXANIM *ta, int poly);
-void SetupAnimOnQuad(Shape_Chunk *sc, SHAPEHEADER *shp, TEXANIM *ta1, TEXANIM *ta2, int poly);
+void SetupAnimOnTriangle(SHAPEHEADER *shp, TEXANIM *ta, int poly);   // a triangle's picture animation (below)
+void SetupAnimOnQuad(Shape_Chunk *sc, SHAPEHEADER *shp, TEXANIM *ta1, TEXANIM *ta2, int poly);   // a four-cornered polygon's, from two triangles' (below)
 
 
-void ChangeWindowsSize(uint32_t width, uint32_t height);
+void ChangeWindowsSize(uint32_t width, uint32_t height);   // sizes the game's window (the platform's window file)
 
 // what we need to do for now is load shapes into the mainshapelist
 // and objects into the Mapheader - Map
 
 
+// local_scale: the level's scale, what every place and size in it is multiplied by as it is copied (the file's environment says it).
 double local_scale;
 
+// Env_Chunk: the level's own file, the one load_rif loaded last; none until then.
 File_Chunk *Env_Chunk = 0;
 
+// current_rif_handle: the file loaded last, by load_rif or load_rif_non_env.
 RIFFHANDLE current_rif_handle;
 
+// PaletteMapTable: the level's palette's map, when the file has one; none otherwise.
 unsigned char const *PaletteMapTable;
 
 //////////////////////////////////////////////////////////
 extern LOADED_SOUND const *GetSoundForMainRif(const char *wav_name);
-extern char *extsounddir;
-extern char *sounddir;
+extern char *extsounddir;   // the folder of sounds outside the game's own
+extern char *sounddir;   // the game's own folder of sounds
 
+// Shape_Fragment_Type: one named kind of the pieces a shape breaks into: the shapes that use it, and the one description they share.
 struct Shape_Fragment_Type
 {
-	Shape_Fragment_Type(const char *);
-	~Shape_Fragment_Type();
-	void AddShape(SHAPEHEADER *);
-	void Setup_sh_frags(Fragment_Type_Chunk *);
+	Shape_Fragment_Type(const char *);   // a kind of this name, with no shapes yet
+	~Shape_Fragment_Type();   // lets its description and name go; its callers empty its list of shapes first
+	void AddShape(SHAPEHEADER *);   // one more shape that uses it
+	void Setup_sh_frags(Fragment_Type_Chunk *);   // makes its description from the level's chunk, once
 
 	char *name;
 	List<SHAPEHEADER *> shapelist;
 	SHAPEFRAGMENTDESC *sh_fragdesc;
 };
 
+// Shape_Fragment_Type::Shape_Fragment_Type: keeps a copy of the name.
 Shape_Fragment_Type::Shape_Fragment_Type(const char *_name)
 {
 	name = new char[strlen(_name) + 1];
@@ -113,6 +119,8 @@ Shape_Fragment_Type::Shape_Fragment_Type(const char *_name)
 	sh_fragdesc = 0;
 }
 
+// Shape_Fragment_Type::~Shape_Fragment_Type: lets the description and its sound go, and the name. Both callers (DeallocateFragments,
+// DeallocateAllFragments) empty the list of shapes first, so its loop over them does not run.
 Shape_Fragment_Type::~Shape_Fragment_Type()
 {
 	while (shapelist.size())
@@ -157,6 +165,7 @@ Shape_Fragment_Type::~Shape_Fragment_Type()
 	delete[] name;
 }
 
+// Shape_Fragment_Type::AddShape: the shape joins the list, and takes the description when there is one already.
 void Shape_Fragment_Type::AddShape(SHAPEHEADER *shp)
 {
 	shapelist.add_entry(shp);
@@ -168,6 +177,8 @@ void Shape_Fragment_Type::AddShape(SHAPEHEADER *shp)
 }
 
 
+// Shape_Fragment_Type::Setup_sh_frags: the description, made once from the level's chunk: each piece's shape, found by name (a name no
+// shape has is left out), and how many of it; every shape of the kind takes it.
 void Shape_Fragment_Type::Setup_sh_frags(Fragment_Type_Chunk *ftc)
 {
 	if (sh_fragdesc)
@@ -222,6 +233,7 @@ void Shape_Fragment_Type::Setup_sh_frags(Fragment_Type_Chunk *ftc)
 	}
 }
 
+// FragList: every kind of pieces the level has.
 static List<Shape_Fragment_Type *> FragList;
 
 // The same fragment types, by name, so a name finds its type in one search. Each shape copied names its type (ApplyFragTypeToShape),
@@ -233,14 +245,15 @@ static List<Shape_Fragment_Type *> FragList;
 // copy of its name, which lasts as long as the type does. (Added 2026-12-06 for the AvP port.)
 struct NameOrderWithoutCase
 {
-	bool operator()(char const *a, char const *b) const
+	bool operator()(char const *a, char const *b) const   // one name before another, A to Z with no case
 	{
 		return _stricmp(a, b) < 0;
 	}
 };
 
-static std::map<char const *, Shape_Fragment_Type *, NameOrderWithoutCase> fragmentTypesByName;
+static std::map<char const *, Shape_Fragment_Type *, NameOrderWithoutCase> fragmentTypesByName;   // see above
 
+// ApplyFragTypeToShape: a shape that names a kind of pieces joins it, the kind made when it is new.
 void ApplyFragTypeToShape(SHAPEHEADER *shp, const char *name)
 {
 	auto const found = fragmentTypesByName.find(name);
@@ -257,6 +270,8 @@ void ApplyFragTypeToShape(SHAPEHEADER *shp, const char *name)
 	fragmentTypesByName.emplace(sft->name, sft);
 }
 
+// SetupFragmentType: the level's description of a kind of pieces, given to that kind when a shape uses it; nothing for a kind with no
+// name, or one no shape names.
 void SetupFragmentType(Fragment_Type_Chunk *ftc)
 {
 	const char *name = ftc->get_name();
@@ -276,6 +291,8 @@ void SetupFragmentType(Fragment_Type_Chunk *ftc)
 	found->second->Setup_sh_frags(ftc);
 }
 
+// DeallocateFragments: a shape leaves its kind of pieces, and the kind goes with its last shape; a description no kind made is let go
+// here.
 void DeallocateFragments(SHAPEHEADER *shp, SHAPEFRAGMENTDESC *sh_fragdesc)
 {
 	for (LIF<Shape_Fragment_Type *> flif(&FragList); !flif.done(); flif.next())
@@ -328,6 +345,7 @@ void DeallocateFragments(SHAPEHEADER *shp, SHAPEFRAGMENTDESC *sh_fragdesc)
 #endif
 }
 
+// DeallocateAllFragments: every kind of pieces let go, its shapes forgotten first.
 void DeallocateAllFragments()
 {
 	fragmentTypesByName.clear();
@@ -353,11 +371,13 @@ void DeallocateAllFragments()
 /////////////////////////////////////////
 /////////////////////////////////////////
 
+// ShapeInMSL: one shape the level loaded into the main shape list (MSL): its place in the list, its header and its name, found by any
+// of the three through tables of its own.
 class ShapeInMSL
 {
 	private:
-		void AddToHashTables();
-		void RemoveFromHashTables();
+		void AddToHashTables();   // puts it in the tables: by its place when it has one, by its header, and by its name
+		void RemoveFromHashTables();   // takes it out of the tables
 
 #define SIM_HASH_BITS 6
 #define SIM_HASH_SIZE (1<<SIM_HASH_BITS)
@@ -370,8 +390,8 @@ class ShapeInMSL
 		typedef std::multimap<char const *, ShapeInMSL const *, NameOrderWithoutCase> ByName;
 		static ByName by_name;
 
-		static int HashMSLFunc(int);
-		static int HashPtrFunc(SHAPEHEADER *);
+		static int HashMSLFunc(int);   // a place's table, by the place
+		static int HashPtrFunc(SHAPEHEADER *);   // a header's table, by its address
 
 		int listpos;
 		SHAPEHEADER *shptr;
@@ -381,41 +401,43 @@ class ShapeInMSL
 
 	public:
 
+		// Its place in the main shape list.
 		inline int Listpos() const
 		{
 			return listpos;
 		}
-		inline SHAPEHEADER *Shptr() const
+		inline SHAPEHEADER *Shptr() const   // its header
 		{
 			return shptr;
 		}
-		inline char const *Name() const
+		inline char const *Name() const   // its name
 		{
 			return name;
 		}
 
-		static ShapeInMSL const *GetByName(char const *);
-		static ShapeInMSL const *GetByMSL(int);
-		static ShapeInMSL const *GetByPtr(SHAPEHEADER *);
-		static void PurgeMSLShapeList();
+		static ShapeInMSL const *GetByName(char const *);   // the shape of a name, or none
+		static ShapeInMSL const *GetByMSL(int);   // the shape at a place, or none
+		static ShapeInMSL const *GetByPtr(SHAPEHEADER *);   // the shape of a header, or none
+		static void PurgeMSLShapeList();   // forgets every shape
 
-		ShapeInMSL();
-		ShapeInMSL(int _p);
-		ShapeInMSL(SHAPEHEADER *_s, char const *_n, int _p);
-		ShapeInMSL(ShapeInMSL const &);
+		ShapeInMSL();   // none
+		ShapeInMSL(int _p);   // a place only
+		ShapeInMSL(SHAPEHEADER *_s, char const *_n, int _p);   // a header, a name and a place
+		ShapeInMSL(ShapeInMSL const &);   // a copy, not in the tables
 		ShapeInMSL &operator = (ShapeInMSL const &);
-		~ShapeInMSL();
+		~ShapeInMSL();   // out of the tables
 
 		BOOL operator == (ShapeInMSL const &s2) const
 		{
 			return (GLS_NOTINLIST == listpos && GLS_NOTINLIST == s2.listpos) ? shptr == s2.shptr : listpos == s2.listpos;
 		}
-		inline BOOL operator != (ShapeInMSL const &s2) const
+		inline BOOL operator != (ShapeInMSL const &s2) const   // not == above
 		{
 			return ! operator == (s2);
 		}
 };
 
+// ShapeInMSL::AddToHashTables: puts the shape in the table of its place (when it has one), of its header, and of its name.
 void ShapeInMSL::AddToHashTables()
 {
 	if (GLS_NOTINLIST != listpos)
@@ -439,6 +461,7 @@ void ShapeInMSL::AddToHashTables()
 	in_hash_table = TRUE;
 }
 
+// ShapeInMSL::RemoveFromHashTables: takes it out of them again.
 void ShapeInMSL::RemoveFromHashTables()
 {
 	if (GLS_NOTINLIST != listpos)
@@ -451,15 +474,18 @@ void ShapeInMSL::RemoveFromHashTables()
 	in_hash_table = FALSE;
 }
 
+// hash_msl, hash_ptr: the tables by place and by header, SIM_HASH_SIZE lists each; by_name, by name.
 List<ShapeInMSL const *> ShapeInMSL::hash_msl[SIM_HASH_SIZE];
-List<ShapeInMSL const *> ShapeInMSL::hash_ptr[SIM_HASH_SIZE];
-ShapeInMSL::ByName ShapeInMSL::by_name;
+List<ShapeInMSL const *> ShapeInMSL::hash_ptr[SIM_HASH_SIZE];   // see hash_msl
+ShapeInMSL::ByName ShapeInMSL::by_name;   // see hash_msl
 
+// ShapeInMSL::HashMSLFunc: a place's table: its low SIM_HASH_BITS bits.
 int ShapeInMSL::HashMSLFunc(int pos)
 {
 	return pos & SIM_HASH_MASK;
 }
 
+// ShapeInMSL::HashPtrFunc: a header's table: its address folded down to SIM_HASH_BITS bits.
 int ShapeInMSL::HashPtrFunc(SHAPEHEADER *shp)
 {
 	size_t p = (size_t)shp;
@@ -472,6 +498,7 @@ int ShapeInMSL::HashPtrFunc(SHAPEHEADER *shp)
 	return (int)p;
 }
 
+// ShapeInMSL::GetByMSL: the shape at a place in the list, or none.
 ShapeInMSL const *ShapeInMSL::GetByMSL(int pos)
 {
 	for (LIF<ShapeInMSL const *> i(&hash_msl[HashMSLFunc(pos)]); !i.done(); i.next())
@@ -485,6 +512,7 @@ ShapeInMSL const *ShapeInMSL::GetByMSL(int pos)
 	return 0;
 }
 
+// ShapeInMSL::GetByPtr: the shape of a header, or none.
 ShapeInMSL const *ShapeInMSL::GetByPtr(SHAPEHEADER *shp)
 {
 	for (LIF<ShapeInMSL const *> i(&hash_ptr[HashPtrFunc(shp)]); !i.done(); i.next())
@@ -506,6 +534,7 @@ ShapeInMSL const *ShapeInMSL::GetByName(char const *nam)
 	return (first != by_name.end() && !_stricmp(first->first, nam)) ? first->second : 0;
 }
 
+// ShapeInMSL::ShapeInMSL: no shape, at no place.
 ShapeInMSL::ShapeInMSL()
 	: listpos(GLS_NOTINLIST)
 	, shptr(0)
@@ -513,14 +542,14 @@ ShapeInMSL::ShapeInMSL()
 {
 }
 
-ShapeInMSL::ShapeInMSL(int _p)
+ShapeInMSL::ShapeInMSL(int _p)   // a place, with no header
 	: listpos(_p)
 	, shptr(0)
 	, in_hash_table(FALSE)
 {
 }
 
-ShapeInMSL::ShapeInMSL(SHAPEHEADER *_s, char const *_n, int _p)
+ShapeInMSL::ShapeInMSL(SHAPEHEADER *_s, char const *_n, int _p)   // a header, a name and a place
 	: listpos(_p)
 	, shptr(_s)
 	, name(_n)
@@ -529,7 +558,7 @@ ShapeInMSL::ShapeInMSL(SHAPEHEADER *_s, char const *_n, int _p)
 	AddToHashTables();
 }
 
-ShapeInMSL::ShapeInMSL(ShapeInMSL const &sim)
+ShapeInMSL::ShapeInMSL(ShapeInMSL const &sim)   // a copy, not in the tables
 	: listpos(sim.listpos)
 	, shptr(sim.shptr)
 	, name(sim.name)
@@ -541,6 +570,7 @@ ShapeInMSL::ShapeInMSL(ShapeInMSL const &sim)
 	}
 }
 
+// ShapeInMSL::operator=: the shape copied, the tables kept right.
 ShapeInMSL &ShapeInMSL::operator = (ShapeInMSL const &sim)
 {
 	if (&sim != this)
@@ -563,6 +593,7 @@ ShapeInMSL &ShapeInMSL::operator = (ShapeInMSL const &sim)
 	return *this;
 }
 
+// ShapeInMSL::~ShapeInMSL: takes it out of the tables.
 ShapeInMSL::~ShapeInMSL()
 {
 	if (in_hash_table)
@@ -572,8 +603,10 @@ ShapeInMSL::~ShapeInMSL()
 }
 
 
+// msl_shapes: every shape the level loaded into the list.
 static List<ShapeInMSL *> msl_shapes;
 
+// ShapeInMSL::PurgeMSLShapeList: empties the tables and lets every shape go.
 void ShapeInMSL::PurgeMSLShapeList()
 {
 	for (int i = 0; i < SIM_HASH_SIZE; i++)
@@ -599,6 +632,7 @@ void ShapeInMSL::PurgeMSLShapeList()
 		msl_shapes.delete_first_entry();
 	}
 }
+// PurgeMSLShapeList: the same, for the rest of the game.
 void PurgeMSLShapeList()
 {
 	ShapeInMSL::PurgeMSLShapeList();
@@ -608,7 +642,7 @@ void PurgeMSLShapeList()
 /////////////////////////////////////////
 /////////////////////////////////////////
 
-extern unsigned char *TextureLightingTable;
+extern unsigned char *TextureLightingTable;   // io.cpp
 
 /////////////////////////////////////////
 // HOW MUCH A FILE'S SHAPES TAKE ONCE COPIED (added 2026-12-06 for the AvP port)
@@ -884,6 +918,7 @@ static unsigned long long BakedColourBytes(Object_Chunk *object, int shapePoints
 	return most;
 }
 
+// ShapeCopyBytes: how much memory the file's shapes would take, copied once for each object that uses them (see above).
 unsigned long long ShapeCopyBytes(File_Chunk *file)
 {
 	unsigned long long total = 0;
@@ -923,7 +958,7 @@ static void RefuseIfTheShapesTakeTooMuch(File_Chunk *file)
 /////////////////////////////////////////
 
 // Loads a rif file into memory. A file the loader refuses is given back as INVALID_RIFFHANDLE, and nothing is shown: this is the
-// "try" path, for the map editor, which tells the mapper why itself. (Added 2026-11-14 by Melanikus for the AvP port: it's what
+// "try" path, for the map editor, which tells the mapper why itself. (Added 2026-11-14 for the AvP port: it's what
 // load_rif did, up to its message.)
 RIFFHANDLE try_load_rif(const char *fname)
 {
@@ -972,6 +1007,7 @@ RIFFHANDLE load_rif(const char *fname)
 	return h;
 }
 
+// load_rif_non_env: see chunk_load.h.
 RIFFHANDLE load_rif_non_env(const char *fname)
 {
 	File_Chunk *fc = new File_Chunk(fname);
@@ -1087,24 +1123,25 @@ void close_rif_handle(RIFFHANDLE h)
 // lists count together. The most any of the game's 86 files holds is 439, in all its lists, so this leaves plenty of room for a real level.
 static int const kMostPicturesOneFileCanAskFor = 4096;
 
-// The level editor's MISSING PICTURES (R_SetEditorCountMissingPictures, renderer.h; Frost 2026-11-17, the owner: "if someone gives you a map it is very likely it won't have a
-// texture"): a picture that can't be loaded (no file, a refused name) leaves its number unknown, so its polygons become lines (I_Polyline, the conversion below); with this on,
+// The level editor's MISSING PICTURES (R_SetEditorCountMissingPictures, renderer.h; 2026-11-17: a map someone gives you very likely lacks some of
+// its pictures): a picture that can't be loaded (no file, a refused name) leaves its number unknown, so its polygons become lines (I_Polyline, the conversion below); with this on,
 // each such name is said in the log once and counted once, however many of the level's lists name it, and the names past the limit are counted apart (the log says once that
-// there are too many), with those polygons and whether the level has no list of pictures at all, for the editor to tell the user. The game never sets it.
+// there are too many), with those polygons and whether the level has no list of pictures at all, for the editor to tell the mapper. The game never sets it.
 bool EditorCountsMissingPictures = false;
-int EditorPicturesMissing = 0;
-int EditorPicturesPastLimit = 0;
-int EditorPolygonsWithoutPicture = 0;
-bool EditorNoPictureList = false;
+int EditorPicturesMissing = 0;   // names that could not be loaded, each once
+int EditorPicturesPastLimit = 0;   // names past the limit
+int EditorPolygonsWithoutPicture = 0;   // polygons drawn as lines for it
+bool EditorNoPictureList = false;   // the level has no list of pictures at all
 
 // True while the LEVEL's own pictures and shapes load: from its load_rif_bitmaps (the one with CCF_ENVIRONMENT: copy_rif_data's) to the next RIF's. The game loads other RIFs
 // around it (the characters', the HUD's), whose pictures are not the level's.
 static bool editorCountingLevel = false;
-static bool editorLevelCounted = false;
+static bool editorLevelCounted = false;   // the level's pictures were counted once already
 
 // The missing names said so far, in small letters (Windows' file names don't tell the two apart): at most the limit's 4096
 static std::set<std::string> editorMissingNames;
 
+// R_SetEditorCountMissingPictures: the level editor turns the counting on (every count starting again from none) or off.
 void R_SetEditorCountMissingPictures(bool on)
 {
 	EditorCountsMissingPictures = on;
@@ -1122,6 +1159,7 @@ void R_SetEditorCountMissingPictures(bool on)
 	}
 }
 
+// R_EditorMissingPictures: the counts, each only when asked for.
 void R_EditorMissingPictures(int *picturesMissing, int *polygonsWithoutPicture, bool *noPictureList, int *picturesPastLimit)
 {
 	if (picturesMissing) *picturesMissing = EditorPicturesMissing;
@@ -1264,6 +1302,8 @@ void setup_tex_conv_array(
 	}
 }
 
+// CopyShapeAnimationHeader: a copied shape shares the animation of the shape it is copied from (counted as one more user), and starts on
+// a sequence that has frames.
 void CopyShapeAnimationHeader(SHAPEHEADER *shpfrom, SHAPEHEADER *shpto)
 {
 	GLOBALASSERT(shpfrom->numitems == shpto->numitems);
@@ -1325,7 +1365,7 @@ CTM_ReturnType copy_to_mainshapelist(RIFFHANDLE h, Shape_Chunk *tmpshp, int flag
 		char const * const shape_name = seflc->get_shape_name();
 
 		// An outside shape keeps its name in an object name chunk or a level name chunk, and one with neither has no name to be found
-		// by, so it isn't put on the list of named shapes. (Added 2026-11-14 by Melanikus for the AvP port.)
+		// by, so it isn't put on the list of named shapes. (Added 2026-11-14 for the AvP port.)
 		if (shape_name)
 		{
 			rif_name = shape_name;
@@ -1384,7 +1424,7 @@ CTM_ReturnType copy_to_mainshapelist(RIFFHANDLE h, Shape_Chunk *tmpshp, int flag
 				}
 
 				// A skin keeps its name in a shape name chunk, and one with none has no name to be found by, so it isn't put on the
-				// list of named shapes. (Added 2026-11-14 by Melanikus for the AvP port.)
+				// list of named shapes. (Added 2026-11-14 for the AvP port.)
 				const char *shpname = sssc->get_shape_name();
 
 				if (shpname)
@@ -1997,6 +2037,7 @@ int CopyNamedShapeMSL(RIFFHANDLE h, char const *shapename)
 // Functions which do not operate on RIFFHANDLEs and may become obsolete
 ////////////////////////////////////////////////////////////////////////
 
+// CopyNamedShape: a copy of the named shape of the file loaded last (CopyNamedShapePtr).
 SHAPEHEADER *CopyNamedShape(char const *shapename)
 {
 	return CopyNamedShapePtr(current_rif_handle, shapename);
@@ -2035,7 +2076,7 @@ int GetLoadedShapeMSL(char const *shapename)
 
 // A shape the game asks for by name that no loaded file holds (GetLoadedShapeMSL gave GLS_NOTINLIST): the log says so, once for each name, so a
 // mapper or a modder can tell which level or model file lacks it. Only the game's own names come here, never a name from a file. The first 32
-// names are remembered; after that, nothing more is said. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+// names are remembered; after that, nothing more is said. (Added 2026-12-01 for the AvP port.)
 void ShapeMissing_Say(char const *shapename)
 {
 	static char said[32][48];
@@ -2154,6 +2195,8 @@ void DeallocateLoadedShapeMSL(RIFFHANDLE h, int list_pos)
 	}
 }
 
+// DeallocateRifLoadedShapeheader: lets go of everything a shape copied from a level file holds: its lists, its pictures' places, its
+// animation (when it is the last user) and its pieces.
 void DeallocateRifLoadedShapeheader(SHAPEHEADER *shp)
 {
 	// because the SHAPEHEADER is calloced, we can
@@ -2399,6 +2442,8 @@ void DeallocateRifLoadedShapeheader(SHAPEHEADER *shp)
 
 // static Object_Chunk ** o_chunk_array;
 
+// copy_to_module: one object of the level file made module mod_pos of the scene: its name, its map block, its shape, and what its
+// chunks say of it (its map block, its strategy).
 void copy_to_module(Object_Chunk *ob, int mod_pos, int shplst_pos)
 {
 	Object_Project_Data_Chunk *opdc = 0;
@@ -2464,6 +2509,7 @@ void copy_to_module(Object_Chunk *ob, int mod_pos, int shplst_pos)
 
 #endif
 
+// SetupAnimOnTriangle: one textured triangle given its picture animation: its sequences and their frames' places, and marked animated.
 void SetupAnimOnTriangle(SHAPEHEADER *shp, TEXANIM *ta, int poly, int *local_tex_index_nos)
 {
 	if (!is_textured(shp->items[poly][0])) {
@@ -2550,6 +2596,7 @@ void SetupAnimOnTriangle(SHAPEHEADER *shp, TEXANIM *ta, int poly, int *local_tex
 	shp->items[poly][3] = UVIndex << 16;
 }
 
+// SetupAnimOnQuad: the same for a four-cornered polygon made of two triangles, when both have the same animation.
 void SetupAnimOnQuad(Shape_Chunk *sc, SHAPEHEADER *shp, TEXANIM *ta1, TEXANIM *ta2, int poly, int *local_tex_index_nos)
 {
 	if (!is_textured(shp->items[poly][0]))
@@ -2691,6 +2738,8 @@ void SetupAnimOnQuad(Shape_Chunk *sc, SHAPEHEADER *shp, TEXANIM *ta1, TEXANIM *t
 	shp->items[poly][3] = UVIndex << 16;
 }
 
+// SetupAnimatedTextures: every animated polygon of a copied shape given its animation; a shape any of whose frames names a picture that
+// is not there stays still (see inside).
 void SetupAnimatedTextures(Shape_Chunk *sc, SHAPEHEADER *shp, Animation_Chunk *ac, Shape_Merge_Data_Chunk *smdc, int local_max_index, int *local_tex_index_nos)
 {
 	// Each frame finds its picture by a texture number from the level file, and a picture that isn't there would become part of the polygon's
@@ -2932,7 +2981,7 @@ void SetupAnimatingShape(Chunk_With_Children *sc, SHAPEHEADER *shp, Shape_Merge_
 		//      sas->radius = (int)square_root;
 		// Each of x, y and z is at most 2^25: an end of the sequence's box and its centre are each within 2^24 of the level's middle
 		// (CheckPlace, in chunk.hpp), and the scale is at most 1. So the squares are worked out as fractions, where they fit, and the
-		// radius, at most the square root of 3 times 2^25, about 58 million, fits a whole number. (Added 2026-11-14 by Melanikus for the AvP port.)
+		// radius, at most the square root of 3 times 2^25, about 58 million, fits a whole number. (Added 2026-11-14 for the AvP port.)
 		sas->radius = (int)sqrt((double)x * x + (double)y * y + (double)z * z);
 		sas->vertex_normals = (int *)PoolAllocateMem(sizeof(VECTORCH) * cas->num_verts);
 
@@ -3056,6 +3105,8 @@ static void work_out_polygon_tangent(SHAPEHEADER *shphd, const ChunkShape *cshp_
 	SurfaceTangent_Work(corners, coordinates, &shphd->sh_surfacetangents[polygon]);
 }
 
+// copy_to_shapeheader: copies one shape of the level file into a new SHAPEHEADER the game draws: its points, normals, polygons, picture
+// places, its surface tangents and its pieces; a shape with no points or polygons is taken, said in the log, and drawn as nothing.
 BOOL copy_to_shapeheader(
     RIFFHANDLE h,
     ChunkShape const &cshp,
@@ -3523,6 +3574,8 @@ BOOL merge_polys(ChunkPoly &p1, ChunkPoly &p2, ChunkPoly &p, int * /*mgd*/)
 }
 
 
+// merge_polygons_in_chunkshape: joins the pairs of triangles the shape's merge data names into four-cornered polygons, where the two lie
+// flat together. The merge data was checked as it was read (merge_data_is_valid, chunk_shape.cpp: one partner each, both ways).
 void merge_polygons_in_chunkshape(ChunkShape &shp, Shape_Merge_Data_Chunk *smdc)
 {
 	int *mgd = smdc->merge_data;

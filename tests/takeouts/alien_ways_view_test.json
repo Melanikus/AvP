@@ -230,8 +230,8 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "// the owner's ask, alien_ways_view.h)\n\tAlienWaysView_Thicken(&ends, kAlienWaysViewAside);\n",
-					"to": "// the owner's ask, alien_ways_view.h)\n"
+					"from": "// alien_ways_view.h)\n\tAlienWaysView_Thicken(&ends, kAlienWaysViewAside);\n",
+					"to": "// alien_ways_view.h)\n"
 				}
 			]
 		},

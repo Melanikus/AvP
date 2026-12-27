@@ -1,12 +1,18 @@
-// editorBall.psh.glsl: shaders/editorBall.psh in GLSL, for the OpenGL renderer's drawing of the level editor's Sky Map: one body of the star system as a little ball (3dc/editor_sky_map.h).
-// Written 2026-12-16 for the AvP port. The HLSL file says what the pass draws and why, with every register of it: change a number there and here together.
+// editorBall.psh.glsl: The level editor's Sky Map: one body of the star system drawn as a little ball with the sky's own look (skyBodyLook.fxh), with the depth of its round face.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/editorBall.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the editor's Sky Map would show no planets, moons or stars on the OpenGL renderer.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/editorBall.psh.glsl for the effects editorBall (made in avpx/renderer/direct3d9/editor_sky_map.cpp); editorBall (made in avpx/renderer/opengl/render_gl_editor_sky_map.cpp).
+// Written 2026-12-16 for the AvP port.
+//
+// editorBall.psh.glsl: avpx/shaders/hlsl/editorBall.psh in GLSL, for the OpenGL renderer's drawing of the level editor's Sky Map: one body of the star system as a little ball (avpx/renderer/shared/editor_sky_map.h).
+// The HLSL file says what the pass draws and why, with every register of it: change a number there and here together.
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - The depth: the HLSL's DEPTH output is gl_FragDepth. Direct3D's depth goes 0 to 1 and so does OpenGL's window depth, and editorBall.vsh.glsl puts the corners' depth there with
 //   FromDirect3D, so the sum the HLSL works out (DepthSums, the projection's _33 and _43) is the same number here.
 // - clip() is discard.
 // - Pictures by register: the HLSL's BodyWrap (s3) is Tex3 and its CloudWrap (s5) Tex5.
-// - No AlphaTested: the editor draws its balls with Direct3D's alpha test OFF (3dc/editor_sky_map.cpp, D3DRS_ALPHATESTENABLE FALSE), and a star's glow has an alpha of 0 on purpose (it only
+// - No AlphaTested: the editor draws its balls with Direct3D's alpha test OFF (avpx/renderer/direct3d9/editor_sky_map.cpp, D3DRS_ALPHATESTENABLE FALSE), and a star's glow has an alpha of 0 on purpose (it only
 //   adds light), so the colour goes out as it is.
 
 // lightShapes.fxh: skyBody.fxh's FindTheBodyHere names the surface pictures; nothing of them is read here (a line with that word in it says nothing else: render_gl.cpp, THE RULES FOR A GLSL FILE)
@@ -29,8 +35,10 @@ uniform sampler2D Tex5;    // CloudWrap, register(s5): its clouds' picture, laid
 
 in vec3 vLook;   // the way this pixel looks, in the camera's view (editorBall.vsh.glsl); any length
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
+// main: takes the way the pixel looks; gives the body's look at that place on its disc (or its glow), and the depth of the place where the look meets the ball. Draws nothing (clip) outside what its part (Part.x) is for.
 void main()
 {
 	// which way this pixel looks, how near the body's own way that is, and where that look meets the body's disc (skyBody.fxh.glsl)

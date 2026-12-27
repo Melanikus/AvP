@@ -1,5 +1,5 @@
 // Makes sure the multiplayer version goes up whenever what two machines have to agree on changes.
-// Written 2026-11-06 by Melanikus for the AvP port.
+// Written 2026-11-06 for the AvP port.
 //
 // Two copies of the game only make sense of each other if every message is the same size in both, and if
 // the same number on a level list means the same level. Each copy says its version number, kMultiplayerVersion,
@@ -22,9 +22,10 @@
 #ifndef _net_version_check_h_
 #define _net_version_check_h_ 1
 
-static const int kVersionTheseSizesBelongTo = 118;
-static const unsigned int kSizesAtThatVersion = 55128;
+static const int kVersionTheseSizesBelongTo = 118;   // the multiplayer version these sizes were written down for
+static const unsigned int kSizesAtThatVersion = 55128;   // the sizes' number at that version
 
+// The sizes' number now: each message's size times its place in the list, and the level lists' lengths.
 static const unsigned int kSizesNow =
 	1 * sizeof(NETMESSAGEHEADER) +
 	2 * sizeof(NETMESSAGE_GAMEDESCRIPTION) +

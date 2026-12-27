@@ -1,10 +1,10 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   in the mode that plays as single player does, the music is the level's own
-// Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port:
-//   Xiph's libraries (libogg, and the music and film codecs built on it) left AvPx (the owner's ruling for alpha.0), and with them the only thing
-//   that played the level's music: AvPx never played any on Steam's game, which has no Music folder (the owner's log says it found no music track
-//   list). The reading of the level's list of tracks went too for alpha.0, since nothing played from it, and it wasn't safe (Frost, 2026-12-01).
-// Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port (the owner's ruling for alpha.1):
+// Modified 2026-12-01 for the AvP port:
+//   Xiph's libraries (libogg, and the music and film codecs built on it) left AvPx (for alpha.0), and with them the only thing
+//   that played the level's music: AvPx never played any on Steam's game, which has no Music folder (its log says it found no music track
+//   list). The reading of the level's list of tracks went too for alpha.0, since nothing played from it, and it wasn't safe.
+// Modified 2026-12-01 for the AvP port (for alpha.1):
 //   THE LEVEL MUSIC PLAYS AGAIN, from Steam's own files: FMVs\01 Marine Music 1.bik ... FMVs\15 Earthbound.bik, numbered as the old CD's tracks,
 //   through the game's own Bink decoder (BinkPlayback, for its sound only: no picture, no texture).
 //   - CD Tracks.txt says which tracks each level plays. It is read once, at the start, within limits: no bigger than 64 KB, read whole or not at all,
@@ -15,8 +15,8 @@
 //     round to the first after the last.
 //   - The log says each track as it starts, and once a level, for each track that can't play, why. When none of a level's tracks can play, it stops
 //     trying until the next level, so a missing file costs nothing each frame.
-//   - Not done: the last 0.2 to 0.3 s of a track, still in the player's ring and OpenAL's queue as its file ends, isn't played (Frost's point 4,
-//     accepted: the next track starts at once).
+//   - Not done: the last 0.2 to 0.3 s of a track, still in the player's ring and OpenAL's queue as its file ends, isn't played (accepted:
+//     the next track starts at once).
 
 #include "os_header.h"
 
@@ -38,10 +38,12 @@
 #include "platform_time.h"
 
 extern bool SameAsSinglePlayer(void); // pldnet.cpp
+// The number of the level now being played, from the game.
 extern int NumberForCurrentLevel();
 
 int musicVolume = 0;   // the menus' music volume, CDDA_VOLUME_MIN to CDDA_VOLUME_MAX (menu_data.cpp, user_profile.cpp)
 
+// What this file keeps for itself, out of the names the rest of the program sees.
 namespace
 {
 	size_t const kSpeciesLists = 3;           // the list's first three # lines: the Marine's, the Predator's and the Alien's tracks
@@ -54,12 +56,15 @@ namespace
 	std::vector<std::string> fmvNames;                 // the files in FMVs, as Windows listed them at the start
 
 	BinkPlayback *playing = nullptr;   // the track playing, or none
+	// The number of the track that is playing, or -1 for none.
 	int trackPlaying = -1;
+	// When the playing track started, by the millisecond clock.
 	DWORD trackStartedMs = 0;
 	uint32_t trackCounter = 0;         // the level's next track (MusicTracks_Next)
 	int volumeSet = -1;                // the volume last given to the playing track's stream
 	std::set<int> refused;             // this level's tracks that can't play: not tried again until the next level
 	bool nothingPlays = false;         // none of the lists' tracks could play: no more tries until the next level
+	// The kind of player (marine, Predator or Alien) the last check saw, so that a change of species changes the track.
 	I_PLAYER_TYPE lastPlayerType = I_Marine;
 
 	// Once a level, the reason a track can't play
@@ -71,6 +76,7 @@ namespace
 		}
 	}
 
+	// Reads CD Tracks.txt: the first three lines are the tracks of the species, the rest one line for each level. A file that is missing, empty or bigger than the limit, or cannot be read whole, gives no music for any level, and the log says so.
 	bool ReadTrackList()
 	{
 		FileStream file;
@@ -147,6 +153,7 @@ namespace
 		FindClose(search);
 	}
 
+	// Stops the track that is playing, waiting until its sound has stopped.
 	void StopTrack()
 	{
 		delete playing;   // its threads finish, and its sound stops, before this returns
@@ -154,6 +161,7 @@ namespace
 		trackPlaying = -1;
 	}
 
+	// Starts a track: finds its file in FMVs, opens it for its sound only at the music volume, and notes it. A track that cannot play is refused, once for the level, with the reason in the log.
 	bool StartTrack(int track)
 	{
 		if (refused.count(track))
@@ -207,6 +215,7 @@ namespace
 		return false;
 	}
 
+	// Whether a list of tracks has this one.
 	bool HasTrack(std::vector<int> const &tracks, int track)
 	{
 		for (int const one : tracks)
@@ -221,6 +230,7 @@ namespace
 	}
 }
 
+// Starts the music: reads the track list and lists the files in FMVs. True when the player does not want music, and false if the list cannot be read.
 bool Music_Init()
 {
 	musicOn = false;
@@ -240,26 +250,31 @@ bool Music_Init()
 	return true;
 }
 
+// Ends the music: stops the track.
 void Music_Deinit()
 {
 	StopTrack();
 }
 
+// Does nothing: a level's music is chosen by Music_Check.
 bool Music_Start()
 {
 	return true;
 }
 
+// Stops the music.
 void Music_Stop()
 {
 	StopTrack();
 }
 
+// Whether a track is playing.
 bool Music_IsPlaying()
 {
 	return playing && playing->IsPlaying();
 }
 
+// At a new level: stops the track, starts the level's list again from its first track, and forgets which tracks were refused.
 void Music_ResetForLevel()
 {
 	StopTrack();
@@ -268,6 +283,7 @@ void Music_ResetForLevel()
 	nothingPlays = false;
 }
 
+// Gives the playing track the menus' music volume when it has changed.
 void Music_CheckVolume()
 {
 	if (playing && playing->_audioStream && musicVolume != volumeSet)

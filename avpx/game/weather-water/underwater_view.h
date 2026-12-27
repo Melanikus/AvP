@@ -27,7 +27,7 @@
 // eye when a crest tall enough passes (asked 2026-12-05: "Obviously I want it to follow waves"). Its cost on the processor: a call or two a
 // surface a frame while no wave can reach the slice (AvPxWater_SeaMost says how far one can), and 2 x (kColumns + 1) more while one can.
 //
-// THE CARD'S WATER (added 2026-12-23 for the AvP port; asked for in these words, relayed: "I want waterline and underwater shader on our new water"). The water
+// THE CARD'S WATER (added 2026-12-23 for the AvP port). The water
 // the card builds up (card_material.h) has no AVPXWATR surface and is known only to the card: it is never read back, so the game can't ask how far under it a
 // place is. It is the same look, with the line found another way: when no old water's line is on the screen and the card's material is water, the look's own
 // shader (shaders/underwaterTone) works out for each pixel its place on the nearest slice (from the slice's four corners in the world) and the POOL'S LEVEL

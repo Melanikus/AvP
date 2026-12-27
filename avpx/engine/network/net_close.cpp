@@ -1,4 +1,4 @@
-// Closing a network game's connections without losing what was said last. Written 2026-11-07 by Melanikus for the AvP port.
+// Closing a network game's connections without losing what was said last. Written 2026-11-07 for the AvP port.
 // net_close.h says why this is needed.
 
 #include "net_close.h"
@@ -22,6 +22,7 @@ static bool IsStillClosing(ENetPeer const *peer)
 	}
 }
 
+// Closes every connection once what's waiting has gone (net_close.h): each gets its goodbye, and the wait ends when all have closed or mostMilliseconds pass; what arrives meanwhile is thrown away.
 int Net_CloseConnectionsAfterWhatsWaiting(ENetHost *host, unsigned int mostMilliseconds)
 {
 	if (host == NULL)

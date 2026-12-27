@@ -51,9 +51,12 @@
 // Those three calls' types: glCompressedTexImage2D and glCompressedTexSubImage2D (OpenGL 1.3) send DXT5's blocks as they are, glGetStringi (OpenGL 3.0)
 // names the context's extensions one by one
 typedef void (APIENTRY *Dxt5ImageCall)(GLenum target, GLint level, GLenum format, GLsizei width, GLsizei height, GLint border, GLsizei bytes, const void *data);
+// The card's call that sends part of one DXT5 copy as it is (glCompressedTexSubImage2D)
 typedef void (APIENTRY *Dxt5SubImageCall)(GLenum target, GLint level, GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLsizei bytes, const void *data);
+// The card's call that names one of the context's extensions by its number (glGetStringi)
 typedef const GLubyte *(APIENTRY *ExtensionNameCall)(GLenum name, GLuint index);
 
+// One picture the renderer keeps: the bytes the game writes, the OpenGL texture they are sent to, and which copies the game has locked right now
 struct GLPicture
 {
 	GLuint name;
@@ -64,11 +67,14 @@ struct GLPicture
 	bool dxt5;                                     // the bytes are DXT5's blocks (GLPicture_MakeDxt5); bitsPerPixel is then 0
 	Dxt5ImageCall dxt5Image;                       // the card's two calls that take DXT5 as it is, when it does; both 0 when each copy is sent unpacked
 	Dxt5SubImageCall dxt5SubImage;
+	// A picture starts with no texture, no size, no bytes and no card calls; GLPicture_Make fills them in
 	GLPicture() : name(0), realWidth(0), realHeight(0), bitsPerPixel(0), dxt5(false), dxt5Image(0), dxt5SubImage(0) {}
 };
 
+// Small helpers for the sizes of a picture, used only in this file
 namespace
 {
+	// The smallest power of two that is at least value (1 for 0)
 	uint32_t NextPowerOfTwo(uint32_t value)
 	{
 		uint32_t made = 1;
@@ -81,11 +87,13 @@ namespace
 		return made;
 	}
 
+	// True when value is 1, 2, 4, 8 ... and false for 0 and for any other number
 	bool IsPowerOfTwo(uint32_t value)
 	{
 		return value != 0 && (value & (value - 1)) == 0;
 	}
 
+	// The side of one smaller copy: the real side halved level times, never below 1
 	uint32_t SideOfLevel(uint32_t real, uint32_t level)
 	{
 		uint32_t const side = real >> level;
@@ -93,6 +101,7 @@ namespace
 		return side ? side : 1;
 	}
 
+	// Writes words into *why when the caller gave a place for it, so a refusal can say what it was
 	void Say(std::string *why, const std::string &words)
 	{
 		if (why)
@@ -107,6 +116,7 @@ namespace
 		return (side + 3) / 4;
 	}
 
+	// The bytes of one DXT5 copy of width x height: its rows and columns of blocks, 16 bytes each
 	uint64_t Dxt5Bytes(uint32_t width, uint32_t height)
 	{
 		return (uint64_t)Dxt5BlocksAcross(width) * Dxt5BlocksAcross(height) * 16;
@@ -558,21 +568,25 @@ static GLPicture *MakePicture(uint32_t width, uint32_t height, uint32_t bitsPerP
 	return picture;
 }
 
+// Makes an 8, 16 or 32 bit picture. Its sides are held to a range and rounded up to a power of two unless exactSize; gives back 0 and the reason in *why when it cannot be made.
 GLPicture *GLPicture_Make(uint32_t width, uint32_t height, uint32_t bitsPerPixel, uint32_t levels, bool exactSize, std::string *why)
 {
 	return MakePicture(width, height, bitsPerPixel, false, levels, exactSize, why);
 }
 
+// Makes a DXT5 picture of width x height (both a power of two) with levels copies, for a planet's or a moon's picture. Gives back 0 and the reason in *why when it cannot be made.
 GLPicture *GLPicture_MakeDxt5(uint32_t width, uint32_t height, uint32_t levels, std::string *why)
 {
 	return MakePicture(width, height, 0, true, levels, true, why);
 }
 
+// True when the card holds this picture as DXT5 blocks; false when each copy was unpacked to 32 bits for it, and for any other picture
 bool GLPicture_KeptAsDxt5(const GLPicture *picture)
 {
 	return picture && picture->dxt5 && picture->dxt5Image;
 }
 
+// Lets the picture go: its OpenGL texture (after the renderer forgets what it had bound) and its bytes. Safe with 0.
 void GLPicture_Free(GLPicture *picture)
 {
 	if (!picture)
@@ -589,26 +603,31 @@ void GLPicture_Free(GLPicture *picture)
 	delete picture;
 }
 
+// The OpenGL texture's name to bind; 0 when there is no picture
 uint32_t GLPicture_Name(const GLPicture *picture)
 {
 	return picture ? picture->name : 0;
 }
 
+// The width the picture really has after rounding up; 0 when there is no picture
 uint32_t GLPicture_RealWidth(const GLPicture *picture)
 {
 	return picture ? picture->realWidth : 0;
 }
 
+// The height the picture really has after rounding up; 0 when there is no picture
 uint32_t GLPicture_RealHeight(const GLPicture *picture)
 {
 	return picture ? picture->realHeight : 0;
 }
 
+// How many copies the picture has (1 is the picture alone); 0 when there is no picture
 uint32_t GLPicture_Levels(const GLPicture *picture)
 {
 	return picture ? (uint32_t)picture->levels.size() : 0;
 }
 
+// Opens one copy for writing: gives its bytes and the bytes from one row to the next. False for a copy it does not have, or one already open.
 bool GLPicture_Lock(GLPicture *picture, uint32_t level, uint8_t **data, uint32_t *pitch)
 {
 	if (data)
@@ -633,6 +652,7 @@ bool GLPicture_Lock(GLPicture *picture, uint32_t level, uint8_t **data, uint32_t
 	return true;
 }
 
+// Closes a copy and, when it was changed, sends its bytes to the texture. False for a copy that was not open or that OpenGL refused.
 bool GLPicture_Unlock(GLPicture *picture, uint32_t level, bool changed)
 {
 	if (!picture || level >= picture->levels.size() || !picture->locked[level])

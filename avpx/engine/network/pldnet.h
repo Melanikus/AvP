@@ -1,9 +1,9 @@
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   how many marine classes there are (NUM_PC_SUBTYPES) is checked against the list of them when the game is built
 //   the game description carries who the loading screen is waiting for
-//   the co-op lobby: two new messages, the host's rows, and what the pages ask. Credit: Melanikus and Bobblen (the co-op campaign system follows Bobblen's avp-forever, rewritten)
+//   the co-op lobby: two new messages, the host's rows, and what the pages ask. Credit: the co-op campaign system follows Bobblen's avp-forever, rewritten
 //   whether a marine's shoulder lamp is on goes to the other machines in a bit the message already had free
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the new guns' settings are in the game description, so a joiner uses the host's
 //   in the same-as-single-player mode, a level starts for everyone together, with two new messages
 //   a campaign's difficulty and its one number for places, in the game's data and the game description
@@ -19,7 +19,7 @@
 
 #define EXTRAPOLATION_TEST 1
 
-extern NetID MultiplayerObservedPlayer;
+extern NetID MultiplayerObservedPlayer;   // the player this player watches while he is out, or 0 (pldnet.cpp)
 
 /* Oh, for heaven's sake... */
 #include "os_header.h"   // AVP_MS_LAYOUT
@@ -141,6 +141,7 @@ typedef enum netgame_type
 	NGT_AlienTag
 } NETGAME_TYPE;
 
+// Where this machine's network game is: starting up, joining, playing, leaving, ended, refused (the game full or already started, or the host lost), or on the scores screen.
 typedef enum netgame_states
 {
 	NGS_StartUp,
@@ -156,6 +157,7 @@ typedef enum netgame_states
 
 
 #define NUM_PC_TYPES 3
+// A player's species, or the AI's kinds of alien that can kill him.
 typedef enum netgame_charactertype
 {
 	NGCT_Marine,
@@ -167,6 +169,7 @@ typedef enum netgame_charactertype
 } NETGAME_CHARACTERTYPE;
 
 #define NUM_PC_SUBTYPES 12
+// A marine's kind: general, or by his weapon.
 typedef enum netgame_specialistcharactertype
 {
 	NGSCT_General,
@@ -212,6 +215,7 @@ typedef struct netgame_playerdata
 } NETGAME_PLAYERDATA;
 static_assert(sizeof(NETGAME_PLAYERDATA) == 104, "NETGAME_PLAYERDATA is kept in a file or sent over the network: its size is part of the format");
 
+// NETGAME_GAMEDATA: everything about the network game on this machine: its state, this player's species and kind, the player list, the scores, and the game's settings and limits.
 typedef struct netgame_gamedata
 {
 	NETGAME_STATES myGameState;
@@ -437,6 +441,7 @@ static_assert(sizeof(NETMESSAGE_LIFTSTATE) == 16, "the messages are sized by han
 
 static_assert(sizeof(NETMESSAGE_NPCSOUND) == 20, "the messages are sized by hand: see the row in kNetPartRules");
 
+// NETMESSAGE_NPCKILLED: an NPC this machine runs was killed: its number, how it died, when, and how much of it was blown apart.
 typedef struct netmessage_npckilled
 {
 	signed int Guid;
@@ -447,12 +452,14 @@ typedef struct netmessage_npckilled
 static_assert(sizeof(NETMESSAGE_NPCKILLED) == 16, "NETMESSAGE_NPCKILLED is kept in a file or sent over the network: its size is part of the format");
 static_assert(sizeof(NETMESSAGE_NPCKILLED) == 16, "the messages are sized by hand: see the row in kNetPartRules");
 
+// NETMESSAGEHEADER: what starts every part of a message: its kind (NETMESSAGETYPE).
 typedef struct netmessageheader
 {
 	unsigned char type;
 } NETMESSAGEHEADER;
 static_assert(sizeof(NETMESSAGEHEADER) == 1, "NETMESSAGEHEADER is kept in a file or sent over the network: its size is part of the format");
 
+// GAMEDESCRIPTION_PLAYERDATA: one player as the game's description gives him: his number, species, kind, start and name.
 typedef struct gamedescription_playerdata
 {
 	NetID playerId;
@@ -463,6 +470,7 @@ typedef struct gamedescription_playerdata
 } GAMEDESCRIPTION_PLAYERDATA;
 static_assert(sizeof(GAMEDESCRIPTION_PLAYERDATA) == 19, "GAMEDESCRIPTION_PLAYERDATA is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_GAMEDESCRIPTION: the game's description, which the host sends: every player, and the game's kind, level, campaign and every setting and limit.
 typedef struct AVP_MS_LAYOUT netmessage_gamedescription
 {
 	GAMEDESCRIPTION_PLAYERDATA players[NET_MAXPLAYERS];
@@ -546,6 +554,7 @@ typedef struct AVP_MS_LAYOUT netmessage_gamedescription
 } NETMESSAGE_GAMEDESCRIPTION;
 static_assert(sizeof(NETMESSAGE_GAMEDESCRIPTION) == 202, "NETMESSAGE_GAMEDESCRIPTION is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_PLAYERDESCRIPTION: a player's description of himself: his species, kind and start.
 typedef struct netmessage_playerdescription
 {
 	unsigned char characterType: 3;
@@ -554,6 +563,7 @@ typedef struct netmessage_playerdescription
 } NETMESSAGE_PLAYERDESCRIPTION;
 static_assert(sizeof(NETMESSAGE_PLAYERDESCRIPTION) == 1, "NETMESSAGE_PLAYERDESCRIPTION is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_PLAYERSTATE: a player's full state: his species, place, turn, sequence, weapon, cloaking, looking up or down, and what he is doing (firing, alive, on fire, his lamp).
 typedef struct netmessage_playerstate
 {
 	unsigned char characterType: 2; //send character type each frame (in case it changes)
@@ -599,6 +609,7 @@ static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25, "NETMESSAGE_PLAYERSTATE is k
 // The lamp's bit went in a part that had room, so the message didn't grow. If it ever does, the sizes in kNetPartRules and the version need a look.
 static_assert(sizeof(NETMESSAGE_PLAYERSTATE) == 25, "the messages are sized by hand: see the row in kNetPartRules");
 
+// NETMESSAGE_PLAYERSTATE_MINIMAL: a player's short state: looking up or down, firing, alive, on fire, his lives and cloaking.
 typedef struct AVP_MS_LAYOUT netmessage_playerstate_minimal
 {
 	unsigned short Elevation: 12;
@@ -615,6 +626,7 @@ typedef struct AVP_MS_LAYOUT netmessage_playerstate_minimal
 } NETMESSAGE_PLAYERSTATE_MINIMAL;
 static_assert(sizeof(NETMESSAGE_PLAYERSTATE_MINIMAL) == 6, "NETMESSAGE_PLAYERSTATE_MINIMAL is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_PLAYERSTATE_MEDIUM: the short state and his turn.
 typedef struct AVP_MS_LAYOUT netmessage_playerstate_medium
 {
 	NETMESSAGE_PLAYERSTATE_MINIMAL minimalMessage;
@@ -625,12 +637,14 @@ typedef struct AVP_MS_LAYOUT netmessage_playerstate_medium
 } NETMESSAGE_PLAYERSTATE_MEDIUM;
 static_assert(sizeof(NETMESSAGE_PLAYERSTATE_MEDIUM) == 10, "NETMESSAGE_PLAYERSTATE_MEDIUM is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_FRAMETIMER: a frame's time.
 typedef struct netmessage_frametimer
 {
 	unsigned short frame_time;
 } NETMESSAGE_FRAMETIMER;
 static_assert(sizeof(NETMESSAGE_FRAMETIMER) == 2, "NETMESSAGE_FRAMETIMER is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_PLAYERKILLED: a player died: his corpse's number, his killer, both species and the weapon's icon.
 typedef struct netmessage_playerkilled
 {
 	int objectId;
@@ -641,6 +655,7 @@ typedef struct netmessage_playerkilled
 } NETMESSAGE_PLAYERKILLED;
 static_assert(sizeof(NETMESSAGE_PLAYERKILLED) == 17, "NETMESSAGE_PLAYERKILLED is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_CORPSEDEATHANIM: a corpse's number and the death animation it plays.
 typedef struct netmessage_corpsedeathanim
 {
 	int objectId;
@@ -648,6 +663,7 @@ typedef struct netmessage_corpsedeathanim
 } NETMESSAGE_CORPSEDEATHANIM;
 static_assert(sizeof(NETMESSAGE_CORPSEDEATHANIM) == 8, "NETMESSAGE_CORPSEDEATHANIM is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_ALLGAMESCORES: every score: each player's kills of each other, his scores for and against, the aliens he killed and his deaths to the AI.
 typedef struct netmessage_allgamescores
 {
 	int playerFrags[NET_MAXPLAYERS][NET_MAXPLAYERS];
@@ -658,12 +674,14 @@ typedef struct netmessage_allgamescores
 } NETMESSAGE_ALLGAMESCORES;
 static_assert(sizeof(NETMESSAGE_ALLGAMESCORES) == 448, "NETMESSAGE_ALLGAMESCORES is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_SPECIESSCORES: the three species' team scores.
 typedef struct netmessage_speciesscores
 {
 	int teamScores[3];
 } NETMESSAGE_SPECIESSCORES;
 static_assert(sizeof(NETMESSAGE_SPECIESSCORES) == 12, "NETMESSAGE_SPECIESSCORES is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_PLAYERSCORES: one player's scores, by his place.
 typedef struct netmessage_playerscores
 {
 	unsigned char playerId;
@@ -675,6 +693,7 @@ typedef struct netmessage_playerscores
 } NETMESSAGE_PLAYERSCORES;
 static_assert(sizeof(NETMESSAGE_PLAYERSCORES) == 57, "NETMESSAGE_PLAYERSCORES is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_SCORECHANGE: one change of score: the killer's and the victim's places and their new numbers.
 typedef struct netmessage_scorechange
 {
 	unsigned char killerIndex;
@@ -685,6 +704,7 @@ typedef struct netmessage_scorechange
 } NETMESSAGE_SCORECHANGE;
 static_assert(sizeof(NETMESSAGE_SCORECHANGE) == 14, "NETMESSAGE_SCORECHANGE is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_LOCALRICOCHET: a ricochet's place, direction and kind. Nothing sends one, and its reader does nothing.
 typedef struct netmessage_localRicochet
 {
 	signed int xPos;
@@ -697,6 +717,7 @@ typedef struct netmessage_localRicochet
 } NETMESSAGE_LOCALRICOCHET;
 static_assert(sizeof(NETMESSAGE_LOCALRICOCHET) == 25, "NETMESSAGE_LOCALRICOCHET is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_LOBSTATE: the state of something a player owns: its place, turn, number, kind, and its pickup's kind and type.
 typedef struct netmessage_lobstate
 {
 	signed int xPos: 23;
@@ -730,6 +751,7 @@ typedef struct netmessage_lobdamaged_header
 } NETMESSAGE_LOBDAMAGED_HEADER;
 static_assert(sizeof(NETMESSAGE_LOBDAMAGED_HEADER) == 10, "NETMESSAGE_LOBDAMAGED_HEADER is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_GHOSTHIERARCHYDAMAGED_HEADER: the head of a damage message to a ghost's jointed body: its number, the ammunition, and flags for the parts that follow.
 typedef struct netmessage_ghosthierarchydamaged_header
 {
 	signed int Guid;
@@ -742,6 +764,7 @@ typedef struct netmessage_ghosthierarchydamaged_header
 } NETMESSAGE_GHOSTHIERARCHYDAMAGED_HEADER;
 static_assert(sizeof(NETMESSAGE_GHOSTHIERARCHYDAMAGED_HEADER) == 6, "NETMESSAGE_GHOSTHIERARCHYDAMAGED_HEADER is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_INANIMATEDAMAGED_HEADER: the head of a damage message to a breakable object: its name, the ammunition, and flags for the parts that follow.
 typedef struct netmessage_inanimatedamaged_header
 {
 	char name[8];
@@ -752,6 +775,7 @@ typedef struct netmessage_inanimatedamaged_header
 } NETMESSAGE_INANIMATEDAMAGED_HEADER;
 static_assert(sizeof(NETMESSAGE_INANIMATEDAMAGED_HEADER) == 10, "NETMESSAGE_INANIMATEDAMAGED_HEADER is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_DAMAGE_PROFILE: how much damage of each kind, and what it does (blood, blowing up sections and the rest).
 typedef struct AVP_MS_LAYOUT netmessage_damage_profile
 {
 	short Impact;    /* nb I have copied these, as I don't think*/
@@ -771,18 +795,21 @@ typedef struct AVP_MS_LAYOUT netmessage_damage_profile
 } NETMESSAGE_DAMAGE_PROFILE;
 static_assert(sizeof(NETMESSAGE_DAMAGE_PROFILE) == 16, "NETMESSAGE_DAMAGE_PROFILE is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_DAMAGE_MULTIPLE: how many times the damage counts.
 typedef struct netmessage_damage_multiple
 {
 	int multiple;
 } NETMESSAGE_DAMAGE_MULTIPLE;
 static_assert(sizeof(NETMESSAGE_DAMAGE_MULTIPLE) == 4, "NETMESSAGE_DAMAGE_MULTIPLE is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_DAMAGE_SECTION: which section of the body was hit.
 typedef struct netmessage_damage_section
 {
 	short SectionID;
 } NETMESSAGE_DAMAGE_SECTION;
 static_assert(sizeof(NETMESSAGE_DAMAGE_SECTION) == 2, "NETMESSAGE_DAMAGE_SECTION is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_DAMAGE_DELTA: the hit sequence the damaged body plays.
 typedef struct netmessage_damage_delta
 {
 	char Delta_Sequence;
@@ -790,6 +817,7 @@ typedef struct netmessage_damage_delta
 } NETMESSAGE_DAMAGE_DELTA;
 static_assert(sizeof(NETMESSAGE_DAMAGE_DELTA) == 2, "NETMESSAGE_DAMAGE_DELTA is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_DAMAGE_DIRECTION: the direction the damage came from.
 typedef struct netmessage_damage_direction
 {
 	int direction_x:10;
@@ -807,6 +835,7 @@ typedef struct netmessage_levelevent
 } NETMESSAGE_LEVELEVENT;
 static_assert(sizeof(NETMESSAGE_LEVELEVENT) == 8, "NETMESSAGE_LEVELEVENT is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_COOPNEXTLEVEL: the campaign and the place it goes to next.
 typedef struct netmessage_coopnextlevel
 {
 	unsigned char campaign;
@@ -814,6 +843,7 @@ typedef struct netmessage_coopnextlevel
 } NETMESSAGE_COOPNEXTLEVEL;
 static_assert(sizeof(NETMESSAGE_COOPNEXTLEVEL) == 2, "NETMESSAGE_COOPNEXTLEVEL is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_LOBDESTROYED_REQUEST: to the player who owns a pickup: take it away.
 typedef struct netmessage_lobdestroyed_request
 {
 	NetID playerId;
@@ -821,18 +851,21 @@ typedef struct netmessage_lobdestroyed_request
 } NETMESSAGE_LOBDESTROYED_REQUEST;
 static_assert(sizeof(NETMESSAGE_LOBDESTROYED_REQUEST) == 8, "NETMESSAGE_LOBDESTROYED_REQUEST is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_LOBDESTROYED: something a player owned is gone: its number.
 typedef struct netmessage_lobdestroyed
 {
 	signed int objectId;
 } NETMESSAGE_LOBDESTROYED;
 static_assert(sizeof(NETMESSAGE_LOBDESTROYED) == 4, "NETMESSAGE_LOBDESTROYED is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_OBJECTPICKEDUP: something of the level was picked up: its name.
 typedef struct netmessage_objectpickedup
 {
 	char name[8];
 } NETMESSAGE_OBJECTPICKEDUP;
 static_assert(sizeof(NETMESSAGE_OBJECTPICKEDUP) == 8, "NETMESSAGE_OBJECTPICKEDUP is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_INANIMATEDAMAGED: a fixed form of damage to a breakable object, used by nothing but the version check's sum of sizes (net_version_check.h).
 typedef struct AVP_MS_LAYOUT netmessage_inanimatedamaged
 {
 	char name[8];
@@ -858,18 +891,21 @@ typedef struct AVP_MS_LAYOUT netmessage_inanimatedamaged
 } NETMESSAGE_INANIMATEDAMAGED;
 static_assert(sizeof(NETMESSAGE_INANIMATEDAMAGED) == 32, "NETMESSAGE_INANIMATEDAMAGED is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_INANIMATEDESTROYED: a breakable object is destroyed: its name.
 typedef struct netmessage_inanimatedestroyed
 {
 	char name[8];
 } NETMESSAGE_INANIMATEDESTROYED;
 static_assert(sizeof(NETMESSAGE_INANIMATEDESTROYED) == 8, "NETMESSAGE_INANIMATEDESTROYED is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_LOSREQUESTBINARYSWITCH: a request to change a switch: its name.
 typedef struct netmessage_losrequestbinaryswitch
 {
 	char name[8];
 } NETMESSAGE_LOSREQUESTBINARYSWITCH;
 static_assert(sizeof(NETMESSAGE_LOSREQUESTBINARYSWITCH) == 8, "NETMESSAGE_LOSREQUESTBINARYSWITCH is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_PLATFORMLIFTSTATE: a platform lift's state, by its name.
 typedef struct netmessage_platformliftstate
 {
 	char name[8];
@@ -877,12 +913,14 @@ typedef struct netmessage_platformliftstate
 } NETMESSAGE_PLATFORMLIFTSTATE;
 static_assert(sizeof(NETMESSAGE_PLATFORMLIFTSTATE) == 9, "NETMESSAGE_PLATFORMLIFTSTATE is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE: a request to start a platform lift, by its name.
 typedef struct netmessage_requestplatformliftactivate
 {
 	char name[8];
 } NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE;
 static_assert(sizeof(NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE) == 8, "NETMESSAGE_REQUESTPLATFORMLIFTACTIVATE is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_AGUNSTATE: an autogun's state: its place, turn, number, and whether it fires and is on.
 typedef struct netmessage_agunstate
 {
 	signed int xPos: 23;
@@ -900,6 +938,7 @@ static_assert(sizeof(NETMESSAGE_AGUNSTATE) == 17, "NETMESSAGE_AGUNSTATE is kept 
 /* KJL 17:45:21 20/01/98 - make decal message */
 /* currently not optimised for space! */
 #include "decal.h"
+// NETMESSAGE_MAKEDECAL: a decal: its kind, place, direction and module.
 typedef struct netmessage_makedecal
 {
 	enum DECAL_ID DecalID;
@@ -917,6 +956,7 @@ typedef struct netmessage_makeexplosion
 } NETMESSAGE_MAKEEXPLOSION;
 static_assert(sizeof(NETMESSAGE_MAKEEXPLOSION) == 16, "NETMESSAGE_MAKEEXPLOSION is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_MAKEFLECHETTEEXPLOSION: a flechette explosion's place and seed.
 typedef struct netmessage_makeflechetteexplosion
 {
 	VECTORCH Position;
@@ -924,6 +964,7 @@ typedef struct netmessage_makeflechetteexplosion
 } NETMESSAGE_MAKEFLECHETTEEXPLOSION;
 static_assert(sizeof(NETMESSAGE_MAKEFLECHETTEEXPLOSION) == 16, "NETMESSAGE_MAKEFLECHETTEEXPLOSION is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_MAKEPLASMAEXPLOSION: a plasma explosion's place, where it came from and its kind.
 typedef struct netmessage_makeplasmaexplosion
 {
 	enum EXPLOSION_ID ExplosionID;
@@ -949,6 +990,7 @@ typedef struct netmessage_predatorsights
 } NETMESSAGE_PREDATORSIGHTS;
 static_assert(sizeof(NETMESSAGE_PREDATORSIGHTS) == 16, "NETMESSAGE_PREDATORSIGHTS is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_LOBONFIRE: something of a player's was set on fire: the player and its number.
 typedef struct netmessage_lobonfire
 {
 	NetID playerId;
@@ -956,6 +998,7 @@ typedef struct netmessage_lobonfire
 } NETMESSAGE_LOBONFIRE;
 static_assert(sizeof(NETMESSAGE_LOBONFIRE) == 8, "NETMESSAGE_LOBONFIRE is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_ALIENAISTATE: an alien's state: its number, place, turn, sequence, whether it burns, its kind and speed.
 typedef struct netmessage_alienaistate
 {
 	signed int Guid;
@@ -981,6 +1024,7 @@ typedef struct netmessage_alienaistate
 } NETMESSAGE_ALIENAISTATE;
 static_assert(sizeof(NETMESSAGE_ALIENAISTATE) == 22, "NETMESSAGE_ALIENAISTATE is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_ALIENSEQUENCECHANGE: an alien's change of sequence.
 typedef struct netmessage_aliensequencechange
 {
 	signed int Guid;
@@ -992,6 +1036,7 @@ typedef struct netmessage_aliensequencechange
 } NETMESSAGE_ALIENSEQUENCECHANGE;
 static_assert(sizeof(NETMESSAGE_ALIENSEQUENCECHANGE) == 10, "NETMESSAGE_ALIENSEQUENCECHANGE is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_ALIENAIKILLED: an alien was killed: its number, how and when, who killed it, his count of kills, its kind and the weapon's icon.
 typedef struct netmessage_alienaikilled
 {
 	signed int Guid;
@@ -1008,6 +1053,7 @@ typedef struct netmessage_alienaikilled
 } NETMESSAGE_ALIENAIKILLED;
 static_assert(sizeof(NETMESSAGE_ALIENAIKILLED) == 26, "NETMESSAGE_ALIENAIKILLED is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_FARALIENPOSITION: where a far-away alien went: its number, the module, and a place in it (a module it is entered from or one of its far places).
 typedef struct netmessage_faralienposition
 {
 	signed int Guid;
@@ -1019,6 +1065,7 @@ typedef struct netmessage_faralienposition
 } NETMESSAGE_FARALIENPOSITION;
 static_assert(sizeof(NETMESSAGE_FARALIENPOSITION) == 8, "NETMESSAGE_FARALIENPOSITION is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_GIBBING: a corpse blown apart: its number, how much, and the seed.
 typedef struct netmessage_gibbing
 {
 	signed int Guid;
@@ -1027,6 +1074,7 @@ typedef struct netmessage_gibbing
 } NETMESSAGE_GIBBING;
 static_assert(sizeof(NETMESSAGE_GIBBING) == 12, "NETMESSAGE_GIBBING is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_SPOTALIENSOUND: an alien's sound: its category, kind, pitch and place.
 typedef struct netmessage_spotaliensound
 {
 	unsigned char soundCategory:6;
@@ -1038,6 +1086,7 @@ typedef struct netmessage_spotaliensound
 } NETMESSAGE_SPOTALIENSOUND;
 static_assert(sizeof(NETMESSAGE_SPOTALIENSOUND) == 17, "NETMESSAGE_SPOTALIENSOUND is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_CREATEWEAPON: a dropped gun: its name, place and kind.
 typedef struct netmessage_createweapon
 {
 	char name[8];
@@ -1047,6 +1096,7 @@ typedef struct netmessage_createweapon
 static_assert(sizeof(NETMESSAGE_CREATEWEAPON) == 24, "NETMESSAGE_CREATEWEAPON is kept in a file or sent over the network: its size is part of the format");
 
 #define NUMBER_OF_FRAGMENTAL_OBJECTS (64>>3)
+// NETMESSAGE_FRAGMENTALOBJECTSSTATUS: one batch of which breakable objects exist, a bit each.
 typedef struct netmessage_fragmentalobjectsstatus
 {
 	unsigned char BatchNumber; //send object states over several frames
@@ -1055,6 +1105,7 @@ typedef struct netmessage_fragmentalobjectsstatus
 static_assert(sizeof(NETMESSAGE_FRAGMENTALOBJECTSSTATUS) == 9, "NETMESSAGE_FRAGMENTALOBJECTSSTATUS is kept in a file or sent over the network: its size is part of the format");
 
 #define NUMBER_OF_STRATEGIES_TO_SYNCH 16
+// NETMESSAGE_STRATEGYSYNCH: one batch of the switches' and track objects' states, two bits each, with the list's checksum.
 typedef struct netmessage_strategysynch
 {
 	unsigned char BatchNumber; //send object states over several frames
@@ -1070,6 +1121,7 @@ typedef struct netmessage_playerid
 } NETMESSAGE_PLAYERID;
 static_assert(sizeof(NETMESSAGE_PLAYERID) == 4, "NETMESSAGE_PLAYERID is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_LMS_RESTART: a Last Man Standing restart: the alien's number and the seed.
 typedef struct netmessage_lms_restart
 {
 	NetID playerID; 
@@ -1077,6 +1129,7 @@ typedef struct netmessage_lms_restart
 } NETMESSAGE_LMS_RESTART;
 static_assert(sizeof(NETMESSAGE_LMS_RESTART) == 8, "NETMESSAGE_LMS_RESTART is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_RESTARTGAME: a restart's seed.
 typedef struct netmessage_restartgame
 {
 	int seed;
@@ -1090,6 +1143,7 @@ typedef struct netmessage_lms_restarttimer
 } NETMESSAGE_LMS_RESTARTTIMER;
 static_assert(sizeof(NETMESSAGE_LMS_RESTARTTIMER) == 1, "NETMESSAGE_LMS_RESTARTTIMER is kept in a file or sent over the network: its size is part of the format");
 
+// NETMESSAGE_SPOTOTHERSOUND: another sound: its number, place, and whether it is an explosion's.
 typedef struct AVP_MS_LAYOUT netmessage_spotothersound
 {
 	enum soundindex SoundIndex;
@@ -1100,6 +1154,7 @@ typedef struct AVP_MS_LAYOUT netmessage_spotothersound
 } NETMESSAGE_SPOTOTHERSOUND;
 static_assert(sizeof(NETMESSAGE_SPOTOTHERSOUND) == 20, "NETMESSAGE_SPOTOTHERSOUND is kept in a file or sent over the network: its size is part of the format");
 
+// MULTIPLAYER_START: one multiplayer start of a level: its place and turn.
 typedef struct multiplayer_start
 {
 	VECTORCH location;
@@ -1127,61 +1182,62 @@ bool Net_CoopHostHasStarted(void);            // has this joiner heard the host 
 int Net_CoopMyMapAnswer(void);                // what this joiner found out about the map
 bool Net_CoopPlayerHasTheMap(int place);      // on a host: is the player at this place known to have the map?
 void Net_CoopTakeTheCampaign(void);           // this machine is about to load: everything the rows decided takes effect
-extern void NetSendMessages(void);
-extern void EndAVPNetGame(void);
-extern int PlayerIdInPlayerList(NetID Id);
-extern void RecordFinalNetGameScores(void);
-extern void DoNetScoresForHostDeath(NETGAME_CHARACTERTYPE myType,NETGAME_CHARACTERTYPE killerType);
-extern void RemovePlayerFromGame(NetID id);
-extern bool AddPlayerToGame(NetID id, const char *name);
-extern void Net_PlayerHasGone(NetID id);
-extern void Net_HostHasGone(void);
-extern int EmptySlotInPlayerList(void);
-extern void TeleportNetPlayerToAStartingPosition(STRATEGYBLOCK *playerSbPtr, int startOfGame);
-extern int AddUpPlayerFrags(int playerId);
+extern void NetSendMessages(void);   // adds this player's and his things' updates and sends the send buffer, in the game states that send, as often as the game's send frequency allows
+extern void EndAVPNetGame(void);   // ends this machine's network game: it leaves the list, says it is leaving, and disconnects
+extern int PlayerIdInPlayerList(NetID Id);   // a player's place on the list, or NET_IDNOTINPLAYERLIST (and for 0)
+extern void RecordFinalNetGameScores(void);   // declared here and defined nowhere in the program
+extern void DoNetScoresForHostDeath(NETGAME_CHARACTERTYPE myType,NETGAME_CHARACTERTYPE killerType);   // the host counts its own death, which no message tells it about
+extern void RemovePlayerFromGame(NetID id);   // takes a player off the list: his place is freed, his name, species and start, and every score of his or against him put back to nothing
+extern bool AddPlayerToGame(NetID id, const char *name);   // a new player, once networking.cpp has let them in
+extern void Net_PlayerHasGone(NetID id);   // a client's connection has closed, however that happened
+extern void Net_HostHasGone(void);   // a client's connection to its host has closed, so its game is over: clients can only talk to each other through the host
+extern int EmptySlotInPlayerList(void);   // returns true if there are any empty slots
+extern void TeleportNetPlayerToAStartingPosition(STRATEGYBLOCK *playerSbPtr, int startOfGame);   // compiled out: the older way of putting a player at a start
+extern int AddUpPlayerFrags(int playerId);   // a player's kills of every other player, added up
 
-extern void AddNetMsg_GameDescription(void);
-extern void AddNetMsg_PlayerDescription(void);
-extern void AddNetMsg_StartGame(void);
-extern void AddNetMsg_PlayerState(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_PlayerState_Minimal(STRATEGYBLOCK *sbPtr,BOOL sendOrient);
-extern void AddNetMsg_FrameTimer();
-extern void AddNetMsg_PlayerKilled(int objectId,DAMAGE_PROFILE* damage);
-extern void AddNetMsg_PlayerDeathAnim(int deathId, int objectId);
-extern void AddNetMsg_PlayerLeaving(void);
-extern void AddNetMsg_AllGameScores(void);
-extern void AddNetMsg_PlayerScores(int playerId);
-extern void AddNetMsg_SpeciesScores();
-extern void AddNetMsg_LocalRicochet(AVP_BEHAVIOUR_TYPE behaviourType, VECTORCH *position, VECTORCH *direction);
-extern void AddNetMsg_LocalObjectState(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_LocalObjectDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int sectionID,int delta_seq,int delta_sub_seq,VECTORCH* incoming);
-extern void AddNetMsg_LocalObjectDestroyed(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_ObjectPickedUp(char *objectName);
-extern void AddNetMsg_InanimateObjectDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);
-extern void AddNetMsg_InanimateObjectDestroyed(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_LOSRequestBinarySwitch(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_PlatformLiftState(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_RequestPlatformLiftActivate(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_RequestPlatformLiftReverse(STRATEGYBLOCK *sbPtr);
+extern void AddNetMsg_GameDescription(void);   // adds a message to the send buffer: the game's description, which the host sends: every player's number, species and name, and the game's settings
+extern void AddNetMsg_PlayerDescription(void);   // adds a message to the send buffer: this player's description of himself: his species and kind, and whether he has started
+extern void AddNetMsg_StartGame(void);   // adds a message to the send buffer: a start of the game, with nothing after its heading
+extern void AddNetMsg_PlayerState(STRATEGYBLOCK *sbPtr);   // adds a message to the send buffer: this player's state: his place, turn, weapon, firing and whether he is alive
+extern void AddNetMsg_PlayerState_Minimal(STRATEGYBLOCK *sbPtr,BOOL sendOrient);   // adds a message to the send buffer: this player's short state, and his turn too when sendOrient says so
+extern void AddNetMsg_FrameTimer();   // adds a message to the send buffer: this frame's time, for the other machines' game clocks
+extern void AddNetMsg_PlayerKilled(int objectId,DAMAGE_PROFILE* damage);   // adds a message to the send buffer: that this player died, with what killed him and the number his corpse takes
+extern void AddNetMsg_PlayerDeathAnim(int deathId, int objectId);   // adds a message to the send buffer: the death animation played on a corpse
+extern void AddNetMsg_PlayerLeaving(void);   // adds a message to the send buffer: that this player is leaving, with nothing after its heading
+extern void AddNetMsg_AllGameScores(void);   // adds a message to the send buffer: every score, which the host sends at the end of a game
+extern void AddNetMsg_PlayerScores(int playerId);   // adds a message to the send buffer: one player's scores, which the host sends
+extern void AddNetMsg_SpeciesScores();   // adds a message to the send buffer: the three species' team scores, which the host sends
+extern void AddNetMsg_LocalRicochet(AVP_BEHAVIOUR_TYPE behaviourType, VECTORCH *position, VECTORCH *direction);   // does nothing: a ricochet is drawn by the machine that fired
+extern void AddNetMsg_LocalObjectState(STRATEGYBLOCK *sbPtr);   // adds a message to the send buffer: the state of something this player owns: its kind, place, turn and what it is
+extern void AddNetMsg_LocalObjectDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int sectionID,int delta_seq,int delta_sub_seq,VECTORCH* incoming);   // adds a message to the send buffer
+extern void AddNetMsg_LocalObjectDestroyed(STRATEGYBLOCK *sbPtr);   // adds a message to the send buffer: that something this player owned is gone
+extern void AddNetMsg_ObjectPickedUp(char *objectName);   // adds a message to the send buffer: that something of the level, by its name, was picked up
+extern void AddNetMsg_InanimateObjectDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);   // adds a message to the send buffer: damage done to a breakable object of the level, by its name
+extern void AddNetMsg_InanimateObjectDestroyed(STRATEGYBLOCK *sbPtr);   // adds a message to the send buffer: that a breakable object of the level, by its name, is destroyed
+extern void AddNetMsg_LOSRequestBinarySwitch(STRATEGYBLOCK *sbPtr);   // adds a message to the send buffer: a request to change a switch of the level, by its name
+extern void AddNetMsg_PlatformLiftState(STRATEGYBLOCK *sbPtr);   // adds a message to the send buffer: a platform lift's state, by its name
+extern void AddNetMsg_RequestPlatformLiftActivate(STRATEGYBLOCK *sbPtr);   // adds a message to the send buffer: a request to the host to start a platform lift, by its name
+extern void AddNetMsg_RequestPlatformLiftReverse(STRATEGYBLOCK *sbPtr);   // declared here and defined nowhere in the program
+// Adds this player's autogun's state to the send buffer.
 extern void AddNetMsg_PlayerAutoGunState(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_EndGame(void);
-extern void AddNetMsg_MakeDecal(enum DECAL_ID decalID, VECTORCH *normalPtr, VECTORCH *positionPtr, int moduleIndex);
-extern void AddNetMsg_ChatBroadcast(char *string,BOOL same_species_only);
-extern void AddNetMsg_MakeExplosion(VECTORCH *positionPtr, enum EXPLOSION_ID explosionID);
-extern void AddNetMsg_MakeFlechetteExplosion(VECTORCH *positionPtr, int seed);
-extern void AddNetMsg_MakePlasmaExplosion(VECTORCH *positionPtr, VECTORCH *fromPositionPtr, enum EXPLOSION_ID explosionID);
-extern void AddNetMsg_PredatorLaserSights(VECTORCH *positionPtr, VECTORCH *normalPtr, DISPLAYBLOCK *dispPtr);
-extern void AddNetMsg_LocalObjectOnFire(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_RestartNetworkGame(int seed);
+extern void AddNetMsg_EndGame(void);   // adds a message to the send buffer: the end of the game, with nothing after its heading
+extern void AddNetMsg_MakeDecal(enum DECAL_ID decalID, VECTORCH *normalPtr, VECTORCH *positionPtr, int moduleIndex);   // adds a decal this player made to the send buffer
+extern void AddNetMsg_ChatBroadcast(char *string,BOOL same_species_only);   // adds a chat line to the send buffer, for every player or only this species
+extern void AddNetMsg_MakeExplosion(VECTORCH *positionPtr, enum EXPLOSION_ID explosionID);   // adds an explosion this player made to the send buffer, its look only (the damage is sent apart)
+extern void AddNetMsg_MakeFlechetteExplosion(VECTORCH *positionPtr, int seed);   // adds a message to the send buffer: a flechette explosion, its place and its seed
+extern void AddNetMsg_MakePlasmaExplosion(VECTORCH *positionPtr, VECTORCH *fromPositionPtr, enum EXPLOSION_ID explosionID);   // adds a message to the send buffer: a plasma explosion, its place, where it came from and its kind
+extern void AddNetMsg_PredatorLaserSights(VECTORCH *positionPtr, VECTORCH *normalPtr, DISPLAYBLOCK *dispPtr);   // adds this Predator's laser sights to the send buffer
+extern void AddNetMsg_LocalObjectOnFire(STRATEGYBLOCK *sbPtr);   // adds a message to the send buffer: that someone else's thing was set on fire
+extern void AddNetMsg_RestartNetworkGame(int seed);   // adds a message to the send buffer: a restart of the game, with its random seed
 
 // THE ONE QUESTION for the mode where a network game plays as single player does. Anywhere a test on AvP.Network changes how a level behaves, that test asks this as well. True in single player, and in a game of this mode.
 extern bool SameAsSinglePlayer(void);
 
 // The host tells everyone that an NPC of the kinds in npc_kinds.h has died
 extern void AddNetMsg_NpcKilled(STRATEGYBLOCK *sbPtr, int deathCode, int deathTime, int gibbFactor);
-extern void AddNetMsg_NpcThrownObject(STRATEGYBLOCK *object);
-extern void AddNetMsg_LiftState(STRATEGYBLOCK *lift);
-extern void AddNetMsg_NpcSound(int species, int voice, int category, int pitch, VECTORCH const *place);
+extern void AddNetMsg_NpcThrownObject(STRATEGYBLOCK *object);   // a thing the queen throws has moved
+extern void AddNetMsg_LiftState(STRATEGYBLOCK *lift);   // a platform lift's car, as the host has it: its height, its state, and the end it's going to or resting at
+extern void AddNetMsg_NpcSound(int species, int voice, int category, int pitch, VECTORCH const *place);   // called for every sound an NPC's voice makes on the host
 // In the mode that plays as single player, a dead player is out until the next level. True when everyone is out.
 extern bool Coop_EveryoneIsDead(void);
 
@@ -1200,7 +1256,7 @@ extern void LevelEvents_Happened(const char *sourceName);
 
 // A new level's list starts empty.
 extern void LevelEvents_NewLevel(void);
-extern void LevelEvents_LevelStartsAgain(void);
+extern void LevelEvents_LevelStartsAgain(void);   // the level starts again: what happened is forgotten, the events stay
 
 // A level's end was reached on this machine. Only the host's counts: it tells everyone to go on. A client's own chain reaching the end does nothing, because the same chain reaches it on the host.
 extern void Coop_LevelEndReached(void);
@@ -1210,8 +1266,8 @@ extern bool Coop_LevelChangeIsDue(void);
 
 // What a player is told during a co-op game: see coop_in_game.h
 extern bool Coop_TheCampaignIsOver(void);
-extern bool Coop_LevelCompleteLine(char *line, size_t room);
-extern bool Coop_WaitingForLine(char *line, size_t room);
+extern bool Coop_LevelCompleteLine(char *line, size_t room);   // "Level complete: Derelict", on the loading screen of the level after it
+extern bool Coop_WaitingForLine(char *line, size_t room);   // "Waiting for: Ripley", once this player has pressed a key and is waiting for others
 
 // In a campaign everyone plays that campaign's species. Does nothing in a game with no campaign.
 extern void Coop_TakeCampaignSpecies(void);
@@ -1234,78 +1290,78 @@ extern bool Net_ClientCanAfford(const uint8_t *message, size_t size, size_t conn
 
 // In a network game, whether the blocks are down to what's kept back for this machine's own player. Anything a message asks for, or that's only for show, isn't made then.
 extern bool Net_BlocksAreShort();
-extern void AddNetMsg_FragmentalObjectsStatus(void);
-extern void AddNetMsg_StrategySynch(void);
-extern void AddNetMsg_AlienAIState(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_AlienAISeqChange(STRATEGYBLOCK *sbPtr,int sequence_type,int sub_sequence,int sequence_length,int tweening_time);
-extern void AddNetMsg_AlienAIKilled(STRATEGYBLOCK *sbPtr,int death_code,int death_time, int GibbFactor,DAMAGE_PROFILE* damage);
-extern void AddNetMsg_FarAlienPosition(STRATEGYBLOCK* sbPtr,int targetModuleIndex,int index,BOOL indexIsModuleIndex);
-extern void AddNetMsg_GhostHierarchyDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int sectionID,VECTORCH* incoming);
-extern void AddNetMsg_SpotAlienSound(int soundCategory,int alienType,int pitch,VECTORCH *position);
-extern void AddNetMsg_LocalObjectDestroyed_Request(STRATEGYBLOCK *sbPtr);
-extern void AddNetMsg_ScoreChange(int killerIndex,int victimIndex);
+extern void AddNetMsg_FragmentalObjectsStatus(void);   // adds a message to the send buffer: which breakable objects and lights of the level exist, one batch at a time
+extern void AddNetMsg_StrategySynch(void);   // adds a message to the send buffer: the state of the level's switches and track objects, one batch at a time, with the list's checksum
+extern void AddNetMsg_AlienAIState(STRATEGYBLOCK *sbPtr);   // adds the state of an alien this machine runs to the send buffer
+extern void AddNetMsg_AlienAISeqChange(STRATEGYBLOCK *sbPtr,int sequence_type,int sub_sequence,int sequence_length,int tweening_time);   // adds an alien's change of animation sequence to the send buffer
+extern void AddNetMsg_AlienAIKilled(STRATEGYBLOCK *sbPtr,int death_code,int death_time, int GibbFactor,DAMAGE_PROFILE* damage);   // adds a message to the send buffer: that an alien this machine runs was killed, who killed it and how
+extern void AddNetMsg_FarAlienPosition(STRATEGYBLOCK* sbPtr,int targetModuleIndex,int index,BOOL indexIsModuleIndex);   // adds a message to the send buffer: where a far-away alien this machine runs went: its module, and the place in it
+extern void AddNetMsg_GhostHierarchyDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int sectionID,VECTORCH* incoming);   // adds a message to the send buffer
+extern void AddNetMsg_SpotAlienSound(int soundCategory,int alienType,int pitch,VECTORCH *position);   // adds a message to the send buffer: an alien's sound, its kind, category, pitch and place
+extern void AddNetMsg_LocalObjectDestroyed_Request(STRATEGYBLOCK *sbPtr);   // adds a message to the send buffer: a request to the player who owns a pickup to take it away
+extern void AddNetMsg_ScoreChange(int killerIndex,int victimIndex);   // adds a message to the send buffer: one change of score, which the host sends
 
-extern void AddNetMsg_PlayerID(NetID playerID,unsigned char message);
-extern void AddNetMsg_LastManStanding_RestartTimer(char time);
-extern void AddNetMsg_LastManStanding_Restart(NetID alienID,int seed);
+extern void AddNetMsg_PlayerID(NetID playerID,unsigned char message);   // for messages that just require a player id
+extern void AddNetMsg_LastManStanding_RestartTimer(char time);   // adds a message to the send buffer: the count-down to a Last Man Standing restart
+extern void AddNetMsg_LastManStanding_Restart(NetID alienID,int seed);   // adds a message to the send buffer: a Last Man Standing restart, who the alien is and the seed
 
-extern void AddNetMsg_CreateWeapon(char* objectName,int type,VECTORCH* location);
+extern void AddNetMsg_CreateWeapon(char* objectName,int type,VECTORCH* location);   // adds a message to the send buffer: a gun this player dropped, its kind, name and place
 
-extern void AddNetMsg_RespawnPickups();
+extern void AddNetMsg_RespawnPickups();   // adds a message to the send buffer: that the pickups come back, with nothing after its heading
 
-extern void AddNetMsg_Gibbing(STRATEGYBLOCK* sbPtr,int gibbFactor,int seed);
-extern void AddNetMsg_SpotOtherSound(enum soundindex SoundIndex,VECTORCH *position,int explosion);
+extern void AddNetMsg_Gibbing(STRATEGYBLOCK* sbPtr,int gibbFactor,int seed);   // adds a message to the send buffer: a corpse blown apart, how much and with what seed
+extern void AddNetMsg_SpotOtherSound(enum soundindex SoundIndex,VECTORCH *position,int explosion);   // adds a message to the send buffer: another sound, its number and place, and whether it is an explosion's
 
-extern void TransmitEndOfGameNetMsg(void);
-extern void TransmitPlayerLeavingNetMsg(void);
-extern void TransmitStartGameNetMsg(void);
+extern void TransmitEndOfGameNetMsg(void);   // the host ends the game: every score sent NET_MESSAGEITERATIONS times, and the scores screen shown
+extern void TransmitPlayerLeavingNetMsg(void);   // tells everyone this player is leaving: the send buffer is emptied, and the message sent NET_MESSAGEITERATIONS times, at once
+extern void TransmitStartGameNetMsg(void);   // tells everyone the game starts: the send buffer is emptied, and the message sent NET_MESSAGEITERATIONS times, at once
 
-extern void RestartNetworkGame(int seed);
+extern void RestartNetworkGame(int seed);   // restarts the game from a seed: every score from nothing, and everything destroyed back
 
-extern void DeallocatePlayersMirrorImage();
+extern void DeallocatePlayersMirrorImage();   // lets go of the mirror image's body, when the level has a mirror
 
-void InitNetLog(void);
-void LogNetInfo(char *msg);
+void InitNetLog(void);   // would start the network log, NETINFO.TXT
+void LogNetInfo(char *msg);   // would add a line to the network log
 
-extern BOOL AreThereAnyLivesLeft();
+extern BOOL AreThereAnyLivesLeft();   // whether this player has any lives left: always in a game with no limit, or of a kind lives don't count in
 
-extern void DoMultiplayerSpecificHud();
+extern void DoMultiplayerSpecificHud();   // draws the multiplayer part of the HUD: the scores while they are shown or the player is dead, the name of who he watches, and his score and lives
 
-extern void GetNextMultiplayerObservedPlayer();
-extern void TurnOffMultiplayerObserveMode();
-extern void CheckStateOfObservedPlayer();
+extern void GetNextMultiplayerObservedPlayer();   // watches the next living player, once in two frames at most
+extern void TurnOffMultiplayerObserveMode();   // stops watching another player, with gravity back on
+extern void CheckStateOfObservedPlayer();   // stops watching a player who has left or died
 
-static int MyPlayerHasAMuzzleFlash(STRATEGYBLOCK *sbPtr);
-int LinkSwitchGetSynchData(STRATEGYBLOCK* sbPtr);
-int TrackObjectGetSynchData(STRATEGYBLOCK* sbPtr);
-void LinkSwitchSetSynchData(STRATEGYBLOCK* sbPtr,int status);
-void TrackObjectSetSynchData(STRATEGYBLOCK* sbPtr,int status);
-void SetSeededFastRandom(int seed);
-int SeededFastRandom(void);
-void AllNewModuleHandler(void);
-void ReflectObject(DISPLAYBLOCK *dPtr);
-extern void D3D_FadeDownScreen(int brightness, int colour);
-extern void RenderStringVertically(char *stringPtr, int centreX, int bottomY, int colour);
-extern void RenderStringCentred(char *stringPtr, int centreX, int y, int colour);
-extern void RenderString(char *stringPtr, int x, int y, int colour);
+static int MyPlayerHasAMuzzleFlash(STRATEGYBLOCK *sbPtr);   // whether this player's weapon shows a muzzle flash now, for his state message
+int LinkSwitchGetSynchData(STRATEGYBLOCK* sbPtr);   // a link switch's state for the host's synch: on, off, or ignored while it moves (bh_link_switch.cpp)
+int TrackObjectGetSynchData(STRATEGYBLOCK* sbPtr);   // a track object's state for the host's synch: playing or not, forwards or in reverse (bh_track.cpp)
+void LinkSwitchSetSynchData(STRATEGYBLOCK* sbPtr,int status);   // sets a link switch to the state the host sent, unless it may not be synched yet (bh_link_switch.cpp)
+void TrackObjectSetSynchData(STRATEGYBLOCK* sbPtr,int status);   // sets a track object to the state the host sent, unless it may not be synched yet (bh_track.cpp)
+void SetSeededFastRandom(int seed);   // starts the shared random numbers from a seed, so every machine draws the same (fast_random.cpp)
+int SeededFastRandom(void);   // the next of the shared random numbers (fast_random.cpp)
+void AllNewModuleHandler(void);   // works out which modules are seen this frame: none at first, then each that holds a moving object and what can be seen from it (module.cpp)
+void ReflectObject(DISPLAYBLOCK *dPtr);   // mirrors an object across the mirror's axis (x), for the mirror's reflection
+extern void D3D_FadeDownScreen(int brightness, int colour);   // the whole screen covered in one colour, more as brightness falls (0 is fully covered, ONE_FIXED not at all)
+extern void RenderStringVertically(char *stringPtr, int centreX, int bottomY, int colour);   // a line of text written upwards from bottomY, centred on centreX
+extern void RenderStringCentred(char *stringPtr, int centreX, int y, int colour);   // a line of text centred on centreX, by the widths of its letters
+extern void RenderString(char *stringPtr, int x, int y, int colour);   // d3D_RenderHUDString by another name
 
 /* ---------------------------------------------------------------------
    Some global references
   ----------------------------------------------------------------------*/
 extern NETGAME_GAMEDATA netGameData;
-extern int peerStartUpIntegrities[];
+extern int peerStartUpIntegrities[];   // declared here and defined nowhere in the program
 
-extern int numMarineStartPos;
-extern int numAlienStartPos;
-extern int numPredatorStartPos;
+extern int numMarineStartPos;   // how many multiplayer starts the level has for marines
+extern int numAlienStartPos;   // for aliens
+extern int numPredatorStartPos;   // for Predators
 
-extern MULTIPLAYER_START* marineStartPositions;
-extern MULTIPLAYER_START* alienStartPositions;
-extern MULTIPLAYER_START* predatorStartPositions;
+extern MULTIPLAYER_START* marineStartPositions;   // the level's marine starts
+extern MULTIPLAYER_START* alienStartPositions;   // its alien starts
+extern MULTIPLAYER_START* predatorStartPositions;   // its Predator starts
 
 #define LobbiedGame_NotLobbied 0
 #define LobbiedGame_Server 1
 #define LobbiedGame_Client 2
-extern int LobbiedGame;
+extern int LobbiedGame;   // how the game was started: not from a lobby, as a lobby's server or as its client (LobbiedGame_ above)
 
 #endif

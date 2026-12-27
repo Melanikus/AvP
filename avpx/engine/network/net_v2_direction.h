@@ -1,4 +1,4 @@
-// One direction of a version 2 session: its secret from Split, its IV, and the key for each epoch. Written 2026-11-09 by Melanikus for the
+// One direction of a version 2 session: its secret from Split, its IV, and the key for each epoch. Written 2026-11-09 for the
 // AvP port.
 //
 // A finished handshake gives each direction a secret and an IV (net_noise.h, Split). Every message one side sends has a counter: 0, 1,
@@ -6,7 +6,7 @@
 //   - the nonce: the IV with its last 8 bytes XORed with the counter, little-endian (NetNoise_Nonce), so no nonce ever seals twice;
 //   - the key: one key seals at most 2^20 messages, an "epoch" (CRYPTO.md section 9, and 5.1 point 8). Every epoch's key, epoch 0's
 //     too, is HKDF-Expand(the direction's secret, "AVPX epoch v2" || e as 4 bytes little-endian, 32) (NetNoise_EpochKey). The secret
-//     itself never seals anything (modified 2026-11-09 by Melanikus for the AvP port: epoch 0 used to seal with Split's key itself).
+//     itself never seals anything (modified 2026-11-09 for the AvP port: epoch 0 used to seal with Split's key itself).
 // This keeps the key for the epoch now in use, and makes the next only when a counter reaches it. The sealed control channel
 // (net_sealed_control.h) and sealed game datagrams (net_sealed_game.h) each hold two of these, one per direction.
 //
@@ -25,6 +25,7 @@
 
 uint32_t const kNetV2EpochShift = 20;   // an epoch is 2^20 messages
 
+// One direction of a sealed session: its secret from Split, its IV, and the key of the epoch in use.
 struct NetV2Direction
 {
 	uint8_t secret[kNetNoiseSecretBytes];   // Split's for this direction: it only makes keys
@@ -34,6 +35,7 @@ struct NetV2Direction
 	bool hasEpochKey;
 };
 
+// Every byte of the direction wiped.
 inline void NetV2_DirectionWipe(NetV2Direction *d)
 {
 	NetCrypto_Wipe(d, sizeof(*d));

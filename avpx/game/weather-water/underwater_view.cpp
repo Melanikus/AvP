@@ -620,7 +620,7 @@ namespace
 		return done;
 	}
 
-	// THE CARD'S WATER (added 2026-12-23 for the AvP port; asked for in these words, relayed: "I want waterline and underwater shader on our new water"). The water the
+	// THE CARD'S WATER (added 2026-12-23 for the AvP port). The water the
 	// card builds up is known only to the card and is never read back, so the game can't work out the 34 depths it works out for the old waters. The look's own
 	// shader finds the line for it (underwaterTone.psh THE CARD'S WATER): it is handed the card's depth and cells pictures, where the map lies, and the nearest
 	// slice's four corners in the world. Here: those two pictures and the map's numbers, when all are there and fit. The numbers are the ones the ground's draw
@@ -945,7 +945,7 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	float cardMapPlace[4] = {}, cardMapSize[4] = {}, cardRows[4] = {};
 	// (not in the colour test view nor in the card's flow and speed views: those are measured, pixel by pixel, and a tint over them would change the counts)
 	bool const measuredView = AvPxSnowAlphaTest_On() || (AvPxCardView_Mode() != kAvPxCardViewNormal && AvPxCardView_Mode() != kAvPxCardViewOnPicture);   // (the on-picture view is the real picture: the look stays)
-	// THE SHEET THE EYE IS IN (asked about in these words, relayed 2026-12-23: "The underwater shader doesn't work indoors too"): an eye that lies under its
+	// THE SHEET THE EYE IS IN: an eye that lies under its
 	// cell's first ground at all, where the cell has a ground under cover, is in the room under it, and the water round it is the second sheet's: an eye is never
 	// under a ground it stands on. The margin is the ground's own unevenness inside a cell (ours, 50 mm), NOT the reader's reach: a ceiling here is one polygon
 	// thick, the roof's top and the room's ceiling in one plane, so with the reach (300 mm) an eye in the top of a room flooded to its ceiling was handed the

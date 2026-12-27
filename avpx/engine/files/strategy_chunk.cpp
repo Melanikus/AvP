@@ -3,14 +3,14 @@
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing; a strategy
 //   that isn't its kind's size gives both sizes
 //   an area switch 8 bytes short reads its two spare numbers as 0, and an area switch's box past FarthestPlace is put there; the
-//   level loads, and the log says so (R-RIF-2): both refused it
+//   level loads, and the log says so: both refused it
 // Modified 2026-12-06 for the AvP port:
 //   an R6 switch reads and writes all 44 bytes it says it has
 //   a switch's security level has to be 0 to 31, one bit of the player's clearances
 //   so does a placed hierarchy's point number, one bit of a keyframe's flags
 //   numbers the file keeps as 4 bytes are read and written as 4 bytes (uint32_t), never as an unsigned long, which is 8 bytes on some systems
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   an ID's name is built in text that grows as needed instead of a fixed 100-byte box
 //   a strategy reads from a copy of its chunk and has to be exactly its own size, and every counted list is measured first
 //   a message's number has to be a place in the table of level messages
@@ -44,6 +44,7 @@ static const char * StrategyInLevel = 0;
 // to be one of the 450 places there are. 0 is allowed, because it can mean no message at all.
 static int const MostLevelMessages = 450;
 
+// Refuses the level when a message's number is outside 0 to MostLevelMessages.
 static void CheckMessageNumber(int number)
 {
 	if (number < 0 || number > MostLevelMessages)
@@ -226,8 +227,8 @@ AVP_Strategy_Chunk::AVP_Strategy_Chunk(Chunk_With_Children* parent,const char* d
 
 	// An area switch 8 bytes short: five maps of the community's pack have them (DerelictB, EscapeB, OrbitalB, WaterfallB and SUBWAY 3
 	// missile depot). Only its two spare numbers, at its end, are missing: it read them from the copy's spare bytes, all 0, and
-	// everything else from the chunk's own. The level loads, and the log says so. Reading them as 0 is ours, chosen 2026-12-12 for
-	// R-RIF-2 item 7; it refused the level. Written back, the switch has its two spare numbers. Any other size still refuses it.
+	// everything else from the chunk's own. The level loads, and the log says so. Reading them as 0 was chosen
+	// 2026-12-12; it refused the level. Written back, the switch has its two spare numbers. Any other size still refuses it.
 	if(type==StratAreaSwitch && Strategy->GetStrategySize()==strategy_bytes+8)
 	{
 		ReportLeftOut("an area switch (strategy kind 68)",in_level,"is 8 bytes short, so its two spare numbers, at its end, are read as 0");
@@ -242,6 +243,7 @@ AVP_Strategy_Chunk::AVP_Strategy_Chunk(Chunk_With_Children* parent,const char* d
 	}
 }
 
+// AVP_Strategy_Chunk::AVP_Strategy_Chunk: a new one with no strategy yet.
 AVP_Strategy_Chunk::AVP_Strategy_Chunk(Chunk_With_Children* parent)
 :Chunk(parent,"AVPSTRAT")
 {
@@ -249,11 +251,13 @@ AVP_Strategy_Chunk::AVP_Strategy_Chunk(Chunk_With_Children* parent)
 	index=spare2=0;
 }
 
+// AVP_Strategy_Chunk::~AVP_Strategy_Chunk: lets what it holds go.
 AVP_Strategy_Chunk::~AVP_Strategy_Chunk()
 {
 	delete Strategy;
 }
 
+// AVP_Strategy_Chunk::output_chunk: writes it to a file.
 BOOL AVP_Strategy_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -271,12 +275,14 @@ BOOL AVP_Strategy_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// AVP_Strategy_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t AVP_Strategy_Chunk::size_chunk()
 {
 	chunk_size=20+Strategy->GetStrategySize();
 	return chunk_size;
 }
 
+// AVP_Strategy_Chunk::fill_data_block: writes its bytes into a block.
 void AVP_Strategy_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -300,6 +306,7 @@ void AVP_Strategy_Chunk::fill_data_block(char* data_start)
 /////////////////////////////////////////////////////////////
 //Class Virtual_Object_Chunk
 
+// The reader of VIOBJECT chunks, Virtual_Object_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("VIOBJECT",Virtual_Object_Chunk)
 CHUNK_WITH_CHILDREN_LOADER("VIOBJECT",Virtual_Object_Chunk)
 
@@ -333,6 +340,7 @@ ObjectID Virtual_Object_Properties_Chunk::CalculateID()
 
 }
 
+// Virtual_Object_Properties_Chunk::Virtual_Object_Properties_Chunk: a new one with a name, at the origin, 1000 in size, and its ID made from the name.
 Virtual_Object_Properties_Chunk::Virtual_Object_Properties_Chunk(Chunk_With_Children* parent,const char* _name)
 :Chunk(parent,"VOBJPROP")
 {
@@ -344,6 +352,7 @@ Virtual_Object_Properties_Chunk::Virtual_Object_Properties_Chunk(Chunk_With_Chil
 	CalculateID();
 }
 
+// Virtual_Object_Properties_Chunk::Virtual_Object_Properties_Chunk: reads it from its bytes in the file.
 Virtual_Object_Properties_Chunk::Virtual_Object_Properties_Chunk(Chunk_With_Children* parent,const char* data,size_t const chunk_bytes)
 :Chunk(parent,"VOBJPROP")
 {
@@ -364,11 +373,13 @@ Virtual_Object_Properties_Chunk::Virtual_Object_Properties_Chunk(Chunk_With_Chil
 	pad2=ReadFromChunk<int>(chunk_start, chunk_bytes, data);				
 }
 
+// Virtual_Object_Properties_Chunk::~Virtual_Object_Properties_Chunk: lets what it holds go.
 Virtual_Object_Properties_Chunk::~Virtual_Object_Properties_Chunk()
 {
 	delete[] name;
 }
 
+// Virtual_Object_Properties_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Virtual_Object_Properties_Chunk::size_chunk()
 {
 	chunk_size=12+sizeof(ChunkVectorInt)+3*sizeof(int)+sizeof(ObjectID);
@@ -376,6 +387,7 @@ size_t Virtual_Object_Properties_Chunk::size_chunk()
 	return chunk_size;
 }
 
+// Virtual_Object_Properties_Chunk::fill_data_block: writes its bytes into a block.
 void Virtual_Object_Properties_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -404,6 +416,7 @@ void Virtual_Object_Properties_Chunk::fill_data_block(char* data_start)
 /////////////////////////////////////////////////////////////
 
 
+// AvpStrat::AvpStrat: reads the three numbers every strategy starts with: its kind and two more.
 AvpStrat::AvpStrat(const char* data_start)
 {
 	StrategyType=*((int*)data_start);
@@ -414,17 +427,20 @@ AvpStrat::AvpStrat(const char* data_start)
 
 }				   
 
+// AvpStrat::AvpStrat: a new one of a kind, its two numbers 0.
 AvpStrat::AvpStrat(int _StrategyType)
 {
 	StrategyType = _StrategyType;
 	Type=ExtraData=0;
 }
 
+// AvpStrat::GetStrategySize: how many bytes it takes written.
 size_t AvpStrat::GetStrategySize()
 {
 	return 12;
 }
 
+// AvpStrat::fill_data_block: writes its bytes into a block.
 void AvpStrat::fill_data_block(char* data)
 {
 	*(int*)data=StrategyType;
@@ -434,6 +450,7 @@ void AvpStrat::fill_data_block(char* data)
 	*(int*)data=ExtraData;
 }					 
 
+// MiscStrategy::MiscStrategy: reads a strategy of a kind this code does not know: its three numbers, and a copy of the rest of its size bytes.
 MiscStrategy::MiscStrategy(const char* data_start,size_t size)
 :AvpStrat(data_start)
 {
@@ -449,16 +466,19 @@ MiscStrategy::MiscStrategy(const char* data_start,size_t size)
 }
 
 
+// MiscStrategy::~MiscStrategy: lets what it holds go.
 MiscStrategy::~MiscStrategy()
 {
 	delete[] datablock;
 }
 
+// MiscStrategy::GetStrategySize: how many bytes it takes written.
 size_t MiscStrategy::GetStrategySize()
 {
 	return blocksize+AvpStrat::GetStrategySize();
 }
 
+// MiscStrategy::fill_data_block: writes its bytes into a block.
 void MiscStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -503,11 +523,13 @@ SimpleStrategy::SimpleStrategy(const char * data_start,size_t)
 	
 }
 
+// SimpleStrategy::GetStrategySize: how many bytes it takes written.
 size_t SimpleStrategy::GetStrategySize()
 {
 	return 32+AvpStrat::GetStrategySize();
 }
 
+// SimpleStrategy::fill_data_block: writes its bytes into a block.
 void SimpleStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -534,6 +556,7 @@ void SimpleStrategy::fill_data_block(char* data)
 	*((ObjectID *)data) = targetID;
 }
 
+// SimpleStrategy::get_r6_integrity: an R6 object's integrity, 0 to 100, or 100 when none is set.
 unsigned int SimpleStrategy::get_r6_integrity()
 {
 	if(integrity & SimpleStrategy_R6IntegrityValid)
@@ -545,6 +568,7 @@ unsigned int SimpleStrategy::get_r6_integrity()
 		return 100;
 	}
 }
+// SimpleStrategy::set_r6_integrity: sets it, held to 100 at most.
 void SimpleStrategy::set_r6_integrity(unsigned int integ)
 {
 	if(integ>100) integ = 100;
@@ -553,11 +577,13 @@ void SimpleStrategy::set_r6_integrity(unsigned int integ)
 	integrity |= integ |  SimpleStrategy_R6IntegrityValid;
 }
 
+// SimpleStrategy::get_r6_destruction_type: an R6 object's kind of destruction.
 unsigned int SimpleStrategy::get_r6_destruction_type()
 {
 	return (integrity & SimpleStrategy_R6DestTypeMask) >> SimpleStrategy_R6DestTypeShift; 
 }
 
+// SimpleStrategy::set_r6_destruction_type: sets it, held to 200 at most.
 void SimpleStrategy::set_r6_destruction_type(unsigned int dest_type)
 {
 	if(dest_type>200) dest_type = 200;
@@ -568,6 +594,7 @@ void SimpleStrategy::set_r6_destruction_type(unsigned int dest_type)
 
 //////////////////////////////////////////////
 
+// R6SimpleStrategy::R6SimpleStrategy: reads a simple object's strategy as the R6 game kept it: the simple strategy, then the linked sound's ID and six spare numbers.
 R6SimpleStrategy::R6SimpleStrategy(const char * data,size_t size)
 :SimpleStrategy(data,size)
 {
@@ -583,11 +610,13 @@ R6SimpleStrategy::R6SimpleStrategy(const char * data,size_t size)
 
 }
 
+// R6SimpleStrategy::GetStrategySize: how many bytes it takes written.
 size_t R6SimpleStrategy::GetStrategySize()
 {
 	return 6*sizeof(int)+sizeof(ObjectID) + SimpleStrategy::GetStrategySize();
 }
 
+// R6SimpleStrategy::fill_data_block: writes its bytes into a block.
 void R6SimpleStrategy::fill_data_block(char* data)
 {
 	SimpleStrategy::fill_data_block(data);
@@ -606,6 +635,7 @@ void R6SimpleStrategy::fill_data_block(char* data)
 
 //////////////////////////////////////////////
 
+// LiftStrategy::LiftStrategy: reads a lift's strategy: its list of other lifts, whose count has to fit inside the strategy (ReadListCount), its door and switches, flags and floor, then its list of lifts in other levels, measured the same way, and the way it faces.
 LiftStrategy::LiftStrategy(const char* data_start,size_t size)
 :AvpStrat(data_start)
 {
@@ -657,12 +687,14 @@ LiftStrategy::LiftStrategy(const char* data_start,size_t size)
 	Facing=*(int*)data_start;
 }
 
+// LiftStrategy::~LiftStrategy: lets what it holds go.
 LiftStrategy::~LiftStrategy()
 {
 	delete[] AssocLifts;
 	delete[] ExternalLifts;	
 }
 
+// LiftStrategy::GetStrategySize: how many bytes it takes written.
 size_t LiftStrategy::GetStrategySize()
 {
 	size_t size = AvpStrat::GetStrategySize();
@@ -671,6 +703,7 @@ size_t LiftStrategy::GetStrategySize()
 	return size;
 }
 
+// LiftStrategy::fill_data_block: writes its bytes into a block.
 void LiftStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -720,6 +753,7 @@ PlatLiftStrategy::PlatLiftStrategy(const char* data_start,size_t /*size*/)
 }
 
 
+// PlatLiftStrategy::GetStrategySize: how many bytes it takes written.
 size_t PlatLiftStrategy::GetStrategySize()
 {
 	size_t size = AvpStrat::GetStrategySize();
@@ -727,6 +761,7 @@ size_t PlatLiftStrategy::GetStrategySize()
 	return size;
 }
 
+// PlatLiftStrategy::fill_data_block: writes its bytes into a block.
 void PlatLiftStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -756,11 +791,13 @@ DoorStrategy::DoorStrategy(const char* data_start,size_t /*size*/ )
 	spare=*(short*)data_start;
 }
 
+// DoorStrategy::GetStrategySize: how many bytes it takes written.
 size_t DoorStrategy::GetStrategySize()
 {
 	return 8+AvpStrat::GetStrategySize();
 }
 
+// DoorStrategy::fill_data_block: writes its bytes into a block.
 void DoorStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -785,11 +822,13 @@ SwitchDoorStrategy::SwitchDoorStrategy(const char* data_start,size_t /*size*/ )
 	spare2=*(int*)data_start;
 }
 
+// SwitchDoorStrategy::GetStrategySize: how many bytes it takes written.
 size_t SwitchDoorStrategy::GetStrategySize()
 {
 	return 16+AvpStrat::GetStrategySize();
 }
 
+// SwitchDoorStrategy::fill_data_block: writes its bytes into a block.
 void SwitchDoorStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -820,12 +859,14 @@ BinSwitchStrategy::BinSwitchStrategy(const char* data_start,size_t /*size*/)
 
 
 
+// BinSwitchStrategy::GetStrategySize: how many bytes it takes written.
 size_t BinSwitchStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+28;
 	
 }
 
+// BinSwitchStrategy::fill_data_block: writes its bytes into a block.
 void BinSwitchStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -844,6 +885,7 @@ void BinSwitchStrategy::fill_data_block(char* data)
 	
 }
 
+// LinkSwitchStrategy::LinkSwitchStrategy: reads an on-off switch's strategy, then its list of linked switches, whose count has to fit inside the strategy (ReadListCount).
 LinkSwitchStrategy::LinkSwitchStrategy(const char* data_start,size_t size)
 :BinSwitchStrategy(data_start,size)
 {
@@ -866,17 +908,20 @@ LinkSwitchStrategy::LinkSwitchStrategy(const char* data_start,size_t size)
 
 }
 
+// LinkSwitchStrategy::~LinkSwitchStrategy: lets what it holds go.
 LinkSwitchStrategy::~LinkSwitchStrategy()
 {
 	delete[] LinkedSwitches;
 }
 
+// LinkSwitchStrategy::GetStrategySize: how many bytes it takes written.
 size_t LinkSwitchStrategy::GetStrategySize()
 {
 	return BinSwitchStrategy::GetStrategySize()+4+NumLinks*sizeof(ObjectID);
 	
 }
 
+// LinkSwitchStrategy::fill_data_block: writes its bytes into a block.
 void LinkSwitchStrategy::fill_data_block(char* data)
 {
 	BinSwitchStrategy::fill_data_block(data);
@@ -893,6 +938,7 @@ void LinkSwitchStrategy::fill_data_block(char* data)
 
 
 
+// ConsoleStrategy::ConsoleStrategy: reads a console's strategy: its number and two spare numbers.
 ConsoleStrategy::ConsoleStrategy(const char* data_start,size_t)
 :AvpStrat(data_start)
 {
@@ -904,12 +950,14 @@ ConsoleStrategy::ConsoleStrategy(const char* data_start,size_t)
 	data_start+=4;
 	spare2=*(int*)data_start;
 }
+// ConsoleStrategy::GetStrategySize: how many bytes it takes written.
 size_t ConsoleStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+12;
 	
 }
 
+// ConsoleStrategy::fill_data_block: writes its bytes into a block.
 void ConsoleStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -950,11 +998,13 @@ LightingStrategy::LightingStrategy(const char* data_start,size_t /*size */)
 	data_start+=4;
 	pad3=*(int*)data_start;
 }
+// LightingStrategy::GetStrategySize: how many bytes it takes written.
 size_t LightingStrategy::GetStrategySize()
 {
 	return 36+AvpStrat::GetStrategySize();
 }
 
+// LightingStrategy::fill_data_block: writes its bytes into a block.
 void LightingStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -983,6 +1033,7 @@ void LightingStrategy::fill_data_block(char* data)
 
 
 
+// MultiSwitchStrategy::MultiSwitchStrategy: reads a switch with many targets: its rest state, mode, time and security level (0 to 31, CheckBitNumber), then its targets and its linked switches, each list's count measured to fit inside the strategy (ReadListCount), and its flags.
 MultiSwitchStrategy::MultiSwitchStrategy(const char* data_start,size_t size)
 :AvpStrat(data_start)
 {
@@ -1054,6 +1105,7 @@ MultiSwitchStrategy::MultiSwitchStrategy(const char* data_start,size_t size)
 
 }
 
+// MultiSwitchStrategy::~MultiSwitchStrategy: lets what it holds go.
 MultiSwitchStrategy::~MultiSwitchStrategy()
 {
 	// both lists were made with new[], so they go back with delete[]. Deleting nothing is safe, so an empty list
@@ -1064,12 +1116,14 @@ MultiSwitchStrategy::~MultiSwitchStrategy()
 
 
 
+// MultiSwitchStrategy::GetStrategySize: how many bytes it takes written.
 size_t MultiSwitchStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+32+NumTargets*12+NumLinks*8;
 	
 }
 
+// MultiSwitchStrategy::fill_data_block: writes its bytes into a block.
 void MultiSwitchStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1122,8 +1176,8 @@ AreaSwitchStrategy::AreaSwitchStrategy(const char* data_start,size_t size)
 	data_start+=sizeof(ChunkVectorInt);	
 
 	// The box's corners are held to FarthestPlace, and the level loads, the log saying so (FixPlace, chunk.hpp). Five maps of the
-	// community's pack have area switches whose corners are far past it, some at the farthest a number goes; our reading, not
-	// measured, is that those boxes never fired in the retail game. Holding them is ours, chosen 2026-12-12 for R-RIF-2 item 7;
+	// community's pack have area switches whose corners are far past it, some at the farthest a number goes; a reading, not
+	// measured, is that those boxes never fired in the retail game. Holding them was chosen 2026-12-12;
 	// they refused the level.
 	FixPlace(trigger_min,FarthestPlace,corners_at,"an area switch's box (strategy kind 68), its least corner");
 	FixPlace(trigger_max,FarthestPlace,corners_at+sizeof(ChunkVectorInt),"an area switch's box (strategy kind 68), its most corner");
@@ -1135,12 +1189,14 @@ AreaSwitchStrategy::AreaSwitchStrategy(const char* data_start,size_t size)
 
 }
 
+// AreaSwitchStrategy::GetStrategySize: how many bytes it takes written.
 size_t AreaSwitchStrategy::GetStrategySize()
 {
 	return MultiSwitchStrategy::GetStrategySize()+8+2*sizeof(ChunkVectorInt);
 	
 }
 
+// AreaSwitchStrategy::fill_data_block: writes its bytes into a block.
 void AreaSwitchStrategy::fill_data_block(char* data)
 {
 	MultiSwitchStrategy::fill_data_block(data);
@@ -1172,11 +1228,13 @@ TeleportStrategy::TeleportStrategy(const char* data_start,size_t /*size*/ )
 	spare2=*(int*)data_start;
 }
 
+// TeleportStrategy::GetStrategySize: how many bytes it takes written.
 size_t TeleportStrategy::GetStrategySize()
 {
 	return 20+AvpStrat::GetStrategySize();
 }
 
+// TeleportStrategy::fill_data_block: writes its bytes into a block.
 void TeleportStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1220,11 +1278,13 @@ EnemyStrategy::EnemyStrategy(const char* data_start,size_t /*size*/ )
 	}
 }
 
+// EnemyStrategy::GetStrategySize: how many bytes it takes written.
 size_t EnemyStrategy::GetStrategySize()
 {
 	return 32+AvpStrat::GetStrategySize();
 }
 
+// EnemyStrategy::fill_data_block: writes its bytes into a block.
 void EnemyStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1269,11 +1329,13 @@ GeneratorStrategy::GeneratorStrategy(const char* data_start,size_t /*size*/ )
 	}
 }
 
+// GeneratorStrategy::GetStrategySize: how many bytes it takes written.
 size_t GeneratorStrategy::GetStrategySize()
 {
 	return 32+AvpStrat::GetStrategySize();
 }
 
+// GeneratorStrategy::fill_data_block: writes its bytes into a block.
 void GeneratorStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1295,6 +1357,7 @@ void GeneratorStrategy::fill_data_block(char* data)
 
 /////////////////////////////////////////////////////////////
 
+// MissionObjectiveStrategy::MissionObjectiveStrategy: reads a mission objective: its two text numbers, each one of the level messages (CheckMessageNumber), its number, flags and effect, then the missions it tells and the requests it sends, each list's count measured to fit inside the strategy (ReadListCount).
 MissionObjectiveStrategy::MissionObjectiveStrategy(const char* data_start,size_t size)
 :AvpStrat(data_start)
 {
@@ -1358,6 +1421,7 @@ MissionObjectiveStrategy::MissionObjectiveStrategy(const char* data_start,size_t
 			
 }
 
+// MissionObjectiveStrategy::~MissionObjectiveStrategy: lets what it holds go.
 MissionObjectiveStrategy::~MissionObjectiveStrategy()
 {
 	// nothing else keeps these two lists, so without this they stayed in memory until the game closed
@@ -1365,11 +1429,13 @@ MissionObjectiveStrategy::~MissionObjectiveStrategy()
 	delete[] request_targets;
 }
 
+// MissionObjectiveStrategy::GetStrategySize: how many bytes it takes written.
 size_t MissionObjectiveStrategy::GetStrategySize()
 {
 	return 36+num_mission_targets*sizeof(MissionMessage)+num_request_targets*sizeof(RequestTarget)+AvpStrat::GetStrategySize();
 }
 
+// MissionObjectiveStrategy::fill_data_block: writes its bytes into a block.
 void MissionObjectiveStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1440,11 +1506,13 @@ MissionHintStrategy::MissionHintStrategy(const char* data_start,size_t /*size*/ 
 
 }
 
+// MissionHintStrategy::GetStrategySize: how many bytes it takes written.
 size_t MissionHintStrategy::GetStrategySize()
 {
 	return 20+AvpStrat::GetStrategySize();
 }
 
+// MissionHintStrategy::fill_data_block: writes its bytes into a block.
 void MissionHintStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1485,11 +1553,13 @@ TextMessageStrategy::TextMessageStrategy(const char* data_start,size_t /*size*/ 
 
 }
 
+// TextMessageStrategy::GetStrategySize: how many bytes it takes written.
 size_t TextMessageStrategy::GetStrategySize()
 {
 	return 12+AvpStrat::GetStrategySize();
 }
 
+// TextMessageStrategy::fill_data_block: writes its bytes into a block.
 void TextMessageStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1559,6 +1629,7 @@ static const char * ReadPointEffects(const char * start, const char * data, size
 	return data;
 }
 
+// TrackStrategy::TrackStrategy: reads a track's strategy: what happens at each point (ReadPointEffects, measured inside the strategy), then two spare numbers.
 TrackStrategy::TrackStrategy(const char* data_start,size_t size)
 :AvpStrat(data_start)
 {
@@ -1574,6 +1645,7 @@ TrackStrategy::TrackStrategy(const char* data_start,size_t size)
 
 }
 
+// TrackStrategy::~TrackStrategy: lets what it holds go.
 TrackStrategy::~TrackStrategy()
 {
 	for(int i=0;i<num_point_effects;i++)
@@ -1584,6 +1656,7 @@ TrackStrategy::~TrackStrategy()
 	delete[] point_effects;
 }
 
+// TrackStrategy::GetStrategySize: how many bytes it takes written.
 size_t TrackStrategy::GetStrategySize()
 {
 	size_t retval=AvpStrat::GetStrategySize()+12;
@@ -1595,6 +1668,7 @@ size_t TrackStrategy::GetStrategySize()
 	return retval;	
 }
 
+// TrackStrategy::fill_data_block: writes its bytes into a block.
 void TrackStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1643,6 +1717,7 @@ TrackDestructStrategy::TrackDestructStrategy(const char* data_start,size_t size)
 	targetID=*(ObjectID*)data_start;
 }
 
+// TrackDestructStrategy::fill_data_block: writes its bytes into a block.
 void TrackDestructStrategy::fill_data_block(char* data)
 {
 	TrackStrategy::fill_data_block(data);
@@ -1658,6 +1733,7 @@ void TrackDestructStrategy::fill_data_block(char* data)
 
 }
 
+// TrackDestructStrategy::GetStrategySize: how many bytes it takes written.
 size_t TrackDestructStrategy::GetStrategySize()
 {
 	size_t retval=TrackStrategy::GetStrategySize();
@@ -1688,6 +1764,7 @@ HierarchyStrategy::HierarchyStrategy(const char* data_start,size_t size)
 
 }
 
+// HierarchyStrategy::~HierarchyStrategy: lets what it holds go.
 HierarchyStrategy::~HierarchyStrategy()
 {
 	for(int i=0;i<num_point_effects;i++)
@@ -1699,6 +1776,7 @@ HierarchyStrategy::~HierarchyStrategy()
 	delete[] point_effects;
 }
 
+// HierarchyStrategy::GetStrategySize: how many bytes it takes written.
 size_t HierarchyStrategy::GetStrategySize()
 {
 	size_t retval=AvpStrat::GetStrategySize()+12;
@@ -1710,6 +1788,7 @@ size_t HierarchyStrategy::GetStrategySize()
 	return retval;	
 }
 
+// HierarchyStrategy::fill_data_block: writes its bytes into a block.
 void HierarchyStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1762,7 +1841,7 @@ FanStrategy::FanStrategy(const char* data_start,size_t /*size*/ )
 	// A fan takes these times to speed up and to slow down, in 65536ths of a second. The game divides one second by each, keeping only 32 bits of
 	// the answer, to find how much faster or slower the fan gets each second (add_fan, object_setup.cpp). Under 65 that answer isn't a sensible
 	// speed, so each time has to be at least 65, about a thousandth of a second: the shortest a track's section may take too
-	// (Object_Track_Chunk2). The shortest in the game's own levels is 65536, a second. (Added 2026-11-14 by Melanikus for the AvP port.)
+	// (Object_Track_Chunk2). The shortest in the game's own levels is 65536, a second. (Added 2026-11-14 for the AvP port.)
 	int const quickest_fan_time=65;
 
 	if(speed_up_time<quickest_fan_time || slow_down_time<quickest_fan_time)
@@ -1772,11 +1851,13 @@ FanStrategy::FanStrategy(const char* data_start,size_t /*size*/ )
 }
 
 
+// FanStrategy::GetStrategySize: how many bytes it takes written.
 size_t FanStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+16;
 }
 
+// FanStrategy::fill_data_block: writes its bytes into a block.
 void FanStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1815,11 +1896,13 @@ DeathVolumeStrategy::DeathVolumeStrategy(const char* data_start,size_t /*size*/ 
 }
 
 
+// DeathVolumeStrategy::GetStrategySize: how many bytes it takes written.
 size_t DeathVolumeStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+12+2*sizeof(ChunkVectorInt);
 }
 
+// DeathVolumeStrategy::fill_data_block: writes its bytes into a block.
 void DeathVolumeStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1854,11 +1937,13 @@ SelfDestructStrategy::SelfDestructStrategy(const char* data_start,size_t /*size*
 }
 
 
+// SelfDestructStrategy::GetStrategySize: how many bytes it takes written.
 size_t SelfDestructStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+20;
 }
 
+// SelfDestructStrategy::fill_data_block: writes its bytes into a block.
 void SelfDestructStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1878,6 +1963,7 @@ void SelfDestructStrategy::fill_data_block(char* data)
 
 /////////////////////rainbow 6 strategy alert/////////////////////////
 
+// SwingDoorStrategy::SwingDoorStrategy: reads a swing door's strategy. A door that was saved before the new default time open is given 0, and marked as having it.
 SwingDoorStrategy::SwingDoorStrategy(const char* data,size_t)
 :AvpStrat(data)
 {
@@ -1900,11 +1986,13 @@ SwingDoorStrategy::SwingDoorStrategy(const char* data,size_t)
 	}
 }
 
+// SwingDoorStrategy::GetStrategySize: how many bytes it takes written.
 size_t SwingDoorStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+20+2*sizeof(ObjectID);
 }
 
+// SwingDoorStrategy::fill_data_block: writes its bytes into a block.
 void SwingDoorStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1923,6 +2011,7 @@ void SwingDoorStrategy::fill_data_block(char* data)
 //////////////////////////////////////////////
 
 
+// PlacedBombStrategy::PlacedBombStrategy: reads a placed bomb's strategy: its type, time, flags, integrity, objective number, time to pick and spare numbers.
 PlacedBombStrategy::PlacedBombStrategy(const char* data,size_t)
 :AvpStrat(data)
 {
@@ -1942,11 +2031,13 @@ PlacedBombStrategy::PlacedBombStrategy(const char* data,size_t)
 	CHUNK_EXTRACT(spare4,int);
 }
 
+// PlacedBombStrategy::GetStrategySize: how many bytes it takes written.
 size_t PlacedBombStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+8*4;
 }
 
+// PlacedBombStrategy::fill_data_block: writes its bytes into a block.
 void PlacedBombStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -1969,6 +2060,7 @@ void PlacedBombStrategy::fill_data_block(char* data)
 //////////////////////////////////////////////
 
 
+// R6SwitchStrategy::R6SwitchStrategy: reads an R6 switch's strategy: its target and six spare numbers.
 R6SwitchStrategy::R6SwitchStrategy(const char* data,size_t)
 :AvpStrat(data)
 {
@@ -1991,6 +2083,7 @@ size_t R6SwitchStrategy::GetStrategySize()
 	return AvpStrat::GetStrategySize()+sizeof(ObjectID)+6*sizeof(int);
 }
 
+// R6SwitchStrategy::fill_data_block: writes its bytes into a block.
 void R6SwitchStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -2010,6 +2103,7 @@ void R6SwitchStrategy::fill_data_block(char* data)
 
 //////////////////////////////////////////////
 
+// MummyInanimateStrategy::MummyInanimateStrategy: a new one: no destruction type, full health.
 MummyInanimateStrategy::MummyInanimateStrategy()
 :AvpStrat(StratMummyInanimate)
 {
@@ -2029,6 +2123,7 @@ MummyInanimateStrategy::MummyInanimateStrategy()
 }
 
 
+// MummyInanimateStrategy::MummyInanimateStrategy: reads it: its destruction type, health, four pickups, the linked sound and object, and four spare numbers.
 MummyInanimateStrategy::MummyInanimateStrategy(const char* data,size_t)
 :AvpStrat(data)
 {
@@ -2049,6 +2144,7 @@ MummyInanimateStrategy::MummyInanimateStrategy(const char* data,size_t)
 	CHUNK_EXTRACT(spare4,int);
 }
 
+// MummyInanimateStrategy::GetStrategySize: how many bytes it takes written.
 size_t MummyInanimateStrategy::GetStrategySize()
 {
 	size_t retval = AvpStrat::GetStrategySize();
@@ -2057,6 +2153,7 @@ size_t MummyInanimateStrategy::GetStrategySize()
 	return retval;
 }
 
+// MummyInanimateStrategy::fill_data_block: writes its bytes into a block.
 void MummyInanimateStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -2090,6 +2187,7 @@ MummyPickupStrategy::MummyPickupStrategy()
 	spare4 = 0;
 }
 
+// MummyPickupStrategy::MummyPickupStrategy: reads it: its type, whether it starts inactive, and four spare numbers.
 MummyPickupStrategy::MummyPickupStrategy(const char* data,size_t)
 :AvpStrat(data)
 {
@@ -2104,11 +2202,13 @@ MummyPickupStrategy::MummyPickupStrategy(const char* data,size_t)
 	CHUNK_EXTRACT(spare4,int);
 }
 
+// MummyPickupStrategy::GetStrategySize: how many bytes it takes written.
 size_t MummyPickupStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+6*4;
 }
 
+// MummyPickupStrategy::fill_data_block: writes its bytes into a block.
 void MummyPickupStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -2141,11 +2241,13 @@ MummyTriggerVolumeStrategy::MummyTriggerVolumeStrategy(const char* data,size_t)
 	CHUNK_EXTRACT(spare4,int);
 }
 
+// MummyTriggerVolumeStrategy::GetStrategySize: how many bytes it takes written.
 size_t MummyTriggerVolumeStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+4*4 + sizeof(ChunkVectorInt)*2 + sizeof(ObjectID);
 }
 
+// MummyTriggerVolumeStrategy::fill_data_block: writes its bytes into a block.
 void MummyTriggerVolumeStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -2195,11 +2297,13 @@ MummyPivotObjectStrategy::MummyPivotObjectStrategy(const char* data,size_t)
 	}
 }
 
+// MummyPivotObjectStrategy::GetStrategySize: how many bytes it takes written.
 size_t MummyPivotObjectStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+4*sizeof(int) + sizeof(ObjectID) + 2*sizeof(ChunkVectorInt);
 }
 
+// MummyPivotObjectStrategy::fill_data_block: writes its bytes into a block.
 void MummyPivotObjectStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -2232,11 +2336,13 @@ MummyChestStrategy::MummyChestStrategy(const char* data,size_t)
 	CHUNK_EXTRACT(spare,int);
 }
 
+// MummyChestStrategy::GetStrategySize: how many bytes it takes written.
 size_t MummyChestStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+4*sizeof(int) + 4*sizeof(unsigned char);
 }
 
+// MummyChestStrategy::fill_data_block: writes its bytes into a block.
 void MummyChestStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);
@@ -2273,11 +2379,13 @@ MummyAlterCameraRangeStrategy::MummyAlterCameraRangeStrategy(const char* data,si
 
 }
 
+// MummyAlterCameraRangeStrategy::GetStrategySize: how many bytes it takes written.
 size_t MummyAlterCameraRangeStrategy::GetStrategySize()
 {
 	return AvpStrat::GetStrategySize()+7*sizeof(int) + 2*sizeof(ChunkVectorInt);
 }
 
+// MummyAlterCameraRangeStrategy::fill_data_block: writes its bytes into a block.
 void MummyAlterCameraRangeStrategy::fill_data_block(char* data)
 {
 	AvpStrat::fill_data_block(data);

@@ -1,4 +1,4 @@
-// Written 2026-11-03 by Melanikus for the AvP port:
+// Written 2026-11-03 for the AvP port:
 //   copies an object's name out of a level file safely. tests/rebeccas_test.cpp runs it through the real
 //   chunk constructors.
 

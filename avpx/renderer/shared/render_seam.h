@@ -45,7 +45,7 @@ class RenderList;
 class RenderBackend
 {
 public:
-	virtual ~RenderBackend() {}
+	virtual ~RenderBackend() {}   // nothing of its own to let go
 
 	// Before a list: the layout of its corners, the corners, and the order they're joined in
 	virtual void BeginList(VertexDeclaration &layout, VertexBuffer &corners, IndexBuffer &order) = 0;
@@ -65,6 +65,7 @@ public:
 
 	// How a stage's picture is filtered between its pixels, and what happens past its edge
 	virtual void SetFiltering(uint32_t stage, enum FILTERING_MODE_ID filtering) = 0;
+	// SetWrapping: what happens past a stage's picture's edge.
 	virtual void SetWrapping(uint32_t stage, enum TEXTURE_ADDRESS_MODE wrapping) = 0;
 
 	// Triangles: their corners' numbers start at startIndex in the list's order, three to a triangle, over the list's cornerCount corners
@@ -83,13 +84,16 @@ public:
 	virtual void ScreenPicture(uint32_t sampler, void *picture) = 0;   // read exactly, pixel for pixel, held at its edges
 	virtual void ScreenStopReading(uint32_t samplers) = 0;             // samplers 0 to samplers - 1 read nothing any more
 	virtual void ScreenState(bool onMarksOnly, bool adding) = 0;       // no depth; only the pixels the stencil marked; added on top
+	// ScreenScissorOn: the scissor on or off.
 	virtual void ScreenScissorOn(bool on) = 0;
+	// ScreenScissorPart: the part of the screen the scissor leaves.
 	virtual void ScreenScissorPart(const RECT &part) = 0;
 	virtual long ScreenRectangle() = 0;                                // the rectangle itself; the card's answer (an HRESULT)
 };
 
 // The Direct3D 9 renderer behind the seam, and the one that draws nothing
 RenderBackend &RenderSeam_Direct3D9();
+// RenderSeam_Nothing: the renderer that draws nothing, for a run with no screen.
 RenderBackend &RenderSeam_Nothing();
 
 // The switches above, read once at the start (winmain.cpp)
@@ -135,6 +139,7 @@ void RenderSeam_DrawTheOldWay(RenderList &list, int part);
 // The old route's own record of the card's settings, kept and put back around the compare's drawing (d3_func.cpp). One record is kept at a
 // time.
 void R_KeepTheStateRecord();
+// R_PutBackTheStateRecord: puts that record back (d3_func.cpp).
 void R_PutBackTheStateRecord();
 
 // The game's own answer: whether its cheat modes now draw even solid polygons blended (TRIPTASTIC, MOTIONBLUR; d3_func.cpp)

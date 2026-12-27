@@ -15,7 +15,7 @@
 //
 // THE MOUSE. X11 says where the pointer is, not how far it moved, so the movement is the difference of two positions in the window, taken while the window
 // has the keyboard and the pointer is inside it (pointer_motion.h). When the game asks for it (InitCentreMouseThread, which winmain.cpp calls only when Windows would
-// keep the mouse in the middle too: not in a Hudson run, not with -dontgrabmouse) the pointer is TAKEN while the window has the keyboard, as Windows' centring does: it
+// keep the mouse in the middle too: not in a run of the run tool (hudson.cpp), not with -dontgrabmouse) the pointer is TAKEN while the window has the keyboard, as Windows' centring does: it
 // cannot leave the window, its cursor shows nothing, and when it has strayed from the middle it is put back there (XGrabPointer, a cursor of nothing and XWarpPointer: libX11 only). The pointer is let go
 // when the window loses the keyboard (X11 does not do that by itself: a grab outlives the focus) and when it closes.
 
@@ -45,12 +45,18 @@ extern void IngameKeyboardInput_ClearBuffer(void);   // platform_input_x11.cpp: 
 HWND hWndMain = NULL;           // the window, while there is one
 bool bActive = true;            // the window has the keyboard
 bool bRunning = true;           // cleared when the window is closed (or by whoever ends the run)
+// How far the wheel turned this frame: 1 or -1, from this frame's messages
 int16_t MouseWheelStatus = 0;
+// How far the mouse moved across since the game last read it
 long xPosRelative = 0;
+// How far the mouse moved down since the game last read it
 long yPosRelative = 0;
+// Whether the mouse moved since the game last read it
 bool mouseMoved = false;
+// A count of mouse readings: not read anywhere now
 int inpcalls = 0;
 
+// What the window's game side keeps for itself: the pointer's state and the grab's numbers
 namespace
 {
 	// Where the pointer was at the last motion that counted, and what is waiting for the pointer's move back to the middle (pointer_motion.h says why)
@@ -58,17 +64,25 @@ namespace
 
 	// The mouse look's grab: wanted by the game, and taken now or not; the middle of the window and how far from it the pointer may go before it is put back
 	bool centringWanted = false;
+	// Whether the pointer is taken now
 	bool pointerTaken = false;
+	// The middle of the window across, in pixels
 	int centreX = 0;
+	// The middle of the window down
 	int centreY = 0;
+	// How far across from the middle the pointer may go before it is put back
 	int reachX = 8;
+	// How far down
 	int reachY = 8;
+	// How many passes of the pump since the pointer was last tried to be taken
 	int passesSinceTrying = 0;
+	// Whether the log has said that putting the pointer back does not work
 	bool saidWarpsFail = false;
 
 	// How many passes of the pump between two tries at taking a pointer that was refused (another program had it, or the window was not yet on the screen): about a second
 	int const kPassesBetweenTries = 60;
 
+	// Adds a step to a frame's movement, held to a million either way
 	long AddHeld(long total, int step)
 	{
 		long const most = 1000000;   // what a frame's movement adds up to, never more
@@ -97,6 +111,7 @@ namespace
 		}
 	}
 
+	// The pointer moves: ignored while the window is not in front; otherwise the step from the last place (held by pointer_motion.h) is added to the frame's movement, and the pointer is put back when it strays
 	void OnMotion(int x, int y)
 	{
 		if (!bActive)
@@ -128,7 +143,7 @@ namespace
 		}
 	}
 
-	// Takes the pointer, when the game wants it kept, the window has the keyboard, and this is not a run that nobody plays (a Hudson run, or a window that is not shown, never grabs)
+	// Takes the pointer, when the game wants it kept, the window has the keyboard, and this is not a run that nobody plays (a run of the run tool (hudson.cpp), or a window that is not shown, never grabs)
 	void TakeThePointer(void)
 	{
 		if (!centringWanted || !bActive || pointerTaken || Headless || HudsonRunIsOn)
@@ -145,6 +160,7 @@ namespace
 		}
 	}
 
+	// Gives the pointer back, and says why in the log
 	void LetGoOfThePointer(const char *why)
 	{
 		if (pointerTaken)
@@ -157,6 +173,7 @@ namespace
 		PointerMotion_Forget(pointer);
 	}
 
+	// A letter is typed: goes to the menus' queue, except the one the key under Esc gives, which opens the console and never types
 	void OnCharacter(unsigned int letter, unsigned int keyCode)
 	{
 		// The key under Esc opens and closes the console (console_key.h), so it never types: the letter it would give (` or ' or ^, by layout) is left out, as
@@ -174,6 +191,7 @@ namespace
 	// of a second, and a person makes a few dozen events in it.
 	int const kMostEventsInAPass = 2048;
 
+	// Takes the waiting events from the window (at most kMostEventsInAPass) and acts on each: keys, letters, buttons, motion, focus, resize and close
 	void TakeTheEvents(void)
 	{
 		X11Event event;
@@ -274,6 +292,7 @@ static bool SizeFromSettings(int *width, int *height)
 // Whether a window that cannot be made (no X server, no OpenGL 3.3 core) ends the game. It does, always, except in the test of this file, which looks at the refusal
 bool X11WindowFailureStopsTheGame = true;
 
+// Opens the window at the size the player chose (or the game's own), as Windows' InitialiseWindowsSystem does; false when it cannot
 bool InitialiseWindowsSystem(HINSTANCE, int, int)
 {
 	// The size the player chose in the settings; failing that the size of the picture the game has already chosen (a renderer that started first), failing
@@ -327,6 +346,7 @@ bool InitialiseWindowsSystem(HINSTANCE, int, int)
 	return true;
 }
 
+// Sizes the window to the game's screen size; does nothing for a run with no screen
 void ChangeWindowsSize(uint32_t width, uint32_t height)
 {
 	// A run with no screen never sizes its window (win_proj.cpp)
@@ -342,6 +362,7 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 	X11Window_Resize(w, h);
 }
 
+// Says whether the mouse is to be kept in the middle of the window and taken (the mouse look); on, the pointer is taken at once if the window has the keyboard
 void X11Game_CentreTheMouse(bool on)
 {
 	centringWanted = on;
@@ -356,6 +377,7 @@ void X11Game_CentreTheMouse(bool on)
 	}
 }
 
+// Nothing to do: X11 sends its motion events to the window already
 void InitialiseRawInput()
 {
 	// Windows asks for the mouse's raw input here; X11 sends its motion events to the window already
@@ -364,6 +386,7 @@ void InitialiseRawInput()
 // defined below, with the pump
 namespace { void SayTheInput(const char *when); }
 
+// Closes the window, giving the pointer back first; says the last input line in the log
 BOOL ExitWindowsSystem(void)
 {
 	centringWanted = false;
@@ -380,6 +403,7 @@ BOOL ExitWindowsSystem(void)
 	return TRUE;
 }
 
+// The input line for the log: what X11 sent the window and what of it reached the game, said every ten seconds and when the window closes
 namespace
 {
 	// What X11 sent this window, by kind, and what of it reached the game: one line, for the log, so that a person who reports "my keys did nothing" gives the answer to the first question without
@@ -406,9 +430,12 @@ namespace
 	// the line is long. The first call only starts the count (so the first line comes 10 seconds after the window's first pass, not at once). Platform_TickCount wraps round at 2^32
 	// (about 49 days) and the difference of two readings is taken as an unsigned number, so a wrap does no harm.
 	const uint32_t kMillisecondsBetweenInputLines = 10000;
+	// Whether the clock of the input line was started
 	bool inputLineClockStarted = false;
+	// When the input line was last said, in milliseconds
 	uint32_t timeOfTheLastInputLine = 0;
 
+	// True when ten seconds have passed since the last input line (the first call only starts the count)
 	bool InputLineIsDue(uint32_t now)
 	{
 		if (!inputLineClockStarted)
@@ -428,6 +455,7 @@ namespace
 	}
 }
 
+// The message pump: takes the window's events and acts on them; says the input line when it is due. While the window has no keyboard it waits here until it has, the window is closed, or a network game is on.
 void CheckForWindowsMessages(void)
 {
 	MouseWheelStatus = 0;

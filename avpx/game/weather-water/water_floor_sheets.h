@@ -1,7 +1,7 @@
 // water_floor_sheets.h: THE WATER'S SHEETS BY FLOORS: which floors lie under a cell, which floor they are part of, and which sheet each takes.
 // Written 2026-12-24 for the AvP port (the rain and snow proof of concept).
 //
-// WHY (asked for in these words, relayed 2026-12-24: "Stacking water by floor is what I wanted next"). The water lies on sheets (water_tall.h), and a cell
+// WHY. The water lies on sheets (water_tall.h), and a cell
 // had two grounds and no more: the first face under the sky, and the HIGHEST floor under it with a metre of room. Every floor lower down was left out: a
 // corridor under a floor under a street's slab is a third floor, on no sheet, and not one drop came in while the yard's water stood a metre deep at its
 // mouth. And "under cover" was one sheet for the whole level, so two floors a storey apart had to be told apart by the cells again and again.

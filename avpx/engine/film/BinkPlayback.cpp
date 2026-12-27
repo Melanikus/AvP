@@ -22,21 +22,21 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   the sound thread sleeps between its turns, as Smacker's does, and doesn't keep one core busy for as long as a film plays;
 //   running out of memory is noticed; a thread that can't start counts as an error, and the decoding thread is noted as soon as it starts;
 //   the decoder is closed once its threads have finished; the ring of sound is big enough for a film with very little of it
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   closing a video can't be held up by what's left of its sound
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   a Bink video with a frame rate below 1, no sound track or an odd sound buffer size can no longer crash
 //   the game or write past its sound buffers
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   took out what was only for the XAudio2 sound backend, which nothing has built since OpenAL replaced it
-// Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port (the owner's ruling for alpha.1: the level music is Steam's FMVs\NN <name>.bik):
+// Modified 2026-12-01 for the AvP port (for alpha.1: the level music is Steam's FMVs\NN <name>.bik):
 //   a file can be opened for its sound only (MusicPlayer.cpp): no texture is made for it, its stream has its volume before its sound starts,
 //   a file with no sound is refused, and its frames come by its own clock (FmvPlayback_FrameDueMs), as Smacker's films' do since #330. A film
-//   is opened and paced as it was (Frost's points, 2026-12-01)
+//   is opened and paced as it was
 
 #include "BinkPlayback.h"
 #include "FmvPlayback.h"
@@ -46,17 +46,23 @@
 #include "spelled_path.h"
 #include "platform_time.h"
 
+// How many bytes of sound make one piece the stream is given: 4096.
 static const int kAudioBufferSize  = 4096;
+// How many pieces the stream holds at once: 3.
 static const int kAudioBufferCount = 3;
+// How long a thread waits, in milliseconds, when it has nothing to do, so that it does not use the whole processor: a sixtieth of a second.
 static const int kQuantum = 1000 / 60;
 
+// The thread that decodes a Bink film: frame after frame, it asks the decoder for the next picture under the frame lock, puts the frame's sound into the ring, waits until the frame is due on the film's own clock, and loops or ends the film.
 void *BinkDecodeThread(void *args);
+// The thread that plays a Bink film's sound: whenever the ring holds a whole stream piece it reads it out and gives it to the stream, and starts the stream once it has some.
 void *BinkAudioThread(void *args);
 
 #ifdef _XBOX
 	#include <algorithm>
 #endif
 
+// Opens a Bink film for playing: the name is spelled as the disk has it (a name the disk holds twice in different capitals is refused), the decoder opens the file, the sound stream, ring and buffers are made from the film's first sound track, and a texture for each plane of the picture (none for music). Then the decoding thread, and the sound thread if there is sound, start. Gives FMV_OK, or an error that says which part failed.
 int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnly, uint32_t volume)
 {
 #ifdef _XBOX
@@ -242,6 +248,7 @@ int BinkPlayback::Open(const std::string &fileName, bool isLooped, bool soundOnl
 	return FMV_OK;
 }
 
+// Stops the film and lets go of everything: the sound stream first, then both threads are waited for, then the buffers, the textures and the decoder.
 BinkPlayback::~BinkPlayback()
 {
 	_fmvPlaying = false;
@@ -281,11 +288,13 @@ BinkPlayback::~BinkPlayback()
 	Bink_Close(_handle);
 }
 
+// Asks the film to stop. The threads end by themselves, and the destructor waits for them.
 void BinkPlayback::Close()
 {
 	_fmvPlaying = false;
 }
 
+// Whether the film is still playing.
 bool BinkPlayback::IsPlaying()
 {
 	return _fmvPlaying;
@@ -342,6 +351,7 @@ bool BinkPlayback::ConvertFrame()
 	return true;
 }
 
+// The thread that decodes a Bink film: frame after frame, it asks the decoder for the next picture under the frame lock, puts the frame's sound into the ring, waits until the frame is due on the film's own clock, and loops or ends the film.
 void *BinkDecodeThread(void *args)
 {
 	BinkPlayback *fmv = static_cast<BinkPlayback*>(args);
@@ -421,7 +431,7 @@ void *BinkDecodeThread(void *args)
 		{
 			// A LEVEL'S MUSIC GOES BY ITS OWN CLOCK (FmvPlayback_FrameDueMs): each frame waits until its own time, counted from the opening, so a
 			// frame that came late is made up on the next one instead of adding up. 66 ms sleeps for 66.67 ms of sound ran a film's sound dry at
-			// about 2:20 (#330), and every track is longer (Frost, 2026-12-01). Never more than a second, the longest a frame can be; a frame
+			// about 2:20 (#330), and every track is longer. Never more than a second, the longest a frame can be; a frame
 			// already late waits 1 ms, so the other threads get their turn. The time since the start is right across timeGetTime going round.
 			uint64_t const due = FmvPlayback_FrameDueMs(Bink_GetCurrentFrameNum(fmv->_handle), fmv->_frameRate);
 			uint32_t const now = Platform_Milliseconds() - fmv->_filmStartMs;
@@ -459,6 +469,7 @@ void *BinkDecodeThread(void *args)
 	return 0;
 }
 
+// The thread that plays a Bink film's sound: whenever the ring holds a whole stream piece it reads it out and gives it to the stream, and starts the stream once it has some.
 void *BinkAudioThread(void *args)
 {
 

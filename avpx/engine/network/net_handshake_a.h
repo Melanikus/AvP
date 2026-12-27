@@ -1,5 +1,5 @@
 // Protocol version 2's handshake A, the game's half: the game and a relay agree on keys, the relay is proved to the game, and the game
-// proves to the relay that it's an approved player. Written 2026-11-09 by Melanikus for the AvP port; made pqIK the same day (server #24).
+// proves to the relay that it's an approved player. Written 2026-11-09 for the AvP port; made pqIK the same day (server #24).
 //
 // WHAT IT IS (CRYPTO.md section 6, in the AVPx-Dedicated-Server repository). The game already knows the relay's two static public keys,
 // a P-384 one and an ML-KEM-1024 one, checked against the fingerprint the game was given (net_relay_v2.h says where they come from).
@@ -12,8 +12,8 @@
 //   A3, game to relay, 16 bytes: the game's key confirmation.
 // Only the holder of both of the relay's static private keys can make an A2 whose seal opens, so an A2 that opens proves the relay. Only
 // the holder of the player's static P-384 key makes A1's last tag (ss), and only the holder of the player's static ML-KEM key can open
-// A2's second encapsulation, and so make A3: the relay takes the game as that player only at A3. The relay answers only an approved
-// player's A1 (the owner approves fingerprints: PROTOCOL.md's access requests). The two ephemeral exchanges make the keys forward-secret.
+// A2's second encapsulation, and so make A3: the relay takes the game as that player only at A3. Until version 118 the relay answered
+// only an approved player's A1 (PROTOCOL.md's access requests, which went with that version). The two ephemeral exchanges make the keys forward-secret.
 // Every secret, the classical and the post-quantum, goes into one chain (Noise's ck), so the keys hold unless both kinds are broken.
 //
 // IN NOISE'S TERMS: the pattern IK (the relay's key known first, the player's sent in A1), made post-quantum the way PQNoise does it, and
@@ -44,7 +44,7 @@ size_t const kNetHandshakeAStaticBytes = kNetCryptoP384PublicBytes + kNetPqKemPu
 // e's two keys, skem's ciphertext, s sealed, and the last tag
 size_t const kNetHandshakeA1Bytes = kNetCryptoP384PublicBytes + kNetPqKemPublicBytes + kNetPqKemCiphertextBytes + kNetHandshakeAStaticBytes
 	+ kNetCryptoTagBytes + kNetCryptoTagBytes;   // 4,930
-size_t const kNetHandshakeSessionIdBytes = 8;
+size_t const kNetHandshakeSessionIdBytes = 8;   // the session's id, which A2 carries sealed
 // e (P-384 only), ekem's ciphertext, skem's ciphertext (to the player's static key), and the session id sealed
 size_t const kNetHandshakeA2Bytes = kNetCryptoP384PublicBytes + kNetPqKemCiphertextBytes + kNetPqKemCiphertextBytes + kNetHandshakeSessionIdBytes
 	+ kNetCryptoTagBytes;   // 3,257

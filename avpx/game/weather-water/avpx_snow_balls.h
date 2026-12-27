@@ -1,4 +1,4 @@
-// avpx_snow_balls.h: the snow's edge as balls, for the 3D drawing of the rain and snow proof (2026-12-22). Written 2026-12-22 by Melanikus for the
+// avpx_snow_balls.h: the snow's edge as balls, for the 3D drawing of the rain and snow proof (2026-12-22). Written 2026-12-22 for the
 // AvP port. The balls are made and moved by the build-up maps (avpx_weather_buildup.cpp: made at the level's start, sized each frame); the drawing reads
 // them and never writes them. A ball's drawn centre is (x, y, z) + (outX, 0, outZ) x lean.
 #pragma once
@@ -13,7 +13,7 @@
 int const kAvPxSnowBallsPerStretch = 24;   // the drawing cuts a stretch into boxes of 12 (flood_snow_draw.cpp); 16 at first
 int const kAvPxSnowMostStretches = 16384;    // every stretch of the level (the drawing takes the nearest it can); four times the first 4096, with the denser edge
 
-// HOW DENSE THE EDGE IS (2026-12-22, asked for in these words: "We need moar ballz in those metaballz"): balls a metre along an edge, big and small in
+// HOW DENSE THE EDGE IS (2026-12-22): balls a metre along an edge, big and small in
 // turn, so the edge bubbles at two scales; the sky-closing ends take as many a metre. One knob, -dev -rendersnowballs=N (winmain.cpp), held to
 // kAvPxSnowBallsLeastPerMetre .. kAvPxSnowBallsMostPerMetre; read once a level, when the balls are made (avpx_weather_buildup.cpp)
 int const kAvPxSnowBallsLeastPerMetre = 2;
@@ -26,7 +26,7 @@ inline int &AvPxSnowBallsPerMetre()
 	return perMetre;
 }
 
-// WHETHER THE BALLS ARE DRAWN (asked for in these words: "can we draw without metaballz for a second?"): off, the edge is drawn without them, and the
+// WHETHER THE BALLS ARE DRAWN: off, the edge is drawn without them, and the
 // list is still made and stepped, so nothing else changes. -dev -rendersnowballs=0 starts with them off (winmain.cpp); the console's SNOWBALLS turns
 // them off while playing, and on again (d3d_render.cpp SnowBallsCommand); the drawing reads it each frame (flood_snow_draw.cpp)
 inline bool &AvPxSnowBallsDrawn()

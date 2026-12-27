@@ -746,6 +746,9 @@ void Dispel_HModel(HMODELCONTROLLER *controller)
 	}
 
 	Delete_Deltas_Recursion(controller->Deltas);
+	// The list is freed, so the controller must not still name it: whatever dispels this controller next (a weapon's controller is dispelled again with no model made
+	// between) would free the same list a second time.
+	controller->Deltas = NULL;
 }
 
 void RemoveAllDeltas(HMODELCONTROLLER *controller)
@@ -3576,22 +3579,36 @@ static DELTA_CONTROLLER *AddDeltaSequenceNamed(HMODELCONTROLLER *controller, con
 	delta_controller->Playing = 0;
 	delta_controller->Active = 1; /* By default. */
 	delta_controller->my_hmodel_controller = controller;
-	this_sequence = GetSequencePointer(sequence_type, sub_sequence, delta_controller->my_hmodel_controller->Root_Section);
-	sequence_start = this_sequence->first_frame;
-	GLOBALASSERT(sequence_start);
+	// The sequence is looked up only in a model that is there: a controller whose model was never made, or has been dispelled, has no sequences to read, and its root section,
+	// if it names one, is not kept alive for it.
+	this_sequence = HModel_HasModel(controller) ? GetSequencePointer(sequence_type, sub_sequence, controller->Root_Section) : NULL;
 
-	if (seconds_for_sequence >= 0)
+	if (HModel_WhyNotStarted(controller, this_sequence) != NULL)
 	{
-		delta_controller->seconds_for_sequence = seconds_for_sequence; // Special case, 0 is legal.
+		// There is nothing to play: the delta is made and linked all the same, so that what holds it and asks for it by name finds it, but it is inert (not active, not playing),
+		// takes the time it was asked for (a whole second when it asked for the sequence's own, which is not there), and no frame or time is read.
+		HModel_SayModelIsNotThere("Add_Delta_Sequence");
+		delta_controller->Active = 0;
+		delta_controller->seconds_for_sequence = (seconds_for_sequence >= 0) ? seconds_for_sequence : ONE_FIXED;
 	}
 	else
 	{
-		delta_controller->seconds_for_sequence = this_sequence->Time;
+		sequence_start = this_sequence->first_frame;
+		GLOBALASSERT(sequence_start);
 
-		if (delta_controller->seconds_for_sequence <= 0)
+		if (seconds_for_sequence >= 0)
 		{
-			delta_controller->seconds_for_sequence = ONE_FIXED;
-			/* Might want to assert here? */
+			delta_controller->seconds_for_sequence = seconds_for_sequence; // Special case, 0 is legal.
+		}
+		else
+		{
+			delta_controller->seconds_for_sequence = this_sequence->Time;
+
+			if (delta_controller->seconds_for_sequence <= 0)
+			{
+				delta_controller->seconds_for_sequence = ONE_FIXED;
+				/* Might want to assert here? */
+			}
 		}
 	}
 
@@ -3623,22 +3640,34 @@ DELTA_CONTROLLER *Add_Delta_Sequence(HMODELCONTROLLER *controller, char *id, int
 		delta_controller->timer = 0;
 		delta_controller->Looped = 0;
 		delta_controller->Playing = 0;
-		this_sequence = GetSequencePointer(sequence_type, sub_sequence, delta_controller->my_hmodel_controller->Root_Section);
-		sequence_start = this_sequence->first_frame;
-		GLOBALASSERT(sequence_start);
+		// The sequence is looked up only in a model that is there (see Add_Delta_Sequence).
+		HMODELCONTROLLER const *const model = delta_controller->my_hmodel_controller;
+		this_sequence = HModel_HasModel(model) ? GetSequencePointer(sequence_type, sub_sequence, model->Root_Section) : NULL;
 
-		if (seconds_for_sequence >= 0)
+		if (HModel_WhyNotStarted(model, this_sequence) != NULL)
 		{
-			delta_controller->seconds_for_sequence = seconds_for_sequence; // Special case, 0 is legal.
+			// There is nothing to play: the delta stays stopped (Active is not touched), with the time it was asked for, and no frame or time is read.
+			HModel_SayModelIsNotThere("Start_Delta_Sequence");
+			delta_controller->seconds_for_sequence = (seconds_for_sequence >= 0) ? seconds_for_sequence : ONE_FIXED;
 		}
 		else
 		{
-			delta_controller->seconds_for_sequence = this_sequence->Time;
+			sequence_start = this_sequence->first_frame;
+			GLOBALASSERT(sequence_start);
 
-			if (delta_controller->seconds_for_sequence <= 0)
+			if (seconds_for_sequence >= 0)
 			{
-				delta_controller->seconds_for_sequence = ONE_FIXED;
-				/* Might want to assert here? */
+				delta_controller->seconds_for_sequence = seconds_for_sequence; // Special case, 0 is legal.
+			}
+			else
+			{
+				delta_controller->seconds_for_sequence = this_sequence->Time;
+
+				if (delta_controller->seconds_for_sequence <= 0)
+				{
+					delta_controller->seconds_for_sequence = ONE_FIXED;
+					/* Might want to assert here? */
+				}
 			}
 		}
 

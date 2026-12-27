@@ -3,7 +3,7 @@
 //   a lookup-table block's numbers are copied out of its bytes (bytes_read.h), not read in place
 // Modified 2026-12-06 for the AvP port:
 //   RIF_Child_Chunk's GetMD5Val, RemoveMD5Val and GetMD5Chunk are gone (chunk_palette.cpp)
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   text is copied using its exact measured length, level file names are kept in a list that grows as
 //   needed, and the declarations of code only the level editor used were removed
 //   a palette's count of colours is measured against its chunk before it's made
@@ -19,6 +19,7 @@
 #include "bitmap_names.hpp"
 
 class Environment_Data_Chunk;
+// How many bytes one colour takes in a palette: three, one each for red, green and blue.
 static size_t const BytesEachColour = 3;
 
 // ssize has been measured against its chunk by now, so it can't be negative, and multiplying it can't wrap round.
@@ -38,6 +39,7 @@ static const unsigned char * grab_pixel_data(int ssize, unsigned char const * sd
 
 
 
+// A palette of colours for one environment, as an ENVPALET chunk holds it: a count of colours, flags, then three bytes for each colour. The count is measured against the bytes the chunk has left before the colours are copied out (CountIfItFits, chunk.hpp), so a count that does not fit gives an empty palette and refuses the level.
 class Environment_Palette_Chunk : public Chunk
 {
 
@@ -51,10 +53,13 @@ public:
 		, flags (*(int *)(sdata+4))
 		, pixel_data (grab_pixel_data(width,(unsigned char *)(sdata+8)))
 		{}
+	// Frees the colours.
 	~Environment_Palette_Chunk ();
 															
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 	
 	const int width;
@@ -80,10 +85,12 @@ private:
 
 class Preset_Palette_Chunk;
 
+// One named palette inside a PRSETPAL or SETPALST chunk: a count of colours, flags, two reserved numbers, where it starts in the whole palette, its colours (three bytes each) and its name. It is only made by those two chunks, which are its friends.
 class Preset_Palette
 {
 public:
 
+	// An empty palette: no colours and no name.
 	Preset_Palette ()
 		: size(0)
 		, flags(0)
@@ -97,6 +104,7 @@ public:
 	// copy constructor
 	Preset_Palette (Preset_Palette const & c);
 
+	// Frees the colours and the name.
 	~Preset_Palette ();
 
 	Preset_Palette & operator = (Preset_Palette const & c);
@@ -117,7 +125,9 @@ public:
 
 	// for the list template
 	inline BOOL operator == (Preset_Palette const & c) const { return !_stricmp(name,c.name); }
+	// Whether two palettes have different names (the case of the letters is ignored).
 	inline BOOL operator != (Preset_Palette const & c) const { return _stricmp(name,c.name); }
+	// Whether this palette starts earlier in the whole palette than the other.
 	inline BOOL operator < (Preset_Palette const & c) const { return startpos < c.startpos; }
 
 private:
@@ -125,8 +135,10 @@ private:
 	friend class Preset_Palette_Chunk;
 	friend class Preset_Palette_Store_Chunk;
 	
+	// How many bytes this palette takes in a level file: 20 for its five numbers, its colours, and its name with a zero byte, padded to a multiple of 4. A palette with no name counts as 8 bytes of name.
 	size_t size_chunk () const;
 
+	// Writes this palette at data_start: its five numbers, its colours, then its name, or "unnamed" if it has none. It writes no chunk header; the chunk holding it does that.
 	void fill_data_block (char * data_start);
 
 	// constructor from buffer. bytes_left is how much of the chunk there is from sdata on.
@@ -145,16 +157,20 @@ private:
 };
 
 
+// A list of named palettes with a version number and flags, as a PRSETPAL chunk holds them. The count of palettes is measured against the chunk before any palette is read, and each palette is read only while it still fits in the chunk.
 class Preset_Palette_Chunk : public Chunk
 {
 public:
 
 	// constructor from buffer
 	Preset_Palette_Chunk (Chunk_With_Children * const parent, char const * sdata, size_t const ssize);
+	// Has nothing of its own to free.
 	~Preset_Palette_Chunk () {};
 
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 
 	int flags;
@@ -177,6 +193,7 @@ private:
 
 
 
+// A texture lighting table, as an ENVTXLIT chunk holds it: width, number of levels, five reserved numbers, flags, then either a table of width x levels bytes or the name of a file that holds the table (when the external-file flag is set). A table that does not fit in the chunk refuses the level and is left out.
 class Environment_TLT_Chunk : public Chunk
 {
 
@@ -185,10 +202,13 @@ public:
 	// constructor from buffer
 	Environment_TLT_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize);
 
+	// Frees the table and the file name.
 	~Environment_TLT_Chunk ();
 															
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 
 	int width; // should be == palette size, though may well have to be 256 due to the way 3dc lookup works
@@ -216,6 +236,7 @@ private:
 };
 
 
+// One block of a lighting setting in a TLTCONFG chunk: an input intensity where it starts and where it ends, and the output intensity for each, four numbers of type double (8 bytes each), then 16 spare bytes. It takes 48 bytes in a level file.
 class TLTConfigBlock
 {
 public:
@@ -228,6 +249,7 @@ public:
 			spares[3]=0;
 		}
 
+		// Makes a block from its four numbers; the 16 spare bytes are set to 0.
 		TLTConfigBlock(double const & iistart, double const & oistart, double const & iiend, double const & oiend)
 		: input_intensity_start(iistart)
 		, output_intensity_start(oistart)
@@ -251,7 +273,9 @@ public:
 		{
 			memcpy(spares,datablock+32,16);
 		}
+	// How many bytes a block takes in a level file: always 48.
 	inline size_t Size() const { return 48; }
+	// Writes the block at datablock: its four numbers, then its 16 spare bytes.
 	inline void WriteData(char * datablock) const
 		{
 			*(double *)datablock = input_intensity_start;
@@ -273,6 +297,7 @@ public:
 				&& input_intensity_end == tcb2.input_intensity_end
 				&& output_intensity_end == tcb2.output_intensity_end;
 		}
+	// Whether two blocks differ in any of their four numbers (the spare bytes are ignored).
 	inline BOOL operator != (TLTConfigBlock const & tcb2) const
 		{ return ! operator == (tcb2); }
 	
@@ -288,16 +313,20 @@ private:
 	
 };
 
+// The flags of a TLTCONFG chunk, kept one bit each: whether the palette size refers to a bigger table, and whether to leave out the normal 256 colour tables.
 struct TLTCC_Flags
 {
+	// Makes the flags from the number a level file holds; bit 0 is allow_v2 and bit 1 is nodefault, and any other bit is dropped.
 	TLTCC_Flags(unsigned int data = 0);
 
+	// Gives the flags back as the number a level file holds: bit 0 for allow_v2 and bit 1 for nodefault.
 	operator unsigned int () const;
 
 	unsigned int allow_v2 : 1; // palette size refers to bigger size table
 	unsigned int nodefault : 1; // suppress normal 256 colour tlts
 };
 
+// The settings for building the lighting tables of one environment, as a TLTCONFG chunk holds them: how many shades of white, the table size, flags, the palette size, three reserved numbers, the name of the file the settings come from and a list of blocks. A chunk too short for a field keeps the default of that field and the blocks that fit.
 class TLT_Config_Chunk : public Chunk
 {
 
@@ -306,11 +335,14 @@ public:
 	// constructor from buffer
 	TLT_Config_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize);
 
+	// Frees the name of the file the settings come from.
 	~TLT_Config_Chunk()
 		{ delete[] srcrifname; }
 
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 
 	char * srcrifname;
@@ -327,10 +359,13 @@ public:
 
 	inline BOOL operator == (TLT_Config_Chunk const & tcc2) const
 		{ return blocks == tcc2.blocks && num_shades_white == tcc2.num_shades_white && table_size == tcc2.table_size && flags == tcc2.flags && (!flags.allow_v2 || palette_size == tcc2.palette_size); }
+	// Whether two settings differ in the number of shades of white, the table size, the flags, the blocks, or (when the bigger table is allowed) the palette size.
 	inline BOOL operator != (TLT_Config_Chunk const & tcc2) const
 		{ return ! operator == (tcc2); }
+	// Whether a change from tcc_old means the tables must all be made again: when the blocks or the number of shades of white differ.
 	inline BOOL NeedFullRemake(TLT_Config_Chunk const & tcc_old) const
 		{ return blocks != tcc_old.blocks || num_shades_white != tcc_old.num_shades_white; }
+	// Whether a change from tcc_old means a new palette is needed for the tables: when the flags differ, or the bigger table is allowed and the palette size differs.
 	inline BOOL NeedNewTLTPalette(TLT_Config_Chunk const & tcc_old) const
 		{ return flags != tcc_old.flags || flags.allow_v2 && palette_size != tcc_old.palette_size; }
 		
@@ -503,6 +538,7 @@ class Environment_Game_Mode_Header_Chunk;
 
 
 
+// A game mode of an environment, as a GAMEMODE chunk holds it: a header chunk naming the mode, and children that carry its palette, lighting table, bitmaps and other settings. It can only be made inside an environment data chunk, and a game mode with no header refuses the level.
 class Environment_Game_Mode_Chunk : public Chunk_With_Children
 {
 
@@ -511,6 +547,7 @@ public:
 	// constructor from buffer
 	Environment_Game_Mode_Chunk (Chunk_With_Children * const parent, const char * sdata, size_t const ssize);
 
+	// Has nothing of its own to free.
 	~Environment_Game_Mode_Chunk(){}
 															
 	Environment_Game_Mode_Header_Chunk * header;
@@ -529,6 +566,7 @@ private:
 	
 };
 
+// A pointer to a game mode that a list can hold, whose comparisons look at the game modes it points to (their names), not at the addresses.
 class Environment_Game_Mode_Chunk_Pointer
 {
 private:
@@ -536,7 +574,7 @@ private:
 	// poor lonely thing has no friends and never will -- aaaahh
 
 private:	
-	inline Environment_Game_Mode_Chunk_Pointer(void) : p(0) {};
+	inline Environment_Game_Mode_Chunk_Pointer(void) : p(0) {};   // points at nothing
 	friend struct List_Member<Environment_Game_Mode_Chunk_Pointer>;
 
 public:
@@ -554,6 +592,7 @@ public:
 		if (!p || !m.p) return 0;
 		return *p == *m.p;
 	}
+	// Whether the two game modes are different: they are when either pointer is empty, or the game modes differ (their names differ, or either one is marked deleted).
 	inline BOOL operator != (Environment_Game_Mode_Chunk_Pointer const &m) const
 	{
 		if (!p || !m.p) return 1;
@@ -568,15 +607,19 @@ public:
 
 
 
+// The header of a game mode, as a GMODHEAD chunk holds it: flags, three reserved numbers, a version number, the name of the mode and a list of the names of the files it goes to or comes from. A name with no end before the end of the chunk refuses the level and the list stops there. It can only be made inside a game mode, whose header it becomes.
 class Environment_Game_Mode_Header_Chunk : public Chunk
 {
 public:
 	// constructor from buffer
 	Environment_Game_Mode_Header_Chunk (Chunk_With_Children * const parent, const char * pdata, size_t const psize);
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 
+	// Whether the name of this game mode is s; the case of the letters is ignored.
 	inline BOOL id_equals(const char * s)
 	{
 		if (_stricmp(s,mode_identifier))
@@ -588,6 +631,7 @@ public:
 	int flags;
 	char * mode_identifier;
 
+	// Gives the name of the file the game mode comes from: "this.rif" for one that can be edited, "unknown.rif" when it lists no file, else its first file.
 	inline const char * get_safe_source(void)
 	{
 		if (flags & GameModeFlag_Editable)
@@ -621,16 +665,19 @@ private:
 
 //////////////////
 
+// Whether two game modes are the same: they are not if either is marked deleted, and otherwise they are when their names are the same (the case of the letters is ignored).
 inline BOOL Environment_Game_Mode_Chunk::operator == (Environment_Game_Mode_Chunk const & m) const
 {
 	if ((header->flags | m.header->flags) & GameModeFlag_Deleted) return FALSE;
 	return !_stricmp(header->mode_identifier,m.header->mode_identifier);
 }
+// Whether two game modes differ: they do if either is marked deleted, and otherwise when their names differ (the case of the letters is ignored).
 inline BOOL Environment_Game_Mode_Chunk::operator != (Environment_Game_Mode_Chunk const & m) const
 {
 	if ((header->flags | m.header->flags) & GameModeFlag_Deleted) return TRUE;
 	return _stricmp(header->mode_identifier,m.header->mode_identifier);
 }
+// Whether the name of this game mode is s, asking its header.
 inline BOOL Environment_Game_Mode_Chunk::id_equals(const char * s) const
 {
 	return header->id_equals(s);
@@ -642,10 +689,13 @@ inline BOOL Environment_Game_Mode_Chunk::id_equals(const char * s) const
 
 class RIF_Child_Chunk;
 
+// The name of one picture file and its flags, version number and number kept in a list by a RIFCHILD chunk (the picture's name is a copy it owns).
 class BMP_Flags
 {
 public:
+	// No name, no flags, version 0.
 	BMP_Flags(void) : filename(0), flags((BMPN_Flags)0), version_num(0), enum_id(0) {}
+	// Makes the entry for the picture file called fname (a copy of the name is kept, or none for 0), with no flags, version number or enum number.
 	BMP_Flags(const char * const fname) : filename(0), flags((BMPN_Flags)0), version_num(0), enum_id(0)
 	{
 		if (fname)
@@ -654,6 +704,7 @@ public:
 			strcpy(filename,fname);
 		}
 	}
+	// Makes the entry from a bitmap name: its file name is copied, and its flags are kept except for the ones that are not copied (COPY_BMPN_FLAGS).
 	BMP_Flags(BMP_Name const & bn) : filename(0), flags((BMPN_Flags)(bn.flags & COPY_BMPN_FLAGS)), version_num(bn.version_num), enum_id(bn.enum_id)
 	{
 		if (bn.filename)
@@ -662,6 +713,7 @@ public:
 			strcpy(filename,bn.filename);
 		}
 	}
+	// Makes a copy of an entry, with its own copy of the file name.
 	BMP_Flags(BMP_Flags const & c) : filename(0), flags(c.flags), version_num(c.version_num), enum_id(c.enum_id)
 	{
 		if (c.filename)
@@ -670,6 +722,7 @@ public:
 			strcpy(filename,c.filename);
 		}
 	}
+	// Makes a bitmap name from the entry: its file name, flags, version number and enum number.
 	operator BMP_Name () const
 	{
 		BMP_Name cast(filename);
@@ -678,6 +731,7 @@ public:
 		cast.enum_id = enum_id;
 		return cast;
 	}
+	// Frees the file name.
 	~BMP_Flags()
 	{
 		delete[] filename;
@@ -712,12 +766,14 @@ public:
 	{
 		return !_stricmp(filename,c.filename);
 	}
+	// Whether two entries have different file names (the case of the letters is ignored).
 	inline BOOL operator != (BMP_Flags const & c) const
 	{
 		return _stricmp(filename,c.filename);
 	}
 };
 
+// The flags of a RIFCHILD chunk: whether its bitmaps come from an external shape, whether its pgm pictures are quantized with one fixed palette, and whether a histogram exists (two kinds).
 enum RCC_Flags {
 	RCCF_EXTERNSHAPE         = 0x00000001, // bitmaps from shape which is in game mode solely because it was an external shape added to the environment with this game mode
 	RCCF_FIXEDPALETTE        = 0x00000002, // pgms are quantized with a fixed constant palette
@@ -727,16 +783,20 @@ enum RCC_Flags {
 	RCCF_DEFAULT = 0
 };
 
+// The graphics of one other level file a game mode brings in, as a RIFCHILD chunk holds them: two reserved numbers, flags, a level file name (rifname), a version number, a file name (filename) and a list of pictures with their flags. The pictures' count is measured against the chunk before any is read. It can only be made inside a game mode.
 class RIF_Child_Chunk : public Chunk
 {
 public:
 
 // constructor from buffer
 	RIF_Child_Chunk (Chunk_With_Children * const parent, const char * sdata, size_t const ssize);
+	// Frees the two names.
 	~RIF_Child_Chunk();
 
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 	
 	
@@ -751,6 +811,7 @@ public:
 	{
 		return !strcmp(rifname,c.rifname);
 	}
+	// Whether two chunks name different level files.
 	inline BOOL operator != (RIF_Child_Chunk const & c) const
 	{
 		return strcmp(rifname,c.rifname);
@@ -773,19 +834,23 @@ private:
 
 
 
+// The preset palettes of one other level file, as a SETPALST chunk holds them: a version number, flags, three reserved numbers, the name of the level file, and a list of palettes. The count of palettes is measured against the chunk before any is read, and each is read only while it fits.
 class Preset_Palette_Store_Chunk : public Chunk
 {
 public:
 
 	// constructor from buffer
 	Preset_Palette_Store_Chunk (Chunk_With_Children * const parent, char const * sdata, size_t const ssize);
+	// Frees the name of the level file.
 	~Preset_Palette_Store_Chunk ()
 	{
 		delete[] rifname;
 	}
 
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 
 	int flags;
@@ -801,6 +866,7 @@ public:
 	{
 		return !strcmp(rifname,c.rifname);
 	}
+	// Whether two chunks name different level files.
 	inline BOOL operator != (Preset_Palette_Store_Chunk const & c) const
 	{
 		return strcmp(rifname,c.rifname);
@@ -824,6 +890,7 @@ private:
 
 
 
+// A table of 32768 entries (15 bits of colour) that tells which palette colour to use for a coloured polygon, as a CLRLOOKP chunk holds it, or the name of a file that holds the table (when the external-file flag is set). A chunk too small for the whole table refuses the level and has no table.
 class Coloured_Polygons_Lookup_Chunk : public Chunk
 {
 public:
@@ -831,10 +898,13 @@ public:
 	// constructor from buffer
 	Coloured_Polygons_Lookup_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize);
 
+	// Frees the table and the file name.
 	~Coloured_Polygons_Lookup_Chunk ();
 															
+	// Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 	virtual size_t size_chunk ();
 
+	// Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 	virtual void fill_data_block (char * data_start);
 	
 	int flags;

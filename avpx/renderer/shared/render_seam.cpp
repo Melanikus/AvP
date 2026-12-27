@@ -21,22 +21,26 @@
 #include "platform_time.h"   // Platform_Milliseconds, the wall clock the lamps flicker by (timeGetTime on Windows)
 #include <string>
 
-bool RenderSeam_New = false;
-int  RenderSeam_CompareFrame = 0;
-int  RenderSeam_CompareEvery = 0;
-bool RenderSeam_DropCheck = false;
-bool RenderSeam_FixedTime = false;
-bool RenderSeam_DropSurface = false;
-bool RenderSeam_DropLight = false;
-bool RenderSeam_SkipDrawing = false;
-int  RenderSeam_ScreenAt = 0;
-int  RenderSeam_ScreenEvery = 0;
+bool RenderSeam_New = false;   // -rendernew: the game draws its lists through the seam (render_seam.h)
+int  RenderSeam_CompareFrame = 0;   // -rendercompare=N: the frame compared; 0 for none
+int  RenderSeam_CompareEvery = 0;   // -rendercompareevery=K: compared again every K frames; 0 for none
+bool RenderSeam_DropCheck = false;   // -renderdropcheck: the seam leaves out every other polygon, so the compare must find a difference
+bool RenderSeam_FixedTime = false;   // -renderfixedtime: the lamps flicker by the frames, not the wall clock
+bool RenderSeam_DropSurface = false;   // -renderdropsurface: the seam's surface pass leaves out every other polygon
+bool RenderSeam_DropLight = false;   // -renderdroplight: the seam's light total leaves out every other light
+bool RenderSeam_SkipDrawing = false;   // -renderskipdrawing: the frame is not drawn (render_seam.h)
+int  RenderSeam_ScreenAt = 0;   // -renderscreenat=N: the frame whose screen is saved; 0 for none
+int  RenderSeam_ScreenEvery = 0;   // -renderscreenevery=K: saved again every K frames; 0 for none
 
 // The level editor's own drawing modes (RenderList.cpp) and the game's record of the card's fill (d3_func.cpp)
 extern bool EditorUntextured;
+// EditorFillUntextured: the level editor's Untextured fill is on.
 extern bool EditorFillUntextured;
+// EditorDrawPolylines: the editor draws polygons as lines.
 extern bool EditorDrawPolylines;
+// CurrentRenderStates: the game's record of the card's settings.
 extern RENDERSTATES CurrentRenderStates;
+// GlobalFrameCounter: the game's count of frames.
 extern int GlobalFrameCounter;
 
 // THE SORT KEY. Each item of a render list packs what it is into one 32-bit number. These read it exactly as RenderList.cpp's own
@@ -45,12 +49,19 @@ extern int GlobalFrameCounter;
 // 11 to 18 for how see-through it is, 8 to 10 for its filtering and 6 and 7 for its wrapping. If the two ever disagreed, the compare
 // would show it as pixels that differ.
 static inline bool     SortKey_IsCommand(uint32_t key)   { return ((key & 32u) >> 5) != 0; }
+// SortKey_Command: a command's kind (bits 16 to 23).
 static inline int      SortKey_Command(uint32_t key)     { return (int)((key & 16711680u) >> 16); }
+// SortKey_Picture: a polygon's picture (bits 19 to 31).
 static inline texID_t  SortKey_Picture(uint32_t key)     { return (texID_t)((key & 4294443008u) >> 19); }
+// SortKey_SeeThrough: how see-through it is (bits 11 to 18).
 static inline uint32_t SortKey_SeeThrough(uint32_t key)  { return (key & 522240u) >> 11; }
+// SortKey_Filtering: its filtering (bits 8 to 10).
 static inline uint32_t SortKey_Filtering(uint32_t key)   { return (key & 1792u) >> 8; }
+// SortKey_Wrapping: its wrapping (bits 6 and 7).
 static inline uint32_t SortKey_Wrapping(uint32_t key)    { return (key & 192u) >> 6; }
 
+// RenderSeam_CanDrawNow: whether the seam may draw this list: not with relief heights, nor in the editor's untextured, line or
+// wire-frame modes (those take the old route).
 bool RenderSeam_CanDrawNow(VertexDeclaration *declarationWithHeights)
 {
 	return !declarationWithHeights && !EditorUntextured && !EditorFillUntextured && !EditorDrawPolylines && !CurrentRenderStates.WireFrameModeIsOn;
@@ -216,9 +227,12 @@ void RenderList::DrawOpaqueAgainThroughSeam(RenderBackend &backend, VertexDeclar
 namespace
 {
 #ifdef USE_D3D9
+	// Direct3D9Renderer: the seam's renderer on Direct3D 9: each request made with the card's own calls, and the card put back after a
+	// list.
 	class Direct3D9Renderer : public RenderBackend
 	{
 	public:
+		// BeginList: before a list: keeps the card's whole state to put back after it, finds the most triangles one draw takes, and sets the layout, the corners and the order. With no device, or no state kept, the list is not drawn through the seam.
 		void BeginList(VertexDeclaration &layout, VertexBuffer &corners, IndexBuffer &order) override
 		{
 			device = d3d.lpD3DDevice;
@@ -247,6 +261,7 @@ namespace
 			order.Set();
 		}
 
+		// ClearDepth: forgets the depth of everything drawn so far (RenderBackend, render_seam.h), on Direct3D 9.
 		void ClearDepth() override
 		{
 			if (device)
@@ -255,6 +270,7 @@ namespace
 			}
 		}
 
+		// SetDepthWrites: whether what's drawn next writes its depth (RenderBackend, render_seam.h), on Direct3D 9.
 		void SetDepthWrites(bool on) override
 		{
 			if (device && !(known.depth && known.depthWrites == on))
@@ -265,6 +281,7 @@ namespace
 			}
 		}
 
+		// SetPicture: the picture on a stage (RenderBackend, render_seam.h), on Direct3D 9.
 		void SetPicture(uint32_t stage, texID_t picture) override
 		{
 			if (!device || stage >= kStages || (known.picture[stage] && known.pictureId[stage] == picture))
@@ -277,6 +294,7 @@ namespace
 			known.pictureId[stage] = picture;
 		}
 
+		// SetSeeThrough: how what's drawn next mixes with what is there (RenderBackend, render_seam.h), on Direct3D 9.
 		void SetSeeThrough(enum TRANSLUCENCY_TYPE mode, bool solidsBlend) override
 		{
 			// How each kind mixes with what's already there: blending on or off, and the two factors
@@ -313,6 +331,7 @@ namespace
 			SetBlendState(D3DRS_DESTBLEND, (DWORD)destination, known.blendDestination);
 		}
 
+		// SetFiltering: how a stage's picture is filtered (RenderBackend, render_seam.h), on Direct3D 9.
 		void SetFiltering(uint32_t stage, enum FILTERING_MODE_ID filtering) override
 		{
 			if (!device || stage >= kStages || (known.filtering[stage] && known.filteringKind[stage] == filtering))
@@ -341,6 +360,7 @@ namespace
 			known.filteringKind[stage] = filtering;
 		}
 
+		// SetWrapping: what a stage does past its picture's edge (RenderBackend, render_seam.h), on Direct3D 9.
 		void SetWrapping(uint32_t stage, enum TEXTURE_ADDRESS_MODE wrapping) override
 		{
 			if (!device || stage >= kStages || (known.wrapping[stage] && known.wrappingKind[stage] == wrapping))
@@ -370,6 +390,7 @@ namespace
 			known.wrappingKind[stage] = wrapping;
 		}
 
+		// DrawTriangles: draws triangles from the list (RenderBackend, render_seam.h), on Direct3D 9.
 		void DrawTriangles(uint32_t cornerCount, uint32_t startIndex, uint32_t triangles) override
 		{
 			if (!device)
@@ -395,21 +416,25 @@ namespace
 			if (d3d.lpD3DDevice) d3d.lpD3DDevice->SetRenderTarget(0, (IDirect3DSurface9 *)surface);
 		}
 
+		// ScreenClear: empties the picture drawn into (RenderBackend, render_seam.h), on Direct3D 9.
 		void ScreenClear() override
 		{
 			if (d3d.lpD3DDevice) d3d.lpD3DDevice->Clear(0, NULL, D3DCLEAR_TARGET, 0, 1.0f, 0);
 		}
 
+		// ScreenShader: the game's shader pair a whole-screen pass draws with (RenderBackend, render_seam.h), on Direct3D 9.
 		void ScreenShader(effectID_t effect) override
 		{
 			if (d3d.effectSystem) d3d.effectSystem->SetActive(effect);
 		}
 
+		// ScreenConstants: registers of four numbers each, from first (RenderBackend, render_seam.h), on Direct3D 9.
 		void ScreenConstants(uint32_t first, const float *values, uint32_t count) override
 		{
 			if (d3d.lpD3DDevice) d3d.lpD3DDevice->SetPixelShaderConstantF(first, values, count);
 		}
 
+		// ScreenPicture: a picture read exactly, pixel for pixel, held at its edges (RenderBackend, render_seam.h), on Direct3D 9.
 		void ScreenPicture(uint32_t sampler, void *picture) override
 		{
 			IDirect3DDevice9 *const card = d3d.lpD3DDevice;
@@ -427,6 +452,7 @@ namespace
 			card->SetSamplerState(sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
 		}
 
+		// ScreenStopReading: samplers 0 to samplers - 1 read nothing any more (RenderBackend, render_seam.h), on Direct3D 9.
 		void ScreenStopReading(uint32_t samplers) override
 		{
 			for (uint32_t sampler = 0; d3d.lpD3DDevice && sampler < samplers; sampler++)
@@ -435,6 +461,7 @@ namespace
 			}
 		}
 
+		// ScreenState: no depth; only the pixels the stencil marked, if asked; added on top, if asked (RenderBackend, render_seam.h), on Direct3D 9.
 		void ScreenState(bool onMarksOnly, bool adding) override
 		{
 			IDirect3DDevice9 *const card = d3d.lpD3DDevice;
@@ -461,16 +488,19 @@ namespace
 			card->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
 		}
 
+		// ScreenScissorOn: the scissor on or off (RenderBackend, render_seam.h), on Direct3D 9.
 		void ScreenScissorOn(bool on) override
 		{
 			if (d3d.lpD3DDevice) d3d.lpD3DDevice->SetRenderState(D3DRS_SCISSORTESTENABLE, on ? TRUE : FALSE);
 		}
 
+		// ScreenScissorPart: the part of the screen the scissor leaves (RenderBackend, render_seam.h), on Direct3D 9.
 		void ScreenScissorPart(const RECT &part) override
 		{
 			if (d3d.lpD3DDevice) d3d.lpD3DDevice->SetScissorRect(&part);
 		}
 
+		// ScreenRectangle: the rectangle itself; gives the card's answer (RenderBackend, render_seam.h), on Direct3D 9.
 		long ScreenRectangle() override
 		{
 			// The whole screen, corner for corner as pixel_lights.cpp's DrawRectangle has it (its shader leaves the corners where they are)
@@ -491,6 +521,7 @@ namespace
 			return d3d.lpD3DDevice->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, corners, sizeof(D3DLVERTEX));
 		}
 
+		// EndList: after a list: the card is left as it was before BeginList (RenderBackend, render_seam.h), on Direct3D 9.
 		void EndList() override
 		{
 			if (before)
@@ -523,6 +554,7 @@ namespace
 			long long blendDestination = -1;
 		};
 
+		// SetBlendState: sets one of the card's blend settings, only when it isn't what is known to be set already.
 		void SetBlendState(D3DRENDERSTATETYPE which, DWORD value, long long &knownValue)
 		{
 			if (device && knownValue != (long long)value)
@@ -543,29 +575,49 @@ namespace
 	class NothingRenderer : public RenderBackend
 	{
 	public:
+		// BeginList: nothing (the renderer that draws nothing).
 		void BeginList(VertexDeclaration &, VertexBuffer &, IndexBuffer &) override {}
+		// ClearDepth: nothing (the renderer that draws nothing).
 		void ClearDepth() override {}
+		// SetDepthWrites: nothing (the renderer that draws nothing).
 		void SetDepthWrites(bool) override {}
+		// SetPicture: nothing (the renderer that draws nothing).
 		void SetPicture(uint32_t, texID_t) override {}
+		// SetSeeThrough: nothing (the renderer that draws nothing).
 		void SetSeeThrough(enum TRANSLUCENCY_TYPE, bool) override {}
+		// SetFiltering: nothing (the renderer that draws nothing).
 		void SetFiltering(uint32_t, enum FILTERING_MODE_ID) override {}
+		// SetWrapping: nothing (the renderer that draws nothing).
 		void SetWrapping(uint32_t, enum TEXTURE_ADDRESS_MODE) override {}
+		// DrawTriangles: nothing (the renderer that draws nothing).
 		void DrawTriangles(uint32_t, uint32_t, uint32_t) override {}
+		// EndList: nothing (the renderer that draws nothing).
 		void EndList() override {}
+		// ScreenTarget: nothing (the renderer that draws nothing).
 		void ScreenTarget(void *) override {}
+		// ScreenClear: nothing (the renderer that draws nothing).
 		void ScreenClear() override {}
+		// ScreenShader: nothing (the renderer that draws nothing).
 		void ScreenShader(effectID_t) override {}
+		// ScreenConstants: nothing (the renderer that draws nothing).
 		void ScreenConstants(uint32_t, const float *, uint32_t) override {}
+		// ScreenPicture: nothing (the renderer that draws nothing).
 		void ScreenPicture(uint32_t, void *) override {}
+		// ScreenStopReading: nothing (the renderer that draws nothing).
 		void ScreenStopReading(uint32_t) override {}
+		// ScreenState: nothing (the renderer that draws nothing).
 		void ScreenState(bool, bool) override {}
+		// ScreenScissorOn: nothing (the renderer that draws nothing).
 		void ScreenScissorOn(bool) override {}
+		// ScreenScissorPart: nothing (the renderer that draws nothing).
 		void ScreenScissorPart(const RECT &) override {}
+		// ScreenRectangle: nothing drawn; gives back 0, which is S_OK (the renderer that draws nothing).
 		long ScreenRectangle() override { return 0; }
 	};
 }
 
 #ifdef USE_D3D9
+// RenderSeam_Direct3D9: see render_seam.h.
 RenderBackend &RenderSeam_Direct3D9()
 {
 	static Direct3D9Renderer renderer;
@@ -573,12 +625,14 @@ RenderBackend &RenderSeam_Direct3D9()
 }
 #endif   // USE_D3D9
 
+// RenderSeam_Nothing: see render_seam.h.
 RenderBackend &RenderSeam_Nothing()
 {
 	static NothingRenderer renderer;
 	return renderer;
 }
 
+// RenderSeam_FlickerSeconds: see render_seam.h.
 double RenderSeam_FlickerSeconds()
 {
 	return RenderSeam_FixedTime ? (double)GlobalFrameCounter * 0.016 : (double)Platform_Milliseconds() / 1000.0;
@@ -587,6 +641,7 @@ double RenderSeam_FlickerSeconds()
 // Set by the compare while it draws a list the old way, so that RenderList::Draw then takes its own route
 static bool drawingTheOldWayForTheCompare = false;
 
+// RenderSeam_DrawTheOldWay: see render_seam.h.
 void RenderSeam_DrawTheOldWay(RenderList &list, int part)
 {
 	drawingTheOldWayForTheCompare = true;
@@ -594,6 +649,7 @@ void RenderSeam_DrawTheOldWay(RenderList &list, int part)
 	drawingTheOldWayForTheCompare = false;
 }
 
+// RenderSeam_TakeTheOpaqueDraw: see render_seam.h.
 bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declaration, bool withRelief, bool withHeight, bool backwards,
 	bool onlyTinted, bool onlyTextured)
 {
@@ -636,6 +692,7 @@ bool RenderSeam_TakeTheOpaqueDraw(RenderList &list, VertexDeclaration *declarati
 #endif   // USE_D3D9
 }
 
+// RenderSeam_TakeTheDraw: see render_seam.h.
 bool RenderSeam_TakeTheDraw(RenderList &list, int part, VertexDeclaration *declarationWithHeights)
 {
 	// A run with no screen (-renderheadless, render_tripwire.h): every list goes to the renderer that draws nothing. Added 2026-12-03

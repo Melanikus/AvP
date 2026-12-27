@@ -14,6 +14,7 @@
 #ifndef GAME_MAIN_H
 #define GAME_MAIN_H
 
+// The game's whole run, from a command line: starts it, plays it and gives back the exit code (0 in a normal game, or the code a Hudson run ended with).
 int Game_Main(char *commandLine);
 
 #endif

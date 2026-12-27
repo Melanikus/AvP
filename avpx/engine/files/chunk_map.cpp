@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   a map block's interior type is read from where the code that writes one puts it
 
@@ -11,6 +11,7 @@ FORCE_CHUNK_INCLUDE_IMPLEMENT(chunk_map)
 
 extern Chunk *Parent_File;
 
+// The reader of MAPBLOCK chunks, Map_Block_Chunk, inside any chunk, holding at least 204 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes. Reads the template name (20 bytes), the notes (100 bytes) and the numbers after them, each from its own place in the chunk.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("MAPBLOCK",Map_Block_Chunk,204)
 
 Map_Block_Chunk::Map_Block_Chunk(Chunk_With_Children * parent,const char* data,size_t)
@@ -41,6 +42,7 @@ Map_Block_Chunk::Map_Block_Chunk(Chunk_With_Children * parent,const char* data,s
 	map_data.SimShapeList=*((int*)(data+200));
 }
 
+// The reader of STRATEGY chunks, Strategy_Chunk, inside any chunk, holding at least 124 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes. Reads the name (20 bytes), the notes (100 bytes) and the strategy number.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("STRATEGY",Strategy_Chunk,124)
 
 Strategy_Chunk::Strategy_Chunk(Chunk_With_Children * parent,const char * data,size_t)
@@ -51,6 +53,7 @@ Strategy_Chunk::Strategy_Chunk(Chunk_With_Children * parent,const char * data,si
 	strategy_data.Strategy=*((int*)(data+120));
 }
 
+// Map_Block_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Map_Block_Chunk::fill_data_block (char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -110,6 +113,7 @@ void Map_Block_Chunk::fill_data_block (char* data_start)
 	*((int*)data_start)=map_data.SimShapeList;
 }
 
+// Strategy_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Strategy_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -128,6 +132,7 @@ void Strategy_Chunk::fill_data_block(char* data_start)
 	*((int*)data_start)=strategy_data.Strategy;
 }
 
+// Map_Block_Chunk::output_chunk: Writes the chunk to the file with this handle: makes its data block (make_data_block_from_chunk), writes chunk_size bytes of it, frees the block, and says whether the write worked.
 BOOL Map_Block_Chunk::output_chunk(HANDLE &hand)
 {
 	DWORD junk;
@@ -145,6 +150,7 @@ BOOL Map_Block_Chunk::output_chunk(HANDLE &hand)
 	return TRUE;
 }
 
+// Strategy_Chunk::output_chunk: Writes the chunk to the file with this handle: makes its data block (make_data_block_from_chunk), writes chunk_size bytes of it, frees the block, and says whether the write worked.
 BOOL Strategy_Chunk::output_chunk(HANDLE &hand)
 {
 	DWORD junk;

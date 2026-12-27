@@ -19,11 +19,12 @@
 
 // Whether this is the game's second copy on this PC (-dev -secondcopy), and whether it's a Hudson run (-dev -hudson), both from
 // utilities.cpp. Named here alone, rather than through utilities.h, so that servers_yes_store_test can build this file with stand-ins.
-// Modified 2026-11-09 by Melanikus for the AvP port: the first had no definition in the game at all (only the test had one), so the
+// Modified 2026-11-09 for the AvP port: the first had no definition in the game at all (only the test had one), so the
 // game couldn't link; utilities.cpp defines both now, and the test checks it does.
 bool SaveFolder_IsTheSecondCopy();
-bool SaveFolder_IsAHudsonRun();
+bool SaveFolder_IsAHudsonRun();   // whether this is a Hudson run, which keeps no yes (utilities.cpp)
 
+// Reading and writing a kept file safely: only this Windows user's own plain file, read whole through one handle, and written whole beside it before it takes the old one's place.
 namespace
 {
 	// The folder in %LOCALAPPDATA% the yeses' file is kept in (its names are below, with the yeses)
@@ -32,7 +33,7 @@ namespace
 	// Fixed words for why ReadWholeFile refused a file. The yeses' reader puts words of its own in their place (ReadKeptHashes), so these
 	// are only ever compared, never shown.
 	const char *const kNotThisUsers = "the file isn't owned by this Windows user, so it may not be theirs";
-	const char *const kIsALink = "the file is a link, and the game only ever writes a plain file";
+	const char *const kIsALink = "the file is a link, and the game only ever writes a plain file";   // a link or junction, never a file the game wrote
 
 	// This Windows user's SID, from the game's own token, copied into sid, which has room for room bytes
 	bool ThisUser(BYTE *sid, DWORD room)
@@ -107,7 +108,7 @@ namespace
 		}
 
 		// The game only ever writes a plain file here. A link of any kind (a symbolic link, or another "reparse point") was put there by
-		// something else, so it's refused as a link, whatever it points at (Primary's read of 8b0dcf55, Tao 3).
+		// something else, so it's refused as a link, whatever it points at (a review of 8b0dcf55, Tao 3).
 		BY_HANDLE_FILE_INFORMATION about;
 
 		if (!GetFileInformationByHandle(file, &about))
@@ -230,7 +231,7 @@ namespace
 	}
 
 	// A file of this PC's own: %LOCALAPPDATA%\AVPx\ and its name. With makeFolder, the AVPx folder is made if it isn't there yet. An empty
-	// path when Windows can't say where LocalAppData is. (Modified 2026-11-10 by Melanikus for the AvP port, #175's last part: the kept
+	// path when Windows can't say where LocalAppData is. (Modified 2026-11-10 for the AvP port, #175's last part: the kept
 	// yeses' file is found the same way, so this takes the file's name.)
 	std::wstring KeptPath(const wchar_t *name, bool makeFolder)
 	{
@@ -255,16 +256,17 @@ namespace
 
 	// The kept yeses' file names, and the words for a file there that the game didn't write (#175's last part)
 	const wchar_t *const kTrustFileName = L"servers-trusted.cfg";
-	const wchar_t *const kTrustSecondCopyFileName = L"servers-trusted-second-copy.cfg";
-	const char *const kTrustNotThisUsers = "servers-trusted.cfg isn't owned by this Windows user, so it may not be theirs";
-	const char *const kTrustIsALink = "servers-trusted.cfg is a link, and the game only ever writes a plain file";
-	const char *const kTrustCantRead = "servers-trusted.cfg couldn't be read";
+	const wchar_t *const kTrustSecondCopyFileName = L"servers-trusted-second-copy.cfg";   // the second copy's, so two copies on one PC never write the same file
+	const char *const kTrustNotThisUsers = "servers-trusted.cfg isn't owned by this Windows user, so it may not be theirs";   // the words for a yeses' file another user owns
+	const char *const kTrustIsALink = "servers-trusted.cfg is a link, and the game only ever writes a plain file";   // for one that's a link
+	const char *const kTrustCantRead = "servers-trusted.cfg couldn't be read";   // and for one that couldn't be read
 
 }
 
 // ---- The player's yeses to servers.cfg lines (#175's last part). Added 2026-11-10 for the AvP port: see servers_yes_store.h. Read
 // and written as above, with the yeses' own rules (servers_trust.h) for what's inside.
 
+// The kept yeses' file name (servers_yes_store.h): the player's own, or the second copy's.
 const wchar_t *ServersYesStore_FileName(bool secondCopy)
 {
 	return secondCopy ? kTrustSecondCopyFileName : kTrustFileName;
@@ -285,6 +287,7 @@ struct KeptHashesWords
 // size; only the main thread reads it.
 static uint8_t keptText[kServersTrustMostBytes + 1];
 
+// Reads the yeses' kept file whole into keptText (above): Read, with size set; NoFile if there's none; or why not, in words's sentences.
 static NetTrustStoreResult ReadKeptHashes(const wchar_t *path, const KeptHashesWords &words, size_t *size, const char **said)
 {
 	*size = 0;
@@ -330,6 +333,7 @@ static NetTrustStoreResult TextRead(ServersTrustRefusal read, const char **said)
 	return kNetTrustStoreRead;
 }
 
+// Reads the yeses kept at path (servers_yes_store.h): the whole file by the rules above, then servers_trust.cpp's reader for what's in it.
 NetTrustStoreResult ServersYesStore_LoadFrom(const wchar_t *path, ServersTrustYeses *out, const char **why)
 {
 	const char *unused = NULL;
@@ -354,6 +358,7 @@ NetTrustStoreResult ServersYesStore_LoadFrom(const wchar_t *path, ServersTrustYe
 	return TextRead(ServersTrust_Read(reinterpret_cast<const char *>(keptText), size, out, NULL), said);
 }
 
+// Keeps yeses at path (servers_yes_store.h): written as text by servers_trust.cpp, then kept whole, as above.
 bool ServersYesStore_KeepTo(const wchar_t *path, const ServersTrustYeses &yeses)
 {
 	if (!path || !path[0])
@@ -374,6 +379,7 @@ bool ServersYesStore_KeepTo(const wchar_t *path, const ServersTrustYeses &yeses)
 	return KeepWholeFile(path, reinterpret_cast<const uint8_t *>(text), size);
 }
 
+// This PC's own yeses (servers_yes_store.h); a Hudson run has none, as NoFile.
 NetTrustStoreResult ServersYesStore_Load(ServersTrustYeses *out, const char **why)
 {
 	if (SaveFolder_IsAHudsonRun())
@@ -389,6 +395,7 @@ NetTrustStoreResult ServersYesStore_Load(ServersTrustYeses *out, const char **wh
 	return ServersYesStore_LoadFrom(KeptPath(ServersYesStore_FileName(SaveFolder_IsTheSecondCopy()), false).c_str(), out, why);
 }
 
+// Keeps this PC's own yeses (servers_yes_store.h); a Hudson run keeps nothing, and gives back false.
 bool ServersYesStore_Keep(const ServersTrustYeses &yeses)
 {
 	return !SaveFolder_IsAHudsonRun() && ServersYesStore_KeepTo(KeptPath(ServersYesStore_FileName(SaveFolder_IsTheSecondCopy()), true).c_str(), yeses);

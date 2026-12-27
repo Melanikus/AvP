@@ -22,7 +22,7 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   when the settings file is read, the spaces in each setting's name are taken out by a simple loop
 //   (it works the same as before);
 //   a setting with nothing after its = sign is read as empty, instead of crashing the game at start-up
@@ -30,7 +30,7 @@
 //   a settings file of more than 2147483647 bytes isn't read (input_file_size.h)
 
 #include <string>
-#include "plain_write.h"   // a file is written only through plain_write.h, never through a link (card 6, Tao 1)
+#include "plain_write.h"   // a file is written only through plain_write.h, never through a link (Tao 1)
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -41,15 +41,21 @@
 #include "ConfigFile.h"
 #include "FileStream.h"
 
+// Makes the settings file with the default values. Declared here, defined further down.
 static bool Config_CreateDefault();
 
+// The settings under one heading: each variable's name and its text.
 typedef std::map<std::string, std::string> MapValue;
+// All the settings: each heading and what is under it.
 typedef std::map<std::string, MapValue> MapHeading;
 
+// The name of the settings file, in the save folder.
 static const std::string kCfgFileName = "AliensVsPredator.cfg";
 
+// The settings, as read from the file and changed since: by heading, then by variable.
 MapHeading AvPConfig;
 
+// Reads the settings file AliensVsPredator.cfg from the save folder into memory. If there is none, makes one with the default values. False if it cannot.
 bool Config_Load()
 {
 	std::string filePath(GetSaveFolderPath());
@@ -142,6 +148,7 @@ bool Config_Load()
 	return true;
 }
 
+// Writes the settings in memory to the settings file, put together first and then written through the plain write, never through a link at the file's name. False if it cannot.
 bool Config_Save()
 {
 	std::string filePath = GetSaveFolderPath() + kCfgFileName;
@@ -186,6 +193,7 @@ bool Config_Save()
 	return fclose(out) == 0 && written;
 }
 
+// Whether the heading and the variable are both in the settings.
 bool CheckValuesExist(const std::string &heading, const std::string &variable)
 {
 	MapHeading::iterator headingIt = AvPConfig.find(heading);
@@ -207,6 +215,7 @@ bool CheckValuesExist(const std::string &heading, const std::string &variable)
 	return true;
 }
 
+// The whole number a setting holds, or the default given if the setting is not there.
 int Config_GetInt(const std::string &heading, const std::string &variable, int defaultValue)
 {
 	if (CheckValuesExist(heading, variable))
@@ -223,6 +232,7 @@ int Config_GetInt(const std::string &heading, const std::string &variable, int d
 	}
 }
 
+// Sets a setting to a whole number.
 void Config_SetInt(const std::string &heading, const std::string &variable, int newValue)
 {
 	if (CheckValuesExist(heading, variable))
@@ -231,6 +241,7 @@ void Config_SetInt(const std::string &heading, const std::string &variable, int 
 	}
 }
 
+// Sets a setting to text.
 void Config_SetString(const std::string &heading, const std::string &variable, const std::string &newValue)
 {
 	if (CheckValuesExist(heading, variable))
@@ -239,6 +250,7 @@ void Config_SetString(const std::string &heading, const std::string &variable, c
 	}
 }
 
+// The text a setting holds, with its quotes taken off, or the default given if the setting is not there.
 std::string Config_GetString(const std::string &heading, const std::string &variable, const std::string &defaultString)
 {
 	if (CheckValuesExist(heading, variable))
@@ -261,6 +273,7 @@ std::string Config_GetString(const std::string &heading, const std::string &vari
 	}
 }
 
+// The yes or no a setting holds, or the default given if it is not there or is not a yes or no.
 bool Config_GetBool(const std::string &heading, const std::string &variable, bool defaultValue)
 {
 	// just treat it as a string I guess?
@@ -305,6 +318,7 @@ bool Config_GetBool(const std::string &heading, const std::string &variable, boo
 	return defaultValue;
 }
 
+// Sets a setting to yes or no.
 void Config_SetBool(const std::string &heading, const std::string &variable, bool newValue)
 {
 	if (CheckValuesExist(heading, variable))

@@ -1,5 +1,7 @@
-// fmvPixel.psh.glsl: shaders/fmvPixel.psh in GLSL, for the OpenGL renderer (3dc/render_gl.cpp, THE RULES FOR A GLSL FILE). Written 2026-12-15
-// for the AvP port.
+// fmvPixel.psh.glsl: Pixel half of the full-motion video: turns the video's Y, U and V planes into one colour.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/fmvPixel.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the films would show their raw planes, not colours.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/fmvPixel.psh.glsl for the effect fmv (made in avpx/renderer/shared/render_start.cpp).
 //
 // The films' pixel shader: a frame comes as three pictures of one number a pixel (Y, the brightness, on stage 0; U and V, the colour, on
 // stages 1 and 2), and this turns the three into one colour, with the same numbers as the HLSL. Each picture's one number is its first
@@ -38,16 +40,24 @@
  *
  */
 
+// Tex0: Tex0, Tex1, Tex2: the video's Y plane (brightness), U plane and V plane (the two colour planes), each its own 8-bit picture.
 uniform sampler2D Tex0;
+// Tex1: the video's U plane (one of its two colour planes), an 8-bit picture.
 uniform sampler2D Tex1;
+// Tex2: the video's V plane (the other colour plane), an 8-bit picture.
 uniform sampler2D Tex2;
 
+// vTexture0: where this corner is on the picture, from the vertex shader, blended across the triangle.
 in vec2 vTexture0;
+// vTexture1: where this corner is on the second picture, from the vertex shader, blended across the triangle.
 in vec2 vTexture1;
+// vTexture2: where this corner is on the third picture, from the vertex shader, blended across the triangle.
 in vec2 vTexture2;
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
+// main: Pixel half of the full-motion video: turns the video's Y, U and V planes into one colour.
 void main()
 {
 	vec3 pre;

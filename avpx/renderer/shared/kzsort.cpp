@@ -1,8 +1,8 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the list of visible level parts has room for one more than its limit, so 401 parts still draw without
 //   writing past the list
-// Modified 2026-11-23 by Melanikus (Drake) for the AvP port:
+// Modified 2026-11-23 for the AvP port:
 //   a module the level editor hides has its water left out too, as its shape is (DrawTheModulesWater)
 #include "3dc.h"
 #include "inline.h"
@@ -19,14 +19,23 @@
 #include "vdb.h"
 #include "static_scene.h"
 
+// ItemPointers: declared only: nothing defines or reads it.
 extern int *ItemPointers[maxpolyptrs];
+// ItemCount: declared only: nothing defines or reads it.
 extern int ItemCount;
+// NumOnScreenBlocks: how many objects this frame's list to draw holds (view.cpp).
 extern int NumOnScreenBlocks;
+// NumVertices: declared only: nothing defines or reads it.
 extern int NumVertices;
+// WireFrameMode: the game's wire-frame view.
 extern int WireFrameMode;
+// DrawingAReflection: the mirror's reflection is being drawn now (view.cpp).
 extern int DrawingAReflection;
+// ToyShadowsInMirror: the reflection is drawn with the per-pixel lights too.
 extern int ToyShadowsInMirror;
+// OnScreenBlockList: this frame's objects to draw (view.cpp).
 extern DISPLAYBLOCK *OnScreenBlockList[];
+// Player: the player's own object.
 extern DISPLAYBLOCK *Player;
 extern int EditorHiddenCount;                               // d3d_render.cpp: how many things the level editor hides (always none in the game)
 extern bool EditorBlockIsHidden(const DISPLAYBLOCK *block);   // d3d_render.cpp: whether the level editor hides this one
@@ -34,8 +43,8 @@ extern bool EditorBlockIsHidden(const DISPLAYBLOCK *block);   // d3d_render.cpp:
 // A MODULE'S WATER, drawn only when the module itself is. The game draws a level's water right after a module's own shape (D3D_DrawWaterTest:
 // genshd1's pool, for its module "05"). The level editor can hide a module (R_SetEditorHiddenBlocks), and AddShape then leaves the module's shape
 // out; here its water is left out too. Before 2026-11-23 the water was drawn for a hidden module as well: the editor's plot preview, which hides
-// every module but the one being planned, showed genshd1's pool on its own, as a flat grey speckled patch over that module (the owner's "grey
-// square"). The game hides nothing, so in the game the water is drawn exactly as before.
+// every module but the one being planned, showed genshd1's pool on its own, as a flat grey speckled patch over that module (a
+// grey square). The game hides nothing, so in the game the water is drawn exactly as before.
 static void DrawTheModulesWater(DISPLAYBLOCK *moduleBlock, MODULE *modulePtr)
 {
 	if (EditorHiddenCount && EditorBlockIsHidden(moduleBlock))
@@ -46,13 +55,16 @@ static void DrawTheModulesWater(DISPLAYBLOCK *moduleBlock, MODULE *modulePtr)
 	D3D_DrawWaterTest(modulePtr);
 }
 
+// KItemList: the polygons gathered to draw, each with its sort key.
 struct KItem KItemList[maxpolyptrs];
 
 // The room for the editor, which shows a whole level at once: the biggest stock level has 608 modules (Nost03_M), so 1024 is room for any of
 // them. The game draws at most MAX_NUMBER_OF_VISIBLE_MODULES, as always, unless the editor asks for more (KRender_AllowManyModules).
 #define EDITOR_MOST_VISIBLE_MODULES 1024
+// mostVisibleModules: the most modules drawn in a frame: the game's 400, or the editor's 1024 (KRender_AllowManyModules).
 static int mostVisibleModules = MAX_NUMBER_OF_VISIBLE_MODULES;
 
+// KRender_AllowManyModules: see kzsort.h.
 void KRender_AllowManyModules(bool on)
 {
 	mostVisibleModules = on ? EDITOR_MOST_VISIBLE_MODULES : MAX_NUMBER_OF_VISIBLE_MODULES;
@@ -60,14 +72,22 @@ void KRender_AllowManyModules(bool on)
 
 // one entry more than the most: KRenderItems draws up to the most + 1 modules (see its limit test)
 static struct KObject VisibleModules[EDITOR_MOST_VISIBLE_MODULES + 1];
+// VisibleModules2: the second list the merge sort of the modules writes into.
 static struct KObject VisibleModules2[EDITOR_MOST_VISIBLE_MODULES + 1];
+// SortedModules: whichever of the two lists holds the modules sorted.
 static struct KObject *SortedModules;
+// VisibleObjects: this frame's objects to draw, with their sort keys.
 static struct KObject VisibleObjects[maxdisplayblocks];
 
+// SetFogDistance: declared only: nothing defines or reads it.
 void SetFogDistance(int fogDistance);
+// ReflectObject: mirrors an object across the mirror's axis (view.cpp).
 void ReflectObject(DISPLAYBLOCK *dPtr);
+// ClearTranslucentPolyList: empties the list of see-through polygons (kshape.cpp).
 void ClearTranslucentPolyList(void);
+// RenderPlayersImageInMirror: the player's own body in the mirror (avpx/engine/network/pldnet.cpp).
 void RenderPlayersImageInMirror(void);
+// AddHierarchicalShape: adds an object made of parts to the frame (kshape.cpp).
 void AddHierarchicalShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr);
 
 
@@ -76,6 +96,7 @@ void AddHierarchicalShape(DISPLAYBLOCK *dptr, VIEWDESCRIPTORBLOCK *VDB_Ptr);
 *****************************KJL*/
 int *MorphedObjectPointsPtr=0;
 
+// MergeItems: merges two lists of polygons sorted by key, n1 and n2 long, into dest.
 static void MergeItems(struct KItem *src1, int n1, struct KItem *src2, int n2, struct KItem *dest)
 {
 	/* merge the 2 sorted lists: at src1, length n1, and at src2, length n2, into dest */
@@ -115,6 +136,7 @@ static void MergeItems(struct KItem *src1, int n1, struct KItem *src2, int n2, s
 	}
 }
 
+// MergeObjects: the same for two lists of objects.
 static void MergeObjects(struct KObject *src1, int n1, struct KObject *src2, int n2, struct KObject *dest)
 {
 	/* merge the 2 sorted lists: at src1, length n1, and at src2, length n2, into dest */
@@ -154,6 +176,7 @@ static void MergeObjects(struct KObject *src1, int n1, struct KObject *src2, int
 	}
 }
 
+// SortModules: sorts the visible modules by their keys, a merge sort over the two lists, and points SortedModules at the result.
 void SortModules(unsigned int noOfItems)
 {
 	unsigned int partitionSize;
@@ -649,6 +672,7 @@ void KRenderItems(VIEWDESCRIPTORBLOCK *VDBPtr)
 	}
 }
 
+// PointIsInModule: whether a point of the world is inside a module's box.
 static int PointIsInModule(VECTORCH *pointPtr,MODULE *modulePtr)
 {
 	VECTORCH position = *pointPtr;
@@ -666,6 +690,7 @@ static int PointIsInModule(VECTORCH *pointPtr,MODULE *modulePtr)
 	return 0;
 }
 
+// RenderThisDisplayblock: adds one object to the frame, seen from the first view.
 void RenderThisDisplayblock(DISPLAYBLOCK *dbPtr)
 {
 /*
@@ -678,6 +703,7 @@ void RenderThisDisplayblock(DISPLAYBLOCK *dbPtr)
 	AddShape(dbPtr, VDBPtr);
 }
 
+// RenderThisHierarchicalDisplayblock: the same for an object made of parts, and its reflection when the mirror is on.
 void RenderThisHierarchicalDisplayblock(DISPLAYBLOCK *dbPtr)
 {
 /*

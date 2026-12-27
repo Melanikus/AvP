@@ -1,4 +1,4 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a sound can forget an address in memory that is about to go
 /* Patrick 5/6/97 -------------------------------------------------------------
   AvP sound management header
@@ -19,13 +19,15 @@
   priority may stop and displace sounds with the minimum priority, if the 
   maximum number of sounds is being played.
   -----------------------------------------------------------------------------*/
+// A sound's priority: the maximum one may stop and displace a minimum one when the most sounds are playing.
 typedef enum activesoundpriority
 {
 	ASP_Minimum,
 	ASP_Maximum,
-}ACTIVESOUNDPRIORITY;
+}ACTIVESOUNDPRIORITY;   // the name the game uses for it
 
 /* this is a structure for new 3d sound support */
+// What a sound heard in 3D needs: where it is, how fast it moves, and the inner and outer range it can be heard in.
 typedef struct sound3ddata
 {
 	VECTORCH position;
@@ -33,7 +35,7 @@ typedef struct sound3ddata
 	int inner_range;
 	int outer_range;
 	
-} SOUND3DDATA;
+} SOUND3DDATA;   // the name the game uses for it
 
 
 /* Patrick 5/6/97 --------------------------------------------------------------
@@ -60,6 +62,7 @@ typedef struct sound3ddata
   system.
   -----------------------------------------------------------------------------*/
 extern void SoundSys_Start(void);
+// Ends the sound system, if it was started: removes every sound, ends the platform's sound, switches off and forgets that it was started, so that SoundSys_Start starts it again.
 extern void SoundSys_End(void);
 /* Patrick 5/6/97 --------------------------------------------------------------
   The management function: cleans up sounds that have finished playing, and 
@@ -73,6 +76,7 @@ extern void SoundSys_Management(void);
   sound system remains initialised, but no sounds can be played until they are loaded. 
   -----------------------------------------------------------------------------*/
 extern void SoundSys_StopAll(void);
+// Stops every sound and then unloads any loaded sounds. The sound system stays started, but no sound can play until sounds are loaded.
 extern void SoundSys_RemoveAll(void);
 /* Patrick 5/6/97 --------------------------------------------------------------
   Switch On/Off: can be used to turn on\off sound. If turened off, al sounds
@@ -80,6 +84,7 @@ extern void SoundSys_RemoveAll(void);
   only succeeds if the sound system has been initialised succesfully.
   -----------------------------------------------------------------------------*/
 extern void SoundSys_SwitchOn(void);
+// Turns sound off: every sound stops and none is started until it is switched on again.
 extern void SoundSys_SwitchOff(void);
 /* Patrick 5/6/97 --------------------------------------------------------------
   IsOn returns true (1) if the sound system is currently switched on, 
@@ -98,8 +103,11 @@ extern void SoundSys_ChangeVolume(int volume);
 
 /* New fading functionality KJL 99/4/5 */
 extern void SoundSys_ResetFadeLevel(void);
+// Starts bringing the sound up to full volume.
 extern void SoundSys_FadeIn(void);
+// Starts fading the sound down.
 extern void SoundSys_FadeOut(void);
+// Starts fading the sound down fast.
 extern void SoundSys_FadeOutFast(void);
 
 
@@ -145,14 +153,21 @@ extern void Sound_Stop(int activeSoundNumber);
 
 // Some memory is about to be freed. A sound can hold the address of a number in whatever started it, to say when it has ended. Any sound holding an address inside this memory forgets it, and plays on.
 extern void Sound_ForgetAddressesInside(const void *start, size_t bytes);
+// Changes the volume of a playing sound, on an absolute scale where its original volume is the maximum. A handle that is not valid has no effect.
 extern void Sound_ChangeVolume(int activeSoundNumber, int volume);
+// Changes the pitch of a playing sound, as a shift from its base pitch. A handle that is not valid has no effect.
 extern void Sound_ChangePitch(int activeSoundNumber, int pitch);
+// Moves a playing 3D sound to a new place in the world.
 extern void Sound_Update3d(int activeSoundNumber, VECTORCH* posn);
+// Gives a playing sound new 3D data: its place, speed and ranges.
 extern void Sound_UpdateNew3d(int activeSoundNumber, SOUND3DDATA * s3d);
+// How many sounds are playing now.
 extern unsigned int SoundNumActiveVoices();
 
 
+// Reads a sound's state from the next block of the save, if it is a sound state block: checks its size and name and, for a 3D sound, that its place and speed are in the level, and starts the saved sound again with its saved volume, pitch, position and flags, giving its handle in soundHandle.
 extern void Load_SoundState(int* soundHandle);
+// Writes a sound's state into the save: a bare header when the handle says no sound is playing, otherwise the block with the sound's file name after it.
 extern void Save_SoundState(int* soundHandle);
 
 #endif

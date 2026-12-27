@@ -11,6 +11,8 @@
 // (render_gl.cpp, modified 2026-12-15 for the AvP port) is built on these same names, so the game's own files are built once for both
 // programs: it defines RendererThing in its own file, as the bytes of a buffer or the layout of a buffer's corners, and nothing else sees inside.
 //
+// WITHOUT IT the game's shader pool and buffers could not name a renderer's things when there is no Direct3D 9. READ FIRST: r_VertexBuffer, then r_VertexShader.
+//
 // This file includes no graphics header and no system header, so it builds the same on every system.
 
 #ifndef RENDER_NULL_HANDLES_H
@@ -27,6 +29,7 @@ struct r_VertexBuffer
 {
 	RendererThing *vertexBuffer;
 
+	// Starts with no buffer
 	r_VertexBuffer()
 	{
 		vertexBuffer = 0;
@@ -38,6 +41,7 @@ struct r_IndexBuffer
 {
 	RendererThing *indexBuffer;
 
+	// Starts with no buffer
 	r_IndexBuffer()
 	{
 		indexBuffer = 0;
@@ -46,6 +50,7 @@ struct r_IndexBuffer
 
 // A picture, and a description of what each corner carries
 typedef RendererThing *r_Texture;
+// A layout's handle: a pointer the game keeps, compares with 0 and hands back
 typedef RendererThing *r_vertexDeclaration;
 
 // A vertex shader: the small program that places each corner on the screen
@@ -59,6 +64,7 @@ struct r_VertexShader
 	std::string              shaderName;
 	std::vector<const char *> constantsArray;
 
+	// Starts not valid, with nothing made
 	r_VertexShader()
 	{
 		isValid = false;
@@ -79,6 +85,7 @@ struct r_PixelShader
 	std::string              shaderName;
 	std::vector<const char *> constantsArray;
 
+	// Starts not valid, with nothing made
 	r_PixelShader()
 	{
 		isValid = false;

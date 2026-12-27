@@ -1,5 +1,5 @@
-// The sniper rifle. The game takes this from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new. Written 2026-11-06 by Melanikus for the AvP port.
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// The sniper rifle. The game takes this from MelPyth M5 by Mupp. Only how it behaves was read from that mod, and this is written new. Written 2026-11-06 for the AvP port.
+// Modified 2026-11-07 for the AvP port:
 //   declarations written so the security scanner can read this file (CODING-STANDARD.md, rule 1)
 //
 // weapon_sniper_sums.h says how the rifle is used, how far it zooms and what follows what. This file joins that to the game:
@@ -26,11 +26,17 @@
 
 #include <string.h>
 
+// Defined in weapons.cpp: the display block of the gun in the player's hands.
 extern DISPLAYBLOCK PlayersWeapon;
+// Defined in weapons.cpp: the controller of the animated model of the gun in the player's hands.
 extern HMODELCONTROLLER PlayersWeaponHModelController;
+// Defined in kshape.cpp: how much the view is zoomed: 1 for none, and less the further in a scope or a zoom has it.
 extern float CameraZoomScale;
+// Defined in psndproj.cpp: set to 1 when the player has made a noise that others may hear, for the frame.
 extern int playerNoise;
+// Defined in io.cpp: how long the last frame took, in the game's time where 65536 is a second, at the speed the game is running.
 extern int NormalFrameTime;
+// FireNonAutomaticWeapon: Defined in weapons.cpp: fires a gun one shot at a time, from the rows of the weapon and its ammunition, and gives 1 when it fired.
 extern int FireNonAutomaticWeapon(PLAYER_WEAPON_DATA *weaponPtr);
 
 // The moves on the rifle's model that have no name of their own. The scope's two are filed under the Predator's kind of move.
@@ -41,6 +47,7 @@ enum
 	kSniperScopeLoweringMove = 6
 };
 
+// The rifle's state: its zoom, whether the scope is up and what it is waiting to do. It goes into a save.
 static SniperRifleState Rifle;
 
 // Whether secondary fire was held last frame, because a press and a hold do different things
@@ -72,21 +79,25 @@ void Sniper_Recoil(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// Sniper_Reload: The state of reloading: plays the model's loading move.
 void Sniper_Reload(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Sniper_Play(HMSQT_MarineHUD, (int)MHSS_Standard_Reload, ONE_FIXED);
 }
 
+// Sniper_SwapIn: The state of bringing the rifle up: plays the model's move for coming in.
 void Sniper_SwapIn(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Sniper_Play(HMSQT_MarineHUD, (int)MHSS_Come, ONE_FIXED * 7 / 10);
 }
 
+// Sniper_SwapOut: The state of putting the rifle away: plays the model's move for going out.
 void Sniper_SwapOut(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Sniper_Play(HMSQT_MarineHUD, (int)MHSS_Go, ONE_FIXED / 2);
 }
 
+// Sniper_Bolt: The state of working the bolt: plays the move, and when it reaches its mark, the spent case flies out if there is one.
 void Sniper_Bolt(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Sniper_Play(HMSQT_MarineHUD, (int)MHSS_Tertiary_Fire, ONE_FIXED * 7 / 10);
@@ -99,11 +110,13 @@ void Sniper_Bolt(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// Sniper_ScopeRising: The state of the scope coming up: plays the model's move for it.
 void Sniper_ScopeRising(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Sniper_Play(kSniperScopeMoveKind, kSniperScopeRisingMove, ONE_FIXED / 10);
 }
 
+// Sniper_ScopeLowering: The state of the scope coming down: plays the model's move for it.
 void Sniper_ScopeLowering(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Sniper_Play(kSniperScopeMoveKind, kSniperScopeLoweringMove, ONE_FIXED / 10);
@@ -134,6 +147,7 @@ static void Sniper_SoundIfAimingAtAHead(void)
 	}
 }
 
+// FireSniperRifle: Fires the rifle: plays the shot's sound, counts the player as having made a noise, adds the head sound if aimed at a head, and then fires as any gun that fires one shot at a time.
 int FireSniperRifle(PLAYER_WEAPON_DATA *weaponPtr)
 {
 	Sniper_SoundIfAimingAtAHead();
@@ -175,6 +189,7 @@ static enum SniperStep Sniper_StepOfState(int state)
 	}
 }
 
+// Sniper_GoTo: Puts the weapon into the state that goes with a step of the rifle's.
 static void Sniper_GoTo(PLAYER_WEAPON_DATA *weaponPtr, enum SniperStep step)
 {
 	switch (step)
@@ -222,15 +237,17 @@ static void Sniper_GoTo(PLAYER_WEAPON_DATA *weaponPtr, enum SniperStep step)
 	}
 }
 
+// Sniper_AtPlayerStart: Resets the rifle when a player starts, with the view back to no zoom, for the player may have died looking through the scope.
 static void Sniper_AtPlayerStart(void)
 {
 	SniperRifle_Start(&Rifle);
 	SecondaryWasHeld = 0;
 
-	// He may have died looking through the scope
+	// The player may have died looking through the scope
 	CameraZoomScale = 1.0f;
 }
 
+// Sniper_EveryFrame: Every frame while the rifle is held: moves the zoom for the step, sets the view's zoom, slows the player the more it is zoomed, and when idle, starts the scope or a reload as the rifle's own rules say. Gives 1 when the frame was dealt with here.
 static int Sniper_EveryFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	PLAYER_STATUS *const playerStatusPtr = (PLAYER_STATUS *)playerStatus;
@@ -245,7 +262,7 @@ static int Sniper_EveryFrame(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	Sniper_MoveZoom(&Rifle, step, NormalFrameTime);
 	CameraZoomScale = SniperZoom_ViewScale(Rifle.zoom);
 
-	// The further it's zoomed, the slower he goes. With no zoom this leaves his speed alone, so firing's own slowdown still works.
+	// The further it's zoomed, the slower the player goes. With no zoom this leaves the player's speed alone, so firing's own slowdown still works.
 	if (Rifle.zoom > kSniperLeastZoom)
 	{
 		playerStatusPtr->Encumberance.MovementMultiple = SniperZoom_Slowed(twPtr->Encum_Idle.MovementMultiple, kSniperFullZoomMoving, Rifle.zoom);
@@ -315,6 +332,7 @@ static void Sniper_StateBegan(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// Sniper_MayLeaveState: Whether the rifle's state may end now, by the rifle's own rules for its steps (the trigger let go, secondary fire let go, the zoom reached). Gives 1 if so.
 static int Sniper_MayLeaveState(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	PLAYER_STATUS const *const playerStatusPtr = (PLAYER_STATUS const *)playerStatus;
@@ -325,6 +343,7 @@ static int Sniper_MayLeaveState(void *playerStatus, PLAYER_WEAPON_DATA *weaponPt
 	return SniperStep_MayEnd(&Rifle, Sniper_StepOfState((int)weaponPtr->CurrentState), primaryHeld, secondaryHeld) ? 1 : 0;
 }
 
+// Sniper_StateEnded: When a state's time is up: after a shot, a reload, the bolt, the scope rising or lowering and the zooms, goes to the next step by the rifle's own rules, and a reload fills the rifle from the spares. Gives 1 when the rifle dealt with it, and 0 when the common code should go on.
 static int Sniper_StateEnded(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	PLAYER_STATUS const *const playerStatusPtr = (PLAYER_STATUS const *)playerStatus;
@@ -337,7 +356,7 @@ static int Sniper_StateEnded(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 
 		case WEAPONSTATE_RELOAD_PRIMARY:
 		{
-			// It fills up from his spares, which this rifle counts as single rounds
+			// It fills up from the player's spares, which this rifle counts as single rounds
 			int const taken = Sniper_RoundsToLoad(weaponPtr->PrimaryRoundsRemaining,
 				(unsigned int)TemplateAmmo[TemplateWeapon[weaponPtr->WeaponIDNumber].PrimaryAmmoID].AmmoPerMagazine, weaponPtr->PrimaryMagazinesRemaining);
 
@@ -387,6 +406,7 @@ static int Sniper_DrawGun(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	return Rifle.scopeIsUp ? 0 : 1;
 }
 
+// Sniper_DrawOverHud: Draws the scope over the screen while it is up.
 static void Sniper_DrawOverHud(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	if (Rifle.scopeIsUp)
@@ -395,11 +415,13 @@ static void Sniper_DrawOverHud(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr
 	}
 }
 
+// Sniper_OwnStateIsGood: Whether a saved copy of the rifle's state can be used (the hook's name for SniperRifle_StateIsGood). Gives 1 if so.
 static int Sniper_OwnStateIsGood(const void *state)
 {
 	return SniperRifle_StateIsGood((SniperRifleState const *)state) ? 1 : 0;
 }
 
+// What the sniper rifle gives the common weapon code: its start, its every-frame part, its state-began, may-leave and state-ended parts, how the gun and the scope are drawn, its state and its size for a save and the check of a saved copy. Its spares are single rounds.
 const WEAPON_HOOKS Sniper_Hooks =
 {
 	Sniper_AtPlayerStart,

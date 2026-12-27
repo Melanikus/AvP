@@ -1,7 +1,7 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   temporary text objects are let go automatically when the code using them ends, instead of by hand
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   a typed number is kept in range before it's worked out, so no number anyone types can go wrong in the sum (console_value.h)
 //   a variable can be refused in some games, such as TIMESCALE in a network game
 /*******************************************************************
@@ -41,6 +41,7 @@
 	class ConsoleVariable_Simple_Int : public ConsoleVariable
 	{
 	public:
+		// ConsoleVariable_Simple_Int::ConsoleVariable_Simple_Int: Makes the variable tied to the whole number Value_ToUse.
 		ConsoleVariable_Simple_Int
 		(
 			int& Value_ToUse,
@@ -51,21 +52,28 @@
 			bool Cheat = false
 		);
 
+		// ConsoleVariable_Simple_Int::GetValue: Gives the whole number's value (defined further down).
 		int GetValue(void) const;
+		// ConsoleVariable_Simple_Int::SetValue: Sets the whole number, kept between the smallest and the largest value (defined further down).
 		void SetValue(int Val_New);
+		// ConsoleVariable_Simple_Int::SetValue: Sets the whole number from a decimal: kept in range while it is still a decimal, then made whole; "not a number" leaves it as it was (defined further down).
 		void SetValue(float Val_New);
 
 	private:
+		// ConsoleVariable_Simple_Int::MakeRangeString: Gives a new string that says the smallest and largest value (defined further down).
 		SCString* MakeRangeString(void);
+		// ConsoleVariable_Simple_Int::MakeValueString: Gives a new string that says a value (defined further down).
 		SCString* MakeValueString(int Val);
 
 	private:
 		int& theValue;
 	};
 
+	// A console variable that is directly a fixed-point variable of the game, shown as a decimal.
 	class ConsoleVariable_Simple_FixP : public ConsoleVariable
 	{
 	public:
+		// ConsoleVariable_Simple_FixP::ConsoleVariable_Simple_FixP: Makes the variable tied to the fixed-point number Value_ToUse, with its smallest and largest value in fixed point.
 		ConsoleVariable_Simple_FixP
 		(
 			int& Value_ToUse,
@@ -76,14 +84,20 @@
 			bool Cheat = false
 		);
 
+		// ConsoleVariable_Simple_FixP::GetValue: Gives the fixed-point number's value (defined further down).
 		int GetValue(void) const;
+		// ConsoleVariable_Simple_FixP::SetValue: Sets the number to a whole number of units (times ONE_FIXED, worked out in numbers big enough for any whole number, then kept in range) (defined further down).
 		void SetValue(int Val_New);
+		// ConsoleVariable_Simple_FixP::SetValue: Sets the number from a decimal: times ONE_FIXED, kept in range while it is still a decimal, then made whole; "not a number" leaves it as it was (defined further down).
 		void SetValue(float Val_New);
 
 	private:
+		// ConsoleVariable_Simple_FixP::MakeRangeString: Gives a new string that says the smallest and largest value as decimals (defined further down).
 		SCString* MakeRangeString(void);
+		// ConsoleVariable_Simple_FixP::MakeValueString: Gives a new string that says a value as a decimal (defined further down).
 		SCString* MakeValueString(int Val);
 
+		// ConsoleVariable_Simple_FixP::FixP2Float: Turns a fixed-point number into a decimal one.
 		static float FixP2Float(int FixP)
 		{
 			return
@@ -155,6 +169,7 @@
 	);
 }
 
+// ConsoleVariable::~ConsoleVariable: Lets go of the help line and takes the variable off the list.
 ConsoleVariable::~ConsoleVariable()
 {
 	pSCString_Description->R_Release();
@@ -165,7 +180,7 @@ ConsoleVariable::~ConsoleVariable()
 
 /*static*/ bool ConsoleVariable :: Process( ProjChar* pProjCh_In )
 {
-	// used for proccesing input text.  Could decide that the user
+	// used for proccesing input text.  Could decide that the player
 	// was requesting the value of a variable, or was setting a new
 	// value etc; if so, acts accordingly.
 	// return value = was any processing performed?
@@ -363,6 +378,7 @@ void ConsoleVariable :: Display(void)
 }
 
 
+// ConsoleVariable::ProcessSetValue: Sets a whole number typed at the console and says what it changed on the screen, unless the variable is refused now.
 void ConsoleVariable :: ProcessSetValue
 (
 	int Val_New
@@ -383,6 +399,7 @@ void ConsoleVariable :: ProcessSetValue
 	OutputResultOfSetValue( OldValue );
 }
 
+// ConsoleVariable::ProcessSetValue: Sets a decimal typed at the console and says what it changed on the screen, unless the variable is refused now.
 void ConsoleVariable :: ProcessSetValue
 (
 	float Val_New
@@ -403,12 +420,14 @@ void ConsoleVariable :: ProcessSetValue
 	OutputResultOfSetValue( OldValue );
 }
 
+// ConsoleVariable::RefuseWhen: Makes the variable refuse to be changed whenever the function refusedNow says so, giving the reason pProjCh_Why on the screen.
 void ConsoleVariable :: RefuseWhen(bool (*refusedNow)(void), ProjChar* pProjCh_Why)
 {
 	pRefusedNow = refusedNow;
 	pProjCh_RefusedWhy = pProjCh_Why;
 }
 
+// ConsoleVariable::IsRefusedNow: Says whether the variable cannot be changed now; if so, the reason is shown on the screen.
 bool ConsoleVariable :: IsRefusedNow(void)
 {
 	if (pRefusedNow == 0 || !pRefusedNow())
@@ -421,6 +440,7 @@ bool ConsoleVariable :: IsRefusedNow(void)
 	return true;
 }
 
+// ConsoleVariable::OutputResultOfSetValue: Shows the old and the new value on the screen after a variable was set.
 void ConsoleVariable :: OutputResultOfSetValue( int OldVal )
 {
 	int NewValue = GetValue();
@@ -498,11 +518,13 @@ ConsoleVariable_Simple_Int :: ConsoleVariable_Simple_Int
 	}
 }
 
+// ConsoleVariable_Simple_Int::GetValue: Gives the whole number's value.
 int ConsoleVariable_Simple_Int :: GetValue(void) const
 {
 	return theValue;
 }
 
+// ConsoleVariable_Simple_Int::SetValue: Sets the whole number, kept between the smallest and the largest value.
 void ConsoleVariable_Simple_Int :: SetValue(int Val_New)
 {
 	// Ensure bounded:
@@ -519,6 +541,7 @@ void ConsoleVariable_Simple_Int :: SetValue(int Val_New)
 	theValue = Val_New;
 }
 
+// ConsoleVariable_Simple_Int::SetValue: Sets the whole number from a decimal, kept between the smallest and the largest value; not a number leaves it as it was.
 void ConsoleVariable_Simple_Int :: SetValue(float Val_New_F )
 {
 	// Kept in range while it's still a decimal, then made whole. "Not a number" leaves the value as it was.
@@ -576,6 +599,7 @@ SCString* ConsoleVariable_Simple_Int :: MakeRangeString(void)
 	return pSCString_Return;
 }
 
+// ConsoleVariable_Simple_Int::MakeValueString: Gives a new string that says a value.
 SCString* ConsoleVariable_Simple_Int :: MakeValueString(int Val)
 {
 	return new SCString
@@ -585,6 +609,7 @@ SCString* ConsoleVariable_Simple_Int :: MakeValueString(int Val)
 }
 
 
+// ConsoleVariable_Simple_FixP::ConsoleVariable_Simple_FixP: Makes the variable tied to the fixed-point number Value_ToUse, with its smallest and largest value in fixed point.
 ConsoleVariable_Simple_FixP :: ConsoleVariable_Simple_FixP
 (
 	int& Value_ToUse,
@@ -614,17 +639,20 @@ ConsoleVariable_Simple_FixP :: ConsoleVariable_Simple_FixP
 	}
 }
 
+// ConsoleVariable_Simple_FixP::GetValue: Gives the fixed-point number's value.
 int ConsoleVariable_Simple_FixP :: GetValue(void) const
 {
 	return theValue;
 }
 
+// ConsoleVariable_Simple_FixP::SetValue: Sets the number to a whole number of units (times ONE_FIXED, worked out in numbers big enough for any whole number, then kept in range).
 void ConsoleVariable_Simple_FixP :: SetValue(int Val_New)
 {
 	// A whole number of units times ONE_FIXED, worked out in numbers big enough for any int, then kept in range
 	theValue = ConsoleValue_WholeAsFixed(Val_New, MinVal, MaxVal);
 }
 
+// ConsoleVariable_Simple_FixP::SetValue: Sets the number from a decimal of units (times ONE_FIXED, kept in range while still a decimal, then made whole); not a number leaves it as it was.
 void ConsoleVariable_Simple_FixP :: SetValue(float Val_New_F )
 {
 	// Times ONE_FIXED and kept in range while it's still a decimal, then made whole. "Not a number" leaves the value as it was.
@@ -682,6 +710,7 @@ SCString* ConsoleVariable_Simple_FixP :: MakeRangeString(void)
 	return pSCString_Return;
 }
 
+// ConsoleVariable_Simple_FixP::MakeValueString: Gives a new string that says a value as a decimal.
 SCString* ConsoleVariable_Simple_FixP::MakeValueString(int Val)
 {
 	return new SCString(FixP2Float(Val));

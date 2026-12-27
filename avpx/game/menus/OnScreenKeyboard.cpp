@@ -43,34 +43,35 @@
 	- xbox specific graphics to indicate press B to go back, A to select..
 */
 
-static int Osk_GetCurrentLocation();
-static std::string Osk_GetKeyLabel(uint32_t buttonIndex);
+static int Osk_GetCurrentLocation();   // the selected key's place in keyVector
+static std::string Osk_GetKeyLabel(uint32_t buttonIndex);   // the label of the key at a block, in capitals while Shift or Caps Lock is on for a one-letter key
 
 #ifdef _XBOX
-extern void AddKeyToQueue(char virtualKeyCode);
+extern void AddKeyToQueue(char virtualKeyCode);   // an Xbox build's own, which nothing here defines (only built with _XBOX)
 #endif
 
-static int currentRow = 0;
-static int currentColumn = 0;
+static int currentRow = 0;   // the row of the selected key
+static int currentColumn = 0;   // its column
 
-static int currentValue = 0;
+static int currentValue = 0;   // the selected key's place in keyVector (the left block of a wide key)
 
-static uint16_t osk_x = 320;
-static const uint16_t osk_y = 280;
-static uint16_t oskWidth  = 400;
-static uint16_t oskHeight = 200;
+static uint16_t osk_x = 320;   // where the keyboard is drawn across (centred when drawn)
+static const uint16_t osk_y = 280;   // where it is drawn down
+static uint16_t oskWidth  = 400;   // its width, worked out by Osk_Init
+static uint16_t oskHeight = 200;   // its height, worked out by Osk_Init
 
-static const uint8_t keyWidth  = 30;
-static const uint8_t keyHeight = 30;
+static const uint8_t keyWidth  = 30;   // the width of one block of a key
+static const uint8_t keyHeight = 30;   // a key's height
 
-static const uint8_t space_between_keys  = 3;
-static const uint8_t outline_border_size = 1;
-static const uint8_t indent_space = 5;
+static const uint8_t space_between_keys  = 3;   // the gap between keys
+static const uint8_t outline_border_size = 1;   // the width of a key's outline
+static const uint8_t indent_space = 5;   // the gap round the edge of the keyboard
 
-static const uint8_t nVerticalKeys   = 5;
-static const uint8_t nHorizontalKeys = 12;
-static const uint8_t nKeys = nVerticalKeys * nHorizontalKeys;
+static const uint8_t nVerticalKeys   = 5;   // how many rows of keys
+static const uint8_t nHorizontalKeys = 12;   // how many blocks across each row
+static const uint8_t nKeys = nVerticalKeys * nHorizontalKeys;   // how many blocks in all
 
+// One block of a key on the keyboard: a wide key is one entry for each block it covers.
 struct ButtonStruct
 {
 	uint32_t	nWidthBlocks;
@@ -80,19 +81,20 @@ struct ButtonStruct
 	uint32_t	stringID;
 	bool		isBlank;
 };
-std::vector<ButtonStruct> keyVector;
+std::vector<ButtonStruct> keyVector;   // the keyboard's blocks, row after row
 
 // we store our strings seperately and index using the stringID (to avoid duplicates)
 std::vector<std::string> stringVector;
 
-static bool isActive = false;
-static bool isInitialised = false;
+static bool isActive = false;   // the keyboard is up (never: Osk_Activate returns at once)
+static bool isInitialised = false;   // its keys have been made
 
-static bool shift = false;
-static bool capsLock = false;
+static bool shift = false;   // the next letter is a capital
+static bool capsLock = false;   // every letter is a capital
 
-static uint32_t buttonID = 0;
+static uint32_t buttonID = 0;   // the next key's number, for its label in stringVector
 
+// Adds a key labelled buttonLabel, nWidthBlocks wide: its label kept once in stringVector, and one entry in keyVector for each block.
 template <class T> void Osk_AddKey(T buttonLabel, uint32_t nWidthBlocks)
 {
 	ButtonStruct newButton = {0};
@@ -129,6 +131,7 @@ template <class T> void Osk_AddKey(T buttonLabel, uint32_t nWidthBlocks)
 	buttonID++;
 }
 
+// Switched off: it returns at once. It would make the keyboard's 60 blocks (digits and Done; letters with Shift and Caps Lock; Backspace and Symbols; Space and the arrows) and its size.
 void Osk_Init()
 {
 	// disable for now
@@ -189,6 +192,7 @@ void Osk_Init()
 	isInitialised = true;
 }
 
+// Switched off: it returns at once. It would draw the keyboard while it is up, the selected key lit.
 void Osk_Draw()
 {
 	// disable for now
@@ -250,11 +254,13 @@ void Osk_Draw()
 	}
 }
 
+// Whether the keyboard is up: never, as it is switched off.
 bool Osk_IsActive()
 {
 	return isActive; // sort this later to only appear for text entry on xbox
 }
 
+// The label of the key at a block, in capitals while Shift or Caps Lock is on for a one-letter key.
 std::string Osk_GetKeyLabel(uint32_t buttonIndex)
 {
 	// quick test for shift and caps lock..
@@ -270,6 +276,7 @@ std::string Osk_GetKeyLabel(uint32_t buttonIndex)
 	return stringVector.at(keyVector.at(buttonIndex).stringID);
 }
 
+// Switched off: it returns at once. It would make the keys on first use and put the keyboard up.
 void Osk_Activate()
 {
 	// disable for now
@@ -282,6 +289,7 @@ void Osk_Activate()
 	isActive = true;
 }
 
+// Switched off: it returns at once. It would take the keyboard down.
 void Osk_Deactivate()
 {
 	// disable for now
@@ -290,6 +298,7 @@ void Osk_Deactivate()
 	isActive = false;
 }
 
+// The key the selected key stands for: Done is Enter, Backspace and Space themselves, Shift and Caps Lock change the letters, a letter or digit is itself (Shift lasting one letter); the rest give nothing.
 KEYPRESS Osk_HandleKeypress()
 {
 	std::string buttonLabel = Osk_GetKeyLabel(Osk_GetCurrentLocation());
@@ -367,11 +376,13 @@ KEYPRESS Osk_HandleKeypress()
 	return newKeypress;
 }
 
+// The selected key's place in keyVector.
 static int Osk_GetCurrentLocation()
 {
 	return currentValue;
 }
 
+// Moves the selection to the key on the left, round to the row's end, past blank keys.
 void Osk_MoveLeft()
 {
 	// where are we now?
@@ -413,6 +424,7 @@ void Osk_MoveLeft()
 	currentValue -= keyVector.at(currentValue).positionOffset;
 }
 
+// Moves the selection to the key on the right, round to the row's start, past blank keys.
 void Osk_MoveRight()
 {
 	// where are we now?
@@ -455,6 +467,7 @@ void Osk_MoveRight()
 	currentValue -= keyVector.at(currentValue).positionOffset;
 }
 
+// Moves the selection up a row, round to the bottom, past blank keys.
 void Osk_MoveUp()
 {
 	currentRow--;
@@ -486,6 +499,7 @@ void Osk_MoveUp()
 	currentValue -= keyVector.at(currentValue).positionOffset;
 }
 
+// Moves the selection down a row, round to the top, past blank keys.
 void Osk_MoveDown()
 {
 	currentRow++;

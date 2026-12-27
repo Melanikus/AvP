@@ -6,8 +6,8 @@
 // (GlobalFrameCounter), the file has the same name, and the log says the same line, so a Direct3D run and an OpenGL run asked for the same frame give two pictures of it side
 // by side, which a picture taken at so many seconds can't (each program is at its own frame by then).
 //
-// THE SAVING is the game's own (screen_save_gl.h): it reads the frame back, makes the PNG and writes it as a new file, and is given a path. Hudson saves its pictures with it
-// too. (Modified 2026-12-18 for the AvP port: this called Hudson's save, so a developer's tool ran Hudson's code with no run, which tools/check-hudson-asleep.ps1 refuses.)
+// THE SAVING is the game's own (screen_save_gl.h): it reads the frame back, makes the PNG and writes it as a new file, and is given a path. The run tool (hudson.cpp) saves its pictures with it
+// too. (Modified 2026-12-18 for the AvP port: this called the run tool's save, so a developer's tool ran the run tool's code with no run, which tools/check-hudson-asleep.ps1 refuses.)
 
 #include "3dc.h"
 #include "render_seam.h"
@@ -18,8 +18,10 @@
 #include <stdio.h>
 #include <string>
 
+// The count of frames the game has drawn, the one render_compare.cpp counts by
 extern int GlobalFrameCounter;
 
+// Called by FlipBuffers right before the frame is shown: when this is the frame asked for (or every Kth), saves the screen as a PNG named for the frame and says so in the log
 void RenderSeam_ScreenBeforeItsShown()
 {
 	bool const asked = (RenderSeam_ScreenAt > 0 && GlobalFrameCounter == RenderSeam_ScreenAt) ||

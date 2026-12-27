@@ -29,7 +29,9 @@ struct GLPicture;
 
 // The most a side of a picture may be, the most smaller copies it may have, and the most memory (all its copies, in the game's byte order) it may take
 static const uint32_t kGLPictureMostSide = 16384;
+// The most smaller copies a picture may have
 static const uint32_t kGLPictureMostLevels = 15;
+// The most memory all the copies of one picture may take together, in the game's byte order
 static const uint64_t kGLPictureMostBytes = 512ull * 1024 * 1024;
 
 // Makes a picture of width x height at 8, 16 or 32 bits a pixel with levels copies (1 is the picture alone). Its sides are rounded up to a power of two unless
@@ -55,7 +57,9 @@ uint32_t GLPicture_Name(const GLPicture *picture);
 
 // What was really made: the sides it has, and how many bits a pixel
 uint32_t GLPicture_RealWidth(const GLPicture *picture);
+// The height the picture really has after rounding up; 0 when there is no picture
 uint32_t GLPicture_RealHeight(const GLPicture *picture);
+// How many copies the picture has (1 is the picture alone); 0 when there is no picture
 uint32_t GLPicture_Levels(const GLPicture *picture);
 
 // The bytes of one copy (0 is the picture), to write, and the bytes from one row to the next. False for a copy it hasn't, or one locked already.

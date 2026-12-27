@@ -1,4 +1,10 @@
-// underwaterEase.psh.glsl: shaders/underwaterEase.psh in GLSL, the place's tone eased (3dc/render_gl_underwater.cpp). Written 2026-12-15 for the AvP port. The HLSL file says the same
+// underwaterEase.psh.glsl: Eases the under-water place's tone: the frame halved down to a few pixels, drawn over the last frames' by a share that follows the time, so the water's colour follows what is behind it without flicker.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/underwaterEase.psh, which says the maths and the reasons. Compared by a script: the numbers are the same except in this file only: 255x3 0.5 (counts of the same number written another way).
+// Without it, the tone would flicker as the eye moves.
+// Loaded by avpx/renderer/opengl/render_gl_underwater.cpp (the card layer, avpx/renderer/opengl/render_gl_card.cpp), drawn with avpx/shaders/glsl/avpx/underwater.vsh.glsl.
+// Written 2026-12-15 for the AvP port.
+//
+// underwaterEase.psh.glsl: avpx/shaders/hlsl/underwaterEase.psh in GLSL, the place's tone eased (avpx/renderer/opengl/render_gl_underwater.cpp). The HLSL file says the same
 // maths and says why: the frame, halved down to a few pixels each way, drawn over the last frames' with a share that follows the time, so the water's colour follows what is behind
 // it as the eye moves without flickering.
 //
@@ -10,14 +16,17 @@
 //
 // Tex3 is the newest picture, halved down; Tex4 the tone eased so far. Both are the card's own and the same size, read texel by texel (texelFetch), so no turning over is needed.
 
+// vTexture0: where this corner is on the picture, from the vertex shader, blended across the triangle.
 in vec2 vTexture0;
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
 uniform sampler2D Tex3;   // Newest
 uniform sampler2D Tex4;   // the tone eased so far
 uniform vec4 Take;        // x: how much of the newest to take this frame, 0 to 1; the rest stays as it was
 
+// main: Eases the under-water place's tone: the frame halved down to a few pixels, drawn over the last frames' by a share that follows the time, so the water's colour follows what is behind it without flicker.
 void main()
 {
 	ivec2 here = ivec2(gl_FragCoord.xy);

@@ -41,6 +41,7 @@
 		enum StatusPanelIndex; the earlier entries have greater priority.
 		*/
 
+	// Asks the status panel to go back off the screen, for when none of the buttons that choose a panel is down. Nothing defines it, and nothing calls it.
 	void STATPANE_NoRequestedPanel(void);
 		/*
 			Makes the status panel retreats off the screen; call if none of the buttons

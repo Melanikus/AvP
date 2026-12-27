@@ -292,8 +292,7 @@ std::vector<AlienWaysPolygon> AvPxSkyLevelWithDoor(int slot, const std::vector<A
 	return list;
 }
 
-// A MODULE'S LID COVERS NOTHING (asked for in these words, relayed 2026-12-23: "the "module height" little triangles", "Rain should ignore backfacing polygons on
-// the roof", "they set the "height" of an otherwise flat module"). The level's makers put small faces looking down at a flat outdoor module's box top, only to give
+// A MODULE'S LID COVERS NOTHING. The level's makers put small faces looking down at a flat outdoor module's box top, only to give
 // the module its height. The build-up's line from the sky has always gone on past such a lid (AvPxBuildUp_IsModuleLid: its rule, and the one test), so it rains
 // and snows on the ground under it. The cut took every drawn face that is not upright as a cover, the lid too, and cut its shadow out of the ground that is DRAWN:
 // snow and water that the build-up holds there were not shown. A run counted them on one level: 15 lids among 1155 covers, 170 m2 seen from above, 30 of the 874
@@ -613,8 +612,7 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		int const highFloor = hm.floor[lip.highCell];
 		bool found = false, edgeWalked = false;
 
-		// NO VEIL OFF THE BACK OF A CEILING (2026-12-23, asked about in these words, relayed: "there is an obscene number of large vertical water effect
-		// (beautiful, but wrong)"). In a level that is all indoors the line from above meets a room's one-sided ceiling from behind and takes it for a
+		// NO VEIL OFF THE BACK OF A CEILING (2026-12-23). In a level that is all indoors the line from above meets a room's one-sided ceiling from behind and takes it for a
 		// ground; the water's ground is not laid there (AvPxSnowCut_Make, below), and a sheet of water hung from that floor's edge would fall from nothing
 		// through the room. The one question both ask: AvPxBuildUp_FloorIsACeilingsBack
 		if (waterVeils && AvPxBuildUp_FloorIsACeilingsBack(highFloor))
@@ -904,8 +902,7 @@ static std::string MeshFingerprintLine(char const *which, int map, FloodSnow::Sn
 		+ " triangles, fingerprint " + hex;
 }
 
-// THE ONE WATER SURFACE (asked for in these words, relayed 2026-12-24: "we need to unify a single shader for falling walls, ground and specially a
-// covered+uncovered ground shader"). The water's ground was a mesh a sheet (below: the cut's open pieces and its covered pieces shared out between them by
+// THE ONE WATER SURFACE. The water's ground was a mesh a sheet (below: the cut's open pieces and its covered pieces shared out between them by
 // cells), so wherever a floor went from under the sky in under a roof the drawing changed mesh. Here it is made as ONE mesh:
 //   - every floor is laid WHOLE, from its own outline: for water the ground is the floor, whether the sky reaches it or not, so none of the cut's pieces is
 //     used and no cover's line lies inside the mesh. A ceiling's back is left out whole, as before (its water feeds the rooms and is not drawn);
@@ -1593,8 +1590,7 @@ void AvPxSnowCut_Make()
 		}
 	}
 
-	// THE COVERS THAT ARE MODULE LIDS (counted only; asked about in these words, relayed 2026-12-23: "the "module height" little triangles", "Rain should ignore
-	// backfacing polygons on the roof"). The build-up's line from the sky passes a module's lid (AvPxBuildUp_IsModuleLid: a face looking down on a weathered module's
+	// THE COVERS THAT ARE MODULE LIDS (counted only). The build-up's line from the sky passes a module's lid (AvPxBuildUp_IsModuleLid: a face looking down on a weathered module's
 	// box top). The cut has no such rule: every drawn face that is not upright covers what lies under it. So a lid leaves the build-up's cell open to the rain while
 	// the cut takes its shadow out of the ground that is drawn. How many covers are such lids, how much they cover seen from above, and how many of the cuts noted
 	// were made by one, so the size of that difference is a number before any rule is changed
@@ -1650,7 +1646,7 @@ void AvPxSnowCut_Make()
 		FloodSnow::MakeSnowCellFloors(view, source->floors, source->floorCount, &cells, exactCut);
 		CountLaidOnly(view, source->floors, source->floorCount, cells, &listedTotal, &laidTotal, &laidOnly, &laidOnlyFlat, &comparedPastCap);
 
-		// WATER UNDER COVER (water_cover_area.h; asked for in these words, relayed 2026-12-23: "so water can flow under a bridge (or the inside of the bunker)"). For
+		// WATER UNDER COVER (water_cover_area.h). For
 		// water the ground is the WHOLE floor, not only its part under the sky: the cut's covered pieces are shared out, cell by cell, between the first sheet's ground
 		// (with the open pieces: no hole is left under a beam) and the second sheet's (the ground under a deck, a room's floor), and the lines where the two meet are
 		// left out of both outlines, so neither ground's water comes down to its floor there. A level whose map has no second ground still gets the first part. When
@@ -2105,7 +2101,7 @@ void AvPxSnowCut_Make()
 	TellSnowBreaks();
 }
 
-// THE BREAKS IN THE SNOW'S MESH, COUNTED AND TOLD APART (asked: "There should be zero green everywhere"; a break is where the mesh opens where the cut's
+// THE BREAKS IN THE SNOW'S MESH, COUNTED AND TOLD APART (the aim: no break anywhere; a break is where the mesh opens where the cut's
 // area does not end). Every open edge of the ground made (an edge of one triangle only) is held against the cut's own outline (AvPxSnowCutOutline: the
 // floors' ends, the cover edges, the wall feet): one lying on a segment of it (both ends within kOnOutline seen from above) is where the snow really ends;
 // any other is a break. Each break is told apart twice, once, at load (a log only):

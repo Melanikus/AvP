@@ -1,4 +1,4 @@
-// render_gl_surface_pictures.cpp: the surface pictures on OpenGL (written 2026-12-15 by Melanikus for the AvP port). render_gl_surface_pictures.h says what they are and how they are
+// render_gl_surface_pictures.cpp: the surface pictures on OpenGL (written 2026-12-15 for the AvP port). render_gl_surface_pictures.h says what they are and how they are
 // handed about; surface_pictures.cpp is Direct3D 9's own and its comments say why the pictures exist and what they leave out. This file gives the game the same functions
 // (surface_pictures.h), answered with render_gl_targets.h's framebuffers.
 //
@@ -44,6 +44,7 @@
 #include <string.h>
 #include <string>
 
+// The game's main list of what is drawn, which a surface drawing draws again
 extern RenderList *mainList;
 extern float ShadowSurfaceBias;   // d3d_render.cpp, -shadowbiassteps=N: how much nearer the surface pictures draw, in the depth buffer's own numbers
 
@@ -61,8 +62,10 @@ extern float ShadowSurfaceBias;   // d3d_render.cpp, -shadowbiassteps=N: how muc
 	X(PFNGLPOLYGONOFFSETPROC, PolygonOffset) \
 	X(PFNGLVIEWPORTPROC, Viewport)
 
+// What the surface pictures keep for themselves: the OpenGL functions they call, the two targets and their size, what the card refused and the counts the log reports
 namespace
 {
+	// The OpenGL functions this file calls, found by name
 	struct GLFunctions
 	{
 #define AVP_SURFACE_GL_MEMBER(type, name) type name;
@@ -70,10 +73,14 @@ namespace
 #undef AVP_SURFACE_GL_MEMBER
 	};
 
+	// The functions, filled in by EnsureFunctions
 	GLFunctions gl;
+	// Whether the functions were looked for (once a run)
 	bool functionsTried = false;
+	// Whether every one of them was found
 	bool functionsFound = false;
 
+	// Finds the functions once a window is there; false for good, and the log says so once, when one is missing
 	bool EnsureFunctions()
 	{
 		if (functionsTried)
@@ -111,23 +118,31 @@ namespace
 
 	// The two targets, and why the pictures are off if they are
 	GLTargetId distanceTarget = 0;
+	// The surface target: distance (taken from the distance picture), normals and texture colour, with an own depth
 	GLTargetId surfaceTarget = 0;
+	// The width the two targets were made at
 	int targetsWidth = 0;
+	// The height the two targets were made at
 	int targetsHeight = 0;
 	// The size the card wouldn't make them at, or couldn't draw them at (0 when it has not refused): not tried again at that size, and tried again at any other, as the log says ("until the screen's size
 	// changes"). A flag that only a Release put right left the pictures off for good after one refusal, whatever the window did next (the hostile-input test of 2026-12-15 found it).
 	int failedWidth = 0;
+	// The height the card refused (see the width above)
 	int failedHeight = 0;
 
 	// What the card or the renderer lacks (no R32F or RGBA8 targets, no shaders, no list of normals): nothing about the screen's size changes it, so it stays until Release (the renderer's end, which makes
 	// the list and the shaders again), as Direct3D 9's own flag does (surface_pictures.cpp, picturesFailed). A refusal of a size is the pair above: another size asks the card again.
 	bool cannotDrawThem = false;
+	// The name of the shader pair the last draw used, for the game's record
 	const char *shaderUsedLast = "nothing yet";
 
 	// What the run asked of the draw, said once in the log at the end (the way to see whether the pictures were drawn at all, and why not)
 	long drawsAsked = 0;
+	// How many surface draws were done
 	long drawsDone = 0;
+	// How many were refused because the targets were not there
 	long drawsWithNoTargets = 0;
+	// How many were refused because the world's depth was not there to copy
 	long drawsWithNoWorldDepth = 0;
 
 	// Says once in the log why the pictures are off, so that a window dragged through many sizes writes one line and not one for each size
@@ -142,6 +157,7 @@ namespace
 		}
 	}
 
+	// Gives both targets back (the surface target first, since it holds the distance picture) and forgets their size
 	void GiveTheTargetsBack()
 	{
 		GLTarget_Release(surfaceTarget);   // the one that took the distance picture goes first
@@ -180,6 +196,7 @@ namespace
 		GLint viewport[4] = { 0, 0, 0, 0 };
 	};
 
+	// Reads every card setting a drawing changes into saved, to put back after
 	void Capture(Saved *saved)
 	{
 		saved->depthTest = gl.IsEnabled(GL_DEPTH_TEST);
@@ -195,6 +212,7 @@ namespace
 		gl.GetIntegerv(GL_VIEWPORT, saved->viewport);
 	}
 
+	// Turns a card setting on or off
 	void Enable(GLenum what, bool on)
 	{
 		if (on)
@@ -207,6 +225,7 @@ namespace
 		}
 	}
 
+	// Puts every setting back as Capture found it, and the editor's box when there is one
 	void PutBack(const Saved &saved)
 	{
 		Enable(GL_DEPTH_TEST, saved.depthTest == GL_TRUE);
@@ -228,6 +247,7 @@ namespace
 
 // ---- WHAT THE GAME (d3d_render.cpp, pixel_lights.cpp) ASKS ----
 
+// True when this card can draw the surface pictures: a window and the functions, no headless run, and pictures of one 32-bit float and of 8 bits a colour can be drawn into
 bool SurfacePictures_CardCanDrawThem(LPDIRECT3DDEVICE9)
 {
 	// A run with no screen (-renderheadless) has no card to draw them
@@ -239,6 +259,7 @@ bool SurfacePictures_CardCanDrawThem(LPDIRECT3DDEVICE9)
 	return GLTarget_CanDrawInto(kGLTargetR32F) && GLTarget_CanDrawInto(kGLTargetRGBA8);
 }
 
+// The renderer's start: makes the list of normals when the card can draw the surface pictures, else turns the relief pictures off since only these read them
 void GLSurfacePictures_Start(void)
 {
 	// This list is filled and emptied every frame, and only the surface pictures read it, so a card that can't draw them skips it
@@ -253,6 +274,7 @@ void GLSurfacePictures_Start(void)
 	}
 }
 
+// The renderer's end: says in the log how many draws were asked, done and refused, then gives back the two targets, the shadow mask, the list of normals and every other target
 void GLSurfacePictures_End(void)
 {
 	LogString("surface pictures: " + std::to_string(drawsAsked) + " draws asked, " + std::to_string(drawsDone) + " drawn, " + std::to_string(drawsWithNoTargets) + " with no targets, " + std::to_string(drawsWithNoWorldDepth) + " with no world depth to copy");
@@ -262,6 +284,7 @@ void GLSurfacePictures_End(void)
 	GLTarget_ReleaseAll();
 }
 
+// Makes the distance picture and the surface target at the screen's size (once, and again when the size changes). False when they cannot be drawn on this card, or the card refused this size (it is asked again at another size).
 bool GLSurfacePictures_MakeTargets(void)
 {
 	int width = 0, height = 0;
@@ -309,31 +332,37 @@ bool GLSurfacePictures_MakeTargets(void)
 	return true;
 }
 
+// The game asks whether the surface pictures are ready: the same as MakeTargets
 bool SurfacePictures_Ready(LPDIRECT3DDEVICE9)
 {
 	return GLSurfacePictures_MakeTargets();
 }
 
+// The distance picture's target; 0 when it is not made
 GLTargetId GLSurfacePictures_DistanceTarget(void)
 {
 	return distanceTarget;
 }
 
+// The surface target; 0 when it is not made
 GLTargetId GLSurfacePictures_Target(void)
 {
 	return surfaceTarget;
 }
 
+// The distance picture as the pointer the game passes it by; NULL when it is not made
 IDirect3DTexture9 *GLSurfacePictures_DistanceHandle(void)
 {
 	return reinterpret_cast<IDirect3DTexture9 *>(GLTarget_PictureHandle(distanceTarget, 0));
 }
 
+// Clears the distance picture to the farthest distance (1)
 bool GLSurfacePictures_ClearDistance(void)
 {
 	return distanceTarget != 0 && GLTarget_ClearColour(distanceTarget, 0, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
+// Empties all three pictures: distance to 1, normals and colour to 0 ("no surface here")
 bool GLSurfacePictures_Empty(void)
 {
 	return surfaceTarget != 0 && GLSurfacePictures_ClearDistance() && GLTarget_ClearColour(surfaceTarget, 1, 0, 0, 0, 0) && GLTarget_ClearColour(surfaceTarget, 2, 0, 0, 0, 0);
@@ -354,11 +383,13 @@ bool SurfacePictures_ReliefCouldRun()
 	return textureRelief.IsOn() && d3d.surfaceReliefEffect != kNullEffectID && SurfaceNormals_TangentsReady();
 }
 
+// Whether the relief pictures can run now: they are made, and the shader and the tangents are there
 bool SurfacePictures_ReliefCanRun()
 {
 	return textureRelief.IsReady() && d3d.surfaceReliefEffect != kNullEffectID && SurfaceNormals_TangentsReady();
 }
 
+// False always: the fixed buffer of walls is held on OpenGL
 bool SurfacePictures_LastDrawWasFromBuffer()
 {
 	return false;   // the fixed buffer of walls is held on OpenGL
@@ -379,6 +410,7 @@ void SurfacePictures_SetReliefConstants(LPDIRECT3DDEVICE9, const float *worldAxe
 	RenderGL_SetPixelRegisters(0, constants, 4);
 }
 
+// Draws the game's main list again into the three pictures (surface layout): empties normals and colour (unless adding to walls drawn early), copies the world's depth in, sets the card for the draw, the shaders and their numbers, and gives every setting back. False when the targets or the world's depth are not there.
 bool SurfacePictures_Draw(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, const float *worldAxes, bool reliefWanted, bool, bool marchWanted, bool backwards, bool addToWhatIsThere)
 {
 	drawsAsked++;
@@ -479,20 +511,24 @@ bool SurfacePictures_DrawWalls(LPDIRECT3DDEVICE9, IDirect3DSurface9 *, bool)
 	return false;
 }
 
+// Does nothing: the picture of the normals is a Direct3D 9 checking tool
 void SurfacePictures_ShowNormals(LPDIRECT3DDEVICE9)
 {
 }
 
+// The normals' picture as the pointer the game passes it by; NULL when it is not made
 IDirect3DTexture9 *SurfacePictures_Normal()
 {
 	return reinterpret_cast<IDirect3DTexture9 *>(GLTarget_PictureHandle(surfaceTarget, 1));
 }
 
+// The texture colour's picture as the pointer the game passes it by; NULL when it is not made
 IDirect3DTexture9 *SurfacePictures_Colour()
 {
 	return reinterpret_cast<IDirect3DTexture9 *>(GLTarget_PictureHandle(surfaceTarget, 2));
 }
 
+// The name of the shader pair the last draw used
 const char *SurfacePictures_ShaderUsedLast()
 {
 	return shaderUsedLast;

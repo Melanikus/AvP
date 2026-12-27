@@ -1,5 +1,8 @@
-// rain.vsh.glsl: shaders/rain.vsh in GLSL, for the OpenGL renderer's own drawing of AvPx's rain (3dc/render_gl_rain.cpp, render_gl_card.h says how a file of this
-// folder is read). Written 2026-12-15 for the AvP port. The HLSL file says the same maths and says why; this is it word for word, with the registers as names.
+// rain.vsh.glsl: Makes AvPx's rain fall on the card: each drop of every raining room moves down its fixed slanted line by the time alone, thins out far away, and stops at the roof map and at a shut door; drawn white and see-through with pixel.psh.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/rain.vsh, which says the maths and the reasons. Compared by a script: the numbers are the same except in the HLSL file only: 0.5 (counts of the same number written another way).
+// Without it, AvPx's rain would not be drawn.
+// Loaded by avpx/renderer/opengl/render_gl_rain.cpp (the card layer), drawn with pixel.psh.glsl.
+// Written 2026-12-15 for the AvP port.
 //
 // Every drop of every raining room lives in one buffer, made once at the level's start: a drop is a fixed slanted line in the world, from where it starts at the level's
 // sky, upwind of its landing, to the y it stops at. This moves it down its column by the time alone and draws it as three corners, white, seen through. Far from the
@@ -15,10 +18,14 @@ uniform vec4 Camera;              // the camera's x, y and z in the world; w: th
 uniform vec4 Look;                // x: a frame's seconds (the streak's length); y: every drop drawn out to this far; z: none past this far; w: the streak's see-through, 0 to 1
 uniform vec4 Doors[32];           // how shut each door is, x: 0 open to 1 shut; slot s is Doors[s - 1]
 
+// vDiffuse: the corner's colour, the game's light on it, handed on to the pixel shader.
 out vec4 vDiffuse;
+// vSpecular: the corner's glint (its specular colour), handed on to the pixel shader.
 out vec4 vSpecular;
+// vTexture0: where this corner is on the picture, handed on to the pixel shader.
 out vec2 vTexture0;
 
+// main: moves one corner of one drop down its slanted line by the time alone, makes the streak face the camera, leaves out a drop that is far (by its rank), under a shut door or not made, and places the corner on the screen.
 void main()
 {
 	float fall = Column.w - Column.z;                      // more than 0 for a drop that was made

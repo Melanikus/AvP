@@ -1,19 +1,19 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed code only the level editor used: the game itself never runs it; the count of baked colours in a
 //   level file is checked against the size of its chunk
 //   counted lists are measured against their chunks before they're made
 //   a light's times have to be ones that don't wrap round
 //   a light has to reach somewhere: a range of 0 or less refuses the level
-//   a light's range outside 1 to 2^28 is put at the nearer end, and the level loads, with the log saying so (R-RIF-2, 2026-11-14)
+//   a light's range outside 1 to 2^28 is put at the nearer end, and the level loads, with the log saying so (2026-11-14)
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   one of a level's lights has to be inside the level, as CheckPlace in chunk.hpp says
-//   a level's light past 2^25 along an axis is put there, and the level loads, with the log saying so (R-RIF-2, FixPlace)
+//   a level's light past 2^25 along an axis is put there, and the level loads, with the log saying so (FixPlace)
 //   a light scale's six numbers have to be real numbers no bigger than 2^24 either way
 //   the two ways of applying a light scale, which nothing called, are gone (2026-11-14)
-//   a light's brightness outside 0 to 2^17 is put at the nearer end, and the level loads, with the log saying so (R-RIF-2; written
+//   a light's brightness outside 0 to 2^17 is put at the nearer end, and the level loads, with the log saying so (written
 //   2026-11-14, brought over 2026-12-12)
 
 #include "chunk.hpp"
@@ -75,9 +75,11 @@ Light_Set_Header_Chunk::Light_Set_Header_Chunk (Chunk_With_Children * parent, co
 
 ////////////////////////////////////////////////////////////////////////////////////
 
+// The reader of STDLIGHT chunks, Light_Chunk, inside any chunk, holding at least 84 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("STDLIGHT",Light_Chunk,84)
 
 
+// Light_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Light_Chunk::fill_data_block ( char * data_start)
 {
 
@@ -122,14 +124,16 @@ void Light_Chunk::fill_data_block ( char * data_start)
 // A light's range is how far it reaches, in millimetres. The game lights only what's nearer than that, and divides the light's
 // brightness by it. It has to be from 1 millimetre, the shortest that reaches anything, to 2^28 millimetres, about 268 kilometres,
 // so that the sums the game makes with it stay whole numbers it can hold. The shortest in the game's own levels is 900 for one of a
-// level's lights and 100 for a placed light, and the longest 1,024,900. (Added 2026-11-14 by Melanikus for the AvP port.)
+// level's lights and 100 for a placed light, and the longest 1,024,900. (Added 2026-11-14 for the AvP port.)
 //
-// A range outside that is put at the nearer end, and the level loads (R-RIF-2, ruled 2026-11-14: "We'll default the bad values
-// to their most likely meaning (max/min) and load the map"). So a light of range 0 or less, which some community maps have, reaches
+// A range outside that is put at the nearer end, and the level loads (2026-11-14: a bad value is set to its most likely meaning, the most or the least, and the level loads).
+// So a light of range 0 or less, which some community maps have, reaches
 // 1 millimetre, and one past the longest reaches the longest. The log says which, where, and what it was (ReportFixedValue, chunk.hpp).
 static int const ShortestLightRange = 1;
+// The longest range a light may have, in millimetres: 2^28.
 static int const LongestLightRange = 1 << 28;
 
+// Puts range at 1 if it is below 1 and at 2^28 if it is above; when it changes, writes a line in the log with what was fixed, where (at), and the old and the new value (ReportFixedValue).
 static void FixLightRange(int & range, const char * at, const char * what)
 {
 	int const was = range;
@@ -151,15 +155,17 @@ static void FixLightRange(int & range, const char * at, const char * what)
 
 // How bright a light may be: from 0 to 2^17, in the game's fixed-point numbers, where 65536 is "1". So 2^17 is twice that, which is the
 // brightest light in the game's own levels (Invasion) and in every community map surveyed: of 40,209 lights, none is brighter, and none
-// is below 0 (surveyed 2026-11-14; again 2026-12-12: of the 44,333 lights in the 422 files R-RIF-2 is checked on, none is outside it,
+// is below 0 (surveyed 2026-11-14; again 2026-12-12: of the 44,333 lights in the 422 files it is checked on, none is outside it,
 // and the brightest is exactly 2^17). It's never below 0 because the lighting divides by the light's range with DIV_FIXED, which shifts
 // its number to the left (mathline.cpp:346), and a flare's colour is shifted to the left too (particle.cpp:2815-2821); neither can be
-// done to a number below 0. A brightness outside 0 to 2^17 is put at the nearer end, and the level loads (R-RIF-2), with the log
-// saying which, where and what it was (ReportFixedValue, chunk.hpp). The bound is ours, chosen 2026-11-14 from that survey. (Written
+// done to a number below 0. A brightness outside 0 to 2^17 is put at the nearer end, and the level loads, with the log
+// saying which, where and what it was (ReportFixedValue, chunk.hpp). The bound was chosen 2026-11-14 from that survey. (Written
 // 2026-11-14 for the AvP port; brought over 2026-12-12.)
 static int const DimmestLight = 0;
+// The brightest a light may be: 2^17, which is twice 65536, the game's fixed-point 1.
 static int const BrightestLight = 1 << 17;
 
+// Puts brightness at 0 if it is below 0 and at 2^17 if it is above; when it changes, writes a line in the log with what was fixed, where (at), and the old and the new value (ReportFixedValue).
 static void FixLightBrightness(int & brightness, const char * at, const char * what)
 {
 	int const was = brightness;
@@ -224,6 +230,7 @@ Light_Chunk::Light_Chunk(Chunk_With_Children * parent, const char * data, size_t
 
 ////////////////////////////////////////////////////////////////////////////////////
 
+// The reader of SHPVTINT chunks, Shape_Vertex_Intensities_Chunk, inside any chunk; its constructor from bytes is below. This constructor makes the chunk for the set of lights called lsn from num_v colours copied from i_array.
 RIF_IMPLEMENT_DYNCREATE("SHPVTINT",Shape_Vertex_Intensities_Chunk)
 
 
@@ -242,6 +249,7 @@ Shape_Vertex_Intensities_Chunk::Shape_Vertex_Intensities_Chunk
 }
 
 
+// Shape_Vertex_Intensities_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Shape_Vertex_Intensities_Chunk::fill_data_block ( char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -273,6 +281,7 @@ void Shape_Vertex_Intensities_Chunk::fill_data_block ( char * data_start)
 	
 }
 
+// Shape_Vertex_Intensities_Chunk::Shape_Vertex_Intensities_Chunk: Reads the chunk from its bytes: the name of the set, a spare number, the count, then the numbers. A count below 0, or more than what the chunk holds, refuses the level and leaves the chunk with no numbers.
 Shape_Vertex_Intensities_Chunk::Shape_Vertex_Intensities_Chunk(Chunk_With_Children * parent, const char * data, size_t const size)
 : Chunk (parent, "SHPVTINT"), pad (0), num_vertices (0), intensity_array (0)
 {
@@ -311,6 +320,7 @@ Shape_Vertex_Intensities_Chunk::Shape_Vertex_Intensities_Chunk(Chunk_With_Childr
 }
 
 
+// Shape_Vertex_Intensities_Chunk::~Shape_Vertex_Intensities_Chunk: Frees the numbers.
 Shape_Vertex_Intensities_Chunk::~Shape_Vertex_Intensities_Chunk()
 {
 	delete[] intensity_array;
@@ -318,9 +328,11 @@ Shape_Vertex_Intensities_Chunk::~Shape_Vertex_Intensities_Chunk()
 
 ///////////////////////////////////////////////////////////////////////////
 
+// The reader of AMBIENCE chunks, Lighting_Ambience_Chunk, inside any chunk, holding at least 4 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("AMBIENCE",Lighting_Ambience_Chunk,4)
 
 
+// Lighting_Ambience_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Lighting_Ambience_Chunk::fill_data_block ( char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -350,6 +362,7 @@ Light_Scale_Chunk::Light_Scale_Chunk(Light_Set_Chunk* parent,int mode)
 	spare1=spare2=spare3=0;
 }
 
+// Light_Scale_Chunk::Light_Scale_Chunk: The reader of LITSCALE chunks, Light_Scale_Chunk, inside any chunk, holding at least 40 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes. Reads the chunk from its bytes: the mode, six numbers (the multiplier, the level it starts above and the amount added for the light before it is run, and the same three for the light at run time), then three spare numbers. A number that is not a real number from -2^24 to 2^24 refuses the level and is kept as 0.
 Light_Scale_Chunk::Light_Scale_Chunk(Chunk_With_Children* parent,const char* data,size_t)
 :Chunk(parent,"LITSCALE")
 {
@@ -360,7 +373,7 @@ Light_Scale_Chunk::Light_Scale_Chunk(Chunk_With_Children* parent,const char* dat
 	// run time. Four of them are made whole numbers here, so each has to be a real number no bigger than 2^24 either way, or the level is
 	// refused. One that isn't is kept as 0. Nothing else in the game uses them: they're kept so that the chunk can be written back as it
 	// was. No level of the game's own has a light scale.
-	// Whether each is a real number is told from its bits (real_numbers.h). (Added 2026-11-14 by Melanikus for the AvP port.)
+	// Whether each is a real number is told from its bits (real_numbers.h). (Added 2026-11-14 for the AvP port.)
 	float numbers[6];
 	memcpy(numbers, data, sizeof(numbers));
 	data+=sizeof(numbers);
@@ -391,6 +404,7 @@ Light_Scale_Chunk::Light_Scale_Chunk(Chunk_With_Children* parent,const char* dat
 
 }
 
+// Light_Scale_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Light_Scale_Chunk::fill_data_block(char* data_start)
 {
 	strncpy(data_start,identifier,8);
@@ -466,11 +480,13 @@ Placed_Object_Light_Chunk::Placed_Object_Light_Chunk(Chunk_With_Children * paren
 	}
 }
 
+// Placed_Object_Light_Chunk::~Placed_Object_Light_Chunk: Frees the extra numbers.
 Placed_Object_Light_Chunk::~Placed_Object_Light_Chunk()
 {
 	delete[] extra_data;
 }
 
+// Placed_Object_Light_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Placed_Object_Light_Chunk::fill_data_block(char* data)
 {
 	strncpy (data, identifier, 8);

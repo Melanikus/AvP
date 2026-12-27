@@ -1,5 +1,5 @@
-// Which level file a machine loaded: its size and its MD5 sum, for the log, and the sizes a level file may be. Written 2026-11-08 by
-// Melanikus for the AvP port (#89). Modified 2026-11-17 by Melanikus for the AvP port: the sum also holds the file's SHA-256, for the
+// Which level file a machine loaded: its size and its MD5 sum, for the log, and the sizes a level file may be. Written 2026-11-08
+// for the AvP port (#89). Modified 2026-11-17 for the AvP port: the sum also holds the file's SHA-256, for the
 // level editor.
 //
 // WHY: in a network game every machine loads its own copy of the level from its own avp_rifs folder. The host only says which level,

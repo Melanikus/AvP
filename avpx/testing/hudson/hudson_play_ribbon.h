@@ -1,5 +1,5 @@
 // The ribbon: what a Hudson on foot run draws in the level, so that someone watching can see the way he means to walk and where he has really been.
-// Written 2026-11-06 by Melanikus for the AvP port.
+// Written 2026-11-06 for the AvP port.
 //
 // They're flat bands lying on the floor, and blocks standing at each step and each cheat. They're real shapes in the world, so walls hide them and they go up stairs. Nothing here
 // changes what he does: it only makes shapes out of what's already known.
@@ -22,6 +22,7 @@ struct HudsonPlayRibbonCorner
 	uint8_t red, green, blue;
 };
 
+// A colour of the ribbon, as red, green and blue.
 struct HudsonPlayRibbonColour
 {
 	uint8_t red, green, blue;
@@ -41,6 +42,7 @@ static const float kHudsonPlayRibbonStripe = 0.72f;
 
 // How much of a colour each side of a block keeps, so that its corners can be seen
 static const float kHudsonPlayRibbonSideOneWay = 0.72f;
+// How much of a colour the other sides of a block keep, so that its corners can be seen.
 static const float kHudsonPlayRibbonSideOtherWay = 0.52f;
 
 // Adds a flat face with four corners going round it, as two triangles. False if there's no more room.
@@ -60,6 +62,7 @@ inline bool HudsonPlayRibbon_AddFace(std::vector<HudsonPlayRibbonCorner> &corner
 	return true;
 }
 
+// Makes a corner of a ribbon triangle at a place in the level, with the colour given, made darker or lighter by shade.
 inline HudsonPlayRibbonCorner HudsonPlayRibbon_Corner(int x, int y, int z, HudsonPlayRibbonColour colour, float shade)
 {
 	HudsonPlayRibbonCorner corner;

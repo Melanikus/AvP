@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   temporary text objects are let go automatically when the code using them ends, instead of by hand;
 //   text expansions are made by a small function that hands them back (it works the same as before)
 /*******************************************************************
@@ -55,6 +55,7 @@ TextExpansion :: ~TextExpansion()
 	List_pTextExp . delete_entry( this );
 }
 
+// TextExpansion::Display: Shows the expansion on the screen, as the short word and what it expands to.
 void TextExpansion :: Display(void)
 {
 	// sends info on this expansion to the screen

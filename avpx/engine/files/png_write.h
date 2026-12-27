@@ -28,6 +28,7 @@
 #include <stdint.h>
 #include <vector>
 
+// The most pixels a picture written as a PNG may have on a side.
 uint32_t const kPngWriteMostSide = 16384;
 uint64_t const kPngWriteMostBytes = 256ull * 1024 * 1024;   // the rows' bytes, before they are put in blocks: 8192 x 8192 pixels is 192 MiB
 
@@ -79,6 +80,7 @@ inline uint32_t PngWrite_Adler32(uint32_t adler, const uint8_t *bytes, size_t co
 	return (b << 16) | a;
 }
 
+// Adds a 32-bit number to the end of a byte list, the biggest byte first, as a PNG writes it.
 inline void PngWrite_PutBigEnd(std::vector<uint8_t> *to, uint32_t value)
 {
 	to->push_back((uint8_t)(value >> 24));

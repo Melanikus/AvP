@@ -1,11 +1,13 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// d3_func.h: what the files that talk to Direct3D 9 themselves include: the DirectX headers, and d3d, the renderer's record with the device
+// in it (D3DINFO). The rest of the game includes avpx/renderer/shared/renderer.h, which needs no DirectX header.
+// Modified 2026-11-03 for the AvP port:
 //   no longer includes the DirectX SDK's error-text header (our own DxErrorToString replaces it)
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   holds the shader for shadow prisms kept between frames
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   holds the shader for the shoulder lamp
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   the painted lamp's glint has a shader of its own
 // Modified 2026-12-06 for the AvP port:
 //   the gun and the hands with the sun on them have a shader of their own (d3d_render.cpp, THE SUN ON THE GUN)
@@ -50,8 +52,7 @@ static_assert(std::is_same<D3DXHANDLE, const char *>::value, "d3d9_handles.h kee
 // The corners' structs (D3DLVERTEX and the rest) and the renderer's record that every system shares (RenderCommon)
 #include "render_common.h"
 
-// The list of video adapters, MAX_D3D_DRIVERS and D3DDRIVERINFO, with each list's bound, are in d3_enumerate.h (D3D-ENUM-1, 2026-11-14,
-// Melanikus (Dietrich))
+// The list of video adapters, MAX_D3D_DRIVERS and D3DDRIVERINFO, with each list's bound, are in d3_enumerate.h (D3D-ENUM-1, 2026-11-14)
 #include "d3_enumerate.h"
 
 // Direct3D 9's own parts. Everything else the renderer keeps (the buffers, shaders and matrices) is RenderCommon's (render_common.h).
@@ -69,8 +70,9 @@ typedef struct D3DInfo : public RenderCommon
 	D3DDRIVERINFO			Driver[MAX_D3D_DRIVERS];
 	uint32_t				CurrentTextureFormat;
 	uint32_t				NumTextureFormats;
-} D3DINFO;
+} D3DINFO;   // the name the game uses for the record above
 
+// d3d: the game's one Direct3D 9 record, made in d3_func.cpp: the card, its device, its shaders and every buffer the renderer keeps.
 extern D3DINFO d3d;
 
 // frustum cull test

@@ -69,6 +69,7 @@ struct r_VertexShader
 	std::string 			shaderName;
 	std::vector<const char *>	constantsArray;
 
+	// Starts with nothing made: not valid, no shader, no constant table, no declaration.
 	r_VertexShader()
 	{
 		isValid = false;
@@ -79,6 +80,7 @@ struct r_VertexShader
 	}
 };
 
+// A pixel shader and the names of its settings, as r_VertexShader is for a vertex shader (with no declaration: a pixel shader needs none).
 struct r_PixelShader
 {
 	bool			isValid;
@@ -88,6 +90,7 @@ struct r_PixelShader
 	std::string 			shaderName;
 	std::vector<const char *>	constantsArray;
 
+	// Starts with nothing made: not valid, no shader, no constant table.
 	r_PixelShader()
 	{
 		isValid = false;

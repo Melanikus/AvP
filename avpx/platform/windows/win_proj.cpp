@@ -1,20 +1,24 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a run doesn't take the focus, keeps going without it, and has nobody to show a message to
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   a run's window can't be activated, and sizing it doesn't take the focus
 //   nothing a person does with the keyboard or the mouse reaches a run
 //   holding a run's window by its title bar, or a menu on it, can't stop its frames
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a run's window goes on the second screen by the game's own doing, with a part of it for each game
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   error messages name this file by hand, from the top of the repository, instead of with __FILE__, which put the whole folder
 //   it was built in, with the name of whoever built it, into the game
-// Modified 2026-11-09 by Melanikus for the AvP port:
+// Modified 2026-11-09 for the AvP port:
 //   with -dev -windowed, a test copy's window goes in its own half of the screen (window_slot.h), not the top left corner
 //   the key under Esc is the console's on every keyboard layout, found by its scan code, as 1999's DIK_GRAVE was (console_key.h)
 // Modified 2026-12-18 for the AvP port:
 //   a typed letter no longer goes to a second console that was never shown (console.cpp says what is left of it)
+
+// win_proj.cpp: the game's window and its window procedure (WindowProc), the function Windows calls for every message. WITHOUT IT nothing a player does (a key, a typed
+// letter, the mouse, the window coming to the front or closing) would reach the game. READ FIRST: WindowProc, then InitialiseWindowsSystem and ChangeWindowsSize.
+// WHERE A VALUE FROM OUTSIDE ENTERS: every message's parameters, which are taken as they come (a key number is held to the arrays it indexes), and the mouse's raw movements.
 
 #ifdef _WIN32
 /****
@@ -27,6 +31,7 @@ Project specific (or potentially project specific) windows functionality
 
 #include "logstring.h"
 
+// The game's array of keys that are down (di_func.cpp)
 extern unsigned char KeyboardInput[256];
 
 #include "3dc.h"
@@ -51,13 +56,17 @@ extern unsigned char KeyboardInput[256];
 // and that would go into the game for anyone to read. tools/check-package-imports.ps1 refuses a package that names any such folder.
 static const char kThisFile[] = "avpx/platform/windows/win_proj.cpp";
 
+// Declared; nothing defines it and its one call is commented out
 void MakeToAsciiTable(void);
 
 // mousewheel msg id
 UINT const RWM_MOUSEWHEEL = RegisterWindowMessage(MSH_MOUSEWHEEL);
+// How far the wheel turned this frame
 int16_t MouseWheelStatus;
 
+// The keyboard's state, 256 keys, for ToAscii
 unsigned char ksarray[256];
+// The character each key and scan code gives; read in the key messages (never filled in now)
 unsigned char ToAsciiTable[256][256];
 
 // Dubious
@@ -71,15 +80,18 @@ unsigned char ToAsciiTable[256][256];
 	as well...), so that a NULL here should ensure no menu.
 */
 
+// The window class's name
 const char *className = "AvP";
 // const char *windowTitle = "AvP";
 
 //	Necessary globals
 
+// The game's window
 HWND hWndMain;
 HINSTANCE hInst; // temp
 
 bool bActive  = true;   // is application active?
+// Whether the game is running; false when the window is closing
 bool bRunning = true;
 
 // Parameters for main (assumed full screen) window
@@ -87,8 +99,11 @@ int WinLeftX, WinRightX, WinTopY, WinBotY;
 
 // Externs
 extern int VideoMode;
+// The way the window is shown (full screen or a sub-window), from the game
 extern int WindowMode;
+// The sub-window's top left corner, as the game keeps it
 extern WINSCALEXY TopLeftSubWindow;
+// The sub-window's size, as the game keeps it
 extern WINSCALEXY ExtentXYSubWindow;
 
 // Window procedure (to run continuously while WinMain is active).
@@ -103,18 +118,28 @@ extern WINSCALEXY ExtentXYSubWindow;
 // by default, since various nifty hacks can always
 // be implemented directly via the windows procedure
 
+// Adds one typed letter to the queue the menus and the console read
 extern void KeyboardEntryQueue_Add(char c);
+// Windows says a key is down (di_func.cpp)
 extern void IngameKeyboardInput_KeyDown(unsigned char key);
+// Windows says a key is up (di_func.cpp)
 extern void IngameKeyboardInput_KeyUp(unsigned char key);
+// Lets go of every key and button (di_func.cpp)
 extern void IngameKeyboardInput_ClearBuffer(void);
 extern void IngameKeyboardInput_ConsoleKey(bool down);   // di_func.cpp: the key under Esc, held or let go
+// Windows says a mouse button is up (di_func.cpp)
 extern void Mouse_ButtonUp(unsigned char button);
+// Windows says a mouse button is down (di_func.cpp)
 extern void Mouse_ButtonDown(unsigned char button);
 
+// How far the mouse moved across since di_func.cpp last read it, from Windows' raw input
 long xPosRelative = 0;
+// How far the mouse moved down since it was last read
 long yPosRelative = 0;
+// Whether the mouse moved since it was last read
 bool mouseMoved = false;
 
+// A count of the calls of the mouse reading: not read anywhere now
 int inpcalls = 0;
 
 // What someone does with the keyboard, the mouse's buttons or its wheel, or the mouse passing over the window, which the game would hide the pointer for.
@@ -193,7 +218,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPara
 				return 0;
 			}
 
-			// Modified 2026-11-09 by Melanikus for the AvP port: the mouse is read even while another window is in front (RIDEV_INPUTSINK,
+			// Modified 2026-11-09 for the AvP port: the mouse is read even while another window is in front (RIDEV_INPUTSINK,
 			// below), and a network game goes on then (win_func.cpp). A mouse moved in that other window must not turn the player here.
 			if (bActive)
 			{
@@ -212,7 +237,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPara
 			// The key under Esc opens and closes the console (console_key.h), so in a level it can never type: what it would type isn't
 			// put in the console or the message line, which would get it each time they opened. 1999 did the same for ` alone
 			// (reentrant_queue.cpp), which is what that key types on a UK keyboard; on others it's ' or ^ or another. The menus' own text
-			// boxes still take it, where it's only a letter. Modified 2026-11-09 by Melanikus for the AvP port.
+			// boxes still take it, where it's only a letter. Modified 2026-11-09 for the AvP port.
 			bool const fromTheConsoleKey = ConsoleKey_IsTheKeyUnderEsc((uint32_t)lParam);
 
 			if (!fromTheConsoleKey)
@@ -545,6 +570,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lPara
 	return ::DefWindowProc(hWnd, message, wParam, lParam);
 }
 
+// Registers the window class, makes the game's window (placed by the run tool's own placement when one is on, hidden for a run with no screen) and shows it. False, after telling the run tool, when the class or the window cannot be made.
 bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 {
 	WNDCLASSEX	wcex;
@@ -676,6 +702,7 @@ bool InitialiseWindowsSystem(HINSTANCE hInstance, int nCmdShow, int WinInitMode)
 	return true;
 }
 
+// Sizes the game's window for a screen of this size: a sub-window is made big enough for its frame, and put in its slot or the run tool's place; a full screen keeps the window's edges for the mouse. Does nothing for a run with no screen. OpenGL draws at the window's own size, so a window placed bigger keeps the size asked for.
 void ChangeWindowsSize(uint32_t width, uint32_t height)
 {
 	// A run with no screen never sizes its window: sizing one shows it (SWP_SHOWWINDOW). Added 2026-12-03 for the AvP port.
@@ -719,7 +746,7 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 	int const askedTall = tall;
 #endif
 
-	// A Hudson run places its own window (windowslot=, Hudson_PlaceTheWindow). Otherwise -dev -windowed puts a test copy's window in its own
+	// A run of the run tool places its own window (windowslot=, Hudson_PlaceTheWindow). Otherwise -dev -windowed puts a test copy's window in its own
 	// half of the screen, so two copies side by side never overlap (window_slot.h).
 	WindowSlot slot;
 
@@ -759,6 +786,7 @@ void ChangeWindowsSize(uint32_t width, uint32_t height)
 	}
 }
 
+// Asks Windows to send the mouse's raw movements, even while the window is not in front; a run of the run tool does not ask, because the mouse belongs to whoever is at the machine
 void InitialiseRawInput()
 {
 #if 1
@@ -785,6 +813,7 @@ void InitialiseRawInput()
 
 // Project specific to go with the initialiser
 
+// Destroys the game's window
 BOOL ExitWindowsSystem(void)
 {
 	// Release dedicated mouse capture

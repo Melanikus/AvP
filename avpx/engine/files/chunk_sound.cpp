@@ -1,11 +1,11 @@
 // AvP port by Barry Duncan.
 // Modified 2026-12-12 for the AvP port:
-//   a placed sound's and a sound by number's ranges past FarthestPlace are put there, and the level loads (R-RIF-2)
+//   a placed sound's and a sound by number's ranges past FarthestPlace are put there, and the level loads
 // Modified 2026-12-06 for the AvP port:
 //   Sound_Object_Extra_Data_Chunk::get_sound_chunk is gone: nothing called it, and it took a level's chunks for their kinds unchecked
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
 //   a sound by number's size counts its file's name with NameBytesInChunk, the bytes CHUNK_FILL_STRING writes for it (chunk.hpp)
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
 //   counted lists are measured against their chunks before they're made
@@ -47,12 +47,14 @@ Sound_Object_Chunk::Sound_Object_Chunk (Chunk_With_Children * parent,
 	}
 }
 
+// Sound_Object_Chunk::~Sound_Object_Chunk: Frees the two names.
 Sound_Object_Chunk::~Sound_Object_Chunk()
 {
 	delete[] snd_name;
 	delete[] wav_name;
 }
 
+// Sound_Object_Chunk::Sound_Object_Chunk: The reader of SOUNDOB2 chunks, Sound_Object_Chunk, inside any chunk, holding at least 40 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes. Reads the sound from the chunk's bytes: its place has to be inside the level (CheckPlace), a range farther than FarthestPlace is put there (FixSoundRange), and the name has to end inside the chunk; the name of the wav file may be missing.
 Sound_Object_Chunk::Sound_Object_Chunk (Chunk_With_Children * parent, const char * data, size_t const chunk_bytes)
 : Chunk (parent, "SOUNDOB2"), snd_name (0), wav_name (0)
 {
@@ -83,6 +85,7 @@ Sound_Object_Chunk::Sound_Object_Chunk (Chunk_With_Children * parent, const char
 	wav_name = CopyOptionalNameFromChunk(chunk_start, chunk_bytes, data);
 }
 
+// Sound_Object_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Sound_Object_Chunk::fill_data_block ( char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -125,6 +128,7 @@ void Sound_Object_Chunk::fill_data_block ( char * data_start)
 }
 
 
+// Sound_Object_Chunk::CalculateID: Works out the ID of the sound from its name: the first 7 bytes of the MD5 sum of snd_name, followed by a zero byte.
 ObjectID Sound_Object_Chunk::CalculateID()
 {
 	ObjectID retval;
@@ -136,6 +140,7 @@ ObjectID Sound_Object_Chunk::CalculateID()
 	return retval;
 }
 
+// Sound_Object_Chunk::get_extra_data_chunk: Finds, among the SOUNDEXD chunks next to this one, the one whose SOUNDNAM child has the name of this sound. Gives 0 if there is none.
 Sound_Object_Extra_Data_Chunk* Sound_Object_Chunk::get_extra_data_chunk()
 {
 	List<Chunk*> chlist;
@@ -160,6 +165,7 @@ Sound_Object_Extra_Data_Chunk* Sound_Object_Chunk::get_extra_data_chunk()
 
 }
 
+// Sound_Object_Chunk::get_alternate_locations_chunk: Gives the ALTLOCAT child of this sound's extra data chunk, or 0 if the sound has no extra data chunk or it has no such child.
 Object_Alternate_Locations_Chunk* Sound_Object_Chunk::get_alternate_locations_chunk()
 {
 	Sound_Object_Extra_Data_Chunk* soedc=get_extra_data_chunk();
@@ -191,11 +197,13 @@ Sound_Object_Extra_Name_Chunk::Sound_Object_Extra_Name_Chunk(Chunk_With_Children
 	name=CopyNameFromChunk(data,chunk_bytes,data);
 }
 
+// Sound_Object_Extra_Name_Chunk::~Sound_Object_Extra_Name_Chunk: Frees the name.
 Sound_Object_Extra_Name_Chunk::~Sound_Object_Extra_Name_Chunk()
 {
 	delete[] name;
 }
 
+// Sound_Object_Extra_Name_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Sound_Object_Extra_Name_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -207,6 +215,7 @@ void Sound_Object_Extra_Name_Chunk::fill_data_block(char* data_start)
 }
 
 
+// Sound_Object_Extra_Name_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file and keeps that in chunk_size: the 12-byte header and the name with its zero byte, brought to a multiple of 4.
 size_t Sound_Object_Extra_Name_Chunk::size_chunk()
 {
 	chunk_size=12;
@@ -248,6 +257,7 @@ Indexed_Sound_Chunk::Indexed_Sound_Chunk(Chunk_With_Children* parent,const char*
 	}
 }
 
+// Indexed_Sound_Chunk::Indexed_Sound_Chunk: Makes the chunk with number 0, no wav file name and no extra numbers.
 Indexed_Sound_Chunk::Indexed_Sound_Chunk(Chunk_With_Children* parent)
 :Chunk(parent,"INDSOUND")
 {
@@ -257,12 +267,14 @@ Indexed_Sound_Chunk::Indexed_Sound_Chunk(Chunk_With_Children* parent)
 	extra_data=0;
 }
 
+// Indexed_Sound_Chunk::~Indexed_Sound_Chunk: Frees the extra numbers and the name of the wav file.
 Indexed_Sound_Chunk::~Indexed_Sound_Chunk()
 {
 	delete[] extra_data;
 	delete[] wav_name;
 }
 
+// Indexed_Sound_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Indexed_Sound_Chunk::fill_data_block(char * data)
 {
 	CHUNK_FILL_START
@@ -277,6 +289,7 @@ void Indexed_Sound_Chunk::fill_data_block(char * data)
 	
 }
 
+// Indexed_Sound_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file and keeps that in chunk_size: 36, plus 4 for the count and 4 for each extra number, plus what the name takes (NameBytesInChunk).
 size_t Indexed_Sound_Chunk::size_chunk()
 {
 	chunk_size=12+24;

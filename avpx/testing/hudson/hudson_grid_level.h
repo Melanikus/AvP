@@ -1,4 +1,4 @@
-// Hands the real level's polygons to the grid. Written 2026-11-05 by Melanikus for the AvP port.
+// Hands the real level's polygons to the grid. Written 2026-11-05 for the AvP port.
 #ifndef HUDSON_GRID_LEVEL_H
 #define HUDSON_GRID_LEVEL_H
 

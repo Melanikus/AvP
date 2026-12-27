@@ -177,6 +177,11 @@ jobs:
           if (-not $msbuild) { throw 'MSBuild was not found' }
           & $msbuild projects\windows\AvPGL.vcxproj /nologo /v:minimal /m /p:Configuration=Release /p:Platform=Win32 /p:VcpkgManifestInstall=false
           if ($LASTEXITCODE -ne 0) { throw 'The OpenGL program did not build' }
+          # THE PROGRAM'S HASH, printed so that two builds of one commit can be told the same or not from their logs alone. The other three programs' hashes are
+          # printed by their package steps; this one is in no package here, so without this line nothing said what was built
+          $built = 'projects\windows\Win32\ReleaseGL\AvPxGL.exe'
+          if (-not (Test-Path -LiteralPath $built -PathType Leaf)) { throw "$built was not built" }
+          '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $built).Hash.ToLower(), 'projects/windows/Win32/ReleaseGL/AvPxGL.exe'
 
       # What the program is, said by what it imports: the OpenGL program must import OPENGL32.dll and no Direct3D library, and the Direct3D one must import no OpenGL
       # (that one is checked by the package step above, tools/check-package-imports.ps1)

@@ -1,5 +1,5 @@
 // See avpx_weather_buildup.h: the build-up maps of the rain and snow proof, made at the level's start from the roof maps and filled each frame.
-// Written 2026-12-22 by Melanikus for the AvP port.
+// Written 2026-12-22 for the AvP port.
 
 #include "3dc.h"
 #include "module.h"
@@ -833,7 +833,7 @@ namespace
 		return depth + 1.4 * depth / (1.0 + depth / 150.0);
 	}
 
-	// THE WAVES' FRAME (water on the card: the player and the creatures make waves where they move through it): what
+	// THE WAVES' FRAME (water on the card): what
 	// the card needs to step the waves bodies make (avpx_weather_buildup.h AvPxBuildUpCard, snowCardWaves.psh). The window follows the player as the snow's trail does
 	// (centred on the player again, by whole texels, once within 5 m of an edge); each character that moved since the last frame is a body, with its speed from the two
 	// places (a jump of more than 20 m a second is a new place, not a speed); the eight nearest the player are sent. Whether there is water under a body is the
@@ -932,7 +932,7 @@ namespace
 		}
 	}
 
-	// THE LIGHTS THAT GLINT ON THE WATER (water_glints.h: a burning flare is seen in the water it lights): this
+	// THE LIGHTS THAT GLINT ON THE WATER (water_glints.h): this
 	// frame's burning flares are put forward with their place, their light's own strength (it flickers as the game's light does, and dies as the flare burns out)
 	// and its colour; the nearest the player are sent up. A FLARE THE GAME IS NOT SHOWING HAS NO LIGHT TO READ (its display block is there only while the game
 	// draws its room), and none of it glints: a flare burning in a room that is not drawn glints on no water, not even water seen through a door. Whether there
@@ -3996,8 +3996,8 @@ void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell)
 	}
 }
 
-// THE SNOW'S GROWTH OVER TIME, MEASURED (asked, 2026-12-22: "what is the timer? seems the snow goes to max in like 30 seconds regardless of what I put
-// there?"). The processor's own build-up (the card's matches it: the little map's check) at each whole second of build-up time for the first 60 s,
+// THE SNOW'S GROWTH OVER TIME, MEASURED (2026-12-22: the snow seemed full after about 30 seconds whatever the build-up
+// was set to). The processor's own build-up (the card's matches it: the little map's check) at each whole second of build-up time for the first 60 s,
 // then every 10 s up to 300 s: of the open cells, the mean depth, how many are at their cap (within 1 mm), how many under 1 mm, the thinnest; and the
 // cell under the player (its depth, cap and share). So the time to full, for any -renderweatherbuildup, is read off the log. A log only
 static void TellBuildUpCurve()

@@ -1,5 +1,5 @@
-// Which way each point of a polygon faces, on its way to the graphics card. Written 2026-11-04 by Melanikus for the AvP port.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Which way each point of a polygon faces, on its way to the graphics card. Written 2026-11-04 for the AvP port.
+// Modified 2026-11-06 for the AvP port:
 //   keeps a copy of what it writes when the NORMAL LINES view asks, because the card's list can't be read back
 // Modified 2026-12-15 for the AvP port:
 //   builds on Linux too: the lists are handed to the card as streams 1 and 2 only with Direct3D 9 (USE_D3D9), whose surface pass
@@ -54,13 +54,18 @@
 #include "VertexBuffer.h"
 #include "mempool.h"
 
+// Global_ODB_Ptr: the object being drawn now (view.cpp).
 extern DISPLAYBLOCK *Global_ODB_Ptr;
+// Global_ShapeHeaderPtr: its shape.
 extern SHAPEHEADER *Global_ShapeHeaderPtr;
+// Global_ShapeVNormals: that shape's corner normals.
 extern VECTORCH *Global_ShapeVNormals;
+// IdentityMatrix: the matrix that turns nothing, to tell a turned object from one lined up with the world.
 extern MATRIXCH IdentityMatrix;
 extern int DrawingAReflection;     // a piece of the level or an object is being drawn again in a mirror
 extern int ToyShadowsInMirror;     // the same, for a body part
 
+// kNumbersPerVertex: the numbers the list holds for each vertex (x, y, z and one more).
 static const uint32_t kNumbersPerVertex = 4;
 
 // Polygons that meet at a point share its normal, so at the edge of a wall, the normal is an average of the wall and whatever meets it. The
@@ -70,18 +75,23 @@ static const double kMostCornerLean = 30.0;
 
 static const int kCornersInList = 4;   // flatCorners has room for this many
 
+// normalList: the list of normals on the card, verticesInList of them; 0 until made.
 static VertexBuffer *normalList = 0;
-static uint32_t verticesInList = 0;
+static uint32_t verticesInList = 0;   // how many vertices the list has room for
 static float *openList = 0;   // only while the list is open: four numbers for each vertex
 
+// kTangentNumbersPerVertex: the numbers the tangents list holds for each vertex.
 static const uint32_t kTangentNumbersPerVertex = 4;
 
+// tangentList: the list of tangents on the card, only while relief pictures are on (THE TANGENTS).
 static VertexBuffer *tangentList = 0;
 static float *openTangents = 0;   // only while the list is open: four numbers for each vertex
 
 // A copy of the list, only for the NORMAL LINES view, laid out the same and holding the same numbers, because the card's own can't be read back. See normal_lines.h.
 static bool copyWanted = false;
+// copyOfList: the copy, verticesInList vertices of kNumbersPerVertex numbers; 0 until a copy is wanted.
 static float *copyOfList = 0;
+// copyIsOfThisList: whether the copy holds what the current list was given.
 static bool copyIsOfThisList = false;
 
 // A moving object's normals, after turning. Polygons that meet at a point share its normal, so the same one comes up several times while
@@ -93,19 +103,23 @@ struct TurnedNormal
 	uint32_t drawing;
 };
 
+// turnedNormals: each corner's turned normal, by its number in the shape.
 static TurnedNormal turnedNormals[maxrotpts];
 
 static uint32_t thisDrawing = 0;      // each object drawn gets the next number, so nothing turned for the one before is ever reused
 static bool objectIsTurned = false;   // does the object being drawn point a different way from the world?
 static int moduleBeingDrawn = -1;     // the module being drawn, or -1 if it's anything else
 
+// kMostModulesNoted: the most modules noted in one frame.
 static const int kMostModulesNoted = kMostModulesInAFrame;
+// modulesDrawn: the modules drawn so far this frame, by their number.
 static int modulesDrawn[kMostModulesNoted];
-static int numModulesDrawn = 0;
+static int numModulesDrawn = 0;   // how many were drawn (it may be more than the list holds)
 
 // How to turn it, as three lines of three numbers: one line for each of the world's x, y and z.
 static float turning[9];
 
+// SurfaceNormals_Create: see surface_normals.h.
 void SurfaceNormals_Create(uint32_t vertices)
 {
 	SurfaceNormals_Release();
@@ -135,6 +149,7 @@ void SurfaceNormals_Create(uint32_t vertices)
 	}
 }
 
+// SurfaceNormals_Release: see surface_normals.h.
 void SurfaceNormals_Release()
 {
 	delete normalList;
@@ -151,22 +166,26 @@ void SurfaceNormals_Release()
 	openTangents = 0;
 }
 
+// SurfaceNormals_Ready: see surface_normals.h.
 bool SurfaceNormals_Ready()
 {
 	return normalList != 0;
 }
 
+// SurfaceNormals_KeepACopy: see surface_normals.h.
 void SurfaceNormals_KeepACopy(bool wanted)
 {
 	copyWanted = wanted;
 }
 
+// SurfaceNormals_TheCopy: see surface_normals.h.
 const float *SurfaceNormals_TheCopy(uint32_t *vertices)
 {
 	*vertices = copyIsOfThisList ? verticesInList : 0;
 	return copyIsOfThisList ? copyOfList : 0;
 }
 
+// SurfaceNormals_Lock: see surface_normals.h.
 void SurfaceNormals_Lock()
 {
 	void *memory = 0;
@@ -199,6 +218,7 @@ void SurfaceNormals_Lock()
 	}
 }
 
+// SurfaceNormals_Unlock: see surface_normals.h.
 void SurfaceNormals_Unlock()
 {
 	if (normalList && openList)
@@ -296,6 +316,7 @@ static void WorkOutPolygon(const SHAPEHEADER *shape, int polygonNumber, SurfaceP
 	}
 }
 
+// SurfaceNormals_PrepareShape: see surface_normals.h.
 void SurfaceNormals_PrepareShape(SHAPEHEADER *shape)
 {
 	if (!shape || shape->animation_header || shape->numitems <= 0 || shape->numpoints <= 0 || !shape->items || !shape->points || !*shape->points)
@@ -323,6 +344,7 @@ void SurfaceNormals_PrepareShape(SHAPEHEADER *shape)
 	shape->sh_surfacelistnumber = ++lastListNumber;
 }
 
+// SurfaceNormals_StartObject: see surface_normals.h.
 void SurfaceNormals_StartObject()
 {
 	thisDrawing++;
@@ -407,6 +429,7 @@ static void PointNormal(int point, float *normal)
 	normal[2] = turned.z;
 }
 
+// SurfaceNormals_NoteModuleDrawn: see surface_normals.h.
 void SurfaceNormals_NoteModuleDrawn(int moduleNumber)
 {
 	if (numModulesDrawn < kMostModulesNoted)
@@ -417,17 +440,20 @@ void SurfaceNormals_NoteModuleDrawn(int moduleNumber)
 	numModulesDrawn++;
 }
 
+// SurfaceNormals_ModulesDrawn: see surface_normals.h.
 const int *SurfaceNormals_ModulesDrawn(int *count)
 {
 	*count = numModulesDrawn;
 	return modulesDrawn;
 }
 
+// SurfaceNormals_ForgetModulesDrawn: see surface_normals.h.
 void SurfaceNormals_ForgetModulesDrawn()
 {
 	numModulesDrawn = 0;
 }
 
+// SurfaceNormals_PolygonTangent: see surface_normals.h.
 void SurfaceNormals_PolygonTangent(int polygonNumber, float *tangent)
 {
 	tangent[0] = 0.0f;
@@ -484,6 +510,7 @@ static void ChooseNormal(const SurfacePolygon *facts, uint32_t corner, int point
 	PointNormal(point, normal);
 }
 
+// SurfaceNormals_CornerNormal: see surface_normals.h.
 void SurfaceNormals_CornerNormal(const SHAPEHEADER *shape, int polygonNumber, int corner, float *normal)
 {
 	normal[0] = 0.0f;
@@ -535,6 +562,7 @@ void SurfaceNormals_CornerNormal(const SHAPEHEADER *shape, int polygonNumber, in
 	normal[2] = (float)stored.vz / one;
 }
 
+// SurfaceNormals_WritePolygon: see surface_normals.h.
 void SurfaceNormals_WritePolygon(const POLYHEADER *polygon, int polygonNumber, uint32_t firstVertex, uint32_t corners)
 {
 	// With no list open there's nowhere to write. A reflection stays out of the pictures on purpose.
@@ -619,6 +647,7 @@ void SurfaceNormals_WritePolygon(const POLYHEADER *polygon, int polygonNumber, u
 	}
 }
 
+// SurfaceNormals_UseList: see surface_normals.h.
 void SurfaceNormals_UseList()
 {
 #ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now
@@ -631,6 +660,7 @@ void SurfaceNormals_UseList()
 #endif   // USE_D3D9
 }
 
+// SurfaceNormals_StopUsingList: see surface_normals.h.
 void SurfaceNormals_StopUsingList()
 {
 #ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now
@@ -640,11 +670,13 @@ void SurfaceNormals_StopUsingList()
 #endif   // USE_D3D9
 }
 
+// SurfaceNormals_TangentsReady: see surface_normals.h.
 bool SurfaceNormals_TangentsReady()
 {
 	return tangentList != 0;
 }
 
+// SurfaceNormals_UseTangents: see surface_normals.h.
 void SurfaceNormals_UseTangents()
 {
 #ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now
@@ -657,6 +689,7 @@ void SurfaceNormals_UseTangents()
 #endif   // USE_D3D9
 }
 
+// SurfaceNormals_StopUsingTangents: see surface_normals.h.
 void SurfaceNormals_StopUsingTangents()
 {
 #ifdef USE_D3D9   // the surface pass that reads these streams is Direct3D 9's only, for now

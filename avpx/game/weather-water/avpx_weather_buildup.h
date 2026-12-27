@@ -1,5 +1,5 @@
 // avpx_weather_buildup.h: THE BUILD-UP MAPS of AvPx's rain and snow proof (2026-12-22): how deep the water and the snow lie on each open cell of every
-// weathered module, filled while it rains or snows, and where the water runs off an edge. Written 2026-12-22 by Melanikus for the AvP port.
+// weathered module, filled while it rains or snows, and where the water runs off an edge. Written 2026-12-22 for the AvP port.
 //
 // WHAT IT IS. ONE map for the whole level (since 2026-12-22: one connected thing, no seams between modules), in 1 m squares lined up with the world,
 // over every weathered module (the launch words: avpx_weather_ask.h). Each cell drops a line from the level's sky, a few units off its middle, and
@@ -283,8 +283,7 @@ struct AvPxBuildUpCardBody
 
 int const kAvPxCardMostBodies = 8;      // bodies sent to the card in one frame at most: the nearest the player (the rest counted)
 
-// THE BUILD-UP ON THE CARD (2026-12-22, asked for in these words: "I want our vertex shader to be a vertex shader and do all this stuff on GPU and we
-// just send data to update and never download back"). The snow's steps above (it falls, it spreads, it falls off the lips) are run again on the card,
+// THE BUILD-UP ON THE CARD (2026-12-22). The snow's steps above (it falls, it spreads, it falls off the lips) are run again on the card,
 // by passes over pictures a texel a cell (avpx/renderer/shared/snow_card_draw.cpp, shaders/hlsl/snowCard*.psh), so the snow there never comes back to
 // the processor. What the card needs is made here, once a level, from the same numbers the steps use, and sent once; each frame only how many steps to
 // take is sent. With -dev -rendersnowcard (snow_card.h); the steps above still run as before, as the reference to compare the card with.

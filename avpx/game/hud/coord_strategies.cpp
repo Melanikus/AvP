@@ -12,6 +12,7 @@
 	#include "ourasert.h"
 	
 #if 0 	
+ 	// The first active coordinate in a list of them, which nothing else reads.
  	static CoordinateWithStrategy* CoordinateWithStrategy::pCWS_FirstActive = NULL;
 #endif
 
@@ -35,6 +36,7 @@
 
 	
 
+// CoordinateWithStrategy::CoordinateWithStrategy: Makes the coordinate with its starting value, and active or not as fActive says.
 CoordinateWithStrategy::CoordinateWithStrategy
 (
 	int Int_InitialCoord,
@@ -48,6 +50,7 @@ CoordinateWithStrategy::CoordinateWithStrategy
 }
 
 
+// CoordinateWithStrategy::~CoordinateWithStrategy: Takes the coordinate's daemon out of the list of active daemons, through the Daemon destructor.
 CoordinateWithStrategy::~CoordinateWithStrategy
 (
 )
@@ -55,11 +58,13 @@ CoordinateWithStrategy::~CoordinateWithStrategy
 }
 
 
+// CoordinateWithStrategy::GetCoord_Int: Gives the coordinate as a whole number.
 int CoordinateWithStrategy::GetCoord_Int(void)
 {
 	return(Int_CurrentCoord_Val);
 }
 
+// CoordinateWithStrategy::SetCoord_Int: Sets the coordinate to a new whole number.
 void CoordinateWithStrategy::SetCoord_Int(int Int_NewCoord)
 {
 	Int_CurrentCoord_Val = Int_NewCoord;
@@ -82,11 +87,13 @@ CoordinateWithVelocity :: CoordinateWithVelocity
 	FixP_Position_Val	= OUR_INT_TO_FIXED( Int_CurrentCoord_Val );
 }
 
+// CoordinateWithVelocity::~CoordinateWithVelocity: Does nothing of its own; the base classes' destructors do the work.
 CoordinateWithVelocity :: ~CoordinateWithVelocity()
 {
 	// empty
 }
 
+// CoordinateWithVelocity::SetCoord_Int: Sets the coordinate to a whole number, and the fixed-point place to match.
 void CoordinateWithVelocity :: SetCoord_Int
 (
 	int Int_NewCoord
@@ -96,6 +103,7 @@ void CoordinateWithVelocity :: SetCoord_Int
 	FixP_Position_Val		= OUR_INT_TO_FIXED( Int_CurrentCoord_Val );
 }
 
+// CoordinateWithVelocity::SetCoord_FixP: Sets the fixed-point place, and the whole-number coordinate to match.
 void CoordinateWithVelocity :: SetCoord_FixP
 (
 	int FixP_NewCoord
@@ -105,12 +113,14 @@ void CoordinateWithVelocity :: SetCoord_FixP
 	FixP_Position_Val		= FixP_NewCoord;
 }
 
+// CoordinateWithVelocity::SetVelocity_FixP: Sets the speed, in fixed point.
 void CoordinateWithVelocity :: SetVelocity_FixP(int FixP_NewVelocity)
 {
 	FixP_Velocity_Val = FixP_NewVelocity;
 }
 
 
+// CoordinateWithVelocity::ApplyVelocity: Moves the place by the speed times the time FixP_Time, and updates the whole-number coordinate from it.
 void CoordinateWithVelocity :: ApplyVelocity
 (
 	int FixP_Time
@@ -121,6 +131,7 @@ void CoordinateWithVelocity :: ApplyVelocity
 	Int_CurrentCoord_Val = OUR_FIXED_TO_INT( FixP_Position_Val );
 }
 
+// CoordinateWithVelocity::GetCoord_Int_RoundedUp: Gives the whole-number coordinate rounded up when the place has a fraction.
 int CoordinateWithVelocity :: GetCoord_Int_RoundedUp(void)
 {
 	int ReturnVal = (FixP_Position_Val >> 16);
@@ -165,6 +176,7 @@ PulsingCoordinate :: PulsingCoordinate
 	FixP_Target1_Val = OUR_INT_TO_FIXED( Int_Target1_Val );
 }
 
+// PulsingCoordinate::~PulsingCoordinate: Does nothing of its own.
 PulsingCoordinate :: ~PulsingCoordinate()
 {
 	// empty
@@ -188,12 +200,14 @@ AcyclicPulsingCoordinate :: AcyclicPulsingCoordinate
 	// empty
 }
 
+// AcyclicPulsingCoordinate::~AcyclicPulsingCoordinate: Does nothing of its own.
 AcyclicPulsingCoordinate :: ~AcyclicPulsingCoordinate()
 {
 	// empty
 }
 
 
+// AcyclicPulsingCoordinate::Activity: Moves the coordinate for the frame, and stops it when it has reached the second place.
 ACTIVITY_RETURN_TYPE AcyclicPulsingCoordinate :: Activity(ACTIVITY_INPUT)
 {
 	#if 0
@@ -255,11 +269,13 @@ CyclicPulsingCoordinate :: CyclicPulsingCoordinate
 	fGoingForSecondCoord = TRUE;
 }
 
+// CyclicPulsingCoordinate::~CyclicPulsingCoordinate: Does nothing of its own.
 CyclicPulsingCoordinate :: ~CyclicPulsingCoordinate()
 {
 	// empty
 }
 
+// CyclicPulsingCoordinate::Activity: Moves the coordinate for the frame, and turns it round at each of the two places.
 ACTIVITY_RETURN_TYPE CyclicPulsingCoordinate :: Activity(ACTIVITY_INPUT)
 {
 	#if 0
@@ -328,6 +344,7 @@ ACTIVITY_RETURN_TYPE CyclicPulsingCoordinate :: Activity(ACTIVITY_INPUT)
 
 
 #if 1
+// HomingCoordinate::HomingCoordinate: Makes the coordinate with its starting value and its target, with no speed yet.
 HomingCoordinate::HomingCoordinate
 (
 	int Int_InitialCoord,
@@ -349,6 +366,7 @@ HomingCoordinate::HomingCoordinate
 	);
 }
 
+// HomingCoordinate::SetCoord_Int: Sets the coordinate to a whole number, and active only if that is not the target.
 void HomingCoordinate :: SetCoord_Int(int Int_NewCoord)
 {
 	CoordinateWithVelocity :: SetCoord_Int
@@ -359,6 +377,7 @@ void HomingCoordinate :: SetCoord_Int(int Int_NewCoord)
 	SetActive( Int_TargetCoord_Val != GetCoord_Int() );
 }
 
+// HomingCoordinate::SetCoord_FixP: Sets the coordinate's fixed-point place, and active only if the whole number is not the target.
 void HomingCoordinate :: SetCoord_FixP(int FixP_NewCoord)
 {
 	CoordinateWithVelocity :: SetCoord_FixP
@@ -370,6 +389,7 @@ void HomingCoordinate :: SetCoord_FixP(int FixP_NewCoord)
 }
 
 
+// AcyclicHomingCoordinate::AcyclicHomingCoordinate: Makes the coordinate with its starting value and its target.
 AcyclicHomingCoordinate :: AcyclicHomingCoordinate
 (
 	int Int_InitialCoord,
@@ -383,6 +403,7 @@ AcyclicHomingCoordinate :: AcyclicHomingCoordinate
 	// empty
 }
 
+// AcyclicHomingCoordinate::Activity: Moves the coordinate towards its target for the frame, and stops it when the target is within what this frame's speed would cover.
 ACTIVITY_RETURN_TYPE AcyclicHomingCoordinate :: Activity(ACTIVITY_INPUT)
 {
 	int Int_CurrentCoord_Old = Int_CurrentCoord_Val;
@@ -460,6 +481,7 @@ ACTIVITY_RETURN_TYPE AcyclicHomingCoordinate :: Activity(ACTIVITY_INPUT)
 
 
 #if 0
+// AcyclicHomingCoordinate::Activity: Not compiled (inside #if 0): a version of Activity that only wrote a line to the screen.
 bool AcyclicHomingCoordinate::Activity(int FixP_Time)
 {
 	#if 1
@@ -469,6 +491,7 @@ bool AcyclicHomingCoordinate::Activity(int FixP_Time)
 #endif
 
 
+// AcyclicHomingCoordinate::SetTarget_Int: Sets a new target, works out the speed to home in on it, and makes the coordinate active when it is not already there.
 void AcyclicHomingCoordinate :: SetTarget_Int
 (
 	int Int_TargetCoord
@@ -508,11 +531,13 @@ void AcyclicHomingCoordinate :: SetTarget_Int
 }
 
 #if 0
+// AcyclicHomingCoordinate::fTargetWithinThisFramesRange: Not compiled (inside #if 0): an empty function that was to say whether the target is within this frame's range.
 bool AcyclicHomingCoordinate :: fTargetWithinThisFramesRange(void)
 {
 	
 }
 
+// AcyclicHomingCoordinate::ChangeVelocityBasedOnHoming: Not compiled (inside #if 0): an empty function that was to change the speed to home in.
 void AcyclicHomingCoordinate :: ChangeVelocityBasedOnHoming(int FixP_Time)
 {
 }
@@ -544,10 +569,12 @@ AcyclicFixedSpeedHoming :: AcyclicFixedSpeedHoming
 	FixP_Speed_Val = FixP_Speed_New;
 }
 
+// AcyclicFixedSpeedHoming::~AcyclicFixedSpeedHoming: Does nothing of its own.
 AcyclicFixedSpeedHoming :: ~AcyclicFixedSpeedHoming()
 {
 }
 
+// AcyclicFixedSpeedHoming::Activity: Moves the coordinate towards its target at the fixed speed for the frame, and stops it when the target is within what the frame's move covers.
 ACTIVITY_RETURN_TYPE AcyclicFixedSpeedHoming :: Activity(ACTIVITY_INPUT)
 {
 	int Int_CurrentCoord_Old = Int_CurrentCoord_Val;
@@ -621,6 +648,7 @@ ACTIVITY_RETURN_TYPE AcyclicFixedSpeedHoming :: Activity(ACTIVITY_INPUT)
 	ACTIVITY_RVAL_BOOL(Int_CurrentCoord_Old != Int_CurrentCoord_Val)
 }
 
+// AcyclicFixedSpeedHoming::SetTarget_Int: Sets a new target as a whole number, turns the speed towards it, and makes the coordinate active when it is not already there.
 void AcyclicFixedSpeedHoming :: SetTarget_Int
 (
 	int Int_TargetCoord
@@ -652,6 +680,7 @@ void AcyclicFixedSpeedHoming :: SetTarget_Int
 	SetActive( Int_TargetCoord != GetCoord_Int() );	
 }
 
+// AcyclicFixedSpeedHoming::SetTarget_FixP: Sets a new target in fixed point, turns the speed towards it, and makes the coordinate active when it is not already there.
 void AcyclicFixedSpeedHoming :: SetTarget_FixP
 (
 	int FixP_TargetCoord
@@ -684,6 +713,7 @@ void AcyclicFixedSpeedHoming :: SetTarget_FixP
 }
 
 
+// AcyclicFixedSpeedHoming::SetSpeed_FixP: Sets the speed, which must not be negative, keeping its direction towards the target.
 void AcyclicFixedSpeedHoming :: SetSpeed_FixP
 (
 	int FixP_Speed_New

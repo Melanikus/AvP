@@ -1054,7 +1054,7 @@ namespace
 			// THE WATER SOURCES AND DRAINS (water_taps.h), laid as the cells are (a list a sheet from the build-up), only when the level has one and its lists are a
 			// list for every sheet of the level. A number that may not be sent is no tap: nothing poured, nothing taken. A place the map's numbers made no cell has
 			// no ground in the cells' picture, and the pass pours nothing into a cell that is not there
-			if (card.next && inputs.taps.size() == inputs.cells.size() && AvPxWaterTaps::Any(inputs.taps))
+			if (card.next && inputs.taps.size() == lists.cells.size() && AvPxWaterTaps::Any(inputs.taps))
 			{
 				std::vector<float> const rowNoTap = { 0.0f, 0.0f, 0.0f, 0.0f };
 

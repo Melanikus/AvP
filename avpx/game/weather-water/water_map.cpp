@@ -305,8 +305,7 @@ namespace WaterMap
 
 namespace
 {
-	// WATER UNDER COVER: FOUND AT THE LEVEL'S START, KEPT FOR THE CARD (water_under_cover.h says what it is for: every room has a map, rained on or not,
-	// so water can flow under a bridge or inside a bunker).
+	// WATER UNDER COVER: FOUND AT THE LEVEL'S START, KEPT FOR THE CARD (water_under_cover.h says what it is for).
 	// THE SECOND GROUND of a cell is the highest face looking up that lies under the first face the sky's line met there, with at least kUnderCoverRoom of
 	// room over it up to the next face above (whichever way that one looks): the ground under a bridge's deck, a room's floor. The room is
 	// what tells a floor from a beam's top under a ceiling or a shelf: those have a face close over them.
@@ -648,8 +647,7 @@ namespace
 	// none; uneven: the water's own small unevenness of each cell's ground (the card adds it to the ground it sends)
 	// The map keeps which cells have a second ground and its height (m.under, m.underY: the ground's mesh under cover is laid by them); *secondPolygon gets, per
 	// cell, the level's polygon the second ground lies on (-1 for none), for the caller to list those floors
-	// SHEETS BY FLOORS, COUNTED (water_floor_sheets.h says what and why: the water stacked floor by floor).
-	// NOTHING IS CHANGED BY THIS YET: the card still steps its two sheets, made above. At the level's start the floors of every cell are found (all of
+	// SHEETS BY FLOORS, COUNTED (water_floor_sheets.h says what and why). NOTHING IS CHANGED BY THIS YET: the card still steps its two sheets, made above. At the level's start the floors of every cell are found (all of
 	// them, not the highest alone), given their parts and their sheets, and the table of neighbours is made over them; the log then says what a level's own
 	// floors come to (the parts, the sheets and how many cells each holds, the tallest stack, what is cut and what is left out) and how the new table stands
 	// against today's: of today's pairs, how many the new table has too. With the probe's place given (-dev -rendersnowprobe=x,z) it also says the stack of
@@ -2109,8 +2107,7 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 			listed += listFloorUnderCover(secondPolygon[c], true) ? 1 : 0;
 		}
 
-		// AND THE OTHER FLOORS OF THE SAME GROUND IN EACH SUCH CELL (2026-12-23: on a stair the water showed as slabs apart, one a
-		// tread). A cell's second ground is ONE polygon, the one under the cell's middle. A stair has three or four treads to a cell, each a polygon of
+		// AND THE OTHER FLOORS OF THE SAME GROUND IN EACH SUCH CELL (2026-12-23). A cell's second ground is ONE polygon, the one under the cell's middle. A stair has three or four treads to a cell, each a polygon of
 		// its own: only the tread under the middle was a floor of the water's ground, so it alone was laid, one slab of water a metre, and the treads between were
 		// bare. So every polygon looking up that lies in the cell under its first face, with its plane at the cell's middle within the ground builder's own "the
 		// same ground" of the second ground (FloodSnow::kSameGround, the figure the sharing-out gives a part to the second sheet by), is listed too: the other

@@ -1,5 +1,5 @@
 // Sealed game traffic of protocol version 2: every datagram the game's ENet sends between a joiner and its host, sealed end to end with
-// the keys handshake B gave them (CRYPTO.md section 9, in the AVPx-Dedicated-Server repository). Written 2026-11-09 by Melanikus for the
+// the keys handshake B gave them (CRYPTO.md section 9, in the AVPx-Dedicated-Server repository). Written 2026-11-09 for the
 // AvP port.
 //
 // WHAT IT DOES, in plain words. Once handshake B is done (net_handshake_b.h), the joiner and the host each have two keys, one for each
@@ -15,13 +15,13 @@
 // The 12 bytes in front are the "associated data": not hidden, but covered by the tag. So 28 bytes are added to each datagram, and the
 // whole is at most 1,500 bytes, the most the relay passes on: ENet's own datagrams are at most 1,392 (its default MTU), 1,420 sealed.
 //
-// THE KEYS (net_v2_direction.h, Primary's): each direction's key changes every 2^20 datagrams (an "epoch"), with no message, at the same
+// THE KEYS (net_v2_direction.h): each direction's key changes every 2^20 datagrams (an "epoch"), with no message, at the same
 // counter on both sides, so no key ever seals more than 2^20. The nonce is the direction's IV with the counter mixed in, so no two
 // datagrams are ever sealed with the same nonce and key. The joiner sends with Split's "initiator to responder" key, and the host with
 // "responder to initiator": the joiner is handshake B's initiator.
 //
 // THE LIMITS (CRYPTO.md section 17):
-//   - a datagram already taken, or older than the last 1,024, is refused (refusal 9): the replay window (net_v2_replay.h, Primary's),
+//   - a datagram already taken, or older than the last 1,024, is refused (refusal 9): the replay window (net_v2_replay.h),
 //     which marks a counter taken only after its tag has checked;
 //   - after 65,536 tags that fail, the session ends ("too many bad packets", refusal 16), so nobody can keep trying forgeries forever;
 //   - after 2^32 datagrams either way, or 24 hours, the session ends, and a new handshake starts. At 60 datagrams a second the counter
@@ -45,7 +45,7 @@
 #include "net_v2_direction.h"
 #include "net_v2_replay.h"
 
-static const uint8_t kNetSealedGameMagic[4] = { 'A', 'V', 'P', 'G' };
+static const uint8_t kNetSealedGameMagic[4] = { 'A', 'V', 'P', 'G' };   // the first four bytes of every sealed game datagram
 
 size_t const kNetSealedGameHeaderBytes = 12;                                                    // 'AVPG' and the counter
 size_t const kNetSealedGameOverheadBytes = kNetSealedGameHeaderBytes + kNetCryptoTagBytes;     // 28
@@ -53,13 +53,13 @@ size_t const kNetSealedGameMostBytes = 1500;                                    
 size_t const kNetSealedGameMostTextBytes = kNetSealedGameMostBytes - kNetSealedGameOverheadBytes;   // 1,472
 uint64_t const kNetSealedGameMostDatagrams = static_cast<uint64_t>(1) << 32;                   // either way, in one session
 uint32_t const kNetSealedGameMostMs = 24u * 60u * 60u * 1000u;                                  // 24 hours
-uint32_t const kNetSealedGameMostBadTags = 65536;
+uint32_t const kNetSealedGameMostBadTags = 65536;   // tags that fail before the session is over (kNetSealedGameTooManyBad)
 
 // Why a datagram was refused, or why the session ended. The numbers up to 16 are CRYPTO.md section 16's; it has none for the others.
 int const kNetSealedGameFine = 0;
 int const kNetSealedGameWrongSize = 1;        // under 28 bytes, or over 1,500
 int const kNetSealedGameOtherMagic = 2;       // not 'AVPG'
-int const kNetSealedGameBadTag = 8;
+int const kNetSealedGameBadTag = 8;   // its tag doesn't check: changed on the way, or not made with this session's keys
 int const kNetSealedGameSeenAlready = 9;      // a counter taken already, or below the window
 int const kNetSealedGameTooManyBad = 16;      // 65,536 tags failed: the session is over ("the connection was attacked, and closed")
 int const kNetSealedGameWornOut = 105;        // 2^32 datagrams or 24 hours: the session is over, and a new handshake starts
@@ -67,15 +67,16 @@ int const kNetSealedGameNotLive = 106;        // no session: never started, or e
 int const kNetSealedGamePastTheEnd = 107;     // a counter of 2^32 or more: past a session's last datagram, which no honest side sends
 int const kNetSealedGameCouldnt = 103;        // the cryptography itself failed
 
+// One sealed game, one way each: Start with the handshake's keys, then Seal what goes out and Open what comes in; it ends worn out, attacked or by End.
 class NetSealedGame
 {
 public:
-	NetSealedGame()
+	NetSealedGame()   // starts with no keys, not live
 	{
 		Clear();
 	}
 
-	~NetSealedGame()
+	~NetSealedGame()   // its keys are wiped as it goes
 	{
 		End(kNetSealedGameNotLive);
 	}
@@ -246,7 +247,7 @@ public:
 		live = false;
 	}
 
-	bool Live() const
+	bool Live() const   // started, and not yet ended
 	{
 		return live;
 	}
@@ -263,22 +264,23 @@ public:
 		return ended;
 	}
 
-	uint64_t Sent() const
+	uint64_t Sent() const   // how many datagrams it has sealed
 	{
 		return sent;
 	}
 
-	uint32_t BadTags() const
+	uint32_t BadTags() const   // how many came whose tag didn't check
 	{
 		return badTags;
 	}
 
-	uint64_t SeenAlready() const
+	uint64_t SeenAlready() const   // how many came with a counter it had taken already, or below the window
 	{
 		return seenAlready;
 	}
 
 private:
+	// Both ways' keys and the replay window wiped, and every count back to 0.
 	void Clear()
 	{
 		NetV2_DirectionWipe(&sending);
@@ -293,11 +295,13 @@ private:
 		ended = kNetSealedGameFine;
 	}
 
+	// Whether 24 hours have passed since it started.
 	bool WornOut(uint32_t now) const
 	{
 		return static_cast<uint32_t>(now - started) >= kNetSealedGameMostMs;
 	}
 
+	// Refuses one datagram: what it was writing (out) is wiped, and why kept. Gives back false, for a caller to return.
 	bool Refuse(int reason, uint8_t *out, size_t outRoom)
 	{
 		if (out && outRoom > 0)

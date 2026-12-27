@@ -2,18 +2,18 @@
 // Modified 2026-12-12 for the AvP port:
 //   added RefuseTheLevelFor, RefuseChildChunk and RefusePlace: every check that refuses a level says why in its log, and where
 //   (chunk.hpp); KeepIfItHoldsTooLittle and a chunk too deep inside chunks say so too: they said nothing
-//   CheckSoundRange is gone: a sound's range past FarthestPlace is put there by FixSoundRange (chunk.hpp), and the level loads (R-RIF-2)
-//   added ReportRepaired, for a piece of a level the loader repaired as the level loads (R-RIF-2)
-//   added ReportLeftOut, for a piece of a level left out as the level loads (R-RIF-2), and RefuseNameWithNoEnd, which says in the
+//   CheckSoundRange is gone: a sound's range past FarthestPlace is put there by FixSoundRange (chunk.hpp), and the level loads
+//   added ReportRepaired, for a piece of a level the loader repaired as the level loads
+//   added ReportLeftOut, for a piece of a level left out as the level loads, and RefuseNameWithNoEnd, which says in the
 //   log why a name refused the level; ReportFixedValue finds a place in the level the way they do (PlaceInLevel)
 //   a level writes the first MostHeldLinesPerLevel lines of values held and, counted apart, the first MostLeftOutLinesPerLevel of
 //   pieces left out or repaired, and then how many there were in all
-//   added PiecesLeftOutOrRepaired, which tells the level editor how many pieces a file's load left out or repaired (R-RIF-2 item 7)
+//   added PiecesLeftOutOrRepaired, which tells the level editor how many pieces a file's load left out or repaired
 // Modified 2026-12-06 for the AvP port:
 //   a file writes the first MostRefusalLinesPerFile lines saying why it's refused, and then one line with how many more there were
 //   a Debug build no longer stops on what a level file holds: lookup_single_child takes the first of two children of one name, as
 //   every build does
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   chunks can only sit so deep inside chunks, so a level file can't run the game off the end of its stack
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
@@ -45,26 +45,28 @@
 
 #define twprintf printf
 
+// users_name: the name a chunk locked in memory is given as its user (Lockable_Chunk_With_Children::lock_chunk, mishchnk.cpp).
 char * users_name = "Player";
 
 #include "hash_tem.hpp"
 #include "logstring.h"
 #include <stdint.h>
 
+// Parent_File: the file chunk being read now (see chunk.hpp).
 Chunk * Parent_File;
 
-// R-RIF-2: see chunk.hpp. Only File_Chunk's own read sets these.
+// The loading rule: see chunk.hpp. Only File_Chunk's own read sets these.
 const char * Level_Being_Read = 0;
-size_t Level_Being_Read_Bytes = 0;
+size_t Level_Being_Read_Bytes = 0;   // and how many bytes it has
 
 // How many lines the level has had of values held (WriteHeldLine), and apart from them of pieces left out or repaired
 // (WriteLeftOutLine), and the file they're counted for: its outermost chunk, the last chunk made with no parent (Chunk::Chunk).
-// (Added 2026-12-12 for the AvP port; the second count added the same day, R-RIF-2.)
+// (Added 2026-12-12 for the AvP port; the second count added the same day.)
 static unsigned long Held_Lines = 0;
-static unsigned long Left_Out_Lines = 0;
-static Chunk const * Held_Lines_File = 0;
+static unsigned long Left_Out_Lines = 0;   // pieces left out or repaired
+static Chunk const * Held_Lines_File = 0;   // the file they are counted for
 
-// How many pieces the load of this file left out or repaired (chunk.hpp). (Added 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+// How many pieces the load of this file left out or repaired (chunk.hpp). (Added 2026-12-12 for the AvP port.)
 unsigned long PiecesLeftOutOrRepaired(Chunk const * file)
 {
 	return (file && file == Held_Lines_File) ? Left_Out_Lines : 0;
@@ -99,7 +101,7 @@ static void WriteHeldLine(const char * line)
 }
 
 // One line of a piece left out or repaired (ReportLeftOut, ReportRepaired), counted apart from the values held, up to
-// MostLeftOutLinesPerLevel (chunk.hpp), so they never keep it from the log. (Added 2026-12-12 for the AvP port, R-RIF-2.)
+// MostLeftOutLinesPerLevel (chunk.hpp), so they never keep it from the log. (Added 2026-12-12 for the AvP port.)
 static void WriteLeftOutLine(const char * line)
 {
 	WriteCountedLine(line, Left_Out_Lines, MostLeftOutLinesPerLevel, "pieces are left out or repaired");
@@ -141,6 +143,7 @@ static bool PlaceInLevel(const void * at, char * place, size_t bytes)
 	return found;
 }
 
+// ReportFixedValue: see chunk.hpp.
 void ReportFixedValue(const char * what, const void * at, double was, double now)
 {
 	char place[64];
@@ -254,6 +257,8 @@ void RefusePlace(long long x, long long y, long long z)
 
 // Class Chunk functions
 
+// Chunk::~Chunk: takes the chunk off its parent's list (keeping the parent's last child right), and, for a file's outermost chunk, writes
+// how many refusals, values held and pieces left out there were past the lines written.
 Chunk::~Chunk()
 {
 	// A file refused more times than it wrote lines for (RefuseTheLevel) says how many more there were, as it's let go. A refused file is
@@ -298,6 +303,8 @@ Chunk::~Chunk()
 	}
 }
 
+// Chunk::Chunk: a chunk of this name (8 letters at most), joined to the end of its parent's list; one with no parent is a file's
+// outermost, and its level's counts start again here.
 Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
 : error_code(0), refusals(0)
 {
@@ -336,6 +343,7 @@ Chunk::Chunk(Chunk_With_Children * _parent, const char * _identifier)
 	}
 }
 
+// Chunk::output_chunk: writes the chunk's bytes to a file; false when it cannot be written.
 BOOL Chunk::output_chunk (HANDLE & hand)
 {
 	DWORD junk;
@@ -360,6 +368,7 @@ BOOL Chunk::output_chunk (HANDLE & hand)
 
 
 
+// Chunk::make_data_block_from_chunk: the chunk's bytes in a new block, zeros where its writer writes nothing; none for a chunk of no size.
 char * Chunk::make_data_block_from_chunk ()
 {
 	char * data_block;
@@ -380,6 +389,7 @@ char * Chunk::make_data_block_from_chunk ()
 	return data_block;
 }
 
+// Chunk::make_data_block_for_process: the same for the selective output.
 char * Chunk::make_data_block_for_process ()
 {
 	char * data_block;
@@ -401,12 +411,14 @@ char * Chunk::make_data_block_for_process ()
 }
 
 
+// Chunk::size_chunk_for_process: the chunk's size for the selective output: its plain size.
 size_t Chunk::size_chunk_for_process()
 {
 	return size_chunk();
 }
 
 
+// Chunk::fill_data_block_for_process: its plain bytes.
 void Chunk::fill_data_block_for_process(char * data_start)
 {
 	fill_data_block(data_start);
@@ -439,6 +451,7 @@ void RefuseTheLevel(Chunk * where, char const * line)
 	}
 }
 
+// CheckPieceCount: a break's count of pieces, 0 to MostPiecesFromOneBreak; anything else refuses the level and says why.
 bool CheckPieceCount(Chunk * where, long long pieces, char const * what)
 {
 	if (pieces >= 0 && pieces <= MostPiecesFromOneBreak)
@@ -501,6 +514,7 @@ bool CheckShapeCopyBytes(Chunk * where, unsigned long long bytes)
 	return false;
 }
 
+// Chunk::GetRootChunk: the file's outermost chunk, up through the parents.
 Chunk_With_Children * Chunk::GetRootChunk(void)
 {
 	Chunk * retp = this;
@@ -510,7 +524,7 @@ Chunk_With_Children * Chunk::GetRootChunk(void)
 	return (Chunk_With_Children *) retp;
 }
 
-Chunk_With_Children const * Chunk::GetRootChunk(void) const
+Chunk_With_Children const * Chunk::GetRootChunk(void) const   // the same, for a chunk that is not changed
 {
 	Chunk const * retp = this;
 
@@ -524,6 +538,7 @@ Chunk_With_Children const * Chunk::GetRootChunk(void) const
 
 // Class Miscellaneous_Chunk functions
 
+// Miscellaneous_Chunk::Miscellaneous_Chunk: keeps a copy of a chunk's bytes as they are, for a name no reader knows, or one refused.
 Miscellaneous_Chunk::Miscellaneous_Chunk (Chunk_With_Children * parent, const char * identifier,
  const char * _data, size_t _data_size) 
 :Chunk (parent, identifier), data_size (_data_size), data(NULL)
@@ -543,6 +558,7 @@ Miscellaneous_Chunk::Miscellaneous_Chunk (Chunk_With_Children * parent, const ch
 	}
 }
 
+// Miscellaneous_Chunk::fill_data_block: writes them back as they were, under their name and size.
 void Miscellaneous_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -557,6 +573,7 @@ void Miscellaneous_Chunk::fill_data_block (char * data_start)
 		data_start[i] = data[i];
 }
 
+// Miscellaneous_Chunk::~Miscellaneous_Chunk: lets the copy go.
 Miscellaneous_Chunk::~Miscellaneous_Chunk ()
 {
 	delete[] data_store;
@@ -566,6 +583,7 @@ Miscellaneous_Chunk::~Miscellaneous_Chunk ()
 
 // Class Chunk_With_Children functions
 
+// Chunk_With_Children::~Chunk_With_Children: lets every child go, and what was remembered of them.
 Chunk_With_Children::~Chunk_With_Children()
 {
 	while (children)
@@ -578,6 +596,7 @@ Chunk_With_Children::~Chunk_With_Children()
 // for only a few names, so a short list is enough. (Added 2026-12-06 for the AvP port.)
 struct Remembered_Children
 {
+	// Found: one name asked for, and the first child of that name, or none.
 	struct Found
 	{
 		char name[8];
@@ -587,6 +606,7 @@ struct Remembered_Children
 	std::vector<Found> found;
 };
 
+// Chunk_With_Children::first_child_named_remembered: see chunk.hpp.
 Chunk * Chunk_With_Children::first_child_named_remembered (const char * class_ident) const
 {
 	if (!remembered)
@@ -611,12 +631,14 @@ Chunk * Chunk_With_Children::first_child_named_remembered (const char * class_id
 	return found.first;
 }
 
+// Chunk_With_Children::forget_remembered_children: what was remembered is forgotten.
 void Chunk_With_Children::forget_remembered_children ()
 {
 	delete remembered;
 	remembered = 0;
 }
 
+// Chunk_With_Children::size_chunk: its 12-byte heading and every child's size.
 size_t Chunk_With_Children::size_chunk ()
 {
 	Chunk * child_ptr = children;
@@ -634,6 +656,7 @@ size_t Chunk_With_Children::size_chunk ()
 	return chunk_size;
 }
 
+// Chunk_With_Children::output_chunk: writes its heading, then each child; false at the first that cannot be written.
 BOOL Chunk_With_Children::output_chunk (HANDLE &hand)
 {
 	DWORD nBytesWritten;
@@ -663,6 +686,7 @@ BOOL Chunk_With_Children::output_chunk (HANDLE &hand)
 }
 
 
+// Chunk_With_Children::size_chunk_for_process: the same, by each child's size for the selective output.
 size_t Chunk_With_Children::size_chunk_for_process()
 {
 	Chunk * child_ptr = children;
@@ -681,6 +705,7 @@ size_t Chunk_With_Children::size_chunk_for_process()
 }
 
 
+// Chunk_With_Children::fill_data_block_for_process: its heading, then each child's bytes for the selective output.
 void Chunk_With_Children::fill_data_block_for_process(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -704,6 +729,7 @@ void Chunk_With_Children::fill_data_block_for_process(char * data_start)
 	}
 }
 
+// Chunk_With_Children::fill_data_block: its heading, then each child's bytes.
 void Chunk_With_Children::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -728,6 +754,7 @@ void Chunk_With_Children::fill_data_block(char * data_start)
 }
 
 #ifndef RIFF_OPTIMIZE
+// Chunk_With_Children::lookup_child: every child of this name, as a new list.
 List<Chunk *> Chunk_With_Children::lookup_child (const char * class_ident) const
 {
 	List<Chunk *> child_list;
@@ -738,7 +765,7 @@ List<Chunk *> Chunk_With_Children::lookup_child (const char * class_ident) const
 }
 #endif
 
-void Chunk_With_Children::lookup_child (const char * class_ident,List<Chunk*>& child_list) const
+void Chunk_With_Children::lookup_child (const char * class_ident,List<Chunk*>& child_list) const   // the same into a list given, emptied first
 {
 	//make sure the list is empty first
 	while(child_list.size())
@@ -762,6 +789,7 @@ void Chunk_With_Children::lookup_child (const char * class_ident,List<Chunk*>& c
 	}
 }
 
+// Chunk_With_Children::count_children: how many children have this name.
 unsigned Chunk_With_Children::count_children (char const * class_ident) const
 {
 	unsigned nChildren = 0;
@@ -818,6 +846,7 @@ Chunk * Chunk_With_Children::first_child_named (const char * class_ident) const
 	return 0;
 }
 
+// Chunk_With_Children::prepare_for_output: asks each child to get ready to be written.
 void Chunk_With_Children::prepare_for_output()
 {
 	Chunk * child_ptr = children;
@@ -831,6 +860,7 @@ void Chunk_With_Children::prepare_for_output()
 	}
 }	
 
+// Chunk_With_Children::post_input_processing: asks each child to finish once the whole file is read.
 void Chunk_With_Children::post_input_processing()
 {
 	Chunk * child_ptr = children;
@@ -848,6 +878,8 @@ void Chunk_With_Children::post_input_processing()
 //Chunk registering stuff
 
 
+// RifRegEntry: one reader known to DynCreate: the chunk's name and its parent's name, each as two 4-byte numbers, and the function that
+// makes it.
 class RifRegEntry
 {
 	public:
@@ -855,7 +887,7 @@ class RifRegEntry
 		int chunk_id_2;
 		int parent_id_1;
 		int parent_id_2;
-		Chunk * (* m_pfnCreate) (Chunk_With_Children* parent,const char* data);
+		Chunk * (* m_pfnCreate) (Chunk_With_Children* parent,const char* data);   // makes the chunk from its bytes
 		
 		
 		/*
@@ -872,19 +904,22 @@ class RifRegEntry
 			if(rEntry.parent_id_1 == 0 && rEntry.parent_id_2 == 0) return TRUE;
 			return  parent_id_1 == rEntry.parent_id_1 && parent_id_2 == rEntry.parent_id_2;	
 		}
-		inline bool operator != (RifRegEntry const & rEntry) const
+		inline bool operator != (RifRegEntry const & rEntry) const   // not ==, above
 		{
 			return ! operator == (rEntry);
 		}
 };
 
+// HashFunction: a reader's place in the table, from its chunk's name alone (so a reader for any parent is found).
 inline unsigned HashFunction(RifRegEntry const & rEntry)
 {
 	return HashFunction(rEntry.chunk_id_1 + rEntry.chunk_id_2);
 }
 
+// g_pRifRegister: the table of readers, once the first one is registered.
 static HashTable<RifRegEntry> * g_pRifRegister = NULL;
 	
+// Chunk::Register: adds a reader to the table: the chunk's name, its parent's name or none for any parent, and the function that makes it.
 void Chunk::Register(const char* idChunk,const char* idParent, Chunk * (* pfnCreate) (Chunk_With_Children* parent,const char* data) )
 {
 	static HashTable<RifRegEntry> reg;
@@ -918,8 +953,9 @@ void Chunk::Register(const char* idChunk,const char* idParent, Chunk * (* pfnCre
 // stack, and every chunk that holds chunks comes through here. A chunk needs only 12 bytes, so a file of a couple of megabytes could
 // nest deep enough to run off the end of the stack and crash the game. The deepest in the game's own levels is 15.
 static int const most_chunks_inside_chunks = 64;
-static int chunks_being_made = 0;
+static int chunks_being_made = 0;   // how deep the making is now
 
+// This file's own helper.
 namespace
 {
 	// One chunk being made, counted in chunks_being_made for as long as this is alive: one more when it's made, one less when it goes,
@@ -929,21 +965,23 @@ namespace
 	// chunk of every file read later was kept as plain bytes and the file refused, until the program was started again.
 	struct OneChunkBeingMade
 	{
-		OneChunkBeingMade()
+		OneChunkBeingMade()   // one more
 		{
 			chunks_being_made++;
 		}
 
-		~OneChunkBeingMade()
+		~OneChunkBeingMade()   // one less
 		{
 			chunks_being_made--;
 		}
 
-		OneChunkBeingMade(OneChunkBeingMade const &) = delete;
+		OneChunkBeingMade(OneChunkBeingMade const &) = delete;   // never copied
 		OneChunkBeingMade & operator=(OneChunkBeingMade const &) = delete;
 	};
 }
 
+// KeepIfItHoldsTooLittle: a chunk that holds fewer than leastBytes after its heading is kept as plain bytes and the level refused (see
+// chunk.hpp); 0 for one that holds enough.
 Chunk * KeepIfItHoldsTooLittle(Chunk_With_Children * parent, const char * data, int leastBytes)
 {
 	int const holds = *(int *)(data + 8) - 12;
@@ -994,6 +1032,8 @@ Chunk * KeepIfItsParentHasOne(Chunk_With_Children * parent, const char * data)
 	return new Miscellaneous_Chunk(parent, data, data + 12, *(int *)(data + 8) - 12);
 }
 
+// Chunk_With_Children::DynCreate: makes one child from its bytes (see the comment inside): by the reader its name and this chunk's name
+// find, else as plain bytes; nothing past the most chunks a file may make, and plain bytes past the deepest a chunk may sit.
 Chunk* Chunk_With_Children::DynCreate(const char* data)
 {
 	// Each chunk read from a file is made here, and is counted by the file's outermost chunk, so each file starts from 0. Past the most

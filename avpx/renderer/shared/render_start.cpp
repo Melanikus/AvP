@@ -24,6 +24,7 @@
 #include "render_math.h"
 #include "vdb.h"   // ScreenDescriptorBlock
 
+// RenderListInit: makes the render lists (avpx/renderer/shared/d3d_render.cpp).
 extern void RenderListInit();
 
 // The matrices every renderer draws with, worked out from the screen's size and the field of view: the identity, the screen's orthographic one, the game's projection,
@@ -62,6 +63,7 @@ void SetTransforms()
 }
 
 
+// RenderStart_MakeDeclarationsAndEffects: see render_start.h.
 bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool shadersMustLoad)
 {
 	// the matrices first, from the size and the field of view the start has put in d3d
@@ -376,6 +378,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	return true;
 }
 
+// RenderStart_MakeTheBuffers: see render_start.h.
 void RenderStart_MakeTheBuffers(void (*afterTheMainVertexBuffer)(void))
 {
 	// main
@@ -414,6 +417,7 @@ void RenderStart_MakeTheBuffers(void (*afterTheMainVertexBuffer)(void))
 	d3d.decalIB->Create(12288 * 2, USAGE_DYNAMIC);
 }
 
+// RenderStart_Make: see render_start.h.
 bool RenderStart_Make(void (*makeThePictures)(void), bool shadersMustLoad)
 {
 	if (!RenderStart_MakeDeclarationsAndEffects(makeThePictures, shadersMustLoad))

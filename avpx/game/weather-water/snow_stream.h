@@ -1,14 +1,13 @@
 // snow_stream.h: THE DUSTY STREAM'S LIPS, one list for the cut's maker and the drawing. Written 2026-12-22 for the AvP port (the rain and snow proof of
 // concept).
 //
-// Asked for in these words, relayed: "put a little particle system on the edge (will work for water) and drip pixels to the next layer intesnifying with
-// how many (pixels!) are transfered right, let's replace the huge dropping balls with a little dusty stream". Where snow is shed over an edge to the
+// THE WANT: at an edge, a little dusty stream that drips to the layer below, thicker the more is passed on, in place of big dropping balls; the same will
+// serve for water. Where snow is shed over an edge to the
 // ground below (the build-up's lips, avpx_weather_buildup.h AvPxBuildUpLip), a veil of dust falls, as thick as the snow crossing that
 // stretch each second (the card's own shed: snowCardShed.psh), and lands on the snow's drawn top below (floodSnowCurtain.vsh). It was first drawn as
-// specks, small squares falling one by one; the curtain was picked over them in these words, relayed: "Let's remove specs and leave curtain, yes".
+// specks, small squares falling one by one; the curtain was picked over them.
 //
-// ONLY ON HARD ANGLES (asked for in these words, relayed 2026-12-22: "We only want it on hard angles"; "Top of the bunker down yes, but no "rolling" dust for particles
-// falling on shallow angles"): a lip gets a curtain only where the floor really drops away at its stretch (dropsAway). Where the map's 1 m cells only step
+// ONLY ON HARD ANGLES: a lip gets a curtain only where the floor really drops away at its stretch (dropsAway). Where the map's 1 m cells only step
 // down a slope, the snow still moves down on the card, but no curtain hangs.
 //
 // THE LIST is made once a level, after the cut (it needs the cut's outline for the foot's v): one record per lip, each a stretch on the floor's real
@@ -49,7 +48,7 @@ static const float kAvPxSnowStreamRockReach = 400.0f;
 // avpx_weather_buildup.h kAvPxLipReach) it drifts as far as the cell it lands in, so it falls clear of the sides, not through them
 static const float kAvPxSnowStreamDrift = 120.0f;
 
-// THE EDGE WALK (asked for in these words, relayed: "It doesn't get the drip everywhere it should"). A lip on its own stretch sits on its 1 m cell's SIDE, and
+// THE EDGE WALK. A lip on its own stretch sits on its 1 m cell's SIDE, and
 // the hard-angle test asks the ground 20 mm in from that side; where the high floor really ends inside its cell, or just past the side, that point is on the
 // low ground or the edge is not at the side, so a real drop could fail the test. So the lip's edge is looked for by walking out from where the build-up
 // took the cell's ground: a step at a time along the way out, a FALL is a step whose ground lies more than kAvPxSnowEdgeFall below the step before it (y grows

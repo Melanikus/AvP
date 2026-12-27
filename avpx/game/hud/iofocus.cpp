@@ -46,11 +46,13 @@ bool IOFOCUS_AcceptControls(void)
 	return !iofocus_AcceptTyping;
 }
 
+// IOFOCUS_AcceptTyping: Says whether key presses go to the typing line (true) and not to the game's controls.
 bool IOFOCUS_AcceptTyping(void)
 {
 	return iofocus_AcceptTyping;
 }
 
+// IOFOCUS_Toggle: Switches the keys between the game's controls and the typing line, unless the in-game menus are running.
 void IOFOCUS_Toggle(void)
 {
 	#if CONSOLE_DEBUGGING_COMMANDS_ACTIVATED||!(PREDATOR_DEMO||MARINE_DEMO||ALIEN_DEMO)

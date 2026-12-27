@@ -7,11 +7,11 @@
 //   a shape may have up to 16,384 points (maxrotpts, system.h), where it was 10,000: a community map's shape has 16,040
 //   a new shape or sub-shape is never numbered past Max_File_Id_Num: it's left unnumbered, and the log says so
 //   a polygon with no texture animation that shares its list of texture coordinates with an animated one gets a copy of that list,
-//   and the level loads, with the log saying so (R-RIF-2): it was refused
+//   and the level loads, with the log saying so: it was refused
 // Modified 2026-12-06 for the AvP port:
 //   a Debug build no longer stops on what a level file holds: a shape's centre with bytes after its radius
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed a large amount of code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
 //   a child chunk whose size cannot be real is refused
@@ -43,8 +43,8 @@
 //   a texture coordinate has to be a real number no further than an animated corner's can be
 //   an outside shape, and a skin in an animated shape's alternate textures, have to have a name
 //   a morph's sub-shape has to have its header, which holds the number its frames name it by (2026-12-06)
-//   a texture list with more corners than a polygon has keeps its first 4, and the level loads, with the log saying so (R-RIF-2)
-//   a texture corner's u and v are put where they're safe, real and within 2^24, and the level loads, with the log saying so (R-RIF-2)
+//   a texture list with more corners than a polygon has keeps its first 4, and the level loads, with the log saying so
+//   a texture corner's u and v are put where they're safe, real and within 2^24, and the level loads, with the log saying so
 //   whether a normal's number is a real one is asked of real_numbers.h, the game's one rule for it
 //   a shape's lists of texture coordinates and its texture names are counted against what one level may set aside, SetAsideForTheLevel
 //   in chunk.hpp (2026-12-06)
@@ -82,6 +82,7 @@ FORCE_CHUNK_INCLUDE_IMPLEMENT(chunk_shape)
 RIF_IMPLEMENT_DYNCREATE("REBSHAPE",Shape_Chunk)
 
 int Shape_Chunk::max_id = 0;
+// Shape_External_File_Chunk::UpdatingExternalShape: whether an external shape is being updated from its own file. It starts false, and nothing in this program sets it.
 BOOL Shape_External_File_Chunk::UpdatingExternalShape=FALSE;
 
 // Class Shape_Chunk functions
@@ -109,6 +110,7 @@ Children for Shape_Chunk :
 "ASALTTEX"		Anim_Shape_Alternate_Texturing_Chunk
 */
 
+// Shape_Chunk::Shape_Chunk: reads a shape from its bytes in the file: each child chunk in turn, made by its name (DynCreate). A child that does not fit inside the shape is refused, and the reading of the shape ends there.
 Shape_Chunk::Shape_Chunk(Chunk_With_Children * parent, const char *data, size_t size)
 : Lockable_Chunk_With_Children (parent, "REBSHAPE"), shape_data ()
 {
@@ -156,10 +158,12 @@ Shape_Chunk::Shape_Chunk(Chunk_With_Children * parent, const char *data, size_t 
 	}
 }
 
+// Shape_Chunk::~Shape_Chunk: has nothing of its own to let go; its children are let go of as a chunk with children.
 Shape_Chunk::~Shape_Chunk ()
 {
 }
 
+// Shape_Chunk::get_header: its header chunk, or none.
 Shape_Header_Chunk * Shape_Chunk::get_header()
 {
 	return (Shape_Header_Chunk *) this->lookup_single_child ("SHPHEAD1");
@@ -172,7 +176,7 @@ Shape_Header_Chunk * Shape_Chunk::get_header()
 // infinity or "not a number". A normal of all zeros is allowed: Steam's levels have 8,189 of them.
 // This reads the float's bits instead of comparing the float itself, because the Release build's fast floating point setting lets
 // the compiler assume every float is a real number, and it could drop a comparison meant to catch one that isn't. So whether it's a
-// real number is asked first, of its bits (real_numbers.h), and only then whether it's from -2 to 2. (Changed 2026-11-14 by Melanikus
+// real number is asked first, of its bits (real_numbers.h), and only then whether it's from -2 to 2. (Changed 2026-11-14
 // for the AvP port, to the game's one rule for this; it was its own bit test, which allowed exactly the same numbers.)
 static bool normal_number_is_valid (float number)
 {
@@ -211,6 +215,7 @@ static bool normals_are_valid (ChunkVectorFloat const * list, int list_count, in
 // (the pulse rifle's are 0.314): neither adds speed. (Added 2026-12-02.)
 static float const longest_normal_kept = 1.001f;
 
+// Makes each normal of a list that is longer than longest_normal_kept exactly one long, pointing the same way, and keeps in longest the longest one it found. Gives how many it changed.
 static int make_normals_one_long (ChunkVectorFloat * list, int count, float & longest)
 {
 	int made = 0;
@@ -303,6 +308,7 @@ static int corners_also_in (ChunkPoly const & triangle, ChunkPoly const & other)
 	return shared;
 }
 
+// Whether a shape's merge data fits its polygons: one entry for each polygon, each -1 or the number of another polygon that names it back, and the two of each pair triangles with exactly two corners in common.
 static bool merge_data_is_valid (Shape_Merge_Data_Chunk const * merge, ChunkPoly const * polygons, int polygon_count)
 {
 	if (merge->num_polys != polygon_count)
@@ -639,17 +645,18 @@ static bool shape_numbers_but_texture_animation_are_valid (ChunkShape const & sh
 	return animation_matches_shape (shape_chunk, point_count, polygon_count);
 }
 
+// Whether every number of a shape that picks a place in one of its lists is in range: the checks above, and its texture animation's.
 static bool shape_numbers_are_valid (ChunkShape const & shape, Chunk_With_Children const * shape_chunk)
 {
 	return shape_numbers_but_texture_animation_are_valid (shape, shape_chunk) && texture_animation_fits_shape (shape, shape_chunk);
 }
 
 // A polygon keeps its list's number in the top 16 bits of its colour, and the checks above read it as a signed number, so the most a list's
-// number can be is 32767. A copy that would need a higher number isn't made. (The bound is ours, 2026-12-12, R-RIF-2: it's what the
+// number can be is 32767. A copy that would need a higher number isn't made. (The bound, set 2026-12-12, is what the
 // colour can hold.)
 static int const most_list_number = 32767;
 
-// THIS CHECK REPAIRS ONE CASE (R-RIF-2: a community map loads, and the log says what was repaired). A polygon with no texture animation
+// THIS CHECK REPAIRS ONE CASE (so that a community map loads, and the log says what was repaired). A polygon with no texture animation
 // can't share its list of texture coordinates with an animated one, because the game puts the animation's own list in that place, and
 // the still polygon would read it as coordinates, past its end (texture_animation_fits_shape, above). Three community maps have that:
 // BreakoutB, NostromoB and SUBWAY2 Crash Site, 10 still triangles in 7 shapes, each on the same list as an animated triangle with the same
@@ -801,7 +808,7 @@ static int give_still_polygons_their_own_lists (ChunkShape & shape, Chunk_With_C
 // are right, only their order is swapped, and inteng and the game both read the file. So such an axis is read the right way round, here, before
 // a module's points are held to its box: the box then holds the points exactly, as every module's in the game's own levels does, and the
 // game's module extents and the shadow pass (which trust the box) get a box whose largest number is not below its smallest. (Added 2026-11-16
-// by Melanikus (Vasquez) for AVP_OpenInteng.)
+// for AVP_OpenInteng.)
 int Shape_Chunk::put_box_right_way_round()
 {
 	int turned = 0;
@@ -823,8 +830,8 @@ int Shape_Chunk::put_box_right_way_round()
 	return turned;
 }
 
-// Says which point and axis break points_fit_box, for the level's log: the level is refused there, and before this nothing said why (Bishop 2026-11-16, after
-// Genshd1 saved by inteng was refused with "0 errors"). (Added 2026-11-16 by Melanikus (Vasquez) for AVP_OpenInteng.)
+// Says which point and axis break points_fit_box, for the level's log: the level is refused there, and before this nothing said why (2026-11-16, after
+// Genshd1 saved by inteng was refused with "0 errors"). (Added 2026-11-16 for AVP_OpenInteng.)
 std::string Shape_Chunk::box_refusal_line(int shape_number)
 {
 	char const * const axis_names[3] = { "x", "y", "z" };
@@ -852,6 +859,7 @@ std::string Shape_Chunk::box_refusal_line(int shape_number)
 	return std::string();
 }
 
+// Shape_Chunk::points_fit_box: whether every point lies inside the box of the module that uses the shape.
 bool Shape_Chunk::points_fit_box()
 {
 	for (int i = 0; i < shape_data.num_verts; i++)
@@ -872,7 +880,7 @@ bool Shape_Chunk::points_fit_box()
 // Every check on the shape, with one repair between the last two: once every other number has passed (so every number the repair reads
 // is a checked one, Tao 3), a still polygon that shares an animated polygon's list gets a copy of it (give_still_polygons_their_own_lists,
 // above); then the check that refused those shapes runs as it did, on what's left. A sub-shape gets no repair: one with texture animation
-// is refused anyway (Shape_Sub_Shape_Chunk::post_input_processing). (Modified 2026-12-12 for the AvP port, R-RIF-2.)
+// is refused anyway (Shape_Sub_Shape_Chunk::post_input_processing). (Modified 2026-12-12 for the AvP port.)
 bool Shape_Chunk::numbers_are_valid()
 {
 	if (!shape_numbers_but_texture_animation_are_valid (shape_data, this))
@@ -887,6 +895,7 @@ bool Shape_Chunk::numbers_are_valid()
 	return texture_animation_fits_shape (shape_data, this);
 }
 
+// Shape_Chunk::make_long_normals_one_long: after numbers_are_valid: makes each normal longer than one exactly one long, the same way, and says so in the level's log under this shape's number. Gives back how many. See make_shape_normals_one_long in chunk_shape.cpp (Tao 3, added 2026-12-02).
 int Shape_Chunk::make_long_normals_one_long(int shape_number)
 {
 	float longest = 0.0f;
@@ -903,6 +912,7 @@ int Shape_Chunk::make_long_normals_one_long(int shape_number)
 	return made;
 }
 
+// Shape_Chunk::list_assoc_objs: the objects that use this shape.
 List<Object_Chunk *> const & Shape_Chunk::list_assoc_objs()
 {
 	if (!get_header())
@@ -914,11 +924,13 @@ List<Object_Chunk *> const & Shape_Chunk::list_assoc_objs()
 	return get_header()->associated_objects_store;
 }
 
+// Shape_Chunk::assoc_with_object: one more object uses it.
 BOOL Shape_Chunk::assoc_with_object (Object_Chunk *obch)
 {
 	return obch->assoc_with_shape(this);
 }
 
+// Shape_Chunk::deassoc_with_object: an object no longer uses it.
 BOOL Shape_Chunk::deassoc_with_object (Object_Chunk *obch)
 {
 	return obch->deassoc_with_shape(this);
@@ -948,6 +960,7 @@ void Shape_Chunk::post_input_processing()
 	Chunk_With_Children::post_input_processing();
 }
 
+// Shape_Chunk::destroy_auxiliary_chunks: lets go of every child chunk except the header and the lists that make the shape itself.
 void Shape_Chunk::destroy_auxiliary_chunks()
 {
 	//split up into different blocks to stop compiler crashing when optimizations are turned on
@@ -1024,6 +1037,7 @@ void Shape_Chunk::destroy_auxiliary_chunks()
 	}
 }
 
+// Shape_Chunk::set_lock_user: writes the user's name into its header.
 void Shape_Chunk::set_lock_user (char * user)
 {
 	Shape_Header_Chunk * hdptr = get_header();
@@ -1035,6 +1049,7 @@ void Shape_Chunk::set_lock_user (char * user)
 	hdptr->lock_user[16] = 0;
 }
 
+// Shape_Chunk::inc_v_no: its header's version number one more.
 BOOL Shape_Chunk::inc_v_no ()
 {
 	Shape_Header_Chunk * hdptr = get_header();
@@ -1046,6 +1061,7 @@ BOOL Shape_Chunk::inc_v_no ()
 	return (TRUE);
 }
 
+// Shape_Chunk::same_and_updated: whether another chunk is this shape, updated.
 BOOL Shape_Chunk::same_and_updated(Shape_Chunk & shp)
 {
 	Shape_Header_Chunk * hd1ptr = get_header();
@@ -1059,6 +1075,7 @@ BOOL Shape_Chunk::same_and_updated(Shape_Chunk & shp)
 	return (hd1ptr->version_no < hd2ptr->version_no && hd1ptr->file_id_num == hd2ptr->file_id_num);
 }
 
+// Shape_Chunk::assoc_with_object_list: joins the objects of the file that use it.
 BOOL Shape_Chunk::assoc_with_object_list(File_Chunk *fc)
 {
 	Shape_Header_Chunk * hdptr = get_header();
@@ -1116,7 +1133,7 @@ Shape_Vertex_Chunk::Shape_Vertex_Chunk(Shape_Chunk * parent, const char * vtdata
 	*((ChunkVectorInt**) &vert_data) = parent->shape_data_store->v_list;
 
 	// Each point has to be inside the level: CheckPlace, in chunk.hpp, says how far out that is, and why. The same goes for a sub-shape's
-	// points and an animation frame's, below. (Added 2026-11-14 by Melanikus for the AvP port.)
+	// points and an animation frame's, below. (Added 2026-11-14 for the AvP port.)
 	for (i=0;i<num_verts;i++)
 	{
 		parent->shape_data_store->v_list[i] = *((ChunkVectorInt *) vtdata );
@@ -1126,6 +1143,7 @@ Shape_Vertex_Chunk::Shape_Vertex_Chunk(Shape_Chunk * parent, const char * vtdata
 }
 
 
+// Shape_Vertex_Chunk::Shape_Vertex_Chunk: the same as the one above, for a sub-shape: reads its points, 12 bytes each, each held inside the level.
 Shape_Vertex_Chunk::Shape_Vertex_Chunk(Shape_Sub_Shape_Chunk * parent, const char * vtdata , size_t vtsize)
 : Chunk (parent, "SHPRAWVT"), vert_data (NULL),
 	num_verts (vtsize / 12) // 12 bytes per vertex
@@ -1146,6 +1164,7 @@ Shape_Vertex_Chunk::Shape_Vertex_Chunk(Shape_Sub_Shape_Chunk * parent, const cha
 }
 
 
+// Shape_Vertex_Chunk::Shape_Vertex_Chunk: the same, for an animation frame: the points are the chunk's own until the animation takes them for the frame.
 Shape_Vertex_Chunk::Shape_Vertex_Chunk(Anim_Shape_Frame_Chunk * parent, const char * vtdata , size_t vtsize)
 : Chunk (parent, "SHPRAWVT"), vert_data (NULL),
 	num_verts (vtsize / 12) // 12 bytes per vertex
@@ -1174,6 +1193,7 @@ Shape_Vertex_Chunk::~Shape_Vertex_Chunk()
 	}
 }
 
+// Shape_Vertex_Chunk::output_chunk: writes it to a file.
 BOOL Shape_Vertex_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -1191,6 +1211,7 @@ BOOL Shape_Vertex_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// Shape_Vertex_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Vertex_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1234,6 +1255,7 @@ Shape_Vertex_Normal_Chunk::Shape_Vertex_Normal_Chunk(Shape_Chunk * parent, const
 	}
 }
 
+// Shape_Vertex_Normal_Chunk::Shape_Vertex_Normal_Chunk: the same as the one above, for a sub-shape: reads its point normals, 12 bytes each.
 Shape_Vertex_Normal_Chunk::Shape_Vertex_Normal_Chunk(Shape_Sub_Shape_Chunk * parent, const char * vtdata , size_t vtsize)
 : Chunk (parent, "SHPVNORM"), vert_norm_data (NULL),
 	num_verts (vtsize / sizeof(ChunkVectorInt)) 
@@ -1250,6 +1272,7 @@ Shape_Vertex_Normal_Chunk::Shape_Vertex_Normal_Chunk(Shape_Sub_Shape_Chunk * par
 	}
 }
 
+// Shape_Vertex_Normal_Chunk::output_chunk: writes it to a file.
 BOOL Shape_Vertex_Normal_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -1267,6 +1290,7 @@ BOOL Shape_Vertex_Normal_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// Shape_Vertex_Normal_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Vertex_Normal_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1310,6 +1334,7 @@ Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Shape_Chunk * parent, con
 	}
 }
 
+// Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk: the same as the one above, for a sub-shape: reads its polygon normals, 12 bytes each.
 Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Shape_Sub_Shape_Chunk * parent, const char * pndata , size_t pnsize)
 : Chunk (parent, "SHPPNORM"), poly_norm_data (NULL),
 	num_polys (pnsize / sizeof(ChunkVectorFloat)) 
@@ -1326,6 +1351,7 @@ Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Shape_Sub_Shape_Chunk * p
 	}
 }
 
+// Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk: the same, for an animation frame: the normals are the chunk's own until the animation takes them for the frame, and they are checked by the shape's own rule.
 Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Anim_Shape_Frame_Chunk * parent, const char * pndata , size_t pnsize)
 : Chunk (parent, "SHPPNORM"), poly_norm_data (NULL),
 	num_polys (pnsize / sizeof(ChunkVectorFloat)) 
@@ -1343,7 +1369,7 @@ Shape_Polygon_Normal_Chunk::Shape_Polygon_Normal_Chunk(Anim_Shape_Frame_Chunk * 
 	}
 
 	// An animation frame's polygon normals have to be sensible numbers by the same rule as a shape's own (normals_are_valid, above),
-	// as the game makes whole numbers of them too. (Added 2026-11-14 by Melanikus for the AvP port.) Here the list is held to its own
+	// as the game makes whole numbers of them too. (Added 2026-11-14 for the AvP port.) Here the list is held to its own
 	// count; that the count is the shape's own number of polygons is checked once the whole file is read, in animation_matches_shape.
 	if (!normals_are_valid (p_normal_list, num_polys, num_polys))
 	{
@@ -1361,6 +1387,7 @@ Shape_Polygon_Normal_Chunk::~Shape_Polygon_Normal_Chunk()
 	}
 }
 
+// Shape_Polygon_Normal_Chunk::output_chunk: writes it to a file.
 BOOL Shape_Polygon_Normal_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -1378,6 +1405,7 @@ BOOL Shape_Polygon_Normal_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// Shape_Polygon_Normal_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Polygon_Normal_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1402,6 +1430,7 @@ void Shape_Polygon_Normal_Chunk::fill_data_block(char * data_start)
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
 
+// The reader of SHPPOLYS chunks, Shape_Polygon_Chunk, inside a REBSHAPE chunk or a SUBSHAPE chunk (the line after it): one at most in each. A chunk that breaks a rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPOLYS",Shape_Polygon_Chunk,"REBSHAPE",Shape_Chunk,0)
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPPOLYS",Shape_Polygon_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,0)
 
@@ -1463,6 +1492,7 @@ Shape_Polygon_Chunk::Shape_Polygon_Chunk (Shape_Chunk * parent, const char * pda
 	}
 }
 
+// Shape_Polygon_Chunk::Shape_Polygon_Chunk: the same as the one above, for a sub-shape: reads its polygons, 36 bytes each (read_polygon).
 Shape_Polygon_Chunk::Shape_Polygon_Chunk (Shape_Sub_Shape_Chunk * parent, const char * pdata, size_t psize)
 : Chunk (parent, "SHPPOLYS"),
 	poly_data (parent->shape_data_store->poly_list), num_polys (psize / 36) // 9 * 4 bytes per polygon
@@ -1480,6 +1510,7 @@ Shape_Polygon_Chunk::Shape_Polygon_Chunk (Shape_Sub_Shape_Chunk * parent, const 
 	}
 }
 
+// Shape_Polygon_Chunk::output_chunk: writes it to a file.
 BOOL Shape_Polygon_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -1497,6 +1528,7 @@ BOOL Shape_Polygon_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// Shape_Polygon_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Polygon_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1554,6 +1586,7 @@ Shape_Centre_Chunk::Shape_Centre_Chunk(Chunk_With_Children* parent,const char* d
 	CheckRadius(cs->radius_about_centre);
 }
 
+// Shape_Centre_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Centre_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1630,8 +1663,8 @@ static int count_uv_lists (Chunk_With_Children * shape, const char * uvdata, siz
 // A list has 4 places, as a polygon has 4 corners at most, so going by the file's number alone, a list with more would be written
 // past the end of its places. Everything the file says a list holds has to be inside the chunk, and a number of corners below 0 can't
 // mean anything, so either refuses the level. A list with more than 4 keeps its first 4, the corners a polygon can use, and the rest
-// is stepped past, so the next list is read from its own place; the level loads, and the log says so (R-RIF-2, ruled 2026-11-14:
-// "We'll default the bad values to their most likely meaning (max/min) and load the map"; one community map has a list of 7). All
+// is stepped past, so the next list is read from its own place; the level loads, and the log says so (the loading rule,
+// chunk.hpp; one community map has a list of 7). All
 // 951735 lists in the game's own levels have 3 or 4 corners or none, and all 30671 chunks hold exactly what they say.
 // How far either way a texture corner's u or v may be, in texels: 2^24 (the bounds trace, 2026-11-14). The game makes a whole number of
 // each once, as it builds the shape (copy_to_shapeheader, chunk_load.cpp), and after that only copies it, and adds to it and multiplies
@@ -1641,6 +1674,7 @@ static int count_uv_lists (Chunk_With_Children * shape, const char * uvdata, siz
 // as the number itself: (float)INT_MAX would round up to 2^31, which a whole number can't hold.
 static float const FurthestTexel = 16777216.0f;
 
+// Reads a chunk's lists of texture corners into lists, count of them: each list's number of corners, which has to fit inside the chunk, keeps at most 4, and each corner's u and v are held within FurthestTexel.
 static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata, size_t uvsize)
 {
 	size_t const most_corners = sizeof(lists[0].vert) / sizeof(lists[0].vert[0]);
@@ -1694,10 +1728,10 @@ static void read_uv_lists (ChunkUV_List * lists, int count, const char * uvdata,
 			uvdata += sizeof(ChunkUV);
 
 			// A corner's place on its picture, u and v, in texels, has to be a real number within FurthestTexel either way. One that's not
-			// is put where it's safe, before anything uses it, and the level loads, with the log saying so (R-RIF-2, ruled 2026-11-14:
-			// "We'll default the bad values to their most likely meaning (max/min) and load the map"): NaN, which points no way at all,
+			// is put where it's safe, before anything uses it, and the level loads, with the log saying so (the loading
+			// rule, chunk.hpp): NaN, which points no way at all,
 			// becomes 0, and endless, or past the bound, the bound by its sign. Whether it's a real number is told from its bits
-			// (FixRealNumberWithin, chunk.hpp). The furthest in the game's own levels is 4,715. (Added 2026-11-14 by Melanikus.)
+			// (FixRealNumberWithin, chunk.hpp). The furthest in the game's own levels is 4,715. (Added 2026-11-14.)
 			FixRealNumberWithin(lists[i].vert[j].u, FurthestTexel, corner_at + offsetof(ChunkUV, u), "a texture corner's u");
 			FixRealNumberWithin(lists[i].vert[j].v, FurthestTexel, corner_at + offsetof(ChunkUV, v), "a texture corner's v");
 		}
@@ -1720,6 +1754,7 @@ uv_data (NULL), num_uvs (count_uv_lists (parent, uvdata, uvsize))
 	read_uv_lists (parent->shape_data_store->uv_list, num_uvs, uvdata, uvsize);
 }
 
+// Shape_UV_Coord_Chunk::Shape_UV_Coord_Chunk: the same as the one above, for a sub-shape.
 Shape_UV_Coord_Chunk::Shape_UV_Coord_Chunk (Shape_Sub_Shape_Chunk * parent, const char * uvdata, size_t uvsize)
 : Chunk (parent, "SHPUVCRD"),
 uv_data (NULL), num_uvs (count_uv_lists (parent, uvdata, uvsize))
@@ -1732,6 +1767,7 @@ uv_data (NULL), num_uvs (count_uv_lists (parent, uvdata, uvsize))
 	read_uv_lists (parent->shape_data_store->uv_list, num_uvs, uvdata, uvsize);
 }
 
+// Shape_UV_Coord_Chunk::output_chunk: writes it to a file.
 BOOL Shape_UV_Coord_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -1749,6 +1785,7 @@ BOOL Shape_UV_Coord_Chunk::output_chunk (HANDLE &hand)
 	return TRUE;
 }
 
+// Shape_UV_Coord_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_UV_Coord_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1775,6 +1812,7 @@ void Shape_UV_Coord_Chunk::fill_data_block(char * data_start)
 	}
 }
 
+// Shape_UV_Coord_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Shape_UV_Coord_Chunk::size_chunk ()
 {
 	chunk_size = 12 + 4;
@@ -1791,6 +1829,7 @@ size_t Shape_UV_Coord_Chunk::size_chunk ()
 // These can only be children of Shape_Chunks
 // the shape chunks data will automatically be updated by it is created
 
+// The reader of SHPTEXFN chunks, Shape_Texture_Filenames_Chunk, inside a REBSHAPE chunk or a SUBSHAPE chunk (the line after it): one at most in each, holding at least 4 bytes. A chunk that breaks a rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPTEXFN",Shape_Texture_Filenames_Chunk,"REBSHAPE",Shape_Chunk,4)
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_ONLY_ONE("SHPTEXFN",Shape_Texture_Filenames_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,4)
 
@@ -1858,6 +1897,7 @@ tex_fns (), num_tex_fns (count_texture_names (parent, tfndata, tfnsize))
 	}
 }
 
+// Shape_Texture_Filenames_Chunk::Shape_Texture_Filenames_Chunk: the same as the one above, for a sub-shape.
 Shape_Texture_Filenames_Chunk::Shape_Texture_Filenames_Chunk (Shape_Sub_Shape_Chunk * parent, const char * tfndata, size_t tfnsize)
 : Chunk (parent, "SHPTEXFN"),
 tex_fns (), num_tex_fns (count_texture_names (parent, tfndata, tfnsize))
@@ -1901,6 +1941,7 @@ tex_fns (), num_tex_fns (count_texture_names (parent, tfndata, tfnsize))
 	}
 }
 
+// Shape_Texture_Filenames_Chunk::output_chunk: writes it to a file.
 BOOL Shape_Texture_Filenames_Chunk::output_chunk (HANDLE &hand)
 {
 	DWORD junk;
@@ -1919,6 +1960,7 @@ BOOL Shape_Texture_Filenames_Chunk::output_chunk (HANDLE &hand)
 }
 
 
+// Shape_Texture_Filenames_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Texture_Filenames_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -1939,6 +1981,7 @@ void Shape_Texture_Filenames_Chunk::fill_data_block(char * data_start)
 	}
 }
 
+// Shape_Texture_Filenames_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Shape_Texture_Filenames_Chunk::size_chunk()
 {
 	chunk_size = 16;
@@ -2001,7 +2044,7 @@ Shape_Header_Chunk::Shape_Header_Chunk (Shape_Chunk * parent, const char * hdata
 	parent->shape_data_store->min.z = *((int *) hdata);
 	hdata+=4;
 
-	// The shape's box has to be inside the level, as its points do (CheckPlace, in chunk.hpp). (Added 2026-11-14 by Melanikus for the AvP port.)
+	// The shape's box has to be inside the level, as its points do (CheckPlace, in chunk.hpp). (Added 2026-11-14 for the AvP port.)
 	CheckPlace(parent->shape_data_store->max);
 	CheckPlace(parent->shape_data_store->min);
 
@@ -2028,6 +2071,7 @@ Shape_Header_Chunk::Shape_Header_Chunk (Shape_Chunk * parent, const char * hdata
 	}
 }
 
+// Shape_Header_Chunk::~Shape_Header_Chunk: lets what it holds go.
 Shape_Header_Chunk::~Shape_Header_Chunk()
 {
 	for (LIF<char *> aon(&object_names_store);
@@ -2035,6 +2079,7 @@ Shape_Header_Chunk::~Shape_Header_Chunk()
 		delete[] aon();
 }
 
+// Shape_Header_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Shape_Header_Chunk::size_chunk()
 {
 	size_t length = 80;
@@ -2050,6 +2095,7 @@ size_t Shape_Header_Chunk::size_chunk()
 	return length;
 }
 
+// Shape_Header_Chunk::output_chunk: writes it to a file.
 BOOL Shape_Header_Chunk::output_chunk(HANDLE & hand)
 {
 	DWORD junk;
@@ -2067,6 +2113,7 @@ BOOL Shape_Header_Chunk::output_chunk(HANDLE & hand)
 	return TRUE;
 }
 
+// Shape_Header_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Header_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -2119,6 +2166,7 @@ void Shape_Header_Chunk::fill_data_block(char * data_start)
 }
 
 
+// Shape_Header_Chunk::prepare_for_output: gets ready to be written.
 void Shape_Header_Chunk::prepare_for_output()
 {
 // this will also set the object chunks numbers as well,
@@ -2128,7 +2176,7 @@ void Shape_Header_Chunk::prepare_for_output()
 
 	// A new shape is numbered one past the level's highest (Shape_Chunk::max_id), never past Max_File_Id_Num: there, it's left
 	// unnumbered, the log says so, and a level saved with it is refused as it's read, saying which shape. So the number never
-	// goes past the largest an int holds. (Added 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+	// goes past the largest an int holds. (Added 2026-12-12 for the AvP port.)
 	if (file_id_num == -1)
 	{
 		if (Shape_Chunk::max_id < Max_File_Id_Num)
@@ -2172,6 +2220,7 @@ void Shape_Header_Chunk::prepare_for_output()
 
 // Class Shape_Merge_Data_Chunk functions
 
+// The reader of SHPMRGDT chunks, Shape_Merge_Data_Chunk, inside a REBSHAPE chunk or a SUBSHAPE chunk (the line after it).
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPMRGDT",Shape_Merge_Data_Chunk,"REBSHAPE",Shape_Chunk)
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPMRGDT",Shape_Merge_Data_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
 
@@ -2185,6 +2234,7 @@ Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk(Shape_Chunk * parent, int * m_dt,
 	}
 }
 
+// Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk: the same, for a sub-shape: a copy of n_ps numbers.
 Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk(Shape_Sub_Shape_Chunk * parent, int * m_dt, int n_ps)
 : Chunk (parent, "SHPMRGDT"), num_polys (n_ps)
 {
@@ -2196,6 +2246,7 @@ Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk(Shape_Sub_Shape_Chunk * parent, i
 }
 
 
+// Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk: reads a shape's merge data from its bytes in the file: one number of 4 bytes for each polygon.
 Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk (Shape_Chunk * parent, const char *md, size_t ms)
 : Chunk (parent, "SHPMRGDT"), num_polys (ms/4)
 {
@@ -2206,6 +2257,7 @@ Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk (Shape_Chunk * parent, const char
 	}
 }
 
+// Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk: the same, for a sub-shape.
 Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk (Shape_Sub_Shape_Chunk * parent, const char *md, size_t ms)
 : Chunk (parent, "SHPMRGDT"), num_polys (ms/4)
 {
@@ -2217,11 +2269,13 @@ Shape_Merge_Data_Chunk::Shape_Merge_Data_Chunk (Shape_Sub_Shape_Chunk * parent, 
 }
 
 
+// Shape_Merge_Data_Chunk::~Shape_Merge_Data_Chunk: lets what it holds go.
 Shape_Merge_Data_Chunk::~Shape_Merge_Data_Chunk()
 {
 	delete[] merge_data;
 }
 
+// Shape_Merge_Data_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Merge_Data_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -2263,13 +2317,14 @@ void Shape_External_File_Chunk::post_input_processing()
 
 	// An outside shape is found by its name, which it keeps in an object name chunk or a level name chunk, so one with neither is refused.
 	// It's asked only now, as an object name chunk makes its name in the step just above. Every one of the 1,160 in the game's own levels
-	// has one. (Added 2026-11-14 by Melanikus for the AvP port.)
+	// has one. (Added 2026-11-14 for the AvP port.)
 	if (!get_shape_name())
 	{
 		RefuseTheLevelFor(this, "an outside shape (SHPEXTFL)", 0, "has no name, which every outside shape must have");
 	}
 }
 
+// Shape_External_File_Chunk::get_shape_name: gets name from shape_external_object_name_chunk if it has one otherwise takes name from rif_name_chunk.
 const char* Shape_External_File_Chunk::get_shape_name()
 {
 	Shape_External_Object_Name_Chunk* seonc=(Shape_External_Object_Name_Chunk*)lookup_single_child("EXTOBJNM");
@@ -2303,11 +2358,13 @@ Shape_External_Filename_Chunk::Shape_External_Filename_Chunk (Chunk_With_Childre
 	file_name = CopyNameFromChunk(chunk_start, chunk_bytes, fdata);
 }
 
+// Shape_External_Filename_Chunk::~Shape_External_Filename_Chunk: lets what it holds go.
 Shape_External_Filename_Chunk::~Shape_External_Filename_Chunk()
 {
 	delete[] file_name;
 }
 
+// Shape_External_Filename_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_External_Filename_Chunk::fill_data_block (char *data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -2353,6 +2410,7 @@ Shape_External_Object_Name_Chunk::Shape_External_Object_Name_Chunk(Chunk_With_Ch
 	}
 }
 
+// Shape_External_Object_Name_Chunk::Shape_External_Object_Name_Chunk: reads it from its bytes in the file.
 Shape_External_Object_Name_Chunk::Shape_External_Object_Name_Chunk (Chunk_With_Children * parent, const char *data, size_t const chunk_bytes)
 : Chunk (parent, "EXTOBJNM")
 {
@@ -2363,6 +2421,7 @@ Shape_External_Object_Name_Chunk::Shape_External_Object_Name_Chunk (Chunk_With_C
 	shape_name=0;
 }
 
+// Shape_External_Object_Name_Chunk::~Shape_External_Object_Name_Chunk: lets what it holds go.
 Shape_External_Object_Name_Chunk::~Shape_External_Object_Name_Chunk()
 {
 	delete[] object_name;
@@ -2387,6 +2446,7 @@ void  Shape_External_Object_Name_Chunk::post_input_processing()
 	}
 }
 
+// Shape_External_Object_Name_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_External_Object_Name_Chunk::fill_data_block (char *data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -2406,6 +2466,7 @@ void Shape_External_Object_Name_Chunk::fill_data_block (char *data_start)
 
 ///////////////////////////////////////
 
+// The reader of SHPMORPH chunks, Shape_Morphing_Data_Chunk, inside a REBSHAPE chunk or a SUBSHAPE chunk (the line after it).
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPMORPH",Shape_Morphing_Data_Chunk,"REBSHAPE",Shape_Chunk)
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("SHPMORPH",Shape_Morphing_Data_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk)
 
@@ -2435,6 +2496,7 @@ Shape_Morphing_Data_Chunk::Shape_Morphing_Data_Chunk (Shape_Chunk * parent, cons
 	}
 }
 
+// Shape_Morphing_Data_Chunk::Shape_Morphing_Data_Chunk: the same as the one above, for a sub-shape: each child chunk in turn, and one that does not fit ends the reading.
 Shape_Morphing_Data_Chunk::Shape_Morphing_Data_Chunk (Shape_Sub_Shape_Chunk * parent, const char *data, size_t size)
 : Chunk_With_Children (parent, "SHPMORPH"), parent_shape (0), parent_sub_shape (parent), sub_shapes_while_loading (0)
 {
@@ -2463,6 +2525,7 @@ class Morph_Sub_Shapes
 {
 public:
 
+	// Lists a morph's sub-shapes once, in the file's order, and sorts their numbers and places for the looks below.
 	explicit Morph_Sub_Shapes (Shape_Morphing_Data_Chunk const * morph)
 	{
 		List<Chunk *> found;
@@ -2491,6 +2554,7 @@ public:
 		return (int) in_order.size();
 	}
 
+	// The sub-shape at a place in the order the file gives them.
 	Shape_Sub_Shape_Chunk * at (int place) const
 	{
 		return in_order[place];
@@ -2525,6 +2589,7 @@ void Shape_Morphing_Data_Chunk::post_input_processing()
 	sub_shapes_while_loading = 0;
 }
 
+// Shape_Morphing_Data_Chunk::prepare_for_output: gets ready to be written.
 void Shape_Morphing_Data_Chunk::prepare_for_output()
 {
 	int max_id = 0;
@@ -2541,7 +2606,7 @@ void Shape_Morphing_Data_Chunk::prepare_for_output()
 	for (cli.restart(); !cli.done(); cli.next())
 	{
 		// as a new shape is (Shape_Header_Chunk::prepare_for_output): never numbered past Max_File_Id_Num, as a sub-shape's number
-		// from the file can be anything (added 2026-12-12 for the AvP port, R-RIF-2 item 7)
+		// from the file can be anything (added 2026-12-12 for the AvP port)
 		if (((Shape_Sub_Shape_Chunk *)cli())->get_header()->file_id_num == -1)
 		{
 			if (max_id < Shape_Header_Chunk::Max_File_Id_Num)
@@ -2563,6 +2628,7 @@ void Shape_Morphing_Data_Chunk::prepare_for_output()
 #pragma message("new defined")
 #endif
 
+// The reader of FRMMORPH chunks, Shape_Morphing_Frame_Data_Chunk, inside a SHPMORPH chunk.
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT("FRMMORPH",Shape_Morphing_Frame_Data_Chunk,"SHPMORPH",Shape_Morphing_Data_Chunk)
 
 // A chunk of morph frames holds three numbers, the last a count of frames, and then three numbers for each frame. The count comes
@@ -2620,6 +2686,7 @@ Shape_Morphing_Frame_Data_Chunk::Shape_Morphing_Frame_Data_Chunk (Shape_Morphing
 	}
 }
 
+// Shape_Morphing_Frame_Data_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Morphing_Frame_Data_Chunk::fill_data_block ( char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -2643,6 +2710,7 @@ void Shape_Morphing_Frame_Data_Chunk::fill_data_block ( char * data_start)
 	}
 }
 
+// Shape_Morphing_Frame_Data_Chunk::~Shape_Morphing_Frame_Data_Chunk: lets what it holds go.
 Shape_Morphing_Frame_Data_Chunk::~Shape_Morphing_Frame_Data_Chunk()
 {
 	delete[] frame_store;
@@ -2653,6 +2721,7 @@ Shape_Morphing_Frame_Data_Chunk::~Shape_Morphing_Frame_Data_Chunk()
 	}
 }
 
+// Shape_Morphing_Frame_Data_Chunk::prepare_for_output: gets ready to be written.
 void Shape_Morphing_Frame_Data_Chunk::prepare_for_output()
 {
 	// get the number of each shape in each frame
@@ -2800,6 +2869,7 @@ void Shape_Morphing_Frame_Data_Chunk::post_input_processing()
 // Class Shape_Sub_Shape_Chunk functions
 
 
+// The reader of SUBSHAPE chunks, Shape_Sub_Shape_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("SUBSHAPE",Shape_Sub_Shape_Chunk)
 /*
 Children for Shape_Sub_Shape_Chunk :
@@ -2849,6 +2919,7 @@ Shape_Sub_Shape_Chunk::Shape_Sub_Shape_Chunk(Chunk_With_Children * parent, const
 	}
 }
 
+// Shape_Sub_Shape_Chunk::~Shape_Sub_Shape_Chunk: has nothing of its own to let go; its children are let go of as a chunk with children.
 Shape_Sub_Shape_Chunk::~Shape_Sub_Shape_Chunk ()
 {
 }
@@ -2879,7 +2950,7 @@ void Shape_Sub_Shape_Chunk::post_input_processing()
 	}
 
 	// A skin, a sub-shape in an animated shape's alternate textures, is found by its name, which it keeps in a shape name chunk, so one
-	// with none is refused. No level of the game's own has a skin. (Added 2026-11-14 by Melanikus for the AvP port.)
+	// with none is refused. No level of the game's own has a skin. (Added 2026-11-14 for the AvP port.)
 	if (parent && !strcmp(parent->identifier, "ASALTTEX") && !get_shape_name())
 	{
 		RefuseTheLevelFor(this, "a skin (SUBSHAPE)", 0, "has no name, which every skin must have");
@@ -2902,12 +2973,14 @@ void Shape_Sub_Shape_Chunk::post_input_processing()
 	Chunk_With_Children::post_input_processing();
 }
 
+// Shape_Sub_Shape_Chunk::get_header: its header chunk, or none.
 Shape_Sub_Shape_Header_Chunk * Shape_Sub_Shape_Chunk::get_header()
 {
 	return (Shape_Sub_Shape_Header_Chunk *) this->lookup_single_child ("SUBSHPHD");
 }
 
 
+// Shape_Sub_Shape_Chunk::get_shape_name: its name, or none.
 const char * Shape_Sub_Shape_Chunk::get_shape_name()
 {
 	Shape_Name_Chunk* snc=(Shape_Name_Chunk*)lookup_single_child("SHPFNAME");
@@ -2925,6 +2998,7 @@ const char * Shape_Sub_Shape_Chunk::get_shape_name()
 
 // Class Shape_Sub_Shape_Header_Chunk functions
 
+// The reader of SUBSHPHD chunks, Shape_Sub_Shape_Header_Chunk, inside a SUBSHAPE chunk: holding at least 44 bytes. A chunk that breaks a rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("SUBSHPHD",Shape_Sub_Shape_Header_Chunk,"SUBSHAPE",Shape_Sub_Shape_Chunk,44)
 
 // These can only be children of Shape_Sub_Shape_Chunks
@@ -2963,20 +3037,23 @@ Shape_Sub_Shape_Header_Chunk::Shape_Sub_Shape_Header_Chunk (Shape_Sub_Shape_Chun
 	hdata += 4;
 	parent->shape_data_store->min.z = *((int *) (hdata));
 
-	// The sub-shape's box has to be inside the level, as its points do (CheckPlace, in chunk.hpp). (Added 2026-11-14 by Melanikus for the AvP port.)
+	// The sub-shape's box has to be inside the level, as its points do (CheckPlace, in chunk.hpp). (Added 2026-11-14 for the AvP port.)
 	CheckPlace(parent->shape_data_store->max);
 	CheckPlace(parent->shape_data_store->min);
 }
 
+// Shape_Sub_Shape_Header_Chunk::~Shape_Sub_Shape_Header_Chunk: lets what it holds go.
 Shape_Sub_Shape_Header_Chunk::~Shape_Sub_Shape_Header_Chunk()
 {
 }
 
+// Shape_Sub_Shape_Header_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Shape_Sub_Shape_Header_Chunk::size_chunk()
 {
 	return chunk_size = 44 + 12;
 }
 
+// Shape_Sub_Shape_Header_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Sub_Shape_Header_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -3021,6 +3098,7 @@ void Shape_Sub_Shape_Header_Chunk::fill_data_block(char * data_start)
 
 // Class Shape_Poly_Change_Info_Chunk functions
 
+// The reader of SHPPCINF chunks, Shape_Poly_Change_Info_Chunk, inside any chunk: holding at least 4 bytes. A chunk that breaks a rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("SHPPCINF",Shape_Poly_Change_Info_Chunk,4)
 
 void Shape_Poly_Change_Info_Chunk::fill_data_block(char * data_start)
@@ -3057,6 +3135,7 @@ void Shape_Poly_Change_Info_Chunk::fill_data_block(char * data_start)
 	}
 }
 
+// Shape_Poly_Change_Info_Chunk::Shape_Poly_Change_Info_Chunk: reads it from its bytes in the file: the number of points before, then a list of entries of 3 numbers each, whose count has to fit inside the chunk (ReadListCount).
 Shape_Poly_Change_Info_Chunk::Shape_Poly_Change_Info_Chunk (Chunk_With_Children * parent,const char * data, size_t size)
 : Chunk (parent, "SHPPCINF")
 {
@@ -3088,6 +3167,7 @@ Shape_Poly_Change_Info_Chunk::Shape_Poly_Change_Info_Chunk (Chunk_With_Children 
 
 // Class Shape_Name_Chunk functions
 
+// The reader of SHPFNAME chunks, Shape_Name_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("SHPFNAME",Shape_Name_Chunk)
 
 Shape_Name_Chunk::Shape_Name_Chunk (Chunk_With_Children * parent, const char * sname)
@@ -3097,17 +3177,20 @@ Shape_Name_Chunk::Shape_Name_Chunk (Chunk_With_Children * parent, const char * s
 	strcpy (shape_name, sname);
 }
 
+// Shape_Name_Chunk::Shape_Name_Chunk: reads the shape's name from its bytes in the file, no further than the chunk's end (CopyNameFromChunk).
 Shape_Name_Chunk::Shape_Name_Chunk (Chunk_With_Children * parent, const char * sndata, size_t const chunk_bytes)
 : Chunk (parent, "SHPFNAME")
 {
 	shape_name = CopyNameFromChunk(sndata, chunk_bytes, sndata);
 }
 
+// Shape_Name_Chunk::~Shape_Name_Chunk: lets what it holds go.
 Shape_Name_Chunk::~Shape_Name_Chunk ()
 {
 	delete[] shape_name;
 }
 
+// Shape_Name_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Name_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -3125,6 +3208,7 @@ void Shape_Name_Chunk::fill_data_block (char * data_start)
 
 // Class Shape_Fragments_Chunk functions
 
+// The reader of SHPFRAGS chunks, Shape_Fragments_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("SHPFRAGS",Shape_Fragments_Chunk)
 
 CHUNK_WITH_CHILDREN_LOADER("SHPFRAGS",Shape_Fragments_Chunk)
@@ -3277,6 +3361,7 @@ Shape_Fragment_Location_Chunk::Shape_Fragment_Location_Chunk (Chunk_With_Childre
 
 /////////////////////////////////////////
 
+// The reader of SHPFRGTP chunks, Shape_Fragment_Type_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("SHPFRGTP",Shape_Fragment_Type_Chunk)
 Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk(Chunk_With_Children* parent,const char* name)
 :Chunk(parent,"SHPFRGTP")
@@ -3286,6 +3371,7 @@ Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk(Chunk_With_Children* parent
 	pad1=pad2=0;   // both 0 (it read pad2 before setting it, and so wrote whatever was in that memory; fixed 2026-12-05 for the AvP port)
 }
 
+// Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk: reads it from its bytes in the file.
 Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk(Chunk_With_Children* const parent,const char* data,size_t const chunk_bytes)
 :Chunk(parent,"SHPFRGTP")
 {
@@ -3298,11 +3384,13 @@ Shape_Fragment_Type_Chunk::Shape_Fragment_Type_Chunk(Chunk_With_Children* const 
 	pad2=ReadFromChunk<int>(start,chunk_bytes,data);
 }
 
+// Shape_Fragment_Type_Chunk::~Shape_Fragment_Type_Chunk: lets what it holds go.
 Shape_Fragment_Type_Chunk::~Shape_Fragment_Type_Chunk()
 {
 	delete[] frag_type_name;
 }
 
+// Shape_Fragment_Type_Chunk::fill_data_block: writes its bytes into a block.
 void Shape_Fragment_Type_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -3319,6 +3407,7 @@ void Shape_Fragment_Type_Chunk::fill_data_block(char* data_start)
 	data_start+=4;
 }
 
+// Shape_Fragment_Type_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Shape_Fragment_Type_Chunk::size_chunk()
 {
 	chunk_size=12+8;
@@ -3347,6 +3436,7 @@ Chunk * Anim_Shape_Sequence_Chunk::MakeFromFile(Chunk_With_Children * parent, co
 	return made;
 }
 
+// The reader of ANIMSEQU chunks, Anim_Shape_Sequence_Chunk, made by Anim_Shape_Sequence_Chunk::MakeFromFile, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE_MADE_BY("ANIMSEQU",Anim_Shape_Sequence_Chunk,Anim_Shape_Sequence_Chunk::MakeFromFile)
 
 /*
@@ -3396,6 +3486,7 @@ static int refuse_animation_part (char const * part)
 	return 0;
 }
 
+// Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren: puts the sequence's data together from its child chunks, each taken only if it really is its kind (refuse_animation_part). Gives 0 when a part is missing or wrong.
 int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 {
 	bool not_its_kind = false;
@@ -3474,6 +3565,7 @@ int Anim_Shape_Sequence_Chunk::ConstructSequenceDataFromChildren()
 	return 1;
 }
 
+// Anim_Shape_Sequence_Chunk::post_input_processing: finishes once the whole file is read.
 void Anim_Shape_Sequence_Chunk::post_input_processing()
 {
 	List<int>* poly_not_in_bb=0;
@@ -3508,10 +3600,12 @@ void Anim_Shape_Sequence_Chunk::post_input_processing()
 }
 
 
+// Anim_Shape_Sequence_Chunk::set_sequence_flags: sets the flags of the sequence.
 void Anim_Shape_Sequence_Chunk::set_sequence_flags(int flags)
 {
 	sequence_data_store->flags=flags;
 }
+// Anim_Shape_Sequence_Chunk::set_frame_flags: sets the flags of one of its frames.
 void Anim_Shape_Sequence_Chunk::set_frame_flags(int frameno,int flags)
 {
 	if(frameno< sequence_data_store->NumFrames)
@@ -3523,6 +3617,7 @@ void Anim_Shape_Sequence_Chunk::set_frame_flags(int frameno,int flags)
 	}
 }
 
+// Anim_Shape_Sequence_Chunk::GenerateInterpolatedFrames: makes the frames between two marked to be worked out.
 void Anim_Shape_Sequence_Chunk::GenerateInterpolatedFrames()
 {
 	if(!strcmp(parent->identifier,"REBSHAPE"))
@@ -3568,6 +3663,7 @@ Anim_Shape_Frame_Chunk::Anim_Shape_Frame_Chunk(Anim_Shape_Sequence_Chunk *const 
 
 // Class Anim_Shape_Sequence_Data_Chunk functions
 
+// The reader of ANISEQDT chunks, Anim_Shape_Sequence_Data_Chunk, inside an ANIMSEQU chunk: holding at least 20 bytes. A chunk that breaks a rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_DECLARE_PARENT_HOLDING_AT_LEAST("ANISEQDT",Anim_Shape_Sequence_Data_Chunk,"ANIMSEQU",Anim_Shape_Sequence_Chunk,20)
 
 Anim_Shape_Sequence_Data_Chunk::Anim_Shape_Sequence_Data_Chunk(Anim_Shape_Sequence_Chunk* const parent,const char* data,size_t const chunk_bytes)
@@ -3597,6 +3693,7 @@ Anim_Shape_Sequence_Data_Chunk::~Anim_Shape_Sequence_Data_Chunk()
 	}
 }
 
+// Anim_Shape_Sequence_Data_Chunk::fill_data_block: writes its bytes into a block.
 void Anim_Shape_Sequence_Data_Chunk::fill_data_block(char* datastart)
 {
 	strncpy (datastart, identifier, 8);
@@ -3618,6 +3715,7 @@ void Anim_Shape_Sequence_Data_Chunk::fill_data_block(char* datastart)
 	strcpy(datastart,name ? name : "");
 }
 
+// Anim_Shape_Sequence_Data_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Anim_Shape_Sequence_Data_Chunk::size_chunk()
 {
 	return chunk_size =	12+20
@@ -3660,6 +3758,7 @@ Anim_Shape_Frame_Data_Chunk::~Anim_Shape_Frame_Data_Chunk()
 }
 
 
+// Anim_Shape_Frame_Data_Chunk::fill_data_block: writes its bytes into a block.
 void Anim_Shape_Frame_Data_Chunk::fill_data_block(char* datastart)
 {
 	strncpy (datastart, identifier, 8);
@@ -3681,6 +3780,7 @@ void Anim_Shape_Frame_Data_Chunk::fill_data_block(char* datastart)
 	strcpy(datastart,name ? name : "");
 }
 
+// Anim_Shape_Frame_Data_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Anim_Shape_Frame_Data_Chunk::size_chunk()
 {
 	return chunk_size =	12+20
@@ -3733,17 +3833,20 @@ Poly_Not_In_Bounding_Box_Chunk::Poly_Not_In_Bounding_Box_Chunk(Chunk_With_Childr
 	pad2=*(int*)data;
 }
 
+// Poly_Not_In_Bounding_Box_Chunk::Poly_Not_In_Bounding_Box_Chunk: a new one, with no polygons on its list.
 Poly_Not_In_Bounding_Box_Chunk::Poly_Not_In_Bounding_Box_Chunk(Chunk_With_Children* const parent)
 :Chunk(parent,"PNOTINBB")
 {
 	pad1=pad2=0;
 }
 
+// Poly_Not_In_Bounding_Box_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Poly_Not_In_Bounding_Box_Chunk::size_chunk()
 {
 	return chunk_size=(20+4*poly_no.size());
 }
 
+// Poly_Not_In_Bounding_Box_Chunk::fill_data_block: writes its bytes into a block.
 void Poly_Not_In_Bounding_Box_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -3766,6 +3869,7 @@ void Poly_Not_In_Bounding_Box_Chunk::fill_data_block(char* data_start)
 
 // Class Anim_Shape_Centre_Chunk functions
 
+// The reader of ANSHCEN2 chunks, Anim_Shape_Centre_Chunk, inside any chunk: holding at least 20 bytes. A chunk that breaks a rule refuses the level and is kept as plain bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("ANSHCEN2",Anim_Shape_Centre_Chunk,20)
 
 Anim_Shape_Centre_Chunk::Anim_Shape_Centre_Chunk(Chunk_With_Children* const parent,const char* data,size_t const /*datasize*/)
@@ -3779,6 +3883,7 @@ Anim_Shape_Centre_Chunk::Anim_Shape_Centre_Chunk(Chunk_With_Children* const pare
 	pad2=*(int*)data;
 }
 
+// Anim_Shape_Centre_Chunk::Anim_Shape_Centre_Chunk: a new one, at no centre.
 Anim_Shape_Centre_Chunk::Anim_Shape_Centre_Chunk(Chunk_With_Children* const parent)
 :Chunk(parent,"ANSHCEN2")
 {
@@ -3788,11 +3893,13 @@ Anim_Shape_Centre_Chunk::Anim_Shape_Centre_Chunk(Chunk_With_Children* const pare
 	flags=pad2=0;
 }
 
+// Anim_Shape_Centre_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Anim_Shape_Centre_Chunk::size_chunk()
 {
 	return chunk_size=(20+sizeof(ChunkVectorInt));
 }
 
+// Anim_Shape_Centre_Chunk::fill_data_block: writes its bytes into a block.
 void Anim_Shape_Centre_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);

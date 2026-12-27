@@ -16,6 +16,7 @@ unsigned int RenderGL_PictureName(texID_t picture);
 // The picture the game last set on a stage with R_SetTexture or R_StraightSetPicture, and how it wraps: the texture's name (0 for none) and whether it is clamped
 // (the other is repeated). Only stage 0 reaches OpenGL 1.1's fixed pipeline; the others are kept for the renderer that has more.
 unsigned int RenderGL_StagePictureName(uint32_t stage);
+// Whether the picture last set on a stage is clamped at its edges (true) or repeated (false)
 bool RenderGL_StageIsClamped(uint32_t stage);
 
 // The level editor's plain picture (R_SetPlainPicture) given back: the renderer's end calls it with the OpenGL context still there
