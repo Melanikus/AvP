@@ -46,7 +46,7 @@ static std::string RepositoryTop()
 	return tests == std::string::npos ? std::string() : path.substr(0, tests);
 }
 
-static std::string ReadFile(std::filesystem::path const &path)
+static std::string TextOfFile(std::filesystem::path const &path)
 {
 	std::ifstream file(path, std::ios::binary);
 	std::stringstream all;
@@ -428,7 +428,7 @@ int main()
 			continue;   // where the game makes and tells them
 		}
 
-		std::istringstream lines(CodeOnly(ReadFile(path)));
+		std::istringstream lines(CodeOnly(TextOfFile(path)));
 		std::string line;
 		int number = 0;
 
