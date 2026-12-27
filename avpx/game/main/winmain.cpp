@@ -120,6 +120,7 @@
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
+#include "avpx_rain_roofs.h"   // -dev -renderdoorcount: the doors counted at each level's start
 #include "water_taps.h"   // -dev -renderwatersource=, -renderwaterdrain=, -renderwaternorain: a water source and a drain for a developer's run (water_taps.h)
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
@@ -1045,6 +1046,7 @@ int Game_Main(char *lpCmdLine)
 			}
 
 			AvPxWaterTaps::NoRain() = devSwitch("-renderwaternorain");
+			AvPxRainDoors_CountAsked() = devSwitch("-renderdoorcount");   // the doors counted at each level's start (avpx_rain_roofs.h)
 
 			if (AvPxWaterTaps::NoRain())
 			{
