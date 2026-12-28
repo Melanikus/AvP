@@ -99,6 +99,8 @@ namespace
 		bool wavesRefused = false;            // the card wouldn't make them, or the pass didn't load (said once): no waves
 		bool wavesSmooth = false;             // the card blends their format between texels (else the drawing reads them by the nearest: rings in 6 cm steps up close)
 		bool wavesInVertex = false;           // a vertex shader can read their format (the ground's corners then rise and fall with them; else only its light)
+		int wavesSheetStepped = 0;            // the sheet the waves were made on at the last step TAKEN (snowCardWaves.psh Sheet.y): the drawing lays them on its water
+		int wavesSheetChanges = 0;            // how many times they moved to another sheet (said for the first few)
 		IDirect3DTexture9 *shed = nullptr;    // the snow shed over each lip's edge in the last step, mm a second: the dusty stream's flow (R32F, on the card alone; snowCardShed.psh)
 		bool shedMade = false;                // shed holds a step's flow (none before the first step after a start)
 		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
@@ -1264,6 +1266,13 @@ IDirect3DTexture9 *AvPxSnowCard_Flux()
 	return (AvPxSnowCard_On() && card.readMade && card.fluxOn) ? card.flux : nullptr;
 }
 
+// THE SHEET THE WAVES LIE ON, as the card last stepped them (the player's, or the first when the card does not hold the player's): the drawing lays them on that sheet's
+// floors alone (flood_snow_draw.cpp; waterSurface.fxh WaterNameOnSheet)
+int AvPxSnowCard_WavesSheet()
+{
+	return card.wavesSheetStepped;
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth, bool *inVertex)
 {
 	bool const there = AvPxSnowCard_On() && card.readMade && card.wavesStarted && card.waves[card.wavesNow] != nullptr;
@@ -1527,7 +1536,7 @@ void AvPxSnowCard_Step()
 		{
 			AvPxBuildUpModule const &map = AvPxBuildUpModules[0];
 			float const side = (float)map.cellSize;
-			float numbers[21][4] = {};
+			float numbers[22][4] = {};
 			numbers[20][0] = inputs.waveMm >= 0.0f && inputs.waveMm <= (float)kAvPxCardMostWaveMm ? inputs.waveMm : 0.0f;   // c21, the bump a moving body carries, mm (held to its range here too)
 			numbers[20][1] = (float)kAvPxCardMostWaveMm;   // and the most a bump or a texel of the wave picture may be, mm: the shader holds both by this one number
 			numbers[0][0] = (float)inputs.wavesOriginX;
@@ -1541,8 +1550,24 @@ void AvPxSnowCard_Step()
 			numbers[2][0] = (float)card.cellsX;
 			numbers[2][1] = (float)card.cellsZ;
 			numbers[2][2] = card.cellsX > 0 ? 1.0f / (float)card.cellsX : 0.0f;
-			numbers[2][3] = TallRows() > 0 ? 1.0f / (float)TallRows() : 0.0f;   // (1 over the card's pictures' ROWS: they hold every sheet, and the waves read the first's)
-			size_t const bodies = inputs.bodies.size() < (size_t)kAvPxCardMostBodies ? inputs.bodies.size() : (size_t)kAvPxCardMostBodies;
+			numbers[2][3] = TallRows() > 0 ? 1.0f / (float)TallRows() : 0.0f;   // (1 over the card's pictures' ROWS: they hold every sheet, and the waves read one, below)
+			// THE SHEET THE WAVES LIE ON (snowCardWaves.psh Sheet, c22): the player's (AvPxBuildUpCard wavesSheet), when the card holds it; else the first, and no body
+			// pushes. WHEN IT CHANGES the first step taken after compares the two sheets' water a texel at a time (WavesKeptAcrossTheChange): a doorway's pool keeps its
+			// ripples, other water starts at rest. The change waits for a step TAKEN (a frame may take none), and compares the sheet of the last step taken with the newest
+			// (water_tall.h AvPxTall_WavesSheetsForAStep: which rows, whether to compare, whether to start again; its rows in tests/water_tall_test.cpp)
+			AvPxTallWavesSheets const wavesSheets = AvPxTall_WavesSheetsForAStep(card.cellsZ, card.sheets, inputs.wavesSheet, card.wavesSheetStepped, card.wavesStarted);
+			bool const wavesSheetHeld = wavesSheets.held;
+			int const wavesSheetNow = wavesSheetHeld ? inputs.wavesSheet : 0;
+
+			if (wavesSheets.restart)
+			{
+				card.wavesStarted = false;   // (the sheet they lay on is no longer the card's: nothing to compare, so they start again at rest)
+			}
+
+			numbers[21][0] = wavesSheets.now;
+			numbers[21][1] = wavesSheets.was;
+			numbers[21][2] = wavesSheets.changed ? 1.0f : 0.0f;
+			size_t const bodies = !wavesSheetHeld ? 0u : (inputs.bodies.size() < (size_t)kAvPxCardMostBodies ? inputs.bodies.size() : (size_t)kAvPxCardMostBodies);
 
 			for (size_t b = 0; b < bodies; b++)
 			{
@@ -1563,12 +1588,13 @@ void AvPxSnowCard_Step()
 
 				for (int f = 0; f < 2 && wavesDone; f++)
 				{
-					wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[f], { { 0, card.waves[1 - f] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 21, card.wavesSize, card.wavesSize);
+					wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[f], { { 0, card.waves[1 - f] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 22, card.wavesSize, card.wavesSize);
 				}
 
 				numbers[3][2] = 0.0f;
 				card.wavesStarted = wavesDone;
 				card.wavesNow = 0;
+				card.wavesSheetStepped = wavesSheetNow;   // (made at rest on the sheet they lie on now)
 				inputs.wavesShiftX = inputs.wavesShiftZ = 0;   // (a picture at rest has nothing to carry over)
 			}
 
@@ -1582,11 +1608,27 @@ void AvPxSnowCard_Step()
 				numbers[3][0] = k == 0 ? (float)inputs.wavesShiftX : 0.0f;
 				numbers[3][1] = k == 0 ? (float)inputs.wavesShiftZ : 0.0f;
 				numbers[3][3] = (float)bodies;
-				wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[1 - card.wavesNow], { { 0, card.waves[card.wavesNow] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 21, card.wavesSize, card.wavesSize);
+				wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[1 - card.wavesNow], { { 0, card.waves[card.wavesNow] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 22, card.wavesSize, card.wavesSize);
 
 				if (wavesDone)
 				{
 					card.wavesNow = 1 - card.wavesNow;
+
+					// (a step ran with the change: the waves lie on the new sheet now, and the steps after it compare nothing)
+					if (numbers[21][2] > 0.5f)
+					{
+						card.wavesSheetChanges++;
+
+						if (card.wavesSheetChanges <= 8)
+						{
+							LogString("AvPx card material: the waves bodies make moved from sheet " + std::to_string(card.wavesSheetStepped) + " to sheet " + std::to_string(wavesSheetNow) +
+							          " (change " + std::to_string(card.wavesSheetChanges) + "; the first 8 are said): where the water is the same, by its level, they go on; elsewhere they start at rest");
+						}
+
+						card.wavesSheetStepped = wavesSheetNow;
+						numbers[21][1] = numbers[21][0];
+						numbers[21][2] = 0.0f;
+					}
 
 					if (k == 0)
 					{

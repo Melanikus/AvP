@@ -30,6 +30,8 @@ float4 MapSize : register(c3);    // the map's cells across and along; 1 over th
                                   // snowCard.fxh; the waves lie on the first, the ground under the sky, whose rows are the picture's first)
 float4 Mode : register(c4);       // x, y: texels the window moved since the last step; z: 1 to write every texel at rest (the start); w: how many bodies
 float4 Bodies[16] : register(c5); // two a body: its middle's x and z, its feet's y, its radius (mm); then its speed along x and z, mm a second
+float4 Sheet : register(c22);    // x: THE FIRST ROW OF THE SHEET THE WAVES LIE ON in the card's tall pictures (the player's); y: the first row of the sheet they lay on at the
+                                  // last step taken; z: 1 for the first step after they changed sheet (WavesKeptAcrossTheChange), else 0
 float4 Push : register(c21);      // x: the height of the bump a body carries in water as deep as kBodyDeep or deeper, mm (card_material.h waveMm, or -rendercardwave=): a bigger number makes its waves taller
                                   // y: THE MOST a bump or a texel may be, mm (card_material.h kAvPxCardMostWaveMm, the one number): the bump, every texel and its rate are held by it
 
@@ -52,12 +54,31 @@ float2 Was(float2 texel)
     return OnMap(from) ? tex2Dlod(Waves, AtCell(from)).xy : float2(0.0f, 0.0f);
 }
 
-// where the middle of the map's cell (x, z) is in the card's pictures, on the first sheet. A cell past the map's edge reads the edge's own cell, as a picture
-// held at its edge gave it before the pictures were tall (the row past the first sheet's last is an empty row, and after it another sheet)
+// where the middle of the map's cell (x, z) is in the card's pictures, on the sheet the waves lie on (Sheet.x its first row). A cell past the map's edge reads
+// the edge's own cell, as a picture held at its edge gave it before the pictures were tall: the cell is held inside the map BEFORE the sheet's first row is
+// added, so a read never reaches the empty row beside the sheet nor another sheet
 float4 AtMapCell(float2 cell)
 {
     float2 held = clamp(cell, 0.0f, MapSize.xy - 1.0f);
-    return float4((held + 0.5f) * MapSize.zw, 0.0f, 0.0f);
+    return float4((held.x + 0.5f) * MapSize.z, (held.y + Sheet.x + 0.5f) * MapSize.w, 0.0f, 0.0f);
+}
+
+// RIGHT AFTER THE SHEET THE WAVES LIE ON CHANGED (the player stepped onto another sheet): whether a texel's waves go on, 1, or start at rest, 0. They go on
+// where the new sheet's water at the texel's cell is THE SAME WATER as the old sheet's, told by its level: both wet (a mm or more) and their tops within
+// kWavesSameLevel (a doorway's pool lies on two sheets at one level, so its ripples are not wiped in front of the player); anywhere else the old water's ripples
+// are not carried onto other water. Told by ranges, so a number that is none, or the empty row's far mark, starts the texel at rest
+static const float kWavesSameLevel = 50.0f;   // mm (ours, as waterSurface.fxh kWaterSameLevel): within this, one water
+
+float WavesKeptAcrossTheChange(float2 cell)
+{
+    float2 held = clamp(cell, 0.0f, MapSize.xy - 1.0f);
+    float4 now = float4((held.x + 0.5f) * MapSize.z, (held.y + Sheet.x + 0.5f) * MapSize.w, 0.0f, 0.0f);
+    float4 was = float4((held.x + 0.5f) * MapSize.z, (held.y + Sheet.y + 0.5f) * MapSize.w, 0.0f, 0.0f);
+    float depthNow = tex2Dlod(Depth, now).r, depthWas = tex2Dlod(Depth, was).r;
+    float4 cellNow = tex2Dlod(Cells, now), cellWas = tex2Dlod(Cells, was);
+    float d = (cellNow.a - depthNow) - (cellWas.a - depthWas);
+
+    return step(0.5f, cellNow.r) * step(0.5f, cellWas.r) * step(1.0f, depthNow) * step(1.0f, depthWas) * step(-kWavesSameLevel, d) * step(d, kWavesSameLevel);
 }
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
@@ -83,6 +104,12 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     if (!(depth > 0.1f))
     {
         return float4(0.0f, 0.0f, 0.0f, 0.0f);   // dry: at rest
+    }
+
+    // (the first step after the waves changed sheet: a texel whose water is not the same water as before starts at rest)
+    if (Sheet.z > 0.5f && !(WavesKeptAcrossTheChange(floor(uv * MapSize.xy)) > 0.5f))
+    {
+        return float4(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
     float most = clamp(Push.y, 0.0f, kMostThePictureHolds);

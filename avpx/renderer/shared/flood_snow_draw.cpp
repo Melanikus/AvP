@@ -3851,6 +3851,11 @@ void AvPxFloodSnow_DrawOnCard()
 						device->SetVertexShaderConstantF(21, tallSize, 1);
 						device->SetVertexShaderConstantF(22, surfaceMapPlace, 1);
 						device->SetVertexShaderConstantF(23, film, 1);
+						// (the sheet the waves bodies make lie on, the player's, and its first row: a corner takes the waves on that sheet, or where its water stands at that
+						// sheet's water's level, the same pool through a doorway: waterSurface.vsh, waterSurface.fxh WaterSameLevelAs)
+						int const wavesSheetNow = AvPxSnowCard_WavesSheet(), wavesFirstRow = AvPxTall_FirstRow(view.cellsZ, AvPxSnowCard_SheetsReady(), wavesSheetNow);
+						float const wavesOn[4] = { (float)wavesSheetNow, wavesFirstRow >= 0 ? (float)wavesFirstRow : 0.0f, 0.0f, 0.0f };
+						device->SetVertexShaderConstantF(24, wavesOn, 1);
 						device->SetTexture(D3DVERTEXTEXTURESAMPLER0, surfaceFlux);
 
 						if (SUCCEEDED(device->SetStreamSource(1, waterSurfaceRecords, 0, sizeof(FloodSnowWaterCorner))))

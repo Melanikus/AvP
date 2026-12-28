@@ -49,6 +49,33 @@ inline int AvPxTall_FirstRow(int cellsZ, int sheets, int sheet)
 	return (AvPxTall_Fits(1, cellsZ, sheets) && sheet >= 0 && sheet < sheets) ? sheet * (cellsZ + 1) : -1;
 }
 
+// THE WAVES' SHEETS FOR A STEP (snowCardWaves.psh Sheet): the waves bodies make lie on one sheet's water, the player's (sheetNow), and the card keeps the
+// sheet of the last step TAKEN (sheetStepped): a change waits until a waves step runs with it, so a frame that takes no step, or two changes before a step,
+// still compare the water the waves were last made on with the newest. now: the first row of the sheet they lie on (the first sheet's, 0, when the card
+// does not hold the player's; held says which); was: the first row to compare with, now's when nothing changed; changed: the step compares the two water a
+// texel at a time; restart: the stepped sheet is no longer the card's, nothing to compare, the waves start again at rest. Before the waves are started
+// nothing is compared: they are made at rest on the sheet now
+struct AvPxTallWavesSheets
+{
+	float now = 0.0f, was = 0.0f;
+	bool held = false, changed = false, restart = false;
+};
+
+inline AvPxTallWavesSheets AvPxTall_WavesSheetsForAStep(int cellsZ, int sheets, int sheetNow, int sheetStepped, bool started)
+{
+	AvPxTallWavesSheets s;
+	int const nowRow = AvPxTall_FirstRow(cellsZ, sheets, sheetNow);
+	int const effective = nowRow >= 0 ? sheetNow : 0;
+	int const steppedRow = AvPxTall_FirstRow(cellsZ, sheets, sheetStepped);
+
+	s.held = nowRow >= 0;
+	s.now = nowRow >= 0 ? (float)nowRow : 0.0f;
+	s.restart = started && effective != sheetStepped && steppedRow < 0;
+	s.changed = started && !s.restart && effective != sheetStepped;
+	s.was = s.changed ? (float)steppedRow : s.now;
+	return s;
+}
+
 // THE SHEET A ROW BELONGS TO; -1 for an empty row or a row off the picture
 inline int AvPxTall_SheetOfRow(int cellsZ, int sheets, int row)
 {

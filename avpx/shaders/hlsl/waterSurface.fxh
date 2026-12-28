@@ -27,6 +27,36 @@ float4 WaterPlaceAt(float name, float2 oneOver)
     return float4((held - row * kWaterNameAcross + 0.5f) * oneOver.x, (row + 0.5f) * oneOver.y, 0.0f, 0.0f);
 }
 
+// WHETHER THE WAVES BODIES MAKE LIE ON A CORNER: 1 when the corner's own place (its first name) is on the waves' sheet, or when that sheet is under 0 (every
+// sheet: without a sheet a floor the one picture of waves is read everywhere, as it always was); else 0. The waves are made from one sheet's water, the
+// player's (snowCardWaves.psh), so a floor on another sheet over or under it must not rise and fall with them. A name's sheet is its row over the rows a
+// sheet (the map's cells along z and the empty row), asked at the row's half. Told by ranges, so a number that is none, in any of the three, gives 0
+float WaterNameOnSheet(float name, float rowsASheet, float sheet)
+{
+    float row = floor(max(name, 0.0f) * (1.0f / kWaterNameAcross));
+    float own = floor((row + 0.5f) / max(rowsASheet, 1.0f));
+    float every = step(sheet, -0.5f);
+    float same = step(0.0f, name) * step(1.0f, rowsASheet) * step(own, sheet + 0.5f) * step(sheet - 0.5f, own);
+
+    return max(every, same);
+}
+
+// WHETHER A CORNER'S WATER IS THE WAVES' WATER BY ITS LEVEL: 1 when the waves' sheet (firstRow: its first row in the tall pictures) has water at the corner's
+// own cell, a millimetre or more, whose top stands within kWaterSameLevel of the corner's own water top (y, mm; y grows down); else 0. A doorway's pool lies on
+// two sheets at one level: both sides take the waves, so the water does not tear along the doorway (as the ground under cover was given them on 2026-12-23);
+// a roof's or a cellar's water at the same x and z stands metres away and does not copy them. Told by ranges, so a number that is none gives 0
+static const float kWaterSameLevel = 50.0f;   // mm (ours): within this, one water
+
+float WaterSameLevelAs(sampler2D read, sampler2D cells, float cellX, float cellZ, float firstRow, float2 oneOver, float ownTop)
+{
+    float4 at = float4((cellX + 0.5f) * oneOver.x, (firstRow + cellZ + 0.5f) * oneOver.y, 0.0f, 0.0f);
+    float depth = tex2Dlod(read, at).r;
+    float4 cell = tex2Dlod(cells, at);
+    float top = cell.a - max(depth, 0.0f);
+
+    return step(0.5f, cell.r) * step(1.0f, depth) * step(top - kWaterSameLevel, ownTop) * step(ownTop, top + kWaterSameLevel);
+}
+
 // THE CELLS OF FOUR NAMES on the map: each one's x, and its z, which is its row WITHIN ITS SHEET (water_tall.h: sheet s lies from row s x rowsASheet on, and
 // rowsASheet is the map's cells along z and one, for the empty row between two sheets). A shader divides by 1 over the number and a multiplication, so a row that
 // is a whole number of sheets (every later sheet's first row) can come out a hair under it: asked at the row's half, the floor is the sheet's number for a sheet's
