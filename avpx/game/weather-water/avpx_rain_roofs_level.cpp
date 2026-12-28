@@ -1633,6 +1633,11 @@ void AvPxSnowCut_Make()
 	std::vector<uint32_t> underIndices[WaterCover::kMostSheetsSplit];   // the water's later sheets' indices, a sheet at a time (see below)
 	size_t underIndexTotal = 0;
 
+	// THE CUT'S PARTS, TIMED (the start's measure), for the level as a whole: the covered pieces shared out to the water's sheets, the first sheet's ground and
+	// the later sheets' grounds; the one water surface says its own time in its own line. Said after the cut's own line
+	int64_t splitTicks = 0, firstGroundTicks = 0, laterGroundTicks = 0;
+	int laterGroundsBuilt = 0;
+
 	for (int i = 0; i < source->count; i++)
 	{
 		FloodSnowModuleView const &view = source->modules[i];
@@ -1671,8 +1676,11 @@ void AvPxSnowCut_Make()
 			// the lines of every sheet but the first are the stretches where the sheets meet (WATER UNDER COVER: asked for in the sheets' split, handed to every area below)
 			unsigned const laterSheets = view.sheets >= 2 ? (((1u << view.sheets) - 1u) & ~1u) : 0u;
 
+			int64_t const splitFrom = Platform_Ticks();
+
 			shared = cellCount > 0 && cellsKnown && WaterCover::SplitBySheets(source->floors, source->floorCount, area, view.cellsX, view.cellsZ, (float)view.originX, (float)view.originZ, (float)view.cellSize,
 				view.sheets, view.sheetHas, view.sheetY, view.sky, laterSheets, &split, ceilingsBacks.data());
+			splitTicks += Platform_Ticks() - splitFrom;
 
 			if (shared)
 			{
@@ -1787,7 +1795,10 @@ void AvPxSnowCut_Make()
 			MakeWaterSurface(view, source->floors, source->floorCount, area.walls);
 		}
 
+		int64_t const groundFrom = Platform_Ticks();
+
 		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, shared ? &split.area[0] : &area, &rims, &skirts, shared ? true : AvPxSnowWallFoot_Keep());
+		firstGroundTicks += Platform_Ticks() - groundFrom;
 		LogString(MeshFingerprintLine("the cut's mesh", i, mesh));
 
 		if (mesh.corners.empty())
@@ -1835,7 +1846,11 @@ void AvPxSnowCut_Make()
 				underView.floor = split.floorOf[(size_t)sheet].data();
 			}
 
+			int64_t const laterFrom = Platform_Ticks();
+
 			FloodSnow::BuildSnowGround(underView, source->floors, source->floorCount, cells, &under, nullptr, &split.area[(size_t)sheet], nullptr, nullptr, true);
+			laterGroundTicks += Platform_Ticks() - laterFrom;
+			laterGroundsBuilt++;
 
 			std::string const sheetName = sheet == 1 ? "second sheet" : "sheet number " + std::to_string(sheet + 1);
 
@@ -2026,6 +2041,12 @@ void AvPxSnowCut_Make()
 	          std::to_string(fine.cutPieces) + " pieces cut fine into " + std::to_string(fine.madePieces) + ", " + std::to_string(fine.smoothPieces) + " left whole (every cell is cut in the exact way, for the pools' outline), " +
 	          std::to_string(AvPxSnowCutIndices.size()) + " indices of the cap " + std::to_string(AvPxSnowCutMostIndices()));
 
+
+	// (the cut's parts, the start's measure: THE CUT'S PARTS, TIMED, above)
+	auto const msOf = [perSecond](int64_t ticks) { return std::to_string((double)ticks * 1000.0 / (double)(perSecond > 0 ? perSecond : 1)); };
+
+	LogString("AvPx snow cut: its parts, ms: the covered pieces shared out to the water's sheets " + msOf(splitTicks) + ", the first sheet's ground " + msOf(firstGroundTicks) +
+	          ", the later sheets' grounds " + msOf(laterGroundTicks) + " (" + std::to_string(laterGroundsBuilt) + " built); the one water surface says its own time");
 	// THE EDGES FROM THE MESH ITSELF (flood_snow_view.h: the weld across floors, JoinSteps, SetOutlineDistances): what was joined, and the outline every corner's v
 	// is measured to. The torn seams' count (flood_snow_draw.cpp) and the probe's hanging edges say what is left
 	LogString("AvPx snow cut: the mesh's own edges: " + std::to_string(fine.weldedAcrossFloors) + " corners made one across floors at a seam (and " + std::to_string(fine.weldedWithinMm) +

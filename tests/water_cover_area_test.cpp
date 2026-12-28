@@ -1173,6 +1173,18 @@ int main()
 			"the same roof over cells of a metre: shared out, the whole floor to sheet 0");
 	}
 
+	printf("the cut says what each of its parts took (the start's measure), by reading\n");
+	{
+		// THE START WITH A SHEET A FLOOR is long, and nearly all of it is in the cut: its one line says the whole, so each of its parts says its own time, for
+		// the level as a whole: the covered pieces shared out to the water's sheets (this file's SplitBySheets), the first sheet's ground, the later sheets'
+		// grounds (the one water surface says its own time in its own line)
+		std::string const level = ReadSourceFile("avpx/game/weather-water/avpx_rain_roofs_level.cpp");
+
+		Check(level.find("splitTicks += Platform_Ticks() - splitFrom;") != std::string::npos && level.find("firstGroundTicks += Platform_Ticks() - groundFrom;") != std::string::npos
+			&& level.find("laterGroundTicks += Platform_Ticks() - laterFrom;") != std::string::npos, "the sharing out, the first sheet's ground and the later sheets' are each timed");
+		Check(level.find("\"AvPx snow cut: its parts, ms: the covered pieces shared out to the water's sheets \"") != std::string::npos, "and said in one line, after the cut's own");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
