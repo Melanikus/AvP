@@ -958,7 +958,7 @@ namespace
 
 						LogString("AvPx card material: water under cover: the " + std::to_string(levelSheets) + " sheets of this map need pictures " + std::to_string(rowsOfAll) + " rows tall and this card makes them "
 							+ std::to_string(mostRows) + " at most, so it holds the first " + std::to_string(sheetsThatFit) + " (" + std::to_string(AvPxTall_Rows(card.cellsZ, sheetsThatFit)) + " rows): "
-							+ std::to_string(levelSheets - sheetsThatFit) + " sheets left out, " + std::to_string(leftOut) + " cells' floors on them, whose water is not stepped");
+							+ std::to_string(levelSheets - sheetsThatFit) + (levelSheets - sheetsThatFit == 1 ? " sheet" : " sheets") + " left out, " + std::to_string(leftOut) + " cells' floors on them, whose water is not stepped");
 					}
 				}
 				else
