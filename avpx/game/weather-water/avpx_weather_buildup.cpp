@@ -1461,7 +1461,8 @@ namespace
 						+ (laid[t].cells == 0 ? (drain ? ": IT DRAINS NOTHING" : ": IT POURS NOTHING") : ""));
 
 					// WHY A CELL OF IT IS DRY, on the card's two sheets: they hold a cell's first ground and the one under cover, so a floor under those two (a third floor or a deeper
-					// one, which the start's under-cover pass marks in moreBelow) has no water on the card, and a tap over it lands on none. With a sheet a floor every floor is on the card
+					// one, which the start's under-cover pass marks in moreBelow) has no water on the card, and a tap over it lands on none. moreBelow says such a floor is there, not
+					// that it lies under the tap (a tap under every floor of the cell stays dry with a sheet a floor too), so the words promise only what a sheet a floor gives
 					if (!laidByFloors && !laid[t].dry.empty() && underCover.moreBelow.size() == cells)
 					{
 						size_t below = 0;
@@ -1474,8 +1475,8 @@ namespace
 						if (below > 0)
 						{
 							LogString(std::string("AvPx water taps: the ") + (drain ? "drain" : "source") + " at " + std::to_string((long long)tap.x) + ", " + std::to_string((long long)tap.y) + ", " + std::to_string((long long)tap.z)
-								+ ": " + std::to_string(below) + " of its " + std::to_string(laid[t].dry.size()) + " cells with no ground at or under it have a floor under the two the card holds (a third floor or lower: the card's"
-								+ " two sheets hold a cell's first ground and the one under cover), so its water there lands on none; a sheet a floor (-dev -rendercardfloors) puts every floor on the card");
+								+ ": " + std::to_string(below) + " of its " + std::to_string(laid[t].dry.size()) + " cells with no ground at or under it have a floor under the two the card holds (a third floor or lower), which the card's"
+								+ " two sheets leave out; with a sheet a floor (-dev -rendercardfloors) the tap's water lands on it when it lies at or under the tap");
 						}
 					}
 				}
