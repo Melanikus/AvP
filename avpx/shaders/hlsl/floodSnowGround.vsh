@@ -21,7 +21,7 @@ struct VS_OUTPUT
     float4 Position : POSITION;
     float4 Tex0     : TEXCOORD0;   // as it came
     float4 World    : TEXCOORD1;   // world x, y, z (lifted); the distance from the eye
-    float2 Down     : TEXCOORD2;
+    float3 Down     : TEXCOORD2;   // x, y: the floor's slope, as it came; z: 1 where the waves bodies make lie on this corner (water; the pixel's waves follow it)
     float  Pool     : TEXCOORD3;   // the snow standing here before the slope's hold flattens it (mm): with the cut, under 1 mm the pixel shader leaves the pixel out
     float  FloorY   : TEXCOORD4;   // the floor's own y here (mm, y down): the pixel shader reads the card's depth on the same floor (snowPools.fxh ReadCardDepthOnGround)
 };
@@ -40,6 +40,7 @@ sampler2D Cells          : register(s3);    // the cells' picture the card was s
 float4 GroundRead        : register(c13);   // x: 1 when Cells is there and the map's size (the card's depth is then read on the floor's own ground); y: how far the ground's corners lie over their floor (kLiftOffFloor, mm); z: the map's cell, mm
 float4 Material          : register(c18);   // the card's material (card_material.h): x 1 for water; y the film's most height, mm; z the depth at which the pool's line is passed, mm
 float4 WavesPlace        : register(c19);   // WATER: the waves bodies make (snowCardWaves.psh), read on Fine's sampler (the fine mask is not read with the cut): x, y the world x and z of the picture's low corner; z 1 over its side, mm (0: none); w one texel of it, of its own 0 to 1
+float4 WavesSheet        : register(c24);   // the sheet the waves bodies make lie on (the player's): x its number, y its first row in the tall pictures (snowPools.fxh WaterWavesHere)
 float4 CardRows          : register(c20);   // THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): DepthRead and Cells hold every sheet, one under the other: x the map's cells along z; y this draw's sheet's first row; z 1 over the rows; w the rows
 float4 Pools             : register(c12);   // x: the widest a piece of the cut is, mm (its grid cell x 1.42; flood_snow_draw.cpp): a corner lifts only that far inside a pool's outline
 
@@ -131,6 +132,11 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // falls by the wave picture's offset at its place (blended from its four nearest texels by hand), so a wake and its rings are shape, not only light. Only where
     // water already stands off its floor, and by less where that is thin (whole from 10 mm), so the sheet's edge still lies on its floor; never under the floor.
     // The cut's pieces are 25 cm, so what shows as shape is the swell round a body and the longer rings; the fine ones stay light (floodSnowSnow.psh)
+    // (the waves are made from one sheet's water, the player's: this draw's corner takes them when the draw is of that sheet, or where its water stands at that
+    // sheet's water's level at its cell, the same pool through a doorway; a floor over or under the player's does not rise and fall with them)
+    float2 cardCell = floor(In.Tex0.zw * float2(MapSize.x, CardRows.x));
+    float wavesHere = water ? WaterWavesHere(DepthRead, Cells, cardCell, CardRows.y, WavesSheet.y, CardSizeOf(MapSize, CardRows).zw, floorY - lift) : 0.0f;
+
     if (water && WavesPlace.z > 0.0f)
     {
         float2 onWaves = (In.Position.xz - WavesPlace.xy) * WavesPlace.z;
@@ -142,7 +148,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
             float2 wlow = (wt - wf + 0.5f) * WavesPlace.w;
             float wa = tex2Dlod(Fine, float4(wlow, 0.0f, 0.0f)).x, wb = tex2Dlod(Fine, float4(wlow + float2(WavesPlace.w, 0.0f), 0.0f, 0.0f)).x;
             float wc = tex2Dlod(Fine, float4(wlow + float2(0.0f, WavesPlace.w), 0.0f, 0.0f)).x, wd = tex2Dlod(Fine, float4(wlow + WavesPlace.w, 0.0f, 0.0f)).x;
-            lift = max(lift + lerp(lerp(wa, wb, wf.x), lerp(wc, wd, wf.x), wf.y) * saturate(lift / 10.0f), 0.0f);
+            lift = max(lift + lerp(lerp(wa, wb, wf.x), lerp(wc, wd, wf.x), wf.y) * saturate(lift / 10.0f) * wavesHere, 0.0f);
         }
     }
 
@@ -163,7 +169,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     Out.Position = float4(dot(onList, ProjectionDown[0]), dot(onList, ProjectionDown[1]), dot(onList, ProjectionDown[2]), dot(onList, ProjectionDown[3]));
     Out.Tex0  = In.Tex0;
     Out.World = float4(place, length(place - Camera.xyz));
-    Out.Down  = In.Down;
+    Out.Down  = float3(In.Down, wavesHere);
     Out.Pool  = pool;
     Out.FloorY = floorY;
 

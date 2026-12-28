@@ -67,7 +67,7 @@ float4 AtMapCell(float2 cell)
 // where the new sheet's water at the texel's cell is THE SAME WATER as the old sheet's, told by its level: both wet (a mm or more) and their tops within
 // kWavesSameLevel (a doorway's pool lies on two sheets at one level, so its ripples are not wiped in front of the player); anywhere else the old water's ripples
 // are not carried onto other water. Told by ranges, so a number that is none, or the empty row's far mark, starts the texel at rest
-static const float kWavesSameLevel = 50.0f;   // mm (ours, as waterSurface.fxh kWaterSameLevel): within this, one water
+static const float kWavesSameLevel = 50.0f;   // mm (ours, the same number as snowPools.fxh kWaterSameLevel, which this pass does not include): within this, one water
 
 float WavesKeptAcrossTheChange(float2 cell)
 {

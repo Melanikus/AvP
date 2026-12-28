@@ -2349,6 +2349,37 @@ int main()
 
 		Check(sameLevelOnGround(none) == 0.0f && sameLevelOnGround(1.0e9f) == 0.0f, "a ground that is none, or the empty row's far mark, at the waves' cell: no waves, and the answer is a number");
 
+		// THE GROUNDS A SHEET (snowPools.fxh WaterWavesHere): a corner of the draw of one sheet takes the waves when that draw's sheet is the waves' (its first row the
+		// waves' sheet's), or when its water stands at the waves' sheet's water's level at its cell (a doorway's pool); else none. The same picture as above
+		static char const *const groundWrapper =
+			"#include \"snowPools.fxh\"\n"
+			"sampler2D LevelRead : register(s0);\n"
+			"sampler2D LevelCells : register(s1);\n"
+			"float4 Ask : register(c0);\n"
+			"float4 Rows : register(c1);\n"
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    float here = WaterWavesHere(LevelRead, LevelCells, Ask.xy, Rows.x, Rows.y, float2(1.0f / 10.0f, 1.0f / 9.0f), Ask.z);\n"
+			"    return float4(here, here, here, 1.0f);\n"
+			"}\n";
+		ShaderListing groundCode;
+		bool const groundListed = CompiledListing(groundWrapper, "vs_main", "vs_3_0", &groundCode);
+		auto groundHere = [&](float cellX, float cellZ, float ownTop, float drawRow, float wavesRow) -> float
+		{
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+			settings["c0"] = ListingNumbers{ cellX, cellZ, ownTop, 0.0f };
+			settings["c1"] = ListingNumbers{ drawRow, wavesRow, 0.0f, 0.0f };
+			return groundListed && ShaderListing_Run(groundCode, settings, onePool, &registers, &why) ? registers["o0"][0] : std::numeric_limits<float>::quiet_NaN();
+		};
+
+		Check(groundListed, "the grounds a sheet's waves rule is compiled by the game's compiler");
+		Check(groundHere(4.0f, 2.0f, 9999.0f, 5.0f, 5.0f) == 1.0f && groundHere(0.0f, 0.0f, -3000.0f, 0.0f, 0.0f) == 1.0f, "the draw of the waves' own sheet has them everywhere, dry cell or not");
+		Check(groundHere(3.0f, 2.0f, 700.0f, 0.0f, 5.0f) == 1.0f && groundHere(3.0f, 2.0f, -2300.0f, 0.0f, 5.0f) == 0.0f,
+			"another sheet's draw has them where its water is at the waves' water's level (a doorway's pool), not where it is 3 m over it");
+		Check(groundHere(3.0f, 2.0f, 700.0f, none, 5.0f) == 1.0f && groundHere(3.0f, 2.0f, -2300.0f, none, 5.0f) == 0.0f && groundHere(3.0f, 2.0f, none, 0.0f, 5.0f) == 0.0f,
+			"a draw's row that is none counts as another sheet (the level decides); a top that is none: none");
+
 		// RIGHT AFTER THE WAVES' SHEET CHANGED (snowCardWaves.psh WavesKeptAcrossTheChange, Sheet.x the new sheet's first row, .y the old's): a texel keeps its waves only
 		// where both sheets have water at its cell, at one level within 50 mm (a doorway's pool); anywhere else it starts at rest. Sheet 0's rows 0 to 3, sheet 1's 5 to 8
 		static char const *const keptWrapper =
