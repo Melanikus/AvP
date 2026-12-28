@@ -4772,6 +4772,28 @@ void AvPxWaterColumn_DrawOnCard()
 		device->SetVertexShaderConstantF(44, cardRows, 1);
 	}
 
+	// EACH PIECE READS ITS OWN TAP'S SHEET, A SHEET A FLOOR (behind -dev -rendercardfloors, AvPxCardFloors_Asked): a column's rings, a drain's sink and its spray lie on the water of
+	// the floor the tap's water lands on or is taken from (AvPxWaterTaps::Laid footSheet, carried into the column and the sink), not on the first sheet's. Before each such
+	// piece its sheet's rows on the tall picture are set (c44, CardRows: water_tall.h AvPxTall_FirstRow, as the ground's sheets and the look under the water take theirs), and
+	// *firstRow says which (TellTapPiece). A sheet the card does not hold this frame (the picture not that tall yet, or past it): that piece is not drawn, as no water of that
+	// sheet is there to lie on, and TellTapPiece's line for it never comes. Without the word every piece reads the first sheet, as before (the two-sheet lay is its own fix)
+	int const sheetsOnCard = AvPxSnowCard_SheetsReady();
+	auto const rowsOfSheet = [&](int sheet, int *firstRow) -> bool
+	{
+		int const first = AvPxTall_FirstRow((int)cardRows[0], sheetsOnCard, AvPxCardFloors_Asked() ? sheet : 0);
+
+		if (first < 0)
+		{
+			return false;
+		}
+
+		float const rows[4] = { cardRows[0], (float)first, cardRows[2], cardRows[3] };
+
+		device->SetVertexShaderConstantF(44, rows, 1);
+		*firstRow = first;
+		return true;
+	};
+
 	// THE RINGS WHERE EACH COLUMN LANDS, drawn before the columns (a column stands in its rings): a flat piece on the pool's own level round the column's
 	// middle (floodSnowSink.vsh, with the floor as the height to stand over and a pace of nothing, so the piece is there wherever a pool is), rings running
 	// outward on it (floodSnowRings.psh). No depth written: it lies on the water. They are worked out from the place and the time alone, so they play wherever
@@ -4785,8 +4807,14 @@ void AvPxWaterColumn_DrawOnCard()
 		for (size_t f = 0; f < falls.size(); f++)
 		{
 			AvPxWaterColumn::Fall const &fall = falls[f];
+			int firstRow = 0;
 
-			TellTapPiece(0, f, cardRows[1], fall.footY);
+			if (!rowsOfSheet(fall.footSheet, &firstRow))
+			{
+				continue;
+			}
+
+			TellTapPiece(0, f, (float)firstRow, fall.footY);
 
 			double const startSpeed = AvPxWaterColumn::StartSpeed(fall.litres, fall.radius);
 			double const foot = AvPxWaterColumn::FootRadius(fall.radius, startSpeed, fall.footY - fall.y);
@@ -4855,8 +4883,14 @@ void AvPxWaterColumn_DrawOnCard()
 		for (size_t s = 0; s < sinks.size(); s++)
 		{
 			AvPxWaterColumn::Sink const &sink = sinks[s];
+			int firstRow = 0;
 
-			TellTapPiece(1, s, cardRows[1], sink.groundY);
+			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			{
+				continue;
+			}
+
+			TellTapPiece(1, s, (float)firstRow, sink.groundY);
 
 			float const ropes = (float)AvPxWaterColumn::RopesAround(sink.radius);
 			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
@@ -4921,8 +4955,14 @@ void AvPxWaterColumn_DrawOnCard()
 		for (size_t s = 0; s < sinks.size() && s < (size_t)AvPxWaterColumn::kSpraySinks; s++)
 		{
 			AvPxWaterColumn::Sink const &sink = sinks[s];
+			int firstRow = 0;
 
-			TellTapPiece(2, s, cardRows[1], sink.groundY);
+			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			{
+				continue;
+			}
+
+			TellTapPiece(2, s, (float)firstRow, sink.groundY);
 
 			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
 			float const flow[4] = { (float)sink.groundY, now, 0.0f, (float)sink.litres };
