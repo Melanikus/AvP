@@ -188,13 +188,27 @@ float WaterSameLevelAs(sampler2D read, sampler2D cells, float cellX, float cellZ
 }
 
 // WHETHER THE WAVES BODIES MAKE LIE ON A CORNER OF THE GROUNDS A SHEET (floodSnowGround.vsh): 1 when the draw's own sheet is the waves' (its first row
-// drawFirstRow is theirs, wavesFirstRow), or when the corner's water stands at the waves' sheet's water's level at its cell (a doorway's pool: WaterSameLevelAs);
-// else 0. A row that is none counts as another sheet's, and the level decides
-float WaterWavesHere(sampler2D read, sampler2D cells, float2 cell, float drawFirstRow, float wavesFirstRow, float2 oneOver, float ownTop)
+// drawFirstRow is theirs, wavesFirstRow), or when the corner's water stands at the waves' sheet's water's level in one of the FOUR CELLS NEAREST it (a doorway's
+// pool: WaterSameLevelAs); else 0. Four, not its own: the grounds a sheet are shared out cell by cell, so two sheets' meshes meet on a cell's side, each with a
+// corner there, and the cell floor() picks for a corner on the line may be the room's side, whose first sheet is the roof: asked of one cell, the room's corner
+// would stay still while the yard's rose, and the water would tear along the doorway. Asked only for a corner of another sheet (the reads are a branch).
+// mapUv: the corner's place on the map, 0 to 1; mapCells: the map's cells across and along. A row that is none counts as another sheet's, and the level decides
+float WaterWavesHere(sampler2D read, sampler2D cells, float2 mapUv, float2 mapCells, float drawFirstRow, float wavesFirstRow, float2 oneOver, float ownTop)
 {
     float sameSheet = step(drawFirstRow, wavesFirstRow + 0.5f) * step(wavesFirstRow - 0.5f, drawFirstRow);
+    float same = 0.0f;
 
-    return max(sameSheet, WaterSameLevelAs(read, cells, cell.x, cell.y, wavesFirstRow, oneOver, ownTop));
+    [branch] if (sameSheet < 0.5f)
+    {
+        float2 low = floor(mapUv * mapCells - 0.5f);
+        float2 most = max(mapCells - 1.0f, 0.0f);
+        float2 a = clamp(low, 0.0f, most), b = clamp(low + 1.0f, 0.0f, most);
+
+        same = max(max(WaterSameLevelAs(read, cells, a.x, a.y, wavesFirstRow, oneOver, ownTop), WaterSameLevelAs(read, cells, b.x, a.y, wavesFirstRow, oneOver, ownTop)),
+                   max(WaterSameLevelAs(read, cells, a.x, b.y, wavesFirstRow, oneOver, ownTop), WaterSameLevelAs(read, cells, b.x, b.y, wavesFirstRow, oneOver, ownTop)));
+    }
+
+    return max(sameSheet, same);
 }
 
 // THE CARD'S DEPTH (mm) at uv (0 to 1 across the map), as every snow shader reads it: blended from its four nearest texels by hand. A card reads a

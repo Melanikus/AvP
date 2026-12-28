@@ -134,8 +134,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // The cut's pieces are 25 cm, so what shows as shape is the swell round a body and the longer rings; the fine ones stay light (floodSnowSnow.psh)
     // (the waves are made from one sheet's water, the player's: this draw's corner takes them when the draw is of that sheet, or where its water stands at that
     // sheet's water's level at its cell, the same pool through a doorway; a floor over or under the player's does not rise and fall with them)
-    float2 cardCell = floor(In.Tex0.zw * float2(MapSize.x, CardRows.x));
-    float wavesHere = water ? WaterWavesHere(DepthRead, Cells, cardCell, CardRows.y, WavesSheet.y, CardSizeOf(MapSize, CardRows).zw, floorY - lift) : 0.0f;
+    float wavesHere = water ? WaterWavesHere(DepthRead, Cells, In.Tex0.zw, float2(MapSize.x, CardRows.x), CardRows.y, WavesSheet.y, CardSizeOf(MapSize, CardRows).zw, floorY - lift) : 0.0f;
 
     if (water && WavesPlace.z > 0.0f)
     {

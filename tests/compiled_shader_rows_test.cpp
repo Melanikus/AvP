@@ -2359,19 +2359,21 @@ int main()
 			"float4 Rows : register(c1);\n"
 			"float4 vs_main() : POSITION\n"
 			"{\n"
-			"    float here = WaterWavesHere(LevelRead, LevelCells, Ask.xy, Rows.x, Rows.y, float2(1.0f / 10.0f, 1.0f / 9.0f), Ask.z);\n"
+			"    float here = WaterWavesHere(LevelRead, LevelCells, Ask.xy, float2(10.0f, 4.0f), Rows.x, Rows.y, float2(1.0f / 10.0f, 1.0f / 9.0f), Ask.z);\n"
 			"    return float4(here, here, here, 1.0f);\n"
 			"}\n";
 		ShaderListing groundCode;
 		bool const groundListed = CompiledListing(groundWrapper, "vs_main", "vs_3_0", &groundCode);
-		auto groundHere = [&](float cellX, float cellZ, float ownTop, float drawRow, float wavesRow) -> float
+		// (asked at the corner's place on the map, 0 to 1 across its 10 by 4 cells; a cell's middle is (x + 0.5) / 10, (z + 0.5) / 4)
+		auto groundHereAt = [&](float u, float v, float ownTop, float drawRow, float wavesRow) -> float
 		{
 			std::map<std::string, ListingNumbers> settings, registers;
 			std::string why;
-			settings["c0"] = ListingNumbers{ cellX, cellZ, ownTop, 0.0f };
+			settings["c0"] = ListingNumbers{ u, v, ownTop, 0.0f };
 			settings["c1"] = ListingNumbers{ drawRow, wavesRow, 0.0f, 0.0f };
 			return groundListed && ShaderListing_Run(groundCode, settings, onePool, &registers, &why) ? registers["o0"][0] : std::numeric_limits<float>::quiet_NaN();
 		};
+		auto groundHere = [&](float cellX, float cellZ, float ownTop, float drawRow, float wavesRow) -> float { return groundHereAt((cellX + 0.5f) / 10.0f, (cellZ + 0.5f) / 4.0f, ownTop, drawRow, wavesRow); };
 
 		Check(groundListed, "the grounds a sheet's waves rule is compiled by the game's compiler");
 		Check(groundHere(4.0f, 2.0f, 9999.0f, 5.0f, 5.0f) == 1.0f && groundHere(0.0f, 0.0f, -3000.0f, 0.0f, 0.0f) == 1.0f, "the draw of the waves' own sheet has them everywhere, dry cell or not");
@@ -2379,6 +2381,16 @@ int main()
 			"another sheet's draw has them where its water is at the waves' water's level (a doorway's pool), not where it is 3 m over it");
 		Check(groundHere(3.0f, 2.0f, 700.0f, none, 5.0f) == 1.0f && groundHere(3.0f, 2.0f, -2300.0f, none, 5.0f) == 0.0f && groundHere(3.0f, 2.0f, none, 0.0f, 5.0f) == 0.0f,
 			"a draw's row that is none counts as another sheet (the level decides); a top that is none: none");
+
+		// A DOORWAY'S LINE (the default's two grounds are shared out cell by cell, so where they meet is a cell's side): each mesh has a corner at the same place on
+		// the line. The waves' sheet's corner takes them by its sheet; the other's must too, by the level of the pool beside it, though the cell that floor() picks
+		// may be the room's side, whose first sheet is the roof: so the four cells nearest the corner are asked. The pool is cell (3, 2) of the waves' sheet
+		Check(groundHereAt(0.4f, 2.5f / 4.0f, 700.0f, 5.0f, 5.0f) == 1.0f && groundHereAt(0.4f, 2.5f / 4.0f, 700.0f, 0.0f, 5.0f) == 1.0f,
+			"two corners at one place on a line along z (x on the side between cells 3 and 4): the waves' sheet's and the room's both take the waves");
+		Check(groundHereAt(0.35f, 0.75f, 700.0f, 5.0f, 5.0f) == 1.0f && groundHereAt(0.35f, 0.75f, 700.0f, 0.0f, 5.0f) == 1.0f,
+			"and on a line along x (z on the side between cells 2 and 3): both take them");
+		Check(groundHereAt(0.4f, 2.5f / 4.0f, -2300.0f, 0.0f, 5.0f) == 0.0f && groundHereAt(0.75f, 2.5f / 4.0f, 700.0f, 0.0f, 5.0f) == 0.0f,
+			"a roof over the line, or a corner far from the pool, still takes none");
 
 		// RIGHT AFTER THE WAVES' SHEET CHANGED (snowCardWaves.psh WavesKeptAcrossTheChange, Sheet.x the new sheet's first row, .y the old's): a texel keeps its waves only
 		// where both sheets have water at its cell, at one level within 50 mm (a doorway's pool); anywhere else it starts at rest. Sheet 0's rows 0 to 3, sheet 1's 5 to 8
