@@ -2,19 +2,22 @@
 // What must hold: the rows of a tall picture and the first row of each sheet; which sheet a row belongs to, and that the rows between sheets belong to none; a
 // place's texel and a texel's place are each other's undoing, for every place of every sheet, and no two places share a texel; a sheet's numbers laid into a
 // tall picture come back out the same and leave the empty rows as they were; and numbers that are no map's, no sheet's or no place's give nothing (Tao 3: a
-// level gives the map's size and a table gives a place); and a place's name on the card (its texel's row x 1024 + x) taken apart in 32-bit numbers
+// level gives the map's size and a table gives a place); and a place's name on the card (its texel's row x 2048 + x) taken apart in 32-bit numbers
 // gives that texel again, for every place of the largest map there can be. Written 2026-12-24 for the AvP port. tests/build.ps1 compiles this, and the program gives back a
 // non-zero result if any check failed. It runs none of the game.
 
 #include <math.h>
 #include <stdio.h>
 
+#include <fstream>
 #include <limits>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "card_sent_sound.h"
+#include "water_map_side.h"
 #include "water_tall.h"
 
 static int checksRun = 0, checksFailed = 0;
@@ -30,8 +33,82 @@ static void Check(bool good, std::string const &what)
 	}
 }
 
+// a file of the repository as text, its line ends without the \r (the rows that read the game's own text)
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string plain;
+
+	if (tests != std::string::npos)
+	{
+		std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		for (char const letter : all.str())
+		{
+			if (letter != '\r')
+			{
+				plain += letter;
+			}
+		}
+	}
+
+	return plain;
+}
+
 int main()
 {
+	printf("the side a map is taken with (water_map_side.h), and the names' room for it\n");
+	{
+		Check(kAvPxMapMostCellsAside == 2048 && kAvPxMapDefaultCellsAside == 512 && !AvPxMapWide_Asked() && AvPxMap_CellsAsideAllowed() == 512,
+			"without the developer word a map is taken to 512 cells a side, as the default game always took it; the capacity is 2048");
+		Check(kAvPxTallMostCellsAside == kAvPxMapMostCellsAside && kAvPxTallNameAcross == 2048 && kAvPxTallNameAcross >= kAvPxMapMostCellsAside && (kAvPxTallNameAcross & (kAvPxTallNameAcross - 1)) == 0,
+			"a name counts across by 2048: a power of two, and no x of a map at the capacity reaches the next row");
+		Check(AvPxTall_Fits(512, 512, 8) && !AvPxTall_Fits(513, 512, 1) && !AvPxTall_Fits(512, 513, 1), "without the word nothing past 512 a side fits the tall picture");
+
+		AvPxMapWide_Asked() = true;
+		Check(AvPxMap_CellsAsideAllowed() == 2048 && AvPxTall_Fits(2048, 1000, 1) && AvPxTall_Fits(2048, 2048, 1) && !AvPxTall_Fits(2049, 1, 1) && !AvPxTall_Fits(1, 2049, 1),
+			"with the word a map is taken to 2048 cells a side, and no further");
+		Check(AvPxTall_Fits(1024, 1023, 8) && !AvPxTall_Fits(1024, 1024, 8) && !AvPxTall_Fits(2048, 2048, 8) && AvPxTall_Rows(1023, 8) == 8191 && AvPxTall_Rows(1024, 8) == 0,
+			"with the word, a map whose largest name would pass 2^24 is not laid out: eight sheets 1023 along is the most there (row 8190 x 2048 + 1023 = 16,774,143), 1024 along is past it");
+		AvPxMapWide_Asked() = false;
+		Check(AvPxMap_CellsAsideAllowed() == 512 && !AvPxTall_Fits(513, 512, 1), "and with the word let go of, 512 again");
+	}
+
+	printf("the names' stride, one number in its three places\n");
+	{
+		std::string const card = ReadSourceFile("avpx/shaders/hlsl/snowCard.fxh"), surface = ReadSourceFile("avpx/shaders/hlsl/waterSurface.fxh");
+
+		Check(kAvPxTallNameAcross == 2048 && card.find("static const float kNameAcross = 2048.0f;") != std::string::npos
+			&& surface.find("static const float kWaterNameAcross = 2048.0f;") != std::string::npos,
+			"the card's two shader headers count a name across by the same 2048 the game makes names with (no static_assert reaches a shader, so a row reads them)");
+	}
+
+	printf("every refusal of a map for its side asks the side allowed, never the capacity\n");
+	{
+		struct Refusal { char const *file, *test; };
+		Refusal const refusals[] = {
+			{ "avpx/game/weather-water/avpx_weather_buildup.cpp", "m.cellsX > AvPxMap_CellsAsideAllowed() || m.cellsZ > AvPxMap_CellsAsideAllowed() || m.open.size() != cells" },
+			{ "avpx/game/weather-water/flood_snow_view.h", "m.cellsX > AvPxMap_CellsAsideAllowed() || m.cellsZ > AvPxMap_CellsAsideAllowed() || m.cellSize < 100" },
+			{ "avpx/game/weather-water/water_cover_area.h", "|| cellsX < 1 || cellsZ < 1 || cellsX > AvPxMap_CellsAsideAllowed() || cellsZ > AvPxMap_CellsAsideAllowed() || !(cell >= 100.0f) || !(cell <= 10000.0f))\n\t\t{" },
+			{ "avpx/game/weather-water/water_cover_area.h", "floorCount < 1 || cellsX < 1 || cellsZ < 1 || cellsX > AvPxMap_CellsAsideAllowed() || cellsZ > AvPxMap_CellsAsideAllowed() ||" },
+			{ "avpx/game/weather-water/water_map.cpp", "if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > AvPxMap_CellsAsideAllowed() || m.cellsZ > AvPxMap_CellsAsideAllowed())" },
+			{ "avpx/game/weather-water/water_tall.h", "cellsX <= AvPxMap_CellsAsideAllowed() && cellsZ <= AvPxMap_CellsAsideAllowed()" },
+			{ "avpx/game/weather-water/water_corner_table.h", "cellsX > AvPxMap_CellsAsideAllowed() || cellsZ > AvPxMap_CellsAsideAllowed() || sheets < 1" },
+		};
+		int asking = 0;
+
+		for (Refusal const &r : refusals)
+		{
+			asking += ReadSourceFile(r.file).find(r.test) != std::string::npos ? 1 : 0;
+		}
+
+		Check(asking == 7, "the seven tests that refuse a map for its side (the card's lists, the view, the cut's two splits, the second sheet, the tall picture, the corner table) each ask "
+			"AvPxMap_CellsAsideAllowed() (" + std::to_string(asking) + " of 7): without the word none takes a map past 512 a side");
+	}
+
 	printf("the rows\n");
 	{
 		Check(AvPxTall_Rows(171, 1) == 171 && AvPxTall_Rows(171, 2) == 343 && AvPxTall_Rows(171, 8) == 1375, "a map 171 cells along: one sheet 171 rows, two 343 (one empty row between), eight 1375");
@@ -139,7 +216,7 @@ int main()
 
 	printf("a place's name on the card\n");
 	{
-		// its texel's row x 1024 + x: taken apart again by a multiplication by 1 over 1024 and a floor, as the card's passes do it, in 32-bit numbers
+		// its texel's row x 2048 + x: taken apart again by a multiplication by 1 over 2048 and a floor, as the card's passes do it, in 32-bit numbers
 		int const sizes[3][3] = { { 264, 171, 2 }, { 511, 509, 2 }, { 512, 512, 8 } };
 		long long places = 0, wrong = 0;
 		float largest = 0.0f;
@@ -152,7 +229,7 @@ int main()
 			{
 				int x = 0, row = 0;
 				float const name = AvPxTall_NameOfPlace(cellsX, cellsZ, sheets, place);
-				float const nameRow = floorf(name * (1.0f / 1024.0f)), nameX = name - nameRow * 1024.0f;
+				float const nameRow = floorf(name * (1.0f / (float)kAvPxTallNameAcross)), nameX = name - nameRow * (float)kAvPxTallNameAcross;
 
 				places++;
 				wrong += (AvPxTall_TexelOfPlace(cellsX, cellsZ, sheets, place, &x, &row) && nameRow == (float)row && nameX == (float)x && AvPxTall_PlaceOfTexel(cellsX, cellsZ, sheets, (int)nameX, (int)nameRow) == place) ? 0 : 1;
@@ -160,18 +237,18 @@ int main()
 			}
 		}
 
-		Check(places == 264LL * 171 * 2 + 511LL * 509 * 2 + 512LL * 512 * 8 && wrong == 0, "every place of a 264 by 171 map of two sheets, a 511 by 509 one of two and the largest there can be (512 by 512, eight sheets: "
+		Check(places == 264LL * 171 * 2 + 511LL * 509 * 2 + 512LL * 512 * 8 && wrong == 0, "every place of a 264 by 171 map of two sheets, a 511 by 509 one of two and the largest the default game takes (512 by 512, eight sheets: "
 			+ std::to_string(places) + " places): its name taken apart in 32-bit numbers gives its own texel, in " + std::to_string(places - wrong));
-		Check(largest == 4102.0f * 1024.0f + 511.0f && largest < 16777216.0f, "the largest name is 4102 x 1024 + 511: far under where a 32-bit number stops counting by ones");
+		Check(largest == 4102.0f * 2048.0f + 511.0f && largest < 16777216.0f, "the largest name is 4102 x 2048 + 511: under where a 32-bit number stops counting by ones");
 		Check(AvPxTall_NameOfPlace(5, 3, 2, -1) == -1.0f && AvPxTall_NameOfPlace(5, 3, 2, 30) == -1.0f && AvPxTall_NameOfPlace(513, 3, 2, 0) == -1.0f, "a place that is none, or a map that does not fit, has no name");
-		Check(AvPxTall_Fits(512, 512, 8) && !AvPxTall_Fits(513, 512, 1) && !AvPxTall_Fits(512, 513, 1) && kAvPxTallMostCellsAside < kAvPxTallNameAcross, "a map fits to 512 cells aside, under the 1024 a name counts across by");
+		Check(AvPxTall_Fits(512, 512, 8) && !AvPxTall_Fits(513, 512, 1) && !AvPxTall_Fits(512, 513, 1) && kAvPxTallMostCellsAside <= kAvPxTallNameAcross, "a map fits to 512 cells aside without the developer word, within the 2048 a name counts across by");
 
 		// a table's numbers made names where they stand: the marked numbers of each cell, the others left
 		std::vector<float> table = { 0.0f, 14.0f, -1.0f, 3.5f, 15.0f, 29.0f, 30.0f, 7.0f };   // two cells of four numbers, a map of 5 by 3 and two sheets (30 places)
 		float const none = std::numeric_limits<float>::quiet_NaN();
 
-		Check(AvPxTall_NameThePlaces(5, 3, 2, 4u, 7u, &table) && table[0] == 0.0f && table[1] == 2.0f * 1024.0f + 4.0f && table[2] == -1.0f && table[3] == 3.5f && table[4] == 4.0f * 1024.0f + 0.0f
-			&& table[5] == 6.0f * 1024.0f + 4.0f && table[6] == -1.0f && table[7] == 7.0f, "a table's places become names (place 14 is row 2, x 4; place 15 the second sheet's first, row 4; 29 its last, row 6), none stays none, a number past the last place becomes none, and a number not marked is left");
+		Check(AvPxTall_NameThePlaces(5, 3, 2, 4u, 7u, &table) && table[0] == 0.0f && table[1] == 2.0f * (float)kAvPxTallNameAcross + 4.0f && table[2] == -1.0f && table[3] == 3.5f && table[4] == 4.0f * (float)kAvPxTallNameAcross + 0.0f
+			&& table[5] == 6.0f * (float)kAvPxTallNameAcross + 4.0f && table[6] == -1.0f && table[7] == 7.0f, "a table's places become names (place 14 is row 2, x 4; place 15 the second sheet's first, row 4; 29 its last, row 6), none stays none, a number past the last place becomes none, and a number not marked is left");
 
 		std::vector<float> hostile = { none, 1.0e30f, -1.0e30f, std::numeric_limits<float>::infinity() };
 
@@ -180,10 +257,10 @@ int main()
 		// A FALL OF ITS OWN in the table of neighbours: -(place + 2) becomes -(name + 2); in any other list it is none
 		std::vector<float> withFalls = { -2.0f, -16.0f, -31.0f, -32.0f, -1.0f, 14.0f, -3.5f, -1.0e30f }, notATable = withFalls;
 
-		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &withFalls, true) && withFalls[0] == -2.0f && withFalls[1] == -(2.0f * 1024.0f + 4.0f + 2.0f) && withFalls[2] == -(6.0f * 1024.0f + 4.0f + 2.0f)
-			&& withFalls[3] == -1.0f && withFalls[4] == -1.0f && withFalls[5] == 2.0f * 1024.0f + 4.0f && withFalls[7] == -1.0f,
+		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &withFalls, true) && withFalls[0] == -2.0f && withFalls[1] == -(2.0f * (float)kAvPxTallNameAcross + 4.0f + 2.0f) && withFalls[2] == -(6.0f * (float)kAvPxTallNameAcross + 4.0f + 2.0f)
+			&& withFalls[3] == -1.0f && withFalls[4] == -1.0f && withFalls[5] == 2.0f * (float)kAvPxTallNameAcross + 4.0f && withFalls[7] == -1.0f,
 			"in the table of neighbours a fall of its own keeps its mark on the name (to place 0: -2; to place 14: -(row 2, x 4, and 2); to the last place 29); one to a place past the last, and one past any number, are none");
-		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &notATable) && notATable[0] == -1.0f && notATable[1] == -1.0f && notATable[5] == 2.0f * 1024.0f + 4.0f, "in any other list a number under -1 is none");
+		Check(AvPxTall_NameThePlaces(5, 3, 2, 1u, 1u, &notATable) && notATable[0] == -1.0f && notATable[1] == -1.0f && notATable[5] == 2.0f * (float)kAvPxTallNameAcross + 4.0f, "in any other list a number under -1 is none");
 
 		std::vector<float> odd(7u, 0.0f), kept = odd;
 
@@ -211,7 +288,7 @@ int main()
 
 		Check(laidOut && named && laid == 1 && sound, "a table of two sheets with a number that is none in one cell, sent the way the card sends it: 1 cell laid as no cell, and the picture holds only numbers fit to send");
 		Check(picture[(4u * 3u + 2u) * 4u] == -1.0f && picture[(4u * 3u + 2u) * 4u + 1u] == -1.0f, "that cell names no neighbour on any side: the sound number beside the one that is none went with it");
-		Check(picture[0] == 0.0f * 1024.0f + 1.0f && picture[4] == 0.0f && picture[5] == 2.0f && picture[8] == 1.0f && picture[9] == 4.0f * 1024.0f + 2.0f, "and the other cells' places are named as ever (the second sheet's last cell is row 4, x 2)");
+		Check(picture[0] == 0.0f * (float)kAvPxTallNameAcross + 1.0f && picture[4] == 0.0f && picture[5] == 2.0f && picture[8] == 1.0f && picture[9] == 4.0f * (float)kAvPxTallNameAcross + 2.0f, "and the other cells' places are named as ever (the second sheet's last cell is row 4, x 2)");
 	}
 
 	printf("the waves' sheets for a step\n");
@@ -245,7 +322,7 @@ int main()
 		bool everyFits = true, noneMoreFits = true;
 		int const heights[] = { 1, 343, 1024, 2048, 4096, 4103, 8192, 16384 };
 
-		for (int cellsZ = 1; cellsZ <= kAvPxTallMostCellsAside; cellsZ++)
+		for (int cellsZ = 1; cellsZ <= kAvPxMapDefaultCellsAside; cellsZ++)
 		{
 			for (int sheets = 1; sheets <= kAvPxTallMostSheets; sheets++)
 			{

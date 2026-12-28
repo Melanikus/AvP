@@ -4,7 +4,7 @@
 // The water lies on PLACES (a floor's ground in a cell of the map, on one of the tall picture's sheets). The ground's shaders found a place's water by its spot
 // on the map plus "this draw's sheet's rows" (snowPools.fxh ReadCardWaterTopWithin, ReadCardDepthOnGroundShares), so the surface was a mesh a sheet, and where
 // two met the pictures carried copies to make them agree. Here a corner brings the NAMES of the four places it blends between (flood_snow_view.h
-// FloodSnowWaterCorner; found once, through the table of neighbours: water_corner_places.h), as the card's own tables name a place: its texel's row x 1024 + x
+// FloodSnowWaterCorner; found once, through the table of neighbours: water_corner_places.h), as the card's own tables name a place: its texel's row x 2048 + x
 // (water_tall.h). The sums are snowPools.fxh's own (WaterTopOfFour; the depth on a place's own floor): only where the four cells come from is new. So nothing
 // here knows a sheet, and no copy is read: a corner by a doorway blends the yard's place and the room's because the table pairs them.
 //
@@ -16,7 +16,7 @@
 
 #include "snowPools.fxh"
 
-static const float kWaterNameAcross = 1024.0f;   // a place's name is its texel's row x this + x (water_tall.h kAvPxTallNameAcross)
+static const float kWaterNameAcross = 2048.0f;   // a place's name is its texel's row x this + x (water_tall.h kAvPxTallNameAcross)
 
 // WHERE A NAME'S TEXEL IS in a tall picture; oneOver: 1 over the picture's texels across, and 1 over its rows. A name under 0 reads the first texel
 float4 WaterPlaceAt(float name, float2 oneOver)

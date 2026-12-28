@@ -229,7 +229,7 @@ struct AvPxSentFound
 };
 
 int const kAvPxSentMostSheets = 8;                 // ours: as the tall picture's
-size_t const kAvPxSentMostCells = 512u * 512u;     // ours: the build-up's own cap on a map
+size_t const kAvPxSentMostCells = (size_t)1 << 21;   // the map's most cells, the build-up's own bound (avpx_weather_buildup.h kAvPxBuildUpMostCells)
 
 // ALL OF A MAP'S LISTS MADE SOUND TOGETHER, in place (the caller hands over its own copies, and sends those):
 //   1. every number is held to its range; a place with a number outside it, in ANY of its lists, is marked (the lips and a door's cell go with the first sheet's);

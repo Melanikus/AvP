@@ -1368,10 +1368,10 @@ namespace
 		m.underY.clear();
 
 		// (the second sheet has pictures of its own, each the map's size, so the map's own cap a side is the only one: the card takes no map past it either)
-		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside)
+		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > AvPxMap_CellsAsideAllowed() || m.cellsZ > AvPxMap_CellsAsideAllowed())
 		{
 			LogString("AvPx under cover: no second sheet, as the map (" + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells) is past the card's "
-				+ std::to_string(kFloodSnowMostCellsAside) + " a side: the water stays under the sky");
+				+ std::to_string(AvPxMap_CellsAsideAllowed()) + " a side: the water stays under the sky");
 			return;
 		}
 

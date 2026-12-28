@@ -759,7 +759,7 @@ int main()
 
 	printf("a place's name taken apart in the card's passes (snowCard.fxh), by the game compiler's own code\n");
 	{
-		// A PLACE'S NAME (its texel: row x 1024 + x) is the one sum every pass finds a neighbour by. Compiled by the game's compiler and its code run for the
+		// A PLACE'S NAME (its texel: row x 2048 + x (water_tall.h kAvPxTallNameAcross)) is the one sum every pass finds a neighbour by. Compiled by the game's compiler and its code run for the
 		// first two and the last two names of EVERY row of the tallest picture there can be (eight sheets of 512 rows and their seven empty rows) and of two
 		// smaller maps; and for what is no name
 		static char const *const kNames =
@@ -1767,7 +1767,7 @@ int main()
 				if (sampler == 0) { out[0] = cell ? cell->depth : 0.0f; }                                                                 // the water
 				if (sampler == 1) { out[0] = cell ? 1.0f : 0.0f; out[1] = 1.0f; out[2] = cell ? cell->most : 0.0f; out[3] = cell ? cell->ground : 0.0f; }   // the cells
 				if (sampler == 2) { if (mine) { out[0] = width; } if (theirs) { out[1] = width; } }                                                         // the way's width, at both its ends
-				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (mine) { out[0] = 1024.0f + 2.0f; } if (theirs) { out[1] = 1024.0f + 1.0f; } }   // the table
+				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (mine) { out[0] = (float)kAvPxTallNameAcross + 2.0f; } if (theirs) { out[1] = (float)kAvPxTallNameAcross + 1.0f; } }   // the table
 				if (sampler == 4) { if (mine) { out[0] = kept; } if (theirs) { out[1] = -kept; } }                                                          // the pair's flow of the last step, as each end keeps it
 			};
 
@@ -1834,7 +1834,7 @@ int main()
 				if (sampler == 0) { out[0] = mine ? had : 0.0f; }                                                  // the water
 				if (sampler == 1) { out[0] = (mine || theirs) ? 1.0f : 0.0f; out[1] = 1.0f; out[2] = 10000.0f; out[3] = 1000.0f; }   // the cells: its share of the rain 1, its most 10 m
 				if (sampler == 2) { if (mine) { out[0] = sent; } if (theirs) { out[1] = gets; } }                   // what each sent: mine toward +x, its partner's toward -x
-				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (mine) { out[0] = 1024.0f + 2.0f; } if (theirs) { out[1] = 1024.0f + 1.0f; } }   // the table
+				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (mine) { out[0] = (float)kAvPxTallNameAcross + 2.0f; } if (theirs) { out[1] = (float)kAvPxTallNameAcross + 1.0f; } }   // the table
 				if (sampler == 4) { out[0] = out[1] = out[2] = -1.0f; }                                           // no landings
 			};
 			std::map<std::string, ListingNumbers> settings, registers;
@@ -2272,13 +2272,13 @@ int main()
 		float const none = std::numeric_limits<float>::quiet_NaN();
 
 		// (rows a sheet 5: the map's 4 cells along and the empty row. Sheet 0's rows are 0 to 3, sheet 1's 5 to 8, sheet 2's 10 to 13; a corner never names an
-		// empty row; a name is its row x 1024 + x)
-		Check(onSheet(6.0f * 1024.0f + 3.0f, 5.0f, 1.0f) == 1.0f && onSheet(5.0f * 1024.0f, 5.0f, 1.0f) == 1.0f && onSheet(8.0f * 1024.0f + 9.0f, 5.0f, 1.0f) == 1.0f,
+		// empty row; a name is its row x 2048 + x (water_tall.h kAvPxTallNameAcross))
+		Check(onSheet(6.0f * (float)kAvPxTallNameAcross + 3.0f, 5.0f, 1.0f) == 1.0f && onSheet(5.0f * (float)kAvPxTallNameAcross, 5.0f, 1.0f) == 1.0f && onSheet(8.0f * (float)kAvPxTallNameAcross + 9.0f, 5.0f, 1.0f) == 1.0f,
 			"a corner whose place is on the waves' sheet has the waves (that sheet's first, middle and last rows)");
-		Check(onSheet(6.0f * 1024.0f + 3.0f, 5.0f, 0.0f) == 0.0f && onSheet(3.0f * 1024.0f, 5.0f, 1.0f) == 0.0f && onSheet(10.0f * 1024.0f, 5.0f, 1.0f) == 0.0f,
+		Check(onSheet(6.0f * (float)kAvPxTallNameAcross + 3.0f, 5.0f, 0.0f) == 0.0f && onSheet(3.0f * (float)kAvPxTallNameAcross, 5.0f, 1.0f) == 0.0f && onSheet(10.0f * (float)kAvPxTallNameAcross, 5.0f, 1.0f) == 0.0f,
 			"a corner on another sheet has none (the second sheet's place with the waves on the first; the first's and the third's with them on the second)");
-		Check(onSheet(6.0f * 1024.0f + 3.0f, 5.0f, -1.0f) == 1.0f && onSheet(3.0f * 1024.0f, 5.0f, -1.0f) == 1.0f, "the waves' sheet under 0 is every sheet: every corner has them, as without a sheet a floor");
-		Check(onSheet(none, 5.0f, 1.0f) == 0.0f && onSheet(6.0f * 1024.0f, none, 1.0f) == 0.0f && onSheet(6.0f * 1024.0f, 5.0f, none) == 0.0f, "a number that is none, in any of the three, is no sheet: no waves");
+		Check(onSheet(6.0f * (float)kAvPxTallNameAcross + 3.0f, 5.0f, -1.0f) == 1.0f && onSheet(3.0f * (float)kAvPxTallNameAcross, 5.0f, -1.0f) == 1.0f, "the waves' sheet under 0 is every sheet: every corner has them, as without a sheet a floor");
+		Check(onSheet(none, 5.0f, 1.0f) == 0.0f && onSheet(6.0f * (float)kAvPxTallNameAcross, none, 1.0f) == 0.0f && onSheet(6.0f * (float)kAvPxTallNameAcross, 5.0f, none) == 0.0f, "a number that is none, in any of the three, is no sheet: no waves");
 
 		// THE SAME WATER BY ITS LEVEL (waterSurface.fxh WaterSameLevelAs): a corner on another sheet takes the waves where the waves' sheet has water at its cell whose
 		// top stands within 50 mm of its own (a doorway's pool lies on two sheets at one level); a roof's or a cellar's water metres away does not. The picture: the
@@ -2463,7 +2463,7 @@ int main()
 			"{\n"
 			"    float4 cellX, cellZ;\n"
 			"    WaterCellsOf(Names, Rows.x, cellX, cellZ);\n"
-			"    float row = floor(max(Names.x, 0.0f) * (1.0f / 1024.0f));\n"
+			"    float row = floor(max(Names.x, 0.0f) * (1.0f / kWaterNameAcross));\n"
 			"    float plain = row - floor(row / max(Rows.x, 1.0f)) * max(Rows.x, 1.0f);\n"
 			"    return float4(cellX.x, cellZ.x, plain, cellZ.w);\n"
 			"}\n";
@@ -2474,7 +2474,7 @@ int main()
 
 		if (haveNames && haveCells)
 		{
-			// a small tall picture: 16 texels across, 12 rows; a place's name is its row x 1024 + x
+			// a small tall picture: 16 texels across, 12 rows; a place's name is its row x 2048 + x (water_tall.h kAvPxTallNameAcross)
 			int const kAcross = 16, kRows = 12, kPlaces = 400;
 			float const kNearNames = 0.05f;
 			auto picturesByName = [kAcross, kRows](std::map<int, AvPxLevelCell> const &places) -> ListingSample
@@ -2482,7 +2482,7 @@ int main()
 				return [places, kAcross, kRows](int sampler, float u, float v, float out[4])
 				{
 					int const x = (int)floorf(u * (float)kAcross), row = (int)floorf(v * (float)kRows);
-					const std::map<int, AvPxLevelCell>::const_iterator found = places.find(row * 1024 + x);
+					const std::map<int, AvPxLevelCell>::const_iterator found = places.find(row * kAvPxTallNameAcross + x);
 					AvPxLevelCell const none = { 0.0f, 0.0f, 0.0f, false, 0.0f, false, 0.0f, 0.0f };
 					AvPxLevelCell const &c = found != places.end() ? found->second : none;
 
@@ -2521,7 +2521,7 @@ int main()
 				{
 					bool const again = i > 0 && Chance() < 0.25f;
 
-					names[i] = again ? names[0] : ((int)(Chance() * (float)kRows) % kRows) * 1024 + (int)(Chance() * (float)kAcross) % kAcross;
+					names[i] = again ? names[0] : ((int)(Chance() * (float)kRows) % kRows) * kAvPxTallNameAcross + (int)(Chance() * (float)kAcross) % kAcross;
 					repeated += again ? 1 : 0;
 
 					if (!places.count(names[i]))
@@ -2623,7 +2623,7 @@ int main()
 
 				for (int x = 0; x < kAcross; x++)
 				{
-					places[lastRow * 1024 + x] = wet;
+					places[lastRow * kAvPxTallNameAcross + x] = wet;
 				}
 
 				ListingSample const byName = picturesByName(places);
@@ -2634,14 +2634,14 @@ int main()
 					byName(sampler, u, v > last ? last : (v < 0.0f ? 0.0f : v), out);
 				};
 
-				settings["c0"] = ListingNumbers{ (float)(kRows * 1024 + 2), (float)((kRows + 1) * 1024 + 3), (float)((kRows + 6) * 1024 + 2), (float)((kRows + 12) * 1024 + 5) };
+				settings["c0"] = ListingNumbers{ (float)(kRows * kAvPxTallNameAcross + 2), (float)((kRows + 1) * kAvPxTallNameAcross + 3), (float)((kRows + 6) * kAvPxTallNameAcross + 2), (float)((kRows + 12) * kAvPxTallNameAcross + 5) };
 				settings["c1"] = ListingNumbers{ 0.2f, 0.3f, 1000.0f, kAvPxLevelPoolUnder };
 				settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
 				settings["c3"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
 
 				bool const ranPast = ShaderListing_Run(namesCode, settings, clamped, &past, &why) && ShaderListing_Run(namesCode, settings, clamped, &hard, &why, true, true);
 
-				settings["c0"] = ListingNumbers{ (float)(lastRow * 1024 + 2), (float)(lastRow * 1024 + 3), (float)(lastRow * 1024 + 2), (float)(lastRow * 1024 + 5) };
+				settings["c0"] = ListingNumbers{ (float)(lastRow * kAvPxTallNameAcross + 2), (float)(lastRow * kAvPxTallNameAcross + 3), (float)(lastRow * kAvPxTallNameAcross + 2), (float)(lastRow * kAvPxTallNameAcross + 5) };
 
 				bool const ranInside = ShaderListing_Run(namesCode, settings, clamped, &inside, &why);
 
@@ -2665,7 +2665,7 @@ int main()
 
 						for (int z : rowsIn)
 						{
-							int const x = (sheet * 37 + z) % 512, name = (sheet * size + z) * 1024 + x;
+							int const x = (sheet * 37 + z) % 512, name = (sheet * size + z) * kAvPxTallNameAcross + x;
 							std::map<std::string, ListingNumbers> settings, registers;
 							std::string why;
 

@@ -127,6 +127,7 @@
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
 #include "card_material.h"   // -rendercardmaterial=water | snow: the card build-up's material (card_material.h)
+#include "water_map_side.h"   // -rendermapwide: a level's map taken past 512 cells a side (water_map_side.h)
 #include "shader_refuse.h"   // -rendershaderrefuse=: shaders the game takes as refused by the card (shader_refuse.h)
 #include "height_fog.h"    // -renderfog=height: the height fog over the snow (height_fog.h)
 #include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
@@ -1455,6 +1456,14 @@ int Game_Main(char *lpCmdLine)
 			AvPxSnowMap_On() = true;
 			LogString("snow card: on from the start (-rendersnowcard): the snow builds up on the card too; the little map shows it, red where the card has more "
 				"than the processor and blue where less");
+		}
+		// MAPS PAST 512 CELLS A SIDE, -dev -rendermapwide (water_map_side.h): a level's one map of water and snow is taken to the capacity, 2048 cells a side, not
+		// 512, so the stock levels whose maps are wider get their water on the card, for measuring what that costs. Off when not said (added 2026-12-28 for the AvP port)
+		if (devSwitch("-rendermapwide"))
+		{
+			AvPxMapWide_Asked() = true;
+			LogString("map wide: on from the start (-rendermapwide): a level's map is taken to " + std::to_string(kAvPxMapMostCellsAside) + " cells a side, not "
+				+ std::to_string(kAvPxMapDefaultCellsAside));
 		}
 		// THE LITTLE MAP from the start, -dev -rendersnowmap (snow_card.h): the level's snow from above in the screen's top-left corner, the player a yellow dot
 		if (devSwitch("-rendersnowmap"))

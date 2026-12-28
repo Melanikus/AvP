@@ -228,8 +228,8 @@ int main()
 
 		Check(none, "and none of the seven has a sheet");
 		Check(!AvPxSheets_Make(0, faces, places, kAvPxSheetsMost, &made) && !AvPxSheets_Make(4, faces, places, 9, &made) && !AvPxSheets_Make(4, faces, places, 0, &made)
-			&& !AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, nullptr) && !AvPxSheets_Make(512 * 512 + 1, faces, places, kAvPxSheetsMost, &made) && made.sheetOfPlace.empty(),
-			"a map of no cells or of more than 512 by 512, nine sheets or none allowed, nowhere to write: nothing made");
+			&& !AvPxSheets_Make(4, faces, places, kAvPxSheetsMost, nullptr) && !AvPxSheets_Make(kAvPxSheetsMostCells + 1, faces, places, kAvPxSheetsMost, &made) && made.sheetOfPlace.empty(),
+			"a map of no cells or of more than the map's most cells (2^21), nine sheets or none allowed, nowhere to write: nothing made");
 
 		// THOUSANDS OF FACES ON ONE EDGE (a level's file can say so): joined as a chain they are one part, made at once. Each joined to every other, 20,000
 		// such faces are four hundred million entries and the level's start with them

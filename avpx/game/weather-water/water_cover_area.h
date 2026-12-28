@@ -187,7 +187,7 @@ namespace WaterCover
 
 		if (!floors || !has || !y || !sky || floorCount < 1 || sheets < 1 || sheets > kMostSheetsSplit || !FloodSnow::CutIsExact(&cut, floorCount) || cut.coveredStart.size() != (size_t)floorCount + 1
 			|| (size_t)cut.coveredStart.back() != cut.covered.size() || (size_t)cut.start.back() != cut.pieces.size()
-			|| cellsX < 1 || cellsZ < 1 || cellsX > kFloodSnowMostCellsAside || cellsZ > kFloodSnowMostCellsAside || !(cell >= 100.0f) || !(cell <= 10000.0f))
+			|| cellsX < 1 || cellsZ < 1 || cellsX > AvPxMap_CellsAsideAllowed() || cellsZ > AvPxMap_CellsAsideAllowed() || !(cell >= 100.0f) || !(cell <= 10000.0f))
 		{
 			return false;
 		}
@@ -752,7 +752,7 @@ namespace WaterCover
 	{
 		*out = TwoGroundSheets();
 
-		if (!floors || !open || !floorOf || floorCount < 1 || cellsX < 1 || cellsZ < 1 || cellsX > kFloodSnowMostCellsAside || cellsZ > kFloodSnowMostCellsAside || !(cell >= 100.0f) || !(cell <= 10000.0f))
+		if (!floors || !open || !floorOf || floorCount < 1 || cellsX < 1 || cellsZ < 1 || cellsX > AvPxMap_CellsAsideAllowed() || cellsZ > AvPxMap_CellsAsideAllowed() || !(cell >= 100.0f) || !(cell <= 10000.0f))
 		{
 			return false;
 		}

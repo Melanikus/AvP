@@ -31,8 +31,10 @@
 #include <stddef.h>
 #include <vector>
 
+#include "water_map_side.h"   // the capacity, and the side a map is taken with
+
 int const kAvPxCornerMostSheets = 8;          // ours: as the tall picture's (water_tall.h kAvPxTallMostSheets)
-int const kAvPxCornerMostCellsAside = 512;    // ours: as the tall picture's
+int const kAvPxCornerMostCellsAside = kAvPxMapMostCellsAside;   // the capacity (water_map_side.h), as the tall picture's
 
 // ONE QUARTER'S CORNERS: for each, the sheet its cell is on, or -1 for none
 struct AvPxCornerQuarter
@@ -183,7 +185,7 @@ inline bool AvPxCorner_Make(int cellsX, int cellsZ, int sheets, std::vector<floa
 		*counts = AvPxCornerCounts();
 	}
 
-	if (cellsX < 1 || cellsZ < 1 || cellsX > kAvPxCornerMostCellsAside || cellsZ > kAvPxCornerMostCellsAside || sheets < 1 || sheets > kAvPxCornerMostSheets
+	if (cellsX < 1 || cellsZ < 1 || cellsX > AvPxMap_CellsAsideAllowed() || cellsZ > AvPxMap_CellsAsideAllowed() || sheets < 1 || sheets > kAvPxCornerMostSheets
 		|| neighbours.size() != (size_t)cellsX * (size_t)cellsZ * (size_t)sheets * 4u)
 	{
 		return false;

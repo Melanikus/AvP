@@ -1115,11 +1115,11 @@ namespace
 		AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
 		size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
 
-		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside || m.open.size() != cells
+		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > AvPxMap_CellsAsideAllowed() || m.cellsZ > AvPxMap_CellsAsideAllowed() || m.open.size() != cells
 			|| m.groundY.size() != cells || snowShare[0].size() != cells || snowCap[0].size() != cells)
 		{
 			LogString("AvPx build-up on the card: nothing to step (the map is " + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells, past "
-				+ std::to_string(kFloodSnowMostCellsAside) + " a side or with an array short)");
+				+ std::to_string(AvPxMap_CellsAsideAllowed()) + " a side or with an array short)");
 			return;
 		}
 
@@ -1401,7 +1401,7 @@ namespace
 
 			given[(size_t)lip.highCell] = 1;
 			// snow: the high cell's hold (kAvPxSnowLipHold). WATER holds none, and its number here names the LOW cell its water falls to (exact as a float: a map has at
-			// most 512 x 512 cells), so the card can tell a free fall from a lip the pool below has drowned (snowCard.fxh WaterOverLip)
+			// most 2^21 cells, avpx_weather_buildup.h kAvPxBuildUpMostCells, under 2^24), so the card can tell a free fall from a lip the pool below has drowned (snowCard.fxh WaterOverLip)
 			card.lips[(size_t)lip.highCell * 4u] = waterMaterial ? (float)lip.lowCell : (float)numbers.lipHold;
 			bool placed = false;
 
@@ -1411,7 +1411,7 @@ namespace
 
 				if (slot < 0.0f)
 				{
-					slot = (float)lip.highCell;   // exact as a float: a map has at most 512 x 512 cells, far under 2^24
+					slot = (float)lip.highCell;   // exact as a float: a map has at most 2^21 cells (kAvPxBuildUpMostCells), under 2^24
 					placed = true;
 				}
 			}

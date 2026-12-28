@@ -18,7 +18,7 @@ struct VS_INPUT
     float3 Position : POSITION;    // world x, y, z (y grows down), a little over the floor
     float4 Tex0     : TEXCOORD0;   // u: the floor's hold on its slope (0 to 1); v: not read here (the water's outline pulls nothing down); the place in the map's picture, 0 to 1
     float2 Down     : TEXCOORD1;   // the floor's change of y over a metre, along x and along z
-    float4 Names    : TEXCOORD2;   // the places it reads, each its texel's row x 1024 + x, under 0 for none: its own, toward x, toward z, across
+    float4 Names    : TEXCOORD2;   // the places it reads, each its texel's row x 2048 + x, under 0 for none: its own, toward x, toward z, across
     float4 Shares   : TEXCOORD3;   // x, y: how far toward x and toward z it stands, 0 to 0.5; z, w: the flat way out of the face at this corner (none: 0, 0)
     float  Kind     : TEXCOORD4;   // 0 wet only by what stands over it, 1 with the running film, 2 and 3 a fall's row (waterFaces.fxh)
 };

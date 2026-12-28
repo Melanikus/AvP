@@ -28,10 +28,11 @@
 #include <vector>
 
 #include "real_numbers.h"   // IsRealNumber: a place told to be a number by its bits before a cell is made of it (the game is built with /fp:fast)
+#include "water_map_side.h"   // kAvPxMapMostCellsAside, AvPxMap_CellsAsideAllowed: how wide a map may be, and how wide one is taken
 
 // Caps: more than these is refused (nothing drawn), never half drawn
 static const int kFloodSnowMostModules = 1024;
-static const int kFloodSnowMostCellsAside = 512;
+static const int kFloodSnowMostCellsAside = kAvPxMapMostCellsAside;   // the capacity (water_map_side.h); a level's map is taken with AvPxMap_CellsAsideAllowed()
 static const int kFloodSnowMostEdges = 4096;
 static const int kFloodSnowMostFloors = 1 << 20;
 static const int kFloodSnowMostCorners = 8;   // a floor polygon's most corners
@@ -177,7 +178,7 @@ struct FloodSnowCorner
 
 // BESIDE A CORNER OF THE ONE WATER SURFACE, one for one (the mesh's second list): what the corner reads of the water's field. Added 2026-12-24 for the AvP port.
 // A corner names its own places (water_corner_places.h), so the drawing knows no sheet. 36 bytes.
-//   name: the places it reads, each as the card names a place (water_tall.h: its texel's row x 1024 + x), -1 for none. A SURFACE corner: its own place, the
+//   name: the places it reads, each as the card names a place (water_tall.h: its texel's row x 2048 + x), -1 for none. A SURFACE corner: its own place, the
 //         place toward x, the place toward z, the place across. A FALL's row (water_faces.h): 0 and 1 the brink's place, 2 and 3 the landing's.
 //   shareX, shareZ: a surface corner: how far toward x and toward z it stands, 0 to 0.5. A fall's row: 0, and its height below its brink in mm.
 //   outX, outZ: the flat way out of the face that hangs from, or stands on, this corner's edge; its length is the face's slope (1 upright); 0, 0 for none.
@@ -237,7 +238,7 @@ namespace FloodSnow
 
 	inline bool ModuleIsSound(const FloodSnowModuleView &m)
 	{
-		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside || m.cellSize < 100 || m.cellSize > 100000)
+		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > AvPxMap_CellsAsideAllowed() || m.cellsZ > AvPxMap_CellsAsideAllowed() || m.cellSize < 100 || m.cellSize > 100000)
 		{
 			return false;
 		}

@@ -13,8 +13,8 @@
 // Every picture holds ALL the sheets, one under the other, with ONE EMPTY ROW between two: the cell (x, z) of sheet s is the texel (x, z + s x (the map's cells
 // along z + 1)). A pass runs once over the whole picture and reads any sheet's cell from the same picture. With one sheet (the snow; water on a level with no
 // cover) the tall picture is the map itself. In these passes a cell IS its texel: x and its row.
-// A PLACE'S NAME. The tables the game sends (the neighbours, the lips) name a cell by its texel: row x 1024 + x (water_tall.h AvPxTall_NameOfPlace makes
-// the names as the pictures are sent; 1024 is over the most cells a map has across, and a power of two, so a 32-bit number takes a name apart with no
+// A PLACE'S NAME. The tables the game sends (the neighbours, the lips) name a cell by its texel: row x 2048 + x (water_tall.h AvPxTall_NameOfPlace makes
+// the names as the pictures are sent; 2048 is at least the most cells a map has across, and a power of two, so a 32-bit number takes a name apart with no
 // rounding at all). A name under 0 is none; a name that is no texel of the picture names nothing (the tables are sent, not trusted).
 // AN EMPTY ROW'S CELLS ARE NO CELLS: they are sent with no ground, no table and no lip, so every pass writes nothing there (it writes nothing into a cell
 // with no ground) and a cell beside one finds no neighbour in it. Their MARK is the most they hold, sent under nothing (-1): a pass that must tell an empty
@@ -53,10 +53,10 @@ bool OnTall(float2 texel)
     return texel.x >= 0.0f && texel.y >= 0.0f && texel.x < Size.x && texel.y < Tall.z;
 }
 
-// THE TEXEL A PLACE'S NAME IS (row x 1024 + x: the top of this file), and whether a name names one. Times 1 over 1024 and a floor: both exact for every whole
+// THE TEXEL A PLACE'S NAME IS (row x 2048 + x: the top of this file), and whether a name names one. Times 1 over 2048 and a floor: both exact for every whole
 // number a 32-bit number holds, so no name is ever taken for the texel beside it. A name is a WHOLE number: one with a part over (a texel and a half) would
 // be read on the line between two texels, where which one a card gives is the card's own business, so it names nothing
-static const float kNameAcross = 1024.0f;   // (water_tall.h kAvPxTallNameAcross)
+static const float kNameAcross = 2048.0f;   // (water_tall.h kAvPxTallNameAcross)
 
 float2 TexelNamed(float name)
 {

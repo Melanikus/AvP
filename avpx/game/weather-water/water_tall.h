@@ -12,12 +12,13 @@
 // (x, z + the sheet's first row). These are the sums for both ways, for the game (the pictures it sends, the measure's read-back). Every number is checked
 // (Tao 3: a level gives the map's size, a table gives a place): what does not fit gives nothing. Nothing of the game is in here.
 //
-// A PLACE'S NAME ON THE CARD. In the tables SENT to the card (the neighbours, the lips) a place is named by its texel: row x 1024 + x (AvPxTall_NameOfPlace,
-// AvPxTall_NameThePlaces, as the pictures are sent). The card's passes take a name apart with one multiplication by 1 over 1024 and a floor, and both are
-// exact for every whole number a 32-bit number holds (1024 is a power of two): no pass can take a place for the one beside it, whatever the map's size, and
+// A PLACE'S NAME ON THE CARD. In the tables SENT to the card (the neighbours, the lips) a place is named by its texel: row x 2048 + x (AvPxTall_NameOfPlace,
+// AvPxTall_NameThePlaces, as the pictures are sent). The card's passes take a name apart with one multiplication by 1 over 2048 and a floor, and both are
+// exact for every whole number a 32-bit number holds (2048 is a power of two): no pass can take a place for the one beside it, whatever the map's size, and
 // none has to work out a sheet to find a neighbour. Named by the game's own number, a pass divided by the cells across (264, say: 1 over it is not exact)
-// and then had to find the sheet by seven compares for every neighbour it read. 1024 is over the most cells a map has across, and the largest name
-// (4102 x 1024 + 511) is far under the 16,777,216 a 32-bit number counts to without a gap.
+// and then had to find the sheet by seven compares for every neighbour it read. 2048 is at least the most cells a map has across (water_map_side.h), so an
+// x never reaches the next row; and a 32-bit number counts by ones only to 16,777,216, so a map whose largest name would pass that is not laid out
+// (AvPxTall_Fits). In the default game the largest name is 4102 x 2048 + 511 (512 by 512, eight sheets), half of that.
 
 #ifndef WATER_TALL_H
 #define WATER_TALL_H
@@ -26,15 +27,26 @@
 
 #include <vector>
 
-int const kAvPxTallMostSheets = 8;          // ours: the most sheets one tall picture holds
-int const kAvPxTallMostCellsAside = 512;    // ours: a map's cells across or along at most: the most the build-up makes a map (flood_snow_view.h
-                                            // kFloodSnowMostCellsAside; snow_card_draw.cpp holds the two together), and what the names are made for
-int const kAvPxTallNameAcross = 1024;       // a place's name on the card is row x this + x: a power of two, over the most cells across
+#include "water_map_side.h"   // the capacity, and the side a map is taken with
 
-// whether a map of cellsX by cellsZ cells with that many sheets is one this file lays out
+int const kAvPxTallMostSheets = 8;          // ours: the most sheets one tall picture holds
+int const kAvPxTallMostCellsAside = kAvPxMapMostCellsAside;   // a map's cells across or along at most, what the names are made for (water_map_side.h: one
+                                                              // number; snow_card_draw.cpp holds it with flood_snow_view.h kFloodSnowMostCellsAside)
+int const kAvPxTallNameAcross = 2048;       // a place's name on the card is row x this + x: a power of two, at least the most cells across
+long long const kAvPxTallMostName = 16777215;   // the largest whole number a 32-bit number holds with no gap below it: 2^24 - 1
+
+// whether a map of cellsX by cellsZ cells with that many sheets is one this file lays out: each side within the side a map is taken with (water_map_side.h), the
+// sheets within the most, and the largest name, its last row's last texel, a whole number a 32-bit number holds exactly
 inline bool AvPxTall_Fits(int cellsX, int cellsZ, int sheets)
 {
-	return cellsX >= 1 && cellsZ >= 1 && cellsX <= kAvPxTallMostCellsAside && cellsZ <= kAvPxTallMostCellsAside && sheets >= 1 && sheets <= kAvPxTallMostSheets;
+	if (!(cellsX >= 1 && cellsZ >= 1 && cellsX <= AvPxMap_CellsAsideAllowed() && cellsZ <= AvPxMap_CellsAsideAllowed() && sheets >= 1 && sheets <= kAvPxTallMostSheets))
+	{
+		return false;
+	}
+
+	long long const rows = (long long)cellsZ * (long long)sheets + (long long)(sheets - 1);
+
+	return (rows - 1) * (long long)kAvPxTallNameAcross + (long long)(cellsX - 1) <= kAvPxTallMostName;
 }
 
 // THE TALL PICTURE'S ROWS: every sheet's, and an empty row between each two. 0 for a map that does not fit
