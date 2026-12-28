@@ -444,6 +444,13 @@ int main()
 
 		wrong.litres = (double)none;
 		Check(Lay(4, 4, 0.0, 0.0, 1000.0, { Sheet(4, 4, 0.0f) }, { wrong }, &taps, &laid) && !Any(taps), "a tap whose rate is no number is no tap");
+
+		// THE SHARE'S EDGES, as the taps have always told a ground: a share from -0.5 to 1.5 (both included) is a ground; one under -0.5, as the -1 of a ceiling's back, is not a
+		// ground the water stays on; one past 1.5 is no ground
+		Check(Lay(4, 4, 0.0, 0.0, 1000.0, { Sheet(4, 4, 0.0f, -0.5f) }, { tap }, &taps, &laid) && laid[0].cells == 1 && laid[0].noGround == 0
+			&& Lay(4, 4, 0.0, 0.0, 1000.0, { Sheet(4, 4, 0.0f, -1.0f) }, { tap }, &taps, &laid) && laid[0].cells == 0 && laid[0].noGround == 1
+			&& Lay(4, 4, 0.0, 0.0, 1000.0, { Sheet(4, 4, 0.0f, 1.6f) }, { tap }, &taps, &laid) && laid[0].cells == 0 && laid[0].noGround == 1,
+			"a share of exactly -0.5 is a ground, as it always was; -1 (a ceiling's back) and 1.6 are not");
 	}
 
 	printf("a tap's landing asks the one rule of the sheet of a place, with the taps' own slack and choices\n");

@@ -440,7 +440,7 @@ namespace AvPxWaterTaps
 			bool const ground = IsRealNumberFrom(info[0], 0.5f, 1.5f) && IsRealNumberFrom(info[1], -1.5f, 1.5f) && Within((double)info[3], kTapMostPlace * 2.0);
 
 			floors.y[s] = ground ? info[3] : kAvPxUnderCoverNoFloor;
-			floors.back[s] = ground && IsRealNumberFrom(info[1], -1.5f, -0.5f);   // (a share of -1: a ceiling's back)
+			floors.back[s] = ground && !IsRealNumberFrom(info[1], -0.5f, 1.5f);   // (a share under -0.5, as the -1 of a ceiling's back: the split the taps always made; -0.5 itself is a ground)
 		}
 
 		ask.slack = kTapAboveSlack;
