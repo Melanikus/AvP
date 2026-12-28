@@ -4772,16 +4772,17 @@ void AvPxWaterColumn_DrawOnCard()
 		device->SetVertexShaderConstantF(44, cardRows, 1);
 	}
 
-	// EACH PIECE READS ITS OWN TAP'S SHEET, A SHEET A FLOOR (behind -dev -rendercardfloors, AvPxCardFloors_Asked): a column's rings, a drain's sink and its spray lie on the water of
+	// EACH PIECE READS ITS OWN TAP'S SHEET, with or without a sheet a floor: a column's rings, a drain's sink and its spray lie on the water of
 	// the floor the tap's water lands on or is taken from (AvPxWaterTaps::Laid footSheet, carried into the column and the sink), not on the first sheet's. Before each such
 	// piece its sheet's rows on the tall picture are set (c44, CardRows: water_tall.h AvPxTall_FirstRow, as the ground's sheets and the look under the water take theirs), and
 	// *firstRow says which (TellTapPiece). A sheet the card does not hold this frame (the picture not that tall yet, or past it): that piece is not drawn, as no water of that
-	// sheet is there to lie on, and the log says so once a run (TellTapPiece's line for it never comes). Without the word every piece reads the first sheet, as before (the two-sheet lay is its own fix)
+	// sheet is there to lie on, and the log says so once a run (TellTapPiece's line for it never comes). The same with the two sheets of the default lay (the ground under the sky and the one under cover):
+	// a drain or a source under cover reads sheet 1's water
 	int const sheetsOnCard = AvPxSnowCard_SheetsReady();
 	static bool toldSheetMissing = false;
 	auto const rowsOfSheet = [&](int sheet, int *firstRow) -> bool
 	{
-		int const first = AvPxTall_FirstRow((int)cardRows[0], sheetsOnCard, AvPxCardFloors_Asked() ? sheet : 0);
+		int const first = AvPxTall_FirstRow((int)cardRows[0], sheetsOnCard, sheet);
 
 		if (first < 0)
 		{
