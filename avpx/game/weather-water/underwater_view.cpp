@@ -965,6 +965,25 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	eyeAsk.backsCount = false;
 
 	int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], eyeAsk);
+
+	// THE EYE'S SHEET, SAID WHEN IT CHANGES (a developer's line, for the runs that compare the look before and after a change to the sheet of a place): the sheet the
+	// eye's cell gives (-1: none, read as the first sheet's), with the eye's place, the first kMostEyeSheetLines times it changes in a run
+	{
+		static int const kMostEyeSheetLines = 20;
+		static int saidEyeSheet = -2, eyeSheetLines = 0;
+
+		if (eyeSheet != saidEyeSheet && eyeSheetLines < kMostEyeSheetLines)
+		{
+			char line[200];
+
+			_snprintf(line, sizeof(line) - 1, "AvPx under the water: the eye is in sheet %d's water, at %.0f %.0f %.0f (change %d; the first %d are said)", eyeSheet, eye[0], eye[1], eye[2],
+				eyeSheetLines + 1, kMostEyeSheetLines);
+			line[sizeof(line) - 1] = 0;
+			LogString(line);
+			saidEyeSheet = eyeSheet;
+			eyeSheetLines++;
+		}
+	}
 	bool const cardLook = !any && cardWater && !measuredView && CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows, eyeSheet);
 
 	if (cardLook != wasFromCard)
