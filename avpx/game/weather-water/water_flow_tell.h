@@ -651,8 +651,11 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 // -rendercardclock=N that is not a real second).
 //   A source: C cells (the cells that have a ground and the ones under its shape that have none), R mm/s each; P is what the pass really puts in a step over the step's seconds: for each cell that
 //   pours, what the cell has room for of R x the step (AvPxWaterTaps::After, the pass's own sum), as m3/s.
-//   A drain: C cells, H the water standing in them now, T what the next step takes from that same water (AvPxWaterTaps::After again: the water over what the drain leaves standing, at most R x the
-//   step, in each cell), M the most it could take (R x its cells).
+//   A drain: C cells, H the water standing in them now, TOOK what the pass took in the last step, T what it could take now from what stands above its line, M the most it could take (R x its cells). The water the copy holds is what is left AFTER the take, so a
+//   drain that keeps up stands exactly at the line it leaves (the cell's ground less the drain's height) and the copy holds nothing more to take: T is read from the flux copy instead, as the NET ARRIVAL
+//   at the cell in the last step (what its neighbours sent to it by the table of neighbours, less what it sent out), the part of it the pass takes: TOOK. A cell standing above its line was held to R x the step
+//   (it took that); a cell standing at its line took what arrived, at most R x the step; a cell standing under its line took nothing (the pass takes only above the line). AT its line means within
+//   kLineTolerance of it: the water is a number of the card's own, and the pass leaves it as the sum comes out.
 // WHICH CELLS: the tap's own `places`, the very list the taps' picture is made from (AvPxWaterTaps::Lay), never a second choice of cells or of floor made here.
 // THE BALANCE: G = S - D, what the taps add to the water each second; V is the water under the sky and under cover now (the totals) less the last tell's, kept in `memory`; the line states both rates and
 // judges nothing (they agree only when the water is steady). A tell after another map's version or at fewer steps than the one before (the card started again) has no tell before it.
@@ -660,6 +663,8 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 // sources; so S and D are the pass's own After summed over the picture's cells, not the sums of the lines above (two drains on one cell would each count the same water). The balance line says how many cells
 // are under more than one tap.
 // Nothing is said for a level with no taps, for a list of cells that is not the taps' list, or for sheets and a map that do not fit. A place past the map is passed over.
+double const kAvPxFlowLineTolerance = 0.01;   // mm (ours): how near a drain's line a cell's water must stand to count as AT it (a float of the card at 1 m is near 0.0001 mm)
+
 struct AvPxFlowTapMemory
 {
 	bool had = false;
@@ -692,6 +697,69 @@ inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double
 	double const mmToM3 = cellM2 * 0.001;
 	int sourceNumber = 0, drainNumber = 0;
 
+	// THE NET ARRIVAL AT EACH PLACE in the last step, mm of depth: what the cells' sends reached it by the table of neighbours (a way: the place named; a fall of its own: -(place + 2)), less what it sent out.
+	// Only worked out when the copy has the table; with none nothing arrives
+	size_t const places = count * s.cells.size();
+	std::vector<double> netArrival(places, 0.0);
+
+	if (AvPxFlow_SheetsFit(s, count, true))
+	{
+		for (size_t place = 0; place < places; place++)
+		{
+			for (size_t side = 0; side < 4u; side++)
+			{
+				double const sent = (double)s.flux[place / count][(place % count) * 4u + side];
+				float const slot = s.next[place / count][(place % count) * 4u + side];
+				double to = -1.0;
+
+				if (!(sent > 0.0))
+				{
+					continue;
+				}
+
+				netArrival[place] -= sent;
+
+				if (slot >= 0.0f)
+				{
+					to = (double)slot + 0.5;
+				}
+				else if (slot <= -2.0f)
+				{
+					to = -(double)slot - 2.0 + 0.5;
+				}
+
+				if (to >= 0.0 && to < (double)places)
+				{
+					netArrival[(size_t)to] += sent;
+				}
+			}
+		}
+	}
+
+	// what the pass TOOK of a place in the last step, mm of depth: rate (mm/s the drains on it ask, together) and lineY (the lowest drain's height, y down) as the picture holds them, and extraIn mm that the
+	// sources on it put in the same step. Above the line it leaves the pass took its most; at the line, what arrived (at most its most); under the line, nothing
+	auto tookAt = [&](size_t place, double rate, double lineY, double extraIn)
+	{
+		size_t const sheet = place / count, cell = place % count;
+		double const ground = (double)s.cells[sheet][cell * 4u + 3u], water = (double)s.water[sheet][cell];
+		double const over = ground - lineY;
+		double const line = (over >= 0.0 && over < 1.0e30) ? over : 0.0;   // (the pass's own: a drain at or under the ground leaves nothing standing)
+		double const most = std::min(std::max(rate, 0.0), AvPxWaterTaps::kTapMostMmASecond) * stepSeconds;
+		double const within = std::max(kAvPxFlowLineTolerance, line * 1.0e-6);
+
+		if (water > line + within)
+		{
+			return most;
+		}
+
+		if (water < line - within)
+		{
+			return 0.0;
+		}
+
+		return std::min(most, std::max(netArrival[place] + extraIn, 0.0));
+	};
+
 	// what each cell under a tap is asked, all the taps on it together (the picture's own numbers: a place is sheet x cells + cell)
 	struct JointCell
 	{
@@ -707,7 +775,7 @@ inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double
 		AvPxWaterTaps::Laid const &found = laid[t];
 		bool const isDrain = tap.kind == AvPxWaterTaps::kDrain;
 		long long counted = 0;
-		double putIn = 0.0, held = 0.0, takes = 0.0;   // mm summed over the cells, then as m3 or m3/s
+		double putIn = 0.0, held = 0.0, could = 0.0, took = 0.0;   // mm summed over the cells, then as m3 or m3/s
 
 		for (size_t const place : found.places)
 		{
@@ -740,7 +808,8 @@ inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double
 			if (isDrain)
 			{
 				held += water;
-				takes += standing - AvPxWaterTaps::After(water, ground, most, 0.0, found.mmASecond, tap.y, true, stepSeconds);
+				could += standing - AvPxWaterTaps::After(water, ground, most, 0.0, found.mmASecond, tap.y, true, stepSeconds);
+				took += tookAt(place, found.mmASecond, tap.y, 0.0);
 			}
 			else
 			{
@@ -755,8 +824,8 @@ inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double
 			double const most = found.mmASecond * (double)counted * cellM2 * 0.001;   // m3/s, R mm/s over its cells
 
 			drainNumber++;
-			lines.push_back("AvPx water flow: drain " + std::to_string(drainNumber) + " at " + where + ": its " + std::to_string(counted) + " cells hold " + AvPxFlow_Number(held * mmToM3, 3) + " m3 now; it takes "
-				+ AvPxFlow_Number(takes * mmToM3PerSecond, 3) + " m3/s at this step (at most " + AvPxFlow_Number(most, 3) + " m3/s: " + AvPxFlow_Number(found.mmASecond, 2) + " mm/s each)");
+			lines.push_back("AvPx water flow: drain " + std::to_string(drainNumber) + " at " + where + ": its " + std::to_string(counted) + " cells hold " + AvPxFlow_Number(held * mmToM3, 3) + " m3 now; in the last step it took "
+				+ AvPxFlow_Number(took * mmToM3PerSecond, 3) + " m3/s; it could take " + AvPxFlow_Number(could * mmToM3PerSecond, 3) + " m3/s now from what stands above its line (at most " + AvPxFlow_Number(most, 3) + " m3/s: " + AvPxFlow_Number(found.mmASecond, 2) + " mm/s each)");
 		}
 		else
 		{
@@ -777,14 +846,13 @@ inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double
 		double const most = (double)s.cells[sheet][cell * 4u + 2u], ground = (double)s.cells[sheet][cell * 4u + 3u], water = (double)s.water[sheet][cell];
 		double const had = AvPxWaterTaps::After(water, ground, most, 0.0, 0.0, 0.0, false, stepSeconds);
 		double const afterSources = AvPxWaterTaps::After(water, ground, most, joint.pours, 0.0, 0.0, false, stepSeconds);
-		double const afterAll = AvPxWaterTaps::After(water, ground, most, joint.pours, joint.takes, joint.drainY, joint.drains, stepSeconds);
 
 		poured += (afterSources - had) * mmToM3PerSecond;
-		taken += (afterSources - afterAll) * mmToM3PerSecond;
+		taken += (joint.drains ? tookAt(it->first, joint.takes, joint.drainY, joint.pours * stepSeconds) : 0.0) * mmToM3PerSecond;
 		shared += joint.taps > 1 ? 1 : 0;
 	}
 
-	double const volume = totals.volume[0] + totals.volume[1];	std::string balance = "AvPx water flow: the taps: sources pour " + AvPxFlow_Number(poured, 3) + " m3/s, drains take " + AvPxFlow_Number(taken, 3) + " m3/s, so the water grows by " + AvPxFlow_Number(poured - taken, 3) + " m3/s now; ";
+	double const volume = totals.volume[0] + totals.volume[1];	std::string balance = "AvPx water flow: the taps: sources pour " + AvPxFlow_Number(poured, 3) + " m3/s, drains took " + AvPxFlow_Number(taken, 3) + " m3/s, so the water grows by " + AvPxFlow_Number(poured - taken, 3) + " m3/s now; ";
 
 	if (shared > 0)
 	{
