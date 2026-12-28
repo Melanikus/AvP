@@ -1220,6 +1220,22 @@ int Game_Main(char *lpCmdLine)
 				LogString("card view: -rendercardsheet= takes one figure from 0 to 7, so every sheet is drawn");
 			}
 		}
+		// THE CARD'S TALLEST PICTURE HELD LOWER, FOR A TEST, -dev -rendercardmostrows=N (card_material.h: 1024, 2048 or 4096; anything else leaves the card's own, and says so)
+		if (char const *const rowsSwitch = devNumber("-rendercardmostrows="))
+		{
+			int rows = 0;
+
+			if (AvPxCardMaterial_ReadMostRows(rowsSwitch + strlen("-rendercardmostrows="), &rows))
+			{
+				AvPxCardMaterial_MostRowsAsked() = rows;
+				LogString("card material: the water's card takes " + std::to_string(rows) + " rows as the most a picture may have (-rendercardmostrows=), when the device's own is more, as an older card would");
+			}
+			else
+			{
+				LogString("card material: -rendercardmostrows= takes 1024, 2048 or 4096, so the card's pictures are held to the device's own most");
+			}
+		}
+
 		// THE WATER'S CARD STEPS FOR EACH SIXTIETH OF A SECOND, -dev -rendercardsteps=N (card_material.h; 1, 2, 4, 8 or 16, the table's one step of 1/60 s when not said or not such a number; the log says which)
 		if (char const *const stepsSwitch = devNumber("-rendercardsteps="))
 		{

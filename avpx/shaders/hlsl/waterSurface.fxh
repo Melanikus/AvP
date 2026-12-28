@@ -27,6 +27,18 @@ float4 WaterPlaceAt(float name, float2 oneOver)
     return float4((held - row * kWaterNameAcross + 0.5f) * oneOver.x, (row + 0.5f) * oneOver.y, 0.0f, 0.0f);
 }
 
+// WHICH OF FOUR NAMES ARE PLACES OF THIS PICTURE: 1 for a name of 0 or over whose row lies within the picture's rows; 0 for a name under 0, and for one past
+// the picture's last row. A card that holds fewer sheets than the level has (water_tall.h AvPxTall_SheetsThatFit) leaves the names of the sheets past them
+// pointing past its pictures, and the pictures are read CLAMPED (the vertex samplers' address, flood_snow_draw.cpp), so such a name would read the last
+// row's texel: another place's water. It is no place, as a name under 0 is. Told by a range (the row's half at or under the picture's end), and a name
+// that is no number is no place (step gives 0 for it)
+float4 WaterNamesArePlaces(float4 names, float2 oneOver)
+{
+    float4 v = (floor(max(names, 0.0f) * (1.0f / kWaterNameAcross)) + 0.5f) * oneOver.y;
+
+    return step(0.0f, names) * step(v, 1.0f);
+}
+
 // THE CELLS OF FOUR NAMES on the map: each one's x, and its z, which is its row WITHIN ITS SHEET (water_tall.h: sheet s lies from row s x rowsASheet on, and
 // rowsASheet is the map's cells along z and one, for the empty row between two sheets). A shader divides by 1 over the number and a multiplication, so a row that
 // is a whole number of sheets (every later sheet's first row) can come out a hair under it: asked at the row's half, the floor is the sheet's number for a sheet's
@@ -61,7 +73,7 @@ WaterFour WaterFourOf(sampler2D read, sampler2D cells, float4 names, float2 oneO
     float4 read0 = tex2Dlod(read, at0), read1 = tex2Dlod(read, at1), read2 = tex2Dlod(read, at2), read3 = tex2Dlod(read, at3);
     float4 cell0 = tex2Dlod(cells, at0), cell1 = tex2Dlod(cells, at1), cell2 = tex2Dlod(cells, at2), cell3 = tex2Dlod(cells, at3);
 
-    four.isOne = step(0.0f, names) * step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r));
+    four.isOne = WaterNamesArePlaces(names, oneOver) * step(0.5f, float4(cell0.r, cell1.r, cell2.r, cell3.r));
     four.depth = max(float4(read0.r, read1.r, read2.r, read3.r), 0.0f) * four.isOne;
     four.stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));
     four.ground = float4(cell0.a, cell1.a, cell2.a, cell3.a);
@@ -103,8 +115,9 @@ float2 WaterFlowByNames(sampler2D flux, float4 names, float2 oneOver, float4 sha
 {
     float4 sent0 = tex2Dlod(flux, WaterPlaceAt(names.x, oneOver)), sent1 = tex2Dlod(flux, WaterPlaceAt(names.y, oneOver));
     float4 sent2 = tex2Dlod(flux, WaterPlaceAt(names.z, oneOver)), sent3 = tex2Dlod(flux, WaterPlaceAt(names.w, oneOver));
-    float4 alongX = float4(sent0.x - sent0.y, sent1.x - sent1.y, sent2.x - sent2.y, sent3.x - sent3.y) * step(0.0f, names);
-    float4 alongZ = float4(sent0.z - sent0.w, sent1.z - sent1.w, sent2.z - sent2.w, sent3.z - sent3.w) * step(0.0f, names);
+    float4 places = WaterNamesArePlaces(names, oneOver);
+    float4 alongX = float4(sent0.x - sent0.y, sent1.x - sent1.y, sent2.x - sent2.y, sent3.x - sent3.y) * places;
+    float4 alongZ = float4(sent0.z - sent0.w, sent1.z - sent1.w, sent2.z - sent2.w, sent3.z - sent3.w) * places;
 
     return float2(dot(shares, alongX), dot(shares, alongZ));
 }
@@ -112,7 +125,7 @@ float2 WaterFlowByNames(sampler2D flux, float4 names, float2 oneOver, float4 sha
 // WHAT A PLACE SENDS, as it is (a brink's corner reads its OWN place's, the first name: waterFaces.fxh WaterBrinkFlow)
 float4 WaterSendsOf(sampler2D flux, float name, float2 oneOver)
 {
-    return tex2Dlod(flux, WaterPlaceAt(name, oneOver)) * step(0.0f, name);
+    return tex2Dlod(flux, WaterPlaceAt(name, oneOver)) * WaterNamesArePlaces(float4(name, name, name, name), oneOver).x;
 }
 
 #endif
