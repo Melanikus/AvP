@@ -19,6 +19,7 @@
 #define CARD_MATERIAL_H
 
 #include <math.h>   // pow: what a ceiling's back keeps over a step (AvPxCardMaterial_BackKeeps)
+#include <string.h>   // strncmp: the most-rows word's reader (AvPxCardMaterial_ReadMostRows)
 
 enum AvPxCardMaterialKind { kAvPxCardMaterialSnow = 0, kAvPxCardMaterialWater = 1 };
 
@@ -208,6 +209,46 @@ inline int AvPxCardMaterial_ClockOf(int kind)
 {
 	int const asked = AvPxCardMaterial_ClockAsked();
 	return (asked == 2 || asked == 4 || asked == 8) && AvPxCardMaterial_IsWater(kind) ? asked : 1;
+}
+
+// THE CARD'S TALLEST PICTURE HELD LOWER, FOR A TEST, -dev -rendercardmostrows=N (N one of 1024, 2048, 4096; anything else leaves the card's own, and the log says why):
+// the water's card then takes N rows as its most a picture may have, when that is lower than the device's own (D3DCAPS9 MaxTextureHeight), so a run on a card
+// that makes tall pictures shows what an older card does with a level whose sheets do not all fit (water_tall.h AvPxTall_SheetsThatFit: the first ones that
+// fit are held, the rest are left out and said). Nothing else of the card changes. 0: not asked
+inline int &AvPxCardMaterial_MostRowsAsked()
+{
+	static int rows = 0;
+	return rows;
+}
+
+// reads N: exactly 1024, 2048 or 4096, then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadMostRows(const char *text, int *value)
+{
+	if (!text || !value)
+	{
+		return false;
+	}
+
+	char const *const heights[3] = { "1024", "2048", "4096" };
+
+	for (int h = 0; h < 3; h++)
+	{
+		if (strncmp(text, heights[h], 4) == 0 && (text[4] == '\0' || text[4] == ' ' || text[4] == '\t'))
+		{
+			*value = 1024 << h;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// The most rows a picture of the card may have: the device's own (0 when it would not say), held to the launch word's N when that is asked and lower
+inline int AvPxCardMaterial_MostRowsOf(int deviceRows)
+{
+	int const asked = AvPxCardMaterial_MostRowsAsked();
+
+	return (asked == 1024 || asked == 2048 || asked == 4096) && asked < deviceRows ? asked : deviceRows;
 }
 
 // (the most steps a frame follows both words: N shorter steps and a clock N times as fast each owe N times the steps, so a long frame catches up as far as before)

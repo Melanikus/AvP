@@ -214,6 +214,38 @@ int main()
 		Check(picture[0] == 0.0f * 1024.0f + 1.0f && picture[4] == 0.0f && picture[5] == 2.0f && picture[8] == 1.0f && picture[9] == 4.0f * 1024.0f + 2.0f, "and the other cells' places are named as ever (the second sheet's last cell is row 4, x 2)");
 	}
 
+	printf("the sheets a card can hold\n");
+	{
+		// (a card's tallest picture is its own: the game reads it from the device, D3DCAPS9 MaxTextureHeight, before any picture is asked of it)
+		Check(AvPxTall_SheetsThatFit(512, 8, 4096) == 7 && AvPxTall_Rows(512, 8) == 4103 && AvPxTall_Rows(512, 7) == 3590,
+			"a map 512 cells along has 8 sheets in 4103 rows: a card whose pictures are 4096 rows at most holds the first 7 (3590 rows)");
+		Check(AvPxTall_SheetsThatFit(512, 8, 8192) == 8 && AvPxTall_SheetsThatFit(347, 8, 2048) == 5, "one of 8192 rows holds all 8; a map 347 along on one of 2048 holds 5");
+		Check(AvPxTall_SheetsThatFit(171, 2, 343) == 2 && AvPxTall_SheetsThatFit(171, 2, 342) == 1, "two sheets of 171 fit in 343 rows exactly, and one row less holds only the first");
+		Check(AvPxTall_SheetsThatFit(512, 8, 512) == 1 && AvPxTall_SheetsThatFit(512, 8, 511) == 0, "a picture as tall as one sheet holds that one; shorter, none");
+		Check(AvPxTall_SheetsThatFit(0, 2, 4096) == 0 && AvPxTall_SheetsThatFit(171, 0, 4096) == 0 && AvPxTall_SheetsThatFit(171, 9, 1 << 20) == 0 && AvPxTall_SheetsThatFit(4097, 2, 1 << 20) == 0
+			&& AvPxTall_SheetsThatFit(171, 2, -1) == 0 && AvPxTall_SheetsThatFit(171, 2, std::numeric_limits<int>::max()) == 2, "a map this file does not lay out, or a card that would say no height, holds none; the most a number holds is no harm");
+
+		bool everyFits = true, noneMoreFits = true;
+		int const heights[] = { 1, 343, 1024, 2048, 4096, 4103, 8192, 16384 };
+
+		for (int cellsZ = 1; cellsZ <= kAvPxTallMostCellsAside; cellsZ++)
+		{
+			for (int sheets = 1; sheets <= kAvPxTallMostSheets; sheets++)
+			{
+				for (int most : heights)
+				{
+					int const fit = AvPxTall_SheetsThatFit(cellsZ, sheets, most);
+
+					everyFits = everyFits && fit >= 0 && fit <= sheets && (fit == 0 ? most < cellsZ : AvPxTall_Rows(cellsZ, fit) <= most);
+					noneMoreFits = noneMoreFits && (fit == sheets || AvPxTall_Rows(cellsZ, fit + 1) > most);
+				}
+			}
+		}
+
+		Check(everyFits, "for every map 1 to 512 cells along, 1 to 8 sheets and eight heights of picture, the sheets held fit in the picture");
+		Check(noneMoreFits, "and one more sheet would not: it holds as many as fit, the first ones");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
