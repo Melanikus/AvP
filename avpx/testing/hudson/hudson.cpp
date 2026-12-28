@@ -7911,6 +7911,16 @@ void Hudson_EndOfFrame()
 		customMapStage = "inlevel";
 	}
 
+	// THE LEVEL'S FIRST FRAME, timed from the run's start: what the level's start came to in all (its stages' own lines say what each took), so a start that
+	// grows is measured, not guessed. Once a run: a level started again later is not timed
+	if (done == 1)
+	{
+		char line[160] = { 0 };
+
+		_snprintf(line, sizeof(line) - 1, "hudson: the level's first frame is drawn %.1f s after the run started", (double)(Platform_TickCount() - startedAt) / 1000.0);
+		LogString(line);
+	}
+
 	Hudson_BotFightSayWhenThePlayerDies(done);
 	Hudson_GhostLogEachFrame();
 

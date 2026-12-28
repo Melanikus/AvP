@@ -338,6 +338,7 @@ namespace
 	// THE ONE WATER SURFACE (flood_snow_view.h FloodSnowSource waterSurface): every floor of the level in one mesh, and beside its corners, as a second
 	// stream, what each reads of the water's field (FloodSnowWaterCorner). Made on the card with the cut's ground and at its version
 	LayerBuffer waterSurfaceLayer;
+	unsigned surfaceFramesWaiting = 0;   // the frames the surface was made but could not be drawn yet (its pictures not the card's size), until it first draws (said then)
 	IDirect3DVertexBuffer9 *waterSurfaceRecords = nullptr;
 	unsigned waterSurfaceRecordsRoom = 0;   // records the buffer holds
 	unsigned waterSurfaceOnCard = 0xFFFFFFFFu;
@@ -2041,6 +2042,14 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 bool AvPxFloodSnow_CanDraw()
 {
 	return d3d.lpD3DDevice != nullptr && d3d.floodEffect != kNullEffectID && d3d.groundSnowEffect != kNullEffectID && d3d.stripEffect != kNullEffectID;
+}
+
+// WHETHER THE ONE WATER SURFACE CAN BE DRAWN ON THIS MACHINE: the flood can be (above), and the surface's own shaders and layout were made at the render's start
+// (waterSurface.vsh/.psh: render_start.cpp). Asked by the cut before it leaves the later sheets' grounds unbuilt (avpx_rain_roofs_level.cpp AvPxSnowCut_Make): a
+// folder without the surface's shaders, or a card that refuses them, draws the grounds a sheet, as before
+bool AvPxWaterSurface_CanDraw()
+{
+	return AvPxFloodSnow_CanDraw() && d3d.waterSurfaceEffect != kNullEffectID && d3d.waterSurfaceDecl != nullptr;
 }
 
 // At the level's start, right after its build-up maps are made (game.cpp): every one-time part of the flood and the snow made then, while the level
@@ -3845,7 +3854,7 @@ void AvPxFloodSnow_DrawOnCard()
 						float const tallSize[4] = { 1.0f / (float)view.cellsX, 1.0f / (float)cardRowsAll, (float)(view.cellsZ + 1), 0.0f };   // (the rows a sheet: the map's cells along z and the empty row)
 						float const surfaceMapPlace[4] = { (float)view.originX, (float)view.originZ, (float)view.cellSize, 0.0f };
 						float const film[4] = { cardInputs.stepSeconds, cardInputs.fluxRoughness, cardInputs.fluxSpeedCap, 0.0f };
-						static bool toldSurface = false;
+						static bool toldSurface = false, toldWaited = false;
 
 						d3d.effectSystem->SetActive(d3d.waterSurfaceEffect);
 						device->SetVertexShaderConstantF(21, tallSize, 1);
@@ -3864,6 +3873,13 @@ void AvPxFloodSnow_DrawOnCard()
 						d3d.floodSnowDecl->Set();
 						d3d.effectSystem->SetActive(d3d.groundSnowEffect);
 
+						if (!toldWaited)
+						{
+							toldWaited = true;
+							LogString("AvPx water surface: first drawn after " + std::to_string(surfaceFramesWaiting) + " frames of the level in which it was made but its pictures were not yet the card's size (" +
+							          std::string(AvPxCardFloors_Asked() ? "those frames drew the first sheet's ground alone" : "those frames drew the grounds a sheet") + "; said once)");
+						}
+
 						if (!toldSurface)
 						{
 							toldSurface = true;
@@ -3872,6 +3888,13 @@ void AvPxFloodSnow_DrawOnCard()
 
 						TellPassOnce(kSnowPassGround, TrianglesOf(waterSurfaceLayer), "the ONE water surface: every floor of the level in one mesh, its water read at each corner from the places the corner names");
 						break;
+					}
+
+					// (the frames at the level's start in which the one surface is made but cannot be drawn yet, its pictures not yet the card's size: they draw the grounds
+					// there are, with a sheet a floor the first sheet's alone; counted, and said when the surface first draws, so the start's measure knows how many)
+					if (water && onlySheet < 0 && waterSurfaceLayer.made)
+					{
+						surfaceFramesWaiting++;
 					}
 
 					if (onlySheet < 0 || onlySheet == 0)

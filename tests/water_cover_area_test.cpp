@@ -1173,6 +1173,31 @@ int main()
 			"the same roof over cells of a metre: shared out, the whole floor to sheet 0");
 	}
 
+	printf("the cut says what each of its parts took (the start's measure), by reading\n");
+	{
+		// THE START WITH A SHEET A FLOOR is long, and nearly all of it is in the cut: its one line says the whole, so each of its parts says its own time, for
+		// the level as a whole: the covered pieces shared out to the water's sheets (this file's SplitBySheets), the first sheet's ground, the later sheets'
+		// grounds (the one water surface says its own time in its own line)
+		std::string const level = ReadSourceFile("avpx/game/weather-water/avpx_rain_roofs_level.cpp");
+
+		Check(level.find("splitTicks += Platform_Ticks() - splitFrom;") != std::string::npos && level.find("firstGroundTicks += Platform_Ticks() - groundFrom;") != std::string::npos
+			&& level.find("laterGroundTicks += Platform_Ticks() - laterFrom;") != std::string::npos, "the sharing out, the first sheet's ground and the later sheets' are each timed");
+		Check(level.find("\"AvPx snow cut: its parts, ms: the covered pieces shared out to the water's sheets \"") != std::string::npos, "and said in one line, after the cut's own");
+
+		// THE LATER SHEETS' GROUNDS ARE BUILT ONLY WHEN THEY CAN BE DRAWN: with the one water surface made they are drawn by nothing but the one-sheet test word
+		Check(level.find("bool const laterGroundsDrawn = !surfaceMadeHere || AvPxCardView_OnlySheet() >= 0 || !AvPxWaterSurface_CanDraw();") != std::string::npos
+			&& level.find("for (int sheet = 1; shared && laterGroundsDrawn && sheet < (int)split.area.size(); sheet++)") != std::string::npos,
+			"the later sheets' grounds are built when the one surface was not made, the one-sheet word asks to draw one sheet alone, or this machine cannot draw the surface");
+		std::string const draw = ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp");
+		Check(draw.find("return AvPxFloodSnow_CanDraw() && d3d.waterSurfaceEffect != kNullEffectID && d3d.waterSurfaceDecl != nullptr;") != std::string::npos,
+			"the machine can draw the surface when the flood can be drawn and the surface's own shaders and layout were made (a folder without them draws the grounds a sheet, as before)");
+		Check(draw.find("surfaceFramesWaiting++;") != std::string::npos && draw.find("\"AvPx water surface: first drawn after \"") != std::string::npos,
+			"the frames at the start in which the surface is made but not yet drawn are counted, and said when it first draws");
+		Check(level.find("bool const surfaceMadeHere = madeTheSurface && !AvPxWaterSurfaceIndices.empty();") != std::string::npos, "the surface counts as made only when its mesh is there");
+		Check(level.find("(laterGroundsNotBuilt > 0 ? \", \" + std::to_string(laterGroundsNotBuilt) + \" not built: the one surface draws every floor\" : std::string())") != std::string::npos,
+			"and the parts line says how many were not built, and why, only when some were not");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }
