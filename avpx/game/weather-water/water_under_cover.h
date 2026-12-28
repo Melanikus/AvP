@@ -957,23 +957,44 @@ inline int AvPxUnderCover_SheetOfPlace(bool hasFirst, double firstGroundY, bool 
 	return (!hasFirst || IsNaN(firstGroundY) || placeY > firstGroundY + margin) ? 1 : 0;
 }
 
-// THE SAME ASKED OF A STACK OF FLOORS (a sheet a floor: water_floor_sheets.h). floorY[s]: the real height of the cell's floor on sheet s, or kAvPxUnderCoverNoFloor
-// where the cell has no floor on it (a none handed in is taken as that, at the door). Going down from the highest floor, the water round a place stands on THE FIRST FLOOR THE PLACE IS NOT UNDER (under: lower
-// than the floor by more than `margin`); a place under every floor of the cell is in the lowest one's water. That floor's sheet; 0 for a cell with no floor,
-// and for a place or a margin that is no number. With a first ground on sheet 0 and a second on sheet 1 it answers as AvPxUnderCover_SheetOfPlace does
-inline int AvPxUnderCover_SheetOfPoint(float const *floorYIn, int sheets, double placeY, double margin)
+// A CELL'S FLOORS, A SHEET EACH, as the one rule of the sheet of a place reads them (AvPxUnderCover_SheetOfAPlace, below): each sheet's floor's real height
+// (y grows down), or kAvPxUnderCoverNoFloor where the cell has none on that sheet; and whether that floor is a ceiling's back (a floor seen from above whose water the card drains,
+// card_material.h). A height that is no number is taken as no floor, at the rule's door
+struct AvPxCellFloors
 {
-	if (!floorYIn || sheets < 1 || sheets > kAvPxUnderCoverMostSheets || !IsRealNumber(placeY) || !IsRealNumber(margin))
+	int sheets = 0;
+	float y[kAvPxUnderCoverMostSheets] = {};
+	bool back[kAvPxUnderCoverMostSheets] = {};
+};
+
+// WHAT A MAKER ASKS OF THE RULE, said by each caller at its call (each its own: none is hidden in the rule): the slack (a floor this far over the place, y grows down, is still the place's own);
+// whether a place under every floor is in the lowest one's water, or in none; whether a ceiling's back counts as a floor, or is passed over
+struct AvPxPlaceAsk
+{
+	double slack = 0.0;
+	bool underAllTakesLowest = false;
+	bool backsCount = false;
+};
+
+// THE SHEET OF A PLACE, ONE RULE FOR EVERY MAKER: going down from the highest floor of the cell, the first floor the place is not under by more than the slack (under: lower than the
+// floor by more than it); a ceiling's back is passed over unless the ask counts backs; a place under every floor is in the lowest floor's water when the ask says so, else in none. -1
+// for none: a cell with no floor (after the backs passed over), and a place, a slack or a count of sheets that is no number or out of range
+inline int AvPxUnderCover_SheetOfAPlace(AvPxCellFloors const &cell, double placeY, AvPxPlaceAsk const &ask)
+{
+	int const sheets = cell.sheets;
+
+	if (sheets < 1 || sheets > kAvPxUnderCoverMostSheets || !IsRealNumber(placeY) || !IsRealNumber(ask.slack))
 	{
-		return 0;
+		return -1;
 	}
 
-	// (THE DOOR: each height's bits asked once, here: one that is no number is held as no floor, so the plain comparisons below never meet a none)
+	// (THE DOOR: each height's bits asked once, here: one that is no number is held as no floor, and so is a ceiling's back the ask passes over, so the plain
+	// comparisons below never meet a none)
 	float floorY[kAvPxUnderCoverMostSheets];
 
 	for (int s = 0; s < sheets; s++)
 	{
-		floorY[s] = IsRealNumber(floorYIn[s]) ? floorYIn[s] : kAvPxUnderCoverNoFloor;
+		floorY[s] = (IsRealNumber(cell.y[s]) && (ask.backsCount || !cell.back[s])) ? cell.y[s] : kAvPxUnderCoverNoFloor;
 	}
 
 	int answer = -1, lowest = -1;
@@ -1001,13 +1022,45 @@ inline int AvPxUnderCover_SheetOfPoint(float const *floorYIn, int sheets, double
 
 		lowest = next;
 
-		if (answer < 0 && !(placeY > (double)floorY[next] + margin))
+		if (answer < 0 && !(placeY > (double)floorY[next] + ask.slack))
 		{
 			answer = next;
 		}
 	}
 
-	return answer >= 0 ? answer : (lowest >= 0 ? lowest : 0);
+	return answer >= 0 ? answer : (ask.underAllTakesLowest ? lowest : -1);
+}
+
+// THE SAME ASKED OF A STACK OF FLOORS (a sheet a floor: water_floor_sheets.h). floorY[s]: the real height of the cell's floor on sheet s, or kAvPxUnderCoverNoFloor
+// where the cell has no floor on it (a none handed in is taken as that, at the door). Going down from the highest floor, the water round a place stands on THE FIRST FLOOR THE PLACE IS NOT UNDER (under: lower
+// than the floor by more than `margin`); a place under every floor of the cell is in the lowest one's water. That floor's sheet; 0 for a cell with no floor,
+// and for a place or a margin that is no number. With a first ground on sheet 0 and a second on sheet 1 it answers as AvPxUnderCover_SheetOfPlace does
+inline int AvPxUnderCover_SheetOfPoint(float const *floorYIn, int sheets, double placeY, double margin)
+{
+	if (!floorYIn || sheets < 1 || sheets > kAvPxUnderCoverMostSheets)
+	{
+		return 0;
+	}
+
+	// (the one rule, AvPxUnderCover_SheetOfAPlace, asked as the look under the water has always asked it: a place under every floor in the lowest one's water, no floor
+	// a ceiling's back here, and no sheet at all the first)
+	AvPxCellFloors cell;
+	AvPxPlaceAsk ask;
+
+	cell.sheets = sheets;
+
+	for (int s = 0; s < sheets; s++)
+	{
+		cell.y[s] = floorYIn[s];
+	}
+
+	ask.slack = margin;
+	ask.underAllTakesLowest = true;
+	ask.backsCount = true;
+
+	int const sheet = AvPxUnderCover_SheetOfAPlace(cell, placeY, ask);
+
+	return sheet >= 0 ? sheet : 0;
 }
 
 // How many grounds under cover have no partner on any side: found by the second line, but no water can reach them (a shelf, a ledge in a room, a room behind walls)

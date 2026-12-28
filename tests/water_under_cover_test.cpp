@@ -1078,6 +1078,74 @@ int main()
 			"a place or a margin that is no number, no floors, no sheets or more than eight, a cell with no floor at all: the first sheet");
 	}
 
+	printf("the sheet of a place: one rule for every maker, each saying its own slack and choices\n");
+	{
+		float const none = NAN;
+		// a cell's floors, a sheet each: their heights (y grows down) and which are a ceiling's back
+		auto const floorsOf = [](std::vector<float> const &ys, std::vector<bool> const &backs)
+		{
+			AvPxCellFloors cell;
+
+			cell.sheets = (int)ys.size();
+
+			for (size_t s = 0; s < ys.size() && s < (size_t)kAvPxUnderCoverMostSheets; s++)
+			{
+				cell.y[s] = ys[s];
+				cell.back[s] = s < backs.size() && backs[s];
+			}
+
+			return cell;
+		};
+		AvPxPlaceAsk eye, tap, waves;
+
+		eye.slack = 50.0;     // the look under the water: 50 mm, a place under every floor in the lowest one's water, backs passed over
+		eye.underAllTakesLowest = true;
+		tap.slack = 100.0;    // a tap's landing: 100 mm (its water arrives from above), under every floor none, backs passed over
+		waves.slack = 50.0;   // the waves at the player's feet: 50 mm, under every floor none, backs passed over
+
+		// three floors: the slab over the level (y -34430, sheet 0), the shop level (y -14424, sheet 1), the corridor (y -4379, sheet 2)
+		AvPxCellFloors const three = floorsOf({ -34430.0f, -14424.0f, -4379.0f }, {});
+
+		Check(AvPxUnderCover_SheetOfAPlace(three, -14424.0, eye) == 1 && AvPxUnderCover_SheetOfAPlace(three, -14424.0, tap) == 1 && AvPxUnderCover_SheetOfAPlace(three, -14424.0, waves) == 1,
+			"a place at its floor is in its floor's water, for every maker");
+		Check(AvPxUnderCover_SheetOfAPlace(three, -14424.0 - 500.0, eye) == 1 && AvPxUnderCover_SheetOfAPlace(three, -14424.0 - 3000.0, waves) == 1 && AvPxUnderCover_SheetOfAPlace(three, -36000.0, eye) == 0,
+			"a place up to 50 cm over its floor, or anywhere under the floor over it, is in its floor's water; over the highest floor, in the highest's");
+		Check(AvPxUnderCover_SheetOfAPlace(three, -4379.0 - 1700.0, eye) == 2 && AvPxUnderCover_SheetOfAPlace(three, -4379.0 - 1700.0, tap) == 2,
+			"a place in a room under a higher floor (an eye in the corridor, 1.7 m over its floor) is in the room's floor's water, not the floor's over it");
+		Check(AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 40.0, waves) == 1 && AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 60.0, waves) == 2
+			&& AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 60.0, tap) == 1 && AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 120.0, tap) == 2,
+			"a sunk place is given its floor's height within the maker's own slack: 40 mm under the shop's floor is the shop's at 50 mm, 60 mm is the corridor's; the tap keeps 60 mm and lets 120 go");
+		Check(AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, eye) == 2 && AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, tap) == -1 && AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, waves) == -1,
+			"a place under every floor: the eye is in the lowest one's water, the tap's landing and the waves in none");
+
+		// a roof whose top is a ceiling's back (y -3000, sheet 0) over a room (y 0, sheet 1)
+		AvPxCellFloors const roof = floorsOf({ -3000.0f, 0.0f }, { true, false });
+		AvPxPlaceAsk eyeCountingBacks = eye;
+
+		eyeCountingBacks.backsCount = true;
+
+		Check(AvPxUnderCover_SheetOfAPlace(roof, -3000.0 - 1700.0, eye) == 1 && AvPxUnderCover_SheetOfAPlace(roof, -3000.0 - 1700.0, eyeCountingBacks) == 0,
+			"an eye standing on a ceiling's back: passed over, it is in the room's water under the roof (standing under it, so not under water); counted, the back's");
+		Check(AvPxUnderCover_SheetOfAPlace(roof, -2990.0, eye) == 1 && AvPxUnderCover_SheetOfAPlace(roof, -2990.0, eyeCountingBacks) == 0,
+			"an eye at the top of a room flooded to its ceiling, 10 mm under the roof's plane: the room's water, not the roof's back read dry (underwater_view.cpp's own case)");
+		Check(AvPxUnderCover_SheetOfAPlace(floorsOf({ -3000.0f }, { true }), -4000.0, eye) == -1 && AvPxUnderCover_SheetOfAPlace(floorsOf({ -3000.0f }, { true }), -4000.0, eyeCountingBacks) == 0,
+			"a cell whose only floor is a ceiling's back: passed over there is no floor, so none, even for a maker that takes the lowest");
+
+		// the floors are taken by their heights, whatever sheet they lie on; a height that is no number is no floor
+		Check(AvPxUnderCover_SheetOfAPlace(floorsOf({ -34430.0f, -4379.0f, -14424.0f }, {}), -20000.0, eye) == 2 && AvPxUnderCover_SheetOfAPlace(floorsOf({ -34430.0f, none, -4379.0f }, {}), -6000.0, eye) == 2,
+			"the sheets need not lie in the order of their heights; a height that is no number is no floor");
+
+		AvPxPlaceAsk noSlack = eye;
+		AvPxCellFloors noSheets = three, tooMany = three;
+
+		noSlack.slack = none;
+		noSheets.sheets = 0;
+		tooMany.sheets = kAvPxUnderCoverMostSheets + 1;
+
+		Check(AvPxUnderCover_SheetOfAPlace(three, none, eye) == -1 && AvPxUnderCover_SheetOfAPlace(three, -6000.0, noSlack) == -1 && AvPxUnderCover_SheetOfAPlace(noSheets, -6000.0, eye) == -1
+			&& AvPxUnderCover_SheetOfAPlace(tooMany, -6000.0, eye) == -1, "a place or a slack that is no number, no sheets or more than the most: none");
+	}
+
 	printf("the floors reach the card: the game's own files\n");
 	{
 		std::string const card = ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), made = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
