@@ -1220,6 +1220,21 @@ int Game_Main(char *lpCmdLine)
 				LogString("card view: -rendercardsheet= takes one figure from 0 to 7, so every sheet is drawn");
 			}
 		}
+		// THE WAVES COUNTED EVERY N FRAMES, FOR A TEST, -dev -rendercardwavescount=N (card_material.h: 10 to 300 frames; anything else leaves it unasked, and says so)
+		if (char const *const wavesSwitch = devNumber("-rendercardwavescount="))
+		{
+			int frames = 0;
+
+			if (AvPxCardMaterial_ReadWavesCount(wavesSwitch + strlen("-rendercardwavescount="), &frames))
+			{
+				AvPxCardMaterial_WavesCountAsked() = frames;
+				LogString("card material: the waves bodies make are read back and counted every " + std::to_string(frames) + " frames (-rendercardwavescount=), a developer's measure");
+			}
+			else
+			{
+				LogString("card material: -rendercardwavescount= takes a whole number of frames from 10 to 300, so the waves are counted only with the probe's tell");
+			}
+		}
 		// THE WATER'S CARD STEPS FOR EACH SIXTIETH OF A SECOND, -dev -rendercardsteps=N (card_material.h; 1, 2, 4, 8 or 16, the table's one step of 1/60 s when not said or not such a number; the log says which)
 		if (char const *const stepsSwitch = devNumber("-rendercardsteps="))
 		{

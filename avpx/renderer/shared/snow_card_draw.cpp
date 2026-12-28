@@ -477,6 +477,8 @@ namespace
 		return done;
 	}
 
+	void TellWaves(LPDIRECT3DDEVICE9 device);   // (the waves counted: made below, beside the probe's tell)
+
 	// THE ROWS OF EVERY PICTURE OF THE MAP: all the sheets', and an empty row between two (water_tall.h). With one sheet, the map's cells along z
 	int TallRows()
 	{
@@ -1715,6 +1717,54 @@ void AvPxSnowCard_Step()
 			AvPxSnowCard_TellWaterFlow(true, (double)AvPxSnowProbe().x, (double)AvPxSnowProbe().z);
 		}
 	}
+
+	// (a run that counts the waves every N frames, -dev -rendercardwavescount=N: a developer's read-back, beside the probe's beat)
+	int const wavesEvery = AvPxCardMaterial_WavesCountAsked();
+
+	if (wavesEvery >= 10 && wavesEvery <= 300 && inputs.water && (card.frames % (long long)wavesEvery) == 0)
+	{
+		TellWaves(device);
+	}
+}
+
+namespace
+{
+	// THE WAVES BODIES MAKE, COUNTED, for a run that measures them (the waves on the water at the player's feet): how many texels of their picture stand off
+	// their water's level by more than half a millimetre, the most, and the sheet they lie on. A developer's read-back: asked by the probe's tell (below) and,
+	// with -dev -rendercardwavescount=N, every N frames (card_material.h)
+	void TellWaves(LPDIRECT3DDEVICE9 device)
+	{
+		std::vector<float> waves;
+
+		if (!device || !card.wavesStarted || !card.waves[card.wavesNow] || card.wavesSize <= 0)
+		{
+			return;
+		}
+
+		if (!ReadBack(device, card.waves[card.wavesNow], card.wavesSize, card.wavesSize, 4, &waves))
+		{
+			LogString("AvPx water waves: not told: their picture could not be read back");
+			return;
+		}
+
+		long long moved = 0;
+		float most = 0.0f;
+
+		for (size_t i = 0; i + 3u < waves.size(); i += 4u)
+		{
+			float const off = waves[i];
+
+			if (IsRealNumberFrom((double)off, -1.0e4, 1.0e4) && std::fabs(off) > 0.5f)
+			{
+				moved++;
+				most = std::max(most, std::fabs(off));
+			}
+		}
+
+		LogString("AvPx water waves: " + std::to_string(moved) + " of " + std::to_string((long long)card.wavesSize * (long long)card.wavesSize) +
+		          " texels stand off their water's level by over half a millimetre, the most " + std::to_string(most) + " mm; they lie on sheet " +
+		          std::to_string(card.wavesSheetStepped) + " (" + std::to_string(card.wavesSheetChanges) + " sheet changes so far)");
+	}
 }
 
 // THE DEVELOPER'S MEASURE (avpx_data.h; water_flow_tell.h has the sums and says what they are for). The one place the card's pictures are downloaded
@@ -1831,38 +1881,7 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 		}
 	}
 
-	// THE WAVES BODIES MAKE, for a run that measures them (the waves on the water at the player's feet): how many texels of their picture stand off their water's
-	// level by more than half a millimetre, the most, and the sheet they lie on. A developer's read-back, as the rest of this tell
-	if (card.wavesStarted && card.waves[card.wavesNow] && card.wavesSize > 0)
-	{
-		std::vector<float> waves;
-		bool const wavesTaken = ReadBack(device, card.waves[card.wavesNow], card.wavesSize, card.wavesSize, 4, &waves);
-
-		if (wavesTaken)
-		{
-			long long moved = 0;
-			float most = 0.0f;
-
-			for (size_t i = 0; i + 3u < waves.size(); i += 4u)
-			{
-				float const off = waves[i];
-
-				if (IsRealNumberFrom((double)off, -1.0e4, 1.0e4) && std::fabs(off) > 0.5f)
-				{
-					moved++;
-					most = std::max(most, std::fabs(off));
-				}
-			}
-
-			LogString("AvPx water waves: " + std::to_string(moved) + " of " + std::to_string((long long)card.wavesSize * (long long)card.wavesSize) +
-			          " texels stand off their water's level by over half a millimetre, the most " + std::to_string(most) + " mm; they lie on sheet " +
-			          std::to_string(card.wavesSheetStepped) + " (" + std::to_string(card.wavesSheetChanges) + " sheet changes so far)");
-		}
-		else
-		{
-			LogString("AvPx water waves: not told: their picture could not be read back");
-		}
-	}
+	TellWaves(device);
 
 	return true;
 }
