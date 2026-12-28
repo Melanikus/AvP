@@ -1425,6 +1425,8 @@ namespace
 		// and what each is sent. The launch words' and the level's own (its AVPXTAPS items, projload.cpp), together (AllAsked). Only for water by the flux (the taps'
 		// pass follows the flux's fall); asked without it, the log says why nothing pours
 		card.taps.clear();
+		AvPxWaterTaps::LaidNow().asked.clear();   // (nothing kept from the last level)
+		AvPxWaterTaps::LaidNow().laid.clear();
 		AvPxWaterColumn::Falls().clear();   // (the last level's columns are not this one's,
 		AvPxWaterColumn::Sinks().clear();   // nor its sinks)
 
@@ -1445,6 +1447,9 @@ namespace
 			}
 			else
 			{
+				AvPxWaterTaps::LaidNow().asked = asked;   // (kept for the developer's measure of the taps)
+				AvPxWaterTaps::LaidNow().laid = laid;
+
 				for (size_t t = 0; t < laid.size() && t < asked.size(); t++)
 				{
 					AvPxWaterTaps::Ask const &tap = asked[t];

@@ -366,7 +366,22 @@ namespace AvPxWaterTaps
 		double footY = 0.0;          // the floor it lands on (y down): the ground of the cell its own place is in when that cell has one, else the lowest of its cells' grounds
 		int footSheet = -1;          // the sheet that floor is a ground of (the sheets handed in: 0 the first); -1 with no foot. A piece drawn on the tap's water (its rings, its sink) reads that sheet's rows
 		double footX = 0.0, footZ = 0.0;   // where on that floor its water lands (world mm)
+		std::vector<size_t> places;  // the cells it pours onto or drains, the very list the picture is made from (a place: sheet x cells + cell), so a measure of the taps counts the cells the pass does
 	};
+
+	// WHAT LAYING THE TAPS FOUND, KEPT for the developer's measure (water_flow_tell.h AvPxFlow_TapLines): the taps asked and what Lay made of each, as the card was made with them. Made at the level's
+	// start where Lay is called, emptied with the card's lists; nothing here is read by the game itself
+	struct Kept
+	{
+		std::vector<Ask> asked;
+		std::vector<Laid> laid;
+	};
+
+	inline Kept &LaidNow()
+	{
+		static Kept kept;
+		return kept;
+	}
 
 	// A SOURCE'S TURN AS ITS OWN AXES: axes[i] is the tap's own x, y or z in the world (y down), from the turn's four fractions x, y, z, w, made 1 long. False when
 	// they are no turn: a part that is no real number from -2 to 2, or squares that do not add to 1 give or take 2% (the record's own rule, water_tap_record.h).
@@ -631,6 +646,7 @@ namespace AvPxWaterTaps
 			}
 
 			told.cells = (int)places.size();
+			told.places = places;
 
 			if (places.empty())
 			{
