@@ -3616,11 +3616,11 @@ bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)
 	return true;
 }
 
-int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin)
+int AvPxBuildUp_WaterSheetAt(double x, double y, double z, AvPxPlaceAsk const &ask)
 {
 	if (!waterMaterial || AvPxBuildUpModules.size() != 1 || !underCover.made)
 	{
-		return 0;
+		return -1;
 	}
 
 	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
@@ -3628,36 +3628,53 @@ int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin)
 
 	if (cells == 0 || m.cellSize <= 0 || m.open.size() != cells || m.groundY.size() != cells || underCover.has1.size() != cells || IsNaN(x) || IsNaN(z))
 	{
-		return 0;
+		return -1;
 	}
 
 	double const inX = std::floor((x - (double)m.originX) / (double)m.cellSize), inZ = std::floor((z - (double)m.originZ) / (double)m.cellSize);
 
 	if (IsNaN(inX) || !(inX >= 0.0) || IsNaN(inZ) || !(inZ >= 0.0) || !(inX < (double)m.cellsX) || !(inZ < (double)m.cellsZ))
 	{
-		return 0;
+		return -1;
 	}
 
 	size_t const c = (size_t)inZ * (size_t)m.cellsX + (size_t)inX;
+	// (a floor on sheet s is a ceiling's back where the card's lists give its cell no share of the rain, -1: card_material.h; told by a range, so a share that is no number is no back)
+	std::vector<std::vector<float> > const &lists = AvPxBuildUpCardInputs.cells;
+	auto const isBack = [&](size_t s)
+	{
+		return s < lists.size() && lists[s].size() == cells * 4u && IsRealNumberFrom(lists[s][c * 4u + 1u], -1.5f, -0.5f);
+	};
+	AvPxCellFloors floors;
 
-	// A SHEET A FLOOR, when the card was handed the floors (-dev -rendercardfloors): the cell's own stack, whichever sheets its floors lie on
+	// A SHEET A FLOOR, when the card was handed the floors (-dev -rendercardfloors): the cell's own stack, whichever sheets its floors lie on, by their real heights
 	size_t const sheets = (size_t)(floorsKept.floors.sheets > 0 ? floorsKept.floors.sheets : 0);
 
 	if (AvPxCardFloors_Asked() && floorsKept.made && sheets <= (size_t)kAvPxUnderCoverMostSheets && floorsKept.real.size() == sheets && floorsKept.floors.has.size() == sheets)
 	{
-		float floorY[kAvPxUnderCoverMostSheets];
+		floors.sheets = (int)sheets;
 
 		for (size_t s = 0; s < sheets; s++)
 		{
 			bool const there = floorsKept.floors.has[s].size() == cells && floorsKept.real[s].size() == cells && floorsKept.floors.has[s][c] != 0;
 
-			floorY[s] = there ? floorsKept.real[s][c] : kAvPxUnderCoverNoFloor;
+			floors.y[s] = there ? floorsKept.real[s][c] : kAvPxUnderCoverNoFloor;
+			floors.back[s] = there && isBack(s);
 		}
 
-		return AvPxUnderCover_SheetOfPoint(floorY, (int)sheets, y, margin);
+		return AvPxUnderCover_SheetOfAPlace(floors, y, ask);
 	}
 
-	return AvPxUnderCover_SheetOfPlace(m.open[c] != 0, (double)m.groundY[c], underCover.has1[c] != 0, y, margin);
+	// ELSE THE MAP'S TWO GROUNDS: the first face under the sky on sheet 0, and the ground under its cover on sheet 1 (its height as the build-up keeps it, with the water's
+	// unevenness of a few mm: it decides only for a place under both grounds)
+	bool const second = underCover.has1[c] != 0 && underCover.ground1.size() == cells;
+
+	floors.sheets = 2;
+	floors.y[0] = m.open[c] ? (float)m.groundY[c] : kAvPxUnderCoverNoFloor;
+	floors.back[0] = m.open[c] && isBack(0);
+	floors.y[1] = second ? underCover.ground1[c] : kAvPxUnderCoverNoFloor;
+	floors.back[1] = second && isBack(1);
+	return AvPxUnderCover_SheetOfAPlace(floors, y, ask);
 }
 
 bool AvPxBuildUp_DropsAway(double x, double z, double edgeY, double outX, double outZ)

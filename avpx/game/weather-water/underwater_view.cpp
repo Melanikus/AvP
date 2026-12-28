@@ -40,6 +40,7 @@
 #include "TextureManager.h"   // Tex_GetTexture: the water's own picture, for its average colour
 #include "water_tall.h"             // AvPxTall_FirstRow: where a sheet's rows start in the card's tall pictures
 #include "avpx_weather_buildup.h"   // AvPxCardWater_On, AvPxBuildUpModules: the card's water and the map it lies on (THE CARD'S WATER, below)
+#include "water_under_cover.h"      // AvPxPlaceAsk: the eye's own ask of the sheet of a place
 #include "snow_card_draw.h"         // AvPxSnowCard_Read, AvPxSnowCard_Cells: the card's depth and cells pictures, which the look reads the pool's level from
 #include "card_material.h"          // AvPxCardView_Mode: the card's test views (the flow, the speed), which the look stays out of
 #include "snow_tint.h"              // AvPxSnowAlphaTest_On: the colour test view, which the look stays out of
@@ -954,8 +955,35 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	// of a doorway, the pixels over the room's side read the outside level flat where the drawn surface is the join's ramp: off by at most the ramp's fall that
 	// far in (tens of mm), on part of the screen. Picking per pixel would need both sheets' pictures here. (2) On two sheets a floor under cover that is on
 	// neither (a third floor) asks the first sheet and reads dry; with a sheet a floor the eye's own floor answers.
-	double const kEyeUnderAGround = 50.0;
-	int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], kEyeUnderAGround);
+	// The eye's own ask of the one rule (water_under_cover.h AvPxUnderCover_SheetOfAPlace): 50 mm of slack, an eye under every floor in the lowest one's water, and a
+	// ceiling's back passed over (an eye at the top of a room flooded to its ceiling is in the room's water, not the roof's back read dry; an eye over a back's undrawn water is
+	// in the room's under it, which stands under the roof, so not under water). A sheet that is none (-1): the first sheet's (CardWaterPictures)
+	AvPxPlaceAsk eyeAsk;
+
+	eyeAsk.slack = 50.0;
+	eyeAsk.underAllTakesLowest = true;
+	eyeAsk.backsCount = false;
+
+	int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], eyeAsk);
+
+	// THE EYE'S SHEET, SAID WHEN IT CHANGES (a developer's line, for the runs that compare the look before and after a change to the sheet of a place): the sheet the
+	// eye's cell gives (-1: none, read as the first sheet's), with the eye's place, the first kMostEyeSheetLines times it changes in a run
+	{
+		static int const kMostEyeSheetLines = 20;
+		static int saidEyeSheet = -2, eyeSheetLines = 0;
+
+		if (eyeSheet != saidEyeSheet && eyeSheetLines < kMostEyeSheetLines)
+		{
+			char line[200];
+
+			_snprintf(line, sizeof(line) - 1, "AvPx under the water: the eye is in sheet %d's water, at %.0f %.0f %.0f (change %d; the first %d are said)", eyeSheet, eye[0], eye[1], eye[2],
+				eyeSheetLines + 1, kMostEyeSheetLines);
+			line[sizeof(line) - 1] = 0;
+			LogString(line);
+			saidEyeSheet = eyeSheet;
+			eyeSheetLines++;
+		}
+	}
 	bool const cardLook = !any && cardWater && !measuredView && CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows, eyeSheet);
 
 	if (cardLook != wasFromCard)
