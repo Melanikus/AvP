@@ -668,7 +668,7 @@ struct AvPxFlowTapMemory
 	double volume = 0.0;      // m3 under the sky and under cover at the last tell
 };
 
-inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double cellMm, double stepSeconds, long long steps, unsigned version, AvPxFlowSheets const &sIn, AvPxFlowTotals const &totals,
+inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double cellMm, double stepSeconds, long long steps, unsigned mapVersion, AvPxFlowSheets const &sIn, AvPxFlowTotals const &totals,
 	std::vector<AvPxWaterTaps::Ask> const &asked, std::vector<AvPxWaterTaps::Laid> const &laid, AvPxFlowTapMemory *memory)
 {
 	std::vector<std::string> lines;
@@ -791,7 +791,7 @@ inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double
 		balance += std::to_string(shared) + " cells are under more than one tap: counted once, as the pass does; ";
 	}
 
-	if (!memory->had || memory->version != version || steps < memory->steps)
+	if (!memory->had || memory->version != mapVersion || steps < memory->steps)
 	{
 		balance += "no tell before";
 	}
@@ -806,7 +806,7 @@ inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double
 
 	lines.push_back(balance);
 	memory->had = true;
-	memory->version = version;
+	memory->version = mapVersion;
 	memory->steps = steps;
 	memory->volume = volume;
 	return lines;
