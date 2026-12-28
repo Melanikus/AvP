@@ -2574,6 +2574,13 @@ namespace
 		card.capMm = waterMaterial ? (float)numbers.capMm : 0.0f;
 		card.waveMm = waterMaterial ? (float)(AvPxCardMaterial_WaveAsked() >= 0.0 ? AvPxCardMaterial_WaveAsked() : numbers.waveMm) : 0.0f;   // the launch word's, else the table's
 		card.shallowCover = waterMaterial ? (float)((AvPxCardMaterial_ClearAsked() >= 0.0 ? AvPxCardMaterial_ClearAsked() : numbers.shallowPercent) / 100.0) : 0.0f;   // the launch word's, else the table's
+
+		// THE WATER'S NUMBERS IN FORCE, said once a level: what the launch words, the level's own settings (flood_settings.h) or the table gave, so a run's log shows which
+		if (waterMaterial)
+		{
+			LogString("AvPx card material: the water's numbers in force: a moving body's bump " + std::to_string((int)card.waveMm) + " mm, the shallowest water hides " + std::to_string((int)(card.shallowCover * 100.0f + 0.5f)) + "% of its floor, the friction's n " + std::to_string(card.fluxRoughness)
+			          + ", the floor shakes " + std::to_string((int)AvPxCardMaterial_Shake(kAvPxCardMaterialWater)) + " pixels at a metre, the sky's mirror " + std::to_string((int)AvPxCardMaterial_Mirror(kAvPxCardMaterialWater)) + "%");
+		}
 		card.cellMm = (float)m.cellSize;
 		card.leastY = (double)levelLeastY;
 		card.mostY = (double)levelMostY;

@@ -222,14 +222,19 @@ inline double AvPxCardMaterial_BackKeeps(double stepSeconds)
 // together never ask for more than it holds. The water's own numbers come to a sixth (10 m/s, 1/60 s, a 1 m cell)
 double const kAvPxCardMostSpeedShare = 0.25;
 
-// THE FRICTION'S ROUGHNESS FOR A TEST, -dev -rendercardroughness=N (Manning's n, 0.010 to 0.100: "0.013", "0.03", "0.1"; anything else leaves the table's, and the log says why). -1: not asked
+// THE FRICTION'S ROUGHNESS, Manning's n: the least and the most the word (-dev -rendercardroughness=N) and the level's record (flood_settings.h, in thousandths) take
+double const kAvPxCardLeastRoughness = 0.010;
+double const kAvPxCardMostRoughness = 0.100;
+
+// THE FRICTION'S ROUGHNESS FOR A TEST, -dev -rendercardroughness=N (Manning's n, kAvPxCardLeastRoughness to kAvPxCardMostRoughness: "0.013", "0.03", "0.1"; anything else leaves the table's, and the log says why). -1: not asked
 inline double &AvPxCardMaterial_RoughnessAsked()
 {
 	static double roughness = -1.0;
 	return roughness;
 }
 
-// reads N: "0." and one to three digits (or "0.1"), then a space, a tab or the end, held between 0.010 and 0.100; false, and nothing set, for anything else
+// reads N: "0." and one to three digits (or "0.1"), then a space, a tab or the end, held between kAvPxCardLeastRoughness and kAvPxCardMostRoughness, each with half a thousandth to spare
+// (the digits are read as a sum of places, so the edge itself must not be lost to it); false, and nothing set, for anything else
 inline bool AvPxCardMaterial_ReadRoughness(const char *text, double *value)
 {
 	if (!text || text[0] != '0' || text[1] != '.')
@@ -249,7 +254,7 @@ inline bool AvPxCardMaterial_ReadRoughness(const char *text, double *value)
 
 	char const end = text[2 + digits];
 
-	if (digits == 0 || (end != '\0' && end != ' ' && end != '\t') || number < 0.0095 || number > 0.1005)
+	if (digits == 0 || (end != '\0' && end != ' ' && end != '\t') || number < kAvPxCardLeastRoughness - 0.0005 || number > kAvPxCardMostRoughness + 0.0005)
 	{
 		return false;
 	}

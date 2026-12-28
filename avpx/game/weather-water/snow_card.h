@@ -4,14 +4,15 @@
 // cell (avpx/renderer/shared/snow_card_draw.cpp), from what the build-up sends once a level (AvPxBuildUpCard, avpx_weather_buildup.h) and the steps it
 // counts each frame. Nothing comes back from the card. The processor's own steps still run beside it, as the reference: a small view in the screen's
 // corner shows the card's snow, and in a colour where it and the processor's differ (a difference is a bug, seen).
-// -dev -rendersnowcard starts with it on (winmain.cpp); off, the snow is exactly as before.
+// ON BY DEFAULT since 2026-12-27, with the cut (snow_cover.h: the cut's ground reads the card's pictures); -dev -rendersnowcover=map or =stencil put both off, and -dev -rendersnowcard
+// puts it on again with the little map (winmain.cpp). A level with no weather has no build-up to send up, so nothing of the card runs for it.
 
 #ifndef SNOW_CARD_H
 #define SNOW_CARD_H
 
 inline bool &AvPxSnowCard_On()
 {
-	static bool on = false;
+	static bool on = true;
 	return on;
 }
 

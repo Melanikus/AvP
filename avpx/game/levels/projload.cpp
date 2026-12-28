@@ -133,6 +133,7 @@
 #include "avpx_data.h"   // AvPx's own data in a level, AVPXDATA (Frost 2026-11-29)
 #include "avpx_weather_ask.h"   // what the run asked of the weather (the rain and snow proof of concept)
 #include "weather_settings.h"   // the level's own weather record: its writer, its hostile reader (the rain and snow proof of concept)
+#include "flood_apply.h"        // the level's flood and snow settings (AVPXFLOD): its hostile reader and the apply that puts them on the game (flood_settings.h)
 #include "water_taps.h"         // the level's own water sources and drains (water_tap_record.h's items), made the flood's asks (FromTap)
 #include "avpx_data_rules.h"   // the AVPXDATA readers' checks, with no game around them (a unit test reaches them: tests/avpx_data_rules_test.cpp)
 #include "sun_light.h"   // the sky a level chose, taken off at the next level's read (SunLight_GiveBackSky; added 2026-12-06 for the AvP port)
@@ -4913,6 +4914,7 @@ const std::vector<std::string> &LevelSky_LaunchWordsTaken()
 // The level's AVPXSUNS record, as SunSettings::Read gave it, until it is put on once every record is read
 static SunSettings::Settings levelSun;
 static bool levelWeatherRead = false;   // the level's AVPXWTHR was read (TakeWeather)
+static bool levelFloodRead = false;     // the level's AVPXFLOD was read (TakeFlood)
 static bool levelSunRead = false;
 
 // An AVPXSUNS record: read by SunSettings::Read alone, which takes its bytes as hostile and holds every choice real (a bad one takes its
@@ -4949,6 +4951,36 @@ static void TakeWeather(char const *file, int record, char const *body, int byte
 	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + (read.kind == WeatherSettings::kSnow ? "snow" : (read.kind == WeatherSettings::kRain ? "rain" : "none"))
 	          + " on every module, build-up x" + std::to_string(read.buildUp) + ", " + std::to_string(read.crystalShare) + " in every hundred flakes single crystals, " + std::to_string(reading.fellBack)
 	          + " of its choices took their default" + (reading.fellBack ? std::string(" (the first: ") + reading.firstBad + ")" : std::string()));
+}
+
+// AVPXFLOD, the level's flood and snow settings (flood_settings.h; added 2026-12-27 for the AvP port): the first record the reader reads is the level's own; a second is left out, and
+// so is one the reader refuses whole. Each of its fields that is not -1 is put on the game as its launch word puts it (flood_apply.h Apply), no -dev needed; a word that was taken
+// wins for its own field; the level's end gives them back (AvPxData_ForgetLevel)
+static void TakeFlood(char const *file, int record, char const *body, int bytes)
+{
+	std::string const what = "AVPXFLOD, the level's flood and snow settings";
+
+	if (levelFloodRead)
+	{
+		LeftOut(file, record, what, "a level has one flood and snow record, and it was read already");
+		return;
+	}
+
+	FloodSettings::Settings read;
+	FloodSettings::Reading const reading = FloodSettings::Read(reinterpret_cast<const unsigned char *>(body), bytes, &read);
+
+	if (!reading.read)
+	{
+		LeftOut(file, record, what, reading.why);
+		return;
+	}
+
+	int const set = FloodApply::Apply(read);
+
+	levelFloodRead = true;
+	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, " + (read.material == kAvPxCardMaterialWater ? "water" : "snow") + " as the card's material, "
+	          + std::to_string(set) + " of its settings put on the game (the rest are the game's own, or a launch word's), " + std::to_string(reading.fellBack) + " of its fields took the game's own"
+	          + (reading.fellBack ? std::string(" (the first: ") + reading.firstBad + ")" : std::string()));
 }
 
 // AVPXTAPS, the level's water sources and drains (water_tap_record.h; added 2026-12-27 for the AvP port): one item a tap, born packed. Each item is read as hostile
@@ -5461,6 +5493,8 @@ void AvPxData_ForgetLevel()
 	SunLight_GiveBackSky();
 	levelSunRead = false;   // and the last level's own sun forgotten (TakeSun reads the next one's)
 	levelWeatherRead = false;   // and its weather (TakeWeather reads the next one's)
+	FloodApply::PutBack();      // and its flood and snow settings given back, the game's as they were before it (TakeFlood puts the next one's on)
+	levelFloodRead = false;
 	levelTaps = WaterTapRecord::Level();   // and its water sources and drains (TakeTap reads the next one's), taken off the flood
 	levelTapRecords.clear();
 	levelTapItems.clear();
@@ -5646,6 +5680,7 @@ void AvPxData_ReadLevel(RIFFHANDLE level)
 				case 'Y': TakeSystem(file, found.record, found.body, found.bytes); break;
 				case 'H': TakeShip(file, found.record, found.body, found.bytes); break;
 				case 'T': TakeWeather(file, found.record, found.body, found.bytes); break;
+				case 'L': TakeFlood(file, found.record, found.body, found.bytes); break;
 				case 'A': TakeTap(file, found.record, found.item, found.body, found.bytes); break;
 				case 'P': TakeParent(level, file, found.record, found.item, found.version, found.body, found.bytes); break;
 				default: LeftOut(file, found.record, found.what, found.why); break;
@@ -5929,6 +5964,7 @@ void AvPxData_ReadWaterAgain(char const *data, int bytes)
 				case 'S': break;   // and the level's own sun is AvPxData_ReadSkyAgain's
 				case 'Y': break;   // and so is its star system
 				case 'T': break;   // the level's weather is read at the load only (a level's end takes it off)
+				case 'L': break;   // and so are its flood and snow settings
 				case 'A': break;   // and so are its water sources and drains
 				case 'H': break;   // and the ships are AvPxData_ReadShipsAgain's (they were said left out here, with no reason, until 2026-12-14)
 				case 'P': break;   // and the Set Parent links stay as the load read them: the game's objects are made already
