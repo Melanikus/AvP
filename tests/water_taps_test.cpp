@@ -165,6 +165,7 @@ int main()
 		tap.y = 500.0;         // well under every ground
 		Check(Lay(4, 4, 0.0, 0.0, 1000.0, two, { tap }, &taps, &laid) && laid[0].cells == 0 && laid[0].noGround == 1 && !Any(taps), "a source under every ground pours nothing, and the cell is counted");
 		Check(!laid[0].hasFoot && laid[0].footSheet == -1, "and it has no foot, so no sheet (-1)");
+		Check(laid[0].dry.size() == 1 && laid[0].dry[0] == 5u, "and its dry cell is named (5: x 1, z 1), so the start can say what lies under it");
 
 		// three sheets: the roof (0), a shop floor at y 0 (1), a cellar at y 3000 (2): a drain in the cellar takes from the cellar's sheet
 		std::vector<std::vector<float> > const three = { Sheet(4, 4, -3000.0f), Sheet(4, 4, 0.0f, 0.0f), Sheet(4, 4, 3000.0f, 0.0f) };
