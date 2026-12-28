@@ -28,7 +28,7 @@ struct VS_OUTPUT
     float4 Position : POSITION;
     float4 Tex0     : TEXCOORD0;   // as it came
     float4 World    : TEXCOORD1;   // world x, y, z (lifted); the distance from the eye
-    float2 Down     : TEXCOORD2;
+    float3 Down     : TEXCOORD2;   // x, y: the floor's slope, as it came; z: 1 where the waves bodies make lie on this corner's sheet (the pixel's waves follow it)
     float  Pool     : TEXCOORD3;   // the water standing here before the slope's hold flattens it (mm): under 1 mm the pixel shader leaves the pixel out
     float  FloorY   : TEXCOORD4;   // the floor's own y here (mm, y down)
     float4 Water    : TEXCOORD5;   // x: the water's depth over this floor (mm); y, z: its flow along x and along z (mm of depth a step); w: the corner's kind
@@ -40,6 +40,7 @@ float4 Camera            : register(c7);    // the eye's x, y and z in the world
 float4 Pools             : register(c12);   // x: the widest a piece of the mesh is, mm: a corner lifts only that far inside a pool's outline
 float4 GroundRead        : register(c13);   // y: how far the corners lie over their floor, mm
 float4 Material          : register(c18);   // y: the film's most height, mm; z: the depth at which the pool's line is passed, mm
+float4 WavesSheet        : register(c24);   // the sheet the waves bodies make lie on (the player's: snowCardWaves.psh): x its number (under 0: every sheet), y its first row in the tall pictures
 float4 WavesPlace        : register(c19);   // the waves bodies make: x, y the world x and z of the picture's low corner; z 1 over its side, mm (0: none); w one texel of it
 float4 TallSize          : register(c21);   // the card's tall pictures: x 1 over their texels across; y 1 over their rows; z the rows from one sheet's first to the next's: the map's cells along z AND ONE (water_tall.h: an empty row lies between two sheets)
 float4 Film              : register(c23);   // the step's own numbers, as the card's step is sent them (snowCardFlux.psh Step: its y, z and w): x the step's seconds; y Manning's roughness; z the fastest water runs, mm a second
@@ -92,7 +93,11 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     // THE WAVES BODIES MAKE MOVE THE SURFACE ITSELF (floodSnowGround.vsh says why): only where water stands off its floor, by less where that is thin, never
     // under the floor. Read at a place held inside the picture, and counted for nothing outside it
     float2 onWaves = (In.Position.xz - WavesPlace.xy) * WavesPlace.z;
-    float inWaves = step(0.0f, onWaves.x) * step(0.0f, onWaves.y) * step(onWaves.x, 1.0f) * step(onWaves.y, 1.0f) * step(0.0000001f, WavesPlace.z);
+    // (the waves are made from one sheet's water, the player's: a corner takes them where its own place is on that sheet, or where its water stands at that
+    // sheet's water's level at its cell, the same pool through a doorway; a floor over or under the player's does not rise and fall with them: waterSurface.fxh)
+    float wavesHere = max(WaterNameOnSheet(In.Names.x, TallSize.z, WavesSheet.x),
+                          WaterSameLevelAs(DepthRead, Cells, cellX.x, cellZ.x, WavesSheet.y, TallSize.xy, floorY - lift) * step(0.0f, In.Names.x));
+    float inWaves = step(0.0f, onWaves.x) * step(0.0f, onWaves.y) * step(onWaves.x, 1.0f) * step(onWaves.y, 1.0f) * step(0.0000001f, WavesPlace.z) * wavesHere;
     float2 wt = saturate(onWaves) / max(WavesPlace.w, 0.000001f) - 0.5f;
     float2 wf = frac(wt);
     float2 wlow = (wt - wf + 0.5f) * WavesPlace.w;
@@ -146,7 +151,7 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     Out.Position = float4(dot(onList, ProjectionDown[0]), dot(onList, ProjectionDown[1]), dot(onList, ProjectionDown[2]), dot(onList, ProjectionDown[3]));
     Out.Tex0 = In.Tex0;
     Out.World = float4(place, length(place - Camera.xyz));
-    Out.Down = In.Down;
+    Out.Down = float3(In.Down, wavesHere);
     // WHAT THE PIXELS OF A FALL'S ROW GET, in the same three numbers a floor's pixels get, so one pixel shader draws both with no rule of its own for a fall:
     // the water standing there is the sheet's THICKNESS (for the pool's line, and as the depth); and its flow is WHAT GOES OVER THE BRINK, along the face's
     // flat way out, in the flow's own unit (mm of depth a step). Over the thickness that flow is the sheet's speed there (the film's on a wall, the faster

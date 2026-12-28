@@ -347,6 +347,7 @@ struct AvPxBuildUpCard
 	int wavesSize = 0;                          // the picture's texels a side; 0: none (not water, or no player yet)
 	int wavesOriginX = 0, wavesOriginZ = 0;     // world x, z of the low corner of its texel (0, 0)
 	int wavesShiftX = 0, wavesShiftZ = 0;       // texels the window moved since the card last took it
+	int wavesSheet = 0;                         // the sheet the waves lie on: the water round the player's feet (AvPxBuildUp_WaterSheetAt); 0 the first
 	double wavesOwed = 0.0;                     // seconds of waves the card hasn't stepped yet (held to a few steps: after a long frame the waves only lag)
 	std::vector<AvPxBuildUpCardBody> bodies;    // this frame's, at most kAvPxCardMostBodies
 	std::vector<AvPxWaterGlint> glints;         // WATER: this frame's lights that glint on it (water_glints.h): the burning flares nearest the player, at most

@@ -2221,6 +2221,218 @@ int main()
 			"the second sheet never reads the empty row over it nor anything past its last row: held between 5.5 / 9 and 8.5 / 9, a tap inside it unchanged");
 	}
 
+	printf("the waves bodies make lie on one sheet, the player's (a sheet a floor), by the game compiler's own code\n");
+	{
+		// THE WAVES' STEP READS ONE SHEET'S ROWS (snowCardWaves.psh AtMapCell: the cell held inside the map, then that sheet's first row added, c22): two sheets of
+		// 4 rows with the empty row between, 9 rows; the second sheet's first row is 5. A cell past the map's end is held to its last row, so a read never leaves the sheet
+		static char const *const wavesWrapper =
+			"#include \"snowCardWaves.psh\"\n"
+			"float4 Ask : register(c30);\n"
+			"float4 ask_main() : COLOR0\n"
+			"{\n"
+			"    return AtMapCell(Ask.xy);\n"
+			"}\n";
+		// WHICH CORNERS THE WAVES LIE ON (waterSurface.fxh WaterNameOnSheet): 1 for a corner whose own place is on the waves' sheet, or for every corner when the
+		// waves' sheet is under 0 (every sheet, as without a sheet a floor); else 0
+		static char const *const onSheetWrapper =
+			"#include \"waterSurface.fxh\"\n"
+			"float4 Ask : register(c0);\n"
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    float on = WaterNameOnSheet(Ask.x, Ask.y, Ask.z);\n"
+			"    return float4(on, on, on, 1.0f);\n"
+			"}\n";
+		ShaderListing wavesCode, onSheetCode;
+		ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
+		bool const wavesListed = CompiledListing(wavesWrapper, "ask_main", "ps_3_0", &wavesCode), onSheetListed = CompiledListing(onSheetWrapper, "vs_main", "vs_3_0", &onSheetCode);
+
+		Check(wavesListed && onSheetListed, "the waves' read and the corner's sheet are compiled by the game's compiler");
+
+		auto Is = [](float a, float b) { return fabsf(a - b) < 1e-6f; };
+		auto atCell = [&](float x, float z, float firstRow) -> float
+		{
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+			settings["c3"] = ListingNumbers{ 10.0f, 4.0f, 1.0f / 10.0f, 1.0f / 9.0f };
+			settings["c22"] = ListingNumbers{ firstRow, 0.0f, 0.0f, 0.0f };
+			settings["c30"] = ListingNumbers{ x, z, 0.0f, 0.0f };
+			return wavesListed && ShaderListing_Run(wavesCode, settings, noPictures, &registers, &why) ? registers["oC0"][1] : std::numeric_limits<float>::quiet_NaN();
+		};
+
+		Check(Is(atCell(3.0f, 2.0f, 0.0f), 2.5f / 9.0f) && Is(atCell(3.0f, 2.0f, 5.0f), 7.5f / 9.0f), "a cell of the first sheet reads its own row; of the second, that row on the second sheet (5 rows on)");
+		Check(Is(atCell(3.0f, 7.0f, 5.0f), 8.5f / 9.0f) && Is(atCell(3.0f, -2.0f, 5.0f), 5.5f / 9.0f), "a cell past the map's end, or before it, is held to the sheet's last or first row: the read stays on its sheet");
+
+		auto onSheet = [&](float name, float rowsASheet, float sheet) -> float
+		{
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+			settings["c0"] = ListingNumbers{ name, rowsASheet, sheet, 0.0f };
+			return onSheetListed && ShaderListing_Run(onSheetCode, settings, noPictures, &registers, &why) ? registers["o0"][0] : std::numeric_limits<float>::quiet_NaN();
+		};
+		float const none = std::numeric_limits<float>::quiet_NaN();
+
+		// (rows a sheet 5: the map's 4 cells along and the empty row. Sheet 0's rows are 0 to 3, sheet 1's 5 to 8, sheet 2's 10 to 13; a corner never names an
+		// empty row; a name is its row x 1024 + x)
+		Check(onSheet(6.0f * 1024.0f + 3.0f, 5.0f, 1.0f) == 1.0f && onSheet(5.0f * 1024.0f, 5.0f, 1.0f) == 1.0f && onSheet(8.0f * 1024.0f + 9.0f, 5.0f, 1.0f) == 1.0f,
+			"a corner whose place is on the waves' sheet has the waves (that sheet's first, middle and last rows)");
+		Check(onSheet(6.0f * 1024.0f + 3.0f, 5.0f, 0.0f) == 0.0f && onSheet(3.0f * 1024.0f, 5.0f, 1.0f) == 0.0f && onSheet(10.0f * 1024.0f, 5.0f, 1.0f) == 0.0f,
+			"a corner on another sheet has none (the second sheet's place with the waves on the first; the first's and the third's with them on the second)");
+		Check(onSheet(6.0f * 1024.0f + 3.0f, 5.0f, -1.0f) == 1.0f && onSheet(3.0f * 1024.0f, 5.0f, -1.0f) == 1.0f, "the waves' sheet under 0 is every sheet: every corner has them, as without a sheet a floor");
+		Check(onSheet(none, 5.0f, 1.0f) == 0.0f && onSheet(6.0f * 1024.0f, none, 1.0f) == 0.0f && onSheet(6.0f * 1024.0f, 5.0f, none) == 0.0f, "a number that is none, in any of the three, is no sheet: no waves");
+
+		// THE SAME WATER BY ITS LEVEL (waterSurface.fxh WaterSameLevelAs): a corner on another sheet takes the waves where the waves' sheet has water at its cell whose
+		// top stands within 50 mm of its own (a doorway's pool lies on two sheets at one level); a roof's or a cellar's water metres away does not. The picture: the
+		// waves' sheet is the second (first row 5), its cell (3, 2) a ground at y 1000 with 300 mm of water: its top at y 700 (y grows down)
+		static char const *const levelWrapper =
+			"#include \"waterSurface.fxh\"\n"
+			"sampler2D LevelRead : register(s0);\n"
+			"sampler2D LevelCells : register(s1);\n"
+			"float4 Ask : register(c0);\n"
+			"float4 Pictures : register(c1);\n"
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    float same = WaterSameLevelAs(LevelRead, LevelCells, Ask.x, Ask.y, Ask.z, Pictures.xy, Ask.w);\n"
+			"    return float4(same, same, same, 1.0f);\n"
+			"}\n";
+		ShaderListing levelCode;
+		bool const levelListed = CompiledListing(levelWrapper, "vs_main", "vs_3_0", &levelCode);
+		float poolDepth = 300.0f;
+		ListingSample const onePool = [&poolDepth](int sampler, float u, float v, float out[4])
+		{
+			int const x = (int)floorf(u * 10.0f), row = (int)floorf(v * 9.0f);
+			bool const thePool = x == 3 && row == 7;
+
+			out[0] = sampler == 0 ? (thePool ? poolDepth : 0.0f) : (thePool ? 1.0f : 0.0f);
+			out[1] = out[2] = 0.0f;
+			out[3] = sampler == 1 ? (thePool ? 1000.0f : 0.0f) : 0.0f;
+		};
+		auto sameLevel = [&](float cellX, float cellZ, float firstRow, float ownTop) -> float
+		{
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+			settings["c0"] = ListingNumbers{ cellX, cellZ, firstRow, ownTop };
+			settings["c1"] = ListingNumbers{ 1.0f / 10.0f, 1.0f / 9.0f, 0.0f, 0.0f };
+			return levelListed && ShaderListing_Run(levelCode, settings, onePool, &registers, &why) ? registers["o0"][0] : std::numeric_limits<float>::quiet_NaN();
+		};
+
+		Check(levelListed, "the same water by its level is compiled by the game's compiler");
+		Check(sameLevel(3.0f, 2.0f, 5.0f, 700.0f) == 1.0f && sameLevel(3.0f, 2.0f, 5.0f, 660.0f) == 1.0f && sameLevel(3.0f, 2.0f, 5.0f, 740.0f) == 1.0f,
+			"a corner whose water stands at the waves' water's level at its cell, or within 50 mm of it, is the same water: it takes the waves (a doorway's pool)");
+		Check(sameLevel(3.0f, 2.0f, 5.0f, -2300.0f) == 0.0f && sameLevel(3.0f, 2.0f, 5.0f, 3700.0f) == 0.0f && sameLevel(3.0f, 2.0f, 5.0f, 760.0f) == 0.0f,
+			"a roof's water 3 m over it, a cellar's 3 m under it, or one 60 mm off, is other water: no waves");
+		Check(sameLevel(4.0f, 2.0f, 5.0f, 700.0f) == 0.0f && sameLevel(3.0f, 2.0f, 0.0f, 700.0f) == 0.0f, "where the waves' sheet has no water at the cell (another cell, or the first sheet's rows): no waves");
+		poolDepth = 0.5f;
+		Check(sameLevel(3.0f, 2.0f, 5.0f, 999.5f) == 0.0f, "nor where it has less than a millimetre");
+		poolDepth = 300.0f;
+		Check(sameLevel(3.0f, 2.0f, 5.0f, none) == 0.0f && sameLevel(none, 2.0f, 5.0f, 700.0f) == 0.0f, "a top or a cell that is none is no water: no waves");
+		float poolGround = 1000.0f;
+		ListingSample const onePoolGround = [&poolGround](int sampler, float u, float v, float out[4])
+		{
+			int const x = (int)floorf(u * 10.0f), row = (int)floorf(v * 9.0f);
+			bool const thePool = x == 3 && row == 7;
+
+			out[0] = sampler == 0 ? (thePool ? 300.0f : 0.0f) : (thePool ? 1.0f : 0.0f);
+			out[1] = out[2] = 0.0f;
+			out[3] = sampler == 1 ? (thePool ? poolGround : 0.0f) : 0.0f;
+		};
+		auto sameLevelOnGround = [&](float ground) -> float
+		{
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+			poolGround = ground;
+			settings["c0"] = ListingNumbers{ 3.0f, 2.0f, 5.0f, 700.0f };
+			settings["c1"] = ListingNumbers{ 1.0f / 10.0f, 1.0f / 9.0f, 0.0f, 0.0f };
+			float const got = levelListed && ShaderListing_Run(levelCode, settings, onePoolGround, &registers, &why) ? registers["o0"][0] : std::numeric_limits<float>::quiet_NaN();
+			poolGround = 1000.0f;
+			return got;
+		};
+
+		Check(sameLevelOnGround(none) == 0.0f && sameLevelOnGround(1.0e9f) == 0.0f, "a ground that is none, or the empty row's far mark, at the waves' cell: no waves, and the answer is a number");
+
+		// THE GROUNDS A SHEET (snowPools.fxh WaterWavesHere): a corner of the draw of one sheet takes the waves when that draw's sheet is the waves' (its first row the
+		// waves' sheet's), or when its water stands at the waves' sheet's water's level at its cell (a doorway's pool); else none. The same picture as above
+		static char const *const groundWrapper =
+			"#include \"snowPools.fxh\"\n"
+			"sampler2D LevelRead : register(s0);\n"
+			"sampler2D LevelCells : register(s1);\n"
+			"float4 Ask : register(c0);\n"
+			"float4 Rows : register(c1);\n"
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    float here = WaterWavesHere(LevelRead, LevelCells, Ask.xy, float2(10.0f, 4.0f), Rows.x, Rows.y, float2(1.0f / 10.0f, 1.0f / 9.0f), Ask.z);\n"
+			"    return float4(here, here, here, 1.0f);\n"
+			"}\n";
+		ShaderListing groundCode;
+		bool const groundListed = CompiledListing(groundWrapper, "vs_main", "vs_3_0", &groundCode);
+		// (asked at the corner's place on the map, 0 to 1 across its 10 by 4 cells; a cell's middle is (x + 0.5) / 10, (z + 0.5) / 4)
+		auto groundHereAt = [&](float u, float v, float ownTop, float drawRow, float wavesRow) -> float
+		{
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+			settings["c0"] = ListingNumbers{ u, v, ownTop, 0.0f };
+			settings["c1"] = ListingNumbers{ drawRow, wavesRow, 0.0f, 0.0f };
+			return groundListed && ShaderListing_Run(groundCode, settings, onePool, &registers, &why) ? registers["o0"][0] : std::numeric_limits<float>::quiet_NaN();
+		};
+		auto groundHere = [&](float cellX, float cellZ, float ownTop, float drawRow, float wavesRow) -> float { return groundHereAt((cellX + 0.5f) / 10.0f, (cellZ + 0.5f) / 4.0f, ownTop, drawRow, wavesRow); };
+
+		Check(groundListed, "the grounds a sheet's waves rule is compiled by the game's compiler");
+		Check(groundHere(4.0f, 2.0f, 9999.0f, 5.0f, 5.0f) == 1.0f && groundHere(0.0f, 0.0f, -3000.0f, 0.0f, 0.0f) == 1.0f, "the draw of the waves' own sheet has them everywhere, dry cell or not");
+		Check(groundHere(3.0f, 2.0f, 700.0f, 0.0f, 5.0f) == 1.0f && groundHere(3.0f, 2.0f, -2300.0f, 0.0f, 5.0f) == 0.0f,
+			"another sheet's draw has them where its water is at the waves' water's level (a doorway's pool), not where it is 3 m over it");
+		Check(groundHere(3.0f, 2.0f, 700.0f, none, 5.0f) == 1.0f && groundHere(3.0f, 2.0f, -2300.0f, none, 5.0f) == 0.0f && groundHere(3.0f, 2.0f, none, 0.0f, 5.0f) == 0.0f,
+			"a draw's row that is none counts as another sheet (the level decides); a top that is none: none");
+
+		// A DOORWAY'S LINE (the default's two grounds are shared out cell by cell, so where they meet is a cell's side): each mesh has a corner at the same place on
+		// the line. The waves' sheet's corner takes them by its sheet; the other's must too, by the level of the pool beside it, though the cell that floor() picks
+		// may be the room's side, whose first sheet is the roof: so the four cells nearest the corner are asked. The pool is cell (3, 2) of the waves' sheet
+		Check(groundHereAt(0.4f, 2.5f / 4.0f, 700.0f, 5.0f, 5.0f) == 1.0f && groundHereAt(0.4f, 2.5f / 4.0f, 700.0f, 0.0f, 5.0f) == 1.0f,
+			"two corners at one place on a line along z (x on the side between cells 3 and 4): the waves' sheet's and the room's both take the waves");
+		Check(groundHereAt(0.35f, 0.75f, 700.0f, 5.0f, 5.0f) == 1.0f && groundHereAt(0.35f, 0.75f, 700.0f, 0.0f, 5.0f) == 1.0f,
+			"and on a line along x (z on the side between cells 2 and 3): both take them");
+		Check(groundHereAt(0.4f, 2.5f / 4.0f, -2300.0f, 0.0f, 5.0f) == 0.0f && groundHereAt(0.75f, 2.5f / 4.0f, 700.0f, 0.0f, 5.0f) == 0.0f,
+			"a roof over the line, or a corner far from the pool, still takes none");
+
+		// RIGHT AFTER THE WAVES' SHEET CHANGED (snowCardWaves.psh WavesKeptAcrossTheChange, Sheet.x the new sheet's first row, .y the old's): a texel keeps its waves only
+		// where both sheets have water at its cell, at one level within 50 mm (a doorway's pool); anywhere else it starts at rest. Sheet 0's rows 0 to 3, sheet 1's 5 to 8
+		static char const *const keptWrapper =
+			"#include \"snowCardWaves.psh\"\n"
+			"float4 Ask : register(c30);\n"
+			"float4 ask_main() : COLOR0\n"
+			"{\n"
+			"    float kept = WavesKeptAcrossTheChange(Ask.xy);\n"
+			"    return float4(kept, kept, kept, kept);\n"
+			"}\n";
+		ShaderListing keptCode;
+		bool const keptListed = CompiledListing(keptWrapper, "ask_main", "ps_3_0", &keptCode);
+		struct TwoPools { float groundA, depthA, groundB, depthB; };
+		auto kept = [&](TwoPools p) -> float
+		{
+			ListingSample const pools = [p](int sampler, float u, float v, float out[4])
+			{
+				int const x = (int)floorf(u * 10.0f), row = (int)floorf(v * 9.0f);
+				bool const a = x == 3 && row == 2, b = x == 3 && row == 7;   // (cell (3, 2) on the first sheet, and on the second)
+
+				out[0] = sampler == 1 ? (a ? p.depthA : (b ? p.depthB : 0.0f)) : ((a || b) ? 1.0f : 0.0f);
+				out[1] = out[2] = 0.0f;
+				out[3] = sampler == 2 ? (a ? p.groundA : (b ? p.groundB : 0.0f)) : 0.0f;
+			};
+			std::map<std::string, ListingNumbers> settings, registers;
+			std::string why;
+			settings["c3"] = ListingNumbers{ 10.0f, 4.0f, 1.0f / 10.0f, 1.0f / 9.0f };
+			settings["c22"] = ListingNumbers{ 5.0f, 0.0f, 1.0f, 0.0f };
+			settings["c30"] = ListingNumbers{ 3.0f, 2.0f, 0.0f, 0.0f };
+			return keptListed && ShaderListing_Run(keptCode, settings, pools, &registers, &why) ? registers["oC0"][0] : std::numeric_limits<float>::quiet_NaN();
+		};
+
+		Check(keptListed, "the waves' keep across a sheet change is compiled by the game's compiler");
+		Check(kept({ 1000.0f, 300.0f, 1020.0f, 320.0f }) == 1.0f && kept({ 1000.0f, 300.0f, 1000.0f, 340.0f }) == 1.0f,
+			"a doorway's pool: both sheets wet at the texel's cell, their tops within 50 mm (700 and 700; 700 and 660): the waves go on");
+		Check(kept({ 1000.0f, 300.0f, 4000.0f, 300.0f }) == 0.0f && kept({ 1000.0f, 300.0f, 1000.0f, 0.0f }) == 0.0f && kept({ 1000.0f, 0.0f, 1000.0f, 300.0f }) == 0.0f,
+			"another floor's water 3 m under, the new sheet dry there, or the old one dry: the texel starts at rest");
+		Check(kept({ none, 300.0f, 1000.0f, 300.0f }) == 0.0f && kept({ 1000.0f, none, 1000.0f, 300.0f }) == 0.0f && kept({ 1000.0f, 300.0f, 1.0e9f, 300.0f }) == 0.0f,
+			"a ground or a depth that is none, or the empty row's far mark: at rest, and a number");
+	}
+
 	printf("the one water surface: a corner reads the four places it names\n");
 	{
 		// waterSurface.fxh as the surface's vertex shader calls it. c0: the four names; c1: the shares toward x and toward z, the floor's y, the reach; c2: 1 over the

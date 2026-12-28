@@ -51,6 +51,8 @@
 #include "water_flow_tell.h"  // the measure itself: the card's water and flux added up, against a weir
 #include "water_tall.h"       // the tall picture: where each sheet lies in it, and a place's name on the card
 #include "water_taps.h"       // the water sources and drains: whether the level's picture holds any (AvPxWaterTaps::Any)
+#include "real_numbers.h"     // IsRealNumberFrom, by the bits (the game is built with /fp:fast): the waves read back by the probe
+#include "shadow_shoot_sums.h" // Shoot_HalfFloat: a 16-bit float of a picture read back widened (its rows in tests/shadow_shoot_test.cpp)
 #include "water_under_cover.h" // the ghosts' sources: which cell each cell with no floor on its sheet is the copy of
 #include "flood_snow_view.h"  // kFloodSnowMostCellsAside
 #include "module.h"   // what kshape.h needs first
@@ -99,6 +101,8 @@ namespace
 		bool wavesRefused = false;            // the card wouldn't make them, or the pass didn't load (said once): no waves
 		bool wavesSmooth = false;             // the card blends their format between texels (else the drawing reads them by the nearest: rings in 6 cm steps up close)
 		bool wavesInVertex = false;           // a vertex shader can read their format (the ground's corners then rise and fall with them; else only its light)
+		int wavesSheetStepped = 0;            // the sheet the waves were made on at the last step TAKEN (snowCardWaves.psh Sheet.y): the drawing lays them on its water
+		int wavesSheetChanges = 0;            // how many times they moved to another sheet (said for the first few)
 		IDirect3DTexture9 *shed = nullptr;    // the snow shed over each lip's edge in the last step, mm a second: the dusty stream's flow (R32F, on the card alone; snowCardShed.psh)
 		bool shedMade = false;                // shed holds a step's flow (none before the first step after a start)
 		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
@@ -404,14 +408,23 @@ namespace
 	// A PICTURE THE CARD WROTE, COPIED OFF IT, for the developer's measure alone (the top of this file; water_flow_tell.h says what it is for): x by z texels of
 	// `numbers` 32-bit numbers each (1 or 4), row by row into `into`. False, and nothing, for a picture of another size or format than asked, or when the card
 	// refuses any step of it
+	// (four numbers a texel of 16-bit floats, the waves' picture where the card blends it, WavesFormat, are read the same way, each widened: Shoot_HalfFloat; a
+	// number whose size bits are all set, endless or no number, is given as -1e30, which no measure takes for a real one)
 	bool ReadBack(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *from, int x, int z, int numbers, std::vector<float> *into)
 	{
-		D3DFORMAT const format = numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F;
 		D3DSURFACE_DESC is;
 
 		into->clear();
 
-		if (!device || !from || x < 1 || z < 1 || (numbers != 1 && numbers != 4) || FAILED(from->GetLevelDesc(0, &is)) || is.Width != (UINT)x || is.Height != (UINT)z || is.Format != format)
+		if (!device || !from || x < 1 || z < 1 || (numbers != 1 && numbers != 4) || FAILED(from->GetLevelDesc(0, &is)) || is.Width != (UINT)x || is.Height != (UINT)z)
+		{
+			return false;
+		}
+
+		bool const halves = numbers == 4 && is.Format == D3DFMT_A16B16G16R16F;
+		D3DFORMAT const format = halves ? D3DFMT_A16B16G16R16F : (numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F);
+
+		if (is.Format != format)
 		{
 			return false;
 		}
@@ -426,16 +439,30 @@ namespace
 
 			if (SUCCEEDED(copy->LockRect(&locked, NULL, D3DLOCK_READONLY)))
 			{
-				size_t const row = (size_t)x * (size_t)numbers * sizeof(float);
+				size_t const values = (size_t)x * (size_t)numbers;
+				size_t const row = values * (halves ? sizeof(unsigned short) : sizeof(float));
 
 				// (a row shorter than the picture's is no picture of ours: nothing is copied past what the card says it gave)
 				if (locked.pBits && locked.Pitch > 0 && (size_t)locked.Pitch >= row)
 				{
-					into->resize((size_t)x * (size_t)z * (size_t)numbers);
+					into->resize(values * (size_t)z);
 
 					for (int r = 0; r < z; r++)
 					{
-						memcpy(into->data() + (size_t)r * (size_t)x * (size_t)numbers, (const uint8_t *)locked.pBits + (size_t)r * (size_t)locked.Pitch, row);
+						const uint8_t *const line = (const uint8_t *)locked.pBits + (size_t)r * (size_t)locked.Pitch;
+
+						if (!halves)
+						{
+							memcpy(into->data() + (size_t)r * values, line, row);
+							continue;
+						}
+
+						unsigned short const *const half = (unsigned short const *)line;
+
+						for (size_t i = 0; i < values; i++)
+						{
+							(*into)[(size_t)r * values + i] = ((half[i] >> 10) & 31) == 31 ? -1.0e30f : Shoot_HalfFloat(half[i]);
+						}
 					}
 
 					done = true;
@@ -449,6 +476,8 @@ namespace
 		if (onCard) { onCard->Release(); }
 		return done;
 	}
+
+	void TellWaves(LPDIRECT3DDEVICE9 device);   // (the waves counted: made below, beside the probe's tell)
 
 	// THE ROWS OF EVERY PICTURE OF THE MAP: all the sheets', and an empty row between two (water_tall.h). With one sheet, the map's cells along z
 	int TallRows()
@@ -1287,6 +1316,13 @@ IDirect3DTexture9 *AvPxSnowCard_Flux()
 	return (AvPxSnowCard_On() && card.readMade && card.fluxOn) ? card.flux : nullptr;
 }
 
+// THE SHEET THE WAVES LIE ON, as the card last stepped them (the player's, or the first when the card does not hold the player's): the drawing lays them on that sheet's
+// floors alone (flood_snow_draw.cpp; waterSurface.fxh WaterNameOnSheet)
+int AvPxSnowCard_WavesSheet()
+{
+	return card.wavesSheetStepped;
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth, bool *inVertex)
 {
 	bool const there = AvPxSnowCard_On() && card.readMade && card.wavesStarted && card.waves[card.wavesNow] != nullptr;
@@ -1550,7 +1586,7 @@ void AvPxSnowCard_Step()
 		{
 			AvPxBuildUpModule const &map = AvPxBuildUpModules[0];
 			float const side = (float)map.cellSize;
-			float numbers[21][4] = {};
+			float numbers[22][4] = {};
 			numbers[20][0] = inputs.waveMm >= 0.0f && inputs.waveMm <= (float)kAvPxCardMostWaveMm ? inputs.waveMm : 0.0f;   // c21, the bump a moving body carries, mm (held to its range here too)
 			numbers[20][1] = (float)kAvPxCardMostWaveMm;   // and the most a bump or a texel of the wave picture may be, mm: the shader holds both by this one number
 			numbers[0][0] = (float)inputs.wavesOriginX;
@@ -1564,8 +1600,24 @@ void AvPxSnowCard_Step()
 			numbers[2][0] = (float)card.cellsX;
 			numbers[2][1] = (float)card.cellsZ;
 			numbers[2][2] = card.cellsX > 0 ? 1.0f / (float)card.cellsX : 0.0f;
-			numbers[2][3] = TallRows() > 0 ? 1.0f / (float)TallRows() : 0.0f;   // (1 over the card's pictures' ROWS: they hold every sheet, and the waves read the first's)
-			size_t const bodies = inputs.bodies.size() < (size_t)kAvPxCardMostBodies ? inputs.bodies.size() : (size_t)kAvPxCardMostBodies;
+			numbers[2][3] = TallRows() > 0 ? 1.0f / (float)TallRows() : 0.0f;   // (1 over the card's pictures' ROWS: they hold every sheet, and the waves read one, below)
+			// THE SHEET THE WAVES LIE ON (snowCardWaves.psh Sheet, c22): the player's (AvPxBuildUpCard wavesSheet), when the card holds it; else the first, and no body
+			// pushes. WHEN IT CHANGES the first step taken after compares the two sheets' water a texel at a time (WavesKeptAcrossTheChange): a doorway's pool keeps its
+			// ripples, other water starts at rest. The change waits for a step TAKEN (a frame may take none), and compares the sheet of the last step taken with the newest
+			// (water_tall.h AvPxTall_WavesSheetsForAStep: which rows, whether to compare, whether to start again; its rows in tests/water_tall_test.cpp)
+			AvPxTallWavesSheets const wavesSheets = AvPxTall_WavesSheetsForAStep(card.cellsZ, card.sheets, inputs.wavesSheet, card.wavesSheetStepped, card.wavesStarted);
+			bool const wavesSheetHeld = wavesSheets.held;
+			int const wavesSheetNow = wavesSheetHeld ? inputs.wavesSheet : 0;
+
+			if (wavesSheets.restart)
+			{
+				card.wavesStarted = false;   // (the sheet they lay on is no longer the card's: nothing to compare, so they start again at rest)
+			}
+
+			numbers[21][0] = wavesSheets.now;
+			numbers[21][1] = wavesSheets.was;
+			numbers[21][2] = wavesSheets.changed ? 1.0f : 0.0f;
+			size_t const bodies = !wavesSheetHeld ? 0u : (inputs.bodies.size() < (size_t)kAvPxCardMostBodies ? inputs.bodies.size() : (size_t)kAvPxCardMostBodies);
 
 			for (size_t b = 0; b < bodies; b++)
 			{
@@ -1586,12 +1638,13 @@ void AvPxSnowCard_Step()
 
 				for (int f = 0; f < 2 && wavesDone; f++)
 				{
-					wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[f], { { 0, card.waves[1 - f] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 21, card.wavesSize, card.wavesSize);
+					wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[f], { { 0, card.waves[1 - f] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 22, card.wavesSize, card.wavesSize);
 				}
 
 				numbers[3][2] = 0.0f;
 				card.wavesStarted = wavesDone;
 				card.wavesNow = 0;
+				card.wavesSheetStepped = wavesSheetNow;   // (made at rest on the sheet they lie on now)
 				inputs.wavesShiftX = inputs.wavesShiftZ = 0;   // (a picture at rest has nothing to carry over)
 			}
 
@@ -1605,11 +1658,27 @@ void AvPxSnowCard_Step()
 				numbers[3][0] = k == 0 ? (float)inputs.wavesShiftX : 0.0f;
 				numbers[3][1] = k == 0 ? (float)inputs.wavesShiftZ : 0.0f;
 				numbers[3][3] = (float)bodies;
-				wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[1 - card.wavesNow], { { 0, card.waves[card.wavesNow] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 21, card.wavesSize, card.wavesSize);
+				wavesDone = Pass(d3d.snowCardWavesEffect, card.waves[1 - card.wavesNow], { { 0, card.waves[card.wavesNow] }, { 1, card.state }, { 2, card.cells } }, 1, &numbers[0][0], 22, card.wavesSize, card.wavesSize);
 
 				if (wavesDone)
 				{
 					card.wavesNow = 1 - card.wavesNow;
+
+					// (a step ran with the change: the waves lie on the new sheet now, and the steps after it compare nothing)
+					if (numbers[21][2] > 0.5f)
+					{
+						card.wavesSheetChanges++;
+
+						if (card.wavesSheetChanges <= 8)
+						{
+							LogString("AvPx card material: the waves bodies make moved from sheet " + std::to_string(card.wavesSheetStepped) + " to sheet " + std::to_string(wavesSheetNow) +
+							          " (change " + std::to_string(card.wavesSheetChanges) + "; the first 8 are said): where the water is the same, by its level, they go on; elsewhere they start at rest");
+						}
+
+						card.wavesSheetStepped = wavesSheetNow;
+						numbers[21][1] = numbers[21][0];
+						numbers[21][2] = 0.0f;
+					}
 
 					if (k == 0)
 					{
@@ -1670,6 +1739,54 @@ void AvPxSnowCard_Step()
 		{
 			AvPxSnowCard_TellWaterFlow(true, (double)AvPxSnowProbe().x, (double)AvPxSnowProbe().z);
 		}
+	}
+
+	// (a run that counts the waves every N frames, -dev -rendercardwavescount=N: a developer's read-back, beside the probe's beat)
+	int const wavesEvery = AvPxCardMaterial_WavesCountAsked();
+
+	if (wavesEvery >= 10 && wavesEvery <= 300 && inputs.water && (card.frames % (long long)wavesEvery) == 0)
+	{
+		TellWaves(device);
+	}
+}
+
+namespace
+{
+	// THE WAVES BODIES MAKE, COUNTED, for a run that measures them (the waves on the water at the player's feet): how many texels of their picture stand off
+	// their water's level by more than half a millimetre, the most, and the sheet they lie on. A developer's read-back: asked by the probe's tell (below) and,
+	// with -dev -rendercardwavescount=N, every N frames (card_material.h)
+	void TellWaves(LPDIRECT3DDEVICE9 device)
+	{
+		std::vector<float> waves;
+
+		if (!device || !card.wavesStarted || !card.waves[card.wavesNow] || card.wavesSize <= 0)
+		{
+			return;
+		}
+
+		if (!ReadBack(device, card.waves[card.wavesNow], card.wavesSize, card.wavesSize, 4, &waves))
+		{
+			LogString("AvPx water waves: not told: their picture could not be read back");
+			return;
+		}
+
+		long long moved = 0;
+		float most = 0.0f;
+
+		for (size_t i = 0; i + 3u < waves.size(); i += 4u)
+		{
+			float const off = waves[i];
+
+			if (IsRealNumberFrom((double)off, -1.0e4, 1.0e4) && std::fabs(off) > 0.5f)
+			{
+				moved++;
+				most = std::max(most, std::fabs(off));
+			}
+		}
+
+		LogString("AvPx water waves: " + std::to_string(moved) + " of " + std::to_string((long long)card.wavesSize * (long long)card.wavesSize) +
+		          " texels stand off their water's level by over half a millimetre, the most " + std::to_string(most) + " mm; they lie on sheet " +
+		          std::to_string(card.wavesSheetStepped) + " (" + std::to_string(card.wavesSheetChanges) + " sheet changes so far)");
 	}
 }
 
@@ -1786,6 +1903,8 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 			}
 		}
 	}
+
+	TellWaves(device);
 
 	return true;
 }

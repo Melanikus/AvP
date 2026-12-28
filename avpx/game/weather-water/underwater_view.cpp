@@ -955,16 +955,10 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	// of a doorway, the pixels over the room's side read the outside level flat where the drawn surface is the join's ramp: off by at most the ramp's fall that
 	// far in (tens of mm), on part of the screen. Picking per pixel would need both sheets' pictures here. (2) On two sheets a floor under cover that is on
 	// neither (a third floor) asks the first sheet and reads dry; with a sheet a floor the eye's own floor answers.
-	// The eye's own ask of the one rule (water_under_cover.h AvPxUnderCover_SheetOfAPlace): 50 mm of slack, an eye under every floor in the lowest one's water, and a
-	// ceiling's back passed over (an eye at the top of a room flooded to its ceiling is in the room's water, not the roof's back read dry; an eye over a back's undrawn water is
-	// in the room's under it, which stands under the roof, so not under water). A sheet that is none (-1): the first sheet's (CardWaterPictures)
-	AvPxPlaceAsk eyeAsk;
-
-	eyeAsk.slack = 50.0;
-	eyeAsk.underAllTakesLowest = true;
-	eyeAsk.backsCount = false;
-
-	int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], eyeAsk);
+	// The one rule (water_under_cover.h AvPxUnderCover_SheetOfAPlace) asked with the ask of a body in the water, the waves' too (AvPxPlaceAsk_OfABody: 50 mm of slack, an eye under
+	// every floor in the lowest one's water, and a ceiling's back passed over: an eye at the top of a room flooded to its ceiling is in the room's water, not the roof's back read dry; an
+	// eye over a back's undrawn water is in the room's under it, which stands under the roof, so not under water). A sheet that is none (-1): the first sheet's (CardWaterPictures)
+	int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], AvPxPlaceAsk_OfABody());
 
 	// THE EYE'S SHEET, SAID WHEN IT CHANGES (a developer's line, for the runs that compare the look before and after a change to the sheet of a place): the sheet the
 	// eye's cell gives (-1: none, read as the first sheet's), with the eye's place, the first kMostEyeSheetLines times it changes in a run
