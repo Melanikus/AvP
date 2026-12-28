@@ -550,7 +550,7 @@ int main()
 
 		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
 
-		Check(buildUp.find("card.cells[1][c * 4u + 2u] = AvPxUnderCover_CapOfCovered(underCover.has1[c] != 0, c < underCover.roomOver.size() ? underCover.roomOver[c] : 0.0f, (float)numbers.capMm);") != std::string::npos,
+		Check(buildUp.find("card.cells[1][c * 4u + 2u] = AvPxUnderCover_CapOfCovered(underCover.has1[c] != 0, c < underCover.roomOver.size() ? underCover.roomOver[c] : (float)numbers.capMm, (float)numbers.capMm);") != std::string::npos,
 			"the card's second sheet holds each covered cell to its room (avpx_weather_buildup.cpp)");
 	}
 
