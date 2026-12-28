@@ -234,6 +234,7 @@ void AvPxFloodSnow_DrawOnCard();
 void AvPxWaterColumn_DrawOnCard();   // the water falling from each water source to the floor it pours onto (flood_snow_draw.cpp; water_column.h), right after the flood and the snow: a look only
 void AvPxFloodSnow_MakeOnCard();
 bool AvPxFloodSnow_CanDraw();   // whether the card's flood, snow and water can be drawn at all (flood_snow_draw.cpp: asked before their water is read for a look)
+bool AvPxWaterSurface_CanDraw();   // whether the one water surface can be drawn on this machine (flood_snow_draw.cpp: asked by the cut before it leaves the later sheets' grounds unbuilt)
 void AvPxSnowCard_Step();
 void AvPxSnowCard_DrawCheck();
 bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ);
@@ -242,6 +243,7 @@ inline void AvPxFloodSnow_DrawOnCard() {}
 inline void AvPxWaterColumn_DrawOnCard() {}
 inline void AvPxFloodSnow_MakeOnCard() {}
 inline bool AvPxFloodSnow_CanDraw() { return false; }
+inline bool AvPxWaterSurface_CanDraw() { return false; }
 inline void AvPxSnowCard_Step() {}
 inline void AvPxSnowCard_DrawCheck() {}
 inline bool AvPxSnowCard_TellWaterFlow(bool, double, double) { return false; }

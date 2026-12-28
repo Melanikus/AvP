@@ -1185,9 +1185,14 @@ int main()
 		Check(level.find("\"AvPx snow cut: its parts, ms: the covered pieces shared out to the water's sheets \"") != std::string::npos, "and said in one line, after the cut's own");
 
 		// THE LATER SHEETS' GROUNDS ARE BUILT ONLY WHEN THEY CAN BE DRAWN: with the one water surface made they are drawn by nothing but the one-sheet test word
-		Check(level.find("bool const laterGroundsDrawn = !surfaceMadeHere || AvPxCardView_OnlySheet() >= 0;") != std::string::npos
+		Check(level.find("bool const laterGroundsDrawn = !surfaceMadeHere || AvPxCardView_OnlySheet() >= 0 || !AvPxWaterSurface_CanDraw();") != std::string::npos
 			&& level.find("for (int sheet = 1; shared && laterGroundsDrawn && sheet < (int)split.area.size(); sheet++)") != std::string::npos,
-			"the later sheets' grounds are built when the one surface was not made, or the one-sheet word asks to draw one sheet alone");
+			"the later sheets' grounds are built when the one surface was not made, the one-sheet word asks to draw one sheet alone, or this machine cannot draw the surface");
+		std::string const draw = ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp");
+		Check(draw.find("return AvPxFloodSnow_CanDraw() && d3d.waterSurfaceEffect != kNullEffectID && d3d.waterSurfaceDecl != nullptr;") != std::string::npos,
+			"the machine can draw the surface when the flood can be drawn and the surface's own shaders and layout were made (a folder without them draws the grounds a sheet, as before)");
+		Check(draw.find("surfaceFramesWaiting++;") != std::string::npos && draw.find("\"AvPx water surface: first drawn after \"") != std::string::npos,
+			"the frames at the start in which the surface is made but not yet drawn are counted, and said when it first draws");
 		Check(level.find("bool const surfaceMadeHere = madeTheSurface && !AvPxWaterSurfaceIndices.empty();") != std::string::npos, "the surface counts as made only when its mesh is there");
 		Check(level.find("\" built, \" + std::to_string(laterGroundsNotBuilt) + \" not built: the one surface draws every floor") != std::string::npos, "and the parts line says how many were not built, and why");
 	}

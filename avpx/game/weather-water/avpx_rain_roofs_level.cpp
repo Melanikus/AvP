@@ -1835,9 +1835,10 @@ void AvPxSnowCut_Make()
 		// ground is left out (counted in the log). Their indices are kept a sheet at a time and laid one sheet after the other when every map is made, so each sheet has ONE range of
 		// the list whatever number of maps it is made on
 		// NOT BUILT WHEN NOTHING CAN DRAW THEM: with the one water surface made, every floor's water is the surface's draw, and these grounds are drawn only when it
-		// is not (flood_snow_draw.cpp), which with the surface made is the one-sheet test word alone (-rendercardsheet=N). A frame whose surface cannot be drawn
-		// (its pictures not yet the card's size, or its shaders refused) then shows the first sheet's ground alone. Counted in the cut's parts line
-		bool const laterGroundsDrawn = !surfaceMadeHere || AvPxCardView_OnlySheet() >= 0;
+		// is not (flood_snow_draw.cpp): with the surface made, for the one-sheet test word (-rendercardsheet=N), or on a machine that cannot draw the surface (its
+		// shaders missing or refused: AvPxWaterSurface_CanDraw); then they are built. The frames at the level's start before the surface's pictures are the card's
+		// size show the first sheet's ground alone (counted and said by the drawing). Counted in the cut's parts line
+		bool const laterGroundsDrawn = !surfaceMadeHere || AvPxCardView_OnlySheet() >= 0 || !AvPxWaterSurface_CanDraw();
 
 		for (size_t sheet = 1; shared && !laterGroundsDrawn && sheet < split.area.size(); sheet++)
 		{
@@ -2055,7 +2056,6 @@ void AvPxSnowCut_Make()
 	          std::to_string(fine.refusedPieces) + " pieces left uncut for passing " + std::to_string(FloodSnow::Grid().finePieces) + " pieces, " + std::to_string(fine.droppedPieces) + " pieces not made for the ground's caps; " +
 	          std::to_string(fine.cutPieces) + " pieces cut fine into " + std::to_string(fine.madePieces) + ", " + std::to_string(fine.smoothPieces) + " left whole (every cell is cut in the exact way, for the pools' outline), " +
 	          std::to_string(AvPxSnowCutIndices.size()) + " indices of the cap " + std::to_string(AvPxSnowCutMostIndices()));
-
 
 	// (the cut's parts, the start's measure: THE CUT'S PARTS, TIMED, above)
 	auto const msOf = [perSecond](int64_t ticks) { return std::to_string((double)ticks * 1000.0 / (double)(perSecond > 0 ? perSecond : 1)); };
