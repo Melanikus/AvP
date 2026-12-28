@@ -1119,12 +1119,11 @@ int main()
 
 			return cell;
 		};
-		AvPxPlaceAsk eye, tap, waves;
+		AvPxPlaceAsk const eye = AvPxPlaceAsk_OfABody();     // the look under the water and the waves at the player's feet ask as the game does: one ask of a body (50 mm, under every
+		AvPxPlaceAsk const waves = AvPxPlaceAsk_OfABody();   // floor the lowest one's water, backs passed over)
+		AvPxPlaceAsk tap;
 
-		eye.slack = 50.0;     // the look under the water: 50 mm, a place under every floor in the lowest one's water, backs passed over
-		eye.underAllTakesLowest = true;
 		tap.slack = 100.0;    // a tap's landing: 100 mm (its water arrives from above), under every floor none, backs passed over
-		waves.slack = 50.0;   // the waves at the player's feet: 50 mm, under every floor none, backs passed over
 
 		// three floors: the slab over the level (y -34430, sheet 0), the shop level (y -14424, sheet 1), the corridor (y -4379, sheet 2)
 		AvPxCellFloors const three = floorsOf({ -34430.0f, -14424.0f, -4379.0f }, {});
@@ -1138,8 +1137,8 @@ int main()
 		Check(AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 40.0, waves) == 1 && AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 60.0, waves) == 2
 			&& AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 60.0, tap) == 1 && AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 120.0, tap) == 2,
 			"a sunk place is given its floor's height within the maker's own slack: 40 mm under the shop's floor is the shop's at 50 mm, 60 mm is the corridor's; the tap keeps 60 mm and lets 120 go");
-		Check(AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, eye) == 2 && AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, tap) == -1 && AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, waves) == -1,
-			"a place under every floor: the eye is in the lowest one's water, the tap's landing and the waves in none");
+		Check(AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, eye) == 2 && AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, tap) == -1 && AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, waves) == 2,
+			"a place under every floor: the eye and the waves (one ask of a body) are in the lowest one's water, the tap's landing in none");
 
 		// a roof whose top is a ceiling's back (y -3000, sheet 0) over a room (y 0, sheet 1)
 		AvPxCellFloors const roof = floorsOf({ -3000.0f, 0.0f }, { true, false });
