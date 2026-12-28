@@ -214,6 +214,23 @@ int main()
 		Check(picture[0] == 0.0f * 1024.0f + 1.0f && picture[4] == 0.0f && picture[5] == 2.0f && picture[8] == 1.0f && picture[9] == 4.0f * 1024.0f + 2.0f, "and the other cells' places are named as ever (the second sheet's last cell is row 4, x 2)");
 	}
 
+	printf("the waves' sheets for a step\n");
+	{
+		// (a map 4 cells along: sheet 1's first row 5, sheet 2's 10. The card keeps the sheet of the last step TAKEN; a change waits for a step)
+		AvPxTallWavesSheets s = AvPxTall_WavesSheetsForAStep(4, 3, 1, 1, true);
+		Check(s.now == 5.0f && s.was == 5.0f && !s.changed && !s.restart, "no change: the sheet they lie on, compared with nothing");
+		s = AvPxTall_WavesSheetsForAStep(4, 3, 2, 1, true);
+		Check(s.now == 10.0f && s.was == 5.0f && s.changed && !s.restart, "a change: the new sheet's first row, and the stepped one's to compare with");
+		s = AvPxTall_WavesSheetsForAStep(4, 3, 0, 1, true);
+		Check(s.now == 0.0f && s.was == 5.0f && s.changed, "two changes before a step (1 to 2 to 0): the step compares the last stepped sheet, 1, with the newest, 0");
+		s = AvPxTall_WavesSheetsForAStep(4, 3, 2, 1, false);
+		Check(!s.changed && !s.restart && s.now == 10.0f, "waves not started: they are made at rest on the sheet now, nothing to compare");
+		s = AvPxTall_WavesSheetsForAStep(4, 3, 7, 1, true);
+		Check(s.now == 0.0f && s.changed && s.was == 5.0f, "a sheet the card does not hold: the first sheet's rows, compared with the stepped one");
+		s = AvPxTall_WavesSheetsForAStep(4, 2, 1, 5, true);
+		Check(s.restart && !s.changed, "the stepped sheet no longer the card's: nothing to compare, they start again at rest");
+	}
+
 	printf("the sheets a card can hold\n");
 	{
 		// (a card's tallest picture is its own: the game reads it from the device, D3DCAPS9 MaxTextureHeight, before any picture is asked of it)

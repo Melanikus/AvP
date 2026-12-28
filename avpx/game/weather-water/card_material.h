@@ -211,6 +211,41 @@ inline int AvPxCardMaterial_ClockOf(int kind)
 	return (asked == 2 || asked == 4 || asked == 8) && AvPxCardMaterial_IsWater(kind) ? asked : 1;
 }
 
+// THE WAVES COUNTED EVERY N FRAMES, FOR A TEST, -dev -rendercardwavescount=N (N a whole number of frames from 10 to 300; anything else leaves it unasked, and the
+// log says why): the card reads the waves bodies make back off the card every N frames and says how many texels stand off their water's level, the most and
+// the sheet they lie on (snow_card_draw.cpp), as the probe's tell does every 300 frames. A walk through water lasts a second or so: this catches it. A read-back
+// is a developer's measure only, never the game's. 0: not asked
+inline int &AvPxCardMaterial_WavesCountAsked()
+{
+	static int frames = 0;
+	return frames;
+}
+
+// reads N: a whole number from 10 to 300 (two or three figures), then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadWavesCount(const char *text, int *value)
+{
+	if (!text || !value)
+	{
+		return false;
+	}
+
+	int number = 0, figures = 0;
+
+	while (figures < 4 && text[figures] >= '0' && text[figures] <= '9')
+	{
+		number = number * 10 + (text[figures] - '0');
+		figures++;
+	}
+
+	if (figures < 2 || figures > 3 || (text[figures] != '\0' && text[figures] != ' ' && text[figures] != '\t') || number < 10 || number > 300)
+	{
+		return false;
+	}
+
+	*value = number;
+	return true;
+}
+
 // THE CARD'S TALLEST PICTURE HELD LOWER, FOR A TEST, -dev -rendercardmostrows=N (N one of 1024, 2048, 4096; anything else leaves the card's own, and the log says why):
 // the water's card then takes N rows as its most a picture may have, when that is lower than the device's own (D3DCAPS9 MaxTextureHeight), so a run on a card
 // that makes tall pictures shows what an older card does with a level whose sheets do not all fit (water_tall.h AvPxTall_SheetsThatFit: the first ones that

@@ -11,12 +11,39 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "water_taps.h"
 
 static int checks = 0, checksFailed = 0;
+
+// One of the game's source files as text, found from this file's own place, with Windows line ends made plain. A file that can't be read is empty, and the checks on it fail
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string plain;
+
+	if (tests != std::string::npos)
+	{
+		std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		for (char const letter : all.str())
+		{
+			if (letter != '\r')
+			{
+				plain += letter;
+			}
+		}
+	}
+
+	return plain;
+}
 
 static void Check(bool ok, std::string const &what)
 {
@@ -418,6 +445,24 @@ int main()
 
 		wrong.litres = (double)none;
 		Check(Lay(4, 4, 0.0, 0.0, 1000.0, { Sheet(4, 4, 0.0f) }, { wrong }, &taps, &laid) && !Any(taps), "a tap whose rate is no number is no tap");
+
+		// THE SHARE'S EDGES, as the taps have always told a ground: a share from -0.5 to 1.5 (both included) is a ground; one under -0.5, as the -1 of a ceiling's back, is not a
+		// ground the water stays on; one past 1.5 is no ground
+		Check(Lay(4, 4, 0.0, 0.0, 1000.0, { Sheet(4, 4, 0.0f, -0.5f) }, { tap }, &taps, &laid) && laid[0].cells == 1 && laid[0].noGround == 0
+			&& Lay(4, 4, 0.0, 0.0, 1000.0, { Sheet(4, 4, 0.0f, -1.0f) }, { tap }, &taps, &laid) && laid[0].cells == 0 && laid[0].noGround == 1
+			&& Lay(4, 4, 0.0, 0.0, 1000.0, { Sheet(4, 4, 0.0f, 1.6f) }, { tap }, &taps, &laid) && laid[0].cells == 0 && laid[0].noGround == 1,
+			"a share of exactly -0.5 is a ground, as it always was; -1 (a ceiling's back) and 1.6 are not");
+	}
+
+	printf("a tap's landing asks the one rule of the sheet of a place, with the taps' own slack and choices\n");
+	{
+		// THE SHEET OF A PLACE IS ONE RULE (water_under_cover.h AvPxUnderCover_SheetOfAPlace), asked by every maker with its own ask: the taps' is 100 mm of slack (its water
+		// arrives from above), a place under every floor in none, and a ceiling's back passed over (what reaches one drains away). The rows above hold what it answers
+		std::string const taps = ReadSourceFile("avpx/game/weather-water/water_taps.h");
+
+		Check(taps.find("ask.slack = kTapAboveSlack;") != std::string::npos && taps.find("ask.underAllTakesLowest = false;") != std::string::npos
+			&& taps.find("ask.backsCount = false;") != std::string::npos && taps.find("int const found = AvPxUnderCover_SheetOfAPlace(floors, height, ask);") != std::string::npos,
+			"the landing's sheet is the one rule's, asked at 100 mm, none under every floor, a ceiling's back passed over");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

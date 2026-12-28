@@ -448,6 +448,19 @@ int main()
 			"an eighth sheet, two figures, a number under nothing, a part of one, nothing, a word: not a sheet, and nothing is written");
 	}
 
+	printf("the waves counted every N frames, a developer's word (-rendercardwavescount=N)\n");
+	{
+		int frames = -5;
+
+		Check(AvPxCardMaterial_WavesCountAsked() == 0, "not said: the waves are counted only with the probe's tell");
+		Check(AvPxCardMaterial_ReadWavesCount("10", &frames) && frames == 10 && AvPxCardMaterial_ReadWavesCount("30 -dev", &frames) && frames == 30 && AvPxCardMaterial_ReadWavesCount("300\t", &frames) && frames == 300,
+			"a whole number of frames from 10 to 300, then the word's end");
+		frames = -5;
+		Check(!AvPxCardMaterial_ReadWavesCount("9", &frames) && !AvPxCardMaterial_ReadWavesCount("301", &frames) && !AvPxCardMaterial_ReadWavesCount("3000", &frames) && !AvPxCardMaterial_ReadWavesCount("-30", &frames)
+			&& !AvPxCardMaterial_ReadWavesCount("30.5", &frames) && !AvPxCardMaterial_ReadWavesCount("", &frames) && !AvPxCardMaterial_ReadWavesCount("often", &frames) && !AvPxCardMaterial_ReadWavesCount(nullptr, &frames)
+			&& !AvPxCardMaterial_ReadWavesCount("30", nullptr) && frames == -5, "fewer than 10 frames, more than 300, a longer number, under nothing, a part of one, nothing, a word: not a count, and nothing is written");
+	}
+
 	printf("the card's tallest picture held lower, a developer's word (-rendercardmostrows=N)\n");
 	{
 		int rows = -5;

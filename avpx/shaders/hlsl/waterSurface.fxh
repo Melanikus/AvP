@@ -27,6 +27,20 @@ float4 WaterPlaceAt(float name, float2 oneOver)
     return float4((held - row * kWaterNameAcross + 0.5f) * oneOver.x, (row + 0.5f) * oneOver.y, 0.0f, 0.0f);
 }
 
+// WHETHER THE WAVES BODIES MAKE LIE ON A CORNER: 1 when the corner's own place (its first name) is on the waves' sheet, or when that sheet is under 0 (every
+// sheet: without a sheet a floor the one picture of waves is read everywhere, as it always was); else 0. The waves are made from one sheet's water, the
+// player's (snowCardWaves.psh), so a floor on another sheet over or under it must not rise and fall with them. A name's sheet is its row over the rows a
+// sheet (the map's cells along z and the empty row), asked at the row's half. Told by ranges, so a number that is none, in any of the three, gives 0
+float WaterNameOnSheet(float name, float rowsASheet, float sheet)
+{
+    float row = floor(max(name, 0.0f) * (1.0f / kWaterNameAcross));
+    float own = floor((row + 0.5f) / max(rowsASheet, 1.0f));
+    float every = step(sheet, -0.5f);
+    float same = step(0.0f, name) * step(1.0f, rowsASheet) * step(own, sheet + 0.5f) * step(sheet - 0.5f, own);
+
+    return max(every, same);
+}
+
 // WHICH OF FOUR NAMES ARE PLACES OF THIS PICTURE: 1 for a name of 0 or over whose row lies within the picture's rows; 0 for a name under 0, and for one past
 // the picture's last row. A card that holds fewer sheets than the level has (water_tall.h AvPxTall_SheetsThatFit) leaves the names of the sheets past them
 // pointing past its pictures, and the pictures are read CLAMPED (the vertex samplers' address, flood_snow_draw.cpp), so such a name would read the last

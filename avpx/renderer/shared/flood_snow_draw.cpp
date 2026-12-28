@@ -3785,6 +3785,12 @@ void AvPxFloodSnow_DrawOnCard()
 				// sampler, which nothing reads with the cut: bound below); none where a vertex shader can't read the picture's format
 				float const wavesPlaceVertex[4] = { wavesPlace[0], wavesPlace[1], (groundWaves && wavesInVertex) ? wavesPlace[2] : 0.0f, wavesPlace[3] };
 				device->SetVertexShaderConstantF(19, wavesPlaceVertex, 1);
+				// and the sheet they lie on, the player's, and its first row (c24, the same for the grounds a sheet and the one water surface): a corner takes the waves when
+				// it is of that sheet, or where its water stands at that sheet's water's level at its cell, the same pool through a doorway (snowPools.fxh WaterWavesHere,
+				// WaterSameLevelAs); a floor over or under the player's does not rise and fall with them
+				int const wavesSheetNow = AvPxSnowCard_WavesSheet(), wavesFirstRow = AvPxTall_FirstRow(view.cellsZ, AvPxSnowCard_SheetsReady(), wavesSheetNow);
+				float const wavesOn[4] = { (float)wavesSheetNow, wavesFirstRow >= 0 ? (float)wavesFirstRow : 0.0f, 0.0f, 0.0f };
+				device->SetVertexShaderConstantF(24, wavesOn, 1);
 
 				if (water)
 				{

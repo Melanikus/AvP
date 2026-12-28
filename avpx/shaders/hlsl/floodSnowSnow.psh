@@ -20,7 +20,7 @@ struct PS_INPUT
 {
     float4 Tex0  : TEXCOORD0;   // on the ground, u: the snow's hold on the slope (0 to 1); v: how far the nearest rim is, mm (the shoulder); the place in the map's picture
     float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
-    float2 Down  : TEXCOORD2;   // on the ground, the floor's change of y over a metre along x and z (on a drape: the way out over the lip, not used)
+    float3 Down  : TEXCOORD2;   // on the ground, the floor's change of y over a metre along x and z (on a drape: the way out over the lip, not used)
     float  Pool  : TEXCOORD3;   // with the cut, the snow standing here as the vertex shader lifts it (mm, before the slope's hold): under 1 mm the pixel is left out
     float  FloorY : TEXCOORD4;  // on the ground, the floor's own y here (mm, y down; the vertex shader's): the card's depth is read on that floor. World.y is the LIFTED place
 };
@@ -178,7 +178,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     // (the card's depth, and the shares its four cells were counted by: the water's flow is blended by the same, below)
     float4 flowShare;
     float2 flowCorner;
-    float cardDepth = ReadCardDepthOnGroundShares(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), CardRows, In.FloorY, In.Down, GroundRead.z, GroundRead.x, flowShare, flowCorner);
+    float cardDepth = ReadCardDepthOnGroundShares(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), CardRows, In.FloorY, In.Down.xy, GroundRead.z, GroundRead.x, flowShare, flowCorner);
     float depth = FineOn.w > 0.5f ? cardDepth : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
 
     // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
@@ -260,7 +260,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     bool wellSeen = abs(det) > 0.05f * (dot(acrossX, acrossX) + dot(acrossY, acrossY));
     float2 grad = wellSeen ? float2(hx * acrossY.y - hy * acrossX.y, acrossX.x * hy - acrossY.x * hx) / det : float2(0.0f, 0.0f);
     grad *= min(1.0f, 2.0f / max(length(grad), 0.0001f));
-    float2 fall = In.Down * 0.001f * (1.0f - bury) - grad;       // the top's change of y over the world's x and z (y grows down: above is less y)
+    float2 fall = In.Down.xy * 0.001f * (1.0f - bury) - grad;       // the top's change of y over the world's x and z (y grows down: above is less y)
     float3 groundNormal = normalize(float3(fall.x, -1.0f, fall.y));   // the upper side
 
     float3 drawn = normalize(cross(ddx(In.World.xyz), ddy(In.World.xyz)));   // a drape: its slope read as drawn
@@ -336,7 +336,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     {
         // the flow along the SURFACE: the card's flow is seen from above (x, z); down a slope it also falls by the floor's slope, and runs that much further
         float2 along = flow / max(length(flow), 0.0001f);
-        float3 alongFace = lerp(float3(along.x, dot(In.Down * 0.001f, along) * step(0.5f, Kind.x), along.y), downTheFace, upright);   // (on a step's side: down it)
+        float3 alongFace = lerp(float3(along.x, dot(In.Down.xy * 0.001f, along) * step(0.5f, Kind.x), along.y), downTheFace, upright);   // (on a step's side: down it)
         float phase = frac(Clock.x * 1.2f);
         float weightA = 1.0f - abs(2.0f * phase - 1.0f);
         // the ripples: the world's noise in three ways at the pixel's own place (so they lie on a bank as on a floor: read from above they stretched into streaks down
@@ -369,7 +369,8 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     // THE WAVES BODIES MAKE (2026-12-23: the water deformed by the player and the creatures): rings and a wake round who
     // walks through the water, from the card's fine picture round the player. Here they tilt the water's light by the surface's rise across the picture's
     // texels (a rise of a mm a mm is 45 degrees). The corners move with them too (floodSnowGround.vsh), on the cut's 25 cm pieces; the finer rings are this light
-    if (water && WavesPlace.z > 0.0f)
+    // (only where the corner takes the waves: In.Down.z, floodSnowGround.vsh; told by a range, so a number that is none gives no waves)
+    if (water && WavesPlace.z > 0.0f && In.Down.z >= 0.5f)
     {
         float2 onWaves = (In.World.xz - WavesPlace.xy) * WavesPlace.z;
 

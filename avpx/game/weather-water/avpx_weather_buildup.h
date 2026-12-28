@@ -347,6 +347,7 @@ struct AvPxBuildUpCard
 	int wavesSize = 0;                          // the picture's texels a side; 0: none (not water, or no player yet)
 	int wavesOriginX = 0, wavesOriginZ = 0;     // world x, z of the low corner of its texel (0, 0)
 	int wavesShiftX = 0, wavesShiftZ = 0;       // texels the window moved since the card last took it
+	int wavesSheet = 0;                         // the sheet the waves lie on: the water round the player's feet (AvPxBuildUp_WaterSheetAt); 0 the first
 	double wavesOwed = 0.0;                     // seconds of waves the card hasn't stepped yet (held to a few steps: after a long frame the waves only lag)
 	std::vector<AvPxBuildUpCardBody> bodies;    // this frame's, at most kAvPxCardMostBodies
 	std::vector<AvPxWaterGlint> glints;         // WATER: this frame's lights that glint on it (water_glints.h): the burning flares nearest the player, at most
@@ -374,10 +375,12 @@ float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer);
 
 void AvPxBuildUp_Make();
 
-// WHICH OF THE WATER'S TWO SHEETS HOLDS THE WATER ROUND A PLACE (water_under_cover.h AvPxUnderCover_SheetOfPlace): 1 where the place (world units, y down) lies
-// in a cell with a ground under cover and under that cell's first ground by more than `margin`; else 0: also with no map, no second sheet this level, or a
-// place that is no number or off the map. For the look under the water, which asks the sheet the eye is in
-int AvPxBuildUp_WaterSheetAt(double x, double y, double z, double margin);
+// THE SHEET OF THE WATER ROUND A PLACE (world units, y down): the one rule, water_under_cover.h AvPxUnderCover_SheetOfAPlace, over the floors of the place's cell (with a
+// sheet a floor, the cell's own stack; else the map's two grounds), each marked a ceiling's back where the card's lists give its cell no share of the rain, and asked as the
+// caller says (ask: its slack and its choices). -1 for none: no map or no water on the card this level, a place that is no number or off the map, and what the rule calls
+// none. Asked for the eye by the look under the water, and for the player's feet by the waves
+struct AvPxPlaceAsk;   // (water_under_cover.h)
+int AvPxBuildUp_WaterSheetAt(double x, double y, double z, AvPxPlaceAsk const &ask);
 
 // THE WATER'S SHEETS FOR THE DRAWING, when the card is handed the level's floors (-dev -rendercardfloors; water_floor_sheets.h): what the drawing's split by
 // sheets takes (water_cover_area.h SplitBySheets) for the level's one map: how many sheets; has[sheet x cells + cell] 1 where the cell has a floor on that
