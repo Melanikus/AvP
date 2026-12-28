@@ -4650,6 +4650,27 @@ void AvPxSnowAlphaTest_PutTheFrameBack()
 //     it, that hid it whole (seen 2026-12-27: drawn against a wall, gone against the sky). Only its near half is drawn, so the depth written is its front.
 // THE SINKS over the water drains are drawn here too, after the columns (the same grid, frame and eye: below).
 // Nothing is drawn on a level with no source and no drain, with the water not on the card, or with a shaders folder that lacks the files.
+
+// WHAT EACH PIECE ON THE WATER READS, SAID ONCE A PIECE (a developer's line, for the runs of a sheet a floor): which row of the card's tall picture its vertex shader starts
+// from (c44, CardRows.y, as set for it) and the floor it stands on, so a run can tell which sheet's water a column's rings, a drain's sink and its spray lie on (a sheet's
+// first row is sheet x (cells along z + 1): water_tall.h AvPxTall_FirstRow). kind: 0 the rings, 1 the sink, 2 the sink's spray; index: the column's or the sink's, from 0.
+// Said once a piece a run, for the first kMostTold of each kind
+static void TellTapPiece(int kind, size_t index, float firstRow, double floorY)
+{
+	static int const kMostTold = 64;
+	static bool told[3][kMostTold] = {};
+	char const *const kinds[3] = { "the rings of column", "the sink of drain", "the spray of drain" };
+
+	if (kind < 0 || kind > 2 || index >= (size_t)kMostTold || told[kind][index])
+	{
+		return;
+	}
+
+	told[kind][index] = true;
+	LogString(std::string("AvPx water taps: ") + kinds[kind] + " " + std::to_string((unsigned long long)index + 1) + " reads the card from row " + std::to_string((long long)firstRow) +
+	          ", its floor at y " + std::to_string((long long)std::llround(floorY)));
+}
+
 void AvPxWaterColumn_DrawOnCard()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -4761,8 +4782,12 @@ void AvPxWaterColumn_DrawOnCard()
 	{
 		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
 
-		for (AvPxWaterColumn::Fall const &fall : falls)
+		for (size_t f = 0; f < falls.size(); f++)
 		{
+			AvPxWaterColumn::Fall const &fall = falls[f];
+
+			TellTapPiece(0, f, cardRows[1], fall.footY);
+
 			double const startSpeed = AvPxWaterColumn::StartSpeed(fall.litres, fall.radius);
 			double const foot = AvPxWaterColumn::FootRadius(fall.radius, startSpeed, fall.footY - fall.y);
 			double const reach = AvPxWaterColumn::RingsReach(foot);
@@ -4827,8 +4852,12 @@ void AvPxWaterColumn_DrawOnCard()
 
 		device->SetPixelShaderConstantF(0, look, 1);   // (clear water: nothing is painted on a funnel)
 
-		for (AvPxWaterColumn::Sink const &sink : sinks)
+		for (size_t s = 0; s < sinks.size(); s++)
 		{
+			AvPxWaterColumn::Sink const &sink = sinks[s];
+
+			TellTapPiece(1, s, cardRows[1], sink.groundY);
+
 			float const ropes = (float)AvPxWaterColumn::RopesAround(sink.radius);
 			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
 			float const flow[4] = { (float)sink.groundY, now, ropes, (float)sink.litres };
@@ -4892,6 +4921,9 @@ void AvPxWaterColumn_DrawOnCard()
 		for (size_t s = 0; s < sinks.size() && s < (size_t)AvPxWaterColumn::kSpraySinks; s++)
 		{
 			AvPxWaterColumn::Sink const &sink = sinks[s];
+
+			TellTapPiece(2, s, cardRows[1], sink.groundY);
+
 			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
 			float const flow[4] = { (float)sink.groundY, now, 0.0f, (float)sink.litres };
 
