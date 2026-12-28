@@ -51,6 +51,8 @@
 #include "water_flow_tell.h"  // the measure itself: the card's water and flux added up, against a weir
 #include "water_tall.h"       // the tall picture: where each sheet lies in it, and a place's name on the card
 #include "water_taps.h"       // the water sources and drains: whether the level's picture holds any (AvPxWaterTaps::Any)
+#include "real_numbers.h"     // IsRealNumberFrom, by the bits (the game is built with /fp:fast): the waves read back by the probe
+#include "shadow_shoot_sums.h" // Shoot_HalfFloat: a 16-bit float of a picture read back widened (its rows in tests/shadow_shoot_test.cpp)
 #include "water_under_cover.h" // the ghosts' sources: which cell each cell with no floor on its sheet is the copy of
 #include "flood_snow_view.h"  // kFloodSnowMostCellsAside
 #include "module.h"   // what kshape.h needs first
@@ -406,14 +408,23 @@ namespace
 	// A PICTURE THE CARD WROTE, COPIED OFF IT, for the developer's measure alone (the top of this file; water_flow_tell.h says what it is for): x by z texels of
 	// `numbers` 32-bit numbers each (1 or 4), row by row into `into`. False, and nothing, for a picture of another size or format than asked, or when the card
 	// refuses any step of it
+	// (four numbers a texel of 16-bit floats, the waves' picture where the card blends it, WavesFormat, are read the same way, each widened: Shoot_HalfFloat; a
+	// number whose size bits are all set, endless or no number, is given as -1e30, which no measure takes for a real one)
 	bool ReadBack(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *from, int x, int z, int numbers, std::vector<float> *into)
 	{
-		D3DFORMAT const format = numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F;
 		D3DSURFACE_DESC is;
 
 		into->clear();
 
-		if (!device || !from || x < 1 || z < 1 || (numbers != 1 && numbers != 4) || FAILED(from->GetLevelDesc(0, &is)) || is.Width != (UINT)x || is.Height != (UINT)z || is.Format != format)
+		if (!device || !from || x < 1 || z < 1 || (numbers != 1 && numbers != 4) || FAILED(from->GetLevelDesc(0, &is)) || is.Width != (UINT)x || is.Height != (UINT)z)
+		{
+			return false;
+		}
+
+		bool const halves = numbers == 4 && is.Format == D3DFMT_A16B16G16R16F;
+		D3DFORMAT const format = halves ? D3DFMT_A16B16G16R16F : (numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F);
+
+		if (is.Format != format)
 		{
 			return false;
 		}
@@ -428,16 +439,30 @@ namespace
 
 			if (SUCCEEDED(copy->LockRect(&locked, NULL, D3DLOCK_READONLY)))
 			{
-				size_t const row = (size_t)x * (size_t)numbers * sizeof(float);
+				size_t const values = (size_t)x * (size_t)numbers;
+				size_t const row = values * (halves ? sizeof(unsigned short) : sizeof(float));
 
 				// (a row shorter than the picture's is no picture of ours: nothing is copied past what the card says it gave)
 				if (locked.pBits && locked.Pitch > 0 && (size_t)locked.Pitch >= row)
 				{
-					into->resize((size_t)x * (size_t)z * (size_t)numbers);
+					into->resize(values * (size_t)z);
 
 					for (int r = 0; r < z; r++)
 					{
-						memcpy(into->data() + (size_t)r * (size_t)x * (size_t)numbers, (const uint8_t *)locked.pBits + (size_t)r * (size_t)locked.Pitch, row);
+						const uint8_t *const line = (const uint8_t *)locked.pBits + (size_t)r * (size_t)locked.Pitch;
+
+						if (!halves)
+						{
+							memcpy(into->data() + (size_t)r * values, line, row);
+							continue;
+						}
+
+						unsigned short const *const half = (unsigned short const *)line;
+
+						for (size_t i = 0; i < values; i++)
+						{
+							(*into)[(size_t)r * values + i] = ((half[i] >> 10) & 31) == 31 ? -1.0e30f : Shoot_HalfFloat(half[i]);
+						}
 					}
 
 					done = true;
@@ -1803,6 +1828,39 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 			{
 				LogString("AvPx water flow: what the drawing reads is not told: its pictures hold one number a cell on this card, or were not made this frame");
 			}
+		}
+	}
+
+	// THE WAVES BODIES MAKE, for a run that measures them (the waves on the water at the player's feet): how many texels of their picture stand off their water's
+	// level by more than half a millimetre, the most, and the sheet they lie on. A developer's read-back, as the rest of this tell
+	if (card.wavesStarted && card.waves[card.wavesNow] && card.wavesSize > 0)
+	{
+		std::vector<float> waves;
+		bool const wavesTaken = ReadBack(device, card.waves[card.wavesNow], card.wavesSize, card.wavesSize, 4, &waves);
+
+		if (wavesTaken)
+		{
+			long long moved = 0;
+			float most = 0.0f;
+
+			for (size_t i = 0; i + 3u < waves.size(); i += 4u)
+			{
+				float const off = waves[i];
+
+				if (IsRealNumberFrom((double)off, -1.0e4, 1.0e4) && std::fabs(off) > 0.5f)
+				{
+					moved++;
+					most = std::max(most, std::fabs(off));
+				}
+			}
+
+			LogString("AvPx water waves: " + std::to_string(moved) + " of " + std::to_string((long long)card.wavesSize * (long long)card.wavesSize) +
+			          " texels stand off their water's level by over half a millimetre, the most " + std::to_string(most) + " mm; they lie on sheet " +
+			          std::to_string(card.wavesSheetStepped) + " (" + std::to_string(card.wavesSheetChanges) + " sheet changes so far)");
+		}
+		else
+		{
+			LogString("AvPx water waves: not told: their picture could not be read back");
 		}
 	}
 
