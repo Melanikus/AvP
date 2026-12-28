@@ -18,6 +18,7 @@
 #include "module_lid.h"    // a module's lid, and which modules can have one
 #include "avpx_rain_doors.h"   // AvPxRainDoors::kMost: the doors a level's weather follows
 #include "flood_snow_view.h"   // kFloodSnowMostCellsAside: the most cells a side the drawing (and so the card) takes
+extern bool Net_NobodyElseCanBeHere();   // networking.h: single player, or a skirmish with no socket open and nobody else in its list (net_alone.h)
 #include "snow_card.h"   // AvPxSnowCard_On: whether the card is stepped too, so the trails send it their presses
 #include "snow_cover.h"   // AvPxSnowCover_Cut: water on the card needs the cut
 #include "snow_tint.h"    // AvPxSnowProbe: -rendersnowprobe=x,z, the place the water twin's log looks round when it is given, and the walls left in the air near it
@@ -1712,6 +1713,15 @@ namespace
 
 void AvPxBuildUp_Make()
 {
+	// THE WIDER MAPS ARE THIS MACHINE'S ALONE (water_map_side.h): the water is a look of this machine's, but its waves show where the other players' bodies
+	// move, so a player with the developer word would see movement where nobody else has water. In a game anyone else can be in, the word is let go of
+	// before any map is made, as the colour view is (d3d_render.cpp KeepTheSnowColourViewOutOfNetworkGames), and the start says so
+	if (AvPxMapWide_Asked() && !Net_NobodyElseCanBeHere())
+	{
+		AvPxMapWide_Asked() = false;
+		LogString("map wide: this is a network game, so a map is taken to " + std::to_string(kAvPxMapDefaultCellsAside) + " cells a side, as in every player's");
+	}
+
 	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
 	keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
 	std::vector<AlienWaysPolygon>().swap(keptPolygons);

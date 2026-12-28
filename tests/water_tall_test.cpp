@@ -77,6 +77,15 @@ int main()
 		Check(AvPxMap_CellsAsideAllowed() == 512 && !AvPxTall_Fits(513, 512, 1), "and with the word let go of, 512 again");
 	}
 
+	printf("the wider maps are this machine's alone: held off in a game anyone else can be in\n");
+	{
+		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+		std::string::size_type const start = buildUp.find("void AvPxBuildUp_Make()\n{\n"), held = buildUp.find("\tif (AvPxMapWide_Asked() && !Net_NobodyElseCanBeHere())\n\t{\n\t\tAvPxMapWide_Asked() = false;\n");
+
+		Check(start != std::string::npos && held != std::string::npos && held > start && buildUp.find("keptGround = ", start) > held,
+			"the build-up lets the word go when anyone else can be in the game, first thing, before any map is made (the waves would show the others' bodies where they have no water)");
+	}
+
 	printf("the names' stride, one number in its three places\n");
 	{
 		std::string const card = ReadSourceFile("avpx/shaders/hlsl/snowCard.fxh"), surface = ReadSourceFile("avpx/shaders/hlsl/waterSurface.fxh");
