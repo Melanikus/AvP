@@ -4790,7 +4790,7 @@ void AvPxWaterColumn_DrawOnCard()
 			if (!toldSheetMissing)
 			{
 				LogString("AvPx water taps: a piece on the water of sheet " + std::to_string(sheet) + " is not drawn: the card holds " + std::to_string(sheetsOnCard) +
-				          " sheets this frame (said once)");
+				          " sheets this frame, " + std::to_string(source->time >= 0.0 ? source->time : 0.0) + " s into the level (said once: a moment at the start, before the card holds every sheet, reads so)");
 				toldSheetMissing = true;
 			}
 
