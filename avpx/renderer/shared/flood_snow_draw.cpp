@@ -4673,6 +4673,27 @@ void AvPxSnowAlphaTest_PutTheFrameBack()
 //     it, that hid it whole (seen 2026-12-27: drawn against a wall, gone against the sky). Only its near half is drawn, so the depth written is its front.
 // THE SINKS over the water drains are drawn here too, after the columns (the same grid, frame and eye: below).
 // Nothing is drawn on a level with no source and no drain, with the water not on the card, or with a shaders folder that lacks the files.
+
+// WHAT EACH PIECE ON THE WATER READS, SAID ONCE A PIECE (a developer's line, for the runs of a sheet a floor): which row of the card's tall picture its vertex shader starts
+// from (c44, CardRows.y, as set for it) and the floor it stands on, so a run can tell which sheet's water a column's rings, a drain's sink and its spray lie on (a sheet's
+// first row is sheet x (cells along z + 1): water_tall.h AvPxTall_FirstRow). kind: 0 the rings, 1 the sink, 2 the sink's spray; index: the column's or the sink's, from 0.
+// Said once a piece a run, for the first kMostTold of each kind
+static void TellTapPiece(int kind, size_t index, float firstRow, double floorY)
+{
+	static int const kMostTold = 64;
+	static bool told[3][kMostTold] = {};
+	char const *const kinds[3] = { "the rings of column", "the sink of drain", "the spray of drain" };
+
+	if (kind < 0 || kind > 2 || index >= (size_t)kMostTold || told[kind][index])
+	{
+		return;
+	}
+
+	told[kind][index] = true;
+	LogString(std::string("AvPx water taps: ") + kinds[kind] + " " + std::to_string((unsigned long long)index + 1) + " reads the card from row " + std::to_string((long long)firstRow) +
+	          ", its floor at y " + std::to_string((long long)std::llround(floorY)));
+}
+
 void AvPxWaterColumn_DrawOnCard()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -4774,6 +4795,38 @@ void AvPxWaterColumn_DrawOnCard()
 		device->SetVertexShaderConstantF(44, cardRows, 1);
 	}
 
+	// EACH PIECE READS ITS OWN TAP'S SHEET, with or without a sheet a floor: a column's rings, a drain's sink and its spray lie on the water of
+	// the floor the tap's water lands on or is taken from (AvPxWaterTaps::Laid footSheet, carried into the column and the sink), not on the first sheet's. Before each such
+	// piece its sheet's rows on the tall picture are set (c44, CardRows: water_tall.h AvPxTall_FirstRow, as the ground's sheets and the look under the water take theirs), and
+	// *firstRow says which (TellTapPiece). A sheet the card does not hold this frame (the picture not that tall yet, or past it): that piece is not drawn, as no water of that
+	// sheet is there to lie on, and the log says so once a run (TellTapPiece's line for it never comes). The same with the two sheets of the default lay (the ground under the sky and the one under cover):
+	// a drain or a source under cover reads sheet 1's water
+	int const sheetsOnCard = AvPxSnowCard_SheetsReady();
+	static bool toldSheetMissing = false;
+	auto const rowsOfSheet = [&](int sheet, int *firstRow) -> bool
+	{
+		int const first = AvPxTall_FirstRow((int)cardRows[0], sheetsOnCard, sheet);
+
+		if (first < 0)
+		{
+			// (said once a run: the piece is not drawn, so its absence alone would not say why)
+			if (!toldSheetMissing)
+			{
+				LogString("AvPx water taps: a piece on the water of sheet " + std::to_string(sheet) + " is not drawn: the card holds " + std::to_string(sheetsOnCard) +
+				          " sheets this frame, " + std::to_string(source->time >= 0.0 ? source->time : 0.0) + " s into the level (said once: a moment at the start, before the card holds every sheet, reads so)");
+				toldSheetMissing = true;
+			}
+
+			return false;
+		}
+
+		float const rows[4] = { cardRows[0], (float)first, cardRows[2], cardRows[3] };
+
+		device->SetVertexShaderConstantF(44, rows, 1);
+		*firstRow = first;
+		return true;
+	};
+
 	// THE RINGS WHERE EACH COLUMN LANDS, drawn before the columns (a column stands in its rings): a flat piece on the pool's own level round the column's
 	// middle (floodSnowSink.vsh, with the floor as the height to stand over and a pace of nothing, so the piece is there wherever a pool is), rings running
 	// outward on it (floodSnowRings.psh). No depth written: it lies on the water. They are worked out from the place and the time alone, so they play wherever
@@ -4784,8 +4837,18 @@ void AvPxWaterColumn_DrawOnCard()
 	{
 		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
 
-		for (AvPxWaterColumn::Fall const &fall : falls)
+		for (size_t f = 0; f < falls.size(); f++)
 		{
+			AvPxWaterColumn::Fall const &fall = falls[f];
+			int firstRow = 0;
+
+			if (!rowsOfSheet(fall.footSheet, &firstRow))
+			{
+				continue;
+			}
+
+			TellTapPiece(0, f, (float)firstRow, fall.footY);
+
 			double const startSpeed = AvPxWaterColumn::StartSpeed(fall.litres, fall.radius);
 			double const foot = AvPxWaterColumn::FootRadius(fall.radius, startSpeed, fall.footY - fall.y);
 			double const reach = AvPxWaterColumn::RingsReach(foot);
@@ -4850,8 +4913,18 @@ void AvPxWaterColumn_DrawOnCard()
 
 		device->SetPixelShaderConstantF(0, look, 1);   // (clear water: nothing is painted on a funnel)
 
-		for (AvPxWaterColumn::Sink const &sink : sinks)
+		for (size_t s = 0; s < sinks.size(); s++)
 		{
+			AvPxWaterColumn::Sink const &sink = sinks[s];
+			int firstRow = 0;
+
+			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			{
+				continue;
+			}
+
+			TellTapPiece(1, s, (float)firstRow, sink.groundY);
+
 			float const ropes = (float)AvPxWaterColumn::RopesAround(sink.radius);
 			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
 			float const flow[4] = { (float)sink.groundY, now, ropes, (float)sink.litres };
@@ -4915,6 +4988,15 @@ void AvPxWaterColumn_DrawOnCard()
 		for (size_t s = 0; s < sinks.size() && s < (size_t)AvPxWaterColumn::kSpraySinks; s++)
 		{
 			AvPxWaterColumn::Sink const &sink = sinks[s];
+			int firstRow = 0;
+
+			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			{
+				continue;
+			}
+
+			TellTapPiece(2, s, (float)firstRow, sink.groundY);
+
 			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
 			float const flow[4] = { (float)sink.groundY, now, 0.0f, (float)sink.litres };
 

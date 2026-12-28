@@ -364,6 +364,7 @@ namespace AvPxWaterTaps
 		bool held = false;           // the rate was held to kTapMostMmASecond for a cell
 		bool hasFoot = false;        // it has a floor: footY is one
 		double footY = 0.0;          // the floor it lands on (y down): the ground of the cell its own place is in when that cell has one, else the lowest of its cells' grounds
+		int footSheet = -1;          // the sheet that floor is a ground of (the sheets handed in: 0 the first); -1 with no foot. A piece drawn on the tap's water (its rings, its sink) reads that sheet's rows
 		double footX = 0.0, footZ = 0.0;   // where on that floor its water lands (world mm)
 		std::vector<size_t> places;  // the cells it pours onto or drains, the very list the picture is made from (a place: sheet x cells + cell), so a measure of the taps counts the cells the pass does
 	};
@@ -635,6 +636,7 @@ namespace AvPxWaterTaps
 					if (own || (!ownFound && (!told.hasFoot || bestY > told.footY)))
 					{
 						told.footY = bestY;
+						told.footSheet = best;
 						told.footX = landX;
 						told.footZ = landZ;
 						told.hasFoot = true;

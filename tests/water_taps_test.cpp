@@ -153,15 +153,27 @@ int main()
 
 		tap.y = -5000.0;       // above the roof
 		Check(Lay(4, 4, 0.0, 0.0, 1000.0, two, { tap }, &taps, &laid) && taps[0][5 * 4] > 0.0f && taps[1][5 * 4] == 0.0f, "a source above the roof pours onto the roof");
+		Check(laid[0].hasFoot && laid[0].footSheet == 0, "and its foot is on the roof's sheet, the first (0)");
 
 		tap.y = -1500.0;       // between the roof and the floor
 		Check(Lay(4, 4, 0.0, 0.0, 1000.0, two, { tap }, &taps, &laid) && taps[0][5 * 4] == 0.0f && taps[1][5 * 4] > 0.0f, "a source under the roof pours onto the floor under it");
+		Check(laid[0].hasFoot && laid[0].footSheet == 1, "and its foot is on the floor's sheet (1), so its rings read that sheet's water");
 
 		tap.y = 50.0;          // a hair under the floor's level
 		Check(Lay(4, 4, 0.0, 0.0, 1000.0, two, { tap }, &taps, &laid) && taps[1][5 * 4] > 0.0f, "a source set 50 mm under the floor's level still finds that floor");
 
 		tap.y = 500.0;         // well under every ground
 		Check(Lay(4, 4, 0.0, 0.0, 1000.0, two, { tap }, &taps, &laid) && laid[0].cells == 0 && laid[0].noGround == 1 && !Any(taps), "a source under every ground pours nothing, and the cell is counted");
+		Check(!laid[0].hasFoot && laid[0].footSheet == -1, "and it has no foot, so no sheet (-1)");
+
+		// three sheets: the roof (0), a shop floor at y 0 (1), a cellar at y 3000 (2): a drain in the cellar takes from the cellar's sheet
+		std::vector<std::vector<float> > const three = { Sheet(4, 4, -3000.0f), Sheet(4, 4, 0.0f, 0.0f), Sheet(4, 4, 3000.0f, 0.0f) };
+		Ask cellarDrain = tap;
+
+		cellarDrain.kind = kDrain;
+		cellarDrain.y = 2700.0;   // 300 mm over the cellar's floor
+		Check(Lay(4, 4, 0.0, 0.0, 1000.0, three, { cellarDrain }, &taps, &laid) && laid[0].hasFoot && laid[0].footY == 3000.0 && laid[0].footSheet == 2,
+		      "a drain in a cellar under two floors stands on the third sheet (2)");
 
 		// the roof is the back of a ceiling (its share of the rain is -1): passed over
 		std::vector<std::vector<float> > const back = { Sheet(4, 4, -3000.0f, -1.0f), Sheet(4, 4, 0.0f, 0.0f) };

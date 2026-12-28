@@ -122,6 +122,7 @@ int main()
 			"over two floors it lands on the upper; between them, on the lower");
 		MakeFalls({ source, between }, laid, &falls);
 		Check(falls.size() == 2u && Near(falls[0].footY - falls[0].y, 2000.0) && Near(falls[1].footY - falls[1].y, 1500.0), "and each column is as tall as its own fall: 2 m and 1.5 m");
+		Check(falls.size() == 2u && falls[0].footSheet == 0 && falls[1].footSheet == 1, "and each carries the sheet of the floor it lands on: the upper's 0, the lower's 1 (its rings read that sheet)");
 
 		// its own cell has no ground (a hole), the cells round it do: it lands on the lowest of those
 		std::vector<float> holed = Sheet(8, 8, 0.0f);
@@ -345,6 +346,16 @@ int main()
 		MakeSinks({ source, drain }, laid, &sinks);
 		Check(sinks.size() == 1u && Near(sinks[0].x, 4500.0) && Near(sinks[0].y, -300.0) && Near(sinks[0].z, 4500.0) && Near(sinks[0].groundY, 0.0) && Near(sinks[0].radius, 500.0) && Near(sinks[0].litres, 600.0),
 			"a drain gets one sink: its middle, its height, the floor under it, its radius and the most it takes; a source gets none");
+		Check(sinks.size() == 1u && sinks[0].groundSheet == 0, "and the sheet of that floor: the only one, 0");
+
+		// two floors: a drain under the upper floor stands on the lower one, and its sink reads the lower one's sheet
+		Ask under = drain;
+
+		under.y = 1700.0;   // 300 mm over the lower floor at y 2000
+		Check(AvPxWaterTaps::Lay(8, 8, 0.0, 0.0, 1000.0, { Sheet(8, 8, -1000.0f), Sheet(8, 8, 2000.0f) }, { under }, &taps, &laid) && laid.size() == 1u && laid[0].hasFoot,
+			"a drain between two floors is laid on the lower");
+		MakeSinks({ under }, laid, &sinks);
+		Check(sinks.size() == 1u && Near(sinks[0].groundY, 2000.0) && sinks[0].groundSheet == 1, "its sink stands on the lower floor and carries that floor's sheet, 1");
 
 		// no sink: a drain off the map, one that takes nothing, and numbers that are none (each in turn)
 		Ask off = drain, dry = drain;
