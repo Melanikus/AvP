@@ -361,6 +361,8 @@ namespace AvPxWaterTaps
 	{
 		int cells = 0;               // the map's cells the tap pours onto or drains
 		int noGround = 0;            // cells under its shape with no ground at or under its height (they take nothing)
+		std::vector<size_t> dry;     // those cells, each once (the map's cell: z x cellsX + x), so the start can say what lies under them; a slanted tap whose water meets no ground
+		                             // at all counts one in noGround and names no cell here
 		double mmASecond = 0.0;      // what each of its cells is sent, mm a second
 		bool held = false;           // the rate was held to kTapMostMmASecond for a cell
 		bool hasFoot = false;        // it has a floor: footY is one
@@ -636,6 +638,7 @@ namespace AvPxWaterTaps
 					if (best < 0)
 					{
 						told.noGround++;
+						told.dry.push_back(cell);   // (each cell of the footprint is looked at once: x and z each go once over their range)
 						continue;
 					}
 
