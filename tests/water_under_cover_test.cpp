@@ -535,24 +535,13 @@ int main()
 
 	printf("which sheet holds the water round a place (the look under the water)\n");
 	{
-		// a roof's top at y -3000, the room's floor under it (y grows down); the look's margin 50, the ground's own unevenness
-		Check(AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -1500.0, 50.0) == 1, "an eye in the room, a metre and a half under the roof's top: the second sheet");
-		Check(AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -3200.0, 50.0) == 0 && AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -2960.0, 50.0) == 0,
-			"an eye over the roof, or within the margin under its top (the ground's own unevenness): the first sheet");
-		Check(AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -2949.0, 50.0) == 1 && AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -2950.0, 50.0) == 0, "the two hand over exactly at the margin");
-		Check(AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -2900.0, 50.0) == 1 && AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -2900.0, 300.0) == 0,
-			"an eye 100 mm under the ceiling of a room flooded to it: the second sheet (by the reader's reach, 300, it was handed the roof's back and read dry)");
-		Check(AvPxUnderCover_SheetOfPlace(true, 0.0, false, 500.0, 50.0) == 0, "a cell with no ground under cover: the first sheet, wherever the eye is");
-		Check(AvPxUnderCover_SheetOfPlace(false, 0.0, true, -100.0, 50.0) == 1, "a cell with a ground under cover and none under the sky: the second");
-		double const none = sqrt(-1.0);
-		Check(AvPxUnderCover_SheetOfPlace(true, -3000.0, true, none, 50.0) == 0 && AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -1500.0, none) == 0
-			&& AvPxUnderCover_SheetOfPlace(true, none, true, -1500.0, 50.0) == 1, "a place or a margin that is no number: the first sheet; a first ground that is none counts as no first ground");
+		// (the rule itself, case by case, is "which floor's water is round a place" below: the one rule the look asks, with its own ask)
 		std::string const look = ReadSourceFile("avpx/game/weather-water/underwater_view.cpp");
-		Check(look.find("double const kEyeUnderAGround = 50.0;") != std::string::npos
-			&& look.find("int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], kEyeUnderAGround);") != std::string::npos
+		Check(look.find("eyeAsk.slack = 50.0;") != std::string::npos && look.find("eyeAsk.underAllTakesLowest = true;") != std::string::npos && look.find("eyeAsk.backsCount = false;") != std::string::npos
+			&& look.find("int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], eyeAsk);") != std::string::npos
 			&& look.find("CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows, eyeSheet);") != std::string::npos
 			&& look.find("CardWaterPictures(depth, cells, mapPlace, mapSize, rows, 0);") != std::string::npos,
-			"the look asks the sheet the eye is in, by the ground's own unevenness and not the reader's reach; the rain keeps the first sheet");
+			"the look asks the sheet the eye is in: 50 mm, the ground's own unevenness and not the reader's reach; under every floor the lowest; a ceiling's back passed over; the rain keeps the first sheet");
 
 		// A LOOK ONLY OVER WATER THAT IS DRAWN: the card steps its water whether or not it can draw it (a card that refuses the ground's shaders draws none);
 		// the two looks that read the card's water (under the water, the rain's end) both ask through CardWaterPictures, which asks the draw first
@@ -1043,39 +1032,66 @@ int main()
 			"the side a cell lies on: +x, -x, +z, -z; the end of one row and the start of the next are not side by side; a cell is not beside itself");
 	}
 
-	printf("which floor's water is round a place, of a stack of floors\n");
+	printf("which floor's water is round a place, of a stack of floors (the one rule asked the look under the water's old way: backs counted)\n");
 	{
 		float const none = NAN;
-		// as the two-ground asker answers, case for case (a roof's top at -3000 on sheet 0, a room's floor at 0 on sheet 1)
-		float const two[2] = { -3000.0f, 0.0f }, onlyUnder[2] = { none, 0.0f }, onlySky[2] = { 0.0f, none };
-		double const places[6] = { -1500.0, -3200.0, -2960.0, -2949.0, -2950.0, -2900.0 };
-		bool same = true;
-
-		for (double place : places)
+		// a cell's floors, a sheet each, none a ceiling's back
+		auto const stackOf = [](std::vector<float> const &ys)
 		{
-			same = same && AvPxUnderCover_SheetOfPoint(two, 2, place, 50.0) == AvPxUnderCover_SheetOfPlace(true, -3000.0, true, place, 50.0);
-		}
+			AvPxCellFloors cell;
 
-		Check(same && AvPxUnderCover_SheetOfPoint(two, 2, -2900.0, 300.0) == AvPxUnderCover_SheetOfPlace(true, -3000.0, true, -2900.0, 300.0)
-			&& AvPxUnderCover_SheetOfPoint(onlySky, 2, 500.0, 50.0) == 0 && AvPxUnderCover_SheetOfPoint(onlyUnder, 2, -100.0, 50.0) == 1 && AvPxUnderCover_SheetOfPoint(onlyUnder, 2, 900.0, 50.0) == 1,
-			"with a first ground and a second it answers as the two-ground asker does: over the roof, in the room, at the hand-over to the millimetre, with a cell of one ground only");
+			cell.sheets = (int)ys.size();
+
+			for (size_t s = 0; s < ys.size() && s < (size_t)kAvPxUnderCoverMostSheets; s++)
+			{
+				cell.y[s] = ys[s];
+			}
+
+			return cell;
+		};
+		AvPxPlaceAsk old;
+
+		old.slack = 50.0;
+		old.underAllTakesLowest = true;
+		old.backsCount = true;
+
+		// two grounds, as the map's two grounds give them: a roof's top at -3000 on sheet 0, a room's floor at 0 on sheet 1
+		AvPxCellFloors const two = stackOf({ -3000.0f, 0.0f }), onlySky = stackOf({ 0.0f, none }), onlyUnder = stackOf({ none, 0.0f });
+		AvPxPlaceAsk wide = old;
+
+		wide.slack = 300.0;
+
+		Check(AvPxUnderCover_SheetOfAPlace(two, -1500.0, old) == 1 && AvPxUnderCover_SheetOfAPlace(two, -3200.0, old) == 0 && AvPxUnderCover_SheetOfAPlace(two, -2960.0, old) == 0
+			&& AvPxUnderCover_SheetOfAPlace(two, -2949.0, old) == 1 && AvPxUnderCover_SheetOfAPlace(two, -2950.0, old) == 0 && AvPxUnderCover_SheetOfAPlace(two, -2900.0, old) == 1
+			&& AvPxUnderCover_SheetOfAPlace(two, -2900.0, wide) == 0,
+			"two grounds: in the room, over the roof, 40 mm under the roof's plane (its own), the hand-over at the slack to the millimetre, a wider slack keeping a place for the roof");
+		Check(AvPxUnderCover_SheetOfAPlace(onlySky, 500.0, old) == 0 && AvPxUnderCover_SheetOfAPlace(onlyUnder, -100.0, old) == 1 && AvPxUnderCover_SheetOfAPlace(onlyUnder, 900.0, old) == 1,
+			"a cell of one ground only: its own, a place under it in its water (the lowest)");
 
 		// three floors: the slab over the level (y -34430, sheet 0), the shop level (y -14424, sheet 1), the corridor (y -4379, sheet 2)
-		float const three[3] = { -34430.0f, -14424.0f, -4379.0f };
+		AvPxCellFloors const three = stackOf({ -34430.0f, -14424.0f, -4379.0f });
 
-		Check(AvPxUnderCover_SheetOfPoint(three, 3, -36000.0, 50.0) == 0 && AvPxUnderCover_SheetOfPoint(three, 3, -20000.0, 50.0) == 1 && AvPxUnderCover_SheetOfPoint(three, 3, -6000.0, 50.0) == 2
-			&& AvPxUnderCover_SheetOfPoint(three, 3, -4000.0, 50.0) == 2, "three floors: an eye over the slab is in the first sheet's water, one in the shop level in the second's, one in the corridor in the third's, and one under the lowest floor in the lowest's");
-		Check(AvPxUnderCover_SheetOfPoint(three, 3, -14424.0 + 50.0, 50.0) == 1 && AvPxUnderCover_SheetOfPoint(three, 3, -14424.0 + 51.0, 50.0) == 2,
-			"the hand-over from one floor to the one under it is at the margin under the upper floor, to the millimetre");
+		Check(AvPxUnderCover_SheetOfAPlace(three, -36000.0, old) == 0 && AvPxUnderCover_SheetOfAPlace(three, -20000.0, old) == 1 && AvPxUnderCover_SheetOfAPlace(three, -6000.0, old) == 2
+			&& AvPxUnderCover_SheetOfAPlace(three, -4000.0, old) == 2, "three floors: an eye over the slab is in the first sheet's water, one in the shop level in the second's, one in the corridor in the third's, and one under the corridor in the lowest's");
+		Check(AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 50.0, old) == 1 && AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 51.0, old) == 2,
+			"the hand-over from one floor to the one under it is at the slack under the upper floor, to the millimetre");
 
 		// the sheets need not lie in the order of their heights: the corridor on sheet 1 and the shop level on sheet 2
-		float const mixed[3] = { -34430.0f, -4379.0f, -14424.0f }, gap[4] = { -34430.0f, none, -4379.0f, none };
+		AvPxCellFloors const mixed = stackOf({ -34430.0f, -4379.0f, -14424.0f }), gap = stackOf({ -34430.0f, none, -4379.0f, none });
 
-		Check(AvPxUnderCover_SheetOfPoint(mixed, 3, -20000.0, 50.0) == 2 && AvPxUnderCover_SheetOfPoint(mixed, 3, -6000.0, 50.0) == 1 && AvPxUnderCover_SheetOfPoint(gap, 4, -6000.0, 50.0) == 2
-			&& AvPxUnderCover_SheetOfPoint(gap, 4, -40000.0, 50.0) == 0, "the floors are taken by their heights, whatever sheets they lie on; a sheet with no floor in the cell is passed over");
-		Check(AvPxUnderCover_SheetOfPoint(three, 3, none, 50.0) == 0 && AvPxUnderCover_SheetOfPoint(three, 3, -6000.0, none) == 0 && AvPxUnderCover_SheetOfPoint(nullptr, 3, -6000.0, 50.0) == 0
-			&& AvPxUnderCover_SheetOfPoint(three, 0, -6000.0, 50.0) == 0 && AvPxUnderCover_SheetOfPoint(three, 9, -6000.0, 50.0) == 0 && AvPxUnderCover_SheetOfPoint(onlySky + 1, 1, -6000.0, 50.0) == 0,
-			"a place or a margin that is no number, no floors, no sheets or more than eight, a cell with no floor at all: the first sheet");
+		Check(AvPxUnderCover_SheetOfAPlace(mixed, -20000.0, old) == 2 && AvPxUnderCover_SheetOfAPlace(mixed, -6000.0, old) == 1 && AvPxUnderCover_SheetOfAPlace(gap, -6000.0, old) == 2
+			&& AvPxUnderCover_SheetOfAPlace(gap, -40000.0, old) == 0, "the floors are taken by their heights, whatever sheets they lie on; a sheet with no floor in the cell is passed over");
+
+		AvPxPlaceAsk noSlack = old;
+		AvPxCellFloors noSheets = three, tooMany = three;
+
+		noSlack.slack = none;
+		noSheets.sheets = 0;
+		tooMany.sheets = 9;
+
+		Check(AvPxUnderCover_SheetOfAPlace(three, none, old) == -1 && AvPxUnderCover_SheetOfAPlace(three, -6000.0, noSlack) == -1 && AvPxUnderCover_SheetOfAPlace(noSheets, -6000.0, old) == -1
+			&& AvPxUnderCover_SheetOfAPlace(tooMany, -6000.0, old) == -1 && AvPxUnderCover_SheetOfAPlace(stackOf({ none }), -6000.0, old) == -1,
+			"a place or a slack that is no number, no sheets or more than eight, a cell with no floor at all: none (the look under the water then reads the first sheet)");
 	}
 
 	printf("the sheet of a place: one rule for every maker, each saying its own slack and choices\n");
