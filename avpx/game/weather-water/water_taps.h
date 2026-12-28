@@ -48,6 +48,7 @@
 
 #include "real_numbers.h"   // IsRealNumberFrom: a number told to be a real one by its bits (the game is built with /fp:fast, where no comparison is promised to catch a none)
 #include "water_tap_record.h"   // a level's own taps, as its file keeps them (FromTap makes them Asks)
+#include "water_under_cover.h"  // AvPxUnderCover_SheetOfAPlace: the one rule of the sheet of a place, which a tap's landing asks
 
 namespace AvPxWaterTaps
 {
@@ -421,28 +422,36 @@ namespace AvPxWaterTaps
 		return true;
 	}
 
-	// THE FIRST GROUND AT OR UNDER A HEIGHT in one cell of the map's sheets (y down: a ground whose y is the height's or more, less kTapAboveSlack): a ground on its
-	// sheet, not the back of a ceiling (what reaches one drains away, card_material.h), a real number. False when the cell has none
+	// THE FIRST GROUND AT OR UNDER A HEIGHT in one cell of the map's sheets (y down): the one rule of the sheet of a place (water_under_cover.h AvPxUnderCover_SheetOfAPlace),
+	// asked with the taps' own slack and choices: a ground up to kTapAboveSlack over the height is still the tap's (its water arrives from above), a height under every
+	// ground lands on none, and the back of a ceiling is passed over (what reaches one drains away, card_material.h). The cell's grounds are read from the card's own lists,
+	// the very floors its water lies on (their heights with the water's unevenness of a few mm, under the slack): a ground is one on its sheet, a real number within the
+	// taps' reach, with a share that is a real number (-1: a ceiling's back). False when the cell has none
 	inline bool GroundAtOrUnder(std::vector<std::vector<float> > const &sheets, size_t cell, double height, int *sheet, double *y)
 	{
-		int best = -1;
-		double bestY = 0.0;
+		AvPxCellFloors floors;
+		AvPxPlaceAsk ask;
 
-		for (size_t s = 0; s < sheets.size(); s++)
+		floors.sheets = (int)(sheets.size() < (size_t)kAvPxUnderCoverMostSheets ? sheets.size() : (size_t)kAvPxUnderCoverMostSheets);
+
+		for (int s = 0; s < floors.sheets; s++)
 		{
-			float const *const info = &sheets[s][cell * 4u];
-			double const ground = (double)info[3];
+			float const *const info = &sheets[(size_t)s][cell * 4u];
+			bool const ground = IsRealNumberFrom(info[0], 0.5f, 1.5f) && IsRealNumberFrom(info[1], -1.5f, 1.5f) && Within((double)info[3], kTapMostPlace * 2.0);
 
-			if (IsRealNumberFrom(info[0], 0.5f, 1.5f) && IsRealNumberFrom(info[1], -0.5f, 1.5f) && Within(ground, kTapMostPlace * 2.0) && ground >= height - kTapAboveSlack && (best < 0 || ground < bestY))
-			{
-				best = (int)s;
-				bestY = ground;
-			}
+			floors.y[s] = ground ? info[3] : kAvPxUnderCoverNoFloor;
+			floors.back[s] = ground && IsRealNumberFrom(info[1], -1.5f, -0.5f);   // (a share of -1: a ceiling's back)
 		}
 
-		*sheet = best;
-		*y = bestY;
-		return best >= 0;
+		ask.slack = kTapAboveSlack;
+		ask.underAllTakesLowest = false;
+		ask.backsCount = false;
+
+		int const found = AvPxUnderCover_SheetOfAPlace(floors, height, ask);
+
+		*sheet = found;
+		*y = found >= 0 ? (double)floors.y[found] : 0.0;
+		return found >= 0;
 	}
 
 	// THE TAPS' PICTURE, A LIST A SHEET as the card's cells are (four numbers a cell: mm a second a source adds; mm a second a drain takes at most; the drain's
