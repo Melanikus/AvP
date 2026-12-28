@@ -315,6 +315,12 @@ void StartGame(void)
 	AlienWays_LevelStart();
 	// AvPx's rain (avpx_rain_roofs.h): where it can fall in each ticked module, from the same list of the level's polygons the alien ways make
 	AvPxRain_BuildRoofs();
+
+	// the doors counted, when a developer asked (-dev -renderdoorcount; the level editor asks by its own switch): what this program holds of them, for comparing
+	if (AvPxRainDoors_CountAsked())
+	{
+		AvPxRainDoors_TellCounts();
+	}
 	// the rain and snow proof (avpx_weather_buildup.h): a build-up map on every weathered module's roof map, all dry, when the launch words asked for weather
 	AvPxBuildUp_Make();
 

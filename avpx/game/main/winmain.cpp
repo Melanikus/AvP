@@ -120,6 +120,8 @@
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
+#include "avpx_rain_roofs.h"   // -dev -renderdoorcount: the doors counted at each level's start
+#include "avpx_weather_buildup.h"   // -dev -renderwatermapsum: the map's sum at each level's start
 #include "water_taps.h"   // -dev -renderwatersource=, -renderwaterdrain=, -renderwaternorain: a water source and a drain for a developer's run (water_taps.h)
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
@@ -1113,6 +1115,9 @@ int Game_Main(char *lpCmdLine)
 			}
 
 			AvPxWaterTaps::NoRain() = devSwitch("-renderwaternorain");
+			AvPxRainDoors_ListAsked() = devSwitch("-renderdoorlist");   // and every polygon of the count listed (avpx_rain_roofs.h)
+			AvPxRainDoors_CountAsked() = devSwitch("-renderdoorcount") || AvPxRainDoors_ListAsked();   // the doors counted at each level's start (avpx_rain_roofs.h)
+			AvPxBuildUp_MapSumAsked() = devSwitch("-renderwatermapsum");   // the map's sum at each level's start (avpx_weather_buildup.h)
 
 			if (AvPxWaterTaps::NoRain())
 			{
@@ -1914,6 +1919,35 @@ int Game_Main(char *lpCmdLine)
 			: (KeptSnap == 1) ? "shadows: a kept prism's corners are cut each frame like the walls (-keptsnap)" : "shadows: a kept prism's corners stay exact");
 		extern int ShadowsEvenGap;
 		LogString(ShadowsEvenGap ? "shadows: each corner works out where its shadow starts (-shadowevengap)" : "shadows: one gap for a whole polygon");
+	}
+
+	// A RUN AS A PLAYER'S GAME (the driver's asplayer=yes, hudson_plan.h). The driver's gate (-dev and -hudson) was passed as for every run, and each -dev word above
+	// was read as always; from here on DevMode is 0, so the run plays as a player's game does: no developer key, view, console command or -dev-only path is
+	// reachable, but the two that read -dev from the command line itself, -windowed's window (below) and -secondcopy's save folder (above, decided first of all),
+	// which the log names when said. It grants nothing and opens nothing. The log names the launch words the start read with -dev, so a run that said one is never taken for a
+	// player's: those words keep what they set
+	if (Hudson_AsPlayer())
+	{
+		extern int DevMode;   // (d3d_render.cpp)
+		DevMode = 0;   // asplayer: a player's game from here
+
+		std::string said;
+		char const *at = command_line;
+		char const *start = 0;
+		size_t length = 0;
+
+		// (every word of the line that starts with -, wherever it stands, but -dev and -hudson themselves: the driver's own words are name=value and never start
+		// with -, so a game word put after them is named too)
+		while (CommandLineNextWord(&at, &start, &length))
+		{
+			if (length > 1 && start[0] == '-' && !(length == 4 && strncmp(start, "-dev", 4) == 0) && !(length == 7 && strncmp(start, "-hudson", 7) == 0) && said.size() < 1000)
+			{
+				said += " " + std::string(start, length);
+			}
+		}
+
+		LogString("hudson: asplayer: from here the game runs as a player's (-dev off: no developer key, view or command); the launch words the start read with -dev:"
+			+ (said.empty() ? std::string(" none") : said));
 	}
 
 	if (CommandLineHasWord(command_line, "-intro"))	{
