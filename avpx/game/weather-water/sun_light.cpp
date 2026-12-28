@@ -1642,7 +1642,7 @@ void SunLight_SetSystem(const StarSystem::System *system)
 {
 	// THE EDITOR'S ASK (star_clock_keep.h, SK-5): when the editor has asked that this set keep the clock, and a system was on, its clock and hold are read here, before they are zeroed; the ask is cleared at every set, kept or not.
 	// They are put back at the end only if the system put on is the same one
-	StarClockKeep::Memory const keep = StarClockKeep::Take(systemOn, systemNow, systemOn && StarClockKeep::Asked() ? SunLight_SystemClockNow() : 0, systemClockHeld);
+	StarClockKeep::Memory const keep = StarClockKeep::Take(systemOn, systemNow, systemOn && StarClockKeep::Asked() ? SunLight_SystemClockNow() : 0, systemClockHeld, system != nullptr);
 
 	systemOn = false;
 	systemSkyCount = 0;

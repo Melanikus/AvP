@@ -14,17 +14,12 @@
 
 namespace StarClockKeep
 {
-	// The ask: set by the editor before the view's load, cleared by Take at the next set
+	// The ask: set by the editor before the view's load, ended by the next set that puts a system on
 	inline bool &AskedFlag()
 	{
 		static bool asked = false;
 
 		return asked;
-	}
-
-	inline void Ask(bool keep)
-	{
-		AskedFlag() = keep;
 	}
 
 	inline bool Asked()
@@ -81,22 +76,49 @@ namespace StarClockKeep
 		}
 	};
 
-	// At the start of SetSystem: the ask is read and CLEARED (whatever the answer), and the memory is valid only when it was asked and a system was on
-	inline Memory Take(bool wasOn, StarSystem::System const &old, int64_t clock, bool held)
+	// THE LEVEL LOAD UNSETS THE SYSTEM FIRST (projload.cpp: SunLight_SetSystem(0) when the level goes, then the next level's own is put on, a frame after the editor's call returns): so what the
+	// unload finds on is remembered here, between the unload and the put-on that comes after it, and not given up at the unload
+	inline Memory &PendingMemory()
 	{
-		Memory memory;
-		bool const asked = AskedFlag();
+		static Memory pending;
 
-		AskedFlag() = false;   // one set only, kept or not
+		return pending;
+	}
 
-		if (asked && wasOn)
+	// The editor's ask, and taking it back (which drops what was remembered for it too)
+	inline void Ask(bool keep)
+	{
+		AskedFlag() = keep;
+
+		if (!keep)
 		{
-			memory.valid = true;
-			memory.system = old;
-			memory.clock = clock;
-			memory.held = held;
+			PendingMemory() = Memory();
+		}
+	}
+
+	// At the start of every SetSystem. While the ask stands, what an unload (a set that puts no system on) finds on is remembered. A set that puts a system on gives that memory back and ends the
+	// ask, whether the clock is then kept or not (it is kept only when the system put on is the same one: Memory::KeepsFor), so one level's clock never reaches another's
+	inline Memory Take(bool wasOn, StarSystem::System const &old, int64_t clock, bool held, bool putsASystemOn)
+	{
+		Memory &pending = PendingMemory();
+
+		if (AskedFlag() && wasOn)
+		{
+			pending.valid = true;
+			pending.system = old;
+			pending.clock = clock;
+			pending.held = held;
 		}
 
-		return memory;
+		Memory given;
+
+		if (putsASystemOn)
+		{
+			given = pending;
+			pending = Memory();
+			AskedFlag() = false;   // one put-on only, kept or not
+		}
+
+		return given;
 	}
 }

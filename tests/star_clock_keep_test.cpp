@@ -104,39 +104,72 @@ int main()
 		Check(SameSystem(a, b), "a body past the count is no part of the system");
 	}
 
-	puts("what a set keeps");
+	puts("what a set keeps (a set that puts a system on, with no unload before it)");
 	{
 		System old = Pair(), same = Pair(), other = Pair();
 
 		other.pace = 7200000;
 		Ask(true);
-		Memory const kept = Take(true, old, 8123456789, false);
+		Memory const kept = Take(true, old, 8123456789, false, true);
 		Check(kept.valid && kept.clock == 8123456789 && !kept.held, "asked, a system on: the clock is remembered");
 		Check(kept.KeepsFor(same), "asked + the same system: the clock is kept");
 		Check(!kept.KeepsFor(other), "asked + another system: restarted");
-		Check(!Asked(), "the ask is cleared at the set");
+		Check(!Asked(), "the ask ends at the put-on");
 
 		Ask(true);
-		Memory const holding = Take(true, old, 5000, true);
+		Memory const holding = Take(true, old, 5000, true, true);
 		Check(holding.KeepsFor(same) && holding.held && holding.clock == 5000, "a held clock is kept held, at its place");
 
 		Ask(false);
-		Memory const none = Take(true, old, 5000, false);
+		Memory const none = Take(true, old, 5000, false, true);
 		Check(!none.valid && !none.KeepsFor(same), "no ask: restarted");
 
 		Ask(true);
-		Memory const first = Take(true, old, 6000, false);
-		Memory const second = Take(true, old, 6000, false);
-		Check(first.KeepsFor(same) && !second.KeepsFor(same), "the ask lasts one set: the second restarts");
+		Memory const first = Take(true, old, 6000, false, true);
+		Memory const second = Take(true, old, 6000, false, true);
+		Check(first.KeepsFor(same) && !second.KeepsFor(same), "the ask lasts one put-on: the second restarts");
 
 		Ask(true);
-		Memory const nothingOn = Take(false, old, 0, false);
+		Memory const nothingOn = Take(false, old, 0, false, true);
 		Check(!nothingOn.valid && !nothingOn.KeepsFor(same), "asked, but no system was on: nothing to keep");
-		Check(!Asked(), "and the ask is cleared all the same");
+		Check(!Asked(), "and the ask ends all the same");
 
 		Ask(true);
 		Ask(false);
-		Check(!Asked() && !Take(true, old, 1, false).KeepsFor(same), "an ask taken back is no ask");
+		Check(!Asked() && !Take(true, old, 1, false, true).KeepsFor(same), "an ask taken back is no ask");
+	}
+
+	puts("what the level load does: an unload (no system put on), then the put-on a frame later");
+	{
+		System old = Pair(), same = Pair(), other = Pair();
+
+		other.pace = 7200000;
+		Ask(true);
+		Memory const unloaded = Take(true, old, 777, true, false);
+		Check(!unloaded.valid && !unloaded.KeepsFor(same), "the unload gives nothing back");
+		Check(Asked(), "and the ask still stands after it");
+		Memory const putOn = Take(false, System(), 0, false, true);
+		Check(putOn.valid && putOn.KeepsFor(same) && putOn.clock == 777 && putOn.held, "the put-on after it gets what the unload found: the same system keeps its clock, held");
+		Check(!Asked(), "and the put-on ends the ask");
+		Check(!Take(false, System(), 0, false, true).valid, "nothing is left over for the put-on after that");
+
+		Ask(true);
+		Take(true, old, 888, false, false);
+		Memory const another = Take(false, System(), 0, false, true);
+		Check(another.valid && !another.KeepsFor(other) && !Asked() && !Take(false, System(), 0, false, true).valid, "another level's system after the unload: restarted, and the memory is gone");
+
+		Take(true, old, 999, false, false);
+		Check(!Take(false, System(), 0, false, true).valid, "an unload with no ask remembers nothing");
+
+		Ask(true);
+		Take(true, old, 555, false, false);
+		Ask(false);
+		Check(!Take(false, System(), 0, false, true).valid, "an ask taken back after the unload drops what it found");
+
+		Ask(true);
+		Take(true, old, 444, false, false);
+		Take(false, System(), 0, false, false);
+		Check(Asked() && Take(false, System(), 0, false, true).clock == 444, "a second unload with nothing on keeps what the first found");
 	}
 
 	puts("SOURCE: sun_light.cpp's SetSystem asks star_clock_keep.h before it zeroes and puts the clock back at its end");
@@ -153,6 +186,7 @@ int main()
 		Check(!body.empty(), "avpx/game/weather-water/sun_light.cpp is read and holds SunLight_SetSystem");
 		Check(take != std::string::npos && zero != std::string::npos && take < zero, "the ask is taken BEFORE the clock is zeroed");
 		Check(put != std::string::npos && set != std::string::npos && put < set && body.find("systemOn = true;") < put, "the clock is put back only when keep.KeepsFor(systemNow), after systemOn = true");
+		Check(sun.find("systemClockHeld, system != nullptr);") != std::string::npos, "the unload (no system put on) is told apart from a put-on");
 		Check(sun.find("void SunLight_KeepClockOnNextSet(bool keep)") != std::string::npos && sun.find("StarClockKeep::Ask(keep);") != std::string::npos, "SunLight_KeepClockOnNextSet is the editor's one way to ask");
 	}
 
