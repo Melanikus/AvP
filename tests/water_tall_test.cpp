@@ -246,6 +246,19 @@ int main()
 		Check(noneMoreFits, "and one more sheet would not: it holds as many as fit, the first ones");
 	}
 
+	printf("the rows the look under the water reads\n");
+	{
+		// (a map 4 cells along: sheet 1's first row 5, sheet 2's 10; the card holds `ready` sheets)
+		int row = -7;
+
+		Check(AvPxTall_LookFirstRow(4, 3, 2, &row) && row == 10 && AvPxTall_LookFirstRow(4, 3, 1, &row) && row == 5, "the eye's sheet, when the card holds it: its first row");
+		Check(AvPxTall_LookFirstRow(4, 3, 0, &row) && row == 0 && AvPxTall_LookFirstRow(4, 3, -1, &row) && row == 0, "the first sheet, and a sheet that is none: the first sheet's rows");
+		row = -7;
+		Check(!AvPxTall_LookFirstRow(4, 3, 3, &row) && !AvPxTall_LookFirstRow(4, 1, 1, &row) && !AvPxTall_LookFirstRow(4, 5, 7, &row) && row == -7,
+			"a sheet the card does not hold (past what it holds, or past its most): no water of the card's round the eye, and nothing is written");
+		Check(!AvPxTall_LookFirstRow(4, 3, 1, nullptr), "and with nowhere to write, nothing is asked");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

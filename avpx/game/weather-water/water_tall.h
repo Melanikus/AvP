@@ -64,6 +64,28 @@ inline int AvPxTall_SheetsThatFit(int cellsZ, int sheets, int mostRows)
 	return fit < (long long)sheets ? (int)fit : sheets;
 }
 
+// THE ROWS THE LOOK UNDER THE WATER READS (underwater_view.cpp CardWaterPictures): the first row of the eye's sheet when the card holds it, and for the first
+// sheet or a sheet that is none, the first sheet's (0). A sheet the card does not hold (past the ones it holds this frame, as a card whose pictures are shorter
+// leaves out: AvPxTall_SheetsThatFit) is NONE, false: its water is not in the pictures, so no water of the card's is round the eye. Read as the first sheet's, an
+// eye under a wet roof on such a sheet would take the roof's water for its own
+inline bool AvPxTall_LookFirstRow(int cellsZ, int ready, int sheet, int *firstRow)
+{
+	if (!firstRow)
+	{
+		return false;
+	}
+
+	int const row = sheet >= 1 ? AvPxTall_FirstRow(cellsZ, ready, sheet) : 0;
+
+	if (row < 0)
+	{
+		return false;
+	}
+
+	*firstRow = row;
+	return true;
+}
+
 // THE SHEET A ROW BELONGS TO; -1 for an empty row or a row off the picture
 inline int AvPxTall_SheetOfRow(int cellsZ, int sheets, int row)
 {

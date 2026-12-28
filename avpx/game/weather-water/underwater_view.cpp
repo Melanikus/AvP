@@ -628,7 +628,8 @@ namespace
 	// THE TALL PICTURE (water_tall.h): the card's depth and cells pictures hold EVERY sheet, one under the other, so the same two pictures serve whichever sheet; rows says
 	// where the sheet is in them (underwaterTone.psh and rain.vsh CardRows, snowPools.fxh CardUvOf): the map's cells along z, the sheet's first row, one over the tall
 	// picture's rows, and its rows. sheet: the sheet whose water is round the eye (0 the ground under the sky's; a later one the water under a deck or a roof, on whichever
-	// floor the eye is over: water_under_cover.h), when the card has that sheet this frame; else the first sheet's, as before
+	// floor the eye is over: water_under_cover.h), when the card has that sheet this frame; a sheet the card does not hold has no water in its pictures, so no look
+// (water_tall.h AvPxTall_LookFirstRow); a sheet that is none: the first sheet's
 	bool CardWaterPictures(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4], float rows[4], int sheet)
 	{
 		if (AvPxBuildUpModules.size() != 1)
@@ -644,7 +645,13 @@ namespace
 		AvPxBuildUpModule const &map = AvPxBuildUpModules[0];
 		int const tallRows = AvPxSnowCard_TallRows();
 		int const ready = AvPxSnowCard_SheetsReady();
-		int const firstRow = (sheet >= 1 && sheet < ready) ? AvPxTall_FirstRow(map.cellsZ, ready, sheet) : 0;   // (water_tall.h; -1 for a sheet that is none: then the first sheet's)
+		int firstRow = 0;
+
+		if (!AvPxTall_LookFirstRow(map.cellsZ, ready, sheet, &firstRow))
+		{
+			return false;   // (the eye's sheet is not one the card holds: no water of the card's round it, so no look)
+		}
+
 		IDirect3DTexture9 *const read = AvPxSnowCard_Read();     // none until the card's first step of the level, and after a lost device until its next
 		IDirect3DTexture9 *const sent = AvPxSnowCard_Cells();
 		D3DSURFACE_DESC readSize = {}, sentSize = {};
