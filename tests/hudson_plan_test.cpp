@@ -1957,6 +1957,8 @@ static void TestTheRealGame()
 	Check(!Has(Between(hudson, "static void WriteResult(const char *howItEnded, int code)", "static void EndAtOnce("), "LightingReallyDrawn"), "and never where the watchdog can be writing the result");
 	Check(Has(Between(hudson, "void Hudson_EndOfFrame()", "void Hudson_StopIfTheGameWantsToAsk"), "if (done == 1 && !GotTheModeItAskedFor())"), "a run that can't have the mode it asked for ends on its first frame");
 	Check(Has(Between(hudson, "static bool GotTheModeItAskedFor()", "void Hudson_TakePictureIfDue()"), "plan.lighting == kHudsonLightingAsItIs ||"), "and one that didn't ask doesn't mind");
+	Check(Has(Between(hudson, "void Hudson_EndOfFrame()", "void Hudson_StopIfTheGameWantsToAsk"), "\"hudson: the level's first frame is drawn %.1f s after the run started\", (double)(Platform_TickCount() - startedAt) / 1000.0"),
+		"the level's first frame says how long after the run's start it came, so a level's start is measured in all");
 
 	std::string const settingMode = Between(hudson, "void Hudson_SetTheMode()", "static bool GotTheModeItAskedFor()");
 
