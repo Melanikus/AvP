@@ -319,6 +319,10 @@ namespace AvPxRules
 			{
 				one.kind = 'A';   // the level's water sources and drains, one item a tap (water_tap_record.h; added 2026-12-27 for the AvP port)
 			}
+			else if (!memcmp(here, "AVPXFLOD", 8))
+			{
+				one.kind = 'L';   // the level's flood and snow settings, one record (flood_settings.h; added 2026-12-27 for the AvP port)
+			}
 			else
 			{
 				one.why = "a kind this AvPx doesn't read";

@@ -132,6 +132,7 @@
 #include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
 #include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
 #include "snow_card.h"     // -rendersnowcard: the snow builds up on the card too (snow_card.h)
+#include "flood_apply.h"   // which of the flood's and the snow's launch words are said, so that a level's own settings leave those fields alone (flood_apply.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
@@ -955,21 +956,24 @@ int Game_Main(char *lpCmdLine)
 			{
 				// 0: no balls drawn (avpx_snow_balls.h AvPxSnowBallsDrawn); the list is still made, as dense as without the knob, so nothing else changes
 				AvPxSnowBallsDrawn() = false;
+				FloodApply::SayWord(FloodSettings::kBalls);   // the word was taken: a level's own setting leaves this field alone (flood_apply.h)
 				LogString("snow balls: none drawn (-rendersnowballs=0): the snow's edge without its balls; the console's SNOWBALLS draws them again");
 			}
 			else if (whole && asked >= kAvPxSnowBallsLeastPerMetre && asked <= kAvPxSnowBallsMostPerMetre)
 			{
 				AvPxSnowBallsPerMetre() = (int)asked;
+				FloodApply::SayWord(FloodSettings::kBalls);   // the word was taken: a level's own setting leaves this field alone (flood_apply.h)
 				LogString("snow balls: " + std::to_string(asked) + " a metre along the snow's edge (-rendersnowballs)");
 			}
 			else
 			{
 				LogString("snow balls: -rendersnowballs= takes 0 (none drawn) or a whole number from " + std::to_string(kAvPxSnowBallsLeastPerMetre) + " to "
-					+ std::to_string(kAvPxSnowBallsMostPerMetre) + ", so it stays " + std::to_string(AvPxSnowBallsPerMetre()) + " a metre");
+					+ std::to_string(kAvPxSnowBallsMostPerMetre) + ", so it stays " + std::to_string(AvPxSnowBallsPerMetre()) + " a metre (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
-		// HOW THE SNOW KNOWS WHERE THE SKY REACHES from the start, -dev -rendersnowcover=map | cut | stencil (snow_cover.h; the map when not said). Only those
-		// words, whole; anything else leaves the map and says so (added 2026-12-22 for the AvP port, the rain and snow proof of concept)
+		// HOW THE SNOW KNOWS WHERE THE SKY REACHES from the start, -dev -rendersnowcover=map | cut | stencil (snow_cover.h; the cut when not said, with the card, as the cut's word has
+		// always had it: the map and the stencil are the words that put the cut and the card off, to compare). Only those words, whole; anything else leaves the cut and says so
+		// (added 2026-12-22 for the AvP port, the rain and snow proof of concept; the cut made the default 2026-12-27)
 		if (char const *const coverSwitch = devNumber("-rendersnowcover="))
 		{
 			char const *const value = coverSwitch + strlen("-rendersnowcover=");
@@ -983,10 +987,14 @@ int Game_Main(char *lpCmdLine)
 			if (length == 7 && strncmp(value, "stencil", 7) == 0)
 			{
 				AvPxSnowCover_Stencil() = true;
-				LogString("snow cover: the stencil (-rendersnowcover=stencil): the level's polygons, pushed down as shadow volumes, say where the sky reaches");
+				AvPxSnowCover_Cut() = false;
+				AvPxSnowCard_On() = false;   // (-rendersnowcard, read below, puts it back)
+				LogString("snow cover: the stencil (-rendersnowcover=stencil): the level's polygons, pushed down as shadow volumes, say where the sky reaches; the cut and the card are off");
 			}
 			else if (length == 3 && strncmp(value, "cut", 3) == 0)
 			{
+				AvPxSnowCover_Cut() = true;
+				// (the game's own since 2026-12-27: the word says it again, and puts back what an earlier word of the same line took off)
 				AvPxSnowCover_Cut() = true;
 				LogString("snow cover: the cut (-rendersnowcover=cut): each floor less the straight-down shadow of the polygons above it is where the snow lies");
 				// and the snow builds up on the card (snow_card.h), whose own pictures the cut's ground reads (flood_snow_draw.cpp): nothing is read back
@@ -995,11 +1003,13 @@ int Game_Main(char *lpCmdLine)
 			}
 			else if (length == 3 && strncmp(value, "map", 3) == 0)
 			{
-				LogString("snow cover: the map (-rendersnowcover=map): the open-to-the-sky maps say where the sky reaches");
+				AvPxSnowCover_Cut() = false;
+				AvPxSnowCard_On() = false;   // (-rendersnowcard, read below, puts it back)
+				LogString("snow cover: the map (-rendersnowcover=map): the open-to-the-sky maps say where the sky reaches; the cut and the card are off");
 			}
 			else
 			{
-				LogString("snow cover: -rendersnowcover= takes map, cut or stencil, so it stays the map");
+				LogString("snow cover: -rendersnowcover= takes map, cut or stencil, so it stays the cut");
 			}
 		}
 		// THE SNOW AT A WALL'S FOOT with the cut, -dev -rendersnowwallfoot=keep | end (snow_cover.h; keep when not said). Only those words, whole; anything
@@ -1017,15 +1027,17 @@ int Game_Main(char *lpCmdLine)
 			if (length == 3 && strncmp(value, "end", 3) == 0)
 			{
 				AvPxSnowWallFoot_Keep() = false;
+				FloodApply::SayWord(FloodSettings::kWallFoot);   // the word was taken: a level's own setting leaves this field alone (flood_apply.h)
 				LogString("snow at a wall's foot: end (-rendersnowwallfoot=end): the snow comes down to its floor at every end of it, a wall's foot too");
 			}
 			else if (length == 4 && strncmp(value, "keep", 4) == 0)
 			{
+				FloodApply::SayWord(FloodSettings::kWallFoot);   // the word was taken: a level's own setting leaves this field alone (flood_apply.h)
 				LogString("snow at a wall's foot: keep (-rendersnowwallfoot=keep): against a wall tall enough to hide it, the snow keeps its height");
 			}
 			else
 			{
-				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep");
+				LogString("snow at a wall's foot: -rendersnowwallfoot= takes keep or end, so it stays keep (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// THE SIDE SNOW'S WALL PATTERN, -dev -rendersnowwallpattern=world | old (snow_cover.h, where the default and the words asked are; J flips it live). Only those
@@ -1043,16 +1055,18 @@ int Game_Main(char *lpCmdLine)
 			if (length == 5 && strncmp(value, "world", 5) == 0)
 			{
 				AvPxSnowWallPattern_World() = true;
+				FloodApply::SayWord(FloodSettings::kWallPattern);   // the word was taken: a level's own setting leaves this field alone (flood_apply.h)
 				LogString("side snow wall pattern: world (-rendersnowwallpattern=world): the coat's patches from the world's noise, carried on across every seam");
 			}
 			else if (length == 3 && strncmp(value, "old", 3) == 0)
 			{
 				AvPxSnowWallPattern_World() = false;
+				FloodApply::SayWord(FloodSettings::kWallPattern);   // the word was taken: a level's own setting leaves this field alone (flood_apply.h)
 				LogString("side snow wall pattern: old (-rendersnowwallpattern=old): the coat's patches from the noise over each face's own coordinates");
 			}
 			else
 			{
-				LogString(std::string("side snow wall pattern: -rendersnowwallpattern= takes world or old, so it stays ") + (kAvPxSnowWallPatternWorldByDefault ? "world" : "old"));
+				LogString(std::string("side snow wall pattern: -rendersnowwallpattern= takes world or old, so it stays ") + (kAvPxSnowWallPatternWorldByDefault ? "world" : "old") + " (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// THE DEVELOPER'S REFUSED SHADERS, -dev -rendershaderrefuse=<file>[,<file>...] (shader_refuse.h): the game takes those shaders as refused by the card, so a run shows
@@ -1130,15 +1144,17 @@ int Game_Main(char *lpCmdLine)
 			if (length == 5 && strncmp(value, "water", 5) == 0)
 			{
 				AvPxCardMaterial_Asked() = kAvPxCardMaterialWater;
+				FloodApply::SayWord(FloodApply::kMaterialWord);   // the word was taken: a level's own setting leaves this field alone (flood_apply.h)
 				LogString("card material: water asked (-rendercardmaterial=water): the card's field is water when the weather is rain and the card and the cut are on");
 			}
 			else if (length == 4 && strncmp(value, "snow", 4) == 0)
 			{
+				FloodApply::SayWord(FloodApply::kMaterialWord);   // the word was taken: a level's own setting leaves this field alone (flood_apply.h)
 				LogString("card material: snow (-rendercardmaterial=snow), as before");
 			}
 			else
 			{
-				LogString("card material: -rendercardmaterial= takes water or snow, so it stays snow");
+				LogString("card material: -rendercardmaterial= takes water or snow, so it stays snow (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// THE WATER'S FLOW VIEW, -dev -rendercardview=flow (card_material.h; the normal view when not said). Only that word, whole; anything else leaves the normal view and says so
@@ -1232,7 +1248,7 @@ int Game_Main(char *lpCmdLine)
 			}
 			else
 			{
-				LogString("card material: -rendercardclear= takes a whole percent from " + std::to_string(kAvPxCardLeastClear) + " to " + std::to_string(kAvPxCardMostClear) + ", so the shallowest water's cover stays the table's");
+				LogString("card material: -rendercardclear= takes a whole percent from " + std::to_string(kAvPxCardLeastClear) + " to " + std::to_string(kAvPxCardMostClear) + ", so the shallowest water's cover stays the table's (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// HOW MUCH THE FLOOR SHAKES THROUGH MOVING WATER, -dev -rendercardshake=N (card_material.h; whole pixels, 0 to 200, the table's 40 when not said or not such a number; the log says which)
@@ -1247,7 +1263,7 @@ int Game_Main(char *lpCmdLine)
 			}
 			else
 			{
-				LogString("card material: -rendercardshake= takes a whole number of pixels from 0 to " + std::to_string(kAvPxCardMostShake) + ", so the shake stays the table's");
+				LogString("card material: -rendercardshake= takes a whole number of pixels from 0 to " + std::to_string(kAvPxCardMostShake) + ", so the shake stays the table's (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// THE RAIN DRAWN AS ANOTHER RAIN, -dev -renderrainlook=N (card_material.h; whole mm an hour, 50 to 180000; when not said or not such a number the rain follows what the card fills with; the log says which)
@@ -1262,7 +1278,7 @@ int Game_Main(char *lpCmdLine)
 			}
 			else
 			{
-				LogString("card material: -renderrainlook= takes a whole number of mm an hour from " + std::to_string((int)kAvPxRainLookFrom) + " to " + std::to_string(kAvPxRainLookMost) + ", so the rain follows what the card fills with");
+				LogString("card material: -renderrainlook= takes a whole number of mm an hour from " + std::to_string((int)kAvPxRainLookFrom) + " to " + std::to_string(kAvPxRainLookMost) + ", so the rain follows what the card fills with (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// HOW MUCH OF THE SKY'S MIRROR LIES OVER THE FLOOR SEEN THROUGH THE WATER, -dev -rendercardmirror=N (card_material.h; whole percent, 0 to 100, the table's 100 when not said or not such a number; the log says which)
@@ -1277,7 +1293,7 @@ int Game_Main(char *lpCmdLine)
 			}
 			else
 			{
-				LogString("card material: -rendercardmirror= takes a whole percent from 0 to " + std::to_string(kAvPxCardMostMirror) + ", so the mirror stays the table's");
+				LogString("card material: -rendercardmirror= takes a whole percent from 0 to " + std::to_string(kAvPxCardMostMirror) + ", so the mirror stays the table's (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// HOW HARD BODIES PUSH THE WATER, -dev -rendercardwave=N (card_material.h; whole mm, 0 to its kAvPxCardMostWaveMm, the table's 40 when not said or not such a number; the log says which)
@@ -1292,7 +1308,7 @@ int Game_Main(char *lpCmdLine)
 			}
 			else
 			{
-				LogString("card material: -rendercardwave= takes a whole number of mm from 0 to " + std::to_string(kAvPxCardMostWaveMm) + ", so the bump stays the table's");
+				LogString("card material: -rendercardwave= takes a whole number of mm from 0 to " + std::to_string(kAvPxCardMostWaveMm) + ", so the bump stays the table's (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// THE FRICTION'S ROUGHNESS FOR A TEST, -dev -rendercardroughness=N (card_material.h; Manning's n, 0.010 to 0.100, the table's 0.025 when not said or not such a number; the log says which)
@@ -1307,7 +1323,7 @@ int Game_Main(char *lpCmdLine)
 			}
 			else
 			{
-				LogString("card material: -rendercardroughness= takes 0.010 to 0.100 (0.013, 0.03), so n stays the table's");
+				LogString("card material: -rendercardroughness= takes 0.010 to 0.100 (0.013, 0.03), so n stays the table's (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// THE SNOW'S BACK-FACE CULLING, -dev -rendersnowcull=normal | test | testflip | off (snow_cover.h; normal when not said). Only those words, whole; anything else leaves normal and says so
@@ -1365,7 +1381,7 @@ int Game_Main(char *lpCmdLine)
 			}
 			else
 			{
-				LogString("height fog: -renderfog= takes height, so it stays off");
+				LogString("height fog: -renderfog= takes height, so it stays off (the word is left out; the level's own setting for it, if it has one, applies)");
 			}
 		}
 		// THE SNOW'S PASSES LEFT OUT, -dev -rendersnowoff=<names by commas> (snow_passes.h: ground, walls, flood, strips, balls, drips), so a run can turn

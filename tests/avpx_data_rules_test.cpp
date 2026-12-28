@@ -310,6 +310,12 @@ int main()
 		Check(f.size() == 1 && f[0].kind == 'A' && f[0].item == 0 && f[0].bytes == (int)tapOne.size() && f[0].body == tap.data() + 12 && f[0].why.empty(),
 		      "one AVPXTAPS: kind A, its 92-byte body after the heading");
 
+		// a level's flood and snow settings (flood_settings.h, read by projload.cpp's TakeFlood; added 2026-12-27 for the AvP port): one record, never unpacked, its body handed on whole
+		std::vector<char> const flood = Chunk("AVPXFLOD", goodRain);
+
+		f = AvPxRules::Walk(flood.data(), (int)flood.size());
+		Check(f.size() == 1 && f[0].kind == 'L' && f[0].item == 0 && f[0].body == flood.data() + 12 && f[0].why.empty(), "one AVPXFLOD: kind L, its body after the heading");
+
 		char const odd[8] = { 'A', 'V', 'P', 'X', (char)0x01, 'W', (char)0xFF, 'R' };
 		std::vector<char> const hostileName = Chunk(odd, goodRain);
 
