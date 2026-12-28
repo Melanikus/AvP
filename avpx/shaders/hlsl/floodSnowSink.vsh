@@ -42,7 +42,7 @@ float4 Flow              : register(c8);    // x: the ground's y under it; y: th
                                             // rings where a column lands are drawn with this shader)
 float4 CardMapPlace      : register(c42);   // where the card's water map lies: its low corner's world x and z, and one over its size along each
 float4 CardMapSize       : register(c43);   // the card's pictures' texels across and along, and one over each; all 0 when there is no card's water to read
-float4 CardRows          : register(c44);   // the tall picture (snowPools.fxh CardUvOf): the first sheet's rows
+float4 CardRows          : register(c44);   // the tall picture (snowPools.fxh CardUvOf): the rows of this piece's own sheet, set by the drawing before each piece (a sheet a floor)
 sampler2D CardDepth      : register(s0);    // the card's water, mm, a texel a cell
 sampler2D CardCells      : register(s1);    // the cells' picture the card was sent: a, each cell's ground y
 

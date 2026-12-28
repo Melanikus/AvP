@@ -127,6 +127,7 @@ namespace AvPxWaterColumn
 	{
 		double x = 0.0, y = 0.0, z = 0.0;   // the mouth's middle, world mm (y down)
 		double footY = 0.0;                 // the floor it lands on
+		int footSheet = 0;                  // the sheet that floor is a ground of (AvPxWaterTaps::Laid footSheet): the rings where it lands read the water of that sheet
 		double footX = 0.0, footZ = 0.0;    // where on that floor its water lands: under the mouth for a source that lies flat, along its axis for a turned one
 		double radius = 0.0;                // the column's own radius at the mouth (ColumnRadius: the mouth's, or less when its litres do not fill it)
 		double litres = 0.0;                // litres a second
@@ -168,6 +169,7 @@ namespace AvPxWaterColumn
 			fall.y = tap.y;
 			fall.z = tap.z;
 			fall.footY = laid[t].footY;
+			fall.footSheet = laid[t].footSheet;
 			// (where the laying says its water lands; a place that is no number, or further off than a column may run, counts as straight under the mouth)
 			bool const lands = IsRealNumberFrom(laid[t].footX - tap.x, -kMostFall, kMostFall) && IsRealNumberFrom(laid[t].footZ - tap.z, -kMostFall, kMostFall);
 
@@ -185,6 +187,7 @@ namespace AvPxWaterColumn
 		double x = 0.0, z = 0.0;      // the drain's middle, world mm
 		double y = 0.0;               // the drain's height (y down): water is taken while its surface stands above it
 		double groundY = 0.0;         // the floor under it
+		int groundSheet = 0;          // the sheet that floor is a ground of (AvPxWaterTaps::Laid footSheet): the sink and its spray read the water of that sheet
 		double radius = 0.0;          // the drain's radius
 		double litres = 0.0;          // the most it takes, litres a second
 	};
@@ -226,6 +229,7 @@ namespace AvPxWaterColumn
 			sink.y = tap.y;
 			sink.z = tap.z;
 			sink.groundY = laid[t].footY;
+			sink.groundSheet = laid[t].footSheet;
 			sink.radius = tap.radius;
 			sink.litres = tap.litres;
 			sinks->push_back(sink);
