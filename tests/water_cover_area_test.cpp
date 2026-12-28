@@ -1183,6 +1183,13 @@ int main()
 		Check(level.find("splitTicks += Platform_Ticks() - splitFrom;") != std::string::npos && level.find("firstGroundTicks += Platform_Ticks() - groundFrom;") != std::string::npos
 			&& level.find("laterGroundTicks += Platform_Ticks() - laterFrom;") != std::string::npos, "the sharing out, the first sheet's ground and the later sheets' are each timed");
 		Check(level.find("\"AvPx snow cut: its parts, ms: the covered pieces shared out to the water's sheets \"") != std::string::npos, "and said in one line, after the cut's own");
+
+		// THE LATER SHEETS' GROUNDS ARE BUILT ONLY WHEN THEY CAN BE DRAWN: with the one water surface made they are drawn by nothing but the one-sheet test word
+		Check(level.find("bool const laterGroundsDrawn = !surfaceMadeHere || AvPxCardView_OnlySheet() >= 0;") != std::string::npos
+			&& level.find("for (int sheet = 1; shared && laterGroundsDrawn && sheet < (int)split.area.size(); sheet++)") != std::string::npos,
+			"the later sheets' grounds are built when the one surface was not made, or the one-sheet word asks to draw one sheet alone");
+		Check(level.find("bool const surfaceMadeHere = madeTheSurface && !AvPxWaterSurfaceIndices.empty();") != std::string::npos, "the surface counts as made only when its mesh is there");
+		Check(level.find("\" built, \" + std::to_string(laterGroundsNotBuilt) + \" not built: the one surface draws every floor") != std::string::npos, "and the parts line says how many were not built, and why");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

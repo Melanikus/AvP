@@ -22,6 +22,7 @@
 #include "water_corner_places.h"   // THE ONE WATER SURFACE: the places a corner reads, through the table of neighbours
 #include "water_faces.h"   // and its falls: rows of the same mesh hung from its brinks, and the way out of every face
 #include "water_tall.h"   // a place's name on the card
+#include "card_material.h"   // AvPxCardView_OnlySheet: the one-sheet test word, the one way the later sheets' grounds are drawn beside the one surface
 #include "water_cover_area.h"   // WATER UNDER COVER: the cut's pieces shared out between the water's two grounds
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
@@ -917,8 +918,8 @@ static std::string MeshFingerprintLine(char const *which, int map, FloodSnow::Sn
 //     ground the field has no way to hangs none. A sheet of rows hangs from the brink's own corners down to the floor at the place the table names, resting
 //     on the wall under the brink where one stands (the build-up's walk down a wall: AvPxBuildUp_WallDown, the walk the snow's veil runs down). A fall's
 //     row reads the brink's place and that landing's (FloodSnowWaterCorner says how), and every corner carries the way out of the face it is on.
-// Made only when the level's floors are (AvPxBuildUp_FloorSheets); else nothing is made here. UNTIL THE WATER'S OWN SHADER DRAWS IT, the grounds a sheet are
-// still made beside it and are what is drawn: this mesh is made and counted, and drawn by nobody.
+// Made only when the level's floors are (AvPxBuildUp_FloorSheets); else nothing is made here. When it is made it is what is drawn, by its own shaders
+// (waterSurface.vsh/.psh; flood_snow_draw.cpp), and the later sheets' grounds are not built beside it unless the one-sheet test word asks for them (AvPxSnowCut_Make).
 // (ours, 2026-12-24) A wall's top edge this near a brink's corner is the wall under it. A brink is the floor's own end, and the wall under it shares that
 // edge, give or take the level's own slack (a wall's foot is told from 30 mm short of a floor's end to 60 past it: snow_area.h). A named guess until a run
 // has shown the log's count of columns that rest on a wall
@@ -1636,7 +1637,7 @@ void AvPxSnowCut_Make()
 	// THE CUT'S PARTS, TIMED (the start's measure), for the level as a whole: the covered pieces shared out to the water's sheets, the first sheet's ground and
 	// the later sheets' grounds; the one water surface says its own time in its own line. Said after the cut's own line
 	int64_t splitTicks = 0, firstGroundTicks = 0, laterGroundTicks = 0;
-	int laterGroundsBuilt = 0;
+	int laterGroundsBuilt = 0, laterGroundsNotBuilt = 0;
 
 	for (int i = 0; i < source->count; i++)
 	{
@@ -1789,11 +1790,15 @@ void AvPxSnowCut_Make()
 				: "AvPx under cover: the ground: the cut's covered pieces could not be shared out (a cap, or no exact cut), so the water's ground is the open one, as before");
 		}
 
-		// (the one water surface, beside the grounds a sheet until it is drawn: MakeWaterSurface says what it is; the level's one map only)
-		if (waterOnTheCard && exactCut && i == 0)
+		// (the one water surface: MakeWaterSurface says what it is; the level's one map only. It counts as made only when its mesh is there)
+		bool const madeTheSurface = waterOnTheCard && exactCut && i == 0;
+
+		if (madeTheSurface)
 		{
 			MakeWaterSurface(view, source->floors, source->floorCount, area.walls);
 		}
+
+		bool const surfaceMadeHere = madeTheSurface && !AvPxWaterSurfaceIndices.empty();
 
 		int64_t const groundFrom = Platform_Ticks();
 
@@ -1829,7 +1834,17 @@ void AvPxSnowCut_Make()
 		// THE LATER SHEETS' GROUNDS (the second sheet's, and any more), each by the same builder from its own area, under the same caps over all of them together; past them a sheet's
 		// ground is left out (counted in the log). Their indices are kept a sheet at a time and laid one sheet after the other when every map is made, so each sheet has ONE range of
 		// the list whatever number of maps it is made on
-		for (int sheet = 1; shared && sheet < (int)split.area.size(); sheet++)
+		// NOT BUILT WHEN NOTHING CAN DRAW THEM: with the one water surface made, every floor's water is the surface's draw, and these grounds are drawn only when it
+		// is not (flood_snow_draw.cpp), which with the surface made is the one-sheet test word alone (-rendercardsheet=N). A frame whose surface cannot be drawn
+		// (its pictures not yet the card's size, or its shaders refused) then shows the first sheet's ground alone. Counted in the cut's parts line
+		bool const laterGroundsDrawn = !surfaceMadeHere || AvPxCardView_OnlySheet() >= 0;
+
+		for (size_t sheet = 1; shared && !laterGroundsDrawn && sheet < split.area.size(); sheet++)
+		{
+			laterGroundsNotBuilt += split.area[sheet].pieces.empty() ? 0 : 1;
+		}
+
+		for (int sheet = 1; shared && laterGroundsDrawn && sheet < (int)split.area.size(); sheet++)
 		{
 			if (split.area[(size_t)sheet].pieces.empty())
 			{
@@ -2046,7 +2061,7 @@ void AvPxSnowCut_Make()
 	auto const msOf = [perSecond](int64_t ticks) { return std::to_string((double)ticks * 1000.0 / (double)(perSecond > 0 ? perSecond : 1)); };
 
 	LogString("AvPx snow cut: its parts, ms: the covered pieces shared out to the water's sheets " + msOf(splitTicks) + ", the first sheet's ground " + msOf(firstGroundTicks) +
-	          ", the later sheets' grounds " + msOf(laterGroundTicks) + " (" + std::to_string(laterGroundsBuilt) + " built); the one water surface says its own time");
+	          ", the later sheets' grounds " + msOf(laterGroundTicks) + " (" + std::to_string(laterGroundsBuilt) + " built, " + std::to_string(laterGroundsNotBuilt) + " not built: the one surface draws every floor); the one water surface says its own time");
 	// THE EDGES FROM THE MESH ITSELF (flood_snow_view.h: the weld across floors, JoinSteps, SetOutlineDistances): what was joined, and the outline every corner's v
 	// is measured to. The torn seams' count (flood_snow_draw.cpp) and the probe's hanging edges say what is left
 	LogString("AvPx snow cut: the mesh's own edges: " + std::to_string(fine.weldedAcrossFloors) + " corners made one across floors at a seam (and " + std::to_string(fine.weldedWithinMm) +
