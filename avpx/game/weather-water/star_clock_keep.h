@@ -1,0 +1,96 @@
+// star_clock_keep.h: THE STAR SYSTEM'S CLOCK, KEPT WHEN THE EDITOR'S VIEW IS LOADED AGAIN (SK-5). Written 2026-12-28 for the AvP port. Pure: no renderer.
+//
+// SunLight_SetSystem puts a level's star system on, which starts its clock from the system's start, running (sun_light.cpp). The level editor loads the same level's view again after an edit or a
+// screen change (the game's own load puts the system on again, a frame later than the call that asks for the load), and that sent the star clock back to the start and let go a held clock.
+// The editor asks, before such a load, that the next SetSystem keep the clock; SetSystem then keeps it ONLY if a system was on and the system put on is the SAME one (every number of it and of its
+// bodies), and clears the ask at every set, kept or not, so one level's clock never goes onto another's. Only the editor's code asks (SunLight_KeepClockOnNextSet): nothing a level or a save says can,
+// and a game run never does, so the game's own behaviour is as it was.
+#pragma once
+
+#include <stdint.h>
+#include <string.h>
+
+#include "star_system.h"
+
+namespace StarClockKeep
+{
+	// The ask: set by the editor before the view's load, cleared by Take at the next set
+	inline bool &AskedFlag()
+	{
+		static bool asked = false;
+
+		return asked;
+	}
+
+	inline void Ask(bool keep)
+	{
+		AskedFlag() = keep;
+	}
+
+	inline bool Asked()
+	{
+		return AskedFlag();
+	}
+
+	// Whether two systems are the same: their numbers, and the numbers of the bodies they count (a body beyond the count is not part of the system)
+	inline bool SameBody(StarSystem::Body const &a, StarSystem::Body const &b)
+	{
+		return a.kind == b.kind && memcmp(a.name, b.name, sizeof(a.name)) == 0 && a.parent == b.parent && a.sizeKm == b.sizeKm && a.red == b.red && a.green == b.green && a.blue == b.blue &&
+			a.closest == b.closest && a.farthest == b.farthest && a.turn == b.turn && a.day == b.day && a.startAngle == b.startAngle && a.closestAngle == b.closestAngle && a.tilt == b.tilt &&
+			a.node == b.node && a.axisTilt == b.axisTilt && a.heat == b.heat && a.realTurn == b.realTurn && memcmp(a.picture, b.picture, sizeof(a.picture)) == 0 && a.pulseTurns == b.pulseTurns &&
+			a.beams == b.beams && a.airKind == b.airKind && a.airTint == b.airTint && a.tidalLock == b.tidalLock && a.field == b.field && a.fieldStrength == b.fieldStrength &&
+			a.cloudStrength == b.cloudStrength && a.used == b.used;
+	}
+
+	inline bool SameSystem(StarSystem::System const &a, StarSystem::System const &b)
+	{
+		if (memcmp(a.name, b.name, sizeof(a.name)) != 0 || a.systemVersion != b.systemVersion || a.count != b.count || a.standsOn != b.standsOn || a.latitude != b.latitude ||
+			a.longitude != b.longitude || a.start != b.start || a.pace != b.pace || a.count < 0 || a.count > StarSystem::kMostBodies)
+		{
+			return false;
+		}
+
+		for (int which = 0; which < a.count; which++)
+		{
+			if (!SameBody(a.bodies[which], b.bodies[which]))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	// What SetSystem remembers before it zeroes the old system
+	struct Memory
+	{
+		bool valid = false;
+		StarSystem::System system = {};
+		int64_t clock = 0;
+		bool held = false;
+
+		bool KeepsFor(StarSystem::System const &now) const
+		{
+			return valid && SameSystem(system, now);
+		}
+	};
+
+	// At the start of SetSystem: the ask is read and CLEARED (whatever the answer), and the memory is valid only when it was asked and a system was on
+	inline Memory Take(bool wasOn, StarSystem::System const &old, int64_t clock, bool held)
+	{
+		Memory memory;
+		bool const asked = AskedFlag();
+
+		AskedFlag() = false;   // one set only, kept or not
+
+		if (asked && wasOn)
+		{
+			memory.valid = true;
+			memory.system = old;
+			memory.clock = clock;
+			memory.held = held;
+		}
+
+		return memory;
+	}
+}

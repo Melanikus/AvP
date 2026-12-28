@@ -35,6 +35,7 @@
 #include "aurora_sums.h"     // THE AURORA (DrawTheAurora)
 #include "star_globe.h"      // THE NEBULA FROM A SHIP (SunLight_DrawTheNebula)
 #include "star_system.h"
+#include "star_clock_keep.h"   // the editor may ask that the next SetSystem keep the clock (SK-5)
 #include "level_sky.h"       // the launch words that took (LevelSky_LaunchWordsTaken): -renderair= wins over the home's air
 #include "planet_picture.h"   // a planet's or a moon's own picture (THE PICTURE AND THE AIR)
 #include "star_picture_nearest.h"   // the picture a planet or a moon of no type wears: its nearest type's (THE PICTURE AND THE AIR)
@@ -1639,6 +1640,10 @@ bool SunLight_DayIsRunning()
 
 void SunLight_SetSystem(const StarSystem::System *system)
 {
+	// THE EDITOR'S ASK (star_clock_keep.h, SK-5): when the editor has asked that this set keep the clock, and a system was on, its clock and hold are read here, before they are zeroed; the ask is cleared at every set, kept or not.
+	// They are put back at the end only if the system put on is the same one
+	StarClockKeep::Memory const keep = StarClockKeep::Take(systemOn, systemNow, systemOn && StarClockKeep::Asked() ? SunLight_SystemClockNow() : 0, systemClockHeld);
+
 	systemOn = false;
 	systemSkyCount = 0;
 	systemStartedAt = 0;
@@ -1747,6 +1752,17 @@ void SunLight_SetSystem(const StarSystem::System *system)
 			}
 		}
 	}
+
+	// the same system put on again, the clock the editor asked to keep: set back, and held again if it was held
+	if (keep.KeepsFor(systemNow))
+	{
+		SunLight_SystemClockSet(keep.clock);
+
+		if (keep.held)
+		{
+			SunLight_SystemClockHold(true);
+		}
+	}
 }
 
 // Whether the nebula from a ship is drawn now, with any renderer (sun_light.h; added 2026-12-15 for the AvP port). Direct3D 9's
@@ -1793,6 +1809,11 @@ const char *SunLight_HomeShipName()
 }
 
 // Added 2026-12-08 for the AvP port: the system's one clock, read, set and held (sun_light.h)
+void SunLight_KeepClockOnNextSet(bool keep)
+{
+	StarClockKeep::Ask(keep);
+}
+
 int64_t SunLight_SystemClockNow()
 {
 	return systemOn ? SystemClockAt(SkyClockNow()) : 0;
