@@ -46,6 +46,7 @@ extern bool Net_NobodyElseCanBeHere();   // networking.h: single player, or a sk
 
 #include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
 #include "water_map.h"   // the water's map, made in one place
+#include "water_map_memory.h"   // the map's memory: its plan, said beside what the lists really hold
 
 // THE MAP'S NAMES (water_map.h), named here so that this file's lines did not change when the map's code moved out (piece 2 of the water's sheets plan). A later
 // piece writes WaterMap:: at the calls and drops this block, so the build-up names what it depends on
@@ -3491,6 +3492,52 @@ void AvPxBuildUp_Make()
 
 	MakeCardInputs();
 
+	// THE LISTS AS MADE, BESIDE THEIR PLAN (water_map_memory.h): what the map's lists, the build-up's, the under-cover pass's, the floors' and the card's inputs
+	// really hold (each list's size times its element's), said once a level beside what the plan gives for the same parts, so a run shows a list the plan missed
+	if (AvPxBuildUpModules.size() == 1)
+	{
+		auto const bytes = [](auto const &v) -> unsigned long long { return (unsigned long long)v.size() * (unsigned long long)sizeof(v[0]); };
+		auto const each = [&bytes](auto const &lists) -> unsigned long long { unsigned long long sum = 0; for (auto const &l : lists) { sum += bytes(l); } return sum; };
+		AvPxBuildUpModule const &mm = AvPxBuildUpModules[0];
+		AvPxBuildUpCard const &k = AvPxBuildUpCardInputs;
+		unsigned long long held[5] = {};
+		int const parts[5] = { kAvPxMapProcessMap, kAvPxMapProcessBuildUp, kAvPxMapProcessUnderCover, kAvPxMapProcessFloors, kAvPxMapProcessInputs };
+
+		held[0] = bytes(mm.groundY) + bytes(mm.faceX) + bytes(mm.faceY) + bytes(mm.faceZ) + bytes(mm.water) + bytes(mm.snow) + bytes(mm.open) + bytes(mm.openFine) + bytes(mm.openTaper)
+			+ bytes(mm.under) + bytes(mm.underY) + bytes(mm.floor);
+		held[1] = each(waterDepth) + each(snowDepth) + each(snowShare) + each(snowCap) + each(relief);
+		held[2] = bytes(underCover.has1) + bytes(underCover.ground1) + bytes(underCover.links.next) + bytes(underCover.nothingUnder) + bytes(underCover.stopped)
+			+ bytes(underCover.moreBelow) + bytes(underCover.firstFaceY) + bytes(underCover.second) + bytes(underCover.roomOver);
+		held[3] = each(floorsKept.floors.has) + each(floorsKept.floors.ground) + each(floorsKept.floors.part) + bytes(floorsKept.floors.sky) + bytes(floorsKept.links.next)
+			+ bytes(floorsKept.falls) + bytes(floorsKept.width) + bytes(floorsKept.underSheet) + each(floorsKept.real) + bytes(floorsKept.viewHas) + bytes(floorsKept.viewY)
+			+ bytes(floorsKept.viewSky);
+		held[4] = each(k.cells) + each(k.parts) + each(k.next) + each(k.width) + each(k.taps) + bytes(k.doorUnder) + bytes(k.lips) + bytes(k.doors);
+
+		AvPxMapMemoryAsk ask;
+
+		ask.cellsX = mm.cellsX;
+		ask.cellsZ = mm.cellsZ;
+		ask.toTheCard = k.made;
+		ask.sheets = k.cells.empty() ? 1 : (int)std::min<size_t>(k.cells.size(), (size_t)kAvPxTallMostSheets);
+		ask.underCover = underCover.made;
+		ask.floors = floorsKept.made;
+		ask.taps = !k.taps.empty();
+
+		AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
+		unsigned long long heldAll = 0, plannedAll = 0;
+		std::string said;
+
+		for (int p = 0; p < 5; p++)
+		{
+			heldAll += held[p];
+			plannedAll += plan.process[parts[p]];
+			said += std::string(p == 0 ? "" : ", ") + AvPxMap_ProcessPartName(parts[p]) + " " + AvPxMap_MiB(held[p]) + " (planned " + AvPxMap_MiB(plan.process[parts[p]]) + ")";
+		}
+
+		LogString("AvPx memory: the lists hold " + AvPxMap_MiB(heldAll) + " MiB (" + said + ") against the plan's " + AvPxMap_MiB(plannedAll) + " MiB for them: "
+			+ (heldAll <= plannedAll ? "within the plan" : "PAST THE PLAN: a list it does not count"));
+	}
+
 	// THE MAP'S SUM, when a developer asked (-dev -renderwatermapsum): the map, the floors and the card's inputs as they are made, before anything steps
 	if (AvPxBuildUp_MapSumAsked())
 	{
@@ -4403,6 +4450,20 @@ void AvPxBuildUp_Step(double seconds)
 
 	if (AvPxBuildUpLayers == kAvPxBuildUpNone || AvPxBuildUpModules.empty())
 	{
+		return;
+	}
+
+	// THE WIDER MAPS STAY THIS MACHINE'S ALONE WHILE THE LEVEL RUNS (water_map_side.h; AvPxBuildUp_Make lets the word go when a network game starts): when anyone
+	// else can come into this game while it runs (Net_NobodyElseCanBeHere going false: a skirmish whose socket opens), a map the word took past the default's
+	// side is let go for the level: nothing more of it is stepped, sent to the card or drawn (the drawing's source gives nothing with no layer on:
+	// flood_snow_source.cpp), as on every other player's machine, where the card and the drawing take no such map. Asked every frame: it looks at the
+	// network's state alone (networking.cpp: the players' list)
+	if (AvPxMapWide_Asked() && (AvPxBuildUpModules[0].cellsX > kAvPxMapDefaultCellsAside || AvPxBuildUpModules[0].cellsZ > kAvPxMapDefaultCellsAside) && !Net_NobodyElseCanBeHere())
+	{
+		LogString("map wide: someone else can be in this game now, so this level's map (" + std::to_string(AvPxBuildUpModules[0].cellsX) + " x " + std::to_string(AvPxBuildUpModules[0].cellsZ)
+			+ " cells, past " + std::to_string(kAvPxMapDefaultCellsAside) + " a side) is let go: nothing more of it is stepped or drawn on this level");
+		AvPxBuildUpLayers = kAvPxBuildUpNone;
+		AvPxBuildUpCardInputs.made = false;
 		return;
 	}
 

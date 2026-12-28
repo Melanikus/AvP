@@ -26,6 +26,7 @@
 #include "water_column.h"        // the column of water drawn from each source to its floor: where each stands, from what laying the taps found
 #include "water_floor_sheets.h"  // sheets by floors: every floor under a cell, its part and its sheet (counted at the level's start, for the log)
 #include "sha256_stream.h"       // the map's sum, a developer's measure (AvPxBuildUp_MapSumAsked)
+#include "water_map_memory.h"    // the map's memory, planned before any list of its size is made: refused whole past the bound
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
 #include "gamedef.h"        // Player
@@ -831,6 +832,31 @@ namespace
 			return;
 		}
 
+		// THE FLOORS' MEMORY, PLANNED NOW THAT THEIR SHEETS ARE COUNTED and before any list of them is made (water_map_memory.h): the map's lists with the floors
+		// kept, and the card's inputs, copies and pictures at these sheets. Past the bound the floors are not kept: the card is handed the two sheets, said
+		{
+			AvPxMapMemoryAsk ask;
+
+			ask.cellsX = m.cellsX;
+			ask.cellsZ = m.cellsZ;
+			ask.sheets = std::min(made.sheets, kAvPxTallMostSheets);
+			ask.underCover = true;
+			ask.floors = true;
+			ask.taps = !AvPxWaterTaps::AllAsked().empty();
+			ask.wavesSize = kAvPxTrailSize;
+
+			AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
+
+			if (!AvPxMap_ProcessFits(plan))
+			{
+				LogString("AvPx floors: the sheets by floors are not kept, as their " + std::to_string(made.sheets) + " sheets would pass the memory's bound: " + AvPxMap_TellProcess(plan)
+					+ "; the card is handed the two sheets");
+				return;
+			}
+
+			LogString("AvPx memory: the floors' plan (" + std::to_string(made.sheets) + " sheets): " + AvPxMap_TellProcess(plan));
+		}
+
 		long long onSheet[kAvPxSheetsMost] = {}, onNone = 0, secondsLost = 0;
 
 		// (the second grounds that the cap left on no sheet: laid first, none should be: a cell with ground under cover the two-sheet way gave it, and none now)
@@ -1597,6 +1623,35 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 	{
 		LogString("AvPx build-up: no map, as the weathered modules cover too wide a place");
 		return false;
+	}
+
+	// THE MAP'S MEMORY, PLANNED BEFORE ANY LIST OF ITS SIZE IS MADE (water_map_memory.h): its lists, the build-up's and the trails' window; and, when the card takes
+	// a map this wide, the under-cover pass's lists, the card's inputs, what the card's sender copies and the pictures, at the sheets the default game has (the first
+	// face, and the ground under cover for water). The floors' sheets (-rendercardfloors) are planned again once they are counted (TellFloors), and the card plans
+	// once more at the sheets it steps (snow_card_draw.cpp Ready). Past the bound the map is refused whole, said with the sum and the bound
+	{
+		AvPxMapMemoryAsk ask;
+
+		ask.cellsX = cellsX;
+		ask.cellsZ = cellsZ;
+		ask.toTheCard = cellsX <= AvPxMap_CellsAsideAllowed() && cellsZ <= AvPxMap_CellsAsideAllowed();
+		ask.sheets = waterMaterial ? 2 : 1;
+		ask.underCover = waterMaterial;
+		ask.taps = waterMaterial && !AvPxWaterTaps::AllAsked().empty();
+		ask.trailSize = waterMaterial ? 0 : kAvPxTrailSize;
+		ask.wavesSize = waterMaterial ? kAvPxTrailSize : 0;
+
+		AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
+		std::string const which = std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " cells, " + (ask.toTheCard ? std::to_string(ask.sheets) + (ask.sheets == 1 ? " sheet" : " sheets")
+			: "past the card's " + std::to_string(AvPxMap_CellsAsideAllowed()) + " a side: its lists alone");
+
+		if (!AvPxMap_ProcessFits(plan))
+		{
+			LogString("AvPx build-up: no map, as its memory would pass the bound (" + which + "): " + AvPxMap_TellProcess(plan));
+			return false;
+		}
+
+		LogString("AvPx memory: the map's plan (" + which + "): " + AvPxMap_TellProcess(plan));
 	}
 
 	double const lineStart = AvPxRainSkyKnown ? (double)AvPxRainSky : (double)yLow;

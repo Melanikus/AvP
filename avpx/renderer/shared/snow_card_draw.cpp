@@ -50,6 +50,7 @@
 #include "snow_tint.h"        // the probe's place (-dev -rendersnowprobe=x,z): a run made with it measures the water's flow there
 #include "water_flow_tell.h"  // the measure itself: the card's water and flux added up, against a weir
 #include "water_tall.h"       // the tall picture: where each sheet lies in it, and a place's name on the card
+#include "water_map_memory.h" // the map's memory, planned before anything of it is copied or sent: refused whole past either bound
 #include "water_taps.h"       // the water sources and drains: whether the level's picture holds any (AvPxWaterTaps::Any)
 #include "real_numbers.h"     // IsRealNumberFrom, by the bits (the game is built with /fp:fast): the waves read back by the probe
 #include "shadow_shoot_sums.h" // Shoot_HalfFloat: a 16-bit float of a picture read back widened (its rows in tests/shadow_shoot_test.cpp)
@@ -117,6 +118,7 @@ namespace
 		// stays under the sky)
 		int sheets = 1;                       // the sheets the pictures made now hold
 		unsigned sheetsRefusedFor = 0;        // the build-up's version (a level's map) the card wouldn't make more than one sheet's pictures for (0: none)
+		unsigned memoryRefusedFor = 0;        // the build-up's version (a level's map) whose memory passed a bound (water_map_memory.h; 0: none): nothing of it is sent
 		// THE DOORS' CELLS (snowCardDoors.psh): sent, one number a cell (AvPxBuildUpCard doors), when the level has any; and a picture on the card alone that the
 		// pass writes into, then changed places with the fallen water (like for like: R32F, the tall picture's size)
 		IDirect3DTexture9 *doors = nullptr;
@@ -947,6 +949,12 @@ namespace
 
 		if (card.inputsVersion != inputs.version || card.cellsX != inputs.cellsX || card.cellsZ != inputs.cellsZ)
 		{
+			// (a map whose memory was refused stays refused for its version: said once, below)
+			if (card.memoryRefusedFor == inputs.version)
+			{
+				return false;
+			}
+
 			ReleaseAll(card);
 			card.cellsX = inputs.cellsX;
 			card.cellsZ = inputs.cellsZ;
@@ -996,6 +1004,37 @@ namespace
 					LogString("AvPx card material: water under cover: the " + std::to_string(levelSheets) + " sheets of this map need pictures " + std::to_string(rowsOfAll) + " rows tall and this card makes them "
 						+ std::to_string(mostRows) + " at most, not even two sheets, so on this level the water stays under the sky");
 				}
+			}
+
+			// THE MAP'S MEMORY, PLANNED BEFORE ANYTHING OF IT IS COPIED OR SENT (water_map_memory.h): what the game's memory and the card will hold for this map at the
+			// sheets this card steps, against the bound and against what the card says it has free. Past either nothing of it is copied or sent: this card steps
+			// nothing of the map on this level, said once with both sums
+			{
+				AvPxMapMemoryAsk ask;
+
+				ask.cellsX = card.cellsX;
+				ask.cellsZ = card.cellsZ;
+				ask.sheets = card.sheets;
+				ask.underCover = inputs.water;
+				ask.floors = !inputs.parts.empty();
+				ask.taps = !inputs.taps.empty();
+				ask.trailSize = kMostTrailSize;   // (the trails' and the waves' windows at the most this file takes)
+				ask.wavesSize = inputs.water ? kMostTrailSize : 0;
+
+				AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
+				unsigned long long const cardFree = (unsigned long long)device->GetAvailableTextureMem();
+				std::string const which = std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + " cells, " + std::to_string(card.sheets) + (card.sheets == 1 ? " sheet" : " sheets");
+
+				if (!AvPxMap_ProcessFits(plan) || !AvPxMap_CardFits(plan, cardFree))
+				{
+					card.memoryRefusedFor = inputs.version;
+					LogString("AvPx card memory: this map (" + which + ") is not sent: " + AvPxMap_TellProcess(plan) + "; " + AvPxMap_TellCard(plan, cardFree)
+						+ "; so the card steps nothing of it on this level");
+					ReleaseAll(card);
+					return false;
+				}
+
+				LogString("AvPx card memory: the plan for this map (" + which + "): " + AvPxMap_TellProcess(plan) + "; " + AvPxMap_TellCard(plan, cardFree));
 			}
 
 			size_t const sheets = (size_t)card.sheets;
@@ -1800,6 +1839,28 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	{
 		LogString("AvPx water flow: nothing to measure: no water with a flux on the card this level, or it has not started");
 		return false;
+	}
+
+	// THE MEASURE'S OWN MEMORY, PLANNED BEFORE IT COPIES ANYTHING OFF (water_map_memory.h): the map's as the card holds it, with the copies this measure makes
+	{
+		AvPxMapMemoryAsk ask;
+
+		ask.cellsX = card.cellsX;
+		ask.cellsZ = card.cellsZ;
+		ask.sheets = card.sheets;
+		ask.underCover = true;
+		ask.floors = !inputs.parts.empty();
+		ask.taps = !inputs.taps.empty();
+		ask.readBack = true;
+		ask.wavesSize = kMostTrailSize;
+
+		AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
+
+		if (!AvPxMap_ProcessFits(plan))
+		{
+			LogString("AvPx water flow: not measured, as copying the card's pictures off would pass the memory's bound: " + AvPxMap_TellProcess(plan));
+			return false;
+		}
 	}
 
 	// (the card's pictures are tall and hold every sheet: copied off whole, and each sheet's numbers taken out for the sums: water_tall.h)
