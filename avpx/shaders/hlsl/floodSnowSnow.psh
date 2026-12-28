@@ -178,7 +178,7 @@ float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
     // (the card's depth, and the shares its four cells were counted by: the water's flow is blended by the same, below)
     float4 flowShare;
     float2 flowCorner;
-    float cardDepth = ReadCardDepthOnGroundShares(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), CardRows, In.FloorY, In.Down, GroundRead.z, GroundRead.x, flowShare, flowCorner);
+    float cardDepth = ReadCardDepthOnGroundShares(DepthRead, Cells, CardUvOf(In.Tex0.zw, CardRows), CardSizeOf(MapSize, CardRows), CardRows, In.FloorY, In.Down.xy, GroundRead.z, GroundRead.x, flowShare, flowCorner);
     float depth = FineOn.w > 0.5f ? cardDepth : (FineOn.y > 1.5f ? openRed : map.r) * 600.0f;
 
     // A FOOTPRINT OR A TRAIL here: the snow's top lowered by it (a print) or raised a little (its rim), read smoothly from the trail map's four nearest
