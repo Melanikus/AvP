@@ -1709,6 +1709,14 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 		LogString(line);
 	}
 
+	// the water sources and drains: what each pours or takes at this instant from the same copy, and the balance against the water's change since the last tell (water_flow_tell.h AvPxFlow_TapLines)
+	static AvPxFlowTapMemory tapsBefore;
+
+	for (std::string const &line : AvPxFlow_TapLines(card.cellsX, card.cellsZ, cellMm, stepSeconds, (long long)card.steps, inputs.version, held, totals, AvPxWaterTaps::LaidNow().asked, AvPxWaterTaps::LaidNow().laid, &tapsBefore))
+	{
+		LogString(line);
+	}
+
 	if (atAPlace)
 	{
 		double const inX = (atX - (double)m.originX) / cellMm, inZ = (atZ - (double)m.originZ) / cellMm;
