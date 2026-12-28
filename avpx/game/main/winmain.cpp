@@ -1236,6 +1236,22 @@ int Game_Main(char *lpCmdLine)
 				LogString("card material: -rendercardsteps= takes 1, 2, 4, 8 or 16, so the water's step stays the table's");
 			}
 		}
+		// THE WATER'S CLOCK, -dev -rendercardclock=N (card_material.h; 1, 2, 4 or 8 times as fast as real time, real time when not said or not such a number; the log says which)
+		if (char const *const clockSwitch = devNumber("-rendercardclock="))
+		{
+			int clock = 0;
+
+			if (AvPxCardMaterial_ReadClock(clockSwitch + strlen("-rendercardclock="), &clock))
+			{
+				AvPxCardMaterial_ClockAsked() = clock;
+				LogString("card material: the water's clock runs " + std::to_string(clock) + " times as fast as real time (-rendercardclock=): " + std::to_string(clock) +
+				          " of the same steps for each step's length, so the water, its rain and its sources all go that much faster");
+			}
+			else
+			{
+				LogString("card material: -rendercardclock= takes 1, 2, 4 or 8, so the water keeps real time");
+			}
+		}
 		// HOW MUCH OF ITS FLOOR THE SHALLOWEST WATER HIDES, -dev -rendercardclear=N (card_material.h; whole percent, 1 to 90, the table's 5 when not said or not such a number; the log says which)
 		if (char const *const clearSwitch = devNumber("-rendercardclear="))
 		{

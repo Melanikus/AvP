@@ -116,6 +116,7 @@ namespace
 	long long const kMostMapReads = 1LL << 26;   // the other maps read while the neighbours are found, for the whole make (Tao 3: a hostile level of many
 	                                             // thin modules costs no more than this at its load); past it a border cell finds no neighbour
 	int mostSubSteps = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow).mostSteps;   // a long frame (a load, a pause) moves at most this many steps, so it never stalls
+	int cardClock = 1;                       // how many times as fast as real time the card's water lives (card_material.h THE WATER'S CLOCK; 1 unless -dev -rendercardclock=N; set at the level's start)
 
 	// What one step holds that the readers don't need: the depths in fractions of a unit, and what is still falling off each lip
 	struct Falling
@@ -1758,6 +1759,7 @@ void AvPxBuildUp_Make()
 		waterRainMmPerHour = waterMaterial ? numbers.rainMmPerHour : 0.0;
 		subStep = AvPxCardMaterial_StepSecondsOf(numbers, cardMaterialKind);   // the table's step, or the water's with -dev -rendercardsteps=N (card_material.h)
 		mostSubSteps = AvPxCardMaterial_MostStepsOf(numbers, cardMaterialKind);
+		cardClock = AvPxCardMaterial_ClockOf(cardMaterialKind);
 
 		if (waterMaterial)
 		{
@@ -4379,7 +4381,8 @@ void AvPxBuildUp_Step(double seconds)
 	if (AvPxBuildUpCardInputs.made && seconds > 0.0)
 	{
 		AvPxBuildUpCard &card = AvPxBuildUpCardInputs;
-		cardOwed = std::min(cardOwed + seconds, subStep * mostSubSteps);
+		// (THE WATER'S CLOCK: a frame's seconds count cardClock times for the card's water, so it owes that many times the steps; the step is the same step)
+		cardOwed = std::min(cardOwed + seconds * (double)cardClock, subStep * mostSubSteps);
 		int steps = 0;
 
 		while (cardOwed >= subStep)

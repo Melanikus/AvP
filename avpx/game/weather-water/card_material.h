@@ -180,11 +180,43 @@ inline double AvPxCardMaterial_StepSecondsOf(AvPxCardMaterialNumbers const &row,
 	return asked > 0 && AvPxCardMaterial_IsWater(kind) ? row.stepSeconds / (double)asked : row.stepSeconds;
 }
 
+// THE WATER'S CLOCK, FOR A TEST, -dev -rendercardclock=N (N one of 1, 2, 4, 8; anything else leaves the clock as it is, and the log says why): the WATER's card then
+// takes N of its steps for each step's length of real time, so the water lives N times as fast: it spreads, climbs, fills and drains N times as fast, and its rain
+// and its sources pour N times as fast with it. THE STEP ITSELF IS NOT TOUCHED (its length, its friction, every sum): the water does what it did, sooner. This is
+// not -rendercardsteps= above (shorter steps, the same water time). It costs N times the card's passes a frame. The waves a body makes keep real time (they
+// answer the player). Snow's card is not touched. 0: not asked
+inline int &AvPxCardMaterial_ClockAsked()
+{
+	static int clock = 0;
+	return clock;
+}
+
+// reads N: exactly 1, 2, 4 or 8, then a space, a tab or the end; false, and nothing set, for anything else (a launch word is outside input)
+inline bool AvPxCardMaterial_ReadClock(const char *text, int *value)
+{
+	if (!text || !(text[0] == '1' || text[0] == '2' || text[0] == '4' || text[0] == '8') || (text[1] != '\0' && text[1] != ' ' && text[1] != '\t'))
+	{
+		return false;
+	}
+
+	*value = text[0] - '0';
+	return true;
+}
+
+// How many times as fast as real time a card of this material lives: the launch word's N for water; 1 for snow, for a kind that is none, and when not asked
+inline int AvPxCardMaterial_ClockOf(int kind)
+{
+	int const asked = AvPxCardMaterial_ClockAsked();
+	return (asked == 2 || asked == 4 || asked == 8) && AvPxCardMaterial_IsWater(kind) ? asked : 1;
+}
+
+// (the most steps a frame follows both words: N shorter steps and a clock N times as fast each owe N times the steps, so a long frame catches up as far as before)
 inline int AvPxCardMaterial_MostStepsOf(AvPxCardMaterialNumbers const &row, int kind)
 {
 	int const asked = AvPxCardMaterial_StepsAsked();
-	long long const most = asked > 0 && AvPxCardMaterial_IsWater(kind) ? (long long)row.mostSteps * (long long)asked : (long long)row.mostSteps;
-	return most > (long long)kAvPxCardMostStepsAFrame && asked > 0 && AvPxCardMaterial_IsWater(kind) ? kAvPxCardMostStepsAFrame : (int)most;
+	long long const times = (asked > 0 && AvPxCardMaterial_IsWater(kind) ? (long long)asked : 1LL) * (long long)AvPxCardMaterial_ClockOf(kind);
+	long long const most = (long long)row.mostSteps * times;
+	return most > (long long)kAvPxCardMostStepsAFrame && times > 1 ? kAvPxCardMostStepsAFrame : (int)most;
 }
 
 // RAIN ONLY WHERE THERE IS SKY, AND A CEILING'S BACK DRAINS (2026-12-24). A level with no weather of its own, made to rain on every module by a developer's word, has no sky over its rooms: the line

@@ -49,6 +49,12 @@ static bool StepsRead(char const *text, int *value)
 	return AvPxCardMaterial_ReadSteps(text, value);
 }
 
+static bool ClockRead(char const *text, int *value)
+{
+	*value = -77;
+	return AvPxCardMaterial_ReadClock(text, value);
+}
+
 static Answer Wave(char const *text)
 {
 	Answer a = { false, -77.0 };
@@ -161,6 +167,53 @@ int main()
 		      "snow's card is not touched at any N");
 		Check(Near(AvPxCardMaterial_StepSecondsOf(snow, 99), snow.stepSeconds) && AvPxCardMaterial_MostStepsOf(snow, 99) == snow.mostSteps, "nor is a kind that is none of them");
 		AvPxCardMaterial_StepsAsked() = before;
+	}
+
+	printf("\nThe water's clock (-dev -rendercardclock=N: N of the same steps for each step's length)\n");
+	{
+		int v = 0;
+		int const stepsBefore = AvPxCardMaterial_StepsAsked(), clockBefore = AvPxCardMaterial_ClockAsked();
+		AvPxCardMaterialNumbers const water = AvPxCardMaterial_Numbers(kAvPxCardMaterialWater);
+		AvPxCardMaterialNumbers const snow = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow);
+
+		Check(ClockRead("1", &v) && v == 1 && ClockRead("2", &v) && v == 2 && ClockRead("4", &v) && v == 4 && ClockRead("8", &v) && v == 8, "1, 2, 4 and 8 each read as themselves");
+		Check(ClockRead("4 -renderfog=height", &v) && v == 4 && ClockRead("2\t-x", &v) && v == 2, "a space or a tab after the number ends it");
+		Check(!ClockRead("3", &v) && v == -77, "3 is refused, the value untouched");
+		Check(!ClockRead("0", &v) && !ClockRead("5", &v) && !ClockRead("6", &v) && !ClockRead("7", &v) && !ClockRead("9", &v) && !ClockRead("16", &v) && !ClockRead("10", &v), "0, 5, 6, 7, 9, 10 and 16 are refused");
+		Check(!ClockRead("2.0", &v) && !ClockRead("4x", &v) && !ClockRead("-2", &v) && !ClockRead("+4", &v) && !ClockRead("abc", &v) && !ClockRead("", &v) && !ClockRead(nullptr, &v), "2.0, 4x, -2, +4, a word, an empty text and no text are refused");
+		Check(v == -77, "every refusal left the value alone");
+
+		AvPxCardMaterial_StepsAsked() = 0;
+		AvPxCardMaterial_ClockAsked() = 0;
+		Check(AvPxCardMaterial_ClockOf(kAvPxCardMaterialWater) == 1 && AvPxCardMaterial_MostStepsOf(water, kAvPxCardMaterialWater) == water.mostSteps, "not asked: the water keeps real time and the table's most steps");
+
+		bool clockRight = true, stepKept = true, mostRight = true;
+		int const asked[4] = { 1, 2, 4, 8 };
+		int const most[4] = { 16, 32, 64, 128 };
+
+		for (int i = 0; i < 4; i++)
+		{
+			AvPxCardMaterial_ClockAsked() = asked[i];
+			clockRight = clockRight && AvPxCardMaterial_ClockOf(kAvPxCardMaterialWater) == asked[i];
+			stepKept = stepKept && Near(AvPxCardMaterial_StepSecondsOf(water, kAvPxCardMaterialWater), water.stepSeconds);
+			mostRight = mostRight && AvPxCardMaterial_MostStepsOf(water, kAvPxCardMaterialWater) == most[i];
+		}
+
+		Check(clockRight, "asked 1, 2, 4, 8: the water lives that many times as fast");
+		Check(stepKept, "and THE STEP IS THE SAME STEP at every N: a sixtieth of a second (the water is not changed, only how often it steps)");
+		Check(mostRight, "and the most steps a frame is 16, 32, 64, 128");
+
+		AvPxCardMaterial_ClockAsked() = 4;
+		Check(AvPxCardMaterial_ClockOf(kAvPxCardMaterialSnow) == 1 && AvPxCardMaterial_MostStepsOf(snow, kAvPxCardMaterialSnow) == snow.mostSteps && AvPxCardMaterial_ClockOf(99) == 1, "snow's card keeps real time, and so does a kind that is none");
+		AvPxCardMaterial_StepsAsked() = 4;
+		Check(AvPxCardMaterial_MostStepsOf(water, kAvPxCardMaterialWater) == 256 && Near(AvPxCardMaterial_StepSecondsOf(water, kAvPxCardMaterialWater), 1.0 / 240.0), "with the steps word too: 4 x 4 x 16 = 256 a frame, the step the steps word's");
+		AvPxCardMaterial_StepsAsked() = 16;
+		AvPxCardMaterial_ClockAsked() = 8;
+		Check(AvPxCardMaterial_MostStepsOf(water, kAvPxCardMaterialWater) == kAvPxCardMostStepsAFrame, "and both at their most are held to the cap, 256");
+		AvPxCardMaterial_ClockAsked() = 3;
+		Check(AvPxCardMaterial_ClockOf(kAvPxCardMaterialWater) == 1, "a clock set to a number the reader never gives counts as real time");
+		AvPxCardMaterial_StepsAsked() = stepsBefore;
+		AvPxCardMaterial_ClockAsked() = clockBefore;
 	}
 
 	printf("\nThe friction's roughness reader (-dev -rendercardroughness=N)\n");
