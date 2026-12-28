@@ -1194,7 +1194,8 @@ int main()
 		Check(draw.find("surfaceFramesWaiting++;") != std::string::npos && draw.find("\"AvPx water surface: first drawn after \"") != std::string::npos,
 			"the frames at the start in which the surface is made but not yet drawn are counted, and said when it first draws");
 		Check(level.find("bool const surfaceMadeHere = madeTheSurface && !AvPxWaterSurfaceIndices.empty();") != std::string::npos, "the surface counts as made only when its mesh is there");
-		Check(level.find("\" built, \" + std::to_string(laterGroundsNotBuilt) + \" not built: the one surface draws every floor") != std::string::npos, "and the parts line says how many were not built, and why");
+		Check(level.find("(laterGroundsNotBuilt > 0 ? \", \" + std::to_string(laterGroundsNotBuilt) + \" not built: the one surface draws every floor\" : std::string())") != std::string::npos,
+			"and the parts line says how many were not built, and why, only when some were not");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

@@ -2061,7 +2061,8 @@ void AvPxSnowCut_Make()
 	auto const msOf = [perSecond](int64_t ticks) { return std::to_string((double)ticks * 1000.0 / (double)(perSecond > 0 ? perSecond : 1)); };
 
 	LogString("AvPx snow cut: its parts, ms: the covered pieces shared out to the water's sheets " + msOf(splitTicks) + ", the first sheet's ground " + msOf(firstGroundTicks) +
-	          ", the later sheets' grounds " + msOf(laterGroundTicks) + " (" + std::to_string(laterGroundsBuilt) + " built, " + std::to_string(laterGroundsNotBuilt) + " not built: the one surface draws every floor); the one water surface says its own time");
+	          ", the later sheets' grounds " + msOf(laterGroundTicks) + " (" + std::to_string(laterGroundsBuilt) + " built" +
+	          (laterGroundsNotBuilt > 0 ? ", " + std::to_string(laterGroundsNotBuilt) + " not built: the one surface draws every floor" : std::string()) + "); the one water surface says its own time");
 	// THE EDGES FROM THE MESH ITSELF (flood_snow_view.h: the weld across floors, JoinSteps, SetOutlineDistances): what was joined, and the outline every corner's v
 	// is measured to. The torn seams' count (flood_snow_draw.cpp) and the probe's hanging edges say what is left
 	LogString("AvPx snow cut: the mesh's own edges: " + std::to_string(fine.weldedAcrossFloors) + " corners made one across floors at a seam (and " + std::to_string(fine.weldedWithinMm) +
