@@ -1685,7 +1685,7 @@ namespace
 		card.Add(c.leastY);
 		card.Add(c.mostY);
 		card.Add(c.shallowCover);
-		card.Add(c.waveMm);   // (set once with the inputs: the bump a moving body carries, the launch word's or the table's)
+		card.Add(c.waveMm);   // (set once with the inputs: the bump a moving body carries, the launch word's, the level's record's (AVPXFLOD), or the table's)
 		card.Add(c.movingMms);
 		card.Add(c.cellMm);
 
