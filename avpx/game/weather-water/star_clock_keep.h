@@ -1,10 +1,10 @@
 // star_clock_keep.h: THE STAR SYSTEM'S CLOCK, KEPT WHEN THE EDITOR'S VIEW IS LOADED AGAIN (SK-5). Written 2026-12-28 for the AvP port. Pure: no renderer.
 //
 // SunLight_SetSystem puts a level's star system on, which starts its clock from the system's start, running (sun_light.cpp). The level editor loads the same level's view again after an edit or a
-// screen change (the game's own load puts the system on again, a frame later than the call that asks for the load), and that sent the star clock back to the start and let go a held clock.
-// The editor asks, before such a load, that the next SetSystem keep the clock; SetSystem then keeps it ONLY if a system was on and the system put on is the SAME one (every number of it and of its
-// bodies), and clears the ask at every set, kept or not, so one level's clock never goes onto another's. Only the editor's code asks (SunLight_KeepClockOnNextSet): nothing a level or a save says can,
-// and a game run never does, so the game's own behaviour is as it was.
+// screen change (the game's own load takes the old system off, SetSystem(0), and puts the level's own on again, both inside that one load), and that sent the star clock back to the start and let go a
+// held clock. The editor asks, just before such a load, that the next set that puts a system on keep the clock, and takes the ask back when the load has returned, found a system or not. That set keeps
+// the clock ONLY if a system was on when the ask was made and the system put on is the SAME one (every number of it and of its bodies); the put-on ends the ask, kept or not, so one level's clock never
+// goes onto another's. Only the editor's code asks (SunLight_KeepClockOnNextSet): nothing a level or a save says can, and a game run never does, so the game's own behaviour is as it was.
 #pragma once
 
 #include <stdint.h>
@@ -14,7 +14,7 @@
 
 namespace StarClockKeep
 {
-	// The ask: set by the editor before the view's load, ended by the next set that puts a system on
+	// The ask: made by the editor just before the view's load, ended by the next set that puts a system on (or by the editor, when the load has returned)
 	inline bool &AskedFlag()
 	{
 		static bool asked = false;
@@ -76,7 +76,7 @@ namespace StarClockKeep
 		}
 	};
 
-	// THE LEVEL LOAD UNSETS THE SYSTEM FIRST (projload.cpp: SunLight_SetSystem(0) when the level goes, then the next level's own is put on, a frame after the editor's call returns): so what the
+	// THE LEVEL LOAD UNSETS THE SYSTEM FIRST (projload.cpp: SunLight_SetSystem(0) when the level goes, then, later in the same load, the next level's own is put on): so what the
 	// unload finds on is remembered here, between the unload and the put-on that comes after it, and not given up at the unload
 	inline Memory &PendingMemory()
 	{

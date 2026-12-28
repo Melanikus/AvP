@@ -139,7 +139,7 @@ int main()
 		Check(!Asked() && !Take(true, old, 1, false, true).KeepsFor(same), "an ask taken back is no ask");
 	}
 
-	puts("what the level load does: an unload (no system put on), then the put-on a frame later");
+	puts("what the level load does: an unload (no system put on), then the put-on later in the same load");
 	{
 		System old = Pair(), same = Pair(), other = Pair();
 
