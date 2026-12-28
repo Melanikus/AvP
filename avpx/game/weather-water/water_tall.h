@@ -76,6 +76,21 @@ inline AvPxTallWavesSheets AvPxTall_WavesSheetsForAStep(int cellsZ, int sheets, 
 	return s;
 }
 
+// THE SHEETS A CARD CAN HOLD: how many of a map's sheets, the first ones, fit one under the other (with their empty rows) in a picture mostRows tall at most,
+// the card's own most (the device says it: D3DCAPS9 MaxTextureHeight). K sheets take K x (cellsZ + 1) - 1 rows. 0 when not even the first fits, or the map
+// or the count of sheets is none this file lays out. No taller picture is ever made: the sheets past these are left out, and the caller counts them
+inline int AvPxTall_SheetsThatFit(int cellsZ, int sheets, int mostRows)
+{
+	if (!AvPxTall_Fits(1, cellsZ, sheets) || mostRows < cellsZ)
+	{
+		return 0;
+	}
+
+	long long const fit = ((long long)mostRows + 1) / ((long long)cellsZ + 1);   // (in 64 bits: the most a number holds, plus one, is no harm)
+
+	return fit < (long long)sheets ? (int)fit : sheets;
+}
+
 // THE SHEET A ROW BELONGS TO; -1 for an empty row or a row off the picture
 inline int AvPxTall_SheetOfRow(int cellsZ, int sheets, int row)
 {

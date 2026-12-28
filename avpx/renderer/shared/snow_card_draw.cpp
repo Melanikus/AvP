@@ -522,12 +522,12 @@ namespace
 		return Send(device, card.cellsX, TallRows(), (int)numbersACell, tall.data(), noCell, &laid);
 	}
 
-	// THE MOST ROWS THIS CARD MAKES A PICTURE (0: it would not say)
+	// THE MOST ROWS THIS CARD MAKES A PICTURE (0: it would not say), held lower by the developer's word when asked (card_material.h AvPxCardMaterial_MostRowsOf)
 	int MostRows(LPDIRECT3DDEVICE9 device)
 	{
 		D3DCAPS9 caps;
 
-		return SUCCEEDED(device->GetDeviceCaps(&caps)) ? (int)std::min<DWORD>(caps.MaxTextureHeight, 1u << 20) : 0;
+		return AvPxCardMaterial_MostRowsOf(SUCCEEDED(device->GetDeviceCaps(&caps)) ? (int)std::min<DWORD>(caps.MaxTextureHeight, 1u << 20) : 0);
 	}
 
 	// THE FRAME CLOCK'S STAGE OF A PASS (frame_timing.h): the stage the card's time of a pass with this shader goes under. A shader that is none of the passes' goes under the step's own
@@ -951,27 +951,50 @@ namespace
 			card.cellsX = inputs.cellsX;
 			card.cellsZ = inputs.cellsZ;
 			// HOW MANY SHEETS: the level's own, when it has more than one (its lists are a list a sheet, with a table a sheet) and the water runs by the flux on
-			// this card (nothing else steps more than one), and the card makes a picture that tall; else one, as for snow
+			// this card (nothing else steps more than one), and the card makes a picture that tall; else one, as for snow. A CARD THAT MAKES SHORTER PICTURES
+			// HOLDS THE FIRST SHEETS THAT FIT (water_tall.h AvPxTall_SheetsThatFit), worked out from the device's own most BEFORE any picture is asked of it: the
+			// sheets past them are left out, said with how many cells' floors they hold. Everything the card makes is made from card.sheets (the lists laid by
+			// sheet, a table's partners and the ghosts' sources within it), so a place on a sheet left out is no place: water beside it meets a wall
 			size_t const count = (size_t)card.cellsX * (size_t)card.cellsZ;
 			int const levelSheets = (int)inputs.cells.size();
 			bool const table = !inputs.next.empty();
 			bool const under = table && levelSheets > 1;
 			bool const byTheFlux = inputs.flux && !card.fluxRefused && d3d.snowCardFluxEffect != kNullEffectID && d3d.snowCardPairsEffect != kNullEffectID && CanDrawFlux(device);
 			int const rowsOfAll = AvPxTall_Rows(card.cellsZ, levelSheets), mostRows = MostRows(device);
+			int const sheetsThatFit = AvPxTall_SheetsThatFit(card.cellsZ, levelSheets, mostRows);
 
 			card.sheets = 1;
 
 			if (under && byTheFlux && card.sheetsRefusedFor != inputs.version)
 			{
-				if (rowsOfAll > 0 && rowsOfAll <= mostRows)
+				if (sheetsThatFit >= 2)
 				{
-					card.sheets = levelSheets;
+					card.sheets = sheetsThatFit;
+
+					if (sheetsThatFit < levelSheets)
+					{
+						// (the cells with a floor on each sheet left out: their water is not stepped, and nothing is drawn of it)
+						size_t const cellsCount = (size_t)card.cellsX * (size_t)card.cellsZ;
+						long long leftOut = 0;
+
+						for (size_t s = (size_t)sheetsThatFit; s < inputs.cells.size(); s++)
+						{
+							for (size_t c = 0; inputs.cells[s].size() == cellsCount * 4u && c < cellsCount; c++)
+							{
+								leftOut += inputs.cells[s][c * 4u] > 0.5f ? 1 : 0;
+							}
+						}
+
+						LogString("AvPx card material: water under cover: the " + std::to_string(levelSheets) + " sheets of this map need pictures " + std::to_string(rowsOfAll) + " rows tall and this card makes them "
+							+ std::to_string(mostRows) + " at most, so it holds the first " + std::to_string(sheetsThatFit) + " (" + std::to_string(AvPxTall_Rows(card.cellsZ, sheetsThatFit)) + " rows): "
+							+ std::to_string(levelSheets - sheetsThatFit) + (levelSheets - sheetsThatFit == 1 ? " sheet" : " sheets") + " left out, " + std::to_string(leftOut) + " cells' floors on them, whose water is not stepped");
+					}
 				}
 				else
 				{
 					card.sheetsRefusedFor = inputs.version;
 					LogString("AvPx card material: water under cover: the " + std::to_string(levelSheets) + " sheets of this map need pictures " + std::to_string(rowsOfAll) + " rows tall and this card makes them "
-						+ std::to_string(mostRows) + " at most, so on this level the water stays under the sky");
+						+ std::to_string(mostRows) + " at most, not even two sheets, so on this level the water stays under the sky");
 				}
 			}
 

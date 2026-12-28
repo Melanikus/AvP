@@ -2611,6 +2611,45 @@ int main()
 					&& fabsf(hard["o0"][2]) <= kNearNames, "a corner that names no place is dry and at its floor, though the texel a name under 0 is read at holds a pool");
 			}
 
+			// A NAME PAST THE PICTURE (a card that holds fewer sheets than the level has: water_tall.h AvPxTall_SheetsThatFit; its pictures end before the sheets past
+			// them, and the device reads a picture CLAMPED, so such a name's texel is the last row's): dry and at its floor, though the last row holds a pool. The
+			// same corner naming the last row's own places reads that pool (the control: the clamped read is real)
+			{
+				std::map<int, AvPxLevelCell> places;
+				std::map<std::string, ListingNumbers> settings, past, hard, inside;
+				std::string why;
+				AvPxLevelCell const wet = { 0.0f, 300.0f, 1000.0f, true, 1.0f, false, 0.0f, 0.0f };
+				int const lastRow = kRows - 1;
+
+				for (int x = 0; x < kAcross; x++)
+				{
+					places[lastRow * 1024 + x] = wet;
+				}
+
+				ListingSample const byName = picturesByName(places);
+				ListingSample const clamped = [byName, kRows](int sampler, float u, float v, float out[4])
+				{
+					float const last = ((float)kRows - 0.5f) / (float)kRows;
+
+					byName(sampler, u, v > last ? last : (v < 0.0f ? 0.0f : v), out);
+				};
+
+				settings["c0"] = ListingNumbers{ (float)(kRows * 1024 + 2), (float)((kRows + 1) * 1024 + 3), (float)((kRows + 6) * 1024 + 2), (float)((kRows + 12) * 1024 + 5) };
+				settings["c1"] = ListingNumbers{ 0.2f, 0.3f, 1000.0f, kAvPxLevelPoolUnder };
+				settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+				settings["c3"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+
+				bool const ranPast = ShaderListing_Run(namesCode, settings, clamped, &past, &why) && ShaderListing_Run(namesCode, settings, clamped, &hard, &why, true, true);
+
+				settings["c0"] = ListingNumbers{ (float)(lastRow * 1024 + 2), (float)(lastRow * 1024 + 3), (float)(lastRow * 1024 + 2), (float)(lastRow * 1024 + 5) };
+
+				bool const ranInside = ShaderListing_Run(namesCode, settings, clamped, &inside, &why);
+
+				Check(ranPast && fabsf(past["o0"][0] - 1000.0f) <= kNearNames && past["o0"][1] <= 0.0001f && fabsf(past["o0"][2]) <= kNearNames && fabsf(hard["o0"][0] - 1000.0f) <= kNearNames
+					&& fabsf(hard["o0"][2]) <= kNearNames, "a corner whose names lie past the picture (a sheet the card left out) is dry and at its floor, on both cards, though the picture is read clamped and its last row holds a pool");
+				Check(ranInside && inside["o0"][2] > 100.0f, "and the same corner naming the last row's own places reads that pool (the control: " + Num(ranInside ? (double)inside["o0"][2] : -1.0, 1) + " mm)");
+			}
+
 			// THE CELL OF A NAME: every sheet's first row, its second and its last, at twelve sizes of map. A later sheet's first row is a whole number of sheets,
 			// where a division made of 1 over the number can come out a hair under it: it does at 74 of the 512 sizes a map can have (41, 47, 55, 61, 82 and 83
 			// rows a sheet are six of them: 41 x 1 over 41 is 0.99999994 in a 32-bit number), and those are in the row so the sum without the half is seen to fail

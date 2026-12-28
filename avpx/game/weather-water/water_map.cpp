@@ -924,7 +924,9 @@ namespace
 				OnASheet const &part = partsOf[made.sheets - 1][largest[k].second];
 
 				lastSaid += std::string(k ? "; " : "") + "part " + std::to_string(largest[k].second) + " of " + std::to_string(part.cells) + " cells, y " + std::to_string((long long)std::lround(part.least)) + " to "
-					+ std::to_string((long long)std::lround(part.most)) + ", one of them cell " + std::to_string(part.aCell % m.cellsX) + ", " + std::to_string(part.aCell / m.cellsX);
+					+ std::to_string((long long)std::lround(part.most)) + ", one of them cell " + std::to_string(part.aCell % m.cellsX) + ", " + std::to_string(part.aCell / m.cellsX)
+					+ " (its middle at x " + std::to_string((long long)m.originX + (long long)(part.aCell % m.cellsX) * (long long)m.cellSize + (long long)m.cellSize / 2) + ", z "
+					+ std::to_string((long long)m.originZ + (long long)(part.aCell / m.cellsX) * (long long)m.cellSize + (long long)m.cellSize / 2) + ")";
 			}
 
 			LogString("AvPx floors (counted, not yet used): what each sheet holds: " + sheetsSaid + ". The last sheet's largest parts: " + (lastSaid.empty() ? std::string("none") : lastSaid));

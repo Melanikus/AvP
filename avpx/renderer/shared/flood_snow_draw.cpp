@@ -338,6 +338,7 @@ namespace
 	// THE ONE WATER SURFACE (flood_snow_view.h FloodSnowSource waterSurface): every floor of the level in one mesh, and beside its corners, as a second
 	// stream, what each reads of the water's field (FloodSnowWaterCorner). Made on the card with the cut's ground and at its version
 	LayerBuffer waterSurfaceLayer;
+	unsigned surfaceFramesWaiting = 0;   // the frames the surface was made but could not be drawn yet (its pictures not the card's size), until it first draws (said then)
 	IDirect3DVertexBuffer9 *waterSurfaceRecords = nullptr;
 	unsigned waterSurfaceRecordsRoom = 0;   // records the buffer holds
 	unsigned waterSurfaceOnCard = 0xFFFFFFFFu;
@@ -2041,6 +2042,14 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 bool AvPxFloodSnow_CanDraw()
 {
 	return d3d.lpD3DDevice != nullptr && d3d.floodEffect != kNullEffectID && d3d.groundSnowEffect != kNullEffectID && d3d.stripEffect != kNullEffectID;
+}
+
+// WHETHER THE ONE WATER SURFACE CAN BE DRAWN ON THIS MACHINE: the flood can be (above), and the surface's own shaders and layout were made at the render's start
+// (waterSurface.vsh/.psh: render_start.cpp). Asked by the cut before it leaves the later sheets' grounds unbuilt (avpx_rain_roofs_level.cpp AvPxSnowCut_Make): a
+// folder without the surface's shaders, or a card that refuses them, draws the grounds a sheet, as before
+bool AvPxWaterSurface_CanDraw()
+{
+	return AvPxFloodSnow_CanDraw() && d3d.waterSurfaceEffect != kNullEffectID && d3d.waterSurfaceDecl != nullptr;
 }
 
 // At the level's start, right after its build-up maps are made (game.cpp): every one-time part of the flood and the snow made then, while the level
@@ -3851,7 +3860,7 @@ void AvPxFloodSnow_DrawOnCard()
 						float const tallSize[4] = { 1.0f / (float)view.cellsX, 1.0f / (float)cardRowsAll, (float)(view.cellsZ + 1), 0.0f };   // (the rows a sheet: the map's cells along z and the empty row)
 						float const surfaceMapPlace[4] = { (float)view.originX, (float)view.originZ, (float)view.cellSize, 0.0f };
 						float const film[4] = { cardInputs.stepSeconds, cardInputs.fluxRoughness, cardInputs.fluxSpeedCap, 0.0f };
-						static bool toldSurface = false;
+						static bool toldSurface = false, toldWaited = false;
 
 						d3d.effectSystem->SetActive(d3d.waterSurfaceEffect);
 						device->SetVertexShaderConstantF(21, tallSize, 1);
@@ -3870,6 +3879,13 @@ void AvPxFloodSnow_DrawOnCard()
 						d3d.floodSnowDecl->Set();
 						d3d.effectSystem->SetActive(d3d.groundSnowEffect);
 
+						if (!toldWaited)
+						{
+							toldWaited = true;
+							LogString("AvPx water surface: first drawn after " + std::to_string(surfaceFramesWaiting) + " frames of the level in which it was made but its pictures were not yet the card's size (" +
+							          std::string(AvPxCardFloors_Asked() ? "those frames drew the first sheet's ground alone" : "those frames drew the grounds a sheet") + "; said once)");
+						}
+
 						if (!toldSurface)
 						{
 							toldSurface = true;
@@ -3878,6 +3894,13 @@ void AvPxFloodSnow_DrawOnCard()
 
 						TellPassOnce(kSnowPassGround, TrianglesOf(waterSurfaceLayer), "the ONE water surface: every floor of the level in one mesh, its water read at each corner from the places the corner names");
 						break;
+					}
+
+					// (the frames at the level's start in which the one surface is made but cannot be drawn yet, its pictures not yet the card's size: they draw the grounds
+					// there are, with a sheet a floor the first sheet's alone; counted, and said when the surface first draws, so the start's measure knows how many)
+					if (water && onlySheet < 0 && waterSurfaceLayer.made)
+					{
+						surfaceFramesWaiting++;
 					}
 
 					if (onlySheet < 0 || onlySheet == 0)
@@ -4656,6 +4679,27 @@ void AvPxSnowAlphaTest_PutTheFrameBack()
 //     it, that hid it whole (seen 2026-12-27: drawn against a wall, gone against the sky). Only its near half is drawn, so the depth written is its front.
 // THE SINKS over the water drains are drawn here too, after the columns (the same grid, frame and eye: below).
 // Nothing is drawn on a level with no source and no drain, with the water not on the card, or with a shaders folder that lacks the files.
+
+// WHAT EACH PIECE ON THE WATER READS, SAID ONCE A PIECE (a developer's line, for the runs of a sheet a floor): which row of the card's tall picture its vertex shader starts
+// from (c44, CardRows.y, as set for it) and the floor it stands on, so a run can tell which sheet's water a column's rings, a drain's sink and its spray lie on (a sheet's
+// first row is sheet x (cells along z + 1): water_tall.h AvPxTall_FirstRow). kind: 0 the rings, 1 the sink, 2 the sink's spray; index: the column's or the sink's, from 0.
+// Said once a piece a run, for the first kMostTold of each kind
+static void TellTapPiece(int kind, size_t index, float firstRow, double floorY)
+{
+	static int const kMostTold = 64;
+	static bool told[3][kMostTold] = {};
+	char const *const kinds[3] = { "the rings of column", "the sink of drain", "the spray of drain" };
+
+	if (kind < 0 || kind > 2 || index >= (size_t)kMostTold || told[kind][index])
+	{
+		return;
+	}
+
+	told[kind][index] = true;
+	LogString(std::string("AvPx water taps: ") + kinds[kind] + " " + std::to_string((unsigned long long)index + 1) + " reads the card from row " + std::to_string((long long)firstRow) +
+	          ", its floor at y " + std::to_string((long long)std::llround(floorY)));
+}
+
 void AvPxWaterColumn_DrawOnCard()
 {
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
@@ -4757,6 +4801,38 @@ void AvPxWaterColumn_DrawOnCard()
 		device->SetVertexShaderConstantF(44, cardRows, 1);
 	}
 
+	// EACH PIECE READS ITS OWN TAP'S SHEET, with or without a sheet a floor: a column's rings, a drain's sink and its spray lie on the water of
+	// the floor the tap's water lands on or is taken from (AvPxWaterTaps::Laid footSheet, carried into the column and the sink), not on the first sheet's. Before each such
+	// piece its sheet's rows on the tall picture are set (c44, CardRows: water_tall.h AvPxTall_FirstRow, as the ground's sheets and the look under the water take theirs), and
+	// *firstRow says which (TellTapPiece). A sheet the card does not hold this frame (the picture not that tall yet, or past it): that piece is not drawn, as no water of that
+	// sheet is there to lie on, and the log says so once a run (TellTapPiece's line for it never comes). The same with the two sheets of the default lay (the ground under the sky and the one under cover):
+	// a drain or a source under cover reads sheet 1's water
+	int const sheetsOnCard = AvPxSnowCard_SheetsReady();
+	static bool toldSheetMissing = false;
+	auto const rowsOfSheet = [&](int sheet, int *firstRow) -> bool
+	{
+		int const first = AvPxTall_FirstRow((int)cardRows[0], sheetsOnCard, sheet);
+
+		if (first < 0)
+		{
+			// (said once a run: the piece is not drawn, so its absence alone would not say why)
+			if (!toldSheetMissing)
+			{
+				LogString("AvPx water taps: a piece on the water of sheet " + std::to_string(sheet) + " is not drawn: the card holds " + std::to_string(sheetsOnCard) +
+				          " sheets this frame, " + std::to_string(source->time >= 0.0 ? source->time : 0.0) + " s into the level (said once: a moment at the start, before the card holds every sheet, reads so)");
+				toldSheetMissing = true;
+			}
+
+			return false;
+		}
+
+		float const rows[4] = { cardRows[0], (float)first, cardRows[2], cardRows[3] };
+
+		device->SetVertexShaderConstantF(44, rows, 1);
+		*firstRow = first;
+		return true;
+	};
+
 	// THE RINGS WHERE EACH COLUMN LANDS, drawn before the columns (a column stands in its rings): a flat piece on the pool's own level round the column's
 	// middle (floodSnowSink.vsh, with the floor as the height to stand over and a pace of nothing, so the piece is there wherever a pool is), rings running
 	// outward on it (floodSnowRings.psh). No depth written: it lies on the water. They are worked out from the place and the time alone, so they play wherever
@@ -4767,8 +4843,18 @@ void AvPxWaterColumn_DrawOnCard()
 	{
 		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
 
-		for (AvPxWaterColumn::Fall const &fall : falls)
+		for (size_t f = 0; f < falls.size(); f++)
 		{
+			AvPxWaterColumn::Fall const &fall = falls[f];
+			int firstRow = 0;
+
+			if (!rowsOfSheet(fall.footSheet, &firstRow))
+			{
+				continue;
+			}
+
+			TellTapPiece(0, f, (float)firstRow, fall.footY);
+
 			double const startSpeed = AvPxWaterColumn::StartSpeed(fall.litres, fall.radius);
 			double const foot = AvPxWaterColumn::FootRadius(fall.radius, startSpeed, fall.footY - fall.y);
 			double const reach = AvPxWaterColumn::RingsReach(foot);
@@ -4833,8 +4919,18 @@ void AvPxWaterColumn_DrawOnCard()
 
 		device->SetPixelShaderConstantF(0, look, 1);   // (clear water: nothing is painted on a funnel)
 
-		for (AvPxWaterColumn::Sink const &sink : sinks)
+		for (size_t s = 0; s < sinks.size(); s++)
 		{
+			AvPxWaterColumn::Sink const &sink = sinks[s];
+			int firstRow = 0;
+
+			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			{
+				continue;
+			}
+
+			TellTapPiece(1, s, (float)firstRow, sink.groundY);
+
 			float const ropes = (float)AvPxWaterColumn::RopesAround(sink.radius);
 			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
 			float const flow[4] = { (float)sink.groundY, now, ropes, (float)sink.litres };
@@ -4898,6 +4994,15 @@ void AvPxWaterColumn_DrawOnCard()
 		for (size_t s = 0; s < sinks.size() && s < (size_t)AvPxWaterColumn::kSpraySinks; s++)
 		{
 			AvPxWaterColumn::Sink const &sink = sinks[s];
+			int firstRow = 0;
+
+			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			{
+				continue;
+			}
+
+			TellTapPiece(2, s, (float)firstRow, sink.groundY);
+
 			float const drain[4] = { (float)sink.x, (float)sink.y, (float)sink.z, (float)sink.radius };
 			float const flow[4] = { (float)sink.groundY, now, 0.0f, (float)sink.litres };
 

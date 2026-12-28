@@ -461,6 +461,24 @@ int main()
 			&& !AvPxCardMaterial_ReadWavesCount("30", nullptr) && frames == -5, "fewer than 10 frames, more than 300, a longer number, under nothing, a part of one, nothing, a word: not a count, and nothing is written");
 	}
 
+	printf("the card's tallest picture held lower, a developer's word (-rendercardmostrows=N)\n");
+	{
+		int rows = -5;
+
+		Check(AvPxCardMaterial_MostRowsAsked() == 0, "not said: the card's own most, as the device says it");
+		Check(AvPxCardMaterial_ReadMostRows("1024", &rows) && rows == 1024 && AvPxCardMaterial_ReadMostRows("2048 -dev", &rows) && rows == 2048 && AvPxCardMaterial_ReadMostRows("4096\t", &rows) && rows == 4096,
+			"1024, 2048 or 4096, then the word's end: the heights older cards hold");
+		rows = -5;
+		Check(!AvPxCardMaterial_ReadMostRows("512", &rows) && !AvPxCardMaterial_ReadMostRows("8192", &rows) && !AvPxCardMaterial_ReadMostRows("40960", &rows) && !AvPxCardMaterial_ReadMostRows("409", &rows)
+			&& !AvPxCardMaterial_ReadMostRows("-4096", &rows) && !AvPxCardMaterial_ReadMostRows("4096.5", &rows) && !AvPxCardMaterial_ReadMostRows("", &rows) && !AvPxCardMaterial_ReadMostRows("tall", &rows)
+			&& !AvPxCardMaterial_ReadMostRows(nullptr, &rows) && !AvPxCardMaterial_ReadMostRows("2048", nullptr) && rows == -5,
+			"any other height, a longer or a shorter number, under nothing, a part of one, nothing, a word: no height, and nothing is written");
+		Check(AvPxCardMaterial_MostRowsOf(16384) == 16384 && AvPxCardMaterial_MostRowsOf(0) == 0, "not said: the device's own, and a device that would say none stays none");
+		AvPxCardMaterial_MostRowsAsked() = 2048;
+		Check(AvPxCardMaterial_MostRowsOf(16384) == 2048 && AvPxCardMaterial_MostRowsOf(1024) == 1024 && AvPxCardMaterial_MostRowsOf(0) == 0, "said: the lower of the two, never more than the device's");
+		AvPxCardMaterial_MostRowsAsked() = 0;
+	}
+
 	printf("\n%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
 }
