@@ -390,7 +390,7 @@ int main()
 
 		std::vector<std::string> const lines = AvPxFlow_Lines(t, 4, 1000.0, 0.0, 0.0);
 		Check(lines.size() >= 2 && lines[0].find("rain 0.01 m3/s on 2 cells of real ground") != std::string::npos
-			&& lines[1] == "AvPx water flow: 2 cells are the backs of ceilings: 0.3 m3 stand on them (of the 0.4 m3 under the sky), and the drain takes 1.800 m3/s", "the sentences say how much rain is made and where, what stands on the backs and what the drain takes");
+			&& lines[1] == "AvPx water flow: 2 cells are the backs of ceilings: 0.3 m3 stand on them (of the 0.4 m3 under the sky), and the backs let through 1.800 m3/s", "the sentences say how much rain is made and where, what stands on the backs and what the drain takes");
 
 		// a step that drains nothing, or a number that is none, takes nothing
 		Check(Measure(s, &t, 0.1, 1.0) && Near(t.backDrain, 0.0, 1e-12) && t.backs == 2, "a step that keeps all of it (1) drains nothing");
@@ -992,6 +992,206 @@ int main()
 		Check(!place.empty() && place[0].find("under the sky (sheet 0) ground y 0, water 0.0 mm, sent +x 7.000 -x 6.000 +z 0.000 -z 0.000 mm in the last step, 0 mm/s, share 1.00") != std::string::npos
 			&& place[0].find("under the sky (sheet 2) ground y 1000, water 200.0 mm, sent +x 0.000 -x 2.000 +z 0.000 -z 0.000 mm in the last step, 600 mm/s, share -1.00") != std::string::npos,
 			"a place's own line says each sheet's share of the rain after its numbers: 1.00 on the open ground of sheet 0, -1.00 on the ceiling's back of sheet 2");
+	}
+
+	printf("the taps: what each source pours, what each drain holds and takes, and the balance\n");
+	{
+		// a strip of four cells of 1 m x 1 m, each with a ground at y 1000 that holds at most 5000 mm; a step of half a second. A made copy: no level
+		auto madeCopy = [](float w0, float w1, float w2, float w3)
+		{
+			AvPxFlowSheets s;
+			s.cells.push_back(std::vector<float>());
+			s.water.push_back(std::vector<float>());
+			s.flux.push_back(std::vector<float>(16, 0.0f));
+			float const water[4] = { w0, w1, w2, w3 };
+
+			for (int c = 0; c < 4; c++)
+			{
+				s.cells[0].push_back(1.0f);      // a ground here
+				s.cells[0].push_back(1.0f);      // its share of the rain
+				s.cells[0].push_back(5000.0f);   // the most it holds
+				s.cells[0].push_back(1000.0f);   // its ground's y
+				s.water[0].push_back(water[c]);
+			}
+
+			return s;
+		};
+
+		auto source = [](double x, double y, double z)
+		{
+			AvPxWaterTaps::Ask a;
+			a.kind = AvPxWaterTaps::kSource;
+			a.x = x;
+			a.y = y;
+			a.z = z;
+			return a;
+		};
+
+		auto drain = [](double x, double y, double z)
+		{
+			AvPxWaterTaps::Ask a;
+			a.kind = AvPxWaterTaps::kDrain;
+			a.x = x;
+			a.y = y;
+			a.z = z;
+			return a;
+		};
+
+		auto laidOn = [](std::vector<size_t> const &places, int noGround, double mmASecond)
+		{
+			AvPxWaterTaps::Laid l;
+			l.cells = (int)places.size();
+			l.places = places;
+			l.noGround = noGround;
+			l.mmASecond = mmASecond;
+			return l;
+		};
+
+		double const step = 0.5;
+
+		// a source on cells 0 and 1, with a third cell under its shape that has no ground: it pours 6 mm a second on each of the two, 3 mm a step, 2 x 3 mm x 1 m2 over half a second = 0.012 m3/s
+		{
+			AvPxFlowSheets const s = madeCopy(0.0f, 0.0f, 0.0f, 0.0f);
+			AvPxFlowTotals t;
+			AvPxFlowTapMemory memory;
+			std::vector<AvPxWaterTaps::Ask> asked = { source(10.0, 20.0, 30.0) };
+			std::vector<AvPxWaterTaps::Laid> laid = { laidOn({ 0, 1 }, 1, 6.0) };
+			std::vector<std::string> const lines = AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, asked, laid, &memory);
+
+			Check(lines.size() == 2 && lines[0] == "AvPx water flow: source 1 at 10 20 30 (x, y, z): pours 0.012 m3/s on 3 cells (6.00 mm/s each), 1 of them with no ground at or under it (those pour nothing)",
+				"a source with one cell that has no ground: E 1, and it pours from the others only (2 cells x 6 mm/s x 1 m2 = 0.012 m3/s)");
+			Check(lines.size() == 2 && lines[1] == "AvPx water flow: the taps: sources pour 0.012 m3/s, drains take 0.000 m3/s, so the water grows by 0.012 m3/s now; no tell before",
+				"the first tell has no tell before it, and the balance is sources less drains: G = 0.012 - 0 = 0.012 m3/s");
+		}
+
+		// a source on a cell that is nearly full pours only what the cell has room for: the water the pass really puts in
+		{
+			AvPxFlowSheets const s = madeCopy(4999.0f, 0.0f, 0.0f, 0.0f);
+			AvPxFlowTotals t;
+			AvPxFlowTapMemory memory;
+			std::vector<AvPxWaterTaps::Ask> asked = { source(0.0, 0.0, 0.0) };
+			std::vector<AvPxWaterTaps::Laid> laid = { laidOn({ 0 }, 0, 6.0) };
+			std::vector<std::string> const lines = AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, asked, laid, &memory);
+
+			Check(!lines.empty() && lines[0].find("pours 0.002 m3/s on 1 cells (6.00 mm/s each), 0 of them") != std::string::npos,
+				"a cell that has room for 1 mm of the 3 a step would add takes 1 mm: 1 mm x 1 m2 over half a second = 0.002 m3/s");
+		}
+
+		// a drain whose two cells hold more than a step's take: it takes its most (R 4 mm/s: 2 mm a step on each cell), T = M = 2 x 2 mm x 1 m2 over half a second = 0.008 m3/s; they hold 0.200 m3
+		{
+			AvPxFlowSheets const s = madeCopy(0.0f, 0.0f, 100.0f, 100.0f);
+			AvPxFlowTotals t;
+			AvPxFlowTapMemory memory;
+			std::vector<AvPxWaterTaps::Ask> asked = { drain(1.0, 1000.0, 2.0) };
+			std::vector<AvPxWaterTaps::Laid> laid = { laidOn({ 2, 3 }, 0, 4.0) };
+			std::vector<std::string> const lines = AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, asked, laid, &memory);
+
+			Check(lines.size() == 2 && lines[0] == "AvPx water flow: drain 1 at 1 1000 2 (x, y, z): its 2 cells hold 0.200 m3 now; it takes 0.008 m3/s at this step (at most 0.008 m3/s: 4.00 mm/s each)",
+				"a drain whose cells hold more than a step's take takes its most: T = M = 0.008 m3/s");
+			Check(lines.size() == 2 && lines[1] == "AvPx water flow: the taps: sources pour 0.000 m3/s, drains take 0.008 m3/s, so the water grows by -0.008 m3/s now; no tell before",
+				"a balance with only a drain: G = 0 - 0.008 = -0.008 m3/s");
+		}
+
+		// one with less than a step's take in its cells: 1 mm in each (a step takes 2 mm), so it takes what is there: T = H over the step = 0.002 m3 / 0.5 s = 0.004 m3/s
+		{
+			AvPxFlowSheets const s = madeCopy(0.0f, 0.0f, 1.0f, 1.0f);
+			AvPxFlowTotals t;
+			AvPxFlowTapMemory memory;
+			std::vector<AvPxWaterTaps::Ask> asked = { drain(1.0, 1000.0, 2.0) };
+			std::vector<AvPxWaterTaps::Laid> laid = { laidOn({ 2, 3 }, 0, 4.0) };
+			std::vector<std::string> const lines = AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, asked, laid, &memory);
+
+			Check(!lines.empty() && lines[0] == "AvPx water flow: drain 1 at 1 1000 2 (x, y, z): its 2 cells hold 0.002 m3 now; it takes 0.004 m3/s at this step (at most 0.008 m3/s: 4.00 mm/s each)",
+				"a drain whose cells hold less than a step's take takes what is there: T = H over the step = 0.002 / 0.5 = 0.004 m3/s");
+		}
+
+		// a dry drain: nothing held, nothing taken
+		{
+			AvPxFlowSheets const s = madeCopy(0.0f, 0.0f, 0.0f, 0.0f);
+			AvPxFlowTotals t;
+			AvPxFlowTapMemory memory;
+			std::vector<AvPxWaterTaps::Ask> asked = { drain(1.0, 1000.0, 2.0) };
+			std::vector<AvPxWaterTaps::Laid> laid = { laidOn({ 2, 3 }, 0, 4.0) };
+			std::vector<std::string> const lines = AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, asked, laid, &memory);
+
+			Check(!lines.empty() && lines[0].find("its 2 cells hold 0.000 m3 now; it takes 0.000 m3/s at this step") != std::string::npos, "a dry drain holds 0 and takes 0");
+		}
+
+		// a drain 100 mm above its floor (y 900 over a ground at 1000) leaves 100 mm standing, as the pass does: cells with 101 mm and 50 mm take 1 mm and nothing
+		{
+			AvPxFlowSheets const s = madeCopy(0.0f, 0.0f, 101.0f, 50.0f);
+			AvPxFlowTotals t;
+			AvPxFlowTapMemory memory;
+			std::vector<AvPxWaterTaps::Ask> asked = { drain(1.0, 900.0, 2.0) };
+			std::vector<AvPxWaterTaps::Laid> laid = { laidOn({ 2, 3 }, 0, 4.0) };
+			std::vector<std::string> const lines = AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, asked, laid, &memory);
+
+			Check(!lines.empty() && lines[0].find("it takes 0.002 m3/s at this step") != std::string::npos,
+				"a drain above its floor leaves the water under its height standing: of 101 mm and 50 mm over a 100 mm leave it takes 1 mm and nothing, 0.001 m3 over half a second = 0.002 m3/s");
+		}
+
+		// two drains on ONE cell (cell 2 holds 3 mm; each asks 4 mm/s, 2 mm a step): each line alone says it takes 2 mm = 0.004 m3/s, but the pass adds their rates (8 mm/s, 4 mm a step) and the cell has 3 mm: it
+		// takes 3 mm once, 0.006 m3/s, not the two lines' 0.008. The balance's D is the pass's, and the line says one cell is under more than one tap
+		{
+			AvPxFlowSheets const s = madeCopy(0.0f, 0.0f, 3.0f, 0.0f);
+			AvPxFlowTotals t;
+			AvPxFlowTapMemory memory;
+			std::vector<AvPxWaterTaps::Ask> asked = { drain(1.0, 1000.0, 2.0), drain(3.0, 1000.0, 4.0) };
+			std::vector<AvPxWaterTaps::Laid> laid = { laidOn({ 2 }, 0, 4.0), laidOn({ 2 }, 0, 4.0) };
+			std::vector<std::string> const lines = AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, asked, laid, &memory);
+
+			Check(lines.size() == 3 && lines[0].find("it takes 0.004 m3/s at this step") != std::string::npos && lines[1].find("it takes 0.004 m3/s at this step") != std::string::npos,
+				"each drain's own line counts its own take: 0.004 m3/s each");
+			Check(lines.size() == 3 && lines[2] == "AvPx water flow: the taps: sources pour 0.000 m3/s, drains take 0.006 m3/s, so the water grows by -0.006 m3/s now; 1 cells are under more than one tap: counted once, as the pass does; no tell before",
+				"the balance counts the shared cell once, as the pass does: D = 0.006 m3/s, not the two lines' 0.008, and it says one cell is under more than one tap");
+		}
+
+		// the balance's arithmetic, and the line since the last tell: the first tell remembers 10.000 m3 at step 100; the second finds 10.600 m3 at step 160: 60 steps of half a second is 30 s,
+		// the water grew by 0.600 m3, 0.020 m3/s; the sources pour 0.012 and the drain takes 0.008, so it grows by 0.004 m3/s now
+		{
+			AvPxFlowSheets const s = madeCopy(0.0f, 0.0f, 100.0f, 100.0f);
+			AvPxFlowTotals first, second;
+			AvPxFlowTapMemory memory;
+			first.volume[0] = 9.0;
+			first.volume[1] = 1.0;
+			second.volume[0] = 9.6;
+			second.volume[1] = 1.0;
+			std::vector<AvPxWaterTaps::Ask> asked = { source(10.0, 20.0, 30.0), drain(1.0, 1000.0, 2.0) };
+			std::vector<AvPxWaterTaps::Laid> laid = { laidOn({ 0, 1 }, 0, 6.0), laidOn({ 2, 3 }, 0, 4.0) };
+			std::vector<std::string> const one = AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 7, s, first, asked, laid, &memory);
+			std::vector<std::string> const two = AvPxFlow_TapLines(4, 1, 1000.0, step, 160, 7, s, second, asked, laid, &memory);
+
+			Check(one.size() == 3 && one[2].find("so the water grows by 0.004 m3/s now; no tell before") != std::string::npos, "the first tell says no tell before, G = 0.012 - 0.008 = 0.004 m3/s");
+			Check(two.size() == 3 && two[2] == "AvPx water flow: the taps: sources pour 0.012 m3/s, drains take 0.008 m3/s, so the water grows by 0.004 m3/s now; since the last tell (60 steps, 30.0 s of the water's time) the water under the sky and under cover grew by 0.600 m3, 0.020 m3/s",
+				"the second tell says what the water grew by since the first: 0.600 m3 over 60 steps of 0.5 s = 0.020 m3/s");
+
+			// another level's map (its version) or a card started again (fewer steps) is no tell before
+			std::vector<std::string> const other = AvPxFlow_TapLines(4, 1, 1000.0, step, 170, 8, s, second, asked, laid, &memory);
+			std::vector<std::string> const again = AvPxFlow_TapLines(4, 1, 1000.0, step, 5, 8, s, second, asked, laid, &memory);
+
+			Check(other.size() == 3 && other[2].find("no tell before") != std::string::npos && again.size() == 3 && again[2].find("no tell before") != std::string::npos,
+				"a tell on another map's version, or at fewer steps than the one before (the card started again), has no tell before it");
+		}
+
+		// no taps: no lines; lists that are no map's, a place past the map and no memory: nothing said and nothing held
+		{
+			AvPxFlowSheets const s = madeCopy(0.0f, 0.0f, 0.0f, 0.0f);
+			AvPxFlowTotals t;
+			AvPxFlowTapMemory memory;
+			std::vector<AvPxWaterTaps::Ask> none;
+			std::vector<AvPxWaterTaps::Laid> noLaid;
+			std::vector<AvPxWaterTaps::Ask> asked = { drain(1.0, 1000.0, 2.0) };
+			std::vector<AvPxWaterTaps::Laid> past = { laidOn({ 2, 400 }, 0, 4.0) };
+			std::vector<AvPxWaterTaps::Laid> shortList;
+
+			Check(AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, none, noLaid, &memory).empty(), "a level with no taps has no lines");
+			Check(AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, asked, shortList, &memory).empty() && AvPxFlow_TapLines(3, 1, 1000.0, step, 100, 1, s, t, asked, past, &memory).empty(),
+				"a list of cells that is not the asked list's, or a map the sheets do not fit, says nothing");
+
+			std::vector<std::string> const lines = AvPxFlow_TapLines(4, 1, 1000.0, step, 100, 1, s, t, asked, past, &memory);
+
+			Check(!lines.empty() && lines[0].find("its 1 cells hold 0.000 m3 now") != std::string::npos, "a place past the map is passed over, and only the cell that is on it is counted");
+		}
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

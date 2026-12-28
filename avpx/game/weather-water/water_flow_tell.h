@@ -27,11 +27,13 @@
 #include <string.h>
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
 #include "water_step.h"   // the step's own words for a pair (a wet pair, the drop that excuses it): the measure sorts by them, never by a copy of them
+#include "water_taps.h"   // the taps' own sum (After) and what laying them found (Ask, Laid): the tell's lines for them name the cells the pass has
 
 double const kAvPxFlowWeir = 1.705;      // the free weir's number, metres and seconds (a broad sill); the drowned weir meets it where the low side stands at two thirds of E
 double const kAvPxFlowGravity = 9810.0;  // mm a second squared
@@ -191,7 +193,7 @@ struct AvPxFlowTotals
 	long long rainCells = 0;           // the cells of REAL GROUND the rain is made on: open ground with a share over nothing
 	long long backs = 0;               // the cells that are the BACKS OF CEILINGS: open ground whose share is under nothing (no rain is made on them; what reaches one drains)
 	double backVolume = 0.0;           // m3 standing on those cells (part of volume[0])
-	double backDrain = 0.0;            // m3/s the drain takes from them now: their water x (1 - what a step leaves) x their area / the step's seconds
+	double backDrain = 0.0;            // m3/s the backs let through now (what drains from them): their water x (1 - what a step leaves) x their area / the step's seconds
 	long long pairs = 0;               // pairs joining a ground under the sky and a ground under cover
 	long long broken = 0;              // partners that are no place of the map, or whose partner back is another place (passed over)
 	long long withHead = 0;            // pairs with water standing over their sill
@@ -605,7 +607,7 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 		+ " (the deepest " + AvPxFlow_Number(t.deepest[0], 0) + " mm), rain " + AvPxFlow_Number(t.rain, 2) + " m3/s on " + std::to_string(t.rainCells) + " cells of real ground; under cover "
 		+ AvPxFlow_Number(t.volume[1], 1) + " m3 on " + std::to_string(t.wet[1]) + " wet cells of " + std::to_string(t.grounds[1]) + " (the deepest " + AvPxFlow_Number(t.deepest[1], 0) + " mm)");
 	lines.push_back("AvPx water flow: " + std::to_string(t.backs) + " cells are the backs of ceilings: " + AvPxFlow_Number(t.backVolume, 1) + " m3 stand on them (of the "
-		+ AvPxFlow_Number(t.volume[0], 1) + " m3 under the sky), and the drain takes " + AvPxFlow_Number(t.backDrain, 3) + " m3/s");
+		+ AvPxFlow_Number(t.volume[0], 1) + " m3 under the sky), and the backs let through " + AvPxFlow_Number(t.backDrain, 3) + " m3/s");
 	lines.push_back("AvPx water flow: " + std::to_string(t.pairs) + " pairs join the two (the ways in and the falls): " + std::to_string(t.withHead) + " with water over their sill, "
 		+ std::to_string(t.running) + " passing a litre a second or more; passing now " + AvPxFlow_Number(t.flowIn, 3) + " m3/s in under the cover and " + AvPxFlow_Number(t.flowOut, 3)
 		+ " out; weirs one cell wide would pass " + AvPxFlow_Number(t.weirIn, 3) + " in and " + AvPxFlow_Number(t.weirOut, 3) + " out for the same water; "
@@ -641,6 +643,172 @@ inline std::vector<std::string> AvPxFlow_Lines(AvPxFlowTotals const &t, int cell
 			+ " m3/s (+ in under the cover)");
 	}
 
+	return lines;
+}
+
+// THE TAPS AT THE TELL'S OWN INSTANT, AS SENTENCES (water_taps.h): one line for each source, one for each drain, in the order the level lists them (k from 1 in each kind), and one balance line.
+// Every number is taken from the copy of the card's water the tell already took (`sheets`), at "measured after N steps", and every rate is a second of THE WATER'S time (its step's seconds: with
+// -rendercardclock=N that is not a real second).
+//   A source: C cells (the cells that have a ground and the ones under its shape that have none), R mm/s each; P is what the pass really puts in a step over the step's seconds: for each cell that
+//   pours, what the cell has room for of R x the step (AvPxWaterTaps::After, the pass's own sum), as m3/s.
+//   A drain: C cells, H the water standing in them now, T what the next step takes from that same water (AvPxWaterTaps::After again: the water over what the drain leaves standing, at most R x the
+//   step, in each cell), M the most it could take (R x its cells).
+// WHICH CELLS: the tap's own `places`, the very list the taps' picture is made from (AvPxWaterTaps::Lay), never a second choice of cells or of floor made here.
+// THE BALANCE: G = S - D, what the taps add to the water each second; V is the water under the sky and under cover now (the totals) less the last tell's, kept in `memory`; the line states both rates and
+// judges nothing (they agree only when the water is steady). A tell after another map's version or at fewer steps than the one before (the card started again) has no tell before it.
+// THE BALANCE counts the water as the pass does, each cell once: where taps share a cell the pass adds their rates and keeps the lower height of the drains (AvPxWaterTaps::Lay), and takes from the water after the
+// sources; so S and D are the pass's own After summed over the picture's cells, not the sums of the lines above (two drains on one cell would each count the same water). The balance line says how many cells
+// are under more than one tap.
+// Nothing is said for a level with no taps, for a list of cells that is not the taps' list, or for sheets and a map that do not fit. A place past the map is passed over.
+struct AvPxFlowTapMemory
+{
+	bool had = false;
+	unsigned version = 0;     // the card's map version at the last tell
+	long long steps = 0;      // the card's steps at the last tell
+	double volume = 0.0;      // m3 under the sky and under cover at the last tell
+};
+
+inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double cellMm, double stepSeconds, long long steps, unsigned version, AvPxFlowSheets const &sIn, AvPxFlowTotals const &totals,
+	std::vector<AvPxWaterTaps::Ask> const &asked, std::vector<AvPxWaterTaps::Laid> const &laid, AvPxFlowTapMemory *memory)
+{
+	std::vector<std::string> lines;
+
+	if (asked.empty() || laid.size() != asked.size() || !memory || cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || IsNaN(cellMm) || !(cellMm > 0.0) || !(cellMm < 1.0e6)
+		|| IsNaN(stepSeconds) || !(stepSeconds > 0.0) || !(stepSeconds < 1.0e3))
+	{
+		return lines;
+	}
+
+	AvPxFlowSheets const s = AvPxFlow_SoundSheets(sIn);
+	size_t const count = (size_t)cellsX * (size_t)cellsZ;
+
+	if (!AvPxFlow_SheetsFit(s, count, false))
+	{
+		return lines;
+	}
+
+	double const cellM2 = cellMm * cellMm * 1.0e-6;             // a cell's floor, m2
+	double const mmToM3PerSecond = cellM2 * 0.001 / stepSeconds;   // mm of depth in a step, as m3/s
+	double const mmToM3 = cellM2 * 0.001;
+	int sourceNumber = 0, drainNumber = 0;
+
+	// what each cell under a tap is asked, all the taps on it together (the picture's own numbers: a place is sheet x cells + cell)
+	struct JointCell
+	{
+		double pours = 0.0, takes = 0.0, drainY = 0.0;   // mm a second a source adds, mm a second a drain takes at most, the drain's height (y down)
+		bool drains = false;
+		int taps = 0;                                    // how many taps have the cell
+	};
+	std::map<size_t, JointCell> joined;
+
+	for (size_t t = 0; t < asked.size(); t++)
+	{
+		AvPxWaterTaps::Ask const &tap = asked[t];
+		AvPxWaterTaps::Laid const &found = laid[t];
+		bool const isDrain = tap.kind == AvPxWaterTaps::kDrain;
+		long long counted = 0;
+		double putIn = 0.0, held = 0.0, takes = 0.0;   // mm summed over the cells, then as m3 or m3/s
+
+		for (size_t const place : found.places)
+		{
+			if (place / count >= s.cells.size())
+			{
+				continue;   // (a place past the map's sheets is passed over)
+			}
+
+			size_t const sheet = place / count, cell = place % count;
+			double const most = (double)s.cells[sheet][cell * 4u + 2u], ground = (double)s.cells[sheet][cell * 4u + 3u], water = (double)s.water[sheet][cell];
+			double const standing = AvPxWaterTaps::After(water, ground, most, 0.0, 0.0, 0.0, false, stepSeconds);   // what the cell holds, kept to what it can
+
+			counted++;
+
+			JointCell &joint = joined[place];   // (the picture's own cell: the rates added, the lower height of the drains kept, as Lay lays them)
+
+			joint.taps++;
+
+			if (isDrain)
+			{
+				joint.takes = std::min(joint.takes + found.mmASecond, AvPxWaterTaps::kTapMostMmASecond);
+				joint.drainY = joint.drains ? std::max(joint.drainY, tap.y) : tap.y;
+				joint.drains = true;
+			}
+			else
+			{
+				joint.pours = std::min(joint.pours + found.mmASecond, AvPxWaterTaps::kTapMostMmASecond);
+			}
+
+			if (isDrain)
+			{
+				held += water;
+				takes += standing - AvPxWaterTaps::After(water, ground, most, 0.0, found.mmASecond, tap.y, true, stepSeconds);
+			}
+			else
+			{
+				putIn += AvPxWaterTaps::After(water, ground, most, found.mmASecond, 0.0, 0.0, false, stepSeconds) - standing;
+			}
+		}
+
+		std::string const where = AvPxFlow_Number(tap.x, 0) + " " + AvPxFlow_Number(tap.y, 0) + " " + AvPxFlow_Number(tap.z, 0) + " (x, y, z)";
+
+		if (isDrain)
+		{
+			double const most = found.mmASecond * (double)counted * cellM2 * 0.001;   // m3/s, R mm/s over its cells
+
+			drainNumber++;
+			lines.push_back("AvPx water flow: drain " + std::to_string(drainNumber) + " at " + where + ": its " + std::to_string(counted) + " cells hold " + AvPxFlow_Number(held * mmToM3, 3) + " m3 now; it takes "
+				+ AvPxFlow_Number(takes * mmToM3PerSecond, 3) + " m3/s at this step (at most " + AvPxFlow_Number(most, 3) + " m3/s: " + AvPxFlow_Number(found.mmASecond, 2) + " mm/s each)");
+		}
+		else
+		{
+			sourceNumber++;
+			lines.push_back("AvPx water flow: source " + std::to_string(sourceNumber) + " at " + where + ": pours " + AvPxFlow_Number(putIn * mmToM3PerSecond, 3) + " m3/s on " + std::to_string(counted + found.noGround)
+				+ " cells (" + AvPxFlow_Number(found.mmASecond, 2) + " mm/s each), " + std::to_string(found.noGround) + " of them with no ground at or under it (those pour nothing)");
+		}
+	}
+
+	// the pass's own sums over the picture: each cell once. What the sources put in, then what the drains take from the water after them
+	double poured = 0.0, taken = 0.0;
+	long long shared = 0;
+
+	for (std::map<size_t, JointCell>::const_iterator it = joined.begin(); it != joined.end(); ++it)
+	{
+		size_t const sheet = it->first / count, cell = it->first % count;
+		JointCell const &joint = it->second;
+		double const most = (double)s.cells[sheet][cell * 4u + 2u], ground = (double)s.cells[sheet][cell * 4u + 3u], water = (double)s.water[sheet][cell];
+		double const had = AvPxWaterTaps::After(water, ground, most, 0.0, 0.0, 0.0, false, stepSeconds);
+		double const afterSources = AvPxWaterTaps::After(water, ground, most, joint.pours, 0.0, 0.0, false, stepSeconds);
+		double const afterAll = AvPxWaterTaps::After(water, ground, most, joint.pours, joint.takes, joint.drainY, joint.drains, stepSeconds);
+
+		poured += (afterSources - had) * mmToM3PerSecond;
+		taken += (afterSources - afterAll) * mmToM3PerSecond;
+		shared += joint.taps > 1 ? 1 : 0;
+	}
+
+	double const volume = totals.volume[0] + totals.volume[1];	std::string balance = "AvPx water flow: the taps: sources pour " + AvPxFlow_Number(poured, 3) + " m3/s, drains take " + AvPxFlow_Number(taken, 3) + " m3/s, so the water grows by " + AvPxFlow_Number(poured - taken, 3) + " m3/s now; ";
+
+	if (shared > 0)
+	{
+		balance += std::to_string(shared) + " cells are under more than one tap: counted once, as the pass does; ";
+	}
+
+	if (!memory->had || memory->version != version || steps < memory->steps)
+	{
+		balance += "no tell before";
+	}
+	else
+	{
+		long long const between = steps - memory->steps;
+		double const seconds = (double)between * stepSeconds;
+
+		balance += "since the last tell (" + std::to_string(between) + " steps, " + AvPxFlow_Number(seconds, 1) + " s of the water's time) the water under the sky and under cover grew by " + AvPxFlow_Number(volume - memory->volume, 3) + " m3"
+			+ (seconds > 0.0 ? ", " + AvPxFlow_Number((volume - memory->volume) / seconds, 3) + " m3/s" : ", no time having passed");
+	}
+
+	lines.push_back(balance);
+	memory->had = true;
+	memory->version = version;
+	memory->steps = steps;
+	memory->volume = volume;
 	return lines;
 }
 
