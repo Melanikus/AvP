@@ -536,12 +536,19 @@ int main()
 	printf("which sheet holds the water round a place (the look under the water)\n");
 	{
 		// (the rule itself, case by case, is "which floor's water is round a place" below: the one rule the look asks, with its own ask)
+		AvPxPlaceAsk const body = AvPxPlaceAsk_OfABody();
+
+		Check(body.slack == 50.0 && body.underAllTakesLowest && !body.backsCount, "the ask of a body in the water: 50 mm, the ground's own unevenness and not the reader's reach; under every floor the lowest; a ceiling's back passed over");
+
 		std::string const look = ReadSourceFile("avpx/game/weather-water/underwater_view.cpp");
-		Check(look.find("eyeAsk.slack = 50.0;") != std::string::npos && look.find("eyeAsk.underAllTakesLowest = true;") != std::string::npos && look.find("eyeAsk.backsCount = false;") != std::string::npos
-			&& look.find("int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], eyeAsk);") != std::string::npos
+		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+
+		Check(buildUp.find("int const sheetHere = AvPxBuildUp_WaterSheetAt(px, Player->ObStrategyBlock->DynPtr->Position.vy, pz, AvPxPlaceAsk_OfABody());") != std::string::npos,
+			"the waves ask the sheet round the player's feet with the same ask as the eye's (one rule, one ask)");
+		Check(look.find("int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], AvPxPlaceAsk_OfABody());") != std::string::npos
 			&& look.find("CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows, eyeSheet);") != std::string::npos
 			&& look.find("CardWaterPictures(depth, cells, mapPlace, mapSize, rows, 0);") != std::string::npos,
-			"the look asks the sheet the eye is in: 50 mm, the ground's own unevenness and not the reader's reach; under every floor the lowest; a ceiling's back passed over; the rain keeps the first sheet");
+			"the look asks the sheet the eye is in with the ask of a body; the rain keeps the first sheet");
 
 		// A LOOK ONLY OVER WATER THAT IS DRAWN: the card steps its water whether or not it can draw it (a card that refuses the ground's shaders draws none);
 		// the two looks that read the card's water (under the water, the rain's end) both ask through CardWaterPictures, which asks the draw first

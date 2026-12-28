@@ -959,6 +959,20 @@ struct AvPxPlaceAsk
 	bool backsCount = false;
 };
 
+// THE ASK OF A BODY IN THE WATER, ONE FOR EVERY READER OF WHERE A BODY STANDS: the eye's (underwater_view.cpp: the look under the water) and the player's feet's (avpx_weather_buildup.cpp: the
+// sheet the waves lie on), so the two never read the water round a body by two rules. 50 mm of slack: the ground's own unevenness inside a cell, NOT a reader's reach (where a ceiling is one
+// polygon thick the roof's top and the room's ceiling are one plane, and with the reach, 300 mm, an eye at the top of a room flooded to its ceiling was handed the roof's back and read dry);
+// a body under every floor is in the lowest one's water; a ceiling's back is passed over (what reaches one drains away, card_material.h)
+inline AvPxPlaceAsk AvPxPlaceAsk_OfABody()
+{
+	AvPxPlaceAsk ask;
+
+	ask.slack = 50.0;
+	ask.underAllTakesLowest = true;
+	ask.backsCount = false;
+	return ask;
+}
+
 // THE SHEET OF A PLACE, ONE RULE FOR EVERY MAKER: going down from the highest floor of the cell, the first floor the place is not under by more than the slack (under: lower than the
 // floor by more than it); a ceiling's back is passed over unless the ask counts backs; a place under every floor is in the lowest floor's water when the ask says so, else in none. -1
 // for none: a cell with no floor (after the backs passed over), and a place, a slack or a count of sheets that is no number or out of range.

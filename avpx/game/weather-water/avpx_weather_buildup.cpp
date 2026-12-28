@@ -862,10 +862,10 @@ namespace
 		waveFrames++;
 		double const cell = kAvPxTrailCell, half = 0.5 * kAvPxTrailSize * cell;
 		double const px = Player->ObStrategyBlock->DynPtr->Position.vx, pz = Player->ObStrategyBlock->DynPtr->Position.vz;
-		// THE SHEET THE WAVES LIE ON: the water round the player's feet, as the look under the water asks it of the eye (the same margin): the waves are made from that
+		// THE SHEET THE WAVES LIE ON: the water round the player's feet, asked as the look under the water asks it of the eye (one ask of a body, water_under_cover.h): the waves are made from that
 		// sheet's water and drawn on its floors alone (snow_card_draw.cpp; waterSurface.fxh WaterNameOnSheet), so water under a roof makes them and a floor over it
 		// does not copy them
-		int const sheetHere = AvPxBuildUp_WaterSheetAt(px, Player->ObStrategyBlock->DynPtr->Position.vy, pz, 50.0);
+		int const sheetHere = AvPxBuildUp_WaterSheetAt(px, Player->ObStrategyBlock->DynPtr->Position.vy, pz, AvPxPlaceAsk_OfABody());
 
 		card.wavesSheet = sheetHere > 0 ? sheetHere : 0;
 
