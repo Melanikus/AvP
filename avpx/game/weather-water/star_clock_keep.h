@@ -32,6 +32,12 @@ namespace StarClockKeep
 		return AskedFlag();
 	}
 
+	// SameBody and SameSystem below name EVERY field of the two records by hand. These sizes are the records' shape today: when a field is added or taken away the build stops here, and whoever
+	// changed the record must put the new field into the comparison (or say why it is not part of what makes a system the same) and then change the number. Without this, a new field would be
+	// ignored silently and the clock would be carried across a system that differs in it.
+	static_assert(sizeof(StarSystem::Body) == 168, "StarSystem::Body changed: SameBody must name every field of it (star_clock_keep.h)");
+	static_assert(sizeof(StarSystem::System) == 2748, "StarSystem::System changed: SameSystem must name every field of it (star_clock_keep.h)");
+
 	// Whether two systems are the same: their numbers, and the numbers of the bodies they count (a body beyond the count is not part of the system)
 	inline bool SameBody(StarSystem::Body const &a, StarSystem::Body const &b)
 	{
