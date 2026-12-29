@@ -207,12 +207,14 @@ int main()
 
 	// 6b. the floor inside a pillar: the walls cut it out of the floor round it, nothing opens into it and no rain reaches it
 	{
-		std::vector<AvPxPairsPlace> const places = { Floor(0, 0.0), Floor(1, 0.0), Floor(0, 0.0, 3000.0) };
+		std::vector<AvPxPairsPlace> places = { Floor(0, 0.0), Floor(1, 0.0), Floor(0, 0.0, 3000.0) };
 		AvPxPairsInside pillar;
 		AvPxPairsOn face;
 		AvPxPairsMade table;
 		AvPxReachMade made;
 
+		places[2].side[kPlusX].clear();    // (the floor inside the pillar reaches no side of its cell)
+		places[2].side[kMinusX].clear();
 		face.from = 0.0f;
 		face.to = 1600.0f;
 		face.top = -3000.0;

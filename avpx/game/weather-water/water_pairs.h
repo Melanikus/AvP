@@ -331,11 +331,11 @@ struct AvPxPairsGathered
 
 // One piece's answer taken into its pair's gathering (by its door): the lowest crest wins, the pieces at it add their lengths, and their tops' highest
 // is the way's (a piece at the crest with no top leaves the way open above)
-inline void AvPxPairs_Gather(std::vector<AvPxPairsGathered> *gathered, int32_t door, AvPxPairsPiece const &piece, double length, double apart)
+inline void AvPxPairs_Gather(std::vector<AvPxPairsGathered> *gathered, int32_t ofDoor, AvPxPairsPiece const &piece, double length, double apart)
 {
 	size_t g = 0;
 
-	while (g < gathered->size() && (*gathered)[g].door != door)
+	while (g < gathered->size() && (*gathered)[g].door != ofDoor)
 	{
 		g++;
 	}
@@ -344,7 +344,7 @@ inline void AvPxPairs_Gather(std::vector<AvPxPairsGathered> *gathered, int32_t d
 	{
 		AvPxPairsGathered one;
 
-		one.door = door;
+		one.door = ofDoor;
 		gathered->push_back(one);
 	}
 
@@ -420,14 +420,723 @@ inline bool AvPxPairs_Write(std::vector<AvPxPairsGathered> *gathered, int32_t a,
 inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<AvPxPairsPlace> const &places, std::vector<AvPxPairsWall> const &walls, std::vector<AvPxPairsInside> const &insides,
 	long long workBudget, AvPxPairsMade *made)
 {
-	(void)cellsX; (void)cellsZ; (void)cellSize; (void)places; (void)walls; (void)insides; (void)workBudget;
-
-	if (made)
+	if (!made)
 	{
-		*made = AvPxPairsMade();
+		return false;
 	}
 
-	return false;   // (the third form is not written yet: its rows come first)
+	*made = AvPxPairsMade();
+
+	if (cellsX < 1 || cellsZ < 1 || !IsRealNumber(cellSize) || cellSize <= 0.0 || (long long)cellsX * (long long)cellsZ > (long long)INT32_MAX || places.size() > (size_t)INT32_MAX / 4u)
+	{
+		return false;
+	}
+
+	long long const cells = (long long)cellsX * (long long)cellsZ;
+	size_t const count = places.size();
+
+	// THE DOOR (Tao 3): each place's numbers asked once, here; past it every place is of the map and every number is one. The stretches that pass are
+	// counted for each place and side, so one list holds them all
+	std::vector<uint8_t> good(count, 0);
+	std::vector<size_t> reachFrom(count * 4u + 1u, 0);
+	size_t goodPlaces = 0;
+
+	for (size_t p = 0; p < count; p++)
+	{
+		AvPxPairsPlace const &place = places[p];
+
+		if (place.cell < 0 || (long long)place.cell >= cells || !IsRealNumber(place.ground) || (place.roofed && (!IsRealNumber(place.room) || place.room < 0.0)))
+		{
+			made->placesRefused++;
+			continue;
+		}
+
+		good[p] = 1;
+		goodPlaces++;
+
+		for (int side = 0; side < kAvPxPairsSides; side++)
+		{
+			for (AvPxPairsStretch const &s : place.side[side])
+			{
+				if (AvPxPairs_GoodStretch(s, cellSize))
+				{
+					reachFrom[p * 4u + (size_t)side + 1u]++;
+				}
+				else
+				{
+					made->stretchesRefused++;
+				}
+			}
+		}
+	}
+
+	for (size_t slot = 0; slot < count * 4u; slot++)
+	{
+		reachFrom[slot + 1u] += reachFrom[slot];
+	}
+
+	// each place's stretches on each side, in the order they begin: reach[reachFrom[slot] .. reachFrom[slot + 1]). (They are not made one where they
+	// touch: each keeps its own edge's heights)
+	std::vector<AvPxPairsStretch> reach(reachFrom[count * 4u]);
+
+	for (size_t p = 0; p < count; p++)
+	{
+		for (int side = 0; side < kAvPxPairsSides; side++)
+		{
+			size_t const slot = p * 4u + (size_t)side;
+			size_t next = reachFrom[slot];
+
+			if (!good[p])
+			{
+				continue;
+			}
+
+			for (AvPxPairsStretch const &s : places[p].side[side])
+			{
+				if (AvPxPairs_GoodStretch(s, cellSize) && next < reachFrom[slot + 1u])
+				{
+					reach[next++] = s;
+				}
+			}
+
+			std::sort(reach.begin() + (ptrdiff_t)reachFrom[slot], reach.begin() + (ptrdiff_t)reachFrom[slot + 1u],
+				[](AvPxPairsStretch const &a, AvPxPairsStretch const &b) { return a.from < b.from || (a.from == b.from && a.to < b.to); });
+		}
+	}
+
+	// THE PLACES BY CELL: the good places in the order of their cells (in a cell, as they were given), and each cell that holds any with where its
+	// places begin. As long as the places, never as the map
+	std::vector<int32_t> byCell;
+
+	byCell.reserve(goodPlaces);
+
+	for (size_t p = 0; p < count; p++)
+	{
+		if (good[p])
+		{
+			byCell.push_back((int32_t)p);
+		}
+	}
+
+	std::sort(byCell.begin(), byCell.end(), [&places](int32_t p, int32_t q) { return places[(size_t)p].cell < places[(size_t)q].cell || (places[(size_t)p].cell == places[(size_t)q].cell && p < q); });
+
+	std::vector<int32_t> heldCell;      // the cells that hold places, in order
+	std::vector<size_t> heldFrom;       // where each one's places begin in byCell, and at the end where the last one's end
+
+	for (size_t i = 0; i < byCell.size(); i++)
+	{
+		if (i == 0 || places[(size_t)byCell[i]].cell != places[(size_t)byCell[i - 1]].cell)
+		{
+			heldCell.push_back(places[(size_t)byCell[i]].cell);
+			heldFrom.push_back(i);
+		}
+	}
+
+	heldFrom.push_back(byCell.size());
+
+	// WHAT STANDS ON THE SIDES, each on the side two cells share, named from the cell nearer the map's low corner: that cell x 2, + 1 when the side is
+	// toward +z. In the order of that name, and on one side from the lowest foot up, which is the order the crest's climb asks them in
+	struct OnASide
+	{
+		long long name;
+		float from, to;
+		double top, foot;
+		int32_t door;
+	};
+	std::vector<OnASide> onSide;
+
+	{
+		size_t between = 0;
+
+		for (int pass = 0; pass < 2; pass++)   // (counted, then laid)
+		{
+			for (AvPxPairsWall const &wall : walls)
+			{
+				if (wall.cell < 0 || (long long)wall.cell >= cells || wall.side < 0 || wall.side >= kAvPxPairsSides || !IsRealNumber(wall.from) || !IsRealNumber(wall.to) || wall.from >= wall.to
+					|| !IsRealNumber(wall.top) || !IsRealNumber(wall.foot) || wall.top > wall.foot)
+				{
+					made->wallsRefused += pass == 0 ? 1 : 0;
+					continue;
+				}
+
+				int const x = wall.cell % cellsX, z = wall.cell / cellsX;
+				bool const alongZ = wall.side >= 2, toLow = (wall.side & 1) != 0;
+
+				if (toLow ? (alongZ ? z == 0 : x == 0) : (alongZ ? z + 1 >= cellsZ : x + 1 >= cellsX))
+				{
+					continue;   // (the map's own edge)
+				}
+
+				if (pass == 0)
+				{
+					between++;
+				}
+				else if (onSide.size() < between)
+				{
+					long long const low = (long long)wall.cell - (toLow ? (alongZ ? (long long)cellsX : 1ll) : 0ll);
+					OnASide const one = { low * 2ll + (alongZ ? 1ll : 0ll), wall.from, wall.to, wall.top, wall.foot, wall.door < 0 ? kAvPxPairsNone : wall.door };
+
+					onSide.push_back(one);
+				}
+			}
+
+			if (pass == 0)
+			{
+				onSide.reserve(between);
+			}
+		}
+	}
+
+	std::sort(onSide.begin(), onSide.end(), [](OnASide const &w, OnASide const &o)
+	{
+		if (w.name != o.name) { return w.name < o.name; }
+		if (w.foot != o.foot) { return w.foot > o.foot; }
+		if (w.top != o.top) { return w.top < o.top; }
+		if (w.from != o.from) { return w.from < o.from; }
+		if (w.to != o.to) { return w.to < o.to; }
+		return w.door < o.door;
+	});
+
+	// THE EDGES INSIDE CELLS, asked at the door: two good places of one cell, a length, heights that are numbers. What stands on one is asked as it is used
+	std::vector<uint8_t> goodInside(insides.size(), 0);
+
+	for (size_t i = 0; i < insides.size(); i++)
+	{
+		AvPxPairsInside const &in = insides[i];
+
+		if (in.a < 0 || in.b < 0 || (size_t)in.a >= count || (size_t)in.b >= count || in.a == in.b || !good[(size_t)in.a] || !good[(size_t)in.b] || places[(size_t)in.a].cell != places[(size_t)in.b].cell
+			|| !IsRealNumber(in.length) || in.length <= 0.0f || !IsRealNumber(in.aFrom) || !IsRealNumber(in.aTo) || !IsRealNumber(in.bFrom) || !IsRealNumber(in.bTo))
+		{
+			made->insidesRefused++;
+			continue;
+		}
+
+		goodInside[i] = 1;
+	}
+
+	auto const goodOn = [](AvPxPairsOn const &on, float length)
+	{
+		return IsRealNumber(on.from) && IsRealNumber(on.to) && IsRealNumber(on.top) && IsRealNumber(on.foot) && on.from < on.to && on.to > 0.0f && on.from < length && on.top <= on.foot;
+	};
+
+	// one side's two cells, and what stands between them: found the same way by the count and by the making
+	struct Side
+	{
+		size_t beyond = 0, wallsFrom = 0, wallsTo = 0;
+		bool there = false;
+	};
+	auto const sideOf = [&](size_t held, int way) -> Side
+	{
+		Side side;
+		int const c = heldCell[held], x = c % cellsX, z = c / cellsX;
+
+		if (way == 0 ? x + 1 >= cellsX : z + 1 >= cellsZ)
+		{
+			return side;
+		}
+
+		int const n = way == 0 ? c + 1 : c + cellsX;
+
+		side.beyond = (size_t)(std::lower_bound(heldCell.begin() + (ptrdiff_t)held, heldCell.end(), n) - heldCell.begin());
+
+		if (side.beyond >= heldCell.size() || heldCell[side.beyond] != n)
+		{
+			return side;   // no place in the cell beyond
+		}
+
+		long long const sideName = (long long)c * 2ll + (long long)way;
+		OnASide const probe = { sideName, 0.0f, 0.0f, 0.0, 0.0, kAvPxPairsNone };
+
+		side.wallsFrom = (size_t)(std::lower_bound(onSide.begin(), onSide.end(), probe, [](OnASide const &w, OnASide const &o) { return w.name < o.name; }) - onSide.begin());
+		side.wallsTo = side.wallsFrom;
+
+		while (side.wallsTo < onSide.size() && onSide[side.wallsTo].name == sideName)
+		{
+			side.wallsTo++;
+		}
+
+		side.there = true;
+		return side;
+	};
+
+	// THE WORK, COUNTED BEFORE ANY SIDE IS CUT (the top of this file). A side: the places of its two cells that reach it (n in all, r of one and s of
+	// the other) and their stretches, and what stands on it (w). It has at most one piece fewer than the ends of those stretches and things, and each
+	// piece may be cut once more for each two places whose edges cross in height on it (r x s). The side is walked twice. The first walk, to find those
+	// crossings: each piece asks each place whether it reaches it (n) and each two that do whether they cross (r x s): pieces x (n + r x s). The second,
+	// over the pieces as cut: each asks each place (n), each place that reaches it asks the places across for its one (n x n at most), and each two so
+	// chosen ask what stands (n x w at most): pieces x (1 + r x s) x n x (1 + n + w). An edge inside a cell: its pieces (two for each thing on it,
+	// and three) times one and those things
+	{
+		long long work = 0;
+
+		for (size_t held = 0; held < heldCell.size(); held++)
+		{
+			for (int way = 0; way < 2; way++)
+			{
+				Side const side = sideOf(held, way);
+
+				if (!side.there)
+				{
+					continue;
+				}
+
+				long long reaching[2] = { 0, 0 }, ends = 0;
+
+				for (int end = 0; end < 2; end++)
+				{
+					size_t const of = end == 0 ? held : side.beyond;
+
+					for (size_t i = heldFrom[of]; i < heldFrom[of + 1u]; i++)
+					{
+						size_t const slot = (size_t)byCell[i] * 4u + (size_t)(way * 2 + end);
+
+						reaching[end] += reachFrom[slot] < reachFrom[slot + 1u] ? 1 : 0;
+						ends = AvPxPairs_Plus(ends, 2ll * (long long)(reachFrom[slot + 1u] - reachFrom[slot]));
+					}
+				}
+
+				if (reaching[0] == 0 || reaching[1] == 0)
+				{
+					continue;   // (no place of one of the two reaches the side: nothing is cut there)
+				}
+
+				long long const wallsHere = (long long)(side.wallsTo - side.wallsFrom), n2 = reaching[0] + reaching[1];
+				long long const crossMost = AvPxPairs_Times(reaching[0], reaching[1]), piecesFirst = AvPxPairs_Plus(ends, 2ll * wallsHere) - 1;
+				long long const piecesMost = AvPxPairs_Times(piecesFirst, AvPxPairs_Plus(1, crossMost));
+
+				made->mostWallsOnASide = std::max(made->mostWallsOnASide, wallsHere);
+				work = AvPxPairs_Plus(work, AvPxPairs_Times(piecesFirst, AvPxPairs_Plus(n2, crossMost)));
+				work = AvPxPairs_Plus(work, AvPxPairs_Times(AvPxPairs_Times(piecesMost, n2), AvPxPairs_Plus(1 + n2, wallsHere)));
+			}
+		}
+
+		for (size_t i = 0; i < insides.size(); i++)
+		{
+			if (goodInside[i])
+			{
+				long long const on = (long long)insides[i].on.size();
+
+				work = AvPxPairs_Plus(work, AvPxPairs_Times(AvPxPairs_Plus(AvPxPairs_Times(2, on), 3), 1 + on));
+			}
+		}
+
+		made->work = work;
+
+		if (work > workBudget)
+		{
+			long long const refusedPlaces = made->placesRefused, refusedStretches = made->stretchesRefused, refusedWalls = made->wallsRefused, refusedInsides = made->insidesRefused;
+
+			*made = AvPxPairsMade();
+			made->work = work;
+			made->refusedForWork = true;
+			made->placesRefused = refusedPlaces;
+			made->stretchesRefused = refusedStretches;
+			made->wallsRefused = refusedWalls;
+			made->insidesRefused = refusedInsides;
+			return false;   // (nothing is made: a level whose ways would cost more than the loader's bound has none)
+		}
+	}
+
+	// what one side's work is done in: lists that grow to the busiest side's need and are used again for the next
+	struct Piece
+	{
+		int32_t low, beyond;   // two places, one of each cell, either of them the other's place across on this piece
+		float from, to;
+		double a0, a1, b0, b1; // each one's own edge height at the piece's two ends
+	};
+	std::vector<Piece> pieces;
+	std::vector<float> cuts, crossings;
+	std::vector<int32_t> onA, onB, overA, overB;   // the two cells' places that reach this side at all, and those that reach the piece in hand
+	std::vector<double> edgeA, edgeB, under;       // the edge heights of those that reach the piece (two a place: at its start and at its end), and one place's view of those across
+	std::vector<size_t> atA, atB;                  // each place's stretch in hand
+	std::vector<AvPxPairsStands> stands;
+	std::vector<AvPxPairsGathered> gathered;
+
+	// EVERY TWO CELLS SIDE BY SIDE that both hold places
+	for (size_t held = 0; held < heldCell.size(); held++)
+	{
+		for (int way = 0; way < 2; way++)
+		{
+			Side const side = sideOf(held, way);
+
+			if (!side.there)
+			{
+				continue;
+			}
+
+			int const sideA = way * 2, sideB = way * 2 + 1;
+
+			onA.clear();
+			onB.clear();
+
+			for (size_t i = heldFrom[held]; i < heldFrom[held + 1u]; i++)
+			{
+				size_t const slot = (size_t)byCell[i] * 4u + (size_t)sideA;
+
+				if (reachFrom[slot] < reachFrom[slot + 1u])
+				{
+					onA.push_back(byCell[i]);
+				}
+			}
+
+			for (size_t i = heldFrom[side.beyond]; i < heldFrom[side.beyond + 1u]; i++)
+			{
+				size_t const slot = (size_t)byCell[i] * 4u + (size_t)sideB;
+
+				if (reachFrom[slot] < reachFrom[slot + 1u])
+				{
+					onB.push_back(byCell[i]);
+				}
+			}
+
+			if (onA.empty() || onB.empty())
+			{
+				continue;
+			}
+
+			// THE PIECES: the side cut wherever a stretch or a thing standing begins or ends, so over one piece nothing changes but the edges' heights
+			cuts.clear();
+
+			for (int end = 0; end < 2; end++)
+			{
+				for (int32_t const p : end == 0 ? onA : onB)
+				{
+					size_t const slot = (size_t)p * 4u + (size_t)(end == 0 ? sideA : sideB);
+
+					for (size_t s = reachFrom[slot]; s < reachFrom[slot + 1u]; s++)
+					{
+						cuts.push_back(reach[s].from);
+						cuts.push_back(reach[s].to);
+					}
+				}
+			}
+
+			for (size_t w = side.wallsFrom; w < side.wallsTo; w++)
+			{
+				cuts.push_back(onSide[w].from);
+				cuts.push_back(onSide[w].to);
+			}
+
+			// The side is walked twice. The first time only to find where two edges CROSS in height on a piece: the piece is cut there too, so that over
+			// every piece each two places keep one of them the higher. The second time the pieces are made
+			for (int walk = 0; walk < 2; walk++)
+			{
+				std::sort(cuts.begin(), cuts.end());
+				cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+				crossings.clear();
+				pieces.clear();
+				atA.assign(onA.size(), 0);
+				atB.assign(onB.size(), 0);
+
+				for (size_t i = 0; i < onA.size(); i++)
+				{
+					atA[i] = reachFrom[(size_t)onA[i] * 4u + (size_t)sideA];
+				}
+
+				for (size_t i = 0; i < onB.size(); i++)
+				{
+					atB[i] = reachFrom[(size_t)onB[i] * 4u + (size_t)sideB];
+				}
+
+				for (size_t cut = 0; cut + 1u < cuts.size(); cut++)
+				{
+					float const from = cuts[cut], to = cuts[cut + 1u];
+
+					// who reaches this piece, and each one's edge height at its two ends: each place's stretches are in order, and so are the pieces,
+					// so each place only ever moves on
+					overA.clear();
+					overB.clear();
+					edgeA.clear();
+					edgeB.clear();
+
+					for (int end = 0; end < 2; end++)
+					{
+						std::vector<int32_t> const &on = end == 0 ? onA : onB;
+						std::vector<int32_t> &over = end == 0 ? overA : overB;
+						std::vector<double> &edge = end == 0 ? edgeA : edgeB;
+						std::vector<size_t> &at = end == 0 ? atA : atB;
+
+						for (size_t i = 0; i < on.size(); i++)
+						{
+							size_t const last = reachFrom[(size_t)on[i] * 4u + (size_t)(end == 0 ? sideA : sideB) + 1u];
+
+							while (at[i] < last && reach[at[i]].to <= from)
+							{
+								at[i]++;
+							}
+
+							if (at[i] < last && reach[at[i]].from <= from)
+							{
+								over.push_back(on[i]);
+								edge.push_back(AvPxPairs_EdgeAt(reach[at[i]], (double)from));
+								edge.push_back(AvPxPairs_EdgeAt(reach[at[i]], (double)to));
+							}
+						}
+					}
+
+					made->workDone += (long long)(onA.size() + onB.size());   // (each place of the two cells was asked whether it reaches this piece)
+
+					if (overA.empty() || overB.empty())
+					{
+						continue;
+					}
+
+					if (walk == 0)
+					{
+						made->workDone += (long long)overA.size() * (long long)overB.size();
+
+						// where an edge of one cell crosses an edge of the other in height, inside this piece
+						for (size_t i = 0; i < overA.size(); i++)
+						{
+							for (size_t j = 0; j < overB.size(); j++)
+							{
+								double const d0 = edgeB[j * 2u] - edgeA[i * 2u], d1 = edgeB[j * 2u + 1u] - edgeA[i * 2u + 1u];
+
+								if ((d0 > 0.0 && d1 < 0.0) || (d0 < 0.0 && d1 > 0.0))
+								{
+									float const at = (float)((double)from + ((double)to - (double)from) * (d0 / (d0 - d1)));
+
+									if (at > from && at < to)
+									{
+										crossings.push_back(at);
+									}
+								}
+							}
+						}
+
+						continue;
+					}
+
+					made->workDone += (long long)overA.size() * (long long)overB.size() + (long long)overB.size() * (long long)(overA.size() + overB.size());   // (each asks the places across for its one)
+
+					// each place's one place across, by how far the other's edge lies under its own over the piece; a pair chosen from both ends is
+					// one piece, not two
+					auto const acrossOf = [&](bool fromA, size_t mine) -> size_t
+					{
+						std::vector<int32_t> const &others = fromA ? overB : overA;
+						std::vector<double> const &theirs = fromA ? edgeB : edgeA, &own = fromA ? edgeA : edgeB;
+
+						under.clear();
+
+						for (size_t o = 0; o < others.size(); o++)
+						{
+							under.push_back(0.5 * ((theirs[o * 2u] - own[mine * 2u]) + (theirs[o * 2u + 1u] - own[mine * 2u + 1u])));
+						}
+
+						int32_t const chosen = AvPxPairs_Across(cellSize, others, under);
+
+						for (size_t o = 0; o < others.size(); o++)
+						{
+							if (others[o] == chosen)
+							{
+								return o;
+							}
+						}
+
+						return others.size();   // none
+					};
+
+					for (size_t i = 0; i < overA.size(); i++)
+					{
+						size_t const j = acrossOf(true, i);
+
+						if (j < overB.size())
+						{
+							Piece const one = { overA[i], overB[j], from, to, edgeA[i * 2u], edgeA[i * 2u + 1u], edgeB[j * 2u], edgeB[j * 2u + 1u] };
+
+							pieces.push_back(one);
+						}
+					}
+
+					for (size_t j = 0; j < overB.size(); j++)
+					{
+						size_t const i = acrossOf(false, j);
+
+						if (i < overA.size() && acrossOf(true, i) != j)
+						{
+							Piece const one = { overA[i], overB[j], from, to, edgeA[i * 2u], edgeA[i * 2u + 1u], edgeB[j * 2u], edgeB[j * 2u + 1u] };
+
+							pieces.push_back(one);
+						}
+					}
+				}
+
+				cuts.insert(cuts.end(), crossings.begin(), crossings.end());
+			}
+
+			// the pieces by their two places, along the side
+			std::sort(pieces.begin(), pieces.end(), [](Piece const &p, Piece const &o) { return p.low < o.low || (p.low == o.low && (p.beyond < o.beyond || (p.beyond == o.beyond && p.from < o.from))); });
+
+			for (size_t first = 0; first < pieces.size();)
+			{
+				int32_t const a = pieces[first].low, b = pieces[first].beyond;
+				size_t last = first;
+
+				gathered.clear();
+
+				for (; last < pieces.size() && pieces[last].low == a && pieces[last].beyond == b; last++)
+				{
+					Piece const &piece = pieces[last];
+
+					// what stands over this piece: the walls, the lowest foot first (they are kept so), and the door whose face stands on it, if one does
+					int32_t door = kAvPxPairsNone;
+
+					stands.clear();
+					made->workDone += (long long)(side.wallsTo - side.wallsFrom);
+
+					for (size_t w = side.wallsFrom; w < side.wallsTo; w++)
+					{
+						if (onSide[w].from > piece.from || onSide[w].to < piece.to)
+						{
+							continue;   // it does not stand on this piece
+						}
+
+						if (onSide[w].door != kAvPxPairsNone)
+						{
+							door = (door == kAvPxPairsNone || onSide[w].door < door) ? onSide[w].door : door;
+							continue;
+						}
+
+						AvPxPairsStands const one = { onSide[w].top, onSide[w].foot, kAvPxPairsNone };
+
+						stands.push_back(one);
+					}
+
+					AvPxPairsPiece const answer = AvPxPairs_PieceOf(places[(size_t)a], places[(size_t)b], piece.a0, piece.a1, piece.b0, piece.b1, stands);
+
+					made->slopingSills += answer.sloping ? 1 : 0;
+					AvPxPairs_Gather(&gathered, door, answer, (double)piece.to - (double)piece.from, 0.5 * (fabs(piece.b0 - piece.a0) + fabs(piece.b1 - piece.a1)));
+				}
+
+				first = last;
+				made->shutByWalls += AvPxPairs_Write(&gathered, a, b, way == 0 ? kAvPxPairsAlongX : kAvPxPairsAlongZ, cellSize, places, made) ? 0 : 1;
+			}
+		}
+	}
+
+	// THE EDGES INSIDE CELLS, each already between its two places: cut where something on it begins or ends and where the two edges cross in height
+	std::vector<AvPxPairsOn> onIt;
+
+	for (size_t i = 0; i < insides.size(); i++)
+	{
+		if (!goodInside[i])
+		{
+			continue;
+		}
+
+		AvPxPairsInside const &in = insides[i];
+		double const length = (double)in.length;
+
+		onIt.clear();
+		cuts.clear();
+		cuts.push_back(0.0f);
+		cuts.push_back(in.length);
+
+		for (AvPxPairsOn const &on : in.on)
+		{
+			if (!goodOn(on, in.length))
+			{
+				made->wallsRefused++;
+				continue;
+			}
+
+			onIt.push_back(on);
+			cuts.push_back(std::max(on.from, 0.0f));
+			cuts.push_back(std::min(on.to, in.length));
+		}
+
+		std::sort(onIt.begin(), onIt.end(), [](AvPxPairsOn const &w, AvPxPairsOn const &o)
+		{
+			if (w.foot != o.foot) { return w.foot > o.foot; }
+			if (w.top != o.top) { return w.top < o.top; }
+			if (w.from != o.from) { return w.from < o.from; }
+			if (w.to != o.to) { return w.to < o.to; }
+			return w.door < o.door;
+		});
+
+		{
+			double const d0 = in.bFrom - in.aFrom, d1 = in.bTo - in.aTo;
+
+			if ((d0 > 0.0 && d1 < 0.0) || (d0 < 0.0 && d1 > 0.0))
+			{
+				cuts.push_back((float)(length * (d0 / (d0 - d1))));
+			}
+		}
+
+		std::sort(cuts.begin(), cuts.end());
+		cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+		gathered.clear();
+
+		for (size_t cut = 0; cut + 1u < cuts.size(); cut++)
+		{
+			float const from = cuts[cut], to = cuts[cut + 1u];
+
+			if (from < 0.0f || to > in.length)
+			{
+				continue;
+			}
+
+			double const p0 = (double)from / length, p1 = (double)to / length;
+			double const a0 = in.aFrom + p0 * (in.aTo - in.aFrom), a1 = in.aFrom + p1 * (in.aTo - in.aFrom), b0 = in.bFrom + p0 * (in.bTo - in.bFrom), b1 = in.bFrom + p1 * (in.bTo - in.bFrom);
+			int32_t door = kAvPxPairsNone;
+
+			stands.clear();
+			made->workDone += 1 + (long long)onIt.size();
+
+			for (AvPxPairsOn const &on : onIt)
+			{
+				if (on.from > from || on.to < to)
+				{
+					continue;
+				}
+
+				if (on.door >= 0)
+				{
+					door = (door == kAvPxPairsNone || on.door < door) ? on.door : door;
+					continue;
+				}
+
+				AvPxPairsStands const one = { on.top, on.foot, kAvPxPairsNone };
+
+				stands.push_back(one);
+			}
+
+			AvPxPairsPiece const answer = AvPxPairs_PieceOf(places[(size_t)in.a], places[(size_t)in.b], a0, a1, b0, b1, stands);
+
+			made->slopingSills += answer.sloping ? 1 : 0;
+			AvPxPairs_Gather(&gathered, door, answer, (double)to - (double)from, 0.5 * (fabs(b0 - a0) + fabs(b1 - a1)));
+		}
+
+		made->shutByWalls += AvPxPairs_Write(&gathered, in.a, in.b, kAvPxPairsInACell, cellSize, places, made) ? 0 : 1;
+	}
+
+	// EACH END'S SHARE of its place: the way's width over the widths of all that place's ways; and how many ways each place has
+	{
+		std::vector<double> widths(count, 0.0);
+		std::vector<int32_t> waysOf(count, 0);
+
+		for (AvPxPairsWay const &way : made->ways)
+		{
+			widths[(size_t)way.a] += (double)way.width;
+			widths[(size_t)way.b] += (double)way.width;
+			waysOf[(size_t)way.a]++;
+			waysOf[(size_t)way.b]++;
+		}
+
+		for (AvPxPairsWay &way : made->ways)
+		{
+			way.shareA = widths[(size_t)way.a] > 0.0 ? (float)((double)way.width / widths[(size_t)way.a]) : 0.0f;
+			way.shareB = widths[(size_t)way.b] > 0.0 ? (float)((double)way.width / widths[(size_t)way.b]) : 0.0f;
+		}
+
+		for (size_t p = 0; p < count; p++)
+		{
+			made->mostWaysOfAPlace = std::max(made->mostWaysOfAPlace, (int)waysOf[p]);
+			made->placesWithNoWay += (good[p] && waysOf[p] == 0) ? 1 : 0;
+		}
+	}
+
+	return true;
 }
 
 #endif
