@@ -132,6 +132,7 @@
 #include "snow_passes.h"   // -rendersnowoff=<names>: the snow's passes left out, one at a time, for a look (snow_passes.h)
 #include "avpx_snow_balls.h"   // -rendersnowballs=N: how dense the snow's edge is, balls a metre (avpx_snow_balls.h)
 #include "snow_card.h"     // -rendersnowcard: the snow builds up on the card too (snow_card.h)
+#include "fluid_minimap.h" // -renderminimapsize=W or =W,H: how much of the screen the little map may take (fluid_minimap.h)
 #include "flood_apply.h"   // which of the flood's and the snow's launch words are said, so that a level's own settings leave those fields alone (flood_apply.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
@@ -1222,6 +1223,13 @@ int Game_Main(char *lpCmdLine)
 			AvPxCardTwoGrounds_Asked() = true;
 			LogString("card material: the older two grounds (-rendercardtwogrounds): a water level's water lies on two sheets, the ground under the sky and the one under a cover, each drawn as a mesh of its own, kept to be compared with the floors");
 		}
+		// THE FIELD FROM THE GEOMETRY, COUNTED, -dev -rendercardfield (card_material.h): a water level's places, the ways between them and what water can reach,
+		// made at its load and said in the log; nothing reads them yet
+		if (devSwitch("-rendercardfield"))
+		{
+			AvPxCardField_Asked() = true;
+			LogString("card material: the field from the geometry is counted (-rendercardfield): a water level's places, the ways between them and what water can reach are made at its load and said in the log; nothing reads them yet");
+		}
 		// -rendercardfloors, the floors' word before they were the way, changes nothing: a run that still gives it is not refused, and the log says the word is gone
 		if (CommandLineFindSwitch(command_line, "-rendercardfloors"))
 		{
@@ -1483,6 +1491,23 @@ int Game_Main(char *lpCmdLine)
 		{
 			AvPxSnowMap_On() = true;
 			LogString("little map: on from the start (-renderminimap): the level from above in the screen's top-left corner, its snow grey by depth, or its water by depth when the card's material is water, you a yellow dot");
+		}
+		// HOW MUCH OF THE SCREEN THE LITTLE MAP MAY TAKE, -dev -renderminimapsize=W or =W,H (fluid_minimap.h): W percent of the screen's width, and H percent of its height, or
+		// with W alone as tall as the map's own shape makes it; whole numbers from 1 to 100. Anything else is refused, and the map keeps the box it always had
+		if (char const *const sizeSwitch = devNumber("-renderminimapsize="))
+		{
+			AvPxFluidMinimapSize size;
+
+			if (AvPxFluidMinimap_ReadSize(sizeSwitch + strlen("-renderminimapsize="), &size))
+			{
+				AvPxFluidMinimap_SizeAsked() = size;
+				LogString("little map: its box is " + std::to_string(size.widthPercent) + "% of the screen's width and " + (size.heightPercent > 0 ? std::to_string(size.heightPercent) + "% of its height"
+					: std::string("as tall as the map's own shape makes it")) + " (-renderminimapsize=), from the screen's top-left corner");
+			}
+			else
+			{
+				LogString("little map: -renderminimapsize= takes W or W,H, whole numbers from 1 to 100 (percent of the screen's width and height), so the map keeps the box it always had");
+			}
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,
 		// 6 barium, 7 lithium, 8 planetary shield, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,

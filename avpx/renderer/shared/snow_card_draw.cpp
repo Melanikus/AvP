@@ -57,6 +57,7 @@
 #include "flood_snow_view.h"  // kFloodSnowMostCellsAside
 #include "module.h"   // what kshape.h needs first
 #include "kshape.h"   // the view (Global_VDB_Ptr): the player's place on the little map
+#include "fluid_minimap.h"   // the little map's grid: every sheet of the water as a panel of its own, its number written on it
 
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;   // the view: where the eye is
 
@@ -2020,6 +2021,18 @@ void AvPxSnowCard_DrawCheck()
 		larger = larger > fits ? (float)(int)fits : larger;
 		scale = larger > scale ? larger : scale;
 	}
+	// THE BOX ASKED, -dev -renderminimapsize= (fluid_minimap.h): the map's size comes from it in place of the thirds above and the flow view's three times (one
+	// panel: the most pixels a cell that fit, by the grid's own rule; more panels are laid in the box below)
+	int boxWidth = 0, boxHeight = 0;
+	bool const sized = AvPxFluidMinimap_Box((int)screen.Width, (int)screen.Height, AvPxFluidMinimap_SizeAsked(), &boxWidth, &boxHeight);
+
+	if (sized)
+	{
+		AvPxFluidMinimap one;
+
+		scale = AvPxFluidMinimap_Lay(16, 16, boxWidth, boxHeight, card.cellsX, card.cellsZ, 1, 8, &one) ? one.scale : scale;
+	}
+
 	float const width = scale * (float)card.cellsX, height = scale * (float)card.cellsZ;
 	RECT const part = { 16, 16, 16 + (LONG)width, 16 + (LONG)height };
 	float const size[4] = { (float)card.cellsX, (float)card.cellsZ, 1.0f / (float)card.cellsX, 1.0f / (float)card.cellsZ };
@@ -2033,39 +2046,67 @@ void AvPxSnowCard_DrawCheck()
 	seam.ScreenTarget(kept.target);
 	seam.ScreenShader(d3d.snowCardCheckEffect);
 	seam.ScreenState(false, false);
-	seam.ScreenScissorPart(part);
 	seam.ScreenScissorOn(true);
 	// (the pictures shown are tall: snowCard.fxh Tall; c7: which sheet's rows the view shows)
 	float const tallRows = (float)TallRows();
 	float const tall[4] = { (float)(card.cellsZ + 1), (float)card.sheets, tallRows, tallRows > 0.0f ? 1.0f / tallRows : 0.0f };
-	float const firstSheet[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, secondSheet[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+	float const firstSheet[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, noLabel[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	seam.ScreenConstants(0, size, 1);
 	seam.ScreenConstants(kTallRegister, tall, 1);
-	seam.ScreenConstants(4, corner, 1);
 	seam.ScreenConstants(5, check, 1);
-	seam.ScreenConstants(6, you, 1);
-	seam.ScreenConstants(7, firstSheet, 1);
-	seam.ScreenPicture(0, withCard ? card.state : card.twin);   // without the card, the processor's against itself: grey, never red or blue
-	seam.ScreenPicture(1, waterView ? card.state : card.twin);
-	seam.ScreenPicture(2, card.cells);
-	seam.ScreenRectangle();
-	seam.ScreenStopReading(3);
+	seam.ScreenConstants(8, noLabel, 1);   // (c8: no number written, but on a sheet's panel)
 
-	// THE WATER UNDER COVER, beside it: the second sheet's water the same way (its depth by intensity, on its own cells), so the water under a bridge or in a room
-	// can be seen from above, where the first map shows the deck's or the roof's
-	if (waterView && withCard && card.sheets > 1 && 16.0f + width + 8.0f + width <= (float)screen.Width)
+	// THE WATER'S SHEETS, EVERY ONE (fluid_minimap.h): with more than one sheet on the card, each sheet is a panel of its own, the first to the last in reading
+	// order, inside the box asked (-renderminimapsize=, above), or else the rectangle the first sheet and the second beside it took (two maps' width and the 8
+	// pixels between them, held to the screen; one map's height), each panel as large as they all fit. Each is the sheet's water the same way (its depth by intensity, on its own cells), so the water under a
+	// bridge, in a room or on a lower storey can be seen from above; its number is written on it, and the yellow dot is on the panel of the sheet the eye is in
+	// (the look under the water's own ask: water_under_cover.h AvPxPlaceAsk_OfABody; none known: the first). The snow's map, and water on one sheet, is the one panel
+	AvPxFluidMinimap grid;
+	int const gridWidth = sized ? boxWidth : std::min(2 * (int)width + 8, (int)screen.Width - 32), gridHeight = sized ? boxHeight : (int)height;
+	bool const gridded = waterView && withCard && card.sheets > 1 && AvPxFluidMinimap_Lay(16, 16, gridWidth, gridHeight, card.cellsX, card.cellsZ, card.sheets, 8, &grid);
+
+	if (gridded)
 	{
-		RECT const underPart = { 16 + (LONG)width + 8, 16, 16 + (LONG)width + 8 + (LONG)width, 16 + (LONG)height };
-		float const underCorner[4] = { 16.0f + width + 8.0f, 16.0f, width, height };
-		seam.ScreenScissorPart(underPart);
-		seam.ScreenConstants(4, underCorner, 1);
-		seam.ScreenConstants(7, secondSheet, 1);
-		seam.ScreenPicture(0, card.state);
-		seam.ScreenPicture(1, card.state);
+		int eyeSheet = Global_VDB_Ptr ? AvPxBuildUp_WaterSheetAt((double)Global_VDB_Ptr->VDB_World.vx, (double)Global_VDB_Ptr->VDB_World.vy, (double)Global_VDB_Ptr->VDB_World.vz, AvPxPlaceAsk_OfABody()) : -1;
+
+		eyeSheet = eyeSheet >= 0 && eyeSheet < card.sheets ? eyeSheet : 0;
+
+		for (int s = 0; s < card.sheets && (size_t)s < grid.panels.size(); s++)
+		{
+			AvPxFluidMinimapPanel const &panel = grid.panels[(size_t)s];
+			RECT const panelPart = { panel.left, panel.top, panel.right, panel.bottom };
+			float const sheetShown[4] = { (float)s, 0.0f, 0.0f, 0.0f };
+			float const youHere[4] = { you[0], you[1], you[2], s == eyeSheet ? you[3] : 0.0f };
+			float label[4];
+
+			AvPxFluidMinimap_Label(panel, s, label);   // (its number, written by the shader in this same draw: fluid_minimap.h says why not as text)
+
+			seam.ScreenScissorPart(panelPart);
+			seam.ScreenConstants(4, panel.corner, 1);
+			seam.ScreenConstants(6, youHere, 1);
+			seam.ScreenConstants(7, sheetShown, 1);
+			seam.ScreenConstants(8, label, 1);
+			seam.ScreenPicture(0, card.state);
+			seam.ScreenPicture(1, card.state);
+			seam.ScreenPicture(2, card.cells);
+			seam.ScreenRectangle();
+			seam.ScreenStopReading(3);
+		}
+
+		seam.ScreenConstants(7, firstSheet, 1);
+		seam.ScreenConstants(8, noLabel, 1);
+	}
+	else
+	{
+		seam.ScreenScissorPart(part);
+		seam.ScreenConstants(4, corner, 1);
+		seam.ScreenConstants(6, you, 1);
+		seam.ScreenConstants(7, firstSheet, 1);
+		seam.ScreenPicture(0, withCard ? card.state : card.twin);   // without the card, the processor's against itself: grey, never red or blue
+		seam.ScreenPicture(1, waterView ? card.state : card.twin);
 		seam.ScreenPicture(2, card.cells);
 		seam.ScreenRectangle();
 		seam.ScreenStopReading(3);
-		seam.ScreenConstants(7, firstSheet, 1);
 	}
 
 	// THE TRAILS' VIEW, under it: the trails' window (the player near its middle), the card's prints against the processor's (its trail sent as
@@ -2136,6 +2177,19 @@ void AvPxSnowCard_DrawCheck()
 		LogString("AvPx card material: the water's little map (from above, (255, 160, a blue by the depth) where the card has 0.1 mm or more, the yellow dot is the player): the screen's rectangle x " + std::to_string(part.left) + " to " +
 		          std::to_string(part.right) + ", y " + std::to_string(part.top) + " to " + std::to_string(part.bottom) + " (" + std::to_string(scale) + " pixels a cell); the world box: origin " + std::to_string(m.originX) + ", " +
 		          std::to_string(m.originZ) + ", a cell " + std::to_string(m.cellSize) + " mm, " + std::to_string(card.cellsX) + " cells across (x) and " + std::to_string(card.cellsZ) + " along (z); x grows to the right, z down the picture");
+
+		// (and with more than one sheet, where each sheet's panel lies: the same rule for a cell's pixel, each panel's own left and top, at the grid's pixels a cell)
+		if (gridded)
+		{
+			std::string panels;
+
+			for (size_t s = 0; s < grid.panels.size(); s++)
+			{
+				panels += std::string(s ? "; " : "") + "sheet " + std::to_string(s) + " x " + std::to_string(grid.panels[s].left) + " to " + std::to_string(grid.panels[s].right) + ", y " + std::to_string(grid.panels[s].top) + " to " + std::to_string(grid.panels[s].bottom);
+			}
+
+			LogString("AvPx card material: the water's little map shows its " + std::to_string(card.sheets) + " sheets as a grid of " + std::to_string(grid.columns) + " by " + std::to_string(grid.rows) + " panels, " + std::to_string(grid.scale) + " pixels a cell: " + panels);
+		}
 	}
 
 	seam.ScreenScissorOn(false);
