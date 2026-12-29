@@ -391,6 +391,32 @@ int main()
 			"SOURCE: the drips return with no eye before they read the eye");
 	}
 
+	printf("the weather's state is let go of at the level's end, and each maker starts from that\n");
+	{
+		// HELD, the menus kept the last level's build-up, its cut's meshes, the card's pictures and the flood's buffers until the next level made its own. The
+		// level's end now lets go of all four (each list emptied with its memory, each picture and buffer released), and each maker starts by the same letting go
+		std::string const system = FunctionOf(ReadSourceFile("avpx/game/levels/system.cpp"), "int Destroy_CurrentEnvironment(void)");
+		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+		std::string const roofs = ReadSourceFile("avpx/game/weather-water/avpx_rain_roofs_level.cpp");
+		std::string const letGo = FunctionOf(buildUp, "void AvPxWeather_LetGoOfTheLevel()");
+		size_t const forget = system.find("\tAvPxData_ForgetLevel();"), weather = system.find("\tAvPxWeather_LetGoOfTheLevel();"), modulesGo = system.find("\tDeallocateModules();");
+
+		Check(forget != std::string::npos && weather != std::string::npos && modulesGo != std::string::npos && forget < weather && weather < modulesGo,
+			"SOURCE: the level's end lets the weather go, after AvPx's tables and before the level's modules");
+		Check(Has(letGo, "AvPxSnowCard_LetGo()") && Has(letGo, "AvPxFloodSnow_LetGo()") && Has(letGo, "AvPxSnowCut_LetGo()") && Has(letGo, "AvPxSkyVolumes_LetGo()")
+			&& Has(letGo, "AvPxBuildUp_LetGo()") && Has(letGo, "LogString(\"AvPx weather: the level's end let go of \""),
+			"SOURCE: it lets go of the card's pictures, the flood's buffers, the cut, the sky's volumes and the build-up, and says how much in the log");
+		Check(Has(FunctionOf(buildUp, "void AvPxBuildUp_Make()"), "{\n\t// the last level's build-up let go of") && Has(FunctionOf(buildUp, "void AvPxBuildUp_Make()"), "\n\tAvPxBuildUp_LetGo();\n")
+			&& Has(FunctionOf(roofs, "void AvPxSnowCut_Make()"), "{\n\tAvPxSnowCut_LetGo();") && Has(FunctionOf(roofs, "void AvPxSkyVolumes_Build()"), "{\n\tAvPxSkyVolumes_LetGo();"),
+			"SOURCE: the build-up's, the cut's and the sky volumes' makers each start by letting go");
+		Check(!Has(buildUp, "AvPxBuildUpModules.clear();") && !Has(buildUp, "AvPxBuildUpFloors.clear();") && !Has(roofs, "AvPxWaterSurfaceCorners.clear();") && !Has(roofs, "AvPxSnowCutCorners.clear();")
+			&& Has(buildUp, "AvPxLetGoOf(AvPxBuildUpModules)") && Has(roofs, "AvPxLetGoOf(AvPxWaterSurfaceCorners)"),
+			"SOURCE: the largest lists are let go of with their memory, never only cleared (a cleared list keeps its room)");
+		Check(Has(FunctionOf(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "long long AvPxSnowCard_LetGo()"), "\tReleaseAll(card);\n")
+			&& Has(FunctionOf(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "long long AvPxFloodSnow_LetGo()"), "\tReleaseAll();\n"),
+			"SOURCE: the card's and the flood's let go of everything they made, by their own release of all");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

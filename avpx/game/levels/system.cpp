@@ -48,6 +48,7 @@ New sound system
 #include "save_level_record.h"   // kSaveLevelCustomMapName (AvP #419, 2026-12-08)
 #include "custom_maps.h"   // CustomMaps_Playing: a custom map's record names it kSaveLevelCustomMapName (AvP #419, 2026-12-08)
 #include "avpx_data.h"   // AvPxData_ForgetLevel: AvPx's tables of the level, forgotten at its end (added 2026-12-06 for the AvP port)
+#include "avpx_weather_buildup.h"   // AvPxWeather_LetGoOfTheLevel: the weather's own state, let go of at the level's end (added 2026-12-29 for the AvP port)
 #include "avpx_parent.h"   // AvPxParent_BindAtLevelStart: a restart binds Set Parent's links again (added 2026-12-18 for the AvP port, AvP #468)
 
 
@@ -543,6 +544,10 @@ int Destroy_CurrentEnvironment(void)
 	// AvPx's own tables of the level (avpx_data.h): its water, waterfalls, rain and riders name its modules and pictures, which go below.
 	// Forgotten first, so a frame drawn before the next level is read (its loading screen) finds none of them. Added 2026-12-06 for the AvP port
 	AvPxData_ForgetLevel();
+
+	// and the weather's own state (avpx_weather_buildup.h): the build-up, the cut's meshes, the card's pictures and the flood's buffers, which the next level's
+	// start makes again and nothing reads before then; held, the menus kept the last level's (the card stepped and drew its water over them). Added 2026-12-29 for the AvP port
+	AvPxWeather_LetGoOfTheLevel();
 
 	/*----------------------Patrick 14/3/97-----------------------
 	  Clean up AI systems at end of level

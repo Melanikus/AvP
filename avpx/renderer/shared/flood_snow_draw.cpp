@@ -5066,4 +5066,34 @@ void AvPxWaterColumn_DrawOnCard()
 			: ", laid over the frame by the card's blend: the frame could not be copied") + " (said once)");
 	}
 }
+
+// THE LEVEL'S END (avpx_data.h): every buffer and picture the flood and the snow made on the card let go of (ReleaseAll: the maps' layers and pictures, the
+// trail's picture, the sky's volumes, the cut's ground, the ground under cover, the one water surface and its records, the strips, the side snow and the dusty
+// stream's curtains); the next level's start makes them again (AvPxFloodSnow_MakeOnCard). Gives back the bytes they held
+long long AvPxFloodSnow_LetGo()
+{
+	auto const bufferBytes = [](IDirect3DVertexBuffer9 *buffer, IDirect3DIndexBuffer9 *indices)
+	{
+		D3DVERTEXBUFFER_DESC corners;
+		D3DINDEXBUFFER_DESC triangles;
+
+		return (buffer && SUCCEEDED(buffer->GetDesc(&corners)) ? (long long)corners.Size : 0) + (indices && SUCCEEDED(indices->GetDesc(&triangles)) ? (long long)triangles.Size : 0);
+	};
+	auto const layerBytes = [&bufferBytes](LayerBuffer const &layer)
+	{
+		return bufferBytes(layer.buffer, layer.indices);
+	};
+	long long bytes = 0;
+
+	for (auto const &m : modules)
+	{
+		bytes += layerBytes(m.second.flood) + layerBytes(m.second.snow) + layerBytes(m.second.drapes) + AvPxCard_PictureBytes(m.second.map) + AvPxCard_PictureBytes(m.second.openFine)
+			+ AvPxCard_PictureBytes(m.second.openTaper);
+	}
+
+	bytes += AvPxCard_PictureBytes(trailMap) + layerBytes(skyVolumeLayer) + layerBytes(cutGroundLayer) + layerBytes(underGroundLayer) + layerBytes(waterSurfaceLayer)
+		+ bufferBytes(waterSurfaceRecords, nullptr) + layerBytes(strips) + layerBytes(wallSnow) + bufferBytes(curtainCorners, curtainIndices);
+	ReleaseAll();
+	return bytes;
+}
 #endif   // USE_D3D9
