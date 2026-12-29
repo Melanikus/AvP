@@ -509,7 +509,9 @@ int main()
 		Check(!made.empty() && own != std::string::npos && asked != std::string::npos && own < asked && backs != std::string::npos && backs < asked,
 			"the surface's maker keeps each surface corner's places as AvPxCorner_Places gave them, and asks the cover's count of them");
 		Check(steep != std::string::npos && asked < steep && steep < said,
-			"and counts, of the places with no ground, those whose cell's first face is too steep to be laid as a floor, by the map's own lists (open, on no floor)");
+			"and counts, of the places with no ground, those whose cell is open to the sky and on no floor of the map's list (too steep to lay, or no floor of the list)");
+		Check(made.find("onNoFloorOfTheList") != std::string::npos && made.find("onSteepFaces") == std::string::npos && made.find("WHICH") != std::string::npos,
+			"and it does not call them steep: the list holds both kinds, and the count says it cannot tell which");
 		Check(said != std::string::npos && asked < said && made.find("(0 is right for both)", said) != std::string::npos,
 			"and says the count in the log, with what is right, after it is counted");
 	}
