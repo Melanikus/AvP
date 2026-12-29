@@ -2481,6 +2481,10 @@ char const *SunLight_SeenWords();
 // read clock from now on, running on from there (or held there, if held); SunLight_SystemClockHold holds it still (true) or lets it run on
 // from where it was held (false); SunLight_SystemClockHeld says whether it is held. Always 0 to under 2^53. A system put on
 // (SunLight_SetSystem) starts its clock again, running, as the game always has.
+// THE EDITOR'S ASK (SK-5): the level editor calls this with true just before it loads the same level's view again, and with false when that load has returned; the next SunLight_SetSystem that puts a system on
+// then keeps the clock and its hold, if a system is on at the unload (the first set after the ask) and the system put on is the same one (star_clock_keep.h); that put-on ends the ask, kept or not (the unload before it, SetSystem(0),
+// does not). Only the editor's code calls it: a game run never does, so the game starts a level's system as it always has.
+void SunLight_KeepClockOnNextSet(bool keep);
 int64_t SunLight_SystemClockNow();
 void SunLight_SystemClockSet(int64_t clock);
 void SunLight_SystemClockHold(bool held);
