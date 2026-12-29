@@ -180,8 +180,9 @@ inline void SaveLayout_KindToNative(const SaveLayoutKind &kind, const uint8_t *f
 // Whether a kind's nested regions agree with the kinds they hold: each has an inner kind, and its native and file sizes, times how many there are, are the region's own
 // sizes (the compiler can check a kind's own regions, but not the inner kind of a nested one, which is another file's object: not even that there is one, under the
 // undefined-behaviour sanitizer, save_layout_map.h SaveLayout_RegionIsSound), and the same all the way in. A kind's older
-// shape has to be a shorter block. Says what is wrong, in words, for a test (or a start-up check) to show.
-inline bool SaveLayout_KindIsConsistent(const SaveLayoutKind &kind, std::string *why, int depth = 0)
+// shape has to be a shorter block. Says what is wrong, in words, for a test (or a start-up check) to show. *steps (when given) counts the regions it looks at, the older
+// shapes' and the inner kinds' too: the walk's cost
+inline bool SaveLayout_KindIsConsistent(const SaveLayoutKind &kind, std::string *why, int depth = 0, long long *steps = nullptr)
 {
 	if (depth > 6)
 	{
@@ -193,6 +194,11 @@ inline bool SaveLayout_KindIsConsistent(const SaveLayoutKind &kind, std::string 
 	{
 		const SaveLayoutRegion &r = kind.regions[i];
 
+		if (steps)
+		{
+			(*steps)++;
+		}
+
 		if (r.mode != kSaveLayoutNested)
 		{
 			continue;
@@ -200,13 +206,19 @@ inline bool SaveLayout_KindIsConsistent(const SaveLayoutKind &kind, std::string 
 
 		const uint32_t n = r.count == 0 ? 1 : r.count;
 
-		if (!r.inner || r.inner->nativeSize * n != r.nativeSize || r.inner->fileSize * n != r.fileSize)
+		if (!r.inner)
+		{
+			*why = "region " + std::to_string(i) + " of a kind of " + std::to_string(kind.fileSize) + " bytes is nested and has no inner kind";
+			return false;
+		}
+
+		if (r.inner->nativeSize * n != r.nativeSize || r.inner->fileSize * n != r.fileSize)
 		{
 			*why = "region " + std::to_string(i) + " of a kind of " + std::to_string(kind.fileSize) + " bytes holds " + std::to_string(n) + " of a kind whose sizes are not its own";
 			return false;
 		}
 
-		if (!SaveLayout_KindIsConsistent(*r.inner, why, depth + 1))
+		if (!SaveLayout_KindIsConsistent(*r.inner, why, depth + 1, steps))
 		{
 			return false;
 		}
@@ -220,10 +232,49 @@ inline bool SaveLayout_KindIsConsistent(const SaveLayoutKind &kind, std::string 
 			return false;
 		}
 
-		if (!SaveLayout_KindIsConsistent(*kind.older, why, depth + 1))
+		if (!SaveLayout_KindIsConsistent(*kind.older, why, depth + 1, steps))
 		{
 			return false;
 		}
+	}
+
+	return true;
+}
+
+// THE TABLE HELD TO ITSELF ONCE A RUN, IN EVERY BUILD: the state of the one walk of the table of kinds that the game makes before its first save or load
+// (save_layout_map.cpp keeps one, and asks it at both of its doors). The walk runs at the first ask only; a failed walk's words are kept, and every later ask is refused
+// with them, so a map mistake the compiler cannot see refuses every save and load of the run, in words, rather than being followed into memory that is not its own
+struct SaveLayoutTableCheck
+{
+	int asked = 0;      // 0: not walked yet; 1: the table is sound; 2: it is not
+	std::string said;   // what a failed walk said
+	int walks = 0;      // how many times the walk ran: once at most
+};
+
+// ASKS THE TABLE (above): runs walk at the first ask, then gives its answer at every ask. False for a table that is not sound, with *why "the save layout's table of kinds
+// is not consistent: " and the walk's words; *firstRefusal is true on the one ask that walked and found it so (its caller says so once in the log)
+inline bool SaveLayout_TableIsSound(SaveLayoutTableCheck *check, bool (*walk)(std::string *), std::string *why, bool *firstRefusal = nullptr)
+{
+	if (firstRefusal)
+	{
+		*firstRefusal = false;
+	}
+
+	if (check->asked == 0)
+	{
+		check->walks++;
+		check->asked = walk(&check->said) ? 1 : 2;
+
+		if (firstRefusal)
+		{
+			*firstRefusal = check->asked == 2;
+		}
+	}
+
+	if (check->asked == 2)
+	{
+		*why = "the save layout's table of kinds is not consistent: " + check->said;
+		return false;
 	}
 
 	return true;

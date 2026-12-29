@@ -122,6 +122,11 @@ const SaveLayoutKind *SaveLayout_KindOfStrategy(int behaviourType)
 
 bool SaveLayout_KindsAreConsistent(std::string *why)
 {
+	return SaveLayout_KindsAreConsistent(why, nullptr);
+}
+
+bool SaveLayout_KindsAreConsistent(std::string *why, long long *steps)
+{
 	for (const SaveLayoutEntry &entry : kEntries)
 	{
 		const SaveLayoutKind *const kind = entry.kind;
@@ -135,7 +140,7 @@ bool SaveLayout_KindsAreConsistent(std::string *why)
 
 		std::string inner;
 
-		if (!SaveLayout_KindIsConsistent(*kind, &inner))
+		if (!SaveLayout_KindIsConsistent(*kind, &inner, 0, steps))
 		{
 			*why = "the kind of behaviour " + std::to_string(entry.behaviour) + ": " + inner;
 			return false;
@@ -145,37 +150,43 @@ bool SaveLayout_KindsAreConsistent(std::string *why)
 	return true;
 }
 
-// A DEBUG BUILD of the game holds the table to itself once, at its first save or load (a mistake in a map that the compiler cannot see is then a line in the log at the
-// first save, not a block that is refused later). A release build has none of this: AVP_DEBUG_VERSION is what turns the game's own assertions on.
-#ifdef AVP_DEBUG_VERSION
-static void CheckTheKindsOnce()
+// THE TABLE HELD TO ITSELF ONCE, IN EVERY BUILD, before the first block of the run is converted (its first save or load). A mistake in a map that the compiler cannot
+// see (a nested region with no inner kind, an inner kind whose sizes are not its own: SaveLayout_KindIsConsistent) then refuses that save or load and every later one,
+// in words, with a line in the log, instead of a block followed into memory that is not its own. The unit test of every kind (tests/save_layout_kinds_test.cpp) holds the
+// same table in CI; this holds it in the game itself, so a build made from a source with such a mistake refuses rather than crashes. One walk of a small table a run
+// (its cost: tests/save_layout_kinds_test.cpp prints the regions it looks at on the real table, 191 on 2026-12-29). The gate itself is
+// save_layout_convert.h SaveLayout_TableIsSound, held by its rows in tests/save_layout_map_test.cpp
+static SaveLayoutTableCheck tableCheck;
+
+static bool TheKindsAreSound(std::string *why)
 {
-	static bool done = false;
+	bool firstRefusal = false;
+	bool const sound = SaveLayout_TableIsSound(&tableCheck, &SaveLayout_KindsAreConsistent, why, &firstRefusal);
 
-	if (!done)
+	if (firstRefusal)
 	{
-		done = true;
-		std::string why;
-
-		if (!SaveLayout_KindsAreConsistent(&why))
-		{
-			LogErrorString("save layout: the table of kinds is not consistent: " + why);
-		}
+		LogErrorString("save layout: the table of kinds is not consistent, so no save is written or read in this run: " + tableCheck.said);
 	}
+
+	return sound;
 }
-#define SAVE_LAYOUT_CHECK_THE_KINDS_ONCE() CheckTheKindsOnce()
-#else
-#define SAVE_LAYOUT_CHECK_THE_KINDS_ONCE() ((void)0)
-#endif
 
 bool SaveLayout_NativeToFile(const uint8_t *native, size_t nativeBytes, std::vector<uint8_t> *file, std::string *why)
 {
-	SAVE_LAYOUT_CHECK_THE_KINDS_ONCE();
+	if (!TheKindsAreSound(why))
+	{
+		return false;
+	}
+
 	return SaveLayout_ConvertBody(true, (int)SaveBlock_Strategy, &SaveLayout_KindOfStrategy, native, nativeBytes, file, why);
 }
 
 bool SaveLayout_FileToNative(const uint8_t *file, size_t fileBytes, std::vector<uint8_t> *native, std::string *why)
 {
-	SAVE_LAYOUT_CHECK_THE_KINDS_ONCE();
+	if (!TheKindsAreSound(why))
+	{
+		return false;
+	}
+
 	return SaveLayout_ConvertBody(false, (int)SaveBlock_Strategy, &SaveLayout_KindOfStrategy, file, fileBytes, native, why);
 }

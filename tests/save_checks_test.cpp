@@ -875,6 +875,18 @@ static void TestTheLoadersAsk()
 	Check(CountOf(ReadSourceFile("avpx/game/weapons/bh_weapon.cpp"), "Save_RestoreDynamics(") == 13, "every thrown weapon's loader asks");
 	Check(CountOf(ReadSourceFile("avpx/game/level-objects/bh_debris.cpp"), "Save_RestoreDynamics(") == 2, "and both of debris'");
 
+	// THE TABLE OF KINDS IS HELD TO ITSELF IN EVERY BUILD (save_layout_map.cpp): both ways of converting a body ask the walk of the whole table first, and a failed walk
+	// refuses the save or the load, so a map mistake the compiler cannot see (a nested region with no inner kind) is refused in the game, not only in CI
+	{
+		std::string const map = ReadSourceFile("avpx/game/levels/save_layout_map.cpp");
+		size_t const toFile = map.find("bool SaveLayout_NativeToFile("), toNative = map.find("bool SaveLayout_FileToNative(");
+		bool const toFileAsks = toFile != std::string::npos && map.find("if (!TheKindsAreSound(why))", toFile) != std::string::npos && map.find("if (!TheKindsAreSound(why))", toFile) < map.find("SaveLayout_ConvertBody(", toFile);
+		bool const toNativeAsks = toNative != std::string::npos && map.find("if (!TheKindsAreSound(why))", toNative) != std::string::npos && map.find("if (!TheKindsAreSound(why))", toNative) < map.find("SaveLayout_ConvertBody(", toNative);
+
+		Check(toFileAsks && toNativeAsks, "SOURCE: a save and a load each ask the walk of the table of kinds before they convert a block");
+		Check(!Has(map, "AVP_DEBUG_VERSION") && Has(map, "SaveLayout_TableIsSound(&tableCheck, &SaveLayout_KindsAreConsistent, why, &firstRefusal)"), "SOURCE: and the walk is in every build, not a debug build's alone");
+	}
+
 	// THE BODY THE LOADERS READ (savegame.cpp): the layout pass makes a new buffer, and it has to have the zeros after it that the decoder's own output has (huffman.hpp, HUFFMAN_SPARE_BYTES)
 	// that the loaders rely on: it is made with SaveLayout_CopyWithSpare, whose test is in save_layout_map_test
 	{
