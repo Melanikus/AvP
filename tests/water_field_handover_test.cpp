@@ -342,6 +342,26 @@ int main()
 			"one step under it: nothing is handed, and the count and the refusal are said");
 	}
 
+	// 11. THE COUNT ASKS THE COVERS A PART HAS, not every face near its cell: a floor under a ceiling and a table, with three hundred floors under it that
+	// cover none of it, is handed within a million steps (the faces near are each clipped to it twice, and only the two covers are counted as cuts)
+	{
+		AvPxFieldMade field;
+		AvPxHanded out;
+
+		Add(&field, 0, Part(0.0, 0.0, 1000.0, 1000.0, 0.0, 0));
+
+		std::vector<AvPxPlacesFace> flats = { Flat(0.0, 0.0, 1000.0, 1000.0, 0.0), Flat(0.0, 0.0, 1000.0, 1000.0, -2500.0), Flat(400.0, 400.0, 600.0, 600.0, -800.0) };
+
+		for (int k = 0; k < 300; k++)
+		{
+			flats.push_back(Flat(0.0, 0.0, 1000.0, 1000.0, 1000.0 + 10.0 * k));   // (floors under it: no cover of it)
+		}
+
+		Check(AvPxHandover_Make(Map(1), field, flats, Near(1, flats.size()), 1000000, &out) && out.places[0].roofed && Near1(out.places[0].room, 2500.0)
+			&& out.work <= 1000000 && out.workDone <= out.work,
+			"a floor under a ceiling and a table, with 300 floors under it near its cell: handed within a million steps, roofed 2.5 m up, the steps taken within the count");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
 }
