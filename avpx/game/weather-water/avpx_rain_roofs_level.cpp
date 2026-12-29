@@ -20,6 +20,7 @@
 #include "snow_stream.h"  // the dusty stream's lips, made after the cut
 #include "snow_tint.h"    // AvPxSnowProbe: the probe's place, for the breaks nearest it
 #include "water_corner_places.h"   // THE ONE WATER SURFACE: the places a corner reads, through the table of neighbours
+#include "water_open_edges.h"   // the mesh's open edges by counting: the list the sorting finder gives, sooner
 #include "water_faces.h"   // and its falls: rows of the same mesh hung from its brinks, and the way out of every face
 #include "water_tall.h"   // a place's name on the card
 #include "card_material.h"   // AvPxCardView_OnlySheet: the one-sheet test word, the one way the later sheets' grounds are drawn beside the one surface
@@ -1209,7 +1210,15 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	}
 
 	surfaceIndices = mesh.indices.size();
-	FloodSnow::FindOpenEdges(mesh, &open);
+
+	// THE MESH'S OPEN EDGES, by counting (water_open_edges.h: the very list the sorting finder gives, in its order, at a sixth of its time on a level of a
+	// million triangles). Where the counted finder gives no answer (a list it will not size a table by) the sort finds them, and the log says so
+	if (!AvPxSurface_OpenEdges(mesh.indices.data(), mesh.indices.size(), mesh.corners.size(), &open))
+	{
+		FloodSnow::FindOpenEdges(mesh, &open);
+		LogString("AvPx water surface: the open edges were found by sorting: the counted finder gave no answer for this mesh (" + std::to_string(mesh.indices.size()) + " indices, "
+			+ std::to_string(mesh.corners.size()) + " corners)");
+	}
 
 	// The edge's own place is the place of its floor a little way IN from its middle (a corner on the edge may stand on a line between cells; the floor
 	// inside it does not). Which of that place's sides is the way down, and to which place, is water_faces.h's AvPxFaces_WayDown, asked of the card's table
