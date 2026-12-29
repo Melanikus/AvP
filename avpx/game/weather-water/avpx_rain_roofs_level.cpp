@@ -20,6 +20,7 @@
 #include "snow_stream.h"  // the dusty stream's lips, made after the cut
 #include "snow_tint.h"    // AvPxSnowProbe: the probe's place, for the breaks nearest it
 #include "water_corner_places.h"   // THE ONE WATER SURFACE: the places a corner reads, through the table of neighbours
+#include "water_floor_sheets.h"   // kAvPxSheetsSameHeight: how near in height two faces are one height to the sheets
 #include "water_faces.h"   // and its falls: rows of the same mesh hung from its brinks, and the way out of every face
 #include "water_tall.h"   // a place's name on the card
 #include "card_material.h"   // AvPxCardView_OnlySheet: the one-sheet test word, the one way the later sheets' grounds are drawn beside the one surface
@@ -1434,8 +1435,13 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	{
 		AvPxCornerCover cover;
 		// the places the mesh leaves out by its own rule: a ceiling's back (cut to nothing above: its water feeds the rooms and is not drawn). A place is one
-		// when the floor that is its ground, asked at its cell's middle a little under its own height, is a ceiling's back
+		// when the floor that is its ground is a ceiling's back. WHICH FLOOR THAT IS (water_corner_places.h AvPxCorner_FloorOfAPlace): a first sheet's place
+		// asks the map's own list for its cell's floor, and no height. A later sheet's place has no such list: the floor of the drawing's list highest at or
+		// under its ground is asked at its cell's middle, "at" by the sheets' own line (two faces within kAvPxSheetsSameHeight are one height to them). That
+		// line is the sheets', not a bound on how far a floor's plane and a place's ground may lie apart (a rounded facing's plane leaves the true one by more
+		// on a wide sloping face), so a later sheet's place this asking misses is counted below as told by neither, not hidden
 		std::vector<uint8_t> leftOutByRule(field.places, 0);
+		std::vector<int32_t> floorOf(field.places, -1);
 
 		for (size_t place = 0; place < field.places && cells > 0; place++)
 		{
@@ -1449,28 +1455,41 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 			float floorY = 0.0f;
 			int which = -1;
 
-			if (FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, x, z, groundY[place] - 2.0f, &floorY, &which) && which >= 0)   // (2 mm over its ground: two faces that near in height are one height to the floors, water_floor_sheets.h)
+			// (the height is asked for a later sheet's place only: a first sheet's has its floor from the list)
+			if (place >= cells && !FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, x, z, groundY[place] - (float)kAvPxSheetsSameHeight, &floorY, &which))
 			{
-				leftOutByRule[place] = AvPxBuildUp_FloorIsACeilingsBack(which) ? 1 : 0;
+				which = -1;
 			}
+
+			floorOf[place] = AvPxCorner_FloorOfAPlace(place, cells, view.floor, (int32_t)which);
+			leftOutByRule[place] = (floorOf[place] >= 0 && AvPxBuildUp_FloorIsACeilingsBack((int)floorOf[place])) ? 1 : 0;
 		}
 
 		std::vector<int32_t> withNoGround;
 
 		if (AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover, &withNoGround))
 		{
-			// WHAT KIND THE PLACES WITH NO GROUND ARE, by the map's own lists: a cell that is open to the sky and lies on NO FLOOR OF THE LIST. Its first face is
-			// one the ground's drawing takes for no floor: too steep to lay (water_map.cpp: its snow is the side snow's), or a face that is no floor of the list
-			// though it slopes gently (the map counts those too). Either way the field keeps the first sheet's place there and this mesh lays no floor on it. WHICH
-			// of the two a cell is, this count does not say
-			long long onNoFloorOfTheList = 0;
+			// WHAT KIND THE PLACES WITH NO GROUND ARE, by the floor each lies on (floorOf, above):
+			//   - a FIRST sheet's place on NO FLOOR OF THE LIST: its cell's first face is one the ground's drawing takes for no floor: too steep to lay
+			//     (water_map.cpp: its snow is the side snow's), or a face that is no floor of the list though it slopes gently (the map counts those too).
+			//     Either way the field keeps the first sheet's place there and this mesh lays no floor on it. WHICH of the two a cell is, this count does not say;
+			//   - a LATER sheet's place with no floor of the list at or under its ground: the field has a place where the drawing has no floor at all;
+			//   - TOLD BY NEITHER: a place on a floor of the list that is no ceiling's back, and still no corner has it as its own. 0 is right: one of these is
+			//     a floor the mesh should have laid and did not, or a later sheet's place the height asking gave the wrong floor
+			long long onNoFloorOfTheList = 0, laterWithNoFloorUnder = 0;
 
 			for (int32_t const place : withNoGround)
 			{
-				size_t const cell = cells > 0 ? (size_t)place % cells : 0;
+				if (place < 0 || (size_t)place >= floorOf.size())
+				{
+					continue;
+				}
 
-				onNoFloorOfTheList += ((size_t)place < cells && view.open && view.floor && view.open[cell] && view.floor[cell] < 0) ? 1 : 0;
+				onNoFloorOfTheList += ((size_t)place < cells && floorOf[(size_t)place] < 0) ? 1 : 0;
+				laterWithNoFloorUnder += ((size_t)place >= cells && floorOf[(size_t)place] < 0) ? 1 : 0;
 			}
+
+			long long const toldByNeither = (long long)withNoGround.size() - onNoFloorOfTheList - laterWithNoFloorUnder;
 
 			std::string first;
 
@@ -1485,7 +1504,9 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 			LogString("AvPx water surface: the field's places and the mesh: " + std::to_string(cover.places) + " places; " + std::to_string(cover.withGround)
 				+ " have ground in the mesh (a corner whose own place it is); " + std::to_string(cover.readOnly) + " are only read by a corner beside them, and "
 				+ std::to_string(cover.unnamed) + " are named by no corner: their water is held and not drawn there (0 is right for both); " + std::to_string(onNoFloorOfTheList)
-				+ " of those two kinds are the first sheet's place of a cell that is open to the sky and on no floor of the map's list (a first face too steep to lay, or one that is no floor of the list); apart from those, "
+				+ " of those two kinds are the first sheet's place of a cell on no floor of the map's list (a first face too steep to lay, or one that is no floor of the list), "
+				+ std::to_string(laterWithNoFloorUnder) + " are a later sheet's place with no floor of the list at or under its ground, and " + std::to_string(toldByNeither)
+				+ " are told by neither (0 is right); apart from those, "
 				+ std::to_string(cover.leftOutByRule) + " are ceilings' backs, left out by the mesh's own rule (what reaches one drains away), and "
 				+ std::to_string(cover.drawnThoughLeftOut) + " are backs a corner has as its own all the same (0 is right)"
 				+ (first.empty() ? std::string() : "; the first: " + first));

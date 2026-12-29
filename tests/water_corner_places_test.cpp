@@ -494,6 +494,24 @@ int main()
 			"a field that is not whole, nowhere to put the count, or corners said and not given: no count");
 	}
 
+	printf("WHICH FLOOR A PLACE'S GROUND IS: a first sheet's place asks its cell's own floor of the map's list, never a height:\n");
+	{
+		// three cells; the map's list says the first cell's line from the sky landed on floor 8, the second's on no floor of the list, the third's on floor 3
+		int32_t const firstFloor[3] = { 8, -1, 3 };
+
+		Check(AvPxCorner_FloorOfAPlace(0, 3, firstFloor, 77) == 8 && AvPxCorner_FloorOfAPlace(2, 3, firstFloor, 77) == 3,
+			"a first sheet's place is on its cell's own first floor, whatever floor a height asking would give (a floor's plane and the place's ground are two sums, millimetres apart on a big face)");
+		Check(AvPxCorner_FloorOfAPlace(1, 3, firstFloor, 77) == -1, "a first sheet's place whose cell is on no floor of the list is on none, whatever lies under it");
+		Check(AvPxCorner_FloorOfAPlace(3, 3, firstFloor, 77) == 77 && AvPxCorner_FloorOfAPlace(8, 3, firstFloor, -1) == -1,
+			"a later sheet's place has no floor of its own in the map's list: it takes the height asking's answer, none included");
+
+		int32_t const wild[2] = { -9, 2000000000 };
+
+		Check(AvPxCorner_FloorOfAPlace(0, 2, wild, 5) == -1 && AvPxCorner_FloorOfAPlace(1, 2, wild, 5) == 2000000000 && AvPxCorner_FloorOfAPlace(0, 2, nullptr, 5) == -1
+			&& AvPxCorner_FloorOfAPlace(0, 0, firstFloor, 5) == -1 && AvPxCorner_FloorOfAPlace(4, 2, wild, -9) == -1,
+			"no list, no cells or a number under nothing: no floor (-1 and no other), and nothing is read past the cells; a number too great is the asker's to refuse, as it refuses any floor's number");
+	}
+
 	printf("SOURCE: the game counts the cover when it makes the surface, and says it:\n");
 	{
 		std::string const level = ReadSourceFile("avpx/game/weather-water/avpx_rain_roofs_level.cpp");
@@ -501,17 +519,23 @@ int main()
 		std::string::size_type const makerEnd = maker == std::string::npos ? std::string::npos : level.find("\n}\n", maker);
 		std::string const made = (maker == std::string::npos || makerEnd == std::string::npos) ? std::string() : level.substr(maker, makerEnd - maker);
 		std::string::size_type const own = made.find("ownPlaces[i * 4u + (size_t)k] = places.place[k];");
-		std::string::size_type const backs = made.find("leftOutByRule[place] = AvPxBuildUp_FloorIsACeilingsBack(which) ? 1 : 0;");
+		std::string::size_type const backs = made.find("leftOutByRule[place] = (floorOf[place] >= 0 && AvPxBuildUp_FloorIsACeilingsBack((int)floorOf[place])) ? 1 : 0;");
 		std::string::size_type const asked = made.find("AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover, &withNoGround)");
 		std::string::size_type const said = made.find("AvPx water surface: the field's places and the mesh: ");
-		std::string::size_type const steep = made.find("view.open[cell] && view.floor[cell] < 0");
+		std::string::size_type const steep = made.find("(size_t)place < cells && floorOf[(size_t)place] < 0");
 
 		Check(!made.empty() && own != std::string::npos && asked != std::string::npos && own < asked && backs != std::string::npos && backs < asked,
 			"the surface's maker keeps each surface corner's places as AvPxCorner_Places gave them, and asks the cover's count of them");
 		Check(steep != std::string::npos && asked < steep && steep < said,
-			"and counts, of the places with no ground, those whose cell is open to the sky and on no floor of the map's list (too steep to lay, or no floor of the list)");
+			"and counts, of the places with no ground, the first sheet's on no floor of the map's list (too steep to lay, or no floor of the list)");
 		Check(made.find("onNoFloorOfTheList") != std::string::npos && made.find("onSteepFaces") == std::string::npos && made.find("WHICH") != std::string::npos,
 			"and it does not call them steep: the list holds both kinds, and the count says it cannot tell which");
+		Check(made.find("AvPxCorner_FloorOfAPlace(place, cells, view.floor, ") != std::string::npos && made.find("groundY[place] - 2.0f") == std::string::npos
+			&& made.find("groundY[place] - (float)kAvPxSheetsSameHeight") != std::string::npos,
+			"the floor a place's ground is: a first sheet's place asks the map's own list, a later one the height by the sheets' own same-height line (no number of this count's own)");
+		Check(made.find("laterWithNoFloorUnder") != std::string::npos && made.find("toldByNeither") != std::string::npos && said != std::string::npos
+			&& made.find("are told by neither (0 is right)", said) != std::string::npos,
+			"of the places with no ground, the later sheets' with no floor of the list at or under their ground are counted too, and what neither count tells is said, with 0 as right");
 		Check(said != std::string::npos && asked < said && made.find("(0 is right for both)", said) != std::string::npos,
 			"and says the count in the log, with what is right, after it is counted");
 	}

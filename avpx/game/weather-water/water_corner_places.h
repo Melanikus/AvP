@@ -287,6 +287,30 @@ struct AvPxCornerCover
 	int firstCount = 0;
 };
 
+// WHICH FLOOR OF THE MAP'S LIST A PLACE'S GROUND IS (added 2026-12-29), for the one question asked of it: is that floor a ceiling's back.
+//   - A FIRST SHEET'S PLACE (its name under the cells' count) lies on its cell's first face, and the map's own list says which floor that is
+//     (firstFloorOfCell, a number a cell, -1 for a first face that is no floor of the list). That is asked and NO HEIGHT: the place's ground is the map's
+//     ground and the floor's plane is worked out from a facing rounded to thousandths (flood_snow_view.h FloorPlaneY), two sums that leave each other by
+//     millimetres on a wide sloping face, so a height asked a hair over the ground passed under the very floor it lay on and answered the next floor down.
+//   - A LATER SHEET'S PLACE has no floor of its own in any list: it takes what a height asking gave (underByHeight, -1 for none), and the caller says by
+//     what line it asked.
+// -1 for no floor: no list, no cells, or a number under nothing (Tao 3: the list is the map's, read inside the cells only). A number too great is given
+// back as it is: whoever asks about the floor refuses a number past its own list, as it must for any floor's number
+inline int32_t AvPxCorner_FloorOfAPlace(size_t place, size_t cells, const int32_t *firstFloorOfCell, int32_t underByHeight)
+{
+	if (cells == 0)
+	{
+		return -1;
+	}
+
+	if (place < cells)
+	{
+		return (firstFloorOfCell && firstFloorOfCell[place] >= 0) ? firstFloorOfCell[place] : -1;
+	}
+
+	return underByHeight >= 0 ? underByHeight : -1;
+}
+
 // cornerPlaces: four a corner, as AvPxCorner_Places gives them (its own place first), kAvPxCornerNoPlace for none; corners: how many corners. A name that
 // is past the field's places, or under nothing, names no place (Tao 3). leftOut: when given, one for each of the field's places: 1 where the mesh leaves
 // that place out by its own rule. withNoGround: when given, every place counted as read only or unnamed, in the places' own order (as long as their
