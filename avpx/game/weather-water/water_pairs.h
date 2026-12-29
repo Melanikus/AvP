@@ -235,8 +235,6 @@ inline int32_t AvPxPairs_Across(double ground, double cellSize, std::vector<AvPx
 // cells, places or ways than a 32-bit number names), and when the work counted passes the budget (made->refusedForWork, with made->work the count)
 inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<AvPxPairsPlace> const &places, std::vector<AvPxPairsWall> const &walls, long long workBudget, AvPxPairsMade *made)
 {
-	(void)workBudget;   // (the count is not made yet: its rows come first)
-
 	if (!made)
 	{
 		return false;
@@ -413,6 +411,84 @@ inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<
 		return w.to < o.to;
 	});
 
+	// THE WORK, COUNTED BEFORE ANY SIDE IS CUT (the top of this file). For each two cells side by side that both hold places: the places of each that
+	// reach the side (n of them in all) and their stretches there, and the side's walls (w). The side has at most one piece fewer than the ends of those
+	// stretches and walls. Each piece asks each place whether it reaches it (n), each place that does asks the places across for its one (n x n at most),
+	// and each two so chosen ask the walls (n x w at most): pieces x n x (1 + n + w) steps
+	{
+		long long work = 0;
+
+		for (size_t held = 0; held < heldCell.size(); held++)
+		{
+			int const c = heldCell[held], x = c % cellsX, z = c / cellsX;
+
+			for (int way = 0; way < 2; way++)
+			{
+				if (way == 0 ? x + 1 >= cellsX : z + 1 >= cellsZ)
+				{
+					continue;
+				}
+
+				int const n = way == 0 ? c + 1 : c + cellsX;
+				size_t const beyond = (size_t)(std::lower_bound(heldCell.begin() + (ptrdiff_t)held, heldCell.end(), n) - heldCell.begin());
+
+				if (beyond >= heldCell.size() || heldCell[beyond] != n)
+				{
+					continue;
+				}
+
+				long long reaching[2] = { 0, 0 }, ends = 0;
+
+				for (int end = 0; end < 2; end++)
+				{
+					size_t const of = end == 0 ? held : beyond;
+
+					for (size_t i = heldFrom[of]; i < heldFrom[of + 1u]; i++)
+					{
+						size_t const slot = (size_t)byCell[i] * 4u + (size_t)(way * 2 + end);
+
+						reaching[end] += reachFrom[slot] < reachTo[slot] ? 1 : 0;
+						ends = AvPxPairs_Plus(ends, 2ll * (long long)(reachTo[slot] - reachFrom[slot]));
+					}
+				}
+
+				if (reaching[0] == 0 || reaching[1] == 0)
+				{
+					continue;   // (no place of one of the two reaches the side: nothing is cut there)
+				}
+
+				long long const sideName = (long long)c * 2ll + (long long)way;
+				OnASide const probe = { sideName, 0.0f, 0.0f, 0.0, 0.0 };
+				size_t at = (size_t)(std::lower_bound(onSide.begin(), onSide.end(), probe, [](OnASide const &w, OnASide const &o) { return w.name < o.name; }) - onSide.begin());
+				long long wallsHere = 0;
+
+				for (; at < onSide.size() && onSide[at].name == sideName; at++)
+				{
+					wallsHere++;
+				}
+
+				long long const n2 = reaching[0] + reaching[1], piecesMost = AvPxPairs_Plus(ends, 2ll * wallsHere) - 1;
+
+				work = AvPxPairs_Plus(work, AvPxPairs_Times(AvPxPairs_Times(piecesMost, n2), AvPxPairs_Plus(1 + n2, wallsHere)));
+			}
+		}
+
+		made->work = work;
+
+		if (work > workBudget)
+		{
+			long long const refusedPlaces = made->placesRefused, refusedStretches = made->stretchesRefused, refusedWalls = made->wallsRefused;
+
+			*made = AvPxPairsMade();
+			made->work = work;
+			made->refusedForWork = true;
+			made->placesRefused = refusedPlaces;
+			made->stretchesRefused = refusedStretches;
+			made->wallsRefused = refusedWalls;
+			return false;   // (nothing is made: a level whose table would cost more than the loader's bound has no table)
+		}
+	}
+
 	// what one side's work is done in: lists that grow to the busiest side's need and are used again for the next
 	struct Piece
 	{
@@ -568,10 +644,14 @@ inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<
 					}
 				}
 
+				made->workDone += (long long)(onA.size() + onB.size());   // (each place of the two cells was asked whether it reaches this piece)
+
 				if (overA.empty() || overB.empty())
 				{
 					continue;
 				}
+
+				made->workDone += (long long)overA.size() * (long long)overB.size() + (long long)overB.size() * (long long)(overA.size() + overB.size());   // (each asks the places across for its one)
 
 				made->piecesAsked += (long long)(overA.size() + overB.size());
 
@@ -637,6 +717,8 @@ inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<
 					// THE CREST'S CLIMB on this piece: from the higher ground, over each wall that stands where the water has come to. The walls are
 					// asked from the lowest foot up, so one whose foot hangs over the water ends it: every later one hangs higher
 					double height = higher;
+
+					made->workDone += (long long)(wallsTo - wallsFrom);
 
 					for (size_t w = wallsFrom; w < wallsTo; w++)
 					{
