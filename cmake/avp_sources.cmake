@@ -309,6 +309,7 @@ set(AVP_SOURCES_PORTABLE
 	avpx/game/weather-water/sun_light.cpp
 	avpx/game/weather-water/underwater_view.cpp
 	avpx/game/weather-water/water_map.cpp
+	avpx/game/weather-water/water_movers_list.cpp
 	avpx/game/weather-water/water_rings.cpp
 	avpx/platform/shared/window_slot.cpp
 	avpx/platform/windows/win_func.cpp
