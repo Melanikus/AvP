@@ -3315,7 +3315,8 @@ void AvPxFloodSnow_DrawOnCard()
 		}
 	}
 
-	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules)
+	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules
+		|| !Global_VDB_Ptr)   // (the eye, read below: none until a level's view is made)
 	{
 		return;
 	}
@@ -5042,5 +5043,35 @@ void AvPxWaterColumn_DrawOnCard()
 		LogString("AvPx water column: " + std::to_string(columnsOn ? falls.size() : 0u) + " drawn" + (ringsOn ? " with the rings where each lands" : " (no rings: the card's water pictures or the rings' shader are not there)") + " and " + std::to_string(sinksOn ? sinks.size() : 0u) + " sinks over the drains" + (sprayOn ? ", the spray where a column strikes as " + std::to_string(sprayCorners / 6u) + " drops moved on the card" : ", no spray") + ", " + std::to_string(grid.size() / 6u) + " triangles each" + (behind ? ", as the game's water: the frame as it stands is copied for them (bent behind, mirrored on top)"
 			: ", laid over the frame by the card's blend: the frame could not be copied") + " (said once)");
 	}
+}
+
+// THE LEVEL'S END (avpx_data.h): every buffer and picture the flood and the snow made on the card let go of (ReleaseAll: the maps' layers and pictures, the
+// trail's picture, the sky's volumes, the cut's ground, the ground under cover, the one water surface and its records, the strips, the side snow and the dusty
+// stream's curtains); the next level's start makes them again (AvPxFloodSnow_MakeOnCard). Gives back the bytes they held
+long long AvPxFloodSnow_LetGo()
+{
+	auto const bufferBytes = [](IDirect3DVertexBuffer9 *buffer, IDirect3DIndexBuffer9 *indices)
+	{
+		D3DVERTEXBUFFER_DESC corners;
+		D3DINDEXBUFFER_DESC triangles;
+
+		return (buffer && SUCCEEDED(buffer->GetDesc(&corners)) ? (long long)corners.Size : 0) + (indices && SUCCEEDED(indices->GetDesc(&triangles)) ? (long long)triangles.Size : 0);
+	};
+	auto const layerBytes = [&bufferBytes](LayerBuffer const &layer)
+	{
+		return bufferBytes(layer.buffer, layer.indices);
+	};
+	long long bytes = 0;
+
+	for (auto const &m : modules)
+	{
+		bytes += layerBytes(m.second.flood) + layerBytes(m.second.snow) + layerBytes(m.second.drapes) + AvPxCard_PictureBytes(m.second.map) + AvPxCard_PictureBytes(m.second.openFine)
+			+ AvPxCard_PictureBytes(m.second.openTaper);
+	}
+
+	bytes += AvPxCard_PictureBytes(trailMap) + layerBytes(skyVolumeLayer) + layerBytes(cutGroundLayer) + layerBytes(waterSurfaceLayer)
+		+ bufferBytes(waterSurfaceRecords, nullptr) + layerBytes(strips) + layerBytes(wallSnow) + bufferBytes(curtainCorners, curtainIndices);
+	ReleaseAll();
+	return bytes;
 }
 #endif   // USE_D3D9

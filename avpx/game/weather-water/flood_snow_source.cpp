@@ -22,8 +22,8 @@ namespace
 	FloodSnowTrailView trailView;
 
 	std::vector<FloodSnowDoorBoxView> doorBoxViews;
-	const AvPxBuildUpWall *wallsCopiedFrom = nullptr;   // the wall list the views were copied from, and its length: the walls are made once a level,
-	size_t wallsCopied = 0;                             // so they are copied again only when the list is a new one
+	FloodSnowListKey wallsKey;      // the wall list the views were copied from (the walls are made once a level, so they are copied again only for a new list)
+	FloodSnowListKey doorBoxesKey;  // and the doorways' boxes the same way
 	FloodSnowSource source;
 }
 
@@ -171,7 +171,7 @@ const FloodSnowSource *FloodSnow_Source()
 	}
 
 	// the walls: each corner count checked, every place copied as it is (a level is hostile input: past the cap, the rest are left out)
-	if (AvPxBuildUpWalls.data() != wallsCopiedFrom || AvPxBuildUpWalls.size() != wallsCopied)
+	if (!FloodSnow_CopyHolds(wallsKey, AvPxBuildUpLevel, AvPxBuildUpWalls.data(), AvPxBuildUpWalls.size()))
 	{
 		wallViews.clear();
 
@@ -205,8 +205,10 @@ const FloodSnowSource *FloodSnow_Source()
 			wallViews.push_back(v);
 		}
 
-		wallsCopiedFrom = AvPxBuildUpWalls.data();
-		wallsCopied = AvPxBuildUpWalls.size();
+		wallsKey.level = AvPxBuildUpLevel;
+		wallsKey.address = AvPxBuildUpWalls.data();
+		wallsKey.length = AvPxBuildUpWalls.size();
+		wallsKey.made = true;
 	}
 
 	source.count = (int)views.size();
@@ -218,8 +220,8 @@ const FloodSnowSource *FloodSnow_Source()
 	source.wallCount = (int)wallViews.size();
 	source.walls = wallViews.data();
 
-	// the doorways' boxes (made once a level: copied again only when their number changes)
-	if (doorBoxViews.size() != AvPxBuildUpDoorBoxes.size())
+	// the doorways' boxes (made once a level: copied again only for a new list)
+	if (!FloodSnow_CopyHolds(doorBoxesKey, AvPxBuildUpLevel, AvPxBuildUpDoorBoxes.data(), AvPxBuildUpDoorBoxes.size()))
 	{
 		doorBoxViews.clear();
 
@@ -228,6 +230,11 @@ const FloodSnowSource *FloodSnow_Source()
 			const AvPxBuildUpDoorBox &b = AvPxBuildUpDoorBoxes[i];
 			doorBoxViews.push_back({ b.x0, b.y0, b.z0, b.x1, b.y1, b.z1 });
 		}
+
+		doorBoxesKey.level = AvPxBuildUpLevel;
+		doorBoxesKey.address = AvPxBuildUpDoorBoxes.data();
+		doorBoxesKey.length = AvPxBuildUpDoorBoxes.size();
+		doorBoxesKey.made = true;
 	}
 
 	source.doorBoxCount = (int)doorBoxViews.size();

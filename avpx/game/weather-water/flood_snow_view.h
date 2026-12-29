@@ -29,6 +29,24 @@
 
 #include "real_numbers.h"   // IsRealNumber: a place told to be a number by its bits before a cell is made of it (the game is built with /fp:fast)
 
+// THE KEY A COPY OF ONE OF THE BUILD-UP'S LISTS WAS MADE FOR (flood_snow_source.cpp: the walls' views, the doorways' boxes): the build-up's level number
+// (avpx_weather_buildup.h AvPxBuildUpLevel, moved on by every letting go of a level's build-up), the list's address and its length. The copy is made
+// again when any of the three differs, so a next level's list that lands at the same address with the same length is still copied anew: the address and
+// the length alone were not enough, as a freed list's address is handed out again
+struct FloodSnowListKey
+{
+	unsigned level = 0;
+	const void *address = nullptr;
+	size_t length = 0;
+	bool made = false;
+};
+
+// Whether a copy made for had is still the copy of the list as it is now (its level number, address and length): never before the first copy is made
+inline bool FloodSnow_CopyHolds(const FloodSnowListKey &had, unsigned level, const void *address, size_t length)
+{
+	return had.made && had.level == level && had.address == address && had.length == length;
+}
+
 // Caps: more than these is refused (nothing drawn), never half drawn
 static const int kFloodSnowMostModules = 1024;
 static const int kFloodSnowMostCellsAside = 512;

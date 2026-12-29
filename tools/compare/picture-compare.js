@@ -13,7 +13,10 @@
 //   - a difference picture: a pixel that is the same is the first picture's, at a quarter of its brightness; a pixel that differs is RED, or
 //     YELLOW when it differs by 8 or less in every colour.
 // It adds how far the differences go (how many pixels differ by 1-2, 3-8, 9-32, 33-128, 129-255) and the average difference over the whole
-// picture, out of 255 (the words compare-pictures.ps1 uses), so that a deviation can be read as it is. It judges nothing: whether a
+// picture, out of 255 (the words compare-pictures.ps1 uses), so that a deviation can be read as it is. And, on a line of its own, THE FAR PIXELS:
+// those more than 8 apart in some colour (the red ones of the difference picture), their share of the picture, and the LARGEST PATCH of them that
+// touch by a side, with its box and how many patches there are. A difference that is only a renderer's own way of rounding is small or thin (along
+// edges); a fault (a pass missing, a wrong picture) is a patch with an area, and the largest patch is what tells the two apart. It judges nothing: whether a
 // deviation matters is not the tool's to say. A move that is only meant to change the route (Direct3D 9 to Direct3D 9) has to read ZERO, and the
 // exit code says whether it does. Direct3D 9 against OpenGL will not read zero, and the numbers are what the tool is for there.
 //
@@ -42,6 +45,69 @@ const kBins = [[1, 2], [3, 8], [9, 32], [33, 128], [129, 255]];   // how far a p
 // ------------------------------------------------------------------------------------------------------------------------------------------
 // TWO PICTURES
 
+// THE FAR PIXELS' PATCHES. far: one byte a pixel, 1 where the pixel is far (more than 8 apart in some colour). Pixels that touch by a side are one
+// patch: never by a corner alone, and never the last pixel of a row with the first of the next. Each far pixel is put on the stack once (it is
+// marked as it is put there), so the stack never holds more than the far pixels there are, and no pixel is walked twice. Gives how many patches
+// there are and the largest, its pixels and its box; of patches of one size, the first in the picture's order (rows from the top, each from the left).
+// far is used up (its pixels are marked)
+function patchesOf(far, width, height, count) {
+  const stack = new Int32Array(Math.max(1, count));
+  let patches = 0;
+  let largest = null;
+
+  for (let start = 0; start < far.length; start++) {
+    if (far[start] !== 1) {
+      continue;
+    }
+
+    patches++;
+
+    let depth = 0;
+    let size = 0;
+    const box = { left: width, right: -1, top: height, bottom: -1 };
+    const push = (i) => {
+      far[i] = 2;
+      stack[depth++] = i;
+    };
+
+    push(start);
+
+    while (depth > 0) {
+      const i = stack[--depth];
+      const x = i % width;
+      const y = (i - x) / width;
+
+      size++;
+      box.left = Math.min(box.left, x);
+      box.right = Math.max(box.right, x);
+      box.top = Math.min(box.top, y);
+      box.bottom = Math.max(box.bottom, y);
+
+      if (x > 0 && far[i - 1] === 1) {
+        push(i - 1);
+      }
+
+      if (x + 1 < width && far[i + 1] === 1) {
+        push(i + 1);
+      }
+
+      if (y > 0 && far[i - width] === 1) {
+        push(i - width);
+      }
+
+      if (y + 1 < height && far[i + width] === 1) {
+        push(i + width);
+      }
+    }
+
+    if (!largest || size > largest.pixels) {
+      largest = { pixels: size, box };
+    }
+  }
+
+  return { patches, largest };
+}
+
 // What differs between two pictures of the same size. Colours are compared as red, green and blue; an RGBA picture's alpha is left out.
 function comparePictures(a, b) {
   if (a.width !== b.width || a.height !== b.height) {
@@ -51,7 +117,8 @@ function comparePictures(a, b) {
   const pixels = a.width * a.height;
   const picture = Buffer.alloc(pixels * 3);
   const bins = kBins.map(() => 0);
-  const found = { pixels, differing: 0, largest: 0, box: null, drawnA: 0, drawnB: 0, bins, totalApart: 0, picture };
+  const far = new Uint8Array(pixels);   // (1: a far pixel, more than 8 apart in some colour; for its patches)
+  const found = { pixels, differing: 0, largest: 0, box: null, drawnA: 0, drawnB: 0, bins, totalApart: 0, picture, far: 0, patches: 0, largestPatch: null };
   let left = a.width;
   let right = -1;
   let top = a.height;
@@ -92,6 +159,11 @@ function comparePictures(a, b) {
     picture[i * 3 + 1] = most <= 8 ? 255 : 0;
     picture[i * 3 + 2] = 0;
 
+    if (most > 8) {
+      far[i] = 1;
+      found.far++;
+    }
+
     const x = i % a.width;
     const y = (i - x) / a.width;
 
@@ -103,6 +175,13 @@ function comparePictures(a, b) {
 
   if (found.differing > 0) {
     found.box = { left, right, top, bottom };
+  }
+
+  if (found.far > 0) {
+    const patched = patchesOf(far, a.width, a.height, found.far);
+
+    found.patches = patched.patches;
+    found.largestPatch = patched.largest;
   }
 
   found.average = found.totalApart / (pixels * 3);
@@ -243,6 +322,9 @@ function compareSets(setA, setB, options) {
     row.drawnB = found.drawnB;
     row.bins = found.bins;
     row.average = found.average;
+    row.far = found.far;
+    row.patches = found.patches;
+    row.largestPatch = found.largestPatch;
     row.names = `${nameA} vs ${nameB}`;
     row.sides = [nameA, nameB];
     row.status = found.differing > 0 ? 'DIFFERENT' : 'SAME';
@@ -282,6 +364,15 @@ function formatReport(setA, setB, rows, options) {
       out.push(`render compare: ${where} (${row.names}): ${row.differing} of ${row.pixels} pixels differ, largest difference ${row.largest}, ` +
         `box x ${box.left}-${box.right} y ${box.top}-${box.bottom}; pixels drawn: ${row.sides[0]} ${row.drawnA}, ${row.sides[1]} ${row.drawnB}`);
       out.push(`  how far: ${kBins.map((bin, i) => `${bin[0]}-${bin[1]}: ${row.bins[i]}`).join(', ')}; average difference over the whole picture ${row.average.toFixed(4)} of 255`);
+
+      if (row.far > 0) {
+        const patch = row.largestPatch;
+
+        out.push(`  far pixels (more than 8 apart in a colour): ${row.far} of ${row.pixels}, a share of ${(row.far / row.pixels).toFixed(6)}; the largest patch of them that touch ` +
+          `by a side: ${patch.pixels} pixels, box x ${patch.box.left}-${patch.box.right} y ${patch.box.top}-${patch.box.bottom} (${row.patches} patches in all)`);
+      } else {
+        out.push(`  far pixels (more than 8 apart in a colour): 0 of ${row.pixels}; no patch`);
+      }
 
       if (row.differencePicture) {
         out.push(`  difference picture: ${row.differencePicture}`);

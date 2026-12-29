@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "fluid_minimap.h"
+#include "flood_snow_view.h"   // FloodSnowListKey: the copies' key (the build-up's level number with a list's address and length)
 
 // One of the game's source files as text, found from this file's own place, with Windows line ends made plain. A file that can't be read is empty, and the checks on it fail
 static std::string ReadSourceFile(char const *name)
@@ -52,6 +53,34 @@ static void Check(bool good, std::string const &what)
 	{
 		checksFailed++;
 	}
+}
+
+// whether a source's text holds a line, and how many times
+static bool Has(std::string const &text, char const *line)
+{
+	return text.find(line) != std::string::npos;
+}
+
+static int CountOf(std::string const &text, char const *line)
+{
+	int count = 0;
+	size_t const length = std::string(line).size();
+
+	for (size_t at = text.find(line); length > 0 && at != std::string::npos; at = text.find(line, at + length))
+	{
+		count++;
+	}
+
+	return count;
+}
+
+// the text of a function of a source, from its first line to its closing brace at the line's start (empty when it isn't there)
+static std::string FunctionOf(std::string const &text, char const *firstLine)
+{
+	size_t const start = text.find(firstLine);
+	size_t const end = start == std::string::npos ? std::string::npos : text.find("\n}\n", start);
+
+	return end == std::string::npos ? std::string() : text.substr(start, end - start);
 }
 
 // the most pixels a cell any number of columns gives, worked out here the long way, for the rule's own answer to be held to
@@ -319,6 +348,110 @@ int main()
 		Check(shader.find("float place = 14.0f - (at.y * 3.0f + at.x);") != std::string::npos
 			&& shader.find("return Label.x > 0.5f && at.x >= 0.0f && at.y >= 0.0f && at.x < 3.0f && at.y < 5.0f && fmod(floor(Label.x / exp2(place)), 2.0f) > 0.5f;") != std::string::npos
 			&& shader.find("float4 Label : register(c8);") != std::string::npos, "snowCardCheck.psh reads the dots by the same sum, from c8");
+	}
+
+	printf("the weather's card passes and views are drawn only on a frame that drew a view of the level\n");
+	{
+		// THE MENU'S FRAME: the little map was drawn over a menu page, the last level's water on its panels, with no level running. The weather's block is in
+		// the frame's last drawing, which a menu page's frame has too, so the block asks, once for all of it, whether a view of the level was drawn this frame:
+		// a mark set where every view of the level begins (D3D_DrawBackdrop) and cleared as every frame begins, so nothing has to remember to clear it
+		std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+		size_t const at = render.find("\tif (toyFinalFlush && levelViewDrawnThisFrame && !EchoSense_IsShowing())");
+		size_t const end = at == std::string::npos ? std::string::npos : render.find("\tEditorFillForTheWorld(false);", at);
+		std::string const block = end == std::string::npos ? std::string() : render.substr(at, end - at);
+		char const *const calls[] = { "AvPxFall_DrawOnCard();", "AvPxWater_DrawOnCard();", "AvPxSnowCard_Step();", "AvPxSnowAlphaTest_PaintTheLevelRed();",
+			"AvPxFloodSnow_DrawOnCard();", "AvPxWaterColumn_DrawOnCard();", "AvPxSnowAlphaTest_KeepTheFrame();", "HeightFog_DrawOnCard(SkyLook_Colour());",
+			"AvPxRain_DrawOnCard();", "AvPxDrips_DrawOnCard();", "AvPxSnowCard_DrawCheck();" };
+		bool everyOneInside = !block.empty();
+
+		for (char const *call : calls)
+		{
+			everyOneInside = everyOneInside && Has(block, call) && CountOf(render, call) == 1;
+		}
+
+		Check(at != std::string::npos && CountOf(render, "levelViewDrawnThisFrame && !EchoSense_IsShowing()") == 1,
+			"SOURCE: the weather's block asks once whether a view of the level was drawn this frame");
+		Check(everyOneInside, "SOURCE: every card pass and view of the weather (the falls, the water, the card's step and read, the flood, the columns, the fog, the rain, the drips, the little map) is in that block, and called nowhere else in the file");
+
+		std::string const begun = FunctionOf(render, "void ThisFramesRenderingHasBegun()");
+		std::string const backdrop = FunctionOf(render, "void D3D_DrawBackdrop(void)");
+
+		Check(Has(begun, "\tlevelViewDrawnThisFrame = false;") && Has(backdrop, "{\n\tlevelViewDrawnThisFrame = true;") && CountOf(render, "levelViewDrawnThisFrame = true;") == 1
+			&& CountOf(render, "levelViewDrawnThisFrame = false;") == 2,
+			"SOURCE: the mark is cleared as every frame begins and set only where a view of the level begins (and at its declaration, false)");
+
+		// THE EYE, asked before it is read: Global_VDB_Ptr is 0 until a level's view is made, and a draw that reads it does not lean on another having run first
+		std::string const flood = FunctionOf(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "void AvPxFloodSnow_DrawOnCard()");
+		std::string const drips = FunctionOf(render, "void AvPxDrips_DrawOnCard()");
+		size_t const floodAsks = flood.find("|| !Global_VDB_Ptr"), floodReads = flood.find("Global_VDB_Ptr->");
+		size_t const dripsAsks = drips.find("|| !Global_VDB_Ptr"), dripsReads = drips.find("Global_VDB_Ptr->");
+
+		Check(floodAsks != std::string::npos && floodReads != std::string::npos && floodAsks < floodReads && flood.find("return;", floodAsks) < floodReads,
+			"SOURCE: the flood's draw returns with no eye before it reads the eye");
+		Check(dripsAsks != std::string::npos && dripsReads != std::string::npos && dripsAsks < dripsReads && drips.find("return;", dripsAsks) < dripsReads,
+			"SOURCE: the drips return with no eye before they read the eye");
+	}
+
+	printf("the weather's state is let go of at the level's end, and each maker starts from that\n");
+	{
+		// HELD, the menus kept the last level's build-up, its cut's meshes, the card's pictures and the flood's buffers until the next level made its own. The
+		// level's end now lets go of all four (each list emptied with its memory, each picture and buffer released), and each maker starts by the same letting go
+		std::string const system = FunctionOf(ReadSourceFile("avpx/game/levels/system.cpp"), "int Destroy_CurrentEnvironment(void)");
+		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+		std::string const roofs = ReadSourceFile("avpx/game/weather-water/avpx_rain_roofs_level.cpp");
+		std::string const letGo = FunctionOf(buildUp, "void AvPxWeather_LetGoOfTheLevel()");
+		size_t const forget = system.find("\tAvPxData_ForgetLevel();"), weather = system.find("\tAvPxWeather_LetGoOfTheLevel();"), modulesGo = system.find("\tDeallocateModules();");
+
+		Check(forget != std::string::npos && weather != std::string::npos && modulesGo != std::string::npos && forget < weather && weather < modulesGo,
+			"SOURCE: the level's end lets the weather go, after AvPx's tables and before the level's modules");
+		Check(Has(letGo, "AvPxSnowCard_LetGo()") && Has(letGo, "AvPxFloodSnow_LetGo()") && Has(letGo, "AvPxSnowCut_LetGo()") && Has(letGo, "AvPxSkyVolumes_LetGo()")
+			&& Has(letGo, "AvPxBuildUp_LetGo()") && Has(letGo, "LogString(\"AvPx weather: the level's end let go of \""),
+			"SOURCE: it lets go of the card's pictures, the flood's buffers, the cut, the sky's volumes and the build-up, and says how much in the log");
+		Check(Has(FunctionOf(buildUp, "void AvPxBuildUp_Make()"), "{\n\t// the last level's build-up let go of") && Has(FunctionOf(buildUp, "void AvPxBuildUp_Make()"), "\n\tAvPxBuildUp_LetGo();\n")
+			&& Has(FunctionOf(roofs, "void AvPxSnowCut_Make()"), "{\n\tAvPxSnowCut_LetGo();") && Has(FunctionOf(roofs, "void AvPxSkyVolumes_Build()"), "{\n\tAvPxSkyVolumes_LetGo();"),
+			"SOURCE: the build-up's, the cut's and the sky volumes' makers each start by letting go");
+		Check(!Has(buildUp, "AvPxBuildUpModules.clear();") && !Has(buildUp, "AvPxBuildUpFloors.clear();") && !Has(roofs, "AvPxWaterSurfaceCorners.clear();") && !Has(roofs, "AvPxSnowCutCorners.clear();")
+			&& Has(buildUp, "AvPxLetGoOf(AvPxBuildUpModules)") && Has(roofs, "AvPxLetGoOf(AvPxWaterSurfaceCorners)"),
+			"SOURCE: the largest lists are let go of with their memory, never only cleared (a cleared list keeps its room)");
+		Check(Has(FunctionOf(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "long long AvPxSnowCard_LetGo()"), "\tReleaseAll(card);\n")
+			&& Has(FunctionOf(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "long long AvPxFloodSnow_LetGo()"), "\tReleaseAll();\n"),
+			"SOURCE: the card's and the flood's let go of everything they made, by their own release of all");
+	}
+
+	printf("a copy kept of one of the build-up's lists is made again for a next level's list, even at the same address and length\n");
+	{
+		// THE COPIES' KEY (flood_snow_view.h FloodSnowListKey): the walls' views and the doorways' boxes were copied again only for a new address and length (the
+		// boxes only for a new length), so a next level's list landing where the last one's was, with as many, kept the last level's copy. The build-up's level
+		// number, moved on by every letting go, is now in the key
+		FloodSnowListKey key;
+
+		Check(!FloodSnow_CopyHolds(key, 0, nullptr, 0), "no copy made yet: none holds, even of an empty list");
+
+		std::vector<int> list(5, 1);   // a level's list
+		unsigned level = 1;
+
+		key.level = level;
+		key.address = list.data();
+		key.length = list.size();
+		key.made = true;
+		Check(FloodSnow_CopyHolds(key, level, list.data(), list.size()), "the same level's list, unchanged: the copy holds");
+
+		int const *const where = list.data();
+
+		level++;   // (the level let go of, the next one's list made in the same room)
+		list.assign(5, 2);
+		Check(list.data() == where && list.size() == 5, "the next level's list lands at the same address with the same length (the case asked)");
+		Check(!FloodSnow_CopyHolds(key, level, list.data(), list.size()), "and its copy is made anew: the level number has moved on");
+		Check(!FloodSnow_CopyHolds(key, key.level, list.data(), 6) && !FloodSnow_CopyHolds(key, key.level, nullptr, list.size()), "a list of another length, or at another address, is copied anew too");
+
+		std::string const source = ReadSourceFile("avpx/game/weather-water/flood_snow_source.cpp");
+		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+
+		Check(Has(source, "if (!FloodSnow_CopyHolds(wallsKey, AvPxBuildUpLevel, AvPxBuildUpWalls.data(), AvPxBuildUpWalls.size()))")
+			&& Has(source, "if (!FloodSnow_CopyHolds(doorBoxesKey, AvPxBuildUpLevel, AvPxBuildUpDoorBoxes.data(), AvPxBuildUpDoorBoxes.size()))")
+			&& !Has(source, "wallsCopiedFrom") && !Has(source, "if (doorBoxViews.size() != AvPxBuildUpDoorBoxes.size())"),
+			"SOURCE: the walls' views and the doorways' boxes are copied again unless the copy holds for the level number, the address and the length");
+		Check(Has(FunctionOf(buildUp, "long long AvPxBuildUp_LetGo()"), "\tAvPxBuildUpLevel++;"), "SOURCE: every letting go of the build-up moves the level number on");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

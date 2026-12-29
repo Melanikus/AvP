@@ -1503,10 +1503,9 @@ void LoadStrategy_FaceHugger(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(CurveRadius)
 	COPYELEMENT_LOAD(CurveLength)
 	COPYELEMENT_LOAD(CurveTimeOut)
-	if(huggerStatusPointer->CurveLength <= 0)
+	if(Save_CurveIsMadeAgain(huggerStatusPointer->CurveLength))
 	{
-		//the length gets divided by, so this makes the facehugger work out a new curve
-		Save_NoteRefused("a curve with no length");
+		//the length gets divided by, so this makes the facehugger work out a new curve (save_checks.h: 0, as one starts, is left as it was; under 0 is refused)
 		huggerStatusPointer->CurveTimeOut = 0;
 	}
 	COPYELEMENT_LOAD(jumping)

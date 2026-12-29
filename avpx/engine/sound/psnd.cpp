@@ -798,7 +798,10 @@ void Load_SoundState(int* soundHandle)
 		Sound_Stop(*soundHandle);
 	}
 
-	//check the size, and take the name with its length (save_checks.h: Save_TakeNameFillingBlock). A handle with no sound playing is saved as a bare header, so this is the usual way out
+	//a handle with no sound playing is saved as a bare header: nothing to start again, and it is no refusal (save_checks.h: Save_SoundBlockHoldsNoSound)
+	if(Save_SoundBlockHoldsNoSound(block->header.size, (int)sizeof(SAVE_BLOCK_HEADER))) return;
+
+	//check the size, and take the name with its length (save_checks.h: Save_TakeNameFillingBlock)
 	if(!Save_TakeNameFillingBlock(block->header.size, sizeof(*block), &block->fileNameLength, (const char*)(block+1), &name)) return;
 
 	soundIndex = GetSoundIndexFromNameAndIndex(name, block->soundIndex);
