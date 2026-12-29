@@ -154,39 +154,47 @@ int main()
 	{
 		float const noNumber = std::numeric_limits<float>::quiet_NaN();
 		// a place: it has a ground, its share of the rain, the most it holds (its room), its ground's y (y down); the card's Cells numbers
-		float const floorUnderARoof[4] = { 1.0f, 0.0f, 2847.0f, -376.0f }, yard[4] = { 1.0f, 1.0f, 10000.0f, 250.0f };
+		float const floorUnderARoof[4] = { 1.0f, 0.0f, 2847.0f, -376.0f }, yard[4] = { 1.0f, 1.0f, 10000.0f, 250.0f }, threeMetreRoom[4] = { 1.0f, 0.0f, 3000.0f, 0.0f };
 		float now[4];
 		auto Is = [&now](float a, float b, float c, float d) { return now[0] == a && now[1] == b && now[2] == c && now[3] == d; };
 
-		AvPxMovers_GroundNow(floorUnderARoof, -1576.0f, now);
-		Check(Is(1.0f, 0.0f, 1647.0f, -1576.0f), "a door's sloped panel 1.2 m over a floor under a roof: the floor's ground is the panel's, and its room 1.2 m less");
-		AvPxMovers_GroundNow(yard, -950.0f, now);
+		AvPxMovers_GroundNow(floorUnderARoof, -1576.0f, 0.0f, now);
+		Check(Is(1.0f, 0.0f, 1647.0f, -1576.0f), "a door's sloped panel 1.2 m over a dry floor under a roof: the floor's ground is the panel's, and its room 1.2 m less");
+		AvPxMovers_GroundNow(yard, -950.0f, 0.0f, now);
 		Check(Is(1.0f, 1.0f, 8800.0f, -950.0f), "the same panel 1.2 m over a yard under the sky: the yard's ground rises 1.2 m");
-		AvPxMovers_GroundNow(yard, 250.0f, now);
+		AvPxMovers_GroundNow(yard, 250.0f, 0.0f, now);
 		bool const atTheFloor = Is(1.0f, 1.0f, 10000.0f, 250.0f);
-		AvPxMovers_GroundNow(yard, 900.0f, now);
+		AvPxMovers_GroundNow(yard, 900.0f, 0.0f, now);
 		Check(atTheFloor && Is(1.0f, 1.0f, 10000.0f, 250.0f), "a top at the floor, or under it: the place keeps its own ground");
-		AvPxMovers_GroundNow(floorUnderARoof, -3300.0f, now);
-		Check(Is(1.0f, 0.0f, 2847.0f, -376.0f), "a top over the roof (past the room): not this place's, it keeps its own (the roof's place takes it)");
-		AvPxMovers_GroundNow(yard, 250.0f - 3500.0f, now);
-		bool const past = Is(1.0f, 1.0f, 10000.0f, 250.0f);
-		AvPxMovers_GroundNow(yard, 250.0f - 3000.0f, now);
-		Check(past && Is(1.0f, 1.0f, 7000.0f, -2750.0f), "a top 3.5 m over the yard (a palm's leaves): a canopy, no ground; 3 m over it: ground, the reach's end");
-		AvPxMovers_GroundNow(yard, 1.0e30f, now);
+		AvPxMovers_GroundNow(yard, 250.0f - 3500.0f, 0.0f, now);
+		Check(Is(1.0f, 1.0f, 6500.0f, -3250.0f), "a door 3.5 m tall standing on its sill over a yard: the ground rises 3.5 m, the doorway is dammed (no reach: what is ground is the movers' list's to say)");
+		AvPxMovers_GroundNow(floorUnderARoof, -3224.0f, 0.0f, now);
+		bool const pastByOne = Is(1.0f, 0.0f, 0.0f, -3223.0f);
+		AvPxMovers_GroundNow(floorUnderARoof, -3300.0f, 0.0f, now);
+		Check(pastByOne && Is(1.0f, 0.0f, 0.0f, -3223.0f), "a door whose top lies 1 mm, or 77 mm, past its room's cover: the ground raised to the cover, the room nothing: the doorway is shut");
+		AvPxMovers_GroundNow(threeMetreRoom, -2000.0f, 1500.0f, now);
+		bool const keeps = Is(1.0f, 0.0f, 1500.0f, -2000.0f);
+		AvPxMovers_GroundNow(threeMetreRoom, -3500.0f, 400.0f, now);
+		Check(keeps && Is(1.0f, 0.0f, 400.0f, -3000.0f), "a top rising 2 m under 1.5 m of water in a 3 m room: the room is kept at the 1.5 m the place holds, so the card cuts none of it; a door as tall as the room over 400 mm keeps those 400 mm");
+		AvPxMovers_GroundNow(threeMetreRoom, -2000.0f, noNumber, now);
+		bool const noWater = Is(1.0f, 0.0f, 1000.0f, -2000.0f);
+		AvPxMovers_GroundNow(threeMetreRoom, -2000.0f, 9000.0f, now);
+		Check(noWater && Is(1.0f, 0.0f, 3000.0f, -2000.0f), "water that is no number is none; water past the level's room is held to that room as it is read");
+		AvPxMovers_GroundNow(yard, 1.0e30f, 0.0f, now);
 		bool const none = Is(1.0f, 1.0f, 10000.0f, 250.0f);
-		AvPxMovers_GroundNow(yard, noNumber, now);
+		AvPxMovers_GroundNow(yard, noNumber, 0.0f, now);
 		Check(none && Is(1.0f, 1.0f, 10000.0f, 250.0f), "no top (the picture's 1.0e30) or a top that is no number: the yard keeps its ground");
 		float const emptyRow[4] = { 0.0f, 0.0f, -1.0f, 0.0f }, noGround[4] = { 0.0f, 1.0f, 10000.0f, 250.0f }, badGround[4] = { 1.0f, 1.0f, 10000.0f, noNumber }, badRoom[4] = { 1.0f, 0.0f, noNumber, -376.0f };
-		AvPxMovers_GroundNow(emptyRow, -500.0f, now);
+		AvPxMovers_GroundNow(emptyRow, -500.0f, 0.0f, now);
 		bool const empty = Is(0.0f, 0.0f, -1.0f, 0.0f);
-		AvPxMovers_GroundNow(noGround, -500.0f, now);
+		AvPxMovers_GroundNow(noGround, -500.0f, 0.0f, now);
 		bool const ghost = Is(0.0f, 1.0f, 10000.0f, 250.0f);
-		AvPxMovers_GroundNow(badGround, -500.0f, now);
+		AvPxMovers_GroundNow(badGround, -500.0f, 0.0f, now);
 		bool const bad = Is(0.0f, 0.0f, -1.0f, 0.0f);
-		AvPxMovers_GroundNow(badRoom, -500.0f, now);
+		AvPxMovers_GroundNow(badRoom, -500.0f, 0.0f, now);
 		bool const badToo = Is(0.0f, 0.0f, -1.0f, 0.0f);
 		float const endless[4] = { 1.0f, 1.0f, std::numeric_limits<float>::infinity(), 250.0f };
-		AvPxMovers_GroundNow(endless, -500.0f, now);
+		AvPxMovers_GroundNow(endless, -500.0f, 0.0f, now);
 		Check(empty && ghost && bad && badToo && Is(0.0f, 0.0f, -1.0f, 0.0f), "an empty row's cell and a place with no ground kept as they are; a ground or a room that is no number, or endless: the cell refused whole, written as no cell");
 	}
 

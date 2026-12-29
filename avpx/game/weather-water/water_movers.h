@@ -280,18 +280,17 @@ inline double AvPxMovers_Share(double const shares[kAvPxMoverLines])
 // a roof raises the roof's place, never the floor under it). Then every place's cells (has a ground, its share of the rain, the most it holds, its ground's
 // y: the card's Cells picture) are made again for the frame with its ground the HIGHER of the level's and that top, and its room less the rise: a sloped door
 // across a doorway is a ramp of ground, the flood climbs it as it climbs any floor and stands below its crest; when the door moves away the place reads the
-// level's ground again and the water goes through. The water is kept as a DEPTH over the ground, so water standing where a ground rises rides up with it:
-// nothing is made or lost; where that leaves more than the room holds, the place sends as any other and takes nothing until it drains (water_step.h A CELL
-// THAT IS FULL REFUSES). A top counts for a place only when it lies over the place's floor, within its room, and within kAvPxMoversTopReach of the floor
-// (a palm's leaves 5 m over a yard are a canopy, not a ground): the reach is the drawing's own (water_level_read.h kAvPxLevelPoolUnder), so the step and the
-// one surface read the same grounds. level and now: has, share, most, ground (y, mm, y down); top: the top picture's number, world y, mm (the card clears it
-// to 1.0e30 each frame: at or past kAvPxMoversTopNone there is none). A level's cell with a number that is none, or past any a picture holds (1.0e30 either
+// level's ground again and the water goes through. The water is kept as a DEPTH over the ground, so water standing where a ground rises rides up with it.
+// WHICH FACES ARE GROUND is the movers' list's to say (water_movers_list.h: a face standing on or near its floor; a canopy high over it is not drawn), so a
+// door of any height that stands on its sill dams. A top at or past the cover over the place (a door as tall as its room) raises the ground to the cover: the
+// room is then nothing, and the doorway is shut. NOTHING IS LOST: the room is never less than the water the place holds now (depth), so the card, which holds
+// each place's water to its room, never cuts it; a place left holding more than its room sends as any other and takes nothing until it drains (water_step.h
+// A CELL THAT IS FULL REFUSES). level and now: has, share, most, ground (y, mm, y down); top: the top picture's number, world y, mm (the card clears it to
+// 1.0e30 each frame: at or past kAvPxMoversTopNone there is none); depth: the place's water now, mm (held to 0 .. the level's room as it is read). A level's cell with a number that is none, or past any a picture holds (1.0e30 either
 // way), is refused whole: it is written as no cell (nothing, nothing, the empty row's mark -1, nothing), so no pass ever reads a bad number from it.
 // snowCardCellsNow.psh holds these sums line for line.
 float const kAvPxMoversTopNone = 1.0e29f;
-float const kAvPxMoversTopReach = 3000.0f;   // mm (water_level_read.h kAvPxLevelPoolUnder)
-
-inline void AvPxMovers_GroundNow(float const level[4], float top, float now[4])
+inline void AvPxMovers_GroundNow(float const level[4], float top, float depth, float now[4])
 {
 	bool sound = true;
 
@@ -321,7 +320,9 @@ inline void AvPxMovers_GroundNow(float const level[4], float top, float now[4])
 
 	float const rise = level[3] - top;   // mm the ground rises (y down)
 
-	if (!(rise > 0.0f) || rise > kAvPxMoversTopReach || rise > level[2])
+	(void)depth;   // (the rows first)
+
+	if (!(rise > 0.0f) || rise > 3000.0f || rise > level[2])
 	{
 		return;
 	}

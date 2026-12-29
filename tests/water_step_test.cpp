@@ -1249,7 +1249,7 @@ int main()
 			{
 				float const level[4] = { 1.0f, 1.0f, 10000.0f, 0.0f };
 				float now[4];
-				AvPxMovers_GroundNow(level, shut ? -500.0f * (float)(i - 9) : 1.0e30f, now);
+				AvPxMovers_GroundNow(level, shut ? -500.0f * (float)(i - 9) : 1.0e30f, 0.0f, now);
 				line.ground[i] = now[3];
 			}
 			double const put = Water(line);
@@ -1275,7 +1275,7 @@ int main()
 		double const before = Water(pool);
 		float const level[4] = { 1.0f, 1.0f, 10000.0f, 0.0f };
 		float now[4];
-		AvPxMovers_GroundNow(level, -300.0f, now);
+		AvPxMovers_GroundNow(level, -300.0f, 400.0f, now);
 		pool.ground[5] = now[3];
 		pool.ground[6] = now[3];
 		double const raised = Water(pool);

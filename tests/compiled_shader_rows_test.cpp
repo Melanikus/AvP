@@ -3401,22 +3401,24 @@ int main()
 			// floor to past the reach and the room (now and then none, or not a number)
 			float level[4] = { Chance() < 0.08f ? 0.0f : 1.0f, Chance() < 0.5f ? 1.0f : 0.0f, Chance() < 0.08f ? -1.0f : floorf(500.0f + 9500.0f * Chance()), floorf(-8000.0f + 16000.0f * Chance()) };
 			float const roll = Chance();
-			float top = roll < 0.08f ? 1.0e30f : (roll < 0.12f ? noNumber : floorf(level[3] + 500.0f - 5000.0f * Chance()));
+			float top = roll < 0.08f ? 1.0e30f : (roll < 0.12f ? noNumber : floorf(level[3] + 500.0f - 12000.0f * Chance()));
+			float const water = t % 29 == 28 ? noNumber : floorf(level[2] * 1.2f * Chance());   // (the water there now: any, now and then past the room, or no number)
 
 			if (t % 37 == 36) { level[3] = noNumber; }
 			if (t % 41 == 40) { level[2] = noNumber; }
 			if (t % 43 == 42) { level[0] = noNumber; }
 
 			float now[4], wrong[4];
-			AvPxMovers_GroundNow(level, top, now);
+			AvPxMovers_GroundNow(level, top, water, now);
 			// (the wrong scene: the top read 1 m lower, which raises other places and by other heights)
-			AvPxMovers_GroundNow(level, top + 1000.0f, wrong);
+			AvPxMovers_GroundNow(level, top + 1000.0f, water, wrong);
 
-			ListingSample const pictures = [&level, top](int sampler, float, float, float out[4])
+			ListingSample const pictures = [&level, top, water](int sampler, float, float, float out[4])
 			{
 				out[0] = out[1] = out[2] = out[3] = 0.0f;
 				if (sampler == 0) { for (int k = 0; k < 4; k++) { out[k] = level[k]; } }
 				if (sampler == 1) { out[0] = top; }
+				if (sampler == 2) { out[0] = water; }
 			};
 
 			for (int hard = 0; hard < 2; hard++)
@@ -3457,7 +3459,7 @@ int main()
 			}
 		}
 
-		Check(have && tries == 1200 && apart == 0 && raised > 200, Num((double)tries, 0) + " places, both readings, tops under, over and past their floors and rooms, none or not a number, places that are no place: the code writes the sums' four numbers ("
+		Check(have && tries == 1200 && apart == 0 && raised > 200, Num((double)tries, 0) + " places, both readings, tops under, over and past their floors and rooms, none or not a number, any water there, places that are no place: the code writes the sums' four numbers ("
 			+ Num((double)raised, 0) + " raised)" + (first.empty() ? std::string() : "; first apart " + first));
 		Check(have && wrongApart > 200, "and the row can fail: the sums of the top read 1 m lower differ from the code at " + Num((double)wrongApart, 0));
 	}
