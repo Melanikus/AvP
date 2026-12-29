@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -685,6 +686,133 @@ int main()
 		      !AvPxFaces_WallAlongWay(2, out, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, nullptr) && !AvPxFaces_WallAlongWay(2, nullptr, y, 1000.0, 0.0, 1.0, 0.0, 1000.0, 500.0, 1.0, 0.0, &kept) &&
 		      kept.pieces == 7,
 		      "no pieces, more than a wall has, a piece, a place or a way that is no number, nowhere to write, no list: no wall, and nothing is written");
+	}
+
+	printf("The risers the field carries (a join between two floors' edges is kept only where the field passes water between their places):\n");
+	{
+		// THE ONE QUESTION
+		auto const never = [](int32_t, int32_t) { return (int)kAvPxRiserWayNone; };
+		auto const always = [](int32_t, int32_t) { return (int)kAvPxRiserWayLevel; };
+		auto const fallsDown = [](int32_t, int32_t) { return (int)kAvPxRiserWayFall; };
+
+		Check(AvPxRiser_Kind(5, 5, never) == kAvPxRiserOnePlace, "both edges in one place (a tread and the next, a kerb): laid, whatever the table says");
+		Check(AvPxRiser_Kind(5, 9, always) == kAvPxRiserLevel && AvPxRiser_Kind(5, 9, never) == kAvPxRiserNoWay, "two places: laid where the table passes water between them as level ground, not laid where it passes none");
+		Check(AvPxRiser_Kind(5, 9, fallsDown) == kAvPxRiserFall && !AvPxRiser_IsLaid(kAvPxRiserFall),
+			"two places the table passes water between as a FALL: not laid: the upper edge stays a brink and the fall hangs from it (a join there showed the lower floor's water up the wall)");
+		Check(AvPxRiser_Kind(-1, 9, always) == kAvPxRiserNoPlace && AvPxRiser_Kind(5, -1, always) == kAvPxRiserNoPlace, "an edge with no place carries no water: not laid");
+		Check(AvPxRiser_IsLaid(kAvPxRiserOnePlace) && AvPxRiser_IsLaid(kAvPxRiserLevel) && !AvPxRiser_IsLaid(kAvPxRiserNoWay) && !AvPxRiser_IsLaid(kAvPxRiserNoPlace), "laid: one place, or passed; nothing else");
+
+		// A MESH: a street (y 0, x 0..1000) and a roof over the next cell (y -5000, x 1000..2000), their edges on one another at x 1000, joined by the
+		// builder with a face of two triangles, its front toward the low side (the street). And a second join further along z, a stair's riser (300 mm)
+		Mesh m;
+		auto const quad = [&m](float x0, float z0, float x1, float z1, float y)
+		{
+			uint32_t const first = (uint32_t)m.corners.size();
+
+			m.corners.push_back({ x0, y, z0, 0 });
+			m.corners.push_back({ x1, y, z0, 0 });
+			m.corners.push_back({ x1, y, z1, 0 });
+			m.corners.push_back({ x0, y, z1, 0 });
+
+			for (uint32_t i : { 0u, 2u, 1u, 0u, 3u, 2u })
+			{
+				m.indices.push_back(first + i);
+			}
+		};
+
+		quad(0.0f, 0.0f, 1000.0f, 1000.0f, 0.0f);          // 0..3: the street, a place 1
+		quad(1000.0f, 0.0f, 2000.0f, 1000.0f, -5000.0f);   // 4..7: the roof 5 m over the next cell, a place 2
+		quad(0.0f, 2000.0f, 1000.0f, 3000.0f, 0.0f);       // 8..11: a tread, a place 3
+		quad(1000.0f, 2000.0f, 2000.0f, 3000.0f, -300.0f); // 12..15: the next tread 300 mm up, a place 4
+
+		size_t const floors = m.indices.size();
+
+		// the two joins: the street's edge (corners 1, 2 at x 1000) under the roof's (4, 7); the tread's (9, 10) under the next tread's (12, 15)
+		for (uint32_t i : { 1u, 4u, 2u, 2u, 4u, 7u, 9u, 12u, 10u, 10u, 12u, 15u })
+		{
+			m.indices.push_back(i);
+		}
+
+		// the place of an edge: which side of x 1000 the probe is on, and which pair of floors by z
+		auto const placeOfEdge = [](double x, double z, double, uint32_t) -> int32_t { return z < 1500.0 ? (x < 1000.0 ? 1 : 2) : (x < 1000.0 ? 3 : 4); };
+		// the table: the two treads pass water; the street and the roof pass none
+		auto const stairOnly = [](int32_t a, int32_t b) { return ((a == 3 && b == 4) || (a == 4 && b == 3)) ? (int)kAvPxRiserWayLevel : (int)kAvPxRiserWayNone; };
+
+		AvPxRiserStats stats;
+		std::vector<uint32_t> kept = m.indices;
+
+		AvPxRiser_KeepTheCarried(m.corners, &kept, placeOfEdge, stairOnly, &stats);
+		Check(stats.risers == 2 && stats.byKind[kAvPxRiserLevel] == 1 && stats.byKind[kAvPxRiserNoWay] == 1 && stats.trianglesDropped == 2,
+			"a roof's edge over a street's edge with no water passed between them is NOT joined; a stair's riser the table passes water over IS");
+		Check(kept.size() == m.indices.size() - 6u && std::equal(kept.begin(), kept.begin() + (std::ptrdiff_t)floors, m.indices.begin())
+			&& std::equal(kept.begin() + (std::ptrdiff_t)floors, kept.end(), m.indices.begin() + (std::ptrdiff_t)floors + 6),
+			"the roof's two triangles are taken out; every floor's and the stair's riser's stay, in their order");
+		Check(stats.tallestLaid > 299.0 && stats.tallestLaid < 301.0 && stats.tallestLaidUpper == 4 && stats.tallestLaidLower == 3 && stats.tallestNotLaid > 4999.0 && stats.tallestNotLaid < 5001.0,
+			"the tallest laid is said with its two places (so a tall one can only be a fall the field has), and the tallest not laid");
+
+		// the same mesh where the field DOES pass the roof's water down to the street, as a fall: that join is taken out too (the fall hangs from the brink)
+		kept = m.indices;
+		AvPxRiser_KeepTheCarried(m.corners, &kept, placeOfEdge, [](int32_t a, int32_t b) { return (a + b == 3) ? (int)kAvPxRiserWayFall : (int)kAvPxRiserWayLevel; }, &stats);
+		Check(kept.size() == m.indices.size() - 6u && stats.risers == 2 && stats.byKind[kAvPxRiserFall] == 1 && stats.byKind[kAvPxRiserLevel] == 1 && stats.trianglesDropped == 2,
+			"where the table passes the roof's water down to the street as a fall, the join is taken out and the stair's riser stays");
+
+		// an edge whose floor has no place: not laid
+		kept = m.indices;
+		AvPxRiser_KeepTheCarried(m.corners, &kept, [](double x, double z, double, uint32_t) -> int32_t { return z < 1500.0 ? (x < 1000.0 ? 1 : -1) : 3; }, stairOnly, &stats);
+		Check(stats.byKind[kAvPxRiserNoPlace] == 1 && stats.byKind[kAvPxRiserOnePlace] == 1 && kept.size() == m.indices.size() - 6u, "a join to an edge with no place is not laid; a join inside one place is");
+
+		// the other winding (a level whose ground is wound the other way): the same answers
+		Mesh turned = m;
+
+		for (size_t t = 0; t + 2 < turned.indices.size(); t += 3)
+		{
+			std::swap(turned.indices[t + 1], turned.indices[t + 2]);
+		}
+
+		kept = turned.indices;
+		AvPxRiser_KeepTheCarried(turned.corners, &kept, placeOfEdge, stairOnly, &stats);
+		Check(stats.risers == 2 && stats.byKind[kAvPxRiserLevel] == 1 && stats.byKind[kAvPxRiserNoWay] == 1 && kept.size() == turned.indices.size() - 6u, "a mesh wound the other way gives the same answers");
+
+		// hostile lists (Tao 3): an index past the corners, a place that is no number: left as they are, nothing read past the lists
+		kept = m.indices;
+		kept.push_back(999u);
+		kept.push_back(1u);
+		kept.push_back(2u);
+		AvPxRiser_KeepTheCarried(m.corners, &kept, placeOfEdge, stairOnly, &stats);
+		Check(kept.size() == m.indices.size() - 6u + 3u && kept[kept.size() - 3] == 999u, "a triangle with a corner past the list is left as it is");
+		AvPxRiser_KeepTheCarried(m.corners, nullptr, placeOfEdge, stairOnly, &stats);
+		Check(stats.risers == 0, "no list of indices: nothing counted");
+
+		// SOURCE: the surface's maker asks it of the builder's mesh before the open edges are found, so an upper edge left open is asked for a fall
+		std::string level;
+		{
+			std::string path = __FILE__;   // (/FC in this test's settings: the whole path of this file)
+			std::string::size_type const tests = path.rfind("tests");
+			FILE *const file = tests == std::string::npos ? nullptr : fopen((path.substr(0, tests) + "avpx/game/weather-water/avpx_rain_roofs_level.cpp").c_str(), "rb");
+
+			if (file)
+			{
+				char piece[4096];
+				size_t got = 0;
+
+				while ((got = fread(piece, 1, sizeof(piece), file)) > 0)
+				{
+					level.append(piece, got);
+				}
+
+				fclose(file);
+			}
+		}
+
+		std::string::size_type const built = level.find("FloodSnow::BuildSnowGround(view, floors, floorCount, inCell, &mesh, nullptr, &whole, nullptr, &risers, true, true);");
+		std::string::size_type const asked = level.find("AvPxRiser_KeepTheCarried(mesh.corners, &mesh.indices, placeOfEdge, passes, &riserStats);");
+		std::string::size_type const opened = level.find("FloodSnow::FindOpenEdges(mesh, &open);");
+		std::string::size_type const falls = level.find("AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, open,");
+
+		Check(built != std::string::npos && asked != std::string::npos && opened != std::string::npos && falls != std::string::npos && built < asked && asked < opened && opened < falls,
+			"SOURCE: the surface's maker takes out the joins the field does not carry after the builder has made them and before the open edges and the falls are found");
+		Check(level.find("AvPxBuildUpCardInputs.stepUp") != std::string::npos && level.find("slotOf(a, side, &to) && to == b") != std::string::npos && level.find("AvPx water surface: the risers the field carries: of ") != std::string::npos,
+			"SOURCE: the answer is the card's own table's (the same one the falls ask), and the log says what became of the joins");
 	}
 
 	if (checksFailed)

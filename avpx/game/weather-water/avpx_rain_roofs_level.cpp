@@ -1094,11 +1094,10 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	}
 
 	// THE FALLS, hung from the mesh's brinks (the top of this function, and water_faces.h)
-	size_t const surfaceCorners = mesh.corners.size(), surfaceIndices = mesh.indices.size();
+	size_t const surfaceCorners = mesh.corners.size();
+	size_t surfaceIndices = mesh.indices.size();   // (fewer once the joins the field does not carry are taken out, below)
 	float const winding = FloodSnow::GroundWinding(mesh.corners.data(), surfaceCorners, mesh.indices.data(), surfaceIndices);
-	std::vector<FloodSnow::SnowOpenEdge> open;
-
-	FloodSnow::FindOpenEdges(mesh, &open);
+	std::vector<FloodSnow::SnowOpenEdge> open;   // (found below, once those joins are out: an upper edge left open is asked for a fall like any other)
 
 	// the ground under a place, as the MESH has it: a floor's water lies kLiftOffFloor over the floor, so both heights are the mesh's. Asked of EVERY floor
 	// of the level in the place's cell, not only of those the mesh lays: where the mesh stops at the line of a cell the field has no place in, the floor
@@ -1162,6 +1161,50 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		*to = (int32_t)named;
 		return true;
 	};
+
+	// THE RISERS THE FIELD CARRIES (water_faces.h AvPxRiser_KeepTheCarried says why). The builder joined every two floors' edges that lie on one another
+	// seen from above, whatever the drop: also a roof's edge over the street's at the foot of its wall, and such a face showed the street's water climbing the
+	// wall. A join is kept only where the field passes water between its two edges' places; the rest are taken out here, BEFORE the open edges are found,
+	// so an upper edge left open is asked for a fall like any other
+	AvPxRiserStats riserStats;
+	{
+		// THE PLACE OF A FLOOR'S EDGE, the one lookup: today the place the field has within a metre of the floor's height where it is asked
+		// (AvPxCorner_Places, as every corner of the surface is given its place). The day the field gives each floor its own place, this changes and
+		// nothing else of the rule does
+		auto const placeOfEdge = [&](double x, double z, double y, uint32_t corner) -> int32_t
+		{
+			if ((size_t)corner >= mesh.corners.size())
+			{
+				return kAvPxCornerNoPlace;
+			}
+
+			FloodSnowCorner const &of = mesh.corners[corner];
+			AvPxCornerPlaces own = {};
+
+			return AvPxCorner_Places(field, x, z, y + (double)FloodSnow::kLiftOffFloor, (double)of.downX / 1000.0, (double)of.downZ / 1000.0, &own) ? own.place[0] : kAvPxCornerNoPlace;
+		};
+		// how the card's own table passes water between two places, either way, on any side. LEVEL GROUND OR A FALL IS THE FIELD'S OWN LINE: the most two
+		// grounds may differ for the step to pass water between them (the card's stepUp, AvPxBuildUpCardInputs: past it the water falls)
+		auto const passes = [&](int32_t a, int32_t b) -> int
+		{
+			for (int side = 0; side < 4; side++)
+			{
+				int32_t to = -1;
+
+				if ((slotOf(a, side, &to) && to == b) || (slotOf(b, side, &to) && to == a))
+				{
+					return fabs((double)groundY[(size_t)a] - (double)groundY[(size_t)b]) <= (double)AvPxBuildUpCardInputs.stepUp ? (int)kAvPxRiserWayLevel : (int)kAvPxRiserWayFall;
+				}
+			}
+
+			return (int)kAvPxRiserWayNone;
+		};
+
+		AvPxRiser_KeepTheCarried(mesh.corners, &mesh.indices, placeOfEdge, passes, &riserStats);
+	}
+
+	surfaceIndices = mesh.indices.size();
+	FloodSnow::FindOpenEdges(mesh, &open);
 
 	// The edge's own place is the place of its floor a little way IN from its middle (a corner on the edge may stand on a line between cells; the floor
 	// inside it does not). Which of that place's sides is the way down, and to which place, is water_faces.h's AvPxFaces_WayDown, asked of the card's table
@@ -1427,9 +1470,31 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		riserTallest = riser.drop > riserTallest ? (double)riser.drop : riserTallest;
 	}
 
-	LogString("AvPx water surface: the risers: " + std::to_string(risers.size()) + " steps are joined by a face between two floors' edges that lie on one another seen from above; "
+	LogString("AvPx water surface: the risers as the ground's builder joined them (before the field's answer, next line): " + std::to_string(risers.size()) + " steps are joined by a face between two floors' edges that lie on one another seen from above; "
 		+ std::to_string(risersOverAStep) + " of them drop more than 450 mm and " + std::to_string(risersOverAStorey) + " more than 3 m, the tallest " + std::to_string((long long)riserTallest) + " mm; "
 		+ std::to_string((long long)(risersArea / 1.0e6)) + " m2 of face in all, " + std::to_string((long long)(risersAreaOverAStorey / 1.0e6)) + " m2 of it on those over 3 m (their pixels are handed the depths of the two floors' water)");
+	{
+		auto const placeWords = [&](int32_t place) -> std::string
+		{
+			if (place < 0 || cells == 0 || (size_t)place >= field.places)
+			{
+				return "no place";
+			}
+
+			size_t const cell = (size_t)place % cells;
+
+			return "sheet " + std::to_string((size_t)place / cells) + " cell " + std::to_string(cell % (size_t)view.cellsX) + "," + std::to_string(cell / (size_t)view.cellsX) + " ground y " + std::to_string((long long)groundY[(size_t)place]);
+		};
+		long long const laid = riserStats.byKind[kAvPxRiserOnePlace] + riserStats.byKind[kAvPxRiserLevel] + riserStats.byKind[kAvPxRiserNotTold];
+
+		LogString("AvPx water surface: the risers the field carries: of " + std::to_string(riserStats.risers) + " joins between two floors' edges, " + std::to_string(laid) + " are laid ("
+			+ std::to_string(riserStats.byKind[kAvPxRiserOnePlace]) + " with both edges in one place, " + std::to_string(riserStats.byKind[kAvPxRiserLevel]) + " where the table passes water between the two edges' places as level ground, "
+			+ std::to_string(riserStats.byKind[kAvPxRiserNotTold]) + " whose floors' sides the mesh does not tell: left as they were) and " + std::to_string(riserStats.risers - laid) + " are NOT laid ("
+			+ std::to_string(riserStats.byKind[kAvPxRiserFall]) + " where the table passes the water as a fall: the fall hangs from the brink there, "
+			+ std::to_string(riserStats.byKind[kAvPxRiserNoWay]) + " with no way between their two places in the table, " + std::to_string(riserStats.byKind[kAvPxRiserNoPlace]) + " with an edge that has no place; "
+			+ std::to_string(riserStats.trianglesDropped) + " triangles taken out, the tallest " + std::to_string((long long)riserStats.tallestNotLaid) + " mm); the tallest laid "
+			+ std::to_string((long long)riserStats.tallestLaid) + " mm, from " + placeWords(riserStats.tallestLaidUpper) + " to " + placeWords(riserStats.tallestLaidLower));
+	}
 	LogString("AvPx water surface: ONE mesh of the level's floors, each laid whole, and their falls: " + std::to_string(AvPxWaterSurfaceCorners.size()) + " corners, " + std::to_string(AvPxWaterSurfaceIndices.size() / 3)
 		+ " triangles (" + std::to_string(surfaceCorners) + " and " + std::to_string(surfaceIndices / 3) + " before the falls), from " + std::to_string((long long)floorCount - backs) + " floors (" + std::to_string(backs) + " ceilings' backs left out) in " + std::to_string(placeCells) + " cells that have a place, of "
 		+ std::to_string(cells) + "; " + std::to_string(noPlace) + " corners have no place within a metre of their floor (they stay dry), " + std::to_string(withFilm) + " carry the running film; "

@@ -583,4 +583,345 @@ inline void AvPxFaces_WaysOut(std::vector<Corner> const &corners, std::vector<ui
 	}
 }
 
+// THE RISERS THE FIELD CARRIES (added 2026-12-29). The ground's builder joins any two floors' edges that lie on one another seen from above with a face of two
+// triangles, whatever the drop between them: a stair's riser, a kerb, and also a roof's edge over the street's edge at the foot of its wall. Such a face is
+// drawn from its four corners, two of the upper floor and two of the lower, so it shows the lower floor's water climbing to the upper one: under a dry roof
+// over a flooded street, water up the whole wall. Whether water goes between two floors is the FIELD's to say, so the one question is asked of it:
+//   a join is LAID only when the field passes water between its two edges' places AS LEVEL GROUND: both edges in ONE place (a tread and the next, a kerb:
+//   the water runs over it), or two places the table passes water between as a level way. Where the table passes it as a FALL the join is NOT laid: the
+//   upper edge stays a brink and the fall hangs from it (AvPxFaces_AddFalls), reading the brink's water and its landing's; a join there showed the pool at
+//   the foot climbing the wall. Two places with nothing between them in the table, or an edge with no place: NOT laid, and the upper edge is asked for a
+//   fall like any other open edge. What is level ground and what is a fall is the field's own line, given by the caller.
+// No height is picked here and no reach: the places and the table are the field's own answers, so a change of the field changes the answers and not this.
+enum { kAvPxRiserOnePlace = 0, kAvPxRiserLevel = 1, kAvPxRiserFall = 2, kAvPxRiserNoWay = 3, kAvPxRiserNoPlace = 4, kAvPxRiserNotTold = 5, kAvPxRiserKinds = 6 };
+// what the field's table says of two places: nothing passes, water passes as over level ground, or it falls from the higher to the lower
+enum { kAvPxRiserWayNone = 0, kAvPxRiserWayLevel = 1, kAvPxRiserWayFall = 2 };
+
+// THE ONE QUESTION: upper and lower are the places of the join's two edges (under 0: none); passes(a, b) is the field's table: how water passes between
+// those two places, either way (kAvPxRiserWayNone, kAvPxRiserWayLevel or kAvPxRiserWayFall)
+template <class Passes>
+inline int AvPxRiser_Kind(int32_t upper, int32_t lower, Passes passes)
+{
+	if (upper < 0 || lower < 0)
+	{
+		return kAvPxRiserNoPlace;
+	}
+
+	if (upper == lower)
+	{
+		return kAvPxRiserOnePlace;
+	}
+
+	int const way = passes(upper, lower);
+
+	return way == kAvPxRiserWayLevel ? kAvPxRiserLevel : (way == kAvPxRiserWayFall ? kAvPxRiserFall : kAvPxRiserNoWay);
+}
+
+// A join that could not be told (its floors' sides not found in the mesh) is left laid, and counted
+inline bool AvPxRiser_IsLaid(int kind)
+{
+	return kind == kAvPxRiserOnePlace || kind == kAvPxRiserLevel || kind == kAvPxRiserNotTold;
+}
+
+// What became of the joins: how many there were, how many of each kind, the triangles taken out; the tallest laid with its two places (a tall one can only
+// be a fall the field has, and the log names it) and the tallest not laid
+struct AvPxRiserStats
+{
+	long long risers = 0, byKind[kAvPxRiserKinds] = { 0, 0, 0, 0, 0, 0 }, trianglesDropped = 0;
+	double tallestLaid = 0.0, tallestNotLaid = 0.0;
+	int32_t tallestLaidUpper = -1, tallestLaidLower = -1;
+};
+
+// TAKES OUT OF THE MESH THE JOINS THE FIELD DOES NOT CARRY. A join's triangles are the mesh's upright ones (steeper than kAvPxFacesUprightUp), two that share
+// their slanting edge, or one where the builder made an end's two corners one. In each, the edge of least length seen from above stands at one end of the
+// join: its higher corner (the smaller y) is the upper floor's, its lower the lower floor's. Each floor's place is asked a little way IN from its edge's
+// middle (kAvPxFacesProbe, as a brink's is: a corner on the edge may stand on a line between cells, the floor inside it does not); which side is "in" is
+// told by the mesh itself: the floor's own triangle that shares the edge lies on its floor's side.
+//   placeOfEdge(x, z, y, corner): the place of the floor whose edge this is: x, z the point asked, y the edge's height at its middle as the mesh has it,
+//     corner one of the edge's corners (for the floor's slope); under 0 for none. THE LOOKUP IS THE CALLER'S, in one place, so the day the field gives
+//     each floor its own place the answer changes there and nothing here does.
+//   passes(a, b): AvPxRiser_Kind's.
+// An index past the corners leaves its triangle as it is (Tao 3). The triangles kept stay in their order
+template <class Corner, class PlaceOfEdge, class Passes>
+inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::vector<uint32_t> *indices, PlaceOfEdge placeOfEdge, Passes passes, AvPxRiserStats *stats)
+{
+	AvPxRiserStats counted;
+
+	if (stats)
+	{
+		*stats = counted;
+	}
+
+	if (!indices || indices->size() < 3)
+	{
+		return;
+	}
+
+	size_t const triangles = indices->size() / 3;
+	auto const keyOf = [](uint32_t a, uint32_t b) -> uint64_t { return a < b ? ((uint64_t)a << 32) | (uint64_t)b : ((uint64_t)b << 32) | (uint64_t)a; };
+	auto const flat2 = [&corners](uint32_t a, uint32_t b) -> double
+	{
+		double const dx = (double)corners[b].x - (double)corners[a].x, dz = (double)corners[b].z - (double)corners[a].z;
+		return dx * dx + dz * dz;
+	};
+
+	// the upright triangles, and for each the place (0, 1 or 2) of the corner opposite its edge of least length seen from above
+	std::vector<size_t> upright;
+	std::vector<int> standing;   // by upright triangle: k, where the edge (k, k + 1) is the one that stands at an end
+
+	for (size_t t = 0; t < triangles; t++)
+	{
+		uint32_t const id[3] = { (*indices)[t * 3], (*indices)[t * 3 + 1], (*indices)[t * 3 + 2] };
+
+		if ((size_t)id[0] >= corners.size() || (size_t)id[1] >= corners.size() || (size_t)id[2] >= corners.size())
+		{
+			continue;
+		}
+
+		Corner const &a = corners[id[0]], &b = corners[id[1]], &c = corners[id[2]];
+		double const ux = (double)b.x - a.x, uy = (double)b.y - a.y, uz = (double)b.z - a.z, vx = (double)c.x - a.x, vy = (double)c.y - a.y, vz = (double)c.z - a.z;
+		double const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+		double const length = sqrt(nx * nx + ny * ny + nz * nz);
+
+		if (IsNaN(length) || !(length > 1.0e-6) || !(length < 1.0e30) || fabs(ny) / length >= (double)kAvPxFacesUprightUp)
+		{
+			continue;   // no area, or a floor
+		}
+
+		int least = 0;
+
+		for (int k = 1; k < 3; k++)
+		{
+			if (flat2(id[k], id[(k + 1) % 3]) < flat2(id[least], id[(least + 1) % 3]))
+			{
+				least = k;
+			}
+		}
+
+		upright.push_back(t);
+		standing.push_back(least);
+	}
+
+	if (upright.empty())
+	{
+		return;
+	}
+
+	// every edge of an upright triangle that is not its standing one: who shares it. Two upright triangles and no other: the slanting edge of one join. One
+	// upright and a floor's: the floor's own edge, and that floor's triangle's third corner says which side its floor lies on
+	struct Shared
+	{
+		int uprights = 0, others = 0;
+		size_t firstUpright = 0, secondUpright = 0;
+		uint32_t floorsThird = 0;
+	};
+	std::unordered_map<uint64_t, Shared> edges;
+
+	for (size_t u = 0; u < upright.size(); u++)
+	{
+		size_t const t = upright[u];
+
+		for (int k = 0; k < 3; k++)
+		{
+			if (k != standing[u])
+			{
+				Shared &e = edges[keyOf((*indices)[t * 3 + (size_t)k], (*indices)[t * 3 + (size_t)((k + 1) % 3)])];
+
+				(e.uprights == 0 ? e.firstUpright : e.secondUpright) = u;
+				e.uprights++;
+			}
+		}
+	}
+
+	{
+		std::vector<uint8_t> isUpright(triangles, 0);
+
+		for (size_t const t : upright)
+		{
+			isUpright[t] = 1;
+		}
+
+		for (size_t t = 0; t < triangles; t++)
+		{
+			if (isUpright[t])
+			{
+				continue;
+			}
+
+			for (int k = 0; k < 3; k++)
+			{
+				uint32_t const a = (*indices)[t * 3 + (size_t)k], b = (*indices)[t * 3 + (size_t)((k + 1) % 3)], third = (*indices)[t * 3 + (size_t)((k + 2) % 3)];
+				auto const found = edges.find(keyOf(a, b));
+
+				if (found != edges.end() && (size_t)third < corners.size())
+				{
+					found->second.others++;
+					found->second.floorsThird = third;
+				}
+			}
+		}
+	}
+
+	// the joins: an upright triangle with the one that shares its slanting edge (an edge two uprights share and nothing else does), or alone
+	std::vector<size_t> partner(upright.size(), (size_t)-1);
+
+	for (auto const &one : edges)
+	{
+		if (one.second.uprights == 2 && one.second.others == 0)
+		{
+			partner[one.second.firstUpright] = one.second.secondUpright;
+			partner[one.second.secondUpright] = one.second.firstUpright;
+		}
+	}
+
+	std::vector<uint8_t> drop(triangles, 0), judged(upright.size(), 0);
+
+	for (size_t u = 0; u < upright.size(); u++)
+	{
+		if (judged[u])
+		{
+			continue;
+		}
+
+		size_t const members[2] = { u, partner[u] };
+		int const memberCount = partner[u] != (size_t)-1 ? 2 : 1;
+
+		// each floor's edge: its corners (the standing edges' higher ends are the upper floor's, their lower ends the lower's; a corner on no standing edge
+		// is the end the builder made one, and is both floors'), and the side its floor lies on
+		uint32_t upperOf[4], lowerOf[4];
+		int uppers = 0, lowers = 0;
+		auto const add = [](uint32_t *list, int *count, uint32_t id)
+		{
+			for (int i = 0; i < *count; i++)
+			{
+				if (list[i] == id)
+				{
+					return;
+				}
+			}
+
+			if (*count < 4)
+			{
+				list[(*count)++] = id;
+			}
+		};
+
+		for (int m = 0; m < memberCount; m++)
+		{
+			size_t const t = upright[members[m]];
+			int const k = standing[members[m]];
+			uint32_t const a = (*indices)[t * 3 + (size_t)k], b = (*indices)[t * 3 + (size_t)((k + 1) % 3)], third = (*indices)[t * 3 + (size_t)((k + 2) % 3)];
+			bool const aIsUpper = corners[a].y <= corners[b].y;   // (y grows down)
+
+			add(upperOf, &uppers, aIsUpper ? a : b);
+			add(lowerOf, &lowers, aIsUpper ? b : a);
+
+			if (memberCount == 1)
+			{
+				add(upperOf, &uppers, third);   // the end made one: both floors'
+				add(lowerOf, &lowers, third);
+			}
+		}
+
+		judged[u] = 1;
+
+		if (memberCount == 2)
+		{
+			judged[partner[u]] = 1;
+		}
+
+		int kind = kAvPxRiserNotTold;
+		int32_t places[2] = { -1, -1 };
+		double heights[2] = { 0.0, 0.0 };
+		bool told = uppers == 2 && lowers == 2;
+
+		for (int side = 0; side < 2 && told; side++)
+		{
+			uint32_t const a = side == 0 ? upperOf[0] : lowerOf[0], b = side == 0 ? upperOf[1] : lowerOf[1];
+			auto const found = edges.find(keyOf(a, b));
+
+			if (found == edges.end() || found->second.others < 1)
+			{
+				told = false;   // no floor's triangle on this edge: which side its floor lies on is not known
+				break;
+			}
+
+			Corner const &ca = corners[a], &cb = corners[b], &inside = corners[found->second.floorsThird];
+			double const middleX = 0.5 * ((double)ca.x + (double)cb.x), middleZ = 0.5 * ((double)ca.z + (double)cb.z), middleY = 0.5 * ((double)ca.y + (double)cb.y);
+			double const alongX = (double)cb.x - (double)ca.x, alongZ = (double)cb.z - (double)ca.z, along = sqrt(alongX * alongX + alongZ * alongZ);
+
+			if (IsNaN(along) || !(along > 1.0e-6))
+			{
+				told = false;
+				break;
+			}
+
+			// square to the edge, toward the floor's own triangle
+			double inX = -alongZ / along, inZ = alongX / along;
+
+			if (inX * ((double)inside.x - middleX) + inZ * ((double)inside.z - middleZ) < 0.0)
+			{
+				inX = -inX;
+				inZ = -inZ;
+			}
+
+			places[side] = placeOfEdge(middleX + inX * (double)kAvPxFacesProbe, middleZ + inZ * (double)kAvPxFacesProbe, middleY, a);
+			heights[side] = middleY;
+		}
+
+		if (told)
+		{
+			kind = AvPxRiser_Kind(places[0], places[1], passes);
+		}
+
+		double const tall = told ? fabs(heights[1] - heights[0]) : 0.0;
+
+		counted.risers++;
+		counted.byKind[kind]++;
+
+		if (AvPxRiser_IsLaid(kind))
+		{
+			if (tall > counted.tallestLaid)
+			{
+				counted.tallestLaid = tall;
+				counted.tallestLaidUpper = places[0];
+				counted.tallestLaidLower = places[1];
+			}
+
+			continue;
+		}
+
+		counted.tallestNotLaid = tall > counted.tallestNotLaid ? tall : counted.tallestNotLaid;
+
+		for (int m = 0; m < memberCount; m++)
+		{
+			drop[upright[members[m]]] = 1;
+			counted.trianglesDropped++;
+		}
+	}
+
+	if (counted.trianglesDropped > 0)
+	{
+		std::vector<uint32_t> kept;
+
+		kept.reserve(indices->size());
+
+		for (size_t t = 0; t < triangles; t++)
+		{
+			if (!drop[t])
+			{
+				kept.insert(kept.end(), indices->begin() + (std::ptrdiff_t)(t * 3), indices->begin() + (std::ptrdiff_t)(t * 3 + 3));
+			}
+		}
+
+		kept.insert(kept.end(), indices->begin() + (std::ptrdiff_t)(triangles * 3), indices->end());   // (indices past the last whole triangle, if any, stay)
+		indices->swap(kept);
+	}
+
+	if (stats)
+	{
+		*stats = counted;
+	}
+}
+
 #endif
