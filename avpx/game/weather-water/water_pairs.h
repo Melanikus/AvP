@@ -45,6 +45,8 @@
 //   A WAY THAT FITS NO SLOT IS COUNTED (ways left out), with the most ways of one place on one side, and the most ways that end at one place's
 //   side while held in the other place's slot (its landings). With none left out the four slots hold the field; with any, the card's table must
 //   become a list. The count decides, level by level.
+//   WHAT THE SLOTS LEAVE OUT ARE WAYS, AND THAT IS ALL THIS SAYS. A place in one level pair a side still passes water there; a way left out is one the
+//   card's table cannot name. Whether any water is lost by it on a real level is not told here: the counts and a run with both tables tell it.
 // NOTHING OF THE CARD READS THE CREST YET: until the piece that sends this table to the card, the card's table is the older one.
 //
 // Heights are in mm with y growing DOWN, as everywhere in the level: the higher of two grounds is the smaller number, and so is a ceiling over a floor.
