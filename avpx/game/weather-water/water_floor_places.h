@@ -21,7 +21,8 @@
 //      more than the unit squared, 1 mm2) or SIDE BY SIDE (places meeting in the cell, none over another); and THE SHEETS the places would need if the parts
 //      took sheets as today (highest first; each the lowest sheet no other part with a place in the same cell has). A part with two places in one cell is CUT
 //      there by height: its higher place keeps the part's first layer, the lower goes to the next (counted).
-// No list here is sized by a most: each is sized from a count made first, and the places made are exactly the places counted.
+// No list here is sized by a most: each is sized from a count made first, and the places made are exactly the places counted. The counts are held as whole
+// numbers of 32 bits where they are stored: a level whose cells, faces, edges or pieces pass INT32_MAX makes nothing (false), before any list of them is made.
 //
 // A LEVEL IS OUTSIDE INPUT (Tao 3). A face is REFUSED ALONE, and counted, when a corner is no number or no whole number of the unit, when a corner lies more
 // than kAvPxPlacesFarthest from the map's origin (an arithmetic guard: the edges' lines are told in whole numbers in 64 bits, and past it a product could
@@ -533,10 +534,26 @@ inline bool AvPxPlaces_EdgeInSquare(AvPxPlacesEdge const &e, double x0, double z
 
 // ---- 3 and 4. THE PLACES AND THE COUNT ----
 
-// whether two convex pieces lie over one another, seen from above, by more than the unit squared
+// whether two convex pieces lie over one another, seen from above, by more than the unit squared. Their common part is kept whole: a piece of 12 corners cut
+// by 12 sides has 24 at most, each side adding one
 inline bool AvPxPlaces_Over(AvPxPlacesPoly const &a, AvPxPlacesPoly const &b)
 {
-	AvPxPlacesPoly kept = a, next;
+	struct Both
+	{
+		int n = 0;
+		double x[2 * kAvPxPlacesPieceCorners] = {}, z[2 * kAvPxPlacesPieceCorners] = {};
+	};
+
+	Both kept, next;
+
+	kept.n = a.n;
+
+	for (int k = 0; k < a.n; k++)
+	{
+		kept.x[k] = a.x[k];
+		kept.z[k] = a.z[k];
+	}
+
 	double turn = 0.0;
 
 	for (int k = 1; k + 1 < b.n && turn == 0.0; k++)
@@ -562,14 +579,14 @@ inline bool AvPxPlaces_Over(AvPxPlacesPoly const &a, AvPxPlacesPoly const &b)
 			double const si = (ex * (kept.z[i] - b.z[k]) - ez * (kept.x[i] - b.x[k])) * (turn > 0.0 ? 1.0 : -1.0);
 			double const sl = (ex * (kept.z[l] - b.z[k]) - ez * (kept.x[l] - b.x[k])) * (turn > 0.0 ? 1.0 : -1.0);
 
-			if (si >= 0.0 && next.n < kAvPxPlacesPieceCorners)
+			if (si >= 0.0 && next.n < 2 * kAvPxPlacesPieceCorners)
 			{
 				next.x[next.n] = kept.x[i];
 				next.z[next.n] = kept.z[i];
 				next.n++;
 			}
 
-			if ((si >= 0.0) != (sl >= 0.0) && next.n < kAvPxPlacesPieceCorners)
+			if ((si >= 0.0) != (sl >= 0.0) && next.n < 2 * kAvPxPlacesPieceCorners)
 			{
 				double const t = si / (si - sl);
 
@@ -582,7 +599,14 @@ inline bool AvPxPlaces_Over(AvPxPlacesPoly const &a, AvPxPlacesPoly const &b)
 		kept = next;
 	}
 
-	return kept.n >= 3 && AvPxPlaces_Area(kept) > kAvPxPlacesStackedOver;
+	double twice = 0.0;
+
+	for (int k = 1; k + 1 < kept.n; k++)
+	{
+		twice += (kept.x[k] - kept.x[0]) * (kept.z[k + 1] - kept.z[0]) - (kept.x[k + 1] - kept.x[0]) * (kept.z[k] - kept.z[0]);
+	}
+
+	return kept.n >= 3 && fabs(twice) * 0.5 > kAvPxPlacesStackedOver;
 }
 
 // A FACE LOOKED AT (the top of this file, A LEVEL IS OUTSIDE INPUT): 0 good, else why it is refused: 1 no number, 2 too far, 3 its corners, 4 no area, 5 order
@@ -677,6 +701,11 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 	}
 
 	size_t const cells = nearFaces.size(), faceCount = faces.size();
+
+	if (cells > (size_t)INT32_MAX || faceCount > (size_t)INT32_MAX)
+	{
+		return false;   // (the door: a count held as 32 bits below)
+	}
 	double const side = (double)map.cell;
 
 	// THE FACES LOOKED AT, and their edges (a refused face has none)
@@ -696,6 +725,12 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 		made->refusedOrder += fault == 5 ? 1 : 0;
 		good[f] = fault == 0 ? 1 : 0;
 		edgeCount += fault == 0 ? faces[f].corners : 0;
+	}
+
+	if (edgeCount > (long long)INT32_MAX)
+	{
+		*made = AvPxPlacesMade();
+		return false;   // (the door: an edge's number is held as 32 bits)
 	}
 
 	std::vector<AvPxPlacesEdge> edges;
@@ -807,6 +842,12 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 		double area, y;
 		AvPxPlacesPoly poly;
 	};
+
+	if (pieceCount > (long long)INT32_MAX)
+	{
+		*made = AvPxPlacesMade();
+		return false;   // (the door: a piece's number is held as 32 bits)
+	}
 
 	std::vector<Piece> pieces;
 
@@ -985,8 +1026,6 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 		cellFirst[c] = (int)i;
 	}
 
-	int mostLayers = 1;
-
 	for (size_t c = 0; c < cells; c++)
 	{
 		std::vector<int> order;
@@ -1008,35 +1047,53 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 			{
 				layerOf[(size_t)order[k]] = layerOf[(size_t)order[k - 1]] + 1;
 				made->cuts++;
-				mostLayers = std::max(mostLayers, layerOf[(size_t)order[k]] + 1);
 			}
 		}
 	}
 
-	// (a layer's number: the part's times the most layers, and its layer)
-	size_t const layers = (size_t)made->parts * (size_t)mostLayers;
-	std::vector<double> top(layers, 0.0);
-	std::vector<char> used(layers, 0);
-	std::vector<std::vector<int> > placesOfLayer(layers);
-	std::vector<int> sheetOfLayer(layers, -1);
+	// THE LAYERS THAT ARE USED, NUMBERED: the places sorted by their part and their layer, each new pair the next number, so there are never more layers than places
+	std::vector<int> byLayer(made->places.size()), layerId(made->places.size(), -1);
+
+	for (size_t i = 0; i < byLayer.size(); i++)
+	{
+		byLayer[i] = (int)i;
+	}
+
+	std::stable_sort(byLayer.begin(), byLayer.end(), [&](int a, int b)
+	{
+		int const pa = made->places[(size_t)a].part, pb = made->places[(size_t)b].part;
+		return pa != pb ? pa < pb : layerOf[(size_t)a] < layerOf[(size_t)b];
+	});
+
+	int layers = 0;
+
+	for (size_t k = 0; k < byLayer.size(); k++)
+	{
+		size_t const i = (size_t)byLayer[k], before = k > 0 ? (size_t)byLayer[k - 1] : 0;
+
+		layers += (k == 0 || made->places[before].part != made->places[i].part || layerOf[before] != layerOf[i]) ? 1 : 0;
+		layerId[i] = layers - 1;
+	}
+
+	std::vector<double> top((size_t)layers, 0.0);
+	std::vector<char> used((size_t)layers, 0);
+	std::vector<std::vector<int> > placesOfLayer((size_t)layers);
+	std::vector<int> sheetOfLayer((size_t)layers, -1);
 
 	for (size_t i = 0; i < made->places.size(); i++)
 	{
-		size_t const l = (size_t)made->places[i].part * (size_t)mostLayers + (size_t)layerOf[i];
+		size_t const l = (size_t)layerId[i];
 
 		top[l] = used[l] ? std::min(top[l], made->places[i].y) : made->places[i].y;
 		used[l] = 1;
 		placesOfLayer[l].push_back((int)i);
 	}
 
-	std::vector<int> order;
+	std::vector<int> order((size_t)layers);
 
-	for (size_t l = 0; l < layers; l++)
+	for (int l = 0; l < layers; l++)
 	{
-		if (used[l])
-		{
-			order.push_back((int)l);
-		}
+		order[(size_t)l] = l;
 	}
 
 	std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return top[(size_t)a] < top[(size_t)b]; });
@@ -1053,7 +1110,7 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 
 			for (int o = cellFirst[(size_t)c]; o < cellFirst[(size_t)c + 1]; o++)
 			{
-				size_t const other = (size_t)made->places[(size_t)o].part * (size_t)mostLayers + (size_t)layerOf[(size_t)o];
+				size_t const other = (size_t)layerId[(size_t)o];
 
 				if ((int)other != l && sheetOfLayer[other] >= 0)
 				{
@@ -1080,8 +1137,7 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 		{
 			for (int b = a + 1; b < cellFirst[c + 1]; b++)
 			{
-				size_t const la = (size_t)made->places[(size_t)a].part * (size_t)mostLayers + (size_t)layerOf[(size_t)a];
-				size_t const lb = (size_t)made->places[(size_t)b].part * (size_t)mostLayers + (size_t)layerOf[(size_t)b];
+				size_t const la = (size_t)layerId[(size_t)a], lb = (size_t)layerId[(size_t)b];
 
 				made->sharing += sheetOfLayer[la] == sheetOfLayer[lb] ? 1 : 0;
 			}
