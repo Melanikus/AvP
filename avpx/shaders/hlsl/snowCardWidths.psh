@@ -44,5 +44,18 @@ float WidthsTable(float width)
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
-    return float4(0.0f, 0.0f, 0.0f, 0.0f);   // (the rows first: nothing written yet)
+    float2 texel = floor(pixel);   // the place's texel in the tall picture
+    float4 at = AtTexel(texel);
+    float4 table = tex2Dlod(Widths, at);
+    float4 next = tex2Dlod(Next, at);
+    float myName = texel.y * kNameAcross + texel.x;
+    float4 shares;
+
+    shares.x = SlotIsAPartner(next.r) ? MoversShare(tex2Dlod(SliceX, at)) : 0.0f;
+    shares.y = WidthsFromPartner(next.g, false, myName);
+    shares.z = SlotIsAPartner(next.b) ? MoversShare(tex2Dlod(SliceZ, at)) : 0.0f;
+    shares.w = WidthsFromPartner(next.a, true, myName);
+
+    return float4(WidthsTable(table.x) * (1.0f - shares.x), WidthsTable(table.y) * (1.0f - shares.y), WidthsTable(table.z) * (1.0f - shares.z),
+                  WidthsTable(table.w) * (1.0f - shares.w));
 }
