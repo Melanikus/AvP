@@ -1707,6 +1707,15 @@ static void WallFeetKept(FloodSnowSource const *source, std::vector<unsigned cha
 	}
 }
 
+// WHETHER THE SOURCE'S ONE WATER SURFACE FITS THE DRAWING: whole (its corners, indices and records all there), at least three corners, a whole number of triangles,
+// and inside the ground's caps. MakeLayers puts it on the card only then, and the ground pass's once-said reason (no water drawn) names this cause by the same test
+static bool WaterSurfaceFitsTheDrawing(FloodSnowSource const *source)
+{
+	return source->waterSurface && source->waterSurfaceIndices && source->waterSurfaceRecords && source->waterSurfaceCorners >= 3
+		&& source->waterSurfaceCorners <= FloodSnow::Grid().groundVertices && source->waterSurfaceIndexCount >= 3 && source->waterSurfaceIndexCount % 3 == 0
+		&& source->waterSurfaceIndexCount <= FloodSnow::Grid().groundIndices;
+}
+
 // THE LAYERS MADE: everything the flood and the snow draw from that is missing or has changed (the ground, once a map; the light and the map picture; the
 // fine open mask; the drapes; the trail picture; the side snow; the strips). Called at the level's start by AvPxFloodSnow_MakeOnCard, so the frames never
 // pay for the one-time parts, and each frame by AvPxFloodSnow_DrawOnCard, which then finds them made. countUpdate: whether the time it took counts as one of
@@ -1885,9 +1894,7 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 	// pass on a water level, as the cut ground's did: the same builder lays both, so the two turn the same way (the log says it once)
 	if (AvPxSnowCover_Cut() && source->snow && AvPxCardWater_On())
 	{
-		bool const haveSurface = source->waterSurface && source->waterSurfaceIndices && source->waterSurfaceRecords && source->waterSurfaceCorners >= 3
-			&& source->waterSurfaceCorners <= FloodSnow::Grid().groundVertices && source->waterSurfaceIndexCount >= 3 && source->waterSurfaceIndexCount % 3 == 0
-			&& source->waterSurfaceIndexCount <= FloodSnow::Grid().groundIndices;
+		bool const haveSurface = WaterSurfaceFitsTheDrawing(source);
 
 		if (waterSurfaceOnCard != source->cutGroundVersion || (haveSurface && (!waterSurfaceLayer.made || !waterSurfaceRecords)))
 		{
@@ -3851,14 +3858,13 @@ void AvPxFloodSnow_DrawOnCard()
 						{
 							toldNoWater = true;
 							// (which cause, by what the drawing knows: the source hands over no surface when none was made or it failed the source's whole check
-							// (flood_snow_source.cpp); one handed over can fail the drawing's own check (MakeLayers), or the card can refuse its buffers; else it is on
-							// the card for another cut)
-							bool const drawingRefuses = source->waterSurface && (source->waterSurfaceCorners < 3 || source->waterSurfaceCorners > FloodSnow::Grid().groundVertices
-								|| source->waterSurfaceIndexCount > FloodSnow::Grid().groundIndices);
+							// (flood_snow_source.cpp); one handed over can fail the drawing's own check (WaterSurfaceFitsTheDrawing, the very one MakeLayers asks), or the
+							// card can refuse its buffers; else it is on the card for another cut)
+							bool const drawingRefuses = source->waterSurface && !WaterSurfaceFitsTheDrawing(source);
 							char const *const why = !AvPxSnowCover_Cut() ? "the cut is put off, and the one surface is the cut's"
 								: !source->snow ? "the build-up's snow layer is off, and the one surface is drawn only with it"
 								: !source->waterSurface ? "the one surface was not made, or was refused whole on its way to the drawing (flood_snow_source.cpp)"
-								: drawingRefuses ? "the one surface is refused by the drawing's own check (fewer than three corners, or past its caps on corners or indices)"
+								: drawingRefuses ? "the one surface is refused by the drawing's own check (not whole, fewer than three corners, not a whole number of triangles, or past its caps)"
 								: !waterSurfaceLayer.made ? "the card would not take the one surface (its buffers could not be made or filled)"
 								: "the one surface is on the card for another cut";
 							LogString(std::string("AvPx water surface: no water is drawn: ") + why + " (said once)");
