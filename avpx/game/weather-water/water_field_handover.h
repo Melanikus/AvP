@@ -29,7 +29,8 @@
 // A FIELD IS CHECKED AT THE DOOR (Tao 3), though this game's own maker made it: a place in no cell of the map, a part of no place or with fewer than
 // three corners or more than a piece holds, a plane or a height that is no number or past any level's, an edge or what stands on it naming no place or
 // no part: each is refused alone and counted, and the rest handed. THE WORK IS COUNTED FIRST, from the field's own counts (the open edges against the
-// cell's other parts, the rays against them, the covers' cuts), and past the budget given nothing is handed.
+// cell's other parts, the rays against them, the faces near a part clipped to it, and the cuts of the covers it is found to have), and past the budget
+// given nothing is handed.
 //
 // Heights in mm with y growing down; positions from the map's origin. Nothing of the game is in here, so a test reaches it
 // (tests/water_field_handover_test.cpp).
@@ -414,10 +415,87 @@ inline bool AvPxHandover_Make(AvPxPlacesMap const &map, AvPxFieldMade const &fie
 		list->erase(std::unique(list->begin(), list->end()), list->end());
 	};
 
+	// THE COVERS OF A PART (rule 4): each floor or ceiling face near its cell but its own, clipped to the part as seen from above and kept where it lies over
+	// the floor by more than the unit, with its highest point and its mean height there. *lines: the lines the part and its kept covers can cut it by (a kept
+	// piece has at most its face's corners, the part's and one more). The count and rule 4 ask this one finder, so what they count and what they cut are the same
+	struct Cover
+	{
+		AvPxWallPiece piece;
+		double highest, mean;   // the cover's highest point over the part and its mean height there (y down)
+	};
+	std::vector<Cover> coverList;
+
+	auto const coversOf = [&](AvPxFieldPart const &part, std::vector<int> const &faces, std::vector<Cover> *list, long long *lines)
+	{
+		list->clear();
+		*lines = part.poly.n;
+
+		for (int f : faces)
+		{
+			AvPxPlacesFace const &face = flatFaces[(size_t)f];
+			AvPxWallPiece print, onPart, over;
+			double value[kAvPxWallPieceCorners];
+
+			if (f == part.face)
+			{
+				continue;
+			}
+
+			print.n = face.corners;
+
+			for (int k = 0; k < face.corners; k++)
+			{
+				print.x[k] = face.x[k] - ox;
+				print.z[k] = face.z[k] - oz;
+			}
+
+			out->workDone += (long long)face.corners * part.poly.n;
+			AvPxHand_Clip(print, part.poly, &onPart);
+
+			if (onPart.n < 3 || !(AvPxHand_Area(onPart) > unit * unit))
+			{
+				continue;
+			}
+
+			// where it is over the floor by more than the unit (both planes straight: the line where they part by the unit is exact)
+			for (int k = 0; k < onPart.n; k++)
+			{
+				value[k] = AvPxHand_Y(part, onPart.x[k], onPart.z[k]) - AvPxPlaces_HeightAt(face, onPart.x[k] + ox, onPart.z[k] + oz) - unit;
+			}
+
+			AvPxHand_KeepOver(onPart, value, &over);
+
+			if (over.n < 3 || !(AvPxHand_Area(over) > unit * unit))
+			{
+				continue;
+			}
+
+			Cover cover;
+			double sum = 0.0;
+
+			cover.piece = over;
+			cover.highest = 1.0e300;
+
+			for (int k = 0; k < over.n; k++)
+			{
+				double const y = AvPxPlaces_HeightAt(face, over.x[k] + ox, over.z[k] + oz);
+
+				cover.highest = std::min(cover.highest, y);
+				sum += y;
+			}
+
+			cover.mean = sum / over.n;
+			*lines = AvPxPairs_Plus(*lines, (long long)face.corners + part.poly.n + 1);
+			list->push_back(cover);
+		}
+	};
+
 	// THE WORK, COUNTED BEFORE ANYTHING IS HANDED (the top of this file). A cell with parts of E edges in all: each edge asked against every other
 	// edge for what lies along it (E x E); each of an edge's open stretches (at most one more than the edges along it) sends a ray asked against every
-	// edge (E x (E + 1) x E). Each part with k covers: each cover clipped to it (its corners times the part's), and taken from what is left, which is
-	// never more pieces than the lines of the part and its covers can cut (L lines: L x (L + 1) / 2 + 1), each asked against the cover's sides
+	// edge (E x (E + 1) x E). Each part with k faces near its cell: each face clipped to it (its corners times the part's), twice: once to find the part's
+	// covers for this count, once for rule 4. Then, from the covers found, each cover taken from what is left of the part, which is never more pieces than the
+	// lines of the part and its covers can cut (L lines: L x (L + 1) / 2 + 1), each asked against the cover's sides. The finding is counted and held to the
+	// budget before it runs; nothing is handed before the whole count has passed
 	std::vector<int> nearby;
 
 	{
@@ -439,16 +517,29 @@ inline bool AvPxHandover_Make(AvPxPlacesMap const &map, AvPxFieldMade const &fie
 			for (size_t i = cellFrom[held]; i < cellFrom[held + 1u]; i++)
 			{
 				long long const own = field.parts[(size_t)byCell[i]].poly.n, k = (long long)nearby.size();
-				long long lines = own;
 
-				for (int f : nearby)
-				{
-					lines = AvPxPairs_Plus(lines, (long long)flatFaces[(size_t)f].corners + own + 1);
-				}
+				work = AvPxPairs_Plus(work, AvPxPairs_Times(2, AvPxPairs_Times(k, AvPxPairs_Times(kAvPxPlacesCorners, own))));
+			}
+		}
+
+		// (the covers' cuts, from the covers each part has: found only once the finding's own count has passed, and no further than the budget: a count
+		// past it is refused as it stands)
+		for (size_t held = 0; work <= workBudget && held + 1u < cellFrom.size(); held++)
+		{
+			coversNear((size_t)cellOf(byCell[cellFrom[held]]), &nearby);
+
+			for (size_t i = cellFrom[held]; i < cellFrom[held + 1u]; i++)
+			{
+				long long lines = 0;
+
+				coversOf(field.parts[(size_t)byCell[i]], nearby, &coverList, &lines);
 
 				long long const piecesMost = AvPxPairs_Plus(AvPxPairs_Times(lines, lines + 1) / 2, 1);
 
-				work = AvPxPairs_Plus(work, AvPxPairs_Times(k, AvPxPairs_Plus(AvPxPairs_Times(kAvPxPlacesCorners, own), AvPxPairs_Times(piecesMost, kAvPxWallPieceCorners))));
+				for (Cover const &cover : coverList)
+				{
+					work = AvPxPairs_Plus(work, AvPxPairs_Times(piecesMost, cover.piece.n));
+				}
 			}
 		}
 
@@ -915,13 +1006,7 @@ inline bool AvPxHandover_Make(AvPxPlacesMap const &map, AvPxFieldMade const &fie
 		out->betweens++;
 	}
 
-	// RULE 4: EACH PLACE'S CEILING, BY ITS AREA
-	struct Cover
-	{
-		AvPxWallPiece piece;
-		double highest, mean;   // the cover's highest point over the part and its mean height there (y down)
-	};
-	std::vector<Cover> coverList;
+	// RULE 4: EACH PLACE'S CEILING, BY ITS AREA (its covers found by coversOf, above)
 	std::vector<AvPxWallPiece> uncovered, next;
 
 	for (size_t p = 0; p < count; p++)
@@ -947,69 +1032,9 @@ inline bool AvPxHandover_Make(AvPxPlacesMap const &map, AvPxFieldMade const &fie
 			}
 
 			AvPxFieldPart const &part = field.parts[q];
-			long long lines = part.poly.n;
+			long long lines = 0;
 
-			coverList.clear();
-
-			for (int f : nearby)
-			{
-				AvPxPlacesFace const &face = flatFaces[(size_t)f];
-				AvPxWallPiece print, onPart, over;
-				double value[kAvPxWallPieceCorners];
-
-				lines += face.corners + part.poly.n + 1;
-
-				if (f == part.face)
-				{
-					continue;
-				}
-
-				print.n = face.corners;
-
-				for (int k = 0; k < face.corners; k++)
-				{
-					print.x[k] = face.x[k] - ox;
-					print.z[k] = face.z[k] - oz;
-				}
-
-				out->workDone += (long long)face.corners * part.poly.n;
-				AvPxHand_Clip(print, part.poly, &onPart);
-
-				if (onPart.n < 3 || !(AvPxHand_Area(onPart) > unit * unit))
-				{
-					continue;
-				}
-
-				// where it is over the floor by more than the unit (both planes straight: the line where they part by the unit is exact)
-				for (int k = 0; k < onPart.n; k++)
-				{
-					value[k] = AvPxHand_Y(part, onPart.x[k], onPart.z[k]) - AvPxPlaces_HeightAt(face, onPart.x[k] + ox, onPart.z[k] + oz) - unit;
-				}
-
-				AvPxHand_KeepOver(onPart, value, &over);
-
-				if (over.n < 3 || !(AvPxHand_Area(over) > unit * unit))
-				{
-					continue;
-				}
-
-				Cover cover;
-				double sum = 0.0;
-
-				cover.piece = over;
-				cover.highest = 1.0e300;
-
-				for (int k = 0; k < over.n; k++)
-				{
-					double const y = AvPxPlaces_HeightAt(face, over.x[k] + ox, over.z[k] + oz);
-
-					cover.highest = std::min(cover.highest, y);
-					sum += y;
-				}
-
-				cover.mean = sum / over.n;
-				coverList.push_back(cover);
-			}
+			coversOf(part, nearby, &coverList, &lines);
 
 			// the covers from the nearest the floor (the largest y) upward, each taking what no nearer one took
 			std::stable_sort(coverList.begin(), coverList.end(), [](Cover const &a, Cover const &b) { return a.mean > b.mean; });
