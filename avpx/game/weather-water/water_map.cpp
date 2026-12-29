@@ -1550,7 +1550,13 @@ namespace
 
 		// SHEETS BY FLOORS, laid and kept on every water level (this pass runs for water alone), unless the older two grounds are asked (-dev -rendercardtwogrounds,
 		// card_material.h). They are read by the card's lists by the floors, by AvPxBuildUp_FloorSheets and what reads through it (the one surface, the flood's source,
-		// the floors' neighbours), and by the eye's floors; each of them asks the two grounds' switch too. What their lists hold is said in the log (TellFloors)
+		// the floors' neighbours), and by the eye's floors; each of them asks the two grounds' switch, or what the card's lists were laid by. What their lists hold is
+		// said in the log (TellFloors). WHAT THEY COST, measured 2026-12-29 at 7dce99ecba (x64, the water's launch words, the roll pinned, four loads a level in the
+		// order floors, two grounds, two grounds, floors): their kept lists hold 412 B a cell on Invasion and on Temple, the two stock levels whose maps the default
+		// game takes (27.6 and 33.3 MB), and 262 and 212 B a cell on two custom levels of 45,144 and 102,600 cells (11.8 and 21.8 MB). The load's longest frame
+		// grows by 0.7 to 2.7 s. Most of it is the one water surface's making (1.9 to 3.9 s, leaving out two loads the machine slowed); part of it is paid back by
+		// the grounds a sheet the cut no longer lays (the cut's other work 0.7 to 2.3 s, against 1.8 to 3.7 s with the two grounds); this pass's own time grows from
+		// 10 to 50 ms to 80 to 390 ms
 		if (!AvPxCardTwoGrounds_Asked())
 		{
 			TellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);
