@@ -390,10 +390,17 @@ bool AvPxSnowCut_ClipFloors(const std::vector<int> &floors, const std::vector<Al
 	return true;
 }
 
+long long AvPxSkyVolumes_LetGo()
+{
+	long long const bytes = AvPxLetGoOf(AvPxSkyVolumes);
+
+	AvPxSkyVolumesVersion++;
+	return bytes;
+}
+
 void AvPxSkyVolumes_Build()
 {
-	AvPxSkyVolumes.clear();
-	AvPxSkyVolumesVersion++;
+	AvPxSkyVolumes_LetGo();
 
 	if (skyPolygons.empty())
 	{
@@ -1778,24 +1785,21 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		+ std::to_string((double)(Platform_Ticks() - started) * 1000.0 / (double)Platform_TicksPerSecond()) + " ms, beside the grounds a sheet");
 }
 
+long long AvPxSnowCut_LetGo()
+{
+	long long const bytes = AvPxLetGoOf(AvPxSnowCutCorners) + AvPxLetGoOf(AvPxSnowCutIndices) + AvPxLetGoOf(AvPxSnowCutRims) + AvPxLetGoOf(AvPxSnowCutCoverEdges)
+		+ AvPxLetGoOf(AvPxWaterUnderCorners) + AvPxLetGoOf(AvPxWaterUnderIndices) + AvPxLetGoOf(AvPxWaterUnderRanges) + AvPxLetGoOf(AvPxWaterCoverLines)
+		+ AvPxLetGoOf(AvPxWaterSurfaceCorners) + AvPxLetGoOf(AvPxWaterSurfaceIndices) + AvPxLetGoOf(AvPxWaterSurfaceRecords) + AvPxLetGoOf(AvPxSnowCutSkirts)
+		+ AvPxLetGoOf(AvPxSnowCutOutline) + AvPxLetGoOf(AvPxSnowStreamLips());
+
+	AvPxSnowCutVersion++;
+	AvPxSnowStreamLipsVersion()++;   // the stream's lips go with the cut
+	return bytes;
+}
+
 void AvPxSnowCut_Make()
 {
-	AvPxSnowCutCorners.clear();
-	AvPxSnowCutIndices.clear();
-	AvPxSnowCutRims.clear();
-	AvPxSnowCutCoverEdges.clear();
-	AvPxWaterUnderCorners.clear();
-	AvPxWaterUnderIndices.clear();
-	AvPxWaterUnderRanges.clear();
-	AvPxWaterCoverLines.clear();
-	AvPxWaterSurfaceCorners.clear();
-	AvPxWaterSurfaceIndices.clear();
-	AvPxWaterSurfaceRecords.clear();
-	AvPxSnowCutSkirts.clear();
-	AvPxSnowCutOutline.clear();
-	AvPxSnowCutVersion++;
-	AvPxSnowStreamLips().clear();
-	AvPxSnowStreamLipsVersion()++;   // the stream's lips go with the cut: empty here, made again at the end below
+	AvPxSnowCut_LetGo();   // (the stream's lips with it: empty here, made again at the end below)
 
 	FloodSnowSource const *const source = FloodSnow_Source();
 

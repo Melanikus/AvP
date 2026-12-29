@@ -373,7 +373,33 @@ void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell);
 // did. 0 when none did. For the drawing, at each corner of a floor (it reads every map: call it when a version changed, not per pixel)
 float AvPxBuildUp_DepthAt(int floor, double x, double z, int layer);
 
+// A LIST LET GO OF: emptied, and its memory given back (a cleared list keeps its room). Gives back how many bytes its room held: its own, not what its
+// elements hold in turn. For the weather's lists at a level's end (AvPxWeather_LetGoOfTheLevel)
+template <typename T>
+inline long long AvPxLetGoOf(std::vector<T> &list)
+{
+	long long const bytes = (long long)list.capacity() * (long long)sizeof(T);
+
+	std::vector<T>().swap(list);
+	return bytes;
+}
+
+// THE BUILD-UP LET GO: everything a level's build-up made, emptied and its memory given back, and no weather: the maps, their floors, lips, walls, rocks and
+// doors, the processor's own snow and water, the ground lookup, the trails and the bodies seen, the card's inputs (their number goes on, so the card takes the
+// next level's map as a new one) and the water's columns. At the start of every making (AvPxBuildUp_Make) and at a level's end (AvPxWeather_LetGoOfTheLevel).
+// Gives back the bytes its lists held (the maps and their per-cell lists, the card's inputs and the trail: the larger part, not every small list)
+long long AvPxBuildUp_LetGo();
+
+// THE BUILD-UP'S LEVEL NUMBER: moved on by every letting go (AvPxBuildUp_LetGo, at a level's end and at the start of every making), so whoever keeps a
+// copy of one of the build-up's lists (flood_snow_view.h FloodSnowListKey) takes a next level's list for a new one, even at the same address and length
+extern unsigned AvPxBuildUpLevel;
+
 void AvPxBuildUp_Make();
+
+// THE WEATHER LET GO AT A LEVEL'S END (Destroy_CurrentEnvironment, system.cpp): the card's pictures and the flood's buffers (renderer/shared), the cut's meshes and
+// the sky's volumes, and the build-up. The next level's start makes each again (game.cpp) and nothing reads them in between, so the menus hold none of them.
+// Says in the log how much of each it let go of
+void AvPxWeather_LetGoOfTheLevel();
 
 // THE SHEET OF THE WATER ROUND A PLACE (world units, y down): the one rule, water_under_cover.h AvPxUnderCover_SheetOfAPlace, over the floors of the place's cell (with a
 // sheet a floor, the cell's own stack; else the map's two grounds), each marked a ceiling's back where the card's lists give its cell no share of the rain, and asked as the

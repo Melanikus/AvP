@@ -238,6 +238,10 @@ bool AvPxWaterSurface_CanDraw();   // whether the one water surface can be drawn
 void AvPxSnowCard_Step();
 void AvPxSnowCard_DrawCheck();
 bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ);
+// THE LEVEL'S END (avpx_weather_buildup.h AvPxWeather_LetGoOfTheLevel): the card's pictures (snow_card_draw.cpp) and the flood's buffers and pictures
+// (flood_snow_draw.cpp) let go of, each giving back the bytes they held on the card; the next level makes them again
+long long AvPxSnowCard_LetGo();
+long long AvPxFloodSnow_LetGo();
 #else
 inline void AvPxFloodSnow_DrawOnCard() {}
 inline void AvPxWaterColumn_DrawOnCard() {}
@@ -247,6 +251,8 @@ inline bool AvPxWaterSurface_CanDraw() { return false; }
 inline void AvPxSnowCard_Step() {}
 inline void AvPxSnowCard_DrawCheck() {}
 inline bool AvPxSnowCard_TellWaterFlow(bool, double, double) { return false; }
+inline long long AvPxSnowCard_LetGo() { return 0; }
+inline long long AvPxFloodSnow_LetGo() { return 0; }
 #endif
 
 // Each frame, after the rain and before the water: every waterfall one of whose modules is on screen is marked to have its sheet drawn,
