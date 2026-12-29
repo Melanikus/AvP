@@ -1,0 +1,37 @@
+// snowCardMoves.psh: THE WATER RE-PLACED WHERE A MOVER CHANGED A CELL'S PLACES. Written 2026-12-29 for the AvP port (the movers made part of the water's map).
+//
+// When a mover moves, the map's maker makes its cells again by the level's own rules (water_map.cpp), and the card writes those cells' texels into its pictures
+// in place (snow_card_draw.cpp, the windows). A cell may then hold its grounds on other sheets than before: the water an old place held goes to the place that
+// holds that height now. The game says which as MOVES (avpx_weather_buildup.h AvPxCardMove), and the card sends them in the moves picture over the windows:
+// each place that takes the water of others is sent their names (up to three), each place that gives its own away is sent a 0 for it, and every other texel
+// takes none and keeps its own. ONE DRAW over the tall picture (snowCard.fxh), into a picture of its own, from the water as it stood: each place reads its own
+// water and its givers', so what one gives the other takes and nothing is made or lost. The sum is card_window.h AvPxCardWindow_Replace, the same on the
+// processor, with its rows in tests/card_window_test.cpp. Drawn once, before the frame's steps, only on a frame with moves; the two pictures then change places.
+
+#include "snowCard.fxh"
+
+sampler2D Water : register(s0);   // every sheet's water as it stood, mm, a texel a cell
+sampler2D Moves : register(s1);   // r, g, b: the names of up to three places whose water this place takes (under 0: none); a: 1 it keeps its own, 0 it gave it away
+sampler2D Cells : register(s2);   // b: the most a cell holds, mm (under nothing: an empty row's cell)
+
+// the water of the place a name names, none for a name that names no place (snowCard.fxh IsNamed), and none for water that is no number or under nothing
+float WaterNamed(float name)
+{
+    float2 texel = TexelNamed(name);
+    bool named = IsNamed(name, texel);
+    float there = max(Sound(tex2Dlod(Water, AtTexel(named ? texel : float2(0.0f, 0.0f))).r), 0.0f);
+    return named ? there : 0.0f;
+}
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float4 at = AtTexel(floor(pixel));
+    float4 said = tex2Dlod(Moves, at);
+    float own = max(Sound(tex2Dlod(Water, at).r), 0.0f);
+    // (it keeps its own unless it was sent a 0 for it: by the range, snowSound.fxh Same, so a number that is none keeps it)
+    float keeps = Same(said.a, 0.0f) ? 0.0f : 1.0f;
+    float water = keeps * own + WaterNamed(said.r) + WaterNamed(said.g) + WaterNamed(said.b);
+
+    // (an empty row's cell holds nothing; a value that is no number reads as none: snowSound.fxh)
+    return float4(tex2Dlod(Cells, at).b < 0.0f ? 0.0f : max(Sound(water), 0.0f), 0.0f, 0.0f, 0.0f);
+}

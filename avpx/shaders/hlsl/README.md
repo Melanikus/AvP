@@ -30,7 +30,8 @@ frame, the last drawing:
   the shoulder lamp ..... shoulderLamp.psh, lightLampShine; lightLampGlass on glass
  the water and the weather:
   level's water ......... waterfall.vsh, then water.vsh or lightWater.*
-  AvPxSnowCard_Step ..... a step of water: snowCardPairs x2 > snowCardFlux > snowCardFall > snowCardTaps > snowCardDoors
+  AvPxSnowCard_Step ..... on a frame a mover moved, first: snowCardFlux at rest over its windows > snowCardMoves
+                          a step of water: snowCardPairs x2 > snowCardFlux > snowCardFall > snowCardTaps > snowCardDoors
                                      > snowCardLips > snowCardShed
                           a step of snow:  snowCardFall > snowCardLips > snowCardShed
                           then:      snowCardRead x2 > snowCardFlow > snowCardWaves > snowCardTrail
@@ -204,6 +205,7 @@ Passes over pictures of the level's map, a texel a 1 m cell: the snow and the wa
 | `snowCardShed.psh` | What each lip sheds in a step, as a flow, for the curtain to hang as thick as it. For water the older way. |
 | `snowCardRead.psh` | The picture the drawing reads: snow carried two rings under a cover's edge, whether a pool may stand in a cell, and the ghosts at a way in. |
 | `snowCardFlow.psh` | The water's net flow at each cell, ghosts included, for the drawing to read. |
+| `snowCardMoves.psh` | On a frame a mover changed which sheets hold a cell's grounds: each old place's water given to the place that holds it now (the moves the game sends over the windows it made again), from the water as it stood, so nothing is made or lost. |
 | `snowCardWaves.psh` | The waves bodies make in the water round the player: rings and a wake that spread at shallow water's speed and die down. |
 | `snowCardSeed.psh` | The card's snow started again from the time, after a lost device or at a level's start. |
 | `snowCardTrail.psh` | The trails on the card round the player: the window's scroll, a foot's or an object's press, and their filling back. |
