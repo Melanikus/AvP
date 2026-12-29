@@ -2299,11 +2299,14 @@ struct AvPxFieldBetween
 	std::vector<AvPxFieldStands> on;
 };
 
-// WHAT STANDS ON A CELL'S SIDE: a foot ON a side of a part, where that side lies along its cell's square side within rounding (the same numbers as
-// water_pairs.h AvPxPairsWall: side 0 toward +x, 1 -x, 2 +z, 3 -z; from and to along the side from the cell's low corner)
-struct AvPxFieldOnSide
+// WHAT STANDS ON A SIDE OF A PART: a foot ON one of a part's sides (within rounding), whatever that side is: on the cell's square (a wall between two
+// cells), along a floor's end inside the cell (a parapet on a ledge's brink), or along a cut. Edge k is the part's side from corner k to corner k + 1;
+// from and to in mm along it from corner k; the top the one that stands for certain over that stretch, the foot the higher of its two ends there. A
+// foot on two sides of one part (at a corner) is two entries
+struct AvPxFieldOnEdge
 {
-	int cell = -1, side = 0;
+	int32_t part = -1;
+	int edge = 0;
 	float from = 0.0f, to = 0.0f;
 	double top = 0.0, foot = 0.0;
 	int32_t door = -1;
@@ -2322,7 +2325,7 @@ struct AvPxFieldMade
 	std::vector<AvPxFieldPlace> places;     // in the order of their cells, and in a cell in the order the maker finds them
 	std::vector<AvPxFieldPart> parts;       // in the order of their places
 	std::vector<AvPxFieldBetween> between;
-	std::vector<AvPxFieldOnSide> onSides;
+	std::vector<AvPxFieldOnEdge> onEdges;   // in the order of their parts
 	std::vector<AvPxFieldJoin> joins;
 	long long facesRefused = 0, wallsRefused = 0, nearRefused = 0;   // floor faces, wall faces and names in the cells' lists refused at the door (Tao 3)
 	long long partsOutOfRoom = 0;            // parts a cut left with more corners than a piece holds (0 is right)
