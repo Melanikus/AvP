@@ -4809,14 +4809,15 @@ void AvPxWaterColumn_DrawOnCard()
 	// a drain or a source under cover reads sheet 1's water
 	int const sheetsOnCard = AvPxSnowCard_SheetsReady();
 	static bool toldSheetMissing = false;
-	auto const rowsOfSheet = [&](int sheet, int *firstRow) -> bool
+	auto const rowsOfSheet = [&](int sheet, int *firstRow, bool saysNotDrawn) -> bool
 	{
 		int const first = AvPxTall_FirstRow((int)cardRows[0], sheetsOnCard, sheet);
 
 		if (first < 0)
 		{
-			// (said once a run: the piece is not drawn, so its absence alone would not say why)
-			if (!toldSheetMissing)
+			// (said once a run: the piece is not drawn, so its absence alone would not say why. Only an asker that leaves its piece out says it: a column's
+			// spray is drawn over the floor all the same, so its ask neither says the line nor spends the one saying)
+			if (saysNotDrawn && !toldSheetMissing)
 			{
 				LogString("AvPx water taps: a piece on the water of sheet " + std::to_string(sheet) + " is not drawn: the card holds " + std::to_string(sheetsOnCard) +
 				          " sheets this frame, " + std::to_string(source->time >= 0.0 ? source->time : 0.0) + " s into the level (said once: a moment at the start, before the card holds every sheet, reads so)");
@@ -4848,7 +4849,7 @@ void AvPxWaterColumn_DrawOnCard()
 			AvPxWaterColumn::Fall const &fall = falls[f];
 			int firstRow = 0;
 
-			if (!rowsOfSheet(fall.footSheet, &firstRow))
+			if (!rowsOfSheet(fall.footSheet, &firstRow, true))
 			{
 				continue;
 			}
@@ -4924,7 +4925,7 @@ void AvPxWaterColumn_DrawOnCard()
 			AvPxWaterColumn::Sink const &sink = sinks[s];
 			int firstRow = 0;
 
-			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			if (!rowsOfSheet(sink.groundSheet, &firstRow, true))
 			{
 				continue;
 			}
@@ -4945,7 +4946,9 @@ void AvPxWaterColumn_DrawOnCard()
 
 	// THE SPRAY WHERE EACH COLUMN STRIKES, last: every drop is moved on the card from the time alone (floodSnowSpray.vsh), so the processor only hands over the
 	// same corners each frame (water_column.h MakeSpray, made once). Laid over what is behind by its see-through, the depth tested and none written. For the
-	// first kSprayColumns columns. (The first spray was the game's own particles, moved one by one by the processor: 1200 of them took a frame's views from 4
+	// first kSprayColumns columns. IT STANDS ON THE WATER AT THE COLUMN'S FOOT, as the rings do: its shader reads that water's level from the card's pictures, so
+	// each column's spray is given its own foot's sheet (rowsOfSheet) and the floor under it. With no card's water to read (no card, or the foot's sheet not
+	// held this frame) it is told so by a map size of nothing, and its drops are born over the floor. (The first spray was the game's own particles, moved one by one by the processor: 1200 of them took a frame's views from 4
 	// ms to 30.)
 	static std::vector<float> spray;
 
@@ -4960,6 +4963,8 @@ void AvPxWaterColumn_DrawOnCard()
 
 	if (sprayOn)
 	{
+		float const noCard[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
 		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
 
 		device->SetPixelShaderConstantF(0, sprayLook, 1);
@@ -4970,10 +4975,28 @@ void AvPxWaterColumn_DrawOnCard()
 			double const startSpeed = AvPxWaterColumn::StartSpeed(fall.litres, fall.radius);
 			float const foot[4] = { (float)fall.footX, (float)fall.footY, (float)fall.footZ, (float)AvPxWaterColumn::FootRadius(fall.radius, startSpeed, fall.footY - fall.y) };
 			float const thrown[4] = { (float)AvPxWaterColumn::SpeedAt(startSpeed, fall.footY - fall.y), now, (float)repeatSeconds, AvPxWaterColumn::kSprayWidth };
+			float const floorUnder[4] = { (float)fall.footY, 0.0f, 0.0f, 0.0f };
+			int firstRow = 0;
+
+			// (the water this column strikes is its own foot's sheet's; a sheet the card does not hold has no water to stand on)
+			if (cardOn && rowsOfSheet(fall.footSheet, &firstRow, false))
+			{
+				device->SetVertexShaderConstantF(43, cardMapSize, 1);
+			}
+			else
+			{
+				device->SetVertexShaderConstantF(43, noCard, 1);
+			}
 
 			device->SetVertexShaderConstantF(7, foot, 1);
 			device->SetVertexShaderConstantF(8, thrown, 1);
+			device->SetVertexShaderConstantF(9, floorUnder, 1);
 			device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, (UINT)(sprayCorners / 3u), spray.data(), (UINT)AvPxWaterColumn::kSprayCornerNumbers * sizeof(float));
+		}
+
+		if (cardOn)
+		{
+			device->SetVertexShaderConstantF(43, cardMapSize, 1);   // (given back whole for the drains' spray below)
 		}
 	}
 
@@ -4996,7 +5019,7 @@ void AvPxWaterColumn_DrawOnCard()
 			AvPxWaterColumn::Sink const &sink = sinks[s];
 			int firstRow = 0;
 
-			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			if (!rowsOfSheet(sink.groundSheet, &firstRow, true))
 			{
 				continue;
 			}
