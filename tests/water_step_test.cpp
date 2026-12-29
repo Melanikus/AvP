@@ -52,6 +52,10 @@ struct Line
 	std::vector<float> flow;            // one more than the cells: the two ends are walls (always 0)
 	std::vector<float> width;           // each pair's share of its side that is open (1 unless a row says); as long as flow
 	bool keptReadAsItIs = false;        // FOR A CONTROL ONLY: the kept flow of a narrow pair read without its width (what the width's row must turn red on)
+	// A WAY THAT NARROWS WHILE THE WATER RUNS (water_step.h): the width each pair's kept flow was sent through, the last step's (taken from width when a run
+	// starts, so a row that sets its widths before stepping is stepped as before)
+	std::vector<float> widthSent;
+	bool keptOverWidthNow = false;      // FOR A CONTROL ONLY: the kept flow read over this step's width, not the one it was sent through (what the narrowing row must turn red on)
 };
 
 static Line MakeLine(size_t cells)
@@ -79,6 +83,11 @@ static void Step(Line *line, AvPxStepNumbers const &n)
 	size_t const cells = line->ground.size();
 	std::vector<float> next(cells + 1, 0.0f);
 
+	if (line->widthSent.size() != line->width.size())
+	{
+		line->widthSent = line->width;
+	}
+
 	for (size_t e = 1; e < cells; e++)
 	{
 		// AS THE CARD IS WIRED (snowCardFlux.psh): of each pair it keeps one number, the water standing at it with the kind as its sign (AvPxStep_PairStands: over
@@ -90,8 +99,9 @@ static void Step(Line *line, AvPxStepNumbers const &n)
 		float const headBefore = e >= 2 ? fabsf(standsBefore) : (line->flow[0] != 0.0f ? AvPxStep_Head(CellOf(*line, 0), CellOf(*line, 1)) : 0.0f);
 		float const headAfter = e + 1 < cells ? fabsf(standsAfter) : (line->flow[cells] != 0.0f ? AvPxStep_Head(CellOf(*line, cells - 2), CellOf(*line, cells - 1)) : 0.0f);
 
-		// (each pair's kept flow for a mm of its OPEN side, and what the pair sends through its width: water_step.h A WAY IS AS WIDE AS ITS CLEAR LINES)
-		auto const kept = [line](size_t pair) { return line->keptReadAsItIs ? line->flow[pair] : AvPxStep_PerOpenSide(line->flow[pair], line->width[pair]); };
+		// (each pair's kept flow for a mm of its OPEN side, and what the pair sends through its width: water_step.h A WAY IS AS WIDE AS ITS CLEAR LINES; read over the
+		// width it was SENT through: A WAY THAT NARROWS WHILE THE WATER RUNS)
+		auto const kept = [line](size_t pair) { return line->keptReadAsItIs ? line->flow[pair] : AvPxStep_PerOpenSide(line->flow[pair], line->keptOverWidthNow ? line->width[pair] : line->widthSent[pair]); };
 
 		next[e] = AvPxStep_ThroughWidth(AvPxStep_Pair(CellOf(*line, e - 1), CellOf(*line, e), kept(e), kept(e - 1), kept(e + 1), headBefore, headAfter, inLine, n, standsBefore < 0.0f, standsAfter < 0.0f), line->width[e]);
 
@@ -124,6 +134,7 @@ static void Step(Line *line, AvPxStepNumbers const &n)
 	}
 
 	line->flow = next;
+	line->widthSent = line->width;
 }
 
 static double Water(Line const &line)
@@ -1219,6 +1230,45 @@ int main()
 		broken.most = -5.0f;
 		Check(AvPxStep_Takes(broken) == 0.0f && AvPxStep_Takes(nearly) == 0.5f && AvPxStep_Takes(AvPxStepCell{ 0.0f, 50.0f, true }) > 1.0e28f,
 		      "a most under nothing is no room; 4 mm of room takes 0.5 mm from one giver; a cell with no most said takes anything");
+	}
+
+	printf("a way that narrows while the water runs: each pair's kept flow is read over the width it was sent through\n");
+	{
+		// A full room's water running through a door into a yard, stepped until it runs; then the same state stepped once, two ways: with the door as it was, and
+		// with the door narrowed to half for this step. A pair's step is worked out for a mm of OPEN side from what it kept for a mm (water_step.h), so a door that
+		// narrows between two steps changes nothing of its flow a mm in the step after: only what passes, by the width. Read over this step's width (the
+		// control), the kept flow is told it ran twice as fast as it did, and the step sends that on
+		AvPxStepNumbers const n = Numbers(0.1f);
+		auto const DoorNarrows = [&n](bool rightWay, double *asItWas, double *narrowed, double *made)
+		{
+			Line line = MakeLine(30);
+
+			for (size_t i = 0; i < 30; i++) { line.depth[i] = i < 10 ? 2000.0f : 300.0f; }
+
+			line.keptOverWidthNow = !rightWay;
+
+			for (int s = 0; s < 60; s++) { Step(&line, n); }
+
+			Line same = line, half = line;
+			double const put = Water(half);
+
+			half.width[10] = 0.5f;
+			Step(&same, n);
+			Step(&half, n);
+			*asItWas = (double)AvPxStep_PerOpenSide(same.flow[10], same.width[10]);
+			*narrowed = (double)AvPxStep_PerOpenSide(half.flow[10], half.width[10]);
+			*made = Water(half) - put;
+		};
+		double asItWas = 0.0, narrowed = 0.0, made = 0.0, wrongAsItWas = 0.0, wrongNarrowed = 0.0, wrongMade = 0.0;
+
+		DoorNarrows(true, &asItWas, &narrowed, &made);
+		DoorNarrows(false, &wrongAsItWas, &wrongNarrowed, &wrongMade);
+		printf("    (the door's flow a mm after the step: %.4f as it was, %.4f narrowed to half; read over this step's width: %.4f and %.4f)\n", asItWas, narrowed, wrongAsItWas, wrongNarrowed);
+		Check(asItWas > 1.0 && narrowed == asItWas, "a door narrowed to half between two steps: its flow a mm in the step after is the same as had it not narrowed (" + Num(narrowed, 4)
+			+ " mm of depth a step); only what passes is half");
+		Check(fabs(made) <= 30.0 * 2000.0 * 1.0e-6, "and no water is made or lost by the narrowing (" + Num(made, 6) + " mm over the 30 cells)");
+		Check(wrongNarrowed > wrongAsItWas * 1.5, "and the row can fail: read over this step's width, the narrowed door's flow a mm grows to "
+			+ Num(wrongNarrowed / (wrongAsItWas > 0.0 ? wrongAsItWas : 1.0), 2) + " times its own");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
