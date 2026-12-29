@@ -323,6 +323,8 @@ void StartGame(void)
 	}
 	// the rain and snow proof (avpx_weather_buildup.h): a build-up map on every weathered module's roof map, all dry, when the launch words asked for weather
 	AvPxBuildUp_Make();
+	// (with -dev -renderwatermapwindow: the map made again over a mover's window held against the whole map made with it there; the map is left as it starts)
+	AvPxBuildUp_CheckWindow();
 
 	// the sky's shadow volumes, for the stencil's way of deciding where the snow lies (snow_cover.h): made once here, from the level's polygons and the
 	// build-up's floors, whenever the level snows, so J's SNOW STENCIL place can turn the stencil on while playing (their cost is in their log line)

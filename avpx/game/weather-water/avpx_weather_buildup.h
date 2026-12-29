@@ -388,6 +388,20 @@ extern AvPxBuildUpCard AvPxBuildUpCardInputs;
 // into a function of its own changed nothing. It reads only; it changes nothing
 bool &AvPxBuildUp_MapSumAsked();
 
+// THE MOVERS ARE FACES OF THE LEVEL (2026-12-29): with water, every track object's shape is on the water's list of the level's faces, where the game has it, by
+// the level listing's own rules, and when one moves the map is made again over the cells its old and new places cover (AvPxBuildUp_RemakeWindow).
+// A DEVELOPER'S CHECK, -dev -renderwatermapwindow: at the level's start, each listed track object with a track is taken to its track's far end, and the whole
+// map made with it there is held against the map made with it where it stands and then made again over the window: the card's lists (each sheet's cells, the
+// table and the widths) texel for texel; and a window made again over an unchanged list must change nothing. One line a mover; the map is left as the level
+// starts. Called right after AvPxBuildUp_Make
+bool &AvPxBuildUp_WindowCheckAsked();
+void AvPxBuildUp_CheckWindow();
+
+// THE MAP MADE AGAIN OVER A WINDOW (2026-12-29): the track object named (its strategy block's 8-letter name) is put on the water's list at place (world x, y, z)
+// and the map is made again by the same rules over the cells its old and new places cover; the card's lists are written again there and the window added to
+// AvPxBuildUpCardInputs.windows. False, with nothing changed, when no such mover is listed or the window could not be made (the log says why, once)
+bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3]);
+
 // The snow in the air over the lips: what has fallen off and not landed yet, by the cell it will land on, mm (the one map's size; empty without one).
 // For the card's check, which lands its snow in the same step
 void AvPxBuildUp_SnowInTheAir(std::vector<float> *byCell);

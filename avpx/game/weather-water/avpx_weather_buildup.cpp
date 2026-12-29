@@ -29,12 +29,15 @@
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
+#include "bh_track.h"   // a track object's track: the window check takes it to its far end
 #include "gamedef.h"        // Player
 #include "inline.h"         // RotateVector: an object's shape turned as it lies
 
 #include "platform_time.h"   // Platform_Ticks: the log's times
 
 #include <algorithm>
+#include <array>
+#include <cstring>   // memcmp, memcpy: a mover's 8-letter name
 #include <climits>
 #include <cmath>
 #include <cstdio>   // snprintf: the map's sum in hex
@@ -105,6 +108,50 @@ AvPxBuildUpCard AvPxBuildUpCardInputs;
 
 namespace
 {
+	// THE MOVERS ON THE WATER'S LIST (AvPxBuildUp_Make; avpx_weather_buildup.h): each track object listed, by its strategy block's 8-letter name, where its
+	// polygons lie on the list (first, how many) and the place they were listed at; and the places the window check asks movers to stand at, by name
+	struct ListedMover
+	{
+		char name[8] = {};
+		size_t first = 0, count = 0;
+		int place[3] = { 0, 0, 0 };
+	};
+
+	struct MoverPlace
+	{
+		std::string name;
+		std::array<int, 3> place;
+	};
+
+	std::vector<ListedMover> &ListedMovers()
+	{
+		static std::vector<ListedMover> movers;
+		return movers;
+	}
+
+	std::vector<MoverPlace> &MoverPlacesAsked()
+	{
+		static std::vector<MoverPlace> asked;
+		return asked;
+	}
+
+	// whether the check asks the mover of this name to stand somewhere, and where
+	bool MoverPlaceAsked(char const name[8], int place[3])
+	{
+		for (MoverPlace const &m : MoverPlacesAsked())
+		{
+			if (m.name.size() == 8u && memcmp(m.name.data(), name, 8u) == 0)
+			{
+				place[0] = m.place[0];
+				place[1] = m.place[1];
+				place[2] = m.place[2];
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	double const kGravity = 9810.0;          // world units (mm) per second per second
 	double subStep = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow).stepSeconds;   // the build-up moves in steps of this many seconds, whatever the frame rate (the material's: card_material.h; set at the level's start)
 	double const kFloodSpread = 0.12;        // the share of a surface difference that moves to a neighbour in one step (4 neighbours: stable below 0.25)
@@ -1572,6 +1619,139 @@ bool &AvPxBuildUp_MapSumAsked()
 	return asked;
 }
 
+// THE WINDOW CHECK (avpx_weather_buildup.h): asked once for the run, by the game's launch word
+bool &AvPxBuildUp_WindowCheckAsked()
+{
+	static bool asked = false;
+	return asked;
+}
+
+bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
+{
+	// (the rows first: the window is not made yet)
+	(void)name;
+	(void)place;
+	return false;
+}
+
+void AvPxBuildUp_CheckWindow()
+{
+	if (!AvPxBuildUp_WindowCheckAsked() || !waterMaterial)
+	{
+		return;
+	}
+
+	// the card's lists, as they stand: each sheet's cells, the table and the widths
+	struct Lists
+	{
+		std::vector<std::vector<float> > cells, next, width;
+	};
+
+	auto const take = []() { return Lists{ AvPxBuildUpCardInputs.cells, AvPxBuildUpCardInputs.next, AvPxBuildUpCardInputs.width }; };
+	// how many numbers of two lists differ (a list of another length counts whole), and the first that does, said
+	auto const apart = [](Lists const &a, Lists const &b, int cellsX, std::string *first)
+	{
+		long long count = 0;
+		auto const one = [&](std::vector<std::vector<float> > const &x, std::vector<std::vector<float> > const &y, char const *what)
+		{
+			for (size_t s = 0; s < std::max(x.size(), y.size()); s++)
+			{
+				if (s >= x.size() || s >= y.size() || x[s].size() != y[s].size())
+				{
+					count += (long long)std::max(s < x.size() ? x[s].size() : 0u, s < y.size() ? y[s].size() : 0u) + 1;
+					*first = first->empty() ? std::string(what) + " of sheet " + std::to_string(s) + ": not the same length" : *first;
+					continue;
+				}
+
+				for (size_t i = 0; i < x[s].size(); i++)
+				{
+					if (memcmp(&x[s][i], &y[s][i], sizeof(float)) != 0)
+					{
+						count++;
+
+						if (first->empty() && cellsX > 0)
+						{
+							size_t const c = i / 4u;
+							*first = std::string(what) + " of sheet " + std::to_string(s) + " at cell " + std::to_string((long long)(c % (size_t)cellsX)) + ", " + std::to_string((long long)(c / (size_t)cellsX))
+								+ ", number " + std::to_string(i % 4u) + ": " + std::to_string(x[s][i]) + " against " + std::to_string(y[s][i]);
+						}
+					}
+				}
+			}
+		};
+
+		one(a.cells, b.cells, "cells");
+		one(a.next, b.next, "the table");
+		one(a.width, b.width, "the widths");
+		return count;
+	};
+
+	std::vector<ListedMover> const movers = ListedMovers();
+	int checked = 0;
+
+	for (ListedMover const &mover : movers)
+	{
+		// its track's far end: the last section's pivot at its end, and the object's offset from it (a turn on the way is not followed: the check holds two makes
+		// of the one list against each other, whatever the place)
+		STRATEGYBLOCK const *object = nullptr;
+
+		for (int i = 0; i < NumActiveStBlocks && !object; i++)
+		{
+			STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
+			object = (sb && sb->I_SBtype == I_BehaviourTrackObject && memcmp(sb->SBname, mover.name, sizeof(mover.name)) == 0) ? sb : nullptr;
+		}
+
+		TRACK_OBJECT_BEHAV_BLOCK const *const block = object ? (TRACK_OBJECT_BEHAV_BLOCK const *)object->SBdataptr : nullptr;
+		TRACK_CONTROLLER const *const track = block ? block->to_track : nullptr;
+
+		if (!track || track->num_sections < 1 || !track->sections || checked >= 4)
+		{
+			continue;
+		}
+
+		TRACK_SECTION_DATA const &last = track->sections[track->num_sections - 1];
+		int const farEnd[3] = { last.pivot_start.vx + last.pivot_travel.vx + last.object_offset.vx, last.pivot_start.vy + last.pivot_travel.vy + last.object_offset.vy,
+			last.pivot_start.vz + last.pivot_travel.vz + last.object_offset.vz };
+		int const cellsX = AvPxBuildUpCardInputs.cellsX;
+
+		// THE WHOLE MAP with the mover at its far end
+		MoverPlacesAsked().clear();
+		MoverPlacesAsked().push_back({ std::string(mover.name, sizeof(mover.name)), { farEnd[0], farEnd[1], farEnd[2] } });
+		AvPxBuildUp_Make();
+		Lists const whole = take();
+
+		// THE MAP as the level starts, then made again over the window with the mover at its far end
+		MoverPlacesAsked().clear();
+		AvPxBuildUp_Make();
+		Lists const start = take();
+		bool const remade = AvPxBuildUp_RemakeWindow(mover.name, farEnd);
+		Lists const windowed = take();
+		std::string firstApart, firstChanged;
+		long long const apartCount = apart(whole, windowed, cellsX, &firstApart);
+		long long const changedFromStart = apart(start, windowed, cellsX, &firstChanged);
+
+		// AN UNCHANGED LIST made again over a window: nothing may change
+		AvPxBuildUp_Make();
+		Lists const again = take();
+		bool const remadeSame = AvPxBuildUp_RemakeWindow(mover.name, mover.place);
+		std::string firstUnchanged;
+		long long const unchangedApart = apart(again, take(), cellsX, &firstUnchanged);
+
+		LogString("AvPx water movers, the window check: " + std::string(mover.name, strnlen(mover.name, sizeof(mover.name))) + " from " + std::to_string(mover.place[0]) + " " + std::to_string(mover.place[1]) + " "
+			+ std::to_string(mover.place[2]) + " to its track's far end " + std::to_string(farEnd[0]) + " " + std::to_string(farEnd[1]) + " " + std::to_string(farEnd[2]) + ": the window "
+			+ (remade ? "made" : "NOT made") + ", " + std::to_string(changedFromStart) + " numbers of the card's lists changed from the start; against the whole map made with it there "
+			+ std::to_string(apartCount) + " apart" + (firstApart.empty() ? std::string() : " (the first: " + firstApart + ")") + "; an unchanged list made again over its window "
+			+ (remadeSame ? "made" : "NOT made") + ", " + std::to_string(unchangedApart) + " apart" + (firstUnchanged.empty() ? std::string() : " (the first: " + firstUnchanged + ")")
+			+ (apartCount == 0 && unchangedApart == 0 && remade && remadeSame ? ": AGREES" : ": DOES NOT AGREE"));
+		checked++;
+	}
+
+	// the map as the level starts, whatever the check did
+	MoverPlacesAsked().clear();
+	AvPxBuildUp_Make();
+	LogString("AvPx water movers, the window check: " + std::to_string(checked) + " of " + std::to_string(movers.size()) + " listed track objects checked (those with a track, at most 4)");
+}
+
 namespace
 {
 	// A SHA-256 of numbers, fed one field at a time and never as a struct's bytes: a struct's padding is no number, and its bytes could be anything. A list is
@@ -1875,6 +2055,60 @@ void AvPxBuildUp_Make()
 	if (doorsShut)
 	{
 		polygons = shutLevel;
+	}
+
+	// THE MOVERS ARE FACES OF THE LEVEL (2026-12-29; avpx_weather_buildup.h): every track object's shape, where the game has it now (or where the window check
+	// asks it to stand), read by the level listing's own rules (alien_ways_level.h AlienWaysLevel_TrackObjectPolygons) and put on the same list, so the water's
+	// map takes it as any still face: a floor where it lies, a wall where it stands. Each one's polygons are kept by their place on the list, so the map can be
+	// made again over the cells it covers when it moves. They count against the most the level's listing takes (kAlienWaysMostListed) with the level's own: a
+	// mover past it is refused whole, counted and said. With water only: snow's map is as it was
+	ListedMovers().clear();
+
+	if (waterMaterial && doorsShut)
+	{
+		AlienWaysLevelCounts moverCounts = {};
+		long long refused = 0, faces = 0;
+
+		for (int i = 0; i < NumActiveStBlocks; i++)
+		{
+			STRATEGYBLOCK const *const object = ActiveStBlockList[i];
+
+			if (!object || object->I_SBtype != I_BehaviourTrackObject || !object->DynPtr)
+			{
+				continue;
+			}
+
+			int asked[3] = { 0, 0, 0 };
+			bool const isAsked = MoverPlaceAsked(object->SBname, asked);
+			std::vector<AlienWaysPolygon> own;
+
+			if (!AlienWaysLevel_TrackObjectPolygons(i, isAsked ? asked : nullptr, &own, &moverCounts))
+			{
+				continue;
+			}
+
+			if (polygons.size() + own.size() > (size_t)kAlienWaysMostListed)
+			{
+				refused++;
+				continue;
+			}
+
+			ListedMover listed;
+			memcpy(listed.name, object->SBname, sizeof(listed.name));
+			listed.first = polygons.size();
+			listed.count = own.size();
+			listed.place[0] = isAsked ? asked[0] : object->DynPtr->Position.vx;
+			listed.place[1] = isAsked ? asked[1] : object->DynPtr->Position.vy;
+			listed.place[2] = isAsked ? asked[2] : object->DynPtr->Position.vz;
+			polygons.insert(polygons.end(), own.begin(), own.end());
+			ListedMovers().push_back(listed);
+			faces += (long long)own.size();
+		}
+
+		LogString("AvPx water movers: " + std::to_string(ListedMovers().size()) + " track objects on the water's list of the level's faces, " + std::to_string(faces)
+			+ " faces (left out: " + std::to_string(moverCounts.badCorner) + " with a corner past their shape's points, " + std::to_string(moverCounts.farCorner)
+			+ " with a corner past the world, " + std::to_string(moverCounts.noEnd) + " with no end within their record, " + std::to_string(moverCounts.tooFewCorners + moverCounts.tooManyCorners)
+			+ " with too few or too many corners); " + std::to_string(refused) + " refused whole, past the " + std::to_string(kAlienWaysMostListed) + " faces a level's list takes");
 	}
 
 	long long doorFacesListed = 0;

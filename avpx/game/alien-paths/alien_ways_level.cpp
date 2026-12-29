@@ -227,6 +227,31 @@ void AlienWaysLevel_ModuleShapePolygons(int moduleNumber, int shapeNumber, const
 	AddShape(GetShapeData(shapeNumber), module->m_mapptr->MapWorld, 0, &listing, keep);
 }
 
+bool AlienWaysLevel_TrackObjectPolygons(int activeIndex, const int *place, std::vector<AlienWaysPolygon> *out, AlienWaysLevelCounts *counts)
+{
+	if (!out || !counts || activeIndex < 0 || activeIndex >= NumActiveStBlocks)
+	{
+		return false;
+	}
+
+	STRATEGYBLOCK const *const object = ActiveStBlockList[activeIndex];
+
+	if (!object || object->I_SBtype != I_BehaviourTrackObject || !object->DynPtr || object->shapeIndex < 0)
+	{
+		return false;
+	}
+
+	// a list of its own, so the level's own list, counts and doors are not touched
+	std::vector<AlienWaysRange> modules;
+	std::vector<AlienWaysLevelDoor> doors;
+	Listing listing = { out, &modules, &doors, counts, false };
+	VECTORCH const where = place ? VECTORCH{ place[0], place[1], place[2] } : object->DynPtr->Position;
+
+	AddShape(GetShapeData(object->shapeIndex), where, &object->DynPtr->OrientMat, &listing);
+	counts->objects++;
+	return true;
+}
+
 static void AddModules(Listing *listing)
 {
 	if (!Global_ModulePtr)

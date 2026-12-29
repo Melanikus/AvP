@@ -70,6 +70,13 @@ const char *AlienWaysLevel_List(std::vector<AlienWaysPolygon> *polygons, std::ve
 // items' order: only the flagged ones are added. A module or a shape that isn't there adds none
 void AlienWaysLevel_ModuleShapePolygons(int moduleNumber, int shapeNumber, const std::vector<bool> *keep, std::vector<AlienWaysPolygon> *out);
 
+// For the water's map (2026-12-29, water_map.cpp: a mover's faces are faces of the level, made again where it moves): the polygons of the TRACK OBJECT at
+// this place in the game's list of active strategy blocks (ActiveStBlockList), its shape placed at place (x, y, z; null: where the game has it now) and
+// turned as the game has it turned, read exactly as the list above reads a still object, added to *out; *counts gets what was left out and why, as the list's
+// own counts do. False, with none added, for an index outside the list or a block that is no track object with dynamics and a shape. The level's own list is
+// not touched (the aliens' ways do not change)
+bool AlienWaysLevel_TrackObjectPolygons(int activeIndex, const int *place, std::vector<AlienWaysPolygon> *out, AlienWaysLevelCounts *counts);
+
 // Tells the map, for each door, whether it won't let an alien through now, so a search keeps off it (DOORS, in alien_ways_map.h). Each door
 // is read from its own module's block, checked first, and judged by AlienWays_DoorLetsAnAlienThrough. A door that can't be read, because its
 // module or block isn't there or isn't a door of its kind any more, is taken as shut: no way is planned through what can't be checked. On the
