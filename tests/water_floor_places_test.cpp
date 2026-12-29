@@ -580,6 +580,24 @@ int main()
 		AvPxFieldMade const three = field(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 250, 1000, 250, 0, -3000), upright(0, 500, 1000, 500, 0, -3000), upright(0, 750, 1000, 750, 0, -3000) }), plenty);
 		Check(three.places.size() == 4 && three.parts.size() == 4 && three.work == 2409 && three.workDone == 103, "the work counted first: three feet on one piece, 2409 steps at most, 103 taken; 4 parts, 4 places");
 
+		// THE FLOORS' GUARD HOLDS THE WALLS AND THE COVERS TOO (kAvPxPlacesFarthest from the map's origin): a wall face and a ceiling face with a corner of 1e300, then
+		// each with a corner a millimetre past the guard, are refused alone and counted, and the field is made without them; at the guard itself they are taken
+		{
+			double const far = (double)kAvPxPlacesFarthest;
+			Walled hugeOnes = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { wall({ 0, 0, 500, 1000, 0, 500, 1000, -3000, 500, 1e300, -3000, 500 }, false) },
+				{ Face({ 0, -3000, 0, 1000, -3000, 0, 1000, -3000, 1000, 0, -3000, 1e300 }) });
+			AvPxFieldMade const huge = field(hugeOnes, plenty);
+			Check(huge.wallsRefused == 1 && huge.facesRefused == 1 && huge.places.size() == 1, "a wall face and a ceiling face each with a corner of 1e300: both refused alone and counted, the floor one place without them");
+
+			Walled pastOnes = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { wall({ 0, 0, 500, 1000, 0, 500, 1000, -3000, 500, far + 1.0, -3000, 500 }, false) },
+				{ Face({ 0, -3000, 0, 1000, -3000, 0, 1000, -3000, 1000, 0, -3000, far + 1.0 }) });
+			Walled atOnes = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { wall({ 0, 0, 500, 1000, 0, 500, 1000, -3000, 500, far, -3000, 500 }, false) },
+				{ Face({ 0, -3000, 0, 1000, -3000, 0, 1000, -3000, 1000, 0, -3000, far }) });
+			AvPxFieldMade const past = field(pastOnes, plenty), at = field(atOnes, plenty);
+			Check(past.wallsRefused == 1 && past.facesRefused == 1 && at.wallsRefused == 0 && at.facesRefused == 0,
+				"a corner a millimetre past the floors' guard: the wall and the ceiling refused; at the guard itself: both taken");
+		}
+
 		// THE GUARD'S ONE ROW: sixty walls crossing one floor in one cell, every way: the cut and the join counted first, past the budget, and nothing cut
 		std::vector<AvPxWallFace> star;
 

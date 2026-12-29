@@ -1470,7 +1470,9 @@ static_assert(kAvPxWallAlongEdge == kAvPxPlacesRoundingFromAbove, "a wall on an 
 // which piece is bounded by the cells' lists (water_map_near.h), as the places' maker is, and is not in the work.
 //
 // A LEVEL IS OUTSIDE INPUT (Tao 3): a floor face refused by the places' maker, a wall face with no foot, a floor or ceiling face with a corner that is no number
-// or too few or too many corners: each refused alone and counted (a floor face refused once); a name in a cell's list that names no slot is counted by the
+// or too few or too many corners, and a wall or a floor or ceiling face with a corner past the floors' own arithmetic guard (kAvPxPlacesFarthest from the map's
+// origin across and along, from 0 in height, as AvPxPlaces_FaceFault holds a floor: past it the feet's and the covers' sums could make infinities): each refused
+// alone and counted (a floor face refused once); a name in a cell's list that names no slot is counted by the
 // places' maker. The counts held as 32 bits (a place's and a part's number) are never passed: the work bounds the parts, and a level whose parts could pass
 // INT32_MAX makes nothing.
 
@@ -1545,15 +1547,24 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 	double const side = (double)map.cell, ox = (double)map.originX, oz = (double)map.originZ;
 	size_t const slots = faces.size();
 
-	// THE FEET, from the map's origin (a wall face with no foot refused and counted)
+	// THE FEET, from the map's origin (a wall face with no foot, or with a corner past the guard, refused and counted)
 	std::vector<AvPxWallFoot> feet(slots);
 	std::vector<char> hasFoot(slots, 0), flatGood(slots, 0), cutHanging(slots, 0);
+	double const farthest = (double)kAvPxPlacesFarthest;
+	auto const withinTheGuard = [&](double x, double y, double z) { return fabs(x - ox) <= farthest && fabs(y) <= farthest && fabs(z - oz) <= farthest; };
 
 	for (size_t k = 0; k < slots; k++)
 	{
 		if (walls[k].corners != 0)
 		{
-			if (!AvPxWalls_FootOf(walls[k], &feet[k]))
+			bool inside = true;
+
+			for (int i = 0; inside && i < walls[k].corners && i < kAvPxWallCorners; i++)
+			{
+				inside = withinTheGuard(walls[k].x[i], walls[k].y[i], walls[k].z[i]);   // (a corner that is no number is not within it either)
+			}
+
+			if (!inside || !AvPxWalls_FootOf(walls[k], &feet[k]))
 			{
 				made->wallsRefused++;
 			}
@@ -1570,7 +1581,7 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 
 		for (int i = 0; good && i < g.corners; i++)
 		{
-			good = IsRealNumber(g.x[i]) && IsRealNumber(g.y[i]) && IsRealNumber(g.z[i]);
+			good = IsRealNumber(g.x[i]) && IsRealNumber(g.y[i]) && IsRealNumber(g.z[i]) && withinTheGuard(g.x[i], g.y[i], g.z[i]);
 		}
 
 		flatGood[k] = good ? 1 : 0;
