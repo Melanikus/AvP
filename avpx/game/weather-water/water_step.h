@@ -189,18 +189,18 @@ inline float AvPxStep_PerOpenSide(float kept, float width)
 // nothing narrows is the step as it was: its walls and the table's thirds are not gaps a jet leaves.
 inline bool AvPxStep_Narrowed(float widthNow, float widthOfTheTable)
 {
-	(void)widthNow;
-	(void)widthOfTheTable;
-	return false;   // (the rows first)
+	return AvPxStep_Width(widthNow) < AvPxStep_Width(widthOfTheTable);
 }
 
 // the flow a mm of a narrowed gap held to the water standing at it (head, mm) times the speed its drop across the gap gives (drop, mm, surface to surface):
 // mm2 a second a mm of open side, either way. A head or a drop that is no number, or none, holds the flow to nothing
 inline float AvPxStep_Squirt(float flow, float head, float drop)
 {
-	(void)head;
-	(void)drop;
-	return flow;   // (the rows first)
+	float const h = AvPxStep_Clean(head) > 0.0f ? AvPxStep_Clean(head) : 0.0f, d = AvPxStep_Clean(drop) > 0.0f ? AvPxStep_Clean(drop) : 0.0f;
+	float const jet = h * sqrtf(2.0f * kAvPxStepGravity * d);
+	float const f = AvPxStep_Clean(flow);
+
+	return f > jet ? jet : (f < -jet ? -jet : f);
 }
 
 // mm of depth a step, from mm2 a second across a cell's side, and back
