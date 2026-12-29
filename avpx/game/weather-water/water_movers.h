@@ -4,8 +4,9 @@
 // WHY. The water's table of neighbours (water_under_cover.h) is made once, at a level's load, from what stands still. A track object (a sliding door made of
 // moving parts) is not in it at all, so a shut one lets everything through; a morph door's face at its shut place stopped the pair for ever, so an open one
 // let nothing through. So each frame the card is sent every mover's faces at the places the game has them NOW, and draws them from straight above into a
-// SLICE: for each cell side, which of four lines across it a mover's face crosses within the water's height there. The water's step reads the share of the
-// side the movers close and passes the rest (snowCardWidths.psh; the doors' page, AvP-docs). A destroyed mover is simply not sent, and its way opens.
+// SLICE: for each cell side, how much of each of four lines across it a mover's face closes within the water's height there. The step reads the share of the
+// side the movers close and passes the rest: a side's width this step is the table's width times (1 less that share), and a shut door passes nothing.
+// A destroyed mover is simply not sent, and its way opens.
 //
 // THIS HEADER holds the sums the slice is drawn by, with nothing of the game in them, so a test reaches them (tests/water_movers_test.cpp) and the shader is
 // held to them by the compiled rows:
