@@ -207,6 +207,15 @@ int main()
 		Check(!SaveLayout_KindIsSound(SaveLayoutKind{ 32u, 32u, badPointer, 1u }), "a pointer that is not 4 bytes in the file is unsound");
 		Check(!SaveLayout_KindIsSound(SaveLayoutKind{ 32u, 32u, noBits, 1u }), "a unit of bits that keeps no bit is unsound");
 		Check(!SaveLayout_KindIsSound(SaveLayoutKind{ 40u, 32u, kSameRegions, 2u }), "a stretch that is 8 bytes longer in the struct than in the file is more than padding");
+
+		// WHERE A NESTED REGION'S INNER KIND IS ASKED FOR: not by the constant check (under the undefined-behaviour sanitizer gcc will not take "another file's
+		// object is not at address 0" as a constant), but where the table is walked, by the consistency check. A nested region with no inner kind is
+		// therefore sound to the first and refused by the second
+		// (the same places and sizes in both layouts, as a 32-bit build asks of every region: only the missing inner kind is wrong with it)
+		static constexpr SaveLayoutRegion noInnerKind[] = { SaveLayoutRegion{ 8u, 8u, 8u, 8u, kSaveLayoutNested, nullptr, 0 } };
+		std::string why;
+		Check(SaveLayout_KindIsSound(SaveLayoutKind{ 32u, 32u, noInnerKind, 1u }) && !SaveLayout_KindIsConsistent(SaveLayoutKind{ 32u, 32u, noInnerKind, 1u }, &why) && !why.empty(),
+			"a nested region with no inner kind passes the constant check, which asks only its sizes, and the consistency check refuses it in words");
 	}
 
 	// ---- one block, native -> file -> native, on the made-up 64-bit kind (it needs no 64-bit build: only numbers)

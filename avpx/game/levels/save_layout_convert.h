@@ -177,8 +177,9 @@ inline void SaveLayout_KindToNative(const SaveLayoutKind &kind, const uint8_t *f
 	memcpy(native + nativeAt, file + fileAt, kind.fileSize - fileAt);
 }
 
-// Whether a kind's nested regions agree with the kinds they hold: the inner kind's native and file sizes, times how many there are, are the region's own sizes (the
-// compiler can check a kind's own regions, but not the inner kind of a nested one, which is another file's object), and the same all the way in. A kind's older
+// Whether a kind's nested regions agree with the kinds they hold: each has an inner kind, and its native and file sizes, times how many there are, are the region's own
+// sizes (the compiler can check a kind's own regions, but not the inner kind of a nested one, which is another file's object: not even that there is one, under the
+// undefined-behaviour sanitizer, save_layout_map.h SaveLayout_RegionIsSound), and the same all the way in. A kind's older
 // shape has to be a shorter block. Says what is wrong, in words, for a test (or a start-up check) to show.
 inline bool SaveLayout_KindIsConsistent(const SaveLayoutKind &kind, std::string *why, int depth = 0)
 {
