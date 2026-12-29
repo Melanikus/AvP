@@ -241,7 +241,10 @@ inline AvPxWallAt AvPxWalls_FootAt(AvPxWallFoot const &foot, AvPxWallPiece const
 
 // A CONVEX PIECE CUT BY THE WHOLE LINE through (x0, z0) and (x1, z1): the part on each side (each convex). False, and the piece given back whole as `left`,
 // when the line leaves all of it on one side (or touches it only along a side or at a corner), or it is no piece (fewer than three corners, more than a
-// piece holds). *ranOut: a part would have had more corners than a piece holds, and the last were dropped (the part is the wrong shape: the caller counts it)
+// piece holds). *ranOut: a part would have had more corners than a piece holds, and the last were dropped (the part is the wrong shape: the caller counts it).
+// TOLD WITHIN ROUNDING, as the finder is: a corner within the root of 2 of the line is ON it and goes to both parts (as a corner at exactly 0 does), so a
+// second cut along a line an earlier cut already made, or along a side, takes nothing off; by the sign alone a corner left on a line by an earlier cut is a
+// sum of 0 that /fp:fast may give either sign, and a sliver is shaved off or not as the build ordered its sums
 inline bool AvPxWalls_CutByLine(AvPxWallPiece const &p, double x0, double z0, double x1, double z1, AvPxWallPiece *left, AvPxWallPiece *right, bool *ranOut = nullptr)
 {
 	if (ranOut)
@@ -256,13 +259,14 @@ inline bool AvPxWalls_CutByLine(AvPxWallPiece const &p, double x0, double z0, do
 		return false;
 	}
 
-	double const dx = x1 - x0, dz = z1 - z0;
+	double const dx = x1 - x0, dz = z1 - z0, length = sqrt(dx * dx + dz * dz);
 	double side[kAvPxWallPieceCorners];
 	bool anyLeft = false, anyRight = false;
 
 	for (int k = 0; k < p.n; k++)
 	{
 		side[k] = dx * (p.z[k] - z0) - dz * (p.x[k] - x0);
+		side[k] = fabs(side[k]) <= kAvPxWallAlongEdge * length ? 0.0 : side[k];   // (on the line within rounding; a line of no length leaves every corner on it: no cut)
 		anyLeft = anyLeft || side[k] > 0.0;
 		anyRight = anyRight || side[k] < 0.0;
 	}

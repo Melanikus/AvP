@@ -138,6 +138,7 @@ int main()
 		Check(AvPxWalls_CutByLine(Square(0, 0, 1000, 1000), 0, 300, 1000, 317, &left, &right) && Near(Area(left) + Area(right), 1.0e6, 1e-6), "a cell cut one degree off the grid: two parts making the whole");
 		Check(!AvPxWalls_CutByLine(Square(0, 0, 1000, 1000), 0, 1500, 1000, 1500, &left, &right) && left.n == 4 && right.n == 0, "a line that misses the cell: no cut, the cell whole");
 		Check(!AvPxWalls_CutByLine(Square(0, 0, 1000, 1000), 0, 1000, 1000, 1000, &left, &right), "a line along the cell's side: no cut");
+		Check(!AvPxWalls_CutByLine(Square(0, 0, 1000, 1000), 0, 1, 1000, 1, &left, &right) && left.n == 4, "a line 1 mm inside the cell's side: no cut, the cell whole (its two corners within rounding of the line are on it)");
 	}
 
 	printf("where a wall stands on an edge\n");
