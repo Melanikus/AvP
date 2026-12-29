@@ -1184,13 +1184,13 @@ namespace
 		// a bridge then has the ground under the deck for its neighbour
 		card.next.clear();
 
-		// A SHEET A FLOOR, WHEN ASKED (-dev -rendercardfloors; card_material.h): the card's lists are the level's own floors' (water_under_cover.h
+		// A SHEET A FLOOR, on every water level but the older two grounds' (-dev -rendercardtwogrounds; card_material.h): the card's lists are the level's own floors' (water_under_cover.h
 		// AvPxUnderCover_CardLists): the first sheet's cells as laid above, every floor under cover on its own sheet, the table over them with the falls of their
 		// own written in. A door's cell is then named with the sheet of the floor under its face. If the floors do not fit this map's cells the card is handed
-		// today's two sheets, and the log says so
+		// the two grounds, and the log says so
 		bool laidByFloors = false;
 
-		if (card.flux && AvPxCardFloors_Asked())
+		if (card.flux && !AvPxCardTwoGrounds_Asked())
 		{
 			std::vector<std::vector<float> > byCells, byTable;
 			long long marked = 0, notMarked = 0;
@@ -1238,13 +1238,13 @@ namespace
 				}
 
 				laidByFloors = true;
-				LogString("AvPx card material: A SHEET A FLOOR (-rendercardfloors): the card is handed " + std::to_string(byCells.size()) + " sheets from the level's own floors, cells with a ground a sheet "
+				LogString("AvPx card material: A SHEET A FLOOR: the card is handed " + std::to_string(byCells.size()) + " sheets from the level's own floors, cells with a ground a sheet "
 					+ perSheet + "; " + std::to_string(marked) + " falls of their own written in the table (" + std::to_string(notMarked) + " could not be: their cells are not side by side, or the side has a partner); "
 					+ std::to_string(doorCells) + " cells have a door's moving face over a floor");
 			}
 			else
 			{
-				LogString("AvPx card material: a sheet a floor was asked (-rendercardfloors) and the level's floors do not fit this map's cells (or none were made), so the card is handed today's two sheets");
+				LogString("AvPx card material: the level's floors do not fit this map's cells (or none were made), so the card is handed the two grounds");
 			}
 		}
 
@@ -1466,7 +1466,7 @@ namespace
 						+ " mm a second each" + (laid[t].held ? " (held to the most a cell is sent)" : "") + "; " + std::to_string(laid[t].noGround) + " cells under its shape have no ground at or under its height"
 						+ (laid[t].cells == 0 ? (drain ? ": IT DRAINS NOTHING" : ": IT POURS NOTHING") : ""));
 
-					// WHY A CELL OF IT IS DRY, on the card's two sheets: they hold a cell's first ground and the one under cover, so a floor under those two (a third floor or a deeper
+					// WHY A CELL OF IT IS DRY, when the card holds two sheets (the older two grounds asked, or floors that do not fit the map): they hold a cell's first ground and the one under cover, so a floor under those two (a third floor or a deeper
 					// one, which the start's under-cover pass marks in moreBelow) has no water on the card, and a tap over it lands on none. moreBelow says such a floor is there, not
 					// that it lies under the tap (a tap under every floor of the cell stays dry with a sheet a floor too), so the words promise only what a sheet a floor gives
 					if (!laidByFloors && !laid[t].dry.empty() && underCover.moreBelow.size() == cells)
@@ -1482,7 +1482,7 @@ namespace
 						{
 							LogString(std::string("AvPx water taps: the ") + (drain ? "drain" : "source") + " at " + std::to_string((long long)tap.x) + ", " + std::to_string((long long)tap.y) + ", " + std::to_string((long long)tap.z)
 								+ ": " + std::to_string(below) + " of its " + std::to_string(laid[t].dry.size()) + " cells with no ground at or under it have a floor under the two the card holds (a third floor or lower), which the card's"
-								+ " two sheets leave out; with a sheet a floor (-dev -rendercardfloors) the tap's water lands on it when it lies at or under the tap");
+								+ " two sheets leave out; with a sheet a floor (without -rendercardtwogrounds, on floors that fit the map) the tap's water lands on it when it lies at or under the tap");
 						}
 					}
 				}
@@ -3559,7 +3559,7 @@ bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, 
 	*sky = nullptr;
 
 	// (the same asking as the card's lists: MakeCardInputs. A level whose floors do not fit its map's cells is two sheets for the card and for the drawing)
-	if (!waterMaterial || !AvPxCardFloors_Asked() || AvPxBuildUpModules.size() != 1 || !floorsKept.made || !floorsKept.fits)
+	if (!waterMaterial || AvPxCardTwoGrounds_Asked() || AvPxBuildUpModules.size() != 1 || !floorsKept.made || !floorsKept.fits)
 	{
 		return false;
 	}
@@ -3667,10 +3667,10 @@ int AvPxBuildUp_WaterSheetAt(double x, double y, double z, AvPxPlaceAsk const &a
 	};
 	AvPxCellFloors floors;
 
-	// A SHEET A FLOOR, when the card was handed the floors (-dev -rendercardfloors): the cell's own stack, whichever sheets its floors lie on, by their real heights
+	// A SHEET A FLOOR, when the card was handed the floors (every water level but the older two grounds'): the cell's own stack, whichever sheets its floors lie on, by their real heights
 	size_t const sheets = (size_t)(floorsKept.floors.sheets > 0 ? floorsKept.floors.sheets : 0);
 
-	if (AvPxCardFloors_Asked() && floorsKept.made && sheets <= (size_t)kAvPxUnderCoverMostSheets && floorsKept.real.size() == sheets && floorsKept.floors.has.size() == sheets)
+	if (!AvPxCardTwoGrounds_Asked() && floorsKept.made && sheets <= (size_t)kAvPxUnderCoverMostSheets && floorsKept.real.size() == sheets && floorsKept.floors.has.size() == sheets)
 	{
 		floors.sheets = (int)sheets;
 

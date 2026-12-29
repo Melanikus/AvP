@@ -1174,7 +1174,7 @@ namespace
 				+ std::to_string(waysWithASteepFace) + " ways made (the first, each as x y z of its two places: " + (steepPlaces.empty() ? std::string("none") : steepPlaces) + ")");
 		}
 
-		// KEPT, for the card when it is asked for the floors
+		// KEPT, for the card and the drawing
 		floorsKept.made = true;
 		floorsKept.floors = floors;
 		floorsKept.links = byFloors;
@@ -1222,6 +1222,30 @@ namespace
 					floorsKept.viewY[s * cells + c] = real[s][c];
 				}
 			}
+		}
+
+		// WHAT THE KEPT FLOORS COST, in the log: the bytes their lists hold (each list's length times its element's size), for the measure of making them on every
+		// water level (the lists kept after TellFloors returns; what it works with and lets go is not counted)
+		{
+			unsigned long long bytes = 0;
+			auto const add = [&bytes](auto const &list) { bytes += (unsigned long long)list.size() * (unsigned long long)sizeof(list[0]); };
+			auto const addEach = [&add](auto const &lists) { for (auto const &list : lists) { add(list); } };
+
+			addEach(floorsKept.floors.has);
+			addEach(floorsKept.floors.ground);
+			addEach(floorsKept.floors.part);
+			add(floorsKept.floors.sky);
+			add(floorsKept.links.next);
+			add(floorsKept.falls);
+			add(floorsKept.width);
+			add(floorsKept.underSheet);
+			addEach(floorsKept.real);
+			add(floorsKept.underPolygons);
+			add(floorsKept.viewHas);
+			add(floorsKept.viewY);
+			add(floorsKept.viewSky);
+			LogString("AvPx floors: the floors kept for the card and the drawing hold " + std::to_string(bytes) + " B in their lists, " + std::to_string(cells > 0 ? (bytes + cells / 2u) / (unsigned long long)cells : 0ull)
+				+ " B a cell (" + std::to_string(cells) + " cells, " + std::to_string(made.sheets) + " sheets)");
 		}
 
 		// (today's place, sheet 0 the first face and sheet 1 the second ground, as the place it is by floors; -1 when it has none)
@@ -1522,17 +1546,16 @@ namespace
 			}
 		}
 
-		// SHEETS BY FLOORS, laid and kept only when they are asked (-dev -rendercardfloors). Every reader of them asks the word first: the card's lists by the
-		// floors, AvPxBuildUp_FloorSheets and what reads through it (the one surface, the flood's source, the floors' neighbours), and the eye's floors. Without
-		// the word they were made for their start line alone: their plain lists held 336 B a cell on the two stock levels whose maps the default game takes (measured;
-		// more than the map's own lists, the build-up's and the under-cover pass's together, 136)
-		if (AvPxCardFloors_Asked())
+		// SHEETS BY FLOORS, laid and kept on every water level (this pass runs for water alone), unless the older two grounds are asked (-dev -rendercardtwogrounds,
+		// card_material.h). They are read by the card's lists by the floors, by AvPxBuildUp_FloorSheets and what reads through it (the one surface, the flood's source,
+		// the floors' neighbours), and by the eye's floors; each of them asks the two grounds' switch too. What their lists hold is said in the log (TellFloors)
+		if (!AvPxCardTwoGrounds_Asked())
 		{
 			TellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);
 		}
 		else
 		{
-			LogString("AvPx floors: the sheets by floors are not made (-rendercardfloors not asked: nothing reads them without it)");
+			LogString("AvPx floors: the sheets by floors are not made (-rendercardtwogrounds: the water lies on the older two grounds, and nothing reads the floors)");
 		}
 
 		underCover.made = found > 0;   // (with no second ground anywhere the table is the one sheet's own, and the card keeps one sheet)
@@ -2239,10 +2262,10 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 			}
 		}
 
-		// AND, WITH THE FLOORS ASKED (-dev -rendercardfloors), EVERY FLOOR THAT HOLDS A PLACE ON A LATER SHEET: a sheet a floor gives a floor its sheet whether or not
+		// AND, WITH THE FLOORS (every water level but the older two grounds'), EVERY FLOOR THAT HOLDS A PLACE ON A LATER SHEET: a sheet a floor gives a floor its sheet whether or not
 		// it is some cell's second ground, and the drawing lays each sheet from the cut's pieces of its floors. A floor that is only ever the third of its cells (a
 		// floor under the room under the cover) was never listed, so the cut had no piece of it and its sheet no mesh, though the card held its water
-		bool const floorsByPlace = AvPxCardFloors_Asked() && floorsKept.made && floorsKept.fits;
+		bool const floorsByPlace = !AvPxCardTwoGrounds_Asked() && floorsKept.made && floorsKept.fits;
 
 		for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())
 		{

@@ -1205,19 +1205,74 @@ int main()
 			&& card.find("if (!(lists.doors[c] >= 0.5f && lists.doors[c] <= (float)AvPxRainDoors::kMost + 0.5f) || !AvPxSent_InRange(underAsked, underIn))") != std::string::npos
 			&& card.find("if (noCells[0][c] != 0 || noCells[under][c] != 0)") != std::string::npos,
 			"SOURCE: a door's cell under its face is named only by a sheet this card steps, never the first, and never when either of the two places was made no cell");
-		Check(made.find("if (card.flux && AvPxCardFloors_Asked())") != std::string::npos && made.find("if (card.flux && !laidByFloors)") != std::string::npos
+		Check(made.find("if (card.flux && !AvPxCardTwoGrounds_Asked())") != std::string::npos && made.find("if (card.flux && !laidByFloors)") != std::string::npos
 			&& made.find("&& AvPxUnderCover_CardLists(m.cellsX, m.cellsZ, floorsKept.floors, floorsKept.links, floorsKept.falls, card.cells[0], (float)numbers.capMm, &byCells, &byTable, &marked, &notMarked))") != std::string::npos,
-			"SOURCE: the build-up hands the card the floors only when asked, from the first sheet's cells as it laid them; when they do not fit, today's two sheets");
+			"SOURCE: the build-up hands the card the floors on every water level, from the first sheet's cells as it laid them; with the older two grounds asked, or when they do not fit, two sheets");
 		Check(map.find("sky.first = true;") != std::string::npos && map.find("AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true, true)") != std::string::npos,
 			"SOURCE: and the floors are laid with every cell's first face on the first sheet, and the second grounds before the other floors under cover");
 		Check(map.find("floorsKept.underPolygons.push_back(places[i].face);") != std::string::npos
 			&& map.find("for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())") != std::string::npos
 			&& map.find("if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)") != std::string::npos,
-			"SOURCE: with the floors asked, every polygon that holds a place on a sheet after the first joins the floors the cut cuts (a third floor or deeper too), under the same most");
-		Check(map.find("\t\tif (AvPxCardFloors_Asked())\n\t\t{\n\t\t\tTellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);\n\t\t}") != std::string::npos
+			"SOURCE: with the floors, every polygon that holds a place on a sheet after the first joins the floors the cut cuts (a third floor or deeper too), under the same most");
+		Check(map.find("\t\tif (!AvPxCardTwoGrounds_Asked())\n\t\t{\n\t\t\tTellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);\n\t\t}") != std::string::npos
 			&& map.find("\t\tTellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);\n\n\t\tunderCover.made") == std::string::npos,
-			"SOURCE: the floors' sheets are laid and kept only when they are asked (-rendercardfloors): every reader asks the word first, so without it they were work and memory "
-			"for their start line alone (their plain lists: 336 B a cell, measured)");
+			"SOURCE: the floors' sheets are laid and kept on every water level, unless the older two grounds are asked (-rendercardtwogrounds)");
+	}
+
+	printf("the floors are the way on every water level, the older two grounds a developer's word: the game's own files\n");
+	{
+		// every file that read or named the floors' word while the floors were being built
+		char const *const files[] = { "avpx/game/weather-water/card_material.h", "avpx/game/main/winmain.cpp", "avpx/game/weather-water/water_map.cpp", "avpx/game/weather-water/water_map.h",
+		                              "avpx/game/weather-water/avpx_weather_buildup.cpp", "avpx/game/weather-water/avpx_weather_buildup.h", "avpx/game/weather-water/flood_snow_source.cpp",
+		                              "avpx/game/weather-water/water_cover_area.h", "avpx/game/weather-water/water_flow_tell.h", "avpx/renderer/shared/flood_snow_draw.cpp", "avpx/renderer/shared/snow_card_draw.cpp" };
+		int read = 0, oldSwitch = 0, oldWordOutsideWinmain = 0;
+
+		for (char const *name : files)
+		{
+			std::string const text = ReadSourceFile(name);
+
+			read += text.empty() ? 0 : 1;
+			oldSwitch += text.find("AvPxCardFloors_Asked") != std::string::npos ? 1 : 0;
+			oldWordOutsideWinmain += (std::string(name) != "avpx/game/main/winmain.cpp" && text.find("rendercardfloors") != std::string::npos) ? 1 : 0;
+		}
+
+		Check(read == (int)(sizeof(files) / sizeof(files[0])), "SOURCE: every one of the files is read");
+		Check(oldSwitch == 0, "SOURCE: no file asks or names the floors' old switch (AvPxCardFloors_Asked)");
+		Check(oldWordOutsideWinmain == 0, "SOURCE: no file but the start's names the old word (-rendercardfloors)");
+
+		std::string const material = ReadSourceFile("avpx/game/weather-water/card_material.h"), start = ReadSourceFile("avpx/game/main/winmain.cpp");
+		std::string const map = ReadSourceFile("avpx/game/weather-water/water_map.cpp"), made = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+		std::string const draw = ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp");
+
+		Check(material.find("inline bool &AvPxCardTwoGrounds_Asked()\n{\n\tstatic bool asked = false;\n\treturn asked;\n}") != std::string::npos, "SOURCE: the switch is the older two grounds', and off unless asked");
+		Check(map.find("\t\tif (!AvPxCardTwoGrounds_Asked())\n\t\t{\n\t\t\tTellFloors(") != std::string::npos
+			&& map.find("bool const floorsByPlace = !AvPxCardTwoGrounds_Asked() && floorsKept.made && floorsKept.fits;") != std::string::npos
+			&& made.find("if (card.flux && !AvPxCardTwoGrounds_Asked())") != std::string::npos
+			&& made.find("if (!waterMaterial || AvPxCardTwoGrounds_Asked() || AvPxBuildUpModules.size() != 1 || !floorsKept.made || !floorsKept.fits)") != std::string::npos
+			&& made.find("if (!AvPxCardTwoGrounds_Asked() && floorsKept.made && sheets <= (size_t)kAvPxUnderCoverMostSheets") != std::string::npos,
+			"SOURCE: each reader asks the two grounds' switch: the floors' making, the floors under cover the cut cuts, the card's lists, the drawing's sheets, the sheet of a place");
+		Check(draw.find("those frames drew the grounds a sheet") == std::string::npos && draw.find("\"those frames drew the first sheet's ground alone; said once)\"") != std::string::npos,
+			"SOURCE: the one surface's waiting line says what those frames drew, with no switch (the surface is made only with the floors)");
+
+		size_t const word = start.find("\t\tif (devSwitch(\"-rendercardtwogrounds\"))\n\t\t{\n\t\t\tAvPxCardTwoGrounds_Asked() = true;\n\t\t\tLogString(");
+		size_t const gone = start.find("\t\tif (CommandLineFindSwitch(command_line, \"-rendercardfloors\"))\n\t\t{\n\t\t\tLogString(");
+		size_t const goneEnd = gone == std::string::npos ? std::string::npos : start.find("\n\t\t}", gone);
+		std::string const goneBlock = goneEnd == std::string::npos ? std::string() : start.substr(gone, goneEnd - gone);
+
+		Check(word != std::string::npos, "SOURCE: -dev -rendercardtwogrounds turns the older two grounds on, and says so");
+		Check(!goneBlock.empty() && goneBlock.find("= true") == std::string::npos && goneBlock.find("Asked()") == std::string::npos && start.find("devSwitch(\"-rendercardfloors\")") == std::string::npos,
+			"SOURCE: -rendercardfloors, given, only says in the log that it is gone: it turns nothing on and refuses nothing");
+
+		// A SNOW LEVEL MAKES NO FLOORS: they are made by TellFloors, called only from the under-cover pass, which the map runs for water alone
+		size_t const findAt = map.find("\tvoid FindUnderCover(std::vector<AlienWaysPolygon> const &polygons"), mapAt = map.find("bool WaterMap::MakeTheMap(");
+		size_t const tellCall = map.find("TellFloors(polygons"), coverCall = map.find("FindUnderCover(polygons");
+
+		Check(tellCall != std::string::npos && map.find("TellFloors(polygons", tellCall + 1) == std::string::npos && findAt != std::string::npos && mapAt != std::string::npos && findAt < tellCall && tellCall < mapAt,
+			"SOURCE: the floors are made in one place, inside the under-cover pass");
+		Check(coverCall != std::string::npos && map.find("FindUnderCover(polygons", coverCall + 1) == std::string::npos
+			&& map.find("\tif (waterMaterial && !allBuckets.empty() && !allNothingUnder.empty())\n\t{\n\t\tstd::vector<int> secondPolygon;\n\n\t\tFindUnderCover(polygons") != std::string::npos,
+			"SOURCE: and the under-cover pass runs once, for a level whose card is water alone: a snow level makes no floors and keeps none");
+		Check(map.find("LogString(\"AvPx floors: the floors kept for the card and the drawing hold \"") != std::string::npos, "SOURCE: the floors' kept lists say their bytes in the log, for the cost of making them always");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

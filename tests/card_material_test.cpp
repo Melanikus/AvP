@@ -461,6 +461,11 @@ int main()
 			&& !AvPxCardMaterial_ReadWavesCount("30", nullptr) && frames == -5, "fewer than 10 frames, more than 300, a longer number, under nothing, a part of one, nothing, a word: not a count, and nothing is written");
 	}
 
+	printf("the older two grounds, a developer's word (-rendercardtwogrounds)\n");
+	{
+		Check(!AvPxCardTwoGrounds_Asked(), "not said: a water level's water lies on the level's own floors, and the one water surface draws it");
+	}
+
 	printf("the card's tallest picture held lower, a developer's word (-rendercardmostrows=N)\n");
 	{
 		int rows = -5;
