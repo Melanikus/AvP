@@ -65,7 +65,7 @@ namespace WaterMap
 
 	// THE LEVEL'S FLOORS, A SHEET A FLOOR (water_floor_sheets.h), as TellFloors makes them at the level's start on every level whose map has grounds under
 	// cover: every floor of every cell with its sheet (THE FIRST FACES ON THE FIRST SHEET), the table of neighbours over them and the falls of their own.
-	// THE CARD IS HANDED THESE ONLY WHEN ASKED (-dev -rendercardfloors, card_material.h), while the drawing's side is being built; else today's two sheets
+	// THE CARD AND THE DRAWING ARE HANDED THESE on every water level; with the older two grounds asked (-dev -rendercardtwogrounds, card_material.h), two sheets
 	struct FloorsKept
 	{
 		bool made = false;
@@ -74,9 +74,9 @@ namespace WaterMap
 		std::vector<int32_t> falls;         // the falls of their own: the high place, then the low
 		std::vector<float> width;           // the share of its side each way has, laid as the table (place x 4 + side): 0 where the place has no way on that side,
 		                                    // else a third, two thirds or 1 (AvPxUnderCover_OfThreeLines); a fall of its own is written at its high place's side
-		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (today's second ground), or -1
+		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (the two grounds' second ground), or -1
 		std::vector<std::vector<float> > real;   // a sheet each: every floor's real height, without the water's unevenness
-		std::vector<int> underPolygons;      // the level's polygons that hold a place on a sheet after the first, each once: with the floors asked they join the floors the
+		std::vector<int> underPolygons;      // the level's polygons that hold a place on a sheet after the first, each once: with the floors they join the floors the
 		                                    // cut cuts, so a floor that is no cell's second ground (a third floor, a deeper one) has pieces for its sheet's mesh too
 		bool fits = false;                  // every cell's first face is on the first sheet exactly where the map has open ground: the card can be handed them
 		// and the same floors as the drawing's split takes them (AvPxBuildUp_FloorSheets): sheet x cells + cell

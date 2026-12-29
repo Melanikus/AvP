@@ -737,8 +737,8 @@ namespace WaterCover
 	// sheets SplitBySheets asks for. Sheet 0 is the ground under the sky: it has a ground where the cell is open, at the height of its floor's plane at the cell's
 	// middle (kAvPxUnderCoverNoFloor, held far over everything, where floorOf names no floor of the list: the ground is there, but no floor's plane lies on it); sheet 1 is the second ground
 	// (under[c], at underY[c]); the first face of an open cell is sheet 0's, and a cell that is not open has none (-1). With no second ground to tell (under or
-	// underY none) there is the one sheet. False, and nothing made, for lists that are none or a map that is none. Asked by the developer's word
-	// -dev -rendercardfloors, the drawing is handed the build-up's floors' sheets instead (flood_snow_source.cpp): the very lists the card's own are made from
+	// underY none) there is the one sheet. False, and nothing made, for lists that are none or a map that is none. On a water level with the floors (every one but
+	// the older two grounds'), the drawing is handed the build-up's floors' sheets instead (flood_snow_source.cpp): the very lists the card's own are made from
 	struct TwoGroundSheets
 	{
 		int sheets = 0;
