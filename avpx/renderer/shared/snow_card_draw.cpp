@@ -109,7 +109,13 @@ namespace
 		IDirect3DTexture9 *shed = nullptr;    // the snow shed over each lip's edge in the last step, mm a second: the dusty stream's flow (R32F, on the card alone; snowCardShed.psh)
 		bool shedMade = false;                // shed holds a step's flow (none before the first step after a start)
 		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
-		IDirect3DTexture9 *cells = nullptr;   // sent: open, share, hold, ground (A32B32G32R32F)
+		// THE CELLS: open, share, hold, ground (A32B32G32R32F). cellsLevel is the level's own, sent (it owns the picture). cells is the one every pass and the
+		// one surface read: the level's, or on a frame the movers' tops were drawn THE GROUND NOW (cellsNow, on the card alone: each place's ground raised to the
+		// mover's top over it; snowCardCellsNow.psh). It is set back to the level's at the start of every frame (AvPxSnowCard_Step)
+		IDirect3DTexture9 *cells = nullptr;
+		IDirect3DTexture9 *cellsLevel = nullptr;
+		IDirect3DTexture9 *cellsNow = nullptr;
+		bool cellsNowSaid = false;            // the log has said why the movers' tops raise no ground (once)
 		IDirect3DTexture9 *lips = nullptr;    // sent: the lips' table (A32B32G32R32F)
 		IDirect3DTexture9 *next = nullptr;    // sent, for the water's flux alone: the table of neighbours (A32B32G32R32F; AvPxBuildUpCard next), else none
 		IDirect3DTexture9 *landings = nullptr; // sent with it: each cell's LANDINGS (snowCardFall.psh: the cells whose water falls here by a fall of its own, and the
@@ -177,6 +183,8 @@ namespace
 
 	void ReleaseOnCardAlone(Card &c)
 	{
+		if (c.cellsNow) { c.cellsNow->Release(); c.cellsNow = nullptr; }
+		c.cells = c.cellsLevel;   // (the ground now is gone with the card's own pictures: the level's ground until it is drawn again)
 		if (c.state) { c.state->Release(); c.state = nullptr; }
 		if (c.scratch) { c.scratch->Release(); c.scratch = nullptr; }
 		if (c.read) { c.read->Release(); c.read = nullptr; }
@@ -210,7 +218,8 @@ namespace
 	{
 		ReleaseOnCardAlone(c);
 
-		if (c.cells) { c.cells->Release(); c.cells = nullptr; }
+		if (c.cellsLevel) { c.cellsLevel->Release(); c.cellsLevel = nullptr; }
+		c.cells = nullptr;
 		if (c.lips) { c.lips->Release(); c.lips = nullptr; }
 		if (c.next) { c.next->Release(); c.next = nullptr; }
 		if (c.widths) { c.widths->Release(); c.widths = nullptr; }
@@ -802,6 +811,54 @@ namespace
 	// are the table's less those shares (snowCardWidths.psh), which the flux sends through. True when both were drawn; false, and the flux reads the table's
 	// widths as it always did, on a level where no foot was ever sent (no picture is made), without the flux and its table, without the two passes in the
 	// shaders folder, or when the card would not make or draw them (each said once)
+	// THE GROUND NOW (snowCardCellsNow.psh says what and why): the level's cells made again for this frame with each place's ground raised to the movers' top
+	// over it, and the card's cells pointed at them, so every pass of the step and the one surface read the raised ground with nothing of theirs changed. top:
+	// this frame's top picture (the tall grid, world y, 1.0e30 for none); null when none was drawn: the level's own cells stand. Said once when it can't be drawn
+	void AvPxSnowCard_CellsNow(IDirect3DTexture9 *top)
+	{
+		card.cells = card.cellsLevel;
+
+		if (!top || !card.cellsLevel)
+		{
+			return;
+		}
+
+		auto const sayOnce = [](char const *why)
+		{
+			if (!card.cellsNowSaid)
+			{
+				card.cellsNowSaid = true;
+				LogString(std::string("AvPx water movers: the movers' tops raise no ground on this card: ") + why + " (said once)");
+			}
+		};
+
+		if (d3d.snowCardCellsNowEffect == kNullEffectID)
+		{
+			sayOnce("the shaders folder has no snowCardCellsNow.psh");
+			return;
+		}
+
+		if (!card.cellsNow)
+		{
+			card.cellsNow = MakeTarget(d3d.lpD3DDevice, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
+
+			if (!card.cellsNow)
+			{
+				sayOnce("the card wouldn't make the picture of the ground now");
+				return;
+			}
+		}
+
+		if (Pass(d3d.snowCardCellsNowEffect, card.cellsNow, { { 0, card.cellsLevel }, { 1, top } }, 1, nullptr, 0))
+		{
+			card.cells = card.cellsNow;
+		}
+		else
+		{
+			sayOnce("its draw failed");
+		}
+	}
+
 	bool MoversFrame()
 	{
 		std::vector<AvPxMoverFoot> const &feet = AvPxMovers_Feet();
@@ -1179,7 +1236,8 @@ namespace
 			// of which there is none today, is stopped there too)
 			// The tables name a cell by its texel (water_tall.h A PLACE'S NAME ON THE CARD): every number of the table of neighbours; of the lips' table the high
 			// cells that land in a cell, and for water the low cell a lip falls to as well (for snow that number is a hold in mm, and stays)
-			card.cells = SendTall(device, sent(lists.cells), 4u, rowCells, 0u, kAvPxSentNoCell, laid);
+			card.cellsLevel = SendTall(device, sent(lists.cells), 4u, rowCells, 0u, kAvPxSentNoCell, laid);
+			card.cells = card.cellsLevel;
 			card.lips = SendTall(device, { &lists.lips }, 4u, rowNone, inputs.water ? 15u : 14u, kAvPxSentNone, laid);
 			// (no table for snow; a flux without it is refused, below)
 			// THE TABLE AND THE LANDINGS OF ITS FALLS OF THEIR OWN (water_under_cover.h AvPxUnderCover_Landings): the landings are made from the table itself, of the
@@ -1365,7 +1423,8 @@ namespace
 
 						if (again)
 						{
-							card.cells->Release();
+							card.cellsLevel->Release();
+							card.cellsLevel = again;
 							card.cells = again;
 						}
 
@@ -1610,6 +1669,9 @@ void AvPxSnowCard_Step()
 	}
 
 	bool done = true;
+
+	// the level's own ground until the movers' tops raise it this frame (AvPxSnowCard_CellsNow)
+	card.cells = card.cellsLevel;
 
 	// the movers' slice and this frame's widths, once a frame before the steps (MoversFrame says when they are not drawn)
 	card.moversDrawn = MoversFrame();

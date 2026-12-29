@@ -1,0 +1,33 @@
+// snowCardCellsNow.psh: THE GROUND NOW: a mover's top is ground. Written 2026-12-29 for the AvP port.
+//
+// Each frame the card draws every mover's faces from straight above into a TOP picture (the tall grid, a texel a place: the highest mover face over the
+// place's cell between its own floor and the floor of the sheet above). This pass makes the cells again for the frame: each place's ground is the HIGHER of
+// the level's and that top, and its room is less the rise, when the top lies over the place's floor, within its room and within 3 m of the floor. Every pass
+// of the step and the one surface then read the cells as they always did (the card points its cells at this picture for the frame), so a sloped door across a
+// doorway is a ramp of ground the flood climbs and stands under the crest of, and the open door's places read the level's ground again. The water is kept as
+// a depth over the ground, so water where a ground rises rides up with it. The sums are water_movers.h AvPxMovers_GroundNow, line for line, held to this
+// file's code by tests/compiled_shader_rows_test.cpp. Every number is told by its range (snowSound.fxh says why): a place that is no place, a top that is none
+// or no number, keeps the level's own numbers.
+
+#include "snowCard.fxh"
+
+sampler2D Cells : register(s0);   // THE LEVEL'S cells: r has a ground, g its share of the rain, b the most it holds (under nothing: an empty row's cell), a its ground's y
+sampler2D Top   : register(s1);   // the movers' top over each place, world y, mm (y down); 1.0e30 for none
+
+static const float kCellsNowTopNone = 1.0e29f;     // (water_movers.h kAvPxMoversTopNone) at or past it: no top
+static const float kCellsNowReach = 3000.0f;       // (kAvPxMoversTopReach) mm: a top higher than this over the floor is a canopy, not a ground
+static const float kCellsNowFarthest = 2147483647.0f;   // (kAvPxMoversFarthest) the world's range on any axis
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float4 at = AtTexel(floor(pixel));
+    float4 level = tex2Dlod(Cells, at);
+    float top = tex2Dlod(Top, at).r;
+
+    bool place = level.r >= 0.5f && level.b >= 0.0f && level.b <= 1.0e30f && level.a >= -kCellsNowFarthest && level.a <= kCellsNowFarthest;
+    bool isTop = top >= -kCellsNowFarthest && top < kCellsNowTopNone;   // (at least first: a top that is none fails it whatever the compiler makes of "less than")
+    float rise = level.a - top;   // mm the ground rises (y down)
+    bool raised = place && isTop && rise > 0.0f && rise <= kCellsNowReach && rise <= level.b;
+
+    return raised ? float4(level.r, level.g, level.b - rise, top) : level;
+}
