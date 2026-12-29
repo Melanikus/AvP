@@ -9,6 +9,7 @@
 
 #include "alien_ways_level.h"
 #include "avpx_rain_doors.h"
+#include "water_movers_list.h"   // AvPxMovers_MorphNow: a morph's frame pair and blend, held to its header
 
 #include <string>
 #include <vector>
@@ -94,6 +95,29 @@ int AvPxRainDoors_Fill(float (*constants)[4], int most)
 	}
 
 	return (int)doors.size();
+}
+
+bool AvPxRainDoors_ShapeNowOf(int place, int *shape1, int *shape2, int *blend, int *x, int *y, int *z)
+{
+	MODULE const *const module = ModuleNumbered(place);
+	MORPHCTRL const *const morph = MorphOf(module);
+	MORPHHEADER const *const header = morph ? morph->ObMorphHeader : 0;
+
+	if (!shape1 || !shape2 || !blend || !x || !y || !z || !header || !header->mph_frames || header->mph_numframes < 1 || header->mph_numframes > 32767 || !module->m_mapptr)
+	{
+		return false;
+	}
+
+	int pair = 0, mix = 0;
+
+	AvPxMovers_MorphNow(morph->ObMorphCurrFrame, header->mph_numframes, &pair, &mix);
+	*shape1 = header->mph_frames[pair].mf_shape1;
+	*shape2 = header->mph_frames[pair].mf_shape2;
+	*blend = mix;
+	*x = module->m_mapptr->MapWorld.vx;
+	*y = module->m_mapptr->MapWorld.vy;
+	*z = module->m_mapptr->MapWorld.vz;
+	return true;
 }
 
 bool AvPxRainDoors_MovingPolygonsOf(int place, int *openShape, int *shutShape, std::vector<bool> *movingPolygons)

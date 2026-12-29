@@ -23,6 +23,7 @@
 #include "avpx_rain_roofs.h"   // AvPx's rain: its roof maps, made at the level's start (2026-11-29)
 #include "frame_timing.h"   // the weather's build-up step has a clock of its own
 #include "avpx_weather_buildup.h"   // the rain and snow proof: how deep the water and the snow lie on each open cell (2026-12-22)
+#include "water_movers_list.h"   // the water's movers: listed at a level's start, placed each frame (2026-12-29)
 #include "sky_volumes.h"   // the sky's shadow volumes, for the snow's cover by the stencil (2026-12-22)
 #include "snow_area.h"     // the exact cut of the snowed ground, and its mesh (2026-12-22)
 #include "snow_cover.h"    // whether the stencil decides where the snow lies
@@ -323,6 +324,8 @@ void StartGame(void)
 	}
 	// the rain and snow proof (avpx_weather_buildup.h): a build-up map on every weathered module's roof map, all dry, when the launch words asked for weather
 	AvPxBuildUp_Make();
+	// the water's movers (water_movers_list.h): every track object and morph door listed, their faces counted, for the card to photograph each frame
+	AvPxMovers_List();
 
 	// the sky's shadow volumes, for the stencil's way of deciding where the snow lies (snow_cover.h): made once here, from the level's polygons and the
 	// build-up's floors, whenever the level snows, so J's SNOW STENCIL place can turn the stencil on while playing (their cost is in their log line)
@@ -463,6 +466,8 @@ void UpdateGame(void)
 	{
 		ProcessorStageClock clock(kProcessorBuildUpStep);   // (its time is in the log's weather line; frame_timing.h)
 		AvPxBuildUp_Step((double)NormalFrameTime / (double)ONE_FIXED);
+		// and the movers' faces where the game has them this frame, in view or not, for the card's photograph (water_movers_list.h)
+		AvPxMovers_Place();
 	}
 
 	/*-------------- Patrick 11/1/97 ----------------

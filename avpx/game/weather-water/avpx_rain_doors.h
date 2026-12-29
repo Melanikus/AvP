@@ -132,3 +132,9 @@ int AvPxRainDoors_Fill(float (*constants)[4], int most);
 // (AlienWaysLevelDoor::module). False, with no flags, for a module that isn't a door the game has frames for, or whose two frames don't match
 // polygon for polygon and corner for corner (logged once a level)
 bool AvPxRainDoors_MovingPolygonsOf(int module, int *openShape, int *shutShape, std::vector<bool> *movingPolygons);
+
+// For the water's movers (water_movers_list.cpp), each frame: a door module's shape NOW, as the game draws it: its morph's frame pair's two shapes (numbers in
+// the game's shape list) and the blend between them (0 to 0xffff), from its frame held to its header (water_movers_list.h AvPxMovers_MorphNow), and the
+// module's place in the world (its map's place, where its shape's points are counted from). The module is read anew each time by its number (no pointer is
+// kept from frame to frame). False for a module that is not a door the game has frames for
+bool AvPxRainDoors_ShapeNowOf(int module, int *shape1, int *shape2, int *blend, int *x, int *y, int *z);

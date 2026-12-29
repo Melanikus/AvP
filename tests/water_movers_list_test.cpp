@@ -1,0 +1,199 @@
+// The test for avpx/game/weather-water/water_movers_list.h: THE MOVERS' FACES IN THE WORLD, the sums each frame's faces are placed by. What must hold: a morph's
+// frame pair and blend are the game's (the frame's whole 65536ths and its low 16 bits), held to the header's frames at both ends; a morph's corner is the
+// game's blend (the first shape's at 0, the second's whole at 0xffff, rounded down between), and still right past the game's 32-bit sum; a face is placed
+// and turned as the game places a still object's corners, and blended for a morph; a face with a corner number past its points, too few corners, no end
+// within its record or a corner past the world is left out by its reason; and what kind a face is follows the foot's and the top's own rule. Written
+// 2026-12-29 for the AvP port. tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game.
+
+#include <math.h>
+#include <stdio.h>
+
+#include <fstream>
+#include <sstream>
+#include <string>
+
+#include "water_movers_list.h"
+
+static int checksRun = 0, checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+// One of the game's source files as text, found from this file's own place, with Windows line ends made plain. A file that can't be read is empty, and the checks on it fail
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string plain;
+
+	if (tests != std::string::npos)
+	{
+		std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		for (char const letter : all.str())
+		{
+			if (letter != '\r')
+			{
+				plain += letter;
+			}
+		}
+	}
+
+	return plain;
+}
+
+static bool Has(std::string const &text, char const *line)
+{
+	return text.find(line) != std::string::npos;
+}
+
+// the text of a function of a source, from its first line to its closing brace at the line's start (empty when it isn't there)
+static std::string FunctionOf(std::string const &text, char const *firstLine)
+{
+	size_t const start = text.find(firstLine);
+	size_t const end = start == std::string::npos ? std::string::npos : text.find("\n}\n", start);
+
+	return end == std::string::npos ? std::string() : text.substr(start, end - start);
+}
+
+// a face of four corners from its x, y, z
+static AvPxMoverFace FaceOf(double const x[4], double const y[4], double const z[4])
+{
+	AvPxMoverFace face;
+
+	face.corners = 4;
+
+	for (int i = 0; i < 4; i++)
+	{
+		face.x[i] = x[i];
+		face.y[i] = y[i];
+		face.z[i] = z[i];
+	}
+
+	return face;
+}
+
+int main()
+{
+	printf("the morph's frame pair and blend now are the game's, held to its frames\n");
+	{
+		int pair = -1, blend = -1;
+
+		AvPxMovers_MorphNow(0, 3, &pair, &blend);
+		Check(pair == 0 && blend == 0, "frame 0: the first pair, its first shape");
+		AvPxMovers_MorphNow(0x18000, 3, &pair, &blend);
+		Check(pair == 1 && blend == 0x8000, "frame 1.5: the second pair, half way (the whole 65536ths and the low 16 bits, as GetMorphDisplay takes them)");
+		AvPxMovers_MorphNow(0x2ffff, 3, &pair, &blend);
+		Check(pair == 2 && blend == 0xffff, "the last frame of the last pair");
+		AvPxMovers_MorphNow(0x30000, 3, &pair, &blend);
+		Check(pair == 2 && blend == 0xffff, "a frame past the header's frames: the last pair, wholly its second shape");
+		AvPxMovers_MorphNow(-5, 3, &pair, &blend);
+		Check(pair == 0 && blend == 0, "a frame under 0: the first pair, its first shape");
+		AvPxMovers_MorphNow(0x18000, 0, &pair, &blend);
+		Check(pair == 0 && blend == 0, "a header with no frames: the first pair, unblended");
+	}
+
+	printf("a morph's corner now is the game's blend, worked in 64 bits\n");
+	{
+		Check(AvPxMovers_MorphNumber(100, 900, 0) == 100 && AvPxMovers_MorphNumber(100, 900, 0xffff) == 900, "the first shape's at 0, the second's whole at 0xffff, as the game takes them");
+		Check(AvPxMovers_MorphNumber(0, 1000, 0x8000) == 500 && AvPxMovers_MorphNumber(1000, 0, 0x8000) == 500, "half way, either way");
+		Check(AvPxMovers_MorphNumber(0, -1, 0x8000) == -1 && AvPxMovers_MorphNumber(0, 3, 0x8000) == 1, "rounded down, as the game's shift rounds: -0.5 to -1, 1.5 to 1");
+		Check(AvPxMovers_MorphNumber(0, 100000, 0x8000) == 50000, "a difference past 32768, where the game's own 32-bit sum goes wrong: still half way");
+		Check(AvPxMovers_MorphNumber(7, 7, 0x1234) == 7, "two equal numbers stay as they are");
+	}
+
+	// a square face, its four points and its corner numbers ended by -1 in a record of five
+	int const points[12] = { 0, 0, 0, 1000, 0, 0, 1000, 0, 1000, 0, 0, 1000 };
+	int const corners[5] = { 0, 1, 2, 3, -1 };
+	AlienWaysXYZ const here = { 100, 200, 300 };
+
+	printf("a face is placed and turned as the game places a still object's corners\n");
+	{
+		AvPxMoverFace face;
+
+		Check(AvPxMovers_FaceInTheWorld(corners, 5, points, nullptr, 0, 4, nullptr, here, &face) == kAvPxMoverKept && face.corners == 4,
+			"a square face, not turned: kept, with its four corners");
+		Check(face.x[1] == 1100.0 && face.y[1] == 200.0 && face.z[1] == 300.0 && face.x[2] == 1100.0 && face.z[2] == 1300.0, "each corner moved to the place");
+
+		// a quarter turn about the up axis, in the game's own order and 65536ths: x' = m31 z, z' = m13 x
+		AlienWaysTurn const quarter = { 0, 0, -65536, 0, 65536, 0, 65536, 0, 0 };
+
+		Check(AvPxMovers_FaceInTheWorld(corners, 5, points, nullptr, 0, 4, &quarter, here, &face) == kAvPxMoverKept && face.x[1] == 100.0 && face.z[1] == -700.0
+			&& face.x[3] == 1100.0 && face.z[3] == 300.0, "turned a quarter, then placed: (1000, 0, 0) lands at (0, 0, -1000) from the place, (0, 0, 1000) at (1000, 0, 0)");
+
+		int const shut[12] = { 0, 0, 0, 1000, 0, 0, 1000, 2000, 1000, 0, 2000, 1000 };
+
+		Check(AvPxMovers_FaceInTheWorld(corners, 5, points, shut, 0x8000, 4, nullptr, here, &face) == kAvPxMoverKept && face.y[0] == 200.0 && face.y[2] == 1200.0
+			&& face.y[3] == 1200.0, "a morph half way: the corners that move are half way between the two shapes, the others where they were");
+		Check(AvPxMovers_FaceInTheWorld(corners, 5, points, shut, 0xffff, 4, nullptr, here, &face) == kAvPxMoverKept && face.y[2] == 2200.0, "and at the end, wholly the second shape");
+	}
+
+	printf("a face that cannot be read is left out, by its reason\n");
+	{
+		AvPxMoverFace face;
+		int const outside[5] = { 0, 1, 7, -1, -1 };
+		int const noEnd[5] = { 0, 1, 2, 3, 0 };
+		int const two[5] = { 0, 1, -1, -1, -1 };
+		AlienWaysXYZ const atTheEdge = { kAlienWaysMostCoordinate - 10, 0, 0 };
+
+		Check(AvPxMovers_FaceInTheWorld(outside, 5, points, nullptr, 0, 4, nullptr, here, &face) == kAvPxMoverCornerNumberOutside, "a corner number past its shape's points");
+		Check(AvPxMovers_FaceInTheWorld(noEnd, 5, points, nullptr, 0, 4, nullptr, here, &face) == kAvPxMoverNoEnd, "no end within its record of five");
+		Check(AvPxMovers_FaceInTheWorld(two, 5, points, nullptr, 0, 4, nullptr, here, &face) == kAvPxMoverTooFewCorners, "two corners");
+		Check(AvPxMovers_FaceInTheWorld(corners, 5, points, nullptr, 0, 4, nullptr, atTheEdge, &face) == kAvPxMoverPastTheWorld, "a corner that lands past the world's range");
+		Check(AvPxMovers_FaceInTheWorld(nullptr, 5, points, nullptr, 0, 4, nullptr, here, &face) != kAvPxMoverKept
+			&& AvPxMovers_FaceInTheWorld(corners, 5, nullptr, nullptr, 0, 4, nullptr, here, &face) != kAvPxMoverKept
+			&& AvPxMovers_FaceInTheWorld(corners, 5, points, nullptr, 0, 0, nullptr, here, &face) != kAvPxMoverKept, "no corner numbers, no points, or a shape of no points: not kept");
+	}
+
+	printf("what kind a face is follows the foot's and the top's own rule\n");
+	{
+		double const wallX[4] = { 0.0, 1000.0, 1000.0, 0.0 }, wallY[4] = { 0.0, 0.0, -2000.0, -2000.0 }, wallZ[4] = { 0.0, 0.0, 0.0, 0.0 };
+		double const floorX[4] = { 0.0, 1000.0, 1000.0, 0.0 }, floorY[4] = { 0.0, 0.0, 0.0, 0.0 }, floorZ[4] = { 0.0, 0.0, 1000.0, 1000.0 };
+		double const backX[4] = { 0.0, 0.0, 1000.0, 1000.0 }, backZ[4] = { 0.0, 1000.0, 1000.0, 0.0 };
+		double const leanZ[4] = { 0.0, 0.0, 300.0, 300.0 };   // leaning 8.5 degrees off upright
+		double const lineX[4] = { 0.0, 500.0, 1000.0, 1500.0 };
+		AvPxMoverFoot foot;
+
+		Check(AvPxMovers_KindOf(FaceOf(wallX, wallY, wallZ)) == kAvPxMoverFaceUpright, "a wall is upright");
+		Check(AvPxMovers_KindOf(FaceOf(floorX, floorY, floorZ)) == kAvPxMoverFaceLying && AvPxMovers_KindOf(FaceOf(backX, floorY, backZ)) == kAvPxMoverFaceLying,
+			"a floor lies, whichever way its corners wind");
+		Check(AvPxMovers_KindOf(FaceOf(wallX, wallY, leanZ)) == kAvPxMoverFaceLying, "a face leaning past the upright share lies (the top's)");
+		Check(AvPxMovers_KindOf(FaceOf(lineX, floorY, wallZ)) == kAvPxMoverFaceNone, "four corners on one line: no area, no kind");
+		Check(AvPxMovers_FootOf(wallX, wallY, wallZ, 4, &foot) && !AvPxMovers_FootOf(floorX, floorY, floorZ, 4, &foot) && !AvPxMovers_FootOf(wallX, wallY, leanZ, 4, &foot),
+			"an upright face has a foot, and a lying one has none: the kinds are the foot's own");
+	}
+
+	printf("the game half lists the movers at a level's start and places them each frame\n");
+	{
+		std::string const game = ReadSourceFile("avpx/game/main/game.cpp");
+		std::string const half = ReadSourceFile("avpx/game/weather-water/water_movers_list.cpp");
+		std::string const doors = ReadSourceFile("avpx/game/weather-water/avpx_rain_doors.cpp");
+		std::string const list = FunctionOf(half, "void AvPxMovers_List()");
+		std::string const place = FunctionOf(half, "void AvPxMovers_Place()");
+
+		Check(Has(game, "\tAvPxBuildUp_Make();\n\t// the water's movers") && Has(game, "\tAvPxMovers_List();\n")
+			&& Has(game, "AvPxBuildUp_Step((double)NormalFrameTime / (double)ONE_FIXED);\n\t\t// and the movers' faces") && Has(game, "\t\tAvPxMovers_Place();\n\t}\n"),
+			"SOURCE: listed at the level's start after the build-up, and placed in each frame of the game with the build-up's step (never in the menus)");
+		Check(Has(half, "object->I_SBtype != I_BehaviourTrackObject || !object->DynPtr || object->shapeIndex < 0") && Has(place, "TurnOf(object->DynPtr->OrientMat)")
+			&& Has(place, "object->DynPtr->Position.vx"), "SOURCE: a track object is its shape at its dynamics' place and turn, read each frame from the live strategy blocks");
+		Check(Has(list, "AvPxRainDoors_MovingPolygonsOf(m, &open, &shut, &door.moving)") && Has(place, "AvPxRainDoors_ShapeNowOf(door.module, &shape1, &shape2, &blend, &x, &y, &z)")
+			&& Has(place, "first->numpoints != door.points") && Has(FunctionOf(doors, "bool AvPxRainDoors_ShapeNowOf("), "AvPxMovers_MorphNow(morph->ObMorphCurrFrame, header->mph_numframes, &pair, &mix);"),
+			"SOURCE: a morph door is its moving faces at its shape now (its frame held to its header), read anew by its module's number, its shapes checked each frame");
+		Check(Has(list, "> kAlienWaysMostListed") && Has(list, "feet.reserve(faces);") && Has(list, "tops.reserve(faces);") && Has(half, "if (feet.size() + tops.size() >= facesListed)"),
+			"SOURCE: the faces stop at the most a level's listing takes, the lists are sized from the count, and a frame never fills past it");
+		Check(Has(list, "\tAvPxMovers_LetGo();\n") && Has(list, "LogString(\"AvPx movers: \""), "SOURCE: each level's start lets the last level's lists go first, and says its counts in one line");
+	}
+
+	printf("%d checks, %d failed\n", checksRun, checksFailed);
+	return checksFailed == 0 ? 0 : 1;
+}
