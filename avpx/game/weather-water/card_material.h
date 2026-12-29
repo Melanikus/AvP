@@ -114,6 +114,16 @@ inline bool &AvPxCardTwoGrounds_Asked()
 	return asked;
 }
 
+// THE FIELD FROM THE GEOMETRY, COUNTED, -dev -rendercardfield. The water's places with the walls' cut, the field handed to the rule of neighbours, its ways and
+// what water can reach over them (water_floor_places.h, water_field_handover.h, water_pairs.h, water_reach.h) are made at a water level's load and said in the
+// log, and nothing reads them yet: without the word none of it is made, so a load does not pay for lines nothing uses. They are made with the floors, so not
+// with -dev -rendercardtwogrounds, and not on a snow level (the map's under-cover pass runs for water alone, water_map.cpp)
+inline bool &AvPxCardField_Asked()
+{
+	static bool asked = false;
+	return asked;
+}
+
 // ONE SHEET'S WATER ALONE, FOR A TEST, -dev -rendercardsheet=N (N a single figure from 0 to 7; anything else leaves every sheet drawn, and the log says so):
 // the water lies on sheets (water_tall.h), each with a mesh of its own, and where two meet it is hard to tell by eye whose water a pixel is. With the word
 // only the ground mesh of sheet N is drawn (0: the ground under the sky's; 1: the ground under a cover's); the card steps every sheet all the same. -1: all

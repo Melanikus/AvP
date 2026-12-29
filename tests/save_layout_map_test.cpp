@@ -96,6 +96,24 @@ static constexpr SaveLayoutRegion kRowRegions[] =
 };
 static constexpr SaveLayoutKind kRow = SaveLayoutKind{ 76u, 48u, kRowRegions, 2u };
 static_assert(sizeof(void *) == 4 || SaveLayout_KindIsSound(kRow), "on a 64-bit build the made-up row kind is a sound map");
+// THE ONCE-GATE's two walks (SaveLayout_TableIsSound): the real walk of a kind (SaveLayout_KindIsConsistent) over a table of one kind whose nested region has no
+// inner kind, and over the sound made-up kind; each counts how often it runs
+static constexpr SaveLayoutRegion kNoInnerRegions[] = { SaveLayoutRegion{ 64u, 16u, 52u, 8u, kSaveLayoutNested, nullptr, 0 } };
+static constexpr SaveLayoutKind kNoInner = SaveLayoutKind{ 80u, 60u, kNoInnerRegions, 1u };
+static int walksOfTheBadTable = 0, walksOfTheSoundTable = 0;
+
+static bool WalkTheTableWithNoInner(std::string *why)
+{
+	walksOfTheBadTable++;
+	return SaveLayout_KindIsConsistent(kNoInner, why);
+}
+
+static bool WalkTheSoundTable(std::string *why)
+{
+	walksOfTheSoundTable++;
+	return SaveLayout_KindIsConsistent(kMadeUp, why);
+}
+
 static const int kBehaviourRow = 79;
 
 static const int kBehaviourMadeUp = 77;
@@ -187,7 +205,7 @@ int main()
 		static constexpr SaveLayoutRegion noInner[] = { SaveLayoutRegion{ 64u, 16u, 52u, 8u, kSaveLayoutNested, nullptr, 0 } };
 		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, wrongInner, 1u }, &why) && !why.empty(), "a nested region with the wrong file size is not consistent, in words");
 		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, wrongRow, 1u }, &why), "a row whose sizes are not the inner kind's times the count is not consistent");
-		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, noInner, 1u }, &why), "a nested region with no inner kind is not consistent");
+		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, noInner, 1u }, &why) && why.find("has no inner kind") != std::string::npos, "a nested region with no inner kind is not consistent, and the words say it has none");
 		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, kMadeUpRegions, 6u, &kMadeUp }, &why), "an older shape that is not shorter is not consistent");
 	}
 
@@ -428,6 +446,30 @@ int main()
 		}
 
 		Check(true, "3,000 bodies of random bytes were all refused or converted without a crash");
+	}
+
+	// THE TABLE HELD TO ITSELF ONCE A RUN, IN EVERY BUILD (save_layout_convert.h SaveLayout_TableIsSound; this test is built without AVP_DEBUG_VERSION, as a release is): a
+	// table with a nested region that has no inner kind is refused at the gate with the walk's words at every ask, and walked once; a sound table passes at every ask,
+	// and is walked once
+	{
+		SaveLayoutTableCheck bad, sound;
+		std::string why1, why2;
+		bool first1 = false, first2 = true;
+		bool const ask1 = SaveLayout_TableIsSound(&bad, &WalkTheTableWithNoInner, &why1, &first1);
+		bool const ask2 = SaveLayout_TableIsSound(&bad, &WalkTheTableWithNoInner, &why2, &first2);
+
+		Check(!ask1 && !ask2 && why1 == why2 && why1.find("not consistent") != std::string::npos && why1.find("has no inner kind") != std::string::npos,
+			"the gate: a table with a nested region that has no inner kind is refused, with the walk's words, at the first ask and the second");
+		Check(walksOfTheBadTable == 1 && bad.walks == 1 && first1 && !first2, "and it was walked once; the first refusal is the one said in the log");
+
+		std::string unused;
+		bool const pass1 = SaveLayout_TableIsSound(&sound, &WalkTheSoundTable, &unused);
+		bool const pass2 = SaveLayout_TableIsSound(&sound, &WalkTheSoundTable, &unused);
+
+		Check(pass1 && pass2 && walksOfTheSoundTable == 1 && sound.walks == 1, "the gate: a sound table passes at the first ask and the second, and is walked once");
+#ifdef AVP_DEBUG_VERSION
+		Check(false, "this test is built as a release is (no AVP_DEBUG_VERSION)");
+#endif
 	}
 
 	printf("save_layout_map_test: %d checks, %d failed\n", checksRun, checksFailed);

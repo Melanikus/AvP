@@ -1223,6 +1223,13 @@ int Game_Main(char *lpCmdLine)
 			AvPxCardTwoGrounds_Asked() = true;
 			LogString("card material: the older two grounds (-rendercardtwogrounds): a water level's water lies on two sheets, the ground under the sky and the one under a cover, each drawn as a mesh of its own, kept to be compared with the floors");
 		}
+		// THE FIELD FROM THE GEOMETRY, COUNTED, -dev -rendercardfield (card_material.h): a water level's places, the ways between them and what water can reach,
+		// made at its load and said in the log; nothing reads them yet
+		if (devSwitch("-rendercardfield"))
+		{
+			AvPxCardField_Asked() = true;
+			LogString("card material: the field from the geometry is counted (-rendercardfield): a water level's places, the ways between them and what water can reach are made at its load and said in the log; nothing reads them yet");
+		}
 		// -rendercardfloors, the floors' word before they were the way, changes nothing: a run that still gives it is not refused, and the log says the word is gone
 		if (CommandLineFindSwitch(command_line, "-rendercardfloors"))
 		{
