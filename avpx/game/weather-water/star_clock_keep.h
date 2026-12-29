@@ -3,7 +3,7 @@
 // SunLight_SetSystem puts a level's star system on, which starts its clock from the system's start, running (sun_light.cpp). The level editor loads the same level's view again after an edit or a
 // screen change (the game's own load takes the old system off, SetSystem(0), and puts the level's own on again, both inside that one load), and that sent the star clock back to the start and let go a
 // held clock. The editor asks, just before such a load, that the next set that puts a system on keep the clock, and takes the ask back when the load has returned, found a system or not. That set keeps
-// the clock ONLY if a system was on when the ask was made and the system put on is the SAME one (every number of it and of its bodies); the put-on ends the ask, kept or not, so one level's clock never
+// the clock ONLY if a system is on at the unload (the first set after the ask) and the system put on is the SAME one (every number of it and of its bodies); the put-on ends the ask, kept or not, so one level's clock never
 // goes onto another's. Only the editor's code asks (SunLight_KeepClockOnNextSet): nothing a level or a save says can, and a game run never does, so the game's own behaviour is as it was.
 #pragma once
 
