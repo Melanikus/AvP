@@ -15,8 +15,8 @@
 //     with none so near, the highest of those under it (the first floor under its brink).
 //   Places further over it than a cell of rise are not its to choose: it is theirs, where their fall lands. TWO PLACES HAVE A WAY where either is the
 //   other's place across. A SIDE IS NOT CUT WHERE TWO EDGES OF ONE CELL CROSS (two flights of one cell crossing on it): which of them a place beyond
-//   takes as nearest can change there, and the piece's mean decides it for the whole piece. Two edges of one cell that cross also cross, near the same
-//   point, the edges of the cell beyond that meet them, and that crossing does cut the piece; what is left between the two is said here, not hidden.
+//   takes as nearest can change there, and the piece's mean decides it for the whole piece. Where the cell beyond has an edge that meets those flights,
+//   it crosses them near that point and that crossing does cut the piece; where it has none, the mean decides. Said here, not hidden.
 //   So a storey passes to its own storey and never through the floor to the one under it; a corridor passes to each of two rooms
 //   that open on it side by side; and two cells of one ramp are level with one another all along, whatever their mean grounds, because their edges are.
 //
