@@ -16,6 +16,9 @@ struct IDirect3DTexture9;
 // card without the formats, a level without snow, or before its first step); the drawing then reads the map's picture as before. It is made again after a
 // lost device, and stays the card's own: never read back.
 IDirect3DTexture9 *AvPxSnowCard_Read();
+// WHETHER THAT PICTURE CARRIES HOW SHUT EACH SIDE IS for the drawing (its b and a: snowCardRead.psh, waterSurface.fxh WaterOpenOfNames): its four numbers a texel are
+// made (water, on a card whose vertex shader can read them). A picture of one number reads b and a as 1, so the one water surface then takes every side as open
+bool AvPxSnowCard_ReadCarriesSides();
 // HOW MANY OF THE WATER'S SHEETS THE PICTURES HOLD THIS FRAME: 0 none (the card made no picture to read), 1 the ground under the sky alone, 2 the ground
 // under a cover too. And THE ROWS of every picture of the map (every sheet's rows, and an empty row between two). For whoever reads one
 int AvPxSnowCard_SheetsReady();

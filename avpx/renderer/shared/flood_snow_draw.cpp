@@ -3909,7 +3909,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 					if (surfaceReady && d3d.waterSurfaceDecl->Set())
 					{
-						float const tallSize[4] = { 1.0f / (float)view.cellsX, 1.0f / (float)cardRowsAll, (float)(view.cellsZ + 1), 0.0f };   // (the rows a sheet: the map's cells along z and the empty row)
+						float const tallSize[4] = { 1.0f / (float)view.cellsX, 1.0f / (float)cardRowsAll, (float)(view.cellsZ + 1), AvPxSnowCard_ReadCarriesSides() ? 1.0f : 0.0f };   // (the rows a sheet: the map's cells along z and the empty row; w whether the read picture carries how shut each side is: waterSurface.vsh)
 						float const surfaceMapPlace[4] = { (float)view.originX, (float)view.originZ, (float)view.cellSize, 0.0f };
 						float const film[4] = { cardInputs.stepSeconds, cardInputs.fluxRoughness, cardInputs.fluxSpeedCap, 0.0f };
 						static bool toldSurface = false, toldWaited = false;
