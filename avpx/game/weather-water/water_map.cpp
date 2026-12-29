@@ -1056,7 +1056,10 @@ namespace
 					{
 						int const n = placesOfCell[c];
 
-						cellsByPlaces[n <= 4 ? n - 1 : (n <= 8 ? 4 : (n <= 16 ? 5 : 6))] += n > 0 ? 1 : 0;
+						if (n > 0)   // (a cell with no place is in no count: its place in the list would be under the first)
+						{
+							cellsByPlaces[n <= 4 ? n - 1 : (n <= 8 ? 4 : (n <= 16 ? 5 : 6))]++;
+						}
 					}
 
 					for (AvPxFieldBetween const &b : field.between)
