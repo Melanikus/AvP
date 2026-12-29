@@ -152,6 +152,26 @@ int main()
 		Check(SameOpenEdges(list, (size_t)(side + 1) * (size_t)(side + 1), &found) && found == (size_t)(4 * side), "a welded sheet of forty squares a side: its outline's 160 edges, in the sort's order");
 	}
 
+	{
+		// A FAN OF SLIVERS ROUND ONE CORNER: corner 0 is the lower corner of every edge from it, twenty thousand of them, and every rim edge of the fan's
+		// outer ring stands alone. The order of a corner's many edges must still be the sort's
+		std::vector<uint32_t> fan;
+		uint32_t const spokes = 20000u;
+
+		for (uint32_t k = 1; k <= spokes; k++)
+		{
+			uint32_t const tri[3] = { 0u, k, k % spokes + 1u };
+
+			fan.insert(fan.end(), tri, tri + 3);
+		}
+
+		Check(SameOpenEdges(fan, (size_t)spokes + 1u, &found) && found == (size_t)spokes, "a closed fan of twenty thousand slivers round one corner: its rim's edges, in the sort's order");
+
+		std::vector<uint32_t> openFan(fan.begin(), fan.end() - 3);
+
+		Check(SameOpenEdges(openFan, (size_t)spokes + 1u, &found) && found == (size_t)spokes + 1u, "the same fan with one sliver out: the rim and the two spokes left alone, in the sort's order");
+	}
+
 	printf("LISTS THAT ARE NOT WHAT THEY SAY (Tao 3): no table is ever sized by a number out of the list:\n");
 	{
 		std::vector<FloodSnow::SnowOpenEdge> open(3);
@@ -163,6 +183,14 @@ int main()
 			&& !AvPxSurface_OpenEdges(fine, 3, 0, &open), "a list that is not three a triangle, no list, nowhere to put the answer, no corners: no answer");
 		open.resize(2);
 		Check(AvPxSurface_OpenEdges(fine, 0, 3, &open) && open.empty(), "a mesh of no triangles has no open edges, and that is an answer");
+	}
+
+	printf("SOURCE: a corner's own edges are put in order by the library's stable sort, never by a way that is the square of their number:\n");
+	{
+		std::string const header = TextOf("avpx/game/weather-water/water_open_edges.h");
+
+		Check(header.find("std::stable_sort(halves.begin() + from, halves.begin() + to,") != std::string::npos && header.find("while (j > from && halves[j - 1u].other > moved.other)") == std::string::npos,
+			"one corner with a hundred thousand edges (a fan built to hurt, at a level's load) costs their number times its log, not its square");
 	}
 
 	printf("SOURCE: the surface's maker asks the counted finder, and keeps the sort where it gives no answer:\n");

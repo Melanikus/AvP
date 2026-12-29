@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <algorithm>
 #include <vector>
 
 // indices: three a triangle; cornerCount: how many corners the mesh has. OpenEdge: three numbers in this order: the edge's two corners in its triangle's own
@@ -98,25 +99,16 @@ inline bool AvPxSurface_OpenEdges(const uint32_t *indices, size_t indexCount, si
 		}
 	}
 
-	// 3. each lower corner's few in order by the other corner, the order of place kept among equals (a corner has a handful of edges, so the plain way of
-	// putting a few things in order is the quick one), then the edges that stand alone
+	// 3. each lower corner's edges in order by the other corner, the order of place kept among equals: the library's STABLE sort, which keeps that order by
+	// its own promise. A corner has a handful of edges on a level as levels are; a level built to hurt can weld one corner into a fan of a hundred thousand
+	// slivers, and a plain way of putting them in order would then cost the square of that. (Among equals, one lower corner and one other corner, the group
+	// is two or more and none of them is open, so the order among equals never reaches the list; it is kept only so the order is the sort's, whole.) Then the
+	// edges that stand alone
 	for (size_t c = 0; c < cornerCount; c++)
 	{
 		uint32_t const from = start[c], to = start[c + 1u];
 
-		for (uint32_t i = from + 1u; i < to; i++)
-		{
-			Half const moved = halves[i];
-			uint32_t j = i;
-
-			while (j > from && halves[j - 1u].other > moved.other)
-			{
-				halves[j] = halves[j - 1u];
-				j--;
-			}
-
-			halves[j] = moved;
-		}
+		std::stable_sort(halves.begin() + from, halves.begin() + to, [](Half const &a, Half const &b) { return a.other < b.other; });
 
 		for (uint32_t i = from; i < to;)
 		{
