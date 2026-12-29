@@ -1167,7 +1167,11 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	// wall. A join is kept only where the field passes water between its two edges' places; the rest are taken out here, BEFORE the open edges are found,
 	// so an upper edge left open is asked for a fall like any other
 	AvPxRiserStats riserStats;
+	std::vector<std::pair<uint32_t, uint32_t> > riserUpperEdges, riserLowerEdges;   // the two edges of each join taken out: the upper floor's end, and the foot of the wall it stood on
+	double riserMs = 0.0;
 	{
+		int64_t const riserStarted = Platform_Ticks();
+
 		// THE PLACE OF A FLOOR'S EDGE, the one lookup: today the place the field has within a metre of the floor's height where it is asked
 		// (AvPxCorner_Places, as every corner of the surface is given its place). The day the field gives each floor its own place, this changes and
 		// nothing else of the rule does
@@ -1200,7 +1204,8 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 			return (int)kAvPxRiserWayNone;
 		};
 
-		AvPxRiser_KeepTheCarried(mesh.corners, &mesh.indices, placeOfEdge, passes, &riserStats);
+		AvPxRiser_KeepTheCarried(mesh.corners, &mesh.indices, (double)AvPxBuildUpCardInputs.stepUp, placeOfEdge, passes, &riserStats, &riserUpperEdges, &riserLowerEdges);
+		riserMs = (double)(Platform_Ticks() - riserStarted) * 1000.0 / (double)Platform_TicksPerSecond();
 	}
 
 	surfaceIndices = mesh.indices.size();
@@ -1267,7 +1272,102 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 	std::vector<AvPxFacesNoBrink> noBrinks;
 
+	// THE FOOT OF A WALL IS NO FLOOR'S END. The lower edge of a join taken out lies at the foot of the wall the join stood on; with the join gone it is an open
+	// edge of the lower floor, and asked like any other it could hang a fall there wherever that floor's place has a way down on that side (into a floor under
+	// the wall). Those edges are kept from the falls. How many of them the table would have sent down is counted for the log, with the first places
+	long long riserFeet = 0, riserFeetTableSendsDown = 0;
+	std::string riserFeetFirst;
+	{
+		auto const keyOf = [](uint32_t a, uint32_t b) -> uint64_t { return a < b ? ((uint64_t)a << 32) | (uint64_t)b : ((uint64_t)b << 32) | (uint64_t)a; };
+		std::set<uint64_t> feet;
+
+		for (auto const &edge : riserLowerEdges)
+		{
+			feet.insert(keyOf(edge.first, edge.second));
+		}
+
+		if (!feet.empty())
+		{
+			std::vector<FloodSnow::SnowOpenEdge> asked;
+			long long const noPlaceBefore = edgesWithNoPlace;
+
+			asked.reserve(open.size());
+
+			for (FloodSnow::SnowOpenEdge const &edge : open)
+			{
+				if (!feet.count(keyOf(edge.a, edge.b)) || (size_t)edge.a >= surfaceCorners || (size_t)edge.b >= surfaceCorners || edge.triangle + 2 >= mesh.indices.size())
+				{
+					asked.push_back(edge);
+					continue;
+				}
+
+				riserFeet++;
+
+				// (for the count alone: the way out of this edge is away from its own triangle's third corner)
+				FloodSnowCorner const &a = mesh.corners[edge.a], &b = mesh.corners[edge.b];
+				uint32_t third = edge.a;
+
+				for (size_t k = 0; k < 3; k++)
+				{
+					uint32_t const id = mesh.indices[edge.triangle + k];
+
+					third = (id != edge.a && id != edge.b) ? id : third;
+				}
+
+				double const alongX = (double)b.x - (double)a.x, alongZ = (double)b.z - (double)a.z, along = sqrt(alongX * alongX + alongZ * alongZ);
+
+				if ((size_t)third >= surfaceCorners || third == edge.a || !(along > 1.0e-6))
+				{
+					continue;
+				}
+
+				double outX = -alongZ / along, outZ = alongX / along;
+				double const middleX = 0.5 * ((double)a.x + (double)b.x), middleZ = 0.5 * ((double)a.z + (double)b.z);
+
+				if (outX * ((double)mesh.corners[third].x - middleX) + outZ * ((double)mesh.corners[third].z - middleZ) > 0.0)
+				{
+					outX = -outX;
+					outZ = -outZ;
+				}
+
+				AvPxFacesLanding landing;
+
+				if (tableSends(edge.a, edge.b, (float)outX, (float)outZ, 0.5f * (a.y + b.y), &landing))
+				{
+					if (riserFeetTableSendsDown < 4)
+					{
+						riserFeetFirst += std::string(riserFeetTableSendsDown ? "; " : "") + "(" + std::to_string((long long)middleX) + ", " + std::to_string((long long)(0.5f * (a.y + b.y))) + ", " + std::to_string((long long)middleZ) + ")";
+					}
+
+					riserFeetTableSendsDown++;
+				}
+			}
+
+			edgesWithNoPlace = noPlaceBefore;   // (the count above asked the table of edges the falls are not asked of: they are not the falls' edges with no place)
+			open.swap(asked);
+		}
+	}
+
 	AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, open, groundUnder, tableSends, wallUnder, (size_t)AvPxSnowCutMostCorners(), (size_t)AvPxSnowCutMostIndices(), &falls, &faces, &noBrinks);
+
+	// (for the log: of the upper edges the taking-out opened, how many became brinks: a fall hangs from them now)
+	long long riserUpperBrinks = 0;
+	{
+		std::vector<uint8_t> isBrink(surfaceCorners, 0);
+
+		for (AvPxFallCorner const &f : falls)
+		{
+			if ((size_t)f.brink < surfaceCorners)
+			{
+				isBrink[f.brink] = 1;
+			}
+		}
+
+		for (auto const &edge : riserUpperEdges)
+		{
+			riserUpperBrinks += ((size_t)edge.first < surfaceCorners && (size_t)edge.second < surfaceCorners && isBrink[edge.first] && isBrink[edge.second]) ? 1 : 0;
+		}
+	}
 
 	// THE OPEN EDGES WITH GROUND AT THEIR OWN HEIGHT OR OVER IT OUTSIDE, sorted for the log into the three things they can be:
 	//   - a WALL stands on the edge (it lies along a listed wall's foot, the snow's own test: FloodSnow::WallFeetBySquare, any height): two floors at one
@@ -1486,14 +1586,21 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 			return "sheet " + std::to_string((size_t)place / cells) + " cell " + std::to_string(cell % (size_t)view.cellsX) + "," + std::to_string(cell / (size_t)view.cellsX) + " ground y " + std::to_string((long long)groundY[(size_t)place]);
 		};
 		long long const laid = riserStats.byKind[kAvPxRiserOnePlace] + riserStats.byKind[kAvPxRiserLevel] + riserStats.byKind[kAvPxRiserNotTold];
+		long long const pairsFailed = riserStats.singles;
 
 		LogString("AvPx water surface: the risers the field carries: of " + std::to_string(riserStats.risers) + " joins between two floors' edges, " + std::to_string(laid) + " are laid ("
 			+ std::to_string(riserStats.byKind[kAvPxRiserOnePlace]) + " with both edges in one place, " + std::to_string(riserStats.byKind[kAvPxRiserLevel]) + " where the table passes water between the two edges' places as level ground, "
-			+ std::to_string(riserStats.byKind[kAvPxRiserNotTold]) + " whose floors' sides the mesh does not tell: left as they were) and " + std::to_string(riserStats.risers - laid) + " are NOT laid ("
+			+ std::to_string(riserStats.byKind[kAvPxRiserNotTold]) + " whose floors' sides the mesh does not tell and that are no taller than the field's level ground, " + std::to_string((long long)AvPxBuildUpCardInputs.stepUp) + " mm: left as they were) and " + std::to_string(riserStats.risers - laid) + " are NOT laid ("
+			+ std::to_string(riserStats.byKind[kAvPxRiserNotToldTall]) + " the mesh does not tell that are taller than that, "
 			+ std::to_string(riserStats.byKind[kAvPxRiserFall]) + " where the table passes the water as a fall: the fall hangs from the brink there, "
 			+ std::to_string(riserStats.byKind[kAvPxRiserNoWay]) + " with no way between their two places in the table, " + std::to_string(riserStats.byKind[kAvPxRiserNoPlace]) + " with an edge that has no place; "
 			+ std::to_string(riserStats.trianglesDropped) + " triangles taken out, the tallest " + std::to_string((long long)riserStats.tallestNotLaid) + " mm); the tallest laid "
-			+ std::to_string((long long)riserStats.tallestLaid) + " mm, from " + placeWords(riserStats.tallestLaidUpper) + " to " + placeWords(riserStats.tallestLaidLower));
+			+ std::to_string((long long)riserStats.tallestLaid) + " mm, from " + placeWords(riserStats.tallestLaidUpper) + " to " + placeWords(riserStats.tallestLaidLower)
+			+ " (every join is measured by the y its own corners span, told or not); " + std::to_string(pairsFailed) + " joins are one triangle (an end the builder made one, or a slanting edge not shared by two upright triangles alone: why they are more than the builder's steps); "
+			+ std::to_string(riserStats.noWayShort) + " of those with no way are no taller than level ground (a stair's gap between two treads' water, if over 0); of the " + std::to_string((long long)riserUpperEdges.size())
+			+ " upper edges the taking-out opened, " + std::to_string(riserUpperBrinks) + " are brinks now (a fall hangs from each); the " + std::to_string(riserFeet)
+			+ " lower edges are the feet of walls and are kept from the falls: the table would have sent water down at " + std::to_string(riserFeetTableSendsDown) + " of them"
+			+ (riserFeetFirst.empty() ? std::string() : " (the first, each its middle as x y z: " + riserFeetFirst + ")") + "; taken out in " + std::to_string(riserMs) + " ms");
 	}
 	LogString("AvPx water surface: ONE mesh of the level's floors, each laid whole, and their falls: " + std::to_string(AvPxWaterSurfaceCorners.size()) + " corners, " + std::to_string(AvPxWaterSurfaceIndices.size() / 3)
 		+ " triangles (" + std::to_string(surfaceCorners) + " and " + std::to_string(surfaceIndices / 3) + " before the falls), from " + std::to_string((long long)floorCount - backs) + " floors (" + std::to_string(backs) + " ceilings' backs left out) in " + std::to_string(placeCells) + " cells that have a place, of "

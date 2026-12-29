@@ -741,7 +741,7 @@ int main()
 		AvPxRiserStats stats;
 		std::vector<uint32_t> kept = m.indices;
 
-		AvPxRiser_KeepTheCarried(m.corners, &kept, placeOfEdge, stairOnly, &stats);
+		AvPxRiser_KeepTheCarried(m.corners, &kept, 1000.0, placeOfEdge, stairOnly, &stats);
 		Check(stats.risers == 2 && stats.byKind[kAvPxRiserLevel] == 1 && stats.byKind[kAvPxRiserNoWay] == 1 && stats.trianglesDropped == 2,
 			"a roof's edge over a street's edge with no water passed between them is NOT joined; a stair's riser the table passes water over IS");
 		Check(kept.size() == m.indices.size() - 6u && std::equal(kept.begin(), kept.begin() + (std::ptrdiff_t)floors, m.indices.begin())
@@ -752,13 +752,13 @@ int main()
 
 		// the same mesh where the field DOES pass the roof's water down to the street, as a fall: that join is taken out too (the fall hangs from the brink)
 		kept = m.indices;
-		AvPxRiser_KeepTheCarried(m.corners, &kept, placeOfEdge, [](int32_t a, int32_t b) { return (a + b == 3) ? (int)kAvPxRiserWayFall : (int)kAvPxRiserWayLevel; }, &stats);
+		AvPxRiser_KeepTheCarried(m.corners, &kept, 1000.0, placeOfEdge, [](int32_t a, int32_t b) { return (a + b == 3) ? (int)kAvPxRiserWayFall : (int)kAvPxRiserWayLevel; }, &stats);
 		Check(kept.size() == m.indices.size() - 6u && stats.risers == 2 && stats.byKind[kAvPxRiserFall] == 1 && stats.byKind[kAvPxRiserLevel] == 1 && stats.trianglesDropped == 2,
 			"where the table passes the roof's water down to the street as a fall, the join is taken out and the stair's riser stays");
 
 		// an edge whose floor has no place: not laid
 		kept = m.indices;
-		AvPxRiser_KeepTheCarried(m.corners, &kept, [](double x, double z, double, uint32_t) -> int32_t { return z < 1500.0 ? (x < 1000.0 ? 1 : -1) : 3; }, stairOnly, &stats);
+		AvPxRiser_KeepTheCarried(m.corners, &kept, 1000.0, [](double x, double z, double, uint32_t) -> int32_t { return z < 1500.0 ? (x < 1000.0 ? 1 : -1) : 3; }, stairOnly, &stats);
 		Check(stats.byKind[kAvPxRiserNoPlace] == 1 && stats.byKind[kAvPxRiserOnePlace] == 1 && kept.size() == m.indices.size() - 6u, "a join to an edge with no place is not laid; a join inside one place is");
 
 		// the other winding (a level whose ground is wound the other way): the same answers
@@ -770,7 +770,7 @@ int main()
 		}
 
 		kept = turned.indices;
-		AvPxRiser_KeepTheCarried(turned.corners, &kept, placeOfEdge, stairOnly, &stats);
+		AvPxRiser_KeepTheCarried(turned.corners, &kept, 1000.0, placeOfEdge, stairOnly, &stats);
 		Check(stats.risers == 2 && stats.byKind[kAvPxRiserLevel] == 1 && stats.byKind[kAvPxRiserNoWay] == 1 && kept.size() == turned.indices.size() - 6u, "a mesh wound the other way gives the same answers");
 
 		// hostile lists (Tao 3): an index past the corners, a place that is no number: left as they are, nothing read past the lists
@@ -778,10 +778,52 @@ int main()
 		kept.push_back(999u);
 		kept.push_back(1u);
 		kept.push_back(2u);
-		AvPxRiser_KeepTheCarried(m.corners, &kept, placeOfEdge, stairOnly, &stats);
+		AvPxRiser_KeepTheCarried(m.corners, &kept, 1000.0, placeOfEdge, stairOnly, &stats);
 		Check(kept.size() == m.indices.size() - 6u + 3u && kept[kept.size() - 3] == 999u, "a triangle with a corner past the list is left as it is");
-		AvPxRiser_KeepTheCarried(m.corners, nullptr, placeOfEdge, stairOnly, &stats);
+		AvPxRiser_KeepTheCarried(m.corners, nullptr, 1000.0, placeOfEdge, stairOnly, &stats);
 		Check(stats.risers == 0, "no list of indices: nothing counted");
+
+		// A JOIN THE MESH DOES NOT TELL (no floor's triangle on its edges, so which side each floor lies on is not known): it is MEASURED all the same (the y its own
+		// corners span), and judged by the field's own line: taller than level ground can be, it is not laid; no taller, it stays. Two free-standing faces at
+		// x 5000: one 4 m tall, one 300 mm
+		Mesh loose = m;
+		uint32_t const firstLoose = (uint32_t)loose.corners.size();
+
+		loose.corners.push_back({ 5000.0f, 0.0f, 0.0f, 0 });
+		loose.corners.push_back({ 5000.0f, -4000.0f, 0.0f, 0 });
+		loose.corners.push_back({ 5000.0f, 0.0f, 1000.0f, 0 });
+		loose.corners.push_back({ 5000.0f, -4000.0f, 1000.0f, 0 });
+		loose.corners.push_back({ 5000.0f, 0.0f, 2000.0f, 0 });
+		loose.corners.push_back({ 5000.0f, -300.0f, 2000.0f, 0 });
+		loose.corners.push_back({ 5000.0f, 0.0f, 3000.0f, 0 });
+		loose.corners.push_back({ 5000.0f, -300.0f, 3000.0f, 0 });
+
+		for (uint32_t i : { 0u, 1u, 2u, 2u, 1u, 3u, 4u, 5u, 6u, 6u, 5u, 7u })
+		{
+			loose.indices.push_back(firstLoose + i);
+		}
+
+		kept = loose.indices;
+		AvPxRiser_KeepTheCarried(loose.corners, &kept, 1000.0, placeOfEdge, stairOnly, &stats);
+		Check(stats.risers == 4 && stats.byKind[kAvPxRiserNotTold] == 1 && stats.byKind[kAvPxRiserNotToldTall] == 1 && !AvPxRiser_IsLaid(kAvPxRiserNotToldTall) && AvPxRiser_IsLaid(kAvPxRiserNotTold),
+			"a join the mesh does not tell is measured by its own corners: taller than the field's level ground can be, it is not laid; no taller, it stays");
+		Check(kept.size() == loose.indices.size() - 12u && stats.tallestNotLaid > 4999.0 && stats.tallestLaid > 299.0 && stats.tallestLaid < 301.0,
+			"the tall untold join's two triangles are taken out with the roof's; the tallest laid counts the untold ones too");
+		Check(stats.singles == 0 && stats.noWayShort == 0, "no join here is a lone triangle, and no join with no way is short enough to be a stair's");
+
+		// THE EDGES THE TAKING-OUT OPENED, given back by side: the upper floor's is asked for a fall like any open edge; the lower floor's is a wall's foot
+		std::vector<std::pair<uint32_t, uint32_t> > openedUpper, openedLower;
+
+		kept = m.indices;
+		AvPxRiser_KeepTheCarried(m.corners, &kept, 1000.0, placeOfEdge, stairOnly, &stats, &openedUpper, &openedLower);
+		Check(openedUpper.size() == 1 && openedLower.size() == 1 && std::min(openedUpper[0].first, openedUpper[0].second) == 4u && std::max(openedUpper[0].first, openedUpper[0].second) == 7u
+			&& std::min(openedLower[0].first, openedLower[0].second) == 1u && std::max(openedLower[0].first, openedLower[0].second) == 2u,
+			"the join taken out gives back its two edges: the roof's (the upper floor's end) and the street's (the wall's foot)");
+
+		// a short join with no way in the table (a stair whose two treads the table does not pair): not laid, and COUNTED, since it is where a gap would show
+		kept = m.indices;
+		AvPxRiser_KeepTheCarried(m.corners, &kept, 1000.0, placeOfEdge, [](int32_t, int32_t) { return (int)kAvPxRiserWayNone; }, &stats);
+		Check(stats.byKind[kAvPxRiserNoWay] == 2 && stats.noWayShort == 1, "a join with no way that is no taller than level ground can be is counted apart: a stair's gap");
 
 		// SOURCE: the surface's maker asks it of the builder's mesh before the open edges are found, so an upper edge left open is asked for a fall
 		std::string level;
@@ -805,7 +847,7 @@ int main()
 		}
 
 		std::string::size_type const built = level.find("FloodSnow::BuildSnowGround(view, floors, floorCount, inCell, &mesh, nullptr, &whole, nullptr, &risers, true, true);");
-		std::string::size_type const asked = level.find("AvPxRiser_KeepTheCarried(mesh.corners, &mesh.indices, placeOfEdge, passes, &riserStats);");
+		std::string::size_type const asked = level.find("AvPxRiser_KeepTheCarried(mesh.corners, &mesh.indices, (double)AvPxBuildUpCardInputs.stepUp, placeOfEdge, passes, &riserStats, &riserUpperEdges, &riserLowerEdges);");
 		std::string::size_type const opened = level.find("FloodSnow::FindOpenEdges(mesh, &open);");
 		std::string::size_type const falls = level.find("AvPxFaces_AddFalls(&mesh.corners, &mesh.indices, open,");
 
@@ -813,6 +855,9 @@ int main()
 			"SOURCE: the surface's maker takes out the joins the field does not carry after the builder has made them and before the open edges and the falls are found");
 		Check(level.find("AvPxBuildUpCardInputs.stepUp") != std::string::npos && level.find("slotOf(a, side, &to) && to == b") != std::string::npos && level.find("AvPx water surface: the risers the field carries: of ") != std::string::npos,
 			"SOURCE: the answer is the card's own table's (the same one the falls ask), and the log says what became of the joins");
+		std::string::size_type const feetKept = level.find("if (!feet.count(keyOf(edge.a, edge.b))");
+		Check(feetKept != std::string::npos && opened < feetKept && feetKept < falls && level.find("open.swap(asked);") != std::string::npos,
+			"SOURCE: the lower edge of a join taken out is the foot of a wall: it is kept from the falls, between the open edges' finding and the falls' making");
 	}
 
 	if (checksFailed)

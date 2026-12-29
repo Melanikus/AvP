@@ -593,7 +593,7 @@ inline void AvPxFaces_WaysOut(std::vector<Corner> const &corners, std::vector<ui
 //   the foot climbing the wall. Two places with nothing between them in the table, or an edge with no place: NOT laid, and the upper edge is asked for a
 //   fall like any other open edge. What is level ground and what is a fall is the field's own line, given by the caller.
 // No height is picked here and no reach: the places and the table are the field's own answers, so a change of the field changes the answers and not this.
-enum { kAvPxRiserOnePlace = 0, kAvPxRiserLevel = 1, kAvPxRiserFall = 2, kAvPxRiserNoWay = 3, kAvPxRiserNoPlace = 4, kAvPxRiserNotTold = 5, kAvPxRiserKinds = 6 };
+enum { kAvPxRiserOnePlace = 0, kAvPxRiserLevel = 1, kAvPxRiserFall = 2, kAvPxRiserNoWay = 3, kAvPxRiserNoPlace = 4, kAvPxRiserNotTold = 5, kAvPxRiserNotToldTall = 6, kAvPxRiserKinds = 7 };
 // what the field's table says of two places: nothing passes, water passes as over level ground, or it falls from the higher to the lower
 enum { kAvPxRiserWayNone = 0, kAvPxRiserWayLevel = 1, kAvPxRiserWayFall = 2 };
 
@@ -617,17 +617,22 @@ inline int AvPxRiser_Kind(int32_t upper, int32_t lower, Passes passes)
 	return way == kAvPxRiserWayLevel ? kAvPxRiserLevel : (way == kAvPxRiserWayFall ? kAvPxRiserFall : kAvPxRiserNoWay);
 }
 
-// A join that could not be told (its floors' sides not found in the mesh) is left laid, and counted
+// A JOIN THE MESH DOES NOT TELL (no floor's triangle on one of its edges, so which side its floors lie on is not known, and no place can be asked): it is
+// judged by its own height against the field's line for level ground. No taller than that, it is left laid (kAvPxRiserNotTold: a gap on a short step is
+// the worse error); taller, it can be level ground between no two places, and is not laid (kAvPxRiserNotToldTall)
 inline bool AvPxRiser_IsLaid(int kind)
 {
 	return kind == kAvPxRiserOnePlace || kind == kAvPxRiserLevel || kind == kAvPxRiserNotTold;
 }
 
-// What became of the joins: how many there were, how many of each kind, the triangles taken out; the tallest laid with its two places (a tall one can only
-// be a fall the field has, and the log names it) and the tallest not laid
+// What became of the joins: how many there were, how many of each kind, the triangles taken out. EVERY join is measured by the y its own corners span, told
+// or not: the tallest laid (with its two places where they are known: a tall one can only be a fall the field has, and the log names it) and the tallest not
+// laid. singles: joins of one triangle (an end the builder made one, or a join whose slanting edge is not shared by two upright triangles alone), which is
+// why there are more joins here than steps the builder counted. noWayShort: joins with no way in the table that are no taller than level ground can be: a
+// stair's gap between two treads' water, if there is one
 struct AvPxRiserStats
 {
-	long long risers = 0, byKind[kAvPxRiserKinds] = { 0, 0, 0, 0, 0, 0 }, trianglesDropped = 0;
+	long long risers = 0, byKind[kAvPxRiserKinds] = { 0, 0, 0, 0, 0, 0, 0 }, trianglesDropped = 0, singles = 0, noWayShort = 0;
 	double tallestLaid = 0.0, tallestNotLaid = 0.0;
 	int32_t tallestLaidUpper = -1, tallestLaidLower = -1;
 };
@@ -637,19 +642,35 @@ struct AvPxRiserStats
 // join: its higher corner (the smaller y) is the upper floor's, its lower the lower floor's. Each floor's place is asked a little way IN from its edge's
 // middle (kAvPxFacesProbe, as a brink's is: a corner on the edge may stand on a line between cells, the floor inside it does not); which side is "in" is
 // told by the mesh itself: the floor's own triangle that shares the edge lies on its floor's side.
+//   levelMost: the field's own line: the most two grounds may differ and still be level ground to it (mm). Only an untold join is judged by it here.
 //   placeOfEdge(x, z, y, corner): the place of the floor whose edge this is: x, z the point asked, y the edge's height at its middle as the mesh has it,
 //     corner one of the edge's corners (for the floor's slope); under 0 for none. THE LOOKUP IS THE CALLER'S, in one place, so the day the field gives
-//     each floor its own place the answer changes there and nothing here does.
+//     each floor its own place the answer changes there and nothing here does. (With a lookup that finds a place within a reach of the floor's height, a
+//     join in ONE place can be no taller than twice that reach.)
 //   passes(a, b): AvPxRiser_Kind's.
-// An index past the corners leaves its triangle as it is (Tao 3). The triangles kept stay in their order
+//   openedUpper, openedLower: when given, the two edges of each join taken out, as corner pairs: the upper floor's is a floor's end, to be asked for a
+//     fall like any open edge; the lower floor's is THE FOOT OF THE WALL the join stood on, and no floor's end: the caller keeps the falls from it.
+// The triangles are paired in their own order (never in a map's), so the same mesh gives the same answer on every build. An index past the corners leaves
+// its triangle as it is (Tao 3). The triangles kept stay in their order
 template <class Corner, class PlaceOfEdge, class Passes>
-inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::vector<uint32_t> *indices, PlaceOfEdge placeOfEdge, Passes passes, AvPxRiserStats *stats)
+inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::vector<uint32_t> *indices, double levelMost, PlaceOfEdge placeOfEdge, Passes passes, AvPxRiserStats *stats,
+                                     std::vector<std::pair<uint32_t, uint32_t> > *openedUpper = nullptr, std::vector<std::pair<uint32_t, uint32_t> > *openedLower = nullptr)
 {
 	AvPxRiserStats counted;
 
 	if (stats)
 	{
 		*stats = counted;
+	}
+
+	if (openedUpper)
+	{
+		openedUpper->clear();
+	}
+
+	if (openedLower)
+	{
+		openedLower->clear();
 	}
 
 	if (!indices || indices->size() < 3)
@@ -665,9 +686,11 @@ inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::ve
 		return dx * dx + dz * dz;
 	};
 
-	// the upright triangles, and for each the place (0, 1 or 2) of the corner opposite its edge of least length seen from above
+	// the upright triangles, and for each the place (0, 1 or 2) of the corner its standing edge starts at; and which corners an upright triangle has (so
+	// the floors' triangles, far the most, are passed over without a look in the map below)
 	std::vector<size_t> upright;
 	std::vector<int> standing;   // by upright triangle: k, where the edge (k, k + 1) is the one that stands at an end
+	std::vector<uint8_t> onAnUpright(corners.size(), 0);
 
 	for (size_t t = 0; t < triangles; t++)
 	{
@@ -700,6 +723,7 @@ inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::ve
 
 		upright.push_back(t);
 		standing.push_back(least);
+		onAnUpright[id[0]] = onAnUpright[id[1]] = onAnUpright[id[2]] = 1;
 	}
 
 	if (upright.empty())
@@ -716,6 +740,8 @@ inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::ve
 		uint32_t floorsThird = 0;
 	};
 	std::unordered_map<uint64_t, Shared> edges;
+
+	edges.reserve(upright.size() * 2u);
 
 	for (size_t u = 0; u < upright.size(); u++)
 	{
@@ -751,9 +777,15 @@ inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::ve
 			for (int k = 0; k < 3; k++)
 			{
 				uint32_t const a = (*indices)[t * 3 + (size_t)k], b = (*indices)[t * 3 + (size_t)((k + 1) % 3)], third = (*indices)[t * 3 + (size_t)((k + 2) % 3)];
+
+				if ((size_t)a >= corners.size() || (size_t)b >= corners.size() || (size_t)third >= corners.size() || !onAnUpright[a] || !onAnUpright[b])
+				{
+					continue;
+				}
+
 				auto const found = edges.find(keyOf(a, b));
 
-				if (found != edges.end() && (size_t)third < corners.size())
+				if (found != edges.end())
 				{
 					found->second.others++;
 					found->second.floorsThird = third;
@@ -762,15 +794,35 @@ inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::ve
 		}
 	}
 
-	// the joins: an upright triangle with the one that shares its slanting edge (an edge two uprights share and nothing else does), or alone
+	// the joins: an upright triangle with the one that shares its slanting edge (an edge two uprights share and nothing else does), or alone. Paired in the
+	// uprights' own order: the first such edge of the first triangle that has one
 	std::vector<size_t> partner(upright.size(), (size_t)-1);
 
-	for (auto const &one : edges)
+	for (size_t u = 0; u < upright.size(); u++)
 	{
-		if (one.second.uprights == 2 && one.second.others == 0)
+		size_t const t = upright[u];
+
+		for (int k = 0; k < 3 && partner[u] == (size_t)-1; k++)
 		{
-			partner[one.second.firstUpright] = one.second.secondUpright;
-			partner[one.second.secondUpright] = one.second.firstUpright;
+			if (k == standing[u])
+			{
+				continue;
+			}
+
+			auto const found = edges.find(keyOf((*indices)[t * 3 + (size_t)k], (*indices)[t * 3 + (size_t)((k + 1) % 3)]));
+
+			if (found == edges.end() || found->second.uprights != 2 || found->second.others != 0)
+			{
+				continue;
+			}
+
+			size_t const other = found->second.firstUpright == u ? found->second.secondUpright : found->second.firstUpright;
+
+			if (other != u && partner[other] == (size_t)-1)
+			{
+				partner[u] = other;
+				partner[other] = u;
+			}
 		}
 	}
 
@@ -787,9 +839,11 @@ inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::ve
 		int const memberCount = partner[u] != (size_t)-1 ? 2 : 1;
 
 		// each floor's edge: its corners (the standing edges' higher ends are the upper floor's, their lower ends the lower's; a corner on no standing edge
-		// is the end the builder made one, and is both floors'), and the side its floor lies on
+		// is the end the builder made one, and is both floors'), and the side its floor lies on. And the join's own height: the y its corners span
 		uint32_t upperOf[4], lowerOf[4];
 		int uppers = 0, lowers = 0;
+		double highest = 0.0, lowest = 0.0;
+		bool anyHeight = false;
 		auto const add = [](uint32_t *list, int *count, uint32_t id)
 		{
 			for (int i = 0; i < *count; i++)
@@ -821,6 +875,15 @@ inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::ve
 				add(upperOf, &uppers, third);   // the end made one: both floors'
 				add(lowerOf, &lowers, third);
 			}
+
+			for (uint32_t const id : { a, b, third })
+			{
+				double const y = (double)corners[id].y;
+
+				highest = (!anyHeight || y < highest) ? y : highest;
+				lowest = (!anyHeight || y > lowest) ? y : lowest;
+				anyHeight = true;
+			}
 		}
 
 		judged[u] = 1;
@@ -830,9 +893,8 @@ inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::ve
 			judged[partner[u]] = 1;
 		}
 
-		int kind = kAvPxRiserNotTold;
+		double const tall = lowest - highest;
 		int32_t places[2] = { -1, -1 };
-		double heights[2] = { 0.0, 0.0 };
 		bool told = uppers == 2 && lowers == 2;
 
 		for (int side = 0; side < 2 && told; side++)
@@ -866,37 +928,46 @@ inline void AvPxRiser_KeepTheCarried(std::vector<Corner> const &corners, std::ve
 			}
 
 			places[side] = placeOfEdge(middleX + inX * (double)kAvPxFacesProbe, middleZ + inZ * (double)kAvPxFacesProbe, middleY, a);
-			heights[side] = middleY;
 		}
 
-		if (told)
-		{
-			kind = AvPxRiser_Kind(places[0], places[1], passes);
-		}
-
-		double const tall = told ? fabs(heights[1] - heights[0]) : 0.0;
+		int const kind = told ? AvPxRiser_Kind(places[0], places[1], passes) : (tall > levelMost ? (int)kAvPxRiserNotToldTall : (int)kAvPxRiserNotTold);
 
 		counted.risers++;
 		counted.byKind[kind]++;
+		counted.singles += memberCount == 1 ? 1 : 0;
 
 		if (AvPxRiser_IsLaid(kind))
 		{
 			if (tall > counted.tallestLaid)
 			{
 				counted.tallestLaid = tall;
-				counted.tallestLaidUpper = places[0];
-				counted.tallestLaidLower = places[1];
+				counted.tallestLaidUpper = told ? places[0] : -1;
+				counted.tallestLaidLower = told ? places[1] : -1;
 			}
 
 			continue;
 		}
 
 		counted.tallestNotLaid = tall > counted.tallestNotLaid ? tall : counted.tallestNotLaid;
+		counted.noWayShort += (kind == kAvPxRiserNoWay && !(tall > levelMost)) ? 1 : 0;
 
 		for (int m = 0; m < memberCount; m++)
 		{
 			drop[upright[members[m]]] = 1;
 			counted.trianglesDropped++;
+		}
+
+		if (uppers == 2 && lowers == 2)
+		{
+			if (openedUpper)
+			{
+				openedUpper->push_back({ upperOf[0], upperOf[1] });
+			}
+
+			if (openedLower)
+			{
+				openedLower->push_back({ lowerOf[0], lowerOf[1] });
+			}
 		}
 	}
 
