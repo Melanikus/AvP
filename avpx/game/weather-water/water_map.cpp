@@ -948,6 +948,8 @@ namespace
 			}
 
 			std::string bySquare;
+			AvPxPlacesMade fromAbove;   // (rule (i) or (ii)'s, kept for its busiest cell and for the middle line's crowded cells, below)
+			bool fromAboveMade = false;
 
 			for (int rule = 0; rule < 2; rule++)
 			{
@@ -963,11 +965,87 @@ namespace
 					+ std::to_string(cut.pieces) + " pieces, faces refused " + std::to_string(cut.refusedNoNumber + cut.refusedFar + cut.refusedCorners + cut.refusedNoArea + cut.refusedOrder) + " (no number "
 					+ std::to_string(cut.refusedNoNumber) + ", past the guard " + std::to_string(cut.refusedFar) + ", corners " + std::to_string(cut.refusedCorners) + ", no area " + std::to_string(cut.refusedNoArea)
 					+ ", out of order " + std::to_string(cut.refusedOrder) + "), names of no face " + std::to_string(cut.nearRefused) + ", cut in " + std::to_string(ms) + " ms");
+
+				// (the cells by how many places they hold, and the places by area: to see the level, no rule is made of them)
+				if (made)
+				{
+					bySquare += "; the cells holding 1 / 2 / 3 / 4 / 5 to 8 / 9 to 16 / over 16 places: " + std::to_string(cut.cellsByPlaces[0]) + " / " + std::to_string(cut.cellsByPlaces[1]) + " / "
+						+ std::to_string(cut.cellsByPlaces[2]) + " / " + std::to_string(cut.cellsByPlaces[3]) + " / " + std::to_string(cut.cellsByPlaces[4]) + " / " + std::to_string(cut.cellsByPlaces[5]) + " / "
+						+ std::to_string(cut.cellsByPlaces[6]) + ", " + std::to_string(cut.placesInCellsOverEight) + " places in cells of more than 8; the places by area, under 1,000 mm2 / under 10,000 / under 100,000 / the rest: "
+						+ std::to_string(cut.placesByArea[0]) + " / " + std::to_string(cut.placesByArea[1]) + " / " + std::to_string(cut.placesByArea[2]) + " / " + std::to_string(cut.placesByArea[3]) + ", the smallest "
+						+ std::to_string(cut.smallestArea) + " mm2, the median " + std::to_string(cut.medianArea) + " mm2";
+				}
+
+				if (rule == 1 && made)
+				{
+					fromAbove = cut;
+					fromAboveMade = true;
+				}
 			}
 
 			LogString("AvPx floors (counted, not yet used): the places BY THE MIDDLE LINE (today's): " + std::to_string(made.parts) + " parts, " + std::to_string(places.size()) + " places, the most in a cell "
 				+ std::to_string(made.tallestStack) + ", cells with more than one " + std::to_string(middleMore) + " (all stacked: one line), " + std::to_string(made.sheets) + " sheets (the first faces on the first)" + bySquare
 				+ "; the " + std::to_string(skyWithNoFace) + " squares the middle line gives open cells whose first face is no floor face are not among the faces cut by the square");
+
+			if (fromAboveMade && fromAbove.busiestCell >= 0)
+			{
+				// THE BUSIEST CELL, rule (i) or (ii): where it is, and each of its places (at most 30 said): whether they are scraps or floors a storey apart
+				int const busy = fromAbove.busiestCell, bx = busy % m.cellsX, bz = busy / m.cellsX;
+				std::string itsPlaces;
+				int said = 0, here = 0;
+
+				for (AvPxPlace const &p : fromAbove.places)
+				{
+					if (p.cell != busy)
+					{
+						continue;
+					}
+
+					here++;
+
+					if (said < 30)
+					{
+						itsPlaces += std::string(said ? "; " : "") + "part " + std::to_string(p.part) + ", y " + std::to_string((long long)std::lround(p.y)) + ", " + std::to_string((long long)std::lround(p.area)) + " mm2, "
+							+ std::to_string(p.pieces) + (p.pieces == 1 ? " piece" : " pieces");
+						said++;
+					}
+				}
+
+				LogString("AvPx floors (counted, not yet used): the busiest cell by the square, rule (i) or (ii): cell " + std::to_string(bx) + ", " + std::to_string(bz) + " (its square from x "
+					+ std::to_string((long long)m.originX + (long long)bx * (long long)m.cellSize) + ", z " + std::to_string((long long)m.originZ + (long long)bz * (long long)m.cellSize) + ", " + std::to_string(m.cellSize)
+					+ " mm a side), " + std::to_string(here) + " places" + (here > said ? " (the first " + std::to_string(said) + " said)" : std::string()) + ": " + itsPlaces);
+
+				// THE MIDDLE LINE'S CROWDED CELLS AGAINST THE SQUARE'S: the cells the middle line gives more than one place and the square (rule (i) or (ii)) one or none,
+				// and of those, the ones whose first face under the sky is a square the middle line made (no floor face), and the ones with the same count of floors
+				// under the first face as the square has places; and the other way round
+				std::vector<int> squareOfCell(cells, 0);
+
+				for (AvPxPlace const &p : fromAbove.places)
+				{
+					squareOfCell[(size_t)p.cell]++;
+				}
+
+				long long moreByLine = 0, moreByLineSquareSky = 0, moreByLineOnlySky = 0, moreBySquare = 0;
+
+				for (size_t c = 0; c < cells; c++)
+				{
+					bool const skyIsMade = skyPlace[c] >= 0 && places[(size_t)skyPlace[c]].face >= (int)polygons.size();
+
+					if (floorsOfCell[c] > 1 && squareOfCell[c] <= 1)
+					{
+						moreByLine++;
+						moreByLineSquareSky += skyIsMade ? 1 : 0;
+						moreByLineOnlySky += (skyPlace[c] >= 0 && floorsOfCell[c] - 1 == squareOfCell[c]) ? 1 : 0;
+					}
+
+					moreBySquare += (squareOfCell[c] > 1 && floorsOfCell[c] <= 1) ? 1 : 0;
+				}
+
+				LogString("AvPx floors (counted, not yet used): the middle line against the square, rule (i) or (ii): " + std::to_string(moreByLine) + " cells have more than one place by the middle line and one or none"
+					+ " by the square; of them " + std::to_string(moreByLineSquareSky) + " have a first face under the sky that is a square the middle line made (no floor face), and " + std::to_string(moreByLineOnlySky)
+					+ " have, under their first face, as many floors as the square has places (the first face is the difference); " + std::to_string(moreBySquare)
+					+ " cells have more than one place by the square and one or none by the middle line");
+			}
 		}
 
 		// WHAT EACH SHEET HOLDS: its parts and the heights they lie between; and the three largest parts of the LAST sheet with a cell of each, so the floors that

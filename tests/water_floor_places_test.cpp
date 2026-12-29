@@ -310,6 +310,29 @@ int main()
 		}
 	}
 
+	printf("the busy cells and the places' areas, counted\n");
+	{
+		// cell 0: three floors one over another and a sliver of 10 mm2 above them; cell 1: one floor; cell 2: nine floors one over another
+		std::vector<AvPxPlacesFace> faces = { Flat(0, 0, 1000, 1000, 0), Flat(0, 0, 1000, 1000, -3000), Flat(0, 0, 1000, 1000, -6000), Face({ 100, -9000, 100, 105, -9000, 100, 100, -9000, 104 }),
+			Flat(1000, 0, 2000, 1000, 0) };
+
+		for (int k = 0; k < 9; k++)
+		{
+			faces.push_back(Flat(2000, 0, 3000, 1000, -3000.0 * k));
+		}
+
+		AvPxPlacesMade const m = Places(Make(3, 1, faces), true);
+
+		Check(m.cellsByPlaces[0] == 1 && m.cellsByPlaces[1] == 0 && m.cellsByPlaces[2] == 0 && m.cellsByPlaces[3] == 1 && m.cellsByPlaces[4] == 0 && m.cellsByPlaces[5] == 1 && m.cellsByPlaces[6] == 0,
+			"the cells by how many places they hold: one of 1, one of 4, one of 9 to 16");
+		Check(m.placesInCellsOverEight == 9 && m.busiestCell == 2 && m.mostInACell == 9, "the places in cells of more than 8: the 9 of cell 2, the busiest cell");
+		Check(m.placesByArea[0] == 1 && m.placesByArea[1] == 0 && m.placesByArea[2] == 0 && m.placesByArea[3] == 13, "the places by area: the sliver under 1,000 mm2, the 13 floors of a square metre");
+		Check(Near(m.smallestArea, 10.0, 1e-9) && Near(m.medianArea, 1.0e6, 1e-3), "the smallest place 10 mm2, the median a square metre");
+
+		AvPxPlacesMade const none = Places(Make(2, 1, {}), true);
+		Check(none.busiestCell == -1 && none.smallestArea == 0.0 && none.medianArea == 0.0 && none.cellsByPlaces[0] == 0, "no place at all: no busiest cell, no areas");
+	}
+
 	printf("what is not a map\n");
 	{
 		AvPxPlacesMade made;

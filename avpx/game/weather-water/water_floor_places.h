@@ -88,6 +88,11 @@ struct AvPxPlacesMade
 	long long pieces = 0;                 // faces cut to a cell with some area there
 	int mostInACell = 0;                  // the most places in one cell
 	long long cellsWithMore = 0, cellsStacked = 0, cellsSideBySide = 0;   // cells with more than one place; of them, with one over another; with none over another
+	long long cellsByPlaces[7] = {};      // THE CELLS BY HOW MANY PLACES THEY HOLD: 1, 2, 3, 4, 5 to 8, 9 to 16, more than 16
+	long long placesInCellsOverEight = 0; // the places that lie in cells of more than 8
+	int busiestCell = -1;                 // the first cell, in the map's order, that holds the most places
+	double smallestArea = 0.0, medianArea = 0.0;   // of all the places, mm2 (the median: the middle one by area, the lower of the two for an even count)
+	long long placesByArea[4] = {};       // THE PLACES BY AREA: under 1,000 mm2, under 10,000, under 100,000 (a tenth of a m2), and the rest
 	long long cuts = 0;                   // places that took their part's next layer: a part's second (third...) place in one cell
 	int sheets = 0;                       // the sheets the places need, the parts taken as today
 	long long sharing = 0;                // places on a sheet another place of their cell has (none can be: 0 is right)
@@ -996,7 +1001,10 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 		int const inCell = (int)made->places.size() - first;
 		bool stacked = false;
 
+		made->busiestCell = inCell > made->mostInACell ? (int)c : made->busiestCell;
 		made->mostInACell = std::max(made->mostInACell, inCell);
+		made->cellsByPlaces[inCell <= 0 ? 0 : (inCell <= 4 ? inCell - 1 : (inCell <= 8 ? 4 : (inCell <= 16 ? 5 : 6)))] += inCell > 0 ? 1 : 0;
+		made->placesInCellsOverEight += inCell > 8 ? inCell : 0;
 
 		for (int p = cellStart[c]; inCell > 1 && p < cellStart[c + 1] && !stacked; p++)
 		{
@@ -1009,6 +1017,28 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 		made->cellsWithMore += inCell > 1 ? 1 : 0;
 		made->cellsStacked += (inCell > 1 && stacked) ? 1 : 0;
 		made->cellsSideBySide += (inCell > 1 && !stacked) ? 1 : 0;
+	}
+
+	// THE PLACES BY AREA, the smallest and the median (a copy of the areas, as many as the places)
+	{
+		std::vector<double> areas;
+
+		areas.reserve(made->places.size());
+
+		for (AvPxPlace const &p : made->places)
+		{
+			areas.push_back(p.area);
+			made->placesByArea[p.area < 1000.0 ? 0 : (p.area < 10000.0 ? 1 : (p.area < 100000.0 ? 2 : 3))]++;
+		}
+
+		if (!areas.empty())
+		{
+			std::vector<double>::iterator const middle = areas.begin() + (ptrdiff_t)((areas.size() - 1) / 2);
+
+			std::nth_element(areas.begin(), middle, areas.end());
+			made->medianArea = *middle;
+			made->smallestArea = *std::min_element(areas.begin(), areas.end());
+		}
 	}
 
 	// THE SHEETS, the parts taken as today: a part's places in one cell by height (higher first: y grows down), the first in its first layer, the next in its
