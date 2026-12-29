@@ -1296,7 +1296,7 @@ namespace
 				{
 					card.cells[1][c * 4u + 0u] = underCover.has1[c] ? 1.0f : 0.0f;
 					card.cells[1][c * 4u + 1u] = 0.0f;                     // no rain under cover: it only receives
-					card.cells[1][c * 4u + 2u] = (float)numbers.capMm;     // (never 0)
+					card.cells[1][c * 4u + 2u] = AvPxUnderCover_CapOfCovered(underCover.has1[c] != 0, c < underCover.roomOver.size() ? underCover.roomOver[c] : (float)numbers.capMm, (float)numbers.capMm);   // the room over its ground, at most the material's cap (never 0; no room measured: the material's)
 					card.cells[1][c * 4u + 3u] = underCover.has1[c] ? underCover.ground1[c] : card.cells[0][c * 4u + 3u];
 				}
 
@@ -1465,6 +1465,26 @@ namespace
 						+ ": " + std::to_string(tap.litres) + " litres a second" + (drain ? " at most" : "") + " over " + std::to_string(laid[t].cells) + " cells of the map, " + std::to_string(laid[t].mmASecond)
 						+ " mm a second each" + (laid[t].held ? " (held to the most a cell is sent)" : "") + "; " + std::to_string(laid[t].noGround) + " cells under its shape have no ground at or under its height"
 						+ (laid[t].cells == 0 ? (drain ? ": IT DRAINS NOTHING" : ": IT POURS NOTHING") : ""));
+
+					// WHY A CELL OF IT IS DRY, on the card's two sheets: they hold a cell's first ground and the one under cover, so a floor under those two (a third floor or a deeper
+					// one, which the start's under-cover pass marks in moreBelow) has no water on the card, and a tap over it lands on none. moreBelow says such a floor is there, not
+					// that it lies under the tap (a tap under every floor of the cell stays dry with a sheet a floor too), so the words promise only what a sheet a floor gives
+					if (!laidByFloors && !laid[t].dry.empty() && underCover.moreBelow.size() == cells)
+					{
+						size_t below = 0;
+
+						for (size_t const c : laid[t].dry)
+						{
+							below += (c < cells && underCover.moreBelow[c] != 0) ? 1u : 0u;
+						}
+
+						if (below > 0)
+						{
+							LogString(std::string("AvPx water taps: the ") + (drain ? "drain" : "source") + " at " + std::to_string((long long)tap.x) + ", " + std::to_string((long long)tap.y) + ", " + std::to_string((long long)tap.z)
+								+ ": " + std::to_string(below) + " of its " + std::to_string(laid[t].dry.size()) + " cells with no ground at or under it have a floor under the two the card holds (a third floor or lower), which the card's"
+								+ " two sheets leave out; with a sheet a floor (-dev -rendercardfloors) the tap's water lands on it when it lies at or under the tap");
+						}
+					}
 				}
 
 				// the column of water drawn from each source to the floor it pours onto (water_column.h; a look only)
