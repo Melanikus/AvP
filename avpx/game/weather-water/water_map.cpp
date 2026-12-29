@@ -948,10 +948,8 @@ namespace
 			}
 
 			std::string bySquare;
-			AvPxPlacesMade fromAbove;   // (rule (i) or (ii)'s, kept for its busiest cell and for the middle line's crowded cells, below)
+			AvPxPlacesMade fromAbove;   // (rule (i) or (ii)'s, kept for the middle line's crowded cells, below)
 			bool fromAboveMade = false;
-			AvPxPlacesMade rounded;     // (the rounding's, kept for the walls' cut, below: its parts)
-			bool roundedMade = false;
 
 			for (int rule = 0; rule < 3; rule++)   // (0: rule (i); 1: rule (i) or (ii); 2: the same within rounding, water_floor_places.h ONE LINE WITHIN ROUNDING)
 			{
@@ -983,198 +981,110 @@ namespace
 					fromAbove = cut;
 					fromAboveMade = true;
 				}
-
-				if (rule == 2 && made)
-				{
-					rounded = cut;
-					roundedMade = true;
-				}
 			}
 
 			LogString("AvPx floors (counted, not yet used): the places BY THE MIDDLE LINE (today's): " + std::to_string(made.parts) + " parts, " + std::to_string(places.size()) + " places, the most in a cell "
 				+ std::to_string(made.tallestStack) + ", cells with more than one " + std::to_string(middleMore) + " (all stacked: one line), " + std::to_string(made.sheets) + " sheets (the first faces on the first)" + bySquare
 				+ "; the " + std::to_string(skyWithNoFace) + " squares the middle line gives open cells whose first face is no floor face are not among the faces cut by the square");
 
-			// THE PLACES WITH THE WALLS' CUT (water_floor_walls.h), on the rounding's parts: the level's upright faces by the 1999 game's own line (neither floor nor
-			// ceiling), not invisible, a slot each as the faces are; a door's moving face among them, said apart. Five forms, each its own line: (a2) every face over
-			// the floor cuts; (a1) only one whose foot stands on it; (a2) with only the faces hanging 100 mm or less, so the places (a2) makes from the higher ones
-			// are seen; and (a3) as first written and as torn (water_floor_places.h THE FORMS COUNTED). The work is counted before the cut and said; nothing reads
-			// any of it
-			if (roundedMade)
+			// THE FIELD, BY THE PLACES' MAKER (water_floor_places.h AvPxPlaces_MakeField): the places with the walls' cut, (a3) as torn, made as they will be kept, and
+			// said in one line: the level's upright faces by the 1999 game's own line (neither floor nor ceiling), not invisible, a slot each as the faces are, a door's
+			// moving face among them; its floor and ceiling faces, a slot each, asked over which floor a wall counts. The work is counted before any cut, held to the
+			// log's own budget, and said beside the steps taken. Nothing reads what is made
 			{
 				std::vector<AvPxWallFace> walls(polygons.size());
-				std::vector<AvPxPlacesFace> between(polygons.size());   // (the floor and ceiling faces, by the same line, and which of them look down: asked by (a3) as torn, over which floor a face counts)
-				std::vector<char> looksDown(polygons.size(), 0);
+				std::vector<AvPxPlacesFace> flatFaces(polygons.size());
 
 				for (size_t k = 0; k < polygons.size(); k++)
 				{
 					AlienWaysPolygon const &p = polygons[k];
 
-					if (!p.invisible && !IsNaN(p.up) && AlienWays_KindOf(p.up) != kAlienWaysWall && p.corners >= 3 && p.corners <= kAlienWaysMostCorners)
-					{
-						between[k].corners = p.corners;
-						looksDown[k] = AlienWays_KindOf(p.up) == kAlienWaysCeiling ? 1 : 0;
-
-						for (int i = 0; i < p.corners; i++)
-						{
-							between[k].x[i] = (double)p.x[i];
-							between[k].y[i] = (double)p.y[i];
-							between[k].z[i] = (double)p.z[i];
-						}
-					}
-
-					if (p.invisible || IsNaN(p.up) || AlienWays_KindOf(p.up) != kAlienWaysWall || p.corners < 3 || p.corners > kAlienWaysMostCorners)
+					if (p.invisible || IsNaN(p.up) || p.corners < 3 || p.corners > kAlienWaysMostCorners)
 					{
 						continue;
 					}
 
-					walls[k].corners = p.corners;
-					walls[k].door = p.door != 0;
+					bool const isWall = AlienWays_KindOf(p.up) == kAlienWaysWall;
+
+					if (isWall)
+					{
+						walls[k].corners = p.corners;
+						walls[k].door = p.door != 0;
+					}
+					else
+					{
+						flatFaces[k].corners = p.corners;
+					}
 
 					for (int i = 0; i < p.corners; i++)
 					{
-						walls[k].x[i] = (double)p.x[i];
-						walls[k].y[i] = (double)p.y[i];
-						walls[k].z[i] = (double)p.z[i];
+						(isWall ? walls[k].x[i] : flatFaces[k].x[i]) = (double)p.x[i];
+						(isWall ? walls[k].y[i] : flatFaces[k].y[i]) = (double)p.y[i];
+						(isWall ? walls[k].z[i] : flatFaces[k].z[i]) = (double)p.z[i];
 					}
 				}
 
-				char const *const formName[5] = { "(a2) every face over the floor cuts", "(a1) only a face whose foot stands on the floor cuts", "(a2) with only the faces hanging 100 mm or less",
-					"(a3) as first written: a footed face cuts, and a hanging face whose hang is less than its own height", "(a3) as torn: the faces one on another taken as one stack, and a face counting only over a floor with no floor or ceiling face between" };
-				int const forms[5] = { kAvPxPlacesWallsEvery, kAvPxPlacesWallsFooted, kAvPxPlacesWallsHangingLittle, kAvPxPlacesWallsCloseMore, kAvPxPlacesWallsCloseMoreStacked };
+				// (THE LOG'S OWN BUDGET, in steps: no loader's bound is named yet; this one keeps a level built to hurt from holding the log for long)
+				long long const kAvPxFloorsLogWorkBudget = 1LL << 36;
+				AvPxFieldMade field;
+				int64_t const from = Platform_Ticks();
+				bool const fieldMade = AvPxPlaces_MakeField(placesMap, upFaces, walls, flatFaces, buckets, kAvPxFloorsLogWorkBudget, &field);
+				double const ms = 1000.0 * (double)(Platform_Ticks() - from) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+				std::string const workSaid = "THE WORK counted before any cut " + std::to_string(field.work) + " steps (the log's budget " + std::to_string(kAvPxFloorsLogWorkBudget) + "), the steps taken "
+					+ std::to_string(field.workDone);
 
-				for (int f = 0; f < 5; f++)
+				if (!fieldMade)
 				{
-					AvPxPlacesWalled w;
-					int64_t const from = Platform_Ticks();
-					bool const counted = AvPxPlaces_CountWithWalls(placesMap, upFaces, walls, buckets, rounded, forms[f], &w, &between, &looksDown);
-					double const ms = 1000.0 * (double)(Platform_Ticks() - from) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+					LogString(std::string("AvPx floors (counted, not yet used): THE FIELD, (a3) as torn, by the places' maker: ") + (field.refusedForWork ? "refused for its work: " + workSaid
+						: std::string("not made (the map or its lists are none, or its parts could pass a 32-bit number)")));
+				}
+				else
+				{
+					std::vector<int> placesOfCell(cells, 0);
+					int mostInACell = 0;
+					long long cellsByPlaces[7] = {}, standing = 0, doorsOn = 0;
 
-					if (!counted)
+					for (AvPxFieldPlace const &p : field.places)
 					{
-						LogString(std::string("AvPx floors (counted, not yet used): the walls' cut, ") + formName[f] + ": not counted (the lists are not the map's)");
-						continue;
+						if (p.cell >= 0 && (size_t)p.cell < cells)
+						{
+							mostInACell = std::max(mostInACell, ++placesOfCell[(size_t)p.cell]);
+						}
 					}
 
-					LogString(std::string("AvPx floors (counted, not yet used): the walls' cut, ") + formName[f] + ", on the rounding's parts: " + std::to_string(w.wallFaces) + " wall faces ("
-						+ std::to_string(w.doorFaces) + " of them doors', " + std::to_string(w.wallsRefused) + " with no foot); THE WORK, counted before the cut: " + std::to_string(w.feetInAll) + " cutting feet over "
-						+ std::to_string(w.piecesBefore) + " pieces, the most over one piece " + std::to_string(w.mostFeetOnAPiece) + ", at most " + std::to_string(w.work) + " parts (k x (k + 1) / 2 + 1 a piece); "
-						+ std::to_string(w.piecesAfter) + " parts made (" + std::to_string(w.partsOutOfRoom) + " out of room: 0 is right); " + std::to_string(w.places) + " places (the rounding's " + std::to_string(rounded.places.size())
-						+ "), the most in a cell " + std::to_string(w.mostInACell) + ", the cells holding 1 / 2 / 3 / 4 / 5 to 8 / 9 to 16 / over 16: " + std::to_string(w.cellsByPlaces[0]) + " / " + std::to_string(w.cellsByPlaces[1])
-						+ " / " + std::to_string(w.cellsByPlaces[2]) + " / " + std::to_string(w.cellsByPlaces[3]) + " / " + std::to_string(w.cellsByPlaces[4]) + " / " + std::to_string(w.cellsByPlaces[5]) + " / " + std::to_string(w.cellsByPlaces[6])
-						+ ", " + std::to_string(w.placesInCellsOverEight) + " places in cells of more than 8; the edges between two places of a cell " + std::to_string(w.edgesInCells) + " (with a wall on them "
-						+ std::to_string(w.edgesWithWall) + ", with a door " + std::to_string(w.edgesWithDoor) + "); the walls over a piece's floor by how far their foot hangs, at it / to 10 mm / to 100 mm / more: "
-						+ std::to_string(w.hang[0]) + " / " + std::to_string(w.hang[1]) + " / " + std::to_string(w.hang[2]) + " / " + std::to_string(w.hang[3]) + " (a wall face each, by the least it hangs: "
-						+ std::to_string(w.facesByHang[0]) + " / " + std::to_string(w.facesByHang[1]) + " / " + std::to_string(w.facesByHang[2]) + " / " + std::to_string(w.facesByHang[3]) + "); THE JOIN'S OWN WORK (the sum over cells of the parts squared) "
-						+ std::to_string(w.joinWork) + (forms[f] == kAvPxPlacesWallsCloseMore || forms[f] == kAvPxPlacesWallsCloseMoreStacked ? "; the hanging faces that cut, up to 10 mm / up to 100 mm / more: " + std::to_string(w.hangingCut[0]) + " / " + std::to_string(w.hangingCut[1]) + " / " + std::to_string(w.hangingCut[2]) : std::string())
-							+ (forms[f] == kAvPxPlacesWallsCloseMoreStacked ? "; asking every floor and ceiling face between, against only the faces that look down, drops " + std::to_string(w.droppedFaces) + " faces wholly and "
-								+ std::to_string(w.droppedOver) + " faces over a piece" : std::string())
-						+ (w.busiestCell < 0 ? std::string() : "; THE BUSIEST CELL " + std::to_string(w.busiestCell % m.cellsX) + ", " + std::to_string(w.busiestCell / m.cellsX) + " (x " + std::to_string((long long)m.originX + (long long)(w.busiestCell % m.cellsX) * (long long)m.cellSize)
-							+ ", z " + std::to_string((long long)m.originZ + (long long)(w.busiestCell / m.cellsX) * (long long)m.cellSize) + "): the wall faces whose feet cut its floors, by the share of up they face, under 0.1 / to 0.3 / to 0.458 / more: "
-							+ std::to_string(w.busiestWallsByUp[0]) + " / " + std::to_string(w.busiestWallsByUp[1]) + " / " + std::to_string(w.busiestWallsByUp[2]) + " / " + std::to_string(w.busiestWallsByUp[3]) + "; its places by area, under 1,000 mm2 / under 10,000 / the rest: "
-							+ std::to_string(w.busiestPlacesByArea[0]) + " / " + std::to_string(w.busiestPlacesByArea[1]) + " / " + std::to_string(w.busiestPlacesByArea[2]))
-						+ "; cut in " + std::to_string(ms) + " ms");
-
-					// (once: the faces a little off their floor, over a unit and no more than 100 mm, named by their foot's middle)
-					if (f == 0)
+					for (size_t c = 0; c < cells; c++)
 					{
-						std::string named;
+						int const n = placesOfCell[c];
 
-						for (std::array<double, 4> const &h : w.hangingLittle)
+						cellsByPlaces[n <= 4 ? n - 1 : (n <= 8 ? 4 : (n <= 16 ? 5 : 6))] += n > 0 ? 1 : 0;
+					}
+
+					for (AvPxFieldBetween const &b : field.between)
+					{
+						bool door = false;
+
+						for (AvPxFieldStands const &s : b.on)
 						{
-							named += std::string(named.empty() ? "" : "; ") + "x " + std::to_string((long long)std::lround(h[0])) + ", y " + std::to_string((long long)std::lround(h[2])) + ", z "
-								+ std::to_string((long long)std::lround(h[1])) + ": " + std::to_string(h[3]) + " mm";
+							door = door || s.door >= 0;
 						}
 
-						LogString("AvPx floors (counted, not yet used): the wall faces whose foot hangs over a unit and no more than 100 mm over a floor: " + std::to_string(w.facesByHang[1] + w.facesByHang[2])
-							+ (w.hangingLittle.empty() ? std::string() : " (the first " + std::to_string(w.hangingLittle.size()) + ", by their foot's middle: " + named + ")"));
+						standing += b.on.empty() ? 0 : 1;
+						doorsOn += door ? 1 : 0;
 					}
+
+					LogString("AvPx floors (counted, not yet used): THE FIELD, (a3) as torn, by the places' maker: " + std::to_string(field.places.size()) + " places of " + std::to_string(field.parts.size())
+						+ " parts, the most in a cell " + std::to_string(mostInACell) + ", the cells holding 1 / 2 / 3 / 4 / 5 to 8 / 9 to 16 / over 16: " + std::to_string(cellsByPlaces[0]) + " / "
+						+ std::to_string(cellsByPlaces[1]) + " / " + std::to_string(cellsByPlaces[2]) + " / " + std::to_string(cellsByPlaces[3]) + " / " + std::to_string(cellsByPlaces[4]) + " / "
+						+ std::to_string(cellsByPlaces[5]) + " / " + std::to_string(cellsByPlaces[6]) + "; " + std::to_string(field.between.size()) + " edges between two places of a cell (with something standing on them "
+						+ std::to_string(standing) + ", with a door " + std::to_string(doorsOn) + "), " + std::to_string(field.onEdges.size()) + " feet on a part's side, " + std::to_string(field.joins.size())
+						+ " joins kept, " + std::to_string(field.hangingFacesCut) + " hanging faces cut, " + std::to_string(field.partsOutOfRoom) + " parts out of room (0 is right); refused: floor and flat faces "
+						+ std::to_string(field.facesRefused) + ", wall faces with no foot " + std::to_string(field.wallsRefused) + ", names of no face " + std::to_string(field.nearRefused) + "; " + workSaid
+						+ "; made in " + std::to_string(ms) + " ms");
 				}
 			}
 
-			if (fromAboveMade && fromAbove.busiestCell >= 0)
+			if (fromAboveMade)
 			{
-				// THE BUSIEST CELL, rule (i) or (ii): where it is, and each of its places (at most 30 said): whether they are scraps or floors a storey apart
-				int const busy = fromAbove.busiestCell, bx = busy % m.cellsX, bz = busy / m.cellsX;
-				std::string itsPlaces;
-				int said = 0, here = 0;
-
-				for (AvPxPlace const &p : fromAbove.places)
-				{
-					if (p.cell != busy)
-					{
-						continue;
-					}
-
-					here++;
-
-					if (said < 30)
-					{
-						itsPlaces += std::string(said ? "; " : "") + "part " + std::to_string(p.part) + ", y " + std::to_string((long long)std::lround(p.y)) + ", " + std::to_string((long long)std::lround(p.area)) + " mm2, "
-							+ std::to_string(p.pieces) + (p.pieces == 1 ? " piece" : " pieces");
-						said++;
-					}
-				}
-
-				LogString("AvPx floors (counted, not yet used): the busiest cell by the square, rule (i) or (ii): cell " + std::to_string(bx) + ", " + std::to_string(bz) + " (its square from x "
-					+ std::to_string((long long)m.originX + (long long)bx * (long long)m.cellSize) + ", z " + std::to_string((long long)m.originZ + (long long)bz * (long long)m.cellSize) + ", " + std::to_string(m.cellSize)
-					+ " mm a side), " + std::to_string(here) + " places" + (here > said ? " (the first " + std::to_string(said) + " said)" : std::string()) + ": " + itsPlaces);
-
-				// THE UNIT CHECK in that cell: its places by height, and for each two next in height the edges of theirs that lie along one another nearest seen from above:
-				// where they are, how far apart their lines are at the two ends of the stretch they share, the step, the angle (a measure: no rule reads it)
-				std::vector<int> byHeight;
-
-				for (size_t i = 0; i < fromAbove.places.size(); i++)
-				{
-					if (fromAbove.places[i].cell == busy)
-					{
-						byHeight.push_back((int)i);
-					}
-				}
-
-				std::stable_sort(byHeight.begin(), byHeight.end(), [&](int a, int b) { return fromAbove.places[(size_t)a].y < fromAbove.places[(size_t)b].y; });
-
-				auto const facesOf = [&](int place)
-				{
-					return std::vector<int>(fromAbove.placeFaces.begin() + fromAbove.placeFacesStart[(size_t)place], fromAbove.placeFaces.begin() + fromAbove.placeFacesStart[(size_t)place + 1]);
-				};
-				auto const corner = [&](int face, int k)
-				{
-					AvPxPlacesFace const &f = upFaces[(size_t)face];
-					return std::to_string((long long)f.x[k]) + "," + std::to_string((long long)f.y[k]) + "," + std::to_string((long long)f.z[k]);
-				};
-
-				for (size_t k = 0; k + 1 < byHeight.size() && k < 30; k++)
-				{
-					AvPxPlace const &lower = fromAbove.places[(size_t)byHeight[k]], &upper = fromAbove.places[(size_t)byHeight[k + 1]];
-					int af = -1, ae = -1, bf = -1, be = -1;
-					AvPxPlacesBeside closest;
-					bool const found = AvPxPlaces_NearestEdges(upFaces, facesOf(byHeight[k]), facesOf(byHeight[k + 1]), &af, &ae, &bf, &be, &closest);
-					std::string edgesSaid = "no edge of the one lies along an edge of the other seen from above";
-
-					if (found)
-					{
-						int const ae1 = (ae + 1) % upFaces[(size_t)af].corners, be1 = (be + 1) % upFaces[(size_t)bf].corners;
-
-						edgesSaid = "the first's edge " + corner(af, ae) + " to " + corner(af, ae1) + ", the second's " + corner(bf, be) + " to " + corner(bf, be1) + ": along one another "
-							+ std::to_string(closest.length) + " mm, their lines " + std::to_string(closest.apartLow) + " and " + std::to_string(closest.apartHigh) + " mm apart at the stretch's ends, a step of "
-							+ std::to_string(closest.step) + " mm, at " + std::to_string(closest.angle) + " degrees";
-					}
-
-					LogString("AvPx floors (counted, not yet used): the busiest cell's places next in height, " + std::to_string(k + 1) + " of " + std::to_string(byHeight.size() - 1) + ": part "
-						+ std::to_string(lower.part) + " at y " + std::to_string((long long)std::lround(lower.y)) + " and part " + std::to_string(upper.part) + " at y " + std::to_string((long long)std::lround(upper.y)) + ": " + edgesSaid);
-				}
-
-				// THE NEAR MISSES OF THE EXACT LINE on the whole level: what telling "one line seen from above" exactly loses
-				AvPxPlacesNearMisses misses;
-
-				if (AvPxPlaces_CountNearMisses(placesMap, upFaces, buckets, fromAbove, &misses))
-				{
-					LogString("AvPx floors (counted, not yet used): the near misses of the exact line, rule (i) or (ii), in pieces of seam, a cell at a time (a seam ten cells long counts ten): pairs of edges of different parts along one another seen from above over more than 1 mm,"
-						" on lines that are not one told exactly, a step of a cell at most: " + std::to_string(misses.withinOne) + " with their lines within 1 mm, " + std::to_string(misses.withinTwo) + " within 2 mm, "
-						+ std::to_string(misses.withinTen) + " within 10 mm");
-				}
-
 				// THE MIDDLE LINE'S CROWDED CELLS AGAINST THE SQUARE'S: the cells the middle line gives more than one place and the square (rule (i) or (ii)) one or none,
 				// and of those, the ones whose first face under the sky is a square the middle line made (no floor face), and the ones with the same count of floors
 				// under the first face as the square has places; and the other way round
