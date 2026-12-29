@@ -1433,8 +1433,29 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	// holds water the drawing does not show there; the first of them are named by sheet, cell and height, so a run can stand on one
 	{
 		AvPxCornerCover cover;
+		// the places the mesh leaves out by its own rule: a ceiling's back (cut to nothing above: its water feeds the rooms and is not drawn). A place is one
+		// when the floor that is its ground, asked at its cell's middle a little under its own height, is a ceiling's back
+		std::vector<uint8_t> leftOutByRule(field.places, 0);
 
-		if (AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, &cover))
+		for (size_t place = 0; place < field.places && cells > 0; place++)
+		{
+			if (!has[place])
+			{
+				continue;
+			}
+
+			size_t const cell = place % cells;
+			float const x = (float)view.originX + ((float)(cell % (size_t)view.cellsX) + 0.5f) * (float)view.cellSize, z = (float)view.originZ + ((float)(cell / (size_t)view.cellsX) + 0.5f) * (float)view.cellSize;
+			float floorY = 0.0f;
+			int which = -1;
+
+			if (FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, x, z, groundY[place] - 2.0f, &floorY, &which) && which >= 0)   // (2 mm over its ground: two faces that near in height are one height to the floors, water_floor_sheets.h)
+			{
+				leftOutByRule[place] = AvPxBuildUp_FloorIsACeilingsBack(which) ? 1 : 0;
+			}
+		}
+
+		if (AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover))
 		{
 			std::string first;
 
@@ -1448,7 +1469,9 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 			LogString("AvPx water surface: the field's places and the mesh: " + std::to_string(cover.places) + " places; " + std::to_string(cover.withGround)
 				+ " have ground in the mesh (a corner whose own place it is); " + std::to_string(cover.readOnly) + " are only read by a corner beside them, and "
-				+ std::to_string(cover.unnamed) + " are named by no corner: their water is held and not drawn there (0 is right for both)"
+				+ std::to_string(cover.unnamed) + " are named by no corner: their water is held and not drawn there (0 is right for both); apart from those, "
+				+ std::to_string(cover.leftOutByRule) + " are ceilings' backs, left out by the mesh's own rule (what reaches one drains away), and "
+				+ std::to_string(cover.drawnThoughLeftOut) + " are backs a corner has as its own all the same (0 is right)"
 				+ (first.empty() ? std::string() : "; the first: " + first));
 		}
 		else

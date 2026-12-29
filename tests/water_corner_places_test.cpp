@@ -441,19 +441,31 @@ int main()
 		std::vector<int32_t> all = { s.Place(0, 0, 0), s.Place(0, 1, 0), none, none,   s.Place(0, 1, 0), s.Place(0, 2, 0), none, none,
 		                             s.Place(0, 2, 0), none, none, none,                s.Place(1, 1, 0), none, none, none };
 
-		Check(AvPxCorner_Cover(f, all.data(), all.size() / 4u, &cover) && cover.places == 4 && cover.withGround == 4 && cover.readOnly == 0 && cover.unnamed == 0 && cover.firstCount == 0,
+		Check(AvPxCorner_Cover(f, all.data(), all.size() / 4u, nullptr, &cover) && cover.places == 4 && cover.withGround == 4 && cover.readOnly == 0 && cover.unnamed == 0 && cover.firstCount == 0,
 			"every place is some corner's own: 4 places, 4 with ground in the mesh, none read only from beside, none unnamed");
 
 		// the mesh lays nothing in the third cell: its place is only read from the second cell's corner; the floor underneath is named by no corner
 		std::vector<int32_t> some = { s.Place(0, 0, 0), s.Place(0, 1, 0), none, none,   s.Place(0, 1, 0), s.Place(0, 2, 0), none, none };
 
-		Check(AvPxCorner_Cover(f, some.data(), some.size() / 4u, &cover) && cover.places == 4 && cover.withGround == 2 && cover.readOnly == 1 && cover.unnamed == 1,
+		Check(AvPxCorner_Cover(f, some.data(), some.size() / 4u, nullptr, &cover) && cover.places == 4 && cover.withGround == 2 && cover.readOnly == 1 && cover.unnamed == 1,
 			"a place read only from the cell beside has no ground of its own (counted apart), and a place no corner names is counted too");
 		Check(cover.firstCount == 2 && cover.first[0] == s.Place(0, 2, 0) && cover.first[1] == s.Place(1, 1, 0),
 			"the first places with no ground of their own are named, in the places' own order, so a run can stand on one");
 
+		// A PLACE THE MESH LEAVES OUT BY ITS OWN RULE (a ceiling's back: its water drains away and is not drawn) is counted apart, never as a fault: the floor under
+		// the middle cell is such a place here
+		std::vector<uint8_t> byRule(f.places, 0);
+
+		byRule[(size_t)s.Place(1, 1, 0)] = 1;
+		Check(AvPxCorner_Cover(f, some.data(), some.size() / 4u, byRule.data(), &cover) && cover.places == 4 && cover.withGround == 2 && cover.readOnly == 1 && cover.unnamed == 0 && cover.leftOutByRule == 1
+			&& cover.firstCount == 1 && cover.first[0] == s.Place(0, 2, 0),
+			"a place the mesh leaves out by its own rule is counted apart: not unnamed, not among the first named");
+		byRule[(size_t)s.Place(0, 0, 0)] = 1;
+		Check(AvPxCorner_Cover(f, some.data(), some.size() / 4u, byRule.data(), &cover) && cover.withGround == 2 && cover.leftOutByRule == 1 && cover.drawnThoughLeftOut == 1,
+			"a place said to be left out that a corner HAS as its own is counted as what it is: drawn, and the rule and the mesh disagreeing");
+
 		// no mesh at all: every place is unnamed
-		Check(AvPxCorner_Cover(f, nullptr, 0, &cover) && cover.places == 4 && cover.withGround == 0 && cover.unnamed == 4 && cover.firstCount == 4, "with no corners every place is unnamed");
+		Check(AvPxCorner_Cover(f, nullptr, 0, nullptr, &cover) && cover.places == 4 && cover.withGround == 0 && cover.unnamed == 4 && cover.firstCount == 4, "with no corners every place is unnamed");
 
 		// more places without ground than the list of the first holds: the count goes on, the list stops
 		Scene wide(12, 1, 1);
@@ -463,17 +475,17 @@ int main()
 			wide.Floor(0, x, 0, 0.0f);
 		}
 
-		Check(AvPxCorner_Cover(wide.Field(), nullptr, 0, &cover) && cover.unnamed == 12 && cover.firstCount == AvPxCornerCover::kFirst, "the list of the first stops at its own length; the count does not");
+		Check(AvPxCorner_Cover(wide.Field(), nullptr, 0, nullptr, &cover) && cover.unnamed == 12 && cover.firstCount == AvPxCornerCover::kFirst, "the list of the first stops at its own length; the count does not");
 
 		// lists that are not what they say (Tao 3): a name past the places, or under nothing, names nothing; a field that is not whole gives no count
 		std::vector<int32_t> wild = { 99, -7, s.Place(0, 0, 0), none };
 
-		Check(AvPxCorner_Cover(f, wild.data(), 1, &cover) && cover.withGround == 0 && cover.readOnly == 1 && cover.unnamed == 3, "a name past the lists or under nothing names no place");
+		Check(AvPxCorner_Cover(f, wild.data(), 1, nullptr, &cover) && cover.withGround == 0 && cover.readOnly == 1 && cover.unnamed == 3, "a name past the lists or under nothing names no place");
 
 		AvPxCornerField broken = f;
 
 		broken.has = nullptr;
-		Check(!AvPxCorner_Cover(broken, all.data(), all.size() / 4u, &cover) && !AvPxCorner_Cover(f, all.data(), all.size() / 4u, nullptr) && !AvPxCorner_Cover(f, nullptr, 3, &cover),
+		Check(!AvPxCorner_Cover(broken, all.data(), all.size() / 4u, nullptr, &cover) && !AvPxCorner_Cover(f, all.data(), all.size() / 4u, nullptr, nullptr) && !AvPxCorner_Cover(f, nullptr, 3, nullptr, &cover),
 			"a field that is not whole, nowhere to put the count, or corners said and not given: no count");
 	}
 
@@ -484,10 +496,11 @@ int main()
 		std::string::size_type const makerEnd = maker == std::string::npos ? std::string::npos : level.find("\n}\n", maker);
 		std::string const made = (maker == std::string::npos || makerEnd == std::string::npos) ? std::string() : level.substr(maker, makerEnd - maker);
 		std::string::size_type const own = made.find("ownPlaces[i * 4u + (size_t)k] = places.place[k];");
-		std::string::size_type const asked = made.find("AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, &cover)");
+		std::string::size_type const backs = made.find("leftOutByRule[place] = AvPxBuildUp_FloorIsACeilingsBack(which) ? 1 : 0;");
+		std::string::size_type const asked = made.find("AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover)");
 		std::string::size_type const said = made.find("AvPx water surface: the field's places and the mesh: ");
 
-		Check(!made.empty() && own != std::string::npos && asked != std::string::npos && own < asked,
+		Check(!made.empty() && own != std::string::npos && asked != std::string::npos && own < asked && backs != std::string::npos && backs < asked,
 			"the surface's maker keeps each surface corner's places as AvPxCorner_Places gave them, and asks the cover's count of them");
 		Check(said != std::string::npos && asked < said && made.find("(0 is right for both)", said) != std::string::npos,
 			"and says the count in the log, with what is right, after it is counted");
