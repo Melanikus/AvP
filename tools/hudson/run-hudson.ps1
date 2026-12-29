@@ -147,6 +147,7 @@ param(
     [string]$AlienAt = '', # x,y,z in the level's own mm, where an m stands for a minus sign: the fight's alien is made just above it. Several, with / between them, are -Together's aliens
     [string]$StandAt = '', # x,y,z the same way: he stands there
     [switch]$AlienWays,    # lets the alien ways' developer switches below through. The ways themselves are on in every run since the flip (2026-11-11)
+    [switch]$NoAliens,       # the game is started with -noaliens (with -dev, which it always is here): the level's generators make no alien (no_aliens_word.h); the level's own aliens stay
     [switch]$FloorIsLavaOff, # the run plays 1999's aliens: floorislava=off, the console's FLOORISLAVA OFF, for the other side of a film
     [string]$AlienOn = '',   # floor or ceiling: with -Lanes, where the alien is made (alienon=); ceiling hangs it from the ceiling at -AlienAt, for a run of the lane alone (added 2026-11-19 by Melanikus (Frost))
     [switch]$LanesWatch,     # lanes=watch, the lane probe on the level as he plays it (avpx/testing/hudson/hudson_lanes.h): the player stands still at -StandAt, nothing kept still, no alien made; every near alien a line a frame in hudson-lanes.txt (added 2026-11-20 by Melanikus (Frost))
@@ -574,6 +575,8 @@ if ($AlienWaysSwitches) { $alienWaysSwitch += " $AlienWaysSwitches" }
 # A host with -HostRow gets neither, as it hosts through the page's rows, not by itself as the menus start (added 2026-11-10 by Melanikus
 # (Third) for the AvP port). A joiner always joins through the relay: the typed address at home went with the game at home (2026-11-10)
 $relaySwitch = if (-not $Relay -or -not $Net) { '' } elseif ($Net -eq 'host' -and $HostRow) { '' } elseif ($Net -eq 'host' -and $Answer) { ' -askjoiners' } elseif ($Net -eq 'host') { ' -relayhost' } else { ' -relayjoin' }
+# -noaliens is the game's own switch too (avpx/game/level-objects/no_aliens_word.h), before -hudson
+if ($NoAliens) { $relaySwitch += ' -noaliens' }
 # -secondcopy is the game's own switch too, so it goes before -hudson as well (added 2026-11-09 by Melanikus (Fifth))
 if ($SecondCopy) { $relaySwitch += ' -secondcopy' }
 $arguments = "-dev -statusoff$staticSwitches$tryingOut$alienWaysSwitch$relaySwitch -hudson level=$Level frames=$Frames seconds=$Seconds"

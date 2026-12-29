@@ -135,6 +135,7 @@
 #include "flood_apply.h"   // which of the flood's and the snow's launch words are said, so that a level's own settings leave those fields alone (flood_apply.h)
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
+#include "no_aliens_word.h"   // -dev -noaliens: the generators make no alien (no_aliens_word.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
 #include "sim_checksum.h"  // -simchecksum: the world's sums every N frames, to compare two runs (sim_checksum.h)
 #include "platform_time.h"
@@ -624,6 +625,13 @@ int Game_Main(char *lpCmdLine)
 		{
 			AlienWaysViewSwitchedOn = 1;
 			LogString("alien ways: each alien's way is drawn over the level (-alienwaysview)");
+		}
+
+		// Added 2026-12-28 for the AvP port: -dev -noaliens, the level's generators make no alien (no_aliens_word.h says what stays and where it is let go).
+		if (devSwitch("-noaliens"))
+		{
+			NoAliens::Ask(true);
+			LogString(NoAliens::WordLine());
 		}
 		extern int ShadowFlickerOn;
 		if (devSwitch("-shadowflicker"))
