@@ -913,8 +913,12 @@ namespace
 		// THE PLACES BY THE SQUARE, COUNTED BESIDE THE MIDDLE LINE'S (water_floor_places.h; the field from the geometry, step A's count). Every face that looks up, cut to
 		// every cell's square it reaches: the parts, the places, the most places in one cell, the cells with more than one by kind (stacked, or side by side: the new
 		// cost) and the sheets the places would need, under rule (i) (the same ground: one line in space) and under rule (i) or (ii) (or one line seen from above
-		// with a step of a cell at most), each with the time its cutting took. NOTHING READS THEM: the card, its table and the one surface are made as before
+		// with a step of a cell at most), each with the time its cutting took. NOTHING READS THEM: the card, its table and the one surface are made as before.
+		// MADE ONLY WHEN ASKED, -dev -rendercardfield (card_material.h): these counts, the field and what is made from it cost a water level's load their time for
+		// lines nothing reads yet, so without the word none of it is made. The last line says the time all of it took
+		if (AvPxCardField_Asked())
 		{
+			int64_t const countsFrom = Platform_Ticks();
 			std::vector<AvPxPlacesFace> upFaces(polygons.size());   // (a slot left with no corners is a face that is no floor: passed over)
 
 			for (size_t k = 0; k < polygons.size(); k++)
@@ -987,7 +991,7 @@ namespace
 				}
 			}
 
-			LogString("AvPx floors (counted, not yet used): the places BY THE MIDDLE LINE (today's): " + std::to_string(made.parts) + " parts, " + std::to_string(places.size()) + " places, the most in a cell "
+			LogString("AvPx field (counted; nothing reads it yet): the places BY THE MIDDLE LINE (the floors' own): " + std::to_string(made.parts) + " parts, " + std::to_string(places.size()) + " places, the most in a cell "
 				+ std::to_string(made.tallestStack) + ", cells with more than one " + std::to_string(middleMore) + " (all stacked: one line), " + std::to_string(made.sheets) + " sheets (the first faces on the first)" + bySquare
 				+ "; the " + std::to_string(skyWithNoFace) + " squares the middle line gives open cells whose first face is no floor face are not among the faces cut by the square");
 
@@ -1039,7 +1043,7 @@ namespace
 
 				if (!fieldMade)
 				{
-					LogString(std::string("AvPx floors (counted, not yet used): THE FIELD, (a3) as torn, by the places' maker: ") + (field.refusedForWork ? "refused for its work: " + workSaid
+					LogString(std::string("AvPx field (counted; nothing reads it yet): THE FIELD, (a3) as torn, by the places' maker: ") + (field.refusedForWork ? "refused for its work: " + workSaid
 						: std::string("not made (the map or its lists are none, or its parts could pass a 32-bit number)")));
 				}
 				else
@@ -1079,7 +1083,7 @@ namespace
 						doorsOn += door ? 1 : 0;
 					}
 
-					LogString("AvPx floors (counted, not yet used): THE FIELD, (a3) as torn, by the places' maker: " + std::to_string(field.places.size()) + " places of " + std::to_string(field.parts.size())
+					LogString("AvPx field (counted; nothing reads it yet): THE FIELD, (a3) as torn, by the places' maker: " + std::to_string(field.places.size()) + " places of " + std::to_string(field.parts.size())
 						+ " parts, the most in a cell " + std::to_string(mostInACell) + ", the cells holding 1 / 2 / 3 / 4 / 5 to 8 / 9 to 16 / over 16: " + std::to_string(cellsByPlaces[0]) + " / "
 						+ std::to_string(cellsByPlaces[1]) + " / " + std::to_string(cellsByPlaces[2]) + " / " + std::to_string(cellsByPlaces[3]) + " / " + std::to_string(cellsByPlaces[4]) + " / "
 						+ std::to_string(cellsByPlaces[5]) + " / " + std::to_string(cellsByPlaces[6]) + "; " + std::to_string(field.between.size()) + " edges between two places of a cell (with something standing on them "
@@ -1123,14 +1127,14 @@ namespace
 
 					if (!handedMade || !waysMade || !walked)
 					{
-						LogString(std::string("AvPx floors (counted, not yet used): THE FIELD HANDED to the rule of neighbours: not made (")
+						LogString(std::string("AvPx field (counted; nothing reads it yet): THE FIELD HANDED to the rule of neighbours: not made (")
 							+ (!handedMade ? (handed.refusedForWork ? "the hand-over refused for its work, " + std::to_string(handed.work) + " steps" : std::string("the hand-over's lists are none"))
 								: (!waysMade ? (ways.refusedForWork ? "the ways refused for their work, " + std::to_string(ways.work) + " steps" : std::string("the ways' map is none")) : std::string("the walk had no lists")))
 							+ ")");
 					}
 					else
 					{
-						LogString("AvPx floors (counted, not yet used): THE FIELD HANDED to the rule of neighbours: " + std::to_string(handed.places.size()) + " places (roofed " + std::to_string(handed.placesRoofed)
+						LogString("AvPx field (counted; nothing reads it yet): THE FIELD HANDED to the rule of neighbours: " + std::to_string(handed.places.size()) + " places (roofed " + std::to_string(handed.placesRoofed)
 							+ ", open " + std::to_string(handed.placesOpen) + "), " + std::to_string(handed.stretches) + " stretches on the cells' sides from the parts' own edges, " + std::to_string(handed.wallsOnSides)
 							+ " walls on the cells' sides, " + std::to_string(handed.betweens) + " edges between two places and " + std::to_string(handed.openAcross) + " open edges with a place met across them ("
 							+ std::to_string(handed.openStretches) + " open stretches inside cells, " + std::to_string(handed.openToASide) + " carried onto a cell's side, " + std::to_string(handed.openNoLength)
@@ -1176,11 +1180,18 @@ namespace
 					moreBySquare += (squareOfCell[c] > 1 && floorsOfCell[c] <= 1) ? 1 : 0;
 				}
 
-				LogString("AvPx floors (counted, not yet used): the middle line against the square, rule (i) or (ii): " + std::to_string(moreByLine) + " cells have more than one place by the middle line and one or none"
+				LogString("AvPx field (counted; nothing reads it yet): the middle line against the square, rule (i) or (ii): " + std::to_string(moreByLine) + " cells have more than one place by the middle line and one or none"
 					+ " by the square; of them " + std::to_string(moreByLineSquareSky) + " have a first face under the sky that is a square the middle line made (no floor face), and " + std::to_string(moreByLineOnlySky)
 					+ " have, under their first face, as many floors as the square has places (the first face is the difference); " + std::to_string(moreBySquare)
 					+ " cells have more than one place by the square and one or none by the middle line");
 			}
+
+			LogString("AvPx field (counted; nothing reads it yet): the field's counts above (-rendercardfield) took " + std::to_string(1000.0 * (double)(Platform_Ticks() - countsFrom)
+				/ (double)std::max<int64_t>(1, Platform_TicksPerSecond())) + " ms in all");
+		}
+		else
+		{
+			LogString("AvPx floors: the field from the geometry is not counted (-dev -rendercardfield counts it; nothing reads it yet)");
 		}
 
 		// WHAT EACH SHEET HOLDS: its parts and the heights they lie between; and the three largest parts of the LAST sheet with a cell of each, so the floors that
