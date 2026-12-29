@@ -2689,6 +2689,134 @@ int main()
 		}
 	}
 
+	printf("the one water surface on a ground a mover raises: the water is drawn on the mover's top\n");
+	{
+		// A MOVER'S TOP IS GROUND: drawn from above each frame, it is the ground of the places it stands over (the card's cells picture of this frame, which
+		// AvPxSnowCard_Cells gives every pass of the step and the surface alike). The surface's corners lie on the level's own floors, laid once; only their places'
+		// ground moves. What a corner reads, as the surface's vertex shader calls it (the block above): c0 the four names; c1 the shares, the corner's floor y, the
+		// reach; c2 1 over the pictures' texels and rows; c3.x 0 (the corner carries the film). o0: the level, pooled, the depth over the place's ground
+		static char const *const raisedText =
+			"#include \"waterSurface.fxh\"\n"
+			"sampler2D Pic : register(s0);\n"
+			"sampler2D CellsPic : register(s1);\n"
+			"float4 Names : register(c0);\n"
+			"float4 Where : register(c1);\n"
+			"float4 OneOver : register(c2);\n"
+			"float4 Only : register(c3);\n"
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    WaterFour four = WaterFourOf(Pic, CellsPic, Names, OneOver.xy);\n"
+			"    float pooled;\n"
+			"    float4 shares;\n"
+			"    float top = WaterTopByNames(four, Where.xy, Where.z, Where.w, pooled);\n"
+			"    float depth = WaterDepthByNames(four, Where.xy, float4(Where.z, Where.z, Where.z, Where.z), Only.x, shares);\n"
+			"    return float4(top, pooled, depth, 1.0f);\n"
+			"}\n";
+		ShaderListing raisedCode;
+		bool const haveRaised = CompiledListing(raisedText, "vs_main", "vs_3_0", &raisedCode);
+
+		Check(haveRaised, "the game's compiler makes the read by names for a raised ground");
+
+		if (haveRaised)
+		{
+			int const kAcross = 16, kRows = 12;
+			float const kFloor = 1000.0f;   // the corner's own floor, y (down is more): the level's floor in the doorway, under the mover
+			auto pictures = [kAcross, kRows](std::map<int, AvPxLevelCell> const &places) -> ListingSample
+			{
+				return [places, kAcross, kRows](int sampler, float u, float v, float out[4])
+				{
+					int const x = (int)floorf(u * (float)kAcross), row = (int)floorf(v * (float)kRows);
+					const std::map<int, AvPxLevelCell>::const_iterator found = places.find(row * 1024 + x);
+					AvPxLevelCell const none = { 0.0f, 0.0f, 0.0f, false, 0.0f, false, 0.0f, 0.0f };
+					AvPxLevelCell const &c = found != places.end() ? found->second : none;
+
+					out[0] = sampler == 0 ? c.depth : (c.hasGround ? 1.0f : 0.0f);
+					out[1] = sampler == 0 ? c.stands : 0.0f;
+					out[2] = sampler == 0 ? 0.0f : 10000.0f;
+					out[3] = sampler == 0 ? 0.0f : c.ground;
+				};
+			};
+			// a corner whose four names are one place (in the middle of a mover's cell), or the yard and the panel's first cell; its level, pooled and depth, and the
+			// processor's sums for the same four
+			auto read = [&](std::map<int, AvPxLevelCell> const &places, float const names[4], float sx, float sz, bool hard, float out[3], float sums[2]) -> bool
+			{
+				std::map<std::string, ListingNumbers> settings, got;
+				std::string why;
+				float const w[4] = { (1.0f - sx) * (1.0f - sz), sx * (1.0f - sz), (1.0f - sx) * sz, sx * sz };
+				AvPxLevelCell four[4];
+
+				settings["c0"] = ListingNumbers{ names[0], names[1], names[2], names[3] };
+				settings["c1"] = ListingNumbers{ sx, sz, kFloor, kAvPxLevelPoolUnder };
+				settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+				settings["c3"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+
+				for (int i = 0; i < 4; i++)
+				{
+					four[i] = places.at((int)names[i]);
+					four[i].across = w[i];
+				}
+
+				float pooledSums = 0.0f;
+
+				sums[0] = AvPxLevel_Read(four, 0, kFloor, kAvPxLevelPoolUnder, &pooledSums);
+				sums[1] = pooledSums;
+
+				if (!ShaderListing_Run(raisedCode, settings, pictures(places), &got, &why, hard, hard))
+				{
+					return false;
+				}
+
+				out[0] = got["o0"][0];
+				out[1] = got["o0"][1];
+				out[2] = got["o0"][2];
+				return true;
+			};
+			float const one[4] = { 4.0f, 4.0f, 4.0f, 4.0f };
+			float got[3] = { 0.0f, 0.0f, 0.0f }, sums[2] = { 0.0f, 0.0f };
+			std::map<int, AvPxLevelCell> places;
+
+			// THE PANEL'S CELL raised 1.2 m over the floor (its ground y 1000 - 1200), 0.5 m of water standing on it: the level is that water's top, -700
+			places[4] = AvPxLevelCell{ 0.0f, 500.0f, kFloor - 1200.0f, true, 1.0f, false, 0.0f, 0.0f };
+
+			bool ran = read(places, one, 0.25f, 0.25f, false, got, sums);
+
+			Check(ran && fabsf(got[0] - (-700.0f)) <= 0.05f && got[1] > 0.0001f && fabsf(got[2] - 500.0f) <= 0.05f && fabsf(got[0] - sums[0]) <= 0.05f,
+				"a place raised 1.2 m by a mover's top with 0.5 m of water on it: the level is that water's top (-700, got " + Num(ran ? got[0] : 0.0f, 2) + "), pooled, and the water is 0.5 m deep there (got "
+				+ Num(ran ? got[2] : 0.0f, 2) + " mm), as the processor's sums");
+
+			bool const hardRan = read(places, one, 0.25f, 0.25f, true, got, sums);
+
+			Check(hardRan && fabsf(got[0] - (-700.0f)) <= 0.05f && fabsf(got[2] - 500.0f) <= 0.05f, "the same on a card where 1 over nothing is endless and a none spreads");
+
+			// THE CONTROL: the same water on the floor itself, no mover: the level is the floor's water, 500 (the rows tell a raised ground from the floor)
+			places[4].ground = kFloor;
+			ran = read(places, one, 0.25f, 0.25f, false, got, sums);
+			Check(ran && fabsf(got[0] - 500.0f) <= 0.05f, "(and the row can fail: the same water on the floor, no mover, has its level at 500, got " + Num(ran ? got[0] : 0.0f, 2) + ")");
+
+			// THE PANEL'S CELL raised and DRY: nothing pooled, no water: the corner draws nothing there (the pool's gate under 1 mm)
+			places[4] = AvPxLevelCell{ 0.0f, 0.0f, kFloor - 1200.0f, true, 1.0f, false, 0.0f, 0.0f };
+			ran = read(places, one, 0.25f, 0.25f, false, got, sums);
+			Check(ran && got[1] <= 0.0001f && got[2] <= 0.05f, "a raised place with no water on it: nothing pooled and no depth, so nothing is drawn there");
+
+			// THE RAMP'S FOOT: the corner on the yard's floor (its own place, 1.4 m of water: top -400), a third of a cell toward the panel's first cell, raised 0.7 m
+			// with 0.7 m of water on it: the one pool over both grounds, its level -400
+			places[4] = AvPxLevelCell{ 0.0f, 1400.0f, kFloor, true, 1.0f, false, 0.0f, 0.0f };
+			places[5] = AvPxLevelCell{ 0.0f, 700.0f, kFloor - 700.0f, true, 1.0f, false, 0.0f, 0.0f };
+
+			float const foot[4] = { 4.0f, 5.0f, 4.0f, 5.0f };
+
+			ran = read(places, foot, 1.0f / 3.0f, 0.0f, false, got, sums);
+			Check(ran && fabsf(got[0] - (-400.0f)) <= 0.05f && got[1] > 0.0001f && fabsf(got[0] - sums[0]) <= 0.05f,
+				"the ramp's foot: the yard's place and the panel's first cell, raised 0.7 m, one pool over both, its level -400 (got " + Num(ran ? got[0] : 0.0f, 2) + ")");
+
+			// PAST THE POOL'S REACH: the pool's weight is whole to 3 m under a place's ground and nothing from 6 m (snowPools.fxh WaterTopOfFour, withinTheReach): a top
+			// 6.5 m over the floor its corners lie on pools nothing for them, and waits for corners of its own (the moving-mesh piece)
+			places[4] = AvPxLevelCell{ 0.0f, 500.0f, kFloor - 6500.0f, true, 1.0f, false, 0.0f, 0.0f };
+			ran = read(places, one, 0.25f, 0.25f, false, got, sums);
+			Check(ran && got[1] <= 0.0001f, "a top 6.5 m over the corner's floor: past the pool's reach, nothing pooled for that corner (the moving-mesh piece is its way)");
+		}
+	}
+
 	printf("the one water surface's pixels: a number from the corner that is none\n");
 	{
 		// waterSurface.psh takes the water's depth and its flow from the corner (its last input, TEXCOORD5: x the depth, y and z the flow). The corner read them
