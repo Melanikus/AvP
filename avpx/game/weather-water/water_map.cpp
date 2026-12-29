@@ -1682,8 +1682,8 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 
 	if (!Bucket(polygons, m, &buckets, &nearCount))
 	{
-		LogString("AvPx build-up: no map, as the level's faces would be put near " + std::string(nearCount > kAvPxMapMostNearEntries ? "more than " : "") + std::to_string(kAvPxMapMostNearEntries)
-			+ " of its cells in all, the most a map holds (water_map_near.h)");
+		LogString("AvPx build-up: no map, as the level's faces would fill more than " + std::to_string(kAvPxMapMostNearEntries)
+			+ " places in the lists of the faces near each cell, the most a map holds (water_map_near.h)");
 		return false;
 	}
 
