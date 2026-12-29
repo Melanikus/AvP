@@ -77,6 +77,9 @@
 //   AvPx.exe -dev -rendersnowprobe=0,10500 -hudson level=invasion frames=100000 rooms=1 strategy=switch_1 strategylook=Door_01 strategyseconds=75 strategyagain=150
 //            strategyagainwater=1000 waterwatch=500,11500/500,9500/500,5500
 //
+// watersoon=<every>,<frames> asks the developer's measure itself, at waterwatch='s first place, every that many frames for that many frames after each ask, so
+// the first frames after a door opens are measured too (each is one copy off the card, as the console's WATERPROBE makes: a developer's run only).
+//
 //   AvPx.exe -dev -hudson level=derelict frames=20000 rooms=1 views=3 wall=hive01 wallroom=hole compare=relief record=pictures lighting=relief shadows=off
 //
 // Or, to watch a fight: the world runs with nothing held back, an alien is made in front of him, and he deals with it his own way. aliens=5 makes five, one after another, because one is over in about a second.
@@ -134,6 +137,9 @@ enum
 	kHudsonMostStrategyAgainSeconds = 600,   // strategyagain=: ten minutes, longer than any water takes to climb in a run
 	kHudsonMostStrategyAgainWaterMm = 100000,   // strategyagainwater=: 100 m of water, deeper than any level
 	kHudsonMostWaterWatches = 4,   // waterwatch=: the most places its line gives
+	kHudsonFewestWaterSoonEvery = 10,   // watersoon=: a measure at most every 10 frames (each copies the card's water off it)
+	kHudsonMostWaterSoonEvery = 300,    // and at least every 300, the measure's own beat
+	kHudsonMostWaterSoonFrames = 3000,  // for at most 3000 frames after an ask
 	kHudsonMostWallRank = 1000,
 	kHudsonWallDistance = 2000,        // how far from a wall he stands: two metres
 	kHudsonSmallestWallSide = 500      // a polygon narrower or shorter than this, half a metre, is no wall to judge anything by
@@ -290,6 +296,7 @@ struct HudsonPlan
 	int strategyAgainWaterMm;   // strategyagainwater=: ask it again sooner, once the first place of waterwatch= holds this much water, in mm. 0 means by the clock alone
 	int waterWatches;           // waterwatch=: how many places the log gives the water of at each measure, up to kHudsonMostWaterWatches
 	int waterWatchX[kHudsonMostWaterWatches], waterWatchZ[kHudsonMostWaterWatches];   // and those places, world mm
+	int waterSoonEvery, waterSoonFrames;   // watersoon=: the measure asked every this many frames for this many after each ask. 0 means only the measure's own beat
 	char wall[kHudsonLongestWallName + 1];   // the name of the picture on the wall to stand in front of. Nothing means where the level starts him
 	int wallRank;      // which wall showing it: 1 is the biggest
 	char wallRoom[kHudsonLongestWallName + 1];   // only look in the room of this name. Nothing means every room
@@ -1134,6 +1141,12 @@ extern const char *const kHudsonRefusedWaterWatchNotPlaces;
 extern const char *const kHudsonRefusedWaterWatchTooMany;
 // The words a run is refused with: "waterwatch= means nothing without strategy="
 extern const char *const kHudsonRefusedWaterWatchWithoutStrategy;
+// The words a run is refused with: "watersoon= is two numbers, every,frames"
+extern const char *const kHudsonRefusedWaterSoonNotNumbers;
+// The words a run is refused with: "watersoon= is out of range: every 10 to 300 frames, for that up to 3000"
+extern const char *const kHudsonRefusedWaterSoonOutOfRange;
+// The words a run is refused with: "watersoon= needs waterwatch=: it measures at its first place"
+extern const char *const kHudsonRefusedWaterSoonWithoutWatch;
 // The words a run is refused with: "compare= isn't relief"
 extern const char *const kHudsonRefusedCompareUnknown;
 // The words a run is refused with: "compare= means nothing without record=pictures"

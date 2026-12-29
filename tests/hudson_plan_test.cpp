@@ -1103,6 +1103,15 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2/3,4/5,6/7,8/9,10", kHudsonRefusedWaterWatchTooMany);
 	Refused("-hudson level=a frames=1 rooms=1 waterwatch=1,2", kHudsonRefusedWaterWatchWithoutStrategy);
 	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 waterwatch=3,4", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 watersoon=30", kHudsonRefusedWaterSoonNotNumbers);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 watersoon=30,x", kHudsonRefusedWaterSoonNotNumbers);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 watersoon=9,300", kHudsonRefusedWaterSoonOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 watersoon=301,3000", kHudsonRefusedWaterSoonOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 watersoon=30,3001", kHudsonRefusedWaterSoonOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 watersoon=30,20", kHudsonRefusedWaterSoonOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 watersoon=-30,300", kHudsonRefusedWaterSoonOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a watersoon=30,300", kHudsonRefusedWaterSoonWithoutWatch);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 watersoon=30,300 watersoon=30,300", kHudsonRefusedAskedTwice);
 	{
 		HudsonPlan againPlan;
 		Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=600 strategyagainwater=100000 waterwatch=500,11500/-500,9500/0,-5500/1,2", &againPlan) == 0
@@ -1111,6 +1120,9 @@ static void TestWallPlans()
 			"strategyagain=, strategyagainwater= at their most and waterwatch='s four places, below zero too, are all read");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=1 waterwatch=7,8", &againPlan) == 0 && againPlan.strategyAgainSeconds == 1 && againPlan.strategyAgainWaterMm == 0
 			&& againPlan.waterWatches == 1, "the fewest seconds, by the clock alone, with one place watched");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=7,8 watersoon=10,3000", &againPlan) == 0 && againPlan.waterSoonEvery == 10 && againPlan.waterSoonFrames == 3000
+			&& HudsonPlan_Read("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=7,8 watersoon=300,300", &againPlan) == 0 && againPlan.waterSoonEvery == 300 && againPlan.waterSoonFrames == 300,
+			"watersoon= at its most often and longest, and at its least often and shortest, is read");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 strategy=a", &againPlan) == 0 && againPlan.strategyAgainSeconds == 0 && againPlan.waterWatches == 0, "a strategy is asked once, and no water is watched, unless they are asked for");
 	}
 	{
@@ -2107,6 +2119,10 @@ static void TestTheRealGame()
 		"SOURCE: and strategyagainwater= waits on a measure made after the first ask, never one from before it");
 	Check(Has(Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n"), "if (strategyAskedAgain && !strategyAgainChanged)\n\t{\n\t\tEndTheLevel(\"the strategy was asked again and its state never changed\", kHudsonExitStrategyDidNothing);"),
 		"SOURCE: a second ask that changes nothing ends the run as a strategy that did nothing");
+	Check(Has(Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n"), "AvPxSnowCard_TellWaterFlow(true, (double)plan.waterWatchX[0], (double)plan.waterWatchZ[0]);\n\t\tWatchTheWater(true, now - strategyStageStarted, frame);")
+		&& Has(Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n"), "strategyAskedAgainAt = now;\n\t\twaterSoonFrom = frame;"),
+		"SOURCE: watersoon= asks the measure at waterwatch='s first place and writes its water at once, counting from each ask, the second too");
+	Check(Has(script, "if ($WaterSoon) { $arguments += \" watersoon=$WaterSoon\" }"), "SOURCE: the script passes on watersoon=");
 	Check(Has(script, "if ($StrategyAgain -gt 0) { $arguments += \" strategyagain=$StrategyAgain\" }") && Has(script, "if ($StrategyAgainWater -gt 0) { $arguments += \" strategyagainwater=$StrategyAgainWater\" }")
 		&& Has(script, "if ($WaterWatch) { $arguments += \" waterwatch=$($WaterWatch -replace 'm', '-')\" }"), "SOURCE: the script passes on strategyagain=, strategyagainwater= and waterwatch=");
 	{

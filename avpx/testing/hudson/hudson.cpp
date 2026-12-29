@@ -4152,11 +4152,12 @@ static bool strategyAgainChanged = false;      // true once its state changed af
 static long long waterMeasureSaid = 0;         // the last of the developer's measures whose water waterwatch= wrote (0: none yet)
 static long long waterMeasureAtFirstAsk = 0;   // the last one written before the first ask: strategyagainwater= waits on a later one
 static double waterFirstDeepest = -1.0;        // the deepest water at waterwatch='s first place by the last measure written, mm (below 0: not measured)
+static LONG waterSoonFrom = -1;                // watersoon=: the frame of the last ask (below 0: none yet)
 
 // THE WATER AT THE PLACES OF waterwatch= (hudson_plan.h). Each time the developer's measure has read the card again (avpx_data.h AvPxSnowCard_MeasuredWaterAt:
 // every 300 frames of a run made with -rendersnowprobe=; nothing more is read off the card for this), one line for each place: its cell, the water of each sheet
-// with a ground there and the deepest, with the seconds since the first ask, or "before the ask". The first place's deepest is kept for strategyagainwater=
-static void WatchTheWater(bool asked, DWORD sinceAsk)
+// with a ground there and the deepest, with the seconds since the first ask (or "before the ask") and the frame. The first place's deepest is kept for strategyagainwater=
+static void WatchTheWater(bool asked, DWORD sinceAsk, LONG frame)
 {
 	AvPxFlowWaterAt found;
 	long long measure = 0, steps = 0;
@@ -4182,11 +4183,11 @@ static void WatchTheWater(bool asked, DWORD sinceAsk)
 
 		if (asked)
 		{
-			_snprintf(line, sizeof(line) - 1, "hudson water: after %lu.%03lu seconds (measure %lld, card step %lld): at %d %d", sinceAsk / 1000, sinceAsk % 1000, measure, steps, plan.waterWatchX[i], plan.waterWatchZ[i]);
+			_snprintf(line, sizeof(line) - 1, "hudson water: after %lu.%03lu seconds, frame %ld (measure %lld, card step %lld): at %d %d", sinceAsk / 1000, sinceAsk % 1000, frame, measure, steps, plan.waterWatchX[i], plan.waterWatchZ[i]);
 		}
 		else
 		{
-			_snprintf(line, sizeof(line) - 1, "hudson water: before the ask (measure %lld, card step %lld): at %d %d", measure, steps, plan.waterWatchX[i], plan.waterWatchZ[i]);
+			_snprintf(line, sizeof(line) - 1, "hudson water: before the ask, frame %ld (measure %lld, card step %lld): at %d %d", frame, measure, steps, plan.waterWatchX[i], plan.waterWatchZ[i]);
 		}
 
 		std::string said = line;
@@ -4337,7 +4338,18 @@ static bool WatchTheStrategy(LONG frame)
 	VECTORCH const place = marine->DynPtr->Position;
 	DWORD const now = Platform_Milliseconds();
 
-	WatchTheWater(strategyStage == kStrategyWatching, now - strategyStageStarted);
+	WatchTheWater(strategyStage == kStrategyWatching, now - strategyStageStarted, frame);
+
+	// WATERSOON= (hudson_plan.h): after each ask, the developer's measure is asked here every so many frames, at waterwatch='s first place, and its water written at once
+	if (strategyStage == kStrategyWatching && plan.waterSoonEvery > 0 && waterSoonFrom >= 0 && frame > waterSoonFrom && frame - waterSoonFrom <= (LONG)plan.waterSoonFrames
+		&& (frame - waterSoonFrom) % (LONG)plan.waterSoonEvery == 0)
+	{
+		char line[100] = { 0 };
+		_snprintf(line, sizeof(line) - 1, "hudson water: the measure asked at frame %ld, %ld frames after the ask", frame, frame - waterSoonFrom);
+		LogString(line);
+		AvPxSnowCard_TellWaterFlow(true, (double)plan.waterWatchX[0], (double)plan.waterWatchZ[0]);
+		WatchTheWater(true, now - strategyStageStarted, frame);
+	}
 
 	if (strategyStage == kStrategySettling)
 	{
@@ -4389,6 +4401,7 @@ static bool WatchTheStrategy(LONG frame)
 		RequestState(target, 1, 0);
 
 		waterMeasureAtFirstAsk = waterMeasureSaid;
+		waterSoonFrom = frame;
 		strategyStage = kStrategyWatching;
 		strategyStageStarted = now;
 		return true;
@@ -4443,6 +4456,7 @@ static bool WatchTheStrategy(LONG frame)
 		RequestState(target, 1, 0);
 		strategyAskedAgain = true;
 		strategyAskedAgainAt = now;
+		waterSoonFrom = frame;
 		return true;
 	}
 

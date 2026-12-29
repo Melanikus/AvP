@@ -623,6 +623,12 @@ const char *const kHudsonRefusedWaterWatchNotPlaces = "waterwatch= is places x,z
 const char *const kHudsonRefusedWaterWatchTooMany = "waterwatch= takes at most 4 places";
 // The refusal for water watch without strategy
 const char *const kHudsonRefusedWaterWatchWithoutStrategy = "waterwatch= means nothing without strategy=";
+// The refusal for water soon not numbers
+const char *const kHudsonRefusedWaterSoonNotNumbers = "watersoon= is two numbers, every,frames";
+// The refusal for water soon out of range
+const char *const kHudsonRefusedWaterSoonOutOfRange = "watersoon= is out of range: every 10 to 300 frames, for that up to 3000";
+// The refusal for water soon without water watch
+const char *const kHudsonRefusedWaterSoonWithoutWatch = "watersoon= needs waterwatch=: it measures at its first place";
 // The refusal for compare unknown
 const char *const kHudsonRefusedCompareUnknown = "compare= isn't relief";
 // The refusal for compare without pictures
@@ -1462,7 +1468,7 @@ struct HudsonWordsRead
 	bool seenFilm = false, seenLamp = false, seenLampKind = false, seenLampAt = false, seenBright = false, seenFlare = false, seenCloak = false, seenPlotFilm = false, seenBreak = false, seenVision = false, seenSize = false, seenShow = false, seenMachine = false, seenHoldSeconds = false, seenTourFrom = false, seenSteam = false;
 	bool seenNet = false;
 	bool seenMap = false;
-	bool seenStrategies = false, seenStrategy = false, seenStrategySeconds = false, seenStrategyLook = false, seenStrategyAgain = false, seenStrategyAgainWater = false, seenWaterWatch = false;
+	bool seenStrategies = false, seenStrategy = false, seenStrategySeconds = false, seenStrategyLook = false, seenStrategyAgain = false, seenStrategyAgainWater = false, seenWaterWatch = false, seenWaterSoon = false;
 
 	bool seenWall = false, seenWallRank = false, seenWallRoom = false, seenCompare = false, seenCombat = false, seenAliens = false;
 	bool seenWatch = false, seenHoldFire = false, seenAlienAt = false, seenStandAt = false, seenWatchFrom = false;
@@ -1491,7 +1497,7 @@ struct HudsonWordsRead
 	const char *ReadTheLastWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
 };
 
-// The level, how long the run is, the rooms and their views, the route he walks, the lighting and the strategies (20 words)
+// The level, how long the run is, the rooms and their views, the route he walks, the lighting and the strategies (21 words)
 const char *HudsonWordsRead::ReadTheLevelAndHowItIsLookedAt(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
 {
 	if (WordIs(place, nameLength, "level"))
@@ -1952,6 +1958,28 @@ const char *HudsonWordsRead::ReadTheLevelAndHowItIsLookedAt(HudsonPlan *plan, co
 			}
 
 			start = end + 1;
+		}
+	}
+	else if (WordIs(place, nameLength, "watersoon"))
+	{
+		if (seenWaterSoon)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWaterSoon = true;
+
+		int *const parts[2] = { &plan->waterSoonEvery, &plan->waterSoonFrames };
+
+		if (!ReadSignedNumbers(value, valueLength, parts, 2))
+		{
+			return kHudsonRefusedWaterSoonNotNumbers;
+		}
+
+		if (plan->waterSoonEvery < kHudsonFewestWaterSoonEvery || plan->waterSoonEvery > kHudsonMostWaterSoonEvery || plan->waterSoonFrames < plan->waterSoonEvery
+			|| plan->waterSoonFrames > kHudsonMostWaterSoonFrames)
+		{
+			return kHudsonRefusedWaterSoonOutOfRange;
 		}
 	}
 	else
@@ -4640,6 +4668,11 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (state.seenStrategyAgainWater && !state.seenWaterWatch)
 	{
 		return kHudsonRefusedStrategyAgainWaterWithoutWatch;
+	}
+
+	if (state.seenWaterSoon && !state.seenWaterWatch)
+	{
+		return kHudsonRefusedWaterSoonWithoutWatch;
 	}
 
 	if (state.seenWall && plan->rooms == 0)
