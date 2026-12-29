@@ -391,7 +391,7 @@ inline void AvPxPlaces_JoinAlong(std::vector<AvPxPlacesEdge> const &edges, std::
 			seen.push_back(Seen{ s, std::min(a, b), std::max(a, b) });
 		}
 
-		auto const lineOf = [&](Seen const &v) -> AvPxPlacesEdge const & { return edges[(size_t)stretches[v.s].edge]; };
+		auto const lineOf = [&](Seen const &v) -> const AvPxPlacesEdge & { return edges[(size_t)stretches[v.s].edge]; };
 		auto const sameLine = [&](Seen const &a, Seen const &b)
 		{
 			AvPxPlacesEdge const &p = lineOf(a), &q = lineOf(b);
@@ -455,7 +455,7 @@ inline void AvPxPlaces_JoinAlong(std::vector<AvPxPlacesEdge> const &edges, std::
 		seen.push_back(Seen{ s, std::min(a, b), std::max(a, b) });
 	}
 
-	auto const lineOf = [&](Seen const &v) -> AvPxPlacesEdge const & { return edges[(size_t)stretches[v.s].edge]; };
+	auto const lineOf = [&](Seen const &v) -> const AvPxPlacesEdge & { return edges[(size_t)stretches[v.s].edge]; };
 	auto const sameLine = [&](Seen const &a, Seen const &b)
 	{
 		AvPxPlacesEdge const &p = lineOf(a), &q = lineOf(b);
