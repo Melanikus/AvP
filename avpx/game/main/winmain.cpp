@@ -1215,11 +1215,17 @@ int Game_Main(char *lpCmdLine)
 				LogString("card view: -rendercardview= takes flow, speed, motion, chevrons or onpicture, so it stays the normal view");
 			}
 		}
-		// A SHEET A FLOOR, WHILE IT IS BEING BUILT, -dev -rendercardfloors (card_material.h: the card is handed the level's own floors; the drawing is not done)
-		if (devSwitch("-rendercardfloors"))
+		// THE OLDER TWO GROUNDS, FOR A COMPARISON, -dev -rendercardtwogrounds (card_material.h): a water level's water on two sheets, each drawn as a mesh of its own,
+		// in place of the level's own floors and the one water surface
+		if (devSwitch("-rendercardtwogrounds"))
 		{
-			AvPxCardFloors_Asked() = true;
-			LogString("card material: a sheet a floor (-rendercardfloors): the card's water is laid on the level's own floors; the drawing still has two meshes, so what is drawn under cover may read the wrong sheet");
+			AvPxCardTwoGrounds_Asked() = true;
+			LogString("card material: the older two grounds (-rendercardtwogrounds): a water level's water lies on two sheets, the ground under the sky and the one under a cover, each drawn as a mesh of its own, kept to be compared with the floors");
+		}
+		// -rendercardfloors, the floors' word before they were the way, changes nothing: a run that still gives it is not refused, and the log says the word is gone
+		if (CommandLineFindSwitch(command_line, "-rendercardfloors"))
+		{
+			LogString("card material: -rendercardfloors is gone: a water level's water always lies on the level's own floors, drawn by the one water surface (-dev -rendercardtwogrounds asks for the older two grounds)");
 		}
 		// ONE SHEET'S WATER ALONE, FOR A TEST, -dev -rendercardsheet=N (card_material.h: a single figure, 0 to 7; anything else leaves every sheet drawn, and says so)
 		if (char const *const sheetSwitch = devNumber("-rendercardsheet="))
@@ -1472,11 +1478,11 @@ int Game_Main(char *lpCmdLine)
 			LogString("snow card: on from the start (-rendersnowcard): the snow builds up on the card too; the little map shows it, red where the card has more "
 				"than the processor and blue where less");
 		}
-		// THE LITTLE MAP from the start, -dev -rendersnowmap (snow_card.h): the level's snow from above in the screen's top-left corner, the player a yellow dot
-		if (devSwitch("-rendersnowmap"))
+		// THE LITTLE MAP from the start, -dev -renderminimap (snow_card.h): the level from above in the screen's top-left corner, its snow, or its water when the card's material is water, the player a yellow dot
+		if (devSwitch("-renderminimap"))
 		{
 			AvPxSnowMap_On() = true;
-			LogString("snow map: on from the start (-rendersnowmap): the level's snow from above in the screen's top-left corner, grey by depth, you a yellow dot");
+			LogString("little map: on from the start (-renderminimap): the level from above in the screen's top-left corner, its snow grey by depth, or its water by depth when the card's material is water, you a yellow dot");
 		}
 		// the air of the world from the start, -renderair=<number>: 0 Earth's, 1 dust, 2 ice crystals, 3 methane, then the shielded worlds, 4 sodium, 5 potassium,
 		// 6 barium, 7 lithium, 8 planetary shield, 9 copper, then 10 helium, 11 neon, 12 argon, then more shielded worlds, 13 strontium, 14 caesium,

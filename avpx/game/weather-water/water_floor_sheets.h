@@ -162,7 +162,7 @@ struct AvPxSheetsMade
 // firstFacesFirst: THE FIRST FACES KEEP THE FIRST SHEET. Every place marked `first` lies on sheet 0, whatever its part, and stands in nobody's way; the parts
 // are given their sheets by their OTHER places alone (the floors under cover), from sheet 1 up, highest first by the highest of those. So the ground under
 // the sky stays one sheet, as it is with two sheets today, and a floor that runs from under the sky in under a cover changes sheet on the cover's line. A
-// second place marked first in one cell is refused (on no sheet, counted). On a map of two grounds a cell this is today's lay: first faces 0, seconds 1
+// second place marked first in one cell is refused (on no sheet, counted). On a map of two grounds a cell this is the two grounds' lay: first faces 0, seconds 1
 // secondsFirst: THE SECOND GROUNDS ARE LAID FIRST. The parts that hold any place marked `second` take their sheets before the rest, each group highest first. So
 // when the most sheets cut a part, it is one whose every place lies under another floor of its own cell: no cell loses the ground under cover the two-sheet
 // way gave it. (A read of the level files, which sees no invisible face, suggested that by height alone the cap would take some away; the build-up's

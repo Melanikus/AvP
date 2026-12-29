@@ -1843,7 +1843,7 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 		LogString(line);
 	}
 
-	// each sheet by itself (with -rendercardfloors there are up to eight): what it holds, and what passes between two sheets now
+	// each sheet by itself (with the level's own floors there are up to eight): what it holds, and what passes between two sheets now
 	for (std::string const &line : AvPxFlow_SheetLines(card.cellsX, card.cellsZ, cellMm, stepSeconds, held))
 	{
 		LogString(line);
@@ -1914,7 +1914,7 @@ IDirect3DTexture9 *AvPxSnowCard_Trail()
 	return (AvPxSnowCard_On() && card.trailMade) ? card.trail[card.trailNow] : nullptr;
 }
 
-// THE LITTLE MAP, after the snow and the drips are drawn (d3d_render.cpp; -dev -rendersnowmap, or with -rendersnowcard): the level's snow from above in
+// THE LITTLE MAP, after the snow and the drips are drawn (d3d_render.cpp; -dev -renderminimap, or with -rendersnowcard): the level's snow from above in
 // the screen's top-left corner, the player a yellow dot, the trails' window under it. With the card on, the card's snow, checked against the
 // processor's (sent as data; with what is still in the air over the lips counted as landed, as the card lands it at once): red where the card has more,
 // blue where less (snowCardCheck.psh). Without the card, the processor's snow

@@ -136,7 +136,7 @@ const FloodSnowSource *FloodSnow_Source()
 		floorViews.push_back(v);
 	}
 
-	// THE WATER'S SHEETS, per module. When the card is handed the level's floors (-dev -rendercardfloors) the build-up gives them for the level's one map, and the view's sheets are its
+	// THE WATER'S SHEETS, per module. When the card is handed the level's floors (every water level but the older two grounds') the build-up gives them for the level's one map, and the view's sheets are its
 	// own lists, the very ones the card's lists are made from (so the card and the drawing are always told the same sheets); else they are made from the module's own two grounds
 	int floorSheets = 0;
 	const uint8_t *floorHas = nullptr;

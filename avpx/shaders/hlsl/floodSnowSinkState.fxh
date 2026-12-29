@@ -1,6 +1,7 @@
 // floodSnowSinkState.fxh: THE WATER AT A WATER DRAIN, read from the card's pictures by a vertex shader. Written 2026-12-27 for the AvP port.
 // Two vertex shaders need the same numbers about a drain and must agree on them: the funnel's (floodSnowSink.vsh) and the spray round its mouth
-// (floodSnowSinkSpray.vsh). They are worked out here, once:
+// (floodSnowSinkSpray.vsh). They are worked out here, once. A third reads only the first of them, with the column's foot given as the drain: the spray where
+// a water column strikes (floodSnowSpray.vsh) is born on the level of the water standing round the foot, where the column's rings lie:
 //   - THE WATER ROUND THE DRAIN: its level, the mean of the wet places among eight round it, just outside it (kRound radii from its middle).
 //   - THE WATER OVER THE DRAIN: its level at the drain's own middle.
 //   - THE FALL AT THE MOUTH. A drain that takes more than reaches it keeps the water over itself down at its own height (the card's step does that), while
