@@ -199,7 +199,7 @@ inline size_t AvPxPairs_InOrder(std::vector<AvPxPairsStretch> *list, size_t from
 // within a cell of rise (of two as near, the lower; then the first given); with none so near, the highest of those under it; else none
 inline int32_t AvPxPairs_Across(double ground, double cellSize, std::vector<AvPxPairsPlace> const &places, std::vector<int32_t> const &across)
 {
-	int32_t near = kAvPxPairsNone, under = kAvPxPairsNone;
+	int32_t nearest = kAvPxPairsNone, under = kAvPxPairsNone;   // (not "near": the Windows headers make that word nothing)
 	double nearApart = 0.0, nearDown = 0.0, underGround = 0.0;
 
 	for (int32_t const q : across)
@@ -213,9 +213,9 @@ inline int32_t AvPxPairs_Across(double ground, double cellSize, std::vector<AvPx
 
 		if (apart <= cellSize)
 		{
-			if (near == kAvPxPairsNone || apart < nearApart || (apart == nearApart && down > nearDown))
+			if (nearest == kAvPxPairsNone || apart < nearApart || (apart == nearApart && down > nearDown))
 			{
-				near = q;
+				nearest = q;
 				nearApart = apart;
 				nearDown = down;
 			}
@@ -227,7 +227,7 @@ inline int32_t AvPxPairs_Across(double ground, double cellSize, std::vector<AvPx
 		}
 	}
 
-	return near != kAvPxPairsNone ? near : under;
+	return nearest != kAvPxPairsNone ? nearest : under;
 }
 
 // THE TABLE MADE. `cellsX` by `cellsZ` cells of `cellSize` mm; the places in any order; the walls in any order; `workBudget` the most steps the making
