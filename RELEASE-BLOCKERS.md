@@ -14,4 +14,4 @@ RELEASING.md says how a release is made.
 
 ## What's in the way
 
-Nothing.
+- The game's map of water and snow for a level does not yet limit how much memory it asks for while it is made. Found by reading the code on main, not in any published build; the fix is being written.
