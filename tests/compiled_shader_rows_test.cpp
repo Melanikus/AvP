@@ -34,6 +34,7 @@
 #include "water_tall.h"
 #include "water_level_read.h"
 #include "water_step.h"
+#include "water_movers.h"
 
 static int checks = 0, checksFailed = 0;
 
@@ -2748,6 +2749,130 @@ int main()
 
 			Check(made && byThePlain == 50, "and the row can fail: a shader that takes the same number with no guard writes a none in " + Num((double)byThePlain, 0) + " of 50 tries (the harder reading alone: "
 				+ Num((double)harder, 0) + ")");
+		}
+	}
+
+	printf("the movers' slice: the line shares a foot closes, by the game compiler's own code, against water_movers.h's sums\n");
+	{
+		static char const *const moversWrapper =
+			"#include \"waterMovers.fxh\"\n"
+			"float4 Foot : register(c0);\n"
+			"float4 Heights : register(c1);\n"
+			"float4 Ways : register(c2);\n"
+			"float4 Span : register(c3);\n"
+			"float4 ps_main() : COLOR0\n"
+			"{\n"
+			"    return MoversLineShares(Foot, Heights.xy, Ways.xy, Ways.zw, Heights.z, Span.x, Span.y);\n"
+			"}\n";
+		ShaderListing code;
+		bool const have = CompiledListing(moversWrapper, "ps_main", "ps_3_0", &code);
+		ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
+
+		Check(have, "the movers' line shares as a pixel shader: compiled, listed, and every instruction is one this test runs (" + Num((double)code.ops.size(), 0) + " instructions)");
+
+		if (have)
+		{
+			int const kPlaces = 400;
+			int apart = 0, wrongApart = 0, ran = 0, closing = 0;
+			std::string first;
+
+			for (int k = 0; k < kPlaces; k++)
+			{
+				// a place far from the level's origin, its partner toward +x or +z, and a door's foot across or aslant their way, its ends kept a millimetre or
+				// more off every line and both middles (where 32-bit numbers and 64-bit ones may decide a touch apart)
+				bool const alongX = Chance() < 0.5f;
+				double const ax = 1000.0 * (double)(int)(300.0f * Chance()) - 150000.0 + 500.0, az = 1000.0 * (double)(int)(300.0f * Chance()) - 150000.0 + 500.0;
+				double const bx = ax + (alongX ? 1000.0 : 0.0), bz = az + (alongX ? 0.0 : 1000.0);
+				AvPxMoverFoot foot;
+				bool fine = false;
+
+				for (int tries = 0; tries < 20 && !fine; tries++)
+				{
+					double const along = -100.0 + 1200.0 * Chance(), from = -600.0 + 1200.0 * Chance(), to = -600.0 + 1200.0 * Chance(), lean = Chance() < 0.7f ? 0.0 : 400.0 * Chance() - 200.0;
+					double const u0 = along, u1 = along + lean, v0 = from, v1 = to;   // (along the way, and across it)
+					auto offLines = [](double v) { for (double line : { -375.0, -125.0, 125.0, 375.0 }) { if (fabs(v - line) < 1.0) { return false; } } return true; };
+
+					fine = offLines(v0) && offLines(v1) && fabs(u0) > 1.0 && fabs(u1) > 1.0 && fabs(u0 - 1000.0) > 1.0 && fabs(u1 - 1000.0) > 1.0 && fabs(v1 - v0) > 1.0;
+					foot.x0 = alongX ? ax + u0 : ax - v0;
+					foot.z0 = alongX ? az + v0 : az + u0;
+					foot.x1 = alongX ? ax + u1 : ax - v1;
+					foot.z1 = alongX ? az + v1 : az + u1;
+				}
+
+				if (!fine)
+				{
+					continue;
+				}
+
+				double const floorY = -2000.0 + 4000.0 * Chance(), depth = Chance() < 0.2f ? 0.0 : 1500.0 * Chance(), waterTop = floorY - depth;
+				foot.bottom = floorY + 300.0 - 1500.0 * Chance();
+				foot.top = foot.bottom - 100.0 - 2500.0 * Chance();
+
+				double sums[kAvPxMoverLines];
+				AvPxMovers_LineShares(foot, ax, az, bx, bz, 1000.0, floorY, waterTop, sums);
+
+				// (the wrong scene: the same foot 300 mm along the way, which crosses other lines or none)
+				AvPxMoverFoot moved = foot;
+				moved.x0 += alongX ? 300.0 : 0.0;
+				moved.x1 += alongX ? 300.0 : 0.0;
+				moved.z0 += alongX ? 0.0 : 300.0;
+				moved.z1 += alongX ? 0.0 : 300.0;
+				double wrong[kAvPxMoverLines];
+				AvPxMovers_LineShares(moved, ax, az, bx, bz, 1000.0, floorY, waterTop, wrong);
+
+				std::map<std::string, ListingNumbers> settings, registers;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ (float)foot.x0, (float)foot.z0, (float)foot.x1, (float)foot.z1 };
+				settings["c1"] = ListingNumbers{ (float)foot.top, (float)foot.bottom, 1000.0f, 0.0f };
+				settings["c2"] = ListingNumbers{ (float)ax, (float)az, (float)bx, (float)bz };
+				settings["c3"] = ListingNumbers{ (float)floorY, (float)waterTop, 0.0f, 0.0f };
+
+				if (!ShaderListing_Run(code, settings, noPictures, &registers, &why, true, true))
+				{
+					apart++;
+					first = first.empty() ? "a run refused: " + why : first;
+					continue;
+				}
+
+				ran++;
+				bool isApart = false, wrongDiffers = false, closes = false;
+
+				for (int i = 0; i < kAvPxMoverLines; i++)
+				{
+					float const got = registers["oC0"][i];
+					isApart = isApart || !(fabs((double)got - sums[i]) <= 1e-3);
+					wrongDiffers = wrongDiffers || !(fabs((double)got - wrong[i]) <= 1e-3);
+					closes = closes || sums[i] > 0.0;
+				}
+
+				closing += closes ? 1 : 0;
+				wrongApart += wrongDiffers ? 1 : 0;
+
+				if (isApart)
+				{
+					apart++;
+					first = first.empty() ? "at " + Num(ax, 0) + " " + Num(az, 0) + (alongX ? " toward +x" : " toward +z") + ": the code " + Num(registers["oC0"][0], 3) + " " + Num(registers["oC0"][1], 3)
+						+ " " + Num(registers["oC0"][2], 3) + " " + Num(registers["oC0"][3], 3) + ", the sums " + Num(sums[0], 3) + " " + Num(sums[1], 3) + " " + Num(sums[2], 3) + " " + Num(sums[3], 3) : first;
+				}
+			}
+
+			Check(ran >= kPlaces * 9 / 10 && apart == 0 && closing > kPlaces / 10, "at " + Num((double)ran, 0) + " places far from the origin, a door's foot across or aslant the way toward +x or +z, its face "
+				"at any height over any water: the code's four shares are the sums', within a thousandth (" + Num((double)closing, 0) + " of them close a line)" + (first.empty() ? std::string() : "; first apart " + first));
+			Check(wrongApart > kPlaces / 10, "and the row can fail: the sums of the same foot moved 300 mm along the way differ from the code at " + Num((double)wrongApart, 0) + " places");
+
+			// a foot that is no number reads every line wholly closed, under both readings of what a card does with one
+			std::map<std::string, ListingNumbers> settings, plain, hard;
+			std::string why;
+			float const noNumber = std::numeric_limits<float>::quiet_NaN();
+
+			settings["c0"] = ListingNumbers{ noNumber, 500.0f, 1000.0f, 1500.0f };
+			settings["c1"] = ListingNumbers{ -2000.0f, 0.0f, 1000.0f, 0.0f };
+			settings["c2"] = ListingNumbers{ 500.0f, 500.0f, 1500.0f, 500.0f };
+			settings["c3"] = ListingNumbers{ 0.0f, -300.0f, 0.0f, 0.0f };
+			bool const both = ShaderListing_Run(code, settings, noPictures, &plain, &why) && ShaderListing_Run(code, settings, noPictures, &hard, &why, true, true);
+			Check(both && plain["oC0"][0] == 1.0f && plain["oC0"][3] == 1.0f && hard["oC0"][0] == 1.0f && hard["oC0"][1] == 1.0f && hard["oC0"][2] == 1.0f && hard["oC0"][3] == 1.0f,
+				"a foot with a number that is none: every line wholly closed, by the plain reading and the harder one");
 		}
 	}
 
