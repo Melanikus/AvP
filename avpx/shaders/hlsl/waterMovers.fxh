@@ -56,7 +56,31 @@ bool MoversSound(float v)
 // height span (its floor's y, its water's top's y). Anything that cannot be read: every line wholly closed. water_movers.h AvPxMovers_LineShares
 float4 MoversLineShares(float4 foot, float2 heights, float2 a, float2 b, float width, float floorY, float waterTopY)
 {
-    return float4(0.0f, 0.0f, 0.0f, 0.0f);   // (a stub: the rows come first)
+    bool sound = MoversSound(foot.x) && MoversSound(foot.y) && MoversSound(foot.z) && MoversSound(foot.w) && MoversSound(heights.x) && MoversSound(heights.y)
+        && MoversSound(a.x) && MoversSound(a.y) && MoversSound(b.x) && MoversSound(b.y) && MoversSound(floorY) && MoversSound(waterTopY)
+        && width > 0.0f && width <= kMoversFarthest;
+    float2 way = b - a;
+    float wayLength = sqrt(way.x * way.x + way.y * way.y);
+
+    if (!sound || !(wayLength > 0.0f))
+    {
+        return float4(1.0f, 1.0f, 1.0f, 1.0f);
+    }
+
+    // (y down: the span runs from the water's top, a little over it, down to the floor; the face covers the part between its top and its bottom)
+    float spanTop = waterTopY - kMoversAboveWater, spanBottom = floorY;
+    float coverTop = max(heights.x, spanTop), coverBottom = min(heights.y, spanBottom);
+    float span = spanBottom - spanTop;
+    float height = (span > 0.0f && coverBottom > coverTop) ? min((coverBottom - coverTop) / span, 1.0f) : 0.0f;
+    float2 left = float2(-way.y, way.x) / wayLength;
+    float2 p0 = foot.xy - a, p1 = foot.zw - a, to = way;   // (from the place's middle)
+    float4 shares;
+
+    shares.x = MoversSegmentsMeet(p0, p1, left * (-0.375f * width), to + left * (-0.375f * width)) ? height : 0.0f;
+    shares.y = MoversSegmentsMeet(p0, p1, left * (-0.125f * width), to + left * (-0.125f * width)) ? height : 0.0f;
+    shares.z = MoversSegmentsMeet(p0, p1, left * (0.125f * width), to + left * (0.125f * width)) ? height : 0.0f;
+    shares.w = MoversSegmentsMeet(p0, p1, left * (0.375f * width), to + left * (0.375f * width)) ? height : 0.0f;
+    return shares;
 }
 
 #endif
