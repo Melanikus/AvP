@@ -168,8 +168,8 @@ constexpr bool SaveLayout_RegionIsSound(const SaveLayoutRegion &region)
 			// not asked here: the inner kind is another file's object (extern), and under the undefined-behaviour sanitizer gcc will not take "its address is not
 			// 0" as a constant, so every static_assert over a map that nests one stops the build. A nested region is made by SAVE_LAYOUT_NEST,
 			// SAVE_LAYOUT_NEST_ARRAY or SAVE_LAYOUT_DYNAMICS, each with the address of a named kind; one with none is refused where the table is walked, by
-			// SaveLayout_KindIsConsistent (save_layout_convert.h): in the unit test of every kind (tests/save_layout_kinds_test.cpp) and, in a debug build, at the
-			// game's first save or load (save_layout_map.cpp)
+			// SaveLayout_KindIsConsistent (save_layout_convert.h): in the unit test of every kind (tests/save_layout_kinds_test.cpp), and in every build at the
+			// game's first save or load, which a failed walk refuses (save_layout_map.cpp)
 			return region.count == 0 || (region.nativeSize % region.count == 0 && region.fileSize % region.count == 0);
 
 		case kSaveLayoutBits:
@@ -251,7 +251,8 @@ const SaveLayoutKind *SaveLayout_KindOfStrategy(int behaviourType);
 // file's and back (save_layout_convert.h). Gives false, with words, when a block's size is not one a block can have, and then hands back nothing.
 // Whether every kind the table names is there (an object with a size and regions) and consistent with the kinds it holds (SaveLayout_KindIsConsistent in
 // save_layout_convert.h: the compiler cannot see another file's kind object, so this is the one place all of them are held to each other). Says what is wrong,
-// in words. A test calls it (tests/save_layout_kinds_test.cpp links every kind), and a debug build of the game calls it once, at its first save or load.
+// in words. A test calls it (tests/save_layout_kinds_test.cpp links every kind), and every build of the game calls it once, at its first save or load, and refuses
+// that save or load, and every later one, when it fails (save_layout_map.cpp).
 bool SaveLayout_KindsAreConsistent(std::string *why);
 
 bool SaveLayout_NativeToFile(const uint8_t *native, size_t nativeBytes, std::vector<uint8_t> *file, std::string *why);
