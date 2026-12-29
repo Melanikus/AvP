@@ -761,6 +761,9 @@ static void ShowTheCustomMapsPageForHudsonRun(void)
 	AvPMenus.MenusState = MENUSSTATE_MAINMENUS;
 	SetupNewMenu(AVPMENU_CUSTOMMAPS);
 	CustomMapToPlay = Hudson_CustomMapPlace();
+	// the page's own species row, set as a player would pick it, to the run's species= (the page's Start takes its species from it, below: without this a
+	// custommap= run played as a marine whatever species= said; added 2026-12-29 for the AvP port, for hudson's holdat= runs: this function is a Hudson run's alone)
+	CustomMapSpecies = Hudson_PlayAsAlien() ? 2 : Hudson_PlayAsPredator() ? 1 : 0;
 	Hudson_ReadTheCustomMapsPage();   // menuread=all: the page's own read of every map it lists (#229)
 
 	LogString(std::string("hudson: custommap: the page lists ") + std::to_string(CustomMaps_Count()) + " maps");
