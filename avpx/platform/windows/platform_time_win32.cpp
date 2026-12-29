@@ -4,21 +4,25 @@
 #include "platform_time.h"
 #include "os_header.h"
 
+// Milliseconds since the machine started, 32 bits, which wrap round (GetTickCount)
 uint32_t Platform_TickCount()
 {
 	return GetTickCount();
 }
 
+// Milliseconds since the machine started, 64 bits (GetTickCount64)
 uint64_t Platform_TickCount64()
 {
 	return GetTickCount64();
 }
 
+// Milliseconds from the multimedia clock (timeGetTime)
 uint32_t Platform_Milliseconds()
 {
 	return timeGetTime();
 }
 
+// The high-resolution counter's count now (QueryPerformanceCounter); 0 if Windows will not say
 int64_t Platform_Ticks()
 {
 	LARGE_INTEGER ticks;
@@ -29,6 +33,7 @@ int64_t Platform_Ticks()
 	return ticks.QuadPart;
 }
 
+// How many counts of that counter make a second (QueryPerformanceFrequency); 0 if Windows will not say
 int64_t Platform_TicksPerSecond()
 {
 	LARGE_INTEGER perSecond;
@@ -39,11 +44,13 @@ int64_t Platform_TicksPerSecond()
 	return perSecond.QuadPart;
 }
 
+// Gives up the processor for this many milliseconds
 void Platform_Sleep(uint32_t milliseconds)
 {
 	Sleep(milliseconds);
 }
 
+// Fills in the local date and time, to the millisecond
 void Platform_LocalTime(PlatformLocalTime *now)
 {
 	SYSTEMTIME local;

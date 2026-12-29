@@ -1,3 +1,7 @@
+// tallText.vsh: the vertex half of the menus' large text with its smoke effect: it places the text with the orthographic projection and makes the moving
+// cloud picture's place from the corner's own place and the cloaking phase. Without it the smoke would not move. The pixel half is tallText.psh.
+// Nothing here comes from outside the game.
+
 // Vertex shader input structure
 struct VS_INPUT
 {
@@ -18,7 +22,9 @@ struct VS_OUTPUT
 
 // Global variables
 float4x4 OrthographicProj;
+// CloakingPhase: the cloaking effect's phase, which moves the cloud picture over the letters.
 float CloakingPhase;
+// pX: the letters' x offset into the cloud picture.
 float pX;
 
 

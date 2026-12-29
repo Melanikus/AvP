@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   an object's name can now be 63 characters long (it was 49), so the longest name in the stock levels,
 //   53 characters, fits; its size now comes from chunk_object_name.hpp
 //   is_textured is declared here too, for the checks made as a level is read
@@ -15,76 +15,80 @@
 struct ChunkVectorInt;
 struct ChunkVectorFloat;
 
+// ChunkVector: a point or direction in doubles, with its sums.
 struct ChunkVector
 {
 	double x;
 	double y;
 	double z;
 
-  	ChunkVector friend operator+(const ChunkVector&, const ChunkVector&);
-  	ChunkVector friend operator-(const ChunkVector&, const ChunkVector&);
+  	ChunkVector friend operator+(const ChunkVector&, const ChunkVector&);   // the sum of two
+  	ChunkVector friend operator-(const ChunkVector&, const ChunkVector&);   // the difference of two
   	ChunkVector& operator+=(const ChunkVector&);
   	ChunkVector& operator-=(const ChunkVector&);
 
-	ChunkVector friend operator*(const ChunkVector&, const double);
- 	ChunkVector friend operator/(const ChunkVector&, const double);
+	ChunkVector friend operator*(const ChunkVector&, const double);   // times a number
+ 	ChunkVector friend operator/(const ChunkVector&, const double);   // divided by a number
 
   	ChunkVector friend operator*(const ChunkVector&, const ChunkVector&); //cross prod
 
-	operator VECTORCH () const;
-	operator ChunkVectorInt () const;
-	operator ChunkVectorFloat () const;
+	operator VECTORCH () const;   // as the game's own vector, each part cut to a whole number
+	operator ChunkVectorInt () const;   // as whole numbers, each part cut
+	operator ChunkVectorFloat () const;   // as floats
 
   	friend double dot(const ChunkVector&, const ChunkVector&);//dot product
   	friend double mod(const ChunkVector&);//magnitude of vector
   	int norm(); //normalize
 };
 
+// ChunkVector: a point or direction in doubles, with its sums.
 struct ChunkVectorInt
 {
 	int x;
 	int y;
 	int z;
 
-  	ChunkVectorInt friend operator+(const ChunkVectorInt&, const ChunkVectorInt&);
-  	ChunkVectorInt friend operator-(const ChunkVectorInt&, const ChunkVectorInt&);
+  	ChunkVectorInt friend operator+(const ChunkVectorInt&, const ChunkVectorInt&);   // the sum of two
+  	ChunkVectorInt friend operator-(const ChunkVectorInt&, const ChunkVectorInt&);   // the difference of two
   	ChunkVectorInt& operator+=(const ChunkVectorInt&);
   	ChunkVectorInt& operator-=(const ChunkVectorInt&);
 
-	ChunkVectorInt friend operator*(const ChunkVectorInt&, const double);
- 	ChunkVectorInt friend operator/(const ChunkVectorInt&, const double);
+	ChunkVectorInt friend operator*(const ChunkVectorInt&, const double);   // times a number, each part cut to a whole number
+ 	ChunkVectorInt friend operator/(const ChunkVectorInt&, const double);   // divided by a number, each part cut to a whole number
 
   	//ChunkVectorInt friend operator*(const ChunkVectorInt&, const ChunkVectorInt&); //cross prod
 
-	operator VECTORCH () const;
+	operator VECTORCH () const;   // as the game's own vector: the same three numbers
 
   	//friend double dot(const ChunkVector&, const ChunkVector&);//dot product
   	friend double mod(const ChunkVectorInt&);//magnitude of vector
   	int norm(); //normalize to 65536
 };
 
+// ChunkVector: a point or direction in doubles, with its sums.
 struct ChunkVectorFloat
 {
 	float x;
 	float y;
 	float z;
 
-  	ChunkVectorFloat friend operator+(const ChunkVectorFloat&, const ChunkVectorFloat&);
-  	ChunkVectorFloat friend operator-(const ChunkVectorFloat&, const ChunkVectorFloat&);
+  	ChunkVectorFloat friend operator+(const ChunkVectorFloat&, const ChunkVectorFloat&);   // the sum of two
+  	ChunkVectorFloat friend operator-(const ChunkVectorFloat&, const ChunkVectorFloat&);   // the difference of two
   	ChunkVectorFloat& operator+=(const ChunkVectorFloat&);
   	ChunkVectorFloat& operator-=(const ChunkVectorFloat&);
 
-	ChunkVectorFloat friend operator*(const ChunkVectorFloat&, const double);
- 	ChunkVectorFloat friend operator/(const ChunkVectorFloat&, const double);
+	ChunkVectorFloat friend operator*(const ChunkVectorFloat&, const double);   // times a number
+ 	ChunkVectorFloat friend operator/(const ChunkVectorFloat&, const double);   // divided by a number
 
 	//ChunkVectorInt friend operator*(const ChunkVectorInt&, const ChunkVectorInt&); //cross prod
-	operator VECTORCH () const;
+	operator VECTORCH () const;   // as the game's own vector, in its fixed point: each part times 65536, cut to a whole number
 
   	//friend double dot(const ChunkVector&, const ChunkVector&);//dot product
   	friend double mod(const ChunkVectorFloat&);//magnitude of vector
   	int norm(); //normalize to 1
 };
 
+// ChunkUV: one corner's place on its picture, u across and v down, in texels.
 struct ChunkUV
 {
 
@@ -95,6 +99,7 @@ struct ChunkUV
 
 // in integers I suppose
 
+// ChunkMatrix: a turn as nine whole numbers, row by row.
 struct ChunkMatrix
 {
 
@@ -113,6 +118,7 @@ struct ChunkMatrix
 };
 
 
+// ChunkUV: one corner's place on its picture, u across and v down, in texels.
 struct ChunkUV_List
 {
 	int num_verts;
@@ -124,8 +130,9 @@ struct ChunkUV_List
 
 };
 
-BOOL is_textured(int type);
+BOOL is_textured(int type);   // whether a polygon of this kind has a picture on it
 
+// ChunkPoly: one polygon of a shape: its kind, its normal's number, flags, its colour (which also holds its picture's number and its corner list's number), and its 3 or 4 corners by number.
 class ChunkPoly
 {
 public:
@@ -142,21 +149,22 @@ public:
 
 	//functions for gettings and setting texture and uv indeces in the colour
 	unsigned int GetUVIndex();
-	unsigned int GetTextureIndex();
+	unsigned int GetTextureIndex();   // the number of its picture: the colour's low 12 bits
 
-	void SetUVIndex(unsigned int uv_index);
-	void SetTextureIndex(unsigned int texture_index);
+	void SetUVIndex(unsigned int uv_index);   // puts the number of its list of texture corners into the colour
+	void SetTextureIndex(unsigned int texture_index);   // puts the number of its picture into the colour
 
 
 };
 
 
+// ChunkShape: a shape as a level file gives it: its size and box, its points, normals, polygons, lists of texture corners and the names of its pictures.
 struct ChunkShape
 {
-	ChunkShape();
-	~ChunkShape();
+	ChunkShape();   // an empty shape
+	~ChunkShape();   // lets what it holds go
 
-	ChunkShape (const ChunkShape &);
+	ChunkShape (const ChunkShape &);   // a copy, with lists of its own
 	ChunkShape& operator=(const ChunkShape &);
 
 
@@ -184,16 +192,18 @@ struct ChunkShape
 	int num_texfiles;
 	char ** texture_fns;
 
-	void rescale (double);
+	void rescale (double);   // makes it bigger or smaller by a number: its points, box and sizes
 
 };
 
+// ChunkQuat: a turn as a quaternion of four floats.
 struct ChunkQuat
 {
 	float x,y,z,w;
 };
 
 
+// ObjectID: an object's ID: two numbers, 8 bytes.
 struct ObjectID
 {
 	int id1;
@@ -205,6 +215,7 @@ struct ObjectID
 
 };
 
+// ChunkObject: an object of a level: its place, its turn, whether it is a base object, its name, its number and its ID.
 struct ChunkObject
 {
 
@@ -223,12 +234,13 @@ struct ChunkObject
 };
 
 
+// VMod_Arr_Item: one entry of a module's list of what it can see: a branch number, flags and the object's number.
 struct VMod_Arr_Item
 {
-	VMod_Arr_Item();
-	~VMod_Arr_Item();
+	VMod_Arr_Item();   // an empty entry
+	~VMod_Arr_Item();   // lets what it holds go
 
-	VMod_Arr_Item(const VMod_Arr_Item & vma);
+	VMod_Arr_Item(const VMod_Arr_Item & vma);   // a copy
 	VMod_Arr_Item & operator=(const VMod_Arr_Item & vma);
 
 	int branch_no;
@@ -241,12 +253,13 @@ struct VMod_Arr_Item
 
 };
 
+// Adjacent_Module: a module next to another: flags, where it is entered, and the object's number.
 struct Adjacent_Module
 {
-	Adjacent_Module();
-	~Adjacent_Module();
+	Adjacent_Module();   // an empty entry
+	~Adjacent_Module();   // lets what it holds go
 
-	Adjacent_Module(const Adjacent_Module & vma);
+	Adjacent_Module(const Adjacent_Module & vma);   // a copy
 	Adjacent_Module & operator=(const Adjacent_Module & vma);
 
 	int flags;
@@ -261,6 +274,7 @@ struct Adjacent_Module
 class Shape_Chunk;
 class Shape_Sub_Shape_Chunk;
 
+// a_frame: one frame of a morph: the two shapes it goes between, each a sub-shape or a shape.
 struct a_frame
 {
 	// The spare number starts as 0 too, as a morph's save writes it (Shape_Morphing_Frame_Data_Chunk::prepare_for_output)
@@ -278,6 +292,7 @@ struct a_frame
 
 // Data structures for bits and pieces
 
+// shpinfile: where a shape is in a file: its place, its ID and its length.
 struct shpinfile
 {
 	int filepos;
@@ -289,6 +304,7 @@ struct shpinfile
 };
 
 
+// poly_change_info: one change to a polygon: its number, and its corner count before and after.
 struct poly_change_info
 {
 	int poly_num;
@@ -304,12 +320,13 @@ struct poly_change_info
 #define animframeflag_not_in_psx			0x00000001
 #define animframeflag_not_in_saturn			0x00000002
 #define animframeflag_interpolated_frame	0x00000004
+// ChunkAnimFrame: one frame of a shape's animation: its name, its points and polygon normals, its flags and how many frames are worked out after it.
 struct ChunkAnimFrame
 {
-	ChunkAnimFrame();
-	~ChunkAnimFrame();
+	ChunkAnimFrame();   // an empty frame
+	~ChunkAnimFrame();   // lets what it holds go
 
-	ChunkAnimFrame(const ChunkAnimFrame &);
+	ChunkAnimFrame(const ChunkAnimFrame &);   // a copy, with lists of its own
 	//constructor for interpolated frame
 	//ChunkAnimFrame(ChunkAnimFrame* startframe,ChunkAnimFrame* endframe,int startwt,int endwt,ChunkShape const *cs);
 	ChunkAnimFrame& operator=(const ChunkAnimFrame &);
@@ -333,16 +350,17 @@ struct ChunkAnimFrame
 #define animseqflag_not_in_saturn		0x00000002
 
 
+// ChunkAnimSequence: one animation of a shape: its number, name, frames, flags, box, size and point normals.
 struct ChunkAnimSequence
 {
-	ChunkAnimSequence();
-	~ChunkAnimSequence();
+	ChunkAnimSequence();   // an empty sequence
+	~ChunkAnimSequence();   // lets what it holds go
 
-	ChunkAnimSequence (const ChunkAnimSequence &);
+	ChunkAnimSequence (const ChunkAnimSequence &);   // a copy, with frames of its own
 	ChunkAnimSequence& operator=(const ChunkAnimSequence &);
 
-	void DeleteInterpolatedFrames();
-	void GenerateInterpolatedFrames(ChunkShape const *cs);
+	void DeleteInterpolatedFrames();   // takes out the frames that were worked out between others
+	void GenerateInterpolatedFrames(ChunkShape const *cs);   // takes out the worked-out frames; the code that made new ones is commented out
 
 	// Makes the sequence's point normals and its box from its frames and its shape. Every number it goes by is checked first: gives back
 	// false, and changes nothing, when the shape or a frame doesn't fit (sequence_fits_shape, chunk_type.cpp). (Changed 2026-12-05 for

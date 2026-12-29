@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   temporary text objects are let go automatically when the code using them ends, instead of by hand
 /*******************************************************************
  *
@@ -25,6 +25,7 @@
 	#include "ourasert.h"
 
 	#include "prototyp.h"
+	// Defined in vdb.cpp: the size of the screen (SDB_Width and SDB_Height) and where the view sits on it.
 	extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
 
 /* Version settings ************************************************/
@@ -129,6 +130,7 @@ void AlienHUDGadget :: Render
 
 }
 
+// AlienHUDGadget::AlienHUDGadget: Makes the HUD gadget with its message area and its typing line.
 AlienHUDGadget :: AlienHUDGadget
 (
 ) : HUDGadget
@@ -145,12 +147,14 @@ AlienHUDGadget :: AlienHUDGadget
 }
 
 
+// AlienHUDGadget::~AlienHUDGadget: Deletes the message area and the typing line.
 AlienHUDGadget :: ~AlienHUDGadget()
 {
 	delete pTextEntryGadg;
 	delete pTextReportGadg;
 }
 
+// AlienHUDGadget::AddTextReport: Adds a message to the message area.
 void AlienHUDGadget :: AddTextReport
 (
 	SCString* pSCString_ToAdd
@@ -172,6 +176,7 @@ void AlienHUDGadget :: AddTextReport
 		);
 	}
 }
+// AlienHUDGadget::ClearTheTextReportQueue: Throws away the messages waiting in the message area.
 void AlienHUDGadget :: ClearTheTextReportQueue(void)
 {
 	/* PRECONDITION */
@@ -186,6 +191,7 @@ void AlienHUDGadget :: ClearTheTextReportQueue(void)
 }
 
 #if EnableStatusPanels
+// AlienHUDGadget::RequestStatusPanel: Does nothing: status panels are not used.
 void AlienHUDGadget :: RequestStatusPanel
 (
 	enum StatusPanelIndex I_StatusPanel
@@ -202,12 +208,14 @@ void AlienHUDGadget :: RequestStatusPanel
 	}
 }
 
+// AlienHUDGadget::NoRequestedPanel: Does nothing: status panels are not used.
 void AlienHUDGadget :: NoRequestedPanel(void)
 {
 	// empty for the moment
 }
 #endif // EnableStatusPanels
 
+// AlienHUDGadget::CharTyped: Gives a typed character to the typing line.
 void AlienHUDGadget :: CharTyped
 (
 	char Ch
@@ -222,63 +230,75 @@ void AlienHUDGadget :: CharTyped
 	);
 }
 
+// AlienHUDGadget::Key_Backspace: Gives the Backspace key to the typing line.
 void AlienHUDGadget :: Key_Backspace(void)
 {
 	GLOBALASSERT( pTextEntryGadg );
 	pTextEntryGadg -> Key_Backspace();
 }
+// AlienHUDGadget::Key_End: Gives the End key to the typing line.
 void AlienHUDGadget :: Key_End(void)
 {
 	GLOBALASSERT( pTextEntryGadg );
 	pTextEntryGadg -> Key_End();
 }
+// AlienHUDGadget::Key_Home: Gives the Home key to the typing line.
 void AlienHUDGadget :: Key_Home(void)
 {
 	GLOBALASSERT( pTextEntryGadg );
 	pTextEntryGadg -> Key_Home();
 }
+// AlienHUDGadget::Key_Left: Gives the Left key to the typing line.
 void AlienHUDGadget :: Key_Left(void)
 {
 	GLOBALASSERT( pTextEntryGadg );
 	pTextEntryGadg -> Key_Left();
 }
+// AlienHUDGadget::Key_Up: Gives the Up key to the typing line.
 void AlienHUDGadget :: Key_Up(void)
 {
 	GLOBALASSERT( pTextEntryGadg );
 	pTextEntryGadg -> Key_Up();
 }
+// AlienHUDGadget::Key_Right: Gives the Right key to the typing line.
 void AlienHUDGadget :: Key_Right(void)
 {
 	GLOBALASSERT( pTextEntryGadg );
 	pTextEntryGadg -> Key_Right();
 }
+// AlienHUDGadget::Key_Down: Gives the Down key to the typing line.
 void AlienHUDGadget :: Key_Down(void)
 {
 	GLOBALASSERT( pTextEntryGadg );
 	pTextEntryGadg -> Key_Down();
 }
+// AlienHUDGadget::Key_Delete: Gives the Delete key to the typing line.
 void AlienHUDGadget :: Key_Delete(void)
 {
 	GLOBALASSERT( pTextEntryGadg );
 	pTextEntryGadg -> Key_Delete();
 }
+// AlienHUDGadget::Key_Tab: Gives the Tab key to the typing line.
 void AlienHUDGadget :: Key_Tab(void)
 {
 	GLOBALASSERT( pTextEntryGadg );
 	pTextEntryGadg -> Key_Tab();
 }
 
+// AlienHUDGadget::Jitter: Does nothing.
 void AlienHUDGadget :: Jitter(int FixP_Magnitude)
 {
 	// empty for now
 }
 
+// AlienHUDGadget::SetString: Replaces the typing line with this text.
 void AlienHUDGadget :: SetString(const char* text)
 {
 	RefHolder<SCString> string(new SCString(text));
 	pTextEntryGadg -> SetString(*string);
 }
 
+// BringDownConsoleWithSayTypedIn: Opens the typing line, if it is not open, with the word SAY already typed in, so that the player can speak to everyone.
 void BringDownConsoleWithSayTypedIn()
 {
 	//bring down console if it isn't already down
@@ -288,6 +308,7 @@ void BringDownConsoleWithSayTypedIn()
 	((AlienHUDGadget*)HUDGadget :: GetHUD())->SetString("SAY ");
 }
 
+// BringDownConsoleWithSaySpeciesTypedIn: Opens the typing line, if it is not open, with the word SAY_SPECIES already typed in, so that the player can speak to their own species.
 void BringDownConsoleWithSaySpeciesTypedIn()
 {
 	//bring down console if it isn't already down

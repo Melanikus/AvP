@@ -1,4 +1,4 @@
-// Closing a network game's connections without losing what was said last. Written 2026-11-07 by Melanikus for the AvP port.
+// Closing a network game's connections without losing what was said last. Written 2026-11-07 for the AvP port.
 //
 // When a machine leaves a network game, whatever it said last is often still on its way: a player's "I'm leaving", or a host's
 // "that was the last level". There are two quick ways to close, and both lose it:

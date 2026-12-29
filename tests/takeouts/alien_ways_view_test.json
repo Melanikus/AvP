@@ -130,7 +130,7 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "if (!AlienWaysViewSwitchedOn || AvP.Network != I_No_Network)",
+					"from": "if (!AlienWaysViewSwitchedOn || !Net_NobodyElseCanBeHere())",
 					"to": "if (!AlienWaysViewSwitchedOn)"
 				}
 			]
@@ -160,8 +160,8 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "if (!AlienWaysViewSwitchedOn || AvP.Network != I_No_Network)",
-					"to": "if (!AlienWaysSwitchedOn || AvP.Network != I_No_Network)"
+					"from": "if (!AlienWaysViewSwitchedOn || !Net_NobodyElseCanBeHere())",
+					"to": "if (!AlienWaysSwitchedOn || !Net_NobodyElseCanBeHere())"
 				}
 			]
 		},
@@ -230,8 +230,8 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/d3d_render.cpp",
-					"from": "// the owner's ask, alien_ways_view.h)\n\tAlienWaysView_Thicken(&ends, kAlienWaysViewAside);\n",
-					"to": "// the owner's ask, alien_ways_view.h)\n"
+					"from": "// alien_ways_view.h)\n\tAlienWaysView_Thicken(&ends, kAlienWaysViewAside);\n",
+					"to": "// alien_ways_view.h)\n"
 				}
 			]
 		},

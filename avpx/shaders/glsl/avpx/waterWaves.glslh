@@ -1,6 +1,9 @@
-// waterWaves.glslh: shaders/waterWaves.fxh in GLSL, the water's waves in ONE place for the OpenGL renderer's own drawing of AvPx's water (3dc/render_gl_water.cpp), included by
-// water.vsh.glsl (render_gl_card.h says how). Written 2026-12-15 for the AvP port. The HLSL file says the same maths and says why; this is it word for word, with the registers
-// as names. The lit water's slopes are here too, for lightWater when it comes.
+// waterWaves.glslh: The waves of the water surfaces a level lays (the original game's water): the sea's waves, the wind's, the rings, and where a corner goes, for both of that water's vertex shaders.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/waterWaves.fxh, which says the maths and the reasons. Compared by a script: the numbers are the same except in this file only: 4090 (counts of the same number written another way).
+// Without it, the plain and the lit water would each hold their own waves and could disagree.
+// Taken in by #include in avpx/shaders/glsl/avpx/lightWater.vsh.glsl, avpx/shaders/glsl/avpx/water.vsh.glsl.
+// Written 2026-12-15 for the AvP port.
+//
 
 uniform vec4 WorldToView[3];      // the game's ViewMatrix, a line for each of x, y and z
 uniform vec4 ProjectionDown[4];   // the game's projection, read down its columns

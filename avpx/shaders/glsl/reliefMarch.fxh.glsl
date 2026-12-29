@@ -1,7 +1,7 @@
-// reliefMarch.fxh.glsl: relief mapping, the walk down the line of sight into a texture's depth map, for the OpenGL 3.3 core renderer. Written
-// 2026-12-15 for the AvP port. It is shaders/reliefMarch.fxh (HLSL) line for line, and that file says what every step does and why, and whose
-// method it is (Policarpo, Oliveira and Comba, I3D 2005). Change a number there and here together. reliefMain.psh.glsl and
-// surfaceRelief.psh.glsl take it in (#include "reliefMarch.fxh").
+// reliefMarch.fxh.glsl: The walk that makes a flat polygon look carved: it finds the spot of a depth map the eye really sees, in a fixed number of steps a file cannot lengthen.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/reliefMarch.fxh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, s fixed steps a depth map read from a file could make one pixel's walk as long as it liked.
+// Taken in by #include in reliefMain.psh.glsl, surfaceRelief.psh.glsl.
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - Pictures by register: the HLSL's ReliefHeight (s2) is Tex2.

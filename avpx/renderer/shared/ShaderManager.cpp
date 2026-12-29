@@ -22,12 +22,20 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+// ShaderManager.cpp: the game's lists of its compiled shaders and of its effects. An effect is one vertex shader and one pixel shader drawn together,
+// asked for by name (renderer/shared/render_start.cpp makes them all at the start). Each shader file is made once and shared by every effect that names
+// it, counted so it is let go of with its last use; and an id that names nothing on a list (an effect that never compiled, on a card that refused it or
+// with a shader file changed in the game folder) is refused by every setter, so it never reads past a list. Without it each effect would compile its own
+// copy of a shared shader. READ FIRST: EffectManager::Add, then the pools' SetActive and constant setters. The card's own calls are the renderer's
+// (renderer/direct3d9/d3_func.cpp R_CreateVertexShader and the rest).
+
 #include "ShaderManager.h"
 #include "frame_timing.h"
 #include <vector>
 #include "console.h"
 #include <sstream>
 
+// VertexShaderPool::~VertexShaderPool: takes the vertex shader off the card.
 VertexShaderPool::~VertexShaderPool()
 {
 	R_UnsetVertexShader();
@@ -116,12 +124,16 @@ void VertexShaderPool::Unset()
 
 // pass a shader name in and see if it exists in the list. If it does, return
 // the position ID of that shader. Otherwise, return nullID to signify it's not
-// in the list (so we can then add it)
+// in the list (so we can then add it).
+// ONLY A SHADER THAT IS STILL HELD IS FOUND. One that was let go of (Remove: its last use gone, or made for an effect whose other shader failed) keeps its
+// place and its name on the list, marked not valid, and the card's object behind it is gone. Found by its name, it was handed to the next effect that named
+// the same file, which was added as valid and drew with a shader that no longer exists (and a constant set on it reached a constant table that is gone).
+// So a name that was let go of is not found, and the caller makes the shader again (tests/shader_manager_test.cpp)
 shaderID_t VertexShaderPool::GetShaderByName(const std::string &shaderName)
 {
 	for (uint32_t i = 0; i < this->shaderList.size(); i++)
 	{
-		if (this->shaderList[i].shaderName == shaderName)
+		if (this->shaderList[i].isValid && this->shaderList[i].shaderName == shaderName)
 		{
 			return i;
 		}
@@ -130,12 +142,14 @@ shaderID_t VertexShaderPool::GetShaderByName(const std::string &shaderName)
 	return kNullShaderID;
 }
 
+// VertexShaderPool::SetVertexShaderConstant: puts numbers (an int, a float, three, four or a matrix) in a register of the shader (R_SetVertexShaderConstant). False for an id not on the list or a shader let go of.
 bool VertexShaderPool::SetVertexShaderConstant(shaderID_t shaderID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
 	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
 	// for the AvP port (tests/shader_manager_test.cpp).
-	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	// A shader that was let go of (not valid: GetShaderByName says why) is refused too: it has no constant table left to set a number in
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size() || !shaderList[shaderID].isValid)
 	{
 		return false;
 	}
@@ -143,6 +157,7 @@ bool VertexShaderPool::SetVertexShaderConstant(shaderID_t shaderID, uint32_t reg
 	return R_SetVertexShaderConstant(shaderList[shaderID], registerIndex, type, constantData);
 }
 
+// PixelShaderPool::~PixelShaderPool: takes the pixel shader off the card.
 PixelShaderPool::~PixelShaderPool()
 {
 	R_UnsetPixelShader();
@@ -231,12 +246,16 @@ void PixelShaderPool::Unset()
 
 // pass a shader name in and see if it exists in the list. If it does, return
 // the position ID of that shader. Otherwise, return nullID to signify it's not
-// in the list (so we can then add it)
+// in the list (so we can then add it).
+// ONLY A SHADER THAT IS STILL HELD IS FOUND. One that was let go of (Remove: its last use gone, or made for an effect whose other shader failed) keeps its
+// place and its name on the list, marked not valid, and the card's object behind it is gone. Found by its name, it was handed to the next effect that named
+// the same file, which was added as valid and drew with a shader that no longer exists (and a constant set on it reached a constant table that is gone).
+// So a name that was let go of is not found, and the caller makes the shader again (tests/shader_manager_test.cpp)
 shaderID_t PixelShaderPool::GetShaderByName(const std::string &shaderName)
 {
 	for (uint32_t i = 0; i < this->shaderList.size(); i++)
 	{
-		if (this->shaderList[i].shaderName == shaderName)
+		if (this->shaderList[i].isValid && this->shaderList[i].shaderName == shaderName)
 		{
 			return i;
 		}
@@ -245,12 +264,14 @@ shaderID_t PixelShaderPool::GetShaderByName(const std::string &shaderName)
 	return kNullShaderID;
 }
 
+// PixelShaderPool::SetPixelShaderConstant: the same for a pixel shader (R_SetPixelShaderConstant).
 bool PixelShaderPool::SetPixelShaderConstant(shaderID_t shaderID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
 	// file changed in the game folder) is refused, not read past the list's end: that was a crash at its first use. Added 2026-12-03
 	// for the AvP port (tests/shader_manager_test.cpp).
-	if (shaderID < 0 || (size_t)shaderID >= shaderList.size())
+	// A shader that was let go of (not valid: GetShaderByName says why) is refused too: it has no constant table left to set a number in
+	if (shaderID < 0 || (size_t)shaderID >= shaderList.size() || !shaderList[shaderID].isValid)
 	{
 		return false;
 	}
@@ -264,6 +285,7 @@ EffectManager::EffectManager()
 {
 }
 
+// EffectManager::~EffectManager: lets go of every effect's use of its shaders.
 EffectManager::~EffectManager()
 {
 	// clear the list
@@ -273,12 +295,14 @@ EffectManager::~EffectManager()
 	}
 }
 
+// EffectManager::Reset: after the card is reset, both pools forget which shader is set, so the next effect sets its own.
 void EffectManager::Reset()
 {
 	vsPool.Unset();
 	psPool.Unset();
 }
 
+// EffectManager::SetActive: sets the effect's two shaders on the card and counts the effect for the frame's timing (FrameTiming_NoteEffectUsed). False for an id not on the list.
 bool EffectManager::SetActive(effectID_t effectID)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
@@ -296,6 +320,7 @@ bool EffectManager::SetActive(effectID_t effectID)
 	return true;
 }
 
+// EffectManager::SetVertexShaderConstant: puts numbers in a register of the effect's vertex shader. False for an id not on the list.
 bool EffectManager::SetVertexShaderConstant(effectID_t effectID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
@@ -309,6 +334,7 @@ bool EffectManager::SetVertexShaderConstant(effectID_t effectID, uint32_t regist
 	return vsPool.SetVertexShaderConstant(effectList[effectID].vertexShaderID, registerIndex, type, constantData);
 }
 
+// EffectManager::SetPixelShaderConstant: puts numbers in a register of the effect's pixel shader. False for an id not on the list.
 bool EffectManager::SetPixelShaderConstant(effectID_t effectID, uint32_t registerIndex, enum SHADER_CONSTANT type, const void *constantData)
 {
 	// An id that isn't on the list (kNullShaderID: an effect or shader that never compiled, on a card that refuses one or with a shader
@@ -322,6 +348,7 @@ bool EffectManager::SetPixelShaderConstant(effectID_t effectID, uint32_t registe
 	return psPool.SetPixelShaderConstant(effectList[effectID].pixelShaderID, registerIndex, type, constantData);
 }
 
+// EffectManager::Remove: lets go of the effect's use of its two shaders.
 void EffectManager::Remove(effectID_t effectID)
 {
 	// An id that isn't on the list is refused, rather than reading its two shader ids from outside the list and letting go of what they
@@ -339,6 +366,7 @@ void EffectManager::Remove(effectID_t effectID)
 	psPool.Remove(effectList[effectID].pixelShaderID);
 }
 
+// EffectManager::Add: an effect already held under the name is given again. Otherwise each of its two shaders is found by its file's name in its pool, or made (R_CreateVertexShader, R_CreatePixelShader) and added; both are counted one more use, and the effect takes a free place on the list or the end. Gives kNullShaderID when either shader cannot be made.
 effectID_t EffectManager::Add(const std::string &effectName, const std::string &vertexShaderName, const std::string &pixelShaderName, VertexDeclaration *vertexDeclaration)
 {
 	shaderID_t vertexID = kNullShaderID;
@@ -365,6 +393,8 @@ effectID_t EffectManager::Add(const std::string &effectName, const std::string &
 	vertexID = vsPool.GetShaderByName(vertexShaderName);
 
 	// load a vertex shader if required
+	bool vertexMadeHere = false;   // made for this effect just now: let go of again if the effect's pixel shader can't be made (below)
+
 	if (vertexID == kNullShaderID) // we have no slot or we don't already exist
 	{
 		r_VertexShader newVertexShader;
@@ -378,6 +408,7 @@ effectID_t EffectManager::Add(const std::string &effectName, const std::string &
 			newVertexShader.shaderName = vertexShaderName;
 
 			vertexID = vsPool.Add(newVertexShader);
+			vertexMadeHere = true;
 		}
 		else
 		{
@@ -406,7 +437,14 @@ effectID_t EffectManager::Add(const std::string &effectName, const std::string &
 		}
 		else
 		{
-			// we errored out in R_CreatePixelShader()
+			// we errored out in R_CreatePixelShader(). A vertex shader made just now for this effect has no use: it is let go of, not left on the list
+			// until the game ends (a card that takes a vertex shader and refuses its pixel shader, as one that is too long for it). One that another
+			// effect uses stays
+			if (vertexMadeHere)
+			{
+				vsPool.Remove(vertexID);
+			}
+
 			return kNullShaderID;
 		}
 	}

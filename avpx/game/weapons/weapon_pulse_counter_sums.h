@@ -1,4 +1,4 @@
-// What the two-digit counter on the pulse rifle's model should say. Written 2026-11-06 by Melanikus for the AvP port.
+// What the two-digit counter on the pulse rifle's model should say. Written 2026-11-06 for the AvP port.
 // Behaviour worked out from Mupp's M5 version of the game.
 //
 // This file knows nothing about the rest of the game, so tests/weapon_pulse_counter_test.cpp can try it without a level
@@ -6,7 +6,7 @@
 //
 // HOW THE COUNTER BEHAVES:
 //   - It shows what the number of rounds on the screen shows. That number climbs when a gun has just been filled, as when the game
-//     loads, so the digits climb with it and the two agree. When he fires, both drop at once.
+//     loads, so the digits climb with it and the two agree. When the player fires, both drop at once.
 //   - In a reload it holds its number until the magazine comes out, then spins quickly down to 00. An empty gun has nothing to spin.
 //   - When the new magazine goes in, it jumps to what the gun will hold when the reload ends. That's usually a full magazine, but
 //     with no spare magazines it can be only the rounds left over from earlier reloads. The number on the screen only starts
@@ -26,6 +26,7 @@ static int const kPulseCounterSpinSpeed = 512;
 // Two digits can't show any more than this
 static int const kPulseCounterMost = 99;
 
+// What the counter is doing: the number it shows, whether it is spinning down, whether the new magazine is in, and whether it is waiting for the number on the screen to catch up.
 struct PulseCounterState
 {
 	unsigned int shown;    // the rounds it's showing
@@ -34,6 +35,7 @@ struct PulseCounterState
 	bool waitingForTheScreen;  // it has already jumped to a new magazine, and the number on the screen is still climbing up to it
 };
 
+// Puts the counter in its starting state: showing 0, and doing nothing.
 static inline void PulseCounter_Start(struct PulseCounterState *counter)
 {
 	counter->shown = 0;
@@ -57,7 +59,7 @@ static inline unsigned int PulseCounter_Following(struct PulseCounterState *coun
 	unsigned int const wholeInGun = (roundsInGun >> 16) + (((roundsInGun & 0xffff) != 0) ? 1 : 0);
 	unsigned int const onTheScreen = (roundsOnTheScreen > 0) ? (unsigned int)roundsOnTheScreen : 0;
 
-	// The screen has got there, or the gun has just dropped below it because he fired
+	// The screen has got there, or the gun has just dropped below it because the player fired
 	if (onTheScreen >= wholeInGun)
 	{
 		counter->waitingForTheScreen = false;
@@ -113,11 +115,13 @@ static inline int PulseCounter_WholeRounds(unsigned int rounds)
 	return (whole > (unsigned int)kPulseCounterMost) ? kPulseCounterMost : (int)whole;
 }
 
+// The tens digit of a count of whole rounds.
 static inline int PulseCounter_Tens(int wholeRounds)
 {
 	return wholeRounds / 10;
 }
 
+// The units digit of a count of whole rounds.
 static inline int PulseCounter_Units(int wholeRounds)
 {
 	return wholeRounds % 10;

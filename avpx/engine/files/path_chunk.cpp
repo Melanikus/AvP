@@ -3,7 +3,7 @@
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   a name read from the file is stepped past with StepPastName (chunk.hpp), never past the end of its chunk
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a path's list of points is measured against its chunk before it's made
 //   a path's number has to be a place in the list of paths
 //   a name is only read as far as the end of its chunk
@@ -27,6 +27,7 @@ AVP_Path_Chunk::AVP_Path_Chunk(Chunk_With_Children* parent)
 	flags=spare2=0;
 }
 
+// AVP_Path_Chunk::AVP_Path_Chunk: The reader of AVPPATH2 chunks, AVP_Path_Chunk, inside any chunk. Reads the path from the chunk's bytes: the name (copied only as far as the end of the chunk), the number, the flags, a spare number, then the points; a number outside 0 to MostPathNumbers - 1 refuses the level.
 AVP_Path_Chunk::AVP_Path_Chunk(Chunk_With_Children* parent,const char* data,size_t datasize)
 :Chunk(parent,"AVPPATH2")
 {
@@ -59,12 +60,14 @@ AVP_Path_Chunk::AVP_Path_Chunk(Chunk_With_Children* parent,const char* data,size
 }
 
 
+// AVP_Path_Chunk::~AVP_Path_Chunk: Frees the name and the points.
 AVP_Path_Chunk::~AVP_Path_Chunk()
 {
 	delete[] PathName;
 	delete[] Path;
 }
 
+// AVP_Path_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void AVP_Path_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -91,6 +94,7 @@ void AVP_Path_Chunk::fill_data_block(char* data_start)
 	}
 }
 
+// AVP_Path_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t AVP_Path_Chunk::size_chunk()
 {
 	chunk_size=12+16;

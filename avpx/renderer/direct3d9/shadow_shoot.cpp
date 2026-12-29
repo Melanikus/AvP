@@ -1,4 +1,4 @@
-// The shoot tool. Written 2026-11-04 by Melanikus for the AvP port. This is for finding problems. It's kept for whoever works on the shadows next, and it needs -dev and -shadowshoot, so a player never meets it.
+// The shoot tool. Written 2026-11-04 for the AvP port. This is for finding problems. It's kept for whoever works on the shadows next, and it needs -dev and -shadowshoot, so a player never meets it.
 //
 // WHAT IT'S FOR: when a shadow flickers, nobody can tell by looking which polygon and which light are doing it. So point the crosshair at the spot and press F9. A ray goes out through
 // that pixel, and the log gets a block saying what it hit, each light on that spot, and every shadow prism the ray goes through, in order, with how far each is from the wall in
@@ -48,7 +48,9 @@
 #include <stdio.h>
 #include <string.h>
 
+// ShadowShootOn: -shadowshoot, with -dev: the keys of the shoot tool work.
 int ShadowShootOn = 0;
+// ShadowShootFrame: this frame is taking a shot (from ShadowShoot_StartFrame to ShadowShoot_EndFrame).
 bool ShadowShootFrame = false;
 
 // Where a light's numbers are: see kToyLightFloats.
@@ -65,6 +67,8 @@ static const double kShootNearMissPixels = 0.1;
 // A pass could cross a great many prisms. All of them count, but only this many are written out.
 static const int kMostCrossingsWritten = 300;
 
+// ShootCrossing: one place where the ray goes through a prism: how deep, whether it adds one to the stencil or takes one off, whose prism
+// (its shape and polygon), which part (a cap or a side, and which side), how it reached the card, and how near a triangle's edge it went.
 struct ShootCrossing
 {
 	double depth;
@@ -77,6 +81,8 @@ struct ShootCrossing
 	double pixelsFromEdge;   // -1 if a corner is too close to the camera to say
 };
 
+// ShootPass: one pass of one light on a shot's frame: where it casts from, every crossing found by hand, the kept prisms counted against
+// the card's copies, and what the card itself said at the pixel (the stencil counter and the mask).
 struct ShootPass
 {
 	int lightNumber;
@@ -98,57 +104,95 @@ struct ShootPass
 	float maskAfter;
 };
 
+// shotAsked: F9 was pressed, and the next frame that can will take the shot.
 static bool shotAsked = false;
+// shotsTaken: the shots taken so far, each one's number in the log.
 static int shotsTaken = 0;
 
+// kShotMostSeconds: the most a whole shot may take; past it, nothing more is asked of the card.
 static const double kShotMostSeconds = 5.0;
+// kOneAnswerMostSeconds: the most one answer from the card may take.
 static const double kOneAnswerMostSeconds = 0.5;
 
+// shotQuery: the card's query that counts how many pixels passed, made for the shot; let go before a device reset.
 static IDirect3DQuery9 *shotQuery = 0;
+// shotStartedAt: when this shot started, for kShotMostSeconds.
 static LARGE_INTEGER shotStartedAt;
+// cardStoppedAnswering: an answer took longer than kOneAnswerMostSeconds, so nothing more is asked this shot.
 static bool cardStoppedAnswering = false;
+// shotRanOutOfTime: the shot passed kShotMostSeconds, the same.
 static bool shotRanOutOfTime = false;
+// cardAnswersMakeNoSense: the card got a question with a known answer wrong, so nothing it says is believed.
 static bool cardAnswersMakeNoSense = false;
 static bool depthReadAsNothing = false;   // the depth buffer read as its very first level, which nothing drawn can be at
 static int settingsNotSaved = 0;       // how many reads of this shot were skipped, because the card's settings couldn't be saved first
 static int settingsNotPutBack = 0;     // how many times a setting wasn't what it had been, after being put back
 
+// shotPixelX, shotPixelY: the pixel shot at: the crosshair's, or the middle of the screen.
 static int shotPixelX = 0, shotPixelY = 0;
+// shotWidth, shotHeight: the view's size in pixels.
 static float shotWidth = 0.0f, shotHeight = 0.0f;
+// shotRay: the ray through that pixel, across and up for each unit ahead.
 static ShootRay shotRay = { 0.0, 0.0 };
+// pixelsPerAcross, pixelsPerUp: how many pixels one unit across or up, a unit ahead, is on the screen.
 static double pixelsPerAcross = 0.0, pixelsPerUp = 0.0;
+// nearestDepth, furthestDepth: the projection's near and far planes, from its numbers.
 static double nearestDepth = 64.0, furthestDepth = 1000000.0;
+// viewNumbers: the game's view of the world this frame, three lines of four.
 static float viewNumbers[12];
+// cameraPlace: the camera's place in the world.
 static float cameraPlace[3];
+// projection33, projection43: the projection's two numbers that turn a distance into the depth buffer's level.
 static double projection33 = 1.0, projection43 = -64.0;
+// farExact: -keptsnapfar: far ends are left exact.
 static bool farExact = false;
+// cutCorners: kept and walked corners are finished by volumeCut.vsh.
 static bool cutCorners = false;
+// testBoxesOn: -shadowtest's boxes are drawn, which are nobody's polygon.
 static bool testBoxesOn = false;
+// frameNumber: the shot's frame's number in the log.
 static int frameNumber = 0;
+// frameCommit: the commit the game was built from (AVP_BUILD_COMMIT), for the log.
 static const char *frameCommit = "";
+// frameRoom: the room the camera is in, for the log.
 static const char *frameRoom = "";
 
+// target: what the ray hit (kshape.cpp ShadowShoot_FindTarget).
 static ShootTarget target;
+// haveTarget: whether a shot has been taken this level (and so whether target means something).
 static bool haveTarget = false;
+// depthRead: whether the depth buffer's level at the pixel was read.
 static bool depthRead = false;
+// bufferLevel: that level, as the depth buffer counts it.
 static double bufferLevel = 0.0;
+// wallFromCorners: whether the ray met the polygon hit as the game cut it for drawing.
 static bool wallFromCorners = false;
+// wallDepthFromCorners: how far along the ray it met it.
 static double wallDepthFromCorners = 0.0;
 
+// passes: this shot's passes, in the order they ran.
 static std::vector<ShootPass> passes;
+// screenBefore, screenAfter: the pixel's colour before and after each light was added, by the light's number.
 static float screenBefore[kToyMostLights][4];
-static float screenAfter[kToyMostLights][4];
+static float screenAfter[kToyMostLights][4];   // the colour after each light was added
+// screenRead: whether both were read for that light.
 static bool screenRead[kToyMostLights];
+// passesOfLight: how many passes each light has had this shot.
 static int passesOfLight[kToyMostLights];
 
+// stops: the polygons stopped from casting (F10), by their shape and number; at most kShootMostStops.
 static ShootStopList stops = { { 0 }, { 0 }, 0 };
+// stopCorners, stopNumCorners: each stop's corners in the world, for its red tint.
 static float stopCorners[kShootMostStops][kShootMostCorners * 3];
-static int stopNumCorners[kShootMostStops];
+static int stopNumCorners[kShootMostStops];   // how many corners each stop has
 static int matchesOfNewStop = 0;       // how many prisms the newest stop has kept from being made, since it was pressed
+// newStopToReportOn: a stop was just pressed, and the next frame says whether it stopped anything.
 static bool newStopToReportOn = false;
 
+// wordsForTheScreen: the line the keys give back for the screen.
 static char wordsForTheScreen[64];
 
+// Write: one line to the log, as printf writes it, cut to 639 letters.
 static void Write(const char *format, ...)
 {
 	char line[640];
@@ -164,11 +208,13 @@ static void Write(const char *format, ...)
 
 // ---- the keys ----
 
+// ShadowShoot_AskForShot: F9: the next frame that can takes a shot.
 void ShadowShoot_AskForShot()
 {
 	shotAsked = true;
 }
 
+// ShadowShoot_DropAskedShot: see shadow_shoot.h.
 const char *ShadowShoot_DropAskedShot(int frame, const char *why)
 {
 	if (!shotAsked)
@@ -182,6 +228,7 @@ const char *ShadowShoot_DropAskedShot(int frame, const char *why)
 	return "SHOOT: NO SHOT ON THIS FRAME, SEE THE LOG";
 }
 
+// ShadowShoot_StopCasting: F10: the polygon last shot stops casting from every light (see shadow_shoot.h).
 const char *ShadowShoot_StopCasting(bool keptPrismsOn)
 {
 	wordsForTheScreen[sizeof(wordsForTheScreen) - 1] = 0;
@@ -223,6 +270,7 @@ const char *ShadowShoot_StopCasting(bool keptPrismsOn)
 	return wordsForTheScreen;
 }
 
+// ShadowShoot_UndoStop: F5: the newest stop is undone.
 const char *ShadowShoot_UndoStop()
 {
 	wordsForTheScreen[sizeof(wordsForTheScreen) - 1] = 0;
@@ -241,6 +289,7 @@ const char *ShadowShoot_UndoStop()
 	return wordsForTheScreen;
 }
 
+// ShadowShoot_IsStopped: whether that polygon of that shape is stopped.
 bool ShadowShoot_IsStopped(const void *shape, int polygon)
 {
 	if (!stops.Has(shape, polygon))
@@ -256,6 +305,7 @@ bool ShadowShoot_IsStopped(const void *shape, int polygon)
 	return true;
 }
 
+// ShadowShoot_EndOfEveryFrame: see shadow_shoot.h.
 const char *ShadowShoot_EndOfEveryFrame()
 {
 	if (!newStopToReportOn)
@@ -276,16 +326,19 @@ const char *ShadowShoot_EndOfEveryFrame()
 	return "SHOOT: THAT STOP MATCHED NOTHING THIS FRAME";
 }
 
+// ShadowShoot_ShapeHasStops: whether any polygon of that shape is stopped.
 bool ShadowShoot_ShapeHasStops(const void *shape)
 {
 	return stops.HasShape(shape);
 }
 
+// ShadowShoot_NumStopped: how many polygons are stopped.
 int ShadowShoot_NumStopped()
 {
 	return stops.count;
 }
 
+// ShadowShoot_TintNumber: see shadow_shoot.h.
 bool ShadowShoot_TintNumber(int number, float *corners, int *numCorners, bool *stopped)
 {
 	if (number < 0)
@@ -312,6 +365,7 @@ bool ShadowShoot_TintNumber(int number, float *corners, int *numCorners, bool *s
 	return false;
 }
 
+// ShadowShoot_LevelEnded: see shadow_shoot.h.
 void ShadowShoot_LevelEnded()
 {
 	stops.count = 0;
@@ -320,6 +374,7 @@ void ShadowShoot_LevelEnded()
 	newStopToReportOn = false;
 }
 
+// ShadowShoot_ReleaseCardThings: see shadow_shoot.h: the query goes.
 void ShadowShoot_ReleaseCardThings()
 {
 	if (shotQuery)
@@ -342,8 +397,11 @@ static const D3DRENDERSTATETYPE kSettingsChanged[] =
 	D3DRS_ZFUNC, D3DRS_TWOSIDEDSTENCILMODE, D3DRS_STENCILENABLE, D3DRS_STENCILFUNC, D3DRS_STENCILREF, D3DRS_STENCILMASK, D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL, D3DRS_STENCILPASS, D3DRS_STENCILWRITEMASK
 };
 
+// kNumSettingsChanged: how many settings are in kSettingsChanged.
 static const int kNumSettingsChanged = sizeof(kSettingsChanged) / sizeof(kSettingsChanged[0]);
 
+// SavedSettings: everything of the card's a read changes, kept before it: a block of the card's whole state, each setting of
+// kSettingsChanged on its own (to compare after), the scissor and the two shaders.
 struct SavedSettings
 {
 	IDirect3DStateBlock9 *block;
@@ -353,6 +411,7 @@ struct SavedSettings
 	IDirect3DPixelShader9 *pixelShader;
 };
 
+// SaveSettings: keeps the card's settings before a read; false when they couldn't be kept, and then nothing is read.
 static bool SaveSettings(LPDIRECT3DDEVICE9 device, SavedSettings *saved)
 {
 	saved->block = 0;
@@ -378,6 +437,7 @@ static bool SaveSettings(LPDIRECT3DDEVICE9 device, SavedSettings *saved)
 	return true;
 }
 
+// PutSettingsBack: puts every setting back, lets go of what SaveSettings held, and counts any setting that isn't what it was.
 static void PutSettingsBack(LPDIRECT3DDEVICE9 device, SavedSettings *saved)
 {
 	if (FAILED(saved->block->Apply()))
@@ -448,6 +508,7 @@ static void SetOnePixelState(LPDIRECT3DDEVICE9 device)
 	device->SetRenderState(D3DRS_STENCILWRITEMASK, 0);
 }
 
+// SecondsSince: how many seconds since then, by the computer's fine clock.
 static double SecondsSince(const LARGE_INTEGER &then)
 {
 	LARGE_INTEGER now, ticksPerSecond;
@@ -685,6 +746,7 @@ static bool ReadPixel(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *picture, floa
 
 // ---- the frame ----
 
+// ShadowShoot_StartFrame: see shadow_shoot.h. Works out the ray through the pixel, finds what it hits, and where it meets the wall.
 void ShadowShoot_StartFrame(LPDIRECT3DDEVICE9 device, const ShootFrameFacts &facts)
 {
 	if (!shotAsked)
@@ -820,6 +882,7 @@ void ShadowShoot_StartFrame(LPDIRECT3DDEVICE9 device, const ShootFrameFacts &fac
 	ShadowShootFrame = true;
 }
 
+// ShadowShoot_StartPass: see shadow_shoot.h.
 void ShadowShoot_StartPass(int lightNumber, const float *light, const float *centre, bool cloakedOnly)
 {
 	(void)centre;
@@ -848,6 +911,7 @@ void ShadowShoot_StartPass(int lightNumber, const float *light, const float *cen
 
 // ---- crossing prisms ----
 
+// CrossOneTriangle: whether the ray goes through one triangle of a prism, and where; keeps the crossing, or counts a near miss.
 static void CrossOneTriangle(ShootPass &pass, const float *a, const float *b, const float *c, int triangle, int polygonCorners, const void *shape, int polygon, ShootRoute route)
 {
 	double depth = 0.0;
@@ -884,6 +948,7 @@ static void CrossOneTriangle(ShootPass &pass, const float *a, const float *b, co
 	pass.crossings.push_back(crossing);
 }
 
+// ShadowShoot_CrossOnList: see shadow_shoot.h.
 void ShadowShoot_CrossOnList(const float *corners, int numCorners, int polygonCorners, const void *shape, int polygon)
 {
 	if (passes.empty())
@@ -904,6 +969,7 @@ void ShadowShoot_CrossOnList(const float *corners, int numCorners, int polygonCo
 	}
 }
 
+// ShadowShoot_CrossInWorld: see shadow_shoot.h.
 void ShadowShoot_CrossInWorld(const float *corners, const float *ends, int numCorners, int polygonCorners, const void *shape, int polygon, ShootRoute route, bool cut)
 {
 	if (passes.empty())
@@ -940,11 +1006,13 @@ void ShadowShoot_CrossInWorld(const float *corners, const float *ends, int numCo
 	}
 }
 
+// ShadowShoot_CrossingMark: a mark of how many crossings this pass has, for ShadowShoot_ForgetCrossings.
 size_t ShadowShoot_CrossingMark()
 {
 	return passes.empty() ? 0 : passes.back().crossings.size();
 }
 
+// ShadowShoot_ForgetCrossings: takes back this pass's crossings past the mark.
 void ShadowShoot_ForgetCrossings(size_t mark)
 {
 	if (!passes.empty() && passes.back().crossings.size() > mark)
@@ -953,6 +1021,7 @@ void ShadowShoot_ForgetCrossings(size_t mark)
 	}
 }
 
+// ShadowShoot_NoteKeptGroup: see shadow_shoot.h.
 void ShadowShoot_NoteKeptGroup(int cornersOnCard, int cornersWorkedOut, bool whole)
 {
 	if (passes.empty())
@@ -970,6 +1039,7 @@ void ShadowShoot_NoteKeptGroup(int cornersOnCard, int cornersWorkedOut, bool who
 
 // ---- after each stage of a pass ----
 
+// ShadowShoot_AfterMarking: see shadow_shoot.h: reads the stencil counter at the pixel.
 void ShadowShoot_AfterMarking(LPDIRECT3DDEVICE9 device)
 {
 	if (passes.empty() || !shotQuery)
@@ -997,6 +1067,7 @@ void ShadowShoot_AfterMarking(LPDIRECT3DDEVICE9 device)
 	}
 }
 
+// ShadowShoot_AfterShading: see shadow_shoot.h: reads the mask at the pixel.
 void ShadowShoot_AfterShading(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *mask)
 {
 	if (passes.empty())
@@ -1014,6 +1085,7 @@ void ShadowShoot_AfterShading(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *mask)
 	}
 }
 
+// ShadowShoot_BeforeAddingLight: see shadow_shoot.h: reads the pixel's colour before the light.
 void ShadowShoot_BeforeAddingLight(LPDIRECT3DDEVICE9 device, int lightNumber)
 {
 	IDirect3DSurface9 *screen = 0;
@@ -1025,6 +1097,7 @@ void ShadowShoot_BeforeAddingLight(LPDIRECT3DDEVICE9 device, int lightNumber)
 	}
 }
 
+// ShadowShoot_AfterAddingLight: see shadow_shoot.h: and after it.
 void ShadowShoot_AfterAddingLight(LPDIRECT3DDEVICE9 device, int lightNumber)
 {
 	IDirect3DSurface9 *screen = 0;
@@ -1038,16 +1111,19 @@ void ShadowShoot_AfterAddingLight(LPDIRECT3DDEVICE9 device, int lightNumber)
 
 // ---- the log ----
 
+// RouteWord: how a prism reached the card, in a word for the log.
 static const char *RouteWord(ShootRoute route)
 {
 	return (route == kShootRouteKept) ? "kept" : (route == kShootRouteWalked) ? "walked" : "sent";
 }
 
+// PartWord: which part of a prism, in words for the log.
 static const char *PartWord(ShootPrismPart part)
 {
 	return (part == kShootNearCap) ? "NEAR CAP" : (part == kShootFarCap) ? "FAR CAP" : "side";
 }
 
+// CrossingIsNearer: whether a crossing is nearer the camera than another, for sorting them.
 static bool CrossingIsNearer(const ShootCrossing &a, const ShootCrossing &b)
 {
 	return a.depth < b.depth;
@@ -1184,6 +1260,7 @@ static void WritePass(ShootPass &pass, double wallLevel, double wallDepth, int *
 	}
 }
 
+// ShadowShoot_EndFrame: see shadow_shoot.h.
 void ShadowShoot_EndFrame(LPDIRECT3DDEVICE9 device, const float *lights, int numLights, bool picturesDrawn, IDirect3DSurface9 *mask, IDirect3DSurface9 *depth, IDirect3DTexture9 *depthTexture)
 {
 	if (!ShadowShootFrame)

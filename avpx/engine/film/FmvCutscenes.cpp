@@ -1,17 +1,17 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the name of a triggered film is built in a buffer with room for any number the level file can hold
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a level can't overfill the list of video screens or give one a picture of the wrong size, and a video with no sound plays;
 //   starting a film on a screen lets go of the last one, even if it had finished
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   whatever is called for each frame of a film can stop it, as a key would
 //   something can be done for each frame of a film, so that a network game keeps going under it
-// Modified 2026-12-01 by Melanikus (Drake) for the AvP port:
+// Modified 2026-12-01 for the AvP port:
 //   a video screen's frame is copied into its texture only when every row fits (FMVTexture_CopyFrame), and each screen takes its picture's own texture
 //   number (ScanImagesForFMVs), not its place in a list of the valid ones
-// Modified 2026-12-01 by Melanikus (Dietrich) for the AvP port:
-//   Xiph's libraries (libogg, and the music and film codecs built on it) left AvPx (the owner's ruling for alpha.0): the menu music's old version
+// Modified 2026-12-01 for the AvP port:
+//   Xiph's libraries (libogg, and the music and film codecs built on it) left AvPx (for alpha.0): the menu music's old version
 //   for them, kept under #if 0, and its include are gone
 
 #include "FmvPlayback.h"
@@ -32,44 +32,73 @@
 #include "BinkPlayback.h"
 #include "SmackerPlayback.h"
 
+// The most films that can play at once on video screens: 4.
 static const int kMaxFMVs = 4;
+// The films playing on video screens, one place for each, or none in a free place.
 SmackerPlayback *fmvList[kMaxFMVs];
 
+// The video screens of the level: each one's texture, its film and its picture's bytes.
 FMVTEXTURE FMVTexture[MAX_NO_FMVTEXTURES];
+// How many video screens the level has.
 uint32_t NumberOfFMVTextures = 0;
 
+// The game's description of the view being drawn: where the camera is and which way it looks.
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;
+// The name of the level that is loaded, from the game.
 extern char LevelName[];
+// How many display blocks are in use, from the game.
 extern int NumActiveBlocks;
+// The game's list of display blocks in use.
 extern DISPLAYBLOCK *ActiveBlockList[];
 
+// Defined in the renderer: locks a video screen's texture and copies its picture into it (FMVTexture_CopyFrame).
 extern void UpdateFMVTexture(FMVTEXTURE *ftPtr);
+// Defined in the renderer: makes a video screen's texture and the buffer for its picture.
 extern void SetupFMVTexture(FMVTEXTURE *ftPtr);
+// The renderer's start of a frame's drawing (d3d_render.cpp): it opens the card's scene.
 extern void ThisFramesRenderingHasBegun(void);
+// The renderer's end of a frame's drawing (d3d_render.cpp): it draws what is left of the frame and ends the card's scene.
 extern void ThisFramesRenderingHasFinished(void);
 
+// Declared here and defined nowhere in the program.
 int NextFMVFrame();
 
+// The red of the light a film's picture gives, which is never worked out: FindLightingValuesFromTriggeredFMV gives 0.
 int FmvColourRed;
+// The green of the light a film's picture gives, which is never worked out.
 int FmvColourGreen;
+// The blue of the light a film's picture gives, which is never worked out.
 int FmvColourBlue;
+// Opens a Smacker film from a name and gives its place in fmvList, or -1 if no place is free or the film cannot be opened.
 int OpenFMV(const char *filenamePtr);
+// Gives how loud the film of the nearest video screen is, from how near it is.
 int GetVolumeOfNearestVideoScreen(void);
 
+// The volume of film sound, as the game sets it.
 int FmvSoundVolume = 65536 / 512;
+// Whether the level's films play: 1 for yes.
 int MoviesAreActive = 1;
+// Whether the intro and outro films play: 1 for yes.
 int IntroOutroMoviesAreActive = 1;
+// How loud the film of the nearest video screen is, from 0 to ONE_FIXED.
 int VolumeOfNearestVideoScreen = 0;
+// Where the film of the nearest video screen is heard from, left to right.
 int PanningOfNearestVideoScreen = 0;
 
+// The menu's music, played from a Smacker film's sound, or none.
 SmackerPlayback	*menuMusic = NULL;
+// The film behind the menus, or none.
 BinkPlayback	*menuFMV   = NULL;
+// True while a film plays behind the menus.
 bool MenuBackgroundFMV = false;
 
+// The renderer's start of a frame's drawing (d3d_render.cpp): it opens the card's scene.
 extern void ThisFramesRenderingHasBegun(void);
+// The renderer's end of a frame's drawing (d3d_render.cpp): it draws what is left of the frame and ends the card's scene.
 extern void ThisFramesRenderingHasFinished(void);
 
 
+// Would work out the colour of light a film's picture gives. It never reads the picture, so the colours are always 0.
 void FindLightingValuesFromTriggeredFMV(uint8_t *bufferPtr, FMVTEXTURE *ftPtr)
 {
 	uint32_t totalRed   = 0;
@@ -81,6 +110,7 @@ void FindLightingValuesFromTriggeredFMV(uint8_t *bufferPtr, FMVTEXTURE *ftPtr)
 	FmvColourBlue  = totalBlue/48*16;
 }
 
+// Each frame, for one video screen: checks that its picture is the size its buffer was made for, sets the film's volume and pan, ends a triggered film that has finished, and copies the next frame into the buffer when one is ready. 0 when there is nothing new to draw.
 int NextFMVTextureFrame(FMVTEXTURE *ftPtr)
 {
 	uint32_t width = 0;
@@ -158,7 +188,7 @@ int NextFMVTextureFrame(FMVTEXTURE *ftPtr)
 // A VIDEO SCREEN'S FRAME COPIED INTO ITS TEXTURE, only when every row fits (FmvCutscenes.h says what each number is): the frame is the screen's buffer's own
 // size, kFMVTextureSize square (SetupFMVTexture); the texture takes 4 bytes a texel, as each row of the frame has; the card made it at least that many texels
 // wide and that many rows tall; and a locked row holds a frame's row of 4 x width bytes, compared in 64 bits. A row's place, y x pitch, is a size_t, 32 bits
-// in this Win32 game: the pitch is the driver's, from Direct3D's lock of the texture, never a number from a level. (Drake 2026-12-01, Bishop's FMV index card)
+// in this Win32 game: the pitch is the driver's, from Direct3D's lock of the texture, never a number from a level. (2026-12-01)
 bool FMVTexture_CopyFrame(uint8_t const *frame, uint32_t width, uint32_t height, uint8_t *surface, uint32_t pitch, uint32_t bitsPerPixel, uint32_t surfaceWidth,
 	uint32_t surfaceHeight)
 {
@@ -232,6 +262,7 @@ extern int PlayMenuBackgroundFmv()
 	return 1;
 }
 
+// Ends the film behind the menus: closes it and lets it go.
 extern void EndMenuBackgroundFmv()
 {
 	if (!MenuBackgroundFMV) {
@@ -245,6 +276,7 @@ extern void EndMenuBackgroundFmv()
 	MenuBackgroundFMV = false;
 }
 
+// Makes every place of fmvList free.
 void InitFmvCutscenes()
 {
 	for (uint32_t i = 0; i < kMaxFMVs; i++)
@@ -254,6 +286,7 @@ void InitFmvCutscenes()
 	}
 }
 
+// The first free place of fmvList, or -1 if all are in use.
 int32_t FindFreeFmvHandle()
 {
 	for (uint32_t i = 0; i < kMaxFMVs; i++)
@@ -266,6 +299,7 @@ int32_t FindFreeFmvHandle()
 	return -1;
 }
 
+// Opens a Smacker film from a name and gives its place in fmvList, or -1 if no place is free or the film cannot be opened.
 int32_t OpenFMV(const char *filenamePtr)
 {
 	// find a free handle in our fmv list to use
@@ -291,8 +325,10 @@ int32_t OpenFMV(const char *filenamePtr)
 	return fmvHandle;
 }
 
+// Called once for each frame of a film that PlayFMV is showing, when it is not 0: a network game needs its connection looked after while a film plays. If it says false, the film stops, as if someone had pressed a key.
 bool (*WhileAFilmPlays)(void) = 0;
 
+// Plays a Bink film full screen, from its first frame to its end: each pass of its loop looks after the window's messages, the caller's WhileAFilmPlays, the picture, and the keyboard. Any key, or WhileAFilmPlays saying false, stops it.
 extern void PlayFMV(const char *filenamePtr)
 {
 	if (!IntroOutroMoviesAreActive) {
@@ -344,6 +380,7 @@ extern void PlayFMV(const char *filenamePtr)
 	}
 }
 
+// Updates the texture of every video screen.
 void UpdateAllFMVTextures()
 {
 	uint32_t i = NumberOfFMVTextures;
@@ -353,6 +390,7 @@ void UpdateAllFMVTextures()
 	}
 }
 
+// Starts the film a Message of the level asks for, FMVs/message<number>.smk, on every video screen that takes triggered films, and says in the log whether it plays, on how many screens, or why not. The number comes from the level file, so it is any int, and the name is made with a size limit.
 extern void StartTriggerPlotFMV(int number)
 {
 	uint32_t i = NumberOfFMVTextures;
@@ -363,7 +401,7 @@ extern void StartTriggerPlotFMV(int number)
 	_snprintf(buffer, sizeof(buffer) - 1, "FMVs/message%d.smk", number);
 	buffer[sizeof(buffer) - 1] = '\0';
 
-	// WHAT THE LOG SAYS (the owner, 2026-11-30: "Why didn't my blind melon played?", and his log said nothing): every Message that asks for its
+	// WHAT THE LOG SAYS (2026-11-30: a film that a message asked for was not played, and the log said nothing): every Message that asks for its
 	// film gets one line, "Message 277 asked for FMVs/message277.smk: " and whether it plays, on how many screens, or why not
 	std::string const asked = std::string("Message ") + std::to_string(number) + " asked for " + buffer + ": ";
 
@@ -433,6 +471,7 @@ extern void StartTriggerPlotFMV(int number)
 	}
 }
 
+// Would start a film at a frame. It does nothing.
 extern void StartFMVAtFrame(int number, int frame)
 {
 	// TODO..
@@ -443,6 +482,7 @@ extern void StartFMVAtFrame(int number, int frame)
 // so. Only ever written as words inside a line: never a format, a file's name or a path
 static size_t const kFilmLogNameMost = 200;
 
+// A picture's name from the level file, made safe for the log: every letter that is not printable ASCII becomes ?, and past 200 letters it is cut short with "...".
 static std::string FilmLog_Name(std::string const &name)
 {
 	std::string kept;
@@ -467,11 +507,11 @@ void ScanImagesForFMVs()
 {
 	NumberOfFMVTextures = 0;
 
-	// what the log says at the end: each film screen's picture and size (the owner, 2026-11-30: his log said nothing about his film)
+	// what the log says at the end: each film screen's picture and size (2026-11-30: the log said nothing about a film)
 	std::vector<std::string> screensSaid;
 
 	// EVERY TEXTURE THERE IS, EACH WITH ITS OWN NUMBER (Tex_GetNamesAndIDs): a screen's texture is its picture's own slot, which every other Tex_ call takes,
-	// also when a picture let go of has left an empty slot before it (Bishop's FMV index card, 2026-12-01)
+	// also when a picture let go of has left an empty slot before it (2026-12-01)
 	std::vector<Tex_NamedTexture> fmvTextures;
 	Tex_GetNamesAndIDs(fmvTextures);
 
@@ -584,6 +624,7 @@ void ReleaseAllFMVTextures()
 	NumberOfFMVTextures = 0;
 }
 
+// Starts the menu's music from the sound of FMVs/IntroSound.smk. If it cannot be opened the menu has none.
 void StartMenuMusic()
 {
 	menuMusic = new SmackerPlayback;
@@ -596,11 +637,13 @@ void StartMenuMusic()
 	}
 }
 
+// Does nothing: the music's own thread does the work.
 void PlayMenuMusic(void)
 {
 	// we can just leave this blank as a thread will handle the updates
 }
 
+// Ends the menu's music and lets it go.
 void EndMenuMusic()
 {
 	if (menuMusic) {
@@ -610,6 +653,7 @@ void EndMenuMusic()
 	}
 }
 
+// At a level's start: lets go of the film of every video screen and forgets its message number.
 extern void InitialiseTriggeredFMVs()
 {
 	uint32_t i = NumberOfFMVTextures;
@@ -625,6 +669,7 @@ extern void InitialiseTriggeredFMVs()
 	}
 }
 
+// Gives the message number and the frame of the film of the first video screen that is playing a triggered film.
 extern void GetFMVInformation(int *messageNumberPtr, int *frameNumberPtr)
 {
 	int32_t i = NumberOfFMVTextures;
@@ -646,6 +691,7 @@ extern void GetFMVInformation(int *messageNumberPtr, int *frameNumberPtr)
 	*frameNumberPtr = 0;
 }
 
+// Gives how loud the film of the nearest video screen is, from how near it is.
 int GetVolumeOfNearestVideoScreen()
 {
 	int numberOfObjects = NumActiveBlocks;

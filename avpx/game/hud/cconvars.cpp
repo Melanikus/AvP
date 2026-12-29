@@ -37,83 +37,146 @@
 #include "env_info.h"
 #include "user_profile.h"
 
+// Defined in hmodel.cpp: not 0 when models are drawn simplified (as shells); a console command switches it.
 extern int Simplify_HModel_Rendering;
 
+// Defined in player.cpp: how fast the predator's field charge fills by itself, a second's worth (halved on the harder difficulties).
 extern int TrickleCharge;
+// Defined in player.cpp: how much field charge the predator's cloak uses up each second.
 extern int CloakDrain;
+// Defined in player.cpp: the field charge the predator must have more than to switch the cloak on.
 extern int CloakThreshold;
+// Defined in player.cpp: the field charge it costs the predator to switch the cloak on.
 extern int CloakPowerOnDrain;
+// Defined in hmodel.cpp: how much gore a hit makes, in fixed point; 0 is none.
 extern int GlobalGoreRate;
+// Defined in weapons.cpp: the field charge one shot of the predator's pistol costs.
 extern int PredPistol_ShotCost;
+// Defined in bh_weapon.cpp: what the predator pistol bolt's push is multiplied by to give its speed, in fixed point.
 extern int PredPistolBoltSpeed;
+// Defined in bh_weapon.cpp: the gravity that pulls on a predator pistol bolt.
 extern int PredPistolBoltGravity;
+// Defined in weapons.cpp: the charge the plasma caster is brought up to at once, from the predator's field charge, when it is fired with less.
 extern int Caster_Jumpstart;
+// Defined in weapons.cpp: a number for how long the plasma caster takes to charge.
 extern int Caster_Chargetime;
+// Defined in weapons.cpp: how fast the plasma caster charges by itself while its charge is below Caster_TrickleLevel; 0 is not at all.
 extern int Caster_TrickleRate;
+// Defined in weapons.cpp: the charge below which the plasma caster charges by itself.
 extern int Caster_TrickleLevel;
+// Defined in weapons.cpp: how much field charge one unit of the plasma caster's charge costs.
 extern int Caster_ChargeRatio;
+// Defined in weapons.cpp: the plasma caster's charge that kills a creature the computer plays.
 extern int Caster_NPCKill;
+// Defined in weapons.cpp: the plasma caster's charge that kills a player.
 extern int Caster_PCKill;
+// Defined in bh_weapon.cpp: the radius of a plasma caster blast at full charge; a smaller charge makes a smaller one.
 extern int Caster_BlastRadius;
+// Defined in weapons.cpp: the least charge the plasma caster counts, 0 as built.
 extern int Caster_MinCharge;
+// Defined in inventory.cpp: the field charge it costs to call the disc back.
 extern int RecallDisc_Charge;
+// Recall_Disc: Defined in inventory.cpp: calls the predator's thrown disc back, when the predator has none in hand.
 extern void Recall_Disc(void);
 
+// Defined in bh_marine.cpp: how good the marines' aim is.
 extern int Marine_Skill;
+// Defined in bh_marine.cpp: the falling speed above which landing hurts a marine badly.
 extern int Marine_Terminal_Velocity;
 
+// Defined in player.cpp: not 0 when text about the predator is shown.
 extern int ShowPredoStats;
+// Defined in bh_marine.cpp: not 0 when the marines' shared state is shown.
 extern int ShowSquadState;
+// Defined in bh_marine.cpp: not 0 when the drawn marines' state is shown.
 extern int ShowNearSquad;
+// Defined in bh_generator.cpp: not 0 when the state of the alien hive is shown.
 extern int ShowHiveState;
+// Defined in bh_xeno.cpp: not 0 when text about the xenoborg is shown.
 extern int ShowXenoStats;
+// Defined in bh_generator.cpp: not 0 when how much slack the creatures' movement has is shown.
 extern int ShowSlack;
+// ActivateHive: Defined in bh_generator.cpp: starts the alien hive with the limits the level's hive data gives.
 extern void ActivateHive(void);
+// DeActivateHive: Defined in bh_generator.cpp: stops the alien hive.
 extern void DeActivateHive(void);
+// ForceAGenerator_Shell: Defined in bh_generator.cpp: says on the screen that a generator is being forced, and makes one make a creature now.
 extern void ForceAGenerator_Shell(void);
+// StrikeTime: Defined in weapons.cpp: sets how long the predator's wrist blade strike takes, to the time given; below 1 says the present time on the screen.
 extern void StrikeTime(int time);
+// AlienStrikeTime: Defined in weapons.cpp: sets the speed factor of the alien's claw attack, to the time given (below 1 changes nothing).
 extern void AlienStrikeTime(int time);
+// CastSentrygun: Defined in bh_agun.cpp: makes a sentry gun in front of the player.
 extern void CastSentrygun(void);
+// CastDummy: Defined in bh_dummy.cpp: makes a dummy in front of the player.
 extern void CastDummy(void);
+// StartPlayerTaunt: Defined in pmove.cpp: makes the player taunt.
 extern void StartPlayerTaunt(void);
+// Console_ZoneAlert: Defined in bh_marine.cpp: raises a level 3 alarm for the marines in the module with the number given.
 extern void Console_ZoneAlert(int input);
+// ZapSlack: Defined in bh_generator.cpp: clears the counts of how much slack the creatures' movement has.
 extern void ZapSlack(void);
 /* Queen commands */
 extern int Queen_Charge_Rate;
+// Defined in bh_queen.cpp: how long one step of the queen takes.
 extern int Queen_Step_Time;
+// Defined in bh_queen.cpp: how fast the queen moves in a step.
 extern int Queen_Step_Speed;
+// Defined in bh_queen.cpp: a switch for the queen's steps that nothing in that file reads.
 extern int Queen_Step_Mode;
+// Defined in bh_queen.cpp: how fast the queen turns, a quarter of the usual turn rate.
 extern int Queen_Turn_Rate;
+// QComm_Stop: Defined in bh_queen.cpp: the in-game console command that makes the queen stand still.
 extern void QComm_Stop(void);
+// QComm_StepForward: Defined in bh_queen.cpp: the in-game console command that makes the queen step forward.
 extern void QComm_StepForward(void);
+// QComm_StepBack: Defined in bh_queen.cpp: the in-game console command that makes the queen step back.
 extern void QComm_StepBack(void);
+// QComm_TurnLeft: Defined in bh_queen.cpp: the in-game console command that makes the queen turn left.
 extern void QComm_TurnLeft(void);
+// QComm_TurnRight: Defined in bh_queen.cpp: the in-game console command that makes the queen turn right.
 extern void QComm_TurnRight(void);
+// QComm_Heel: Defined in bh_queen.cpp: the in-game console command that makes the queen come to where the player is.
 extern void QComm_Heel(void);
+// QComm_Taunt: Defined in bh_queen.cpp: the in-game console command that makes the queen taunt.
 extern void QComm_Taunt(void);
+// QComm_Hiss: Defined in bh_queen.cpp: the in-game console command that makes the queen hiss.
 extern void QComm_Hiss(void);
+// QComm_LeftSwipe: Defined in bh_queen.cpp: the in-game console command that makes the queen swipe with her left hand.
 extern void QComm_LeftSwipe(void);
+// QComm_RightSwipe: Defined in bh_queen.cpp: the in-game console command that makes the queen swipe with her right hand.
 extern void QComm_RightSwipe(void);
+// QComm_Route: Defined in bh_queen.cpp: the in-game console command that makes the queen go round her route.
 extern void QComm_Route(void);
+// QComm_Charge: Defined in bh_queen.cpp: the in-game console command that makes the queen charge at where the player is.
 extern void QComm_Charge(void);
 /* Tail calibration */
 extern int tail_xcal;
+// Defined in weapons.cpp: the alien tail's calibration number for how far down it is drawn.
 extern int tail_ycal;
 /* Molotov Callibration! */
 extern int mx,my,mz;
 
+// Defined in bh_xeno.cpp: a number added to the right arm's pan angle when the xenoborg aims.
 extern int RATweak;
 
+// Defined in weapons.cpp: the table of the weapons' fixed data, one row for each weapon.
 extern TEMPLATE_WEAPON_DATA	TemplateWeapon[MAX_NO_OF_WEAPON_TEMPLATES];
+// NewOnScreenMessage: Defined in hud.cpp: shows the text messagePtr on the screen for ON_SCREEN_MESSAGE_LIFETIME, in place of any message still showing.
 extern void NewOnScreenMessage(char *messagePtr);
 
+// Defined in view.cpp: the level's ambient light, added to every polygon's.
 extern int GlobalAmbience;
+// The ambient light that Toggle_Ambience swaps with GlobalAmbience: the other one of the two.
 int Old_GlobalAmbience=ONE_FIXED;
 
+// Not 0 when the adjacency of the modules is shown; a console command toggles it.
 int ShowAdj=0;
 
+// The room the console commands write their screen messages in.
 char ccv_tempstring[128];
 
+// Toggle_Ambience: Swaps the level's ambient light with the one kept aside (Old_GlobalAmbience), so that one command switches between them.
 void Toggle_Ambience(void) {
 
 	int buffer;
@@ -124,6 +187,7 @@ void Toggle_Ambience(void) {
 
 }
 
+// ActivateAllGenerators: Switches on every creature generator in the level.
 void ActivateAllGenerators(void) {
 	int a;
 	STRATEGYBLOCK *candidate;
@@ -139,6 +203,7 @@ void ActivateAllGenerators(void) {
 	}
 }
 
+// KillAllInanimates: Destroys every inanimate object in the active list.
 void KillAllInanimates(void) {
 	int a;
 	STRATEGYBLOCK *candidate;
@@ -151,6 +216,7 @@ void KillAllInanimates(void) {
 	}
 }
 
+// KillAllMarines: Kills every marine in the active list.
 void KillAllMarines(void) {
 	int a;
 	STRATEGYBLOCK *candidate;
@@ -164,6 +230,7 @@ void KillAllMarines(void) {
 	}
 }
 
+// KillAllAliens: Kills every alien in the active list.
 void KillAllAliens(void) {
 	int a;
 	STRATEGYBLOCK *candidate;
@@ -176,6 +243,7 @@ void KillAllAliens(void) {
 	}
 }
 
+// KillAllPreds: Kills every predator in the active list.
 void KillAllPreds(void) {
 	int a;
 	STRATEGYBLOCK *candidate;
@@ -188,6 +256,7 @@ void KillAllPreds(void) {
 	}
 }
 
+// KillAllDummies: Removes every dummy from the level.
 void KillAllDummies(void) {
 	int a;
 	STRATEGYBLOCK *candidate;
@@ -200,42 +269,52 @@ void KillAllDummies(void) {
 	}
 }
 
+// ToggleShapeRender: Switches the simplified drawing of models on and off.
 void ToggleShapeRender(void) {
 	Simplify_HModel_Rendering=(~Simplify_HModel_Rendering);
 }
 
+// Show_PredOStats: Switches the showing of text about the predator on and off.
 void Show_PredOStats(void) {
 	ShowPredoStats=(~ShowPredoStats);
 }
 
+// Show_XenoStats: Switches the showing of text about the xenoborg on and off.
 void Show_XenoStats(void) {
 	ShowXenoStats=(~ShowXenoStats);
 }
 
+// Show_SquadState: Switches the showing of the marines' shared state on and off.
 void Show_SquadState(void) {
 	ShowSquadState=(~ShowSquadState);
 }
 
+// Show_NearSquad: Switches the showing of the drawn marines' state on and off.
 void Show_NearSquad(void) {
 	ShowNearSquad=(~ShowNearSquad);
 }
 
+// Show_HiveState: Switches the showing of the alien hive's state on and off.
 void Show_HiveState(void) {
 	ShowHiveState=(~ShowHiveState);
 }
 
+// Show_Slack: Switches the showing of the creatures' movement slack on and off.
 void Show_Slack(void) {
 	ShowSlack=(~ShowSlack);
 }
 
+// Show_Adj: Switches the showing of the adjacency of the modules on and off.
 void Show_Adj(void) {
 	ShowAdj=(~ShowAdj);
 }
 
+// Toggle_Observer: Switches the observer mode on and off.
 void Toggle_Observer(void) {
 	Observer=(~Observer);
 }
 
+// ShowRecoilMaxXTilt: Says on the screen how far the weapon in hand tips up at most when it recoils.
 void ShowRecoilMaxXTilt(void) {
 
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -250,6 +329,7 @@ void ShowRecoilMaxXTilt(void) {
 	NewOnScreenMessage(&ccv_tempstring[0]);
 }
 
+// ShowRecoilMaxYTilt: Says on the screen how far the weapon in hand turns sideways at most when it recoils.
 void ShowRecoilMaxYTilt(void) {
 
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -264,6 +344,7 @@ void ShowRecoilMaxYTilt(void) {
 	NewOnScreenMessage(&ccv_tempstring[0]);
 }
 
+// ShowRecoilMaxZ: Says on the screen how far the weapon in hand kicks back at most when it recoils.
 void ShowRecoilMaxZ(void) {
 
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -278,6 +359,7 @@ void ShowRecoilMaxZ(void) {
 	NewOnScreenMessage(&ccv_tempstring[0]);
 }
 
+// ShowRecoilMaxRandomZ: Says on the screen how much random extra kick back the weapon in hand's recoil can have.
 void ShowRecoilMaxRandomZ(void) {
 
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -292,6 +374,7 @@ void ShowRecoilMaxRandomZ(void) {
 	NewOnScreenMessage(&ccv_tempstring[0]);
 }
 
+// SetRecoilMaxXTilt: Sets how far the weapon in hand tips up at most when it recoils, and says it on the screen.
 void SetRecoilMaxXTilt(int value) {
 
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -308,6 +391,7 @@ void SetRecoilMaxXTilt(int value) {
 	NewOnScreenMessage(&ccv_tempstring[0]);
 }
 
+// SetRecoilMaxYTilt: Sets how far the weapon in hand turns sideways at most when it recoils, and says it on the screen.
 void SetRecoilMaxYTilt(int value) {
 
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -324,6 +408,7 @@ void SetRecoilMaxYTilt(int value) {
 	NewOnScreenMessage(&ccv_tempstring[0]);
 }
 
+// SetRecoilMaxZ: Sets how far the weapon in hand kicks back at most when it recoils, and says it on the screen.
 void SetRecoilMaxZ(int value) {
 
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -340,6 +425,7 @@ void SetRecoilMaxZ(int value) {
 	NewOnScreenMessage(&ccv_tempstring[0]);
 }
 
+// SetRecoilMaxRandomZ: Sets how much random extra kick back the weapon in hand's recoil can have, and says it on the screen.
 void SetRecoilMaxRandomZ(int value) {
 
 	PLAYER_WEAPON_DATA *weaponPtr;
@@ -356,6 +442,7 @@ void SetRecoilMaxRandomZ(int value) {
 	NewOnScreenMessage(&ccv_tempstring[0]);
 }
 
+// SetPredPistolRecoilTime: Sets how long the predator's pistol takes to recover from a shot; 0 says the present time on the screen.
 void SetPredPistolRecoilTime(int value) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -380,6 +467,7 @@ void SetPredPistolRecoilTime(int value) {
 
 }
 
+// SetPredPistolMaxDamage: Sets the electrical damage of a predator pistol blast at this difficulty (up to 1000); below 0 says it on the screen.
 void SetPredPistolMaxDamage(int value) {
 
 	if (value<0) {
@@ -395,6 +483,7 @@ void SetPredPistolMaxDamage(int value) {
 
 }
 
+// SetPredPistolBlastRange: Sets the range of a predator pistol blast (up to 65536); below 0 says it on the screen.
 void SetPredPistolBlastRange(int value) {
 
 	if (value<0) {
@@ -410,6 +499,7 @@ void SetPredPistolBlastRange(int value) {
 
 }
 
+// SetPredPistolStrikeDamage: Sets the electrical damage of a predator pistol strike at this difficulty (up to 1000); below 0 says it on the screen.
 void SetPredPistolStrikeDamage(int value) {
 
 	if (value<0) {
@@ -425,6 +515,7 @@ void SetPredPistolStrikeDamage(int value) {
 
 }
 
+// PredPistol_FullAuto: Makes the predator's pistol fire again and again while the button is held.
 void PredPistol_FullAuto(void) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -435,6 +526,7 @@ void PredPistol_FullAuto(void) {
 
 }
 
+// PredPistol_SemiAuto: Makes the predator's pistol fire once for each press of the button.
 void PredPistol_SemiAuto(void) {
 
 	TEMPLATE_WEAPON_DATA *twPtr;
@@ -445,6 +537,7 @@ void PredPistol_SemiAuto(void) {
 
 }
 
+// SetPlayerStartingHealth: Sets the starting health of the player's species at this difficulty (up to 1000), and the player's health to it at once; 0 or below says the present number on the screen.
 void SetPlayerStartingHealth(int value) {
 
 	NPC_DATA *NpcData = NULL;
@@ -507,6 +600,7 @@ void SetPlayerStartingHealth(int value) {
 
 }
 
+// SetPlayerStartingArmour: Sets the starting armour of the player's species at this difficulty (up to 1000), and the player's armour to it at once; 0 or below says the present number on the screen.
 void SetPlayerStartingArmour(int value) {
 
 	NPC_DATA *NpcData = NULL;
@@ -569,6 +663,7 @@ void SetPlayerStartingArmour(int value) {
 
 }
 
+// ResetPersonalBests: Puts the player's personal best results for every difficulty and level back to the default.
 void ResetPersonalBests(void) 
 {
 	int a,b;
@@ -580,6 +675,7 @@ void ResetPersonalBests(void)
 	}
 }
 
+// CreateMoreGameSpecificConsoleVariables: Makes the console variables of the tuning numbers in this file (the tail and the molotov calibration, the xenoborg's arm, the gore rate, the marines' skill and falling limit and the like), in a build that has the console's debugging commands. game.cpp calls it when a game starts, after DAVEHOOK_Init.
 void CreateMoreGameSpecificConsoleVariables(void)
 {
 	#if CONSOLE_DEBUGGING_COMMANDS_ACTIVATED

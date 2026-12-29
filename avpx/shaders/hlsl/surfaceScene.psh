@@ -1,5 +1,5 @@
-// A polygon of the level's fixed buffer, drawn into the scene: the same sum as pixel.psh. That one is shader model 2, and a card won't join it to a model 3
-// vertex shader, so this is its twin.
+// surfaceScene.psh: a polygon of the level's fixed buffer, drawn into the scene: the same sum as pixel.psh. That one is shader model 2, and a card won't join it to a model 3
+// vertex shader, so this is its twin. Without it the fixed buffer's walls could not be drawn by surfaceScene.vsh. The vertex half is surfaceScene.vsh.
 struct PS_INPUT
 {
     float4 Diffuse  : COLOR0;
@@ -7,11 +7,13 @@ struct PS_INPUT
     float2 Texture  : TEXCOORD0;
 };
 
+// What this pixel shader gives: the pixel's colour.
 struct PS_OUTPUT
 {
     float4 Color : COLOR0;
 };
 
+// Tex0: the polygon's own picture.
 sampler2D Tex0 : register(s0);
 
 
@@ -19,6 +21,7 @@ sampler2D Tex0 : register(s0);
 // Type: Pixel shader
 // Desc: The texture times the light, and then the highlight added on top
 
+// ps_main: Pixel half of the level's fixed-buffer walls drawn into the scene: the texture times the light plus the highlight, the same sum as pixel.psh (its own twin because a card will not join model 2 to model 3).
 PS_OUTPUT ps_main(in PS_INPUT In)
 {
     PS_OUTPUT Out;

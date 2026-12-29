@@ -1,5 +1,5 @@
 // Where a test copy's window goes, with -dev -windowed: each copy of the game on one PC in a half of the screen of its own, so two can run
-// side by side. Written 2026-11-09 by Melanikus for the AvP port.
+// side by side. Written 2026-11-09 for the AvP port.
 //
 // WHY: two copies on one PC, a host and a joiner, for trying online play by hand. The second can't open its graphics while the first holds
 // the screen in full-screen mode (D3DERR_DEVICELOST), so both open in a window. Each window is placed by a fixed rule, so they never overlap:

@@ -1,8 +1,8 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   temporary text objects are let go automatically when the code using them ends, instead of by hand;
 //   console commands are made by a small function that hands them back (it works the same as before)
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   a command's typed number is read with strtoll and kept to an int, so digits that go on too long can't go wrong
 /*******************************************************************
  *
@@ -40,9 +40,11 @@
 
 /* Internal type definitions ***************************************/
 
+	// A command that calls a function with no argument and nothing given back.
 	class ConsoleCommand_VoidVoid : public ConsoleCommand
 	{
 	public:
+		// ConsoleCommand_VoidVoid::ConsoleCommand_VoidVoid: Makes the command for the function f.
 		ConsoleCommand_VoidVoid
 		(
 			ProjChar* pProjCh_ToUse,
@@ -50,14 +52,18 @@
 			void (*f) (void),
 			bool Cheat = false
 		);
+		// ConsoleCommand_VoidVoid::Execute: Calls the function (defined further down).
 		void Execute(ProjChar* pProjCh_In);
 
 	private:
+		// ConsoleCommand_VoidVoid::theFn: The function this command calls (defined further down).
 		void (*theFn) (void);
 	};
+	// A command that calls a function with a number and nothing given back.
 	class ConsoleCommand_VoidInt : public ConsoleCommand
 	{
 	public:
+		// ConsoleCommand_VoidInt::ConsoleCommand_VoidInt: Makes the command for the function f.
 		ConsoleCommand_VoidInt
 		(
 			ProjChar* pProjCh_ToUse,
@@ -65,13 +71,17 @@
 			void (*f) (int),
 			bool Cheat = false
 		);
+		// ConsoleCommand_VoidInt::Execute: Calls the function with the number typed after the name (defined further down).
 		void Execute(ProjChar* pProjCh_In);
 	private:
+		// ConsoleCommand_VoidInt::theFn: The function this command calls (defined further down).
 		void (*theFn) (int);
 	};
+	// A command that calls a function with no argument and shows the number it gives back.
 	class ConsoleCommand_IntVoid : public ConsoleCommand
 	{
 	public:
+		// ConsoleCommand_IntVoid::ConsoleCommand_IntVoid: Makes the command for the function f.
 		ConsoleCommand_IntVoid
 		(
 			ProjChar* pProjCh_ToUse,
@@ -79,13 +89,17 @@
 			int (*f) (void),
 			bool Cheat = false
 		);
+		// ConsoleCommand_IntVoid::Execute: Calls the function and shows the number it gives (defined further down).
 		void Execute(ProjChar* pProjCh_In);
 	private:
+		// ConsoleCommand_IntVoid::theFn: The function this command calls (defined further down).
 		int (*theFn) (void);
 	};
+	// A command that calls a function with a number and shows the number it gives back.
 	class ConsoleCommand_IntInt : public ConsoleCommand
 	{
 	public:
+		// ConsoleCommand_IntInt::ConsoleCommand_IntInt: Makes the command for the function f.
 		ConsoleCommand_IntInt
 		(
 			ProjChar* pProjCh_ToUse,
@@ -93,13 +107,17 @@
 			int (*f) (int),
 			bool Cheat = false
 		);
+		// ConsoleCommand_IntInt::Execute: Calls the function with the number typed after the name and shows the number it gives (defined further down).
 		void Execute(ProjChar* pProjCh_In);
 	private:
+		// ConsoleCommand_IntInt::theFn: The function this command calls (defined further down).
 		int (*theFn) (int);
 	};
+	// A command that calls a function with the rest of the line as text and nothing given back.
 	class ConsoleCommand_VoidCharP : public ConsoleCommand
 	{
 	public:
+		// ConsoleCommand_VoidCharP::ConsoleCommand_VoidCharP: Makes the command for the function f.
 		ConsoleCommand_VoidCharP
 		(
 			ProjChar* pProjCh_ToUse,
@@ -107,8 +125,10 @@
 			void (*f) (char*),
 			bool Cheat = false
 		);
+		// ConsoleCommand_VoidCharP::Execute: Calls the function with the text typed after the name (defined further down).
 		void Execute(ProjChar* pProjCh_In);
 	private:
+		// ConsoleCommand_VoidCharP::theFn: The function this command calls (defined further down).
 		void (*theFn) (char*);
 	};
 
@@ -312,6 +332,7 @@
 
 }
 
+// ConsoleCommand::Display: Shows the command's name and its help line on the screen.
 void ConsoleCommand :: Display(void) const
 {
 	SCString* pSCString_Temp1 = new SCString("\"");
@@ -346,12 +367,14 @@ ConsoleCommand :: ConsoleCommand
 	List_pConsoleCommand . add_entry(this);
 }
 
+// ConsoleCommand::EchoResult: Shows a number a command gave back on the screen.
 void ConsoleCommand :: EchoResult(int Result)
 {
 	RefHolder<SCString> pSCString_Feedback(new SCString(Result));
 	pSCString_Feedback -> SendToScreen();
 }
 
+// ConsoleCommand::GetArg: Reads the number typed after the name; one that is too long to hold is kept at the largest or smallest the game can hold.
 int ConsoleCommand :: GetArg(ProjChar* pProjCh_Arg)
 {
 	GLOBALASSERT( pProjCh_Arg );
@@ -380,6 +403,7 @@ ConsoleCommand_VoidVoid :: ConsoleCommand_VoidVoid
 	theFn(f)
 {
 }
+// ConsoleCommand_VoidVoid::Execute: Calls the function.
 void ConsoleCommand_VoidVoid :: Execute(ProjChar* pProjCh_In)
 {
 	GLOBALASSERT(theFn);
@@ -404,6 +428,7 @@ ConsoleCommand_VoidInt :: ConsoleCommand_VoidInt
 	theFn(f)
 {
 }
+// ConsoleCommand_VoidInt::Execute: Calls the function with the number typed after the name.
 void ConsoleCommand_VoidInt :: Execute(ProjChar* pProjCh_In)
 {
 	GLOBALASSERT(theFn);
@@ -431,6 +456,7 @@ ConsoleCommand_IntVoid :: ConsoleCommand_IntVoid
 	theFn(f)
 {
 }
+// ConsoleCommand_IntVoid::Execute: Calls the function and shows the number it gives.
 void ConsoleCommand_IntVoid :: Execute(ProjChar* pProjCh_In)
 {
 	GLOBALASSERT(theFn);
@@ -457,6 +483,7 @@ ConsoleCommand_IntInt :: ConsoleCommand_IntInt
 	theFn(f)
 {
 }
+// ConsoleCommand_IntInt::Execute: Calls the function with the number typed after the name and shows the number it gives.
 void ConsoleCommand_IntInt :: Execute(ProjChar* pProjCh_In)
 {
 	GLOBALASSERT(theFn);
@@ -472,6 +499,7 @@ void ConsoleCommand_IntInt :: Execute(ProjChar* pProjCh_In)
 }
 
 
+// ConsoleCommand_VoidCharP::ConsoleCommand_VoidCharP: Makes the command for the function f.
 ConsoleCommand_VoidCharP :: ConsoleCommand_VoidCharP
 (
 	ProjChar* pProjCh_ToUse,
@@ -488,6 +516,7 @@ ConsoleCommand_VoidCharP :: ConsoleCommand_VoidCharP
 	theFn(f)
 {
 }
+// ConsoleCommand_VoidCharP::Execute: Calls the function with the text typed after the name.
 void ConsoleCommand_VoidCharP :: Execute(ProjChar* pProjCh_In)
 {
 	GLOBALASSERT(theFn);

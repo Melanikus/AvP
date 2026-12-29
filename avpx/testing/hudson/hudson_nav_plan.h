@@ -1,4 +1,4 @@
-// Hudson's navigation: the sums, with nothing of the game in them, so that a test can run them. Written 2026-11-05 by Melanikus for the AvP port. hudson_nav.cpp says what navigation is.
+// Hudson's navigation: the sums, with nothing of the game in them, so that a test can run them. Written 2026-11-05 for the AvP port. hudson_nav.cpp says what navigation is.
 //
 // In this game y goes DOWN. So a floor's height gets bigger the lower it is, and a floor faces towards -y.
 
@@ -14,8 +14,11 @@ int const kHudsonNavOneWhole = 65536;
 
 // He isn't getting anywhere if he's stayed within this much of one spot, in millimetres, for this long. A door takes a couple of seconds to open, so this has to be longer than that.
 int const kHudsonNavProgressIsAtLeast = 1000;
+// How long, in the game's units (65536 is a second), he may stay within kHudsonNavProgressIsAtLeast of one spot before he counts as stuck.
 int const kHudsonNavStuckAfter = 5 * kHudsonNavOneWhole;
+// How much nearer, in millimetres, to where he is going he has to get for it to count as getting nearer.
 int const kHudsonNavNearerIsAtLeast = 500;
+// How long, in the game's units, he may go without getting nearer before he counts as not getting anywhere.
 int const kHudsonNavNoNearerAfter = 30 * kHudsonNavOneWhole;
 
 // Which way a surface faces, as how much of it faces up: 65536 is dead level, and 0 is upright.
@@ -38,6 +41,7 @@ struct HudsonNavProgress
 	int timeHere;    // how long he's been within reach of it
 };
 
+// Starts measuring whether he is getting anywhere, from this spot.
 void HudsonNav_StartProgress(HudsonNavProgress *progress, int x, int y, int z);
 
 // Called once a frame with where he is and how long the frame took. True when he's got nowhere for too long. Walking on starts the measuring again from where he's got to.
@@ -51,7 +55,9 @@ struct HudsonNavTowards
 	int timeSinceThen;
 };
 
+// Starts measuring whether he is getting nearer to where he is going, given how far he is from it now.
 void HudsonNav_StartTowards(HudsonNavTowards *towards, int dx, int dy, int dz);
+// Whether he is getting any nearer to where he is going: true when he has not got nearer for kHudsonNavNoNearerAfter. A way round can take him further off for a while, so this is slower than the stuck rule.
 bool HudsonNav_NotGettingNearer(HudsonNavTowards *towards, int dx, int dy, int dz, int frameTime);
 
 // Whether his box has caught on the lip of a stair. In dynamics.cpp a stair is only a step if its top is above the bottom of his box. But a surface counts as touching him from a little further off than that, so if he comes to rest with the
@@ -61,15 +67,18 @@ int const kHudsonNavLipIsUpright = 250;      // the same test as dynamics.cpp us
 int const kHudsonNavLipFacesHim = 32768;     // at least this squarely in the way
 int const kHudsonNavLipIsWithin = 15;        // COLLISION_GRANULARITY is 10, and this is a little more
 
+// Whether his box has caught on the lip of a stair, so that it counts as a wall to him although he is already standing on the next one (see the comment above).
 bool HudsonNav_BoxIsCaughtOnALip(int normalY, int againstHisWay, int floorAhead);
 
 // Whether how far he came down fits how long he was in the air. The game's sum for how fast he's falling can't say: it divides last frame's movement by this frame's time, so one slow frame can make it read four times too fast, and anything
 // else that moves him, such as the game putting him somewhere else, can make it read as anything at all. Time in the air can't be fooled like that: under gravity, the distance is half of gravity times the time squared, and nothing falls
 // further than that. There's room for a frame's rounding, and no more. timeInTheAir is in the game's fixed point, where one second is 65536.
 int const kHudsonNavGravity = 25000;                  // GRAVITY_STRENGTH in dynamics.cpp, in millimetres a second, each second
+// How many times over the distance that gravity allows in the time in the air a fall may measure and still count as real, to leave room for a frame's rounding.
 double const kHudsonNavFallCanBeOverBy = 1.5;
 int const kHudsonNavShortestFatalFall = 5000;         // The game's sum can say a fall this short or shorter kills him, but only because of a slow frame: 8 metres is what really does
 
+// Whether how far he came down fits how long he was in the air, under gravity. The game's own sum for his speed can be fooled by a slow frame or by being put somewhere else; the time in the air cannot.
 bool HudsonNav_ThatWasARealFall(int distanceFallen, int timeInTheAir);
 
 // A guard stops walking when he's about this far from his post, by the rough measure bh_marine.cpp uses. It's 1500 there, and a little more here, so that where he stops always counts as there.
@@ -106,6 +115,7 @@ enum HudsonNavStepKind
 	kHudsonNavStepKillThePlayer
 };
 
+// One step of a route: its kind, the place it is at, and its name.
 struct HudsonNavStep
 {
 	HudsonNavStepKind kind;
@@ -113,18 +123,29 @@ struct HudsonNavStep
 	std::string name;
 };
 
+// The most bytes a route file may have. A longer one is refused whole.
 size_t const kHudsonNavMostRouteBytes = 1024 * 1024;
+// The most steps a route may have.
 size_t const kHudsonNavMostRouteSteps = 4096;
+// The most characters a line of a route may have.
 size_t const kHudsonNavLongestRouteLine = 200;
+// The most characters a step's name may have.
 size_t const kHudsonNavLongestStepName = 80;
 int const kHudsonNavFurthestPlace = 10000000;    // much further from the middle of the world than any level goes, in millimetres
 
+// The words for a refused route: it is longer than any route can be.
 extern const char *const kHudsonNavRouteTooLong;
+// The words for a refused route: it has no steps.
 extern const char *const kHudsonNavRouteEmpty;
+// The words for a refused route: it has more steps than a route can have.
 extern const char *const kHudsonNavRouteTooManySteps;
+// The words for a refused route: a line is longer than a line can be.
 extern const char *const kHudsonNavRouteLineTooLong;
+// The words for a refused route: a line starts with a word that is not one of the step words.
 extern const char *const kHudsonNavRouteUnknownWord;
+// The words for a refused route: a line's place is not three whole numbers within the world.
 extern const char *const kHudsonNavRouteBadNumber;
+// The words for a refused route: a line's name is empty, too long, or has a character a name cannot have.
 extern const char *const kHudsonNavRouteBadName;
 
 // Reads a whole route. Gives back 0 if it's good, and otherwise words saying what's wrong, one of those above. text needn't end in anything: only size says where it ends.
@@ -146,10 +167,15 @@ enum HudsonNavEnding
 
 // What the result file says for each of those, as ended=. A test looks for these exact words, so that a run that ended some other way can't pass it.
 extern const char *const kHudsonNavEndedCrossedTheMap;
+// The words the result file says when he came to the end of the route and the level did not end.
 extern const char *const kHudsonNavEndedLevelDidntEnd;
+// The words the result file says when the level ended before he got to the end of the route.
 extern const char *const kHudsonNavEndedLevelEndedEarly;
+// The words the result file says when the route stopped at a step he cannot do.
 extern const char *const kHudsonNavEndedRouteStoppedShort;
+// The words the result file says when he fell further than a marine can survive.
 extern const char *const kHudsonNavEndedFatalFall;
+// The words the result file says when the player died.
 extern const char *const kHudsonNavEndedPlayerDied;
 
 // Which ending it is, given what happened. A death comes first, so that nothing he did before it can make the run read as a good one, and then whether the game says the level is over.
@@ -173,6 +199,7 @@ enum HudsonNavRayKind
 
 // normalY is which way the surface it hit faces, from -65536 to 65536. A surface that faces up has a normalY below zero.
 HudsonNavRayKind HudsonNav_ReadRay(bool hitSomething, bool hitADoor, int normalY);
+// The word for a kind of ray result, as the logs say it.
 const char *HudsonNav_RayWord(HudsonNavRayKind kind);
 
 // A flat direction turned to his right by this many eighths of a full turn. x is to the right and z straight ahead, so turning 0,1 by 2 eighths gives 1,0. Any whole number of eighths will do.

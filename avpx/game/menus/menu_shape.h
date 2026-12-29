@@ -1,5 +1,5 @@
-// How the menus are drawn on a screen wider than 4:3. Written 2026-11-10 by Melanikus for the AvP port, at the owner's word on Hudson's
-// pictures of three looks: "True shape, starfield full width", then "Yes, make it the default".
+// How the menus are drawn on a screen wider than 4:3. Written 2026-11-10 for the AvP port, chosen from Hudson's
+// pictures of three looks: true shape with the starfield the full width, made the default.
 //
 // The menus are drawn on a grid 640 wide and 480 high, which is 4:3. Until 2026-11-10 that grid was stretched to fill the screen, so on a
 // 16:9 screen every letter came out a third wider than it's tall. Now, on a screen wider than 4:3, the grid keeps one scale both ways, in

@@ -1,4 +1,4 @@
-// Written 2026-11-04 by Melanikus for the AvP port.
+// Written 2026-11-04 for the AvP port.
 //
 // Finding the sound inside a WAV file, and reading and checking its header (added 2026-11-27, A WAV'S HEADER below). It sits in its own small
 // file so that tests/wav_chunks_test.cpp can run the same code the game runs, without needing the rest of the sound system.
@@ -39,7 +39,7 @@ inline bool FindWavDataChunk(FileStream &stream)
 }
 
 /*
-	A WAV'S HEADER. (Added 2026-11-27 by Melanikus (Drake) for the AvP port; Tao 1 and 3.) A sound in a mod, or in a sound bank, is hostile input as a
+	A WAV'S HEADER. (Added 2026-11-27 for the AvP port; Tao 1 and 3.) A sound in a mod, or in a sound bank, is hostile input as a
 	level is, and each loader used to take the header as it came:
 	- the format tag wasn't looked at, so sound that isn't plain PCM was handed on as if it were;
 	- channels and sample sizes other than the ones the game plays reached an assert (GetALFormat), and so did an 18-byte format with extra bytes in it;
@@ -56,6 +56,7 @@ inline bool FindWavDataChunk(FileStream &stream)
 // The slowest and fastest a sound may play, in samples a second: the sound system's own limits (FREQUENCY_MINPLAT and FREQUENCY_MAXPLAT in
 // psndplat.h; openal_audio.cpp checks that they stay the same)
 uint32_t const kWavSlowestRate = 100;
+// The highest sample rate a WAV may say it has, in samples a second.
 uint32_t const kWavFastestRate = 100000;
 
 // What a WAV's format chunk says: the 16 bytes every one has

@@ -277,6 +277,19 @@ static void TestBadPlans()
 	// Drake's MUST 1 on f3b96f12: class= and listplace= start a skirmish, which the game plays as a network game (AvP.Network = I_Host), so it saves none
 	Refused("-hudson level=invasion frames=5 gun=1 class=shotgun save=5", kHudsonRefusedSaveInASkirmish);
 	Refused("-hudson level=a frames=1 listplace=13 save=5", kHudsonRefusedSaveInASkirmish);
+	// loadatstart= (added 2026-12-29): the save an EARLIER run made is loaded at the first frame; only yes, once, alone of the other saves and loads, and in single player
+	Refused("-hudson level=a frames=1 loadatstart=no", kHudsonRefusedLoadAtStartNotYes);
+	Refused("-hudson level=a frames=1 loadatstart=1", kHudsonRefusedLoadAtStartNotYes);
+	Refused("-hudson level=a frames=1 loadatstart=", kHudsonRefusedLoadAtStartNotYes);
+	Refused("-hudson level=a frames=1 loadatstart=yes loadatstart=yes", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 save=5 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=a frames=1 loadat=9 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=a frames=1 save=5 loadat=9 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=a frames=1 save=5 loadat=9 saveafterload=5 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=a frames=1 restartat=5 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=invasion frames=5 machine=shared net=host loadatstart=yes", kHudsonRefusedLoadAtStartInAGame);
+	Refused("-hudson level=invasion frames=5 gun=1 class=shotgun loadatstart=yes", kHudsonRefusedLoadAtStartInAGame);
+	Refused("-hudson level=a frames=1 listplace=13 loadatstart=yes", kHudsonRefusedLoadAtStartInAGame);
 	Refused("-hudson level=a frames=1 levelfilms=no", kHudsonRefusedLevelFilmsNotYes);
 	Refused("-hudson level=a frames=1 levelfilms=yes levelfilms=yes", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 levelfilms=yes filmskip=0", kHudsonRefusedFilmSkipNotANumber);
@@ -515,6 +528,21 @@ static void TestBadPlans()
 	Refused("-hudson level=derelict frames=5 custommap=My_map menuread=", kHudsonRefusedMenuReadValue);
 	Refused("-hudson level=derelict frames=5 menuread=all", kHudsonRefusedMenuReadWithoutCustomMap);
 	Refused("-hudson level=derelict frames=5 custommap=My_map menuread=all menuread=all", kHudsonRefusedAskedTwice);
+
+	// mapstarts=any (2026-12-23): custommap= may name a map with multiplayer starts
+	{
+		HudsonPlan plan;
+
+		Check(HudsonPlan_Read("-hudson level=derelict frames=5 custommap=My_map mapstarts=any", &plan) == 0 && plan.mapStartsAny && strcmp(plan.customMap, "My_map") == 0,
+			"mapstarts=any with custommap=: the map may be one with multiplayer starts");
+		Check(HudsonPlan_Read("-hudson level=derelict frames=5 custommap=My_map", &plan) == 0 && !plan.mapStartsAny, "and without the word it may not");
+	}
+
+	Refused("-hudson level=derelict frames=5 custommap=My_map mapstarts=yes", kHudsonRefusedMapStartsValue);
+	Refused("-hudson level=derelict frames=5 custommap=My_map mapstarts=", kHudsonRefusedMapStartsValue);
+	Refused("-hudson level=derelict frames=5 custommap=My_map mapstarts=anything", kHudsonRefusedMapStartsValue);
+	Refused("-hudson level=derelict frames=5 mapstarts=any", kHudsonRefusedMapStartsWithoutCustomMap);
+	Refused("-hudson level=derelict frames=5 custommap=My_map mapstarts=any mapstarts=any", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=derelict frames=5 levelstart=9", kHudsonRefusedLevelStart);
 	Refused("-hudson level=derelict frames=5 levelstart=601", kHudsonRefusedLevelStart);
 	Refused("-hudson level=derelict frames=5 levelstart=0", kHudsonRefusedLevelStart);
@@ -561,6 +589,9 @@ static void TestBadPlans()
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 loadat=9 saveafterload=5", &plan) == 0 && plan.saveAfterLoadSeconds == 5,
 			"saveafterload= goes with save= and loadat=, and is read");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 loadat=9", &plan) == 0 && plan.saveAfterLoadSeconds == 0, "without saveafterload= there is no second save");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 loadatstart=yes", &plan) == 0 && plan.loadAtStart && plan.loadAtSeconds == 0 && plan.saveAtSeconds == 0, "loadatstart=yes is read, alone: no seconds of its own");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 custommap=My_map mapstarts=any loadatstart=yes", &plan) == 0 && plan.loadAtStart, "loadatstart=yes goes with a custom map");
+		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && !plan.loadAtStart, "a run loads nothing at its start unless asked");
 		// save= (Frost 2026-11-23, Bishop 2's card for #294's Hudson round): the game saved as the console's QUICKSAVE saves it, that many seconds in
 		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && plan.saveAtSeconds == 0, "a run saves nothing unless asked");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5", &plan) == 0 && plan.saveAtSeconds == 5, "save= is read");
@@ -1291,10 +1322,109 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkto=4,5,6", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 rooms=1 combat=alien walkfrom=1,2,3 walkto=4,5,6", kHudsonRefusedWalkNotAlone);
 	Refused("-hudson level=a frames=1 rooms=1 walkfrom=1,2,3 walkto=4,5,6", kHudsonRefusedWalkNotAlone);
+	// holdat= (added 2026-12-29): a hold is a walk that never walks: he's put at holdat= and held there, with what a walk does once he's there
+	Check(HudsonPlan_Read("-hudson level=a frames=1 holdat=1,2,3", &plan) == 0 && plan.holdSaid && plan.walkSaid && !plan.holdOnCeiling
+		&& plan.walkFromX == 1 && plan.walkFromY == 2 && plan.walkFromZ == 3 && plan.walkToX == 1 && plan.walkToY == 2 && plan.walkToZ == 3,
+		"holdat= is read as a walk from that place to the same place, and held");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && !plan.holdSaid, "and a walk is no hold");
+	Refused("-hudson level=a frames=1 holdat=1,2,3 walkfrom=4,5,6 walkto=7,8,9", kHudsonRefusedHoldWithWalk);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 walkto=7,8,9", kHudsonRefusedHoldWithWalk);
+	Refused("-hudson level=a frames=1 holdat=1,2", kHudsonRefusedWalkPlaceNotThreeNumbers);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 holdat=1,2,3", kHudsonRefusedAskedTwice);
+	Check(HudsonPlan_Read("-hudson level=a frames=3000 seconds=60 holdat=1,2,3 lookat=4,5,6 walklook=30 walkwait=10 still=yes record=pictures", &plan) == 0 && plan.holdSaid
+		&& plan.lookAtSaid && plan.walkLookSeconds == 30 && plan.walkWaitSeconds == 10 && plan.still && plan.pictures,
+		"a hold takes the words a walk takes once he's there: lookat=, walklook=, walkwait=, still= and its pictures");
+	Refused("-hudson level=a frames=1 rooms=1 holdat=1,2,3", kHudsonRefusedWalkNotAlone);
+	Check(HudsonPlan_Read("-hudson level=a frames=2400 seconds=40 holdat=1,2,3 walkwait=10 walklook=30", &plan) == 0, "a hold walks for no time, so its wait and its look are all the run needs");
+	Check(HudsonPlan_Read("-hudson level=a frames=2400 seconds=40 walkfrom=1,2,3 walkto=4,5,6 walkwait=10 walklook=30", &plan) != 0, "where a walk of up to 30 s needs more");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 holdat=1,2,3 species=alien", &plan) == 0 && plan.playAsAlien, "a hold can be an alien's");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 holdat=1,2,3 species=predator", &plan) == 0 && plan.playAsPredator, "or a Predator's");
+	Refused("-hudson level=a frames=1 species=alien", kHudsonRefusedSpeciesWithoutGun);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 holdat=1,2,3 species=alien holdon=ceiling", &plan) == 0 && plan.holdOnCeiling, "an alien can be held on a ceiling");
+	Refused("-hudson level=a frames=1 holdon=ceiling species=alien", kHudsonRefusedHoldOnWithoutHold);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 holdon=ceiling", kHudsonRefusedHoldOnNotAlien);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 species=predator holdon=ceiling", kHudsonRefusedHoldOnNotAlien);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 species=alien holdon=floor", kHudsonRefusedHoldOn);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 species=alien holdon=ceiling holdon=ceiling", kHudsonRefusedAskedTwice);
 	// walklook=: how long he looks once he's there (added 2026-12-05 for the AvP port)
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=60", &plan) == 0 && plan.walkLookSeconds == 60, "he can look for longer once he's there");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=6", &plan) == 0 && plan.walkLookSeconds == 6, "as short as the 6 seconds of before");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && plan.walkLookSeconds == 0, "and with nothing said, the 6 seconds of before");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=30", &plan) == 0 && plan.walkBurst == 30, "a row of pictures every 200 ms: up to 30");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=31", &plan) != 0, "but not 31");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkburst=5", &plan) != 0, "nor without record=pictures");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 record=pictures walkburst=5", &plan) != 0, "nor without a walk");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkmark=yes", &plan) == 0 && plan.walkMark, "walkmark=yes presses the mark key once he has walked");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkmark=no", &plan) != 0 && HudsonPlan_Read("-hudson level=a frames=1 walkmark=yes", &plan) != 0, "walkmark= says only yes, and needs a walk");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkburststep=100", &plan) == 0 && plan.walkBurstStepMs == 100, "a step between them of 100 ms");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkburststep=10", &plan) != 0, "but not under 50");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburststep=100", &plan) != 0, "nor without walkburst");
+	// walkdwell=: the walk's first picture waits this many seconds after he gets there; 0 or no word is today's
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=60", &plan) == 0 && plan.walkDwellSeconds == 60, "the first picture can wait 60 seconds");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures", &plan) == 0 && plan.walkDwellSeconds == 0 && !plan.walkDwellSaid, "with no word there is no dwell, as before");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=0", &plan) == 0 && plan.walkDwellSeconds == 0 && plan.walkDwellSaid, "walkdwell=0 is the same as no word");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkdwell=0", &plan) == 0 && plan.walkDwellSeconds == 0, "and 0 asks nothing of the walk, so it can stand alone");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=1 walklook=11", &plan) == 0 && plan.walkDwellSeconds == 1, "as short as 1 second");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=595 walklook=600", &plan) == 0 && plan.walkDwellSeconds == 595, "a long dwell with a look that ends after the pictures");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=600", &plan) == 0 && plan.walkDwellSeconds == 600, "600 is the most, with no walklook= to end the run early");
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=601", kHudsonRefusedWalkDwellNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=-5", kHudsonRefusedWalkDwellNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=ten", kHudsonRefusedWalkDwellNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=2.5", kHudsonRefusedWalkDwellNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=", kHudsonRefusedWalkDwellNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=1000000000", kHudsonRefusedWalkDwellNotANumber);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=10 walkdwell=10", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=0 walkdwell=10", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkdwell=10", kHudsonRefusedWalkDwellWithoutWalk);
+	Refused("-hudson level=a frames=1 rooms=1 record=pictures walkdwell=10", kHudsonRefusedWalkDwellWithoutWalk);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=10 looksun=90", kHudsonRefusedWalkDwellWithLookSun);
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=60 walklook=64", kHudsonRefusedWalkDwellPastLook);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkdwell=60 walklook=65", &plan) == 0, "the two pictures (the last 5 s after the first's start) fit in a look of 65 s after 60");
+	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkburststep=1000 walkdwell=60 walklook=63", kHudsonRefusedWalkDwellPastLook);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkburststep=1000 walkdwell=60 walklook=64", &plan) == 0, "a row of 5 pictures a second apart ends 4 s after its first: 64 is enough");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 record=pictures walkburst=5 walkdwell=60 walklook=61", &plan) == 0, "a row's default 200 ms step: 5 pictures end 0.8 s after the first, 61 is enough");
+
+	// walkwait=: the walk starts this many seconds after the level starts, not 3. A hidden walk can wait N seconds after the level starts before the marine moves, so he walks through water that has had time to stand
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190", &plan) == 0 && plan.walkWaitSeconds == 190 && plan.walkWaitSaid, "the walk can wait 190 seconds");
+	Check(HudsonPlan_WalkStartsAfterMs(&plan) == 190000, "and starts at 190 seconds, not at 3");
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && !plan.walkWaitSaid && plan.walkWaitSeconds == 0 && HudsonPlan_WalkStartsAfterMs(&plan) == 3000, "with no word the walk starts at 3000 ms, as before");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 seconds=10 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && HudsonPlan_WalkStartsAfterMs(&plan) == 3000, "and a short plan with no word is not held to anything new");
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=0", &plan) == 0 && plan.walkWaitSaid && HudsonPlan_WalkStartsAfterMs(&plan) == 0, "walkwait=0 starts the walk at once");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkwait=0", &plan) == 0, "and asks nothing of a short run");
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=600 seconds=700", &plan) == 0 && plan.walkWaitSeconds == 600 && HudsonPlan_WalkStartsAfterMs(&plan) == 600000, "600 is the most");
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=601", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=-1", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=2.5", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=abc", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=", kHudsonRefusedWalkWaitNotANumber);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=1000000000", kHudsonRefusedWalkWaitNotANumber);
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=abc", &plan) != 0 && plan.walkWaitSeconds == 0 && !plan.walkWaitSaid && HudsonPlan_WalkStartsAfterMs(&plan) == 3000, "a refused number leaves the walk its 3 seconds");
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=10 walkwait=10", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=0 walkwait=10", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=100000 walkwait=10", kHudsonRefusedWalkWaitWithoutWalk);
+	Refused("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=10 dieat=30", kHudsonRefusedWalkWaitWithDieAt);
+	// the run has to be long enough for the wait, a walk of up to 30 s and the look: 190 + 30 + 6 (no walklook=, no dwell) = 226
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 seconds=226", &plan) == 0, "226 seconds hold 190 s of wait, 30 of walk and 6 of looking");
+	{
+		const char *const got = HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 seconds=225", &plan);
+		Check(got != 0 && strstr(got, "walkwait= 190 s") && strstr(got, "a walk of up to 30 s") && strstr(got, "6 s of looking") && strstr(got, "take 226 s") && strstr(got, "seconds= is 225") && strstr(got, "at least 226"), "one second short is refused, with the wait, the walk, the look, the total and seconds= said");
+	}
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 walklook=20 seconds=240", &plan) == 0, "with walklook= 20 the total is 240, and 240 seconds hold it");
+	{
+		const char *const got = HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 walklook=20 seconds=239", &plan);
+		Check(got != 0 && strstr(got, "20 s of looking") && strstr(got, "take 240 s") && strstr(got, "seconds= is 239"), "and 239 do not");
+	}
+	Check(HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 record=pictures walkburst=12 walkburststep=1000 seconds=233", &plan) == 0, "a row of 12 pictures a second apart looks 12 + 1 s: 190 + 30 + 13 = 233");
+	{
+		const char *const got = HudsonPlan_Read("-hudson level=a frames=100000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190 record=pictures walkburst=12 walkburststep=1000 seconds=232", &plan);
+		Check(got != 0 && strstr(got, "13 s of looking") && strstr(got, "take 233 s"), "and 232 do not");
+	}
+	{
+		const char *const got = HudsonPlan_Read("-hudson level=a frames=1000 walkfrom=1,2,3 walkto=4,5,6 walkwait=190", &plan);
+		Check(got != 0 && strstr(got, "frames= is 1000") && strstr(got, "13560 frames at 60 a second"), "frames= under the total at 60 a second is refused, with its numbers: 226 s is 13560 frames");
+	}
+	Check(HudsonPlan_Read("-hudson level=a frames=13560 walkfrom=1,2,3 walkto=4,5,6 walkwait=190", &plan) == 0, "13560 frames hold it");
+	Check(HudsonPlan_Read("-hudson level=a frames=2000 fps=uncapped walkfrom=1,2,3 walkto=4,5,6 walkwait=190", &plan) == 0, "an uncapped run says nothing of frames a second, so only seconds= is held");
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=5", kHudsonRefusedWalkLookNotANumber);
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=601", kHudsonRefusedWalkLookNotANumber);
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=ten", kHudsonRefusedWalkLookNotANumber);
@@ -1555,6 +1685,28 @@ static bool ComesBefore(const std::string &text, const char *first, const char *
 	return one != std::string::npos && two != std::string::npos && one < two;
 }
 
+// A HOLD IN THE GAME (holdat=, holdon=ceiling; hudson.cpp A HOLD), read from the code: the custom maps page takes the run's species before its Start is pressed,
+// the put and every frame of a hold hold him, and the camera's tidy of his turn is left out for an alien on a ceiling, whose turn the game's wall-walk turns over
+static void TestTheHoldInTheGame()
+{
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
+	std::string const page = Between(menus, "static void ShowTheCustomMapsPageForHudsonRun(void)", "// The page's own Start row, pressed the way a player does");
+	std::string const camera = Between(hudson, "void Hudson_PointTheCamera(VECTORCH *place, MATRIXCH *turn)", "bool Hudson_KeepsStill(STRATEGYBLOCK *block)");
+	std::string const walk = Between(hudson, "static void WalkHim(PLAYER_STATUS *status)", "void Hudson_NetInput(void *playerStatus)");
+
+	Check(page.find("CustomMapSpecies = Hudson_PlayAsAlien() ? 2 : Hudson_PlayAsPredator() ? 1 : 0;") != std::string::npos,
+		"a custommap= run's species= is the page's own species row, before its Start is pressed (else it played as a marine)");
+	Check(ComesBefore(camera, "if (!(plan.holdSaid && plan.holdOnCeiling))", "HudsonNav_TidyHisTurn(marine);"),
+		"the camera's tidy of his turn is left out for an alien held on a ceiling (it made him upright, his eye over his body)");
+	Check(walk.find("HoldHim(status, me, true, 0);") != std::string::npos && walk.find("HoldHim(status, me, false, now - walkStageSince);") != std::string::npos,
+		"a hold holds him at the put and every frame after it");
+	Check(hudson.find("status->Mvt_InputRequests.Flags.Rqst_Crouch = CrouchIsToggleKey ? 0 : 1;") != std::string::npos,
+		"the ceiling hold asks the crouch as the player's toggle-crouch setting reads it (with it on, a crouch held every frame is a press to stand up)");
+	Check(hudson.find("the game moved him at most %d mm across and %d mm up or down before he was put back") != std::string::npos,
+		"the hold's line says how far the game moved him before each put-back, so a hold the game would lose says so");
+}
+
 static void TestTheRealGame()
 {
 	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
@@ -1674,6 +1826,8 @@ static void TestTheRealGame()
 		Check(Has(watchCode, "_snprintf(what, sizeof(what) - 1, \"watch-second-%03d\", seconds);\n\t\t\tAskForAFightPicture(what);"), "SOURCE: named by its second");
 		Check(ComesBefore(watchCode, "hudson: a run starts: level %s", "hudson: the shoulder lamp is off in this run, as it is unless a run asks"), "SOURCE: every run's log says whether the lamp is on, as it starts");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($WatchFrom) { $arguments += \" watchfrom=$WatchFrom\" }"), "SOURCE: the script can ask for watchfrom=");
+		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "if ($MapStartsAny) { $arguments += \" mapstarts=any\" }"), "SOURCE: the script can ask for mapstarts=any (its switch -MapStartsAny, with -CustomMap)");
+		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "-notmatch '^-render[a-z]+(=(-?\\d+(\\.\\d+)?(,-?\\d+(\\.\\d+)?)*|[a-z]+(,[a-z]+)*))?"), "SOURCE: a render switch's numbers may be negative and may have a decimal point, as -rendersnowprobe=-222,31505 and -rendercardroughness=0.013 need");
 		Check(Has(watchCode, "ShoulderLamp_SetSpotSize(plan.lampSizeHundredths / 100.0);"), "SOURCE: lampsize= sets the lamp's spot");
 		Check(Has(watchCode, "int const lampSize = (int)(ShoulderLamp_SpotSize() * 100.0 + 0.5);"), "SOURCE: and the result says the size the lamp really had, in hundredths, the same in any language");
 		Check(Has(watchCode, "\tDieIfItIsTime();\n\tFollowTheNamedThing();"), "SOURCE: follow= is looked at every frame");
@@ -1704,6 +1858,27 @@ static void TestTheRealGame()
 		Check(Has(slotFileCode, "if (*letter == '\\\\' || *letter == '/')\n\t\t{\n\t\t\tlastPart = letter + 1;"), "SOURCE: the save's name in the result is what comes after the last \\ or /");
 		Check(Has(watchCode, "static const char *saveSaid = \"not-yet\";") && !Has(watchCode, "not-asked"), "SOURCE: a run that ends before save='s time says not-yet");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "not-yet"), "SOURCE: and -SaveAt's help lists it");
+		// loadatstart= (added 2026-12-29): the load of the first slot is asked at the run's first call, with no seconds to wait, by the same stages and the same load= answer as loadat=
+		{
+			std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+			std::string::size_type const from = hudson.find("static void LoadIfItIsTime()");
+			std::string::size_type const to = from == std::string::npos ? std::string::npos : hudson.find("\n}", from);
+			std::string const loadCode = to == std::string::npos ? std::string() : hudson.substr(from, to - from);
+
+			Check(!loadCode.empty() && Has(loadCode, "if ((plan.loadAtSeconds == 0 && !plan.loadAtStart) || stage == 2)"), "SOURCE: LoadIfItIsTime works for loadatstart= as for loadat=");
+			Check(Has(loadCode, "if (!plan.loadAtStart && now - started < (DWORD)plan.loadAtSeconds * 1000)"), "SOURCE: and waits for no seconds when it is loadatstart=");
+			Check(Has(loadCode, "(loadatstart=)"), "SOURCE: and its log line says which word asked");
+			Check(Has(hudson, "if (plan.loadAtSeconds != 0 || plan.loadAtStart)\n\t\t{\n\t\t\tfprintf(file, \"load=%s\\n\", loadSaid);"), "SOURCE: the result says load= for loadatstart= too");
+			std::string const script = ReadSourceFile("tools/hudson/run-hudson.ps1");
+			std::string::size_type const clear = script.find("$refusal = Clear-HudsonRunFolder $folder");
+			std::string::size_type const copy = script.find("Copy-Item -LiteralPath $LoadSaveFile");
+			std::string::size_type const start = script.find("$arguments += \" loadatstart=yes\"");
+
+			Check(Has(script, "[string]$LoadSaveFile = ''"), "SOURCE: run-hudson.ps1 takes -LoadSaveFile");
+			Check(clear != std::string::npos && copy != std::string::npos && clear < copy, "SOURCE: and copies the save in AFTER the run folder is cleared");
+			Check(start != std::string::npos && Has(script, "if ($LoadSaveFile) { $arguments += \" loadatstart=yes\" }"), "SOURCE: and puts the word on the command line only through -LoadSaveFile");
+			Check(Has(script, "-LoadSaveFile takes a plain file") && Has(script, "-LoadSaveFile can't go with"), "SOURCE: and refuses a link, a folder, a wrong name, and the other save and load words");
+		}
 		// saveafterload= (added 2026-12-22): looked at every frame after loadat=; a second save into the SECOND slot, its own file, never over save='s; only after a
 		// load that ended well; its file looked at as save='s is; the result says what came of it; the script asks for it and keeps its file with the run
 		std::string const afterCode = Between(watchCode, "static void SaveAfterLoadIfItIsTime()", "\n}\n");
@@ -1725,6 +1900,8 @@ static void TestTheRealGame()
 		Check(Has(Between(watchCode, "bool Hudson_PressesAKeyAfterHeDied()", "\n}\n"), "if (pressedThisTime || now - sawHimOutAt < 3000)"), "SOURCE: one key press each time he goes out");
 		Check(Has(Between(watchCode, "bool Hudson_PressesAKeyAfterHeDied()", "\n}\n"), "if (lastAsked == 0 || now - lastAsked > 1000)\n\t{\n\t\tsawHimOutAt = now;\n\t\tpressedThisTime = false;"), "SOURCE: and a gap in the asking is a new time out");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "if (walkMayStartAt == 0 && plan.dieAtSeconds == 0)"), "SOURCE: which is soon after the start without dieat=");
+		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "(DWORD)HudsonPlan_WalkStartsAfterMs(&plan)"), "SOURCE: and the walk's wait is the plan's own, 3 seconds or walkwait=");
+		Check(!Has(watchCode, "kWalkWaitAfterAStart") && Has(watchCode, "static const DWORD kWalkLongest = (DWORD)kHudsonWalkLongestMs;"), "SOURCE: the 3 seconds are the plan's number and the longest walk is the plan's too, not a second copy");
 		Check(Has(watchCode, "if (plan.walkSaid && plan.dieAtSeconds != 0)\n\t{\n\t\twalkMayStartAt = Platform_TickCount() + 3000;"), "SOURCE: and after the restart with it");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? \"middle\" : \"2s\");"), "SOURCE: a picture 2 seconds after he gets there, or at the middle of a look at the sun");
 		Check(Has(Between(watchCode, "static void WalkHim(PLAYER_STATUS *status)", "\n}\n"), "_snprintf(walkPictureName, sizeof(walkPictureName) - 1, sunLook ? \"low\" : \"5s\");"), "SOURCE: and 5, or with the sun low");
@@ -1863,6 +2040,8 @@ static void TestTheRealGame()
 	Check(!Has(Between(hudson, "static void WriteResult(const char *howItEnded, int code)", "static void EndAtOnce("), "LightingReallyDrawn"), "and never where the watchdog can be writing the result");
 	Check(Has(Between(hudson, "void Hudson_EndOfFrame()", "void Hudson_StopIfTheGameWantsToAsk"), "if (done == 1 && !GotTheModeItAskedFor())"), "a run that can't have the mode it asked for ends on its first frame");
 	Check(Has(Between(hudson, "static bool GotTheModeItAskedFor()", "void Hudson_TakePictureIfDue()"), "plan.lighting == kHudsonLightingAsItIs ||"), "and one that didn't ask doesn't mind");
+	Check(Has(Between(hudson, "void Hudson_EndOfFrame()", "void Hudson_StopIfTheGameWantsToAsk"), "\"hudson: the level's first frame is drawn %.1f s after the run started\", (double)(Platform_TickCount() - startedAt) / 1000.0"),
+		"the level's first frame says how long after the run's start it came, so a level's start is measured in all");
 
 	std::string const settingMode = Between(hudson, "void Hudson_SetTheMode()", "static bool GotTheModeItAskedFor()");
 
@@ -3116,6 +3295,30 @@ static void CheckLanesWord()
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 wireframe=yes", &plan) == 0 && plan.viewWireframe && !plan.viewNormals, "or the wireframe, with or without play");
 	Check(HudsonPlan_Read("-hudson level=genshd1 frames=90000 lanes=watch play=yes", &plan) == 0 && !plan.viewNormals && !plan.viewWireframe, "and has neither unless it asks");
 	Refused("-hudson level=genshd1 frames=9000 normals=no", kHudsonRefusedNormalsNotYes);
+
+	// asplayer=yes: a run that plays as a player's game after its start. The gate itself is the first block's rows ("-hudson without -dev asks for no run"), unchanged
+	Check(HudsonPlan_Read("-hudson level=genshd1 frames=9000 asplayer=yes", &plan) == 0 && plan.asPlayer, "a run can play as a player's game after its start (asplayer=yes)");
+	Check(HudsonPlan_Read("-hudson level=genshd1 frames=9000", &plan) == 0 && !plan.asPlayer, "and plays with -dev unless it asks");
+	Refused("-hudson level=genshd1 frames=9000 asplayer=no", kHudsonRefusedAsPlayerNotYes);
+	Refused("-hudson level=genshd1 frames=9000 asplayer=yes asplayer=yes", kHudsonRefusedAskedTwice);
+	Check(!HudsonPlan_IsAskedFor("-hudson level=genshd1 frames=9000 asplayer=yes"), "asplayer opens no run without -dev: the gate is the same");
+	Refused("-hudson level=genshd1 frames=9000 lanes=watch play=yes asplayer=yes normals=yes", kHudsonRefusedAsPlayerWithDebugView);
+	Refused("-hudson level=genshd1 frames=9000 asplayer=yes wireframe=yes", kHudsonRefusedAsPlayerWithDebugView);
+	Refused("-hudson level=genshd1 frames=9000 asplayer=yes normalcolours=yes", kHudsonRefusedAsPlayerWithDebugView);
+	Check(HudsonPlan_Read("-hudson level=genshd1 frames=9000 asplayer=yes devkeytry=yes", &plan) == 0 && plan.asPlayer && plan.devKeyTry, "devkeytry=yes beside it, for the proof");
+	Check(HudsonPlan_Read("-hudson level=genshd1 frames=9000 devkeytry=yes", &plan) == 0 && plan.devKeyTry && !plan.asPlayer, "and alone, for the control");
+	Refused("-hudson level=genshd1 frames=9000 devkeytry=no", kHudsonRefusedDevKeyTryNotYes);
+	Refused("-hudson level=genshd1 frames=9000 devkeytry=yes devkeytry=yes", kHudsonRefusedAskedTwice);
+	{
+		std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp"), driver = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+
+		Check(CountOf(winmain, "Hudson_AsPlayer()") == 1 && Has(winmain, "\t\tDevMode = 0;   // asplayer: a player's game from here"), "SOURCE: one place reads it, and it puts DevMode to 0");
+		Check(ComesBefore(winmain, "devNumber(\"-shadowcasters=\")", "if (Hudson_AsPlayer())") && ComesBefore(winmain, "if (Hudson_AsPlayer())", "CommandLineHasWord(command_line, \"-intro\")"),
+			"SOURCE: after the start's last -dev word is read, and before the menus or a level");
+		Check(Has(winmain, "the launch words the start read with -dev:"), "SOURCE: and the log names the launch words the start read with -dev");
+		Check(!Has(driver, "DevMode =") && !Has(driver, "extern int DevMode"), "SOURCE: the driver itself neither reads nor sets DevMode: its gate is the command line");
+		Check(Has(driver, "DebouncedKeyboardInput[KEY_F7] = 1;") && ComesBefore(driver, "void Hudson_NetInput(void *playerStatus)", "DebouncedKeyboardInput[KEY_F7] = 1;"), "SOURCE: devkeytry presses F7 in the frame's own input");
+	}
 	Refused("-hudson level=genshd1 frames=9000 wireframe=on", kHudsonRefusedWireframeNotYes);
 	Refused("-hudson level=genshd1 frames=9000 normals=yes normals=yes", kHudsonRefusedAskedTwice);
 	Check(Has(ReadSourceFile("avpx/testing/hudson/hudson.cpp"), "DebugView_Set(plan.viewNormals, plan.viewNormalColours, plan.viewWireframe);"), "the run sets the views before any level");
@@ -3365,7 +3568,7 @@ static void TestEachAliensOwnBlows()
 
 	Check(Has(nearCode, "\t\t\t\t\tHudson_AlienStrikes(sbPtr);\n\n\t\t\t\t\tif (alienStatusPointer->Target->SBdptr->HModelControlBlock) {")
 		&& Has(nearCode, "\t\t\t\t\t}\n\n\t\t\t\t\tHudson_AlienStrikes(NULL);\n")
-		&& Has(nearCode, "\t\t\t\t\tHudson_AlienStrikes(sbPtr);   // Hudson's runs only, as above (added 2026-11-11 by Melanikus (Third))\n\t\t\t\t\tCauseDamageToObject(alienStatusPointer->Target,"),
+		&& Has(nearCode, "\t\t\t\t\tHudson_AlienStrikes(sbPtr);   // Hudson's runs only, as above (added 2026-11-11)\n\t\t\t\t\tCauseDamageToObject(alienStatusPointer->Target,"),
 		"both of an alien's claws say which alien it is, just before the damage, and clear it just after");
 	Check(Has(strikes, "\n{\n\tif (!HudsonRunIsOn)\n\t{\n\t\treturn;\n\t}\n\n\tstrikingAlien = alien;"),
 		"which alien a claw is is kept only in a run, and nothing else is done with it there");
@@ -3441,6 +3644,7 @@ int main()
 	CheckStockWord();
 	TestTheGridInTheGame();
 	TestEachAliensOwnBlows();
+	TestTheHoldInTheGame();
 	printf("What a Hudson run has been asked to do:\n");
 
 	TestWhoAsked();

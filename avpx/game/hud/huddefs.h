@@ -25,6 +25,7 @@
 #define MOTIONTRACKER_MAXBLIPS				10
 #define MOTIONTRACKER_SMALLESTSCANLINESIZE	2200
 
+// One blip on the motion tracker: where it is (X and Y) and how bright.
 typedef struct
 {
 	int X;
@@ -107,6 +108,7 @@ enum PREDATOR_HUD_DIGIT
 	MAX_NO_OF_PREDATOR_HUD_DIGITS
 };
 
+// The digits on the alien's HUD: the units, tens and hundreds of its health, and the number of them.
 enum ALIEN_HUD_DIGIT
 {
     ALIEN_HUD_HEALTH_UNITS,
@@ -116,8 +118,10 @@ enum ALIEN_HUD_DIGIT
 	MAX_NO_OF_ALIEN_HUD_DIGITS
 };
 
+// Defined in hud.cpp: the value (0 to 9) each digit of the HUD shows this frame, indexed by the digit's number; hud.cpp fills it in.
 extern char ValueOfHUDDigit[];
 
+// The shapes a gunsight can have: a crosshair, a green box, a red box and a red diamond, and the number of them.
 enum GUNSIGHT_SHAPE
 {
 	GUNSIGHT_CROSSHAIR=0,
@@ -128,6 +132,7 @@ enum GUNSIGHT_SHAPE
     MAX_NO_OF_GUNSIGHT_SHAPES
 };
 
+// The digits that every species' HUD shows: the units, tens and hundreds of health and of armour, and the number of them.
 enum COMMON_HUD_DIGIT_ID
 {
 	COMMON_HUD_DIGIT_HEALTH_UNITS,
@@ -159,12 +164,14 @@ extern void PlatformSpecificInitAlienHUD(void);
 * Ditto for alien. *
 ******************REH*/
 
+// Draws the motion tracker with its scan line, whose radius on the screen is scanLineSize (0 to 65536, where 65536 is full size). Nothing defines it: the Direct3D version is D3D_BLTMotionTrackerToHUD in d3d_hud.cpp.
 extern void BLTMotionTrackerToHUD(int scanLineSize);
 /*KJL******************************************************************************************
 * draw motion tracker with its expanding scanline                                             *
 * 0 <= scanLineSize <= 65536 and denotes the scanline's on-screen radius (65536 = full size). *
 ******************************************************************************************KJL*/
 
+// Draws a blip on the motion tracker at x and y (-65536 to 65536 and 0 to 65536 from the tracker's centre) with a brightness of 0 to 65536. Nothing defines it: the Direct3D version is D3D_BLTMotionTrackerBlipToHUD in d3d_hud.cpp.
 extern void BLTMotionTrackerBlipToHUD(int x, int y, int brightness);
 /*KJL********************************************************************
 * -65536 <= x <= 65536, 0 <= y <= 65536, 0 <= brightness <= 65536  		*
@@ -172,11 +179,13 @@ extern void BLTMotionTrackerBlipToHUD(int x, int y, int brightness);
 * brightness=65536 means brightest blip, 0 means darkest blip      		*
 ********************************************************************KJL*/
 
+// Sets up the HUD of the player's species: the marine's, the predator's or the alien's.
 extern void InitHUD(void);
 
 /* KJL 11:00:22 05/20/97 - On-screen messaging system */
 #define ON_SCREEN_MESSAGE_LIFETIME (ONE_FIXED*2)
 
+// Defined in hud.cpp: shows the text messagePtr on the screen for ON_SCREEN_MESSAGE_LIFETIME, in place of any message still showing.
 extern void NewOnScreenMessage(char *messagePtr);
 /*KJL********************************************************************
 * The text pointed to by the messagePtr will be displayed on screen for *

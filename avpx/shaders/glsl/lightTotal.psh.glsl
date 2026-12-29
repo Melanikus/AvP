@@ -1,5 +1,7 @@
-// lightTotal.psh.glsl: how much of one light reaches each pixel, added into the total, for the OpenGL 3.3 core renderer. Written
-// 2026-12-15 for the AvP port. It is shaders/lightTotal.psh (HLSL) line for line, and that file says what it does.
+// lightTotal.psh.glsl: Adds one light into a total at each pixel it reaches, in two channels (red: lights baked into the walls; green: lights added per pixel), so each light can then take its share of the total.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightTotal.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, neither could work out what share of the light one light has.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightTotal.psh.glsl for the effect lightTotal (made in avpx/renderer/shared/render_start.cpp).
 //
 // WHAT DIFFERS FROM THE HLSL: see lightShapes.fxh.glsl for the places and the pictures. The HLSL's clip comes at the end here, after
 // LightShape has worked out its slopes. Direct3D draws this with its alpha test off (pixel_lights.cpp, SetRectangleState), so the colour
@@ -7,11 +9,13 @@
 
 #include "lightShapes.fxh"
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
 uniform vec4 ThisLight;    // register(c1): the light this pass is for: x y z, and one over its range
 uniform vec4 ThisWeight;   // register(c2): x how bright, y its shape, z 0 for the mask's total, 1 for the total of lights added per pixel
 
+// main: Adds one light into a total at each pixel it reaches, in two channels (red: lights baked into the walls; green: lights added per pixel), so each light can then take its share of the total.
 void main()
 {
 	vec2 screenPlace = ScreenPlace();

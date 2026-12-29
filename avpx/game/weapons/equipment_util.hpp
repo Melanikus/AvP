@@ -39,11 +39,13 @@
 		// Mostly returns TEXTSTRING_ROUNDS and TEXTSTRING_MAGAZINES,
 		// but some weapons have different strings
 
+		// The text that names a weapon's rounds on the HUD: ROUNDS for every weapon.
 		enum TEXTSTRING_ID GetTextID_Rounds
 		(
 			enum WEAPON_ID WeaponID
 		);
 
+		// The text that names a weapon's magazines on the HUD: MAGAZINES, or the flamethrower's own word for its tanks.
 		enum TEXTSTRING_ID GetTextID_Magazines
 		(
 			enum WEAPON_ID WeaponID

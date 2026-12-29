@@ -27,6 +27,15 @@
 // eye when a crest tall enough passes (asked 2026-12-05: "Obviously I want it to follow waves"). Its cost on the processor: a call or two a
 // surface a frame while no wave can reach the slice (AvPxWater_SeaMost says how far one can), and 2 x (kColumns + 1) more while one can.
 //
+// THE CARD'S WATER (added 2026-12-23 for the AvP port). The water
+// the card builds up (card_material.h) has no AVPXWATR surface and is known only to the card: it is never read back, so the game can't ask how far under it a
+// place is. It is the same look, with the line found another way: when no old water's line is on the screen and the card's material is water, the look's own
+// shader (shaders/underwaterTone) works out for each pixel its place on the nearest slice (from the slice's four corners in the world) and the POOL'S LEVEL
+// there, from the card's depth and cells pictures: the level the ground's corners rise to and the veils land on (snowPools.fxh ReadCardWaterTopWithin). Only
+// pools count (the thin film is a few centimetres). Its tone is the console's (BEHIND and the TINT; it has no picture of its own). What this way can't do:
+// the game never learns whether the eye is under, so the frame is copied and the look drawn every frame while the card's water is there (the shader leaves dry
+// pixels as they were), the log has no in-and-out lines for it, and its line is not eased. It needs shader model 3, as the card's water does. Direct3D only.
+//
 // HOSTILE NUMBERS (Tao 3): every surface number comes from the level's AVPXWATR record, which the reader holds (avpx_water_card.h says how); a
 // place on the slice is held inside the surface before it is asked about, and AvPxWater_SeaYAt refuses one that isn't a number.
 
@@ -76,3 +85,8 @@ void Underwater_Set(bool lookWanted);
 // A level starts (game.cpp StartGame; added 2026-12-05 for the AvP port): what the console's UNDERWATERTONE said in the last one is let go, so each
 // water's own tone counts again
 void Underwater_LevelStarts();
+
+// THE CARD'S WATER, FOR WHOEVER ELSE ON THE CARD MUST FIND A POOL'S LEVEL (the rain's drops end at it: d3d_render.cpp AvPxRain_DrawOnCard): the card's depth and
+// cells pictures and where its map lies (its low corner's x and z and one over its size along each; its texels across and along and one over each), as the
+// look under the water is handed them. False, with nothing set, when a picture is missing or is not the map's size, or the card steps more than one map
+bool AvPxCardWater_MapOnCard(IDirect3DTexture9 **depth, IDirect3DTexture9 **cells, float mapPlace[4], float mapSize[4], float rows[4]);

@@ -22,10 +22,10 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   every packed file's name is checked when a file is looked up, so a damaged archive cannot hand back the
 //   wrong file; reading the list of packed files stops at the end of the archive, whatever count it claims
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   FF_FileIsThere asks whether a file is there and writes nothing, for a file that's allowed not to be
 //   a packed file that says it runs past the end of its archive is left out
 // Modified 2026-12-18 for the AvP port (Windows x64, AvP #471):
@@ -41,6 +41,7 @@
 // Fast file signature
 const int RFFL = 'RFFL';
 
+// How many places the table of files in the fast files has.
 const int hashTableSize = 2600;
 
 // hash table to store fast file entries
@@ -48,6 +49,7 @@ std::vector<std::vector<FastFileHandle> > fastFileHandles;
 
 // store the names of all .fll files available
 std::vector<std::string> fastFiles;
+// The folder the fast files are kept in, fastfile/.
 static const std::string directoryName = "fastfile/";
 
 // the size of the main fast file header, consisting of DWORDS (signature, version, nFiles, nHeaderBytes, nDataBytes)
@@ -61,8 +63,10 @@ static const size_t kLongestPackedName = 259;
 // total number of files found within all fast files
 static uint32_t fileCount = 0;
 
+// True once at least one fast file has been found and read.
 static bool isInited = false;
 
+// Opens one fast file, checks its signature and version, and adds the name of each file in it, with where its data is, to the table. A name that runs on past what a packed file's can be ends the reading of that archive, and the files before it stay.
 static bool FF_Open(const std::string &fastFileName, int32_t fastFileIndex);
 
 // pass this function the name of a file within a fast file you want to find (eg comp1.wav) and it'll return
@@ -121,16 +125,19 @@ static FastFileHandle* FF_Search(const std::string &fileName, bool sayIfNotThere
 	return NULL;
 }
 
+// The place of a file in the fast files, found by its name in lower case through the hash table, or none if it is not in one, or if the fast files have not been started. A name longer than any packed file's is not looked for.
 FastFileHandle* FF_Find(const std::string &fileName)
 {
 	return FF_Search(fileName, true);
 }
 
+// Whether a file is there to be read, loose in the game's folder or in a fast file. It writes nothing to the log either way.
 bool FF_FileIsThere(const std::string &fileName)
 {
 	return DoesFileExist(fileName) || FF_Search(fileName, false) != NULL;
 }
 
+// The name of the fast file that has this number.
 const std::string & FF_GetFastFileName(int32_t fastFileIndex)
 {
 	return fastFiles[fastFileIndex];

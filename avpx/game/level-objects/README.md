@@ -15,6 +15,7 @@ the level loads and a function that runs it every frame.
 | `avpx/game/level-objects/bh_lift.cpp` | The closed lifts: what stands inside is moved from one lift station to another in the same level. `bh_platform_lift.cpp` holds the open platform lifts, and `bh_lift_door.cpp` the lifts' doors. |
 | `avpx/game/level-objects/bh_track.cpp` | A "track object": a thing that moves along a path its maker drew, such as a sliding platform. `track.cpp` holds the path itself: its sections, its sounds and its saving. |
 | `avpx/game/level-objects/bh_generator.cpp` | A generator: a place that makes new creatures while the level is played, and the timing of the hive that sends them. |
+| `avpx/game/level-objects/no_aliens_word.h` | The developer's word `-dev -noaliens`: the level's generators make no alien (the ones the level places stay), only in a game nobody else can be in, and the log line that says what stays. |
 | `avpx/game/level-objects/bh_light.cpp` | A light placed in a level, which can strobe, flicker, change colour, be switched on and off, and be broken. |
 | `avpx/game/level-objects/bh_placed_hierarchy.cpp` | An animated model placed in a level, with its animations and sounds. |
 | `avpx/game/level-objects/missions.cpp` | The objectives of a level, which its switches and triggers show, complete or reset. |

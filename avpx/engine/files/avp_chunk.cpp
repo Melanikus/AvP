@@ -5,7 +5,7 @@
 // Modified 2026-12-06 for the AvP port:
 //   AVP_Generator_Extra_Data_Chunk::get_generator_chunk is gone: nothing called it, and it took a level's chunks for their kinds unchecked
 //   a particle generator's size counts its name with NameBytesInChunk, the bytes CHUNK_FILL_STRING writes for it (chunk.hpp)
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   names saved into level data are copied by their measured length, an ID's name is built in text that
 //   grows as needed instead of a fixed 100-byte box, and unused code for making new level files was removed;
 //   the decal list in a level file is checked against the real size of its chunk before it is read
@@ -20,7 +20,7 @@
 //   level, as CheckPlace in chunk.hpp says
 //   a particle generator has to be one of the four kinds there are
 //   a particle generator's turn has to fit, as CheckTurn in chunk.hpp says
-//   a particle generator's turn is put where it's safe, and the level loads, with the log saying so (R-RIF-2, FixTurn; 2026-11-14)
+//   a particle generator's turn is put where it's safe, and the level loads, with the log saying so (FixTurn; 2026-11-14)
 //   each of a generator's 15 weights has to be from 0 to 2^24
 //   a particle generator has to hold its data chunk, or the level is refused and the level's log says why (2026-12-01)
 //   a decal chunk's decals are counted against what one level may set aside, SetAsideForTheLevel in chunk.hpp (2026-12-06)
@@ -77,6 +77,7 @@ void AVP_Generator_Chunk::fill_data_block (char * data_start)
 	memcpy (data_start, name, strlen(name) + 1);
 }
 
+// AVP_Generator_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t AVP_Generator_Chunk::size_chunk ()
 {
 	size_t name_length = strlen(name);
@@ -85,6 +86,7 @@ size_t AVP_Generator_Chunk::size_chunk ()
 	return(chunk_size);
 }
 
+// AVP_Generator_Chunk::AVP_Generator_Chunk: reads a generator from its bytes in the file: its place, which has to be inside the level (CheckPlace), the way it faces, its type, flags, picture, sub-type and two more numbers, then its name, read no further than the chunk's end.
 AVP_Generator_Chunk::AVP_Generator_Chunk (Chunk_With_Children * parent, const char * data, size_t const chunk_bytes)
 : Chunk (parent, "AVPGENER")
 {
@@ -118,6 +120,7 @@ AVP_Generator_Chunk::AVP_Generator_Chunk (Chunk_With_Children * parent, const ch
 }
 
 
+// AVP_Generator_Chunk::~AVP_Generator_Chunk: lets what it holds go.
 AVP_Generator_Chunk::~AVP_Generator_Chunk ()
 {
 	delete[] name;
@@ -167,6 +170,7 @@ static const char * ExtraDataName(AVP_Generator_Extra_Data_Chunk * agedc)
 	return ((AVP_Generator_Extra_Name_Chunk*)chlist2.first_entry())->name;
 }
 
+// AVP_Generator_Chunk::CalculateID: the generator's ID: the level's name and its own, hashed. One step while a Generator_Lookups answers for it (below).
 ObjectID AVP_Generator_Chunk::CalculateID()
 {
 	// one step while a Generator_Lookups answers for this generator (avp_chunk.hpp)
@@ -182,6 +186,7 @@ ObjectID AVP_Generator_Chunk::CalculateID()
 	return GeneratorID(rif_name, name);
 }
 
+// AVP_Generator_Chunk::get_extra_data_chunk: the first extra data chunk beside this generator whose first name chunk has its name, or none. One step while a Generator_Lookups answers for it (below).
 AVP_Generator_Extra_Data_Chunk* AVP_Generator_Chunk::get_extra_data_chunk()
 {
 	// one step while a Generator_Lookups answers for this generator (avp_chunk.hpp)
@@ -207,6 +212,7 @@ AVP_Generator_Extra_Data_Chunk* AVP_Generator_Chunk::get_extra_data_chunk()
 	return 0;
 }
 
+// Generator_Lookups::Generator_Lookups: walks the chunk once and has every generator in it keep its extra data chunk and its ID, so each answers both in one step while this lives.
 Generator_Lookups::Generator_Lookups(Special_Objects_Chunk * special_objects)
 {
 	if (!special_objects)
@@ -283,6 +289,7 @@ Generator_Lookups::Generator_Lookups(Special_Objects_Chunk * special_objects)
 	}
 }
 
+// Generator_Lookups::~Generator_Lookups: lets what it holds go.
 Generator_Lookups::~Generator_Lookups()
 {
 	for (AVP_Generator_Chunk * const agc : generators)
@@ -294,6 +301,7 @@ Generator_Lookups::~Generator_Lookups()
 	}
 }
 
+// AVP_Generator_Chunk::get_extended_settings: an advanced generator's settings, in its extra data, or none.
 AVP_Generator_Extended_Settings_Chunk* AVP_Generator_Chunk::get_extended_settings()
 {
 	if(flags & AVPGENFLAG_ADVANCEDGENERATOR)
@@ -305,6 +313,7 @@ AVP_Generator_Extended_Settings_Chunk* AVP_Generator_Chunk::get_extended_setting
 	return 0;
 }
 
+// AVP_Generator_Chunk::get_alternate_locations_chunk: its list of other places, in its extra data, or none.
 Object_Alternate_Locations_Chunk* AVP_Generator_Chunk::get_alternate_locations_chunk()
 {
 	AVP_Generator_Extra_Data_Chunk* agedc=get_extra_data_chunk();
@@ -340,6 +349,7 @@ AVP_Generator_Extra_Name_Chunk::AVP_Generator_Extra_Name_Chunk(Chunk_With_Childr
 	name=CopyNameFromChunk(data,chunk_bytes,data);
 }
 
+// AVP_Generator_Extra_Name_Chunk::AVP_Generator_Extra_Name_Chunk: a new one with a name.
 AVP_Generator_Extra_Name_Chunk::AVP_Generator_Extra_Name_Chunk(Chunk_With_Children * parent, const char * _name)
 :Chunk(parent,"AVPGENNM")
 {
@@ -347,11 +357,13 @@ AVP_Generator_Extra_Name_Chunk::AVP_Generator_Extra_Name_Chunk(Chunk_With_Childr
 	strcpy(name,_name);
 }
 
+// AVP_Generator_Extra_Name_Chunk::~AVP_Generator_Extra_Name_Chunk: lets what it holds go.
 AVP_Generator_Extra_Name_Chunk::~AVP_Generator_Extra_Name_Chunk()
 {
 	delete[] name;
 }
 
+// AVP_Generator_Extra_Name_Chunk::fill_data_block: writes its bytes into a block.
 void AVP_Generator_Extra_Name_Chunk::fill_data_block(char* data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -363,6 +375,7 @@ void AVP_Generator_Extra_Name_Chunk::fill_data_block(char* data_start)
 }
 
 
+// AVP_Generator_Extra_Name_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t AVP_Generator_Extra_Name_Chunk::size_chunk()
 {
 	chunk_size=12;
@@ -372,6 +385,7 @@ size_t AVP_Generator_Extra_Name_Chunk::size_chunk()
 
 //////////////////////////////////////////////////////////////////////////////
 
+// The reader of GENEXSET chunks, AVP_Generator_Extended_Settings_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("GENEXSET",AVP_Generator_Extended_Settings_Chunk)
 
 // Twenty bytes of settings, then a block of weights whose first number is its own size. That size came straight from the file and went
@@ -427,7 +441,7 @@ AVP_Generator_Extended_Settings_Chunk::AVP_Generator_Extended_Settings_Chunk(Chu
 
 	// Each of the 15 weights is a share of the NPCs a generator makes, and the game adds them up and divides by the total, so each has to
 	// be from 0 to 2^24, which keeps the total well inside what a whole number holds. The game's own are 0 to 12. They're 15 whole numbers
-	// in a row, from the pulse rifle marine's, as the game reads them too (object_setup.cpp). (Added 2026-11-14 by Melanikus for the AvP port.)
+	// in a row, from the pulse rifle marine's, as the game reads them too (object_setup.cpp). (Added 2026-11-14 for the AvP port.)
 	int const * const weight = &weights->PulseMarine_Wt;
 
 	for (int i = 0; i < 15; i++)
@@ -439,6 +453,7 @@ AVP_Generator_Extended_Settings_Chunk::AVP_Generator_Extended_Settings_Chunk(Chu
 	}
 }
 
+// AVP_Generator_Extended_Settings_Chunk::AVP_Generator_Extended_Settings_Chunk: a new one: its limit and its weights 0.
 AVP_Generator_Extended_Settings_Chunk::AVP_Generator_Extended_Settings_Chunk(Chunk_With_Children* parent)
 :Chunk(parent,"GENEXSET")
 {
@@ -450,11 +465,13 @@ AVP_Generator_Extended_Settings_Chunk::AVP_Generator_Extended_Settings_Chunk(Chu
 }
 
 
+// AVP_Generator_Extended_Settings_Chunk::~AVP_Generator_Extended_Settings_Chunk: lets what it holds go.
 AVP_Generator_Extended_Settings_Chunk::~AVP_Generator_Extended_Settings_Chunk()
 {
 	delete[] (unsigned char*) weights;
 }
 
+// AVP_Generator_Extended_Settings_Chunk::fill_data_block: writes its bytes into a block.
 void AVP_Generator_Extended_Settings_Chunk::fill_data_block (char * data)
 {
 	CHUNK_FILL_START
@@ -471,6 +488,7 @@ void AVP_Generator_Extended_Settings_Chunk::fill_data_block (char * data)
 	memcpy(data,weights,weights->data_size);
 }
 
+// AVP_Generator_Extended_Settings_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t AVP_Generator_Extended_Settings_Chunk::size_chunk ()
 {
 	chunk_size = 12+20+weights->data_size;
@@ -492,6 +510,7 @@ Global_Generator_Data_Chunk::Global_Generator_Data_Chunk(Chunk_With_Children* pa
 	spare1=spare2=0;
 }
 
+// Global_Generator_Data_Chunk::Global_Generator_Data_Chunk: reads it from its bytes in the file: the kind it makes has to be aliens or marines, or the level is refused, and the hive's wait is held to GlobalGenerator_ShortestHiveSeconds to GlobalGenerator_LongestHiveSeconds.
 Global_Generator_Data_Chunk::Global_Generator_Data_Chunk(Chunk_With_Children* parent,const char* data,size_t)
 :Chunk(parent,"GLOGENDC")
 {
@@ -523,6 +542,7 @@ Global_Generator_Data_Chunk::Global_Generator_Data_Chunk(Chunk_With_Children* pa
 	data+=sizeof(int);
 }
 
+// Global_Generator_Data_Chunk::fill_data_block: writes its bytes into a block.
 void Global_Generator_Data_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -548,6 +568,7 @@ void Global_Generator_Data_Chunk::fill_data_block (char * data_start)
 	data_start+=4;
 }
 
+// Global_Generator_Data_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Global_Generator_Data_Chunk::size_chunk ()
 {
 	chunk_size = 12+28;
@@ -569,6 +590,7 @@ AVP_Player_Start_Chunk::AVP_Player_Start_Chunk(Chunk_With_Children* parent)
 	moduleID.id2=0;
 }
 
+// AVP_Player_Start_Chunk::AVP_Player_Start_Chunk: reads it from its bytes in the file: the place, which has to be inside the level (CheckPlace), the turn and the module.
 AVP_Player_Start_Chunk::AVP_Player_Start_Chunk(Chunk_With_Children* parent,const char* data,size_t)
 :Chunk(parent,"AVPSTART")
 {
@@ -578,6 +600,7 @@ AVP_Player_Start_Chunk::AVP_Player_Start_Chunk(Chunk_With_Children* parent,const
 	CheckPlace(location);
 }
 
+// AVP_Player_Start_Chunk::fill_data_block: writes its bytes into a block.
 void AVP_Player_Start_Chunk::fill_data_block (char * data)
 {
 	CHUNK_FILL_START
@@ -588,6 +611,7 @@ void AVP_Player_Start_Chunk::fill_data_block (char * data)
 	
 }
 
+// AVP_Player_Start_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t AVP_Player_Start_Chunk::size_chunk ()
 {
 	chunk_size = 12+sizeof(ChunkVectorInt)+sizeof(ChunkMatrix)+sizeof(ObjectID);
@@ -629,6 +653,7 @@ AVP_Power_Cable_Chunk::AVP_Power_Cable_Chunk(Chunk_With_Children* parent,const c
 	name=CopyOptionalNameFromChunk(chunk_start,chunk_bytes,data);
 }
 
+// AVP_Power_Cable_Chunk::AVP_Power_Cable_Chunk: a new one with a name and an ID.
 AVP_Power_Cable_Chunk::AVP_Power_Cable_Chunk(Chunk_With_Children* parent,const char* _name,ObjectID _id)
 :Chunk (parent,"AVPCABLE")
 {
@@ -639,11 +664,13 @@ AVP_Power_Cable_Chunk::AVP_Power_Cable_Chunk(Chunk_With_Children* parent,const c
 	for(int i=0;i<3;i++) spare[i]=0;
 }
 
+// AVP_Power_Cable_Chunk::~AVP_Power_Cable_Chunk: lets what it holds go.
 AVP_Power_Cable_Chunk::~AVP_Power_Cable_Chunk()
 {
 	delete[] name;
 }
 
+// AVP_Power_Cable_Chunk::fill_data_block: writes its bytes into a block.
 void AVP_Power_Cable_Chunk::fill_data_block(char* data)
 {
 	strncpy (data, identifier, 8);
@@ -686,6 +713,7 @@ void AVP_Power_Cable_Chunk::fill_data_block(char* data)
 	}
 }
 
+// AVP_Power_Cable_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t AVP_Power_Cable_Chunk::size_chunk()
 {
 	chunk_size=((name ? strlen(name) : 0)+4)&~3;   // (no name is 0 bytes of it, as the particle generator's data chunk)
@@ -741,6 +769,7 @@ AVP_Environment_Settings_Chunk::AVP_Environment_Settings_Chunk(Chunk_With_Childr
 	settings->data_size=size;
 }
 
+// AVP_Environment_Settings_Chunk::AVP_Environment_Settings_Chunk: a new one with the default settings.
 AVP_Environment_Settings_Chunk::AVP_Environment_Settings_Chunk(Chunk_With_Children* parent)
 :Chunk(parent,"AVPENVIR")
 {
@@ -763,11 +792,13 @@ AVP_Environment_Settings_Chunk::AVP_Environment_Settings_Chunk(Chunk_With_Childr
 }
 
 
+// AVP_Environment_Settings_Chunk::~AVP_Environment_Settings_Chunk: lets what it holds go.
 AVP_Environment_Settings_Chunk::~AVP_Environment_Settings_Chunk()
 {
 	delete[] settings_block;
 }
 
+// AVP_Environment_Settings_Chunk::fill_data_block: writes its bytes into a block.
 void AVP_Environment_Settings_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -778,12 +809,14 @@ void AVP_Environment_Settings_Chunk::fill_data_block (char * data_start)
 	memcpy(data_start,settings,settings->data_size);
 }
 
+// AVP_Environment_Settings_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t AVP_Environment_Settings_Chunk::size_chunk ()
 {
 	chunk_size = 12+settings->data_size;
 	return(chunk_size);
 }
 
+// The level's settings chunk, made with the default settings if the level has none.
 AVP_Environment_Settings_Chunk* GetAVPEnvironmentSettings(Environment_Data_Chunk* env_chunk)
 {
 	assert(env_chunk);
@@ -850,7 +883,7 @@ AVP_Decal_Chunk::AVP_Decal_Chunk(Chunk_With_Children* parent,const char* data,si
 	{
 		decals = (AVP_Decal*)decal_buffer;
 
-		// Each corner of each decal the game uses has to be inside the level (CheckPlace, in chunk.hpp). (Added 2026-11-14 by Melanikus for
+		// Each corner of each decal the game uses has to be inside the level (CheckPlace, in chunk.hpp). (Added 2026-11-14 for
 		// the AvP port.)
 		for (int i = 0; i < num_decals; i++)
 		{
@@ -866,6 +899,7 @@ AVP_Decal_Chunk::AVP_Decal_Chunk(Chunk_With_Children* parent,const char* data,si
 	}
 }
 
+// AVP_Decal_Chunk::AVP_Decal_Chunk: a new one with room for a number of decals.
 AVP_Decal_Chunk::AVP_Decal_Chunk(Chunk_With_Children* parent, int num_dec)
 :Chunk(parent,"AVPDECAL")
 {
@@ -879,11 +913,13 @@ AVP_Decal_Chunk::AVP_Decal_Chunk(Chunk_With_Children* parent, int num_dec)
 	decals = (AVP_Decal*)decal_buffer;
 }
 
+// AVP_Decal_Chunk::~AVP_Decal_Chunk: lets what it holds go.
 AVP_Decal_Chunk::~AVP_Decal_Chunk()
 {
 	delete[] decal_buffer;
 }
 
+// AVP_Decal_Chunk::fill_data_block: writes its bytes into a block.
 void AVP_Decal_Chunk::fill_data_block(char* data)
 {
 	strncpy (data, identifier, 8);
@@ -900,6 +936,7 @@ void AVP_Decal_Chunk::fill_data_block(char* data)
 	memcpy(data,decal_buffer,decal_size*num_decals);
 }
 
+// AVP_Decal_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t AVP_Decal_Chunk::size_chunk()
 {
 	chunk_size=12+8+num_decals*decal_size;
@@ -927,7 +964,7 @@ AVP_Particle_Generator_Data_Chunk* AVP_Particle_Generator_Chunk::get_data_chunk(
 
 // A particle generator's data chunk (PARGENDA) says what kind it is, where it stands and which way it points, and the game reads it as
 // soon as it sets the level up (setup_particle_generators in object_setup.cpp). So a particle generator without one refuses the level,
-// and the level's log says why. (Added 2026-12-01 by Melanikus (Frost) for the AvP port.)
+// and the level's log says why. (Added 2026-12-01 for the AvP port.)
 void AVP_Particle_Generator_Chunk::post_input_processing()
 {
 	if (!get_data_chunk())
@@ -938,11 +975,13 @@ void AVP_Particle_Generator_Chunk::post_input_processing()
 	Chunk_With_Children::post_input_processing();
 }
 
+// AVP_Particle_Generator_Chunk::get_alternate_locations_chunk: its list of other places (ALTLOCAT), or none.
 Object_Alternate_Locations_Chunk* AVP_Particle_Generator_Chunk::get_alternate_locations_chunk()
 {
 	return (Object_Alternate_Locations_Chunk*) lookup_single_child("ALTLOCAT");
 }
 
+// AVP_Particle_Generator_Chunk::get_sound_chunk: its sound chunk (INDSOUND), or none.
 Indexed_Sound_Chunk* AVP_Particle_Generator_Chunk::get_sound_chunk()
 {
 	return (Indexed_Sound_Chunk*) lookup_single_child("INDSOUND");
@@ -964,6 +1003,7 @@ AVP_Particle_Generator_Data_Chunk::AVP_Particle_Generator_Data_Chunk(Chunk_With_
 }
 
 
+// AVP_Particle_Generator_Data_Chunk::AVP_Particle_Generator_Data_Chunk: reads it from its bytes in the file: its kind has to be one of the four, or the level is refused; its place has to be inside the level, its turn is made sound (FixTurn), and its name is read no further than the chunk's end.
 AVP_Particle_Generator_Data_Chunk::AVP_Particle_Generator_Data_Chunk(Chunk_With_Children* parent, const char* data,size_t const chunk_bytes)
 :Chunk(parent,"PARGENDA")
 {
@@ -973,7 +1013,7 @@ AVP_Particle_Generator_Data_Chunk::AVP_Particle_Generator_Data_Chunk(Chunk_With_
 
 	// A particle generator is one of four kinds, from 0 (sparks) to 3 (flames), as PARTICLE_GENERATOR_TYPE in bh_particle_generator.h
 	// lists them, and the game picks what to make by its kind, so a level that gives any other number is refused. All 570 in the game's
-	// own levels are one of the four. (Added 2026-11-14 by Melanikus for the AvP port.)
+	// own levels are one of the four. (Added 2026-11-14 for the AvP port.)
 	int const kinds_of_particle_generator = 4;
 
 	if (type < 0 || type >= kinds_of_particle_generator)
@@ -997,11 +1037,13 @@ AVP_Particle_Generator_Data_Chunk::AVP_Particle_Generator_Data_Chunk(Chunk_With_
 	CHUNK_EXTRACT_STRING(name,chunk_start,chunk_bytes);
 }
 
+// AVP_Particle_Generator_Data_Chunk::~AVP_Particle_Generator_Data_Chunk: lets what it holds go.
 AVP_Particle_Generator_Data_Chunk::~AVP_Particle_Generator_Data_Chunk()
 {
 	delete[] name;
 }
 
+// AVP_Particle_Generator_Data_Chunk::fill_data_block: writes its bytes into a block.
 void AVP_Particle_Generator_Data_Chunk::fill_data_block(char* data)
 {
 	CHUNK_FILL_START
@@ -1021,6 +1063,7 @@ void AVP_Particle_Generator_Data_Chunk::fill_data_block(char* data)
 	CHUNK_FILL_STRING(name)
 }
 
+// AVP_Particle_Generator_Data_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t AVP_Particle_Generator_Data_Chunk::size_chunk()
 {
 	chunk_size=12+6*sizeof(int)+sizeof(ObjectID)*2;
@@ -1032,6 +1075,7 @@ size_t AVP_Particle_Generator_Data_Chunk::size_chunk()
 
 //////////////////////////////////////////////////////////////////////////////
 
+// The reader of R6GENDAT chunks, Rainbow6_Generator_Extra_Data_Chunk, inside any chunk.
 RIF_IMPLEMENT_DYNCREATE("R6GENDAT",Rainbow6_Generator_Extra_Data_Chunk)
 
 // Two numbers, then a list with its own count. No level the game comes with has one of these, so nothing measures an exact size for it, and all
@@ -1082,6 +1126,7 @@ Rainbow6_Generator_Extra_Data_Chunk::Rainbow6_Generator_Extra_Data_Chunk(Chunk_W
 	}
 }
 
+// Rainbow6_Generator_Extra_Data_Chunk::Rainbow6_Generator_Extra_Data_Chunk: a new one with no extra numbers.
 Rainbow6_Generator_Extra_Data_Chunk::Rainbow6_Generator_Extra_Data_Chunk(Chunk_With_Children* parent)
 :Chunk(parent,"R6GENDAT")
 {
@@ -1091,12 +1136,14 @@ Rainbow6_Generator_Extra_Data_Chunk::Rainbow6_Generator_Extra_Data_Chunk(Chunk_W
 	extra_data=0;
 }
 
+// Rainbow6_Generator_Extra_Data_Chunk::~Rainbow6_Generator_Extra_Data_Chunk: lets what it holds go.
 Rainbow6_Generator_Extra_Data_Chunk::~Rainbow6_Generator_Extra_Data_Chunk()
 {
 	delete[] extra_data;
 }
 
 
+// Rainbow6_Generator_Extra_Data_Chunk::fill_data_block: writes its bytes into a block.
 void Rainbow6_Generator_Extra_Data_Chunk::fill_data_block(char* data)
 {
 	strncpy (data, identifier, 8);
@@ -1118,6 +1165,7 @@ void Rainbow6_Generator_Extra_Data_Chunk::fill_data_block(char* data)
 	}
 }
 
+// Rainbow6_Generator_Extra_Data_Chunk::size_chunk: how many bytes it takes written, its heading included.
 size_t Rainbow6_Generator_Extra_Data_Chunk::size_chunk()
 {
 	chunk_size=12+12+4*num_extra_data;

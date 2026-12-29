@@ -330,7 +330,7 @@
 			"changes": [
 				{
 					"file": "avpx/renderer/shared/light_choice.cpp",
-					"from": "return (score == score) ? score : 0.0f;",
+					"from": "return IsNaN(score) ? 0.0f : score;",
 					"to": "return score;"
 				}
 			]

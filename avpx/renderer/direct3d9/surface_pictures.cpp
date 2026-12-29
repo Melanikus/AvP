@@ -1,5 +1,5 @@
-// One drawing of the surfaces each frame, for every light to read. Written 2026-11-04 by Melanikus for the AvP port.
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// One drawing of the surfaces each frame, for every light to read. Written 2026-11-04 for the AvP port.
+// Modified 2026-11-06 for the AvP port:
 //   remembers whether the last drawing used the fixed buffer, for the NORMAL LINES view
 // Modified 2026-12-06 for the AvP port:
 //   SurfacePictures_Draw can add to what the pictures hold (addToWhatIsThere), for a frame whose lists were drawn early
@@ -11,7 +11,7 @@
 //
 // WHAT ISN'T IN THE PICTURES: they hold one surface for each pixel, so a surface you can see through can't be in them. Glass, particles,
 // decals and the player's weapon are all left out, and a pixel with nothing on it, like the sky, stays empty. Reflections are left out too.
-// shadows-plan.md, "What can't go in a surface picture", says what happens to each. The colour picture's alpha is 1 where a surface is.
+// They get no light from the passes that read these pictures. The colour picture's alpha is 1 where a surface is.
 //
 // WHEN IT CAN'T RUN: this needs a card with shader model 3 that can draw three pictures at once, and no anti-aliasing, because the pictures
 // have to match the depth buffer pixel for pixel. Without those, or if a picture can't be made, it says so once and stays off.
@@ -27,15 +27,22 @@
 #include "logstring.h"
 #include "render_tripwire.h"   // Headless: a run with no screen asks no card (added 2026-12-03 for the AvP port)
 
+// mainList: the game's list of this frame's polygons, which the pictures are drawn from (avpx/renderer/shared/d3d_render.cpp).
 extern RenderList *mainList;
 
+// normalTexture, colourTexture: the pictures of which way each pixel faces and of its texture's colour (the distance picture is the
+// caller's, depthPicture), the size of the screen; 0 until made.
 static IDirect3DTexture9 *normalTexture = 0;
-static IDirect3DTexture9 *colourTexture = 0;
+static IDirect3DTexture9 *colourTexture = 0;   // the colour picture (above)
+// normalSurface, colourSurface: the same two, as the surfaces the card draws into.
 static IDirect3DSurface9 *normalSurface = 0;
-static IDirect3DSurface9 *colourSurface = 0;
+static IDirect3DSurface9 *colourSurface = 0;   // the colour picture, as a surface (above)
+// picturesFailed: the card couldn't make them, so they stay off until the device resets (SurfacePictures_Release).
 static bool picturesFailed = false;
+// shaderUsedLast: the pixel shader's file the last drawing used (SurfacePictures_ShaderUsedLast).
 static const char *shaderUsedLast = "nothing yet";
 
+// GiveBack: lets go of a thing the card made, if there is one, and forgets it.
 template <typename Thing>
 static void GiveBack(Thing *&thing)
 {
@@ -46,6 +53,7 @@ static void GiveBack(Thing *&thing)
 	}
 }
 
+// SurfacePictures_Release: see surface_pictures.h. Also lets them be tried again.
 void SurfacePictures_Release()
 {
 	GiveBack(normalSurface);
@@ -80,6 +88,8 @@ static D3DFORMAT BestNormalFormat(LPDIRECT3DDEVICE9 device)
 	return chosen;
 }
 
+// SurfacePictures_CardCanDrawThem: see surface_pictures.h: shader model 3 for both kinds of shader, and three pictures at once; never on
+// a run with no screen.
 bool SurfacePictures_CardCanDrawThem(LPDIRECT3DDEVICE9 device)
 {
 	// A run with no screen (-renderheadless) has no card to draw them: the answer the stand-in gave, without asking it. Added 2026-12-03
@@ -119,6 +129,8 @@ static bool CardCanDoThis(LPDIRECT3DDEVICE9 device, const D3DSURFACE_DESC &scree
 	return true;
 }
 
+// SurfacePictures_Ready: see surface_pictures.h. Makes them the size of the screen the first time; a card that can't, or anti-aliasing,
+// says why once and keeps them off.
 bool SurfacePictures_Ready(LPDIRECT3DDEVICE9 device)
 {
 	if (normalSurface && colourSurface)
@@ -163,16 +175,19 @@ bool SurfacePictures_Ready(LPDIRECT3DDEVICE9 device)
 	return true;
 }
 
+// SurfacePictures_ReliefCouldRun: see surface_pictures.h.
 bool SurfacePictures_ReliefCouldRun()
 {
 	return textureRelief.IsOn() && d3d.surfaceReliefEffect != kNullEffectID && SurfaceNormals_TangentsReady();
 }
 
+// SurfacePictures_ReliefCanRun: see surface_pictures.h.
 bool SurfacePictures_ReliefCanRun()
 {
 	return textureRelief.IsReady() && d3d.surfaceReliefEffect != kNullEffectID && SurfaceNormals_TangentsReady();
 }
 
+// SurfacePictures_SetReliefConstants: see surface_pictures.h.
 void SurfacePictures_SetReliefConstants(LPDIRECT3DDEVICE9 device, const float *worldAxes, bool march)
 {
 	float const constants[4 * 4] =
@@ -186,8 +201,10 @@ void SurfacePictures_SetReliefConstants(LPDIRECT3DDEVICE9 device, const float *w
 	device->SetPixelShaderConstantF(0, constants, 4);
 }
 
+// lastDrawWasFromBuffer: whether the last drawing took the walls from the fixed buffer.
 static bool lastDrawWasFromBuffer = false;
 
+// SurfacePictures_LastDrawWasFromBuffer: see surface_pictures.h.
 bool SurfacePictures_LastDrawWasFromBuffer()
 {
 	return lastDrawWasFromBuffer;
@@ -290,6 +307,7 @@ bool SurfacePictures_Draw(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *depthPict
 	return true;
 }
 
+// SurfacePictures_DrawWalls: see surface_pictures.h.
 bool SurfacePictures_DrawWalls(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *depthPicture, bool fromBuffer)
 {
 	if (!SurfacePictures_Ready(device))
@@ -335,6 +353,7 @@ bool SurfacePictures_DrawWalls(LPDIRECT3DDEVICE9 device, IDirect3DSurface9 *dept
 	return worked;
 }
 
+// SurfacePictures_ShowNormals: see surface_pictures.h.
 void SurfacePictures_ShowNormals(LPDIRECT3DDEVICE9 device)
 {
 	D3DSURFACE_DESC size;
@@ -386,16 +405,19 @@ void SurfacePictures_ShowNormals(LPDIRECT3DDEVICE9 device)
 	device->SetTexture(0, NULL);
 }
 
+// SurfacePictures_Normal: the picture of which way each pixel faces, or 0 when it isn't made.
 IDirect3DTexture9 *SurfacePictures_Normal()
 {
 	return normalTexture;
 }
 
+// SurfacePictures_ShaderUsedLast: see surface_pictures.h.
 const char *SurfacePictures_ShaderUsedLast()
 {
 	return shaderUsedLast;
 }
 
+// SurfacePictures_Colour: the picture of each pixel's texture colour, or 0 when it isn't made.
 IDirect3DTexture9 *SurfacePictures_Colour()
 {
 	return colourTexture;

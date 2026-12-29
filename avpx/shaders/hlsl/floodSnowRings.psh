@@ -1,0 +1,121 @@
+// floodSnowRings.psh: THE RINGS ON THE WATER WHERE A WATER COLUMN LANDS, their look. Written 2026-12-27 for the AvP port.
+// The water falling from a water source lands in the pool it makes, and rings run out from where it lands. They are drawn on a flat round piece laid on the
+// water there, the piece floodSnowSink.vsh lays over a drain (the same vertex shader: the pool's own level read from the card's pictures, nothing while there
+// is no pool). Here, per pixel:
+//   - RINGS RUNNING OUTWARD FROM THE COLUMN'S MIDDLE, exactly: two trains of waves of two lengths and two paces, so the pattern never repeats to the eye, their
+//     height uneven round the column and in time, tallest at the foot's edge and gone at the piece's rim. Nothing under the foot itself, where the column is.
+//   - THEIR LOOK IS THE WATER'S OWN (floodSnowColumn.psh, waterSurface.psh): the rings lean the surface; what is behind is read pushed aside by that lean, and
+//     what the water mirrors is laid on top by water's own curve, with the key light's sparkle. No colour of their own, nothing painted: flat water shows as
+//     what was drawn before.
+//   - THEY PLAY WHEREVER THE EYE IS. They are worked out from the place and the time alone, so they are the same rings from beside the column and from across
+//     the level. (The waves that bodies make in the water are a picture round the player, 30 m wide, and do not reach a column far away.)
+// The paces are whole numbers of turns in the pattern's repeat, so nothing jumps when the clock wraps.
+// WHAT THEY DON'T DO: they do not lift the water's own surface (a look laid on it: seen edge-on the water's line stays flat), and nothing they meet sends
+// them back.
+
+#include "snowLight.fxh"   // the water's sparkle (WaterSparkle), shared with the water surface and the rain
+#include "snowPools.fxh"   // hash: the numbers the noise is made of
+
+struct PS_INPUT
+{
+    float4 Tex0 : TEXCOORD0;   // x: the water's level there (y, mm); y: nothing used here; z: 1 while there is a pool there, 0 with none; w: the piece's radius at its rim (mm)
+    float4 Tex1 : TEXCOORD1;   // x, y, z: this pixel's place on the flat piece, in the world (mm); w: how far ahead of the eye it is (mm)
+    float4 Tex2 : TEXCOORD2;   // x, y: the column's middle, the world's x and z (mm); z: the time now (s), inside the pattern's repeat; w: how many ropes go round
+};
+
+float4 Look      : register(c0);    // x: the sky's light on it, 0 to 1; y: the level's light there; z: how tall the rings are at the foot's edge (mm); w: the foot's radius (mm)
+float4 Repeat    : register(c1);    // x: how many ropes go round; y: the pattern's repeat (both whole)
+float4 Eye       : register(c2);    // x, y, z: the eye's place in the world (mm)
+sampler2D Behind : register(s7);    // the frame as it stands when the rings are drawn, smoothed between its pixels
+float4 BehindOn  : register(c13);   // x: 1 when Behind is there; y, z: one over the frame's width and height, pixels
+float4 EyeAcross : register(c14);   // x, y, z: the way that is across the screen, to the right, in the world (unit)
+float4 EyeDown   : register(c15);   // x, y, z: the way that is down the screen, in the world (unit); w: the projection's scale down the screen
+float4 EyeAhead  : register(c16);   // x, y, z: the way the eye looks, in the world (unit); w: the projection's scale across the screen
+
+static const float kLong = 900.0f, kShort = 520.0f;        // mm: the two trains' lengths from crest to crest
+static const float kLongASecond = 1.5f, kShortASecond = 2.25f;   // crests a second leaving the foot (each a whole number of them in the pattern's 40 s)
+static const float kRopesASecond = 3.0f;      // (water_column.h kRopesASecond) the pace the unevenness changes at
+static const float kBendAt = 350.0f;          // (chosen) mm: how far what is behind is pushed aside by a surface leaning 45 degrees, as a length in the world at the pixel
+static const float kMirrorLean = 0.5f;        // (chosen) how much of the rings' lean the mirror's own normal takes
+static const float kSparkleGathers = 3.0f;    // (chosen; the water surface's own) a ring's bright point is this many times what it mirrors
+static const float kMostHeight = 400.0f;      // mm: the rings' height is held to this
+
+// A smooth noise, 0 to 1, that repeats every period (x and y) with no seam (floodSnowCurtain.psh has the same)
+float RepeatingNoise(float2 p, float2 period)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    f = f * f * (3.0f - 2.0f * f);
+    float2 i0 = i - period * floor(i / period);
+    float2 i1 = (i + 1.0f) - period * floor((i + 1.0f) / period);
+    return lerp(lerp(hash(i0), hash(float2(i1.x, i0.y)), f.x), lerp(hash(float2(i0.x, i1.y)), hash(i1), f.x), f.y);
+}
+
+// A way of length 1 along v; a v of no length gives a way of no length, never a number that is none
+float3 Unit(float3 v)
+{
+    return v / max(length(v), 0.0001f);
+}
+
+// The frame read at a place of it (0 to 1 each way), held inside it
+float3 FrameAt(float2 place)
+{
+    return tex2Dlod(Behind, float4(clamp(place, 0.5f * BehindOn.yz, 1.0f - 0.5f * BehindOn.yz), 0.0f, 0.0f)).rgb;
+}
+
+// ps_main: rings running out over the water from where a water column lands: the surface leant by two trains of waves, and the water's own look by that lean (what is behind pushed aside, what it mirrors on top).
+float4 ps_main(in PS_INPUT In, float2 pixel : VPOS) : COLOR0
+{
+    float there = saturate(In.Tex0.z);
+    float rim = max(In.Tex0.w, 1.0f);
+    float2 middle = In.Tex2.xy;
+    float now = In.Tex2.z;
+    float2 period = max(Repeat.xy, float2(4.0f, 4.0f));
+    float foot = clamp(Look.w, 1.0f, rim);
+    float height = clamp(Look.z, 0.0f, kMostHeight);
+
+    float2 fromMiddle = In.Tex1.xz - middle;
+    float far1 = length(fromMiddle);
+    float s = saturate(far1 / rim);
+    float2 outward = fromMiddle / max(far1, 0.001f);
+
+    // HOW TALL THE RINGS ARE HERE: none under the foot, whole at its edge, falling away to none at the piece's rim; uneven round the column and in time
+    float round1 = atan2(outward.y, outward.x + (far1 < 0.001f ? 1.0f : 0.0f)) / 6.28318530718f;
+    float uneven = 0.6f + 0.8f * RepeatingNoise(float2(round1 * period.x, far1 / 1500.0f - now * kRopesASecond), period);
+    float fromFoot = saturate((far1 - foot) / max(rim - foot, 1.0f));
+    float tall = height * smoothstep(0.5f * foot, foot, far1) * (1.0f - fromFoot) * (1.0f - fromFoot) * uneven * there;
+
+    // THE TWO TRAINS: how steeply the surface leans along the way out (the change of a wave's height with the distance: its height times 2 pi over its length)
+    float lean = tall * (0.6f * (6.28318530718f / kLong) * cos(6.28318530718f * (far1 / kLong - now * kLongASecond))
+                       + 0.4f * (6.28318530718f / kShort) * cos(6.28318530718f * (far1 / kShort - now * kShortASecond)));
+
+    float3 toEye = Unit(Eye.xyz - In.Tex1.xyz);
+    float3 up = float3(0.0f, -1.0f, 0.0f);   // (y grows down)
+    float3 flatOut = float3(outward.x, 0.0f, outward.y);
+    float3 normal = Unit(up - flatOut * lean);
+
+    // WHAT IS BEHIND, PUSHED ASIDE by how far the surface leans off flat water (a length in the world at the pixel, turned to the screen by the projection's
+    // two scales and the pixel's distance)
+    float2 here = (pixel + 0.5f) * BehindOn.yz;
+    float ahead = max(In.Tex1.w, 50.0f);
+    float3 leans = normal - up;
+    float2 aside = float2(dot(leans, EyeAcross.xyz) * EyeAhead.w, dot(leans, EyeDown.xyz) * EyeDown.w) * (0.5f * kBendAt / ahead);
+    float3 colour = FrameAt(here - aside);
+
+    // WHAT IT MIRRORS, ON TOP: only what the rings ADD to flat water's own mirror (the flat water under the piece is drawn already), by the mirror's own normal
+    float3 mirrorNormal = Unit(up - flatOut * lean * kMirrorLean);
+    float flat = pow(1.0f - saturate(dot(up, toEye)), 5.0f), leant = pow(1.0f - saturate(dot(mirrorNormal, toEye)), 5.0f);
+    float3 away = reflect(-toEye, mirrorNormal);
+    float aheadOf = dot(away, EyeAhead.xyz);
+    float2 onScreen = float2(dot(away, EyeAcross.xyz) * EyeAhead.w, dot(away, EyeDown.xyz) * EyeDown.w) / max(aheadOf, 0.05f);
+    float2 place = aheadOf > 0.05f ? 0.5f + 0.5f * onScreen : float2(here.x, 0.0f);
+    float3 mirrored = FrameAt(float2(place.x, min(place.y, here.y)));
+
+    colour = lerp(colour, mirrored, saturate(leant - flat)) + mirrored * (WaterSparkle(normal, toEye) * kSparkleGathers * saturate(abs(lean) * 4.0f));
+
+    // AT ITS RIM AND WHERE THERE ARE NO RINGS it is the water as it was drawn: seen through wholly there, so no line shows where the piece ends
+    float soft = saturate(abs(lean) * 12.0f) * (1.0f - smoothstep(0.9f, 1.0f, s)) * there;
+
+    clip(soft * BehindOn.x - 0.004f);   // (with no frame handed in there is nothing to push aside or mirror: no rings)
+    return float4(colour, soft);
+}

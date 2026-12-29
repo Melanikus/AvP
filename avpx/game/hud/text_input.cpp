@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   typing at the very start of a line no longer runs a loop backwards through memory
 
 /*******************************************************************
@@ -59,6 +59,7 @@ TextInputState :: ~TextInputState()
 	#endif
 }
 
+// TextInputState::GetCurrentState: Gives a new string with the line typed so far.
 SCString& TextInputState :: GetCurrentState(void)
 {
 	// returns a ref to a copy of the "string under construction" in its current state
@@ -83,6 +84,7 @@ SCString& TextInputState :: GetCurrentState(void)
 	#endif
 }
 
+// TextInputState::CharTyped: Takes one typed character: a return runs the line (ProcessCarriageReturn), a control character is ignored, a space may swap a short word for a longer text (TextExpansion), and any other is put in at the cursor, or over the character there in overwrite mode, or refused (TextEntryError) when the line is full.
 void TextInputState :: CharTyped
 (
 	char Ch
@@ -283,6 +285,7 @@ void TextInputState :: CharTyped
 	#endif // LimitedLineLength
 }
 
+// TextInputState::Key_Backspace: Deletes the character before the cursor, or refuses when the cursor is at the start.
 void TextInputState :: Key_Backspace(void)
 {
 	if ( CursorPos > 0)
@@ -296,6 +299,7 @@ void TextInputState :: Key_Backspace(void)
 		TextEntryError();
 	}
 }
+// TextInputState::Key_End: Moves the cursor to the end of the line.
 void TextInputState :: Key_End(void)
 {
 	// Put cursor to far right of input text:
@@ -313,11 +317,13 @@ void TextInputState :: Key_End(void)
 	CursorPos = List_ProjChar . size();
 	#endif
 }
+// TextInputState::Key_Home: Moves the cursor to the start of the line.
 void TextInputState :: Key_Home(void)
 {
 	// Put cursor to far left of input text:
 	CursorPos = 0;
 }
+// TextInputState::Key_Left: Moves the cursor one character left, unless it is at the start.
 void TextInputState :: Key_Left(void)
 {
 	// Move cursor to left, if possible:
@@ -326,6 +332,7 @@ void TextInputState :: Key_Left(void)
 		-- CursorPos;
 	}
 }
+// TextInputState::Key_Right: Moves the cursor one character right, unless it is at the end.
 void TextInputState :: Key_Right(void)
 {
 	// Move cursor to right, if possible:
@@ -342,6 +349,7 @@ void TextInputState :: Key_Right(void)
 	}
 	#endif
 }
+// TextInputState::Key_Delete: Deletes the character at the cursor, or refuses when the cursor is at the end.
 void TextInputState :: Key_Delete(void)
 {
 	#if LimitedLineLength
@@ -422,6 +430,7 @@ TextInputState :: TextInputState
 	#endif
 }
 
+// TextInputState::TryToInsertAt: Puts the text of a string into the line at a place, a character at a time, until the line is full.
 void TextInputState :: TryToInsertAt
 (
 	SCString* pSCString_ToInsert,
@@ -467,6 +476,7 @@ void TextInputState :: TryToInsertAt
 	}
 }
 
+// TextInputState::bOvertypeAt: Writes a character over the one at a place in the line (or at its end, if there is room); says whether it could.
 int TextInputState :: bOvertypeAt
 (
 	ProjChar ProjCh_In,
@@ -547,6 +557,7 @@ int TextInputState :: bOvertypeAt
 }
 
 
+// TextInputState::bInsertAt: Puts a character into the line at a place, moving the rest along, if there is room; says whether it could.
 int TextInputState :: bInsertAt(ProjChar ProjCh_In, size_t Pos_Where)
 {
 	// return value: was insertion succesful?
@@ -653,6 +664,7 @@ int TextInputState :: bInsertAt(ProjChar ProjCh_In, size_t Pos_Where)
 	}
 }
 
+// TextInputState::DeleteAt: Takes out the character at a place, moving the rest back, and counts the rest as typed by hand.
 void TextInputState :: DeleteAt( size_t Pos )
 {
 	#if LimitedLineLength
@@ -687,6 +699,7 @@ void TextInputState :: DeleteAt( size_t Pos )
 	#endif
 }
 
+// TextInputState::Clear: Empties the line, and counts it as typed by hand.
 void TextInputState :: Clear(void)
 {
 	#if LimitedLineLength
@@ -706,6 +719,7 @@ void TextInputState :: Clear(void)
 	#endif
 }
 
+// TextInputState::SetString: Replaces the line with the text of a string if it fits.
 void TextInputState :: SetString
 (
 	SCString& SCString_ToUse
@@ -737,6 +751,7 @@ void TextInputState :: SetString
 }
 
 #if SupportHistory
+// TextInputState::History_SelectNxt: Replaces the line with the next earlier line of the history that starts with what was typed by hand; refuses when there is none.
 void TextInputState :: History_SelectNxt(void)
 {
 	textprint("TextInputState :: History_SelectNxt()\n");
@@ -771,6 +786,7 @@ void TextInputState :: History_SelectNxt(void)
 	}
 }
 
+// TextInputState::History_SelectPrv: Replaces the line with the next later line of the history that starts with what was typed by hand; refuses when there is none.
 void TextInputState :: History_SelectPrv(void)
 {
 	textprint("TextInputState :: History_SelectPrv()\n");
@@ -844,6 +860,7 @@ void TextInputState :: History_SelectPrv(void)
 
 }
 
+// TextInputState::AddToHistory: Keeps a copy of a line in the history (not an empty one), dropping the oldest when more than 32 would be kept.
 void TextInputState :: AddToHistory
 (
 	SCString& SCString_ToAdd
@@ -870,6 +887,7 @@ void TextInputState :: AddToHistory
 #endif
 
 #if SupportAutomation
+// TextInputState::FullyManual: Counts the whole line as typed by hand, and forgets which history line or completion it came from.
 void TextInputState :: FullyManual(void)
 {
 	ManualPos = NumChars;
@@ -882,6 +900,7 @@ void TextInputState :: FullyManual(void)
 	pConsoleSym_CurrentCompletion = NULL;
 	#endif
 }
+// TextInputState::bManualMatch: Says whether a string starts with the part of the line that was typed by hand, the same case.
 bool TextInputState :: bManualMatch
 (
 	ProjChar* pProjCh
@@ -938,6 +957,7 @@ bool TextInputState :: bManualMatch
 	}
 
 }
+// TextInputState::bManualMatchInsensitive: Says whether a string starts with the part of the line that was typed by hand, whatever the case.
 bool TextInputState :: bManualMatchInsensitive
 (
 	ProjChar* pProjCh
@@ -999,6 +1019,7 @@ bool TextInputState :: bManualMatchInsensitive
 #endif
 
 #if SupportCompletion
+// TextInputState::Completion_SelectNxt: Replaces the line with the next console name that starts with what was typed by hand; refuses when there is none.
 void TextInputState :: Completion_SelectNxt(void)
 {
 	#if 1
@@ -1022,6 +1043,7 @@ void TextInputState :: Completion_SelectNxt(void)
 		TextEntryError();
 	}
 }
+// TextInputState::Completion_SelectPrv: Replaces the line with the previous console name that starts with what was typed by hand; refuses when there is none.
 void TextInputState :: Completion_SelectPrv(void)
 {
 	#if 1
@@ -1125,6 +1147,7 @@ SCString* TextInputState :: GetNxtMatchingHistory(void) const
 	return pSCString_Return;
 }
 
+// TextInputState::GetPrvMatchingHistory: Gives the previous history line that starts with what was typed by hand, or 0 when it has gone all the way round with none.
 SCString* TextInputState :: GetPrvMatchingHistory(void) const
 {
 	SCString* pSCString_Return = NULL;
@@ -1285,6 +1308,7 @@ ConsoleSymbol* TextInputState :: GetNxtMatchingCompletion(void) const
 
 	return pConsoleSym_Return;
 }
+// TextInputState::GetPrvMatchingCompletion: Gives the previous console name that starts with what was typed by hand (the same case first), or 0 when it has gone all the way round with none.
 ConsoleSymbol* TextInputState :: GetPrvMatchingCompletion(void) const
 {
 	return NULL;

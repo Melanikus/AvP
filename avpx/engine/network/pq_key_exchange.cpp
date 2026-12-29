@@ -1,6 +1,6 @@
-// The game's post-quantum key exchange, ML-KEM-1024. Written 2026-11-09 by Melanikus for the AvP port.
+// The game's post-quantum key exchange, ML-KEM-1024. Written 2026-11-09 for the AvP port.
 // pq_key_exchange.h says what it's for and why it's a wrapper.
-// Modified 2026-11-09 by Melanikus for the AvP port (Fourth's cold read, findings 1 to 3): the sizes are held to the parameter set the
+// Modified 2026-11-09 for the AvP port (a review's findings 1 to 3): the sizes are held to the parameter set the
 // library was built with, buffers that share a byte are refused, and a refusal never writes more into a buffer than ML-KEM-1024's own
 // size for it.
 
@@ -45,6 +45,7 @@ static bool Overlap(void const *a, size_t aLength, void const *b, size_t bLength
 	return aStart < bStart + bLength && bStart < aStart + aLength;
 }
 
+// A new key pair (pq_key_exchange.h): the sizes checked and the two buffers apart, then mlkem-native makes it; zeros if any of that fails.
 bool Pq_NewKeyPair(uint8_t *publicKey, size_t publicKeyLength, uint8_t *secretKey, size_t secretKeyLength)
 {
 	if (IsExactly(publicKey, publicKeyLength, kPqPublicKeyBytes) && IsExactly(secretKey, secretKeyLength, kPqSecretKeyBytes))
@@ -63,6 +64,7 @@ bool Pq_NewKeyPair(uint8_t *publicKey, size_t publicKeyLength, uint8_t *secretKe
 	return false;
 }
 
+// A fresh shared secret and its ciphertext (pq_key_exchange.h); zeros if any size is wrong or mlkem-native refuses.
 bool Pq_Encapsulate(uint8_t const *publicKey, size_t publicKeyLength, uint8_t *ciphertext, size_t ciphertextLength,
                     uint8_t *sharedSecret, size_t sharedSecretLength)
 {
@@ -84,6 +86,7 @@ bool Pq_Encapsulate(uint8_t const *publicKey, size_t publicKeyLength, uint8_t *c
 	return false;
 }
 
+// The shared secret a ciphertext carries (pq_key_exchange.h); zeros if any size is wrong or the secret key fails its own check.
 bool Pq_Decapsulate(uint8_t const *ciphertext, size_t ciphertextLength, uint8_t const *secretKey, size_t secretKeyLength,
                     uint8_t *sharedSecret, size_t sharedSecretLength)
 {

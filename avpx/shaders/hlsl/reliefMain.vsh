@@ -1,5 +1,5 @@
-// vertex.vsh, for Relief map only, with what the march needs passed along too. The normals and tangents come from two lists kept beside the game's own list of corners, which are only
-// attached while this shader is drawing, so with Relief map off nothing here runs and nothing about the main draw changes. See DrawSolidsWithHeights in d3d_render.cpp.
+// reliefMain.vsh: vertex.vsh, for Relief map only, with what the march needs passed along too (its pixel half is reliefMain.psh). The normals and tangents come from two lists kept beside the game's own list of corners, which are only
+// attached while this shader is drawing, so with Relief map off nothing here runs and nothing about the main draw changes. See DrawSolidsWithHeights in avpx/renderer/shared/d3d_render.cpp.
 
 // Vertex shader input structure
 struct VS_INPUT
@@ -33,6 +33,7 @@ float4x4 WorldViewProj : register(c0);
 // Desc: Puts a polygon exactly where vertex.vsh would. A polygon nobody wrote a normal for gets a tangent of zero, because its entry in that list can be left over from another
 // frame, and the march takes a zero tangent to mean this polygon stays where it is.
 
+// vs_main: Vertex half of the relief-map draw: places a polygon exactly where vertex.vsh would and passes on the normal and tangent the march needs (a zero tangent where nobody wrote the polygon down).
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

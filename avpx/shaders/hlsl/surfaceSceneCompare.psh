@@ -1,5 +1,6 @@
-// What the scene's walls come to, written into the surface pictures so that the two ways of drawing them can be compared. See CompareSceneRoutes in
-// 3dc/d3d_render.cpp. The colour is surfaceScene.psh's sum, and the picture's alpha says a surface is here, as it does in the surface pictures.
+// surfaceSceneCompare.psh: what the scene's walls come to, written into the surface pictures so that the two ways of drawing them can be compared (a check that
+// the card's fixed-buffer route and the game's own route give the same walls). See CompareSceneRoutes in
+// avpx/renderer/shared/d3d_render.cpp. The colour is surfaceScene.psh's sum, and the picture's alpha says a surface is here, as it does in the surface pictures.
 struct PS_INPUT
 {
     float4 Diffuse      : COLOR0;
@@ -8,6 +9,7 @@ struct PS_INPUT
     float3 ViewPosition : TEXCOORD1;
 };
 
+// What this pixel shader gives: one pixel of each of the three surface pictures (COLOR0 to COLOR2): the distance, the normal and the colour.
 struct PS_OUTPUT
 {
     float4 Distance : COLOR0;
@@ -15,6 +17,7 @@ struct PS_OUTPUT
     float4 Colour   : COLOR2;
 };
 
+// Tex0: the polygon's own picture.
 sampler2D Tex0 : register(s0);
 
 
@@ -22,6 +25,7 @@ sampler2D Tex0 : register(s0);
 // Type: Pixel shader
 // Desc: Writes down the colour and the distance of one wall pixel
 
+// ps_main: Writes the scene's walls' colour and distance into the surface pictures so the card's fixed-buffer route and the game's own route can be compared (a check).
 PS_OUTPUT ps_main(in PS_INPUT In)
 {
     PS_OUTPUT Out;

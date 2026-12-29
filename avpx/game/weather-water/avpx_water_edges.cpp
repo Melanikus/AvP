@@ -3,6 +3,7 @@
 
 #include "alien_ways_map.h"
 #include "avpx_water_edges.h"
+#include "real_numbers.h"   // IsNaN: a place that is no number, told by its bits (the release build's fast rules can't be trusted to)
 
 #include <limits.h>
 #include <math.h>
@@ -281,7 +282,7 @@ namespace
 	{
 		double const a = floor((least - origin) / (double)spacing), b = floor((most - origin) / (double)spacing) + 1.0;
 
-		if (!(a == a) || !(b == b))
+		if (IsNaN(a) || IsNaN(b))
 		{
 			*first = count;
 			*last = -1;
@@ -837,7 +838,7 @@ bool AvPxWaterCut_Nearest(AvPxWaterCut const &cut, double x, double z, AvPxWater
 	*out = AvPxWaterNearest();
 	out->distance = kAvPxWaterEdgeReach;
 
-	if (cut.bucket <= 0 || !(x == x) || !(z == z))
+	if (cut.bucket <= 0 || IsNaN(x) || IsNaN(z))
 	{
 		return false;   // no cut, or a place that is no number
 	}
@@ -890,7 +891,7 @@ bool AvPxWaterCut_Nearest(AvPxWaterCut const &cut, double x, double z, AvPxWater
 
 bool AvPxWaterCut_AnyWithin(AvPxWaterCut const &cut, double x0, double z0, double x1, double z1, double margin)
 {
-	if (!(x0 == x0) || !(z0 == z0) || !(x1 == x1) || !(z1 == z1) || !(margin == margin) || x1 < x0 || z1 < z0 || margin < 0.0)
+	if (IsNaN(x0) || IsNaN(z0) || IsNaN(x1) || IsNaN(z1) || IsNaN(margin) || x1 < x0 || z1 < z0 || margin < 0.0)
 	{
 		return true;   // numbers that aren't, or the wrong way round: it can't be sure
 	}
@@ -1027,7 +1028,7 @@ void AvPxWaterCalm_Make(std::vector<AlienWaysPolygon> const &polygons, AvPxWater
 
 double AvPxWaterCalm_At(AvPxWaterCalm const &calm, double x, double z)
 {
-	if (calm.cell <= 0 || calm.cellsX <= 0 || calm.cellsZ <= 0 || calm.calm.size() != (size_t)calm.cellsX * (size_t)calm.cellsZ || !(x == x) || !(z == z))
+	if (calm.cell <= 0 || calm.cellsX <= 0 || calm.cellsZ <= 0 || calm.calm.size() != (size_t)calm.cellsX * (size_t)calm.cellsZ || IsNaN(x) || IsNaN(z))
 	{
 		return 1.0;   // no map: open
 	}
@@ -1045,7 +1046,7 @@ double AvPxWaterCalm_At(AvPxWaterCalm const &calm, double x, double z)
 
 int AvPxWaterCalm_Uniform(AvPxWaterCalm const &calm, double x0, double z0, double x1, double z1)
 {
-	if (!(x0 == x0) || !(z0 == z0) || !(x1 == x1) || !(z1 == z1) || x1 < x0 || z1 < z0)
+	if (IsNaN(x0) || IsNaN(z0) || IsNaN(x1) || IsNaN(z1) || x1 < x0 || z1 < z0)
 	{
 		return -1;
 	}
@@ -1363,7 +1364,7 @@ void AvPxWaterRooms_Make(AvPxWaterCut const &cut, AvPxWaterArea const &area, AvP
 int AvPxWaterRooms_At(AvPxWaterRooms const &rooms, AvPxWaterArea const &area, double x, double z)
 {
 	if (rooms.spacing <= 0 || rooms.cornersX <= 0 || rooms.cornersZ <= 0 || rooms.room.size() != (size_t)rooms.cornersX * (size_t)rooms.cornersZ ||
-		!(x == x) || !(z == z))
+		IsNaN(x) || IsNaN(z))
 	{
 		return 0;
 	}
@@ -1377,7 +1378,7 @@ int AvPxWaterRooms_At(AvPxWaterRooms const &rooms, AvPxWaterArea const &area, do
 
 int AvPxWaterRooms_One(AvPxWaterRooms const &rooms, AvPxWaterArea const &area, double x0, double z0, double x1, double z1)
 {
-	if (!(x0 == x0) || !(z0 == z0) || !(x1 == x1) || !(z1 == z1) || x1 < x0 || z1 < z0)
+	if (IsNaN(x0) || IsNaN(z0) || IsNaN(x1) || IsNaN(z1) || x1 < x0 || z1 < z0)
 	{
 		return -1;
 	}

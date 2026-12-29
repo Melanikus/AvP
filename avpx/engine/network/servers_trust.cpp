@@ -1,17 +1,18 @@
-// The player's yes to a servers.cfg line: what it's the hash of, and the kept file's text. Written 2026-11-10 by Melanikus for the AvP
+// The player's yes to a servers.cfg line: what it's the hash of, and the kept file's text. Written 2026-11-10 for the AvP
 // port (#175's last part). servers_trust.h says why, and what the file may hold.
 
 #include "servers_trust.h"
 
 #include <string.h>
 
+// Reading and writing the yeses' file: its note, its hex digits and its lines.
 namespace
 {
 	// The note the game writes at the top of the file, for anyone who opens it
 	char const kTheNote[] = "# servers-trusted.cfg: the servers.cfg lines this player said yes to, each kept as a hash and never as an address. The game writes it.\n";
 
 
-	char const kHexDigits[] = "0123456789abcdef";
+	char const kHexDigits[] = "0123456789abcdef";   // the hash's digits, small letters only, as the game writes them
 
 	// A small hex digit's value, or -1 for anything else (capitals included: the game writes small ones only)
 	int HexValue(char c)
@@ -39,6 +40,7 @@ namespace
 		kLineBad
 	};
 
+	// One line by the rule above: printable bytes only (a tab only in a note), then a note, or word and 64 small hex digits, nothing more.
 	LineKind ReadLine(const char *line, size_t size, const char *word, uint8_t hash[kServersTrustHashBytes])
 	{
 		// Every byte printable, or a tab in a note. A carriage return here is one that wasn't just before the newline.
@@ -94,6 +96,7 @@ namespace
 	}
 }
 
+// What a yes is the hash of, for one line (servers_trust.h): the address, both ports and the fingerprint, in that order.
 bool ServersTrust_HashInput(uint32_t address, int listPort, int relayPort, const uint8_t fingerprint[kServersTrustFingerprintBytes],
 	uint8_t out[kServersTrustInputBytes])
 {
@@ -124,7 +127,7 @@ bool ServersTrust_HashInput(uint32_t address, int listPort, int relayPort, const
 	return true;
 }
 
-// Reads either file's text: notes, and lines of word and a hash, at most most of them, into out (modified 2026-11-10 by Melanikus for the
+// Reads either file's text: notes, and lines of word and a hash, at most most of them, into out (modified 2026-11-10 for the
 // AvP port, #175 2b: it was ServersTrust_Read's own, and the pick's file is read the same way). servers_trust.h says what's refused.
 static ServersTrustRefusal ReadHashes(const char *text, size_t bytes, const char *word, int most, ServersTrustYeses *out, int *badLine)
 {
@@ -214,11 +217,13 @@ static ServersTrustRefusal ReadHashes(const char *text, size_t bytes, const char
 	return kServersTrustRead;
 }
 
+// Reads the yeses' file's text (servers_trust.h), its lines each "yes " and a hash.
 ServersTrustRefusal ServersTrust_Read(const char *text, size_t bytes, ServersTrustYeses *out, int *badLine)
 {
 	return ReadHashes(text, bytes, "yes ", kServersTrustMostYeses, out, badLine);
 }
 
+// Whether the yeses hold this hash (servers_trust.h), every one looked at.
 bool ServersTrust_Has(const ServersTrustYeses &yeses, const uint8_t hash[kServersTrustHashBytes])
 {
 	if (!hash)
@@ -236,6 +241,7 @@ bool ServersTrust_Has(const ServersTrustYeses &yeses, const uint8_t hash[kServer
 	return found;
 }
 
+// Adds a yes (servers_trust.h): true if it's there afterwards, false with no room.
 bool ServersTrust_Add(ServersTrustYeses *yeses, const uint8_t hash[kServersTrustHashBytes])
 {
 	if (!yeses || !hash || yeses->count < 0)
@@ -258,6 +264,7 @@ bool ServersTrust_Add(ServersTrustYeses *yeses, const uint8_t hash[kServersTrust
 	return true;
 }
 
+// The file's whole text (servers_trust.h): the note, then a line for each yes.
 size_t ServersTrust_Write(const ServersTrustYeses &yeses, char *out, size_t room)
 {
 	size_t const noteBytes = sizeof(kTheNote) - 1;
@@ -290,6 +297,7 @@ size_t ServersTrust_Write(const ServersTrustYeses &yeses, char *out, size_t room
 	return at;
 }
 
+// The words for a refusal (servers_trust.h), the game's own.
 const char *ServersTrust_Words(ServersTrustRefusal why)
 {
 	switch (why)

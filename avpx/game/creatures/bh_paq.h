@@ -20,6 +20,7 @@ typedef enum PaqSequence
 	PaqSQ_Attack2,
 }PAQ_SEQUENCE;
 
+// What a predator-alien or queen does while out of sight: wait, hunt, wander or die.
 typedef enum paq_far_bhstate
 {
 	PAQFS_Wait,
@@ -28,6 +29,7 @@ typedef enum paq_far_bhstate
 	PAQFS_Dying,
 }PAQ_FAR_BHSTATE;
 
+// What a predator-alien or queen does while near (drawn): wait, approach, attack, wander, avoid something in its way, or die.
 typedef enum paq_near_bhstate
 {
 	PAQNS_Wait,
@@ -55,6 +57,7 @@ typedef struct paqStatusBlock
 	NPC_WANDERDATA wanderData;
 }PAQ_STATUS_BLOCK;
 
+// What the level file holds for one predator-alien or queen: its place, its shape and its name.
 typedef struct tools_data_paq
 {
 	struct vectorch position;
@@ -85,10 +88,15 @@ typedef struct tools_data_paq
   Some prototypes
 -----------------------------------------------------------------*/
 void InitPredAlBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+// Defined in bh_queen.cpp: sets up the queen's data (the same job InitPredAlBehaviour does for a predator-alien).
 void InitQueenBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+// Runs a predator-alien or queen each frame: with no module it destroys itself; its velocity is set to 0, then, according to its near state if it is drawn and its far state if it is not, it runs the function for that state; a predator-alien in a proximity door opens it; and a dead one (near state dying, timer run out) is destroyed.
 void PAQBehaviour(STRATEGYBLOCK *sbPtr);
+// Makes the creature drawn: a display block for it, at its place and turn, with a velocity of 0; its state becomes approaching (running) when it should attack the player, else waiting (standing) for a random one to two seconds. If no display block can be made it stays far.
 void MakePAQNear(STRATEGYBLOCK *sbPtr);
+// Makes the creature not drawn: takes its display block away, with a velocity of 0; one that was dying is destroyed; otherwise its far state is hunting if it should attack the player, else wandering.
 void MakePAQFar(STRATEGYBLOCK *sbPtr);
+// Deals with a hit on a creature: one that is dying, or not drawn, is not affected (a creature not drawn is destroyed); a random sound of pain is played (the queen's are lower, and a predator-alien's mix a predator's with an alien's); and when its health is gone it starts dying (both states dying, PAQ_DIETIME on the timer, the dying animation), stops moving and stops colliding.
 void PAQIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple);
 
 #endif

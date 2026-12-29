@@ -1,5 +1,5 @@
-// The rules of the co-op campaign lobby, the page where a host chooses a campaign while others wait. Written 2026-11-07 by Melanikus
-// for the AvP port. Credit: Melanikus and Bobblen (the co-op campaign system follows Bobblen's avp-forever, rewritten).
+// The rules of the co-op campaign lobby, the page where a host chooses a campaign while others wait. Written 2026-11-07
+// for the AvP port. Credit: the co-op campaign system follows Bobblen's avp-forever, rewritten.
 //
 // WHAT THE LOBBY IS
 //
@@ -29,6 +29,7 @@
 
 #include "custom_map_name.h"
 
+// The numbers a campaign choice is checked against, and the room for a custom map's name and sum in it.
 enum
 {
 	kCoopChoiceFirstCampaign = 1,   // the Marine's, then the Predator's, then the Alien's
@@ -106,6 +107,7 @@ enum
 // The word that goes with the disconnection, so a removed player's page can say why. It's only a word from the host, and all it can do is say that.
 static const unsigned int kCoopRemovedByTheHost = 0x524D5644;
 
+// The addresses the host has removed, kCoopMostRemoved at most: once full, each new one takes the oldest one's place.
 struct CoopRemovedList
 {
 	unsigned int addresses[kCoopMostRemoved];
@@ -113,6 +115,7 @@ struct CoopRemovedList
 	int next;
 };
 
+// Whether the host has removed this address.
 inline bool CoopRemoved_Has(CoopRemovedList const &list, unsigned int address)
 {
 	for (int i = 0; i < list.count; i++)
@@ -126,6 +129,7 @@ inline bool CoopRemoved_Has(CoopRemovedList const &list, unsigned int address)
 	return false;
 }
 
+// Adds an address once; with the list full, it takes the oldest one's place.
 inline void CoopRemoved_Add(CoopRemovedList &list, unsigned int address)
 {
 	if (CoopRemoved_Has(list, address))
@@ -142,6 +146,7 @@ inline void CoopRemoved_Add(CoopRemovedList &list, unsigned int address)
 	}
 }
 
+// The list is empty again: when the game closes.
 inline void CoopRemoved_Forget(CoopRemovedList &list)
 {
 	list.count = 0;
@@ -150,25 +155,25 @@ inline void CoopRemoved_Forget(CoopRemovedList &list)
 
 // Why a message is refused. Each reason has words of its own, so a test can tell exactly which check refused a message.
 static const char *const kCoopRefusedCampaign = "a campaign choice named a campaign that isn't one";
-static const char *const kCoopRefusedPlace = "a campaign choice named a level its campaign hasn't got";
-static const char *const kCoopRefusedSpecies = "a campaign choice named a species that isn't one";
-static const char *const kCoopRefusedCampaignSpecies = "a campaign choice named a species its campaign doesn't play";
-static const char *const kCoopRefusedDifficulty = "a campaign choice had a difficulty that isn't one";
-static const char *const kCoopRefusedKeepKit = "a campaign choice had a kit rule that isn't one";
-static const char *const kCoopRefusedFriendlyFire = "a campaign choice had a friendly fire setting that isn't one";
-static const char *const kCoopRefusedStarted = "a campaign choice had a start flag that isn't one";
-static const char *const kCoopRefusedNameHasNoEnd = "a campaign choice named a custom map with no end to its name";
-static const char *const kCoopRefusedName = "a campaign choice named a custom map with a name that breaks the rule";
-static const char *const kCoopRefusedStockHasAMap = "a campaign choice for a stock campaign carried a custom map";
-static const char *const kCoopRefusedOlder = "a campaign choice was older than the one already taken";
-static const char *const kCoopRefusedAfterStart = "a campaign choice came after the host had started";
-static const char *const kCoopRefusedAnswerNoLobby = "a map answer came with no lobby open";
-static const char *const kCoopRefusedAnswerStranger = "a map answer came from someone who isn't in the game";
-static const char *const kCoopRefusedAnswerKind = "a map answer that isn't one of the three";
-static const char *const kCoopRefusedAnswerFuture = "a map answer to a choice the host hasn't made";
-static const char *const kCoopRefusedRemoved = "a player the host removed tried to come back";
-static const char *const kCoopRefusedPartInLobby = "a part of a kind the lobby doesn't take";
-static const char *const kCoopRefusedPartBeforeJoining = "a part of a game under way, which this machine hasn't joined yet";
+static const char *const kCoopRefusedPlace = "a campaign choice named a level its campaign hasn't got";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedSpecies = "a campaign choice named a species that isn't one";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedCampaignSpecies = "a campaign choice named a species its campaign doesn't play";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedDifficulty = "a campaign choice had a difficulty that isn't one";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedKeepKit = "a campaign choice had a kit rule that isn't one";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedFriendlyFire = "a campaign choice had a friendly fire setting that isn't one";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedStarted = "a campaign choice had a start flag that isn't one";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedNameHasNoEnd = "a campaign choice named a custom map with no end to its name";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedName = "a campaign choice named a custom map with a name that breaks the rule";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedStockHasAMap = "a campaign choice for a stock campaign carried a custom map";   // CoopChoice_WhyRefused, below
+static const char *const kCoopRefusedOlder = "a campaign choice was older than the one already taken";   // CoopChoice_Step's answer, as pldnet.cpp refuses it
+static const char *const kCoopRefusedAfterStart = "a campaign choice came after the host had started";   // CoopChoice_Step's answer, as pldnet.cpp refuses it
+static const char *const kCoopRefusedAnswerNoLobby = "a map answer came with no lobby open";   // CoopAnswer_WhyRefused, below, and pldnet.cpp
+static const char *const kCoopRefusedAnswerStranger = "a map answer came from someone who isn't in the game";   // CoopAnswer_WhyRefused, below
+static const char *const kCoopRefusedAnswerKind = "a map answer that isn't one of the three";   // CoopAnswer_WhyRefused, below
+static const char *const kCoopRefusedAnswerFuture = "a map answer to a choice the host hasn't made";   // CoopAnswer_WhyRefused, below
+static const char *const kCoopRefusedRemoved = "a player the host removed tried to come back";   // networking.cpp, as a removed address asks to be let in
+static const char *const kCoopRefusedPartInLobby = "a part of a kind the lobby doesn't take";   // pldnet.cpp: in the lobby, only the lobby's own parts are taken
+static const char *const kCoopRefusedPartBeforeJoining = "a part of a game under way, which this machine hasn't joined yet";   // pldnet.cpp: the game is under way, and this machine hasn't joined it yet, so only the lobby's parts are taken
 
 // Is this byte anywhere in the field?
 inline bool CoopField_Has(const char *field, size_t size, char wanted)
@@ -273,6 +278,7 @@ enum CoopChoiceStep
 	kCoopChoiceIsAfterTheStart
 };
 
+// Which of the four a choice numbered number is, given the number taken (if any) and whether the host has started.
 inline CoopChoiceStep CoopChoice_Step(unsigned int number, bool anyTaken, unsigned int numberTaken, bool startedIsTaken)
 {
 	if (anyTaken && number == numberTaken)
@@ -337,7 +343,7 @@ inline const char *CoopAnswer_WhyRefused(NETMESSAGE_COOPMAPANSWER const &answer,
 }
 
 // A ROW OF NAMES. A row's words start in the middle of the screen, so there's room for about 54 letters before its edge, and seven names of 12
-// letters don't fit. So the list stops in time to say how many more there are: "Ripley, Hicks and 5 more".
+// letters don't fit. So the list stops in time to say how many more there are: "Ripley, Burke and 5 more".
 static const size_t kCoopRowMostLetters = 44;
 
 // How long a name is, counting no further than its room: a name from another machine might have no end
@@ -493,6 +499,7 @@ inline void CoopNames_Line(char *line, size_t room, const char *const *names, in
 static const int kCoopRowsMostLow = 440;     // the last row has to end by here, above the help line
 static const int kCoopRowsUnderPicture = 2;  // the gap left under a picture
 
+// Where a co-op page's rows start, and whether its picture is shown.
 struct CoopPageLayout
 {
 	int rowsTop;

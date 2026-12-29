@@ -1,4 +1,4 @@
-// How a map asks for a pickup of one of the new guns or its ammunition. Written 2026-11-06 by Melanikus for the AvP port.
+// How a map asks for a pickup of one of the new guns or its ammunition. Written 2026-11-06 for the AvP port.
 // The way of doing it comes from MelPyth M5 by Mupp, so that maps made for that mod still work.
 //
 // THE GAME'S OWN PICKUPS are a type and a number stored with the object in the map. The map tool's list of those doesn't
@@ -15,6 +15,7 @@
 
 #include <string.h>
 
+// The kinds of pick-up a map can ask for by an object's name: the new guns and their ammunition, then the Predator's weapons.
 enum PlacedPickup
 {
 	kPlacedPickup_None,
@@ -27,7 +28,7 @@ enum PlacedPickup
 	kPlacedPickup_SniperRounds,
 	kPlacedPickup_RevolverRounds,
 
-	// the Predator's weapons (AvP #430; added 2026-12-08 for the AvP port)
+	// the Predator's weapons (added 2026-12-08 for the AvP port)
 	kPlacedPickup_PredPistol,
 	kPlacedPickup_PredSpeargun,
 	kPlacedPickup_PredCaster,
@@ -35,8 +36,8 @@ enum PlacedPickup
 	kPlacedPickup_PredMedicomp
 };
 
-// Whether a placed pick-up is one of the Predator's weapons (AvP #430). Only a Predator can take one (inventory.cpp, AbleToPickupWeapon: a
-// Marine or an Alien has no slot for it), and it glows in his vision, as his ammunition does (kshape.cpp)
+// Whether a placed pick-up is one of the Predator's weapons . Only a Predator can take one (inventory.cpp, AbleToPickupWeapon: a
+// Marine or an Alien has no slot for it), and it glows in a Predator's vision, as ammunition does (kshape.cpp)
 inline bool PlacedPickup_WeaponIsThePredators(int pickup)
 {
 	return pickup >= kPlacedPickup_PredPistol && pickup <= kPlacedPickup_PredMedicomp;
@@ -66,7 +67,7 @@ inline PlacedPickup PlacedPickup_FromName(const char *name)
 	if (PlacedPickup_NameStartsWith(name, "ASNIPER")) return kPlacedPickup_SniperRounds;
 	if (PlacedPickup_NameStartsWith(name, "AREVOLVER")) return kPlacedPickup_RevolverRounds;
 
-	// THE PREDATOR'S WEAPONS (AvP #430; added 2026-12-08 for the AvP port): never the wristblade, which every Predator has. In Steam's AvP
+	// THE PREDATOR'S WEAPONS (added 2026-12-08 for the AvP port): never the wristblade, which every Predator has. In Steam's AvP
 	// such an object is a data tape: it's drawn, and touching it makes it vanish with the pick-up sound, giving nothing, as the M79's does
 	if (PlacedPickup_NameStartsWith(name, "WPPISTOL")) return kPlacedPickup_PredPistol;
 	if (PlacedPickup_NameStartsWith(name, "WPSPEAR")) return kPlacedPickup_PredSpeargun;

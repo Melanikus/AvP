@@ -1,4 +1,4 @@
-// Turning what someone typed at the console into a variable's value, safely. Written 2026-11-07 by Melanikus for the AvP port.
+// Turning what someone typed at the console into a variable's value, safely. Written 2026-11-07 for the AvP port.
 //
 // The console's variables (TIMESCALE, SKY_RED and the rest, gamevars.cpp) each have a smallest and a largest value. The old code worked
 // the typed number out first and kept it in range afterwards, so a number too big for the sum went wrong before the range was ever
@@ -8,7 +8,7 @@
 //
 // Nothing here touches the game, so tests/debug_commands_test.cpp can try any number.
 //
-// Modified 2026-11-14 by Melanikus for the AvP port: "not a number" is told from its bits, so it's caught under the game's fast rules for
+// Modified 2026-11-14 for the AvP port: "not a number" is told from its bits, so it's caught under the game's fast rules for
 // fractions too (tests/real_numbers_test.cpp tries it built that way), and so is an endless number, before it's compared or made whole.
 #ifndef CONSOLE_VALUE_H
 #define CONSOLE_VALUE_H
@@ -62,7 +62,7 @@ inline int ConsoleValue_WholeAsFixed(int typed, int minVal, int maxVal)
 inline bool ConsoleValue_FromDecimal(double typed, double scale, int minVal, int maxVal, int *value)
 {
 	// "Not a number" is told from its bits (real_numbers.h): the game is built with the compiler's fast rules for fractions, under which
-	// comparing a number with itself isn't promised to show one. (Changed 2026-11-14 by Melanikus for the AvP port; it was "typed != typed".)
+	// comparing a number with itself isn't promised to show one. (Changed 2026-11-14 for the AvP port; it was "typed != typed".)
 	if (IsNaN(typed))
 	{
 		return false;
@@ -73,7 +73,7 @@ inline bool ConsoleValue_FromDecimal(double typed, double scale, int minVal, int
 
 	// An endless number, typed as one or so big that it's endless once it's times scale, is told from its bits too, before anything
 	// compares it or makes a whole number of it: under the fast rules a comparison isn't promised to work on one. It's the largest value
-	// if it's above 0 and the smallest if it's below, which its sign bit, the double's top bit, says. (Added 2026-11-14 by Melanikus for
+	// if it's above 0 and the smallest if it's below, which its sign bit, the double's top bit, says. (Added 2026-11-14 for
 	// the AvP port.)
 	if (IsNaNOrEndless(scaled))
 	{

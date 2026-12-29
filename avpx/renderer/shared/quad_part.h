@@ -1,4 +1,4 @@
-// quad_part.h: where on a texture a quad showing only PART of it reads from (the places d3d_render.cpp DrawFontQuad takes). Written 2026-11-23 by Melanikus (Frost) for the AvP
+// quad_part.h: where on a texture a quad showing only PART of it reads from (the places d3d_render.cpp DrawFontQuad takes). Written 2026-11-23 for the AvP
 // port, for the level editor's live picker panes: they draw every pane into one texture (their atlas, TextureUsage_RenderTarget), and each pane's quad shows its
 // own region of it.
 //
@@ -14,6 +14,7 @@
 
 #include <stdint.h>
 
+// Works out the four places (left, top, right, bottom, each 0 to 1 across what the card made) of a part of a texture; false, and uv unchanged, for a part that is empty or not wholly inside the texture
 inline bool QuadPart_UVs(uint32_t width, uint32_t height, uint32_t realWidth, uint32_t realHeight, uint32_t u, uint32_t v, uint32_t partWidth, uint32_t partHeight,
 	float uv[4])
 {

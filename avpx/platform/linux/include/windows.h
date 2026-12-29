@@ -73,12 +73,18 @@ static_assert(sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64: the game's
 // The Windows TYPES. On a 32-bit build `long` is 32 bits, as on Windows, so DWORD and LONG are the same types as there (a `long` and a LONG
 // meet in the game's calls). On a 64-bit build `long` is 64 bits, so they are the fixed-size types instead.
 #ifdef __LP64__
+// A 32-bit number, unsigned (a 64-bit build)
 typedef uint32_t DWORD;
+// A 32-bit number (a 64-bit build)
 typedef int32_t LONG;
+// A 32-bit unsigned number (a 64-bit build)
 typedef uint32_t ULONG;
 #else
+// A 32-bit number, unsigned (a 32-bit build, where long is 32 bits as on Windows)
 typedef unsigned long DWORD;
+// A 32-bit number (a 32-bit build)
 typedef long LONG;
+// A 32-bit unsigned number (a 32-bit build)
 typedef unsigned long ULONG;
 #endif
 #ifdef __LP64__
@@ -86,71 +92,129 @@ typedef unsigned long ULONG;
 // with _TIME_BITS=64; on a 64-bit one time_t is 64 bits already and the name is not there.
 typedef int64_t __time64_t;
 #endif
+// A 16-bit unsigned number
 typedef uint16_t WORD;
+// A byte
 typedef uint8_t BYTE;
+// A whole number used as true or false
 typedef int BOOL;
+// An unsigned whole number
 typedef unsigned int UINT;
+// A whole number
 typedef int INT;
+// A 16-bit number
 typedef short SHORT;
+// A 16-bit unsigned number
 typedef unsigned short USHORT;
+// A floating-point number
 typedef float FLOAT;
+// A character
 typedef char CHAR;
+// An unsigned character
 typedef unsigned char UCHAR;
+// A true or false byte
 typedef unsigned char boolean;
+// A wide character
 typedef wchar_t WCHAR;
+// A 64-bit number
 typedef long long LONGLONG;
+// A 64-bit unsigned number
 typedef unsigned long long ULONGLONG;
+// A 64-bit number
 typedef int64_t INT64;
+// A 64-bit unsigned number
 typedef uint64_t UINT64;
+// A 32-bit number
 typedef int32_t INT32;
+// A 32-bit unsigned number
 typedef uint32_t UINT32;
+// A 16-bit number
 typedef int16_t INT16;
+// A 16-bit unsigned number
 typedef uint16_t UINT16;
+// An 8-bit number
 typedef int8_t INT8;
+// An 8-bit unsigned number
 typedef uint8_t UINT8;
+// Handles and pointers: every kind of Windows handle is a plain pointer here
 typedef void *PVOID, *LPVOID, *HANDLE, *HWND, *HINSTANCE, *HMODULE, *HDC, *HBITMAP, *HFONT, *HCURSOR, *HICON, *HKEY, *HMONITOR, *HGLOBAL, *HLOCAL;
+// A pointer to something that is not changed
 typedef const void *LPCVOID;
+// The answer of a call: a 32-bit number
 typedef int32_t HRESULT;
+// A pointer to text
 typedef char *LPSTR, *PSTR;
+// A pointer to text that is not changed
 typedef const char *LPCSTR, *PCSTR;
+// A pointer to wide text
 typedef WCHAR *LPWSTR, *PWSTR;
+// A pointer to wide text that is not changed
 typedef const WCHAR *LPCWSTR, *PCWSTR;
+// A character of text
 typedef char TCHAR;
+// A pointer to text
 typedef char *LPTSTR;
+// A pointer to text that is not changed
 typedef const char *LPCTSTR;
+// Numbers the size of a pointer, signed
 typedef intptr_t LPARAM, LRESULT, LONG_PTR, INT_PTR, SSIZE_T;
+// Numbers the size of a pointer, unsigned
 typedef uintptr_t WPARAM, ULONG_PTR, DWORD_PTR, UINT_PTR, SIZE_T;
+// Pointers to a 32-bit unsigned number
 typedef DWORD *LPDWORD, *PDWORD;
+// Pointers to a byte
 typedef BYTE *LPBYTE, *PBYTE;
+// Pointers to a true or false number
 typedef BOOL *LPBOOL, *PBOOL;
+// Pointers to a 32-bit number
 typedef LONG *PLONG, *LPLONG;
+// A pointer to a 16-bit number
 typedef WORD *LPWORD;
+// A locale number
 typedef DWORD LCID;
+// A language number
 typedef WORD LANGID;
+// An atom number
 typedef WORD ATOM;
 
+// A 64-bit number that can also be read as a low and a high half
 typedef union _LARGE_INTEGER
 {
+	// The two halves of the number above
 	struct { DWORD LowPart; LONG HighPart; };
 	LONGLONG QuadPart;
+// The names of the 64-bit number and its pointer
 } LARGE_INTEGER, *PLARGE_INTEGER;
 
+// An unsigned 64-bit number that can also be read as a low and a high half
 typedef union _ULARGE_INTEGER
 {
+	// The two halves of the number above
 	struct { DWORD LowPart; DWORD HighPart; };
 	ULONGLONG QuadPart;
+// The names of the unsigned 64-bit number and its pointer
 } ULARGE_INTEGER, *PULARGE_INTEGER;
 
+// A rectangle: its left, top, right and bottom
 typedef struct _RECT { LONG left, top, right, bottom; } RECT, *LPRECT;
+// A point: x and y
 typedef struct _POINT { LONG x, y; } POINT, *LPPOINT;
+// A size: width and height
 typedef struct _SIZE { LONG cx, cy; } SIZE;
+// A time as Windows keeps files': 100-nanosecond steps since 1601, in two halves
 typedef struct _FILETIME { DWORD dwLowDateTime, dwHighDateTime; } FILETIME, *LPFILETIME;
+// A date and time in parts
 typedef struct _SYSTEMTIME { WORD wYear, wMonth, wDayOfWeek, wDay, wHour, wMinute, wSecond, wMilliseconds; } SYSTEMTIME, *LPSYSTEMTIME;
+// A 16-byte id
 typedef struct _GUID { uint32_t Data1; uint16_t Data2, Data3; uint8_t Data4[8]; } GUID;
+// The security record of a Windows call (never looked at here)
 typedef struct _SECURITY_ATTRIBUTES { DWORD nLength; void *lpSecurityDescriptor; BOOL bInheritHandle; } SECURITY_ATTRIBUTES, *LPSECURITY_ATTRIBUTES;
+// The record of a Windows overlapped call (never used here)
 typedef struct _OVERLAPPED { ULONG_PTR Internal, InternalHigh; DWORD Offset, OffsetHigh; HANDLE hEvent; } OVERLAPPED, *LPOVERLAPPED;
+// A Windows message: window, number, two parameters, time and place
 typedef struct tagMSG { HWND hwnd; UINT message; WPARAM wParam; LPARAM lParam; DWORD time; POINT pt; } MSG;
 
+// What a folder search finds: the file's attributes, times, size and name
 typedef struct _WIN32_FIND_DATAA
 {
 	DWORD dwFileAttributes;
@@ -158,20 +222,25 @@ typedef struct _WIN32_FIND_DATAA
 	DWORD nFileSizeHigh, nFileSizeLow, dwReserved0, dwReserved1;
 	CHAR cFileName[MAX_PATH];
 	CHAR cAlternateFileName[14];
+// The names of that record
 } WIN32_FIND_DATAA, WIN32_FIND_DATA, *LPWIN32_FIND_DATAA, *LPWIN32_FIND_DATA;
 
+// What GetFileAttributesEx gives: attributes, times and size
 typedef struct _WIN32_FILE_ATTRIBUTE_DATA
 {
 	DWORD dwFileAttributes;
 	FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime;
 	DWORD nFileSizeHigh, nFileSizeLow;
+// The names of that record
 } WIN32_FILE_ATTRIBUTE_DATA, *LPWIN32_FILE_ATTRIBUTE_DATA;
 
+// What GetFileInformationByHandle gives: attributes, times, size, links and index
 typedef struct _BY_HANDLE_FILE_INFORMATION
 {
 	DWORD dwFileAttributes;
 	FILETIME ftCreationTime, ftLastAccessTime, ftLastWriteTime;
 	DWORD dwVolumeSerialNumber, nFileSizeHigh, nFileSizeLow, nNumberOfLinks, nFileIndexHigh, nFileIndexLow;
+// The names of that record
 } BY_HANDLE_FILE_INFORMATION, *LPBY_HANDLE_FILE_INFORMATION;
 
 // A critical section is a recursive lock, as on Windows. Its room is private to avpx/platform/linux/os_compat_posix.cpp.
@@ -227,6 +296,7 @@ typedef struct _CRITICAL_SECTION { void *room[8]; } CRITICAL_SECTION, *LPCRITICA
 #define FILE_TYPE_DISK 0x0001
 #define FILE_TYPE_CHAR 0x0002
 #define FILE_TYPE_PIPE 0x0003
+// The one kind of information GetFileAttributesEx can give
 typedef enum _GET_FILEEX_INFO_LEVELS { GetFileExInfoStandard, GetFileExMaxInfoLevel } GET_FILEEX_INFO_LEVELS;
 
 // Errors
@@ -268,46 +338,77 @@ typedef enum _GET_FILEEX_INFO_LEVELS { GetFileExInfoStandard, GetFileExMaxInfoLe
 
 // Calls
 extern DWORD GetLastError();
+// Sets this thread's last error
 extern void SetLastError(DWORD error);
 
+// Windows' CreateFileA (the name is the shim's own; see the #define below)
 extern HANDLE PosixShim_CreateFileA(LPCSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile);
+// The same for a wide path
 extern HANDLE PosixShim_CreateFileW(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_ATTRIBUTES security, DWORD disposition, DWORD flags, HANDLE templateFile);
 #define CreateFile CreateFileA
+// Windows' ReadFile
 extern BOOL PosixShim_ReadFile(HANDLE file, LPVOID into, DWORD bytes, LPDWORD got, LPOVERLAPPED overlapped);
+// Windows' WriteFile
 extern BOOL PosixShim_WriteFile(HANDLE file, LPCVOID from, DWORD bytes, LPDWORD written, LPOVERLAPPED overlapped);
+// Windows' CloseHandle: lets any handle go
 extern BOOL CloseHandle(HANDLE handle);
+// Windows' GetFileSize
 extern DWORD GetFileSize(HANDLE file, LPDWORD high);
+// Windows' GetFileSizeEx
 extern BOOL GetFileSizeEx(HANDLE file, PLARGE_INTEGER size);
+// Windows' SetFilePointer
 extern DWORD SetFilePointer(HANDLE file, LONG low, PLONG high, DWORD method);
+// Windows' SetFilePointerEx
 extern BOOL SetFilePointerEx(HANDLE file, LARGE_INTEGER distance, PLARGE_INTEGER newPlace, DWORD method);
+// Windows' SetEndOfFile
 extern BOOL SetEndOfFile(HANDLE file);
+// Windows' FlushFileBuffers
 extern BOOL FlushFileBuffers(HANDLE file);
+// Windows' GetFileType
 extern DWORD GetFileType(HANDLE file);
+// Windows' GetFileInformationByHandle
 extern BOOL GetFileInformationByHandle(HANDLE file, LPBY_HANDLE_FILE_INFORMATION information);
+// Windows' GetFileTime
 extern BOOL GetFileTime(HANDLE file, LPFILETIME created, LPFILETIME accessed, LPFILETIME written);
+// Windows' GetFileAttributesA
 extern DWORD GetFileAttributesA(LPCSTR path);
+// Windows' GetFileAttributesW
 extern DWORD GetFileAttributesW(LPCWSTR path);
 #define GetFileAttributes GetFileAttributesA
+// Windows' GetFileAttributesExA
 extern BOOL GetFileAttributesExA(LPCSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information);
+// Windows' GetFileAttributesExW
 extern BOOL GetFileAttributesExW(LPCWSTR path, GET_FILEEX_INFO_LEVELS level, LPVOID information);
 #define MOVEFILE_REPLACE_EXISTING 0x00000001
 #define MOVEFILE_COPY_ALLOWED 0x00000002
 #define MOVEFILE_WRITE_THROUGH 0x00000008
+// Windows' MoveFileExA
 extern BOOL PosixShim_MoveFileExA(LPCSTR from, LPCSTR to, DWORD flags);
+// Windows' MoveFileExW
 extern BOOL PosixShim_MoveFileExW(LPCWSTR from, LPCWSTR to, DWORD flags);
+// Windows' DeleteFileA
 extern BOOL PosixShim_DeleteFileA(LPCSTR path);
+// Windows' DeleteFileW
 extern BOOL PosixShim_DeleteFileW(LPCWSTR path);
 #define DeleteFile DeleteFileA
+// Windows' CreateDirectoryA
 extern BOOL CreateDirectoryA(LPCSTR path, LPSECURITY_ATTRIBUTES security);
+// Windows' CreateDirectoryW
 extern BOOL CreateDirectoryW(LPCWSTR path, LPSECURITY_ATTRIBUTES security);
 #define CreateDirectory CreateDirectoryA
+// Windows' SetCurrentDirectoryW
 extern BOOL SetCurrentDirectoryW(LPCWSTR path);
+// Windows' FindFirstFileA
 extern HANDLE FindFirstFileA(LPCSTR pattern, LPWIN32_FIND_DATAA found);
+// Windows' FindNextFileA
 extern BOOL FindNextFileA(HANDLE search, LPWIN32_FIND_DATAA found);
+// Windows' FindClose
 extern BOOL FindClose(HANDLE search);
 #define FindFirstFile FindFirstFileA
 #define FindNextFile FindNextFileA
+// Windows' GetModuleFileNameA
 extern DWORD GetModuleFileNameA(HMODULE module, LPSTR into, DWORD room);
+// Windows' GetModuleFileNameW
 extern DWORD GetModuleFileNameW(HMODULE module, LPWSTR into, DWORD room);
 
 // Who the player is and which machine this is, for what the log leaves out (log_files.h). GetEnvironmentVariableA answers Windows' own setting names
@@ -316,12 +417,16 @@ extern DWORD GetEnvironmentVariableA(LPCSTR name, LPSTR into, DWORD room);
 
 // Where the mouse is on the screen. A run with no screen has no mouse to ask: this says FALSE, as Windows does while the screen is locked.
 extern BOOL GetCursorPos(LPPOINT where);
+// Windows' GetUserNameA
 extern BOOL GetUserNameA(LPSTR into, LPDWORD size);
+// Windows' GetComputerNameA
 extern BOOL GetComputerNameA(LPSTR into, LPDWORD size);
 
 // How finely the system's timer ticks. Linux's already ticks finely and needs no asking: both answer "no error".
 #define TIMERR_NOERROR 0
+// Windows' timeBeginPeriod: nothing to do here
 extern UINT timeBeginPeriod(UINT milliseconds);
+// Windows' timeEndPeriod: nothing to do here
 extern UINT timeEndPeriod(UINT milliseconds);
 
 // A file read and sought with 64-bit places: the C library's names for them are Microsoft's, and Linux has the same calls under others
@@ -332,12 +437,15 @@ extern UINT timeEndPeriod(UINT milliseconds);
 
 // The program itself: ending it, and how much memory it holds (hudson.cpp). The memory numbers are read from /proc/self/status.
 extern HANDLE GetCurrentProcess(void);
+// Windows' TerminateProcess
 extern BOOL TerminateProcess(HANDLE process, UINT code);
 #define SEM_FAILCRITICALERRORS 0x0001
 #define SEM_NOGPFAULTERRORBOX 0x0002
 #define SEM_NOOPENFILEERRORBOX 0x8000
+// Windows' SetErrorMode: nothing to do here
 extern UINT SetErrorMode(UINT mode);
 
+// The memory counters of a process
 typedef struct _PROCESS_MEMORY_COUNTERS
 {
 	DWORD cb;
@@ -350,8 +458,10 @@ typedef struct _PROCESS_MEMORY_COUNTERS
 	SIZE_T QuotaNonPagedPoolUsage;
 	SIZE_T PagefileUsage;
 	SIZE_T PeakPagefileUsage;
+// The names of that record
 } PROCESS_MEMORY_COUNTERS, *PPROCESS_MEMORY_COUNTERS;
 
+// The same with the private usage added
 typedef struct _PROCESS_MEMORY_COUNTERS_EX
 {
 	DWORD cb;
@@ -365,8 +475,10 @@ typedef struct _PROCESS_MEMORY_COUNTERS_EX
 	SIZE_T PagefileUsage;
 	SIZE_T PeakPagefileUsage;
 	SIZE_T PrivateUsage;
+// The name of that record
 } PROCESS_MEMORY_COUNTERS_EX;
 
+// Windows' K32GetProcessMemoryInfo
 extern BOOL K32GetProcessMemoryInfo(HANDLE process, PROCESS_MEMORY_COUNTERS *counters, DWORD size);
 
 // The window that has the keyboard. There is no window here, so there is none.
@@ -392,36 +504,59 @@ extern BOOL PosixShim_MoveFileA(LPCSTR from, LPCSTR to);
 // Which program or library an address is in (the crash lines of log_files.h). Only the "from an address" kind is answered.
 #define GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT 0x00000002
 #define GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS 0x00000004
+// Windows' GetModuleHandleExA
 extern BOOL GetModuleHandleExA(DWORD flags, LPCSTR nameOrAddress, HMODULE *module);
+// Windows' GetShortPathNameA
 extern DWORD GetShortPathNameA(LPCSTR path, LPSTR into, DWORD room);
+// Windows' GetDiskFreeSpaceExW
 extern BOOL GetDiskFreeSpaceExW(LPCWSTR folder, PULARGE_INTEGER available, PULARGE_INTEGER total, PULARGE_INTEGER free);
 
 // Time of day and file times
 extern void GetSystemTimeAsFileTime(LPFILETIME now);
+// Windows' GetLocalTime
 extern void GetLocalTime(LPSYSTEMTIME now);
+// Windows' CompareFileTime
 extern LONG CompareFileTime(const FILETIME *first, const FILETIME *second);
+// Windows' FileTimeToLocalFileTime
 extern BOOL FileTimeToLocalFileTime(const FILETIME *from, LPFILETIME to);
+// Windows' FileTimeToSystemTime
 extern BOOL FileTimeToSystemTime(const FILETIME *from, LPSYSTEMTIME to);
+// Windows' SystemTimeToFileTime
 extern BOOL SystemTimeToFileTime(const SYSTEMTIME *from, LPFILETIME to);
 
 // Threads, locks and events
 extern void InitializeCriticalSection(LPCRITICAL_SECTION section);
+// Windows' DeleteCriticalSection
 extern void DeleteCriticalSection(LPCRITICAL_SECTION section);
+// Windows' EnterCriticalSection
 extern void EnterCriticalSection(LPCRITICAL_SECTION section);
+// Windows' LeaveCriticalSection
 extern void LeaveCriticalSection(LPCRITICAL_SECTION section);
+// Windows' CreateEventA
 extern HANDLE CreateEventA(LPSECURITY_ATTRIBUTES security, BOOL manualReset, BOOL initiallySet, LPCSTR name);
+// Windows' CreateEventW
 extern HANDLE CreateEventW(LPSECURITY_ATTRIBUTES security, BOOL manualReset, BOOL initiallySet, LPCWSTR name);
 #define CreateEvent CreateEventA
+// Windows' SetEvent
 extern BOOL SetEvent(HANDLE event);
+// Windows' ResetEvent
 extern BOOL ResetEvent(HANDLE event);
+// Windows' WaitForSingleObject
 extern DWORD WaitForSingleObject(HANDLE handle, DWORD milliseconds);
+// Windows' _beginthreadex
 extern uintptr_t _beginthreadex(void *security, unsigned stackBytes, unsigned (*start)(void *), void *argument, unsigned flags, unsigned *threadId);
+// Windows' CreateThread
 extern HANDLE CreateThread(LPSECURITY_ATTRIBUTES security, SIZE_T stackBytes, DWORD (*start)(LPVOID), LPVOID argument, DWORD flags, LPDWORD threadId);
+// Windows' GetCurrentThreadId
 extern DWORD GetCurrentThreadId();
 
+// Adds 1 to the number as one step no thread can cut, and gives the new value
 static inline LONG InterlockedIncrement(volatile LONG *value) { return __atomic_add_fetch(value, 1, __ATOMIC_SEQ_CST); }
+// Takes 1 from the number as one step, and gives the new value
 static inline LONG InterlockedDecrement(volatile LONG *value) { return __atomic_sub_fetch(value, 1, __ATOMIC_SEQ_CST); }
+// Puts a new value in the number as one step, and gives the old one
 static inline LONG InterlockedExchange(volatile LONG *value, LONG with) { return __atomic_exchange_n(value, with, __ATOMIC_SEQ_CST); }
+// Adds to the number as one step, and gives the old value
 static inline LONG InterlockedExchangeAdd(volatile LONG *value, LONG add) { return __atomic_fetch_add(value, add, __ATOMIC_SEQ_CST); }
 
 // The small calls of Windows start-up and of the text conversions the file layer and the game folder need
@@ -429,7 +564,9 @@ static inline LONG InterlockedExchangeAdd(volatile LONG *value, LONG add) { retu
 #define CP_UTF8 65001
 #define MB_ERR_INVALID_CHARS 0x00000008
 #define WC_ERR_INVALID_CHARS 0x00000080   // WideCharToMultiByte (UTF-8): a letter that is none (a surrogate, above U+10FFFF) fails the call instead of becoming U+FFFD
+// Windows' MultiByteToWideChar (UTF-8 and the plain code page)
 extern int MultiByteToWideChar(UINT page, DWORD flags, LPCSTR from, int fromBytes, LPWSTR to, int toRoom);
+// Windows' WideCharToMultiByte (UTF-8 and the plain code page)
 extern int WideCharToMultiByte(UINT page, DWORD flags, LPCWSTR from, int fromChars, LPSTR to, int toBytes, LPCSTR defaultChar, LPBOOL usedDefault);
 
 // Overwrites a secret in memory in a way the compiler may not leave out
@@ -451,13 +588,17 @@ static inline void SecureZeroMemory(void *where, size_t size)
 #define SPI_SETSTICKYKEYS 0x003B
 #define SPI_GETWORKAREA 0x0030
 #define SKF_STICKYKEYSON 0x00000001
+// The sticky keys setting (never changed here)
 typedef struct tagSTICKYKEYS { UINT cbSize; DWORD dwFlags; } STICKYKEYS, *LPSTICKYKEYS;
+// Windows' SystemParametersInfoA: refused here
 extern BOOL SystemParametersInfoA(UINT action, UINT parameter, PVOID value, UINT winIni);
 #define SystemParametersInfo SystemParametersInfoA
 
 // Names of the POSIX stand-in's own (no Windows call has them): the player's data folder, a path as the disk spells it, and a file descriptor made into a HANDLE and back.
 extern bool Posix_PlayersFolder(char *into, size_t room);
+// A path as the disk spells it
 extern bool Posix_SpellPath(const char *path, char *spelled, size_t room);
+// A HANDLE made from a file number
 extern HANDLE Posix_HandleOfDescriptor(int descriptor);
 extern int Posix_DescriptorOfHandle(HANDLE handle);   // takes the HANDLE away (it is freed): the descriptor is the caller's now
 extern int Posix_PeekDescriptor(HANDLE handle);       // only looks: the HANDLE stays open and the caller's

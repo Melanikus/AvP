@@ -1,4 +1,4 @@
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   CreateMarineBot, Marine_GuardAndFace and Marine_GuardThisSpot can be called from other files
 //   so can Marine_TakesNoNoticeOfTheSquad and Marine_WhatHeAndHisSquadSuspect, for a test
 /*--------------Patrick 14/2/97----------------
@@ -40,6 +40,7 @@
 		MBS_AcidAvoidance,
 	} MARINE_BHSTATE;
 
+	// How a marine moves while he is moving: standing still, bored (slow), alert, in combat, or sprinting. HandleMovingAnimations picks one, and it picks the animation and the speed.
 	typedef enum marine_movement_style {
 		MMS_Stationary=0,
 		MMS_Bored,
@@ -48,6 +49,7 @@
 		MMS_Sprint,
 	} MARINE_MOVEMENT_STYLE;
 
+	// What the function that runs a marine's state asks for when it is done: no change, or to go into another state (approach, fire, wander, avoidance, wait, retreat, respond, return, taunt, panic fire, reload, pump the gun, pull the pistol, reload in a panic). The function for his mission acts on it (the mission's SwitchState function).
 	typedef enum state_return_condition {
 		SRC_No_Change,
 		SRC_Request_Approach,
@@ -70,6 +72,7 @@
 	 Enum of marine animation sequences
 	 --------------------------------------------*/
 
+	// The animations of a marine that the code asks for by name (the numbers of the sequences of his model): walking, dying (standing or crouched, front or back), firing (standing, running, with the second weapon), crouching, crawling, standing, jumping, taunting and walking backwards. MSQ_BaseOfCudgelAttacks starts the numbers of the melee attacks.
 	typedef enum MarineSequence
 	{
 		MSQ_Walk,
@@ -98,6 +101,7 @@
 		MSQ_BaseOfCudgelAttacks=40,
 	}MARINE_SEQUENCE;
 
+	// What a marine is doing with his life, which chooses how he behaves in each state: wait until seen and then wander, wander, guard a post, guard his own module, do nothing (civilians, scientists, unarmed marines), follow a path, and run about on fire.
 	typedef enum MarineMissions {
 		MM_Wait_Then_Wander, // Should do nothing until visible.
 		MM_Wander,
@@ -110,6 +114,7 @@
 
 	/***** Marine squad command state *****/
 
+	// What the marines share: how alarmed they are and where (alertStatus, responseLevel, the zone and its priority), what the squad suspects and for how long, and counts of marines answering, calm, panicked and burning, each kept twice, for this frame and the next one being counted (the Alt_ ones), with the morale to add or take that follows.
 	typedef struct squadcommand {
 		int alertStatus;
 		int responseLevel;
@@ -142,6 +147,7 @@
   	--------------------------------------------*/
 
 	struct hierarchy_shape_replacement;
+	// One look for a marine or civilian from the model's file: the shapes that replace the ones of the basic model, the number of his voice, and whether the look is female.
 	typedef struct hierarchy_variant_data
 	{
 		struct hierarchy_shape_replacement * replacements;
@@ -249,6 +255,7 @@
 
  	}MARINE_STATUS_BLOCK;
 
+	// The kinds of marine and civilian the game can make, each named for what he carries: the pulse rifle, flamethrower, smartgun, SADAR, grenade launcher, minigun, shotgun, pistol, civilians with a flamer, unarmed or with a molotov, the marine with a pistol that others change to, androids, scientists, two pistols and the skeeter. MNPCW_End ends the list.
 	typedef enum marine_npc_weapons 
 	{
 		MNPCW_PulseRifle,
@@ -301,12 +308,16 @@
    	--------------------------------------------*/
 
 
+	// What a kind of marine or civilian carries and does, one row of NPC_Marine_Weapons: its id and flash effect, the functions that run its firing, misfiring and panic firing, the names of the file, model, gun flash, aiming section, hit table, template and clip it uses, its ranges, accuracy and firing rate and time, the smallest burst, the ammunition, clip size, reload animation, calibration shift and sounds, and whether it throws grenades, aims up and down, has a motion tracker, is a real marine, or is an android.
 	typedef struct marine_weapon_data {
 
 		MARINE_NPC_WEAPONS id;
 		enum SFX_ID SfxID;
+		// The function that runs a marine drawn and firing this weapon, which gives what the state asks for next. Nothing (0) for those who never fire.
 		STATE_RETURN_CONDITION (*WeaponFireFunction)(STRATEGYBLOCK *);
+		// The function that a dying marine or a corpse calls to keep the weapon going with the trigger held (the flame thrower's); 0 for the others.
 		void (*WeaponMisfireFunction)(SECTION_DATA *, int *);
+		// The function that runs a marine drawn and firing this weapon in a panic, which gives what the state asks for next.
 		STATE_RETURN_CONDITION (*WeaponPanicFireFunction)(STRATEGYBLOCK *);
 		char *Riffname;
 		char *HierarchyName;
@@ -384,31 +395,55 @@
    	Some prototypes...
    	--------------------------------------------*/
 	void InitMarineBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+	// Makes a marine the same way as InitMarineBehaviour; it only calls it.
 	void InitSealBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr);
+	// Acts on a request from the level to a marine. When bit 0 of extended_data is set and state is true, it gives him a new mission: wait then wander, wander, guard (at his own place, and in the module he is in), local guard, or pathfinder (on the path the request gives, if it can be followed, starting at the step nearest him); the mission number is in bits 7 to 14 and the path in bits 15 to 22. A marine with nothing to do, or one running about on fire, is left alone.
 	void SendRequestToMarine(STRATEGYBLOCK* sbPtr,BOOL state,int extended_data);
+	// Runs a marine for one frame, drawn or not. One with no module is destroyed. Otherwise: a real marine that is drawn decides every couple of seconds whether his lamp is on; he forgets a target that is gone and takes a new one when he has none (and the squad is alerted to where it is); his suspicion counts down, and the squad's suspicion can become his; a creature that brushes against him is something to suspect; his motion tracker clicks and wheeps; he blinks and hears (DoMarineHearing); his courage rises when he is left alone and changes with the squad's morale; a gibbed marine is dead and a burning one is hurt and starts running about on fire. Then the function for his mission is run (MM_Wander and MM_Wait_Then_Wander, MM_Guard, MM_LocalGuard, MM_NonCom, MM_Pathfinder, MM_RunAroundOnFire); in terror mode he retreats; a dead one whose time has run out is destroyed; the squad's counts are added to; he heals a little; and his face and fall are looked after.
 	void MarineBehaviour(STRATEGYBLOCK *sbPtr);
+	// Makes a marine with the weapon at Position, as the game's command does: a strategy block with a dynamics block and the marine's data block (health, skill, courage and so on), his weapon, his model from the library, his expression, a mission (wander, or none if the weapon cannot fire), and makes him drawn. If anything fails, the strategy block is removed again, a message on the screen says which, and the answer is 0.
 	STRATEGYBLOCK *CreateMarineBot(VECTORCH *Position, int weapon);
+	// Sets a marine to guard the place where he stands, facing point: if he was not on guard it becomes his mission, and either way his post is where he is now and his module is the one he is in.
 	void Marine_GuardAndFace(STRATEGYBLOCK *sbPtr, const VECTORCH *point);
+	// Gives a marine on guard a new post: spot, in the module module. He walks there by himself from wherever he is.
 	void Marine_GuardThisSpot(STRATEGYBLOCK *sbPtr, const VECTORCH *spot, AIMODULE *module);
+	// Makes the marine sbPtr the one who always moves at his combat speed. Only one marine can have it; another call takes it from the first.
 	void Marine_Hurry(STRATEGYBLOCK *sbPtr);
+	// Makes the marine sbPtr the one who takes no notice of what his squad suspects, and clears his own suspicion. Only one marine can have it.
 	void Marine_TakesNoNoticeOfTheSquad(STRATEGYBLOCK *sbPtr);
+	// Writes into the places given what the marine suspects and for how long still, and what the squad suspects and for how long still. A time of 0 means nothing.
 	void Marine_WhatHeAndHisSquadSuspect(const STRATEGYBLOCK *sbPtr, int *hisTime, VECTORCH *hisPoint, int *squadTime, VECTORCH *squadPoint);
+	// Makes the marine drawn: when too many generated marines are already drawn he is destroyed and a generator is asked for another one in his place; otherwise a display block is made for him at his place and turn, with his model, sized as a marine (CollisionExtents), and he starts with no speed. His elevation is centred and his waypoints cleared; he crouches if he should crawl; one that was firing begins firing again if the target is still there, and waits if not; a marine waiting to wander becomes a wanderer; a pathfinder gets a new module to head for. If no display block can be made he stays far.
 	void MakeMarineNear(STRATEGYBLOCK *sbPtr);
+	// Takes the marine's display block away, with a velocity of 0 and a new move time; his gun flash and sounds are stopped. A dying marine is removed here. For the others the state is chosen for being out of sight (what he was doing is kept where a far state can do it).
 	void MakeMarineFar(STRATEGYBLOCK *sbPtr);
+	// Deals with a hit on a marine. A marine that is dying, or that is not drawn when it is not a network game, is not hurt further (the one that is not drawn is destroyed). Wounds are added up; if he is still alive he screams (burning, acid or wounded; acid makes him step away from it), looks panicked, and forgets his target; an android loses its health if both hands are gone. When his health has run out his face changes, the kill is counted for the game's statistics unless the player is a marine, and KillMarine is called. Otherwise the part of his body that was hit chooses a hit animation (for the side of the hit), the alarm is raised in his module, and he suspects the place the hit came from; an android with a hand shot off takes his one-handed weapon.
 	void MarineIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple, int wounds,SECTION_DATA *Section, VECTORCH *incoming);
+	// Tells the marine that attacker is attacking: if he can see it, it becomes his target, what he suspected before is kept, he is suspicious and the squad is alerted (level 2) of where it is. A marine in a watched Hudson fight who holds fire is not told.
 	void WarnMarineOfAttack(STRATEGYBLOCK *marine,STRATEGYBLOCK *attacker);
 
+	// Makes a gun flash effect of the kind sfxID at position, facing orientation, with a muzzle flash light on it, and gives the display block (0 if none could be made).
 	DISPLAYBLOCK* AddNPCGunFlashEffect(VECTORCH *position, MATRIXCH* orientation, enum SFX_ID sfxID);
+	// Destroys a gun flash effect.
 	void RemoveNPCGunFlashEffect(DISPLAYBLOCK* dPtr);
+	// Moves a gun flash effect to position and orientation, and keeps its muzzle flash light on it, each frame it lasts.
 	void MaintainNPCGunFlashEffect(DISPLAYBLOCK* dPtr, VECTORCH *position, MATRIXCH* orientation);
 
+	// Says whether target (a strategy block that was kept, with its name in SBname) can still be a marine's target (1) or not (0): it must still be there with that name (it may have been removed and the block used for another), it must not be the player while the player is only observing, and it must not be dead.
 	int Validate_Target(STRATEGYBLOCK *target,char *SBname);
+	// Says whether target (a strategy block that was kept, with its name in SBname) is still the same one (1) or not (0): it must still be there with that name, and it must not be the player while the player is only observing. A dead one still counts.
 	int Validate_Strategy(STRATEGYBLOCK *target,char *SBname);
+	// Picks the module a creature near the player retreats to: of the modules next to its own that it has an entry point into, the one with the weakest smell of the player; between equal smells, the one most in the direction it was already going. Gives 0 if it is in no module or has nowhere to go.
 	AIMODULE *NearNPC_GetTargetAIModuleForRetreat(STRATEGYBLOCK *sbPtr, NPC_MOVEMENTDATA *moveData);
+	// Puts the marines' shared state (NpcSquad) back to calm: no alert, no suspicion, no one answering, no morale to add or take.
 	extern void InitSquad(void);
+	// Keeps the marines' shared state up for one frame: keeps the alert zone in view (MaintainMarineTargetZone), counts the squad's suspicion down, makes the counts that were gathered during the last frame the current ones, and works out the morale to add or take next frame (marines who are calm give it, panicked and burning ones take it, and in terror mode everyone loses it). It prints the state when ShowSquadState is on.
 	extern void DoSquad(void);
+	// Raises the alarm in the zone targetModule. An alarm of a lower level than the one that is already set is ignored. Otherwise the zone and level are kept, and the number of marines that should answer is worked out from the alert (1, 3 or 5 for status 1, 2 or 3); if fewer than that are answering, the difference is put in NpcSquad.responseLevel.
 	extern void ZoneAlert(int level,AIMODULE *targetModule);
+	// Called for a corpse: each marine who has no target, who is not suspicious (or whose suspicion is the squad's), and who is at an incident of his own, becomes suspicious of the corpse's place if he can see it.
 	extern void Marine_CorpseSightingTest(STRATEGYBLOCK *corpse);
+	// Says whether a target is inside a marine's cone of view (1) or not (0), given localOffset, the offset between the marine's head and the target in the marine's own directions (a target in front of him has a negative z). With no target of his own, the half in front of him, less the 45 degrees cut off at the top; for anything that is not his own target, the half in front of him; for his own target, all round him except a 90 degree cone straight behind him.
 	int MarineSight_FrustumReject(STRATEGYBLOCK *sbPtr,VECTORCH *localOffset,STRATEGYBLOCK *target);
 
 #endif

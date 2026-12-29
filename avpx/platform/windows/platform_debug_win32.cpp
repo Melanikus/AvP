@@ -4,6 +4,7 @@
 #include "platform_debug.h"
 #include "os_header.h"
 
+// Sends a line of text to a debugger, if one is attached
 void Platform_DebugText(const char *text)
 {
 	OutputDebugStringA(text);

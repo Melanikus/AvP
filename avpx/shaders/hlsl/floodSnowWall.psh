@@ -1,0 +1,178 @@
+// floodSnowWall.psh: THE SIDE SNOW, per pixel on the walls and steep faces. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+// The snow lying on the ground at the face's foot is read where and as the ground's corners there read it: at the pixel's own place, with the cut and
+// the build-up on the card the card's own depth (DepthRead), else the map's picture (flood_snow_draw.cpp WriteSnowMap: red the depth, 0 to 600 mm;
+// green open to the sky; blue the level's light). So the side snow grows with the ground's, and nothing is remade. Its patches are POOLS as the ground's are (snowPools.fxh:
+// a noise against the depth), in one of two patterns kept on purpose (snow_cover.h says why): the world's noise in three ways (faceNoise), so a patch
+// carries on across a seam to the next face, or the noise over the face's own coordinates (along it, up it). Either way round pools that grow and join, with the ground's smooth outline (round, smooth pools on the walls as on the ground):
+//   - THE DRIFT MEETS IT: where the ground's own pool reaches the face's foot, the ground's snow climbs the face as a ramp, from the ground's top
+//     (worked out with the ground's own sums, its gate too) a little up, its top uneven by the same noise along the face;
+//   - THE COAT: the snow stuck to the face, in pools of the wall pattern's noise (WallPattern), against the depth times how much sticks here: more low on the face and
+//     on a face turned into the wind (snow reaches a wall by wind and splash, not by falling on it; this only moves the pools' line, it is no pattern
+//     of its own); light streaks running down it only shade it, they never cut it;
+//   - UNDER A LIP: where a roof's or a ledge's edge runs along the face's top, a band of snow builds under it, deeper as the snow builds;
+//   - the look: the ground snow's white and blue hollows, in the level's own light there (no shadow of its own).
+// Without it a wall stays bare beside white ground, and the ground's drift would end in a straight line at the wall's foot. Its white and blue are its
+// own numbers, not snowLight.fxh's. READ FIRST: ps_main, in order: the ground at the foot, the drift, the coat, under a lip, the doorways.
+
+#include "snowPools.fxh"   // the ground's pools and mounds, the same sums as the ground's shaders
+
+struct PS_INPUT
+{
+    float4 Tex0  : TEXCOORD0;   // below the lip along its top (m; 100: none), how high over the ground in front (m); the ground's place in the map's picture
+    float4 World : TEXCOORD1;   // world x, y, z; the distance from the eye
+    float2 Down  : TEXCOORD2;   // the way out of the face, flat, its length 0.5 + 0.5 x windward
+};
+
+float4 Clock : register(c0);    // x: the time in seconds; y: the strength of the sky's light, 0 to 1
+float4 Eye   : register(c1);
+float4 DoorBox[16] : register(c4);   // the doorways nearest the eye, two a box: its low corner (w: 1 in use), its high corner (mm, y down)
+sampler2D Map : register(s0);   // the map's picture
+sampler2D DepthRead : register(s3);   // THE BUILD-UP ON THE CARD: the snow's depth in mm, a texel a cell of the map (read when Cut.y is 1)
+sampler2D Cells : register(s4);       // the cells' picture the card was sent (AvPxSnowCard_Cells): r open, g share, b hold, a each cell's ground y
+float4 Texels : register(c20);  // the picture's texels across and along, and one over each
+float4 Cut    : register(c21);  // x: 1 when the cut decides where the snow lies (snow_cover.h; flood_snow_draw.cpp sets it), else 0; y: 1 when the depth is the card's (DepthRead)
+float4 Pools  : register(c22);  // x: the widest a piece of the ground's cut is, mm (floodSnowGround.vsh's Pools: its gate, worked out the same way here)
+float4 GroundRead : register(c24); // x: 1 when Cells is there and the map's size (the card's depth is then read on the face's own foot); z: the map's cell, mm
+float4 WallPattern : register(c25); // x: 1 the coat reads the world's noise in three ways (faceNoise), 0 the noise over the face's own coordinates (snow_cover.h: two ways kept on purpose; J flips it live)
+float4 MapPlace : register(c23); // the map's corner in the world (x, z, mm) and 1 over its width and its length (mm): a world place's spot in the picture
+float4 SnowTint : register(c30); // the developer tint (-dev -rendersnowtint): x 1 when on, yzw its colour
+float4 CardRows : register(c31); // (the same register as floodSnowSnow.psh's CardRows; c26 and c27 are the lamp's, lightShapes.fxh) THE TALL PICTURE (water_tall.h; snowPools.fxh CardUvOf): DepthRead and Cells hold every sheet, one under the other: x the map's cells along z; y this draw's sheet's first row; z 1 over the rows; w the rows
+
+// The picture read between its texels: the four nearest blended by hand (the card does not filter a 16-bit picture, so one read would step a
+// whole cell at a time)
+float4 readMap(float2 uv)
+{
+    float2 at = uv * Texels.xy - 0.5f;
+    float2 base = floor(at);
+    float2 f = at - base;
+    float2 corner = (base + 0.5f) * Texels.zw;
+    float4 a = tex2D(Map, corner);
+    float4 b = tex2D(Map, corner + float2(Texels.z, 0.0f));
+    float4 c = tex2D(Map, corner + float2(0.0f, Texels.w));
+    float4 d = tex2D(Map, corner + Texels.zw);
+    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+}
+
+// The picture's red (the snow's depth, 0 to 1 of 600 mm) blended the way the ground's corners read it with the cut (floodSnowGround.vsh readMap's
+// openRed): each of the four texels counted only as much as its cell is open (green), as a closed cell's depth is 0 and would halve the depth at its
+// border, and a wall's foot is such a border; where none is open, the plain blend
+float readOpenRed(float2 uv)
+{
+    float2 at = uv * Texels.xy - 0.5f;
+    float2 base = floor(at);
+    float2 f = at - base;
+    float2 corner = (base + 0.5f) * Texels.zw;
+    float4 a = tex2D(Map, corner);
+    float4 b = tex2D(Map, corner + float2(Texels.z, 0.0f));
+    float4 c = tex2D(Map, corner + float2(0.0f, Texels.w));
+    float4 d = tex2D(Map, corner + Texels.zw);
+    float plain = lerp(lerp(a.r, b.r, f.x), lerp(c.r, d.r, f.x), f.y);
+    float4 weight = float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y) * float4(a.g, b.g, c.g, d.g);
+    float opens = dot(weight, 1.0f);
+    return opens > 0.001f ? dot(weight, float4(a.r, b.r, c.r, d.r)) / opens : plain;
+}
+
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    // THE GROUND AT THE FACE'S FOOT, read where the ground reads it: at this pixel's own place (the face is upright, so its foot is right under it), by
+    // the ground vertex shader's own rule (floodSnowGround.vsh): the card's depth when the ground reads it, else with the cut the open cells' red, else the
+    // plain red. One read, for the drift and the coat
+    float2 footUv = (In.World.xz - MapPlace.xy) * MapPlace.zw;
+    float footY = In.World.y + In.Tex0.y * 1000.0f;   // the ground at the face's foot (Tex0.y: how high the face stands over it, m; y grows down)
+    float depth = Cut.y > 0.5f ? ReadCardDepthOnGround(DepthRead, Cells, CardUvOf(footUv, CardRows), CardSizeOf(Texels, CardRows), CardRows, footY, float2(0.0f, 0.0f), GroundRead.z, GroundRead.x) : (Cut.x > 0.5f ? readOpenRed(footUv) : readMap(footUv).r) * 600.0f;   // mm
+    // the level's light, and (with the map's way) how open to the sky, read 50 cm out in front of the face as before (Tex0.zw); with the cut the face was
+    // picked as open already (flood_snow_walls.h), and the map's 1 m green between two cells would step the coat once a cell along the face, so it isn't read
+    float4 map = readMap(In.Tex0.zw);
+    float open  = Cut.x > 0.5f ? 1.0f : smoothstep(0.3f, 0.7f, map.g);
+    float level = map.b;
+    // In.Down: the way out of the face times (0.5 + 0.5 x windward), plus 2 on its length where the ground keeps its height against the face's foot
+    // (flood_snow_walls.h keepsFoot, from flood_snow_draw.cpp WallFeetKept: the cut's own answer)
+    float lean = length(In.Down);
+    float footKept = step(2.0f, lean);
+    float2 out2 = In.Down / max(lean, 0.0001f);
+    float along = dot(In.World.xz, float2(-out2.y, out2.x)) / 1000.0f;   // m along the face, from the world's place
+    float belowTop = In.Tex0.x;                     // m below the lip along its top (100: no lip)
+    float height = In.Tex0.y;                       // m over the ground in front
+    float windward = saturate((lean - 2.0f * footKept) * 2.0f - 1.0f);
+    float fallen = saturate(depth / 300.0f);        // how much has fallen, 0 to 1 (the ground's full depth)
+
+    // THE GROUND AT THE FOOT, by the ground's own sums (snowPools.fxh): its pool (over its line or not) and its top, the ground vertex shader's lift
+    // (GroundLift) with its gate (PoolGate; a floor in front is flat, hold 1). Where the cut ends the ground's snow at the foot (flood_snow_draw.cpp
+    // WallFeetKept: not a kept wall foot), its shoulder there is shoulder(0) = 0, so it has no top at the foot and no drift climbs the face; where it is
+    // kept, shoulder(kShoulderReach) = 1, its full height
+    float2 footSlope;
+    float footNoise = spotNoiseAndSlope(In.World.xz, footSlope);
+    float footOver = PoolOver(depth, footNoise, 1.0f);
+    float footGate = Cut.x > 0.5f ? PoolGate(depth, footNoise, footSlope, 1.0f, Pools.x) : 1.0f;
+    float footShoulder = Cut.x > 0.5f ? footKept : 1.0f;
+    float groundTop = GroundLift(depth, footNoise, 1.0f, footShoulder * kShoulderReach, footGate, In.World.xz) / 1000.0f;   // m over the foot
+    float footInPool = smoothstep(kPoolLine - 0.02f, kPoolLine + 0.02f, footOver) * footShoulder;      // the ground's snow stands at the foot here
+
+    // THE DRIFT: from the foot up to a little over the ground's top, the top uneven by the pools' noise along the face (the foot's own noise: along the
+    // face line it is a noise along the face, and the drift is high where the ground's pool is thick); only where the ground's snow stands at the foot
+    float alongNoise = footNoise - 0.5f;
+    float driftTop = groundTop + 0.10f * fallen + alongNoise * 0.12f * fallen;
+    float drift = (1.0f - smoothstep(driftTop - 0.05f, driftTop + 0.05f, height)) * step(0.0f, height + 0.05f) * saturate(depth / 20.0f) * footInPool;
+    // With the map's way the side snow's lower edge is drawn just above the ground's top, soft (it is see-through there). With the cut it is solid and
+    // the ground's snow writes its depth, so the ground hides what lies under its top and the drift runs from the foot: no strip can open between them
+    float fromGround = Cut.x > 0.5f ? 1.0f : smoothstep(groundTop - 0.02f, groundTop + 0.06f, height) * step(0.001f, depth) + (1.0f - step(0.001f, depth));
+
+    // THE COAT: pools of the wall pattern's noise (the world's at the pixel's own place, the same at a seam for both faces, or the face's own), against
+    // the depth times how much sticks here (low on the face and into the wind)
+    float low = saturate(1.0f - height / 4.0f);
+    float stick = (0.3f + 0.7f * windward) * (0.35f + 0.65f * low) * 0.85f;
+    float coatNoise = 0.0f;
+
+    if (WallPattern.x > 0.5f)
+    {
+        coatNoise = faceNoise(In.World.xyz);
+    }
+    else
+    {
+        coatNoise = spotNoise(float2(along, height) * 1000.0f);   // the OLD pattern: the face's own place, mm: along it, up it
+    }
+
+    float coatOver = saturate(depth / 120.0f) * 1.2f * stick - coatNoise;
+    float plaster = smoothstep(kPoolLine - 0.06f, kPoolLine + 0.06f, coatOver);
+
+    // the streaks, light, running down the coat: a little darker and thinner along them, fading out with distance (they only shade it)
+    float streak = valueNoise(float2(along / 0.18f + 11.3f, height / 1.2f)) * saturate((30000.0f - In.World.w) / 10000.0f);
+
+    // UNDER A LIP: a band down from the top, up to 30 cm deep with the snow, its lower edge uneven along the face by the pools' noise
+    float band = fallen * 0.30f - alongNoise * 0.08f * fallen;
+    float underLip = (1.0f - smoothstep(band - 0.03f, band + 0.03f, belowTop)) * step(-0.02f, belowTop) * saturate(depth / 20.0f);
+
+    // NO SNOW ROUND A DOORWAY: cut away inside each doorway's box, easing in over 15 cm from its sides
+    float doorway = 1.0f;
+
+    for (int k = 0; k < 8; k++)
+    {
+        float3 outside3 = max(DoorBox[2 * k].xyz - In.World.xyz, In.World.xyz - DoorBox[2 * k + 1].xyz);
+        float outside = max(outside3.x, max(outside3.y, outside3.z));
+        doorway = min(doorway, lerp(1.0f, saturate(outside / 150.0f), DoorBox[2 * k].w));
+    }
+
+    float cover = max(max(drift, plaster) * fromGround, underLip) * open * doorway;
+
+    // the look: as the ground's snow, white with blue hollows where it is thin (the streaks' edges), in the level's light
+    float3 white = float3(0.94f, 0.96f, 0.99f);
+    float3 hollow = float3(0.66f, 0.74f, 0.88f);
+    float3 colour = lerp(hollow, white, saturate(0.75f + cover * 0.25f - streak * 0.12f * plaster));
+    colour *= 0.08f + 0.92f * level;
+
+    // WITH THE CUT, THE SIDE SNOW IS OPAQUE (its only fault was the alpha, which looked like a 50 mm fade in the game's units, and no see-through band
+    // may show at all). The face's mesh is the whole face and the snow only part of it, so with the cut a
+    // pixel is either snow, solid, or nothing: left out where the cover is under a half (clip), alpha 1, drawn with blending off (flood_snow_draw.cpp);
+    // no distance fade (the height fog gives the far look); the streaks only shade it. Each part's half is its own smooth line (the coat's at its pools'
+    // line, the drift's at its top), so the outline is a smooth curve. The map's way keeps its alpha.
+    if (Cut.x > 0.5f)
+    {
+        clip(cover - 0.5f);
+    }
+
+    float alpha = Cut.x > 0.5f ? 1.0f : cover * (1.0f - streak * 0.15f * plaster) * saturate((70000.0f - In.World.w) / 20000.0f);
+    // (x 2: the alpha test: blue, or GREEN where the coat is seen from behind its face, the eye on the wall's inner side)
+    // (in the test the front's blue is shaded by its distance, 1 near down to 0.3 at 5 m and past; the back's green stays full bright)
+    colour = SnowTint.x > 0.5f ? (SnowTint.x > 1.5f && dot(Eye.xz - In.World.xz, In.Down) < 0.0f ? float3(0.0f, 1.0f, 0.0f) : SnowTint.yzw * (SnowTint.x > 1.5f ? lerp(1.0f, 0.3f, saturate(In.World.w / 5000.0f)) : 1.0f)) : colour;
+    return float4(colour, alpha);
+}

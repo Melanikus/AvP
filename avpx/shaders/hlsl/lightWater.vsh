@@ -1,10 +1,11 @@
-// AvPx's water LIT PER PIXEL (added 2026-12-05 for the AvP port, a PROOF; asked for as "if we have pixel shader selected in AVPx it should render water
-// with it, if they go to gouraud drawn as now"). See AvPxWater_DrawOnCard in d3d_render.cpp, which uses this only while lights are added per pixel.
+// lightWater.vsh: AvPx's water LIT PER PIXEL, the vertex half (the pixel half is lightWater.psh). It places the water's corners as water.vsh does
+// and hands on where each is and which way the water faces. Without it the lit water would not move with the swells and rings. See
+// AvPxWater_DrawOnCard in avpx/renderer/shared/d3d_render.cpp, which uses this only while lights are added per pixel. READ FIRST: waterWaves.fxh.
 //
 // The same corners as water.vsh, by the same sums (waterWaves.fxh: one wave for both), and for lightWater.psh two things more: where the corner is, in
 // the space the light list's shaders use (lightShapes.fxh: the eye at 0 0 0), and which way the water faces there, from the waves' own slopes
 // (SwellSlope, RingSlope), so its light follows every swell and ring as they are drawn; and the floor's baked light under the corner (FloorBase,
-// below). The colour is the lights' (lightWater.psh). Model 3, as its pixel shader is (its name starts "light": win32/shader_model.h).
+// below). The colour is the lights' (lightWater.psh). Model 3, as its pixel shader is (its name starts "light": avpx/renderer/direct3d9/shader_model.h).
 
 #include "waterWaves.fxh"
 
@@ -12,12 +13,14 @@
 // d3d_render.cpp): red, green and blue from 0 to 1 at its first corner, then along x, then along z, then the far one; mixed across the tile below
 float4 FloorBase[4] : register(c237);
 
+// What the game gives for each corner this vertex shader draws.
 struct VS_INPUT
 {
     float2 Grid : POSITION;     // the corner's place in its tile: 0 to 127 across (x) and deep (z)
     float4 Edge : TEXCOORD1;    // its numbers from the level, as water.vsh's (stream 1; added 2026-12-05 for the AvP port): only w, its calm, is read yet
 };
 
+// What goes on from this vertex shader to the pixel shader.
 struct VS_OUTPUT
 {
     float4 Position : POSITION;
@@ -29,6 +32,7 @@ struct VS_OUTPUT
     float  Above    : TEXCOORD4;   // 1 when the eye is above the water, 0 when it is under it (below)
 };
 
+// vs_main: Vertex half of the per-pixel lit water: places the water's corners as water.vsh does and hands on where each is, which way the water faces there, the floor's baked light and whether the eye is above the water.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

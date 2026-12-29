@@ -32,31 +32,39 @@
 	class TeletypeDaemon; // fully declared in TELETYPE.CPP
 	class TextReportGadget; // fully declared in TREPGADG.HPP
 
+	// One line of a message in the message area, which is typed out letter by letter (by its daemon) with a cursor running ahead of the text.
 	class TeletypeGadget : public Gadget
 	{
 	public:
+		// Draws the part of the line typed so far, and a cursor after it while it is still being typed.
 		void Render
 		(
 			const struct r2pos& R2Pos,
 			const struct r2rect& R2Rect_Clip,
 			int FixP_Alpha
 		);
+		// Makes the line for a string, holding a reference to the string, and starts typing it out.
 		TeletypeGadget
 		(
 			TextReportGadget* pTextReportGadg,
 				// parent
 			SCString* pSCString
 		);
+		// Lets go of the string.
 		~TeletypeGadget();
 
+		// Says whether the line has been typed out all the way, so that the next line knows when to begin.
 		bool HasFinishedPrinting(void);
 			// so that the next line knows when to begin
 
+		// Gives the line's string without counting a new reference to it.
 		SCString* GetStringWithoutReference(void);
 			// Doesn't bother adding to reference count:
 
+		// Tells the message area that this line has finished typing, so that it can start the next waiting line.
 		void InformParentOfTeletypeCompletion(void);
 
+		// Draws the cursor of the line even when it has finished typing, so that the last message keeps a flashing cursor.
 		void DirectRenderCursor
 		(
 			const struct r2pos& R2Pos,
@@ -78,6 +86,7 @@
 
 	};
 	
+		// Gives the line's string without counting a new reference to it.
 		inline SCString* TeletypeGadget::GetStringWithoutReference(void)
 		{
 			// Doesn't bother adding to reference count:

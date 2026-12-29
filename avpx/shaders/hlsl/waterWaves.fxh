@@ -11,8 +11,8 @@ float4 Reach             : register(c8);    // x, z: how far the surface goes pa
                                             // since 2026-12-05 (stock's two waves' places, now the first two of Waves, below)
 float4 Picture           : register(c9);    // x, z: where the tile's first corner lies on the picture, in world units; z, w: stock's UScale, VScale
 float4 Colour            : register(c10);   // red, green, blue for the vision mode (0 to 1); w: 16 x the surface's y, inside one turn (4096)
-float4 Editor            : register(c11);   // x: 1 in the level editor's flat look (R_SetEditorWater), else 0. Added 2026-12-01 for the AvP port,
-                                            // asked for as "not deformable, just animated smoothly": the corner's height is the ripples' alone (the editor's
+float4 Editor            : register(c11);   // x: 1 in the level editor's flat look (R_SetEditorWater), else 0. Added 2026-12-01 for the AvP port:
+                                            // there the water is not deformed, only animated smoothly: the corner's height is the ripples' alone (the editor's
                                             // own dip and a waterfall's foot), while its picture and see-through stay stock's, waves and all, so they move
 float4 Ripples[200]      : register(c12);   // x, z from the tile's first corner; the ripple's radius; its amplitude
 float4 Height            : register(c212);  // x: the surface's height, its waves and ripples at this times stock's (1 is stock's); y: its FLOOR,
@@ -27,7 +27,7 @@ int    RippleCount       : register(i0);
 // out on the processor in 64 bits and kept inside one turn, so the numbers here stay small. With no wind the list is stock's two waves, as they always
 // were: (1, 1, 32, x + z + phase) and (1, -2, 16, x - 2z + phase / 2) at the tile's first corner (AvPxWater_DrawOnCard). WaveCount (i1) says how many
 float4 Waves[12]         : register(c213);
-int    WaveCount         : register(i1);
+int    WaveCount         : register(i1);   // how many of Waves the loop reads: 2 with no wind (stock's two), 10 for the wind's sea (avpx_water_card.h WindSea), never more than 12
 
 // THE WIND'S SEA (added 2026-12-05 for the AvP port; avpx_water_card.h WindSea says what its waves are). For each of Waves: x, z: the way it runs,
 // one long; z: how far it moves a corner along that way at most (its crest's shape, a Gerstner crest), already at the surface's height; w: 1 where
@@ -84,6 +84,7 @@ float GustAt(float2 here)
 static const float kRingBorn  = 200.0f;    // a ring's radius when it is made: none of it shows
 static const float kRingGrown = 2400.0f;   // and from here on, all of it
 
+// RingGrownIn: how much of a ring shows, 0 to 1, from its radius in world units (none at kRingBorn, all from kRingGrown).
 float RingGrownIn(float radius)
 {
     return smoothstep(kRingBorn, kRingGrown, radius);
@@ -113,6 +114,7 @@ float RingLift(float2 here, float4 ripple)
 // a big sea is meant to stand that high. The processor holds the rings the same way (avpx_water_card.h RingsHeld)
 static const float kRingsMostLift = 256.0f;
 
+// RingsHeld: the rings' summed lift at a corner, held to kRingsMostLift up or down.
 float RingsHeld(float rings)
 {
     return clamp(rings, -kRingsMostLift, kRingsMostLift);

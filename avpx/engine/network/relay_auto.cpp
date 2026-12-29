@@ -1,4 +1,4 @@
-// -dev -relayhost and -dev -relayjoin: the waiting (relay_auto.h says what they're for and the rules). Written 2026-11-09 by Melanikus for
+// -dev -relayhost and -dev -relayjoin: the waiting (relay_auto.h says what they're for and the rules). Written 2026-11-09 for
 // the AvP port.
 //
 // Each wait asks the list (relay_list.cpp, on its own thread), then looks for the answer every kRelayAutoWaitMs, answering Windows'
@@ -21,9 +21,10 @@
 void CheckForWindowsMessages(void);   // win95/platform.h
 extern bool bRunning;                 // winmain.cpp: false once the game is being closed
 
+// What this copy does on its own: nothing, host or join (-relayhost, -relayjoin), and the helpers its waits use.
 namespace
 {
-	int mode = kRelayAutoNone;
+	int mode = kRelayAutoNone;   // kRelayAutoNone, kRelayAutoHost or kRelayAutoJoin, from the command line
 
 	// Windows' messages, while a wait goes on. False once the game is being closed, which ends the wait.
 	bool KeepAnswering(void)
@@ -56,13 +57,14 @@ namespace
 	}
 }
 
+// Reads -relayhost and -relayjoin (relay_auto.h), and says in the log what this copy will do.
 void RelayAuto_ReadCommandLine(const char *commandLine, bool developer)
 {
 	mode = RelayAuto_FromCommandLine(commandLine, developer);
 	bool const host = CommandLineHasWord(commandLine, "-relayhost") || CommandLineHasWord(commandLine, "-askjoiners");
 	bool const join = CommandLineHasWord(commandLine, "-relayjoin");
 
-	// Modified 2026-11-09 by Melanikus for the AvP port: the lines say what the words do, and no more. A host copy hosts by itself as the
+	// Modified 2026-11-09 for the AvP port: the lines say what the words do, and no more. A host copy hosts by itself as the
 	// menus start (menus.cpp, HostByItselfThroughTheRelay), or in a Hudson run, as Hudson starts. A joiner copy joins by itself only in a
 	// Hudson run; otherwise someone joins from the games page. (A copy started by hand with -relayhost once sat at the menus while its log
 	// said it hosted: it didn't host by itself then.)
@@ -89,6 +91,7 @@ void RelayAuto_ReadCommandLine(const char *commandLine, bool developer)
 	}
 }
 
+// Whether a host copy should host by itself now (relay_auto.h): true once only.
 bool RelayAuto_HostsByItselfNow(void)
 {
 	static bool hosted = false;
@@ -102,12 +105,13 @@ bool RelayAuto_HostsByItselfNow(void)
 	return true;
 }
 
+// What this copy does on its own (relay_auto.h).
 int RelayAuto_Mode(void)
 {
 	return mode;
 }
 
-// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): a run's host needs a line to host on, as a player
+// Modified 2026-11-11 for the AvP port (one model for every line): a run's host needs a line to host on, as a player
 // chooses one on the Host on row. Nothing chooses for a player; a run is a test of the game, and it chooses the first line that has
 // answered, saying so in its log, once the list's visits have said which those are.
 bool RelayAuto_WaitForRelays(void)
@@ -138,9 +142,10 @@ bool RelayAuto_WaitForRelays(void)
 	return false;
 }
 
+// A -relayjoin copy finds a game of its version on any line (relay_auto.h): its place on the list of sessions, or -1 if none came in time.
 int RelayAuto_FindAGame(void)
 {
-	// Modified 2026-11-11 by Melanikus for the AvP port (one model for every line): every line's games, and the game is joined through its
+	// Modified 2026-11-11 for the AvP port (one model for every line): every line's games, and the game is joined through its
 	// own line (its relay comes from that line, so there's nothing more to wait for once the game has come)
 	// Modified 2026-12-03 for the AvP port: a joiner sends no access request (none is sent at all since version 118): a server's relay
 	// checks the joiner itself as it joins.
@@ -211,6 +216,7 @@ int RelayAuto_FindAGame(void)
 	return -1;
 }
 
+// Joins that session through its relay (relay_auto.h), the window answering while it waits; false for a session out of range.
 bool RelayAuto_Join(int session, char *playerName)
 {
 	if (session < 0 || session >= MAX_NO_OF_SESSIONS || !playerName)

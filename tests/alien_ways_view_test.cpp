@@ -235,7 +235,7 @@ static void TestJoiningTheGame()
 	Check(Has(ReadSourceFile("avpx/game/alien-paths/alien_ways.cpp"), "\nint AlienWaysViewSwitchedOn = 0;\n"), "and it starts off");
 
 	std::string const draw = Between(render, "static void DrawAlienWays()\n{", "\n}\n");
-	Check(Has(draw, "if (!AlienWaysViewSwitchedOn || AvP.Network != I_No_Network)\n\t{\n\t\treturn;"), "the view is only drawn with its own developer switch, and never in a network game");
+	Check(Has(draw, "if (!AlienWaysViewSwitchedOn || !Net_NobodyElseCanBeHere())\n\t{\n\t\treturn;"), "the view is only drawn with its own developer switch, and never in a game anyone else can be in");
 	Check(Has(draw, "size_t const count = AlienWays_WaysToShow(shown, kMostShown);"), "it draws the ways the alien ways code gives it, on the game's thread");
 	Check(Has(draw, "AlienWaysView_AddWay(ViewMatrix, shown[i].points, shown[i].count, shown[i].heading, &ends);"), "through this frame's view, with the point each alien is heading for");
 	Check(Has(draw, "device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);") && Has(draw, "device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);"), "tested against the level's depth, so a wall hides a way behind it, and leaving the depth as it was");

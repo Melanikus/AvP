@@ -1,9 +1,11 @@
-// See music_tracks.h. Written 2026-12-01 by Melanikus (Dietrich) for the AvP port.
+// See music_tracks.h. Written 2026-12-01 for the AvP port.
 
 #include "music_tracks.h"
 
+// What this file keeps for itself, out of the names the rest of the program sees.
 namespace
 {
+	// Whether a character is a digit.
 	bool IsDigit(char c)
 	{
 		return c >= '0' && c <= '9';
@@ -52,6 +54,7 @@ namespace
 	}
 }
 
+// Reads the track list from text of a given size: the lines of track numbers, up to the limits. Counts in leftOut the track numbers that were left out, those above 99 and those past the most on a line.
 std::vector<std::vector<int> > MusicTracks_ReadList(char const *text, size_t size, size_t *leftOut)
 {
 	std::vector<std::vector<int> > lines;
@@ -126,6 +129,7 @@ std::vector<std::vector<int> > MusicTracks_ReadList(char const *text, size_t siz
 	return lines;
 }
 
+// Finds the file in FMVs that is a track's: exactly one file must be named for the track, by its two digits. Gives the name, or false and the words that say why not.
 bool MusicTracks_FileFor(int track, std::vector<std::string> const &names, std::string *file, std::string *why)
 {
 	if (track < 0 || track > kMusicTracksMostTrack)
@@ -176,6 +180,7 @@ bool MusicTracks_FileFor(int track, std::vector<std::string> const &names, std::
 	return false;
 }
 
+// Gives the next track of a list, going round it, and counts it. -1 if the list is empty.
 int MusicTracks_Next(std::vector<int> const &tracks, uint32_t *counter)
 {
 	if (tracks.empty() || !counter)

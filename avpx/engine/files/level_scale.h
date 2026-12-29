@@ -1,12 +1,12 @@
-// A level's scale, and every value it multiplies held to the bound that value has at a scale of 1. Written 2026-11-14 by Melanikus for
-// the AvP port (R-RIF-2). Changed 2026-12-12: the scale itself is held from 1/16 to 16 as it's read (environment_chunk.cpp), and the
-// words of R-RIF-2 are told apart from how they're applied here.
+// A level's scale, and every value it multiplies held to the bound that value has at a scale of 1. Written 2026-11-14 for
+// the AvP port. Changed 2026-12-12: the scale itself is held from 1/16 to 16 as it's read (environment_chunk.cpp), and the
+// loading rule is told apart from how it's applied here.
 //
 // WHY. A level can give a scale (ENVSDSCL, environment_chunk.cpp) that the game multiplies every place, size and distance in it by, as it
 // sets the level up, turning each answer back into a whole number. The game's own levels use 0.8, 0.9 or none (1); community maps use 0.45
 // to 10. A whole number can't hold every place times 10, and turning a number it can't hold into one isn't defined. So until 2026-11-14
-// the scale had to be from 0.5 to 1. R-RIF-2 (RULINGS.md, 2026-11-14) says: "We'll default the bad values to their most likely
-// meaning (max/min) and load the map". How it's applied here is ours: every value the scale multiplies is held, after the multiply, to
+// the scale had to be from 0.5 to 1. Since 2026-11-14 the loading rule (chunk.hpp) sets a bad value to its most likely
+// meaning, the most or the least, and the map loads. How it's applied here: every value the scale multiplies is held, after the multiply, to
 // the bound it has at a scale of 1 (the bounds trace's reading of every use, 2026-11-14), and since 2026-12-12 the scale itself is held
 // from 1/16 to 16 as it's read (LevelScaleLeast and LevelScaleMost, environment_chunk.hpp). Nothing at run time is then ever larger
 // than a level at a scale of 1 allows, so the rest of the game needs no new limits.
@@ -28,7 +28,7 @@ enum
 	kScaledSpanMost = 1 << 25,    // a shape's point with its object's place, a module's or an animation's box, a distance between two
 	                              // places, a level's light (chunk_light.cpp)
 	kScaledSoundRangeMost = 1 << 24,   // a sound's inner and outer ranges: FarthestPlace, as FixSoundRange holds them as they're read
-	                                   // (chunk.hpp; R-RIF-2 item 8 as narrowed 2026-12-12)
+	                                   // (chunk.hpp; as narrowed 2026-12-12)
 	kScaledRangeMost = 1 << 28    // a light's range
 };
 

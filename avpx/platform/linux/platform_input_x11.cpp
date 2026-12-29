@@ -40,31 +40,50 @@ extern unsigned char KeyboardInput[];   // io.cpp: the keys that are down this f
 
 // ---- What the game reads
 bool DebouncedGotAnyKey = false;
+// The keys that went down this frame, each only on the frame it went down
 unsigned char DebouncedKeyboardInput[MAX_NUMBER_OF_INPUT_KEYS] = {};
 
+// Whether the mouse gave anything this frame
 bool GotMouse = false;
+// Where the mouse is across, as the game counts it: the movements added up
 int MouseX = 0;
+// Where the mouse is down, as the game counts it
 int MouseY = 0;
+// How fast the mouse moved across this frame
 int MouseVelX = 0;
+// How fast the mouse moved down this frame
 int MouseVelY = 0;
 
+// Whether a joystick was found: never, none is looked for
 int GotJoystick = 0;
+// Whether the joystick is on: never
 int JoystickEnabled = 0;
+// Whether a game pad was found: never, none is looked for
 BOOL GotXPad = FALSE;
+// The right stick across: always at rest
 int xPadLookX = 0;
+// The right stick up: always at rest
 int xPadLookY = 0;
+// The left stick across: always at rest
 int xPadMoveX = 0;
+// The left stick up: always at rest
 int xPadMoveY = 0;
 
+// How far the mouse moved across since last read (platform_window_x11_game.cpp adds to it)
 extern long xPosRelative;
+// How far the mouse moved down since last read
 extern long yPosRelative;
+// Whether the mouse moved since last read
 extern bool mouseMoved;
 
+// What the key reading keeps for itself: the keys held, last frame's keys and the table of keys by place
 namespace
 {
 	// The keys that are down, by the game's key number, as the events said; and last frame's, and whether any was down then
 	unsigned char heldDown[MAX_NUMBER_OF_INPUT_KEYS] = {};
+	// The keys that were down last frame
 	unsigned char lastFrame[MAX_NUMBER_OF_INPUT_KEYS] = {};
+	// Whether any key was down last frame
 	bool lastGotAnyKey = false;
 
 	// The Linux key numbers (input-event-codes.h) 0 to 127, each as the game's key, or -1
@@ -72,6 +91,7 @@ namespace
 	{
 		short key[128];
 
+		// Starts the table with every place no key, then fills the places a US-labelled keyboard has
 		KeyTable()
 		{
 			for (int i = 0; i < 128; i++)
@@ -172,9 +192,11 @@ namespace
 		}
 	};
 
+	// The table: Linux key number to the game's key
 	const KeyTable keyTable;
 }
 
+// The game's key for an X11 key code (the Linux number plus 8, held to 8 to 255 and to the table's range); -1 for a key the game has none for
 int X11Input_GameKeyOfKeyCode(unsigned int x11KeyCode)
 {
 	// X11's codes are the Linux numbers plus 8, and a keyboard has no code below 8 or above 255
@@ -193,13 +215,18 @@ int X11Input_GameKeyOfKeyCode(unsigned int x11KeyCode)
 	return keyTable.key[place];
 }
 
+// What the counts of the input share
 namespace
 {
+	// How many key downs reached a key of the game's
 	unsigned long keyDownsTaken = 0;
+	// How many key downs had no key of the game's
 	unsigned long keyDownsLeftOut = 0;
+	// How many button downs reached a button of the game's
 	unsigned long buttonDownsTaken = 0;
 }
 
+// Gives the three counts, for the log line the window writes
 void X11Input_Counts(unsigned long *keysDown, unsigned long *keysLeftOut, unsigned long *buttonsDown)
 {
 	*keysDown = keyDownsTaken;
@@ -207,6 +234,7 @@ void X11Input_Counts(unsigned long *keysDown, unsigned long *keysLeftOut, unsign
 	*buttonsDown = buttonDownsTaken;
 }
 
+// A key goes down or up: sets or clears the game's key it stands for; a key with none is counted as left out
 void X11Input_Key(unsigned int x11KeyCode, bool down)
 {
 	int const key = X11Input_GameKeyOfKeyCode(x11KeyCode);
@@ -222,6 +250,7 @@ void X11Input_Key(unsigned int x11KeyCode, bool down)
 	}
 }
 
+// A mouse button goes down or up: the left, middle and right are the game's three, and both side buttons its fourth; any other is left out
 void X11Input_Button(unsigned int button, bool down)
 {
 	int key = -1;
@@ -256,6 +285,7 @@ void X11Input_Button(unsigned int button, bool down)
 	}
 }
 
+// Lets go of every key, last frame's keys and the debounced keys, and the "any key" flags
 void X11Input_LetGoOfEverything(void)
 {
 	memset(heldDown, 0, sizeof(heldDown));
@@ -278,11 +308,13 @@ BOOL InitialiseDirectInput(void)
 	return TRUE;
 }
 
+// The keyboard is there when the window is: answers TRUE
 BOOL InitialiseDirectKeyboard()
 {
 	return TRUE;
 }
 
+// The mouse is there when the window is: answers TRUE
 BOOL InitialiseDirectMouse()
 {
 	return TRUE;
@@ -375,12 +407,13 @@ void DirectReadMouse(void)
 }
 
 // ---- Keeping the mouse in the middle of the window. Windows does it with a thread that moves the pointer back every 10 ms (mousecentreing.cpp); here the window's side takes the pointer
-// and puts it back when it strays (platform_window_x11_game.cpp), and these two are where winmain.cpp says it is wanted and not wanted any more (never in a Hudson run, never with -dontgrabmouse)
+// and puts it back when it strays (platform_window_x11_game.cpp), and these two are where winmain.cpp says it is wanted and not wanted any more (never in a run of the run tool (hudson.cpp), never with -dontgrabmouse)
 void InitCentreMouseThread()
 {
 	X11Game_CentreTheMouse(true);
 }
 
+// Tells the window that the mouse is not to be kept in the middle any more
 void FinishCentreMouseThread()
 {
 	X11Game_CentreTheMouse(false);

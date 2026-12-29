@@ -22,7 +22,7 @@
  * md5_buffer added by Steven Fuller
  * Still in the public domain.
  *
- * Modified 2026-11-09 by Melanikus for the AvP port: MD5Update copies the caller's bytes with copyChecked, told how
+ * Modified 2026-11-09 for the AvP port: MD5Update copies the caller's bytes with copyChecked, told how
  * much room is left in the 64-byte block each time, so a count too big for the block is refused at run time and
  * nothing is ever written past it. The counts were always right; now the copy itself checks them too.
  */
@@ -46,6 +46,7 @@ static void copyChecked(void *to, size_t room, const void *from, size_t count)
 }
 
 #ifdef WORDS_BIGENDIAN
+// On a machine that has its biggest byte first, turns each four bytes of a buffer into a word with the first byte lowest, as MD5 reads them.
 void
 byteSwap(UWORD32 *buf, unsigned words)
 {

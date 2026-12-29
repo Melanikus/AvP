@@ -1,4 +1,4 @@
-// Which way a polygon's texture runs across it. Written 2026-11-04 by Melanikus for the AvP port.
+// Which way a polygon's texture runs across it. Written 2026-11-04 for the AvP port.
 // See surface_tangent.cpp for how it works. This file knows nothing about the game, so a test can check it on its own.
 
 #ifndef SURFACE_TANGENT_H

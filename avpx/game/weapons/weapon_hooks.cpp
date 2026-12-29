@@ -1,7 +1,7 @@
-// What the common weapon code offers the guns that have files of their own. See weapon_hooks.h. Written 2026-11-06 by Melanikus for the AvP port.
+// What the common weapon code offers the guns that have files of their own. See weapon_hooks.h. Written 2026-11-06 for the AvP port.
 
-// Modified 2026-11-07 by Melanikus for the AvP port:
-//   a gun's own state can be kept from one level of a co-op campaign to the next. Credit: Melanikus and Bobblen (the kept kit follows Bobblen's avp-forever, rewritten)
+// Modified 2026-11-07 for the AvP port:
+//   a gun's own state can be kept from one level of a co-op campaign to the next. Credit: Bobblen (the kept kit follows Bobblen's avp-forever, rewritten)
 
 #include "3dc.h"
 #include "module.h"
@@ -17,10 +17,14 @@
 
 #include <string.h>
 
+// GetNamedHierarchyFromLibrary: Defined in projload.cpp (a loaded file's model): finds the model of this name in the loaded file of this name; none when the file or the model is not there.
 extern SECTION * GetNamedHierarchyFromLibrary(const char * rif_name, const char * hier_name);
+// Defined in weapons.cpp: the display block of the gun in the player's hands.
 extern DISPLAYBLOCK PlayersWeapon;
+// Defined in weapons.cpp: the controller of the animated model of the gun in the player's hands.
 extern HMODELCONTROLLER PlayersWeaponHModelController;
 
+// Weapon_HasAModelOfItsOwn: Whether a weapon has a model in a file of its own that may be missing: the later guns do, and every other weapon is drawn from the game's own files.
 static bool Weapon_HasAModelOfItsOwn(enum WEAPON_ID weapon)
 {
 	switch (weapon)
@@ -37,6 +41,7 @@ static bool Weapon_HasAModelOfItsOwn(enum WEAPON_ID weapon)
 	}
 }
 
+// Weapon_CanBeDrawn: Whether the weapon can be drawn: a gun with a model of its own needs that model to be loaded, and every other weapon can always be drawn.
 bool Weapon_CanBeDrawn(enum WEAPON_ID weapon)
 {
 	if (!Weapon_HasAModelOfItsOwn(weapon))
@@ -55,8 +60,10 @@ bool Weapon_CanBeDrawn(enum WEAPON_ID weapon)
 // npcsetup.cpp), so the player's own marwep.rif is never changed. These are the two files' internal names, which is how the
 // game finds a loaded file.
 static char kOwnMarineGunsFile[] = "MelPyth_MarWep";
+// The internal name of the game's own file of marine guns, marwep.rif, which is how a loaded file is found.
 static const char kGameMarineGunsFile[] = "MarineWeapons";
 
+// Weapon_ModelFileFor: Which loaded file a gun's model comes from: the MelPyth marine guns file for the four guns it has its own versions of, when it is loaded and has the gun, or else the file the gun's row names.
 char *Weapon_ModelFileFor(TEMPLATE_WEAPON_DATA const *row)
 {
 	// A gun the game draws from marwep.rif comes from our file instead, but only when our file is loaded and has that gun in it.
@@ -70,17 +77,20 @@ char *Weapon_ModelFileFor(TEMPLATE_WEAPON_DATA const *row)
 	return row->RiffName;
 }
 
+// Weapon_ForSlot: What a slot should hold for a slot that is meant to hold this weapon: the weapon, or an empty slot when it can't be drawn.
 enum WEAPON_ID Weapon_ForSlot(enum WEAPON_ID weapon)
 {
 	return (weapon != NULL_WEAPON && !Weapon_CanBeDrawn(weapon)) ? NULL_WEAPON : weapon;
 }
 
+// Weapon_EnterState: Puts a gun into a state, with the state's whole time to run.
 void Weapon_EnterState(PLAYER_WEAPON_DATA *weaponPtr, int state)
 {
 	weaponPtr->CurrentState = (enum WEAPON_STATE)state;
 	weaponPtr->StateTimeOutCounter = WEAPONSTATE_INITIALTIMEOUTCOUNT;
 }
 
+// Weapon_TellOfNewState: Tells the gun in the player's hands, once a frame, if it has just gone into a new state: calls the gun's StateBegan hook the first frame of each state.
 void Weapon_TellOfNewState(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 {
 	static PLAYER_WEAPON_DATA *lastWeapon = NULL;
@@ -101,6 +111,7 @@ void Weapon_TellOfNewState(void *playerStatus, PLAYER_WEAPON_DATA *weaponPtr)
 	}
 }
 
+// Weapon_ThrowCase: Throws a spent case out of the gun in the player's hands, from the part of its model of this name, as a shape of that name, up and out and with something added for how fast the player is moving. Nothing happens if the model or the part is not there.
 void Weapon_ThrowCase(const char *shapeName, const char *sectionName)
 {
 	if (!PlayersWeapon.HModelControlBlock || !PlayersWeaponHModelController.section_data)
@@ -124,7 +135,7 @@ void Weapon_ThrowCase(const char *shapeName, const char *sectionName)
 
 	RotateVector(&impulse, &eject->SecMat);
 
-	// It's moving as fast as he is when it comes out, and half of that looks right
+	// It's moving as fast as the player is when it comes out, and half of that looks right
 	VECTORCH const &moving = Player->ObStrategyBlock->DynPtr->LinVelocity;
 
 	impulse.vx += moving.vx / 2;
@@ -134,6 +145,7 @@ void Weapon_ThrowCase(const char *shapeName, const char *sectionName)
 	MakeThrownCase(const_cast<char *>(shapeName), &eject->World_Offset, &eject->SecMat, &impulse);
 }
 
+// Guns_AtPlayerStart: A player has just started: calls each gun's AtPlayerStart hook so that it forgets what it was doing.
 void Guns_AtPlayerStart(void)
 {
 	for (int gun = 0; gun < MAX_NO_OF_WEAPON_TEMPLATES; gun++)
@@ -161,6 +173,7 @@ enum
 	kMostOwnStateBytes = 512
 };
 
+// Guns_SaveOwnStates: Writes each gun's own state into a save block of its own, for each gun that has one of a size it can have.
 void Guns_SaveOwnStates(void)
 {
 	for (int gun = 0; gun < MAX_NO_OF_WEAPON_TEMPLATES; gun++)
@@ -185,6 +198,7 @@ void Guns_SaveOwnStates(void)
 // What each gun held when a level of a co-op campaign ended. These are the game's own numbers, so nothing here needs checking as a save does.
 static unsigned char keptOwnStates[MAX_NO_OF_WEAPON_TEMPLATES][kMostOwnStateBytes];
 
+// Guns_KeepOwnStates: Keeps each gun's own state in memory, to carry from one level of a co-op campaign to the next.
 void Guns_KeepOwnStates(void)
 {
 	for (int gun = 0; gun < MAX_NO_OF_WEAPON_TEMPLATES; gun++)
@@ -198,6 +212,7 @@ void Guns_KeepOwnStates(void)
 	}
 }
 
+// Guns_GiveBackOwnStates: Puts the states kept by Guns_KeepOwnStates back into the guns, at the start of the next level of a co-op campaign.
 void Guns_GiveBackOwnStates(void)
 {
 	for (int gun = 0; gun < MAX_NO_OF_WEAPON_TEMPLATES; gun++)
@@ -211,6 +226,7 @@ void Guns_GiveBackOwnStates(void)
 	}
 }
 
+// Guns_LoadOwnStates: Reads each gun's own state from its save block. A block that is missing, the wrong size or for a gun that doesn't exist is left out.
 void Guns_LoadOwnStates(void)
 {
 	SAVE_BLOCK_HEADER *header;

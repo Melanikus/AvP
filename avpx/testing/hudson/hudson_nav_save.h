@@ -1,4 +1,4 @@
-// A run's map and paths, saved as plain text beside its log. Written 2026-11-05 by Melanikus for the AvP port.
+// A run's map and paths, saved as plain text beside its log. Written 2026-11-05 for the AvP port.
 //
 // WHY. Each run works out a map and throws it away, and only the log says roughly where he went. So each run now keeps: the map's places and what kind each is, every way it planned, and the
 // trail he really walked. It's the same plain list the 3D view of the map draws from, so that a saved run can be drawn later.
@@ -17,10 +17,12 @@ long const kHudsonNavSaveMostMapBytes = 64000000;    // about a million places: 
 long const kHudsonNavSaveMostWaysBytes = 16000000;   // a long run's every plan
 long const kHudsonNavSaveMostTrailBytes = 16000000;  // a line a quarter of a second is about 2 MB an hour
 
+// A text file of a run's map or paths, written as lines up to a size limit. If the limit is reached, or the disk says no, it stops and says why, and the run carries on.
 class HudsonNavSaveFile
 {
 public:
-	HudsonNavSaveFile();
+	HudsonNavSaveFile();   // no file open yet
+	// Closes the file if it is still open.
 	~HudsonNavSaveFile();
 
 	// Starts a new file, emptying any left by an earlier run in this folder. False if it can't. Asking to write to a file that isn't open does nothing, so the callers don't have to check.
@@ -32,17 +34,20 @@ public:
 	// Puts what's been written on the disk, so that a run that dies part way still leaves it all up to here.
 	void Flush();
 
+	// Closes the file.
 	void Close();
 
+	// True while the file is open.
 	bool IsOpen() const { return file != 0; }
 
 	// It stopped early. Why is one of "too big" or "the disk said no", or nothing if it hasn't.
 	const char *WhyItStopped() const { return why; }
 
+	// How many bytes have been written.
 	long Bytes() const { return bytes; }
 
 private:
-	HudsonNavSaveFile(const HudsonNavSaveFile &);
+	HudsonNavSaveFile(const HudsonNavSaveFile &);   // it is never copied: two would close one file
 	HudsonNavSaveFile &operator=(const HudsonNavSaveFile &);
 
 	FILE *file;
@@ -51,6 +56,7 @@ private:
 	const char *why;
 };
 
+// The most characters of a line that are kept.
 int const kHudsonNavSaveMostLine = 200;
 
 #endif

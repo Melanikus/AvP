@@ -16,11 +16,15 @@
 #include <algorithm>
 #endif
 
+// The players' piece of sound, 4096 bytes, as BinkPlayback.cpp and SmackerPlayback.cpp have it. Nothing in this file uses it.
 static const int kAudioBufferSize  = 4096;
+// The players' 3 pieces a stream holds, as in the player files. Nothing in this file uses it.
 static const int kAudioBufferCount = 3;
 
+// The players' wait for a thread with nothing to do, a sixtieth of a second, as in the player files. Nothing in this file uses it.
 static const int kQuantum = 1000 / 60;
 
+// Holds a number to the range of a byte, 0 to 255.
 inline int CLAMP(int value)
 {
 	if (value > 255)

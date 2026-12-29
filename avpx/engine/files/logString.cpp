@@ -22,14 +22,14 @@
 // OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 // ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   adds DxErrorToString, which turns a DirectX error code into readable text (it replaces an old DirectX
 //   SDK library), and LogErrorStringC, which writes a log line from code that does not use C++ strings
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   lines are written by a thread of their own, so a slow disk or a virus scanner can't hold up the game
-// Modified 2026-11-05 by Melanikus for the AvP port:
+// Modified 2026-11-05 for the AvP port:
 //   if the save folder couldn't be found or made, the log says why as soon as it can write
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   the last logs are kept as avp_log.1.txt to avp_log.5.txt, and only a plain file is ever written to (log_files.h); a crash writes what
 //   it was and the places on the stack, as file names and distances, straight to the file without waiting for a lock
 //   every line, and the crash lines, leave out the player's Windows user name, computer name, folders and network addresses
@@ -66,11 +66,14 @@
 
 #ifdef _XBOX
 	#include "D3dx8core.h"
+	// The log file's name on the Xbox: avp_log.txt on drive d.
 	std::string logFilename = "d:\\avp_log.txt";
 #else
+	// The name of the log file, avp_log.txt, inside the save folder.
 	std::string logFilename = "avp_log.txt";
 #endif
 
+// The last error line that was logged, kept for GetLastErrorMessage.
 static std::string lastError;
 
 #if defined(USE_D3D9) && !defined(_XBOX)   // the Direct3D 9 error names: only where there is Direct3D 9 (Modified 2026-12-15 for the AvP port: it was _WIN32)
@@ -151,6 +154,7 @@ std::string DxErrorToString(HRESULT hr)
 #else
 // No Direct3D 9, so no Direct3D 9 error names: the number is said, in hex (Added 2026-12-15 for the AvP port: the OpenGL programs, on Linux and on Windows)
 #include <stdio.h>
+// The words for a Direct3D, D3DX or COM result: its name, or its number in hex when it has none, and the system's own message for it if Windows has one. A program with no Direct3D 9 gives the number only.
 std::string DxErrorToString(HRESULT hr)
 {
 	char text[48];
@@ -160,6 +164,7 @@ std::string DxErrorToString(HRESULT hr)
 }
 #endif
 
+// The last error line that was logged.
 const std::string& GetLastErrorMessage()
 {
 	return lastError;
@@ -167,6 +172,7 @@ const std::string& GetLastErrorMessage()
 
 #ifdef _XBOX
 
+// The Xbox build's: empties the log file.
 void ClearLog()
 {
 	std::string filePath(GetSaveFolderPath());
@@ -175,6 +181,7 @@ void ClearLog()
 	std::ofstream file(filePath.c_str(), std::ios::out);
 }
 
+// The Xbox build's: appends the line to the log file, opening and closing the file each time.
 void WriteToLog(const std::string &logLine)
 {
 	std::string filePath(GetSaveFolderPath());
@@ -189,11 +196,13 @@ void WriteToLog(const std::string &logLine)
 	file.close();
 }
 
+// The Xbox build's: the same as WriteToLog.
 void WriteErrorToLog(const std::string &logLine)
 {
 	WriteToLog(logLine);
 }
 
+// The Xbox build's: says nothing was measured, with no writes, no time and no lines lost.
 void LogTakeWriteTimes(int *writes, float *slowestMilliseconds, int *linesLost)
 {
 	*writes = 0;
@@ -215,6 +224,7 @@ void LogTakeWriteTimes(int *writes, float *slowestMilliseconds, int *linesLost)
 class LogWriter
 {
 public:
+	// Finds where the log goes and what every line leaves out about the player, then starts the log's own thread; with no thread to be had, lines are written as they come.
 	LogWriter() : wakeIsSet(false), hasThread(false), file(INVALID_HANDLE_VALUE), writes(0), slowest(0.0), linesLost(0)
 	{
 		ticksPerSecond = Platform_TicksPerSecond();
@@ -277,6 +287,7 @@ public:
 		}
 	}
 
+	// Writes out what is waiting in the list: the list is swapped for an empty one and the file is written from it, with the file's lock held.
 	void WriteWaiting()
 	{
 		fileLock.lock();
@@ -308,6 +319,7 @@ public:
 		}
 	}
 
+	// Starts the run's log: moves the earlier logs along by one, and opens a fresh, empty file.
 	void Empty()
 	{
 		fileLock.lock();
@@ -346,6 +358,7 @@ public:
 		}
 	}
 
+	// Gives the count of writes, the slowest write in milliseconds and the lines lost, and starts counting again.
 	void TakeWriteTimes(int *writesDone, float *slowestMilliseconds, int *lost)
 	{
 		listLock.lock();
@@ -374,6 +387,7 @@ private:
 		wakeSignal.notify_one();
 	}
 
+	// The log's own thread: it waits until a line is waiting, writes the list out, and goes back to waiting, for as long as the game runs.
 	void WriterThread()
 	{
 		for (;;)
@@ -448,6 +462,7 @@ private:
 	int linesLost;
 };
 
+// The one writer of the log. It is made on first use and never given back, because it has to outlive everything that may still write to the log as the game ends.
 static LogWriter *logWriter = 0;
 
 #ifdef _WIN32
@@ -456,8 +471,10 @@ static LPTOP_LEVEL_EXCEPTION_FILTER filterBeforeOurs = 0;
 
 // Kept here rather than on the stack, because a crash can be the stack running out
 static void *crashPlaces[kLogFilesMostCrashPlaces];
+// Room for the words a crash writes, kept here and not on the stack, since a crash can be the stack running out.
 static char crashWords[4096];
 
+// Windows' crash filter: writes what was waiting in the log, then what crashed and where, as file names and distances to look up in the .map kept with the build, and then passes the crash on to the filter that was there before.
 static LONG WINAPI WriteLogBeforeCrash(EXCEPTION_POINTERS *crash)
 {
 	if (logWriter)
@@ -508,6 +525,7 @@ static void CrashFlushThread(int wakeRead, int answerWrite)
 }
 #endif
 
+// Writes what is still waiting in the log as the game ends.
 static void WriteLogAtExit()
 {
 	logWriter->WriteWaiting();
@@ -533,6 +551,7 @@ static LogWriter *TheLogWriter()
 }
 
 #ifndef _WIN32
+// For a program that is not Windows: makes the two pipes a crash handler uses to tell the log's thread to write what is waiting. Gives the descriptor to write to and the one to read the answer from. False if it was done before or the pipes cannot be made.
 bool LogStartCrashFlush(int *wakeDescriptor, int *answerDescriptor)
 {
 	static bool started = false;   // read and set without a lock: called once, from the main thread, at the program's start (logstring.h)
@@ -578,6 +597,7 @@ bool LogStartCrashFlush(int *wakeDescriptor, int *answerDescriptor)
 }
 #endif
 
+// Starts the log afresh: the logs of earlier runs move along by one and this run's file is empty. If the save folder could not be found or made, the log says why now that it can write.
 void ClearLog()
 {
 	if (LogWriter *writer = TheLogWriter())
@@ -593,6 +613,7 @@ void ClearLog()
 	}
 }
 
+// Puts one line in the log. It goes on a waiting list in memory and is written by the log's own thread.
 void WriteToLog(const std::string &logLine)
 {
 	ProcessorStageClock clock(kProcessorLog);
@@ -603,6 +624,7 @@ void WriteToLog(const std::string &logLine)
 	}
 }
 
+// Puts one line in the log and writes it at once, with everything waiting before it, so that a crash cannot lose it.
 void WriteErrorToLog(const std::string &logLine)
 {
 	ProcessorStageClock clock(kProcessorLog);
@@ -614,6 +636,7 @@ void WriteErrorToLog(const std::string &logLine)
 	}
 }
 
+// Says how many writes the log's thread has done, the slowest one in milliseconds and how many lines were lost because the disk stopped, since the last time it was asked.
 void LogTakeWriteTimes(int *writes, float *slowestMilliseconds, int *linesLost)
 {
 	*writes = 0;
@@ -628,6 +651,7 @@ void LogTakeWriteTimes(int *writes, float *slowestMilliseconds, int *linesLost)
 
 #endif
 
+// Logs a Direct3D result with its name and the line and file where it was found, as an error.
 void LogDxError(HRESULT hr, int LINE, const char* FILE)
 {
 	std::string temp = "DirectX Error! : ";
@@ -673,12 +697,14 @@ void LogErrorStringC(const char *errorString)
 	LogErrorString(std::string(errorString ? errorString : ""));
 }
 
+// Logs a debug message: with a line and file when they are given.
 void LogDebugString(const std::string &debugString, int LINE, const char* FILE)
 {
 	std::string temp = "Debug message: " + debugString + " Line: " + Util::IntToString(LINE) + " File: " + FILE + "\n";
 	WriteToLog("\t" + temp);
 }
 
+// Logs a debug message: with a line and file when they are given.
 void LogDebugString(const std::string &debugString)
 {
 	// TODO - can specify a flag on cmd args to print these or not?
@@ -686,6 +712,7 @@ void LogDebugString(const std::string &debugString)
 	WriteToLog(temp);
 }
 
+// Logs one line of the game's story, with a new line added.
 void LogString(const std::string &logString)
 {
 	std::string temp = logString + "\n";

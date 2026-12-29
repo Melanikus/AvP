@@ -6,7 +6,7 @@
 //   a file refused as it's opened or read says why in the level's log (SayWhyTheFileCantBeRead), and so does every refusal
 //   once its chunks are read (RefuseTheLevelFor, chunk.hpp): they said nothing
 //   a refused shape says in the level's log which it is and why; objects are joined to shapes through a list of the shapes sorted
-//   by number, counted with what one level may set aside, where a list had a place for every number up to the highest (R-RIF-2)
+//   by number, counted with what one level may set aside, where a list had a place for every number up to the highest
 // Modified 2026-12-06 for the AvP port:
 //   while its chunks finish loading, a file keeps its objects sorted by name, and each section of a hierarchy finds its object there by
 //   one search, not a walk of the file's whole list (find_object_while_loading)
@@ -15,23 +15,23 @@
 //   RIF_File_Chunk, which read a second level file into a chunk of the first, is gone: nothing made one, and it trusted the file's sizes
 //   a Debug build no longer stops on what a level file holds: get_env_data takes the first of two level environments, as
 //   lookup_single_child does
-// Modified 2026-12-01 by Melanikus (Drake) for the AvP port (AvP issue #255):
+// Modified 2026-12-01 for the AvP port (AvP issue #255):
 //   a level is written the way a saved game is (SaveFile_WriteSafely): written whole and flushed beside the old one, then put in its place
 //   in one step, or the old one is left as it was and write_file says FALSE; the uncompressed way of writing, never built, is gone
-// Modified 2026-11-23 by Melanikus (Drake) for the AvP port (card 6, Tao 1 and 3):
+// Modified 2026-11-23 for the AvP port (Tao 1 and 3):
 //   a level file is written only through plain_write.h (PlainWrite_Open, or avp_CreateFile, which uses it), never through a link
-// Modified 2026-11-17 by Melanikus for the AvP port:
+// Modified 2026-11-17 for the AvP port:
 //   the file's SHA-256 is worked out from the same reads as its MD5 (level_file_sum.h, sha256_stream.h), for the level editor's proof
 //   that the loader read exactly the bytes it wrote; the game's MD5 and its log line are as they were
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   a file with no level environment is refused, a level or a model alike
-//   while a level's chunks are read, a value a reader puts inside what's safe can be said by its place in the level (R-RIF-2)
-// Modified 2026-11-08 by Melanikus for the AvP port:
+//   while a level's chunks are read, a value a reader puts inside what's safe can be said by its place in the level
+// Modified 2026-11-08 for the AvP port:
 //   a level file's size is read as a 64-bit number, and a file too short to hold a level's heading, or larger than any level the
 //   game can use, is refused before any memory is set aside for it, and the log says why; every read has to get all the bytes it
 //   asked for; the file's size and MD5 sum are worked out from those same reads, for the log (level_file_sum.h); a failed read
 //   gives its memory back
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   the level file's name is kept in text that grows as needed, instead of a fixed 256-byte box, and file
 //   names and other text are copied using their exact measured length; level-editor code was removed
 //   a child chunk whose size cannot be real is refused
@@ -47,7 +47,7 @@
 //   the code that locked chunks inside a level file on disk is gone: nothing could reach it, and it read names onto the stack with no limit
 //   a chunk too small for what its kind always reads is kept as plain bytes, and the level is refused
 //   a hierarchy the game couldn't build refuses the level
-// Modified 2026-11-14 by Melanikus for the AvP port:
+// Modified 2026-11-14 for the AvP port:
 //   a file that holds a hierarchy has to give its own name
 // Modified 2026-12-06 for the AvP port:
 //   a file's objects join their shapes' lists without a walk of the list for each one
@@ -72,7 +72,7 @@
 
 // Class Lockable_Chunk_With_Children functions
 
-extern char * users_name;
+extern char * users_name;   // chunk.cpp
 
 //macro for helping to force inclusion of chunks when using libraries
 FORCE_CHUNK_INCLUDE_IMPLEMENT(mishchnk)
@@ -89,6 +89,7 @@ BOOL Lockable_Chunk_With_Children::lock_chunk(File_Chunk & fchunk)
 	return TRUE;
 }	
 
+// Lockable_Chunk_With_Children::unlock_chunk: unlocks the chunk in memory, and marks it updated when updateyn says so.
 BOOL Lockable_Chunk_With_Children::unlock_chunk (File_Chunk & fchunk, BOOL updateyn)
 {
 	if (updateyn)
@@ -102,6 +103,7 @@ BOOL Lockable_Chunk_With_Children::unlock_chunk (File_Chunk & fchunk, BOOL updat
 }
 
 
+// Lockable_Chunk_With_Children::size_chunk_for_process: its size when it is to be written, else 0.
 size_t Lockable_Chunk_With_Children::size_chunk_for_process()
 {
 	if (output_chunk_for_process)
@@ -110,6 +112,7 @@ size_t Lockable_Chunk_With_Children::size_chunk_for_process()
 }
 
 
+// Lockable_Chunk_With_Children::fill_data_block_for_process: its bytes when it is to be written, and then not again.
 void Lockable_Chunk_With_Children::fill_data_block_for_process(char * data_start)
 {
 	if (output_chunk_for_process)
@@ -164,16 +167,16 @@ namespace
 	{
 		HANDLE handle;
 
-		explicit OpenLevelFile(HANDLE opened) : handle(opened)
+		explicit OpenLevelFile(HANDLE opened) : handle(opened)   // holds the open file
 		{
 		}
 
-		~OpenLevelFile()
+		~OpenLevelFile()   // closes it
 		{
 			Close();
 		}
 
-		void Close()
+		void Close()   // closes it now, once
 		{
 			if (handle != INVALID_HANDLE_VALUE)
 			{
@@ -182,7 +185,7 @@ namespace
 			}
 		}
 
-		OpenLevelFile(OpenLevelFile const &) = delete;
+		OpenLevelFile(OpenLevelFile const &) = delete;   // never copied
 		OpenLevelFile & operator=(OpenLevelFile const &) = delete;
 	};
 
@@ -192,30 +195,33 @@ namespace
 		char * read = 0;
 		char * unpacked = 0;
 
-		~LevelBytes()
+		~LevelBytes()   // gives both back
 		{
 			GiveBackRead();
 			GiveBackUnpacked();
 		}
 
-		void GiveBackRead()
+		void GiveBackRead()   // the bytes read
 		{
 			delete[] read;
 			read = 0;
 		}
 
-		void GiveBackUnpacked()
+		void GiveBackUnpacked()   // the level unpacked
 		{
 			free(unpacked);
 			unpacked = 0;
 		}
 
-		LevelBytes() = default;
-		LevelBytes(LevelBytes const &) = delete;
+		LevelBytes() = default;   // none yet
+		LevelBytes(LevelBytes const &) = delete;   // never copied
 		LevelBytes & operator=(LevelBytes const &) = delete;
 	};
 }
 
+// File_Chunk::File_Chunk: reads a level file whole: its size checked first, its sums worked out from the very bytes read, unpacked when
+// it is packed (each size held to what a level may be), then each chunk in it made, each one checked to fit; a file with no level
+// environment, or a model with no name, is refused (see the comments inside).
 File_Chunk::File_Chunk(const char * file_name)
 : Chunk_With_Children (NULL, "REBINFF2"), version_chunk (0), objects_by_name_while_loading (0)
 {
@@ -438,7 +444,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	// Process the RIF
 	// The start of the first chunk
 
-	// While the chunks are read, a value a reader puts inside what's safe can be said by its place in the level (R-RIF-2, chunk.hpp). The
+	// While the chunks are read, a value a reader puts inside what's safe can be said by its place in the level (chunk.hpp). The
 	// two are put back to nothing once the chunks are read, below, and by this guard when the constructor ends any other way, a throw
 	// for want of memory too, so a later fix never names a place in bytes already given back. (The guard added 2026-12-12.)
 	struct NoLevelBeingReadAtTheEnd
@@ -484,7 +490,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	// game (load_rif and load_rif_non_env, in chunk_load.cpp), and copying the file into the game reads it straight away
 	// (copy_rif_data, in projload.cpp, for a level and for a model alike). So a file with none is refused here, the one place both
 	// loaders pass through, and load_rif stops with its error message. All 86 of the game's own files, 63 levels and 23 models,
-	// hold exactly one. Added 2026-11-14 by Melanikus for the AvP port.
+	// hold exactly one. Added 2026-11-14 for the AvP port.
 	if (!error_code && !lookup_single_child ("REBENVDT"))
 	{
 		RefuseTheLevelFor(this, "the file", 0, "holds no level environment (REBENVDT), which every level and model must hold");
@@ -500,7 +506,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	// A file that holds a hierarchy is a model, and the game keeps each model it loads under the file's own name, which the file gives
 	// in its level environment (RIFFNAME). It reads that name straight away (Global_Hierarchy_Store, in projload.cpp), so a file with a
 	// hierarchy and no name is refused here, and load_rif stops with its error message. All 18 of the game's own files with a hierarchy
-	// give their name. Added 2026-11-14 by Melanikus for the AvP port.
+	// give their name. Added 2026-11-14 for the AvP port.
 	if (!error_code && lookup_single_child ("OBJCHIER"))
 	{
 		Chunk * const environment = lookup_single_child ("REBENVDT");
@@ -512,6 +518,7 @@ File_Chunk::File_Chunk(const char * file_name)
 	}
 }
 
+// File_Chunk::File_Chunk: a new, empty file, with only its version (0) and no name.
 File_Chunk::File_Chunk()
 : Chunk_With_Children (NULL, "REBINFF2"), objects_by_name_while_loading (0)
 {
@@ -525,6 +532,7 @@ File_Chunk::File_Chunk()
 }
 
 
+// File_Chunk::~File_Chunk: lets its name and its list of numbered objects go (the chunks go with ~Chunk_With_Children).
 File_Chunk::~File_Chunk()
 {
 	delete[] filename;
@@ -538,7 +546,7 @@ File_Chunk::~File_Chunk()
 // It's written the way a saved game is (SaveFile_WriteSafely, avpx/game/levels/save_file_write.h): to "<fname>.new" beside it, made only as a plain file
 // (plain_write.h), every byte checked as written and flushed to the disk, and only then put in the old level's place, which Windows does in
 // one step. If anything goes wrong on the way, the old level is still there as it was, nothing new is left beside it, and this gives back FALSE.
-// Changed 2026-12-01 by Melanikus (Drake) for the AvP port, AvP issue #255: before, the old file was deleted and the new one moved into its
+// Changed 2026-12-01 for the AvP port, AvP issue #255: before, the old file was deleted and the new one moved into its
 // place after it, neither step looked at and nothing flushed, and TRUE came back either way. tests/level_write_test writes real files to prove it.
 BOOL File_Chunk::write_file (const char * fname)
 {
@@ -603,7 +611,7 @@ BOOL File_Chunk::write_file (const char * fname)
 // 2026-12-06 for the AvP port.)
 struct Objects_By_Name
 {
-	explicit Objects_By_Name (List<Object_Chunk *> & objects)
+	explicit Objects_By_Name (List<Object_Chunk *> & objects)   // the objects, sorted by name, the list's order kept among equal names
 	{
 		for (LIF<Object_Chunk *> each(&objects); !each.done(); each.next())
 		{
@@ -613,12 +621,12 @@ struct Objects_By_Name
 		std::stable_sort (by_name.begin(), by_name.end(), named_before);
 	}
 
-	static bool named_before (Object_Chunk const * a, Object_Chunk const * b)
+	static bool named_before (Object_Chunk const * a, Object_Chunk const * b)   // one name before another
 	{
 		return strcmp (a->object_data.o_name, b->object_data.o_name) < 0;
 	}
 
-	static bool named_before_this (Object_Chunk const * object, const char * name)
+	static bool named_before_this (Object_Chunk const * object, const char * name)   // an object's name before a name
 	{
 		return strcmp (object->object_data.o_name, name) < 0;
 	}
@@ -626,6 +634,7 @@ struct Objects_By_Name
 	std::vector<Object_Chunk *> by_name;
 };
 
+// File_Chunk::find_object_while_loading: see mishchnk.hpp.
 bool File_Chunk::find_object_while_loading (const char * name, Object_Chunk * & found) const
 {
 	found = 0;
@@ -650,6 +659,7 @@ bool File_Chunk::find_object_while_loading (const char * name, Object_Chunk * & 
 // 2026-12-12 for the AvP port.)
 typedef std::pair<int, Shape_Chunk *> Numbered_Shape;
 
+// Numbered_Before: one shape's number before another's.
 static bool Numbered_Before(Numbered_Shape const & a, Numbered_Shape const & b)
 {
 	return a.first < b.first;
@@ -669,6 +679,9 @@ static Shape_Chunk * Shape_Numbered(std::vector<Numbered_Shape> const & sorted, 
 	return (after - 1)->second;
 }
 
+// File_Chunk::post_input_processing: once the whole file is read, checks every shape's numbers and joins each object to its shape by
+// number (a shape or an object that fails refuses the level; a module's box is checked to hold its shape's points), then lets each child
+// finish, with the objects sorted by name for the hierarchies to find theirs.
 void File_Chunk::post_input_processing()
 {
 	List<Shape_Chunk *> shplist;
@@ -736,7 +749,7 @@ void File_Chunk::post_input_processing()
 	// can be up to Max_File_Id_Num, and a community map's run to 15,287,738, so the list that had a place for every number up to the
 	// highest would have been too big; this one takes one place a shape, counted (in a number that can't overflow: the shapes are
 	// chunks, at most MostChunksInALevel) with what one level may set aside. A number no shape has reads as no shape, as a gap did.
-	// (Changed 2026-12-12 for the AvP port, R-RIF-2 item 7.)
+	// (Changed 2026-12-12 for the AvP port.)
 	if (!SetAsideForTheLevel(this, (long long)shplist.size() * (long long)sizeof(Numbered_Shape), "the list that joins objects to their shapes"))
 	{
 		return;
@@ -828,6 +841,7 @@ void File_Chunk::post_input_processing()
 }
 
 
+// File_Chunk::update_file: writes the file again under its own name, the shapes and objects marked deleted left out; false with no name.
 BOOL File_Chunk::update_file()
 {
 	if (!filename) return FALSE;
@@ -860,6 +874,7 @@ BOOL File_Chunk::update_file()
 
 }
 
+// File_Chunk::list_objects: every object chunk of the file, into the list given (emptied first).
 void File_Chunk::list_objects(List<Object_Chunk *> * pList)
 {
 	Chunk * child_ptr = children;
@@ -881,6 +896,7 @@ void File_Chunk::list_objects(List<Object_Chunk *> * pList)
 	}
 }
 
+// File_Chunk::list_shapes: every shape chunk.
 void File_Chunk::list_shapes(List<Shape_Chunk *> * pList)
 {
 	Chunk * child_ptr = children;
@@ -902,6 +918,7 @@ void File_Chunk::list_shapes(List<Shape_Chunk *> * pList)
 	}
 }
 
+// File_Chunk::list_dummy_objects: every stand-in object chunk.
 void File_Chunk::list_dummy_objects(List<Dummy_Object_Chunk *> * pList)
 {
 	Chunk * child_ptr = children;
@@ -925,6 +942,7 @@ void File_Chunk::list_dummy_objects(List<Dummy_Object_Chunk *> * pList)
 	}
 }
 
+// File_Chunk::get_env_data: the file's level environment, or none.
 Environment_Data_Chunk * File_Chunk::get_env_data()
 {
 	List<Environment_Data_Chunk *> e_list;
@@ -951,6 +969,7 @@ Environment_Data_Chunk * File_Chunk::get_env_data()
 	return 0;
 }
 
+// File_Chunk::build_object_array: a list of the file's objects by their number.
 void File_Chunk::build_object_array()
 {
 	List<Object_Chunk*> oblist;
@@ -994,6 +1013,7 @@ void File_Chunk::build_object_array()
 	}
 }
 
+// File_Chunk::get_object_by_index: the object of this number, or none for a number that is not one.
 Object_Chunk* File_Chunk::get_object_by_index(int index)
 {
 	if (!object_array) build_object_array();
@@ -1018,6 +1038,8 @@ Children for GodFather_Chunk :
 
 */
 
+// GodFather_Chunk::GodFather_Chunk: reads the chunks of a file held in memory, each one checked to fit, and refuses the file at the first
+// that does not.
 GodFather_Chunk::GodFather_Chunk(char * buffer, size_t size)
 : Chunk_With_Children (NULL, "REBINFF2")
 {
@@ -1044,6 +1066,7 @@ GodFather_Chunk::GodFather_Chunk(char * buffer, size_t size)
 
 // Class RIF_Version_Num_Chunk functions
 
+// The version chunk's reader: made only from at least 4 bytes.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("RIFVERIN",RIF_Version_Num_Chunk,4)
 
 void RIF_Version_Num_Chunk::fill_data_block(char * data_start)
@@ -1071,18 +1094,21 @@ RIF_Name_Chunk::RIF_Name_Chunk (Chunk_With_Children * parent, const char * rname
 	strcpy (rif_name, rname);
 }
 
+// RIF_Name_Chunk::RIF_Name_Chunk: the name read from the chunk's own bytes (CopyNameFromChunk); a name with no end refuses the file.
 RIF_Name_Chunk::RIF_Name_Chunk (Chunk_With_Children * parent, const char * rdata, size_t const chunk_bytes)
 : Chunk (parent, "RIFFNAME")
 {
 	rif_name = CopyNameFromChunk(rdata, chunk_bytes, rdata);
 }
 
+// RIF_Name_Chunk::~RIF_Name_Chunk: lets the name go.
 RIF_Name_Chunk::~RIF_Name_Chunk ()
 {
 	delete[] rif_name;
 }
 
 
+// RIF_Name_Chunk::fill_data_block: writes its heading and the name.
 void RIF_Name_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);

@@ -1,17 +1,17 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-11 by Melanikus (Third) for the AvP port:
+// Modified 2026-11-11 for the AvP port:
 //   a save can't turn the level's walls off for a facehugger; its gravity is as saved, as its leap turns it off
 //   (Save_RestoreDynamics, save_checks.h)
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a saved dynamics block is put back through Save_RestoreDynamics, which keeps out what a save must not set.
 //   a saved curve of no length is worked out again, because the game divides by its length
 //   a value a save has refused is counted for the log
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a network game that plays the same as single player has facehuggers, on the host
 //   when this dies on the host, its death target reaches the other machines
 //   in a network game a facehugger goes after the nearest player on any machine, and can jump on someone on another machine
-// Modified 2026-11-07 by Melanikus for the AvP port:
-//   a facehugger whose model isn't loaded isn't made, and the log says which model (MODEL-NULL-1; found through
+// Modified 2026-11-07 for the AvP port:
+//   a facehugger whose model isn't loaded isn't made, and the log says which model (found through
 //   Bobblen's avp-forever, commit 207704e)
 /* Patrick 9/7/97 ----------------------------------------------------
   Source file for Facehugger AI behaviour functions....
@@ -52,28 +52,43 @@
 
 /* external global variables used in this file */
 extern int ModuleArraySize;
+// Defined in view.cpp: one byte for each module, not 0 when that module can be seen this frame.
 extern char *ModuleCurrVisArray;
 
+// Defined in the sound code (openal_audio.cpp): the table of the sounds that are playing.
 extern ACTIVESOUNDSAMPLE ActiveSounds[];
 
 /* prototypes for this file */
 static void Execute_FHNS_Approach(STRATEGYBLOCK *sbPtr);
+// Execute_FHNS_Attack: Runs a facehugger that is on a player's face (defined further down).
 static void Execute_FHNS_Attack(STRATEGYBLOCK *sbPtr);
+// Execute_FHNS_Wait: Runs a facehugger that is waiting: when it has a target again (Hugger_ChooseTarget) it goes back to approaching (defined further down).
 static void Execute_FHNS_Wait(STRATEGYBLOCK *sbPtr);
+// Execute_FHNS_Avoidance: Runs a facehugger that is getting round something (defined further down).
 static void Execute_FHNS_Avoidance(STRATEGYBLOCK *sbPtr);
+// Execute_FHNS_Dying: Runs a dying facehugger: it keeps still and counts its timer down (defined further down).
 static void Execute_FHNS_Dying(STRATEGYBLOCK *sbPtr);
+// Execute_FHNS_Float: Runs a floating facehugger: it keeps still with gravity off until it is woken (defined further down).
 static void Execute_FHNS_Float(STRATEGYBLOCK *sbPtr);
+// Execute_FHNS_Jumping: Runs a facehugger that is jumping (defined further down).
 static void Execute_FHNS_Jumping(STRATEGYBLOCK *sbPtr);
+// Execute_FHNS_AboutToJump: Runs a facehugger that is about to jump: it turns to face its target, and when it faces it, it jumps (JumpAtPlayer); if the target is no longer there it goes back to approaching (defined further down).
 static void Execute_FHNS_AboutToJump(STRATEGYBLOCK *sbPtr);
 
+// Wake_Hugger: Wakes a floating facehugger: it starts approaching, with gravity on and its running animation (defined further down).
 void Wake_Hugger(STRATEGYBLOCK *sbPtr);
 
+// HuggerShouldAttackPlayer: Whether a facehugger may go for the player: it may unless the player is an alien or already has a facehugger on him (MyFaceHugger) (defined further down).
 static int HuggerShouldAttackPlayer(void);
+// SetHuggerAnimationSequence: Defined further down in this file.
 static void SetHuggerAnimationSequence(STRATEGYBLOCK *sbPtr, HUGGER_SUBSEQUENCES seq, int length);
+// KillFaceHugger: Kills the facehugger (defined further down).
 static void KillFaceHugger(STRATEGYBLOCK *sbPtr,DAMAGE_PROFILE *damage);
 
+// JumpAtPlayer: Starts the facehugger's jump at its target: only if it is on the floor; it sets the jumping animation, clears its curve, and goes to the jumping state (defined further down).
 static void JumpAtPlayer(STRATEGYBLOCK *sbPtr);
 
+// GetHierarchyFromLibrary: Defined in the level loader (projload.cpp): the root of the model hierarchy of the level file rif_name, or 0 if it is not there.
 extern SECTION *GetHierarchyFromLibrary(const char *rif_name);
 
 /* -------------------------------------------------------------------
@@ -83,6 +98,7 @@ extern NetID AvPNetID;
 
 // Who it's after, and where they are. See below.
 static STRATEGYBLOCK *Hugger_TargetOf(STRATEGYBLOCK *sbPtr);
+// Hugger_ChooseTarget: Chooses who to go after, and says whether there's anybody (defined further down).
 static int Hugger_ChooseTarget(STRATEGYBLOCK *sbPtr);
 
 // The display block's place for the player on this machine, as it has always used, and the dynamics block's for a ghost, which may have no display block
@@ -93,6 +109,7 @@ static VECTORCH Hugger_PlaceOfTarget(STRATEGYBLOCK *sbPtr)
 	return target == Player->ObStrategyBlock ? Player->ObWorld : target->DynPtr->Position;
 }
 
+// InitFacehuggerBehaviour: Sets up a facehugger from the level file's data (bhdata): in a network game it is removed unless that plays the same as single player; it takes its name and place from the data, gets a dynamics block of the alien NPC kind and the NPC data of a facehugger, and a data block with no target; its model is the facehugger's from the model library. It starts floating when the level says so (startInactive), else approaching. If any part cannot be made it is removed.
 void InitFacehuggerBehaviour(void* bhdata, STRATEGYBLOCK *sbPtr)
 {
 	TOOLS_DATA_FACEHUGGER *toolsData;
@@ -243,6 +260,7 @@ void CreateFacehugger(VECTORCH *Position)
 	InitFacehuggerBehaviour(&toolsData, sbPtr);
 }
 
+// FacehuggerBehaviour: Runs a facehugger each frame: with no module it destroys itself; it has only near behaviour, so, when it is drawn, it runs the function for its state (approach, attack, wait, avoidance, dying, float, jumping or about to jump). A fire on it hurts it and plays the fire sound. When it has died (its dying time has run out) it is destroyed, and one that has lived longer than FACEHUGGER_EXPIRY_TIME seconds is killed.
 void FacehuggerBehaviour(STRATEGYBLOCK *sbPtr)
 {
 	FACEHUGGER_STATUS_BLOCK *facehuggerStatusPointer;
@@ -379,6 +397,7 @@ void FacehuggerBehaviour(STRATEGYBLOCK *sbPtr)
 
 }
 
+// MakeFacehuggerNear: Makes the facehugger drawn: a display block for it, at its place and turn, with its model and a velocity of 0. Unless it is floating it chooses a target (Hugger_ChooseTarget): with one, it approaches (running), without, it waits (standing). If no display block can be made it stays far.
 void MakeFacehuggerNear(STRATEGYBLOCK *sbPtr)
 {
 	extern MODULEMAPBLOCK AlienDefaultMap;
@@ -449,6 +468,7 @@ void MakeFacehuggerNear(STRATEGYBLOCK *sbPtr)
 
 }
 
+// MakeFacehuggerFar: Takes the facehugger's display block away and sets its velocity to 0.
 void MakeFacehuggerFar(STRATEGYBLOCK *sbPtr)
 {
 	int i;
@@ -463,6 +483,7 @@ void MakeFacehuggerFar(STRATEGYBLOCK *sbPtr)
 	sbPtr->DynPtr->LinVelocity.vz = 0;
 }
 
+// FacehuggerIsDamaged: Deals with a hit on a facehugger: a floating one wakes up; and when its health has run out and it is not dying, the kill is counted for the game's statistics and it is killed (KillFaceHugger).
 void FacehuggerIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multiple)
 {
 	FACEHUGGER_STATUS_BLOCK *facehuggerStatusPointer;
@@ -492,6 +513,7 @@ void FacehuggerIsDamaged(STRATEGYBLOCK *sbPtr, DAMAGE_PROFILE *damage, int multi
 
 }
 
+// KillFaceHugger: Kills the facehugger: the other machines are told so their copy melts too; its state becomes dying with its timer set, its sound is stopped, a player whose facehugger it was is freed (MyFaceHugger), its death target is asked to change state and the level's events are told; the animation is the burning one if the damage was fire, else the dying one; and it stops moving and colliding.
 static void KillFaceHugger(STRATEGYBLOCK *sbPtr,DAMAGE_PROFILE *damage)
 {
 	/* The other machines' ghost of this melts as this does */
@@ -576,6 +598,7 @@ static void KillFaceHugger(STRATEGYBLOCK *sbPtr,DAMAGE_PROFILE *damage)
    Behaviour state functions
   --------------------------------------------------------------------*/
 
+// Execute_FHNS_Approach: Runs a facehugger that is approaching its target: its moving sound plays; it curves towards the target on a random arc (CurveRadius, renewed every CurveTimeOut), aligned with its velocity; it waits when it cannot see the player; it turns to face the player and goes to about-to-jump when it is near enough; and when it is blocked it goes to avoidance, damaging a destructible object in its way.
 static void Execute_FHNS_Approach(STRATEGYBLOCK *sbPtr)
 {
 	FACEHUGGER_STATUS_BLOCK *fhugStatusPointer;
@@ -769,6 +792,7 @@ static void Execute_FHNS_Approach(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// PlotFaceHugger: Draws the facehugger on the player's face: its place and turn are taken from the view (the view's own axes) so it stays in front of the player's eyes while it attacks.
 void PlotFaceHugger(STRATEGYBLOCK *sbPtr) 
 {
 	VIEWDESCRIPTORBLOCK *VDBPtr = ActiveVDBList[0];
@@ -836,6 +860,7 @@ void PlotFaceHugger(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_FHNS_Attack: Runs a facehugger that is on a player's face: the attack loop sound plays; if the player it is on has left or died the facehugger lets go; and each time the attack timer (FACEHUGGER_NEARATTACKTIME) runs out it hurts that player with AMMO_FACEHUGGER.
 static void Execute_FHNS_Attack(STRATEGYBLOCK *sbPtr)
 {
 	DYNAMICSBLOCK *dynPtr;
@@ -884,6 +909,7 @@ static void Execute_FHNS_Attack(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_FHNS_Wait: Runs a facehugger that is waiting: when it has a target again (Hugger_ChooseTarget) it goes back to approaching.
 static void Execute_FHNS_Wait(STRATEGYBLOCK *sbPtr)
 {
 	FACEHUGGER_STATUS_BLOCK *facehuggerStatusPointer;
@@ -902,6 +928,7 @@ static void Execute_FHNS_Wait(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Execute_FHNS_Avoidance: Runs a facehugger that is getting round something: it moves in the direction found, counts its timer down, and when the timer has run out or it is blocked again it goes back to approaching, or to waiting if there is no target.
 static void Execute_FHNS_Avoidance(STRATEGYBLOCK *sbPtr)
 {
 	int terminateState = 0;
@@ -1017,6 +1044,7 @@ static bool Hugger_SomeoneIsOnThem(STRATEGYBLOCK const *player)
 	return false;
 }
 
+// HuggerShouldAttackPlayer: Whether a facehugger may go for the player: it may unless the player is an alien or already has a facehugger on him (MyFaceHugger) (defined further down).
 static int HuggerShouldAttackPlayer(void);
 
 // Chooses who to go after, and says whether there's anybody. In a network game that's the nearest player who's alive, isn't an Alien, and hasn't one on their face already.
@@ -1064,6 +1092,7 @@ static int Hugger_ChooseTarget(STRATEGYBLOCK *sbPtr)
 	return chosen != NULL;
 }
 
+// Hugger_FaceVictimForTheNetwork: For the network: says which player the facehugger is on, as a place in the list of players plus 1, or 0 when it is not attacking, or the player is not in the list.
 int Hugger_FaceVictimForTheNetwork(STRATEGYBLOCK *sbPtr)
 {
 	FACEHUGGER_STATUS_BLOCK const *const status = (FACEHUGGER_STATUS_BLOCK const *)(sbPtr->SBdataptr);
@@ -1079,11 +1108,13 @@ int Hugger_FaceVictimForTheNetwork(STRATEGYBLOCK *sbPtr)
 	return (place >= 0 && place < NET_MAXPLAYERS) ? place + 1 : 0;
 }
 
+// Hugger_IsDyingForTheNetwork: For the network: whether the facehugger is dying.
 int Hugger_IsDyingForTheNetwork(STRATEGYBLOCK *sbPtr)
 {
 	return ((FACEHUGGER_STATUS_BLOCK const *)(sbPtr->SBdataptr))->nearBehaviourState == FHNS_Dying;
 }
 
+// HuggerShouldAttackPlayer: Whether a facehugger may go for the player: it may unless the player is an alien or already has a facehugger on him (MyFaceHugger). A cloak makes no difference.
 static int HuggerShouldAttackPlayer(void)
 {
 	/* test for player being cloaked */
@@ -1106,6 +1137,7 @@ static int HuggerShouldAttackPlayer(void)
 	return 1;
 }
 
+// JumpAtPlayer: Starts the facehugger's jump at its target: only if it is on the floor; it sets the jumping animation, clears its curve, and goes to the jumping state.
 static void JumpAtPlayer(STRATEGYBLOCK *sbPtr)
 {
 
@@ -1130,6 +1162,7 @@ static void JumpAtPlayer(STRATEGYBLOCK *sbPtr)
 
 }
 
+// FHugApplyPounceImpulse: Gives the jumping facehugger its push: a velocity of FACEHUGGER_JUMP_SPEED towards the target, corrected for the distance and always at least a little upwards.
 static void FHugApplyPounceImpulse(STRATEGYBLOCK *sbPtr) {
 
 	FACEHUGGER_STATUS_BLOCK *fhugStatusPointer;
@@ -1177,6 +1210,7 @@ static void FHugApplyPounceImpulse(STRATEGYBLOCK *sbPtr) {
 
 }
 
+// Execute_FHNS_Jumping: Runs a facehugger that is jumping: first, while it is still turning into the jump and the animation is tweening, it waits until it faces the target and then pounces (FHugApplyPounceImpulse); then it flies until it lands, going back to approaching if it hits the floor or anything but its target; when it hits the target it attaches: it switches off collisions and gravity, becomes the player's facehugger (MyFaceHugger), and goes to attacking.
 static void Execute_FHNS_Jumping(STRATEGYBLOCK *sbPtr)
 {
 	FACEHUGGER_STATUS_BLOCK *fhugStatusPointer;
@@ -1278,6 +1312,7 @@ static void Execute_FHNS_Jumping(STRATEGYBLOCK *sbPtr)
 
 }
 
+// Execute_FHNS_Dying: Runs a dying facehugger: it keeps still and counts its timer down.
 static void Execute_FHNS_Dying(STRATEGYBLOCK *sbPtr)
 {
 	FACEHUGGER_STATUS_BLOCK *huggerStatusPointer;
@@ -1298,6 +1333,7 @@ static void Execute_FHNS_Dying(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Execute_FHNS_Float: Runs a floating facehugger: it keeps still with gravity off until it is woken.
 static void Execute_FHNS_Float(STRATEGYBLOCK *sbPtr)
 {
 	FACEHUGGER_STATUS_BLOCK *facehuggerStatusPointer;
@@ -1322,6 +1358,7 @@ static void Execute_FHNS_Float(STRATEGYBLOCK *sbPtr)
 	/* Just float there... */
 }
 
+// Wake_Hugger: Wakes a floating facehugger: it starts approaching, with gravity on and its running animation. Any other state is left alone.
 void Wake_Hugger(STRATEGYBLOCK *sbPtr)
 {
 	FACEHUGGER_STATUS_BLOCK *facehuggerStatusPointer;
@@ -1340,6 +1377,7 @@ void Wake_Hugger(STRATEGYBLOCK *sbPtr)
 	}
 }
 
+// Execute_FHNS_AboutToJump: Runs a facehugger that is about to jump: it turns to face its target, and when it faces it, it jumps (JumpAtPlayer); if the target is no longer there it goes back to approaching.
 static void Execute_FHNS_AboutToJump(STRATEGYBLOCK *sbPtr)
 {
 	FACEHUGGER_STATUS_BLOCK *fhugStatusPointer;
@@ -1398,6 +1436,7 @@ static void Execute_FHNS_AboutToJump(STRATEGYBLOCK *sbPtr)
 #include "savegame.h"
 #include "save_layout_map.h"   // the save file's layout of this block (added 2026-12-22 for the AvP port)
 
+// The facehugger as a saved game keeps it: the header, its health, state, timers and curve, its flags, the name of its target, its strategy block's integrity and damage block, and its dynamics block. Its model and sounds follow it in the save.
 typedef struct face_hugger_save_block
 {
 	SAVE_BLOCK_STRATEGY_HEADER header;
@@ -1427,7 +1466,9 @@ static constexpr SaveLayoutRegion kFaceHuggerRegions[] =
 	SAVE_LAYOUT_NEST(FACE_HUGGER_SAVE_BLOCK, SBDamageBlock, 56, kSaveLayoutDamageKind, kSaveLayoutDamageFileSize),
 	SAVE_LAYOUT_DYNAMICS(FACE_HUGGER_SAVE_BLOCK, dynamics, 72),
 };
+// The layout of the facehugger block in a save file (save_layout_map.h): the 32-bit Windows layout, on every build.
 static constexpr SaveLayoutKind kSaveLayoutFaceHuggerLocal = SAVE_LAYOUT_KIND(FACE_HUGGER_SAVE_BLOCK, 400, kFaceHuggerRegions);
+// kSaveLayoutFaceHugger is kSaveLayoutFaceHuggerLocal, named here so that the code that checks the save format can use it.
 extern const SaveLayoutKind kSaveLayoutFaceHugger = kSaveLayoutFaceHuggerLocal;
 static_assert(SaveLayout_KindIsSound(kSaveLayoutFaceHuggerLocal), "FACE_HUGGER_SAVE_BLOCK's save layout map is not sound");
 
@@ -1435,6 +1476,7 @@ static_assert(SaveLayout_KindIsSound(kSaveLayoutFaceHuggerLocal), "FACE_HUGGER_S
 #define SAVELOAD_BLOCK block
 #define SAVELOAD_BEHAV huggerStatusPointer
 
+// LoadStrategy_FaceHugger: Puts a saved facehugger back: a block of the wrong size is ignored, and so is one that names no facehugger in the level. It takes the saved numbers (a curve with no length makes the facehugger work out a new one), restores its dynamics and damage block, and its model and sounds from the blocks that follow.
 void LoadStrategy_FaceHugger(SAVE_BLOCK_STRATEGY_HEADER* header)
 {
 	STRATEGYBLOCK* sbPtr;
@@ -1487,6 +1529,7 @@ void LoadStrategy_FaceHugger(SAVE_BLOCK_STRATEGY_HEADER* header)
 	Load_SoundState(&huggerStatusPointer->soundHandle2);
 }
 
+// SaveStrategy_FaceHugger: Saves a facehugger: its numbers, the name of its target, its damage and dynamics blocks (without the collision list), then its model and sounds.
 void SaveStrategy_FaceHugger(STRATEGYBLOCK* sbPtr)
 {
 	FACE_HUGGER_SAVE_BLOCK* block;

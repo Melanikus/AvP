@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// The kinds of event the window hands the game: a key, a typed letter, a mouse button, motion, the pointer leaving, focus, a resize, a close
 enum X11EventKind
 {
 	kX11Key,           // code: X11's key code (8 to 255); down
@@ -28,6 +29,7 @@ enum X11EventKind
 	kX11CloseAsked     // the window is being closed (the window manager's close, or the window gone)
 };
 
+// One event of the window: its kind, a code, a place, and whether it is down; every number was checked before the event was made
 struct X11Event
 {
 	X11EventKind kind;
@@ -49,6 +51,7 @@ struct X11EventCounts
 
 // The most a window can be wide or high, and the least: what the game's pictures can use, and what X11's 16-bit sizes hold
 int const kX11MostWindowSide = 16384;
+// The least a window may be on a side, in pixels
 int const kX11LeastWindowSide = 64;
 
 // ---- The window (platform_window_x11.cpp)
@@ -56,8 +59,10 @@ int const kX11LeastWindowSide = 64;
 // Opens a window width x height with an OpenGL (GLX) context on it, made current. show false leaves it unmapped: it is drawn to and nothing of it reaches
 // a screen (a run with no screen, or a test). The title is the window's name. False if it can't be done: X11Window_Why says why in words.
 bool X11Window_Open(int width, int height, bool show, const char *title);
+// Why the last try at a window did not work, in words
 const char *X11Window_Why(void);
 
+// Whether the window is open
 bool X11Window_IsOpen(void);
 
 // The window's number as X11 gives it, 0 when there is none. The game's hWndMain is made from it.
@@ -95,6 +100,7 @@ const char *X11Window_FocusWords(void);
 // extension names (names with a space between) has this name, the whole name and not the end of a longer one. X11Window_ContextIsEnough: whether OpenGL's own numbers for
 // the context the server gave (version, and the profile mask where bit 1 is the core profile) are 3.3 or later AND core: only then is the window kept.
 bool X11Window_HasExtension(const char *list, const char *name);
+// Whether OpenGL's own numbers for the context the server gave are 3.3 or later and core profile: only then is the window kept
 bool X11Window_ContextIsEnough(int major, int minor, int profileMask);
 
 // Closes the window, the context and the connection to X11, each once. Safe to call again, and when nothing was opened.
@@ -118,7 +124,7 @@ bool X11Pointer_IsGrabbed(void);
 bool X11Pointer_WarpToCentre(int *x, int *y);
 
 // ---- The game's side of the grab (platform_window_x11_game.cpp)
-// on: the game wants the pointer kept in the window (winmain.cpp starts Windows' mouse centring only when it is wanted: not in a Hudson run, not with -dontgrabmouse). It is taken while the
+// on: the game wants the pointer kept in the window (winmain.cpp starts Windows' mouse centring only when it is wanted: not in a run of the run tool (hudson.cpp), not with -dontgrabmouse). It is taken while the
 // window has the keyboard, and let go when it has not and when the window closes. off: let go, and not taken again.
 void X11Game_CentreTheMouse(bool on);
 
@@ -164,6 +170,7 @@ struct X11DesktopSettings
 };
 int const kX11SettingsMost = 65536;        // bytes of the property that are read (a longer one is not read at all)
 int const kX11SettingsMostCount = 4096;    // settings in it
+// Reads the desktop's settings property from any bytes of any size without reading past them: at most kX11SettingsMost bytes and kX11SettingsMostCount settings; gives the double-click time and drag distance, or all zeros and false for anything not whole and well formed
 bool X11Settings_Parse(const unsigned char *data, unsigned long size, X11DesktopSettings *out);
 
 // The settings of the desktop this window is on, asked of the server (at most once in two seconds: the answer is kept); all zeros when the window is not open, the desktop keeps none, or what it keeps is refused by the parser

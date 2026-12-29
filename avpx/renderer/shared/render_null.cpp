@@ -29,7 +29,7 @@
 // ---- A RUN WITH NO SCREEN (render_tripwire.h) ----
 
 // This renderer has no screen, so every run is a run with no screen, with or without -renderheadless. The game's own code that asks
-// (the Hudson runs, the start) then goes the way it goes on Windows with -renderheadless.
+// (the run tool's runs, the start) then goes the way it goes on Windows with -renderheadless.
 bool Headless = true;
 
 // -renderheadlesscontrol makes one deliberate call to the Direct3D 9 renderer's stand-in device, to show that its count works. This
@@ -41,6 +41,7 @@ bool HeadlessControl = false;
 // The white picture sampled where nothing is textured, and the one shown for a picture that can't be loaded. InitialiseDirect3D gives
 // both their ids, with no picture behind them, as a run with no screen does on Windows.
 texID_t NO_TEXTURE = 0;
+// The number of the picture the game uses for one it cannot have: the second picture made
 texID_t MISSING_TEXTURE = 1;
 
 // ---- STARTING AND STOPPING (renderer.h, platform.h) ----

@@ -27,6 +27,7 @@
 	class BatchFileProcessing
 	{
 	public:
+		// Reads the file of console lines called Filename, and queues its lines that are not comments to be run; gives true if the file was found and false if not.
 		static bool Run(char* Filename);
 			// Tries to find the file, if it finds it it reads it,
 			// adds the non-comment lines to the pending list, and returns TRUE

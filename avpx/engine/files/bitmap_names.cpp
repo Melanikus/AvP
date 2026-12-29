@@ -3,7 +3,7 @@
 //   every refusal here says why in the level's log (RefuseTheLevelFor or RefuseChildChunk, chunk.hpp): it said nothing
 // Modified 2026-12-06 for the AvP port:
 //   a name or a size read from the file is stepped past with StepPastName or StepInChunk (chunk.hpp), never past the end of its chunk
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   removed code only the level editor used: the game itself never runs it;
 //   text is copied using its exact measured length, so it always fits
 //   counted lists are measured against their chunks before they're made
@@ -38,6 +38,7 @@ BMP_Name::BMP_Name (const char * fname, int const gbnc_version)
 	strcpy (filename, fname);
 }
 
+// BMP_Name::BMP_Name: Makes an entry for a file name (a copy is kept) with the default flags and priority, an index and a version number of 0, and no transparent colour.
 BMP_Name::BMP_Name (const char * fname)
 : flags((BMPN_Flags)DEFAULT_BMPN_FLAGS), index(0), version_num (0), priority (DEFAULT_BMPN_PRIORITY), transparency_colour_union(0), enum_id(0)
 #if cencon
@@ -48,11 +49,13 @@ BMP_Name::BMP_Name (const char * fname)
 	strcpy (filename, fname);
 }
 
+// BMP_Name::~BMP_Name: Frees the file name.
 BMP_Name::~BMP_Name ()
 {
 	delete[] filename;
 }
 
+// BMP_Name::BMP_Name: Makes a copy of bn with its own copy of the file name and all its other values.
 BMP_Name::BMP_Name (const BMP_Name & bn)
 {
 	if (&bn == this) return;
@@ -70,6 +73,7 @@ BMP_Name::BMP_Name (const BMP_Name & bn)
 	#endif
 }
 
+// BMP_Name::Validate: Makes a picture from an older level file fit: if its flags do not say that its priority and transparent colour are valid, the priority becomes the default and the default flags are added; otherwise nothing changes.
 void BMP_Name::Validate(void)
 {
 	if (flags & ChunkBMPFlag_PriorityAndTransparencyAreValid) return;
@@ -78,6 +82,7 @@ void BMP_Name::Validate(void)
 	flags = (BMPN_Flags)(flags | DEFAULT_BMPN_FLAGS);
 }
 
+// BMP_Name::operator=: Makes this entry a copy of bn: its own file name is freed and a copy of bn's is kept, with all the other values. Copying an entry onto itself changes nothing.
 const BMP_Name & BMP_Name::operator=(const BMP_Name & bn)
 {
 	if (&bn == this) return(*this);
@@ -99,12 +104,14 @@ const BMP_Name & BMP_Name::operator=(const BMP_Name & bn)
 	return(*this);
 }
 
+// Whether two picture names are the same: their file names are the same (the case of the letters is ignored), or, when either has no file name, they are the very same entry.
 BOOL operator==(const BMP_Name &o1, const BMP_Name &o2)
 {
 	if (o1.filename && o2.filename) return _stricmp(o1.filename,o2.filename) ? FALSE : TRUE;
 	else return &o1 == &o2;
 }
 
+// Whether two picture names differ: their file names differ (the case of the letters is ignored), or, when either has no file name, they are not the very same entry.
 BOOL operator!=(const BMP_Name &o1, const BMP_Name &o2)
 {
 	if (o1.filename && o2.filename) return _stricmp(o1.filename,o2.filename) ? TRUE : FALSE;
@@ -118,6 +125,7 @@ BOOL operator!=(const BMP_Name &o1, const BMP_Name &o2)
 
 
 
+// Chunk_With_BMPs::Chunk_With_BMPs: Reads the list from the chunk's bytes: the count of pictures and the version number from the first number, then each picture's flags, index, version and enum number, priorities, transparent colour and name. A picture is read only while the smallest possible one still fits, an index outside 0 to 32767 refuses the level (and is set to 0), and a name with no end inside the chunk refuses the level and stops the list.
 Chunk_With_BMPs::Chunk_With_BMPs (Chunk_With_Children * parent, const char * const ident, const char * bdata, size_t bsize)
 : Chunk (parent, ident), max_index (0)
 {
@@ -194,6 +202,7 @@ Chunk_With_BMPs::Chunk_With_BMPs (Chunk_With_Children * parent, const char * con
 }
 
 
+// Chunk_With_BMPs::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Chunk_With_BMPs::size_chunk ()
 {
 	int sz = 12 + 4;
@@ -208,6 +217,7 @@ size_t Chunk_With_BMPs::size_chunk ()
 	return (chunk_size);
 }
 
+// Chunk_With_BMPs::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Chunk_With_BMPs::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -240,6 +250,7 @@ void Chunk_With_BMPs::fill_data_block (char * data_start)
 	}
 }
 
+// Chunk_With_BMPs::get_version_num: Gives the version number kept in the BMNAMVER chunk next to this one, or 0 if there is none or this chunk has no parent. If there are several such chunks, only the one with the highest number is kept.
 int Chunk_With_BMPs::get_version_num(void)
 {
 	if (parent)
@@ -314,6 +325,7 @@ void Chunk_With_BMPs::set_version_num(int v)
 	}
 }
 
+// Chunk_With_BMPs::inc_version_num: Adds 1 to the version number in the BMNAMVER chunk next to this one, making that chunk if there is none; if there are several only the one with the highest number is kept.
 void Chunk_With_BMPs::inc_version_num(void)
 {
 	if (parent)
@@ -345,6 +357,7 @@ void Chunk_With_BMPs::inc_version_num(void)
 	}
 }
 
+// Chunk_With_BMPs::GetExtendedData: Gives the extra data (the flags and 12 reserved numbers) in the BMNAMEXT chunk next to this one, making that chunk if there is none; 0 if this chunk has no parent.
 BMP_Names_ExtraData * Chunk_With_BMPs::GetExtendedData(void)
 {
 	if (parent)
@@ -360,6 +373,7 @@ BMP_Names_ExtraData * Chunk_With_BMPs::GetExtendedData(void)
 	return 0;
 }
 
+// Chunk_With_BMPs::GetMD5Val: Gives the MD5 sum (16 bytes) kept for the picture in rcbmp, if its BMPMD5ID chunk exists and has the version number of the picture; otherwise 0.
 int const * Chunk_With_BMPs::GetMD5Val(BMP_Name const & rcbmp)
 {
 	Bitmap_MD5_Chunk * md5c = GetMD5Chunk(rcbmp.filename);
@@ -369,6 +383,7 @@ int const * Chunk_With_BMPs::GetMD5Val(BMP_Name const & rcbmp)
 	return 0;
 }
 
+// Chunk_With_BMPs::RemoveMD5Val: Deletes the BMPMD5ID chunk kept for the picture called bname, if there is one.
 void Chunk_With_BMPs::RemoveMD5Val(char const * bname)
 {
 	Bitmap_MD5_Chunk * md5c = GetMD5Chunk(bname);
@@ -436,9 +451,11 @@ Bitmap_MD5_Chunk * Bitmap_List_Store_Chunk::GetMD5Chunk(char const * bname)
 
 // Class BMP_Names_Version_Chunk functions
 
+// The reader of BMNAMVER chunks, BMP_Names_Version_Chunk, inside any chunk, holding at least 4 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes. It holds one number, the version of a list of pictures.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("BMNAMVER",BMP_Names_Version_Chunk,4)
 
 
+// BMP_Names_Version_Chunk::size_chunk: The chunk always takes 16 bytes: its 12-byte header and one number.
 size_t BMP_Names_Version_Chunk::size_chunk ()
 {
 	chunk_size = 12+4;
@@ -446,6 +463,7 @@ size_t BMP_Names_Version_Chunk::size_chunk ()
 	return (chunk_size);
 }
 
+// BMP_Names_Version_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void BMP_Names_Version_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -465,9 +483,11 @@ void BMP_Names_Version_Chunk::fill_data_block (char * data_start)
 
 // Class BMP_Names_ExtraData_Chunk functions
 
+// The reader of BMNAMEXT chunks, BMP_Names_ExtraData_Chunk, inside any chunk, holding at least 52 bytes: a chunk that breaks the rule refuses the level and is kept as plain bytes. It holds the flags and 12 reserved numbers.
 RIF_IMPLEMENT_DYNCREATE_HOLDING_AT_LEAST("BMNAMEXT",BMP_Names_ExtraData_Chunk,52)
 
 
+// BMP_Names_ExtraData_Chunk::size_chunk: The chunk always takes 64 bytes: its 12-byte header, the flags and 12 reserved numbers.
 size_t BMP_Names_ExtraData_Chunk::size_chunk ()
 {
 	chunk_size = 12+52;
@@ -475,6 +495,7 @@ size_t BMP_Names_ExtraData_Chunk::size_chunk ()
 	return (chunk_size);
 }
 
+// BMP_Names_ExtraData_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void BMP_Names_ExtraData_Chunk::fill_data_block (char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -517,12 +538,14 @@ External_Shape_BMPs_Store_Chunk::External_Shape_BMPs_Store_Chunk (Chunk_With_Chi
 	}
 }
 
+// External_Shape_BMPs_Store_Chunk::~External_Shape_BMPs_Store_Chunk: Frees the two names.
 External_Shape_BMPs_Store_Chunk::~External_Shape_BMPs_Store_Chunk()
 {
 	delete[] rifname;
 	delete[] shapename;
 }
 
+// External_Shape_BMPs_Store_Chunk::fill_data_block: Writes the list as Chunk_With_BMPs does, then the two names, the flags, the version number and the 12 reserved numbers.
 void External_Shape_BMPs_Store_Chunk::fill_data_block(char * data_start)
 {
 	Chunk_With_BMPs::fill_data_block(data_start);
@@ -549,6 +572,7 @@ void External_Shape_BMPs_Store_Chunk::fill_data_block(char * data_start)
 	}
 }
 
+// External_Shape_BMPs_Store_Chunk::External_Shape_BMPs_Store_Chunk: Reads the list as Chunk_With_BMPs does, then the two names, the flags (the low byte only), the version number and the 12 reserved numbers. Each name is copied only as far as the end of the chunk, and a number is read only if it is inside the chunk (ReadFromChunk gives 0 otherwise).
 External_Shape_BMPs_Store_Chunk::External_Shape_BMPs_Store_Chunk (Chunk_With_Children * parent, const char * sdata, size_t ssize)
 : Chunk_With_BMPs (parent, "SHBMPNAM", sdata, ssize)
 {
@@ -577,6 +601,7 @@ External_Shape_BMPs_Store_Chunk::External_Shape_BMPs_Store_Chunk (Chunk_With_Chi
 }
 
 
+// External_Shape_BMPs_Store_Chunk::GetMD5Chunk: Finds the BMPMD5ID chunk next to this one for the picture called bname: its level file name and its shape name must be this chunk's (a missing name counts as an empty one), and it must be for a sprite exactly when this list is for a sprite. Gives 0 if there is none.
 Bitmap_MD5_Chunk * External_Shape_BMPs_Store_Chunk::GetMD5Chunk(char const * bname)
 {
 	List<Chunk *> chlst;
@@ -611,6 +636,7 @@ ImageDescriptor::ImageDescriptor()
 {
 }
 
+// ImageDescriptor::ImageDescriptor: Makes a copy with its own copies of the three names.
 ImageDescriptor::ImageDescriptor(ImageDescriptor const & id2)
 : flags(id2.flags)
 , filename(0)
@@ -638,6 +664,7 @@ ImageDescriptor::ImageDescriptor(ImageDescriptor const & id2)
 	}
 }
 
+// ImageDescriptor::ImageDescriptor: Makes an image from its flags and names; a name that is given is copied, and one that is 0 stays empty.
 ImageDescriptor::ImageDescriptor(IDscFlags idscf, char const * fname, char const * rname, char const * xname)
 : flags(idscf)
 , filename(0)
@@ -665,6 +692,7 @@ ImageDescriptor::ImageDescriptor(IDscFlags idscf, char const * fname, char const
 	}
 }
 
+// ImageDescriptor::~ImageDescriptor: Frees the three names.
 ImageDescriptor::~ImageDescriptor()
 {
 	delete[] filename;
@@ -672,6 +700,7 @@ ImageDescriptor::~ImageDescriptor()
 	delete[] fixrifname;
 }
 
+// ImageDescriptor::operator=: Makes this image a copy of id2: its own names are freed and copies of id2's are kept, with the flags and the spare numbers. Copying an image onto itself changes nothing.
 ImageDescriptor & ImageDescriptor::operator = (ImageDescriptor const & id2)
 {
 	if (&id2 != this)
@@ -734,6 +763,7 @@ ImageDescriptor::ImageDescriptor(char const * datablock)
 	strcpy(fixrifname,datablock);
 }
 
+// ImageDescriptor::Size: How many bytes the image takes in a level file: 16 for the flags and the spare numbers, the letters of the three names and their zero bytes, brought to a multiple of 4.
 size_t ImageDescriptor::Size() const
 {
 	return 16
@@ -744,6 +774,7 @@ size_t ImageDescriptor::Size() const
 	+3&~3;
 }
 
+// ImageDescriptor::WriteData: Writes the image at datablock: the flags, the three spare numbers, then the three names each with its zero byte (a name that is 0 is written as an empty one).
 void ImageDescriptor::WriteData(char * datablock) const
 {
 	*(int *)datablock = flags;
@@ -794,11 +825,13 @@ MatchingImages::MatchingImages(char const * datablock)
 	spares[2] = *(int const *)(datablock+8);
 }
 
+// MatchingImages::Size: How many bytes the pair takes in a level file: 12 for the spare numbers, then its two images.
 size_t MatchingImages::Size() const
 {
 	return 12 + load.Size() + insteadof.Size();
 }
 
+// MatchingImages::WriteData: Writes the pair at datablock: the three spare numbers, the image to load, then the image it replaces.
 void MatchingImages::WriteData(char * datablock) const
 {
 	*(int *)datablock = spares[0];
@@ -844,6 +877,7 @@ static bool MatchingImagesEndInChunk(char const * datablock, size_t bytes_left)
 	return true;
 }
 
+// Matching_Images_Chunk::Matching_Images_Chunk: Reads the chunk from its bytes: two spare numbers, the flags (the low byte only), the count of pairs, then the pairs. The count is measured against the bytes left (ReadListCount), and a pair is read only while the smallest possible one still fits and its six names end inside the chunk; else the level is refused and the list stops there.
 Matching_Images_Chunk::Matching_Images_Chunk(Chunk_With_Children * parent, char const * datablock, size_t size)
 : Chunk(parent,"MATCHIMG")
 , flags ((MICFlags)(*(int *)(datablock+8) & MICF_MASK))
@@ -878,6 +912,7 @@ Matching_Images_Chunk::Matching_Images_Chunk(Chunk_With_Children * parent, char 
 	}
 }
 
+// Matching_Images_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Matching_Images_Chunk::size_chunk()
 {
 	chunk_size = 28; // 2dw spares, 1dw flags, 1dw list size, 12b header
@@ -890,6 +925,7 @@ size_t Matching_Images_Chunk::size_chunk()
 	return chunk_size;
 }
 
+// Matching_Images_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Matching_Images_Chunk::fill_data_block(char * data_start)
 {
 	strncpy (data_start, identifier, 8);
@@ -912,6 +948,7 @@ void Matching_Images_Chunk::fill_data_block(char * data_start)
 	}
 }
 
+// Matching_Images_Chunk::GetLoadImage: Gives the image to load in place of _insteadof: the first pair whose replaced image is the same as _insteadof gives its image to load, and _insteadof itself comes back when no pair has it.
 ImageDescriptor const & Matching_Images_Chunk::GetLoadImage(ImageDescriptor const & _insteadof)
 {
 	for (LIF<MatchingImages> mlit(&mlist); !mlit.done(); mlit.next())
@@ -942,6 +979,7 @@ Bitmap_MD5_Chunk::Bitmap_MD5_Chunk(Chunk_With_Children * parent, char const * da
 	shapename = CopyNameFromChunk(chunk_start, chunk_bytes, datablock);
 }
 
+// Bitmap_MD5_Chunk::~Bitmap_MD5_Chunk: Frees the three names.
 Bitmap_MD5_Chunk::~Bitmap_MD5_Chunk()
 {
 	delete[] bmpname;
@@ -949,6 +987,7 @@ Bitmap_MD5_Chunk::~Bitmap_MD5_Chunk()
 	delete[] shapename;
 }
 
+// Bitmap_MD5_Chunk::fill_data_block: Writes the chunk into the block at data_start as a level file holds it: the 8-byte name, the size in chunk_size, then the data.
 void Bitmap_MD5_Chunk::fill_data_block(char * datastart)
 {
 	strncpy (datastart, identifier, 8);
@@ -968,6 +1007,7 @@ void Bitmap_MD5_Chunk::fill_data_block(char * datastart)
 	strcpy(datastart,shapename ? shapename : "");
 }
 
+// Bitmap_MD5_Chunk::size_chunk: Works out how many bytes the chunk takes in a level file, its 12-byte header and its data, and keeps that in chunk_size.
 size_t Bitmap_MD5_Chunk::size_chunk()
 {
 	return chunk_size =	12+28

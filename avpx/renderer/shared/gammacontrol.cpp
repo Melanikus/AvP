@@ -1,3 +1,6 @@
+// gammacontrol.cpp: the game's gamma setting, as a table of 256 corrected brightness values. WITHOUT IT the gamma the player sets in the menu would change nothing the game draws.
+// READ FIRST: UpdateGammaSettings (the one that is built).
+
 #include "3dc.h"
 #include "module.h"
 #include "inline.h"
@@ -5,11 +8,15 @@
 
 #include "renderer.h"
 
+// The gamma setting the table was last made for (one more than the first request, so the first update makes it)
 static int ActualGammaSetting;
+// The gamma setting asked for by the game
 int RequestedGammaSetting;
 
+// The table that turns each of the 256 brightness values into its gamma-corrected value
 unsigned char GammaValues[256];
 
+// Starts the gamma: remembers the setting and makes the table
 void InitialiseGammaSettings(int gamma)
 {
 	ActualGammaSetting = gamma + 1;
@@ -17,6 +24,7 @@ void InitialiseGammaSettings(int gamma)
 	UpdateGammaSettings();
 }
 #if 0
+// Not built (inside #if 0): Direct3D 9's way of setting the device's gamma ramp
 void UpdateGammaSettings()
 {
 	//LPDIRECTDRAWGAMMACONTROL handle=NULL; // BJD
@@ -67,6 +75,7 @@ void UpdateGammaSettings()
 	ActualGammaSetting = RequestedGammaSetting;
 }
 #else
+// Makes the table of corrected values for the setting asked for, when it differs from the one the table was made for
 void UpdateGammaSettings()
 {
 	//LPDIRECTDRAWGAMMACONTROL handle=NULL; // BJD

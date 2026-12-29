@@ -1,4 +1,4 @@
-// The files the game's log is kept in, and what it writes when the game crashes. Written 2026-11-07 by Melanikus for the AvP port.
+// The files the game's log is kept in, and what it writes when the game crashes. Written 2026-11-07 for the AvP port.
 //
 // KEEPING THE LAST LOGS: the log used to be emptied every time the game started, so a tester whose game crashed, and who started it
 // again to see, lost the log that mattered. Now each start moves the logs along by one before beginning a fresh one: avp_log.txt
@@ -163,6 +163,7 @@ inline bool LogFiles_Empty(const std::string &path)
 
 // How many folders and names it can hold. The most it looks for is 9 folders and 7 names.
 static const int kLogFilesMostPrivateFolders = 12;
+// The most words a log leaves out for the player, such as a user name or a computer name.
 static const int kLogFilesMostPrivateWords = 10;
 
 // What to leave out, found once when the log starts (LogFiles_PrivateGather), or made up by a test. The "written as" words are always
@@ -177,11 +178,13 @@ struct LogFiles_Private
 	int wordCount;
 };
 
+// Empties the list of what a log leaves out.
 inline void LogFiles_PrivateClear(LogFiles_Private &p)
 {
 	memset(&p, 0, sizeof(p));
 }
 
+// Whether a character is a slash or a backslash.
 inline bool LogFiles_IsSlash(char c)
 {
 	return c == '\\' || c == '/';
@@ -414,6 +417,7 @@ struct LogFiles_Out
 	std::string *grow;
 };
 
+// Adds length bytes of text to the output: onto the string when one is given to grow, and otherwise into the fixed buffer, cut short when it fills, with room kept for the end.
 inline void LogFiles_Put(LogFiles_Out &out, const char *text, size_t length)
 {
 	if (out.grow)
@@ -428,6 +432,7 @@ inline void LogFiles_Put(LogFiles_Out &out, const char *text, size_t length)
 	}
 }
 
+// Adds a C string to the output.
 inline void LogFiles_PutText(LogFiles_Out &out, const char *text)
 {
 	LogFiles_Put(out, text, strlen(text));
@@ -485,7 +490,7 @@ inline size_t LogFiles_FolderHere(const char *line, size_t length, size_t at, co
 	return i - at;
 }
 
-// A name this long or longer goes wherever it is, even inside a longer word (Melanikus in MelanikusGames). A shorter one only goes as a
+// A name this long or longer goes wherever it is, even inside a longer word (Alex in AlexGames). A shorter one only goes as a
 // whole word, or a name such as "ed" would take every "loaded" with it, and the log would be no use to anyone.
 static const size_t kLogFilesNamesGoEverywhereFrom = 4;
 

@@ -27,10 +27,13 @@
 
 //-----------------------------------------------------------------------------
 
+// MurmurHash3's 32-bit hash, for 32-bit machines: hashes len bytes of key with a seed and writes the 4 bytes of the result to out.
 void MurmurHash3_x86_32  ( const void * key, int len, uint32_t seed, void * out );
 
+// MurmurHash3's 128-bit hash, for 32-bit machines: hashes len bytes of key with a seed and writes the 16 bytes of the result to out.
 void MurmurHash3_x86_128 ( const void * key, int len, uint32_t seed, void * out );
 
+// MurmurHash3's 128-bit hash, for 64-bit machines: hashes len bytes of key with a seed and writes the 16 bytes of the result to out.
 void MurmurHash3_x64_128 ( const void * key, int len, uint32_t seed, void * out );
 
 //-----------------------------------------------------------------------------

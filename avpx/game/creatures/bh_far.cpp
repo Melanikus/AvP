@@ -1,11 +1,11 @@
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   only an alien sends the message about moving while far, because that message reads an alien's block
 /*------------------------Patrick 26/11/96-----------------------------
   Source file for FAR AI alien behaviour etc....
   NB some of the functions in this file are re-used for other NPC AI.
   --------------------------------------------------------------------*/
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   an angle read from a save file is kept between 0 and 4095 before it is used to look up a sine or cosine
 #include "3dc.h"
 #include "inline.h"
@@ -35,29 +35,48 @@
 
 /* prototypes for this file */
 static void Execute_AFS_Hunt(STRATEGYBLOCK *sbPtr);
+// Execute_AFS_Wait: Defined further down in this file.
 static void Execute_AFS_Wait(STRATEGYBLOCK *sbPtr);
+// Execute_AFS_Retreat: Moves a far alien that is retreating, when its timer has run out (defined further down).
 static void Execute_AFS_Retreat(STRATEGYBLOCK *sbPtr);
+// Execute_AFS_Wander: Moves a far alien that is wandering, when its timer has run out (defined further down).
 static void Execute_AFS_Wander(STRATEGYBLOCK *sbPtr);
+// Execute_AFS_Approach: Moves a far alien that is approaching: if it has no valid target it goes back to hunting; if the target is in its AI module it goes to attacking; otherwise it hunts (defined further down).
 static void Execute_AFS_Approach(STRATEGYBLOCK *sbPtr);
+// Execute_AFS_Attack: Makes a far alien attack (defined further down).
 static void Execute_AFS_Attack(STRATEGYBLOCK *sbPtr);
+// Execute_AFS_Avoidance: Far aliens meet no obstacles: it clears the alien's avoidance memory and puts it back to hunting at once (defined further down).
 static void Execute_AFS_Avoidance(STRATEGYBLOCK *sbPtr);
+// ProcessFarAlienTargetModule: Defined further down in this file: acts on how the alien can get into targetModule (GetTargetAIModuleStatus). It moves into a normal room, an air duct or an open proximity, lift or security door (LocateFarNPCInAIModule), opens a closed proximity door by triggering it, and turns round (FarNpc_FlipAround) when there is no entry point, for a lift teleporter and at a closed lift or security door. It gives how long to wait: the time to cover the distance it moved at half an alien's forward speed, or ALIEN_FAR_MOVE_TIME if it did not move.
 static int ProcessFarAlienTargetModule(STRATEGYBLOCK *sbPtr, AIMODULE* targetModule);
+// AlienNearState_Dormant: Defined in bh_near.cpp: the state of an alien that sleeps until woken.
 extern void AlienNearState_Dormant(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Awakening: Defined in bh_near.cpp: the state of an alien that is waking up.
 extern void AlienNearState_Awakening(STRATEGYBLOCK *sbPtr);
+// AlienNearState_Taunting: Defined in bh_near.cpp: the state of an alien that is taunting.
 extern void AlienNearState_Taunting(STRATEGYBLOCK *sbPtr);
 
 /* external global variables used in this file */
 extern int ModuleArraySize;
+// Defined in view.cpp: one byte for each module, not 0 when that module can be seen this frame.
 extern char *ModuleCurrVisArray;
+// Counts the times a far alien found no entry point to the module it wanted. Nothing reads it.
 static int entryPointFailures = 0;
+// Defined in bh_generator.cpp: a debugging switch; when it is on, text about the aliens is shown.
 extern int ShowHiveState;
 
+// Defined in vdb.cpp: which of the scenes the game is showing.
 extern SCENE Global_Scene;
+// Defined in view.cpp: the scenes of the level, each with its list of modules; 0 before a level loads.
 extern SCENEMODULE **Global_ModulePtr;
+// The array of modules of the current scene, taken from Global_ModulePtr when an alien is moved.
 static MODULE **Global_ModuleArrayPtr;
 
+// Execute_Alien_Dying: Defined in bh_alien.cpp: what a dying alien does each frame.
 extern void Execute_Alien_Dying(STRATEGYBLOCK *sbPtr);
+// PrintDebuggingText: Defined in io.cpp: writes a formatted line to the debugging text.
 int PrintDebuggingText(const char* t, ...);
+// AddNetMsg_FarAlienPosition: Defined in the network code (pldnet.cpp): tells the other machines that an alien has moved to a place (targetModuleIndex, and index, which says which place if indexIsModuleIndex).
 void AddNetMsg_FarAlienPosition(STRATEGYBLOCK* sbPtr, int targetModuleIndex, int index,BOOL indexIsModuleIndex);
 
 /*--------------------Patrick 9/12/96-----------------------
@@ -324,6 +343,7 @@ static void Execute_AFS_Wait(STRATEGYBLOCK *sbPtr)
 	#endif
 }
 
+// Execute_AFS_Approach: Moves a far alien that is approaching: if it has no valid target it goes back to hunting; if the target is in its AI module it goes to attacking; otherwise it hunts. The change takes effect next frame.
 static void Execute_AFS_Approach(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -356,6 +376,7 @@ static void Execute_AFS_Approach(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Execute_AFS_Attack: Makes a far alien attack: with no valid target, it does nothing; if the target is not in its AI module it goes back to hunting; otherwise, each time its far timer (counted down every frame) runs out, it attacks the target and resets the timer to ALIEN_ATTACKTIME.
 static void Execute_AFS_Attack(STRATEGYBLOCK *sbPtr) {
 
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -394,6 +415,7 @@ static void Execute_AFS_Attack(STRATEGYBLOCK *sbPtr) {
 	}
 }
 
+// Execute_AFS_Avoidance: Far aliens meet no obstacles: it clears the alien's avoidance memory and puts it back to hunting at once.
 static void Execute_AFS_Avoidance(STRATEGYBLOCK *sbPtr) {
 
 	/* No obstacles in far behaviour. */
@@ -409,6 +431,7 @@ static void Execute_AFS_Avoidance(STRATEGYBLOCK *sbPtr) {
 	alienStatusPointer->FarStateTimer = 0; /* forces execution of new state next frame*/
 }
 
+// Execute_AFS_Retreat: Moves a far alien that is retreating, when its timer has run out: if the hive has gone to attack, it hunts; otherwise it picks a module to retreat to (FarNPC_GetTargetAIModuleForRetreat) and moves towards it (ProcessFarAlienTargetModule), setting the timer to what that gives; with nowhere to go, it waits ALIEN_FAR_MOVE_TIME.
 static void Execute_AFS_Retreat(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -459,6 +482,7 @@ static void Execute_AFS_Retreat(STRATEGYBLOCK *sbPtr)
 	#endif
 }
 
+// Execute_AFS_Wander: Moves a far alien that is wandering, when its timer has run out: if the hive says regroup, it retreats; if it knows of its target, it hunts; otherwise it picks a module to wander to (FarNPC_GetTargetAIModuleForWander) and moves towards it (ProcessFarAlienTargetModule); with nowhere to go, it waits ALIEN_FAR_MOVE_TIME.
 static void Execute_AFS_Wander(STRATEGYBLOCK *sbPtr)
 {
 	ALIEN_STATUS_BLOCK *alienStatusPointer;
@@ -753,6 +777,7 @@ void LocateFarNPCInModule(STRATEGYBLOCK *sbPtr, MODULE *targetModule)
 	sbPtr->containingModule = targetModule;
 }
 
+// LocateFarNPCInAIModule: The same as LocateFarNPCInModule, for an AI module: the module is the whole AI module, and it counts as visible if any of its modules is (AIModuleIsVisible).
 void LocateFarNPCInAIModule(STRATEGYBLOCK *sbPtr, AIMODULE *targetModule)
 {
 	int noOfAuxLocs;
@@ -934,6 +959,7 @@ void LocateFarNPCInAIModule(STRATEGYBLOCK *sbPtr, AIMODULE *targetModule)
   module that an NPC might want to move to.
   ----------------------------------------------------------*/
 
+// GetTargetAIModuleStatus: How a creature can get into the AI module targetModule from the one it is in: NPCTM_NoEntryPoint if there is no entry point (or the only one is for aliens and alien is 0), the state of the door if the module is a proximity, lift or security door (open or not), NPCTM_LiftTeleport if the creature is a lift, NPCTM_AirDuct for an air duct, else NPCTM_NormalRoom.
 NPC_TARGETMODULESTATUS GetTargetAIModuleStatus(STRATEGYBLOCK *sbPtr, AIMODULE *targetModule, int alien)
 {
 	MODULEDOORTYPE doorStatus;
@@ -1013,6 +1039,7 @@ NPC_TARGETMODULESTATUS GetTargetAIModuleStatus(STRATEGYBLOCK *sbPtr, AIMODULE *t
   target module for hunting, wandering, and retreating
   ----------------------------------------------------------*/
 
+// FarNPC_GetTargetAIModuleForHunt: Picks the AI module a far creature should go to while hunting: the neighbouring module (one it may enter, CheckAdjacencyValidity) with the strongest smell of the player, or its own if that is stronger than all of them; 0 if it is in no module.
 AIMODULE *FarNPC_GetTargetAIModuleForHunt(STRATEGYBLOCK *sbPtr, int alien)
 {
 	AIMODULE **AdjModuleRefPtr;
@@ -1110,6 +1137,7 @@ AIMODULE *FarNPC_GetTargetAIModuleForWander(STRATEGYBLOCK *sbPtr, AIMODULE *exce
 	return targetModule;
 }
 
+// FarNPC_GetTargetAIModuleForRetreat: Picks the AI module a far creature should go to while retreating: the neighbouring module with the weakest smell of the player, 0 if it is in no module.
 AIMODULE *FarNPC_GetTargetAIModuleForRetreat(STRATEGYBLOCK *sbPtr)
 {
 	extern unsigned int PlayerSmell;
@@ -1153,6 +1181,7 @@ AIMODULE *FarNPC_GetTargetAIModuleForRetreat(STRATEGYBLOCK *sbPtr)
 	return targetModule;
 }
 
+// FarNPC_GetTargetAIModuleForGlobalHunt: Picks the AI module a far creature should go to while hunting by the smell that every alien leaves: the neighbouring module with the strongest, or its own if that is stronger; 0 if it is in no module.
 AIMODULE *FarNPC_GetTargetAIModuleForGlobalHunt(STRATEGYBLOCK *sbPtr)
 {
 	AIMODULE **AdjModuleRefPtr;

@@ -47,13 +47,16 @@ extern void ChangeWindowsSize(uint32_t width, uint32_t height);
 // box's y counts from the top, so the box is turned over by the window's height. The half pixel (render_gl_surface.h) is for the surface drawn on: the box's size while the box
 // is the viewport, as a smaller viewport has smaller pixels' halves in clip space. Only OpenGL 1.0's names (glViewport, glScissor, glClear) are used.
 
+// What the screen's viewport keeps: whether the level editor has put its box on the screen, and where
 namespace
 {
 	// the box the editor last asked for, for RenderGL_ApplyTheScreenViewport
 	bool boxOn = false;
+	// The box the editor last asked for, in screen pixels: left, top, width, height
 	int boxPlace[4] = { 0, 0, 0, 0 };
 }
 
+// Draws into a box of the screen only (the level editor's views): sets the viewport and the half-pixel shift to the box's size and keeps the box. Does nothing with no window or a box under 1 pixel.
 void R_StraightBoxViewport(int x, int y, int width, int height)
 {
 	if (!PlatformGL_IsReady() || width < 1 || height < 1)
@@ -70,6 +73,7 @@ void R_StraightBoxViewport(int x, int y, int width, int height)
 	RenderGL_SetHalfPixelFor(width, height, (int)ScreenDescriptorBlock.SDB_Width, (int)ScreenDescriptorBlock.SDB_Height);
 }
 
+// Sets the box's viewport again, when the editor has one; used after something drew into a picture of its own and the window was bound again
 void RenderGL_ApplyTheScreenViewport()
 {
 	if (!PlatformGL_IsReady())
@@ -84,6 +88,7 @@ void RenderGL_ApplyTheScreenViewport()
 	}
 }
 
+// The size of the area the game draws in now: the box when there is one, else the window. False with no window or a size under 1.
 bool RenderGL_ScreenViewportSize(int *width, int *height)
 {
 	if (!PlatformGL_IsReady() || !width || !height)
@@ -105,6 +110,7 @@ bool RenderGL_ScreenViewportSize(int *width, int *height)
 	return *width > 0 && *height > 0;
 }
 
+// Goes back to drawing into the whole window: forgets the box, sets the viewport and the half-pixel shift to the window's size
 void R_StraightWholeViewport()
 {
 	if (!PlatformGL_IsReady())
@@ -117,6 +123,7 @@ void R_StraightWholeViewport()
 	RenderGL_SetHalfPixelFor((int)ScreenDescriptorBlock.SDB_Width, (int)ScreenDescriptorBlock.SDB_Height);
 }
 
+// Clears a box of the screen to a colour, and its depth too when depthToo. The box is cut to the window in 64 bits; the clear colours, the writes and the scissor are put back as they were.
 void R_StraightClearBox(int x, int y, int width, int height, unsigned int colour, bool depthToo)
 {
 	if (!PlatformGL_IsReady())
@@ -185,6 +192,7 @@ void R_StraightClearBox(int x, int y, int width, int height, unsigned int colour
 
 // ---- THE WHOLE PICTURE ONE COLOUR ----
 
+// Fills the whole picture with one colour, as the game's fill colour says (glClearColor and glClear). Does nothing with no window.
 void ColourFillBackBuffer(int FillColour)
 {
 	// With no window there is no picture to fill (no context to draw in)
@@ -286,14 +294,21 @@ void CreateScreenShotImage()
 
 // ---- THE SIZES THE PLAYER CAN CHOOSE ----
 
+// The list of sizes the player can choose in the video menu, and the place on it
 namespace
 {
+	// The sizes, built by RenderGLScreen_BuildModes
 	RenderGLMode modes[kRenderGLMostModes];
+	// How many sizes are on the list
 	int modeCount = 0;
+	// Which of them the player is at now
 	int currentMode = 0;
+	// Whether the list was built with a window to take the sizes from (one built before is built again once there is one)
 	bool builtWithWindow = false;
 
+	// The text of the size the player is at, kept so a reference to it stays good
 	std::string modeDescription;
+	// The card's name as shown in the menu, cut to what a person can read on a line
 	char deviceName[128] = "OpenGL";
 
 	// Makes the list, once there is a window to take the sizes from; before that, from the usual sizes alone. The place the player is at on it is the window's own size.
@@ -338,24 +353,28 @@ namespace
 	}
 }
 
+// How many sizes there are to choose from
 uint32_t R_GetNumVideoModes()
 {
 	EnsureModes();
 	return (uint32_t)modeCount;
 }
 
+// Moves to the next size, round to the first at the end
 void R_NextVideoMode()
 {
 	EnsureModes();
 	currentMode = RenderGLScreen_NextPlace(currentMode, modeCount);
 }
 
+// Moves to the size before, round to the last from the first
 void R_PreviousVideoMode()
 {
 	EnsureModes();
 	currentMode = RenderGLScreen_PreviousPlace(currentMode, modeCount);
 }
 
+// The words for the size the player is at, width x height ('no display mode' for a place that is not on the list)
 std::string& R_GetVideoModeDescription()
 {
 	EnsureModes();

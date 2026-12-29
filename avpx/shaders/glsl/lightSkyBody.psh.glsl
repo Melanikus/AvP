@@ -1,6 +1,7 @@
-// lightSkyBody.psh.glsl: a body of a star system on the sky (a second star, a planet or a moon), for the OpenGL 3.3 core renderer. Written
-// 2026-12-15 for the AvP port. It is shaders/lightSkyBody.psh (HLSL) line for line, and that file says what the pass draws and why, with every
-// register of it: change a number there and here together.
+// lightSkyBody.psh.glsl: Draws one body of the star system (a second star, a planet or a moon) on the sky pixels that look at it: its ball, picture, air, clouds and halo, hiding what is behind it by night and by twilight; for stars it also adds their light on the lit map. Its registers are listed in its head.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightSkyBody.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the star system's other bodies would not be seen in the sky, and the other stars would not light the map.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightSkyBody.psh.glsl for the effect lightSkyBody (made in avpx/renderer/shared/render_start.cpp).
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - Pictures by register: the HLSL's Depth, Normals and Colours (s0 to s2) are Tex0 to Tex2 (lightShapes.fxh.glsl), BodyWrap (s3) Tex3,
@@ -21,7 +22,9 @@ uniform sampler2D Tex4;    // SkyPicture, register(s4): how far down from the le
 uniform vec4 ToSky[3];     // register(c8): from a place to the sky picture
 uniform vec4 Sky;          // register(c11): .x one texel of it, .y the world units a texel covers, .w the world units ToSky's "down" covers
 
+// kSoftWrap: SOFT: the light wraps round a surface past where it stops facing the star, so there is no hard line between the lit side and the dark one, as under a light that comes from a wide part of the sky. kSoftWrap is how far: a surface turned square away from the star still gets nothing, one edge-on gets kSoftWrap / (1 + kSoftWrap) of it. Picked. A surface with no direction of its own gets kNoDirectionSoft.
 const float kSoftWrap        = 0.5;
+// kNoDirectionSoft: the share of a star's light a surface with no direction of its own gets.
 const float kNoDirectionSoft = 0.5;
 
 // THE SECOND SUN CASTS SHADOWS: its picture and numbers, laid out as the sun's
@@ -40,14 +43,17 @@ uniform vec4 Clouds;       // register(c32): its clouds' colour; .w 1 with a clo
 uniform vec4 AirMore;      // register(c33): .x how far its clouds have gone round east, .y how bright its haze's halo is
 uniform vec4 HaloLook;     // register(c34): its halo's colour, and (.w) how far it reaches in its radii
 
+// kDayHides: How much of a body the sky's light in front of it hides by day: all of it. The sky's light by day is the air's own glow between the eye and the body, and behind the body is only dark space, so a body takes nothing of the sky away: its dark side is the sky's own colour, as our Moon's is by day, and only its lit side shows, adding its light. Real. (At 0.85, the first proof drew the dark side as a grey disc darker than the sky.) ONLY THE BODY HIDES THE STAR, AND THE STAR IS NEVER DRAWN BLACK (2026-12-08: a bright moon-shaped part of the sun's disc showed where a body covered it). The sun's disc is drawn before the bodies, by the sun's pass. Where a body nearer than the sun covers the sun's drawn disc, it hides all of what is there and shows the sky in its place: the frame as the sun's pass left it, read just outside the sun's disc along the line from its middle (lightSkyEclipse.psh, THE FRAME UNDER THE BODY), so the sky and the sun pass's own light round the sun but none of its disc. By day the rest of the body's face lets the sky through (kDayHides), so its face is one even surface and nothing on it marks the star behind it. Only the body's own drawn disc hides the star; the light on the map is measured on the same drawn discs (avpx/game/weather-water/eclipse_sums.h, what an eclipse is here), so the bright sliver at the body's edge and the light agree. The disc left showing keeps its own brightness (sun_light.cpp, THE DISC KEEPS ITS OWN BRIGHTNESS UNDER A COVER).
 const float kDayHides = 1.0;
 
 // A NEARER BODY HIDES A FARTHER ONE, BY DAY TOO: the frame as the sun's pass left it, and whether it was copied
 uniform sampler2D Tex6;    // FrameAfterSun, register(s6)
 uniform vec4 FrameCopy;    // register(c21)
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
+// main: Draws one body of the star system (a second star, a planet or a moon) on the sky pixels that look at it: its ball, picture, air, clouds and halo, hiding what is behind it by night and by twilight; for stars it also adds their light on the lit map. Its registers are listed in its head.
 void main()
 {
 	vec2 screenPlace = ScreenPlace();

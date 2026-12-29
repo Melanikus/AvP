@@ -79,7 +79,11 @@ static HMODULE LoadFromBuild(char const *name)
 }
 
 // Prints how big a compiled shader is against what its shader model allows, and says whether it fits. Shader model 2 counts its sums and its
-// texture reads apart: 64 and 32 for a pixel shader, 256 in all for a vertex shader. Shader model 3 allows at least 512 of either.
+// texture reads apart: 64 and 32 for a pixel shader, 256 in all for a vertex shader: fixed limits of the model, held here.
+// SHADER MODEL 3 HAS NO FIXED LIMIT HERE (decided 2026-12-27). The least a model 3 card must take is 512 slots and most take thousands, so the
+// size a card takes is the card's to say: the game asks it, writes its limits in the log at start, and an effect whose shader the card refuses is
+// left out with a line in the log and nothing else changes (shader_manager_test.cpp holds that: a refused shader, its effect, its other shader
+// let go of). So a model 3 shader's size is printed, for the record, and is no failure.
 static bool PrintsItsSize(Disassemble disassemble, CompilerBuffer *code, std::string const &profile)
 {
 	CompilerBuffer *listing = 0;
@@ -105,7 +109,8 @@ static bool PrintsItsSize(Disassemble disassemble, CompilerBuffer *code, std::st
 	}
 
 	bool const modelTwoPixels = profile == "ps_2_0";
-	bool const fits = modelTwoPixels ? (arithmetic >= 0 && arithmetic <= 64 && texture <= 32) : slots <= (profile == "vs_2_0" ? 256 : 512);
+	bool const modelThree = profile == "vs_3_0" || profile == "ps_3_0";
+	bool const fits = modelTwoPixels ? (arithmetic >= 0 && arithmetic <= 64 && texture <= 32) : (modelThree || slots <= 256);
 
 	if (modelTwoPixels)
 	{
@@ -113,7 +118,14 @@ static bool PrintsItsSize(Disassemble disassemble, CompilerBuffer *code, std::st
 	}
 	else
 	{
-		printf("      %s %d slots of %d\n", fits ? "size:" : "TOO BIG:", slots, profile == "vs_2_0" ? 256 : 512);
+		if (modelThree)
+		{
+			printf("      size: %d slots (shader model 3: the card says how many it takes)\n", slots);
+		}
+		else
+		{
+			printf("      %s %d slots of 256\n", fits ? "size:" : "TOO BIG:", slots);
+		}
 	}
 
 	return fits;

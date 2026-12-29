@@ -1,4 +1,4 @@
-// Is the texture the graphics card offers big enough for what's going to be written into it? Written 2026-11-04 by Melanikus for the AvP port.
+// Is the texture the graphics card offers big enough for what's going to be written into it? Written 2026-11-04 for the AvP port.
 //
 // A picture or a film says how big it is, so it can say anything. The game asks Direct3D's helper, D3DXCheckTextureRequirements, about a texture of that size, and the helper
 // "corrects" the size to what the card can do. That can mean smaller: asked for 20000 x 1, on a card whose limit is 16384, it says yes, 16384 x 1. The code that fills the texture

@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   is_textured moved here from chunk_load.cpp, because the checks made as a level is read need it too
 //   the texture file names of a shape are copied using their exact measured length, so they always fit
 //   a texture's file name is freed the way it was made, as a list of letters
@@ -23,31 +23,37 @@ BOOL operator==(const shpinfile &s1, const shpinfile &s2)
 {
 	return (&s1 == &s2);
 }
+// Whether two are not the same one in memory, for the list template.
 BOOL operator!=(const shpinfile &s1, const shpinfile &s2)
 {
 	return (&s1 != &s2);
 }
 
+// Whether two lists of texture corners are the same one in memory, not equal ones, for the list template.
 BOOL operator== (const ChunkUV_List &c1, const ChunkUV_List &c2)
 {
 	return(&c1 == &c2);
 }
 
+// Whether two are not the same one in memory.
 BOOL operator!= (const ChunkUV_List &c1, const ChunkUV_List &c2)
 {
 	return(&c1 != &c2);
 }
 
+// Whether two IDs are equal: both their numbers.
 BOOL operator== (const ObjectID &o1, const ObjectID &o2)
 {
 	return((o1.id1==o2.id1) && (o1.id2==o2.id2));
 }
 
+// Whether two IDs differ in either number.
 BOOL operator!= (const ObjectID &o1, const ObjectID &o2)
 {
 	return((o1.id1!=o2.id1) || (o1.id2!=o2.id2));
 }
 
+// The smaller of two IDs, by their first number and then their second.
 ObjectID Minimum(const ObjectID &o1,const  ObjectID &o2)
 {
 	if (o1.id1<o2.id1) return o1;
@@ -84,6 +90,7 @@ BOOL is_textured(int type)
 	return(FALSE);
 }
 
+// ChunkPoly::GetUVIndex: the number of its list of texture corners: the colour's top 16 bits, and for a number of 65536 or more, 4 more bits below them.
 unsigned int ChunkPoly::GetUVIndex()
 {
 	if (colour & CHUNK_NEWUVINDEX_BITS)
@@ -101,11 +108,13 @@ unsigned int ChunkPoly::GetUVIndex()
 	}
 }
 
+// ChunkPoly::GetTextureIndex: the number of its picture: the colour's low 12 bits.
 unsigned int ChunkPoly::GetTextureIndex()
 {
 	return (colour & CHUNK_TEXTUREINDEX_MASK);
 }
 
+// ChunkPoly::SetUVIndex: puts the number of its list of texture corners into the colour.
 void ChunkPoly::SetUVIndex(unsigned int uv_index)
 {
 	assert(uv_index <= CHUNK_MAX_UVINDEX);
@@ -128,6 +137,7 @@ void ChunkPoly::SetUVIndex(unsigned int uv_index)
 	}
 }
 
+// ChunkPoly::SetTextureIndex: puts the number of its picture into the colour.
 void ChunkPoly::SetTextureIndex(unsigned int texture_index)
 {
 	assert(texture_index<=CHUNK_MAX_TEXTUREINDEX);
@@ -140,6 +150,7 @@ void ChunkPoly::SetTextureIndex(unsigned int texture_index)
 
 //////////////////////////////////////////////
 
+// The sum of two vectors.
 ChunkVector operator+(const ChunkVector& a, const ChunkVector& b)
 {
 	ChunkVector v;
@@ -150,6 +161,7 @@ ChunkVector operator+(const ChunkVector& a, const ChunkVector& b)
 }
 
 
+// The difference of two vectors.
 ChunkVector operator-(const ChunkVector& a, const ChunkVector& b)
 {
 	ChunkVector v;
@@ -159,6 +171,7 @@ ChunkVector operator-(const ChunkVector& a, const ChunkVector& b)
 	return v;
 }
 
+// Adds a vector to this one.
 ChunkVector& ChunkVector::operator+=(const ChunkVector& a)
 {
 	x += a.x;
@@ -170,6 +183,7 @@ ChunkVector& ChunkVector::operator+=(const ChunkVector& a)
 
 
 
+// Takes a vector from this one.
 ChunkVector& ChunkVector::operator-=(const ChunkVector& a)
 {
 	x -= a.x;
@@ -179,6 +193,7 @@ ChunkVector& ChunkVector::operator-=(const ChunkVector& a)
 	return *this;
 }
 
+// As the game's own vector, each part cut to a whole number.
 ChunkVector::operator VECTORCH () const
 {
 	VECTORCH v;
@@ -189,6 +204,7 @@ ChunkVector::operator VECTORCH () const
 	return v;
 }
 
+// As whole numbers, each part cut.
 ChunkVector::operator ChunkVectorInt () const
 {
 	ChunkVectorInt v;
@@ -199,6 +215,7 @@ ChunkVector::operator ChunkVectorInt () const
 	return v;
 }
 
+// As floats.
 ChunkVector::operator ChunkVectorFloat () const
 {
 	ChunkVectorFloat v;
@@ -209,6 +226,7 @@ ChunkVector::operator ChunkVectorFloat () const
 	return v;
 }
 
+// A vector times a number.
 ChunkVector operator*(const ChunkVector & a, const double s)
 {
 	ChunkVector v;
@@ -218,6 +236,7 @@ ChunkVector operator*(const ChunkVector & a, const double s)
 	return v;
 }
 
+// A vector divided by a number.
 ChunkVector operator/(const ChunkVector & a, const double s)
 {
 	ChunkVector v;
@@ -227,6 +246,7 @@ ChunkVector operator/(const ChunkVector & a, const double s)
 	return v;
 }
 
+// The cross product of two vectors.
 ChunkVector operator*(const ChunkVector& a, const ChunkVector& b)
 {
 	ChunkVector v;
@@ -237,16 +257,19 @@ ChunkVector operator*(const ChunkVector& a, const ChunkVector& b)
 }
 
 
+// The dot product of two vectors.
 double dot(const ChunkVector& a, const ChunkVector& b)
 {
 	return(a.x*b.x + a.y*b.y + a.z*b.z);
 }
 
+// A vector's length.
 double mod(const ChunkVector& a)
 {
 	return(sqrt(dot(a,a)));
 }
 
+// ChunkVector::norm: makes it one long, pointing the same way, and gives 1; one with no length stays as it is, and gives 0.
 int ChunkVector::norm()
 {
 	double modulos = mod(*this);
@@ -272,6 +295,7 @@ ChunkVectorInt operator+(const ChunkVectorInt& a, const ChunkVectorInt& b)
 }
 
 
+// The difference of two vectors.
 ChunkVectorInt operator-(const ChunkVectorInt& a, const ChunkVectorInt& b)
 {
 	ChunkVectorInt v;
@@ -281,6 +305,7 @@ ChunkVectorInt operator-(const ChunkVectorInt& a, const ChunkVectorInt& b)
 	return v;
 }
 
+// Adds a vector to this one.
 ChunkVectorInt& ChunkVectorInt::operator+=(const ChunkVectorInt& a)
 {
 	x += a.x;
@@ -290,6 +315,7 @@ ChunkVectorInt& ChunkVectorInt::operator+=(const ChunkVectorInt& a)
 	return *this;
 }
 
+// Takes a vector from this one.
 ChunkVectorInt& ChunkVectorInt::operator-=(const ChunkVectorInt& a)
 {
 	x -= a.x;
@@ -299,6 +325,7 @@ ChunkVectorInt& ChunkVectorInt::operator-=(const ChunkVectorInt& a)
 	return *this;
 }
 
+// As the game's own vector: the same three numbers.
 ChunkVectorInt::operator VECTORCH () const
 {
 	VECTORCH v;
@@ -309,6 +336,7 @@ ChunkVectorInt::operator VECTORCH () const
 	return v;
 }
 
+// A vector times a number, each part cut to a whole number.
 ChunkVectorInt operator*(const ChunkVectorInt & a, const double s)
 {
 	ChunkVectorInt v;
@@ -318,6 +346,7 @@ ChunkVectorInt operator*(const ChunkVectorInt & a, const double s)
 	return v;
 }
 
+// A vector divided by a number, each part cut to a whole number.
 ChunkVectorInt operator/(const ChunkVectorInt & a, const double s)
 {
 	ChunkVectorInt v;
@@ -327,11 +356,13 @@ ChunkVectorInt operator/(const ChunkVectorInt & a, const double s)
 	return v;
 }
 
+// A vector's length.
 double  mod(const ChunkVectorInt& a)
 {
 	return(sqrt((double)a.x*(double)a.x+(double)a.y*(double)a.y+(double)a.z*(double)a.z));
 }
 
+// ChunkVectorInt::norm: makes it 65536 long, pointing the same way, and gives 1; one with no length stays as it is, and gives 0.
 int ChunkVectorInt::norm()
 {
 	double modulos = mod(*this) /65536.0;
@@ -356,6 +387,7 @@ ChunkVectorFloat operator+(const ChunkVectorFloat& a, const ChunkVectorFloat& b)
 }
 
 
+// The difference of two vectors.
 ChunkVectorFloat operator-(const ChunkVectorFloat& a, const ChunkVectorFloat& b)
 {
 	ChunkVectorFloat v;
@@ -365,6 +397,7 @@ ChunkVectorFloat operator-(const ChunkVectorFloat& a, const ChunkVectorFloat& b)
 	return v;
 }
 
+// Adds a vector to this one.
 ChunkVectorFloat& ChunkVectorFloat::operator+=(const ChunkVectorFloat& a)
 {
 	x += a.x;
@@ -374,6 +407,7 @@ ChunkVectorFloat& ChunkVectorFloat::operator+=(const ChunkVectorFloat& a)
 	return *this;
 }
 
+// Takes a vector from this one.
 ChunkVectorFloat& ChunkVectorFloat::operator-=(const ChunkVectorFloat& a)
 {
 	x -= a.x;
@@ -383,6 +417,7 @@ ChunkVectorFloat& ChunkVectorFloat::operator-=(const ChunkVectorFloat& a)
 	return *this;
 }
 
+// A vector times a number.
 ChunkVectorFloat operator*(const ChunkVectorFloat & a, const double s)
 {
 	ChunkVectorFloat v;
@@ -392,6 +427,7 @@ ChunkVectorFloat operator*(const ChunkVectorFloat & a, const double s)
 	return v;
 }
 
+// A vector divided by a number.
 ChunkVectorFloat operator/(const ChunkVectorFloat & a, const double s)
 {
 	ChunkVectorFloat v;
@@ -401,6 +437,7 @@ ChunkVectorFloat operator/(const ChunkVectorFloat & a, const double s)
 	return v;
 }
 
+// As the game's own vector, in its fixed point: each part times 65536, cut to a whole number.
 ChunkVectorFloat::operator VECTORCH () const
 {
 	VECTORCH v;
@@ -411,6 +448,7 @@ ChunkVectorFloat::operator VECTORCH () const
 	return v;
 }
 
+// ChunkVectorFloat::norm: makes it one long, pointing the same way, and gives 1; one with no length stays as it is, and gives 0.
 int ChunkVectorFloat::norm()
 {
 	float modulos =(float) mod(*this);
@@ -424,6 +462,7 @@ int ChunkVectorFloat::norm()
 
 	return 1;
 }
+// A vector's length.
 double  mod(const ChunkVectorFloat& a)
 {
 	return(sqrt((double)a.x*(double)a.x+(double)a.y*(double)a.y+(double)a.z*(double)a.z));
@@ -452,6 +491,7 @@ ChunkShape::~ChunkShape()
 	delete[] texture_fns;
 }
 
+// ChunkShape::ChunkShape: an empty shape.
 ChunkShape::ChunkShape()
 {
 	num_polys = 0;
@@ -469,6 +509,7 @@ ChunkShape::ChunkShape()
 	radius_about_centre=0;
 }
 
+// ChunkShape::ChunkShape: a copy, with lists of its own.
 ChunkShape::ChunkShape(const ChunkShape &shp)
 {
 	int i;
@@ -548,6 +589,7 @@ ChunkShape::ChunkShape(const ChunkShape &shp)
 	radius_about_centre = shp.radius_about_centre;
 }
 
+// ChunkShape::operator=: makes this shape a copy of another, with lists of its own; given itself, it keeps what it has.
 ChunkShape& ChunkShape::operator=(const ChunkShape &shp)
 {
 	// Given itself, a shape keeps what it has: giving its lists back first would leave nothing to copy. (Added 2026-12-06 for the
@@ -652,6 +694,7 @@ ChunkShape& ChunkShape::operator=(const ChunkShape &shp)
 	return *this;
 }
 
+// ChunkShape::rescale: makes it bigger or smaller by a number: its points, box and sizes.
 void ChunkShape::rescale (double scale)
 {
 	if (v_list)
@@ -678,14 +721,17 @@ void ChunkShape::rescale (double scale)
 }
 
 
+// VMod_Arr_Item::VMod_Arr_Item: an empty entry.
 VMod_Arr_Item::VMod_Arr_Item()
 {
 }
 
+// VMod_Arr_Item::~VMod_Arr_Item: lets what it holds go.
 VMod_Arr_Item::~VMod_Arr_Item()
 {
 }
 
+// VMod_Arr_Item::VMod_Arr_Item: a copy.
 VMod_Arr_Item::VMod_Arr_Item(const VMod_Arr_Item & vma)
 {
 	branch_no = vma.branch_no;
@@ -694,6 +740,7 @@ VMod_Arr_Item::VMod_Arr_Item(const VMod_Arr_Item & vma)
 	object_index=vma.object_index;
 }
 
+// VMod_Arr_Item::operator=: makes this entry a copy of another.
 VMod_Arr_Item& VMod_Arr_Item::operator=(const VMod_Arr_Item & vma)
 {
 	if (&vma == this) return(*this);
@@ -706,11 +753,13 @@ VMod_Arr_Item& VMod_Arr_Item::operator=(const VMod_Arr_Item & vma)
 	return(*this);
 }
 
+// Whether two entries are the same one in memory, for the list template.
 BOOL operator==(const VMod_Arr_Item & vm1, const VMod_Arr_Item & vm2)
 {
 	return(&vm1 == &vm2);
 }
 
+// Whether two entries are not the same one in memory.
 BOOL operator!=(const VMod_Arr_Item & vm1, const VMod_Arr_Item & vm2)
 {
 	return(&vm1 != &vm2);
@@ -718,6 +767,7 @@ BOOL operator!=(const VMod_Arr_Item & vm1, const VMod_Arr_Item & vm2)
 
 ///////////////////////////////////////
 
+// Adjacent_Module::Adjacent_Module: an empty entry.
 Adjacent_Module::Adjacent_Module()
 {
 	flags = 0;
@@ -726,10 +776,12 @@ Adjacent_Module::Adjacent_Module()
 	entry_point.z=0;
 }
 
+// Adjacent_Module::~Adjacent_Module: lets what it holds go.
 Adjacent_Module::~Adjacent_Module()
 {
 }
 
+// Adjacent_Module::Adjacent_Module: a copy.
 Adjacent_Module::Adjacent_Module(const Adjacent_Module & am)
 {
 	object_index=am.object_index;
@@ -737,6 +789,7 @@ Adjacent_Module::Adjacent_Module(const Adjacent_Module & am)
 	entry_point = am.entry_point;
 }
 
+// Adjacent_Module::operator=: makes this entry a copy of another.
 Adjacent_Module& Adjacent_Module::operator=(const Adjacent_Module & am)
 {
 	if (&am == this) return(*this);
@@ -748,11 +801,13 @@ Adjacent_Module& Adjacent_Module::operator=(const Adjacent_Module & am)
 	return(*this);
 }
 
+// Whether two entries are the same one in memory, for the list template.
 BOOL operator==(const Adjacent_Module & am1, const Adjacent_Module & am2)
 {
 	return(&am1 == &am2);
 }
 
+// Whether two entries are not the same one in memory.
 BOOL operator!=(const Adjacent_Module & am1, const Adjacent_Module & am2)
 {
 	return(&am1 != &am2);
@@ -761,11 +816,13 @@ BOOL operator!=(const Adjacent_Module & am1, const Adjacent_Module & am2)
 
 ///////////////////////////////////////
 
+// Whether two changes are the same one in memory, for the list template.
 BOOL operator==(poly_change_info const &f1, poly_change_info const &f2)
 {
 	return(&f1 == &f2);
 }
 
+// Whether two changes are not the same one in memory.
 BOOL operator!=(poly_change_info const &f1, poly_change_info const &f2)
 {
 	return(&f1 != &f2);
@@ -780,6 +837,7 @@ ChunkAnimFrame::~ChunkAnimFrame()
 	delete[] p_normal_list;
 }
 
+// ChunkAnimFrame::ChunkAnimFrame: an empty frame.
 ChunkAnimFrame::ChunkAnimFrame()
 {
 	name=0;
@@ -790,6 +848,7 @@ ChunkAnimFrame::ChunkAnimFrame()
 	flags=num_interp_frames=pad3=pad4=0;
 }
 
+// ChunkAnimFrame::ChunkAnimFrame: a copy, with lists of its own.
 ChunkAnimFrame::ChunkAnimFrame(const ChunkAnimFrame & frm)
 {
 	name = 0;
@@ -911,6 +970,7 @@ ChunkAnimFrame& ChunkAnimFrame::operator=(const ChunkAnimFrame &frm)
 }
 
 
+// ChunkAnimSequence::~ChunkAnimSequence: lets what it holds go.
 ChunkAnimSequence::~ChunkAnimSequence()
 {
 	delete[] name;
@@ -924,6 +984,7 @@ ChunkAnimSequence::~ChunkAnimSequence()
 	delete[] v_normal_list;
 }
 
+// ChunkAnimSequence::ChunkAnimSequence: an empty sequence.
 ChunkAnimSequence::ChunkAnimSequence()
 {
 	SequenceNum = -1;
@@ -939,6 +1000,7 @@ ChunkAnimSequence::ChunkAnimSequence()
 	radius = 0;
 }
 
+// ChunkAnimSequence::ChunkAnimSequence: a copy, with frames of its own.
 ChunkAnimSequence::ChunkAnimSequence(const ChunkAnimSequence & seq)
 {
 	SequenceNum = seq.SequenceNum;
@@ -982,6 +1044,7 @@ ChunkAnimSequence::ChunkAnimSequence(const ChunkAnimSequence & seq)
 	radius = seq.radius;
 }
 
+// ChunkAnimSequence::operator=: makes this sequence a copy of another, with a name, frames and point normals of its own.
 ChunkAnimSequence& ChunkAnimSequence::operator=(const ChunkAnimSequence &seq)
 {
 	delete[] name;
@@ -1102,6 +1165,7 @@ static bool sequence_fits_shape (ChunkAnimSequence const & sequence, ChunkShape 
 	return true;
 }
 
+// ChunkAnimSequence::UpdateNormalsAndExtents: makes the sequence's point normals and its box from its frames and its shape. Every number it goes by is checked first: gives back false, and changes nothing, when the shape or a frame doesn't fit (sequence_fits_shape, chunk_type.cpp). (Changed 2026-12-05 for the AvP port: it gave back nothing, and checked nothing.).
 bool ChunkAnimSequence::UpdateNormalsAndExtents(ChunkShape const * cs,List<int>* poly_not_in_bb)
 {
 	// no shape: nothing to make, and nothing wrong
@@ -1213,7 +1277,7 @@ bool ChunkAnimSequence::UpdateNormalsAndExtents(ChunkShape const * cs,List<int>*
 
 	// A sequence with no point counted in its box, because its frames have no points or all its polygons are left out of the box, has no
 	// size: its box is the single place at its middle, and its radius 0, rather than the starting numbers above, which no box can have.
-	// (Added 2026-11-14 by Melanikus for the AvP port.)
+	// (Added 2026-11-14 for the AvP port.)
 	if (!counted)
 	{
 		max.x = max.y = max.z = 0;
@@ -1224,6 +1288,7 @@ bool ChunkAnimSequence::UpdateNormalsAndExtents(ChunkShape const * cs,List<int>*
 	return true;
 }
 
+// ChunkAnimSequence::DeleteInterpolatedFrames: takes out the frames that were worked out between others.
 void ChunkAnimSequence::DeleteInterpolatedFrames()
 {
 	int NewNumFrames=NumFrames;
@@ -1244,6 +1309,7 @@ void ChunkAnimSequence::DeleteInterpolatedFrames()
 	NumFrames=NewNumFrames;
 }
 
+// ChunkAnimSequence::GenerateInterpolatedFrames: takes out the worked-out frames; the code that made new ones is commented out.
 void ChunkAnimSequence::GenerateInterpolatedFrames(ChunkShape const *cs)
 {
 	DeleteInterpolatedFrames();

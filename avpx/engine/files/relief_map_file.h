@@ -1,4 +1,4 @@
-// What a hand-made relief map's file has to be. Written 2026-11-05 by Melanikus for the AvP port.
+// What a hand-made relief map's file has to be. Written 2026-11-05 for the AvP port.
 //
 // A map is a file from a stranger, so nothing in it is trusted. This is all sums on bytes already in memory, with nothing of the game and no graphics card, so a test can throw
 // anything at it. The game and tools/rimpng both use it, so a map the tool says is good passes the same checks in the game. The game can still go without one, if the level has spent its allowance or the card can't
@@ -30,14 +30,18 @@
 
 #include <string>
 
+// The smallest side, in texels, a relief map may have.
 uint32_t const kReliefMapSmallestSide = 4;
+// The largest side, in texels, a relief map may have.
 uint32_t const kReliefMapLargestSide = 2048;
+// The size of a .dds file's heading: the signature and the description of the picture, 128 bytes.
 uint32_t const kReliefMapDdsHeadingBytes = 128;
 uint32_t const kReliefMapRimDeepPlanes = 24;     // red, then green, then blue, 8 planes each, with no colour table
 
 // No file that passes is longer than this: the largest .dds, or the largest .rim with its colour table, packed as badly as it can be. It's checked before a file is read at all.
 uint64_t const kReliefMapMostFileBytes = 32 * 1024 * 1024;
 
+// Why a relief map's file is refused: too long, shorter than its heading, not a .dds, a wrong heading, not square, a side that is not a power of two or is too small or too large, a wrong format, not a flat picture, wrong smaller copies, or a wrong length.
 enum ReliefMapProblem
 {
 	kMapFine,
@@ -96,16 +100,19 @@ inline char const *ReliefMap_ProblemWords(ReliefMapProblem problem)
 	}
 }
 
+// Reads four bytes as a number stored with its smallest byte first.
 inline uint32_t ReliefMap_Little32(uint8_t const *bytes)
 {
 	return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) | ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
 }
 
+// Reads four bytes as a number stored with its biggest byte first.
 inline uint32_t ReliefMap_Big32(uint8_t const *bytes)
 {
 	return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) | ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];
 }
 
+// Whether a map's width and height can be a relief map's: they are the same, not under the smallest side, not over the largest, and a power of two. Gives what is wrong, or kMapFine.
 inline ReliefMapProblem ReliefMap_CheckSide(uint32_t width, uint32_t height)
 {
 	if (width != height)
@@ -152,6 +159,7 @@ inline uint32_t ReliefMap_DxtRows(uint32_t levelSide)
 	return (levelSide + 3) / 4;
 }
 
+// How many bytes one level of a map stored in DXT blocks takes, for a given side: the blocks along a side, squared, at 16 bytes each.
 inline uint64_t ReliefMap_DxtLevelBytes(uint32_t levelSide)
 {
 	uint64_t const blocks = ReliefMap_DxtRows(levelSide);
@@ -249,6 +257,7 @@ inline ReliefMapProblem ReliefMap_CheckDds(uint8_t const *file, uint64_t fileByt
 
 // ---- name_Normal.rim
 
+// What a relief map's .rim picture says about itself: its side, planes, packing, colour table and the number of colours.
 struct ReliefMapRim
 {
 	uint32_t side;
@@ -520,6 +529,7 @@ inline ReliefMapProblem ReliefMap_DecodeRim(ReliefMapRim const &rim, uint8_t *pi
 
 // ---- The smaller copies of a .rim map. A .dds brings its own.
 
+// Adds one pixel of a map to a sum as an arrow of three numbers from -1 to 1 (each colour minus 128, over 127).
 inline void ReliefMap_AddArrow(uint8_t const *pixel, float *sum)
 {
 	sum[0] += ((float)pixel[2] - 128.0f) / 127.0f;
@@ -527,6 +537,7 @@ inline void ReliefMap_AddArrow(uint8_t const *pixel, float *sum)
 	sum[2] += ((float)pixel[0] - 128.0f) / 127.0f;
 }
 
+// Turns an arrow's number, from -1 to 1, back into a colour from 0 to 255, held to that range.
 inline uint8_t ReliefMap_Number(float value)
 {
 	float const number = 128.0f + 127.0f * value + 0.5f;

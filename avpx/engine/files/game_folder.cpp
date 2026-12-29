@@ -1,4 +1,4 @@
-// See game_folder.h. Written 2026-11-30 by Melanikus (Dietrich) for the AvP port, on Frost's design: a pure decision from the exe's own path, and
+// See game_folder.h. Written 2026-11-30 for the AvP port: a pure decision from the exe's own path, and
 // the one Windows call that acts on it.
 
 #include "game_folder.h"
@@ -7,8 +7,10 @@
 
 #include <vector>
 
+// What this file keeps for itself, out of the names the rest of the program sees.
 namespace
 {
+	// Whether a wide character is a slash or a backslash.
 	bool IsSeparator(wchar_t c)
 	{
 		return c == L'\\' || c == L'/';
@@ -52,6 +54,7 @@ namespace
 	}
 }
 
+// Decides which folder the game reads from, from the program's own path alone: when the program is in a folder named bin and the folder above holds the game's avp_rifs, that folder; otherwise it stays where it was started. A path that is cut off, empty or too long is refused.
 GameFolderChoice GameFolder_Choose(wchar_t const *exePath, size_t written, size_t room, bool (*holdsTheGame)(std::wstring const &folder))
 {
 	GameFolderChoice choice;   // Refused, unless every step below holds
@@ -78,7 +81,7 @@ GameFolderChoice GameFolder_Choose(wchar_t const *exePath, size_t written, size_
 		return choice;
 	}
 
-	// An exe in a drive's own top ("C:\AvPx.exe") has no folder above its own: its folder isn't bin, so it stays (Drake's NIT on 0e6a7360: it
+	// An exe in a drive's own top ("C:\AvPx.exe") has no folder above its own: its folder isn't bin, so it stays (it
 	// was said as "couldn't be read whole", which isn't what happened)
 	if (binCut == std::wstring::npos || !IsBin(path.substr(binCut + 1, exeCut - binCut - 1)))
 	{
@@ -87,7 +90,7 @@ GameFolderChoice GameFolder_Choose(wchar_t const *exePath, size_t written, size_
 	}
 
 	// The folder above bin. A drive's own top keeps its separator, in either form ("C:\", "\\?\C:\"): "C:" alone would be that drive's current
-	// folder, and "\\?\C:" alone names the volume's device, not its top folder (Drake's SHOULD on 0e6a7360)
+	// folder, and "\\?\C:" alone names the volume's device, not its top folder
 	std::wstring above = path.substr(0, binCut);
 
 	if (!above.empty() && above.back() == L':')
@@ -111,6 +114,7 @@ GameFolderChoice GameFolder_Choose(wchar_t const *exePath, size_t written, size_
 	return choice;
 }
 
+// The one line the log gets for a choice: which folder the game reads from, and why.
 std::string GameFolder_Words(GameFolderChoice const &choice)
 {
 	switch (choice.outcome)
@@ -139,8 +143,10 @@ std::string GameFolder_Words(GameFolderChoice const &choice)
 	return "game folder: the folder it was started in";
 }
 
+// What this file keeps for itself, out of the names the rest of the program sees.
 namespace
 {
+	// The words of the choice, kept for the log.
 	std::string logWords;
 
 	// Whether a folder holds the game: its avp_rifs is a folder (the disk is asked; a name past what Windows takes is no)
@@ -161,6 +167,7 @@ namespace
 	}
 }
 
+// First thing the game does: takes the program's own path, decides, and switches the current folder when the decision says so. If Windows refuses the switch, the log says so and the game stays where it was.
 void GameFolder_UseTheExesOwn()
 {
 	// The longest path Windows has, so a real path is never cut off; one that is, is refused (GameFolder_Choose)
@@ -177,6 +184,7 @@ void GameFolder_UseTheExesOwn()
 	logWords = GameFolder_Words(choice);
 }
 
+// The words the choice of folder left for the log, which is opened after the choice is made.
 std::string const &GameFolder_LogWords()
 {
 	return logWords;

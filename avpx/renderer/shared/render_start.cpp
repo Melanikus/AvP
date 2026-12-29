@@ -1,4 +1,7 @@
-// render_start.cpp: see render_start.h. The blocks below were avpx/renderer/direct3d9/d3_func.cpp's InitialiseDirect3D and CreateVolatileResources, moved here (2026-12-15, for the
+// render_start.cpp: what every renderer makes once at the game's start, after the card is ready: the matrices (SetTransforms), the corner layouts (the
+// vertex declarations), every effect by name (a vertex and a pixel shader paired: ShaderManager.cpp) and the shared buffers. A start without one of its six
+// needed effects (main, ortho, decal, particle, the films', the tall text's) stops; any other effect a folder or a card lacks is left out, and what it draws
+// is drawn without it or not at all, each saying so in the log. READ FIRST: RenderStart_Make, at the end. See render_start.h. The blocks below were avpx/renderer/direct3d9/d3_func.cpp's InitialiseDirect3D and CreateVolatileResources, moved here (2026-12-15, for the
 // AvP port) with nothing changed in them but the names of what they ask for: whether the shaders must load is a word given, no longer the run's own Headless, and the
 // size of a corner in each list is sizeof the corner's struct (render_common.h).
 
@@ -13,12 +16,15 @@
 #include "IndexBuffer.h"
 #include "VertexDeclaration.h"
 #include "ShaderManager.h"
+#include "shader_refuse.h"   // -dev -rendershaderrefuse=: a listed name no shader was asked for under is said once the effects are made (added 2026-12-24 for the AvP port)
+#include "logstring.h"
 #include "texture_relief.h"
 #include "echo_sense.h"
 #include "underwater_view.h"
 #include "render_math.h"
 #include "vdb.h"   // ScreenDescriptorBlock
 
+// RenderListInit: makes the render lists (avpx/renderer/shared/d3d_render.cpp).
 extern void RenderListInit();
 
 // The matrices every renderer draws with, worked out from the screen's size and the field of view: the identity, the screen's orthographic one, the game's projection,
@@ -57,6 +63,7 @@ void SetTransforms()
 }
 
 
+// RenderStart_MakeDeclarationsAndEffects: see render_start.h.
 bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool shadersMustLoad)
 {
 	// the matrices first, from the size and the field of view the start has put in d3d
@@ -101,7 +108,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.surfaceSceneDecl->Add(1, VDTYPE_COLOR,  VDMETHOD_DEFAULT, VDUSAGE_COLOR,    0);
 	d3d.surfaceSceneDecl->Create();
 
-	// AvPx's water on the card (Frost, 2026-11-29, a proof): one stream, a corner's place in its tile; water.vsh does the rest
+	// AvPx's water on the card (2026-11-29, a proof): one stream, a corner's place in its tile; water.vsh does the rest
 	d3d.waterDecl = new VertexDeclaration;
 	d3d.waterDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.waterDecl->Create();
@@ -114,13 +121,41 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.waterEdgeDecl->Add(1, VDTYPE_SHORT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
 	d3d.waterEdgeDecl->Create();
 
-	// AvPx's rain in the world on the card (Frost, 2026-11-30, a proof): one stream, a drop's column (x, z, its top, its stop) and its fall (speed,
+	// AvPx's rain in the world on the card (2026-11-30, a proof): one stream, a drop's column (x, z, its top, its stop) and its fall (speed,
 	// phase, rank and corner, slant); rain.vsh does the rest
 	d3d.rainDecl = new VertexDeclaration;
 	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
 	d3d.rainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
 	d3d.rainDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);   // the shut door a drop passes (its stop on it, its slot), its drift in z
 	d3d.rainDecl->Create();
+
+	// the flood, the snow and the bridge strips (the rain and snow proof of concept, 2026-12-22): a corner's place, then u, v, the depth and the layer's number, then which way is downhill
+	d3d.floodSnowDecl = new VertexDeclaration;
+	d3d.floodSnowDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.floodSnowDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.floodSnowDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
+	d3d.floodSnowDecl->Create();
+
+	// the one water surface (2026-12-24): the same corner as stream 0, and beside it as stream 1 what the corner reads of the water's field (flood_snow_view.h
+	// FloodSnowWaterCorner: four names, two shares and the way out of a face, and the corner's kind; waterSurface.vsh's TEXCOORD2, 3 and 4)
+	d3d.waterSurfaceDecl = new VertexDeclaration;
+	d3d.waterSurfaceDecl->Add(0, VDTYPE_FLOAT3, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.waterSurfaceDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.waterSurfaceDecl->Add(0, VDTYPE_FLOAT2, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
+	d3d.waterSurfaceDecl->Add(1, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 2);
+	d3d.waterSurfaceDecl->Add(1, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 3);
+	d3d.waterSurfaceDecl->Add(1, VDTYPE_FLOAT1, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 4);
+	d3d.waterSurfaceDecl->Create();
+
+	// the dusty stream's curtains (2026-12-23): six float4s a corner (flood_snow_draw.cpp CurtainCorner says what each holds)
+	d3d.snowCurtainDecl = new VertexDeclaration;
+	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_POSITION, 0);
+	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 0);
+	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 1);
+	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 2);
+	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 3);
+	d3d.snowCurtainDecl->Add(0, VDTYPE_FLOAT4, VDMETHOD_DEFAULT, VDUSAGE_TEXCOORD, 4);
+	d3d.snowCurtainDecl->Create();
 
 	d3d.surfaceReliefDecl = 0;
 
@@ -196,7 +231,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 #else
 	d3d.tintEffect = d3d.effectSystem->Add("tint", "vertex.vsh", "tint.psh", d3d.mainDecl);   // the level editor's tint pass: the main vertex shader, and a pixel shader that writes the tint; a folder without it draws no tint, and the log says so
 #endif
-	// the normals view's pair (avpx/renderer/shared/debug_view.h, Drake 11-20): the main list's declaration; a folder without them only goes without the view
+	// the normals view's pair (avpx/renderer/shared/debug_view.h, 2026-11-20): the main list's declaration; a folder without them only goes without the view
 	d3d.debugNormalsEffect = d3d.effectSystem->Add("debugNormals", "debugNormals.vsh", "debugNormals.psh", d3d.mainDecl);
 	d3d.orthoEffect = d3d.effectSystem->Add("ortho", "orthoVertex.vsh", "orthoPixel.psh", d3d.orthoDecl);
 	d3d.shoulderLampEffect = d3d.effectSystem->Add("shoulderLamp", "orthoVertex.vsh", "shoulderLamp.psh", d3d.orthoDecl);
@@ -222,8 +257,46 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.lightGunSunEffect = d3d.effectSystem->Add("lightGunSun", "lightGun.vsh", "lightGunSun.psh", d3d.mainDecl);
 	// the look under AvPx's water (added 2026-12-05 for the AvP port): underwater.vsh with underwater.psh; a folder without them goes without it, and the log says so
 	Underwater_LoadEffect();
-	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "pixel.psh", d3d.rainDecl);   // a folder without it: AvPx's rain isn't drawn, and the log says so
-	// AvPx's waterfall sheets on the card (Frost, 2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
+	d3d.floodEffect = d3d.effectSystem->Add("flood", "floodSnowWater.vsh", "floodSnowFlood.psh", d3d.floodSnowDecl);   // a folder without them: the layer isn't drawn, and the log says so
+	d3d.groundSnowEffect = d3d.effectSystem->Add("groundsnow", "floodSnowGround.vsh", "floodSnowSnow.psh", d3d.floodSnowDecl);
+	d3d.waterSurfaceEffect = d3d.effectSystem->Add("watersurface", "waterSurface.vsh", "waterSurface.psh", d3d.waterSurfaceDecl);   // the one water surface (a folder without them: the grounds a sheet are drawn, as before)
+	d3d.drapeEffect = d3d.effectSystem->Add("drape", "floodSnowCornice.vsh", "floodSnowCornice.psh", d3d.floodSnowDecl);   // the snow's cornice over a roof's edge
+	d3d.ballsEffect = d3d.effectSystem->Add("snowballs", "floodSnowBalls.vsh", "floodSnowBalls.psh", d3d.floodSnowDecl);   // the snow's balls along the edges (avpx_snow_balls.h)
+	d3d.skyVolumeEffect = d3d.effectSystem->Add("skyvolume", "floodSnowVolume.vsh", "floodSnowVolume.psh", d3d.floodSnowDecl);   // the sky's shadow volumes, for the snow's cover by the stencil (snow_cover.h)
+	d3d.wallSnowEffect = d3d.effectSystem->Add("wallsnow", "floodSnowWall.vsh", "floodSnowWall.psh", d3d.floodSnowDecl);   // the side snow on the walls (flood_snow_walls.h)
+#ifdef USE_D3D9
+	d3d.heightFogEffect = d3d.effectSystem->Add("heightfog", "shadowBlur.vsh", "floodSnowFog.psh", d3d.mainDecl);   // the height fog (height_fog.h): one rectangle over the screen, as the light passes draw
+#else
+	d3d.heightFogEffect = kNullEffectID;   // Direct3D 9 draws the fog alone, for now (it reads the frame's depth as a picture, INTZ)
+#endif
+	// the snow's build-up on the card (snow_card_draw.cpp): passes over pictures a texel a cell, drawn as one rectangle as the light passes are; a folder or a
+	// card without them: the build-up stays on the processor, and the log says so
+	d3d.snowCardFallEffect = d3d.effectSystem->Add("snowCardFall", "shadowBlur.vsh", "snowCardFall.psh", d3d.mainDecl);
+	d3d.snowCardLipsEffect = d3d.effectSystem->Add("snowCardLips", "shadowBlur.vsh", "snowCardLips.psh", d3d.mainDecl);
+	d3d.snowCardReadEffect = d3d.effectSystem->Add("snowCardRead", "shadowBlur.vsh", "snowCardRead.psh", d3d.mainDecl);
+	d3d.snowCardSeedEffect = d3d.effectSystem->Add("snowCardSeed", "shadowBlur.vsh", "snowCardSeed.psh", d3d.mainDecl);
+	d3d.snowCardCheckEffect = d3d.effectSystem->Add("snowCardCheck", "shadowBlur.vsh", "snowCardCheck.psh", d3d.mainDecl);
+	d3d.snowCardTrailEffect = d3d.effectSystem->Add("snowCardTrail", "shadowBlur.vsh", "snowCardTrail.psh", d3d.mainDecl);
+	// (the snow shed over each lip in a step, for the dusty stream; a folder or card without it: no stream, the build-up the same)
+	d3d.snowCardFluxEffect = d3d.effectSystem->Add("snowCardFlux", "shadowBlur.vsh", "snowCardFlux.psh", d3d.mainDecl);
+	d3d.snowCardWavesEffect = d3d.effectSystem->Add("snowCardWaves", "shadowBlur.vsh", "snowCardWaves.psh", d3d.mainDecl);
+	d3d.snowCardShedEffect = d3d.effectSystem->Add("snowCardShed", "shadowBlur.vsh", "snowCardShed.psh", d3d.mainDecl);
+	d3d.snowCardDoorsEffect = d3d.effectSystem->Add("snowCardDoors", "shadowBlur.vsh", "snowCardDoors.psh", d3d.mainDecl);   // a folder without it: an open door's water stays on its faces
+	d3d.snowCardTapsEffect = d3d.effectSystem->Add("snowCardTaps", "shadowBlur.vsh", "snowCardTaps.psh", d3d.mainDecl);   // a folder without it: a water source pours nothing and a drain takes nothing, and the log says so
+	d3d.snowCardPairsEffect = d3d.effectSystem->Add("snowCardPairs", "shadowBlur.vsh", "snowCardPairs.psh", d3d.mainDecl);   // a folder without it: the water's flux is refused, as without snowCardFlux.psh
+	d3d.snowCardFlowEffect = d3d.effectSystem->Add("snowCardFlow", "shadowBlur.vsh", "snowCardFlow.psh", d3d.mainDecl);   // a folder without it: the water is drawn all still, and the log says so
+	// the dusty stream's curtains over the lips (flood_snow_draw.cpp THE DUSTY STREAM); a folder without them: no stream, and the log says so
+	d3d.snowCurtainEffect = d3d.effectSystem->Add("snowCurtain", "floodSnowCurtain.vsh", "floodSnowCurtain.psh", d3d.snowCurtainDecl);
+	d3d.waterColumnEffect = d3d.effectSystem->Add("waterColumn", "floodSnowColumn.vsh", "floodSnowColumn.psh", d3d.waterDecl);   // a folder without them: a source still pours, its falling column is not drawn
+	d3d.waterSinkEffect = d3d.effectSystem->Add("waterSink", "floodSnowSink.vsh", "floodSnowSink.psh", d3d.waterDecl);   // a folder without them: a drain still takes, its funnel is not drawn
+	d3d.waterRingsEffect = d3d.effectSystem->Add("waterRings", "floodSnowSink.vsh", "floodSnowRings.psh", d3d.waterDecl);   // a folder without them: a column still falls, no rings run from where it lands
+	d3d.waterSprayEffect = d3d.effectSystem->Add("waterSpray", "floodSnowSpray.vsh", "floodSnowSpray.psh", d3d.rainDecl);   // a folder without them: a column still falls, no spray where it strikes
+	d3d.waterSinkSprayEffect = d3d.effectSystem->Add("waterSinkSpray", "floodSnowSinkSpray.vsh", "floodSnowSpray.psh", d3d.rainDecl);   // a folder without them: a drain's funnel is still drawn, no spray round its mouth
+	d3d.stripEffect = d3d.effectSystem->Add("strip", "floodSnow.vsh", "floodSnowStrip.psh", d3d.floodSnowDecl);
+	d3d.rainEffect = d3d.effectSystem->Add("rain", "rain.vsh", "rain.psh", d3d.rainDecl);   // a folder without them: AvPx's rain isn't drawn, and the log says so
+	// and the snow, the same buffer drawn as flakes (the rain and snow proof of concept, 2026-12-22); a folder without them: no snow is drawn, and the log says so
+	d3d.snowEffect = d3d.effectSystem->Add("snow", "snow.vsh", "snow.psh", d3d.rainDecl);
+	// AvPx's waterfall sheets on the card (2026-12-01): the water's layout, one stream of a corner's (c, r); a folder without it: no sheet is drawn, and the log says so
 	d3d.fallEffect = d3d.effectSystem->Add("waterfall", "waterfall.vsh", "pixel.psh", d3d.waterDecl);
 	d3d.surfaceSceneReplayEffect = d3d.effectSystem->Add("surfaceSceneReplay", "surfaceSceneReplay.vsh", "surfaceSceneCompare.psh", d3d.surfaceDecl);
 	d3d.surfaceStaticReliefEffect = kNullEffectID;
@@ -276,6 +349,21 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.sunDepthEffect = d3d.effectSystem->Add("sunDepth", "sunDepth.vsh", "sunDepth.psh", d3d.surfaceStaticDecl);
 	d3d.shadowBlurEffect = d3d.effectSystem->Add("shadowBlur", "shadowBlur.vsh", "shadowBlur.psh", d3d.mainDecl);
 
+	// -dev -rendershaderrefuse= (shader_refuse.h): every effect has now been made, and each shader of this game asked the list for its name as it was made. A name on the list
+	// that nothing asked for is not the name of a shader this game makes (a misspelling, most likely), so refusing it did nothing: said once, in the log. A run with no
+	// screen makes no shader, so asks nothing, and says nothing
+	if (shadersMustLoad)
+	{
+		ShaderRefuseList const &refused = ShaderRefuse_Asked();
+		int places[kMostShaderRefuseNames];
+		int const never = ShaderRefuse_NeverAsked(refused, places);
+
+		for (int i = 0; i < never; i++)
+		{
+			LogString(std::string("shader refuse: ") + refused.names[places[i]] + " was never asked of the card: no shader of this game has that name (or no effect asked for it), so refusing it did nothing");
+		}
+	}
+
 	// we should bail out if the shaders can't be loaded (a run with no screen has none, and draws nothing: -renderheadless)
 	if (shadersMustLoad && ((d3d.mainEffect  == kNullShaderID)    ||
 		(d3d.orthoEffect == kNullShaderID)    ||
@@ -290,6 +378,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	return true;
 }
 
+// RenderStart_MakeTheBuffers: see render_start.h.
 void RenderStart_MakeTheBuffers(void (*afterTheMainVertexBuffer)(void))
 {
 	// main
@@ -328,6 +417,7 @@ void RenderStart_MakeTheBuffers(void (*afterTheMainVertexBuffer)(void))
 	d3d.decalIB->Create(12288 * 2, USAGE_DYNAMIC);
 }
 
+// RenderStart_Make: see render_start.h.
 bool RenderStart_Make(void (*makeThePictures)(void), bool shadersMustLoad)
 {
 	if (!RenderStart_MakeDeclarationsAndEffects(makeThePictures, shadersMustLoad))

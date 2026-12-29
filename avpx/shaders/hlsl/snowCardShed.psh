@@ -1,0 +1,35 @@
+// snowCardShed.psh: THE SNOW SHED OVER EACH LIP'S EDGE IN A STEP, as a flow (mm a second), for the dusty stream. Written 2026-12-22 for the AvP port (the
+// rain and snow proof of concept).
+//
+// The cells drip onto the next layer, the stream stronger the more of them are passed over. A lip's high cell holds its hold
+// at most; what is past it after the step's fall falls off over the edge (snowCardLips.psh, the very same sum). That amount, over the step's seconds, is
+// the stream's flow at that lip: the curtain (floodSnowCurtain.vsh) reads it, so the stream is as thick as the snow crossing the edge, and none falls where
+// none is shed. Drawn right after the lips, while the step's fall is still in the picture it reads. 0 for every cell that is no lip's high cell.
+// FOR WATER THIS IS THE OLDER WAY: the one step (snowCardFlux.psh, its sends added up in snowCardFall.psh) is to move all the water between cells, and this
+// pass, with the lips', is then to go for water. At this head it still runs for water, for the drops the step does not take (two cells under the sky further apart in
+// height than the step's limit, Weigh.w there). For snow it is the only way snow leaves a lip.
+
+#include "snowCard.fxh"
+
+sampler2D Fallen : register(s0);   // the snow after this step's fall and spread, mm, a texel a cell (before the lips took their share)
+sampler2D Lips   : register(s1);   // r: the cell's hold when it is a lip's high cell, else -1; WATER: the number of its low cell (snowCardLips.psh says the rest)
+sampler2D Cells  : register(s2);   // a: each cell's ground y (water reads it)
+float4 Rate      : register(c1);   // x: 1 over the step's seconds; y: 1 for WATER (card_material.h): shed by the two cells' surfaces, the very sum of snowCardLips.psh
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 cell = floor(pixel);   // the cell's texel in the tall picture (snowCard.fxh)
+    float4 at = AtTexel(cell);
+    float hold = tex2Dlod(Lips, at).r;
+    float shed = hold >= 0.0f ? max(0.0f, tex2Dlod(Fallen, at).r - hold) : 0.0f;
+
+    if (Rate.y > 0.5f && hold >= 0.0f)
+    {
+        float2 lowCell = TexelNamed(hold);
+        float4 low = AtTexel(lowCell);
+        shed = !IsNamed(hold, lowCell) ? 0.0f : WaterOverLip(tex2Dlod(Cells, at).a, tex2Dlod(Fallen, at).r, tex2Dlod(Cells, low).a, tex2Dlod(Fallen, low).r, SideBySide(cell, lowCell));
+    }
+
+    float flow = shed * Rate.x;
+    return float4(Sound(flow), 0.0f, 0.0f, 0.0f);   // (a value that is no number reads as none: snowSound.fxh)
+}

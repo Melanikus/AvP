@@ -1,9 +1,9 @@
-// A SHIP IN THE SKY (3dc/ship_record.h; 3dc/sun_light.cpp, DrawTheShips; the corners are moved by lightSkyShip.vsh). Written 2026-12-14
-// for the AvP port.
+// lightSkyShip.psh: A SHIP IN THE SKY (avpx/game/weather-water/ship_record.h; avpx/game/weather-water/sun_light.cpp, DrawTheShips; the corners are moved by
+// lightSkyShip.vsh): a ship's model, seen far off over the sky. Without it a system's ships would not be seen. READ FIRST: the register
+// list just below.
 //
 // Each pixel of the ship's model gives its own picture's colour, lit by the star the system's sun is, from the way the sun is from the ship,
-// as the sky's planets and moons are lit (skyBodyLook.fxh BodyLook; changed 2026-12-14, asked that day: "I want the ship lit like the
-// planets"): in the star's colour, the side facing it lit and the other keeping a fiftieth of the light, the line between them soft.
+// as the sky's planets and moons are lit (skyBodyLook.fxh BodyLook): in the star's colour, the side facing it lit and the other keeping a fiftieth of the light, the line between them soft.
 // It is drawn only where the eye sees the sky: on a pixel where nothing of the level was drawn (the frame's colours, alpha under a half, as
 // the bodies of the sky are, skyBody.fxh), above the horizon, and not behind the body it goes round when it is farther than that body.
 // BY DAY the air between the eye and the ship glows, as it does in front of the sky's bodies (lightSkyBody.psh, kDayHides): the ship hides
@@ -17,14 +17,22 @@
 //   c3: .xyz the sky's up, in the camera's space
 //   c4: .xyz the way to the body it goes round, in the camera's space; .w the cosine of that body's half-width on the sky, or 2 while the
 //       ship is nearer than it (no pixel then is behind it)
+// Written 2026-12-14 for the AvP port.
 
+// Colours: the frame's colours (lightShapes.fxh's Colours): an alpha of 1 where the level was drawn, 0 where the sky shows.
 sampler2D Colours : register(s2);
+// Picture: the ship's own picture, its colours from its palette, repeated past its edges.
 sampler2D Picture : register(s3);
 
+// Frame: c0.xy is one pixel of the frame's pictures, as a distance on them.
 float4 Frame   : register(c0);
+// SunWay: c1.xyz is the way to the sun from the ship, in the camera's space; .w how much of the light the ship's dark side keeps.
 float4 SunWay  : register(c1);
+// SunLight: c2.rgb is the sun's colour, 0 to 1; .w how much of the day's sky lies in front of the ship, 0 at night to 1 by day.
 float4 SunLight: register(c2);
+// SkyUp: c3.xyz is the sky's up, in the camera's space.
 float4 SkyUp   : register(c3);
+// Parent: c4.xyz is the way to the body the ship goes round; .w the cosine of that body's half-width on the sky, or 2 while the ship is nearer than it.
 float4 Parent  : register(c4);
 
 // how wide the line between the lit side and the dark one is, as the sky's planets have it (skyBodyLook.fxh kLineSoft)
@@ -33,6 +41,7 @@ static const float kLineSoft = 0.30f;
 // a face seen edge-on is dimmer than one seen square, as a planet's rim is dimmer than its middle (skyBodyLook.fxh kRimDimmer)
 static const float kRimDimmer = 0.35f;
 
+// What the pixel shader takes in: from the vertex half, or for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
 {
     float2 Texture : TEXCOORD0;
@@ -40,6 +49,7 @@ struct PS_INPUT
     float3 Look    : TEXCOORD2;
 };
 
+// ps_main: Draws a ship's model over the sky, lit by the system's star as the planets are (lit side, soft line, dimmer rim), hidden below the horizon, behind the level and behind the body it goes round.
 float4 ps_main(in PS_INPUT In, float2 screenPlace : VPOS) : COLOR0
 {
     // only on the sky: where nothing of the level was drawn (half a pixel on, as a picture's pixels are read at their middles)

@@ -958,6 +958,44 @@ static void Deterministic()
 	Check(same, "the lines, the buckets, the calm and the rooms (with a shut door, a module and a gap)");
 }
 
+// PLACES THAT ARE NO NUMBER, AND ENDLESS ONES (2026-12-24): every place lookup fed each, read through a volatile so the compiler can't settle the
+// answers beforehand. This test is built with the game's release flags (/O2 /fp:fast): under them a number compared with itself is taken as "the
+// same" whatever it is, and four of these lookups, guarded that way, read past their maps when handed a number that is none
+static void PlacesThatAreNoNumber()
+{
+	puts("places that are no number, and endless ones");
+	unsigned long long const noNumberBits = 0x7FF8000000000000ull;
+	double noNumber = 0.0;
+	memcpy(&noNumber, &noNumberBits, sizeof(noNumber));
+	volatile double const held[3] = { noNumber, HUGE_VAL, -HUGE_VAL };
+	char const *const names[3] = { "a number that is none", "an endless one", "an endless one below nothing" };
+	std::vector<AlienWaysPolygon> const walls = { Wall(2000, 0, 2000, 3000, -2000, 1000, 1.0f, 0.0f) };
+	AvPxWaterCut cut;
+	AvPxWaterCut_Make(walls, Pool(), &cut);
+	AvPxWaterCalm calm;
+	AvPxWaterCalm_Make(walls, Pool(), -3000, &calm);
+	AvPxWaterRooms rooms;
+	AvPxWaterRooms_Make(cut, Pool(), &rooms);
+	Check(cut.bucket > 0 && calm.cell > 0 && rooms.cornersX > 0, "a cut, a calm and rooms of one wall across the pool, to ask");
+
+	for (int k = 0; k < 3; k++)
+	{
+		double const v = held[k];
+		std::string const what = std::string(names[k]) + ": ";
+		AvPxWaterNearest n;
+		Check(!AvPxWaterCut_Nearest(cut, v, 1000.0, &n), what + "the nearest line to it: none");
+		double const calmAt = AvPxWaterCalm_At(calm, v, 1000.0);
+		Check(k == 0 ? Near(calmAt, 1.0) : (calmAt >= 0.0 && calmAt <= 1.0), what + "the calm at it: " + (k == 0 ? "open, 1" : "its nearest edge's, 0 to 1"));
+		int const room = AvPxWaterRooms_At(rooms, Pool(), v, 1000.0);
+		Check(k == 0 ? room == 0 : (room >= 0 && room <= kAvPxWaterRoomOutside), what + "the room at it: " + (k == 0 ? "0" : "a corner's, held inside the corners"));
+		Check(AvPxWaterCut_AnyWithin(cut, v, 0.0, 1000.0, 1000.0, 100.0) || k == 2, what + "a tile's corner: any line within, as it can't be sure");
+		int const uniform = AvPxWaterCalm_Uniform(calm, v, 0.0, 1000.0, 1000.0);
+		Check(k == 2 ? (uniform >= -1 && uniform <= 255) : uniform == -1, what + "the calm a tile with that corner reads: " + (k == 2 ? "-1 to 255" : "-1"));
+		int const one = AvPxWaterRooms_One(rooms, Pool(), v, 0.0, 1000.0, 1000.0);
+		Check(k == 2 ? (one >= -1 && one <= kAvPxWaterRoomOutside) : one == -1, what + "the room a tile with that corner reads: " + (k == 2 ? "-1 or a room" : "-1"));
+	}
+}
+
 int main()
 {
 	OneWall();
@@ -976,6 +1014,7 @@ int main()
 	Modules();
 	Tiles();
 	Hostile();
+	PlacesThatAreNoNumber();
 	Deterministic();
 
 	printf("\n%d checks, %d failed\n", checksMade, checksFailed);

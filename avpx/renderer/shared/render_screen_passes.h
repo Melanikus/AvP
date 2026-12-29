@@ -27,12 +27,14 @@ void *RenderSeam_Target(int target);
 // drawn on before, and leaves no stage reading a pass's picture. Direct3D 9's passes do the same with a state block. Keep says false when it
 // can't, and then the passes are not drawn.
 bool RenderSeam_KeepTheCard();
+// RenderSeam_PutBackTheCard: puts back what RenderSeam_KeepTheCard kept.
 void RenderSeam_PutBackTheCard();
 
 // THE LIGHT TOTAL (pixel_lights.cpp's totalTexture): the target that LightPasses_DrawTotal adds every light up in, at this size. It is made the
 // first time it's asked for, and made again when the size changes. 0 when it can't be made: the log says why, and it isn't tried again at that
 // size. RenderSeam_ForgetTheLightTotal gives it back, at the renderer's end.
 int RenderSeam_LightTotal(int width, int height);
+// RenderSeam_ForgetTheLightTotal: gives the light total's picture back (see above).
 void RenderSeam_ForgetTheLightTotal();
 
 // A BLACK HOLE'S PICTURES (pixel_lights.cpp's frameNow and HoleGasPicture; added 2026-12-15 for the AvP port), for light_passes.cpp's sun pass
@@ -44,7 +46,9 @@ void RenderSeam_ForgetTheLightTotal();
 //   gas when the whole one can't be made.
 // RenderSeam_ForgetThePassPictures gives both back, at the renderer's end.
 void *RenderSeam_FrameCopy(unsigned int width, unsigned int height);
+// RenderSeam_HoleGasPicture: the black hole's gas picture (see above).
 void *RenderSeam_HoleGasPicture();
+// RenderSeam_ForgetThePassPictures: gives the passes' pictures back (see above).
 void RenderSeam_ForgetThePassPictures();
 
 // THE PULSAR'S OWN PICTURE (pixel_lights.cpp's bodyPicture; added 2026-12-15 for the AvP port), for the pulsar's own lens (sun_light.cpp, THE
@@ -57,6 +61,7 @@ void RenderSeam_ForgetThePassPictures();
 //   (ScreenPicture); 0 when no Begin came before it.
 // RenderSeam_ForgetThePassPictures gives it back with the two above, at the renderer's end.
 bool RenderSeam_BodyPictureBegin(unsigned int width, unsigned int height);
+// RenderSeam_BodyPictureEnd: ends the pulsar's own picture and gives it (see above).
 void *RenderSeam_BodyPictureEnd();
 
 // THE LEVEL EDITOR'S SKY (d3d_render.cpp DrawTheSkyBehindTheEditor; added 2026-12-19 for the AvP port). The editor draws its views with the
@@ -77,7 +82,9 @@ void *RenderSeam_EditorDrawnPictures(unsigned int width, unsigned int height, vo
 // - RenderSeam_ScreenGamePictureWithCopies: one of the game's own pictures, smooth, repeated across and held at its top and bottom, read through its
 //   smaller copies, blended (Direct3D's MIPFILTER LINEAR): a sky body's picture and its clouds', round its globe, as pixel_lights.cpp reads them.
 void RenderSeam_ScreenPictureAs(uint32_t stage, void *picture, bool smooth, bool repeatedAcross, bool repeatedDown);
+// RenderSeam_ScreenGamePicture: one of the game's own pictures on a stage for the next rectangle, read as asked (see above).
 void RenderSeam_ScreenGamePicture(uint32_t stage, texID_t picture, bool smooth, bool repeatedAcross, bool repeatedDown);
+// RenderSeam_ScreenGamePictureWithCopies: the same, read through its smaller copies (see above).
 void RenderSeam_ScreenGamePictureWithCopies(uint32_t stage, texID_t picture);
 
 // The next rectangle is put IN PLACE of what is drawn there as far as its alpha says: its colour, plus what was there times one less its
@@ -95,7 +102,9 @@ void RenderSeam_ScreenAddsColourOnly();
 // - whether the pictures in it were drawn on this frame (surfacePicturesAreFromThisFrame);
 // - a shadow's soft edge, the two numbers ToyAddLight gives Direct3D 9's pass: how wide, in pixels up close, and how far away it stays that wide.
 int ToyShadows_SurfacePicturesGL();
+// ToyShadows_SurfacePicturesAreFromThisFrame: whether the surface pictures were drawn this frame (see above).
 bool ToyShadows_SurfacePicturesAreFromThisFrame();
+// ToyShadows_SoftEdge: a shadow's soft edge (see above).
 void ToyShadows_SoftEdge(float *width, float *staysWideTo);
 
 #endif   // RENDER_SCREEN_PASSES_H

@@ -36,6 +36,18 @@
 
 typedef std::array<float, 4> ListingNumbers;
 
+// Whether a number is none (not a number), TOLD BY ITS BITS. A test may be built with the compiler's fast rules for numbers (/fp:fast, as the game is), under
+// which "a != a" is folded away and "a >= b" may be turned into "not a < b": with a none in it, a comparison then answers whatever the compiler likes. This
+// runner exists to say what the card's code does WITH a none, so every comparison below asks this first and gives a none the answer the card's rules give:
+// less than, not less than, more than and equal are all false of a none
+inline bool ListingIsNone(float value)
+{
+	unsigned bits = 0;
+
+	memcpy(&bits, &value, sizeof(bits));
+	return (bits & 0x7F800000u) == 0x7F800000u && (bits & 0x007FFFFFu) != 0u;
+}
+
 // One thing an instruction reads or writes: a register, which of its four places in which order, and whether it is taken as its size and with its sign turned
 struct ListingOperand
 {
@@ -426,7 +438,10 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 			read(op.src[0], a);
 			read(op.src[1], b);
 
-			bool const taken = op.test == "lt" ? a[0] < b[0] : op.test == "ge" ? a[0] >= b[0] : op.test == "gt" ? a[0] > b[0] : op.test == "le" ? a[0] <= b[0] : op.test == "eq" ? a[0] == b[0] : a[0] != b[0];
+			// (with a none on either side only "not equal" is true: ListingIsNone says why it is asked)
+			bool const aNone = ListingIsNone(a[0]) || ListingIsNone(b[0]);
+			bool const taken = aNone ? op.test == "ne"
+				: (op.test == "lt" ? a[0] < b[0] : op.test == "ge" ? a[0] >= b[0] : op.test == "gt" ? a[0] > b[0] : op.test == "le" ? a[0] <= b[0] : op.test == "eq" ? a[0] == b[0] : a[0] != b[0]);
 
 			if (!taken)
 			{
@@ -466,7 +481,7 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 			float asked[4];
 			read(op.src[0], asked);
 
-			if (asked[0] < 0.0f || asked[1] < 0.0f || asked[2] < 0.0f || asked[3] < 0.0f)
+			if ((!ListingIsNone(asked[0]) && asked[0] < 0.0f) || (!ListingIsNone(asked[1]) && asked[1] < 0.0f) || (!ListingIsNone(asked[2]) && asked[2] < 0.0f) || (!ListingIsNone(asked[3]) && asked[3] < 0.0f))
 			{
 				r["killed"] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 1.0f };
 			}
@@ -549,7 +564,7 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 			for (int i = 0; i < 4; i++)
 			{
 				float const a = s[0][i], b = s[1][i], c = s[2][i];
-				bool const aIsNone = a != a, bIsNone = b != b;
+				bool const aIsNone = ListingIsNone(a), bIsNone = ListingIsNone(b);
 				// min and max: with a none among the two, the other number (or none, by the harder reading); the same whichever of the two it is
 				float const none = std::numeric_limits<float>::quiet_NaN(), greater = (aIsNone || bIsNone) ? (noneSpreads ? none : (aIsNone ? b : a)) : (a >= b ? a : b),
 					lesser = (aIsNone || bIsNone) ? (noneSpreads ? none : (aIsNone ? b : a)) : (a < b ? a : b);
@@ -558,7 +573,7 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 					: op.name == "mad" ? a * b + c : op.name == "max" ? greater
 					: op.name == "min" ? lesser : op.name == "frc" ? a - floorf(a) : op.name == "rcp" ? (a == 0.0f ? most : 1.0f / a)
 					: op.name == "rsq" ? (a == 0.0f ? most : 1.0f / sqrtf(fabsf(a))) : op.name == "pow" ? powf(fabsf(a), b) : op.name == "log" ? (a == 0.0f ? -most : log2f(fabsf(a))) : op.name == "exp" ? powf(2.0f, a)
-					: op.name == "sge" ? (a >= b ? 1.0f : 0.0f) : op.name == "slt" ? (a < b ? 1.0f : 0.0f) : op.name == "cmp" ? (a >= 0.0f ? b : c)
+					: op.name == "sge" ? ((!aIsNone && !bIsNone && a >= b) ? 1.0f : 0.0f) : op.name == "slt" ? ((!aIsNone && !bIsNone && a < b) ? 1.0f : 0.0f) : op.name == "cmp" ? ((!aIsNone && a >= 0.0f) ? b : c)
 					: /* lrp */ a * (b - c) + c;
 			}
 		}
@@ -569,7 +584,7 @@ inline bool ShaderListing_Run(ShaderListing const &listing, std::map<std::string
 		{
 			if (op.dst.writes[i])
 			{
-				out[(size_t)i] = op.saturate ? (v[i] != v[i] ? 0.0f : (v[i] < 0.0f ? 0.0f : (v[i] > 1.0f ? 1.0f : v[i]))) : v[i];
+				out[(size_t)i] = op.saturate ? (ListingIsNone(v[i]) ? 0.0f : (v[i] < 0.0f ? 0.0f : (v[i] > 1.0f ? 1.0f : v[i]))) : v[i];
 			}
 		}
 	}

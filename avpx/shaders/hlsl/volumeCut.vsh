@@ -1,4 +1,5 @@
-// Finishes a kept shadow prism's corner each frame, the same way the prisms built each frame are made. See 3dc/shadow_volumes_card.cpp for why.
+// volumeCut.vsh: finishes a kept shadow prism's corner each frame, the same way the prisms built each frame are made. Without it a kept prism would drift
+// from the wall it belongs to as the camera moves. See avpx/renderer/direct3d9/shadow_volumes_card.cpp for why.
 //
 // The game cuts every corner of the walls it draws down to a whole number, towards zero, in the view's numbers. So a wall on screen isn't quite where
 // the world says it is, by up to a unit along each direction, and by a different amount as the camera moves. A prism's near end has to stay in step with
@@ -26,6 +27,7 @@ float3 RayTo(float3 place)
 // Type: Vertex shader
 // Desc: Puts a kept prism's corner where a prism made this frame would have it. A prism only marks the stencil, so it has no colour.
 
+// vs_main: Finishes each corner of a kept shadow prism every frame: the game's own cut to whole numbers, then the ray from the light, near end just past the corner and far end far along it, so the prism stays in step with its wall.
 float4 vs_main(float4 Corner : POSITION) : POSITION
 {
     float4 world = float4(Corner.xyz, 1.0f);

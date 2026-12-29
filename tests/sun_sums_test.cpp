@@ -2902,8 +2902,25 @@ static void TestTheSkyReadsTheAirInUse()
 		"a star system put on sets the home's air from the body the map stands on, and one taken off clears it");
 }
 
+// A CLOUD TURN OF A NUMBER THAT IS NONE, OR AN ENDLESS ONE, is 0 (2026-12-24), as CloudTurnOf's comment says. This test is built with the game's
+// release flags (/O2 /fp:fast), under which the old guard, the count of rounds compared with itself, let a number that is none through; an endless
+// count gave one too, by any flags
+static void TestACloudTurnOfNoNumber()
+{
+	puts("a cloud turn of a wind that is no number, or endless");
+	unsigned long long const noNumberBits = 0x7FF8000000000000ull;
+	double noNumber = 0.0;
+	memcpy(&noNumber, &noNumberBits, sizeof(noNumber));
+	volatile double const held[2] = { noNumber, HUGE_VAL };
+	Check(SunSums::CloudTurnOf(held[0], 1.0, 10.0) == 0.0f, "a wind that is no number turns the clouds by 0");
+	Check(SunSums::CloudTurnOf(held[1], 1.0, 10.0) == 0.0f, "and so does an endless one");
+	float const turn = SunSums::CloudTurnOf(10.0, 1.0, 10.0);
+	Check(turn >= 0.0f && turn < 1.0f, "an ordinary wind turns them by a share of a round");
+}
+
 int main()
 {
+	TestACloudTurnOfNoNumber();
 	TestTheFlashingIsSlowEnough();
 	TestOneFlashATurn();
 	TestTheShowsPulsarsAreUnderTheLimit();

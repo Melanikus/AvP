@@ -1,4 +1,4 @@
-// The things in a level that only happen on one machine, and have to reach all of them. Written 2026-11-06 by Melanikus for the AvP port.
+// The things in a level that only happen on one machine, and have to reach all of them. Written 2026-11-06 for the AvP port.
 //
 // WHY: a level is a chain of objects telling each other what to do. A press, a walk into a trigger and a destroyed object already run on every machine, so their chains do too. But picking up an item happens on one machine, and an NPC runs on the host alone, so a door waiting on either of them would only open on that machine.
 //
@@ -12,12 +12,14 @@
 
 #include <string.h>
 
+// The room for an object's name, and the most events a level keeps.
 enum
 {
 	kLevelEventNameLength = 8,   // the same as SB_NAME_LENGTH
 	kMostLevelEvents = 512       // the stock levels have 78 NPC death targets and 2 items at most in all 32 together. A level with more just has the rest stay on one machine
 };
 
+// One thing that happens on one machine: the object that sets it off, the one it tells and what it asks, whether a client may ask for it (an item), where it is, and whether it has happened.
 struct LevelEvent
 {
 	char source[kLevelEventNameLength];
@@ -29,6 +31,7 @@ struct LevelEvent
 	bool happened;
 };
 
+// Every such thing in the level, as this machine wrote it down when the level loaded.
 struct LevelEventList
 {
 	LevelEvent events[kMostLevelEvents];
@@ -49,6 +52,7 @@ inline void LevelEvents_NameAsText(const char *name, char *text)
 	text[kLevelEventNameLength * 2] = '\0';
 }
 
+// The list is empty, for a new level.
 inline void LevelEvents_Empty(LevelEventList *list)
 {
 	list->count = 0;
@@ -103,6 +107,7 @@ enum
 	kLevelEventMostDistanceToAsk = 10000   // 10 metres
 };
 
+// Whether a player at x, y and z is near enough to have reached the thing: within kLevelEventMostDistanceToAsk each way; never for one with no place.
 inline bool LevelEvents_IsNear(const LevelEvent *event, int x, int y, int z)
 {
 	if (!event->hasPlace)

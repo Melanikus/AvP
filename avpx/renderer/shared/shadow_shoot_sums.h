@@ -1,4 +1,4 @@
-// The sums behind the shoot tool, -shadowshoot. Written 2026-11-04 by Melanikus for the AvP port. These are only used by shadow_shoot.cpp.
+// The sums behind the shoot tool, -shadowshoot. Written 2026-11-04 for the AvP port. These are only used by shadow_shoot.cpp.
 //
 // They're in a file of their own, touching nothing of the game's or the graphics card's, so that a test can run them with neither: tests/shadow_shoot_test.cpp.
 //
@@ -15,6 +15,7 @@
 
 #include <math.h>
 
+// ShootRay: the ray shot through one pixel, as how far across and up it goes for each unit ahead.
 struct ShootRay
 {
 	double across;
@@ -137,6 +138,7 @@ enum ShootPrismPart
 	kShootSide
 };
 
+// Shoot_CornersOfPrism: how many corners ToyAddPrism writes for a polygon of that many corners: both caps and two triangles a side.
 inline int Shoot_CornersOfPrism(int polygonCorners)
 {
 	return ((polygonCorners - 2) * 2 + polygonCorners * 2) * 3;
@@ -168,6 +170,7 @@ inline void Shoot_WorldToList(const float *view, const float *world, float *onLi
 	onList[2] =  (world[0] * view[8] + world[1] * view[9] + world[2] * view[10] + view[11]);
 }
 
+// Shoot_RayFromLight: the way from the light to a place, one unit long (a place at the light gives a way of length held off 0).
 inline void Shoot_RayFromLight(const float *place, const float *light, float *ray)
 {
 	float const x = place[0] - light[0], y = place[1] - light[1], z = place[2] - light[2];
@@ -179,7 +182,7 @@ inline void Shoot_RayFromLight(const float *place, const float *light, float *ra
 	ray[2] = z / length;
 }
 
-// What shaders/volumeCut.vsh does with one corner, step by step, in numbers of the same size, so that this lands where the card put it. If that shader changes, this has to change
+// What avpx/shaders/hlsl/volumeCut.vsh does with one corner, step by step, in numbers of the same size, so that this lands where the card put it. If that shader changes, this has to change
 // with it. corner is x y z in the world, and end is its KeptCorner end. light is where the prism is cast from, in the list's numbers. farExact is -keptsnapfar.
 inline void Shoot_FinishCutCorner(const float *view, const float *light, bool farExact, const float *corner, float end, float farMark, float *onList)
 {
@@ -219,6 +222,7 @@ inline void Shoot_FinishCutCorner(const float *view, const float *light, bool fa
 // each pixel's depth can each move it by about a step, and which way it goes changes from frame to frame. This is the flicker the tool is there to find.
 static const double kShootUnsureSteps = 1.5;
 
+// ShootTally: a pixel's crossings added up: those that clearly count, and those too close to the wall to call either way.
 struct ShootTally
 {
 	int sure;      // what the triangles clearly behind what's there add up to
@@ -260,12 +264,14 @@ inline bool Shoot_TallyAgrees(const ShootTally &tally, int stencil)
 // its number in that shape, so stopping one on an object stops every copy of that object. The shape is only ever compared, never read through.
 static const int kShootMostStops = 16;
 
+// ShootStopList: the polygons stopped from casting, by their shape and number, count of them, at most kShootMostStops.
 struct ShootStopList
 {
 	const void *shapes[kShootMostStops];
 	int polygons[kShootMostStops];
 	int count;
 
+	// Has: whether that polygon of that shape is on the list.
 	bool Has(const void *shape, int polygon) const
 	{
 		for (int i = 0; i < count; i++)
@@ -279,6 +285,7 @@ struct ShootStopList
 		return false;
 	}
 
+	// HasShape: whether any polygon of that shape is.
 	bool HasShape(const void *shape) const
 	{
 		for (int i = 0; i < count; i++)

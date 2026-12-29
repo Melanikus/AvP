@@ -226,6 +226,14 @@
       <SuppressStartupBanner>true</SuppressStartupBanner>
       <!-- /Zi: the compiler writes what the .pdb needs, in a file of its own. It changes nothing in the code it makes. -->
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <!-- /MP: the compiler takes several source files at once, one on each processor, instead of one after another. THE PROGRAM MADE IS THE SAME:
+           measured 2026-12-27 on the 64-bit game (AvP.vcxproj), the exe built with it differs from the one built without it in its identity stamps alone
+           (67 bytes: the header's stamp, the debug directory's, the .pdb's id and the repro hash; no byte of code or data), and two builds with it give
+           the same exe byte for byte. THE OBJECT FILES ARE NOT the same from one build with it to the next (361 of 367 differed between those two builds);
+           the exe made from them is. Only the wait is shorter: about a quarter of the time on a busy 32-thread machine. (With /MP the compiler turns /FS
+           on by itself: its processes take turns writing the one .pdb.) AvPGL.vcxproj is made from this file by tools/make-avpgl-vcxproj.js and carries
+           this comment as it is: that project was not measured on its own, and its builds on the runners, twice from one commit, are its proof. -->
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <CompileAs>Default</CompileAs>
       <DisableSpecificWarnings>4018;4013;%(DisableSpecificWarnings)</DisableSpecificWarnings>
       <!-- THE 64-BIT GAME STOPS ON A POINTER OR A FORMAT OF THE WRONG WIDTH (added 2026-12-21 for the AvP port, after the 64-bit game was found to throw away the
@@ -297,6 +305,7 @@
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_edges.cpp" />
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_edges_level.cpp" />
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_stream.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_weather_buildup.cpp" />
     <ClCompile Include="..\..\avpx\game\creatures\bh_agun.cpp" />
     <ClCompile Include="..\..\avpx\game\creatures\bh_ais.cpp" />
     <ClCompile Include="..\..\avpx\game\creatures\bh_alien.cpp" />
@@ -414,6 +423,7 @@
     <ClCompile Include="..\..\avpx\renderer\shared\render_null.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\render_null_sky.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\view.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\water_map.cpp" />
     <ClCompile Include="..\..\avpx\game\weather-water\water_rings.cpp" />
     <ClCompile Include="..\..\avpx\game\weapons\weapons.cpp" />
     <ClCompile Include="..\..\avpx\game\weapons\weapon_hooks.cpp" />
@@ -490,6 +500,7 @@
     <ClCompile Include="..\..\avpx\testing\hudson\hudson_nav_feel.cpp" />
     <ClCompile Include="..\..\avpx\game\levels\projload.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\screenshot.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\snow_card_draw.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\strategy_chunk.cpp" />
     <ClCompile Include="..\..\avpx\game\levels\system.cpp" />
     <ClCompile Include="..\..\avpx\game\player\user_io.cpp" />
@@ -500,6 +511,9 @@
     <ClCompile Include="..\..\avpx\engine\files\ConfigFile.cpp" />
     <ClCompile Include="..\..\avpx\game\hud\console.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\d3d_render.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\flood_snow_draw.cpp" />
+    <ClCompile Include="..\..\avpx\renderer\shared\height_fog_draw.cpp" />
+    <ClCompile Include="..\..\avpx\game\weather-water\flood_snow_source.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\debug_view.cpp" />
     <ClCompile Include="..\..\avpx\renderer\shared\device_reset_hooks.cpp" />
     <ClCompile Include="..\..\avpx\game\player\echo_sense.cpp" />
@@ -592,6 +606,7 @@
     <ClCompile Include="..\..\avpx\engine\files\bitmap_names.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\game_folder.cpp" />
+    <ClCompile Include="..\..\avpx\engine\files\shader_folder.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk_dummy.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk_fragments.cpp" />
     <ClCompile Include="..\..\avpx\engine\files\chunk_gsprites.cpp" />
@@ -803,6 +818,7 @@
     <ClInclude Include="..\..\avpx\game\weapons\weapon_scope.h" />
     <ClInclude Include="..\..\avpx\game\weapons\weapon_slots.h" />
     <ClInclude Include="..\..\avpx\game\weapons\weapon_reload.h" />
+    <ClInclude Include="..\..\avpx\game\weapons\wristblade_strike.h" />
     <ClInclude Include="..\..\avpx\game\weapons\revolver.h" />
     <ClInclude Include="..\..\avpx\game\weapons\shotgun.h" />
     <ClInclude Include="..\..\avpx\engine\files\avp_chunk.hpp" />
@@ -924,6 +940,7 @@
     <ClInclude Include="..\..\avpx\engine\text\avp_string.hpp" />
     <ClInclude Include="..\..\avpx\renderer\shared\aw.h" />
     <ClInclude Include="..\..\avpx\engine\files\bitmap_names.hpp" />
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\card_shader_limits.h" />
     <ClInclude Include="..\..\avpx\engine\files\chunk.hpp" />
     <ClInclude Include="..\..\avpx\engine\files\chunk_dummy.hpp" />
     <ClInclude Include="..\..\avpx\engine\files\chunk_fragments.hpp" />
@@ -965,8 +982,10 @@
     <ClInclude Include="..\..\avpx\renderer\direct3d9\d3_func.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\d3d9_handles.h" />
     <ClInclude Include="..\..\avpx\renderer\shared\shader_built_in.h" />
+    <ClInclude Include="..\..\avpx\engine\files\shader_folder.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_include.h" />
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_model.h" />
+    <ClInclude Include="..\..\avpx\renderer\shared\shader_refuse.h" />
     <ClInclude Include="..\..\avpx\platform\windows\resource.h" />
   </ItemGroup>
   <ItemGroup>

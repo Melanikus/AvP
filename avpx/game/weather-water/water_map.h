@@ -1,0 +1,121 @@
+// water_map.h: THE WATER'S MAP, made in one place (the water's sheets plan, piece 2). Written 2026-12-27 for the AvP port.
+//
+// WHY: the map the water and the snow lie on (its cells, their grounds, the floors, the ground under cover and its table, the sheets a floor) was made inside
+// AvPxBuildUp_Make, between the snow's own work. Made here, in one function, it can be made by the game and, later, by the level editor for its landing preview,
+// the same way. The proof that the move changed nothing: -dev -renderwatermapsum (avpx_weather_buildup.h) gives the same sums before and after on every level.
+// WHAT: MakeTheMap, and the few functions the build-up uses too (declared here, made in water_map.cpp). The build-up names them by one block of using-declarations.
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <vector>
+
+#include "alien_ways_map.h"
+#include "avpx_weather_buildup.h"
+#include "water_floor_sheets.h"
+#include "water_under_cover.h"
+
+namespace WaterMap
+{
+	// A number from 0 to 1 for a whole-number place, always the same for the same place (a hash: no game state, the same on every machine)
+	double Hash01(long long i, long long j);
+
+	// A smooth noise from 0 to 1 over the world's x, z, with bumps about size units apart (corners hashed, blended smoothly between them)
+	double Smooth01(double x, double z, double size);
+
+	// The way a polygon faces (Newell's sum over its corners), made unit; zero if it has no area
+	void FaceOf(AlienWaysPolygon const &p, double n[3]);
+
+	// Whether the point (x, z) is inside the polygon as seen from above (its corners' x and z)
+	bool InsideFromAbove(AlienWaysPolygon const &p, double x, double z);
+
+	// Where a line from start along way (unit) first meets the polygon, as a distance, or -1. The polygon's plane is met, then the point is
+	// tested inside it, seen along the axis the polygon faces most
+	double LineMeets(AlienWaysPolygon const &p, double const start[3], double const way[3]);
+
+	// A CELL WHOSE LINE SLIPPED THROUGH A CRACK. The roof map drops its line at the cell's exact middle and tests each polygon with a strict crossing
+	// count; where triangulated ground has an edge or a corner right under that middle, both triangles sharing it can each be missed by a rounding
+	// hair, and the line falls to the box's bottom though the ground is plainly there (a checker of bare cells). This drops the line again a few
+	// units off the middle and takes the first face it meets from lineStart down to the box's bottom: a floor, or the back of a one-sided roof; a face
+	// up wins at the same height. Its place in polygons, with its height, its facing and fromBelow; -1 when it meets nothing there either
+	// A MODULE'S LID (2026-12-22): a flat face looking down that lies on the box top of a module the level's own record makes rain, over this point. A level
+	// closes some modules with one (kens-co-op's bunker modules have one each, 14 m over the roof), and from the sky it was met first: the snow went on the lid,
+	// not on the roof under it. Such a face is the box's lid, not ground; the line goes on down past it. A face looking up there is a real roof's top. A module
+	// that has weather only because it was put on every module has no lid: its top face is a room's ceiling (module_lid.h has the rule and says why)
+	bool IsModuleLid(double x, double z, double y, bool up);
+
+	int TopFaceAt(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearby, double x, double z, double lineStart, double bottom,
+		double *groundY, int16_t face[3], bool *fromBelow, long long *lids);
+
+	int const kSteepUp = 575;   // a face whose up part (in 1/1000) is under this (about 55 degrees) is steep: the side snow's, not the ground's   // times a line went on past a module's lid
+
+	// WHAT THE LEVEL'S START FOUND UNDER COVER, kept until the next level for the card's inputs (MakeCardInputs): which cells have a second ground, its height
+	// with the water's small unevenness on it, and the table of neighbours over both sheets. made false: none was found, and the water has one sheet
+	struct UnderCoverKept
+	{
+		bool made = false;
+		std::vector<uint8_t> has1;
+		std::vector<float> ground1;
+		AvPxUnderCoverLinks links;
+		// and what the probe tells of a place (TellUnderCoverAt), per cell: 1 where the sky's line met nothing; the first face's height; the second ground's real
+		// height and the room over it; 1 where a wall stopped a pair of the cell's, 2 a shut door's face; 1 where another floor lies under the second (left out)
+		std::vector<uint8_t> nothingUnder, stopped, moreBelow;
+		std::vector<float> firstFaceY, second, roomOver;
+	};
+
+	// THE LEVEL'S FLOORS, A SHEET A FLOOR (water_floor_sheets.h), as TellFloors makes them at the level's start on every level whose map has grounds under
+	// cover: every floor of every cell with its sheet (THE FIRST FACES ON THE FIRST SHEET), the table of neighbours over them and the falls of their own.
+	// THE CARD IS HANDED THESE ONLY WHEN ASKED (-dev -rendercardfloors, card_material.h), while the drawing's side is being built; else today's two sheets
+	struct FloorsKept
+	{
+		bool made = false;
+		AvPxUnderCoverFloors floors;        // a sheet each: has, ground (with the water's unevenness), part; and each cell's first face's sheet
+		AvPxUnderCoverLinks links;          // the table over them: cells x sheets x 4
+		std::vector<int32_t> falls;         // the falls of their own: the high place, then the low
+		std::vector<float> width;           // the share of its side each way has, laid as the table (place x 4 + side): 0 where the place has no way on that side,
+		                                    // else a third, two thirds or 1 (AvPxUnderCover_OfThreeLines); a fall of its own is written at its high place's side
+		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (today's second ground), or -1
+		std::vector<std::vector<float> > real;   // a sheet each: every floor's real height, without the water's unevenness
+		std::vector<int> underPolygons;      // the level's polygons that hold a place on a sheet after the first, each once: with the floors asked they join the floors the
+		                                    // cut cuts, so a floor that is no cell's second ground (a third floor, a deeper one) has pieces for its sheet's mesh too
+		bool fits = false;                  // every cell's first face is on the first sheet exactly where the map has open ground: the card can be handed them
+		// and the same floors as the drawing's split takes them (AvPxBuildUp_FloorSheets): sheet x cells + cell
+		std::vector<uint8_t> viewHas;
+		std::vector<float> viewY;
+		std::vector<int32_t> viewSky;
+	};
+
+	// WHAT THE WATER'S TWO SHEETS ARE AT A PLACE, in the log: the cell there, its grounds and where each one's water passes to; then the same for the cell on each
+	// of its four sides, with what was found there (a wall, a shut door's face, a third floor), so that "the water does not go there" can be named from the log
+	// alone; then a little map of the cells round it. From the level's start for the probe's place (-dev -rendersnowprobe=x,z) and, while playing, for the place
+	// the player stands on (the console's WATERPROBE). whose: "the probe" or "the player". False, and one line saying so, when there is nothing to tell
+	bool TellUnderCoverAt(UnderCoverKept const &k, AvPxBuildUpModule const &m, double atX, double atZ, char const *whose);
+
+	// THE MAP, MADE IN ONE PLACE (piece 2 of the water's sheets plan, step 2a, 2026-12-27; water_map.cpp is its next place). Its parts were AvPxBuildUp_Make's, and are
+	// moved here in their order, line for line: the one map and the floors near its cells; the floors' outer edges (map work: the floors under cover, listed at its end,
+	// come after them, so none of their edges is an end of the snow); the fine open mask and its taper; the ground lists kept; the water's unevenness; the water under
+	// cover; the unevenness and the map kept (AvPxBuildUpModules). The snow's work, which ran between those parts, reads none of what they make after it and writes
+	// none of it, so it runs after them, as the proof says (T1, -renderwatermapsum: the same sums before and after on every level). In: the level's polygons with the
+	// doors shut, and the counters AvPxBuildUp_Make keeps for its log, by reference, under their own names. Out: the map in AvPxBuildUpModules, the floors in
+	// AvPxBuildUpFloors, the ground lists, and the numbers the snow reads after it (*made). False: no map, the log has said why, and AvPxBuildUp_Make returns
+	struct MapMade
+	{
+		int count = 0;
+		long long yLow = 0, yHigh = 0;
+		int weathered = 0;
+		long long cell = 0, originX = 0, originZ = 0, cellsX = 0, cellsZ = 0;
+		size_t cells = 0;
+		int floorsNearOnly = 0;
+		int fine = 0;
+		bool waterMaterial = false;                    // in: the card's material is water this level
+		int cardMaterialKind = 0;                       // in: which material (card_material.h; the build-up gives it before the call)
+		double kSnowSpread = 0.0;                       // out: the snow's spread for this map's cell
+		std::vector<std::vector<float> > relief;         // out: the water's unevenness, per map, per cell
+		UnderCoverKept underCover;                      // out: the ground under cover and its table
+		FloorsKept floorsKept;                          // out: the floors kept for a sheet a floor
+	};
+
+	bool MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool doorsShut, long long doorFacesListed, long long &totalOpen, long long &leftToAnother,
+	                long long &noFloorNothing, int &floorsFromBelow, long long &lidsPassed, long long &steepCells, std::map<int, int> &floorOf,
+	                std::vector<std::vector<std::vector<int> > > &allBuckets, std::vector<std::vector<uint8_t> > &allNothingUnder, MapMade *made);
+}

@@ -1,5 +1,5 @@
-// music_tracks.h: THE LEVEL MUSIC'S RULES, apart from the game, so a test can try each one. Written 2026-12-01 by Melanikus (Dietrich) for the AvP
-// port (the owner's ruling for alpha.1: the level music plays from Steam's FMVs\NN <name>.bik through the game's own Bink decoder).
+// music_tracks.h: THE LEVEL MUSIC'S RULES, apart from the game, so a test can try each one. Written 2026-12-01 for the AvP
+// port (for alpha.1: the level music plays from Steam's FMVs\NN <name>.bik through the game's own Bink decoder).
 //
 // Steam's game has its level music as 15 Bink files, FMVs\01 Marine Music 1.bik ... FMVs\15 Earthbound.bik, numbered as the tracks of the old CD.
 // CD Tracks.txt says which tracks each level plays, in order. Three rules decide what plays, and MusicPlayer.cpp plays it:

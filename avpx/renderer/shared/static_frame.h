@@ -1,4 +1,4 @@
-// One frame's use of the level's static buffer. Written 2026-11-04 by Melanikus for the AvP port.
+// One frame's use of the level's static buffer. Written 2026-11-04 for the AvP port.
 // See static_frame.cpp for how it works. This file knows nothing about the game, so a test can check it on its own.
 
 #ifndef STATIC_FRAME_H
@@ -53,6 +53,7 @@ struct WhereTheyDiffer
 	float firstDistanceAfter;
 };
 
+// Finds where two sets of pictures differ: the count, the box round them and what is at the first
 void StaticFrame_WhereTheyDiffer(const SurfacePicturesInMemory &before, const SurfacePicturesInMemory &after, uint32_t width, uint32_t height, bool normalIsTenBit, WhereTheyDiffer *where);
 
 // The same, with the differences split by whether two polygons tie on that pixel. See TIES in static_frame.cpp.
@@ -63,6 +64,7 @@ struct TiesBetweenPolygons
 	WhereTheyDiffer notOnATie;   // where they differ anywhere else, so the order of drawing doesn't explain it
 };
 
+// The same, with the differences split by whether two polygons tie on the pixel
 void StaticFrame_SplitByTies(const SurfacePicturesInMemory &oldRoute, const SurfacePicturesInMemory &newRoute, const SurfacePicturesInMemory &oldRouteBackwards, uint32_t width, uint32_t height, bool normalIsTenBit, TiesBetweenPolygons *ties);
 
 #endif

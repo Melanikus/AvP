@@ -14,6 +14,7 @@
 
 #include <stdint.h>
 
+// The clock a run's timers use, as a plain function of its inputs so that a test can try it. Under fixed time it is the frames, never 0 and never going back.
 namespace HudsonClock
 {
 	// How long a frame counts under -renderfixedtime, in milliseconds

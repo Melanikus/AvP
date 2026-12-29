@@ -1,5 +1,5 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-03 by Melanikus for the AvP port:
+// Modified 2026-11-03 for the AvP port:
 //   added UserProfileNameIsSafe
 #ifndef _avp_user_profile_h_
 #define _avp_user_profile_h_ 1
@@ -19,6 +19,7 @@
 
 #define MAX_SIZE_OF_USERS_NAME 15
 
+// How well the player has done a level, kept in the profile: never, easy, medium or hard.
 enum AVP_DIFFICULTY_LEVEL_ID
 {
 	AVP_DIFFICULTY_LEVEL_NONE,
@@ -30,6 +31,7 @@ enum AVP_DIFFICULTY_LEVEL_ID
 	AVP_DIFFICULTY_LEVEL_HARD,
 };
 
+// The cheats a profile can earn, one place each in its CheatMode list; MAX_NUMBER_OF_CHEATMODES counts them, and CHEATMODE_NONACTIVE is none in use.
 enum CHEATMODE_ID
 {
 	CHEATMODE_PIGSTICKING,
@@ -66,6 +68,7 @@ typedef struct {
 } AvP_Level_Target_Desc;
 static_assert(sizeof(AvP_Level_Target_Desc) == 260, "AvP_Level_Target_Desc is kept in a file or sent over the network: its size is part of the format");
 
+// A user profile as its .prf file holds it, byte for byte: the name, when it was last used, the levels done and at what difficulty, the cheats earned, and the player's settings and personal bests.
 typedef struct
 {
 	char Name[MAX_SIZE_OF_USERS_NAME+1];
@@ -147,24 +150,24 @@ static_assert(sizeof(AVP_USER_PROFILE) == 44556, "AVP_USER_PROFILE is kept in a 
 #define USER_PROFILES_WILDCARD_NAME "User_Profiles/*.prf"
 #define USER_PROFILES_SUFFIX ".prf"
 
-extern void ExamineSavedUserProfiles(void);
-extern int NumberOfUserProfiles(void);
-extern AVP_USER_PROFILE *GetFirstUserProfile(void);
-extern AVP_USER_PROFILE *GetNextUserProfile(void);
-extern int SaveUserProfile(AVP_USER_PROFILE *profilePtr);
-extern BOOL UserProfileNameIsSafe(const char *name);
-extern void DeleteUserProfile(int number);
+extern void ExamineSavedUserProfiles(void);   // reads the profiles again from the User_Profiles folder, and adds the New Profile entry, with the default settings, for making a new one
+extern int NumberOfUserProfiles(void);   // how many profiles there are (the New Profile entry isn't counted)
+extern AVP_USER_PROFILE *GetFirstUserProfile(void);   // the first profile in the list, the most recently used
+extern AVP_USER_PROFILE *GetNextUserProfile(void);   // the next profile in the list, round to the first after the last
+extern int SaveUserProfile(AVP_USER_PROFILE *profilePtr);   // saves a profile, with the settings in use, to User_Profiles/<name>.prf; 0 when its name is not safe or the file can't be written
+extern BOOL UserProfileNameIsSafe(const char *name);   // a profile's name becomes part of file paths: its .prf file and its .sav files
+extern void DeleteUserProfile(int number);   // deletes the profile at number in the list: its .prf file and its save files (a name that is not safe deletes nothing)
 
-void EmptyUserProfilesList();
+void EmptyUserProfilesList();   // lets go of every profile in the list
 
-extern void FixCheatModesInUserProfile(AVP_USER_PROFILE *profilePtr);
-extern void GetSettingsFromUserProfile(void);
-extern void SaveSettingsToUserProfile(AVP_USER_PROFILE *profilePtr);
+extern void FixCheatModesInUserProfile(AVP_USER_PROFILE *profilePtr);   // marks each cheat just earned (2) as earned (1)
+extern void GetSettingsFromUserProfile(void);   // puts the profile in use's settings into use
+extern void SaveSettingsToUserProfile(AVP_USER_PROFILE *profilePtr);   // puts the settings in use into a profile
 
-extern AVP_USER_PROFILE *UserProfilePtr;
+extern AVP_USER_PROFILE *UserProfilePtr;   // Defined in menus.cpp: the profile in use
 
-extern int CheatMode_Active;
-extern int CheatMode_Species;
-extern int CheatMode_Environment;
+extern int CheatMode_Active;   // Defined in cheatmodes.cpp: the cheat in use (CHEATMODE_NONACTIVE for none)
+extern int CheatMode_Species;   // Defined in cheatmodes.cpp: the species chosen on the cheats page
+extern int CheatMode_Environment;   // Defined in cheatmodes.cpp: the level chosen on the cheats page
 
 #endif

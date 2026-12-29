@@ -42,7 +42,9 @@
 #include <stdint.h>
 #include <stdio.h>
 
+// The sum's starting number (FNV-1a's offset)
 static const uint64_t kSimChecksumStart = 14695981039346656037ull;
+// The number each byte multiplies the sum by (FNV-1a's prime)
 static const uint64_t kSimChecksumTimes = 1099511628211ull;
 
 // The sum so far, with these bytes added
@@ -168,6 +170,7 @@ inline int SimChecksum_Line(char *out, size_t room, int frame, const char *level
 
 // The switches (sim_checksum.cpp; read in winmain.cpp, with -dev only): every how many frames, 0 for never; and the control's frame, 0 for none
 extern int SimChecksum_Every;
+// The frame at which the control moves one thing 1 mm; 0 for none
 extern int SimChecksum_NudgeAt;
 
 // -simlist=F (with -simchecksum): at frame F every active thing gets a line of its own in the log ("sim list: frame F thing N kind K name ... at X Y Z ..."), so that

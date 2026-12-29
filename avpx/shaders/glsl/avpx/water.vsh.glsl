@@ -1,5 +1,8 @@
-// water.vsh.glsl: shaders/water.vsh in GLSL, for the OpenGL renderer's own drawing of AvPx's water (3dc/render_gl_water.cpp). Written 2026-12-15 for the AvP port. The HLSL file
-// says the same maths and says why; this is it word for word, with the registers as names; the waves' sums are in waterWaves.glslh.
+// water.vsh.glsl: Makes AvPx's water move on the card: one 128 by 128 grid of corners placed per tile by stock's two waves, every ripple that can reach it, the surface's sharpness and edge, then stock's see-through and picture; the sums live in waterWaves.fxh, shared with lightWater.vsh.
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/water.vsh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, AvPx's water would not be drawn on the card.
+// Loaded by avpx/renderer/opengl/render_gl_water.cpp (the card layer, avpx/renderer/opengl/render_gl_card.cpp), drawn with pixel.psh.glsl.
+// Written 2026-12-15 for the AvP port.
 //
 // One small grid of 128 x 128 corners is the only shape. The game draws each water surface as tiles of it, and this puts each corner where stock water puts it: its place in the
 // tile, the sea's waves and every ripple that can reach the tile, then stock's see-through and stock's picture, nudged by the waves. Every angle is in the game's 4096 steps.
@@ -9,10 +12,14 @@
 in vec4 Grid;   // the corner's place in its tile: 0 to 127 across (x) and deep (z)
 in vec4 Edge;   // its numbers from the level (stream 1): its distance to the nearest wall, that wall's run per rise x 2048, its room, its calm; only the calm is read
 
+// vDiffuse: the corner's colour, the game's light on it, handed on to the pixel shader.
 out vec4 vDiffuse;
+// vSpecular: the corner's glint (its specular colour), handed on to the pixel shader.
 out vec4 vSpecular;
+// vTexture0: where this corner is on the picture, handed on to the pixel shader.
 out vec2 vTexture0;
 
+// main: Makes AvPx's water move on the card: one 128 by 128 grid of corners placed per tile by stock's two waves, every ripple that can reach it, the surface's sharpness and edge, then stock's see-through and picture; the sums live in waterWaves.fxh, shared with lightWater.vsh.
 void main()
 {
 	// The corner, from the tile's first corner. The last squares of a surface stop at its edge (they fold flat there)

@@ -1,10 +1,10 @@
 // AvP port by Barry Duncan.
-// Modified 2026-11-04 by Melanikus for the AvP port:
+// Modified 2026-11-04 for the AvP port:
 //   a run doesn't wait for a key after loading
 //   in the mode that plays as single player does, a host waits for a key too, and a level starts for everyone together
-// Modified 2026-11-06 by Melanikus for the AvP port:
+// Modified 2026-11-06 for the AvP port:
 //   a level load answers other machines all the way through
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Modified 2026-11-07 for the AvP port:
 //   in a co-op campaign the loading screen says which level was finished, and who it's waiting for
 #include "3dc.h"
 #include "module.h"
@@ -24,46 +24,47 @@
 #include "language.h"
 #include "d3d_hud.h"
 
-extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;
-extern int FadingGameInAfterLoading;
+extern SCREENDESCRIPTORBLOCK ScreenDescriptorBlock;   // Defined in vdb.cpp: the size of the screen
+extern int FadingGameInAfterLoading;   // Defined in hud.cpp: how far the game still has to fade in after the loading screen
 
-extern void MinimalNetCollectMessages(void);
-extern void NetSendMessages(void);
-extern bool SameAsSinglePlayer(void);
+extern void MinimalNetCollectMessages(void);   // Defined in pldnet.cpp: reads the network messages that have come, while the game waits
+extern void NetSendMessages(void);   // Defined in pldnet.cpp: sends the network messages waiting to go
+extern bool SameAsSinglePlayer(void);   // whether this game plays as single player: no network, or a cooperative campaign
 
 // In pldnet.cpp. Begins is called once when the screen comes up, and MayStartLevel each frame after that.
 extern void Coop_WaitOnLoadingScreenBegins(void);
-extern bool Coop_MayStartLevel(bool keyHasBeenPressed);
-extern bool Coop_LevelCompleteLine(char *line, size_t room);
-extern bool Coop_WaitingForLine(char *line, size_t room);
-extern void RenderGrabbedScreen(void);
-extern void ThisFramesRenderingHasBegun(void);
-extern void ThisFramesRenderingHasFinished(void);
-extern void RenderBriefingText(int centreY, int brightness);
-extern void RenderStringCentred(char *stringPtr, int centreX, int y, int colour);
+extern bool Coop_MayStartLevel(bool keyHasBeenPressed);   // whether the cooperative level may start: once this player has pressed a key, and everyone else is ready or the wait is long enough
+extern bool Coop_LevelCompleteLine(char *line, size_t room);   // "Level complete: Derelict", on the loading screen of the level after it
+extern bool Coop_WaitingForLine(char *line, size_t room);   // the line saying who is still to press a key on the co-op loading screen, once this player has pressed one
+extern void RenderGrabbedScreen(void);   // declared, never defined, and nothing calls it
+extern void ThisFramesRenderingHasBegun(void);   // the frame's start: every per-frame mark back to its start, then the renderer's scene begun and the lists opened
+extern void ThisFramesRenderingHasFinished(void);   // the frame's end: the on-screen keyboard, the lists drawn for the last time (with the shadow pass), the scene ended and shown
+extern void RenderBriefingText(int centreY, int brightness);   // draws the briefing's five lines, centred across the screen as a block around centreY, at brightness
+extern void RenderStringCentred(char *stringPtr, int centreX, int y, int colour);   // a line of text centred on centreX, by the widths of its letters
 
-static uint32_t	CurrentPosition = 0;
-static uint32_t BarLeft;
-static uint32_t BarRight;
-static uint32_t BarTop;
-static uint32_t BarBottom;
+static uint32_t	CurrentPosition = 0;   // how far the bar has got, in fixed point (ONE_FIXED is full)
+static uint32_t BarLeft;   // not used
+static uint32_t BarRight;   // not used
+static uint32_t BarTop;   // not used
+static uint32_t BarBottom;   // not used
 
-static const char* Loading_Image_Name = "Menus/Loading.RIM";
-static const char* Loading_Bar_Empty_Image_Name = "Menus/LoadingBar_Empty.RIM";
-static const char* Loading_Bar_Full_Image_Name = "Menus/LoadingBar_Full.RIM";
+static const char* Loading_Image_Name = "Menus/Loading.RIM";   // not used: the demo's loading picture is loaded by its path in Start_Progress_Bar
+static const char* Loading_Bar_Empty_Image_Name = "Menus/LoadingBar_Empty.RIM";   // not used: the empty bar is loaded by its path in Start_Progress_Bar
+static const char* Loading_Bar_Full_Image_Name = "Menus/LoadingBar_Full.RIM";   // not used: the full bar is loaded by its path in Start_Progress_Bar
 
-RECT LoadingBarEmpty_DestRect;
-RECT LoadingBarEmpty_SrcRect;
-RECT LoadingBarFull_DestRect;
-RECT LoadingBarFull_SrcRect;
+RECT LoadingBarEmpty_DestRect;   // where the empty bar is drawn on the screen
+RECT LoadingBarEmpty_SrcRect;   // the part of the empty bar's picture drawn
+RECT LoadingBarFull_DestRect;   // where the full bar is drawn, as far as the loading has got
+RECT LoadingBarFull_SrcRect;   // the part of the full bar's picture drawn
 
-extern void DrawProgressBar(const RECT &srcRect, const RECT &destRect, texID_t textureID);
-extern bool IsDemoVersion();
+extern void DrawProgressBar(const RECT &srcRect, const RECT &destRect, texID_t textureID);   // the part srcRect of a picture, at destRect on the screen, on the screen list (the loading bar)
+extern bool IsDemoVersion();   // whether the game found is one of the demos
 
-texID_t fullTextureID  = NO_TEXTURE;
-texID_t emptyTextureID = NO_TEXTURE;
-texID_t dbTextureID    = NO_TEXTURE;
+texID_t fullTextureID  = NO_TEXTURE;   // the full bar's picture
+texID_t emptyTextureID = NO_TEXTURE;   // the empty bar's picture
+texID_t dbTextureID    = NO_TEXTURE;   // the demo's loading picture
 
+// Starts the loading screen: the bar's pictures (or the demo's loading picture), and a first frame with the empty bar and the briefing.
 void Start_Progress_Bar()
 {
 //	AAFontImageNumber = Tex_CreateFromRIM("graphics/Common/aa_font.RIM");
@@ -120,6 +121,7 @@ void Start_Progress_Bar()
 	CurrentPosition = 0;
 }
 
+// Moves the loading bar on to pos (of PBAR_LENGTH), drawn again only when it has moved; network machines are kept answering while the level loads.
 void Set_Progress_Bar_Position(int pos)
 {
 	// Other machines think this one has gone if it stops answering, and a level can take a long time to load.
@@ -190,6 +192,7 @@ static bool LoadingScreenIsDone(bool startsTogether, bool *keyHasBeenPressed)
 	return *keyHasBeenPressed || AvP.Network == I_Host;
 }
 
+// The end of loading: the full bar narrows away while the screen says press any key, with a co-op campaign's lines; it waits for a key (or, in a game that plays as single player, for everyone), keeping the network going, then starts the fade in and lets the pictures go.
 void Game_Has_Loaded()
 {
 	Net_SayLongestGapWhileLoading();

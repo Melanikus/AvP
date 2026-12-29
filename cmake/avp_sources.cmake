@@ -73,6 +73,7 @@ set(AVP_SOURCES_PORTABLE
 	avpx/engine/files/md5.c
 	avpx/engine/files/mishchnk.cpp
 	avpx/engine/files/path_chunk.cpp
+	avpx/engine/files/shader_folder.cpp
 	avpx/engine/files/strategy_chunk.cpp
 	avpx/engine/files/utilities.cpp
 	avpx/engine/film/BinkPlayback.cpp
@@ -300,11 +301,14 @@ set(AVP_SOURCES_PORTABLE
 	avpx/game/weather-water/avpx_water_edges.cpp
 	avpx/game/weather-water/avpx_water_edges_level.cpp
 	avpx/game/weather-water/avpx_water_stream.cpp
+	avpx/game/weather-water/avpx_weather_buildup.cpp
+	avpx/game/weather-water/flood_snow_source.cpp
 	avpx/game/weather-water/planet_picture.cpp
 	avpx/game/weather-water/star_globe_data.cpp
 	avpx/game/weather-water/sun_casters.cpp
 	avpx/game/weather-water/sun_light.cpp
 	avpx/game/weather-water/underwater_view.cpp
+	avpx/game/weather-water/water_map.cpp
 	avpx/game/weather-water/water_rings.cpp
 	avpx/platform/shared/window_slot.cpp
 	avpx/platform/windows/win_func.cpp
@@ -318,9 +322,11 @@ set(AVP_SOURCES_PORTABLE
 	avpx/renderer/shared/debug_view.cpp
 	avpx/renderer/shared/device_reset_hooks.cpp
 	avpx/renderer/shared/flicker_meter.cpp
+	avpx/renderer/shared/flood_snow_draw.cpp
 	avpx/renderer/shared/frame_timing.cpp
 	avpx/renderer/shared/frustum.cpp
 	avpx/renderer/shared/gammacontrol.cpp
+	avpx/renderer/shared/height_fog_draw.cpp
 	avpx/renderer/shared/kshape.cpp
 	avpx/renderer/shared/kzsort.cpp
 	avpx/renderer/shared/light_choice.cpp
@@ -333,6 +339,7 @@ set(AVP_SOURCES_PORTABLE
 	avpx/renderer/shared/screenshot.cpp
 	avpx/renderer/shared/shadow_reach.cpp
 	avpx/renderer/shared/shadow_volumes.cpp
+	avpx/renderer/shared/snow_card_draw.cpp
 	avpx/renderer/shared/static_frame.cpp
 	avpx/renderer/shared/static_level.cpp
 	avpx/renderer/shared/surface_normals.cpp

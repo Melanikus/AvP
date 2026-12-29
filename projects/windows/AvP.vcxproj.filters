@@ -75,6 +75,15 @@
     <ClCompile Include="..\..\avpx\renderer\shared\d3d_render.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\renderer\shared\flood_snow_draw.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\avpx\renderer\shared\height_fog_draw.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\avpx\game\weather-water\flood_snow_source.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\renderer\shared\debug_view.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -642,6 +651,9 @@
     <ClCompile Include="..\..\avpx\renderer\shared\view.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\game\weather-water\water_map.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\game\weather-water\water_rings.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -774,6 +786,9 @@
     <ClCompile Include="..\..\avpx\game\levels\projload.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\renderer\shared\snow_card_draw.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\renderer\shared\screenshot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -880,6 +895,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\avpx\game\weather-water\avpx_water_stream.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\avpx\game\weather-water\avpx_weather_buildup.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="..\..\avpx\game\creatures\bh_agun.cpp">
@@ -999,6 +1017,9 @@
     <ClCompile Include="..\..\avpx\engine\files\game_folder.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\avpx\engine\files\shader_folder.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\avpx\engine\files\chunk_waypoint.cpp">
       <Filter>Source Files\chunks</Filter>
     </ClCompile>
@@ -1107,6 +1128,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\avpx\engine\files\bitmap_names.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\avpx\renderer\direct3d9\card_shader_limits.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\avpx\engine\files\debuglog.h">
@@ -1446,6 +1470,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\avpx\game\weapons\weapon_reload.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\avpx\game\weapons\wristblade_strike.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\avpx\game\weapons\revolver.h">
@@ -2003,10 +2030,16 @@
     <ClInclude Include="..\..\avpx\renderer\shared\shader_built_in.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\avpx\engine\files\shader_folder.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_include.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\avpx\renderer\direct3d9\shader_model.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\avpx\renderer\shared\shader_refuse.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\avpx\platform\windows\resource.h">

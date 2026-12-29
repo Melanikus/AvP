@@ -1,12 +1,14 @@
-// lightOneEchoWaves.psh.glsl: THE ECHO MODE'S WAVES (3dc/echo_sense.h), for the OpenGL 3.3 core renderer. Written 2026-12-15 for the AvP port. It is
-// shaders/lightOneEchoWaves.psh (HLSL) line for line, and that file says what the waves are and what every number does: change a number there and here
-// together. It is the echo's first pass: it adds up all the frame's sound waves once at each pixel, into the wave picture lightOneEcho.psh.glsl then reads.
+// lightOneEchoWaves.psh.glsl: The echo's first pass: adds up all the frame's sound waves once at each pixel into a picture of two numbers (strength and notes).
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/lightOneEchoWaves.psh, which says the maths and the reasons. Compared by a script: every number other than 0 and 1 is in both files the same number of times (the 0s and 1s differ only where the GLSL conventions need them).
+// Without it, the echo would have to add up every wave at each of its many reads.
+// Loaded by avpx/renderer/opengl/render_gl.cpp, which reads avpx/shaders/glsl/lightOneEchoWaves.psh.glsl for the effect lightOneEchoWaves (made in avpx/renderer/shared/render_start.cpp).
+// Written 2026-12-15 for the AvP port.
 //
 // WHAT DIFFERS FROM THE HLSL: see lightShapes.fxh.glsl for where a pixel is (ScreenPlace) and how a picture is read (Picture). Besides that:
 // - "distance" is GLSL's own function, so the HLSL's distance is howFar here.
 // - Direct3D draws this with its alpha test off (pixel_lights.cpp, SetRectangleState), and it writes an alpha of 0, so the colour goes out as it is, with no AlphaTested.
 // - Waves is an array of 36 vec4 (12 waves, three each). The loader's SendTheConstants sends ONE vec4 for a constant, so the seam body that draws this pass
-//   has to send all 36 (Uniform4fv with a count of 36): to be asked for through the lead, since the loader is not this file's.
+//   has to send all 36 (Uniform4fv with a count of 36): to be done by the loader (SendTheConstants), which is not this file's.
 //
 // The game's numbers for this file's uniforms, as the loader numbers them (the names in order, with the shared file's, samplers among them):
 // 0 Echo, 1 LampAim, 2 LampCone, 3 LampFall, 4 Screen, 5 Tex0, 6 Tex1, 7 Tex2, 8 ViewOnPicture, 9 Waves. Direct3D sets them by register:
@@ -14,6 +16,7 @@
 
 #include "lightShapes.fxh"
 
+// Color: the pixel's colour, as the pixel shader gives it.
 out vec4 Color;
 
 uniform vec4 Echo;         // register(c6): z how many waves (the rest is the echo pass's: see lightOneEcho.psh.glsl)
@@ -22,6 +25,7 @@ uniform vec4 Waves[36];    // register(c32): for each wave, three: its place (x 
 // THE SMOOTH PASS: every wave is smoothed as a blur this wide would smooth it (in mm, one standard deviation), or over this many pixels on
 // the screen where that is wider (far away)
 const float kSmoothLeast = 750.0;
+// kSmoothPixels: the blur where it is wider than that: this many pixels' worth of the world at the pixel's distance.
 const float kSmoothPixels = 4.0;
 
 // One wave at a point, with its sign, smoothed by a blur this wide (mm): see the HLSL file

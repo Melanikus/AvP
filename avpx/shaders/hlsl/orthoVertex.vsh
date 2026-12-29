@@ -1,3 +1,7 @@
+// orthoVertex.vsh: the vertex half of the flat (orthographic) quads the game draws on the screen: it places each corner with the orthographic
+// projection and passes the colour and the picture's place on. Without it 2D pictures would not be placed. The pixel halves are orthoPixel.psh and
+// shoulderLamp.psh (both made with it in avpx/renderer/shared/render_start.cpp). Nothing here comes from outside the game.
+
 // Vertex shader input structure
 struct VS_INPUT
 {
@@ -23,6 +27,7 @@ float4x4 OrthographicProj;
 // Type: Vertex shader
 // Desc: Vertex transformation and texture coord pass-through
 
+// vs_main: Vertex half of the flat screen quads: places each corner with the orthographic projection and passes the colour and picture place on; shared with the shoulder lamp's pass.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

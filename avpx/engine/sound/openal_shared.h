@@ -1,6 +1,6 @@
-// What the game's OpenAL sound code (openal_audio.cpp) and its streams (openal_stream.cpp) share. Written 2026-11-08 by Melanikus for
+// What the game's OpenAL sound code (openal_audio.cpp) and its streams (openal_stream.cpp) share. Written 2026-11-08 for
 // the AvP port.
-// Modified 2026-11-30 by Melanikus (Dietrich) for the AvP port: a new source names none; the streams let go of their sources when the
+// Modified 2026-11-30 for the AvP port: a new source names none; the streams let go of their sources when the
 // sound system ends (AudioStream_LetGoOfSources)
 //
 // A stream is sound that comes in pieces while it plays: the level's music, and a film's sound. Its code was in openal_audio.cpp, and
@@ -60,6 +60,7 @@ inline ALenum GetALFormat(uint16_t bitsPerSample, uint16_t nChannels)
 
 // In openal_audio.cpp, which keeps the sound system's own state: whether sound started, its list of sources, and its table of volumes
 bool OpenAL_SoundIsOn();
+// Finds a free source for a stream, as the sounds find one. Defined with the OpenAL sound code.
 sndSource *OpenAL_FindFreeSource();
 float OpenAL_StreamGain(uint32_t volume);   // a stream's volume, 0 to 127, as OpenAL's gain; anything more is 127
 ALenum AlCheckError();                      // takes OpenAL's last error, and says on the console what it was

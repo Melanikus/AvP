@@ -33,9 +33,9 @@
 	class R_DumpContext
 	{
 	public:
-		virtual int dputs(char const * const buf) = 0;
-		virtual int dprintf(char const * format, ... ) = 0;
-		virtual int vdprintf(char const * format, va_list ap ) = 0;
+		virtual int dputs(char const * const buf) = 0;   // writes a line of text
+		virtual int dprintf(char const * format, ... ) = 0;   // writes text made from a format and its values
+		virtual int vdprintf(char const * format, va_list ap ) = 0;   // the same, with the values as a va_list
 	};
 
 /* Exported globals *****************************************************/

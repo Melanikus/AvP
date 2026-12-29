@@ -5,6 +5,7 @@
  *
  */
 
+// The kinds of creature that have a body size for bumping into things: an index into CollisionExtents, ending with the number of kinds.
 enum COLLISION_EXTENTS_ID
 {
 	CE_MARINE,
@@ -27,6 +28,7 @@ enum COLLISION_EXTENTS_ID
 };
 
 
+// The size of one creature's body for collisions: the radius it takes up on the floor, and its height in the game's up-is-negative units: where its feet are (Bottom), and where the top of its head is when it stands and when it crouches.
 typedef struct
 {
 	/* radius of shape in XZ plane */
@@ -41,4 +43,5 @@ typedef struct
 } COLLISION_EXTENTS;
 
 
+// The body size of each kind of creature, indexed by COLLISION_EXTENTS_ID.
 extern COLLISION_EXTENTS CollisionExtents[];

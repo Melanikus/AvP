@@ -1,7 +1,9 @@
 // The sniper rifle's thinking: how far its scope is zoomed, how much that slows the player, and what it does next.
-// Written 2026-11-06 by Melanikus for the AvP port. Behaviour worked out from Mupp's M5 version of the game.
-// Modified 2026-11-07 by Melanikus for the AvP port:
+// Written 2026-11-06 for the AvP port. Behaviour worked out from Mupp's M5 version of the game.
+// Modified 2026-11-07 for the AvP port:
 //   declarations written so the security scanner can read this file (CODING-STANDARD.md, rule 1)
+// Modified 2026-12-24 for the AvP port:
+//   a saved zoom is told by its bits first (real_numbers.h): the 64-bit release build took a zoom that is no number as a good one
 //
 // This file knows nothing about the rest of the game, so tests/weapon_sniper_test.cpp can try every path through it
 // without a level, a model or a graphics card. weapon_sniper.cpp is what joins it to the game.
@@ -18,10 +20,15 @@
 #ifndef WEAPON_SNIPER_SUMS_H
 #define WEAPON_SNIPER_SUMS_H
 
+#include "real_numbers.h"   // IsRealNumberFrom: a saved zoom is told by its bits before it is compared
+
 // How fast the zoom moves, in times-magnified per second, and how far it goes
 static float const kSniperZoomInSpeed = 10.0f;
+// How fast the zoom moves when it goes back or out, in times-magnified per second: much faster than it goes in.
 static float const kSniperZoomQuickSpeed = 70.0f;
+// The least the scope zooms: 1, no zoom.
 static float const kSniperLeastZoom = 1.0f;
+// The most the scope zooms: 20 times.
 static float const kSniperMostZoom = 20.0f;
 
 // How much of the player's normal speed is left at full zoom, in the game's numbers, where 65536 is all of it
@@ -57,6 +64,7 @@ struct SniperRifleState
 	int boltOwedWhenDrawn;       // it was put away before that bolt could be worked
 };
 
+// Sets the rifle's state to how it is when a player starts: no zoom, the scope down and nothing waiting to be done.
 static inline void SniperRifle_Start(struct SniperRifleState *rifle)
 {
 	rifle->zoom = kSniperLeastZoom;
@@ -71,18 +79,21 @@ static inline void SniperRifle_Start(struct SniperRifleState *rifle)
 
 // ---- The zoom. frameTime is in the game's numbers, where 65536 is one second.
 
+// The zoom after zooming in for this long, not beyond the most.
 static inline float SniperZoom_In(float zoom, int frameTime)
 {
 	zoom += kSniperZoomInSpeed * (float)frameTime / 65536.0f;
 	return (zoom > kSniperMostZoom) ? kSniperMostZoom : zoom;
 }
 
+// The zoom after zooming out quickly for this long, not below the least.
 static inline float SniperZoom_Out(float zoom, int frameTime)
 {
 	zoom -= kSniperZoomQuickSpeed * (float)frameTime / 65536.0f;
 	return (zoom < kSniperLeastZoom) ? kSniperLeastZoom : zoom;
 }
 
+// The zoom after going back quickly towards the zoom the player chose, for this long, not beyond it.
 static inline float SniperZoom_Back(float zoom, float zoomToGoBackTo, int frameTime)
 {
 	zoom += kSniperZoomQuickSpeed * (float)frameTime / 65536.0f;
@@ -95,21 +106,24 @@ static inline float SniperZoom_ViewScale(float zoom)
 	return 1.0f / zoom;
 }
 
-// A zoom read from a saved game can't be trusted. Written this way round, a number that isn't a number fails the test too.
+// A zoom read from a saved game can't be trusted: it is good only as a real number from no zoom to the most. The bits say first whether it is a number
+// at all (real_numbers.h). A comparison alone isn't promised to refuse one that isn't, under the game's release flags: the 64-bit build compiled the
+// old test, FromSave(zoom) == zoom, so that a zoom that is no number came out "equal" and the saved state was taken as good
+static inline bool SniperZoom_FitsASave(float zoom)
+{
+	return IsRealNumberFrom(zoom, kSniperLeastZoom, kSniperMostZoom);
+}
+
+// The zoom a saved game's number gives: itself where it fits, else no zoom
 static inline float SniperZoom_FromSave(float zoom)
 {
-	if (zoom >= kSniperLeastZoom && zoom <= kSniperMostZoom)
-	{
-		return zoom;
-	}
-
-	return kSniperLeastZoom;
+	return SniperZoom_FitsASave(zoom) ? zoom : kSniperLeastZoom;
 }
 
 // A saved game's copy of the rifle's state: is every number in it one the rifle could really have?
 static inline bool SniperRifle_StateIsGood(struct SniperRifleState const *rifle)
 {
-	bool const zoomsAreGood = SniperZoom_FromSave(rifle->zoom) == rifle->zoom && SniperZoom_FromSave(rifle->zoomToGoBackTo) == rifle->zoomToGoBackTo;
+	bool const zoomsAreGood = SniperZoom_FitsASave(rifle->zoom) && SniperZoom_FitsASave(rifle->zoomToGoBackTo);
 
 	bool const yesesAndNosAreGood = (rifle->scopeIsUp == 0 || rifle->scopeIsUp == 1)
 		&& (rifle->scopeShouldComeBack == 0 || rifle->scopeShouldComeBack == 1)
@@ -132,7 +146,7 @@ static inline int SniperZoom_Slowed(int free, int fullZoom, float zoom)
 	return free - (int)((float)(free - fullZoom) * howFar);
 }
 
-// How many rounds a reload takes from his spares, which this rifle counts singly: enough to fill it, or as many as he has. The
+// How many rounds a reload takes from the player's spares, which this rifle counts singly: enough to fill it, or as many as the player has. The
 // rounds are in the game's numbers, where 65536 is one round, and the spares are whole rounds. A saved game can hold any of
 // these, so a gun with more in it than it should hold takes none, rather than a number below nothing.
 static inline int Sniper_RoundsToLoad(unsigned int roundsInGun, unsigned int fullMagazine, int spares)
@@ -151,6 +165,7 @@ static inline int Sniper_RoundsToLoad(unsigned int roundsInGun, unsigned int ful
 
 // ---- May this step end yet? The ones with a timer just run out, so they aren't asked about here.
 
+// Whether the rifle's step may end yet: waiting for the trigger ends when the trigger is let go, zooming in ends when secondary fire is let go, zooming back and out end when the zoom has got there, and any other step may end at once.
 static inline bool SniperStep_MayEnd(struct SniperRifleState const *rifle, enum SniperStep step, bool primaryHeld, bool secondaryHeld)
 {
 	switch (step)

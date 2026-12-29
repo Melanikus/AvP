@@ -158,6 +158,7 @@ static void BadNumbers()
 	Check(LightChoice_Score(samples, 0.0f, 0.0f, 1000.0f, 0.0f, 1.0f, true) == 0.0f, "a light with no range scores nothing");
 	Check(LightChoice_Score(samples, 0.0f, 0.0f, 1000.0f, -5.0f, 1.0f, true) == 0.0f, "nor one with a range below nothing, which would divide the wrong way");
 	Check(LightChoice_Score(samples, 0.0f, 0.0f, 1000.0f, nan, 1.0f, true) == 0.0f, "nor one whose range isn't a number");
+	Check(LightChoice_Score(samples, nan, 0.0f, 1000.0f, 5000.0f, 1.0f, false) == 0.0f, "nor one whose place isn't a number (a score that is none is 0: this test is built with the release flags)");
 	Check(LightChoice_Score(samples, 0.0f, 0.0f, 1000.0f, 5000.0f, 0.0f, true) == 0.0f, "nor one with no brightness");
 	Check(LightChoice_Score(samples, 0.0f, 0.0f, 1000.0f, 5000.0f, -1.0f, true) == 0.0f, "nor one with a brightness below nothing");
 	Check(LightChoice_Score(samples, 0.0f, 0.0f, 1000.0f, 5000.0f, nan, true) == 0.0f, "nor one whose brightness isn't a number");

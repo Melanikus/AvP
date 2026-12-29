@@ -29,8 +29,9 @@ every second and a half. -LampKind real makes it a real light with real shadows,
 
 -Flare has him throw a flare as each hold starts, on a run that looks round and doesn't compare what's on the screen. Give it a -HoldSeconds long enough for the flare to land. hudson-result.txt says how many really went.
 
--SaveAt 20 saves the game 20 seconds in, once in the run, as the console's QUICKSAVE does. hudson-result.txt's save= line says what came of it: written (the save file is there, its first block the game's own, no <file>.new left), not-a-save, new-file-left, not-written, no-file-name, asked (the run ended before the game carried it out) or not-yet (the run ended before save='s time). The save file is kept with the run. The game saves nothing in a network game, in a skirmish (-Class, -ListPlace) or on a custom map, so Hudson refuses save= there, saying why.
+-SaveAt 20 saves the game 20 seconds in, once in the run, as the console's QUICKSAVE does. hudson-result.txt's save= line says what came of it: written (the save file is there, its first block the game's own, no <file>.new left), not-a-save, new-file-left, not-written, no-file-name, asked (the run ended before the game carried it out) or not-yet (the run ended before save='s time). The save file is kept with the run. The game saves nothing in a network game or in a skirmish (-Class, -ListPlace), so Hudson refuses save= there, saying why. A custom map saves (AvP #419): its name is in the save.
 -SaveAt 20 -LoadAt 45 -SaveAfterLoad 5 saves again 5 seconds after the load has ended, into the second slot (its own file, never over -SaveAt's: a test can swap another build's save into the first slot before the load, and compare that save with what the load made). hudson-result.txt's saveafterload= line says what came of it (the same answers as save=, and no-load when the load didn't end well, so nothing is saved after it) and saveafterload_file= its file, which is kept with the run.
+-LoadSaveFile <file> starts the run from a save an EARLIER run made, as the menu's Load starts a game: a byte copy of the file (a -SaveAt run keeps its save with its result, <profile>_1.sav) goes into the run's profiles folder after the folder is cleared, and the game is started with loadatstart=yes, so it loads the first slot at its first frame. hudson-result.txt's load= line says what came of it (the same answers as -LoadAt's). The file must be a plain file (not a link, not a folder) named <profile>_1.sav, 1 byte to 32 MiB, and its profile must be the run's own (a run starts as the profile "New Profile" unless the settings say another): a save of another profile is copied in under its own name, where the game never looks, and the result reads load=not-loaded. The game itself checks what is in it. It can't go with -SaveAt, -LoadAt, -SaveAfterLoad, -RestartAt, -Net, -Class or -ListPlace.
 -Net host or -Net join makes this one of two games on this machine, on its own address only. tools\hudson\run-net-pair.ps1 runs both, and that's the way to use it. -NetPartner is the other game's folder: it's the only other game this will start alongside.
 
 Asking the relays' list for access, as a player does, in a run of its own with no -Net: it stays at the menus, presses the Online access page, saves a picture of it, and ends there. -Access request, -Access check (with -AccessWait, seconds to wait first, 61 or more). It needs -Relay and -ServersLine for the server it asks, and -SecondCopy for the second copy's own identity. The host of a pair can answer a player asking to join with -Answer letin or no (-AnswerAfter, its seconds), and the joiner can find the host through Find Games with -FindGames; run-net-pair.ps1 passes those as -HostAnswer and -JoinFindGames:
@@ -133,7 +134,7 @@ param(
     [string]$Combat = '',
     [string]$Static = '',
     [string]$ShadowSwitches = '',
-    [string]$RenderSwitches = '', # the game's own render seam switches (avpx/renderer/shared/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55
+    [string]$RenderSwitches = '', # the game's own render seam switches (avpx/renderer/shared/render_seam.h): -rendernew, -rendercompare=N, -renderdropcheck; numbers with commas too, -rendersunat=270,55, and word lists by commas, -rendersnowoff=walls,balls
     [string]$SimSwitches = '',    # the sim checksum's switches (avpx/testing/support/sim_checksum.h): -simchecksum=N, -simnudge=F
     [int]$Aliens = 0,
     [string]$Watch = '',   # alien: in a fight, the camera follows the alien from the side and the log says where it goes. Needs -Combat alien
@@ -147,6 +148,7 @@ param(
     [string]$AlienAt = '', # x,y,z in the level's own mm, where an m stands for a minus sign: the fight's alien is made just above it. Several, with / between them, are -Together's aliens
     [string]$StandAt = '', # x,y,z the same way: he stands there
     [switch]$AlienWays,    # lets the alien ways' developer switches below through. The ways themselves are on in every run since the flip (2026-11-11)
+    [switch]$NoAliens,       # the game is started with -noaliens (with -dev, which it always is here): the level's generators make no alien (no_aliens_word.h); the level's own aliens stay
     [switch]$FloorIsLavaOff, # the run plays 1999's aliens: floorislava=off, the console's FLOORISLAVA OFF, for the other side of a film
     [string]$AlienOn = '',   # floor or ceiling: with -Lanes, where the alien is made (alienon=); ceiling hangs it from the ceiling at -AlienAt, for a run of the lane alone (added 2026-11-19 by Melanikus (Frost))
     [switch]$LanesWatch,     # lanes=watch, the lane probe on the level as he plays it (avpx/testing/hudson/hudson_lanes.h): the player stands still at -StandAt, nothing kept still, no alien made; every near alien a line a frame in hudson-lanes.txt (added 2026-11-20 by Melanikus (Frost))
@@ -178,6 +180,8 @@ param(
     [string]$WalkFrom = '', # x,y,z in the level's own mm, where an m stands for a minus sign: he's put here and walks to -WalkTo. With -DieAt, only after the level starts again
     [string]$WalkTo = '',
     [string]$LookAt = '',   # x,y,z the same way: once he's walked, he looks here, and with -Record pictures a picture comes 2 and 5 seconds later
+    [string]$HoldAt = '',   # x,y,z the same way: a hold, a walk that never walks: he's put here and held there, with what a walk does once he's there (-LookAt, -WalkLook, -WalkWait, -Still, the pictures). Not with -WalkFrom or -WalkTo
+    [string]$HoldOn = '',   # ceiling: with -HoldAt and -Species alien, the alien is held on the ceiling over -HoldAt, by the game's own wall-walk (hudson.cpp A HOLD)
     [switch]$Bright,
     [switch]$Flare,
     [switch]$Cloak,        # a cloaked Predator is made in front of him as each hold starts (cloak=yes), for a picture of one. A run that looks round, never one that compares pictures
@@ -188,8 +192,14 @@ param(
     [int]$SayAt = 0,       # with -Net host: one chat line to the other player this many seconds after the smoke test, once in the run (added 2026-12-03)
     [int]$SaveAt = 0,      # save=: this many seconds in (1 to 3600), once in the run, the game is saved as the console's QUICKSAVE saves it; the result's save= line says what came of it, and the save file is kept with the run (added 2026-11-23 by Melanikus (Frost))
     [int]$SaveAfterLoad = 0, # saveafterload=: this many seconds after -LoadAt's load has ended (1 to 3600), once in the run, a second save into the second slot, a file of its own (never over -SaveAt's), so the state the load made can be compared with the save it loaded; the result's saveafterload= line says what came of it and names the file, which is kept with the run (added 2026-12-22 for the AvP port)
+    [string]$LoadSaveFile = '', # loadatstart=yes: the save an earlier run made (<profile>_1.sav) is copied into this run's profiles folder and loaded at the game's first frame, as the menu's Load loads it; the result's load= line says what came of it (added 2026-12-29 for the AvP port)
     [int]$LoadAt = 0,      # loadat=: this many seconds in (after -SaveAt's, up to 3600), once in the run, the save -SaveAt made is loaded as the console's QUICKLOAD loads it; the result's load= line says what came of it (AvP #419, added 2026-12-08 for the AvP port)
     [int]$CrouchAt = 0,    # crouchat=: from this many seconds after his first frame (1 to 600) he holds crouch and stays crouched, for a crouched eye's view (added 2026-12-05 for the AvP port)
+    [switch]$WalkMark,     # walkmark=yes: the tester's mark key (F2) is pressed once, 2 seconds after he gets to -WalkTo
+    [int]$WalkWait = -1,   # walkwait=: the walk starts this many seconds (0 to 600) after the level starts, not 3, so he walks through water that has had time to stand; -1 is as before (the 3 seconds). Needs -WalkFrom and -WalkTo
+    [int]$WalkDwell = 0,   # walkdwell=: the walk's first picture is taken this many seconds (0 to 600) after he gets to -WalkTo, not when he gets there; 0 is as before. Needs -Record pictures and a walk
+    [int]$WalkBurstStep = 0, # walkburststep=: the milliseconds between -WalkBurst's pictures (50 to 1000; 200 if left out)
+    [int]$WalkBurst = 0,   # walkburst=: N pictures (1 to 30), one every 200 ms from his arrival at -WalkTo, in place of the pictures at 2 and 5 seconds. Needs -Record pictures
     [int]$WalkLook = 0,    # walklook=: once he's at -WalkTo, he looks this many seconds (6 to 600) before the run ends, not 6, to watch what he sees there for longer (added 2026-12-05 for the AvP port)
     [string]$Difficulty = '', # easy, medium or hard, in single player or for a campaign
     [switch]$Meets,        # the log says what the player meets when the level starts, for comparing runs
@@ -197,6 +207,7 @@ param(
     [string]$SiegeFar = '',  # the room a siege's xenoborgs are made in, further off so they have time to wake, with _ for a space in its name
     [string]$SiegeFrom = '', # the room a siege's enemies are made in, with _ for a space in its name. Left out, the far side of the siege's own room
     [string]$CustomMap = '', # a custom map made for single player, by its name in avp_rifs\Custom, played instead of -Level, which still says who plays
+    [switch]$MapStartsAny, # with -CustomMap: mapstarts=any, the named map may have multiplayer starts (the game is started with -dev: it always is here)
     [switch]$MenuRead,     # with -CustomMap: menuread=all, the Custom maps page reads every map it lists (its size and sum, its picture), each in the log (#229)
     [int]$LevelStart = 0,  # levelstart=: the run ends (exit 49) if the level's first frame hasn't come within this many seconds, 10 to 600; 0 leaves it out (#229)
     [string]$Siege = '',   # a pair stands in the room of this name, armed and unable to die, against every kind of enemy the host can make. Needs -Coop
@@ -211,6 +222,8 @@ param(
     [switch]$HoldGround,   # with -Play, an alien within 1.5 m ahead on his way and he stands or backs off (holdground=yes; Frost 2026-11-20)
     [switch]$CrouchAnywhere, # with -Play, his way can go wherever he fits crouched, whatever a floor's duct mark (crouchanywhere=yes; Frost 2026-11-20)
     [switch]$Normals,      # the NORMAL LINES view: each polygon's normals stood up as lines over the lit scene, as J does with -dev (normals=yes; render only; Drake 2026-11-20)
+    [switch]$DevKeyTry,    # devkeytry=yes: F7, a developer key, pressed once three seconds into the level, so the log says whether the developer keys act (hudson_plan.h)
+    [switch]$AsPlayer,     # asplayer=yes: after the game's start has read its -dev words, the run plays as a player's game (DevMode 0: no developer key, view or command; hudson_plan.h)
     [switch]$NormalColours, # each polygon coloured by its facing, at full brightness (normalcolours=yes; render only; Drake 2026-11-20)
     [switch]$Wireframe,    # everything drawn as lines, Rebellion's own WIREFRAMEMODE 3 (wireframe=yes; render only; Drake 2026-11-20)
     [int]$Supply = 0,      # with -LanesWatch -Play, the probe makes this many aliens (1 to 8) at -SupplyAt, one every -SupplyEvery seconds; the level's own are kept still
@@ -540,7 +553,10 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # Since 2026-12-05 (modified for the AvP port) a switch's number may be several, whole numbers with a comma between each and nothing else, for
 # -renderwaterwind=90,50,200 and -rendersunat=270,55; the game checks each one's numbers itself
 # (From 2026-12-08 to 2026-12-17 one switch took a name, -rendersystempulsar=NAME: retired, the star system's record says which body is the pulsar, avpx/game/weather-water/pulsar_lens.h)
-if ($RenderSwitches -and $RenderSwitches -notmatch '^-render[a-z]+(=\d+(,\d+)*)?( -render[a-z]+(=\d+(,\d+)*)?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
+# -rendershaderrefuse=<file>[,<file>...] takes shader file names (letters, digits, _ and . only, which the pattern below doesn't allow in a value): it is held to its own
+# pattern here and taken out, and what is left is checked by the pattern below as before
+$switchesToCheck = ($RenderSwitches -replace '(^| )-rendershaderrefuse=[A-Za-z0-9_.]+(,[A-Za-z0-9_.]+)*(?= |$)', ' ' -replace '\s+', ' ').Trim()
+if ($switchesToCheck -and $switchesToCheck -notmatch '^-render[a-z]+(=(-?\d+(\.\d+)?(,-?\d+(\.\d+)?)*|[a-z]+(,[a-z]+)*))?( -render[a-z]+(=(-?\d+(\.\d+)?(,-?\d+(\.\d+)?)*|[a-z]+(,[a-z]+)*))?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The sim checksum's switches (avpx/testing/support/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
 if ($SimSwitches -and $SimSwitches -notmatch '^-sim[a-z]+(=\d+)?( -sim[a-z]+(=\d+)?)*$') { Stop-Here "-SimSwitches only takes the game's -sim switches, and $SimSwitches isn't" }
@@ -554,6 +570,17 @@ if ($AlienWaysWatch -ge 0) { $alienWaysSwitch += " -alienwayswatch=$AlienWaysWat
 if ($AlienWaysSwitches -and (-not $AlienWays -or $AlienWaysSwitches -notmatch '^-alienways[a-z]+(=\d+)?( -alienways[a-z]+(=\d+)?)*$')) { Stop-Here "-AlienWaysSwitches only takes the game's -alienways... switches, each letters with an optional =number, and it needs -AlienWays" }
 if ($AlienWaysSwitches) { $alienWaysSwitch += " $AlienWaysSwitches" }
 
+# -LoadSaveFile: the save is outside input. Only a plain file is copied (no link, no folder), by the name the game gives a first-slot save, of a size the game would read at all (save_file_read.h,
+# 32 MiB at most); what is IN it is the game's own to check (LoadSavedGame), here and nowhere else
+if ($LoadSaveFile)
+{
+    if ($SaveAt -gt 0 -or $LoadAt -gt 0 -or $SaveAfterLoad -gt 0 -or $RestartAt -gt 0 -or $Net -or $Class -or $ListPlace -ge 0) { Stop-Here "-LoadSaveFile can't go with -SaveAt, -LoadAt, -SaveAfterLoad, -RestartAt, -Net, -Class or -ListPlace" }
+    $saveItem = Get-Item -LiteralPath $LoadSaveFile -Force -ErrorAction SilentlyContinue
+    if (-not $saveItem -or $saveItem.PSIsContainer -or ($saveItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { Stop-Here "-LoadSaveFile takes a plain file: $LoadSaveFile is none, or is a folder or a link" }
+    if ($saveItem.Name -notmatch '^[A-Za-z0-9 ._-]+_1\.sav$') { Stop-Here "-LoadSaveFile takes the first slot's file, named <profile>_1.sav" }
+    if ($saveItem.Length -lt 1 -or $saveItem.Length -gt 33554432) { Stop-Here "-LoadSaveFile takes a file of 1 byte to 32 MiB, as the game reads a save" }
+}
+
 # -Relay's word is one of the game's own switches, so it goes before -hudson: Hudson's own words (name=value) end at the next word that
 # starts with -, and one in among them would cut them short
 # An -Access run has the list's lines in its settings and no game to host or join, so it gets neither switch.
@@ -563,6 +590,8 @@ if ($AlienWaysSwitches) { $alienWaysSwitch += " $AlienWaysSwitches" }
 # A host with -HostRow gets neither, as it hosts through the page's rows, not by itself as the menus start (added 2026-11-10 by Melanikus
 # (Third) for the AvP port). A joiner always joins through the relay: the typed address at home went with the game at home (2026-11-10)
 $relaySwitch = if (-not $Relay -or -not $Net) { '' } elseif ($Net -eq 'host' -and $HostRow) { '' } elseif ($Net -eq 'host' -and $Answer) { ' -askjoiners' } elseif ($Net -eq 'host') { ' -relayhost' } else { ' -relayjoin' }
+# -noaliens is the game's own switch too (avpx/game/level-objects/no_aliens_word.h), before -hudson
+if ($NoAliens) { $relaySwitch += ' -noaliens' }
 # -secondcopy is the game's own switch too, so it goes before -hudson as well (added 2026-11-09 by Melanikus (Fifth))
 if ($SecondCopy) { $relaySwitch += ' -secondcopy' }
 $arguments = "-dev -statusoff$staticSwitches$tryingOut$alienWaysSwitch$relaySwitch -hudson level=$Level frames=$Frames seconds=$Seconds"
@@ -605,6 +634,8 @@ if ($Follow) { $arguments += " follow=$Follow" }
 if ($WalkFrom) { $arguments += " walkfrom=$($WalkFrom -replace 'm', '-')" }
 if ($WalkTo) { $arguments += " walkto=$($WalkTo -replace 'm', '-')" }
 if ($LookAt) { $arguments += " lookat=$($LookAt -replace 'm', '-')" }
+if ($HoldAt) { $arguments += " holdat=$($HoldAt -replace 'm', '-')" }
+if ($HoldOn) { $arguments += " holdon=$HoldOn" }
 if ($Bright) { $arguments += " bright=yes" }
 if ($Flare) { $arguments += " flare=yes" }
 if ($Cloak) { $arguments += " cloak=yes" }
@@ -615,15 +646,22 @@ if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
 if ($SayAt -gt 0) { $arguments += " say=$SayAt" }
 if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
 if ($LoadAt -gt 0) { $arguments += " loadat=$LoadAt" }
+if ($LoadSaveFile) { $arguments += " loadatstart=yes" }
 if ($SaveAfterLoad -gt 0) { $arguments += " saveafterload=$SaveAfterLoad" }
 if ($RestartAt -gt 0) { $arguments += " restartat=$RestartAt" }
 if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
+if ($WalkMark) { $arguments += " walkmark=yes" }
+if ($WalkBurst -gt 0) { $arguments += " walkburst=$WalkBurst" }
+if ($WalkBurstStep -gt 0) { $arguments += " walkburststep=$WalkBurstStep" }
+if ($WalkWait -ge 0) { $arguments += " walkwait=$WalkWait" }
+if ($WalkDwell -gt 0) { $arguments += " walkdwell=$WalkDwell" }
 if ($WalkLook -gt 0) { $arguments += " walklook=$WalkLook" }
 if ($Difficulty) { $arguments += " difficulty=$Difficulty" }
 if ($Meets) { $arguments += " meets=yes" }
 if ($LevelFilms) { $arguments += " levelfilms=yes" }
 if ($Look) { $arguments += " look=$Look" }
 if ($CustomMap) { $arguments += " custommap=$CustomMap" }
+if ($MapStartsAny) { $arguments += " mapstarts=any" }
 if ($MenuRead) { $arguments += " menuread=all" }
 if ($LevelStart -ne 0) { $arguments += " levelstart=$LevelStart" }
 if ($Siege) { $arguments += " siege=$Siege" }
@@ -652,6 +690,8 @@ if ($Status) { $arguments += " status=on" }
 if ($RearGuard -gt 0) { $arguments += " rearguard=$RearGuard" }
 if ($ShootWithin -gt 0) { $arguments += " shootwithin=$ShootWithin shootdelay=$ShootDelay" }
 if ($Normals) { $arguments += " normals=yes" }
+if ($AsPlayer) { $arguments += " asplayer=yes" }
+if ($DevKeyTry) { $arguments += " devkeytry=yes" }
 if ($NormalColours) { $arguments += " normalcolours=yes" }
 if ($Wireframe) { $arguments += " wireframe=yes" }
 if ($Supply -gt 0) { $arguments += " supply=$Supply" }
@@ -731,6 +771,14 @@ if ($refusal) { Stop-Here "the run's folder can't be cleared: $refusal" }
 $saves = Join-Path $folder $(if ($SecondCopy) { 'HudsonRun\My Games\Aliens versus Predator (second copy)' } else { 'HudsonRun\My Games\Aliens versus Predator' })
 New-Item -ItemType Directory -Force $saves | Out-Null
 Copy-Item -LiteralPath $settings -Destination (Join-Path $saves 'AliensVsPredator.cfg')
+
+# -LoadSaveFile: a byte copy of the save an earlier run made goes where the game reads its profiles' saves, now that the run's folder is clear (the file was checked above; the original stays where it is)
+if ($LoadSaveFile)
+{
+    $profilesIn = Join-Path $saves 'User_Profiles'
+    New-Item -ItemType Directory -Force $profilesIn | Out-Null
+    Copy-Item -LiteralPath $LoadSaveFile -Destination (Join-Path $profilesIn (Split-Path -Leaf $LoadSaveFile))
+}
 
 # -PortNumber (added 2026-11-11 by Melanikus (Third) for the AvP port): a second host on this PC plays on a port of its own, as two games
 # can't both hold 23513. The copied settings' one PortNumber line is changed, and nothing else, and run.txt's settings_sha256 is then that

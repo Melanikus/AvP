@@ -1,4 +1,5 @@
-// surface.vsh, with the way each polygon's texture runs across it passed along too. Used when relief pictures are on: see texture_relief.cpp.
+// surfaceRelief.vsh: surface.vsh, with the way each polygon's texture runs across it passed along too (the vertex half of surfaceRelief.psh). Used when relief
+// pictures are on: see avpx/renderer/shared/texture_relief.cpp. Without it the relief march would not know which way the texture runs.
 struct VS_INPUT
 {
     float4 Position   : POSITION;
@@ -30,6 +31,7 @@ float4   Route         : register(c4);    // x: 1 if the polygons in the level's
 // Type: Vertex shader
 // Desc: Puts a polygon of the game's main list exactly where the game drew it, and hands the pixel shader what the pictures need
 
+// vs_main: Vertex half of surfaceRelief.psh: surface.vsh with the tangent (the way the texture runs across the polygon) passed along too.
 VS_OUTPUT vs_main(in VS_INPUT In)
 {
     VS_OUTPUT Out;

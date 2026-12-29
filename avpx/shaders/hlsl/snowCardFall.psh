@@ -1,0 +1,151 @@
+// snowCardFall.psh: ONE STEP OF THE SNOW ON THE CARD, the fall and the spread. Written 2026-12-22 for the AvP port (the rain and snow proof of concept).
+//
+// The same as the processor's step (avpx_weather_buildup.cpp StepNow), for one cell:
+//   IT FALLS: on an open cell, the step's snow times the cell's share is added, up to the most the cell holds.
+//   IT SPREADS: between this cell and each of its four neighbours, both open and with grounds no more than a step apart, the fuller (by how full each is
+//   of what it holds) passes the spread's share of the difference, times the smaller of the two holds. The processor works out what each cell gives
+//   and then moves it; here each cell adds up what it gets from and gives to its four, which is the same sum, since the rule is the same both ways.
+// A closed cell is left as it is. snowCard.fxh says how the pictures are laid out.
+// FOR WATER (Step.w), two ways, of which the second is the one in use:
+//   Step.w 2, THE STEP'S SECOND HALF: a cell's water is what it had, plus what its partners and its landings send it (snowCardFlux.psh wrote those sends),
+//   less what it sent, then the rain. Each send is one number that both cells read, so nothing is made or lost.
+//   Step.w 1, THE OLDER WAY: a pair moves a share of the difference of the two surfaces, here alone. It is what runs when the flux pass is refused or the card has no table of neighbours.
+// Without this pass nothing would fall on the card and nothing would move: it is where the rain and the snow arrive.
+
+#include "snowCard.fxh"
+
+sampler2D Depth : register(s0);   // the snow now, mm, a texel a cell
+sampler2D Flux : register(s2);    // WATER with momentum (Step.w 2): what snowCardFlux.psh sent this step: x toward +x, y toward -x, z toward +z, w toward -z, mm of depth
+sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); g: its share of the snowfall (WATER: 1 on real ground; UNDER NOTHING on the back of a ceiling: no rain is made there, and what reaches it drains: card_material.h); b: the most it holds, mm (never 0); a: its ground's y
+sampler2D Next : register(s3);    // WATER with momentum: the table of neighbours (water_under_cover.h): the place this one's water passes to toward +x (r), -x (g), +z (b), -z (a); under 0 for none
+
+sampler2D Landings : register(s4); // WATER with momentum: THE LANDINGS of each cell (snowCard.fxh A SLOT OF THE TABLE): r, g, b the names of up to three cells whose water falls here by a fall of its own (under 0: none); a: the side each sends on, packed (the first + 4 x the second + 16 x the third; a side is 0 toward +x, 1 -x, 2 +z, 3 -z)
+
+float4 Step : register(c1);       // x: mm a step adds where the share is 1; y: the spread's share; z: the most two grounds may differ and still pass snow; w: 1 for WATER by the surface rule between pairs, 2 for WATER by the flux (card_material.h), else 0
+
+float4 Back : register(c2);       // WATER: x: what the back of a ceiling keeps of its water over this step (card_material.h RAIN ONLY WHERE THERE IS SKY); 0: not told, it keeps all
+
+// what a step adds to an open cell that holds `had`: the step's snow times the cell's share, up to the most the cell holds
+float WithTheFall(float had, float4 info)
+{
+    return min(had + Step.x * max(info.g, 0.0f), info.b);
+}
+
+// a cell's snow after the fall, and what the map says of it (a cell is its texel in the tall picture: snowCard.fxh)
+float Fallen(float2 cell, out float4 info)
+{
+    float4 at = AtTexel(cell);
+    info = tex2Dlod(Cells, at);
+    float snow = tex2Dlod(Depth, at).r;
+
+    if (info.r > 0.5f)
+    {
+        snow = WithTheFall(snow, info);
+    }
+
+    return snow;
+}
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 cell = floor(pixel);
+    float4 me;
+    float snow = Fallen(cell, me);
+
+    if (me.r < 0.5f)
+    {
+        return float4(Clean(snow, me.b), 0.0f, 0.0f, 0.0f);
+    }
+
+    float2 sides[4] = { float2(1.0f, 0.0f), float2(-1.0f, 0.0f), float2(0.0f, 1.0f), float2(0.0f, -1.0f) };
+    float moved = 0.0f;
+    float water = Step.w > 0.5f ? 1.0f : 0.0f;   // water spreads by the SURFACE, snow by how full each cell is (below)
+
+    // WATER BY THE FLUX: what the four neighbours send in less what this cell sends out, each pair one number both cells read. FIRST WHAT MOVES, THEN THE
+    // RAIN: the step sends a cell no more than it has room for (snowCardFlux.psh StepTakes: a share of its room from each giver, and its givers are seven at
+    // most), so what arrives always fits. The rain is added to what is there after that, so the cell's most only ever cuts rain, and a full cell that sent
+    // more than it got takes rain into the room it made in this same step
+    if (Step.w > 1.5f)
+    {
+        float had = tex2Dlod(Depth, AtTexel(cell)).r;   // the water before this step's rain: what the flux was worked out from
+        float4 mine = tex2Dlod(Flux, AtTexel(cell));
+        float4 partners = tex2Dlod(Next, AtTexel(cell));   // the neighbour on each side, from the table (snowCardFlux.psh says why), whichever sheet it is on
+        float partner[4] = { partners.r, partners.g, partners.b, partners.a };
+        float gets = 0.0f;
+
+        [unroll] for (int k = 0; k < 4; k++)
+        {
+            // (only a PARTNER sends back: a cell this one's water falls to by a fall of its own names another on that side, and what it sends there is theirs)
+            float name = NameInSlot(partner[k]);
+            float2 next = TexelNamed(name);
+
+            if (SlotIsAPartner(partner[k]) && IsNamed(name, next))   // (a name that is no texel is no neighbour: the table is sent, not trusted)
+            {
+                float4 theirs = tex2Dlod(Flux, AtTexel(next));
+                // the neighbour at +x sends me its -x (y), the one at -x its +x (x), the one at +z its -z (w), the one at -z its +z (z)
+                gets += (k == 0) ? theirs.y : ((k == 1) ? theirs.x : ((k == 2) ? theirs.w : theirs.z));
+            }
+        }
+
+        // THE LANDINGS: what falls here by falls of their own (snowCard.fxh A SLOT OF THE TABLE). Each is the very number its high cell wrote as sent on that
+        // side and takes off its own water in this same pass: one number, read twice, so what one loses the other gets. BEFORE IT ADDS, the cell looks at
+        // the high cell's own slot on that side: it must name THIS cell, with the fall's mark. The game's table promises it; the card does not take the
+        // promise: a landing named wrongly would add water another cell already took
+        float4 landing = tex2Dlod(Landings, AtTexel(cell));
+        float top[3] = { landing.r, landing.g, landing.b };
+        float third = floor(landing.a * (1.0f / 16.0f)), afterThird = landing.a - third * 16.0f, second = floor(afterThird * 0.25f);
+        float sideOf[3] = { afterThird - second * 4.0f, second, third };
+        float fallsToMe = -(cell.y * kNameAcross + cell.x + 2.0f);   // this cell, as a fall of its own names it
+        // A LANDING WRITTEN TWICE IS ONE FALL (found by a run of the pass's own code: the same name and side written twice added the fall's water twice, each
+        // step, for ever). The second counts only if its name or its side is not the first's, the third only if it is neither of the two before it
+        bool secondAgain = Same(top[1], top[0]) && Same(sideOf[1], sideOf[0]);
+        bool thirdAgain = (Same(top[2], top[0]) && Same(sideOf[2], sideOf[0])) || (Same(top[2], top[1]) && Same(sideOf[2], sideOf[1]));
+        float counts[3] = { 1.0f, secondAgain ? 0.0f : 1.0f, thirdAgain ? 0.0f : 1.0f };
+
+        [unroll] for (int l = 0; l < 3; l++)
+        {
+            float2 from = TexelNamed(top[l]);
+
+            if (IsNamed(top[l], from))
+            {
+                float4 there = AtTexel(from);
+                float4 sent = tex2Dlod(Flux, there), slots = tex2Dlod(Next, there);
+                // (the one of four its side picks: each asked alone)
+                float sentHere = sideOf[l] < 0.5f ? sent.x : (sideOf[l] < 1.5f ? sent.y : (sideOf[l] < 2.5f ? sent.z : sent.w));
+                float slotHere = sideOf[l] < 0.5f ? slots.x : (sideOf[l] < 1.5f ? slots.y : (sideOf[l] < 2.5f ? slots.z : slots.w));
+
+                // (the same number, by its range: a slot that is no number names nobody. snowSound.fxh Same)
+                gets += (counts[l] > 0.5f && Same(slotHere, fallsToMe)) ? sentHere : 0.0f;
+            }
+        }
+
+        // THE BACK OF A CEILING DRAINS (card_material.h RAIN ONLY WHERE THERE IS SKY): what such a cell holds after the step is kept by the share the game sent
+        // for a step of this length, never more than all of it. Nothing is drawn there, so nothing is seen to go
+        float kept = (me.g < -0.5f && Back.x > 0.0f) ? min(Back.x, 1.0f) : 1.0f;
+
+        return float4(Clean(WithTheFall(had + gets - (mine.x + mine.y + mine.z + mine.w), me) * kept, me.b), 0.0f, 0.0f, 0.0f);
+    }
+
+    for (int k = 0; k < 4; k++)
+    {
+        float2 next = cell + sides[k];   // (the texel beside; one in an empty row has no ground, so it is no neighbour below)
+
+        if (OnTall(next))
+        {
+            float4 other;
+            float theirs = Fallen(next, other);
+
+            if (other.r > 0.5f && abs(other.a - me.a) <= Step.z)
+            {
+                // SNOW: the fuller passes the share of the difference of how full each is, times the smaller hold. WATER (card_material.h): a pair moves the share of the difference of
+                // the SURFACES (the depth over the ground, y grows down: the surface's height is the depth less the ground's y), from the higher to the lower, held to a quarter of what the
+                // giver has. Both cells work out the same number with the opposite sign, so what one gives the other gets
+                float head = (theirs - other.a) - (snow - me.a);   // > 0: the neighbour's surface is higher, so water comes in
+                float flow = clamp(Step.y * head, -0.25f * snow, 0.25f * theirs);
+                moved += lerp(Step.y * (theirs / other.b - snow / me.b) * min(me.b, other.b), flow, water);
+            }
+        }
+    }
+
+    return float4(Clean(snow + moved, me.b), 0.0f, 0.0f, 0.0f);
+}
