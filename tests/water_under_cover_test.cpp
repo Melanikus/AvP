@@ -1248,9 +1248,34 @@ int main()
 		Check(map.find("\t\tif (!AvPxCardTwoGrounds_Asked())\n\t\t{\n\t\t\tTellFloors(") != std::string::npos
 			&& map.find("bool const floorsByPlace = !AvPxCardTwoGrounds_Asked() && floorsKept.made && floorsKept.fits;") != std::string::npos
 			&& made.find("if (card.flux && !AvPxCardTwoGrounds_Asked())") != std::string::npos
-			&& made.find("if (!waterMaterial || AvPxCardTwoGrounds_Asked() || AvPxBuildUpModules.size() != 1 || !floorsKept.made || !floorsKept.fits)") != std::string::npos
-			&& made.find("if (!AvPxCardTwoGrounds_Asked() && floorsKept.made && sheets <= (size_t)kAvPxUnderCoverMostSheets") != std::string::npos,
-			"SOURCE: each reader asks the two grounds' switch: the floors' making, the floors under cover the cut cuts, the card's lists, the drawing's sheets, the sheet of a place");
+			&& made.find("if (!waterMaterial || !cardLaidByFloors || AvPxBuildUpModules.size() != 1 || !floorsKept.made || !floorsKept.fits)") != std::string::npos
+			&& made.find("if (cardLaidByFloors && floorsKept.made && sheets <= (size_t)kAvPxUnderCoverMostSheets") != std::string::npos,
+			"SOURCE: each reader asks the two grounds' switch (the floors' making, the floors under cover the cut cuts, the card's lists), or what the card was laid by (the drawing's sheets, the sheet of a place)");
+
+		// THE CARD AND THE DRAWING ARE HANDED THE SAME FLOORS: the drawing's sheets and the sheet of a place follow what the card's lists were laid by, so a card
+		// not laid by the floors (its lists by the floors refused, or no flux) has two sheets and the drawing and a place read two sheets too, never the floors
+		{
+			size_t const startAt = made.find("\twaterMaterial = false;   // decided again below for this level");
+			size_t const inputsAt = made.find("\tvoid MakeCardInputs()\n\t{\n");
+			size_t const inputsReset = inputsAt == std::string::npos ? std::string::npos : made.find("\t\tcardLaidByFloors = false;", inputsAt);
+			size_t const listsAt = made.find("if (card.flux && !AvPxCardTwoGrounds_Asked())");
+			size_t const keptAt = made.find("\t\tcardLaidByFloors = laidByFloors;");
+			size_t const pairRule = made.find("if (card.flux && !laidByFloors)");
+			std::string const none = "cardLaidByFloors = false;";
+			size_t setsTrue = 0, assigns = 0;
+
+			for (size_t at = made.find("cardLaidByFloors = "); at != std::string::npos; at = made.find("cardLaidByFloors = ", at + 1))
+			{
+				assigns++;
+				setsTrue += made.compare(at, none.size(), none) == 0 ? 0 : 1;
+			}
+
+			Check(made.find("\tbool cardLaidByFloors = false;") != std::string::npos && startAt != std::string::npos && made.find("\tcardLaidByFloors = false;", startAt) == made.find("\n", startAt) + 1,
+				"SOURCE: what the card was laid by is kept for the level, and none at the level's start, beside the water's own switch");
+			Check(inputsReset != std::string::npos && listsAt != std::string::npos && inputsReset < listsAt && keptAt != std::string::npos && listsAt < keptAt && pairRule != std::string::npos && keptAt < pairRule,
+				"SOURCE: none again as the card's inputs are made, then set from the lists as they were laid, before anything else reads it");
+			Check(assigns == 4 && setsTrue == 1, "SOURCE: only the lists laid by the floors set it (its declaration, two resets and the one setting)");
+		}
 		Check(draw.find("those frames drew the grounds a sheet") == std::string::npos && draw.find("\"those frames drew the first sheet's ground alone; said once)\"") != std::string::npos,
 			"SOURCE: the one surface's waiting line says what those frames drew, with no switch (the surface is made only with the floors)");
 

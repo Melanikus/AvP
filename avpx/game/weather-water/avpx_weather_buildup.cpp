@@ -112,6 +112,8 @@ namespace
 	double waterRainMmPerHour = 0.0;         // the water's own rain this level (card_material.h; 0: the build-up's own full-depth rate)
 	long long levelLeastY = 1, levelMostY = 0;   // the level's own lowest and highest corner, of every polygon the map is made from (least over most: none yet); the card's inputs carry it
 	bool waterMaterial = false;              // the card's material is water this level (card_material.h): snow's machinery for the card (its maps, inputs and ground pass); the processor steps neither flood nor snow for it
+	bool cardLaidByFloors = false;           // the card's lists were laid by the level's floors this level (MakeCardInputs): the drawing is handed the floors exactly then, and a place's sheet is
+	                                         // read by them (AvPxBuildUp_FloorSheets, AvPxBuildUp_WaterSheetAt), so the card and the drawing always hold the same sheets
 	double const kOverLip = 0.35;            // the share of a high cell's water that goes over each of its lips in one step
 	long long const kMostMapReads = 1LL << 26;   // the other maps read while the neighbours are found, for the whole make (Tao 3: a hostile level of many
 	                                             // thin modules costs no more than this at its load); past it a border cell finds no neighbour
@@ -1105,6 +1107,7 @@ namespace
 		card.version = nextVersion;
 		cardOwed = 0.0;
 		cardTime = 0.0;
+		cardLaidByFloors = false;   // (set below from the lists as they are laid)
 
 		if (!(AvPxBuildUpLayers & kAvPxBuildUpSnow) || AvPxBuildUpModules.size() != 1 || snowShare.size() != 1 || snowCap.size() != 1)
 		{
@@ -1247,6 +1250,8 @@ namespace
 				LogString("AvPx card material: the level's floors do not fit this map's cells (or none were made), so the card is handed the two grounds");
 			}
 		}
+
+		cardLaidByFloors = laidByFloors;
 
 		if (card.flux && !laidByFloors)
 		{
@@ -1760,6 +1765,7 @@ void AvPxBuildUp_Make()
 	owed = 0.0;
 	AvPxBuildUpLayers = kAvPxBuildUpNone;
 	waterMaterial = false;   // decided again below for this level; a level with no weather is never water
+	cardLaidByFloors = false;
 	cardMaterialKind = kAvPxCardMaterialSnow;
 
 	AvPxWeatherAsk const &ask = AvPxWeather_Ask();
@@ -3558,8 +3564,9 @@ bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, 
 	*y = nullptr;
 	*sky = nullptr;
 
-	// (the same asking as the card's lists: MakeCardInputs. A level whose floors do not fit its map's cells is two sheets for the card and for the drawing)
-	if (!waterMaterial || AvPxCardTwoGrounds_Asked() || AvPxBuildUpModules.size() != 1 || !floorsKept.made || !floorsKept.fits)
+	// (EXACTLY WHEN THE CARD'S LISTS WERE LAID BY THE FLOORS: MakeCardInputs. A card handed the two grounds, by the developer's word, by floors that do not fit the map's
+	// cells or by lists by the floors refused, is two sheets for the card and for the drawing alike)
+	if (!waterMaterial || !cardLaidByFloors || AvPxBuildUpModules.size() != 1 || !floorsKept.made || !floorsKept.fits)
 	{
 		return false;
 	}
@@ -3667,10 +3674,10 @@ int AvPxBuildUp_WaterSheetAt(double x, double y, double z, AvPxPlaceAsk const &a
 	};
 	AvPxCellFloors floors;
 
-	// A SHEET A FLOOR, when the card was handed the floors (every water level but the older two grounds'): the cell's own stack, whichever sheets its floors lie on, by their real heights
+	// A SHEET A FLOOR, when the card's lists were laid by the floors (MakeCardInputs): the cell's own stack, whichever sheets its floors lie on, by their real heights
 	size_t const sheets = (size_t)(floorsKept.floors.sheets > 0 ? floorsKept.floors.sheets : 0);
 
-	if (!AvPxCardTwoGrounds_Asked() && floorsKept.made && sheets <= (size_t)kAvPxUnderCoverMostSheets && floorsKept.real.size() == sheets && floorsKept.floors.has.size() == sheets)
+	if (cardLaidByFloors && floorsKept.made && sheets <= (size_t)kAvPxUnderCoverMostSheets && floorsKept.real.size() == sheets && floorsKept.floors.has.size() == sheets)
 	{
 		floors.sheets = (int)sheets;
 
