@@ -17,7 +17,7 @@ inline bool &AvPxSnowCard_On()
 }
 
 // THE LITTLE MAP: the level's snow from above in the screen's top-left
-// corner, grey by depth, the player's place a yellow dot, and the trails' window under it. -dev -rendersnowmap shows it (and -rendersnowcard does too,
+// corner, grey by depth, the player's place a yellow dot, and the trails' window under it. -dev -renderminimap shows it (and -rendersnowcard does too,
 // with the card's check in it: red where the card has more than the processor, blue where less). Without the card it shows the processor's snow.
 inline bool &AvPxSnowMap_On()
 {
