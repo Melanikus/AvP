@@ -3883,7 +3883,7 @@ void AvPxFloodSnow_DrawOnCard()
 						{
 							toldWaited = true;
 							LogString("AvPx water surface: first drawn after " + std::to_string(surfaceFramesWaiting) + " frames of the level in which it was made but its pictures were not yet the card's size (" +
-							          std::string(AvPxCardFloors_Asked() ? "those frames drew the first sheet's ground alone" : "those frames drew the grounds a sheet") + "; said once)");
+							          "those frames drew the first sheet's ground alone; said once)");
 						}
 
 						if (!toldSurface)

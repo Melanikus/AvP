@@ -103,11 +103,12 @@ inline int &AvPxCardView_Mode()
 	return mode;
 }
 
-// A SHEET A FLOOR, WHILE IT IS BEING BUILT, -dev -rendercardfloors (water_floor_sheets.h). With the word the card is handed the level's own floors: the first faces on the first sheet, every floor under cover on a sheet of
-// its own, so a third floor has water. Without it the water lies on two sheets, as it did. THE WORD IS HERE ONLY UNTIL THE DRAWING DRAWS A MESH A SHEET: until
-// then a level with more than two sheets is drawn by the two meshes there are, and what is drawn under cover reads the wrong sheet. When the drawing is done
-// the word goes and the floors are the way
-inline bool &AvPxCardFloors_Asked()
+// THE OLDER TWO GROUNDS, FOR A COMPARISON, -dev -rendercardtwogrounds. A water level's card is handed the level's own floors (water_floor_sheets.h): the first
+// faces on the first sheet, every floor under cover on a sheet of its own, so a third floor has water; and the one water surface draws every floor's water in one
+// mesh (flood_snow_draw.cpp). With the word the water lies on two sheets, the ground under the sky and the one under a cover, each drawn as a mesh of its own:
+// the way before the floors, kept only to be compared with them until it is taken out. A snow level makes no floors either way: they are made in the map's
+// under-cover pass, which runs for water alone (water_map.cpp)
+inline bool &AvPxCardTwoGrounds_Asked()
 {
 	static bool asked = false;
 	return asked;
