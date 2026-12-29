@@ -1337,6 +1337,7 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 	// what each corner reads: its floor is 8 mm under it (the builder's lift off the floor), and its slope is the corner's own (mm a metre)
 	std::vector<FloodSnowWaterCorner> records(mesh.corners.size());
+	std::vector<int32_t> ownPlaces(surfaceCorners * 4u, kAvPxCornerNoPlace);   // each surface corner's places as they are found, for the cover's count below
 	long long noPlace = 0, withFilm = 0;
 
 	for (size_t i = 0; i < surfaceCorners; i++)
@@ -1350,6 +1351,7 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 			for (int k = 0; k < 4; k++)
 			{
 				record.name[k] = AvPxTall_NameOfPlace(view.cellsX, view.cellsZ, sheets, (long long)places.place[k]);
+				ownPlaces[i * 4u + (size_t)k] = places.place[k];
 			}
 
 			record.shareX = places.shareX;
@@ -1425,6 +1427,71 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		risersArea += area;
 		risersAreaOverAStorey += riser.drop > 3000.0f ? area : 0.0;
 		riserTallest = riser.drop > riserTallest ? (double)riser.drop : riserTallest;
+	}
+
+	// EVERY PLACE OF THE FIELD HAS GROUND IN THE MESH: counted, and said (water_corner_places.h AvPxCorner_Cover says why). A place with no ground of its own
+	// holds water the drawing does not show there; the first of them are named by sheet, cell and height, so a run can stand on one
+	{
+		AvPxCornerCover cover;
+		// the places the mesh leaves out by its own rule: a ceiling's back (cut to nothing above: its water feeds the rooms and is not drawn). A place is one
+		// when the floor that is its ground, asked at its cell's middle a little under its own height, is a ceiling's back
+		std::vector<uint8_t> leftOutByRule(field.places, 0);
+
+		for (size_t place = 0; place < field.places && cells > 0; place++)
+		{
+			if (!has[place])
+			{
+				continue;
+			}
+
+			size_t const cell = place % cells;
+			float const x = (float)view.originX + ((float)(cell % (size_t)view.cellsX) + 0.5f) * (float)view.cellSize, z = (float)view.originZ + ((float)(cell / (size_t)view.cellsX) + 0.5f) * (float)view.cellSize;
+			float floorY = 0.0f;
+			int which = -1;
+
+			if (FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, x, z, groundY[place] - 2.0f, &floorY, &which) && which >= 0)   // (2 mm over its ground: two faces that near in height are one height to the floors, water_floor_sheets.h)
+			{
+				leftOutByRule[place] = AvPxBuildUp_FloorIsACeilingsBack(which) ? 1 : 0;
+			}
+		}
+
+		std::vector<int32_t> withNoGround;
+
+		if (AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover, &withNoGround))
+		{
+			// WHAT KIND THE PLACES WITH NO GROUND ARE, by the map's own lists: a cell that is open to the sky and lies on no floor of the list has a first face too
+			// steep to be laid as a floor (water_map.cpp: its snow is the side snow's). The field keeps a place on it (the first sheet's) and this mesh lays none
+			long long onSteepFaces = 0;
+
+			for (int32_t const place : withNoGround)
+			{
+				size_t const cell = cells > 0 ? (size_t)place % cells : 0;
+
+				onSteepFaces += ((size_t)place < cells && view.open && view.floor && view.open[cell] && view.floor[cell] < 0) ? 1 : 0;
+			}
+
+			std::string first;
+
+			for (int k = 0; k < cover.firstCount && cells > 0; k++)
+			{
+				size_t const place = (size_t)cover.first[k], cell = place % cells;
+
+				first += std::string(k ? "; " : "") + "sheet " + std::to_string(place / cells) + " cell " + std::to_string(cell % (size_t)view.cellsX) + "," + std::to_string(cell / (size_t)view.cellsX)
+					+ " ground y " + std::to_string((long long)groundY[place]);
+			}
+
+			LogString("AvPx water surface: the field's places and the mesh: " + std::to_string(cover.places) + " places; " + std::to_string(cover.withGround)
+				+ " have ground in the mesh (a corner whose own place it is); " + std::to_string(cover.readOnly) + " are only read by a corner beside them, and "
+				+ std::to_string(cover.unnamed) + " are named by no corner: their water is held and not drawn there (0 is right for both); " + std::to_string(onSteepFaces)
+				+ " of those two kinds are the first sheet's place of a cell whose first face is too steep to be laid as a floor (the map's own list: open to the sky, on no floor); apart from those, "
+				+ std::to_string(cover.leftOutByRule) + " are ceilings' backs, left out by the mesh's own rule (what reaches one drains away), and "
+				+ std::to_string(cover.drawnThoughLeftOut) + " are backs a corner has as its own all the same (0 is right)"
+				+ (first.empty() ? std::string() : "; the first: " + first));
+		}
+		else
+		{
+			LogString("AvPx water surface: the field's places and the mesh: not counted (the field's lists are not whole)");
+		}
 	}
 
 	LogString("AvPx water surface: the risers: " + std::to_string(risers.size()) + " steps are joined by a face between two floors' edges that lie on one another seen from above; "
