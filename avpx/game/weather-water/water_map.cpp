@@ -24,6 +24,7 @@
 #include "water_under_cover.h"   // the table of neighbours when a cell has a ground under its cover
 #include "water_taps.h"          // the water sources and drains a run asked: their cells and what each is sent
 #include "water_column.h"        // the column of water drawn from each source to its floor: where each stands, from what laying the taps found
+#include "water_map_near.h"     // the faces near each cell, counted before any is put: a map past the most is refused whole
 #include "water_floor_sheets.h"  // sheets by floors: every floor under a cell, its part and its sheet (counted at the level's start, for the log)
 #include "sha256_stream.h"       // the map's sum, a developer's measure (AvPxBuildUp_MapSumAsked)
 #include "water_map_memory.h"    // the map's memory, planned before any list of its size is made: refused whole past the bound
@@ -169,43 +170,86 @@ namespace WaterMap
 
 namespace
 {
-	// The polygons near each cell of one map: each polygon is put in every cell its box covers, seen from above
-	void Bucket(std::vector<AlienWaysPolygon> const &polygons, AvPxBuildUpModule const &m, std::vector<std::vector<int> > *buckets)
+	// The cells a drawn polygon's box covers, seen from above (water_map_near.h: in 64 bits, held to the map): 0 for a polygon that is not drawn or covers none
+	long long CellsNear(AlienWaysPolygon const &p, AvPxBuildUpModule const &m, long long *cx0, long long *cx1, long long *cz0, long long *cz1)
 	{
-		buckets->assign((size_t)m.cellsX * (size_t)m.cellsZ, std::vector<int>());
+		if (p.corners < 3 || p.corners > kAlienWaysMostCorners || p.invisible)
+		{
+			return 0;
+		}
+
+		int xLow = p.x[0], xHigh = p.x[0], zLow = p.z[0], zHigh = p.z[0];
+
+		for (int i = 1; i < p.corners; i++)
+		{
+			xLow = std::min(xLow, p.x[i]);
+			xHigh = std::max(xHigh, p.x[i]);
+			zLow = std::min(zLow, p.z[i]);
+			zHigh = std::max(zHigh, p.z[i]);
+		}
+
+		return AvPxMapNear_Cells(xLow, xHigh, zLow, zHigh, m.originX, m.originZ, m.cellSize, m.cellsX, m.cellsZ, cx0, cx1, cz0, cz1);
+	}
+
+	// The polygons near each cell of one map: each polygon is put in every cell its box covers, seen from above. THE LEVEL'S FACES ARE OUTSIDE INPUT
+	// (water_map_near.h): the cells all their boxes cover are COUNTED FIRST, and past the most a map holds nothing is put and false is given (*count: the count,
+	// held at one past the most): the map is refused whole. Else each cell's list is made its own size, then filled
+	bool Bucket(std::vector<AlienWaysPolygon> const &polygons, AvPxBuildUpModule const &m, std::vector<std::vector<int> > *buckets, long long *count)
+	{
+		long long cx0 = 0, cx1 = -1, cz0 = 0, cz1 = -1;
+
+		buckets->clear();
+		*count = 0;
+
+		for (size_t k = 0; k < polygons.size() && AvPxMapNear_Fits(*count); k++)
+		{
+			*count = AvPxMapNear_Add(*count, CellsNear(polygons[k], m, &cx0, &cx1, &cz0, &cz1));
+		}
+
+		if (!AvPxMapNear_Fits(*count))
+		{
+			return false;
+		}
+
+		size_t const cells = (size_t)m.cellsX * (size_t)m.cellsZ;
+		std::vector<int> perCell(cells, 0);
 
 		for (size_t k = 0; k < polygons.size(); k++)
 		{
-			AlienWaysPolygon const &p = polygons[k];
-
-			if (p.corners < 3 || p.corners > kAlienWaysMostCorners || p.invisible)
+			if (CellsNear(polygons[k], m, &cx0, &cx1, &cz0, &cz1) > 0)
 			{
-				continue;
-			}
-
-			int xLow = p.x[0], xHigh = p.x[0], zLow = p.z[0], zHigh = p.z[0];
-
-			for (int i = 1; i < p.corners; i++)
-			{
-				xLow = std::min(xLow, p.x[i]);
-				xHigh = std::max(xHigh, p.x[i]);
-				zLow = std::min(zLow, p.z[i]);
-				zHigh = std::max(zHigh, p.z[i]);
-			}
-
-			int const cx0 = std::max(0, (int)std::floor((double)(xLow - m.originX) / m.cellSize));
-			int const cx1 = std::min(m.cellsX - 1, (int)std::floor((double)(xHigh - m.originX) / m.cellSize));
-			int const cz0 = std::max(0, (int)std::floor((double)(zLow - m.originZ) / m.cellSize));
-			int const cz1 = std::min(m.cellsZ - 1, (int)std::floor((double)(zHigh - m.originZ) / m.cellSize));
-
-			for (int cz = cz0; cz <= cz1; cz++)
-			{
-				for (int cx = cx0; cx <= cx1; cx++)
+				for (long long cz = cz0; cz <= cz1; cz++)
 				{
-					(*buckets)[(size_t)cz * (size_t)m.cellsX + (size_t)cx].push_back((int)k);
+					for (long long cx = cx0; cx <= cx1; cx++)
+					{
+						perCell[(size_t)cz * (size_t)m.cellsX + (size_t)cx]++;
+					}
 				}
 			}
 		}
+
+		buckets->assign(cells, std::vector<int>());
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			(*buckets)[c].reserve((size_t)perCell[c]);
+		}
+
+		for (size_t k = 0; k < polygons.size(); k++)
+		{
+			if (CellsNear(polygons[k], m, &cx0, &cx1, &cz0, &cz1) > 0)
+			{
+				for (long long cz = cz0; cz <= cz1; cz++)
+				{
+					for (long long cx = cx0; cx <= cx1; cx++)
+					{
+						(*buckets)[(size_t)cz * (size_t)m.cellsX + (size_t)cx].push_back((int)k);
+					}
+				}
+			}
+		}
+
+		return true;
 	}
 
 }
@@ -1744,7 +1788,16 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 	m.changedZ1 = m.cellsZ - 1;
 
 	std::vector<std::vector<int> > buckets;
-	Bucket(polygons, m, &buckets);
+	long long nearCount = 0;
+
+	if (!Bucket(polygons, m, &buckets, &nearCount))
+	{
+		LogString("AvPx build-up: no map, as the level's faces would be put near " + std::string(nearCount > kAvPxMapMostNearEntries ? "more than " : "") + std::to_string(kAvPxMapMostNearEntries)
+			+ " of its cells in all, the most a map holds (water_map_near.h)");
+		return false;
+	}
+
+	LogString("AvPx build-up: the faces near each cell: " + std::to_string(nearCount) + " in all, of the most " + std::to_string(kAvPxMapMostNearEntries));
 	std::vector<uint8_t> nothingUnder(cells, 0);
 	std::vector<float> firstFaceY(cells, 0.0f);   // per cell: the height of the first face the sky's line met, open ground or not (the second ground is looked for under it: TellUnderCover)
 

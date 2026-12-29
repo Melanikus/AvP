@@ -103,6 +103,20 @@ inline int AvPxUnderCover_DoorOfCell(bool openToTheSky, bool hasSecondGround, in
 	return (openToTheSky && hasSecondGround && doorOfItsFloor >= 1 && doorOfItsFloor <= most) ? doorOfItsFloor : 0;
 }
 
+// THE MOST A COVERED CELL HOLDS (2026-12-28): its water stands no higher than the cover over its ground. The room over a second ground is measured at the level's
+// start (water_map.cpp SecondGroundAt: from the ground up to the nearest face over it), and the card holds the cell to the smaller of that room and the
+// material's own cap; a full cell takes no more (snowCardFlux.psh StepTakes), so the water that would have run in stays where it is. A cell with no second
+// ground, or a room that is no number, keeps the material's cap; a room under a millimetre is a millimetre (a cap is never 0: the card divides by it)
+inline float AvPxUnderCover_CapOfCovered(bool hasSecondGround, float room, float materialCap)
+{
+	if (!hasSecondGround || !IsRealNumber(room))
+	{
+		return materialCap;
+	}
+
+	return room < 1.0f ? 1.0f : (room < materialCap ? room : materialCap);
+}
+
 // The table and what was counted while it was made. A PLACE is a ground's number: sheet x cells + cell
 struct AvPxUnderCoverLinks
 {
