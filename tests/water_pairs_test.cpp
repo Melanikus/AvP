@@ -201,6 +201,7 @@ int main()
 		Check(Make(places, { kerb, Wall(0, kPlusX, 0.0f, 1000.0f, -400.0, -100.5) }, &made) && OnlyWay(made).crest == -400.0, "so does one whose foot is half a mm over the kerb (under the level's unit)");
 		Check(Make(places, { kerb, Wall(0, kPlusX, 0.0f, 1000.0f, -400.0, -160.0) }, &made) && OnlyWay(made).crest == -100.0, "one whose foot hangs 60 mm over the kerb leaves the way between them: the crest is the kerb's top");
 		Check(Make(places, { kerb, Wall(0, kPlusX, 0.0f, 1000.0f, -2500.0, -100.0) }, &made) && made.ways.empty() && made.shutByWalls == 1, "and a wall on the kerb up to the ceiling exactly shuts it");
+		Check(Make(Two(Roofed(0, 0.0, 0.0), Roofed(1, 0.0, 0.0)), { kerb }, &made) && made.ways.empty() && made.shutByWalls == 1, "two places with no room at all under their ceilings and a kerb between them: neither can send over it, so it is no way");
 	}
 
 	// 4. by their heights: a step, a drop, and who can send
@@ -318,7 +319,7 @@ int main()
 		places[0].side[kPlusX].clear();
 		Reaches(places[0], kPlusX, 600.0f, 700.0f);
 		Reaches(places[0], kPlusX, 650.0f, 900.0f);   // (two stretches that overlap: one length, counted once)
-		Check(Make(places, {}, &made) && OnlyWay(made).width == 300.0f, "a floor's stretches that overlap one another are one length, counted once");
+		Check(Make(places, {}, &made) && OnlyWay(made).width == 300.0f && made.piecesAsked == 2, "a floor's stretches that overlap one another are one length, counted once, and one piece of the side to look at");
 	}
 
 	// 7b. along z as along x, and a map of one row and one column
@@ -521,6 +522,29 @@ int main()
 
 		Check(ok && made.ways.size() == 3 && made.level[0 * 4 + kPlusX] == 2 && made.level[1 * 4 + kPlusX] == 3, "a place with a level partner that also meets a place whose own slot is taken: three ways, two of them level pairs");
 		Check(ok && made.waysLeftOut == 1 && made.levelPairs == 2 && made.falls == 0 && made.heldByLower == 0, "the third fits no slot and is counted as left out: the four slots do not hold this field");
+	}
+
+	// 12. of two places as near in height on one piece, a place's place across is the lower
+	{
+		// (the place in hand is the first; the two across it are 100 mm over and 100 mm under it, and each of those has a nearer place of its own)
+		std::vector<AvPxPairsPlace> places = { Place(0, 0.0), Place(0, -150.0), Place(0, 150.0), Place(1, -100.0), Place(1, 100.0) };
+		AvPxPairsMade made;
+
+		for (int p = 0; p < 5; p++)
+		{
+			Reaches(places[(size_t)p], p < 3 ? kPlusX : kMinusX);
+		}
+
+		bool const ok = Make(places, {}, &made);
+		int toTheLower = 0, toTheHigher = 0;
+
+		for (AvPxPairsWay const &way : made.ways)
+		{
+			toTheLower += (way.a == 0 && way.b == 4) ? 1 : 0;
+			toTheHigher += (way.a == 0 && way.b == 3) ? 1 : 0;
+		}
+
+		Check(ok && made.ways.size() == 3 && toTheLower == 1 && toTheHigher == 0, "of two places as near in height across one piece, a place's way is to the lower: water runs down");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
