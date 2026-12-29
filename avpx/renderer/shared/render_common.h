@@ -180,6 +180,7 @@ struct RenderCommon
 	effectID_t				snowCardDoorsEffect;    // snowCardDoors.psh (water falls through an open door's cells to the ground under them)
 	effectID_t				snowCardMoverTopEffect; // snowCardMoverTop.psh (the movers' top: each place's highest mover face in its own room, the water's ground raised to it)
 	effectID_t				snowCardMoversEffect;   // snowCardMovers.psh (the movers' slice: how much of each side a moving thing stands across closes, water_movers.h)
+	effectID_t				snowCardCellsNowEffect;   // snowCardCellsNow.psh (the ground now: each place's ground raised to the movers' top over it)
 	effectID_t				snowCardWidthsEffect;   // snowCardWidths.psh (this frame's ways' widths: the table's, each less the share the movers close)
 	effectID_t				snowCardTapsEffect;     // snowCardTaps.psh (water sources pour and water drains take, a step: water_taps.h)
 	effectID_t				snowCardPairsEffect;    // snowCardPairs.psh (what each cell knows of its four pairs, for the water's step: snowCardFlux.psh)

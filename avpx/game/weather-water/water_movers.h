@@ -275,4 +275,45 @@ inline double AvPxMovers_Share(double const shares[kAvPxMoverLines])
 	return sum / (double)kAvPxMoverLines;
 }
 
+// THE GROUND NOW: A MOVER'S TOP IS GROUND (2026-12-29). Each frame the card draws every mover's faces from straight above into a TOP picture on the water's
+// tall grid: for each place, the highest mover face over its cell that lies between that place's own floor and the floor of the sheet above it (so a mover on
+// a roof raises the roof's place, never the floor under it). Then every place's cells (has a ground, its share of the rain, the most it holds, its ground's
+// y: the card's Cells picture) are made again for the frame with its ground the HIGHER of the level's and that top, and its room less the rise: a sloped door
+// across a doorway is a ramp of ground, the flood climbs it as it climbs any floor and stands below its crest; when the door moves away the place reads the
+// level's ground again and the water goes through. The water is kept as a DEPTH over the ground, so water standing where a ground rises rides up with it:
+// nothing is made or lost; where that leaves more than the room holds, the place sends as any other and takes nothing until it drains (water_step.h A CELL
+// THAT IS FULL REFUSES). A top counts for a place only when it lies over the place's floor, within its room, and within kAvPxMoversTopReach of the floor
+// (a palm's leaves 5 m over a yard are a canopy, not a ground): the reach is the drawing's own (water_level_read.h kAvPxLevelPoolUnder), so the step and the
+// one surface read the same grounds. level and now: has, share, most, ground (y, mm, y down); top: the top picture's number, world y, mm (the card clears it
+// to 1.0e30 each frame: at or past kAvPxMoversTopNone there is none). snowCardCellsNow.psh holds these sums line for line.
+float const kAvPxMoversTopNone = 1.0e29f;
+float const kAvPxMoversTopReach = 3000.0f;   // mm (water_level_read.h kAvPxLevelPoolUnder)
+
+inline void AvPxMovers_GroundNow(float const level[4], float top, float now[4])
+{
+	for (int i = 0; i < 4; i++)
+	{
+		now[i] = level[i];
+	}
+
+	// (each number told by its bits: the game is built with /fp:fast; a place with no ground, an empty row's cell, or a number that is none keeps its own)
+	bool const place = !IsNaN(level[0]) && level[0] >= 0.5f && !IsNaN(level[2]) && level[2] >= 0.0f && level[2] <= 1.0e30f && !IsNaN(level[3]) && fabsf(level[3]) <= (float)kAvPxMoversFarthest;
+	bool const isTop = !IsNaN(top) && top >= -(float)kAvPxMoversFarthest && top < kAvPxMoversTopNone;
+
+	if (!place || !isTop)
+	{
+		return;
+	}
+
+	float const rise = level[3] - top;   // mm the ground rises (y down)
+
+	if (!(rise > 0.0f) || rise > kAvPxMoversTopReach || rise > level[2])
+	{
+		return;
+	}
+
+	now[3] = top;
+	now[2] = level[2] - rise;
+}
+
 #endif
