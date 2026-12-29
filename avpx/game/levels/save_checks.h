@@ -160,7 +160,21 @@ struct strategyblock *Save_TargetWithAPlace(struct strategyblock *found);
 void Save_StartCountingRefusals();
 void Save_NoteRefused(const char *check);
 
-// The line for the log, cut short if it doesn't fit.
+// WHAT WAS LEFT AS IT WAS: a state a game the player really saved holds as a matter of course, which the loader leaves as it is (a sound
+// handle with no sound playing, an alien that has not yet made a curve). Counted apart, under its own words, so that "refused" keeps only what a
+// real save never holds: a real save reads "no values refused", and one hostile value shows as one. state is a fixed piece of text naming it.
+void Save_NoteLeftAsItWas(const char *state);
+
+// A SOUND'S SAVE BLOCK THAT HOLDS NO SOUND: a handle with no sound playing is saved as a bare header (psnd.cpp Save_SoundState), and its loader
+// has nothing to start again. True (and counted as left as it was) for a block of exactly the header's size, so the loader leaves it there.
+bool Save_SoundBlockHoldsNoSound(int blockSize, int headerSize);
+
+// A CURVE TO BE MADE AGAIN: an alien's or a facehugger's curve length is divided by, so one of no length makes it work out a new curve. An alien
+// that has not yet made a curve holds 0, as it starts, and so does one whose curve was made at no distance from its end (left as it was, said as a
+// curve of length 0); a length under 0 no save of the game holds (refused). True for both.
+bool Save_CurveIsMadeAgain(int curveLength);
+
+// The line for the log, cut short if it doesn't fit: the refusals, then what was left as it was.
 void Save_DescribeRefusals(char *words, int size);
 
 #endif
