@@ -1,7 +1,9 @@
 // rain.vsh.glsl: Makes AvPx's rain fall on the card: each drop of every raining room moves down its fixed slanted line by the time alone, thins out far away, and stops at the roof map and at a shut door; drawn white and see-through with pixel.psh.
-// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/rain.vsh, which says the maths and the reasons. Compared by a script: the numbers are the same except in the HLSL file only: 0.5 (counts of the same number written another way).
+// This is the GLSL (OpenGL 3.3 core) twin of avpx/shaders/hlsl/rain.vsh, which says the maths and the reasons: the same sums, the drops moved down their columns
+// for each pass (Sky.y), thin near the eye (Sky.z) and coloured by the sky the water mirrors (snowLight.fxh kWaterSky and WaterLightThere, their numbers written
+// out here). Two things of the HLSL's are not here: RAIN ENDS WHERE IT MEETS THE WATER (OpenGL has no card's water), and Sky.w, which is OpenGL's own (below).
 // Without it, AvPx's rain would not be drawn.
-// Loaded by avpx/renderer/opengl/render_gl_rain.cpp (the card layer), drawn with pixel.psh.glsl.
+// Loaded by avpx/renderer/opengl/render_gl_rain.cpp (the card layer), drawn with rain.psh.glsl.
 // Written 2026-12-15 for the AvP port.
 //
 // Every drop of every raining room lives in one buffer, made once at the level's start: a drop is a fixed slanted line in the world, from where it starts at the level's
@@ -17,6 +19,18 @@ uniform vec4 ProjectionDown[4];   // the game's projection, read down its column
 uniform vec4 Camera;              // the camera's x, y and z in the world; w: the time, in seconds
 uniform vec4 Look;                // x: a frame's seconds (the streak's length); y: every drop drawn out to this far; z: none past this far; w: the streak's see-through, 0 to 1
 uniform vec4 Doors[32];           // how shut each door is, x: 0 open to 1 shut; slot s is Doors[s - 1]
+uniform vec4 Sky;                 // x: the strength of the sky's light on the water, 0 to 1 (card_material.h kAvPxWaterSkyLight); y: how far down its column this
+                                  // drawing's drops are moved, as a share of the fall, 0 to 1 (AvPxRain_PassShift); z: a streak's half-width for each unit from the eye
+                                  // (kAvPxRainNearWidth; 0 keeps the game's 20 everywhere); w: 1 the rain's colour, the sky the water mirrors; 0 white (the snow, which
+                                  // OpenGL draws through here for now, as it always did)
+
+// THE SKY THE WATER MIRRORS and the light there (snowLight.fxh kWaterSky and WaterLightThere, the same numbers): a drop is a little of that mirror falling
+const vec3 kWaterSky = vec3(0.50, 0.62, 0.76);
+
+float WaterLightThere(float level, float skyLight)
+{
+	return (0.40 + 0.60 * level) * mix(0.55, 1.0, skyLight);
+}
 
 // vDiffuse: the corner's colour, the game's light on it, handed on to the pixel shader.
 out vec4 vDiffuse;
@@ -30,7 +44,7 @@ void main()
 {
 	float fall = Column.w - Column.z;                      // more than 0 for a drop that was made
 	float speed = max(Drop.x, 1.0);
-	float down = fract(Camera.w * speed / max(fall, 1.0) + Drop.y) * fall;
+	float down = fract(Camera.w * speed / max(fall, 1.0) + Drop.y + Sky.y) * fall;
 	float corner = floor(Drop.z);
 	float rank = fract(Drop.z);
 
@@ -51,7 +65,9 @@ void main()
 	float acrossLength = length(across);
 	float useAcross = step(0.001 * length(toCamera) + 0.0001, acrossLength);
 	vec3 side = mix(vec3(0.0, 0.0, 1.0), across / max(acrossLength, 0.0001), useAcross);
-	vec3 here = at + first * vec3(-Drop.w * back, -back, -Door.z * back) + (second - third) * side * 20.0;
+	// A STREAK NEAR THE EYE IS THIN (rain.vsh says why): its half-width is so much for each unit of distance (Sky.z), up to the game's own 20
+	float halfWidth = Sky.z > 0.0 ? min(20.0, max(length(toCamera) * Sky.z, 0.5)) : 20.0;
+	vec3 here = at + first * vec3(-Drop.w * back, -back, -Door.z * back) + (second - third) * side * halfWidth;
 
 	// Far away, fewer: a drop is drawn only while its rank is under the share for its distance, every one out to Look.y and none past Look.z. Each of its three
 	// corners works this out from the same place, so a drop is drawn whole or not at all. Under a door at least half shut a drop is not drawn below the shut door
@@ -71,7 +87,7 @@ void main()
 
 	// A drop not drawn: all three corners at one place, a triangle of no size, which the card draws nothing of
 	gl_Position = FromDirect3D(drawn ? projected : vec4(0.0, 0.0, 0.0, 1.0));
-	vDiffuse = vec4(1.0, 1.0, 1.0, Look.w * share);
+	vDiffuse = vec4(Sky.w > 0.5 ? kWaterSky * WaterLightThere(1.0, clamp(Sky.x, 0.0, 1.0)) : vec3(1.0), Look.w * share);   // (in the open: the level's light there taken as full)
 	vSpecular = vec4(0.0);
 	vTexture0 = vec2(0.0);
 }

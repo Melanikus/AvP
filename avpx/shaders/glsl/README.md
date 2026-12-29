@@ -8,7 +8,7 @@ maths and the reasons; the GLSL file says the same sums in OpenGL's language.
 |---|---|---|
 | `avpx/shaders/glsl/avpx/` | 8 files for the effects the OpenGL renderer draws in its own second way: water, lit water, rain, waterfalls, the look under the water and the star globe. See below. | `avpx/shaders/glsl/avpx/water.vsh.glsl` |
 
-The 71 files in this folder itself fall into the same groups as the HLSL files (`avpx/shaders/hlsl/README.md` lists them). The ones
+The 72 files in this folder itself fall into the same groups as the HLSL files (`avpx/shaders/hlsl/README.md` lists them). The ones
 to read first:
 
 | File | What it is |
@@ -66,6 +66,7 @@ Each file below is the GLSL twin of the HLSL file of the same name in `avpx/shad
 | `avpx/shaders/glsl/particle.psh.glsl` | Pixel half of the particles: the texture times the vertex colour. |
 | `avpx/shaders/glsl/particle.vsh.glsl` | Vertex half of the particles: places each corner with the projection and passes the colour and picture place on. |
 | `avpx/shaders/glsl/pixel.psh.glsl` | The game's main pixel shader: the texture times the vertex colour plus the vertex's shine; draws the level, the aliens and the weapon, and is the pixel half of the water, waterfall and shadow-volume effects too. |
+| `avpx/shaders/glsl/rain.psh.glsl` | Pixel half of AvPx's rain (the card layer's, with avpx/rain.vsh.glsl): the drop's own colour and see-through, no picture read, as rain.psh. |
 | `avpx/shaders/glsl/pulsarLook.fxh.glsl` | A pulsar's own look at one place on its disc or round it: disc darker toward the edge, glow, two turning beams, and on a small ball the cells of its face; shared by the sky and the editor's ball. |
 | `avpx/shaders/glsl/reliefMain.psh.glsl` | Pixel half of the relief-map draw: marches the eye's line down through the height picture to find the part of the texture this pixel really shows, then lights it as avpx/shaders/hlsl/pixel.psh does (the level's baked light in the vertex colour). |
 | `avpx/shaders/glsl/reliefMain.vsh.glsl` | Vertex half of the relief-map draw: places a polygon exactly where avpx/shaders/hlsl/vertex.vsh would and passes on the normal and tangent the march needs (a zero tangent where nobody wrote the polygon down). |

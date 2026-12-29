@@ -28,7 +28,7 @@ A `.glslh` file is a shared piece of GLSL, as `.fxh` is in HLSL. When a card-lay
 |---|---|---|
 | `avpx/shaders/glsl/avpx/water.vsh.glsl` | `avpx/renderer/opengl/render_gl_water.cpp` | `avpx/shaders/glsl/pixel.psh.glsl` |
 | `avpx/shaders/glsl/avpx/lightWater.vsh.glsl` | the same file, when lights are added per pixel | `avpx/shaders/glsl/lightWater.psh.glsl` or `avpx/shaders/glsl/lightWaterSun.psh.glsl` |
-| `avpx/shaders/glsl/avpx/rain.vsh.glsl` | `avpx/renderer/opengl/render_gl_rain.cpp` | `avpx/shaders/glsl/pixel.psh.glsl` |
+| `avpx/shaders/glsl/avpx/rain.vsh.glsl` | `avpx/renderer/opengl/render_gl_rain.cpp` | `avpx/shaders/glsl/rain.psh.glsl` |
 | `avpx/shaders/glsl/avpx/waterfall.vsh.glsl` | `avpx/renderer/opengl/render_gl_fall.cpp` | `avpx/shaders/glsl/pixel.psh.glsl` |
 | `avpx/shaders/glsl/avpx/underwater.vsh.glsl` | `avpx/renderer/opengl/render_gl_underwater.cpp` | `avpx/shaders/glsl/underwaterHalf.psh.glsl`, `avpx/shaders/glsl/underwaterEase.psh.glsl`, `avpx/shaders/glsl/underwaterTone.psh.glsl` |
 | `avpx/shaders/glsl/avpx/starGlobe.vsh.glsl` | `avpx/renderer/opengl/render_gl_star_globe.cpp` | `avpx/shaders/glsl/starGlobe.psh.glsl` |

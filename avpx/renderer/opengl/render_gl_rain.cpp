@@ -2,7 +2,7 @@
 //
 // d3d_render.cpp makes the level's drops (RainWorld_Make) as plain numbers into whatever sink it is given, and at the end of each frame's last drawing asks the renderer to
 // draw the raining modules that are on screen (AvPxRain_DrawOnCard). This is OpenGL's side of both: a sink that keeps the drops and sends them to a buffer of our own, and the
-// draw, with shaders/glsl/avpx/rain.vsh.glsl and the game's stock pixel shader. The numbers it draws with are the Direct3D 9 draw's, one for one: the view and the projection, the
+// draw, with shaders/glsl/avpx/rain.vsh.glsl and shaders/glsl/rain.psh.glsl. The numbers it draws with are the Direct3D 9 draw's, one for one: the view and the projection, the
 // camera and the rain's clock, how far the rain is drawn, and how shut each door is.
 
 #include "3dc.h"
@@ -14,6 +14,9 @@
 #include "platform_time.h"
 #include "avpx_data.h"
 #include "avpx_rain_doors.h"
+#include "avpx_weather_ask.h"      // whether it is snow (drawn white through here, as it always was) or rain
+#include "avpx_weather_buildup.h"  // AvPxCardWater_RainMmPerHour: the rain the card fills with, which the rain's look follows
+#include "card_material.h"         // AvPxRain_LookFor, AvPxRain_PassShift, the sky's light and the near streak's width: the Direct3D 9 draw's own numbers
 #include "avpx_rain_card.h"
 #include "render_gl_card.h"
 
@@ -32,7 +35,7 @@ namespace
 	// A corner as rain.vsh.glsl reads it (RainWorldCorner, avpx_rain_card.h)
 	RenderGLCard::Input const kInputs[3] = { { "Column", 4, 0 }, { "Drop", 4, 16 }, { "Door", 3, 32 } };
 
-	// The program that moves and draws a drop (rain.vsh.glsl with pixel.psh.glsl)
+	// The program that moves and draws a drop (rain.vsh.glsl with rain.psh.glsl)
 	RenderGLCard::Program program;
 	// The level's drops on the card, made once a level
 	RenderGLCard::Corners drops;
@@ -124,7 +127,7 @@ void AvPxRainGL_Draw(const char *onScreen, size_t modules, int pool, double rain
 		AvPxRainGL_Make(pool);
 	}
 
-	if (!drops.IsMade() || !program.Make("rain", "pixel", kInputs, 3) || !program.Use())
+	if (!drops.IsMade() || !program.Make("rain", "rain", kInputs, 3) || !program.Use())
 	{
 		return;
 	}
@@ -137,7 +140,11 @@ void AvPxRainGL_Draw(const char *onScreen, size_t modules, int pool, double rain
 	program.SetFloat4s("ProjectionDown", reinterpret_cast<const float *>(&down), 4);
 
 	float const camera[4] = { (float)Global_VDB_Ptr->VDB_World.vx, (float)Global_VDB_Ptr->VDB_World.vy, (float)Global_VDB_Ptr->VDB_World.vz, (float)rainTime };
-	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, 32.0f / 255.0f };
+	// THE RAIN SEEN FOLLOWS THE RAIN THE CARD FILLS WITH (card_material.h AvPxRain_LookFor), as the Direct3D 9 draw's: how many times over the drops are drawn and how
+	// much of a streak is seen. Snow, which OpenGL draws through here for now, once, white and at the old see-through, as it always was
+	bool const snow = AvPxWeather_Ask().kind == AvPxWeatherAsk::Snow;
+	AvPxRainLook const rainLook = AvPxRain_LookFor(snow ? 0.0 : AvPxRain_LookMmPerHour(AvPxCardWater_RainMmPerHour()));
+	float const look[4] = { (float)NormalFrameTime / 65536.0f, (float)kAvPxRainAllDrawn, (float)kAvPxRainNoneDrawn, snow ? kAvPxRainAlpha : rainLook.alpha };
 
 	program.SetFloat4s("Camera", camera, 1);
 	program.SetFloat4s("Look", look, 1);
@@ -154,16 +161,27 @@ void AvPxRainGL_Draw(const char *onScreen, size_t modules, int pool, double rain
 	ChangeTranslucencyMode(TRANSLUCENCY_NORMAL);
 	ChangeZWriteEnable(ZWRITE_DISABLED);
 
-	for (size_t r = 0; r < modules && (int)r < AvPxRainModuleCount; r++)
+	// once for the rain as it always was; heavier rain draws the same drops again, each time moved further down their own columns, as the Direct3D 9 draw does
+	// (d3d_render.cpp AvPxRain_DrawOnCard); a streak near the eye thin, and the rain the colour of the sky the water mirrors. Snow: once, white, the game's width
+	int const passes = snow ? 1 : rainLook.passes;
+
+	for (int pass = 0; pass < passes && pass < kAvPxRainMostPasses; pass++)
 	{
-		AvPxRainModule const &rain = AvPxRainModules[r];
+		float const sky[4] = { kAvPxWaterSkyLight, snow ? 0.0f : AvPxRain_PassShift(pass), snow ? 0.0f : kAvPxRainNearWidth, snow ? 0.0f : 1.0f };
 
-		if (!onScreen[r] || rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > pool - rain.firstDrop)
+		program.SetFloat4s("Sky", sky, 1);
+
+		for (size_t r = 0; r < modules && (int)r < AvPxRainModuleCount; r++)
 		{
-			continue;
-		}
+			AvPxRainModule const &rain = AvPxRainModules[r];
 
-		drops.DrawTriangles((uint32_t)rain.firstDrop * 3, (uint32_t)rain.drops);
+			if (!onScreen[r] || rain.drops <= 0 || rain.firstDrop < 0 || rain.drops > pool - rain.firstDrop)
+			{
+				continue;
+			}
+
+			drops.DrawTriangles((uint32_t)rain.firstDrop * 3, (uint32_t)rain.drops);
+		}
 	}
 
 	ChangeZWriteEnable(ZWRITE_ENABLED);
