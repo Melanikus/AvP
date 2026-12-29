@@ -1280,8 +1280,8 @@ int main()
 				&& made.find("\"; the cut took the later sheets' floors, which the two sheets' split gives to no sheet: cut, not drawn\"") != std::string::npos,
 				"SOURCE: a card handed the two grounds says why, of three: the floors not made, not fitting, or their lists refused; and in the last, that the cut's later sheets' floors are cut and not drawn");
 		}
-		Check(draw.find("those frames drew the grounds a sheet") == std::string::npos && draw.find("\"those frames drew the first sheet's ground alone; said once)\"") != std::string::npos,
-			"SOURCE: the one surface's waiting line says what those frames drew, with no switch (the surface is made only with the floors)");
+		Check(draw.find("those frames drew the grounds a sheet") == std::string::npos && draw.find("\"those frames drew no water; said once)\"") != std::string::npos,
+			"SOURCE: the one surface's waiting line says what those frames drew (no water: nothing else of it is drawn), with no switch");
 
 		size_t const word = start.find("\t\tif (devSwitch(\"-rendercardtwogrounds\"))\n\t\t{\n\t\t\tAvPxCardTwoGrounds_Asked() = true;\n\t\t\tLogString(");
 		size_t const gone = start.find("\t\tif (CommandLineFindSwitch(command_line, \"-rendercardfloors\"))\n\t\t{\n\t\t\tLogString(");
@@ -1314,6 +1314,40 @@ int main()
 			Check(!tell.empty() && tell.find("NOTHING IS CHANGED BY THIS YET") == std::string::npos && tell.find("today's") == std::string::npos && tell.find("TODAY'S") == std::string::npos,
 				"SOURCE: TellFloors, its words and its log say what it does on every water level, and name the two grounds as such (nothing there is 'today's')");
 		}
+	}
+
+	printf("the older water, part one: the one surface is a water level's only water, and nothing is made for the grounds it replaced: the game's own files\n");
+	{
+		std::string const draw = ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), cut = ReadSourceFile("avpx/game/weather-water/avpx_rain_roofs_level.cpp");
+
+		// THE GROUND PASS: on a water level its gate is the surface's own (its layer on the card for this cut), never the cut ground's, and inside it the surface is
+		// drawn and nothing else (until its pictures are the card's size, nothing at all)
+		size_t const gateAt = draw.find("bool const byCut = AvPxSnowCover_Cut() && source->snow && (water ? surfaceOnTheCard : cutGroundOnTheCard);");
+		size_t const waterAt = draw.find("\t\t\t\tif (byCut && water)\n\t\t\t\t{");
+		size_t const cutGroundAt = draw.find("Draw(device, cutGroundLayer);");
+		size_t const waterEnd = waterAt == std::string::npos ? std::string::npos : draw.find("\t\t\t\t\tbreak;   // (the water has no other draw)\n\t\t\t\t}", waterAt);
+
+		Check(gateAt != std::string::npos, "SOURCE: the ground pass's gate on a water level is the one surface's layer, not the cut ground's");
+		Check(waterAt != std::string::npos && waterEnd != std::string::npos && cutGroundAt != std::string::npos && waterAt < waterEnd && waterEnd < cutGroundAt,
+			"SOURCE: and on a water level the pass draws the surface, or nothing, and ends before the cut ground's draw");
+		Check(draw.find("\t// THE ONE WATER SURFACE ON THE CARD, OF ITS OWN") != std::string::npos && draw.find("surfaceWinding = surfaceMade ? FloodSnow::GroundWinding(surface.corners.data(), surface.corners.size(), surface.indices.data(), surface.indices.size()) : 0.0f;") != std::string::npos
+			&& draw.find("\t\t\tgroundWinding = surfaceWinding;") != std::string::npos,
+			"SOURCE: the surface's layer is made outside the cut ground's (none is built on a water level), and on a water level its own triangles' winding culls the pass, as the cut ground's did");
+		Check(draw.find("if (!shed || !depth || d3d.snowCurtainEffect == kNullEffectID || !d3d.snowCurtainDecl || !source.snow || AvPxCardWater_On())") != std::string::npos,
+			"SOURCE: the stream's curtains are not drawn on a water level (the surface draws the water's falls itself)");
+
+		// THE MAKING: on a water level the cut's ground (its mesh, rims, skirts and outline) is not built, the stream's lips are not made, and the snow's measures
+		// that read the cut's ground say there is none, not a fault
+		size_t const surfaceAt = cut.find("MakeWaterSurface(view, source->floors, source->floorCount, area.walls);");
+		size_t const skipAt = surfaceAt == std::string::npos ? std::string::npos : cut.find("\t\tif (waterOnTheCard)\n\t\t{\n\t\t\tcontinue;   // (the water's first sheet's ground is not built)", surfaceAt);
+		size_t const groundAt = cut.find("FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine,");
+
+		Check(skipAt != std::string::npos && groundAt != std::string::npos && surfaceAt < skipAt && skipAt < groundAt, "SOURCE: on a water level the cut's ground is not built: the surface is made, then the map goes on");
+		Check(cut.find("LogString(\"AvPx snow stream: no lips made on a water level (the one water surface draws the water's falls)\");") != std::string::npos,
+			"SOURCE: the stream's lips are not made on a water level");
+		Check(cut.find("LogString(\"AvPx snow breaks: none on a water level (the cut's ground is the snow's; the water is the one surface)\");") != std::string::npos
+			&& draw.find("LogString(\"AvPx snow edge depths: none on a water level (the cut's ground is the snow's; the water is the one surface)\");") != std::string::npos,
+			"SOURCE: and the snow's two measures of the cut's ground say there is none on a water level, not a fault");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

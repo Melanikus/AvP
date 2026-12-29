@@ -305,6 +305,7 @@ namespace
 	unsigned wallsBuiltCut = 0;                         // the cut it took its feet from (FloodSnowSource cutGroundVersion): made again for a new one
 	float wallsBuiltWinding = 0.0f;                     // the ground's winding the coat's fans were turned by: made again when it changes (the cut cover switched on or off by J)
 	float groundWinding = 0.0f;                         // the cut's ground's winding (FloodSnow::GroundWinding, +1 or -1), measured once for each cut made; 0: no cut's ground is on the card
+	float surfaceWinding = 0.0f;                        // the one water surface's own (the same builder lays it), measured when it goes onto the card: a water level's ground pass is culled by it
 	LPDIRECT3DDEVICE9 buffersDevice = nullptr;
 	bool toldNoEffect = false;
 	bool toldNoBuffer = false;
@@ -577,6 +578,7 @@ namespace
 		waterSurfaceRecordsRoom = 0;
 		waterSurfaceOnCard = 0xFFFFFFFFu;
 		groundWinding = 0.0f;
+		surfaceWinding = 0.0f;
 		Release(strips);
 		Release(wallSnow);
 		wallsBuiltFrom = nullptr;
@@ -826,6 +828,20 @@ namespace
 	// next (25 cm on) and to the one a metre on: the mean, the 95th of every 100 and the most, in mm, with where the most is. Said at the frames asked.
 	void TellEdgeDepths(FloodSnowSource const &source, unsigned frame)
 	{
+		// (a water level has no cut's ground to measure: the one water surface is its water, and the cut's ground is the snow's)
+		if (AvPxCardWater_On())
+		{
+			static bool toldWater = false;
+
+			if (!toldWater)
+			{
+				toldWater = true;
+				LogString("AvPx snow edge depths: none on a water level (the cut's ground is the snow's; the water is the one surface)");
+			}
+
+			return;
+		}
+
 		FloodSnowModuleView const *m = nullptr;
 
 		for (int i = 0; i < source.count && i < kFloodSnowMostModules && !m; i++)
@@ -1896,9 +1912,18 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 
 			underGroundOnCard = source->cutGroundVersion;
 		}
+	}
+	else
+	{
+		groundWinding = 0.0f;   // no cut ground on the card (no cut, capped, or a water level, which has none): nothing is culled by it and no wall is turned by it
+	}
 
-		// THE ONE WATER SURFACE, the same way and under the same checks (the source hands it over only whole: a record beside every corner). Its corners go to
-		// the card as any ground's; its records to a buffer of their own, as many as the corners, which the draw sets as the second stream
+	// THE ONE WATER SURFACE ON THE CARD, OF ITS OWN: on a water level, when the cut decides the cover. No cut's ground is built for water (avpx_rain_roofs_level.cpp),
+	// so this is not inside the cut ground's block: the source hands the surface over whole (a record beside every corner), and its corners go to the card as any
+	// ground's, its records to a buffer of their own, as many as the corners, which the draw sets as the second stream. ITS OWN TRIANGLES' WINDING culls the ground
+	// pass on a water level, as the cut ground's did: the same builder lays both, so the two turn the same way (the log says it once)
+	if (AvPxSnowCover_Cut() && source->snow && AvPxCardWater_On())
+	{
 		bool const haveSurface = source->waterSurface && source->waterSurfaceIndices && source->waterSurfaceRecords && source->waterSurfaceCorners >= 3
 			&& source->waterSurfaceCorners <= FloodSnow::Grid().groundVertices && source->waterSurfaceIndexCount >= 3 && source->waterSurfaceIndexCount % 3 == 0
 			&& source->waterSurfaceIndexCount <= FloodSnow::Grid().groundIndices;
@@ -1915,6 +1940,7 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 				surface.corners.assign(source->waterSurface, source->waterSurface + source->waterSurfaceCorners);
 				surface.indices.assign(source->waterSurfaceIndices, source->waterSurfaceIndices + source->waterSurfaceIndexCount);
 				surfaceMade = FillIndexed(device, waterSurfaceLayer, surface);
+				surfaceWinding = surfaceMade ? FloodSnow::GroundWinding(surface.corners.data(), surface.corners.size(), surface.indices.data(), surface.indices.size()) : 0.0f;
 
 				if (surfaceMade && (!waterSurfaceRecords || waterSurfaceRecordsRoom < count))
 				{
@@ -1955,7 +1981,7 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 
 			if (!surfaceMade)
 			{
-				// (none this level, or it could not be made on the card: the grounds a sheet are what is drawn)
+				// (none this level, or it could not be made on the card: no water is drawn, and the log says why)
 				Release(waterSurfaceLayer);
 
 				if (waterSurfaceRecords)
@@ -1969,10 +1995,19 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 
 			waterSurfaceOnCard = source->cutGroundVersion;
 		}
-	}
-	else
-	{
-		groundWinding = 0.0f;   // no cut ground on the card (no cut, or capped): nothing is culled and no wall is turned
+
+		if (waterSurfaceLayer.made && surfaceWinding != 0.0f)
+		{
+			static float toldWinding = 0.0f;
+
+			groundWinding = surfaceWinding;
+
+			if (toldWinding != surfaceWinding)
+			{
+				toldWinding = surfaceWinding;
+				LogString(std::string("AvPx water surface: its triangles turn ") + (surfaceWinding > 0.0f ? "+1" : "-1") + " seen from above: the ground pass on a water level is culled by them, as by the cut's ground (said when it changes)");
+			}
+		}
 	}
 
 	// THE SIDE SNOW's corners: made once, from the wall list (a new list, a new level: made again), and again when the cut is made anew (each face's foot
@@ -2895,7 +2930,8 @@ namespace
 		IDirect3DTexture9 *const shed = AvPxSnowCard_Shed();
 		IDirect3DTexture9 *const depth = AvPxSnowCard_Read();
 
-		if (!shed || !depth || d3d.snowCurtainEffect == kNullEffectID || !d3d.snowCurtainDecl || !source.snow)
+		// (no stream on a water level: the one water surface draws the water's falls itself; the stream is the snow's)
+		if (!shed || !depth || d3d.snowCurtainEffect == kNullEffectID || !d3d.snowCurtainDecl || !source.snow || AvPxCardWater_On())
 		{
 			return;
 		}
@@ -3547,11 +3583,14 @@ void AvPxFloodSnow_DrawOnCard()
 			toldNoStencilCover = true;
 		}
 
-		// THE CUT'S COVER (snow_cover.h): asked for, and its ground on the card for this version of it
-		bool const byCut = AvPxSnowCover_Cut() && source->snow && cutGroundLayer.used >= 3 && source->cutGround && cutGroundOnCard == source->cutGroundVersion;
-		// THE CARD'S MATERIAL (card_material.h): with water the ground draws the card's field as water, a flat film with a dark glossy look, and what is snow's alone is left out below
-		// (the wall coat, the balls, the old flood layer's own drawing and its strips; the stream falls as the water's curtain: DrawStream)
+		// THE CARD'S MATERIAL (card_material.h): with water the ground pass draws the one water surface, and what is snow's alone is left out below (the wall coat, the
+		// balls, the old flood layer's own drawing and its strips, the stream's curtains: DrawStream)
 		bool const water = AvPxCardWater_On();
+		// THE CUT'S COVER (snow_cover.h): asked for, and its ground on the card for this version of it. ON A WATER LEVEL that ground is the one water surface (no cut's
+		// ground is built for water), so the gate is the surface's own layer on the card for this cut
+		bool const cutGroundOnTheCard = cutGroundLayer.used >= 3 && source->cutGround && cutGroundOnCard == source->cutGroundVersion;
+		bool const surfaceOnTheCard = waterSurfaceLayer.made && waterSurfaceLayer.used >= 3 && source->waterSurface && waterSurfaceOnCard == source->cutGroundVersion;
+		bool const byCut = AvPxSnowCover_Cut() && source->snow && (water ? surfaceOnTheCard : cutGroundOnTheCard);
 		// THE FRAME BEHIND THE WATER, for the floor's shake (above): filled just before the cut's ground is drawn in the normal view; none in every other case, and
 		// the card then blends as before (floodSnowSnow.psh BehindOn c13, Behind at stage 7, the eye's across and down c14 and c15)
 		IDirect3DTexture9 *behind = nullptr;
@@ -3837,18 +3876,15 @@ void AvPxFloodSnow_DrawOnCard()
 					break;   // left out for a look (-rendersnowoff=ground)
 				}
 
-				if (byCut)
+				if (byCut && water)
 				{
-					// (a developer's word draws one sheet's water alone: card_material.h AvPxCardView_OnlySheet; only with water, never the snow)
-					int const onlySheet = water ? AvPxCardView_OnlySheet() : -1;
-
-					// THE ONE WATER SURFACE. When the level has it (every floor in one mesh, a record beside each corner: flood_snow_view.h) and the card has
-					// what its corners read, ALL the water is this one draw, by its own shaders (waterSurface.vsh / .psh), and the grounds a sheet below are not drawn. A
-					// corner names the places it reads, so no sheet's rows are set here. The shaders keep the ground's own registers, so what this pass has sent stays
-					// as it is; three settings are the surface's own (c21 the tall pictures' size and the rows a sheet, c22 the map's place, c23 the step's numbers for
-					// the water on a face), its first vertex sampler is the flux, and the records are the second stream. (The developer's one-sheet word keeps the
-					// older draws: one mesh has no sheet to draw alone.)
-					IDirect3DTexture9 *const surfaceFlux = (water && depthFromCard && onlySheet < 0) ? AvPxSnowCard_Flux() : nullptr;
+					// THE ONE WATER SURFACE, A WATER LEVEL'S ONLY WATER: every floor in one mesh, a record beside each corner (flood_snow_view.h), drawn by its own shaders
+					// (waterSurface.vsh / .psh) when the card has what its corners read. Nothing else of the water is drawn: no cut's ground is built for it, and the frames at
+					// a level's start before the surface's pictures are the card's size draw no water (counted, and said when it first draws). A corner names the places it
+					// reads, so no sheet's rows are set here. The shaders keep the ground's own registers, so what this pass has sent stays as it is; three settings are the
+					// surface's own (c21 the tall pictures' size and the rows a sheet, c22 the map's place, c23 the step's numbers for the water on a face), its first vertex
+					// sampler is the flux, and the records are the second stream
+					IDirect3DTexture9 *const surfaceFlux = depthFromCard ? AvPxSnowCard_Flux() : nullptr;
 					D3DSURFACE_DESC surfaceFluxSize;
 					bool const surfaceReady = surfaceFlux && groundCells && waterSurfaceLayer.made && waterSurfaceLayer.used >= 3 && waterSurfaceRecords
 						&& waterSurfaceOnCard == source->cutGroundVersion && d3d.waterSurfaceEffect != kNullEffectID && d3d.waterSurfaceDecl && view.cellsX >= 1 && view.cellsZ >= 1
@@ -3883,7 +3919,7 @@ void AvPxFloodSnow_DrawOnCard()
 						{
 							toldWaited = true;
 							LogString("AvPx water surface: first drawn after " + std::to_string(surfaceFramesWaiting) + " frames of the level in which it was made but its pictures were not yet the card's size (" +
-							          "those frames drew the first sheet's ground alone; said once)");
+							          "those frames drew no water; said once)");
 						}
 
 						if (!toldSurface)
@@ -3893,15 +3929,21 @@ void AvPxFloodSnow_DrawOnCard()
 						}
 
 						TellPassOnce(kSnowPassGround, TrianglesOf(waterSurfaceLayer), "the ONE water surface: every floor of the level in one mesh, its water read at each corner from the places the corner names");
-						break;
 					}
-
-					// (the frames at the level's start in which the one surface is made but cannot be drawn yet, its pictures not yet the card's size: they draw the grounds
-					// there are, with a sheet a floor the first sheet's alone; counted, and said when the surface first draws, so the start's measure knows how many)
-					if (water && onlySheet < 0 && waterSurfaceLayer.made)
+					else
 					{
+						// (a frame at the level's start in which the one surface is made but cannot be drawn yet, its pictures not yet the card's size: no water is drawn in
+						// it; counted, and said when the surface first draws, so the start's measure knows how many)
 						surfaceFramesWaiting++;
 					}
+
+					break;   // (the water has no other draw)
+				}
+
+				if (byCut)
+				{
+					// (a developer's word draws one sheet's water alone: card_material.h AvPxCardView_OnlySheet; only with water, never the snow)
+					int const onlySheet = water ? AvPxCardView_OnlySheet() : -1;
 
 					if (onlySheet < 0 || onlySheet == 0)
 					{
