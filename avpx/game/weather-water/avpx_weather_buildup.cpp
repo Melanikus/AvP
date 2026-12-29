@@ -1296,7 +1296,7 @@ namespace
 				{
 					card.cells[1][c * 4u + 0u] = underCover.has1[c] ? 1.0f : 0.0f;
 					card.cells[1][c * 4u + 1u] = 0.0f;                     // no rain under cover: it only receives
-					card.cells[1][c * 4u + 2u] = (float)numbers.capMm;     // (never 0)
+					card.cells[1][c * 4u + 2u] = AvPxUnderCover_CapOfCovered(underCover.has1[c] != 0, c < underCover.roomOver.size() ? underCover.roomOver[c] : (float)numbers.capMm, (float)numbers.capMm);   // the room over its ground, at most the material's cap (never 0; no room measured: the material's)
 					card.cells[1][c * 4u + 3u] = underCover.has1[c] ? underCover.ground1[c] : card.cells[0][c * 4u + 3u];
 				}
 
