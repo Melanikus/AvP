@@ -33,6 +33,8 @@
 //   levelstart= ends a run that hasn't reached its level's first frame within that many seconds (kHudsonExitNeverInLevel), saying how far it got
 // Modified 2026-12-23 for the AvP port:
 //   mapstarts=any, with custommap= and the game's -dev word, lets custommap= name a map that has multiplayer starts, played in single player
+// Modified 2026-12-29 for the AvP port:
+//   holdat= holds him at one place (a walk that never walks), any species, and holdon=ceiling holds an alien on the ceiling there
 // What a Hudson run has been asked to do, read from the command line. Written 2026-11-04 for the AvP port.
 //
 // Hudson is a marine the camera follows, so that the game can be measured with nobody at the keyboard: see hudson.cpp. A run is asked for like this:
@@ -458,6 +460,12 @@ struct HudsonPlan
 	int walkToX, walkToY, walkToZ;
 	bool lookAtSaid;      // lookat=x,y,z: once he's at walkto=, he looks at this place, and with record=pictures a picture is taken 2 and 5 seconds later
 	int lookAtX, lookAtY, lookAtZ;
+	bool holdSaid;        // holdat=x,y,z: A HOLD, a walk that never walks. He's put at holdat= as a walk puts him at walkfrom= (walkFrom and walkTo are both that place, so walkSaid is
+	                      // true and every rule of a walk is the hold's), and held there: no move is asked and his speed is taken off every frame. What a walk does once he's
+	                      // there is done (lookat=, walklook=, still=, walkwait=, the pictures). Any species (species=alien or predator). Added 2026-12-29 for the AvP port, for
+	                      // the cases a unit row alone held until then (an eye just under a ceiling's back). See "A HOLD" in hudson.cpp
+	bool holdOnCeiling;   // holdon=ceiling: an alien held on the ceiling over holdat=: its gravity turned to the ceiling and its crouch held, which is the game's own way an alien
+	                      // player keeps to a wall or a ceiling (pmove.cpp: crouched and not standing up, standard gravity off). Needs holdat= and species=alien
 	int accessPress;      // access=: from kHudsonAccess...: an access run stays at the menus and presses the Online access page's rows. 0 for none
 	int accessWaitSeconds; // accesswait=: with access=check, the seconds from the request to Check again, 61 to 3600. Unless asked, 70
 	int answerPress;      // answer=: from kHudsonAnswer...: a net=host run answers a player asking to join with that row. 0 for none: every joiner is let in, as before
@@ -742,7 +750,7 @@ extern const char *const kHudsonRefusedBrightWithoutVision;
 extern const char *const kHudsonRefusedGunNotASlot;
 // The words a run is refused with: "species= can only be predator or alien"
 extern const char *const kHudsonRefusedSpeciesNotPredator;
-// The words a run is refused with: "species= is for trying a gun in his own hands, so it needs gun="
+// The words a run is refused with: "species= plays the run as a Predator or an Alien, so it needs gun=, meets=yes, play=yes or holdat="
 extern const char *const kHudsonRefusedSpeciesWithoutGun;
 // The words a run is refused with: "gunalien= can only be yes"
 extern const char *const kHudsonRefusedGunAlienNotYes;
@@ -1164,6 +1172,14 @@ extern const char *const kHudsonRefusedWalkNeedsBoth;
 extern const char *const kHudsonRefusedLookAtWithoutWalk;
 // The words a run is refused with: "walkfrom= has the player walk, so it doesn't go with combat=, strategy=, nav=, route= or rooms=: with rooms= the camera goes to a marine who isn't the player"
 extern const char *const kHudsonRefusedWalkNotAlone;
+// The words a run is refused with: "holdat= holds him at one place, so it doesn't go with walkfrom= or walkto="
+extern const char *const kHudsonRefusedHoldWithWalk;
+// The words a run is refused with: "holdon= can only say ceiling"
+extern const char *const kHudsonRefusedHoldOn;
+// The words a run is refused with: "holdon= says where he is held, so it needs holdat="
+extern const char *const kHudsonRefusedHoldOnWithoutHold;
+// The words a run is refused with: "holdon=ceiling is an alien's way to hold on, so it needs species=alien"
+extern const char *const kHudsonRefusedHoldOnNotAlien;
 // The words a run is refused with: "together= is how many aliens at once, from 2 to 8"
 extern const char *const kHudsonRefusedTogetherNotANumber;
 // The words a run is refused with: "together= is how many aliens a watched fight has at once, so it needs watch=alien"

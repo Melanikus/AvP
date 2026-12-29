@@ -180,6 +180,8 @@ param(
     [string]$WalkFrom = '', # x,y,z in the level's own mm, where an m stands for a minus sign: he's put here and walks to -WalkTo. With -DieAt, only after the level starts again
     [string]$WalkTo = '',
     [string]$LookAt = '',   # x,y,z the same way: once he's walked, he looks here, and with -Record pictures a picture comes 2 and 5 seconds later
+    [string]$HoldAt = '',   # x,y,z the same way: a hold, a walk that never walks: he's put here and held there, with what a walk does once he's there (-LookAt, -WalkLook, -WalkWait, -Still, the pictures). Not with -WalkFrom or -WalkTo
+    [string]$HoldOn = '',   # ceiling: with -HoldAt and -Species alien, the alien is held on the ceiling over -HoldAt, by the game's own wall-walk (hudson.cpp A HOLD)
     [switch]$Bright,
     [switch]$Flare,
     [switch]$Cloak,        # a cloaked Predator is made in front of him as each hold starts (cloak=yes), for a picture of one. A run that looks round, never one that compares pictures
@@ -632,6 +634,8 @@ if ($Follow) { $arguments += " follow=$Follow" }
 if ($WalkFrom) { $arguments += " walkfrom=$($WalkFrom -replace 'm', '-')" }
 if ($WalkTo) { $arguments += " walkto=$($WalkTo -replace 'm', '-')" }
 if ($LookAt) { $arguments += " lookat=$($LookAt -replace 'm', '-')" }
+if ($HoldAt) { $arguments += " holdat=$($HoldAt -replace 'm', '-')" }
+if ($HoldOn) { $arguments += " holdon=$HoldOn" }
 if ($Bright) { $arguments += " bright=yes" }
 if ($Flare) { $arguments += " flare=yes" }
 if ($Cloak) { $arguments += " cloak=yes" }

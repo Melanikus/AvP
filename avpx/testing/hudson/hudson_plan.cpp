@@ -297,7 +297,7 @@ const char *const kHudsonRefusedGunNotASlot = "gun= has to be a weapon slot, fro
 // The refusal for species not predator
 const char *const kHudsonRefusedSpeciesNotPredator = "species= can only be predator or alien";
 // The refusal for species without gun
-const char *const kHudsonRefusedSpeciesWithoutGun = "species= is for trying a gun in his own hands, so it needs gun=";
+const char *const kHudsonRefusedSpeciesWithoutGun = "species= plays the run as a Predator or an Alien, so it needs gun=, meets=yes, play=yes or holdat=";
 // The refusal for gun alien not yes
 const char *const kHudsonRefusedGunAlienNotYes = "gunalien= can only be yes";
 // The refusal for gun marine not yes
@@ -691,6 +691,10 @@ const char *const kHudsonRefusedTogetherNotThePlaces = "together= and the number
 const char *const kHudsonRefusedTogetherWithoutWatch = "together= is how many aliens a watched fight has at once, so it needs watch=alien";
 // The refusal for walk not alone
 const char *const kHudsonRefusedWalkNotAlone = "walkfrom= has the player walk, so it doesn't go with combat=, strategy=, nav=, route= or rooms=: with rooms= the camera goes to a marine who isn't the player";
+const char *const kHudsonRefusedHoldWithWalk = "holdat= holds him at one place, so it doesn't go with walkfrom= or walkto=";
+const char *const kHudsonRefusedHoldOn = "holdon= can only say ceiling";
+const char *const kHudsonRefusedHoldOnWithoutHold = "holdon= says where he is held, so it needs holdat=";
+const char *const kHudsonRefusedHoldOnNotAlien = "holdon=ceiling is an alien's way to hold on, so it needs species=alien";
 
 // True for a space or a tab
 static bool IsSpace(char c)
@@ -1439,6 +1443,7 @@ struct HudsonWordsRead
 	bool seenAlienOn = false;
 	bool seenLampCone = false, seenLampHalf = false, seenLampRange = false, seenLampAuto = false;
 	bool seenLampSize = false, seenFollow = false, seenWalkFrom = false, seenWalkTo = false, seenLookAt = false, seenTogether = false, seenEvery = false;
+	bool seenHoldAt = false, seenHoldOn = false;
 	bool seenLevel = false, seenFrames = false, seenSeconds = false, seenRooms = false, seenViews = false, seenLighting = false, seenShadows = false, seenRecord = false;
 
 	// 0 when the word was read, the reason when it was refused. This is the one that goes through the groups.
@@ -2138,11 +2143,13 @@ const char *HudsonWordsRead::ReadTheWallAndTheAlienWords(HudsonPlan *plan, const
 			plan->follow[i] = c;
 		}
 	}
-	else if (WordIs(place, nameLength, "walkfrom") || WordIs(place, nameLength, "walkto") || WordIs(place, nameLength, "lookat"))
+	else if (WordIs(place, nameLength, "walkfrom") || WordIs(place, nameLength, "walkto") || WordIs(place, nameLength, "lookat") || WordIs(place, nameLength, "holdat"))
 	{
-		bool const from = WordIs(place, nameLength, "walkfrom");
+		// (holdat= is read into the walk's start: a hold is a walk from that place to the same place, made so once every word is read: HudsonPlan_Read)
+		bool const hold = WordIs(place, nameLength, "holdat");
+		bool const from = WordIs(place, nameLength, "walkfrom") || hold;
 		bool const to = WordIs(place, nameLength, "walkto");
-		bool *const seen = from ? &seenWalkFrom : to ? &seenWalkTo : &seenLookAt;
+		bool *const seen = hold ? &seenHoldAt : from ? &seenWalkFrom : to ? &seenWalkTo : &seenLookAt;
 		int *const x = from ? &plan->walkFromX : to ? &plan->walkToX : &plan->lookAtX;
 		int *const y = from ? &plan->walkFromY : to ? &plan->walkToY : &plan->lookAtY;
 		int *const z = from ? &plan->walkFromZ : to ? &plan->walkToZ : &plan->lookAtZ;
@@ -2158,6 +2165,23 @@ const char *HudsonWordsRead::ReadTheWallAndTheAlienWords(HudsonPlan *plan, const
 		{
 			return kHudsonRefusedWalkPlaceNotThreeNumbers;
 		}
+	}
+	else if (WordIs(place, nameLength, "holdon"))
+	{
+		// holdon=ceiling: an alien held on the ceiling over holdat= (hudson.cpp A HOLD); the one word it says
+		if (seenHoldOn)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenHoldOn = true;
+
+		if (!(valueLength == 7 && strncmp(value, "ceiling", 7) == 0))
+		{
+			return kHudsonRefusedHoldOn;
+		}
+
+		plan->holdOnCeiling = true;
 	}
 	else if (WordIs(place, nameLength, "aliens"))
 	{
@@ -4187,6 +4211,32 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedNoFrames;
 	}
 
+	// A HOLD (holdat=, hudson.cpp A HOLD) is a walk that never walks: read here as a walk from the place to the same place, before any rule of a walk is asked, so that
+	// every one of them is the hold's too (lookat=, walklook=, walkwait=, still=, the pictures, and what a walk can't go with). It can't be a walk as well
+	if (state.seenHoldAt)
+	{
+		if (state.seenWalkFrom || state.seenWalkTo)
+		{
+			return kHudsonRefusedHoldWithWalk;
+		}
+
+		plan->walkToX = plan->walkFromX;
+		plan->walkToY = plan->walkFromY;
+		plan->walkToZ = plan->walkFromZ;
+		state.seenWalkFrom = state.seenWalkTo = true;
+		plan->holdSaid = true;
+	}
+
+	if (state.seenHoldOn && !plan->holdSaid)
+	{
+		return kHudsonRefusedHoldOnWithoutHold;
+	}
+
+	if (plan->holdOnCeiling && !plan->playAsAlien)
+	{
+		return kHudsonRefusedHoldOnNotAlien;
+	}
+
 	// Nobody is there to look, so asking for this can only be a mistake about what was asked for.
 	if (state.seenViews && plan->rooms == 0)
 	{
@@ -4664,7 +4714,8 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->walkWaitSaid && plan->walkWaitSeconds > 0)
 	{
 		int const lookSeconds = (plan->walkLookSeconds != 0) ? plan->walkLookSeconds : plan->walkDwellSeconds + ((plan->walkBurst > 0) ? (plan->walkBurst * (plan->walkBurstStepMs != 0 ? plan->walkBurstStepMs : 200) + 999) / 1000 + 1 : 6);
-		int const neededSeconds = plan->walkWaitSeconds + kHudsonWalkLongestMs / 1000 + lookSeconds;
+		int const walkSeconds = plan->holdSaid ? 0 : kHudsonWalkLongestMs / 1000;   // (a hold walks nothing: he is there as he is put)
+		int const neededSeconds = plan->walkWaitSeconds + walkSeconds + lookSeconds;
 		// frames a second the run can be counted on for: the cap it asks for (fps=), and no more than the 62 a fixed-time frame of 16 ms makes; fps=uncapped says nothing, so only seconds= is held
 		int const framesAGlance = (plan->framesPerSecond > 0) ? (plan->framesPerSecond < 62 ? plan->framesPerSecond : 62) : 0;
 		static char reason[300];
@@ -4672,14 +4723,14 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		if (plan->seconds < neededSeconds)
 		{
 			snprintf(reason, sizeof(reason), "walkwait= %d s, a walk of up to %d s and %d s of looking take %d s, and seconds= is %d: seconds= has to be at least %d",
-				plan->walkWaitSeconds, kHudsonWalkLongestMs / 1000, lookSeconds, neededSeconds, plan->seconds, neededSeconds);
+				plan->walkWaitSeconds, walkSeconds, lookSeconds, neededSeconds, plan->seconds, neededSeconds);
 			return reason;
 		}
 
 		if (plan->frames != 0 && framesAGlance != 0 && (long long)plan->frames < (long long)neededSeconds * framesAGlance)
 		{
 			snprintf(reason, sizeof(reason), "walkwait= %d s, a walk of up to %d s and %d s of looking take %d s, which is %lld frames at %d a second, and frames= is %d: frames= has to be at least that",
-				plan->walkWaitSeconds, kHudsonWalkLongestMs / 1000, lookSeconds, neededSeconds, (long long)neededSeconds * framesAGlance, framesAGlance, plan->frames);
+				plan->walkWaitSeconds, walkSeconds, lookSeconds, neededSeconds, (long long)neededSeconds * framesAGlance, framesAGlance, plan->frames);
 			return reason;
 		}
 	}
@@ -4915,7 +4966,7 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 		return kHudsonRefusedMeetsAgainWithoutMeets;
 	}
 
-	if (((plan->playAsPredator || plan->playAsAlien) && plan->gunSlot == 0 && !plan->meets) && !plan->play)
+	if (((plan->playAsPredator || plan->playAsAlien) && plan->gunSlot == 0 && !plan->meets) && !plan->play && !plan->holdSaid)
 	{
 		return kHudsonRefusedSpeciesWithoutGun;
 	}
