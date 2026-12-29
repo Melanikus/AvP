@@ -27,6 +27,8 @@
 #include "water_map_near.h"     // the faces near each cell, counted before any is put: a map past the most is refused whole
 #include "water_floor_sheets.h"  // sheets by floors: every floor under a cell, its part and its sheet (counted at the level's start, for the log)
 #include "water_floor_places.h"  // a floor has a place in every cell it lies in: the places by the square, counted beside the middle line's (for the log alone)
+#include "water_field_handover.h"   // the places handed to the rule of neighbours (for the log alone)
+#include "water_reach.h"         // the places water can reach over the ways between them (for the log alone)
 #include "sha256_stream.h"       // the map's sum, a developer's measure (AvPxBuildUp_MapSumAsked)
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -1083,6 +1085,64 @@ namespace
 						+ " joins kept, " + std::to_string(field.hangingFacesCut) + " hanging faces cut, " + std::to_string(field.partsOutOfRoom) + " parts out of room (0 is right); refused: floor and flat faces "
 						+ std::to_string(field.facesRefused) + ", wall faces with no foot " + std::to_string(field.wallsRefused) + ", names of no face " + std::to_string(field.nearRefused) + "; " + workSaid
 						+ "; made in " + std::to_string(ms) + " ms");
+
+					// THE FIELD HANDED TO THE RULE OF NEIGHBOURS, AND WHAT WATER CAN REACH OVER ITS WAYS (water_field_handover.h, water_pairs.h, water_reach.h), said
+					// in one line beside the field's. The seeds are the places open to the sky, where the rain falls (the sources and the doors' faces are not
+					// asked yet: a place they alone would wet is counted as not reached). Each held to the log's budget. Nothing reads what is made
+					AvPxHanded handed;
+					AvPxPairsMade ways;
+					AvPxReachMade reached;
+					std::vector<int32_t> seeds;
+					int64_t const handFrom = Platform_Ticks();
+					bool const handedMade = AvPxHandover_Make(placesMap, field, flatFaces, buckets, kAvPxFloorsLogWorkBudget, &handed);
+					int64_t const waysFrom = Platform_Ticks();
+					bool const waysMade = handedMade && AvPxPairs_Make(m.cellsX, m.cellsZ, (double)m.cellSize, handed.places, handed.walls, handed.insides, kAvPxFloorsLogWorkBudget, &ways);
+					int64_t const walkFrom = Platform_Ticks();
+
+					for (size_t p = 0; waysMade && p < handed.places.size(); p++)
+					{
+						if (handed.places[p].cell >= 0 && !handed.places[p].roofed)
+						{
+							seeds.push_back((int32_t)p);
+						}
+					}
+
+					bool const walked = waysMade && AvPxReach_Walk(handed.places.size(), ways.ways, seeds, &reached);
+					int64_t const walkTo = Platform_Ticks();
+					double const perSecond = (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+					long long levelWays = 0, falls = 0, inCells = 0;
+
+					for (AvPxPairsWay const &way : ways.ways)
+					{
+						levelWays += way.level ? 1 : 0;
+						falls += way.level ? 0 : 1;
+						inCells += way.where == kAvPxPairsInACell ? 1 : 0;
+					}
+
+					if (!handedMade || !waysMade || !walked)
+					{
+						LogString(std::string("AvPx floors (counted, not yet used): THE FIELD HANDED to the rule of neighbours: not made (")
+							+ (!handedMade ? (handed.refusedForWork ? "the hand-over refused for its work, " + std::to_string(handed.work) + " steps" : std::string("the hand-over's lists are none"))
+								: (!waysMade ? (ways.refusedForWork ? "the ways refused for their work, " + std::to_string(ways.work) + " steps" : std::string("the ways' map is none")) : std::string("the walk had no lists")))
+							+ ")");
+					}
+					else
+					{
+						LogString("AvPx floors (counted, not yet used): THE FIELD HANDED to the rule of neighbours: " + std::to_string(handed.places.size()) + " places (roofed " + std::to_string(handed.placesRoofed)
+							+ ", open " + std::to_string(handed.placesOpen) + "), " + std::to_string(handed.stretches) + " stretches on the cells' sides from the parts' own edges, " + std::to_string(handed.wallsOnSides)
+							+ " walls on the cells' sides, " + std::to_string(handed.betweens) + " edges between two places and " + std::to_string(handed.openAcross) + " open edges with a place met across them ("
+							+ std::to_string(handed.openStretches) + " open stretches inside cells, " + std::to_string(handed.openToASide) + " carried onto a cell's side, " + std::to_string(handed.openNoLength)
+							+ " with no length there); refused: places " + std::to_string(handed.placesRefused) + ", parts " + std::to_string(handed.partsRefused) + ", edges " + std::to_string(handed.betweensRefused)
+							+ ", feet " + std::to_string(handed.onEdgesRefused) + "; its work " + std::to_string(handed.work) + " steps counted, " + std::to_string(handed.workDone) + " taken, in "
+							+ std::to_string(1000.0 * (double)(waysFrom - handFrom) / perSecond) + " ms. THE WAYS: " + std::to_string(ways.ways.size()) + " (level " + std::to_string(levelWays) + ", falls "
+							+ std::to_string(falls) + ", inside cells " + std::to_string(inCells) + ", over something standing " + std::to_string(ways.waysOverAWall) + ", doors' " + std::to_string(ways.waysOfDoors)
+							+ "), " + std::to_string(ways.shutByWalls) + " pairs shut by walls, the most ways of one place " + std::to_string(ways.mostWaysOfAPlace) + ", places with no way " + std::to_string(ways.placesWithNoWay)
+							+ "; refused: places " + std::to_string(ways.placesRefused) + ", stretches " + std::to_string(ways.stretchesRefused) + ", walls " + std::to_string(ways.wallsRefused) + ", edges "
+							+ std::to_string(ways.insidesRefused) + "; their work " + std::to_string(ways.work) + " steps counted, " + std::to_string(ways.workDone) + " taken, in "
+							+ std::to_string(1000.0 * (double)(walkFrom - waysFrom) / perSecond) + " ms. WHAT WATER CAN REACH from the " + std::to_string(seeds.size()) + " places open to the sky: "
+							+ std::to_string(reached.reachedCount) + " places, " + std::to_string(reached.onlyOverOneWayWays) + " of them only over ways one end alone can send over, in "
+							+ std::to_string(1000.0 * (double)(walkTo - walkFrom) / perSecond) + " ms");
+					}
 				}
 			}
 
