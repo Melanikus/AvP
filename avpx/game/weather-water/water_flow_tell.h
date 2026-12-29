@@ -880,7 +880,7 @@ inline std::vector<std::string> AvPxFlow_TapLines(int cellsX, int cellsZ, double
 	return lines;
 }
 
-// THE SHEETS ONE BY ONE, AS SENTENCES. With -rendercardfloors a level has up to eight sheets, and AvPxFlow_Lines adds the water by KIND (under the sky, under cover),
+// THE SHEETS ONE BY ONE, AS SENTENCES. With the level's own floors a level has up to eight sheets, and AvPxFlow_Lines adds the water by KIND (under the sky, under cover),
 // so it cannot say which floor holds what. These lines say it by sheet:
 //   - for each sheet: the places with a ground on it, the wet ones (kAvPxFlowWet or more) and the m3 standing on it;
 //   - for each pair of the table of neighbours whose two places lie on DIFFERENT sheets: what passes now, worked out as AvPxFlow_Measure works out a pair's flow (what the

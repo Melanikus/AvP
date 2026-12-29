@@ -1843,7 +1843,7 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 		LogString(line);
 	}
 
-	// each sheet by itself (with -rendercardfloors there are up to eight): what it holds, and what passes between two sheets now
+	// each sheet by itself (with the level's own floors there are up to eight): what it holds, and what passes between two sheets now
 	for (std::string const &line : AvPxFlow_SheetLines(card.cellsX, card.cellsZ, cellMm, stepSeconds, held))
 	{
 		LogString(line);
