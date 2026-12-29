@@ -2253,4 +2253,83 @@ inline bool AvPxPlaces_CountNearMisses(AvPxPlacesMap const &map, std::vector<AvP
 	return true;
 }
 
+// ---- THE FIELD, FOR REAL (step A's second piece): what the maker keeps, for the rule of neighbours (water_pairs.h) and for the drawing ----
+//
+// The count above says how many places there would be. The maker that fills these KEEPS them: every place with its parts, every edge between two places
+// of one cell with what stands on it, what stands on the cells' sides, and the stretches along which two parts of one place were joined. The rules are the
+// count's chosen ones: the join is one line within rounding (rule (i) or (ii)); a wall's foot cuts the floor it stands on ((a3) as torn: a footed face cuts,
+// and a hanging stack of faces cuts where it closes more of the height than it leaves open under it, over a floor with no floor or ceiling face between);
+// a wall ON a part's side cuts nothing and still blocks. All positions are from the map's origin (x, z in mm), heights in mm with y growing down.
+
+// A PART: one convex piece of one floor face in one cell after the walls' cut, seen from above, and its face's plane: its height at (x, z) is
+// planeY + planeX * x + planeZ * z (every height of a part is asked of its plane)
+struct AvPxFieldPart
+{
+	int32_t place = -1;    // the place it belongs to
+	int32_t face = -1;     // the floor face it lies on (its number in the faces given)
+	AvPxWallPiece poly;
+	double planeY = 0.0, planeX = 0.0, planeZ = 0.0;
+};
+
+// A PLACE: its cell, its area there (mm2), its ground (its parts' mean height by area), and its parts: parts[firstPart .. firstPart + partCount)
+struct AvPxFieldPlace
+{
+	int cell = -1;
+	double area = 0.0, ground = 0.0;
+	int32_t firstPart = 0, partCount = 0;
+};
+
+// WHAT STANDS ON AN EDGE: from and to along it in mm from its first end, its top and its foot (y down: the top is the smaller number), and the door it is
+// a face of (-1: a wall; else the door's face's number in the walls given, so each door face is its own door)
+struct AvPxFieldStands
+{
+	float from = 0.0f, to = 0.0f;
+	double top = 0.0, foot = 0.0;
+	int32_t door = -1;
+};
+
+// AN EDGE BETWEEN TWO PLACES OF ONE CELL: where a part of each lies along one line within rounding over more than the unit and the two were not made one
+// place (something stands there, or they are not one ground: a step of more than a cell, a ledge over a floor at its wall's foot). Its two ends, each
+// place's floor height at them, and what stands on it. a < b; each stretch they share is its own edge
+struct AvPxFieldBetween
+{
+	int32_t a = -1, b = -1;
+	double x0 = 0.0, z0 = 0.0, x1 = 0.0, z1 = 0.0;
+	double aFrom = 0.0, aTo = 0.0, bFrom = 0.0, bTo = 0.0;
+	std::vector<AvPxFieldStands> on;
+};
+
+// WHAT STANDS ON A CELL'S SIDE: a foot ON a side of a part, where that side lies along its cell's square side within rounding (the same numbers as
+// water_pairs.h AvPxPairsWall: side 0 toward +x, 1 -x, 2 +z, 3 -z; from and to along the side from the cell's low corner)
+struct AvPxFieldOnSide
+{
+	int cell = -1, side = 0;
+	float from = 0.0f, to = 0.0f;
+	double top = 0.0, foot = 0.0;
+	int32_t door = -1;
+};
+
+// A JOIN KEPT: two parts of one place joined along a stretch (for the drawing: where two floors meet, so its maker has nothing to search for)
+struct AvPxFieldJoin
+{
+	int32_t partA = -1, partB = -1;
+	double x0 = 0.0, z0 = 0.0, x1 = 0.0, z1 = 0.0;
+};
+
+// WHAT THE MAKER KEEPS, with its counts
+struct AvPxFieldMade
+{
+	std::vector<AvPxFieldPlace> places;     // in the order of their cells, and in a cell in the order the maker finds them
+	std::vector<AvPxFieldPart> parts;       // in the order of their places
+	std::vector<AvPxFieldBetween> between;
+	std::vector<AvPxFieldOnSide> onSides;
+	std::vector<AvPxFieldJoin> joins;
+	long long facesRefused = 0, wallsRefused = 0, nearRefused = 0;   // floor faces, wall faces and names in the cells' lists refused at the door (Tao 3)
+	long long partsOutOfRoom = 0;            // parts a cut left with more corners than a piece holds (0 is right)
+	long long hangingFacesCut = 0;           // hanging faces (no foot at the floor) that cut by the floating-wall rule
+	long long work = 0;                      // THE WORK COUNTED FIRST: the cut's and the join's steps at most
+	long long workDone = 0;                  // the steps then taken (never more than the work counted)
+	bool refusedForWork = false;             // the work counted passed the budget given: nothing was made
+};
+
 #endif
