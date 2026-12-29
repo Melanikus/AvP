@@ -1292,6 +1292,11 @@ IDirect3DTexture9 *AvPxSnowCard_Read()
 	return (AvPxSnowCard_On() && card.readMade) ? card.read : nullptr;
 }
 
+bool AvPxSnowCard_ReadCarriesSides()
+{
+	return AvPxSnowCard_On() && card.readMade && card.readTwo;
+}
+
 int AvPxSnowCard_SheetsReady()
 {
 	return (AvPxSnowCard_On() && card.readMade) ? card.sheets : 0;

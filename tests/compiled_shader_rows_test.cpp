@@ -33,6 +33,7 @@
 #include "shader_listing_run.h"
 #include "water_tall.h"
 #include "water_level_read.h"
+#include "water_corner_places.h"
 #include "water_step.h"
 
 static int checks = 0, checksFailed = 0;
@@ -2684,6 +2685,238 @@ int main()
 				Check(asked == 288 && wrong == 0, "the cell of a name is its x and its row within its sheet at " + Num((double)asked, 0) + " names (every sheet's first, second and last row, twelve sizes of map): "
 					+ Num((double)wrong, 0) + " wrong");
 				Check(plainWrong > 0, "and the row can fail: the sum without the half, as it was first written, is wrong at " + Num((double)plainWrong, 0) + " of them");
+			}
+		}
+	}
+
+	printf("the one water surface at a side a mover holds shut: the corner keeps that side's share on its own place\n");
+	{
+		// waterSurface.fxh as the surface's vertex shader calls it, against water_corner_places.h's twin (AvPxCorner_Open, AvPxCorner_OpenWeights) and the
+		// processor's sums by names (water_level_read.h). c0: the four names; c1: the shares toward x and toward z, the floor's y, the reach; c2: 1 over the
+		// pictures' texels across and 1 over their rows; c3: x, y 1 for the corner's + side along x and along z, z 1 when the read carries the sides. Three
+		// wrappers, each giving four numbers: the three open shares; the four weights for three open shares given in c3; the level, pooled and the depth
+		static char const *const head =
+			"#include \"waterSurface.fxh\"\n"
+			"sampler2D Pic : register(s0);\n"
+			"sampler2D CellsPic : register(s1);\n"
+			"float4 Names : register(c0);\n"
+			"float4 Where : register(c1);\n"
+			"float4 OneOver : register(c2);\n"
+			"float4 Sides : register(c3);\n";
+		std::string const openText = std::string(head) +
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    WaterFour four = WaterFourOf(Pic, CellsPic, Names, OneOver.xy);\n"
+			"    return float4(WaterOpenOfNames(four, Names, Sides.xy, Sides.z), 0.0f);\n"
+			"}\n";
+		std::string const weightsText = std::string(head) +
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    return WaterOpenSharesOf(Where.xy, Sides.xyz);\n"
+			"}\n";
+		std::string const levelText = std::string(head) +
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    WaterFour four = WaterFourOf(Pic, CellsPic, Names, OneOver.xy);\n"
+			"    float pooled;\n"
+			"    float4 shares;\n"
+			"    four.open = WaterOpenOfNames(four, Names, Sides.xy, Sides.z);\n"
+			"    float top = WaterTopByNames(four, Where.xy, Where.z, Where.w, pooled);\n"
+			"    float depth = WaterDepthByNames(four, Where.xy, float4(Where.z, Where.z, Where.z, Where.z), 0.0f, shares);\n"
+			"    return float4(top, pooled, depth, 1.0f);\n"
+			"}\n";
+		ShaderListing openCode, weightsCode, levelCode;
+		bool const haveOpen = CompiledListing(openText.c_str(), "vs_main", "vs_3_0", &openCode), haveWeights = CompiledListing(weightsText.c_str(), "vs_main", "vs_3_0", &weightsCode);
+		bool const haveLevel = CompiledListing(levelText.c_str(), "vs_main", "vs_3_0", &levelCode);
+
+		Check(haveOpen && haveWeights && haveLevel, "the game's compiler makes the corner's open shares, its weights and its level with them");
+
+		if (haveOpen && haveWeights && haveLevel)
+		{
+			int const kAcross = 16, kRows = 12, kCorners = 400;
+			struct ShutPlace
+			{
+				AvPxLevelCell cell;
+				AvPxCornerShut sides;
+			};
+			auto pictures = [kAcross, kRows](std::map<int, ShutPlace> const &places, float sidesNone) -> ListingSample
+			{
+				return [places, kAcross, kRows, sidesNone](int sampler, float u, float v, float out[4])
+				{
+					int const x = (int)floorf(u * (float)kAcross), row = (int)floorf(v * (float)kRows);
+					const std::map<int, ShutPlace>::const_iterator found = places.find(row * 1024 + x);
+					ShutPlace none = {};
+
+					none.cell = AvPxLevelCell{ 0.0f, 0.0f, 0.0f, false, 0.0f, false, 0.0f, 0.0f };
+
+					ShutPlace const &p = found != places.end() ? found->second : none;
+
+					if (sampler == 0)
+					{
+						out[0] = p.cell.depth;
+						out[1] = p.cell.stands;
+						out[2] = sidesNone != 0.0f ? sidesNone : p.sides.sidesX;
+						out[3] = sidesNone != 0.0f ? sidesNone : p.sides.sidesZ;
+					}
+					else if (sampler == 1)
+					{
+						out[0] = p.cell.hasGround ? 1.0f : 0.0f;
+						out[1] = 0.0f;
+						out[2] = 10000.0f;
+						out[3] = p.cell.ground;
+					}
+					else
+					{
+						out[0] = out[1] = out[2] = out[3] = std::numeric_limits<float>::quiet_NaN();
+					}
+				};
+			};
+			int openApart = 0, weightsApart = 0, levelApart = 0, depthApart = 0, hardApart = 0, shutSeen = 0, controlApart = 0, offApart = 0;
+			float worst = 0.0f;
+
+			for (int k = 0; k < kCorners; k++)
+			{
+				std::map<int, ShutPlace> places;
+				int names[4] = { 0, 0, 0, 0 };
+				float const base = 1000.0f + 4000.0f * Chance();
+
+				for (int i = 0; i < 4; i++)
+				{
+					bool const again = i > 0 && Chance() < 0.25f;
+
+					names[i] = again ? names[0] : ((int)(Chance() * (float)kRows) % kRows) * 1024 + (int)(Chance() * (float)kAcross) % kAcross;
+
+					if (!places.count(names[i]))
+					{
+						float const kind = Chance();
+						ShutPlace p = {};
+
+						p.cell = AvPxLevelCell{ 0.0f, 0.0f, 0.0f, true, 0.0f, false, 0.0f, 0.0f };
+						p.cell.ground = base + (kind < 0.4f ? 0.0f : (kind < 0.7f ? 500.0f * Chance() - 250.0f : 3000.0f * Chance() - 1500.0f));
+						p.cell.depth = Chance() < 0.2f ? 0.0f : 500.0f * Chance() * Chance();
+						p.cell.stands = Chance() < 0.4f ? 1.0f : (Chance() < 0.5f ? 0.0f : Chance());
+						// each side open half the time, else shut by any share (a door on its way, half open, shut)
+						p.sides.sidesX = AvPxCorner_PackShut(Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance());
+						p.sides.sidesZ = AvPxCorner_PackShut(Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance());
+						places[names[i]] = p;
+					}
+				}
+
+				bool const plusX = Chance() < 0.5f, plusZ = Chance() < 0.5f, carries = Chance() < 0.85f;
+				AvPxCornerPlaces corner = {};
+				float open[3] = { 1.0f, 1.0f, 1.0f }, w[4], plain[4];
+
+				corner.shareX = 0.5f * Chance();
+				corner.shareZ = 0.5f * Chance();
+
+				if (carries)
+				{
+					AvPxCorner_Open(places[names[0]].sides, places[names[1]].sides, places[names[2]].sides, plusX, plusZ, names[1] != names[0], names[2] != names[0], open);
+				}
+
+				AvPxCorner_OpenWeights(corner, open, w);
+				AvPxCorner_Weights(corner, plain);
+				shutSeen += (open[0] < 1.0f || open[1] < 1.0f || open[2] < 1.0f) ? 1 : 0;
+
+				float const floorY = places[names[0]].cell.ground + (Chance() < 0.5f ? 0.0f : 900.0f * Chance() - 450.0f);
+				float const reach = Chance() < 0.5f ? kAvPxLevelPoolUnder : 150.0f;
+				AvPxLevelCell four[4], asBefore[4];
+
+				for (int i = 0; i < 4; i++)
+				{
+					four[i] = places[names[i]].cell;
+					four[i].across = w[i];
+					asBefore[i] = four[i];
+					asBefore[i].across = plain[i];
+				}
+
+				float pooledSums = 0.0f, pooledBefore = 0.0f;
+				float const levelSums = AvPxLevel_Read(four, 0, floorY, reach, &pooledSums), depthSums = AvPxLevel_DepthOnGround(four, floorY, 2);
+				float const levelBefore = AvPxLevel_Read(asBefore, 0, floorY, reach, &pooledBefore);
+				std::map<std::string, ListingNumbers> settings, gotOpen, gotWeights, gotLevel, gotHard, gotOff;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ (float)names[0], (float)names[1], (float)names[2], (float)names[3] };
+				settings["c1"] = ListingNumbers{ corner.shareX, corner.shareZ, floorY, reach };
+				settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+				settings["c3"] = ListingNumbers{ plusX ? 1.0f : 0.0f, plusZ ? 1.0f : 0.0f, carries ? 1.0f : 0.0f, 0.0f };
+
+				bool const ranOpen = ShaderListing_Run(openCode, settings, pictures(places, 0.0f), &gotOpen, &why);
+				bool const ranLevel = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &gotLevel, &why);
+				bool const ranHard = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &gotHard, &why, true, true);
+
+				openApart += (!ranOpen || fabsf(gotOpen["o0"][0] - open[0]) > 1.0e-5f || fabsf(gotOpen["o0"][1] - open[1]) > 1.0e-5f || fabsf(gotOpen["o0"][2] - open[2]) > 1.0e-5f) ? 1 : 0;
+
+				std::map<std::string, ListingNumbers> withOpen = settings;
+
+				withOpen["c3"] = ListingNumbers{ open[0], open[1], open[2], 0.0f };
+
+				bool const ranWeights = ShaderListing_Run(weightsCode, withOpen, pictures(places, 0.0f), &gotWeights, &why);
+
+				for (int i = 0; i < 4 && ranWeights; i++)
+				{
+					weightsApart += fabsf(gotWeights["o0"][i] - w[i]) > 1.0e-5f ? 1 : 0;
+				}
+
+				weightsApart += ranWeights ? 0 : 1;
+
+				float const dLevel = ranLevel ? fabsf(gotLevel["o0"][0] - levelSums) : 1.0e9f, dDepth = ranLevel ? fabsf(gotLevel["o0"][2] - depthSums) : 1.0e9f;
+
+				levelApart += !(dLevel <= 0.05f) ? 1 : 0;
+				depthApart += !(dDepth <= 0.05f) ? 1 : 0;
+				hardApart += (!ranHard || !(fabsf(gotHard["o0"][0] - levelSums) <= 0.05f) || !(fabsf(gotHard["o0"][2] - depthSums) <= 0.05f)) ? 1 : 0;
+				worst = !(dLevel <= worst) ? dLevel : worst;
+				worst = !(dDepth <= worst) ? dDepth : worst;
+				// (the control: the level with the shares as they were, as a corner that knew nothing of shut sides would read it)
+				controlApart += (ranLevel && fabsf(gotLevel["o0"][0] - levelBefore) > 0.05f) ? 1 : 0;
+
+				// A PICTURE OF ONE NUMBER reads b and a as 1: with c3.z 0 the corner reads every place open, the shares as they were
+				std::map<std::string, ListingNumbers> off = settings;
+
+				off["c3"] = ListingNumbers{ plusX ? 1.0f : 0.0f, plusZ ? 1.0f : 0.0f, 0.0f, 0.0f };
+
+				bool const ranOff = ShaderListing_Run(levelCode, off, pictures(places, 1.0f), &gotOff, &why);
+
+				offApart += (!ranOff || !(fabsf(gotOff["o0"][0] - levelBefore) <= 0.05f)) ? 1 : 0;
+			}
+
+			Check(openApart == 0 && weightsApart == 0, "the open shares and the weights at " + Num((double)kCorners, 0) + " corners: " + Num((double)openApart, 0) + " and "
+				+ Num((double)weightsApart, 0) + " apart from the processor's twin (water_corner_places.h)");
+			Check(levelApart == 0 && depthApart == 0 && hardApart == 0, "the level and the depth by names with those weights: " + Num((double)levelApart, 0) + " and " + Num((double)depthApart, 0)
+				+ " apart from the processor's sums, " + Num((double)hardApart, 0) + " on a card where a none spreads (the most " + Num(worst, 4) + " mm)");
+			Check(offApart == 0, "a read picture of one number (b and a read as 1) with the sides not carried: every corner as it was (" + Num((double)offApart, 0) + " apart)");
+			Check(shutSeen > kCorners / 2 && controlApart > 0, "(" + Num((double)shutSeen, 0) + " of those corners have a side shut; and the row can fail: against the shares as they were, "
+				+ Num((double)controlApart, 0) + " levels differ)");
+
+			// A DOOR SHUT ON A FLOODED YARD: the corner's own place deep, its x place across the shut door dry, both on one floor; the corner a third of a cell toward it
+			{
+				std::map<int, ShutPlace> places;
+				ShutPlace yard = {}, room = {};
+				std::map<std::string, ListingNumbers> settings, shut, open;
+				std::string why;
+
+				yard.cell = AvPxLevelCell{ 0.0f, 400.0f, 1000.0f, true, 1.0f, false, 0.0f, 0.0f };
+				room.cell = AvPxLevelCell{ 0.0f, 0.0f, 1000.0f, true, 1.0f, false, 0.0f, 0.0f };
+				yard.sides.sidesX = AvPxCorner_PackShut(1.0f, 0.0f);   // its +x side: the door, shut
+				room.sides.sidesX = AvPxCorner_PackShut(0.0f, 1.0f);   // and the same door from the room: its -x side
+				places[0 * 1024 + 4] = yard;
+				places[0 * 1024 + 5] = room;
+				settings["c0"] = ListingNumbers{ 4.0f, 5.0f, 4.0f, 4.0f };
+				settings["c1"] = ListingNumbers{ 1.0f / 3.0f, 0.0f, 1000.0f, kAvPxLevelPoolUnder };
+				settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+				settings["c3"] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 0.0f };
+
+				bool const ranShut = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &shut, &why);
+
+				places[0 * 1024 + 4].sides.sidesX = 0.0f;
+				places[0 * 1024 + 5].sides.sidesX = 0.0f;
+
+				bool const ranOpen = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &open, &why);
+
+				Check(ranShut && fabsf(shut["o0"][2] - 400.0f) <= 0.05f && fabsf(shut["o0"][0] - 600.0f) <= 0.05f,
+					"the door shut: the corner by it shows the yard's own water, 400 mm, its top at the yard's level (600), standing against the door (got "
+					+ Num(ranShut ? shut["o0"][2] : -1.0f, 2) + " mm, top " + Num(ranShut ? shut["o0"][0] : -1.0f, 2) + ")");
+				Check(ranOpen && shut["o0"][2] - open["o0"][2] > 100.0f, "the door open: the same corner blends the dry room's place, less water at the door (got " + Num(ranOpen ? open["o0"][2] : -1.0f, 2) + " mm)");
 			}
 		}
 	}

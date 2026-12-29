@@ -42,7 +42,7 @@ float4 GroundRead        : register(c13);   // y: how far the corners lie over t
 float4 Material          : register(c18);   // y: the film's most height, mm; z: the depth at which the pool's line is passed, mm
 float4 WavesSheet        : register(c24);   // the sheet the waves bodies make lie on (the player's: snowCardWaves.psh): x its number (under 0: every sheet), y its first row in the tall pictures
 float4 WavesPlace        : register(c19);   // the waves bodies make: x, y the world x and z of the picture's low corner; z 1 over its side, mm (0: none); w one texel of it
-float4 TallSize          : register(c21);   // the card's tall pictures: x 1 over their texels across; y 1 over their rows; z the rows from one sheet's first to the next's: the map's cells along z AND ONE (water_tall.h: an empty row lies between two sheets)
+float4 TallSize          : register(c21);   // the card's tall pictures: x 1 over their texels across; y 1 over their rows; z the rows from one sheet's first to the next's: the map's cells along z AND ONE (water_tall.h: an empty row lies between two sheets); w 1 when the read picture carries how shut each side is (its b and a: waterSurface.fxh WaterOpenOfNames), else 0
 float4 Film              : register(c23);   // the step's own numbers, as the card's step is sent them (snowCardFlux.psh Step: its y, z and w): x the step's seconds; y Manning's roughness; z the fastest water runs, mm a second
 float4 MapPlace          : register(c22);   // the map: x, y the world x and z of its low corner; z its cell, mm
 
@@ -69,6 +69,10 @@ VS_OUTPUT vs_main(in VS_INPUT In)
     WaterCellsOf(In.Names, TallSize.z, cellX, cellZ);
 
     float4 middleX = MapPlace.x + (cellX + 0.5f) * MapPlace.z, middleZ = MapPlace.y + (cellZ + 0.5f) * MapPlace.z;
+
+    // A SIDE A MOVER HOLDS SHUT keeps what it would blend on the corner's own place, so the water stands against a shut door (waterSurface.fxh). The corner's sides
+    // are the + ones where it stands at or past its own place's cell's middle, as the places were found (water_corner_places.h)
+    four.open = WaterOpenOfNames(four, In.Names, float2(step(middleX.x, In.Position.x), step(middleZ.x, In.Position.z)), TallSize.w);
     float4 expected = floorY + (In.Down.x * (middleX - In.Position.x) + In.Down.y * (middleZ - In.Position.z)) * 0.001f;
 
     // THE WATER'S DEPTH OVER THIS FLOOR, and the film over the pools' pattern (snowPools.fxh WaterGroundLift's own lines, with no shoulder: the water's outline
