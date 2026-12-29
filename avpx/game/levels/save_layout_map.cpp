@@ -154,7 +154,7 @@ bool SaveLayout_KindsAreConsistent(std::string *why, long long *steps)
 // see (a nested region with no inner kind, an inner kind whose sizes are not its own: SaveLayout_KindIsConsistent) then refuses that save or load and every later one,
 // in words, with a line in the log, instead of a block followed into memory that is not its own. The unit test of every kind (tests/save_layout_kinds_test.cpp) holds the
 // same table in CI; this holds it in the game itself, so a build made from a source with such a mistake refuses rather than crashes. One walk of a small table a run
-// (its cost, counted on the real table by tests/save_layout_kinds_test.cpp, is in the commit that made the gate a function of its own). The gate itself is
+// (its cost: tests/save_layout_kinds_test.cpp prints the regions it looks at on the real table, 191 on 2026-12-29). The gate itself is
 // save_layout_convert.h SaveLayout_TableIsSound, held by its rows in tests/save_layout_map_test.cpp
 static SaveLayoutTableCheck tableCheck;
 
