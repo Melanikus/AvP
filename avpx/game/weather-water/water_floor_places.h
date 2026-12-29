@@ -91,6 +91,8 @@ struct AvPxPlacesMade
 	long long cellsByPlaces[7] = {};      // THE CELLS BY HOW MANY PLACES THEY HOLD: 1, 2, 3, 4, 5 to 8, 9 to 16, more than 16
 	long long placesInCellsOverEight = 0; // the places that lie in cells of more than 8
 	int busiestCell = -1;                 // the first cell, in the map's order, that holds the most places
+	std::vector<int> placeFacesStart;     // EACH PLACE'S FACES: those of place i are placeFaces[placeFacesStart[i]] up to placeFaces[placeFacesStart[i + 1]] (a face a piece)
+	std::vector<int> placeFaces;
 	double smallestArea = 0.0, medianArea = 0.0;   // of all the places, mm2 (the median: the middle one by area, the lower of the two for an even count)
 	long long placesByArea[4] = {};       // THE PLACES BY AREA: under 1,000 mm2, under 10,000, under 100,000 (a tenth of a m2), and the rest
 	long long cuts = 0;                   // places that took their part's next layer: a part's second (third...) place in one cell
@@ -1019,6 +1021,32 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 		made->cellsSideBySide += (inCell > 1 && !stacked) ? 1 : 0;
 	}
 
+	// EACH PLACE'S FACES (its pieces', one a piece), counted a place at a time and then laid, for whoever looks at a place's edges
+	made->placeFacesStart.assign(made->places.size() + 1, 0);
+
+	for (size_t p = 0; p < pieces.size(); p++)
+	{
+		made->placeFacesStart[(size_t)placeOfPiece[p] + 1]++;
+	}
+
+	for (size_t i = 0; i < made->places.size(); i++)
+	{
+		made->placeFacesStart[i + 1] += made->placeFacesStart[i];
+	}
+
+	made->placeFaces.assign(pieces.size(), -1);
+
+	{
+		std::vector<int> filled(made->places.size(), 0);
+
+		for (size_t p = 0; p < pieces.size(); p++)
+		{
+			size_t const at = (size_t)placeOfPiece[p];
+
+			made->placeFaces[(size_t)made->placeFacesStart[at] + (size_t)filled[at]++] = pieces[p].face;
+		}
+	}
+
 	// THE PLACES BY AREA, the smallest and the median (a copy of the areas, as many as the places)
 	{
 		std::vector<double> areas;
@@ -1170,6 +1198,204 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 				size_t const la = (size_t)layerId[(size_t)a], lb = (size_t)layerId[(size_t)b];
 
 				made->sharing += sheetOfLayer[la] == sheetOfLayer[lb] ? 1 : 0;
+			}
+		}
+	}
+
+	return true;
+}
+
+// ---- THE UNIT CHECK: does telling "the same line seen from above" exactly miss joins by a unit? (a measure for the log; no rule reads it) ----
+
+// TWO EDGES SEEN FROM ABOVE, side by side: the stretch of the first that the second lies along (its length, mm), how far apart the two lines are at its two ends
+// (mm, seen from above), the step between them there (mm, the larger of the two ends), and the angle between them (degrees). length 0 when they do not lie
+// along one another at all (or one has no length seen from above)
+struct AvPxPlacesBeside
+{
+	double length = 0.0, apartLow = 0.0, apartHigh = 0.0, step = 0.0, angle = 0.0;
+	double midX = 0.0, midZ = 0.0;   // the stretch's middle seen from above
+};
+
+inline AvPxPlacesBeside AvPxPlaces_Beside(double ax0, double ay0, double az0, double ax1, double ay1, double az1, double bx0, double by0, double bz0, double bx1, double by1, double bz1)
+{
+	AvPxPlacesBeside b;
+	double const lenA = sqrt((ax1 - ax0) * (ax1 - ax0) + (az1 - az0) * (az1 - az0)), lenB = sqrt((bx1 - bx0) * (bx1 - bx0) + (bz1 - bz0) * (bz1 - bz0));
+
+	if (!(lenA > 0.0) || !(lenB > 0.0))
+	{
+		return b;
+	}
+
+	double const ux = (ax1 - ax0) / lenA, uz = (az1 - az0) / lenA, vx = (bx1 - bx0) / lenB, vz = (bz1 - bz0) / lenB;
+	double const t0 = (bx0 - ax0) * ux + (bz0 - az0) * uz, t1 = (bx1 - ax0) * ux + (bz1 - az0) * uz;
+	double const s0 = std::max(0.0, std::min(t0, t1)), s1 = std::min(lenA, std::max(t0, t1));
+
+	if (!(s1 > s0))
+	{
+		return b;
+	}
+
+	// the stretch's two ends on the first edge, how far each is from the second edge's line, and the second edge's own height across from each
+	double apart[2], step = 0.0;
+
+	for (int k = 0; k < 2; k++)
+	{
+		double const s = k == 0 ? s0 : s1, px = ax0 + s * ux, pz = az0 + s * uz, py = ay0 + (ay1 - ay0) * (s / lenA);
+		double const along = (px - bx0) * vx + (pz - bz0) * vz, qy = by0 + (by1 - by0) * std::max(0.0, std::min(1.0, along / lenB));
+
+		apart[k] = fabs((px - bx0) * vz - (pz - bz0) * vx);
+		step = std::max(step, fabs(py - qy));
+	}
+
+	b.length = s1 - s0;
+	b.apartLow = apart[0];
+	b.apartHigh = apart[1];
+	b.step = step;
+	b.angle = acos(std::min(1.0, fabs(ux * vx + uz * vz))) * (180.0 / 3.14159265358979323846);
+	b.midX = ax0 + 0.5 * (s0 + s1) * ux;
+	b.midZ = az0 + 0.5 * (s0 + s1) * uz;
+	return b;
+}
+
+// THE NEAREST EDGES OF TWO SETS OF FACES seen from above: of every edge of the first set against every edge of the second, the two that lie along one
+// another nearest (the larger of their two ends' distances the least). *aFace, *aEdge, *bFace, *bEdge: which; false when no two lie along one another
+inline bool AvPxPlaces_NearestEdges(std::vector<AvPxPlacesFace> const &faces, std::vector<int> const &setA, std::vector<int> const &setB, int *aFace, int *aEdge, int *bFace, int *bEdge, AvPxPlacesBeside *beside)
+{
+	bool found = false;
+
+	for (int fa : setA)
+	{
+		for (int fb : setB)
+		{
+			if (fa < 0 || fb < 0 || (size_t)fa >= faces.size() || (size_t)fb >= faces.size())
+			{
+				continue;
+			}
+
+			AvPxPlacesFace const &a = faces[(size_t)fa], &b = faces[(size_t)fb];
+
+			for (int i = 0; i < a.corners && a.corners <= kAvPxPlacesCorners; i++)
+			{
+				int const i1 = (i + 1) % a.corners;
+
+				for (int j = 0; j < b.corners && b.corners <= kAvPxPlacesCorners; j++)
+				{
+					int const j1 = (j + 1) % b.corners;
+					AvPxPlacesBeside const s = AvPxPlaces_Beside(a.x[i], a.y[i], a.z[i], a.x[i1], a.y[i1], a.z[i1], b.x[j], b.y[j], b.z[j], b.x[j1], b.y[j1], b.z[j1]);
+
+					if (s.length > 0.0 && (!found || std::max(s.apartLow, s.apartHigh) < std::max(beside->apartLow, beside->apartHigh)))
+					{
+						found = true;
+						*beside = s;
+						*aFace = fa;
+						*aEdge = i;
+						*bFace = fb;
+						*bEdge = j;
+					}
+				}
+			}
+		}
+	}
+
+	return found;
+}
+
+// THE NEAR MISSES OF THE EXACT LINE: the pairs of edges of DIFFERENT parts (made->partOfFace) that lie along one another seen from above over more than the unit
+// (1 mm), on lines that are NOT one when told exactly, with their two lines no more than 1, 2 and 10 mm apart at both ends of the stretch, and a step of a cell at
+// most there (map.cell). Each pair is counted once, in the cell that holds its stretch's middle. A measure for the log: what exactness loses; no rule reads it
+struct AvPxPlacesNearMisses
+{
+	long long withinOne = 0, withinTwo = 0, withinTen = 0;
+};
+
+inline bool AvPxPlaces_CountNearMisses(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace> const &faces, std::vector<std::vector<int> > const &nearFaces, AvPxPlacesMade const &made, AvPxPlacesNearMisses *out)
+{
+	if (!out || map.cellsX < 1 || map.cellsZ < 1 || map.cell < 1 || nearFaces.size() != (size_t)map.cellsX * (size_t)map.cellsZ || made.partOfFace.size() != faces.size())
+	{
+		return false;
+	}
+
+	*out = AvPxPlacesNearMisses();
+
+	double const side = (double)map.cell;
+	std::vector<int> here;
+
+	struct Edge
+	{
+		int face, part;
+		double x0, y0, z0, x1, y1, z1;
+		AvPxPlacesEdge exact;
+	};
+
+	std::vector<Edge> edges;
+
+	for (size_t c = 0; c < nearFaces.size(); c++)
+	{
+		double const x0 = (double)(c % (size_t)map.cellsX) * side, z0 = (double)(c / (size_t)map.cellsX) * side, x1 = x0 + side, z1 = z0 + side;
+
+		here.clear();
+
+		for (int k : nearFaces[c])
+		{
+			if (k >= 0 && (size_t)k < faces.size() && made.partOfFace[(size_t)k] >= 0)
+			{
+				here.push_back(k);
+			}
+		}
+
+		std::sort(here.begin(), here.end());
+		here.erase(std::unique(here.begin(), here.end()), here.end());
+		edges.clear();
+
+		// the cell's edges, each as much of it as lies in the square
+		for (int f : here)
+		{
+			AvPxPlacesFace const &face = faces[(size_t)f];
+
+			for (int i = 0; i < face.corners; i++)
+			{
+				int const j = (i + 1) % face.corners;
+				long long const px = (long long)(face.x[i] - (double)map.originX), pz = (long long)(face.z[i] - (double)map.originZ), qx = (long long)(face.x[j] - (double)map.originX), qz = (long long)(face.z[j] - (double)map.originZ);
+				Edge e;
+				double u0 = 0.0, u1 = 1.0;
+
+				e.face = f;
+				e.part = made.partOfFace[(size_t)f];
+				e.exact = AvPxPlaces_EdgeOf(f, px, (long long)face.y[i], pz, qx, (long long)face.y[j], qz);
+
+				if (!e.exact.fromAbove || !AvPxPlaces_EdgeInSquare(e.exact, x0, z0, x1, z1, &u0, &u1))
+				{
+					continue;
+				}
+
+				e.x0 = e.exact.px + u0 * (e.exact.qx - e.exact.px); e.y0 = e.exact.py + u0 * (e.exact.qy - e.exact.py); e.z0 = e.exact.pz + u0 * (e.exact.qz - e.exact.pz);
+				e.x1 = e.exact.px + u1 * (e.exact.qx - e.exact.px); e.y1 = e.exact.py + u1 * (e.exact.qy - e.exact.py); e.z1 = e.exact.pz + u1 * (e.exact.qz - e.exact.pz);
+				edges.push_back(e);
+			}
+		}
+
+		for (size_t a = 0; a < edges.size(); a++)
+		{
+			for (size_t b = a + 1; b < edges.size(); b++)
+			{
+				Edge const &p = edges[a], &q = edges[b];
+
+				if (p.part == q.part || (p.exact.d2[0] == q.exact.d2[0] && p.exact.d2[1] == q.exact.d2[1] && p.exact.m2 == q.exact.m2))
+				{
+					continue;   // (one part already, or one line told exactly: rule (ii) asked them itself)
+				}
+
+				AvPxPlacesBeside const s = AvPxPlaces_Beside(p.x0, p.y0, p.z0, p.x1, p.y1, p.z1, q.x0, q.y0, q.z0, q.x1, q.y1, q.z1);
+				double const apart = std::max(s.apartLow, s.apartHigh);
+
+				if (!(s.length > 1.0) || !(s.step <= side) || !(apart <= 10.0) || s.midX < x0 || s.midX >= x1 || s.midZ < z0 || s.midZ >= z1)
+				{
+					continue;
+				}
+
+				out->withinTen++;
+				out->withinTwo += apart <= 2.0 ? 1 : 0;
+				out->withinOne += apart <= 1.0 ? 1 : 0;
 			}
 		}
 	}

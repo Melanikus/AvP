@@ -1015,6 +1015,61 @@ namespace
 					+ std::to_string((long long)m.originX + (long long)bx * (long long)m.cellSize) + ", z " + std::to_string((long long)m.originZ + (long long)bz * (long long)m.cellSize) + ", " + std::to_string(m.cellSize)
 					+ " mm a side), " + std::to_string(here) + " places" + (here > said ? " (the first " + std::to_string(said) + " said)" : std::string()) + ": " + itsPlaces);
 
+				// THE UNIT CHECK in that cell: its places by height, and for each two next in height the edges of theirs that lie along one another nearest seen from above:
+				// where they are, how far apart their lines are at the two ends of the stretch they share, the step, the angle (a measure: no rule reads it)
+				std::vector<int> byHeight;
+
+				for (size_t i = 0; i < fromAbove.places.size(); i++)
+				{
+					if (fromAbove.places[i].cell == busy)
+					{
+						byHeight.push_back((int)i);
+					}
+				}
+
+				std::stable_sort(byHeight.begin(), byHeight.end(), [&](int a, int b) { return fromAbove.places[(size_t)a].y < fromAbove.places[(size_t)b].y; });
+
+				auto const facesOf = [&](int place)
+				{
+					return std::vector<int>(fromAbove.placeFaces.begin() + fromAbove.placeFacesStart[(size_t)place], fromAbove.placeFaces.begin() + fromAbove.placeFacesStart[(size_t)place + 1]);
+				};
+				auto const corner = [&](int face, int k)
+				{
+					AvPxPlacesFace const &f = upFaces[(size_t)face];
+					return std::to_string((long long)f.x[k]) + "," + std::to_string((long long)f.y[k]) + "," + std::to_string((long long)f.z[k]);
+				};
+
+				for (size_t k = 0; k + 1 < byHeight.size() && k < 30; k++)
+				{
+					AvPxPlace const &lower = fromAbove.places[(size_t)byHeight[k]], &upper = fromAbove.places[(size_t)byHeight[k + 1]];
+					int af = -1, ae = -1, bf = -1, be = -1;
+					AvPxPlacesBeside closest;
+					bool const found = AvPxPlaces_NearestEdges(upFaces, facesOf(byHeight[k]), facesOf(byHeight[k + 1]), &af, &ae, &bf, &be, &closest);
+					std::string edgesSaid = "no edge of the one lies along an edge of the other seen from above";
+
+					if (found)
+					{
+						int const ae1 = (ae + 1) % upFaces[(size_t)af].corners, be1 = (be + 1) % upFaces[(size_t)bf].corners;
+
+						edgesSaid = "the first's edge " + corner(af, ae) + " to " + corner(af, ae1) + ", the second's " + corner(bf, be) + " to " + corner(bf, be1) + ": along one another "
+							+ std::to_string(closest.length) + " mm, their lines " + std::to_string(closest.apartLow) + " and " + std::to_string(closest.apartHigh) + " mm apart at the stretch's ends, a step of "
+							+ std::to_string(closest.step) + " mm, at " + std::to_string(closest.angle) + " degrees";
+					}
+
+					LogString("AvPx floors (counted, not yet used): the busiest cell's places next in height, " + std::to_string(k + 1) + " of " + std::to_string(byHeight.size() - 1) + ": part "
+						+ std::to_string(lower.part) + " at y " + std::to_string((long long)std::lround(lower.y)) + " and part " + std::to_string(upper.part) + " at y " + std::to_string((long long)std::lround(upper.y)) + ": " + edgesSaid);
+				}
+
+				// THE NEAR MISSES OF THE EXACT LINE on the whole level: what telling "one line seen from above" exactly loses
+				AvPxPlacesNearMisses misses;
+
+				if (AvPxPlaces_CountNearMisses(placesMap, upFaces, buckets, fromAbove, &misses))
+				{
+					LogString("AvPx floors (counted, not yet used): the near misses of the exact line, rule (i) or (ii): pairs of edges of different parts along one another seen from above over more than 1 mm,"
+						" on lines that are not one told exactly, a step of a cell at most: " + std::to_string(misses.withinOne) + " with their lines within 1 mm, " + std::to_string(misses.withinTwo) + " within 2 mm, "
+						+ std::to_string(misses.withinTen) + " within 10 mm");
+				}
+
 				// THE MIDDLE LINE'S CROWDED CELLS AGAINST THE SQUARE'S: the cells the middle line gives more than one place and the square (rule (i) or (ii)) one or none,
 				// and of those, the ones whose first face under the sky is a square the middle line made (no floor face), and the ones with the same count of floors
 				// under the first face as the square has places; and the other way round

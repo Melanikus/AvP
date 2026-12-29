@@ -333,6 +333,42 @@ int main()
 		Check(none.busiestCell == -1 && none.smallestArea == 0.0 && none.medianArea == 0.0 && none.cellsByPlaces[0] == 0, "no place at all: no busiest cell, no areas");
 	}
 
+	printf("the unit check: edges beside one another, the nearest edges of two places, the near misses of the exact line\n");
+	{
+		AvPxPlacesBeside const s = AvPxPlaces_Beside(0, 0, 0, 1000, 0, 0, 200, -300, 1, 700, -300, 1);
+		Check(Near(s.length, 500.0, 1e-9) && Near(s.apartLow, 1.0, 1e-9) && Near(s.apartHigh, 1.0, 1e-9) && Near(s.step, 300.0, 1e-9) && Near(s.angle, 0.0, 1e-9),
+			"two edges 1 mm apart seen from above, 300 mm apart in height, side by side over 500 mm: as said");
+		Check(AvPxPlaces_Beside(0, 0, 0, 1000, 0, 0, 1200, 0, 5, 1500, 0, 5).length == 0.0, "two edges on no common stretch: none");
+
+		// two floors with a gap of 30 mm between them (z 0 to 500, z 530 to 1000), each its own place
+		std::vector<AvPxPlacesFace> const gap = { Flat(0, 0, 1000, 500, 0), Flat(0, 530, 1000, 1000, -200) };
+		int af = -1, ae = -1, bf = -1, be = -1;
+		AvPxPlacesBeside closest;
+		bool const found = AvPxPlaces_NearestEdges(gap, { 0 }, { 1 }, &af, &ae, &bf, &be, &closest);
+		Check(found && af == 0 && bf == 1 && Near(std::max(closest.apartLow, closest.apartHigh), 30.0, 1e-9) && Near(closest.length, 1000.0, 1e-9) && Near(closest.step, 200.0, 1e-9),
+			"the nearest edges of two floors 30 mm apart: the near side of each, 30 mm apart, along 1000 mm, a step of 200");
+
+		AvPxPlacesMade const m = Places(Make(1, 1, gap), true);
+		bool facesKept = m.places.size() == 2 && m.placeFacesStart.size() == 3 && m.placeFaces.size() == 2;
+
+		for (size_t i = 0; facesKept && i < m.places.size(); i++)
+		{
+			facesKept = m.placeFacesStart[i + 1] - m.placeFacesStart[i] == 1;
+		}
+
+		Check(facesKept, "each place keeps its faces: one face each here");
+
+		// the near misses: a floor meeting another along z 500 but 1 mm off (z 501: not one line told exactly), one with a gap of 5 mm, and one exact
+		// (each pair in a cell of its own and 100 mm from the next, so no pair is joined to another through a cell's side)
+		Level l = Make(3, 1, { Flat(50, 0, 950, 500, 0), Flat(50, 501, 950, 1000, 0), Flat(1050, 0, 1950, 500, 0), Flat(1050, 505, 1950, 1000, 0), Flat(2050, 0, 2950, 500, 0), Flat(2050, 500, 2950, 1000, 0) });
+		AvPxPlacesMade const made = Places(l, true);
+		AvPxPlacesNearMisses misses;
+		bool const counted = AvPxPlaces_CountNearMisses(l.map, l.faces, l.nearFaces, made, &misses);
+
+		Check(counted && misses.withinOne == 1 && misses.withinTwo == 1 && misses.withinTen == 2,
+			"near misses: the 1 mm one within 1 mm, the 5 mm one within 10 alone, the exact one (one part) not at all [got " + std::to_string(misses.withinOne) + ", " + std::to_string(misses.withinTwo) + ", " + std::to_string(misses.withinTen) + "]");
+	}
+
 	printf("what is not a map\n");
 	{
 		AvPxPlacesMade made;
