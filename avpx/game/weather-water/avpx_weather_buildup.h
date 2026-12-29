@@ -283,6 +283,28 @@ struct AvPxBuildUpCardBody
 
 int const kAvPxCardMostBodies = 8;      // bodies sent to the card in one frame at most: the nearest the player (the rest counted)
 
+// A WINDOW OF THE MAP MADE AGAIN (2026-12-29): when a mover (a track object, a door) moves, the water's map is made again by the same rules over the cells its
+// old and new places cover, and the card's lists are written again there in place (water_map.cpp). The card sends only those texels from the lists. x0, z0, x1,
+// z1: the cells, both ends in, in EVERY sheet's rows; the window already holds the one cell beyond whose table or widths changed (and a lip's old and new landing
+// cells come as windows of their own). lists: what changed there, the kAvPxCardWindow flags
+struct AvPxCardWindow
+{
+	int x0 = 0, z0 = 0, x1 = -1, z1 = -1;
+	unsigned lists = 0;
+};
+
+unsigned const kAvPxCardWindowCells = 1u, kAvPxCardWindowNext = 2u, kAvPxCardWindowWidth = 4u, kAvPxCardWindowDoors = 8u, kAvPxCardWindowTaps = 16u, kAvPxCardWindowLips = 32u;
+int const kAvPxCardMostWindows = 64;   // (ours) windows since the card last sent them: past it the card sends the whole lists once, and the log says so
+
+// WHERE A PLACE'S WATER GOES when a window changed which sheets hold a ground in a cell: from the place it was to the place that holds it now, each named as the card names places (its
+// texel's row x 1024 + x: water_tall.h AvPxTall_NameOfPlace). Always a real place: the one now holding that height, else the nearest place over
+// it in the same cell (a mover's top), else the place the table pairs it with; the card refuses a name that is none, or past its picture, says so and keeps the
+// water where it was
+struct AvPxCardMove
+{
+	float from = -1.0f, to = -1.0f;
+};
+
 // THE BUILD-UP ON THE CARD (2026-12-22). The snow's steps above (it falls, it spreads, it falls off the lips) are run again on the card,
 // by passes over pictures a texel a cell (avpx/renderer/shared/snow_card_draw.cpp, shaders/hlsl/snowCard*.psh), so the snow there never comes back to
 // the processor. What the card needs is made here, once a level, from the same numbers the steps use, and sent once; each frame only how many steps to
@@ -319,6 +341,9 @@ struct AvPxBuildUpCard
 	float backKeeps = 1.0f;       // WATER: what the back of a ceiling keeps of its water over one step (card_material.h AvPxCardMaterial_BackKeeps); 1: nothing drains
 	int mostSteps = 0;            // the most steps a frame
 	unsigned version = 0;         // a new number for each level's map: the card sends its pictures again when it changes
+	std::vector<AvPxCardWindow> windows;   // the windows of the map made again since the card last sent them (it sends those texels and clears this); merged where
+	                              // they overlap
+	std::vector<AvPxCardMove> moves;       // and where a place's water goes because of them (cleared with them)
 	long long landingsDropped = 0;   // lips whose snow had no room in their low cell's three (counted, the log says how many)
 	bool water = false;           // the card's material is water (card_material.h): the fall pass spreads by the surface, the lips hold none
 	bool flux = false;            // water with momentum: the card keeps a flux picture (card_material.h); the card sets it false if it cannot make the pictures
