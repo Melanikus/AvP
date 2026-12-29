@@ -29,8 +29,9 @@ every second and a half. -LampKind real makes it a real light with real shadows,
 
 -Flare has him throw a flare as each hold starts, on a run that looks round and doesn't compare what's on the screen. Give it a -HoldSeconds long enough for the flare to land. hudson-result.txt says how many really went.
 
--SaveAt 20 saves the game 20 seconds in, once in the run, as the console's QUICKSAVE does. hudson-result.txt's save= line says what came of it: written (the save file is there, its first block the game's own, no <file>.new left), not-a-save, new-file-left, not-written, no-file-name, asked (the run ended before the game carried it out) or not-yet (the run ended before save='s time). The save file is kept with the run. The game saves nothing in a network game, in a skirmish (-Class, -ListPlace) or on a custom map, so Hudson refuses save= there, saying why.
+-SaveAt 20 saves the game 20 seconds in, once in the run, as the console's QUICKSAVE does. hudson-result.txt's save= line says what came of it: written (the save file is there, its first block the game's own, no <file>.new left), not-a-save, new-file-left, not-written, no-file-name, asked (the run ended before the game carried it out) or not-yet (the run ended before save='s time). The save file is kept with the run. The game saves nothing in a network game or in a skirmish (-Class, -ListPlace), so Hudson refuses save= there, saying why. A custom map saves (AvP #419): its name is in the save.
 -SaveAt 20 -LoadAt 45 -SaveAfterLoad 5 saves again 5 seconds after the load has ended, into the second slot (its own file, never over -SaveAt's: a test can swap another build's save into the first slot before the load, and compare that save with what the load made). hudson-result.txt's saveafterload= line says what came of it (the same answers as save=, and no-load when the load didn't end well, so nothing is saved after it) and saveafterload_file= its file, which is kept with the run.
+-LoadSaveFile <file> starts the run from a save an EARLIER run made, as the menu's Load starts a game: a byte copy of the file (a -SaveAt run keeps its save with its result, <profile>_1.sav) goes into the run's profiles folder after the folder is cleared, and the game is started with loadatstart=yes, so it loads the first slot at its first frame. hudson-result.txt's load= line says what came of it (the same answers as -LoadAt's). The file must be a plain file (not a link, not a folder) named <profile>_1.sav, 1 byte to 32 MiB, and its profile must be the run's own (a run starts as the profile "New Profile" unless the settings say another): a save of another profile is copied in under its own name, where the game never looks, and the result reads load=not-loaded. The game itself checks what is in it. It can't go with -SaveAt, -LoadAt, -SaveAfterLoad, -RestartAt, -Net, -Class or -ListPlace.
 -Net host or -Net join makes this one of two games on this machine, on its own address only. tools\hudson\run-net-pair.ps1 runs both, and that's the way to use it. -NetPartner is the other game's folder: it's the only other game this will start alongside.
 
 Asking the relays' list for access, as a player does, in a run of its own with no -Net: it stays at the menus, presses the Online access page, saves a picture of it, and ends there. -Access request, -Access check (with -AccessWait, seconds to wait first, 61 or more). It needs -Relay and -ServersLine for the server it asks, and -SecondCopy for the second copy's own identity. The host of a pair can answer a player asking to join with -Answer letin or no (-AnswerAfter, its seconds), and the joiner can find the host through Find Games with -FindGames; run-net-pair.ps1 passes those as -HostAnswer and -JoinFindGames:
@@ -189,6 +190,7 @@ param(
     [int]$SayAt = 0,       # with -Net host: one chat line to the other player this many seconds after the smoke test, once in the run (added 2026-12-03)
     [int]$SaveAt = 0,      # save=: this many seconds in (1 to 3600), once in the run, the game is saved as the console's QUICKSAVE saves it; the result's save= line says what came of it, and the save file is kept with the run (added 2026-11-23 by Melanikus (Frost))
     [int]$SaveAfterLoad = 0, # saveafterload=: this many seconds after -LoadAt's load has ended (1 to 3600), once in the run, a second save into the second slot, a file of its own (never over -SaveAt's), so the state the load made can be compared with the save it loaded; the result's saveafterload= line says what came of it and names the file, which is kept with the run (added 2026-12-22 for the AvP port)
+    [string]$LoadSaveFile = '', # loadatstart=yes: the save an earlier run made (<profile>_1.sav) is copied into this run's profiles folder and loaded at the game's first frame, as the menu's Load loads it; the result's load= line says what came of it (added 2026-12-29 for the AvP port)
     [int]$LoadAt = 0,      # loadat=: this many seconds in (after -SaveAt's, up to 3600), once in the run, the save -SaveAt made is loaded as the console's QUICKLOAD loads it; the result's load= line says what came of it (AvP #419, added 2026-12-08 for the AvP port)
     [int]$CrouchAt = 0,    # crouchat=: from this many seconds after his first frame (1 to 600) he holds crouch and stays crouched, for a crouched eye's view (added 2026-12-05 for the AvP port)
     [switch]$WalkMark,     # walkmark=yes: the tester's mark key (F2) is pressed once, 2 seconds after he gets to -WalkTo
@@ -566,6 +568,17 @@ if ($AlienWaysWatch -ge 0) { $alienWaysSwitch += " -alienwayswatch=$AlienWaysWat
 if ($AlienWaysSwitches -and (-not $AlienWays -or $AlienWaysSwitches -notmatch '^-alienways[a-z]+(=\d+)?( -alienways[a-z]+(=\d+)?)*$')) { Stop-Here "-AlienWaysSwitches only takes the game's -alienways... switches, each letters with an optional =number, and it needs -AlienWays" }
 if ($AlienWaysSwitches) { $alienWaysSwitch += " $AlienWaysSwitches" }
 
+# -LoadSaveFile: the save is outside input. Only a plain file is copied (no link, no folder), by the name the game gives a first-slot save, of a size the game would read at all (save_file_read.h,
+# 32 MiB at most); what is IN it is the game's own to check (LoadSavedGame), here and nowhere else
+if ($LoadSaveFile)
+{
+    if ($SaveAt -gt 0 -or $LoadAt -gt 0 -or $SaveAfterLoad -gt 0 -or $RestartAt -gt 0 -or $Net -or $Class -or $ListPlace -ge 0) { Stop-Here "-LoadSaveFile can't go with -SaveAt, -LoadAt, -SaveAfterLoad, -RestartAt, -Net, -Class or -ListPlace" }
+    $saveItem = Get-Item -LiteralPath $LoadSaveFile -Force -ErrorAction SilentlyContinue
+    if (-not $saveItem -or $saveItem.PSIsContainer -or ($saveItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { Stop-Here "-LoadSaveFile takes a plain file: $LoadSaveFile is none, or is a folder or a link" }
+    if ($saveItem.Name -notmatch '^[A-Za-z0-9 ._-]+_1\.sav$') { Stop-Here "-LoadSaveFile takes the first slot's file, named <profile>_1.sav" }
+    if ($saveItem.Length -lt 1 -or $saveItem.Length -gt 33554432) { Stop-Here "-LoadSaveFile takes a file of 1 byte to 32 MiB, as the game reads a save" }
+}
+
 # -Relay's word is one of the game's own switches, so it goes before -hudson: Hudson's own words (name=value) end at the next word that
 # starts with -, and one in among them would cut them short
 # An -Access run has the list's lines in its settings and no game to host or join, so it gets neither switch.
@@ -629,6 +642,7 @@ if ($DieAt -gt 0) { $arguments += " dieat=$DieAt" }
 if ($SayAt -gt 0) { $arguments += " say=$SayAt" }
 if ($SaveAt -gt 0) { $arguments += " save=$SaveAt" }
 if ($LoadAt -gt 0) { $arguments += " loadat=$LoadAt" }
+if ($LoadSaveFile) { $arguments += " loadatstart=yes" }
 if ($SaveAfterLoad -gt 0) { $arguments += " saveafterload=$SaveAfterLoad" }
 if ($RestartAt -gt 0) { $arguments += " restartat=$RestartAt" }
 if ($CrouchAt -gt 0) { $arguments += " crouchat=$CrouchAt" }
@@ -753,6 +767,14 @@ if ($refusal) { Stop-Here "the run's folder can't be cleared: $refusal" }
 $saves = Join-Path $folder $(if ($SecondCopy) { 'HudsonRun\My Games\Aliens versus Predator (second copy)' } else { 'HudsonRun\My Games\Aliens versus Predator' })
 New-Item -ItemType Directory -Force $saves | Out-Null
 Copy-Item -LiteralPath $settings -Destination (Join-Path $saves 'AliensVsPredator.cfg')
+
+# -LoadSaveFile: a byte copy of the save an earlier run made goes where the game reads its profiles' saves, now that the run's folder is clear (the file was checked above; the original stays where it is)
+if ($LoadSaveFile)
+{
+    $profilesIn = Join-Path $saves 'User_Profiles'
+    New-Item -ItemType Directory -Force $profilesIn | Out-Null
+    Copy-Item -LiteralPath $LoadSaveFile -Destination (Join-Path $profilesIn (Split-Path -Leaf $LoadSaveFile))
+}
 
 # -PortNumber (added 2026-11-11 by Melanikus (Third) for the AvP port): a second host on this PC plays on a port of its own, as two games
 # can't both hold 23513. The copied settings' one PortNumber line is changed, and nothing else, and run.txt's settings_sha256 is then that

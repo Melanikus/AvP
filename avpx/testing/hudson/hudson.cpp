@@ -903,8 +903,8 @@ static void WriteResult(const char *howItEnded, int code)
 			fprintf(file, "save=%s save_file=%s\n", saveSaid, saveFileName[0] ? saveFileName : "none");
 		}
 
-		// loadat=: whether the game loaded that save (LoadIfItIsTime), only in a run that asked
-		if (plan.loadAtSeconds != 0)
+		// loadat= and loadatstart=: whether the game loaded that save (LoadIfItIsTime), only in a run that asked
+		if (plan.loadAtSeconds != 0 || plan.loadAtStart)
 		{
 			fprintf(file, "load=%s\n", loadSaid);
 		}
@@ -7294,7 +7294,7 @@ static void LoadIfItIsTime()
 	static int stage = 0;   // 0: waiting for its time; 1: asked; 2: said what came of it
 	static int loadsBefore = 0;
 
-	if (plan.loadAtSeconds == 0 || stage == 2)
+	if ((plan.loadAtSeconds == 0 && !plan.loadAtStart) || stage == 2)
 	{
 		return;
 	}
@@ -7308,7 +7308,8 @@ static void LoadIfItIsTime()
 
 	if (stage == 0)
 	{
-		if (now - started < (DWORD)plan.loadAtSeconds * 1000)
+		// loadatstart= waits for no seconds: the first call asks, and the game carries it out at its first frame (LoadSavedGame holds the request until then)
+		if (!plan.loadAtStart && now - started < (DWORD)plan.loadAtSeconds * 1000)
 		{
 			return;
 		}
@@ -7317,7 +7318,7 @@ static void LoadIfItIsTime()
 		QuickLoad();
 		stage = 1;
 		loadSaid = "asked";
-		LogString("hudson: load: the game is asked to load the first slot now, as the console's QUICKLOAD asks (loadat=)");
+		LogString(plan.loadAtStart ? "hudson: load: the game is asked to load the first slot at the start, as the menu's Load asks (loadatstart=)" : "hudson: load: the game is asked to load the first slot now, as the console's QUICKLOAD asks (loadat=)");
 		return;
 	}
 

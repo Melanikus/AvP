@@ -340,6 +340,10 @@ const char *const kHudsonRefusedSaveAfterLoadNotANumber = "saveafterload= isn't 
 const char *const kHudsonRefusedSaveAfterLoadWithoutLoad = "saveafterload= saves again after loadat='s load: it needs loadat= (and so save=)";
 // The refusal for save in askirmish
 const char *const kHudsonRefusedSaveInASkirmish = "save= saves a single-player game: class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost) and saves none in";
+// The refusals for loadatstart= (added 2026-12-29 for the AvP port)
+const char *const kHudsonRefusedLoadAtStartNotYes = "loadatstart= can only be yes";
+const char *const kHudsonRefusedLoadAtStartWithOtherSave = "loadatstart= loads a save an earlier run made, once, at the start: it can't go with save=, loadat=, saveafterload= or restartat=";
+const char *const kHudsonRefusedLoadAtStartInAGame = "loadatstart= loads a single-player game: the game loads none in a network game, and class= and listplace= start a skirmish, which it plays as a network game of one";
 // The refusal for level films not yes
 const char *const kHudsonRefusedLevelFilmsNotYes = "levelfilms= can only be yes";
 // The refusal for screen word
@@ -1235,6 +1239,22 @@ static const char *ReadALaneProbeWord(const char *place, size_t nameLength, cons
 		{
 			return kHudsonRefusedLoadAtWithoutSave;
 		}
+	}
+	else if (WordIs(place, nameLength, "loadatstart"))
+	{
+		// loadatstart=yes: at the first frame, the save an EARLIER run made (in the first slot) is loaded as the menu's Load loads it (hudson.cpp, LoadIfItIsTime; added 2026-12-29
+		// for the AvP port). What it can't go with is checked once the whole line is read
+		if (plan->loadAtStart)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		if (!WordIs(value, valueLength, "yes"))
+		{
+			return kHudsonRefusedLoadAtStartNotYes;
+		}
+
+		plan->loadAtStart = true;
 	}
 	else if (WordIs(place, nameLength, "saveafterload"))
 	{
@@ -3697,7 +3717,7 @@ const char *HudsonWordsRead::ReadTheMapSiegeAndPlayWords(HudsonPlan *plan, const
 	else if (WordIs(place, nameLength, "supplygate") || WordIs(place, nameLength, "dieroll") || WordIs(place, nameLength, "watchmost") || WordIs(place, nameLength, "crouchanywhere") ||
 		WordIs(place, nameLength, "shootwithin") || WordIs(place, nameLength, "shootdelay") || WordIs(place, nameLength, "doorwalls") || WordIs(place, nameLength, "ribbon") ||
 		WordIs(place, nameLength, "filmclock") || WordIs(place, nameLength, "status") || WordIs(place, nameLength, "rearguard") || WordIs(place, nameLength, "supplyopensky") ||
-		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "saveafterload") || WordIs(place, nameLength, "restartat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
+		WordIs(place, nameLength, "save") || WordIs(place, nameLength, "loadat") || WordIs(place, nameLength, "loadatstart") || WordIs(place, nameLength, "saveafterload") || WordIs(place, nameLength, "restartat") || WordIs(place, nameLength, "crouchat") || WordIs(place, nameLength, "still") || WordIs(place, nameLength, "looksun") || WordIs(place, nameLength, "looksystem") ||
 		WordIs(place, nameLength, "walklook") || WordIs(place, nameLength, "walkburst") || WordIs(place, nameLength, "walkburststep") || WordIs(place, nameLength, "walkdwell") || WordIs(place, nameLength, "walkwait") || WordIs(place, nameLength, "walkmark") || WordIs(place, nameLength, "visionmode") || WordIs(place, nameLength, "visionat"))
 	{
 		// the lane probe's later words, and save=, read in ReadALaneProbeWord (kept apart from when the chain of words was one function, as deep as the compiler takes; its group has room now)
@@ -4238,6 +4258,20 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->saveAtSeconds != 0 && plan->netMode != kHudsonNetNone)
 	{
 		return kHudsonRefusedSaveInANetGame;
+	}
+
+	// loadatstart= loads, once, at the start, the save an earlier run made: it is the run's only save or load, and the game loads none in a network game or a skirmish (savegame.cpp)
+	if (plan->loadAtStart)
+	{
+		if (plan->saveAtSeconds != 0 || plan->loadAtSeconds != 0 || plan->saveAfterLoadSeconds != 0 || plan->restartAtSeconds != 0)
+		{
+			return kHudsonRefusedLoadAtStartWithOtherSave;
+		}
+
+		if (plan->netMode != kHudsonNetNone || plan->classSlider != 0 || plan->listPlaceAsked)
+		{
+			return kHudsonRefusedLoadAtStartInAGame;
+		}
 	}
 
 	// (A custom map saves since AvP #419, 2026-12-08: its name is in the save. save= is no longer refused there.)
