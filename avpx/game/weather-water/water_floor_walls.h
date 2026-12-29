@@ -44,6 +44,7 @@ int const kAvPxWallCorners = 8;                     // a face's corners at most 
 int const kAvPxWallPieceCorners = 24;               // a convex piece cut by a line gains at most one corner: room for the places' 12 and every cut after them
 double const kAvPxWallOnTheFloor = 1.0;             // mm: a foot at or under the floor to the level's unit stands on it (a1)
 constexpr double kAvPxWallAlongEdge = 1.4143;          // mm: the root of 2, the places' rounding seen from above (water_floor_places.h kAvPxPlacesRoundingFromAbove)
+double const kAvPxWallTouch = 1.0;                  // mm: a foot inside a piece over no more than the level's unit only touches it (at a corner): no crossing
 
 // AN UPRIGHT FACE OF THE LEVEL: its corners (whole mm; y grows down), and whether it is a door's moving face
 struct AvPxWallFace
@@ -127,8 +128,11 @@ inline double AvPxWalls_FootHeightAt(AvPxWallFoot const &foot, double x, double 
 	return foot.y0 + t * (foot.y1 - foot.y0);
 }
 
-// WHETHER THE FOOT'S SEGMENT CROSSES THE PIECE seen from above over more than nothing, and where: the stretch of it inside the piece, its two ends given in
-// (*ax, *az) and (*bx, *bz). The piece is convex
+// WHETHER THE FOOT'S SEGMENT CROSSES THE PIECE seen from above, and where: the stretch of it inside the piece, its two ends given in (*ax, *az) and (*bx, *bz).
+// The piece is convex. TOLD WITHIN ROUNDING, never by the sign of a number that is exactly 0 in true sums (the game is built with /fp:fast, which may give such
+// a number either sign, so a wall standing on a cell's side would be across the cell or not by how the build happened to order its sums): a foot that lies
+// along one of the piece's sides within the root of 2 at both ends of its stretch is ON that side, not across the piece (it stands on the edge, which
+// AvPxWalls_OpenAlong asks); and a stretch inside the piece no longer than the unit (a touch at a corner) is no crossing
 inline bool AvPxWalls_FootInPiece(AvPxWallFoot const &foot, AvPxWallPiece const &p, double *ax, double *az, double *bx, double *bz)
 {
 	if (p.n < 3 || p.n > kAvPxWallPieceCorners)
@@ -182,9 +186,31 @@ inline bool AvPxWalls_FootInPiece(AvPxWallFoot const &foot, AvPxWallPiece const 
 		}
 	}
 
-	if (!(hi > lo))
+	double const footLength = sqrt(dx * dx + dz * dz);
+
+	if (!((hi - lo) * footLength > kAvPxWallTouch))
 	{
-		return false;
+		return false;   // (inside over no more than the unit: a touch, no crossing)
+	}
+
+	// (along one of the piece's sides within rounding at both of the stretch's ends: on the side, not across)
+	for (int k = 0; k < p.n; k++)
+	{
+		int const j = (k + 1) % p.n;
+		double const ex = p.x[j] - p.x[k], ez = p.z[j] - p.z[k], sideLength = sqrt(ex * ex + ez * ez);
+
+		if (!(sideLength > 0.0))
+		{
+			continue;
+		}
+
+		double const sa = fabs(ex * (foot.z0 + lo * dz - p.z[k]) - ez * (foot.x0 + lo * dx - p.x[k])) / sideLength;
+		double const sb = fabs(ex * (foot.z0 + hi * dz - p.z[k]) - ez * (foot.x0 + hi * dx - p.x[k])) / sideLength;
+
+		if (sa <= kAvPxWallAlongEdge && sb <= kAvPxWallAlongEdge)
+		{
+			return false;
+		}
 	}
 
 	*ax = foot.x0 + lo * dx; *az = foot.z0 + lo * dz;

@@ -114,6 +114,19 @@ int main()
 			"a wall beside the cell, or one that ends before it: not across it");
 	}
 
+	printf("a foot on a piece's side, or at its corner, is not across it\n");
+	{
+		AvPxWallPiece const cell = Square(0, 0, 1000, 1000);
+		double ax = 0.0, az = 0.0, bx = 0.0, bz = 0.0;
+
+		Check(!AvPxWalls_FootInPiece(Foot(-500, 0, 1500, 0), cell, &ax, &az, &bx, &bz) && !AvPxWalls_FootInPiece(Foot(1000, -500, 1000, 1500), cell, &ax, &az, &bx, &bz),
+			"a wall exactly along a side of the cell: on its edge, not across it");
+		Check(!AvPxWalls_FootInPiece(Foot(-500, 1, 1500, 1), cell, &ax, &az, &bx, &bz), "a wall 1 mm inside, along a side: within rounding of the side, so on it");
+		Check(AvPxWalls_FootInPiece(Foot(-500, 2, 1500, 2), cell, &ax, &az, &bx, &bz), "a wall 2 mm inside, along a side: across the cell (past the rounding)");
+		Check(AvPxWalls_FootInPiece(Foot(-500, 1500, 1500, -500), cell, &ax, &az, &bx, &bz) && !AvPxWalls_FootInPiece(Foot(1000, 1000, 2000, 2000), cell, &ax, &az, &bx, &bz),
+			"a wall corner to corner crosses; one that only touches the cell's corner does not");
+	}
+
 	printf("a piece cut by a line\n");
 	{
 		AvPxWallPiece left, right;
