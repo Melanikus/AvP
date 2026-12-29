@@ -138,6 +138,10 @@ namespace WaterMap
 	// THE LAST WINDOW KEPT: what UndoWindow would put back, let go
 	void KeepWindow();
 
+	// THE CELLS WHOSE SKY LINE FOUND NOTHING, one a cell of the one map, as the last making or window left them (empty with no map): for the map's edges found
+	// again over a window (the build-up's FindTheEdges)
+	std::vector<uint8_t> const &KeptNothingUnder();
+
 	// THE LEVEL LET GO (at its end: AvPxBuildUp_LetGo): the floors' making a window takes its cells from, each cell's kept first-face answer, and what the last
 	// window kept to put back. Gives back the bytes they held, the larger part
 	long long LetGo();

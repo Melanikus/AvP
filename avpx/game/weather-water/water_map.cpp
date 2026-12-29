@@ -748,6 +748,7 @@ namespace
 	// cells as they were, the floors' list's length, the mover's floor entries as they were, and the floors' making it replaced. Let go by KeepWindow
 	struct CellBefore
 	{
+		bool tookOne = false;   // the window took this cell off its floor's count (a count already at 0 is not taken from, and so not given back)
 		uint8_t open = 0, nothingUnder = 0;
 		int32_t groundY = 0, floor = -1;
 		int16_t face[3] = { 0, 0, 0 };
@@ -763,6 +764,7 @@ namespace
 		FloorsMaking making;
 	};
 	WindowUndo windowUndo;
+	bool pastBudgetSaid = false;   // a window on a level whose whole making ran out of tests: said once a level (LetGo)
 	// A WINDOW OF CELLS, both ends in, set by RemakeWindow for its own call of TellFloors: cells outside it are taken from floorsMaking, and nothing is said
 	struct FloorsWindow
 	{
@@ -2815,7 +2817,7 @@ namespace
 				keptNothingUnder[c] = b.nothingUnder;
 				keptFirstFaceY[c] = b.firstFaceY;
 
-				if (b.floor >= 0 && (size_t)b.floor < u.floors && (size_t)b.floor < AvPxBuildUpFloors.size())
+				if (b.tookOne && b.floor >= 0 && (size_t)b.floor < u.floors && (size_t)b.floor < AvPxBuildUpFloors.size())
 				{
 					AvPxBuildUpFloors[(size_t)b.floor].cells++;
 				}
@@ -2869,11 +2871,9 @@ bool WaterMap::RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::
 	}
 
 	// (a level whose whole making ran out of tests: a window asks the sides with an end in it with a budget of its own, so there it can differ from a whole make)
-	static bool saidPastBudget = false;
-
-	if (floorsMaking.pastBudget > 0 && !saidPastBudget)
+	if (floorsMaking.pastBudget > 0 && !pastBudgetSaid)
 	{
-		saidPastBudget = true;
+		pastBudgetSaid = true;
 		LogString("AvPx floors, a window made again: the whole map left " + std::to_string(floorsMaking.pastBudget) + " sides not asked for want of tests; a window asks the"
 			" sides with an end in it with a budget of its own, so there it can differ from the whole map made again (said once)");
 	}
@@ -2942,15 +2942,21 @@ bool WaterMap::RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::
 	long long totalOpen = 0, leftToAnother = 0, noFloorNothing = 0, lidsPassed = 0, steepCells = 0;
 	int floorsFromBelow = 0;
 
+	size_t asked = 0;   // (the window's cells in the order they were kept)
+
 	for (int cz = z0; cz <= z1; cz++)
 	{
-		for (int cx = x0; cx <= x1; cx++)
+		for (int cx = x0; cx <= x1; cx++, asked++)
 		{
 			size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
 
 			if (m.floor[c] >= 0 && (size_t)m.floor[c] < AvPxBuildUpFloors.size() && AvPxBuildUpFloors[(size_t)m.floor[c]].cells > 0)
 			{
 				AvPxBuildUpFloors[(size_t)m.floor[c]].cells--;
+				if (asked < windowUndo.cells.size())
+				{
+					windowUndo.cells[asked].tookOne = true;
+				}
 			}
 
 			m.open[c] = 0;
@@ -3016,6 +3022,11 @@ void WaterMap::KeepWindow()
 	windowUndo = WindowUndo();
 }
 
+std::vector<uint8_t> const &WaterMap::KeptNothingUnder()
+{
+	return keptNothingUnder;
+}
+
 long long WaterMap::LetGo()
 {
 	long long bytes = (long long)keptNothingUnder.capacity() * (long long)sizeof(uint8_t) + (long long)keptFirstFaceY.capacity() * (long long)sizeof(float);
@@ -3029,6 +3040,7 @@ long long WaterMap::LetGo()
 		+ (long long)floorsMaking.asked.size() * (long long)(sizeof(SideAskedKey) + sizeof(SideAsked));
 	floorsMaking = FloorsMaking();
 	windowUndo = WindowUndo();
+	pastBudgetSaid = false;
 	std::vector<uint8_t>().swap(keptNothingUnder);
 	std::vector<float>().swap(keptFirstFaceY);
 	keptLineStart = 0.0;
