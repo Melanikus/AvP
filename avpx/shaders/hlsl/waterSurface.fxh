@@ -15,6 +15,7 @@
 #define WATER_SURFACE_FXH
 
 #include "snowPools.fxh"
+#include "waterShut.fxh"   // how shut a side is for the drawing, packed in the read picture's b and a
 
 static const float kWaterNameAcross = 1024.0f;   // a place's name is its texel's row x this + x (water_tall.h kAvPxTallNameAcross)
 
@@ -102,21 +103,7 @@ WaterFour WaterFourOf(sampler2D read, sampler2D cells, float4 names, float2 oneO
 // A SIDE A MOVER HOLDS SHUT (water_corner_places.h says why, and holds these sums line for line: AvPxCorner_UnpackShut, AvPxCorner_Open, AvPxCorner_OpenWeights).
 // The card's read pass writes how shut each side of each place is for the drawing into the read picture's two spare numbers, 8 bits a side: b = +x x 256 + -x,
 // a = +z x 256 + -z, each 0 (open) to 255 (shut). 0 is open, which is what the picture holds with no mover, so such a level is drawn as before.
-static const float kWaterShutSteps = 255.0f;   // a side's steps (water_corner_places.h kAvPxCornerShutSteps)
-static const float kWaterShutPack = 256.0f;    // two sides in one number (kAvPxCornerShutPack)
-
-// ONE SIDE'S SHUT NUMBER, 0 to 1, of a place's two packed ones: plus 1 for its + side (the first of the two), 0 for its - side. A packed number under 0 or past
-// the most two sides pack counts as no side shut. (The read pass writes them held, so a number that is none does not come here)
-float WaterShutOfSide(float packed, float plus)
-{
-    float most = kWaterShutSteps * kWaterShutPack + kWaterShutSteps;
-    float inside = step(0.0f, packed) * step(packed, most);
-    float held = clamp(packed, 0.0f, most);
-    float high = floor(held * (1.0f / kWaterShutPack));   // (1 over a power of two: exact)
-    float low = held - high * kWaterShutPack;
-
-    return saturate(lerp(low, high, saturate(plus)) * (1.0f / kWaterShutSteps)) * inside;
-}
+// (the packing, its constants and WaterShutOfSide: waterShut.fxh, which the read pass that writes them takes in too)
 
 // HOW OPEN A CORNER'S THREE OTHER PLACES ARE TO IT, 0 to 1: toward x, toward z, and across. plus: 1 for each of the corner's sides that is the + one (it stands at
 // or past its own cell's middle toward it), 0 for the - one. The place across is open only as far as every side of both ways round is (its own two sides, the x

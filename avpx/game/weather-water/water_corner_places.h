@@ -481,5 +481,34 @@ inline void AvPxCorner_OpenWeights(AvPxCornerPlaces const &p, float const open[3
 	weights[3] = plain[3] * open[2];
 	weights[0] = plain[0] + (plain[1] - weights[1]) + (plain[2] - weights[2]) + (plain[3] - weights[3]);
 }
+// HOW SHUT A SIDE IS FOR THE DRAWING, from its width now and its width with nothing moving (each the share of the side open to its way, 0 to 1, as the Widths
+// picture lays them): 1 less now over away, held to 0..1; 0 where the side has no way at all (a wall is no shut door: the corner names its own place there).
+// A width now that is no number is 0 (shut, as the step reads it); a width with nothing moving that is no number is no way. The read pass's own sum
+// (waterShut.fxh WaterShutOfWidths)
+inline float AvPxCorner_ShutOfWidths(float widthNow, float widthAway)
+{
+	float const away = IsRealNumber(widthAway) ? widthAway : 0.0f;
+	float const now = IsRealNumber(widthNow) ? (widthNow < 0.0f ? 0.0f : (widthNow > 1.0f ? 1.0f : widthNow)) : 0.0f;
+
+	if (!(away > 0.0f))
+	{
+		return 0.0f;
+	}
+
+	float const shut = 1.0f - now / (away > 0.000001f ? away : 0.000001f);
+
+	return shut < 0.0f ? 0.0f : (shut > 1.0f ? 1.0f : shut);
+}
+
+// A PLACE'S TWO PACKED NUMBERS (the read picture's b and a) from its four sides' widths now and with nothing moving: +x, -x, +z, -z, as the Widths picture
+// lays them (waterShut.fxh WaterSidesShutPacked)
+inline AvPxCornerShut AvPxCorner_SidesShutOfWidths(float const now[4], float const away[4])
+{
+	AvPxCornerShut s;
+
+	s.sidesX = AvPxCorner_PackShut(AvPxCorner_ShutOfWidths(now[0], away[0]), AvPxCorner_ShutOfWidths(now[1], away[1]));
+	s.sidesZ = AvPxCorner_PackShut(AvPxCorner_ShutOfWidths(now[2], away[2]), AvPxCorner_ShutOfWidths(now[3], away[3]));
+	return s;
+}
 
 #endif

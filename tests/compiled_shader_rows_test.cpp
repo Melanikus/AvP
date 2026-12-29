@@ -2921,6 +2921,63 @@ int main()
 		}
 	}
 
+	printf("the read pass's packing of how shut each side is (waterShut.fxh), held to water_corner_places.h\n");
+	{
+		// c0: the four sides' widths now (+x, -x, +z, -z); c1: their widths with nothing moving. o0: the two packed numbers, and each side's shut number
+		static char const *const packText =
+			"#include \"waterShut.fxh\"\n"
+			"float4 Now : register(c0);\n"
+			"float4 Away : register(c1);\n"
+			"float4 ps_main() : COLOR0\n"
+			"{\n"
+			"    float2 packed = WaterSidesShutPacked(Now, Away);\n"
+			"    return float4(packed, WaterShutOfSide(packed.x, 1.0f), WaterShutOfSide(packed.y, 0.0f));\n"
+			"}\n";
+		ShaderListing packCode;
+		bool const havePack = CompiledListing(packText, "ps_main", "ps_3_0", &packCode);
+
+		Check(havePack, "the game's compiler makes the read pass's packing");
+
+		if (havePack)
+		{
+			int apart = 0, oneStep = 0, shutSeen = 0;
+			ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
+
+			for (int k = 0; k < 2000; k++)
+			{
+				float away[4], now[4];
+
+				for (int i = 0; i < 4; i++)
+				{
+					float const kind = Chance();
+
+					away[i] = kind < 0.15f ? 0.0f : (kind < 0.5f ? 1.0f : (kind < 0.75f ? 2.0f / 3.0f : 1.0f / 3.0f));
+					now[i] = Chance() < 0.5f ? away[i] : away[i] * (Chance() < 0.3f ? 0.0f : Chance());
+				}
+
+				AvPxCornerShut const twin = AvPxCorner_SidesShutOfWidths(now, away);
+				std::map<std::string, ListingNumbers> settings, got;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ now[0], now[1], now[2], now[3] };
+				settings["c1"] = ListingNumbers{ away[0], away[1], away[2], away[3] };
+
+				bool const ran = ShaderListing_Run(packCode, settings, noPictures, &got, &why);
+				float const dx = ran ? fabsf(got["oC0"][0] - twin.sidesX) : 1.0e9f, dz = ran ? fabsf(got["oC0"][1] - twin.sidesZ) : 1.0e9f;
+
+				// (a shut share that lands on a step's half can round either way between the two compilers' divisions: one step, said apart)
+				bool const same = dx == 0.0f && dz == 0.0f, byAStep = (dx == 0.0f || dx == 1.0f || dx == kAvPxCornerShutPack) && (dz == 0.0f || dz == 1.0f || dz == kAvPxCornerShutPack);
+
+				apart += same ? 0 : (byAStep ? 0 : 1);
+				oneStep += (!same && byAStep) ? 1 : 0;
+				shutSeen += (twin.sidesX != 0.0f || twin.sidesZ != 0.0f) ? 1 : 0;
+			}
+
+			Check(apart == 0 && oneStep <= 20 && shutSeen > 2000 / 4, "the two packed numbers at 2000 places: " + Num((double)apart, 0) + " apart from the processor's twin, " + Num((double)oneStep, 0)
+				+ " a step apart on a half (" + Num((double)shutSeen, 0) + " of them have a side shut)");
+		}
+	}
+
 	printf("the one water surface's pixels: a number from the corner that is none\n");
 	{
 		// waterSurface.psh takes the water's depth and its flow from the corner (its last input, TEXCOORD5: x the depth, y and z the flow). The corner read them

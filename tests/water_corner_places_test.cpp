@@ -656,6 +656,27 @@ int main()
 			+ std::to_string(under) + "), and only the corner's own place ever gains (" + std::to_string(more) + " other)");
 	}
 
+	printf("How shut a side is, from its width now and its width with nothing moving (what the read pass packs):\n");
+	{
+		float const none = NotANumberFloat();
+
+		Check(AvPxCorner_ShutOfWidths(1.0f, 1.0f) == 0.0f && AvPxCorner_ShutOfWidths(2.0f / 3.0f, 2.0f / 3.0f) == 0.0f, "a side as wide as with nothing moving: open");
+		Check(AvPxCorner_ShutOfWidths(0.0f, 1.0f) == 1.0f && AvPxCorner_ShutOfWidths(0.0f, 1.0f / 3.0f) == 1.0f, "a side a mover closes whole: shut, whatever its width");
+		Check(Close(AvPxCorner_ShutOfWidths(0.5f, 1.0f), 0.5f) && Close(AvPxCorner_ShutOfWidths(1.0f / 3.0f, 2.0f / 3.0f), 0.5f), "half its width closed: half shut");
+		Check(AvPxCorner_ShutOfWidths(0.0f, 0.0f) == 0.0f && AvPxCorner_ShutOfWidths(1.0f, 0.0f) == 0.0f, "a side with no way at all (a wall): nothing shut, its corner names its own place there");
+		Check(AvPxCorner_ShutOfWidths(none, 1.0f) == 1.0f && AvPxCorner_ShutOfWidths(0.5f, none) == 0.0f,
+			"a width now that is no number is shut, as the step reads it; a width with nothing moving that is no number is no way");
+		Check(AvPxCorner_ShutOfWidths(2.0f, 1.0f) == 0.0f && AvPxCorner_ShutOfWidths(-1.0f, 1.0f) == 1.0f, "a width now past 1 is held to 1, one under 0 to 0");
+
+		float const away[4] = { 1.0f, 1.0f, 2.0f / 3.0f, 0.0f }, open[4] = { 1.0f, 1.0f, 2.0f / 3.0f, 0.0f }, doorPlusX[4] = { 0.0f, 1.0f, 2.0f / 3.0f, 0.0f };
+		AvPxCornerShut const nothing = AvPxCorner_SidesShutOfWidths(open, away), door = AvPxCorner_SidesShutOfWidths(doorPlusX, away);
+		float first = -1.0f, second = -1.0f;
+
+		Check(nothing.sidesX == 0.0f && nothing.sidesZ == 0.0f, "a place with every side as wide as with nothing moving packs 0 and 0: what the read picture holds today");
+		AvPxCorner_UnpackShut(door.sidesX, &first, &second);
+		Check(first == 1.0f && second == 0.0f && door.sidesZ == 0.0f, "a door shut across its +x side: +x shut in the first number, -x open, z open");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
 }
