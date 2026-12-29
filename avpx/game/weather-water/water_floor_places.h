@@ -1426,7 +1426,6 @@ struct AvPxFieldOnEdge
 	float from = 0.0f, to = 0.0f;
 	double top = 0.0, foot = 0.0;
 	int32_t door = -1;
-	int32_t face = -1;   // the wall face it is (its number in the walls given)
 };
 
 // A JOIN KEPT: two parts of one place joined along a stretch (for the drawing: where two floors meet, so its maker has nothing to search for)
