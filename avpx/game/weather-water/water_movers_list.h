@@ -195,6 +195,8 @@ inline AvPxMoverFaceKind AvPxMovers_KindOf(const AvPxMoverFace &face)
 // A QUAD of that ground: four corners in order round it, world mm, y down (a triangle repeats its last corner). The card samples each cell at its middle, so
 // nothing is sent narrower than a cell: an upright face goes as a band one cell wide along its foot, flat at its top; a lying face narrower than a cell seen
 // from above (a steep panel) goes as the same band along its long axis at its highest point; a wider lying face goes as its own corners, each at its own height.
+// So a narrow sloped plank is drawn as a WALL at its crest's height, not as a ramp: right for a door, which is to hold the water up to its crest; a plank laid
+// as a narrow ramp would hold water too, where a real one would let it climb.
 struct AvPxMoverQuad
 {
 	double x[4] = {}, y[4] = {}, z[4] = {};
@@ -217,10 +219,12 @@ inline bool AvPxMovers_IsGround(double lowest, double floorY, bool hasCover, dou
 }
 
 // A BAND ONE CELL WIDE along the segment (x0, z0) to (x1, z1), half a cell each side and its ends half a cell longer, flat at height y. False for a segment of no
-// length seen from above, a cell that is not over 0, or a number that is no number
+// length seen from above, a cell that is not over 0, or a number that is no number or past the world's range (kAvPxMoversFarthest)
 inline bool AvPxMovers_BandOf(double x0, double z0, double x1, double z1, double y, double cell, AvPxMoverQuad *quad)
 {
-	if (!quad || !IsRealNumber(x0) || !IsRealNumber(z0) || !IsRealNumber(x1) || !IsRealNumber(z1) || !IsRealNumber(y) || !IsRealNumber(cell) || !(cell > 0.0))
+	if (!quad || !IsRealNumber(x0) || !IsRealNumber(z0) || !IsRealNumber(x1) || !IsRealNumber(z1) || !IsRealNumber(y) || !IsRealNumber(cell) || !(cell > 0.0)
+		|| fabs(x0) > kAvPxMoversFarthest || fabs(z0) > kAvPxMoversFarthest || fabs(x1) > kAvPxMoversFarthest || fabs(z1) > kAvPxMoversFarthest || fabs(y) > kAvPxMoversFarthest
+		|| cell > kAvPxMoversFarthest)
 	{
 		return false;
 	}
@@ -254,28 +258,35 @@ inline bool AvPxMovers_FootAsQuad(const AvPxMoverFoot &foot, double cell, AvPxMo
 	return AvPxMovers_BandOf(foot.x0, foot.z0, foot.x1, foot.z1, foot.top, cell, quad);
 }
 
-// A LYING FACE AS GROUND, into quads[0..2]: how many were written. A face as wide as a cell seen from above goes as its own corners fanned into quads (0 1 2 3,
-// then 0 3 4 5, then 0 5 6 7; a quad short of a corner repeats its last), each corner at its own height. A face narrower than a cell across its long axis (the
+// A LYING FACE AS GROUND, into quads[0..3]: how many were written. A face as wide as a cell seen from above goes as its own corners fanned into quads (0 1 2 3,
+// then 0 3 4 5, then 0 5 6 7; a quad short of a corner repeats its last), each corner at its own height, and, when it is not level, ITS CREST: a band one cell
+// wide along its highest edge (its highest corner and the higher of that corner's two neighbours), flat at its highest point. The card samples each cell at its
+// middle, so a sloped panel's own corners give it the panel's height at the cell middles under it, and its crest, between two of them, would be lost: the water
+// would climb the panel and go over at the highest middle it covers. With the band the crest is ground (a dam holds to its top). A face narrower than a cell across its long axis (the
 // two corners farthest apart seen from above) goes as a band one cell wide along that axis, flat at its highest point (y down: the smallest y), so a cell's
-// middle never falls between its edges. 0 for a face of fewer than three corners, of no length seen from above, or with a number that is no number
-inline int AvPxMovers_FaceAsQuads(const AvPxMoverFace &face, double cell, AvPxMoverQuad quads[3])
+// middle never falls between its edges. 0 for a face of fewer than three corners, of no length seen from above, or with a number that is no number or past the
+// world's range (kAvPxMoversFarthest)
+inline int AvPxMovers_FaceAsQuads(const AvPxMoverFace &face, double cell, AvPxMoverQuad quads[4])
 {
 	if (!quads || face.corners < 3 || face.corners > kAvPxMoverMostCorners || !IsRealNumber(cell) || !(cell > 0.0))
 	{
 		return 0;
 	}
 
-	int from = 0, to = 1;
-	double farthest = -1.0, highest = face.y[0];
+	int from = 0, to = 1, top = 0;
+	double farthest = -1.0, highest = face.y[0], lowest = face.y[0];
 
 	for (int i = 0; i < face.corners; i++)
 	{
-		if (!IsRealNumber(face.x[i]) || !IsRealNumber(face.y[i]) || !IsRealNumber(face.z[i]))
+		if (!IsRealNumber(face.x[i]) || !IsRealNumber(face.y[i]) || !IsRealNumber(face.z[i]) || fabs(face.x[i]) > kAvPxMoversFarthest || fabs(face.y[i]) > kAvPxMoversFarthest
+			|| fabs(face.z[i]) > kAvPxMoversFarthest)
 		{
 			return 0;
 		}
 
+		top = face.y[i] < highest ? i : top;   // (y down: the highest corner has the least y)
 		highest = face.y[i] < highest ? face.y[i] : highest;
+		lowest = face.y[i] > lowest ? face.y[i] : lowest;
 
 		for (int j = i + 1; j < face.corners; j++)
 		{
@@ -326,6 +337,16 @@ inline int AvPxMovers_FaceAsQuads(const AvPxMoverFace &face, double cell, AvPxMo
 		}
 
 		written++;
+	}
+
+	// its crest, when it is not level: a band along the edge from its highest corner to the higher of that corner's two neighbours (0 more where the edge has no
+	// length seen from above)
+	if (lowest - highest > 1.0 && written < 4)
+	{
+		int const before = (top + face.corners - 1) % face.corners, after = (top + 1) % face.corners;
+		int const next = face.y[before] < face.y[after] ? before : after;
+
+		written += AvPxMovers_BandOf(face.x[top], face.z[top], face.x[next], face.z[next], highest, cell, &quads[written]) ? 1 : 0;
 	}
 
 	return written;

@@ -170,7 +170,7 @@ namespace
 				z += face.z[i];
 			}
 
-			AvPxMoverQuad made[3];
+			AvPxMoverQuad made[4];
 			int const count = (face.corners > 0 && isGround(x / face.corners, lowest, z / face.corners)) ? AvPxMovers_FaceAsQuads(face, cell, made) : 0;
 
 			for (int k = 0; k < count && quads.size() < quads.capacity(); k++)
@@ -364,7 +364,7 @@ void AvPxMovers_List()
 	facesListed = faces;
 	feet.reserve(faces);
 	tops.reserve(faces);
-	quads.reserve(3 * faces);   // (a lying face is at most three quads, a foot one)
+	quads.reserve(4 * faces);   // (a lying face is at most four quads: three of its own and its crest; a foot one)
 	std::string places;
 
 	PlaceAll(&places);   // (where they stand now, for the line's counts and each mover's)
