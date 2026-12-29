@@ -1370,6 +1370,32 @@ namespace FloodSnow
 		int n;
 	};
 
+	// A PIECE'S BOX: x low, x high, z low, z high over the corners the cut to a cell reads (the first 15: BuildSnowGround copies no more before ClipToSquare);
+	// a piece of no corner gives an empty box at 0
+	inline void SnowPiece_Box(const SnowPoly &piece, float box[4])
+	{
+		int const n = piece.n < 15 ? piece.n : 15;
+
+		box[0] = box[1] = n > 0 ? piece.x[0] : 0.0f;
+		box[2] = box[3] = n > 0 ? piece.z[0] : 0.0f;
+
+		for (int c = 1; c < n; c++)
+		{
+			box[0] = (std::min)(box[0], piece.x[c]);
+			box[1] = (std::max)(box[1], piece.x[c]);
+			box[2] = (std::min)(box[2], piece.z[c]);
+			box[3] = (std::max)(box[3], piece.z[c]);
+		}
+	}
+
+	// WHETHER A PIECE MAY MEET A SQUARE (the square ClipToSquare is given), from its box: false only when the box lies past one of the square's sides by more
+	// than reach. ClipToSquare keeps a corner ON a side (a distance of 0 is in), so a piece that only touches the square can still come out with three corners;
+	// a piece wholly past a side by any distance comes out with none. So with reach 0 or more, no piece the clip would keep is ever left out
+	inline bool SnowPiece_MayMeetSquare(const float box[4], float x0, float z0, float size, float reach)
+	{
+		return !(box[1] < x0 - reach || box[0] > x0 + size + reach || box[3] < z0 - reach || box[2] > z0 + size + reach);
+	}
+
 	// A WALL'S FOOT along a floor's outline (snow_area.h FindWallFeet): a stretch of the floor's end with a wall standing on it, whole (not cut to cells), split where the standing polygon starts
 	// or ends along it (so a doorway is not a wall foot); height is the wall's height over the floor's plane there, in mm: the lowest point of the polygon's top above it along the stretch
 	struct SnowWallFoot
@@ -2845,6 +2871,16 @@ namespace FloodSnow
 		std::vector<int> const &toLayStart = CellFloorsToLayStart(inCell);
 		std::vector<int> const &toLay = CellFloorsToLay(inCell);
 
+		// THE CUT'S PIECES, EACH BY ITS BOX, made once (the exact way): a huge floor holds thousands of pieces over thousands of cells, and gathering every one in
+		// every cell, to clip it to the cell's square, was most of the cut's time (Genshd1: a floor of 2,158 pieces over 12,726 cells). A cell takes only the
+		// pieces whose box may meet its square (SnowPiece_MayMeetSquare): the others clip to nothing there, so the pieces, their order, and the mesh are the same
+		std::vector<float> cutBox(exact ? cut->pieces.size() * 4u : 0u);
+
+		for (size_t pi = 0; exact && pi < cut->pieces.size(); pi++)
+		{
+			SnowPiece_Box(cut->pieces[pi], &cutBox[pi * 4u]);
+		}
+
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
 			for (int cx = 0; cx < m.cellsX; cx++)
@@ -2871,7 +2907,11 @@ namespace FloodSnow
 					{
 						for (int pi = cut->start[(size_t)fi]; pi < cut->start[(size_t)fi + 1]; pi++)
 						{
-							sources.push_back(cut->pieces[(size_t)pi]);
+							// (only the pieces whose box may meet the square they are cut to below, padded by 1 mm past any rounding; the rest clip to nothing)
+							if (SnowPiece_MayMeetSquare(&cutBox[(size_t)pi * 4u], x0 - grow, z0 - grow, size + 2.0f * grow, 1.0f))
+							{
+								sources.push_back(cut->pieces[(size_t)pi]);
+							}
 						}
 					}
 					else
