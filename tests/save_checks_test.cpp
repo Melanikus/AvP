@@ -884,7 +884,7 @@ static void TestTheLoadersAsk()
 		bool const toNativeAsks = toNative != std::string::npos && map.find("if (!TheKindsAreSound(why))", toNative) != std::string::npos && map.find("if (!TheKindsAreSound(why))", toNative) < map.find("SaveLayout_ConvertBody(", toNative);
 
 		Check(toFileAsks && toNativeAsks, "SOURCE: a save and a load each ask the walk of the table of kinds before they convert a block");
-		Check(!Has(map, "AVP_DEBUG_VERSION") && Has(map, "asked = SaveLayout_KindsAreConsistent(&said) ? 1 : 2;"), "SOURCE: and the walk is in every build, not a debug build's alone");
+		Check(!Has(map, "AVP_DEBUG_VERSION") && Has(map, "SaveLayout_TableIsSound(&tableCheck, &SaveLayout_KindsAreConsistent, why, &firstRefusal)"), "SOURCE: and the walk is in every build, not a debug build's alone");
 	}
 
 	// THE BODY THE LOADERS READ (savegame.cpp): the layout pass makes a new buffer, and it has to have the zeros after it that the decoder's own output has (huffman.hpp, HUFFMAN_SPARE_BYTES)

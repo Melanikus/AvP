@@ -122,6 +122,11 @@ const SaveLayoutKind *SaveLayout_KindOfStrategy(int behaviourType)
 
 bool SaveLayout_KindsAreConsistent(std::string *why)
 {
+	return SaveLayout_KindsAreConsistent(why, nullptr);
+}
+
+bool SaveLayout_KindsAreConsistent(std::string *why, long long *steps)
+{
 	for (const SaveLayoutEntry &entry : kEntries)
 	{
 		const SaveLayoutKind *const kind = entry.kind;
@@ -135,7 +140,7 @@ bool SaveLayout_KindsAreConsistent(std::string *why)
 
 		std::string inner;
 
-		if (!SaveLayout_KindIsConsistent(*kind, &inner))
+		if (!SaveLayout_KindIsConsistent(*kind, &inner, 0, steps))
 		{
 			*why = "the kind of behaviour " + std::to_string(entry.behaviour) + ": " + inner;
 			return false;
@@ -149,28 +154,21 @@ bool SaveLayout_KindsAreConsistent(std::string *why)
 // see (a nested region with no inner kind, an inner kind whose sizes are not its own: SaveLayout_KindIsConsistent) then refuses that save or load and every later one,
 // in words, with a line in the log, instead of a block followed into memory that is not its own. The unit test of every kind (tests/save_layout_kinds_test.cpp) holds the
 // same table in CI; this holds it in the game itself, so a build made from a source with such a mistake refuses rather than crashes. One walk of a small table a run
+// (its cost, counted on the real table by tests/save_layout_kinds_test.cpp, is in the commit that made the gate a function of its own). The gate itself is
+// save_layout_convert.h SaveLayout_TableIsSound, held by its rows in tests/save_layout_map_test.cpp
+static SaveLayoutTableCheck tableCheck;
+
 static bool TheKindsAreSound(std::string *why)
 {
-	static int asked = 0;   // 0: not yet; 1: sound; 2: not
-	static std::string said;
+	bool firstRefusal = false;
+	bool const sound = SaveLayout_TableIsSound(&tableCheck, &SaveLayout_KindsAreConsistent, why, &firstRefusal);
 
-	if (asked == 0)
+	if (firstRefusal)
 	{
-		asked = SaveLayout_KindsAreConsistent(&said) ? 1 : 2;
-
-		if (asked == 2)
-		{
-			LogErrorString("save layout: the table of kinds is not consistent, so no save is written or read in this run: " + said);
-		}
+		LogErrorString("save layout: the table of kinds is not consistent, so no save is written or read in this run: " + tableCheck.said);
 	}
 
-	if (asked == 2)
-	{
-		*why = "the save layout's table of kinds is not consistent: " + said;
-		return false;
-	}
-
-	return true;
+	return sound;
 }
 
 bool SaveLayout_NativeToFile(const uint8_t *native, size_t nativeBytes, std::vector<uint8_t> *file, std::string *why)

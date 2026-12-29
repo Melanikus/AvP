@@ -254,6 +254,7 @@ const SaveLayoutKind *SaveLayout_KindOfStrategy(int behaviourType);
 // in words. A test calls it (tests/save_layout_kinds_test.cpp links every kind), and every build of the game calls it once, at its first save or load, and refuses
 // that save or load, and every later one, when it fails (save_layout_map.cpp).
 bool SaveLayout_KindsAreConsistent(std::string *why);
+bool SaveLayout_KindsAreConsistent(std::string *why, long long *steps);   // the same, with *steps counting the regions looked at (the walk's cost)
 
 bool SaveLayout_NativeToFile(const uint8_t *native, size_t nativeBytes, std::vector<uint8_t> *file, std::string *why);
 bool SaveLayout_FileToNative(const uint8_t *file, size_t fileBytes, std::vector<uint8_t> *native, std::string *why);
