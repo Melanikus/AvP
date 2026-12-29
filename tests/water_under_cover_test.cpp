@@ -9,7 +9,9 @@
 // the sheets is read at two different moments by its two ends and water is made or lost at every way in, which no picture would show.
 
 #include <math.h>
+#include <stdint.h>   // uint32_t: a none's bits for the rows
 #include <stdio.h>
+#include <string.h>   // memcpy: the same
 
 #include <fstream>
 #include <sstream>
@@ -531,6 +533,25 @@ int main()
 		Check(AvPxUnderCover_DoorOfCell(false, true, 1, 32) == 0, "a cell that is not open to the sky: none");
 		Check(AvPxUnderCover_DoorOfCell(true, true, 0, 32) == 0, "a floor that is no door's: none");
 		Check(AvPxUnderCover_DoorOfCell(true, true, 33, 32) == 0 && AvPxUnderCover_DoorOfCell(true, true, -1, 32) == 0 && AvPxUnderCover_DoorOfCell(true, true, 2147483647, 32) == 0, "a door's number past the most, or under 1: none (Tao 3: the number comes from the level)");
+	}
+
+	printf("the most a covered cell holds (its water stands no higher than the cover over it)\n");
+	{
+		Check(AvPxUnderCover_CapOfCovered(true, 7762.0f, 10000.0f) == 7762.0f, "a room of 7762 mm under a 10 m material cap: the cell holds 7762 mm (the water stands no higher than its cover)");
+		Check(AvPxUnderCover_CapOfCovered(true, 12000.0f, 10000.0f) == 10000.0f, "a room taller than the material's cap: the material's cap");
+		Check(AvPxUnderCover_CapOfCovered(false, 5000.0f, 10000.0f) == 10000.0f, "no second ground: the material's cap, whatever the room says");
+		float none = 0.0f;
+		uint32_t const noneBits = 0x7fc00000u;
+
+		memcpy(&none, &noneBits, sizeof(none));
+		Check(AvPxUnderCover_CapOfCovered(true, none, 10000.0f) == 10000.0f, "a room that is no number: the material's cap");
+		Check(AvPxUnderCover_CapOfCovered(true, 0.0f, 10000.0f) == 1.0f && AvPxUnderCover_CapOfCovered(true, -5.0f, 10000.0f) == 1.0f && AvPxUnderCover_CapOfCovered(true, 0.4f, 10000.0f) == 1.0f,
+			"a room of 0, under 0 or under a millimetre: a millimetre (a cap is never 0)");
+
+		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+
+		Check(buildUp.find("card.cells[1][c * 4u + 2u] = AvPxUnderCover_CapOfCovered(underCover.has1[c] != 0, c < underCover.roomOver.size() ? underCover.roomOver[c] : (float)numbers.capMm, (float)numbers.capMm);") != std::string::npos,
+			"the card's second sheet holds each covered cell to its room (avpx_weather_buildup.cpp)");
 	}
 
 	printf("which sheet holds the water round a place (the look under the water)\n");
@@ -1193,6 +1214,10 @@ int main()
 			&& map.find("for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())") != std::string::npos
 			&& map.find("if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)") != std::string::npos,
 			"SOURCE: with the floors asked, every polygon that holds a place on a sheet after the first joins the floors the cut cuts (a third floor or deeper too), under the same most");
+		Check(map.find("\t\tif (AvPxCardFloors_Asked())\n\t\t{\n\t\t\tTellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);\n\t\t}") != std::string::npos
+			&& map.find("\t\tTellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);\n\n\t\tunderCover.made") == std::string::npos,
+			"SOURCE: the floors' sheets are laid and kept only when they are asked (-rendercardfloors): every reader asks the word first, so without it they were work and memory "
+			"for their start line alone (their plain lists: 336 B a cell, measured)");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
