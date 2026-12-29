@@ -18,6 +18,7 @@
 
 #include "alien_ways_level.h"   // kAlienWaysMostListed: the most polygons the level's own listing takes
 #include "avpx_rain_doors.h"    // the morph doors: which of their faces move, and their shape now
+#include "bh_track.h"           // a track object's block: its track, for the start's line (where its track runs and where it stands on it)
 #include "water_movers_list.h"
 
 #include <algorithm>
@@ -28,6 +29,7 @@ namespace
 {
 	int const kRecordCorners = 5;     // a polygon record's corner places, as the level's listing reads them (alien_ways_level.cpp kAlienWaysRecordCorners)
 	int const kMostMoversSaid = 16;   // the movers the start's line gives a place for, at most (its counts are of all)
+	int const kMostFeetSaid = 8;      // a mover's feet the start's line gives the ends of, when it has no more (a door's)
 
 	// A morph door listed at the level's start: its module's number, its shapes' point count, and which of their polygons move (in the shapes' own order)
 	struct ListedDoor
@@ -126,6 +128,36 @@ namespace
 		}
 	}
 
+	// A place in words: x y z
+	std::string PlaceWords(int x, int y, int z)
+	{
+		return std::to_string(x) + " " + std::to_string(y) + " " + std::to_string(z);
+	}
+
+	// A TRACK OBJECT'S TRACK, in words for the start's line: its pivot's two ends (the first section's start and the last section's end, world mm: track.cpp
+	// Update_Track_Position_Only moves the object between them), the object's offset from its pivot, and where it stands on the track at the start (its section
+	// and timer, whether it plays, and which way). Only numbers are read, each checked to be there; nothing is kept
+	std::string TrackWords(const STRATEGYBLOCK *object)
+	{
+		const TRACK_OBJECT_BEHAV_BLOCK *const block = (const TRACK_OBJECT_BEHAV_BLOCK *)object->SBdataptr;
+		const TRACK_CONTROLLER *const track = (block && block->bhvr_type == I_BehaviourTrackObject) ? block->to_track : nullptr;
+
+		if (!track || !track->sections || track->num_sections < 1 || track->current_section < 0 || track->current_section >= track->num_sections)
+		{
+			return "its track not read";
+		}
+
+		const TRACK_SECTION_DATA &first = track->sections[0];
+		const TRACK_SECTION_DATA &last = track->sections[track->num_sections - 1];
+		const TRACK_SECTION_DATA &now = track->sections[track->current_section];
+
+		return "its track's pivot runs from " + PlaceWords(first.pivot_start.vx, first.pivot_start.vy, first.pivot_start.vz) + " to "
+			+ PlaceWords(last.pivot_start.vx + last.pivot_travel.vx, last.pivot_start.vy + last.pivot_travel.vy, last.pivot_start.vz + last.pivot_travel.vz)
+			+ " over " + std::to_string(track->num_sections) + " sections, the object " + PlaceWords(first.object_offset.vx, first.object_offset.vy, first.object_offset.vz)
+			+ " off it; at the start on section " + std::to_string(track->current_section) + ", timer " + std::to_string(track->timer) + " of " + std::to_string(now.time_for_section)
+			+ (track->playing ? ", playing" : ", still") + (track->reverse ? ", backward" : ", forward");
+	}
+
 	// A track object's turn, from its dynamics' matrix, in the game's own order (as the level's listing turns a still object: alien_ways_level.cpp AddShape)
 	AlienWaysTurn TurnOf(const MATRIXCH &m)
 	{
@@ -160,8 +192,19 @@ static void PlaceAll(std::string *each)
 	{
 		if (each && said++ < kMostMoversSaid)
 		{
-			*each += std::string(each->empty() ? "" : ", ") + what + " at " + std::to_string(x) + " " + std::to_string(y) + " " + std::to_string(z) + ": "
+			*each += std::string(each->empty() ? "" : "; ") + what + " at " + std::to_string(x) + " " + std::to_string(y) + " " + std::to_string(z) + ": "
 				+ std::to_string(feet.size() - feetBefore) + " upright, " + std::to_string(tops.size() - topsBefore) + " lying";
+
+			// (and a mover of few walls, a door's, each foot: its ends seen from above, x z to x z, and its top and bottom, y down)
+			if (feet.size() - feetBefore <= (size_t)kMostFeetSaid)
+			{
+				for (size_t f = feetBefore; f < feet.size(); f++)
+				{
+					*each += std::string(f == feetBefore ? ", its feet " : ", ") + std::to_string((long long)feet[f].x0) + " " + std::to_string((long long)feet[f].z0) + " to "
+						+ std::to_string((long long)feet[f].x1) + " " + std::to_string((long long)feet[f].z1) + " y " + std::to_string((long long)feet[f].top) + " to "
+						+ std::to_string((long long)feet[f].bottom);
+				}
+			}
 		}
 	};
 
@@ -189,6 +232,11 @@ static void PlaceAll(std::string *each)
 
 			TakeShape(shape, nullptr, 0, &turn, AlienWaysXYZ{ object->DynPtr->Position.vx, object->DynPtr->Position.vy, object->DynPtr->Position.vz }, nullptr);
 			tell("a track object of " + std::to_string(shape->numitems) + " faces", object->DynPtr->Position.vx, object->DynPtr->Position.vy, object->DynPtr->Position.vz, feetBefore, topsBefore);
+
+			if (each && said <= kMostMoversSaid)
+			{
+				*each += ", " + TrackWords(object);
+			}
 		}
 	}
 
