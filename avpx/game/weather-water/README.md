@@ -26,6 +26,7 @@ game's own.
 | `avpx/game/weather-water/flood_apply.h` | Puts a level's flood and snow settings on the game at the level's load, each field as its launch word would, and gives them back at the level's end. A launch word whose value was taken wins for its own field. |
 | `avpx/game/weather-water/underwater_view.h` | The look of the screen when the eye is in the water: a tint, a little movement, and fading with distance. |
 | `avpx/game/weather-water/water_rings.h` | The rule for when something moving through a water surface makes rings on it. |
+| `avpx/game/weather-water/water_open_edges.h` | The open edges of the one water surface's mesh (the edges of one triangle only, where its falls are hung), found by counting: the same list in the same order as the finder that sorts every edge, sooner at a level's load. |
 
 ## Good to know
 

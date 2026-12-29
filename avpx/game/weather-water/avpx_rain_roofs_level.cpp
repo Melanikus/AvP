@@ -20,6 +20,8 @@
 #include "snow_stream.h"  // the dusty stream's lips, made after the cut
 #include "snow_tint.h"    // AvPxSnowProbe: the probe's place, for the breaks nearest it
 #include "water_corner_places.h"   // THE ONE WATER SURFACE: the places a corner reads, through the table of neighbours
+#include "water_floor_sheets.h"   // kAvPxSheetsSameHeight: how near in height two faces are one height to the sheets
+#include "water_open_edges.h"   // the mesh's open edges by counting: the list the sorting finder gives, sooner
 #include "water_faces.h"   // and its falls: rows of the same mesh hung from its brinks, and the way out of every face
 #include "water_tall.h"   // a place's name on the card
 #include "card_material.h"   // AvPxCardView_OnlySheet: the one-sheet test word, the one way the later sheets' grounds are drawn beside the one surface
@@ -1209,7 +1211,15 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 	}
 
 	surfaceIndices = mesh.indices.size();
-	FloodSnow::FindOpenEdges(mesh, &open);
+
+	// THE MESH'S OPEN EDGES, by counting (water_open_edges.h: the very list the sorting finder gives, in its order, at a sixth of its time on a level of a
+	// million triangles). Where the counted finder gives no answer (a list it will not size a table by) the sort finds them, and the log says so
+	if (!AvPxSurface_OpenEdges(mesh.indices.data(), mesh.indices.size(), mesh.corners.size(), &open))
+	{
+		FloodSnow::FindOpenEdges(mesh, &open);
+		LogString("AvPx water surface: the open edges were found by sorting: the counted finder gave no answer for this mesh (" + std::to_string(mesh.indices.size()) + " indices, "
+			+ std::to_string(mesh.corners.size()) + " corners)");
+	}
 
 	// The edge's own place is the place of its floor a little way IN from its middle (a corner on the edge may stand on a line between cells; the floor
 	// inside it does not). Which of that place's sides is the way down, and to which place, is water_faces.h's AvPxFaces_WayDown, asked of the card's table
@@ -1480,6 +1490,7 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 	// what each corner reads: its floor is 8 mm under it (the builder's lift off the floor), and its slope is the corner's own (mm a metre)
 	std::vector<FloodSnowWaterCorner> records(mesh.corners.size());
+	std::vector<int32_t> ownPlaces(surfaceCorners * 4u, kAvPxCornerNoPlace);   // each surface corner's places as they are found, for the cover's count below
 	long long noPlace = 0, withFilm = 0;
 
 	for (size_t i = 0; i < surfaceCorners; i++)
@@ -1493,6 +1504,7 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 			for (int k = 0; k < 4; k++)
 			{
 				record.name[k] = AvPxTall_NameOfPlace(view.cellsX, view.cellsZ, sheets, (long long)places.place[k]);
+				ownPlaces[i * 4u + (size_t)k] = places.place[k];
 			}
 
 			record.shareX = places.shareX;
@@ -1568,6 +1580,152 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		risersArea += area;
 		risersAreaOverAStorey += riser.drop > 3000.0f ? area : 0.0;
 		riserTallest = riser.drop > riserTallest ? (double)riser.drop : riserTallest;
+	}
+
+	// EVERY PLACE OF THE FIELD HAS GROUND IN THE MESH: counted, and said (water_corner_places.h AvPxCorner_Cover says why). A place with no ground of its own
+	// holds water the drawing does not show there; the first of them are named by sheet, cell and height, so a run can stand on one
+	{
+		AvPxCornerCover cover;
+		// the places the mesh leaves out by its own rule: a ceiling's back (cut to nothing above: its water feeds the rooms and is not drawn). A place is one
+		// when the floor that is its ground is a ceiling's back. WHICH FLOOR THAT IS (water_corner_places.h AvPxCorner_FloorOfAPlace): a first sheet's place
+		// asks the map's own list for its cell's floor, and no height. A later sheet's place has no such list: the floor of the drawing's list highest at or
+		// under its ground is asked at its cell's middle, "at" by the sheets' own line (two faces within kAvPxSheetsSameHeight are one height to them). That
+		// line is the sheets', not a bound on how far a floor's plane and a place's ground may lie apart (a rounded facing's plane leaves the true one by more
+		// on a wide sloping face), so a later sheet's place this asking misses is counted below as told by neither, not hidden
+		std::vector<uint8_t> leftOutByRule(field.places, 0);
+		std::vector<int32_t> floorOf(field.places, -1);
+
+		for (size_t place = 0; place < field.places && cells > 0; place++)
+		{
+			if (!has[place])
+			{
+				continue;
+			}
+
+			size_t const cell = place % cells;
+			float const x = (float)view.originX + ((float)(cell % (size_t)view.cellsX) + 0.5f) * (float)view.cellSize, z = (float)view.originZ + ((float)(cell / (size_t)view.cellsX) + 0.5f) * (float)view.cellSize;
+			float floorY = 0.0f;
+			int which = -1;
+
+			// (the height is asked for a later sheet's place only: a first sheet's has its floor from the list)
+			if (place >= cells && !FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, x, z, groundY[place] - (float)kAvPxSheetsSameHeight, &floorY, &which))
+			{
+				which = -1;
+			}
+
+			floorOf[place] = AvPxCorner_FloorOfAPlace(place, cells, view.floor, (int32_t)which);
+			leftOutByRule[place] = (floorOf[place] >= 0 && AvPxBuildUp_FloorIsACeilingsBack((int)floorOf[place])) ? 1 : 0;
+		}
+
+		std::vector<int32_t> withNoGround;
+
+		if (AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover, &withNoGround))
+		{
+			// WHAT KIND THE PLACES WITH NO GROUND ARE, by the floor each lies on (floorOf, above):
+			//   - a FIRST sheet's place on NO FLOOR OF THE LIST: its cell's first face is one the ground's drawing takes for no floor: too steep to lay
+			//     (water_map.cpp: its snow is the side snow's), or a face that is no floor of the list though it slopes gently (the map counts those too).
+			//     Either way the field keeps the first sheet's place there and this mesh lays no floor on it. WHICH of the two a cell is, this count does not say;
+			//   - a LATER sheet's place with no floor of the list at or under its ground: the field has a place where the drawing has no floor at all;
+			//   - TOLD BY NEITHER: a place on a floor of the list that is no ceiling's back, and still no corner has it as its own. 0 is right: one of these is
+			//     a floor the mesh should have laid and did not, or a later sheet's place the height asking gave the wrong floor
+			long long onNoFloorOfTheList = 0, laterWithNoFloorUnder = 0;
+
+			for (int32_t const place : withNoGround)
+			{
+				if (place < 0 || (size_t)place >= floorOf.size())
+				{
+					continue;
+				}
+
+				onNoFloorOfTheList += ((size_t)place < cells && floorOf[(size_t)place] < 0) ? 1 : 0;
+				laterWithNoFloorUnder += ((size_t)place >= cells && floorOf[(size_t)place] < 0) ? 1 : 0;
+			}
+
+			long long const toldByNeither = (long long)withNoGround.size() - onNoFloorOfTheList - laterWithNoFloorUnder;
+
+			// THE BACKS A CORNER HAS AS ITS OWN, told by the floor under a triangle that corner belongs to. The mesh lays no ceiling's back, so a corner whose
+			// own place is a back's is either a corner of a LAID floor that the place lookup gave the back's place (the cell's nearest ground in height was the
+			// back: the lookup's fault, not the mesh's), or a corner of a back the mesh laid after all (its own rule broken: 0 is right). The floor is asked
+			// under THE MIDDLE OF A TRIANGLE the corner is a corner of, at that middle's height: a corner on an edge that a laid floor and a back share has both
+			// under its own point (the first form of this count asked there, and read 4 of the test level's 43 as a back's own), while a triangle's middle lies
+			// inside the one floor that made it. Each such place is counted once, by the first triangle with a corner that names it. (The corners and the list
+			// are the surface's own by now: the mesh handed them over above; each is asked inside its length.)
+			long long backsNamedFromALaidFloor = 0, backsNamedFromABack = 0, backsNamedUntold = 0;
+			std::vector<uint8_t> backTold(field.places, 0);
+
+			for (size_t t = 0; t + 2u < AvPxWaterSurfaceIndices.size(); t += 3u)
+			{
+				uint32_t const i[3] = { AvPxWaterSurfaceIndices[t], AvPxWaterSurfaceIndices[t + 1u], AvPxWaterSurfaceIndices[t + 2u] };
+				bool inside = true;
+
+				for (int k = 0; k < 3; k++)
+				{
+					inside = inside && (size_t)i[k] < surfaceCorners && (size_t)i[k] < AvPxWaterSurfaceCorners.size() && (size_t)i[k] * 4u < ownPlaces.size();
+				}
+
+				if (!inside)
+				{
+					continue;   // (a fall's triangle, or a number past the lists: no floor's triangle)
+				}
+
+				FloodSnowCorner const &a = AvPxWaterSurfaceCorners[i[0]], &b = AvPxWaterSurfaceCorners[i[1]], &c = AvPxWaterSurfaceCorners[i[2]];
+				float const middleX = (a.x + b.x + c.x) / 3.0f, middleZ = (a.z + b.z + c.z) / 3.0f, middleY = (a.y + b.y + c.y) / 3.0f + FloodSnow::kLiftOffFloor;
+
+				for (int k = 0; k < 3; k++)
+				{
+					int32_t const own = ownPlaces[(size_t)i[k] * 4u];
+
+					if (own < 0 || (size_t)own >= field.places || !leftOutByRule[(size_t)own] || backTold[(size_t)own])
+					{
+						continue;
+					}
+
+					float floorY = 0.0f;
+					int which = -1;
+
+					backTold[(size_t)own] = 1;
+
+					if (!FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, middleX, middleZ, middleY - (float)kAvPxSheetsSameHeight, &floorY, &which) || which < 0)
+					{
+						backsNamedUntold++;   // (no floor of the list found under the triangle's middle)
+					}
+					else if (AvPxBuildUp_FloorIsACeilingsBack(which))
+					{
+						backsNamedFromABack++;
+					}
+					else
+					{
+						backsNamedFromALaidFloor++;
+					}
+				}
+			}
+
+			std::string first;
+
+			for (int k = 0; k < cover.firstCount && cells > 0; k++)
+			{
+				size_t const place = (size_t)cover.first[k], cell = place % cells;
+
+				first += std::string(k ? "; " : "") + "sheet " + std::to_string(place / cells) + " cell " + std::to_string(cell % (size_t)view.cellsX) + "," + std::to_string(cell / (size_t)view.cellsX)
+					+ " ground y " + std::to_string((long long)groundY[place]);
+			}
+
+			LogString("AvPx water surface: the field's places and the mesh: " + std::to_string(cover.places) + " places; " + std::to_string(cover.withGround)
+				+ " have ground in the mesh (a corner whose own place it is); " + std::to_string(cover.readOnly) + " are only read by a corner beside them, and "
+				+ std::to_string(cover.unnamed) + " are named by no corner: their water is held and not drawn there (0 is right for both); " + std::to_string(onNoFloorOfTheList)
+				+ " of those two kinds are the first sheet's place of a cell on no floor of the map's list (a first face too steep to lay, or one that is no floor of the list), "
+				+ std::to_string(laterWithNoFloorUnder) + " are a later sheet's place with no floor of the list at or under its ground, and " + std::to_string(toldByNeither)
+				+ " are told by neither (0 is right); apart from those, "
+				+ std::to_string(cover.leftOutByRule) + " are ceilings' backs, left out by the mesh's own rule (what reaches one drains away), and "
+				+ std::to_string(cover.drawnThoughLeftOut) + " are backs a corner has as its own all the same: " + std::to_string(backsNamedFromALaidFloor)
+				+ " by a triangle of a laid floor whose corner the lookup gave the back's place, " + std::to_string(backsNamedFromABack) + " by a triangle of a back itself (0 is right), "
+				+ std::to_string(backsNamedUntold) + " with no floor of the list found under the triangle"
+				+ (first.empty() ? std::string() : "; the first: " + first));
+		}
+		else
+		{
+			LogString("AvPx water surface: the field's places and the mesh: not counted (the field's lists are not whole)");
+		}
 	}
 
 	LogString("AvPx water surface: the risers as the ground's builder joined them (before the field's answer, next line): " + std::to_string(risers.size()) + " steps are joined by a face between two floors' edges that lie on one another seen from above; "
