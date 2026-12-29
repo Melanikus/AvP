@@ -3311,7 +3311,8 @@ void AvPxFloodSnow_DrawOnCard()
 		}
 	}
 
-	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules)
+	if (!device || !source || (!source->flood && !source->snow) || source->count < 0 || source->count > kFloodSnowMostModules
+		|| !Global_VDB_Ptr)   // (the eye, read below: none until a level's view is made)
 	{
 		return;
 	}

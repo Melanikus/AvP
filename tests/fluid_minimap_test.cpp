@@ -54,6 +54,34 @@ static void Check(bool good, std::string const &what)
 	}
 }
 
+// whether a source's text holds a line, and how many times
+static bool Has(std::string const &text, char const *line)
+{
+	return text.find(line) != std::string::npos;
+}
+
+static int CountOf(std::string const &text, char const *line)
+{
+	int count = 0;
+	size_t const length = std::string(line).size();
+
+	for (size_t at = text.find(line); length > 0 && at != std::string::npos; at = text.find(line, at + length))
+	{
+		count++;
+	}
+
+	return count;
+}
+
+// the text of a function of a source, from its first line to its closing brace at the line's start (empty when it isn't there)
+static std::string FunctionOf(std::string const &text, char const *firstLine)
+{
+	size_t const start = text.find(firstLine);
+	size_t const end = start == std::string::npos ? std::string::npos : text.find("\n}\n", start);
+
+	return end == std::string::npos ? std::string() : text.substr(start, end - start);
+}
+
 // the most pixels a cell any number of columns gives, worked out here the long way, for the rule's own answer to be held to
 static double BestScaleByHand(int width, int height, int cellsX, int cellsZ, int sheets, int gap)
 {
@@ -319,6 +347,48 @@ int main()
 		Check(shader.find("float place = 14.0f - (at.y * 3.0f + at.x);") != std::string::npos
 			&& shader.find("return Label.x > 0.5f && at.x >= 0.0f && at.y >= 0.0f && at.x < 3.0f && at.y < 5.0f && fmod(floor(Label.x / exp2(place)), 2.0f) > 0.5f;") != std::string::npos
 			&& shader.find("float4 Label : register(c8);") != std::string::npos, "snowCardCheck.psh reads the dots by the same sum, from c8");
+	}
+
+	printf("the weather's card passes and views are drawn only on a frame that drew a view of the level\n");
+	{
+		// THE MENU'S FRAME: the little map was drawn over a menu page, the last level's water on its panels, with no level running. The weather's block is in
+		// the frame's last drawing, which a menu page's frame has too, so the block asks, once for all of it, whether a view of the level was drawn this frame:
+		// a mark set where every view of the level begins (D3D_DrawBackdrop) and cleared as every frame begins, so nothing has to remember to clear it
+		std::string const render = ReadSourceFile("avpx/renderer/shared/d3d_render.cpp");
+		size_t const at = render.find("\tif (toyFinalFlush && levelViewDrawnThisFrame && !EchoSense_IsShowing())");
+		size_t const end = at == std::string::npos ? std::string::npos : render.find("\tEditorFillForTheWorld(false);", at);
+		std::string const block = end == std::string::npos ? std::string() : render.substr(at, end - at);
+		char const *const calls[] = { "AvPxFall_DrawOnCard();", "AvPxWater_DrawOnCard();", "AvPxSnowCard_Step();", "AvPxSnowAlphaTest_PaintTheLevelRed();",
+			"AvPxFloodSnow_DrawOnCard();", "AvPxWaterColumn_DrawOnCard();", "AvPxSnowAlphaTest_KeepTheFrame();", "HeightFog_DrawOnCard(SkyLook_Colour());",
+			"AvPxRain_DrawOnCard();", "AvPxDrips_DrawOnCard();", "AvPxSnowCard_DrawCheck();" };
+		bool everyOneInside = !block.empty();
+
+		for (char const *call : calls)
+		{
+			everyOneInside = everyOneInside && Has(block, call) && CountOf(render, call) == 1;
+		}
+
+		Check(at != std::string::npos && CountOf(render, "levelViewDrawnThisFrame && !EchoSense_IsShowing()") == 1,
+			"SOURCE: the weather's block asks once whether a view of the level was drawn this frame");
+		Check(everyOneInside, "SOURCE: every card pass and view of the weather (the falls, the water, the card's step and read, the flood, the columns, the fog, the rain, the drips, the little map) is in that block, and called nowhere else in the file");
+
+		std::string const begun = FunctionOf(render, "void ThisFramesRenderingHasBegun()");
+		std::string const backdrop = FunctionOf(render, "void D3D_DrawBackdrop(void)");
+
+		Check(Has(begun, "\tlevelViewDrawnThisFrame = false;") && Has(backdrop, "{\n\tlevelViewDrawnThisFrame = true;") && CountOf(render, "levelViewDrawnThisFrame = true;") == 1
+			&& CountOf(render, "levelViewDrawnThisFrame = false;") == 2,
+			"SOURCE: the mark is cleared as every frame begins and set only where a view of the level begins (and at its declaration, false)");
+
+		// THE EYE, asked before it is read: Global_VDB_Ptr is 0 until a level's view is made, and a draw that reads it does not lean on another having run first
+		std::string const flood = FunctionOf(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "void AvPxFloodSnow_DrawOnCard()");
+		std::string const drips = FunctionOf(render, "void AvPxDrips_DrawOnCard()");
+		size_t const floodAsks = flood.find("|| !Global_VDB_Ptr"), floodReads = flood.find("Global_VDB_Ptr->");
+		size_t const dripsAsks = drips.find("|| !Global_VDB_Ptr"), dripsReads = drips.find("Global_VDB_Ptr->");
+
+		Check(floodAsks != std::string::npos && floodReads != std::string::npos && floodAsks < floodReads && flood.find("return;", floodAsks) < floodReads,
+			"SOURCE: the flood's draw returns with no eye before it reads the eye");
+		Check(dripsAsks != std::string::npos && dripsReads != std::string::npos && dripsAsks < dripsReads && drips.find("return;", dripsAsks) < dripsReads,
+			"SOURCE: the drips return with no eye before they read the eye");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
