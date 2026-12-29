@@ -285,15 +285,29 @@ inline double AvPxMovers_Share(double const shares[kAvPxMoverLines])
 // THAT IS FULL REFUSES). A top counts for a place only when it lies over the place's floor, within its room, and within kAvPxMoversTopReach of the floor
 // (a palm's leaves 5 m over a yard are a canopy, not a ground): the reach is the drawing's own (water_level_read.h kAvPxLevelPoolUnder), so the step and the
 // one surface read the same grounds. level and now: has, share, most, ground (y, mm, y down); top: the top picture's number, world y, mm (the card clears it
-// to 1.0e30 each frame: at or past kAvPxMoversTopNone there is none). snowCardCellsNow.psh holds these sums line for line.
+// to 1.0e30 each frame: at or past kAvPxMoversTopNone there is none). A level's cell with a number that is none, or past any a picture holds (1.0e30 either
+// way), is refused whole: it is written as no cell (nothing, nothing, the empty row's mark -1, nothing), so no pass ever reads a bad number from it.
+// snowCardCellsNow.psh holds these sums line for line.
 float const kAvPxMoversTopNone = 1.0e29f;
 float const kAvPxMoversTopReach = 3000.0f;   // mm (water_level_read.h kAvPxLevelPoolUnder)
 
 inline void AvPxMovers_GroundNow(float const level[4], float top, float now[4])
 {
+	bool sound = true;
+
 	for (int i = 0; i < 4; i++)
 	{
 		now[i] = level[i];
+		sound = sound && !IsNaN(level[i]) && fabsf(level[i]) <= 1.0e30f;
+	}
+
+	if (!sound)
+	{
+		now[0] = 0.0f;
+		now[1] = 0.0f;
+		now[2] = -1.0f;
+		now[3] = 0.0f;
+		return;
 	}
 
 	// (each number told by its bits: the game is built with /fp:fast; a place with no ground, an empty row's cell, or a number that is none keeps its own)

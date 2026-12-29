@@ -1356,6 +1356,7 @@ int main()
 						float const slot = oneWay ? -(lowName + 2.0f) : lowName;
 						ListingSample const pictures = [lowDepth, slot](int sampler, float u, float v, float out[4])
 						{
+							sampler = (sampler == 6 || sampler == 7) ? 2 : sampler;   // (the widths the last step sent through, and the table's: here this step's, nothing moves)
 							int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
 							bool const low = x == 2 && row == 6, high = x == 1 && row == 1;
 
@@ -1638,7 +1639,7 @@ int main()
 		// under the HARDER reading of the card (a none spreads through the greater and the lesser of two numbers, 1 over nothing is endless): what it writes
 		// must be real numbers. A guard written as a test of a number against itself does not pass this: both compilers take such a test out
 		char const *const passes[] = { "snowCardFall.psh", "snowCardFlux.psh", "snowCardLips.psh", "snowCardRead.psh", "snowCardSeed.psh", "snowCardShed.psh", "snowCardDoors.psh", "snowCardTaps.psh",
-			"snowCardTrail.psh", "snowCardWaves.psh", "snowCardFlow.psh", "snowCardPairs.psh" };
+			"snowCardTrail.psh", "snowCardWaves.psh", "snowCardFlow.psh", "snowCardPairs.psh", "snowCardMovers.psh", "snowCardWidths.psh", "snowCardCellsNow.psh" };
 		float const bad[4] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(), FLT_MAX };
 		char const *const badName[4] = { "none", "endless", "endless under nothing", "the largest number" };
 
@@ -1733,7 +1734,7 @@ int main()
 		bool const have = CompiledListing("#include \"snowCardFlux.psh\"\n", "ps_main", "ps_3_0", &code);
 		float const across = (float)kAvPxTallNameAcross;
 		AvPxStepNumbers const numbers = { 1000.0f, 1.0f / 60.0f, 0.025f, 10000.0f, 0.1f };
-		int runs = 0, apart = 0, heldByRoom = 0, refusedWhole = 0, sentFreely = 0, narrowSent = 0, running = 0;
+		int runs = 0, apart = 0, heldByRoom = 0, refusedWhole = 0, sentFreely = 0, narrowSent = 0, running = 0, readOverSent = 0, squirted = 0, oldWayApart = 0;
 		std::string first;
 		unsigned long long chance = 0x9E3779B97F4A7C15ULL;
 		auto const Near = [](float a, float b, float within) { return fabsf(a - b) <= within; };
@@ -1753,11 +1754,17 @@ int main()
 
 			float const width = t % 7 == 3 ? 1.0f / 3.0f : (t % 7 == 5 ? 2.0f / 3.0f : 1.0f);
 			float const kept = t % 2 == 1 ? floorf((3.0f * Chance() - 1.0f) * 64.0f) / 64.0f : 0.0f;   // mm of depth a step that passed last step, + toward the partner
-			float const perOpenSide = AvPxStep_Pair(me, partner, AvPxStep_PerOpenSide(kept, width), 0.0f, 0.0f, 0.0f, 0.0f, false, numbers, false, false);
+			// A WAY THAT NARROWS WHILE THE WATER RUNS (water_step.h): now and then the last step sent through the whole side (a mover has come into it since), and
+			// now and then the table's width is the whole side, so this step's narrower one is a gap a mover narrows, and squirts
+			float const widthSent = t % 4 == 1 ? 1.0f : width, table = t % 4 == 2 ? 1.0f : width;
+			bool const narrowed = AvPxStep_Narrowed(width, table);
+			float const perOpenSide = AvPxStep_Pair(me, partner, AvPxStep_PerOpenSide(kept, widthSent), 0.0f, 0.0f, 0.0f, 0.0f, false, numbers, false, false, narrowed);
+			float const asBefore = AvPxStep_ThroughWidth(AvPxStep_Pair(me, partner, AvPxStep_PerOpenSide(kept, width), 0.0f, 0.0f, 0.0f, 0.0f, false, numbers, false, false), width);   // (the old reading: the row can fail)
+			bool const squirts = narrowed && perOpenSide != AvPxStep_Pair(me, partner, AvPxStep_PerOpenSide(kept, widthSent), 0.0f, 0.0f, 0.0f, 0.0f, false, numbers, false, false, false);
 			float const wanted = AvPxStep_ThroughWidth(perOpenSide, width);
 			float const sends = wanted > 0.0f ? (wanted < me.depth ? wanted : me.depth) : 0.0f;   // (never more than it has: one side sends here)
 			float const room = AvPxStep_Takes(partner);
-			ListingSample const pictures = [&me, &partner, width, kept](int sampler, float u, float v, float out[4])
+			ListingSample const pictures = [&me, &partner, width, widthSent, table, kept](int sampler, float u, float v, float out[4])
 			{
 				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
 				bool const mine = x == 1 && row == 1, theirs = x == 2 && row == 1;
@@ -1768,6 +1775,8 @@ int main()
 				if (sampler == 0) { out[0] = cell ? cell->depth : 0.0f; }                                                                 // the water
 				if (sampler == 1) { out[0] = cell ? 1.0f : 0.0f; out[1] = 1.0f; out[2] = cell ? cell->most : 0.0f; out[3] = cell ? cell->ground : 0.0f; }   // the cells
 				if (sampler == 2) { if (mine) { out[0] = width; } if (theirs) { out[1] = width; } }                                                         // the way's width, at both its ends
+				if (sampler == 6) { if (mine) { out[0] = widthSent; } if (theirs) { out[1] = widthSent; } }                                                 // the width the last step sent through
+				if (sampler == 7) { if (mine) { out[0] = table; } if (theirs) { out[1] = table; } }                                                         // the table's own
 				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (mine) { out[0] = 1024.0f + 2.0f; } if (theirs) { out[1] = 1024.0f + 1.0f; } }   // the table
 				if (sampler == 4) { if (mine) { out[0] = kept; } if (theirs) { out[1] = -kept; } }                                                          // the pair's flow of the last step, as each end keeps it
 			};
@@ -1793,6 +1802,9 @@ int main()
 				bool const right = ran && (held ? Near(got, sends, 0.000001f * sends + 0.0000001f) : (fabsf(got - sends) <= 0.0002f * larger + 0.00001f)) && got <= room + 0.0f;
 
 				narrowSent += (hard == 0 && width < 0.99f && sends > 0.0f) ? 1 : 0;
+				readOverSent += (hard == 0 && kept != 0.0f && widthSent != width && sends > 0.0f) ? 1 : 0;
+				squirted += (hard == 0 && squirts) ? 1 : 0;
+				oldWayApart += (hard == 0 && ran && !(fabsf(got - (asBefore > 0.0f ? (asBefore < me.depth ? asBefore : me.depth) : 0.0f)) <= 0.0002f * larger + 0.00001f)) ? 1 : 0;
 
 				runs++;
 				heldByRoom += (hard == 0 && held && room > 0.0f) ? 1 : 0;
@@ -1808,8 +1820,83 @@ int main()
 		}
 
 		Check(have && runs == 1200 && apart == 0, "600 pairs, at rest and running, both readings: the pass's compiled code sends what water_step.h's sum sends, and never more than the taker's share of room: apart in " + Num((double)apart, 0) + first);
+		printf("    (read over the width sent through: %d; squirted: %d; the old reading apart: %d)\n", readOverSent, squirted, oldWayApart);
 		Check(heldByRoom >= 50 && refusedWhole >= 20 && sentFreely >= 50 && narrowSent >= 40 && running >= 100, "and the rows met each case: " + Num((double)heldByRoom, 0) + " held to a share of a small room, " + Num((double)refusedWhole, 0)
-			+ " where a full cell lower down took nothing, " + Num((double)sentFreely, 0) + " sent as the flow asks, " + Num((double)narrowSent, 0) + " sent through a way a third or two thirds wide, " + Num((double)running, 0) + " with a flow kept of the last step");
+			+ " where a full cell lower down took nothing, " + Num((double)sentFreely, 0) + " sent as the flow asks, " + Num((double)narrowSent, 0) + " sent through a way a third or two thirds wide, " + Num((double)readOverSent, 0) + " whose kept flow was read over the wider way it was sent through, " + Num((double)squirted, 0) + " held to the jet through a narrowed gap, " + Num((double)running, 0) + " with a flow kept of the last step");
+	}
+
+	printf("the flux pass: through a gap a mover narrows, the water runs no faster than the head across it gives\n");
+	{
+		// A pair on one floor, its surfaces 0.5 to 4.5 mm apart, its kept flow running fast toward the partner: the way is a third of its side. When the table
+		// gives the whole side, a mover narrows it (water_step.h AvPxStep_Narrowed) and the pair's flow a mm is held to the water standing at it times the root
+		// of 2 g times its drop (AvPxStep_Squirt); when the table gives a third, it is not narrowed and the run keeps its own. The pass's compiled code is
+		// held to the header's sums either way, under both readings
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardFlux.psh\"\n", "ps_main", "ps_3_0", &code);
+		AvPxStepNumbers const numbers = { 1000.0f, 1.0f / 60.0f, 0.025f, 10000.0f, 0.1f };
+		int runs = 0, apart = 0, held = 0;
+		std::string first;
+
+		for (int t = 0; have && t < 80; t++)
+		{
+			AvPxStepCell me, partner;
+			me.has = partner.has = true;
+			me.ground = partner.ground = 1000.0f;
+			me.depth = floorf(800.0f + 400.0f * Chance());
+			partner.depth = me.depth - floorf((0.5f + 4.0f * Chance()) * 8.0f) / 8.0f;
+			me.most = me.depth + 5000.0f;
+			partner.most = partner.depth + 5000.0f;
+			float const width = 1.0f / 3.0f, table = t % 2 == 0 ? 1.0f : width;
+			float const kept = floorf((2.0f + 4.0f * Chance()) * 64.0f) / 64.0f * width;   // what passed last step through the third, mm of depth a step
+			bool const narrowed = AvPxStep_Narrowed(width, table);
+			float const perOpenSide = AvPxStep_Pair(me, partner, AvPxStep_PerOpenSide(kept, width), 0.0f, 0.0f, 0.0f, 0.0f, false, numbers, false, false, narrowed);
+			float const plain = AvPxStep_Pair(me, partner, AvPxStep_PerOpenSide(kept, width), 0.0f, 0.0f, 0.0f, 0.0f, false, numbers, false, false, false);
+			float const wanted = AvPxStep_ThroughWidth(perOpenSide, width);
+			float const sends = wanted > 0.0f ? (wanted < me.depth ? wanted : me.depth) : 0.0f;
+			ListingSample const pictures = [&me, &partner, width, table, kept](int sampler, float u, float v, float out[4])
+			{
+				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+				bool const mine = x == 1 && row == 1, theirs = x == 2 && row == 1;
+				AvPxStepCell const *const cell = mine ? &me : (theirs ? &partner : nullptr);
+
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+				if (sampler == 0) { out[0] = cell ? cell->depth : 0.0f; }
+				if (sampler == 1) { out[0] = cell ? 1.0f : 0.0f; out[1] = 1.0f; out[2] = cell ? cell->most : 0.0f; out[3] = cell ? cell->ground : 0.0f; }
+				if (sampler == 2 || sampler == 6) { if (mine) { out[0] = width; } if (theirs) { out[1] = width; } }   // this step's width and the one it was sent through
+				if (sampler == 7) { if (mine) { out[0] = table; } if (theirs) { out[1] = table; } }                     // the table's
+				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; if (mine) { out[0] = 1024.0f + 2.0f; } if (theirs) { out[1] = 1024.0f + 1.0f; } }
+				if (sampler == 4) { if (mine) { out[0] = kept; } if (theirs) { out[1] = -kept; } }
+			};
+
+			held += (narrowed && perOpenSide < plain) ? 1 : 0;
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				std::map<std::string, ListingNumbers> settings, registers;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["c1"] = ListingNumbers{ numbers.cellMm, numbers.stepSeconds, numbers.roughness, numbers.speedCapMms };
+				settings["c2"] = ListingNumbers{ 0.0f, numbers.calm, AvPxStep_JumpShare(numbers.stepSeconds), 1000.0f };
+				settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+
+				bool const ran = ShaderListing_Run(code, settings, pictures, &registers, &why, hard == 1, hard == 1);
+				float const got = ran ? registers["oC0"][0] : -1.0f;
+				float const larger = fabsf(got) > fabsf(sends) ? fabsf(got) : fabsf(sends);
+
+				runs++;
+
+				if (!(ran && fabsf(got - sends) <= 0.0002f * larger + 0.00001f))
+				{
+					apart++;
+					first = first.empty() ? " (the first: try " + Num((double)t, 0) + (narrowed ? ", narrowed" : "") + ", the sum " + Num((double)sends, 5) + ", the code " + Num((double)got, 5) + ")" : first;
+				}
+			}
+		}
+
+		Check(have && runs == 160 && apart == 0, "80 pairs on one floor running fast through a third of their side, both readings: the pass's code sends what the header's sums send, narrowed or not: apart in " + Num((double)apart, 0) + first);
+		Check(held >= 20, "and the jet's law held the flow through the narrowed gap in " + Num((double)held, 0) + " of the 40 narrowed pairs (so the row can fail: without the squirt they send more)");
 	}
 
 	printf("the fall pass: first what moves, then the rain\n");

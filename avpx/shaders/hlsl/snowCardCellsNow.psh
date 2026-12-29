@@ -24,10 +24,13 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
     float4 level = tex2Dlod(Cells, at);
     float top = tex2Dlod(Top, at).r;
 
+    // (a level's cell with a number that is none, or past any a picture holds, is refused whole: written as no cell, the empty row's mark)
+    bool sound = level.r >= -1.0e30f && level.r <= 1.0e30f && level.g >= -1.0e30f && level.g <= 1.0e30f && level.b >= -1.0e30f && level.b <= 1.0e30f
+        && level.a >= -1.0e30f && level.a <= 1.0e30f;
     bool place = level.r >= 0.5f && level.b >= 0.0f && level.b <= 1.0e30f && level.a >= -kCellsNowFarthest && level.a <= kCellsNowFarthest;
     bool isTop = top >= -kCellsNowFarthest && top < kCellsNowTopNone;   // (at least first: a top that is none fails it whatever the compiler makes of "less than")
     float rise = level.a - top;   // mm the ground rises (y down)
     bool raised = place && isTop && rise > 0.0f && rise <= kCellsNowReach && rise <= level.b;
 
-    return raised ? float4(level.r, level.g, level.b - rise, top) : level;
+    return sound ? (raised ? float4(level.r, level.g, level.b - rise, top) : level) : float4(0.0f, 0.0f, -1.0f, 0.0f);
 }
