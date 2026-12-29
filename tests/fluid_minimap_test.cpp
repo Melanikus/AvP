@@ -1,0 +1,326 @@
+// The test for avpx/renderer/shared/fluid_minimap.h: THE FLUID MINIMAP, the little map's grid: every sheet of the water's map as a panel inside one rectangle. What must
+// hold: two sheets in the rectangle of today's two panels are today's two panels, pixel for pixel; for every number of sheets from 1 to 8, on odd screens and
+// odd maps, there is a panel a sheet, in reading order, all of one size, each inside the rectangle, no two over one another; a cell gets the most pixels any
+// number of columns gives, a whole number of them where one fits; and what cannot be laid (no sheet, no cell, a gap under 0, a rectangle too small for a cell)
+// lays nothing. Written 2026-12-29 for the AvP port. tests/build.ps1 compiles every tests/*_test.cpp file by itself and runs it; main() returns a non-zero
+// result if any check failed. It runs none of the game.
+
+#include <math.h>
+#include <stdio.h>
+
+#include <algorithm>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "fluid_minimap.h"
+
+// One of the game's source files as text, found from this file's own place, with Windows line ends made plain. A file that can't be read is empty, and the checks on it fail
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string plain;
+
+	if (tests != std::string::npos)
+	{
+		std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		for (char const letter : all.str())
+		{
+			if (letter != '\r')
+			{
+				plain += letter;
+			}
+		}
+	}
+
+	return plain;
+}
+
+static int checksRun = 0, checksFailed = 0;
+
+static void Check(bool good, std::string const &what)
+{
+	checksRun++;
+	printf("  %s  %s\n", good ? "ok" : "FAILED", what.c_str());
+
+	if (!good)
+	{
+		checksFailed++;
+	}
+}
+
+// the most pixels a cell any number of columns gives, worked out here the long way, for the rule's own answer to be held to
+static double BestScaleByHand(int width, int height, int cellsX, int cellsZ, int sheets, int gap)
+{
+	double best = 0.0;
+
+	for (int columns = 1; columns <= sheets; columns++)
+	{
+		int rows = 0;
+
+		while (rows * columns < sheets)
+		{
+			rows++;
+		}
+
+		double const across = (width - (columns - 1) * gap) / (double)columns, along = (height - (rows - 1) * gap) / (double)rows;
+
+		if (across <= 0.0 || along <= 0.0)
+		{
+			continue;
+		}
+
+		double scale = std::min(across / cellsX, along / cellsZ);
+
+		scale = scale >= 1.0 ? floor(scale) : scale;
+		best = std::max(best, scale);
+	}
+
+	return best;
+}
+
+// what must hold of any grid laid: the top of this file. Empty when it holds, else what does not
+static std::string WhatIsWrong(AvPxFluidMinimap const &g, int left, int top, int width, int height, int cellsX, int cellsZ, int sheets, int gap)
+{
+	if ((int)g.panels.size() != sheets)
+	{
+		return "not a panel a sheet";
+	}
+
+	if (!(fabs((double)g.scale - BestScaleByHand(width, height, cellsX, cellsZ, sheets, gap)) < 1e-6))
+	{
+		return "not the most pixels a cell";
+	}
+
+	if (g.scale >= 1.0f && g.scale != floorf(g.scale))
+	{
+		return "a cell of a fraction of pixels where a whole one fits";
+	}
+
+	for (int s = 0; s < sheets; s++)
+	{
+		AvPxFluidMinimapPanel const &p = g.panels[(size_t)s];
+
+		if (p.left < left || p.top < top || p.right > left + width || p.bottom > top + height || p.right <= p.left || p.bottom <= p.top)
+		{
+			return "panel " + std::to_string(s) + " is not inside the rectangle";
+		}
+
+		if (!(fabs(p.corner[2] - g.scale * cellsX) < 1e-3) || !(fabs(p.corner[3] - g.scale * cellsZ) < 1e-3))
+		{
+			return "panel " + std::to_string(s) + " is not the map at the cell's size";
+		}
+
+		if (s > 0)
+		{
+			AvPxFluidMinimapPanel const &before = g.panels[(size_t)s - 1];
+			bool const sameRow = p.corner[1] == before.corner[1] && p.corner[0] > before.corner[0];
+			bool const nextRow = p.corner[1] > before.corner[1] && p.corner[0] == g.panels[0].corner[0];
+
+			if (!sameRow && !nextRow)
+			{
+				return "panel " + std::to_string(s) + " is not in reading order";
+			}
+		}
+
+		for (int o = 0; o < s; o++)
+		{
+			AvPxFluidMinimapPanel const &q = g.panels[(size_t)o];
+
+			if (p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom)
+			{
+				return "panels " + std::to_string(o) + " and " + std::to_string(s) + " lie over one another";
+			}
+		}
+	}
+
+	return std::string();
+}
+
+int main()
+{
+	printf("two sheets in today's two panels' rectangle are today's two panels\n");
+	{
+		// today: a map of 100 by 60 cells at 3 pixels a cell from (16, 16), the second sheet beside it 8 pixels on
+		AvPxFluidMinimap g;
+		bool const laid = AvPxFluidMinimap_Lay(16, 16, 2 * 300 + 8, 180, 100, 60, 2, 8, &g);
+
+		Check(laid && g.columns == 2 && g.rows == 1 && g.scale == 3.0f, "laid as two columns, one row, 3 pixels a cell");
+		Check(laid && g.panels.size() == 2 && g.panels[0].left == 16 && g.panels[0].top == 16 && g.panels[0].right == 316 && g.panels[0].bottom == 196
+			&& g.panels[0].corner[0] == 16.0f && g.panels[0].corner[2] == 300.0f, "the first sheet's panel is today's first: 16 to 316 across, 16 to 196 down");
+		Check(laid && g.panels.size() == 2 && g.panels[1].left == 324 && g.panels[1].right == 624 && g.panels[1].top == 16 && g.panels[1].corner[0] == 324.0f,
+			"the second sheet's panel is today's second: 8 pixels on, 324 to 624");
+	}
+
+	printf("1 to 8 sheets, odd screens and odd maps: a panel a sheet, in order, inside, apart, at the most pixels a cell\n");
+	{
+		struct Case
+		{
+			int width, height, cellsX, cellsZ;
+		};
+
+		// (a map of 200 by 150 cells in today's rectangle at 2 pixels a cell; a wide screen's third; a map taller than wide; a small screen; a map of one cell; a map of 512 a side in little room)
+		Case const cases[] = { { 2 * 400 + 8, 300, 200, 150 }, { 1919 / 3 * 2 + 8, 537, 211, 97 }, { 2 * 90 + 8, 270, 30, 90 }, { 333, 200, 64, 64 }, { 41, 17, 1, 1 }, { 2 * 213 + 8, 213, 512, 512 } };
+
+		for (Case const &c : cases)
+		{
+			for (int sheets = 1; sheets <= 8; sheets++)
+			{
+				AvPxFluidMinimap g;
+				bool const laid = AvPxFluidMinimap_Lay(16, 16, c.width, c.height, c.cellsX, c.cellsZ, sheets, 8, &g);
+				std::string const wrong = laid ? WhatIsWrong(g, 16, 16, c.width, c.height, c.cellsX, c.cellsZ, sheets, 8) : std::string("not laid");
+
+				Check(wrong.empty(), std::to_string(sheets) + " sheets of a " + std::to_string(c.cellsX) + " by " + std::to_string(c.cellsZ) + " map in " + std::to_string(c.width) + " by "
+					+ std::to_string(c.height) + " pixels: " + (wrong.empty() ? "laid, " + std::to_string(g.columns) + " by " + std::to_string(g.rows) + ", " + std::to_string(g.scale) + " pixels a cell" : wrong));
+			}
+		}
+	}
+
+	printf("five sheets of a map of 200 by 150 cells\n");
+	{
+		// the map of 200 by 150 cells at 2 pixels a cell today (two panels, 808 by 300): three columns of two rows, each a cell just under a pixel
+		AvPxFluidMinimap g;
+		bool const laid = AvPxFluidMinimap_Lay(16, 16, 808, 300, 200, 150, 5, 8, &g);
+
+		Check(laid && g.columns == 3 && g.rows == 2 && g.panels.size() == 5 && g.scale < 1.0f && g.scale > 0.95f, "three columns, two rows, five panels, a cell 0.95 to 1 pixel");
+		Check(laid && g.panels.size() == 5 && g.panels[3].corner[0] == 16.0f && g.panels[3].corner[1] > g.panels[0].corner[1], "the fourth sheet starts the second row, at the left");
+	}
+
+	printf("what cannot be laid lays nothing\n");
+	{
+		AvPxFluidMinimap g;
+
+		g.columns = 7;
+		Check(!AvPxFluidMinimap_Lay(16, 16, 808, 300, 200, 150, 0, 8, &g) && g.panels.empty() && g.columns == 0, "no sheet: nothing, and what the grid held is cleared");
+		Check(!AvPxFluidMinimap_Lay(16, 16, 808, 300, 0, 150, 2, 8, &g) && !AvPxFluidMinimap_Lay(16, 16, 808, 300, 200, 0, 2, 8, &g) && g.panels.empty(), "a map of no cells: nothing");
+		Check(!AvPxFluidMinimap_Lay(16, 16, 0, 300, 200, 150, 2, 8, &g) && !AvPxFluidMinimap_Lay(16, 16, 808, -1, 200, 150, 2, 8, &g) && g.panels.empty(), "a rectangle of no size: nothing");
+		Check(!AvPxFluidMinimap_Lay(16, 16, 808, 300, 200, 150, 2, -1, &g) && g.panels.empty(), "a gap under 0: nothing");
+		Check(!AvPxFluidMinimap_Lay(16, 16, 10, 10, 10, 10, 8, 8, &g) && g.panels.empty(), "eight sheets in 10 by 10 pixels with gaps of 8: no column count leaves a panel any room (one column: 8 rows need 56 pixels of gaps; two: 4 rows need 24; three or more: 16 across), so nothing");
+		Check(!AvPxFluidMinimap_Lay(16, 16, 808, 300, 200, 150, 2, 8, nullptr), "no grid to lay into: false");
+	}
+
+	printf("the box asked (-renderminimapsize=W or =W,H): read as outside input\n");
+	{
+		struct Word
+		{
+			char const *text;
+			bool good;
+			int w, h;
+		};
+
+		Word const words[] = { { "40", true, 40, 0 }, { "40,25", true, 40, 25 }, { "1", true, 1, 0 }, { "100", true, 100, 0 }, { "100,100", true, 100, 100 }, { "1,1", true, 1, 1 },
+			{ "33 -dev", true, 33, 0 }, { "33,20\t", true, 33, 20 }, { "040", true, 40, 0 },
+			{ "0", false, 0, 0 }, { "101", false, 0, 0 }, { "40,0", false, 0, 0 }, { "40,101", false, 0, 0 }, { "-5", false, 0, 0 }, { "", false, 0, 0 }, { "40,", false, 0, 0 },
+			{ ",40", false, 0, 0 }, { "40,25,10", false, 0, 0 }, { "4x", false, 0, 0 }, { "40.5", false, 0, 0 }, { "1000", false, 0, 0 }, { "0040", false, 0, 0 } };
+
+		for (Word const &w : words)
+		{
+			AvPxFluidMinimapSize size;
+
+			size.widthPercent = 7;
+			size.heightPercent = 7;
+
+			bool const read = AvPxFluidMinimap_ReadSize(w.text, &size);
+			bool const right = w.good ? (read && size.widthPercent == w.w && size.heightPercent == w.h) : (!read && size.widthPercent == 7 && size.heightPercent == 7);
+
+			Check(right, std::string("\"") + w.text + "\": " + (w.good ? "read as " + std::to_string(w.w) + (w.h ? "," + std::to_string(w.h) : std::string(" (the height the grid's own)")) : std::string("refused, nothing set")));
+		}
+
+		AvPxFluidMinimapSize unread;
+		Check(!AvPxFluidMinimap_ReadSize(nullptr, &unread) && !AvPxFluidMinimap_ReadSize("40", nullptr), "no word, or nowhere to put it: refused");
+	}
+
+	printf("the box in pixels\n");
+	{
+		int w = -1, h = -1;
+		AvPxFluidMinimapSize one, two, none, all;
+
+		one.widthPercent = 40;
+		two.widthPercent = 40;
+		two.heightPercent = 25;
+		all.widthPercent = 100;
+		all.heightPercent = 100;
+
+		Check(AvPxFluidMinimap_Box(1920, 1080, one, &w, &h) && w == 768 && h == 1048, "40 on a 1920 by 1080 screen: 768 pixels wide (40% of 1920), as tall as the screen less its two margins (1048)");
+		Check(AvPxFluidMinimap_Box(1920, 1080, two, &w, &h) && w == 768 && h == 270, "40,25: 768 by 270 (25% of 1080)");
+		Check(AvPxFluidMinimap_Box(1920, 1080, all, &w, &h) && w == 1888 && h == 1048, "100,100: held to the screen less 16 pixels on either side, 1888 by 1048");
+		Check(AvPxFluidMinimap_Box(1919, 1079, one, &w, &h) && w == 767 && h == 1047, "an odd screen, 1919 by 1079: 767 (40% rounded down) by 1047");
+
+		AvPxFluidMinimapSize least;
+
+		least.widthPercent = 1;
+		least.heightPercent = 1;
+		Check(AvPxFluidMinimap_Box(1920, 1080, least, &w, &h) && w == 19 && h == 10, "1,1: 19 by 10 pixels");
+		w = h = -1;
+		Check(!AvPxFluidMinimap_Box(1920, 1080, none, &w, &h) && w == -1 && h == -1, "no size asked: no box, nothing set (the map keeps the box it always had)");
+		Check(!AvPxFluidMinimap_Box(32, 1080, one, &w, &h) && !AvPxFluidMinimap_Box(1920, 20, one, &w, &h) && w == -1, "a screen no wider or taller than its two margins: no box");
+		Check(!AvPxFluidMinimap_Box(60, 1080, least, &w, &h) && w == -1, "1% of 60 pixels is no pixel: no box");
+
+		// THE GRID IN THE BOX: one number, five sheets of a map of 200 by 150 cells. The panels take 40% of the width at most, and their height is theirs
+		AvPxFluidMinimap g;
+		bool const boxed = AvPxFluidMinimap_Box(1920, 1080, one, &w, &h);
+		bool const laid = boxed && AvPxFluidMinimap_Lay(16, 16, w, h, 200, 150, 5, 8, &g);
+		long right = 0, bottom = 0;
+
+		for (AvPxFluidMinimapPanel const &p : g.panels)
+		{
+			right = std::max(right, p.right);
+			bottom = std::max(bottom, p.bottom);
+		}
+
+		Check(laid && g.rows == 2 && g.columns == 3, "at one pixel a cell whatever the columns, the fewest rows win: 3 by 2 (the box is filled across, not down)");
+		Check(laid && g.panels.size() == 5 && right <= 16 + 768 && bottom <= 16 + 1048 && WhatIsWrong(g, 16, 16, w, h, 200, 150, 5, 8).empty(),
+			"in it, five sheets: " + std::to_string(g.columns) + " by " + std::to_string(g.rows) + " panels of " + std::to_string(g.scale) + " pixels a cell, out to x " + std::to_string(right) + " and y " + std::to_string(bottom));
+	}
+
+	printf("the number written on a panel: its digit's dots, as the check shader reads them\n");
+	{
+		bool allDigits = true;
+
+		for (int d = 0; d <= 9; d++)
+		{
+			int const dots = AvPxFluidMinimap_DigitDots(d);
+
+			for (int down = 0; down < 5; down++)
+			{
+				for (int across = 0; across < 3; across++)
+				{
+					allDigits = allDigits && AvPxFluidMinimap_DotLit(dots, across, down) == (kAvPxFluidMinimapDigits[d][down][across] == '#');
+				}
+			}
+		}
+
+		Check(allDigits, "every digit 0 to 9, read back dot by dot by the shader's own sum, is the digit drawn");
+		Check(AvPxFluidMinimap_DigitDots(0) == 31599 && AvPxFluidMinimap_DigitDots(1) == 11415 && AvPxFluidMinimap_DigitDots(8) == 31727, "0, 1 and 8 as the numbers the shader is given (31599, 11415, 31727)");
+		Check(AvPxFluidMinimap_DigitDots(-1) == 0 && AvPxFluidMinimap_DigitDots(10) == 0 && !AvPxFluidMinimap_DotLit(0, 0, 0) && !AvPxFluidMinimap_DotLit(31727, 3, 0) && !AvPxFluidMinimap_DotLit(31727, 0, 5),
+			"no digit (under 0, over 9): nothing written; no dot is lit off the 3 by 5");
+
+		AvPxFluidMinimapPanel small, large, tiny;
+		float label[4] = { 9.0f, 9.0f, 9.0f, 9.0f };
+
+		small.left = 149; small.top = 16; small.right = 275; small.bottom = 97;   // (a panel of the hidden run's grid: 126 by 81 pixels)
+		large.left = 16; large.top = 16; large.right = 280; large.bottom = 187;
+		tiny.left = 16; tiny.top = 16; tiny.right = 24; tiny.bottom = 24;
+
+		AvPxFluidMinimap_Label(small, 1, label);
+		Check(label[0] == 11415.0f && label[1] == 152.0f && label[2] == 19.0f && label[3] == 2.0f, "a panel 81 pixels tall: its number 3 pixels in from its corner, a dot of 2 pixels (a thirtieth of its height)");
+		AvPxFluidMinimap_Label(large, 4, label);
+		Check(label[0] == (float)AvPxFluidMinimap_DigitDots(4) && label[3] == 4.0f, "a panel 171 pixels tall: dots of 4 pixels, the most");
+		AvPxFluidMinimap_Label(tiny, 2, label);
+		Check(label[0] == 0.0f && label[1] == 0.0f && label[3] == 0.0f, "a panel of 8 by 8 pixels: a digit of 1-pixel dots and its 3 pixels to spare do not fit, so nothing is written");
+
+		// THE SHADER'S OWN LINE, read from its file: the sum above is its sum
+		std::string const shader = ReadSourceFile("avpx/shaders/hlsl/snowCardCheck.psh");
+		Check(shader.find("float place = 14.0f - (at.y * 3.0f + at.x);") != std::string::npos
+			&& shader.find("return Label.x > 0.5f && at.x >= 0.0f && at.y >= 0.0f && at.x < 3.0f && at.y < 5.0f && fmod(floor(Label.x / exp2(place)), 2.0f) > 0.5f;") != std::string::npos
+			&& shader.find("float4 Label : register(c8);") != std::string::npos, "snowCardCheck.psh reads the dots by the same sum, from c8");
+	}
+
+	printf("%d checks, %d failed\n", checksRun, checksFailed);
+	return checksFailed == 0 ? 0 : 1;
+}
