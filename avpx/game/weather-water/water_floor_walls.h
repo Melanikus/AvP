@@ -335,16 +335,25 @@ inline bool AvPxWalls_CutByLine(AvPxWallPiece const &p, double x0, double z0, do
 	return left->n >= 3 && right->n >= 3;
 }
 
+// ONE FOOT STANDING ON A STRETCH: which of the feet given (its turn in their list), and from and to along the edge, mm from the edge's first end
+struct AvPxWallStanding
+{
+	int foot = -1;
+	double from = 0.0, to = 0.0;
+};
+
 // HOW MUCH OF A STRETCH OF AN EDGE IS OPEN (rule 4): the edge from (ax, az) to (bx, bz) seen from above, the stretch s0 to s1 mm along it from (ax, az); the
 // feet given stand on it where they lie along its line within the root of 2 at both ends of the stretch each shares with it. Gives the open length (mm) and,
-// in *standing, how many of the feet stand on some of it (in *doors, how many of those are doors')
-inline double AvPxWalls_OpenAlong(double ax, double az, double bx, double bz, double s0, double s1, std::vector<AvPxWallFoot> const &feet, int *standing = nullptr, int *doors = nullptr)
+// in *standing, how many of the feet stand on some of it (in *doors, how many of those are doors'), and in *stands each of them with where it stands
+inline double AvPxWalls_OpenAlong(double ax, double az, double bx, double bz, double s0, double s1, std::vector<AvPxWallFoot> const &feet, int *standing = nullptr, int *doors = nullptr,
+	std::vector<AvPxWallStanding> *stands = nullptr)
 {
 	double const length = sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
 	std::vector<std::pair<double, double> > blocked;
 
 	if (standing) { *standing = 0; }
 	if (doors) { *doors = 0; }
+	if (stands) { stands->clear(); }
 
 	if (!(length > 0.0) || !(s1 > s0))
 	{
@@ -353,8 +362,9 @@ inline double AvPxWalls_OpenAlong(double ax, double az, double bx, double bz, do
 
 	double const ux = (bx - ax) / length, uz = (bz - az) / length;
 
-	for (AvPxWallFoot const &f : feet)
+	for (size_t i = 0; i < feet.size(); i++)
 	{
+		AvPxWallFoot const &f = feet[i];
 		double const fx = f.x1 - f.x0, fz = f.z1 - f.z0, flen = sqrt(fx * fx + fz * fz);
 
 		if (!(flen > 0.0))
@@ -387,6 +397,7 @@ inline double AvPxWalls_OpenAlong(double ax, double az, double bx, double bz, do
 
 			if (standing) { (*standing)++; }
 			if (doors && f.door) { (*doors)++; }
+			if (stands) { stands->push_back(AvPxWallStanding{ (int)i, lo, hi }); }
 		}
 	}
 
@@ -407,6 +418,51 @@ inline double AvPxWalls_OpenAlong(double ax, double az, double bx, double bz, do
 inline double AvPxWalls_Hangs(AvPxWallFoot const &foot, double x, double z, double floorY)
 {
 	return floorY - AvPxWalls_FootHeightAt(foot, x, z);
+}
+
+// THE FLOATING-WALL RULE ((a3) as torn, water_floor_places.h THE FORMS COUNTED), in this one place: a face, or a stack of faces standing one on another, cuts the
+// floor it is over when it stands on it (its foot at the floor to the unit), or when it closes more of the height than it leaves open under it: its hang
+// over the floor LESS than its own height (from its lowest foot to its highest top). A wall 2.4 m tall floating 5 mm cuts; a lamp box 0.3 m tall 2.5 m up does not
+inline bool AvPxWalls_StackCuts(double hangs, double tall)
+{
+	return hangs <= kAvPxWallOnTheFloor || hangs < tall;
+}
+
+// A WALL FACE'S TOP OVER A POINT OF ITS LINE: the height of the face's upper edge (y down: the smallest y of the face there) over the point of the face's own
+// line, seen from above, nearest (x, z); the face's line runs (dirX, dirZ) (a way of length 1). Held to the face's ends. For a face whose top is not level (a
+// wall under a stair, one triangle of a wall cut corner to corner) this is the top there, not its highest corner. The caller asks it at a stretch's two ends
+// and takes the lower: the face is convex, so its upper edge between them is at that height or over it, and it stands for certain to there
+inline double AvPxWalls_TopAt(AvPxWallFace const &f, double x, double z, double dirX, double dirZ)
+{
+	double lowest = 1.0e300, highest = -1.0e300;
+
+	for (int k = 0; k < f.corners && k < kAvPxWallCorners; k++)
+	{
+		double const t = (f.x[k] - x) * dirX + (f.z[k] - z) * dirZ;
+
+		lowest = std::min(lowest, t);
+		highest = std::max(highest, t);
+	}
+
+	double const at = std::max(lowest, std::min(highest, 0.0));   // (the point's own place along the line is 0; held to the face's ends)
+	double top = 1.0e300;
+
+	for (int k = 0; k < f.corners && k < kAvPxWallCorners; k++)
+	{
+		int const j = (k + 1) % f.corners;
+		double const tk = (f.x[k] - x) * dirX + (f.z[k] - z) * dirZ, tj = (f.x[j] - x) * dirX + (f.z[j] - z) * dirZ;
+
+		if (fabs(tj - tk) <= kAvPxWallTouch)
+		{
+			top = fabs(tk - at) <= kAvPxWallTouch ? std::min(top, std::min(f.y[k], f.y[j])) : top;   // (an upright edge of the face: its upper corner there)
+		}
+		else if (at >= std::min(tk, tj) && at <= std::max(tk, tj))
+		{
+			top = std::min(top, f.y[k] + (at - tk) / (tj - tk) * (f.y[j] - f.y[k]));
+		}
+	}
+
+	return top;
 }
 
 #endif

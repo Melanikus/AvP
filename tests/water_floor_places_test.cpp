@@ -595,6 +595,83 @@ int main()
 		// THE WORK, COUNTED FIRST: three walls across one cell, each over the floor
 		AvPxPlacesWalled const three = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 250, 1000, 250, 0, -3000), upright(0, 500, 1000, 500, 0, -3000), upright(0, 750, 1000, 750, 0, -3000) }), false);
 		Check(three.feetInAll == 3 && three.mostFeetOnAPiece == 3 && three.work == 7 && three.piecesAfter == 4 && three.places == 4, "the work counted first: three feet on one piece, at most 3 x 4 / 2 + 1 = 7 parts; 4 made, 4 places");
+		// THE PLACES' MAKER (AvPxPlaces_MakeField): what it keeps, by the design's rows
+		auto const field = [](Walled const &w, long long budget)
+		{
+			AvPxFieldMade made;
+			bool const ok = AvPxPlaces_MakeField(w.level.map, w.level.faces, w.walls, w.between, w.level.nearFaces, budget, &made);
+
+			Check(ok || made.refusedForWork, "  (the field made, or refused for its work)");
+			return made;
+		};
+		long long const plenty = 1000000000LL;
+
+		AvPxFieldMade const meeting = field(noWall, plenty);
+		Check(meeting.places.size() == 1 && meeting.parts.size() == 2 && meeting.places[0].partCount == 2 && meeting.joins.size() == 1 && meeting.between.empty() && Near(meeting.places[0].area, 1.0e6, 1e-6)
+			&& Near(meeting.joins[0].x0, 500.0, 1e-6) && Near(meeting.joins[0].x1, 500.0, 1e-6), "the field: two floors meeting inside a cell are one place of two parts, the join kept where they meet");
+
+		AvPxFieldMade const onEdge = field(onTheEdge, plenty);
+		bool const onEdgeRight = onEdge.places.size() == 2 && onEdge.between.size() == 1 && onEdge.between[0].on.size() == 1 && onEdge.joins.empty() && onEdge.onEdges.size() == 2
+			&& Near(onEdge.between[0].x0, 500.0, 1e-6) && Near(onEdge.between[0].x1, 500.0, 1e-6) && Near(fabs(onEdge.between[0].z1 - onEdge.between[0].z0), 1000.0, 1e-6)
+			&& Near(onEdge.between[0].on[0].from, 0.0, 1e-3) && Near(onEdge.between[0].on[0].to, 1000.0, 1e-3) && Near(onEdge.between[0].on[0].top, -3000.0, 1e-6) && Near(onEdge.between[0].on[0].foot, 0.0, 1e-6)
+			&& onEdge.between[0].on[0].door == -1;
+		Check(onEdgeRight, "the field: a wall on two floors' shared edge: two places, one edge between them with the wall on all of it (from 0 to 1000, top 3 m up, foot at the floor), and on a side of each part");
+
+		AvPxFieldMade const across = field(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 1000, 500, 0, -3000) }), plenty);
+		Check(across.places.size() == 2 && across.between.size() == 1 && across.between[0].on.size() == 1 && Near(across.between[0].z0, 500.0, 1e-6) && Near(across.between[0].z1, 500.0, 1e-6)
+			&& Near(fabs(across.between[0].x1 - across.between[0].x0), 1000.0, 1e-6), "the field: a wall across one floor through the cell: two places, the edge between them along the cut");
+
+		AvPxFieldMade const ending = field(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 500, 500, 0, -3000) }), plenty);
+		Check(ending.places.size() == 1 && ending.parts.size() == 2 && ending.between.empty() && !ending.joins.empty(), "the field: a wall that ends inside a floor: one place of two parts, joined past its end");
+
+		AvPxFieldMade const doorOn = field(make(1, 1, twoFloors, { upright(500, 0, 500, 1000, 0, -3000, true) }), plenty);
+		Check(doorOn.between.size() == 1 && doorOn.between[0].on.size() == 1 && doorOn.between[0].on[0].door == 2, "the field: a door's face on an edge: the edge between with the door on it, named by its face (slot 2)");
+
+		// (a wall exactly on the side between two cells is in the high cell's list alone: the cells' lists round a box down, water_map_near.h)
+		AvPxFieldMade const onASide = field(make(2, 1, { Flat(0, 0, 2000, 1000, 0) }, { upright(1000, 0, 1000, 1000, 0, -3000) }), plenty);
+		bool onASideRight = onASide.places.size() == 2 && onASide.onEdges.size() == 1 && onASide.onEdges[0].part == 1 && Near(onASide.onEdges[0].from, 0.0, 1e-3) && Near(onASide.onEdges[0].to, 1000.0, 1e-3)
+			&& Near(onASide.onEdges[0].top, -3000.0, 1e-6) && Near(onASide.onEdges[0].foot, 0.0, 1e-6) && onASide.onEdges[0].door == -1;
+
+		if (onASideRight)
+		{
+			AvPxWallPiece const &q = onASide.parts[1].poly;
+			int const e = onASide.onEdges[0].edge, e1 = (e + 1) % q.n;
+
+			onASideRight = Near(q.x[e], 1000.0, 1e-6) && Near(q.x[e1], 1000.0, 1e-6);
+		}
+
+		Check(onASideRight, "the field: a wall on the side between two cells: on the side of the high cell's part that lies on it (x 1000), from 0 to 1000");
+
+		AvPxFieldMade const ledge = field(make(1, 1, { Flat(0, 0, 500, 1000, 0), Flat(500, 0, 1000, 1000, -500) }, { upright(500, 0, 500, 1000, 0, -500) }), plenty);
+		Check(ledge.places.size() == 2 && ledge.between.size() == 1 && Near(ledge.between[0].aFrom, 0.0, 1e-6) && Near(ledge.between[0].bFrom, -500.0, 1e-6) && Near(ledge.between[0].bTo, -500.0, 1e-6)
+			&& ledge.between[0].on.size() == 1 && Near(ledge.between[0].on[0].top, -500.0, 1e-6) && Near(ledge.between[0].on[0].foot, 0.0, 1e-6) && ledge.onEdges.size() == 1 && ledge.onEdges[0].part == 0,
+			"the field: a ledge 500 mm over a floor of the same cell, its riser at the ledge's foot: two places, the edge between with the step (0 and 500 mm up) and the riser on it (on the lower floor's side alone: it is under the ledge)");
+
+		AvPxFieldMade const stack = field(banded, plenty);
+		Check(stack.places.size() == 2 && stack.hangingFacesCut == 10, "the field: ten bands 100 mm tall floating 150 mm cut as one stack: two places, ten hanging faces cut");
+
+		AvPxFieldMade const sloping = field(make(1, 1, { Face({ 0, 0, 0, 1000, -100, 0, 1000, -100, 1000, 0, 0, 1000 }) }, { wall({ 0, 0, 500, 1000, -100, 500, 1000, -3000, 500, 0, -3000, 500 }, false) }), plenty);
+		Check(sloping.places.size() == 2 && sloping.between.size() == 1 && Near(sloping.parts[0].planeX, -0.1, 1e-9) && Near(sloping.parts[0].planeZ, 0.0, 1e-9) && Near(sloping.parts[0].planeY, 0.0, 1e-6)
+			&& Near(sloping.between[0].aFrom, -0.1 * sloping.between[0].x0, 1e-6) && Near(sloping.between[0].aTo, -0.1 * sloping.between[0].x1, 1e-6) && Near(fabs(sloping.between[0].aFrom - sloping.between[0].aTo), 100.0, 1e-6),
+			"the field: a floor rising 100 mm over the cell, a wall across it: each part's plane gives the edge's heights (0 and 100 mm up at its two ends)");
+
+		AvPxFieldMade const slopedTop = field(make(1, 1, twoFloors, { wall({ 500, 0, 0, 500, 0, 1000, 500, -3000, 1000, 500, -1000, 0 }, false) }), plenty);
+		Check(slopedTop.between.size() == 1 && slopedTop.between[0].on.size() == 1 && Near(slopedTop.between[0].on[0].top, -1000.0, 1e-6),
+			"the field: a wall whose top runs from 1 m up to 3 m up over the edge: the top that stands for certain there, 1 m (not its highest corner, 3 m)");
+
+		// THE GUARD'S ONE ROW: sixty walls crossing one floor in one cell, every way: the cut and the join counted first, past the budget, and nothing cut
+		std::vector<AvPxWallFace> star;
+
+		for (int k = 0; k < 60; k++)
+		{
+			double const a = 3.14159265358979323846 * (double)k / 60.0;
+
+			star.push_back(upright(500.0 + 800.0 * cos(a), 500.0 + 800.0 * sin(a), 500.0 - 800.0 * cos(a), 500.0 - 800.0 * sin(a), 0, -3000));
+		}
+
+		AvPxFieldMade const hurt = field(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, star), 1000000LL);
+		Check(hurt.refusedForWork && hurt.places.empty() && hurt.parts.empty() && hurt.work > 1000000LL && hurt.workDone == 0,
+			"the field: sixty walls crossing one floor in one cell: the work counted before any cut passes the budget, and nothing is made or cut");
 	}
 
 	printf("what is not a map\n");
