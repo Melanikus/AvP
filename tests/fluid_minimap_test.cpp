@@ -9,10 +9,37 @@
 #include <stdio.h>
 
 #include <algorithm>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "fluid_minimap.h"
+
+// One of the game's source files as text, found from this file's own place, with Windows line ends made plain. A file that can't be read is empty, and the checks on it fail
+static std::string ReadSourceFile(char const *name)
+{
+	std::string const path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string plain;
+
+	if (tests != std::string::npos)
+	{
+		std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+		std::stringstream all;
+		all << file.rdbuf();
+
+		for (char const letter : all.str())
+		{
+			if (letter != '\r')
+			{
+				plain += letter;
+			}
+		}
+	}
+
+	return plain;
+}
 
 static int checksRun = 0, checksFailed = 0;
 
@@ -175,6 +202,123 @@ int main()
 		Check(!AvPxFluidMinimap_Lay(16, 16, 808, 300, 200, 150, 2, -1, &g) && g.panels.empty(), "a gap under 0: nothing");
 		Check(!AvPxFluidMinimap_Lay(16, 16, 10, 10, 10, 10, 8, 8, &g) && g.panels.empty(), "eight sheets in 10 by 10 pixels with gaps of 8: no column count leaves a panel any room (one column: 8 rows need 56 pixels of gaps; two: 4 rows need 24; three or more: 16 across), so nothing");
 		Check(!AvPxFluidMinimap_Lay(16, 16, 808, 300, 200, 150, 2, 8, nullptr), "no grid to lay into: false");
+	}
+
+	printf("the box asked (-renderminimapsize=W or =W,H): read as outside input\n");
+	{
+		struct Word
+		{
+			char const *text;
+			bool good;
+			int w, h;
+		};
+
+		Word const words[] = { { "40", true, 40, 0 }, { "40,25", true, 40, 25 }, { "1", true, 1, 0 }, { "100", true, 100, 0 }, { "100,100", true, 100, 100 }, { "1,1", true, 1, 1 },
+			{ "33 -dev", true, 33, 0 }, { "33,20\t", true, 33, 20 }, { "040", true, 40, 0 },
+			{ "0", false, 0, 0 }, { "101", false, 0, 0 }, { "40,0", false, 0, 0 }, { "40,101", false, 0, 0 }, { "-5", false, 0, 0 }, { "", false, 0, 0 }, { "40,", false, 0, 0 },
+			{ ",40", false, 0, 0 }, { "40,25,10", false, 0, 0 }, { "4x", false, 0, 0 }, { "40.5", false, 0, 0 }, { "1000", false, 0, 0 }, { "0040", false, 0, 0 } };
+
+		for (Word const &w : words)
+		{
+			AvPxFluidMinimapSize size;
+
+			size.widthPercent = 7;
+			size.heightPercent = 7;
+
+			bool const read = AvPxFluidMinimap_ReadSize(w.text, &size);
+			bool const right = w.good ? (read && size.widthPercent == w.w && size.heightPercent == w.h) : (!read && size.widthPercent == 7 && size.heightPercent == 7);
+
+			Check(right, std::string("\"") + w.text + "\": " + (w.good ? "read as " + std::to_string(w.w) + (w.h ? "," + std::to_string(w.h) : std::string(" (the height the grid's own)")) : std::string("refused, nothing set")));
+		}
+
+		AvPxFluidMinimapSize unread;
+		Check(!AvPxFluidMinimap_ReadSize(nullptr, &unread) && !AvPxFluidMinimap_ReadSize("40", nullptr), "no word, or nowhere to put it: refused");
+	}
+
+	printf("the box in pixels\n");
+	{
+		int w = -1, h = -1;
+		AvPxFluidMinimapSize one, two, none, all;
+
+		one.widthPercent = 40;
+		two.widthPercent = 40;
+		two.heightPercent = 25;
+		all.widthPercent = 100;
+		all.heightPercent = 100;
+
+		Check(AvPxFluidMinimap_Box(1920, 1080, one, &w, &h) && w == 768 && h == 1048, "40 on a 1920 by 1080 screen: 768 pixels wide (40% of 1920), as tall as the screen less its two margins (1048)");
+		Check(AvPxFluidMinimap_Box(1920, 1080, two, &w, &h) && w == 768 && h == 270, "40,25: 768 by 270 (25% of 1080)");
+		Check(AvPxFluidMinimap_Box(1920, 1080, all, &w, &h) && w == 1888 && h == 1048, "100,100: held to the screen less 16 pixels on either side, 1888 by 1048");
+		Check(AvPxFluidMinimap_Box(1919, 1079, one, &w, &h) && w == 767 && h == 1047, "an odd screen, 1919 by 1079: 767 (40% rounded down) by 1047");
+
+		AvPxFluidMinimapSize least;
+
+		least.widthPercent = 1;
+		least.heightPercent = 1;
+		Check(AvPxFluidMinimap_Box(1920, 1080, least, &w, &h) && w == 19 && h == 10, "1,1: 19 by 10 pixels");
+		w = h = -1;
+		Check(!AvPxFluidMinimap_Box(1920, 1080, none, &w, &h) && w == -1 && h == -1, "no size asked: no box, nothing set (the map keeps the box it always had)");
+		Check(!AvPxFluidMinimap_Box(32, 1080, one, &w, &h) && !AvPxFluidMinimap_Box(1920, 20, one, &w, &h) && w == -1, "a screen no wider or taller than its two margins: no box");
+		Check(!AvPxFluidMinimap_Box(60, 1080, least, &w, &h) && w == -1, "1% of 60 pixels is no pixel: no box");
+
+		// THE GRID IN THE BOX: one number, five sheets of a map of 200 by 150 cells. The panels take 40% of the width at most, and their height is theirs
+		AvPxFluidMinimap g;
+		bool const boxed = AvPxFluidMinimap_Box(1920, 1080, one, &w, &h);
+		bool const laid = boxed && AvPxFluidMinimap_Lay(16, 16, w, h, 200, 150, 5, 8, &g);
+		long right = 0, bottom = 0;
+
+		for (AvPxFluidMinimapPanel const &p : g.panels)
+		{
+			right = std::max(right, p.right);
+			bottom = std::max(bottom, p.bottom);
+		}
+
+		Check(laid && g.rows == 2 && g.columns == 3, "at one pixel a cell whatever the columns, the fewest rows win: 3 by 2 (the box is filled across, not down)");
+		Check(laid && g.panels.size() == 5 && right <= 16 + 768 && bottom <= 16 + 1048 && WhatIsWrong(g, 16, 16, w, h, 200, 150, 5, 8).empty(),
+			"in it, five sheets: " + std::to_string(g.columns) + " by " + std::to_string(g.rows) + " panels of " + std::to_string(g.scale) + " pixels a cell, out to x " + std::to_string(right) + " and y " + std::to_string(bottom));
+	}
+
+	printf("the number written on a panel: its digit's dots, as the check shader reads them\n");
+	{
+		bool allDigits = true;
+
+		for (int d = 0; d <= 9; d++)
+		{
+			int const dots = AvPxFluidMinimap_DigitDots(d);
+
+			for (int down = 0; down < 5; down++)
+			{
+				for (int across = 0; across < 3; across++)
+				{
+					allDigits = allDigits && AvPxFluidMinimap_DotLit(dots, across, down) == (kAvPxFluidMinimapDigits[d][down][across] == '#');
+				}
+			}
+		}
+
+		Check(allDigits, "every digit 0 to 9, read back dot by dot by the shader's own sum, is the digit drawn");
+		Check(AvPxFluidMinimap_DigitDots(0) == 31599 && AvPxFluidMinimap_DigitDots(1) == 11415 && AvPxFluidMinimap_DigitDots(8) == 31727, "0, 1 and 8 as the numbers the shader is given (31599, 11415, 31727)");
+		Check(AvPxFluidMinimap_DigitDots(-1) == 0 && AvPxFluidMinimap_DigitDots(10) == 0 && !AvPxFluidMinimap_DotLit(0, 0, 0) && !AvPxFluidMinimap_DotLit(31727, 3, 0) && !AvPxFluidMinimap_DotLit(31727, 0, 5),
+			"no digit (under 0, over 9): nothing written; no dot is lit off the 3 by 5");
+
+		AvPxFluidMinimapPanel small, large, tiny;
+		float label[4] = { 9.0f, 9.0f, 9.0f, 9.0f };
+
+		small.left = 149; small.top = 16; small.right = 275; small.bottom = 97;   // (a panel of the hidden run's grid: 126 by 81 pixels)
+		large.left = 16; large.top = 16; large.right = 280; large.bottom = 187;
+		tiny.left = 16; tiny.top = 16; tiny.right = 24; tiny.bottom = 24;
+
+		AvPxFluidMinimap_Label(small, 1, label);
+		Check(label[0] == 11415.0f && label[1] == 152.0f && label[2] == 19.0f && label[3] == 2.0f, "a panel 81 pixels tall: its number 3 pixels in from its corner, a dot of 2 pixels (a thirtieth of its height)");
+		AvPxFluidMinimap_Label(large, 4, label);
+		Check(label[0] == (float)AvPxFluidMinimap_DigitDots(4) && label[3] == 4.0f, "a panel 171 pixels tall: dots of 4 pixels, the most");
+		AvPxFluidMinimap_Label(tiny, 2, label);
+		Check(label[0] == 0.0f && label[1] == 0.0f && label[3] == 0.0f, "a panel of 8 by 8 pixels: a digit of 1-pixel dots and its 3 pixels to spare do not fit, so nothing is written");
+
+		// THE SHADER'S OWN LINE, read from its file: the sum above is its sum
+		std::string const shader = ReadSourceFile("avpx/shaders/hlsl/snowCardCheck.psh");
+		Check(shader.find("float place = 14.0f - (at.y * 3.0f + at.x);") != std::string::npos
+			&& shader.find("return Label.x > 0.5f && at.x >= 0.0f && at.y >= 0.0f && at.x < 3.0f && at.y < 5.0f && fmod(floor(Label.x / exp2(place)), 2.0f) > 0.5f;") != std::string::npos
+			&& shader.find("float4 Label : register(c8);") != std::string::npos, "snowCardCheck.psh reads the dots by the same sum, from c8");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

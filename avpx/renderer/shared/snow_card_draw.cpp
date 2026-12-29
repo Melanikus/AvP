@@ -57,8 +57,7 @@
 #include "flood_snow_view.h"  // kFloodSnowMostCellsAside
 #include "module.h"   // what kshape.h needs first
 #include "kshape.h"   // the view (Global_VDB_Ptr): the player's place on the little map
-#include "fluid_minimap.h"   // the little map's grid: every sheet of the water as a panel of its own
-#include "Fonts.h"   // Font_DrawText: each panel's sheet number written on it
+#include "fluid_minimap.h"   // the little map's grid: every sheet of the water as a panel of its own, its number written on it
 
 extern VIEWDESCRIPTORBLOCK *Global_VDB_Ptr;   // the view: where the eye is
 
@@ -2022,6 +2021,18 @@ void AvPxSnowCard_DrawCheck()
 		larger = larger > fits ? (float)(int)fits : larger;
 		scale = larger > scale ? larger : scale;
 	}
+	// THE BOX ASKED, -dev -renderminimapsize= (fluid_minimap.h): the map's size comes from it in place of the thirds above and the flow view's three times (one
+	// panel: the most pixels a cell that fit, by the grid's own rule; more panels are laid in the box below)
+	int boxWidth = 0, boxHeight = 0;
+	bool const sized = AvPxFluidMinimap_Box((int)screen.Width, (int)screen.Height, AvPxFluidMinimap_SizeAsked(), &boxWidth, &boxHeight);
+
+	if (sized)
+	{
+		AvPxFluidMinimap one;
+
+		scale = AvPxFluidMinimap_Lay(16, 16, boxWidth, boxHeight, card.cellsX, card.cellsZ, 1, 8, &one) ? one.scale : scale;
+	}
+
 	float const width = scale * (float)card.cellsX, height = scale * (float)card.cellsZ;
 	RECT const part = { 16, 16, 16 + (LONG)width, 16 + (LONG)height };
 	float const size[4] = { (float)card.cellsX, (float)card.cellsZ, 1.0f / (float)card.cellsX, 1.0f / (float)card.cellsZ };
@@ -2039,19 +2050,20 @@ void AvPxSnowCard_DrawCheck()
 	// (the pictures shown are tall: snowCard.fxh Tall; c7: which sheet's rows the view shows)
 	float const tallRows = (float)TallRows();
 	float const tall[4] = { (float)(card.cellsZ + 1), (float)card.sheets, tallRows, tallRows > 0.0f ? 1.0f / tallRows : 0.0f };
-	float const firstSheet[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	float const firstSheet[4] = { 0.0f, 0.0f, 0.0f, 0.0f }, noLabel[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	seam.ScreenConstants(0, size, 1);
 	seam.ScreenConstants(kTallRegister, tall, 1);
 	seam.ScreenConstants(5, check, 1);
+	seam.ScreenConstants(8, noLabel, 1);   // (c8: no number written, but on a sheet's panel)
 
 	// THE WATER'S SHEETS, EVERY ONE (fluid_minimap.h): with more than one sheet on the card, each sheet is a panel of its own, the first to the last in reading
-	// order, inside the rectangle the first sheet and the second beside it took (two maps' width and the 8 pixels between them, held to the screen; one map's
-	// height), each panel as large as they all fit. Each is the sheet's water the same way (its depth by intensity, on its own cells), so the water under a
+	// order, inside the box asked (-renderminimapsize=, above), or else the rectangle the first sheet and the second beside it took (two maps' width and the 8
+	// pixels between them, held to the screen; one map's height), each panel as large as they all fit. Each is the sheet's water the same way (its depth by intensity, on its own cells), so the water under a
 	// bridge, in a room or on a lower storey can be seen from above; its number is written on it, and the yellow dot is on the panel of the sheet the eye is in
 	// (the look under the water's own ask: water_under_cover.h AvPxPlaceAsk_OfABody; none known: the first). The snow's map, and water on one sheet, is the one panel
 	AvPxFluidMinimap grid;
-	int const gridWidth = std::min(2 * (int)width + 8, (int)screen.Width - 32);
-	bool const gridded = waterView && withCard && card.sheets > 1 && AvPxFluidMinimap_Lay(16, 16, gridWidth, (int)height, card.cellsX, card.cellsZ, card.sheets, 8, &grid);
+	int const gridWidth = sized ? boxWidth : std::min(2 * (int)width + 8, (int)screen.Width - 32), gridHeight = sized ? boxHeight : (int)height;
+	bool const gridded = waterView && withCard && card.sheets > 1 && AvPxFluidMinimap_Lay(16, 16, gridWidth, gridHeight, card.cellsX, card.cellsZ, card.sheets, 8, &grid);
 
 	if (gridded)
 	{
@@ -2065,21 +2077,24 @@ void AvPxSnowCard_DrawCheck()
 			RECT const panelPart = { panel.left, panel.top, panel.right, panel.bottom };
 			float const sheetShown[4] = { (float)s, 0.0f, 0.0f, 0.0f };
 			float const youHere[4] = { you[0], you[1], you[2], s == eyeSheet ? you[3] : 0.0f };
+			float label[4];
+
+			AvPxFluidMinimap_Label(panel, s, label);   // (its number, written by the shader in this same draw: fluid_minimap.h says why not as text)
 
 			seam.ScreenScissorPart(panelPart);
 			seam.ScreenConstants(4, panel.corner, 1);
 			seam.ScreenConstants(6, youHere, 1);
 			seam.ScreenConstants(7, sheetShown, 1);
+			seam.ScreenConstants(8, label, 1);
 			seam.ScreenPicture(0, card.state);
 			seam.ScreenPicture(1, card.state);
 			seam.ScreenPicture(2, card.cells);
 			seam.ScreenRectangle();
 			seam.ScreenStopReading(3);
-			// (the letters go on the screen's list, drawn with the HUD after the world, so over the panel)
-			Font_DrawText(std::to_string(s), (uint32_t)panel.left + 3u, (uint32_t)panel.top + 2u, RCOLOR_XRGB(255, 255, 255), kFontSmall);
 		}
 
 		seam.ScreenConstants(7, firstSheet, 1);
+		seam.ScreenConstants(8, noLabel, 1);
 	}
 	else
 	{
