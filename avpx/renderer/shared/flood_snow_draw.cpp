@@ -3884,7 +3884,7 @@ void AvPxFloodSnow_DrawOnCard()
 				if (water)
 				{
 					// ON A WATER LEVEL THE ONE SURFACE IS THE ONLY WATER. With the cut put off (a developer's view key can, while the level plays) or the surface not on the
-					// card (not made, refused by a cap, or the card would not take it), no water is drawn here, and never the map's own older ground below; said once, with why
+					// card, no water is drawn here, and never the map's own older ground below; said once, with which cause
 					if (!byCut)
 					{
 						static bool toldNoWater = false;
@@ -3892,8 +3892,18 @@ void AvPxFloodSnow_DrawOnCard()
 						if (!toldNoWater)
 						{
 							toldNoWater = true;
-							LogString(std::string("AvPx water surface: no water is drawn: ") + (!AvPxSnowCover_Cut() ? "the cut is put off, and the one surface is the cut's"
-								: (!waterSurfaceLayer.made ? "the one surface is not on the card (not made, refused by a cap, or the card would not take it)" : "the one surface is not on the card for this cut")) + " (said once)");
+							// (which cause, by what the drawing knows: the source hands over no surface when none was made or it failed the source's whole check
+							// (flood_snow_source.cpp); one handed over can fail the drawing's own check (MakeLayers), or the card can refuse its buffers; else it is on
+							// the card for another cut)
+							bool const drawingRefuses = source->waterSurface && (source->waterSurfaceCorners < 3 || source->waterSurfaceCorners > FloodSnow::Grid().groundVertices
+								|| source->waterSurfaceIndexCount > FloodSnow::Grid().groundIndices);
+							char const *const why = !AvPxSnowCover_Cut() ? "the cut is put off, and the one surface is the cut's"
+								: !source->snow ? "the build-up's snow layer is off, and the one surface is drawn only with it"
+								: !source->waterSurface ? "the one surface was not made, or was refused whole on its way to the drawing (flood_snow_source.cpp)"
+								: drawingRefuses ? "the one surface is refused by the drawing's own check (fewer than three corners, or past its caps on corners or indices)"
+								: !waterSurfaceLayer.made ? "the card would not take the one surface (its buffers could not be made or filled)"
+								: "the one surface is on the card for another cut";
+							LogString(std::string("AvPx water surface: no water is drawn: ") + why + " (said once)");
 						}
 
 						break;   // (no water is drawn: the cut is off, or the surface is not on the card)

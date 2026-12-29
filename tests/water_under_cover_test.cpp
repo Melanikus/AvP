@@ -1338,6 +1338,14 @@ int main()
 			"SOURCE: and on a water level the pass draws the surface, or nothing, and ends before the cut ground's draw and the map's own ground's");
 		Check(noWaterAt != std::string::npos && noWaterAt < waterEnd && draw.find("LogString(std::string(\"AvPx water surface: no water is drawn: \")", waterAt) < noWaterAt,
 			"SOURCE: with the cut off or the surface not on the card, a water level draws no water at all (never the map's own older ground), and says why once");
+		auto const saysBeforeTheBreak = [&](char const *words) { size_t const at = waterAt == std::string::npos ? std::string::npos : draw.find(words, waterAt); return at != std::string::npos && at < noWaterAt; };
+
+		Check(saysBeforeTheBreak("\"the cut is put off, and the one surface is the cut's\"") && saysBeforeTheBreak("\"the build-up's snow layer is off, and the one surface is drawn only with it\"")
+			&& saysBeforeTheBreak("\"the one surface was not made, or was refused whole on its way to the drawing (flood_snow_source.cpp)\"")
+			&& saysBeforeTheBreak("\"the one surface is refused by the drawing's own check (fewer than three corners, or past its caps on corners or indices)\"")
+			&& saysBeforeTheBreak("\"the card would not take the one surface (its buffers could not be made or filled)\"") && saysBeforeTheBreak("\"the one surface is on the card for another cut\"")
+			&& draw.find("not made, refused by a cap, or the card would not take it") == std::string::npos,
+			"SOURCE: and the once-said reason names which cause, by what the drawing knows: the cut off, no snow layer, no surface handed over, refused by the drawing's own check, refused by the card, or on the card for another cut");
 		Check(draw.find("\t// THE ONE WATER SURFACE ON THE CARD, OF ITS OWN") != std::string::npos && draw.find("surfaceWinding = surfaceMade ? FloodSnow::GroundWinding(surface.corners.data(), surface.corners.size(), surface.indices.data(), surface.indices.size()) : 0.0f;") != std::string::npos
 			&& draw.find("\t\t\tgroundWinding = surfaceWinding;") != std::string::npos,
 			"SOURCE: the surface's layer is made outside the cut ground's (none is built on a water level), and on a water level its own triangles' winding culls the pass, as the cut ground's did");
