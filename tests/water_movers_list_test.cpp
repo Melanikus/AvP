@@ -67,6 +67,27 @@ static std::string FunctionOf(std::string const &text, char const *firstLine)
 	return end == std::string::npos ? std::string() : text.substr(start, end - start);
 }
 
+// whether a quad's corners lie round a middle (their mean) at (x, z), and span x0..x1, z0..z1 (in any order round it)
+static bool CentreIs(const AvPxMoverQuad &q, double x, double z)
+{
+	return fabs(0.25 * (q.x[0] + q.x[1] + q.x[2] + q.x[3]) - x) < 1e-6 && fabs(0.25 * (q.z[0] + q.z[1] + q.z[2] + q.z[3]) - z) < 1e-6;
+}
+
+static bool SpanIs(const AvPxMoverQuad &q, double x0, double x1, double z0, double z1)
+{
+	double lowX = q.x[0], highX = q.x[0], lowZ = q.z[0], highZ = q.z[0];
+
+	for (int i = 1; i < 4; i++)
+	{
+		lowX = q.x[i] < lowX ? q.x[i] : lowX;
+		highX = q.x[i] > highX ? q.x[i] : highX;
+		lowZ = q.z[i] < lowZ ? q.z[i] : lowZ;
+		highZ = q.z[i] > highZ ? q.z[i] : highZ;
+	}
+
+	return fabs(lowX - x0) < 1e-6 && fabs(highX - x1) < 1e-6 && fabs(lowZ - z0) < 1e-6 && fabs(highZ - z1) < 1e-6;
+}
+
 // a face of four corners from its x, y, z
 static AvPxMoverFace FaceOf(double const x[4], double const y[4], double const z[4])
 {
@@ -219,10 +240,17 @@ int main()
 
 		// a sloped panel 4 m along x, leaning 2 m across z from its foot (y 0) to its crest (y -2500): wider than a cell, so its own corners at their own heights
 		double const wideX[4] = { 0.0, 4000.0, 4000.0, 0.0 }, wideY[4] = { 0.0, 0.0, -2500.0, -2500.0 }, wideZ[4] = { 0.0, 0.0, 2000.0, 2000.0 };
-		AvPxMoverQuad quads[3];
+		AvPxMoverQuad quads[4];
 
-		Check(AvPxMovers_FaceAsQuads(FaceOf(wideX, wideY, wideZ), 1000.0, quads) == 1 && quads[0].y[0] == 0.0 && quads[0].y[2] == -2500.0 && quads[0].z[2] == 2000.0,
-			"a sloped panel wider than a cell seen from above: one quad, its own corners, each at its own height (the water climbs the slope)");
+		Check(AvPxMovers_FaceAsQuads(FaceOf(wideX, wideY, wideZ), 1000.0, quads) == 2 && quads[0].y[0] == 0.0 && quads[0].y[2] == -2500.0 && quads[0].z[2] == 2000.0,
+			"a sloped panel wider than a cell seen from above: its own corners, each at its own height (the water climbs the slope), and its crest");
+		Check(quads[1].y[0] == -2500.0 && quads[1].y[1] == -2500.0 && quads[1].y[2] == -2500.0 && quads[1].y[3] == -2500.0 && CentreIs(quads[1], 2000.0, 2000.0)
+			&& SpanIs(quads[1], -500.0, 4500.0, 1500.0, 2500.0),
+			"ITS CREST: a band a cell wide along its highest edge (z 2000, x 0 to 4000), flat at the crest: ground where the cell middles miss it");
+
+		double const levelY[4] = { -800.0, -800.0, -800.0, -800.0 };
+
+		Check(AvPxMovers_FaceAsQuads(FaceOf(wideX, levelY, wideZ), 1000.0, quads) == 1, "a level face: its own corners only, no crest band (a band would add a lip round a platform)");
 
 		// the same panel leaning only 300 mm across: narrower than a cell, so a band along its long axis at its crest
 		double const thinZ[4] = { 0.0, 0.0, 300.0, 300.0 };
@@ -242,9 +270,19 @@ int main()
 			eight.y[i] = -100.0 * i;
 		}
 
-		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 3 && quads[2].y[3] == -700.0 && quads[1].y[0] == 0.0, "a face of eight corners: three quads fanned from its first corner");
+		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 4 && quads[2].y[3] == -700.0 && quads[1].y[0] == 0.0 && quads[3].y[0] == -700.0 && quads[3].y[2] == -700.0
+			&& CentreIs(quads[3], 0.5 * (eight.x[7] + eight.x[6]), 0.5 * (eight.z[7] + eight.z[6])),
+			"a face of eight corners: three quads fanned from its first corner, and a crest band from its highest corner (the eighth) toward its higher neighbour");
+		AvPxMoverFace triangle;
+
+		triangle.corners = 3;
+		triangle.x[0] = 0.0; triangle.y[0] = 0.0; triangle.z[0] = 0.0;
+		triangle.x[1] = 4000.0; triangle.y[1] = -100.0; triangle.z[1] = 0.0;
+		triangle.x[2] = 0.0; triangle.y[2] = -200.0; triangle.z[2] = 4000.0;
+		Check(AvPxMovers_FaceAsQuads(triangle, 1000.0, quads) == 2 && quads[0].y[3] == quads[0].y[2] && quads[0].x[3] == 0.0 && quads[0].z[3] == 4000.0 && quads[1].y[0] == -200.0
+			&& CentreIs(quads[1], 2000.0, 2000.0), "a sloped triangle wider than a cell: one quad, its last corner repeated, and its crest from its highest corner toward the higher neighbour");
 		eight.corners = 3;
-		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 1 && quads[0].y[3] == quads[0].y[2], "a triangle: one quad, its last corner repeated");
+		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 1 && quads[0].y[0] == -200.0 && quads[0].y[3] == -200.0, "a triangle narrower than a cell (878 mm across its long axis): one band, flat at its highest corner");
 		eight.y[1] = std::nan("");
 		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 0, "a corner that is no number: no quad");
 		eight.y[1] = 0.0;
@@ -255,7 +293,7 @@ int main()
 		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
 
 		Check(Has(FunctionOf(half, "static void PlaceAll(std::string *each)"), "\tMakeQuads();") && Has(half, "AvPxBuildUp_FloorAndCoverAt(x, lowest, z, kAvPxMoverGroundFoot, &floorY, &hasCover, &coverY) && AvPxMovers_IsGround(lowest, floorY, hasCover, coverY)")
-			&& Has(half, "const std::vector<AvPxMoverQuad> &AvPxMovers_Quads()\n{\n\treturn quads;\n}") && Has(half, "quads.reserve(3 * faces);"),
+			&& Has(half, "const std::vector<AvPxMoverQuad> &AvPxMovers_Quads()\n{\n\treturn quads;\n}") && Has(half, "quads.reserve(4 * faces);"),
 			"SOURCE: each frame the ground is made from the frame's feet and lying faces, each tested on the floor and the cover under it, into a list sized at the start");
 		Check(Has(FunctionOf(buildUp, "bool AvPxBuildUp_FloorAndCoverAt("), "AvPxBuildUp_FloorSheets(&sheets, &has, &sheetY, &sky)"), "SOURCE: the floor and the cover are read from every sheet's floors of the cell");
 	}
