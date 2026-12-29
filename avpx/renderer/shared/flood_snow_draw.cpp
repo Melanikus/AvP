@@ -1769,7 +1769,10 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 			bool worked = false;
 			FloodSnow::SnowCellFloors &cf = mb.cellFloors;
 
-			if (!cf.made || cf.cellsX != m.cellsX || cf.cellsZ != m.cellsZ || cf.originX != m.originX || cf.originZ != m.originZ || cf.floorCount != source->floorCount)
+			// ON A WATER LEVEL THIS GROUND IS NOT BUILT: the one water surface is the level's only water, and nothing draws this ground there (the ground pass draws
+			// the surface or nothing, and the flood's own pass is the snow's)
+			if (!AvPxCardWater_On() && (!cf.made || cf.cellsX != m.cellsX || cf.cellsZ != m.cellsZ || cf.originX != m.originX || cf.originZ != m.originZ
+				|| cf.floorCount != source->floorCount))
 			{
 				FloodSnow::MakeSnowCellFloors(m, source->floors, source->floorCount, &cf);
 				FloodSnow::SnowMesh ground;
@@ -3400,7 +3403,9 @@ void AvPxFloodSnow_DrawOnCard()
 		any = any || m.second.flood.used > 2 || m.second.snow.used > 2;
 	}
 
-	any = any || strips.used > 2 || wallSnow.used > 2;
+	// (a water level goes on whatever is made: its water is the one surface, which the ground pass draws or says once why it cannot; the map's own ground is not
+	// built for water, so its corners count none there)
+	any = any || strips.used > 2 || wallSnow.used > 2 || AvPxCardWater_On();
 
 	if (!any)
 	{

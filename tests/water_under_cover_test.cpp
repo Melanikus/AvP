@@ -1282,6 +1282,10 @@ int main()
 		}
 		Check(draw.find("those frames drew the grounds a sheet") == std::string::npos && draw.find("\"those frames drew no water; said once)\"") != std::string::npos,
 			"SOURCE: the one surface's waiting line says what those frames drew (no water: nothing else of it is drawn), with no switch");
+		Check(draw.find("\t\t\tif (!AvPxCardWater_On() && (!cf.made || cf.cellsX != m.cellsX") != std::string::npos,
+			"SOURCE: on a water level the map's own 1 m ground is not built (nothing draws it there: the one surface is the level's water)");
+		Check(draw.find("\tany = any || strips.used > 2 || wallSnow.used > 2 || AvPxCardWater_On();") != std::string::npos,
+			"SOURCE: and a water level still goes on to the ground pass, which draws the one surface or says once why it cannot");
 
 		size_t const word = start.find("\t\tif (devSwitch(\"-rendercardtwogrounds\"))\n\t\t{\n\t\t\tAvPxCardTwoGrounds_Asked() = true;\n\t\t\tLogString(");
 		size_t const gone = start.find("\t\tif (CommandLineFindSwitch(command_line, \"-rendercardfloors\"))\n\t\t{\n\t\t\tLogString(");
