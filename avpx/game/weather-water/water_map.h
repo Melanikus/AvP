@@ -74,7 +74,7 @@ namespace WaterMap
 		std::vector<int32_t> falls;         // the falls of their own: the high place, then the low
 		std::vector<float> width;           // the share of its side each way has, laid as the table (place x 4 + side): 0 where the place has no way on that side,
 		                                    // else a third, two thirds or 1 (AvPxUnderCover_OfThreeLines); a fall of its own is written at its high place's side
-		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (today's second ground), or -1
+		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (the two grounds' second ground), or -1
 		std::vector<std::vector<float> > real;   // a sheet each: every floor's real height, without the water's unevenness
 		std::vector<int> underPolygons;      // the level's polygons that hold a place on a sheet after the first, each once: with the floors they join the floors the
 		                                    // cut cuts, so a floor that is no cell's second ground (a third floor, a deeper one) has pieces for its sheet's mesh too

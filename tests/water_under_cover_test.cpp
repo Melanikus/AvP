@@ -1302,6 +1302,14 @@ int main()
 			&& map.find("LogString(\"AvPx floors: what each sheet holds: \"") != std::string::npos && map.find("LogString(\"AvPx floors: the two grounds' \" + std::to_string(notKept)") != std::string::npos
 			&& map.find("LogString(\"AvPx floors: the table of neighbours over the sheets has \"") != std::string::npos,
 			"SOURCE: the floors' lines say what each counts, and none says the floors are not used: they are, on every water level");
+		{
+			size_t const tellAt = map.find("\tvoid TellFloors("), findAt = map.find("\tvoid FindUnderCover(");
+			size_t const headAt = tellAt == std::string::npos ? std::string::npos : map.rfind("\n\n", tellAt);
+			std::string const tell = (headAt != std::string::npos && findAt != std::string::npos && headAt < findAt) ? map.substr(headAt, findAt - headAt) : std::string();
+
+			Check(!tell.empty() && tell.find("NOTHING IS CHANGED BY THIS YET") == std::string::npos && tell.find("today's") == std::string::npos && tell.find("TODAY'S") == std::string::npos,
+				"SOURCE: TellFloors, its words and its log say what it does on every water level, and name the two grounds as such (nothing there is 'today's')");
+		}
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

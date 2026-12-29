@@ -691,11 +691,13 @@ namespace
 	// none; uneven: the water's own small unevenness of each cell's ground (the card adds it to the ground it sends)
 	// The map keeps which cells have a second ground and its height (m.under, m.underY: the ground's mesh under cover is laid by them); *secondPolygon gets, per
 	// cell, the level's polygon the second ground lies on (-1 for none), for the caller to list those floors
-	// SHEETS BY FLOORS, COUNTED (water_floor_sheets.h says what and why). NOTHING IS CHANGED BY THIS YET: the card still steps its two sheets, made above. At the level's start the floors of every cell are found (all of
-	// them, not the highest alone), given their parts and their sheets, and the table of neighbours is made over them; the log then says what a level's own
-	// floors come to (the parts, the sheets and how many cells each holds, the tallest stack, what is cut and what is left out) and how the new table stands
-	// against today's: of today's pairs, how many the new table has too. With the probe's place given (-dev -rendersnowprobe=x,z) it also says the stack of
-	// floors there, each with its sheet and its four partners. has1, second, today: the second ground and the table as they are made today
+	// SHEETS BY FLOORS (water_floor_sheets.h says what and why), made at the start of every water level but the older two grounds' (-dev -rendercardtwogrounds):
+	// the floors of every cell are found (all of them, not the highest alone), given their parts and their sheets, the table of neighbours is made over them,
+	// and they are kept (floorsKept) for the card's lists and the drawing. The log says what a level's own floors come to (the parts, the sheets and how many
+	// cells each holds, the tallest stack, what is cut and what is left out), what the kept lists hold, and how the floors' table stands against the two
+	// grounds' table: of the two grounds' pairs, how many the floors' table has too. With the probe's place given (-dev -rendersnowprobe=x,z) it also says the
+	// stack of floors there, each with its sheet and its four partners. has1, second, today: the second ground and the table of the two grounds, as the
+	// under-cover pass made them just before
 	void TellFloors(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder,
 		std::vector<float> const &firstFaceY, AvPxBuildUpModule const &m, std::vector<float> const &uneven, double limit, std::vector<uint8_t> const &has1,
 		std::vector<float> const &second, AvPxUnderCoverLinks const &today)
@@ -976,7 +978,7 @@ namespace
 			LogString("AvPx floors: what each sheet holds: " + sheetsSaid + ". The last sheet's largest parts: " + (lastSaid.empty() ? std::string("none") : lastSaid));
 		}
 
-		// THE TABLE OVER THOSE SHEETS, and today's pairs looked for in it
+		// THE TABLE OVER THOSE SHEETS, and the two grounds' pairs looked for in it
 		AvPxUnderCoverFloors floors;
 		std::vector<std::vector<float> > real((size_t)made.sheets, std::vector<float>(cells, 0.0f));   // the grounds themselves, without the water's unevenness: where a wall is looked for
 
@@ -1248,7 +1250,7 @@ namespace
 				+ " B a cell (" + std::to_string(cells) + " cells, " + std::to_string(made.sheets) + " sheets)");
 		}
 
-		// (today's place, sheet 0 the first face and sheet 1 the second ground, as the place it is by floors; -1 when it has none)
+		// (a place of the two grounds', sheet 0 the first face and sheet 1 the second ground, as the place it is by floors; -1 when it has none)
 		auto byFloorsPlaceOf = [&](int32_t todaysPlace)
 		{
 			size_t const cell = (size_t)todaysPlace % cells;
@@ -1258,14 +1260,14 @@ namespace
 			return s >= 0 ? (long long)((size_t)s * cells + cell) : -1LL;
 		};
 		long long todays = 0, kept = 0, notKept = 0, pairsByFloors = 0;
-		// WHY A PAIR OF TODAY'S IS NOT IN THE NEW TABLE, each such pair under one reason, by today's kind of pair (0 both first faces, 1 both second grounds, 2 one of each):
+		// WHY A PAIR OF THE TWO GROUNDS' IS NOT IN THE FLOORS' TABLE, each such pair under one reason, by its kind of pair (0 both first faces, 1 both second grounds, 2 one of each):
 		//   0 an end of it has no floor on any sheet now; 1 it is a fall of its own now (one way); 2 that side now passes to another floor of the SAME cell;
 		//   3 that side now passes to another cell; 4 that side has no partner now (a wall found between, or a fall refused)
 		long long lost[3][5] = {};
-		// of reason 2: the floor that side passes to now is one today's table does not have at all (neither that cell's first face nor its second ground: a
-		// third floor or a deeper one, which only the floors know), and it lies nearer in height than today's partner did
+		// of reason 2: the floor that side passes to now is one the two grounds' table does not have at all (neither that cell's first face nor its second ground: a
+		// third floor or a deeper one, which only the floors know), and it lies nearer in height than the two grounds' partner did
 		long long toAFloorTodayHasNot = 0, nearerThanTodays = 0;
-		// of reason 4: the other end's side is taken now (by another floor of this cell: a way in that today's table did not make)
+		// of reason 4: the other end's side is taken now (by another floor of this cell: a way in that the two grounds' table did not make)
 		long long otherEndTaken = 0;
 		std::string lostSaid;
 		int lostExamples = 0;
@@ -1330,7 +1332,7 @@ namespace
 
 						toAFloorTodayHasNot += todayHasIt ? 0 : 1;
 						nearerThanTodays += std::fabs(yNow - yA) < std::fabs(yTodays - yA) ? 1 : 0;
-						nowSaid = ", now to that cell's floor at y " + std::to_string((long long)std::lround(yNow)) + (todayHasIt ? " (one today's table has)" : " (one today's table has not)");
+						nowSaid = ", now to that cell's floor at y " + std::to_string((long long)std::lround(yNow)) + (todayHasIt ? " (one the two grounds' table has)" : " (one the two grounds' table has not)");
 					}
 					else if (why == 4 && byFloors.next[(size_t)b * 4u + (size_t)AvPxUnderCover_Back(side)] != kAvPxUnderCoverNone)
 					{
