@@ -333,9 +333,6 @@ namespace
 	// THE CUT'S GROUND on the card (snow_cover.h; the source's cutGround, made once at load), indexed, put there again when its version moves
 	LayerBuffer cutGroundLayer;
 	unsigned cutGroundOnCard = 0xFFFFFFFFu;
-	// THE GROUND UNDER COVER on the card (water; the source's underGround, made with the cut's): the second sheet's ground, put there again when the cut's version moves
-	LayerBuffer underGroundLayer;
-	unsigned underGroundOnCard = 0xFFFFFFFFu;
 	// THE ONE WATER SURFACE (flood_snow_view.h FloodSnowSource waterSurface): every floor of the level in one mesh, and beside its corners, as a second
 	// stream, what each reads of the water's field (FloodSnowWaterCorner). Made on the card with the cut's ground and at its version
 	LayerBuffer waterSurfaceLayer;
@@ -565,8 +562,6 @@ namespace
 		skyVolumesOnCard = 0xFFFFFFFFu;
 		Release(cutGroundLayer);
 		cutGroundOnCard = 0xFFFFFFFFu;
-		Release(underGroundLayer);
-		underGroundOnCard = 0xFFFFFFFFu;
 		Release(waterSurfaceLayer);
 
 		if (waterSurfaceRecords)
@@ -1251,21 +1246,6 @@ namespace
 		}
 	}
 
-	// ONE RANGE of an indexed layer: indexCount indices from firstIndex (the water's later sheets share one layer, a range each). Nothing is drawn for a layer that is not indexed or a range outside it
-	void DrawRange(LPDIRECT3DDEVICE9 device, LayerBuffer const &b, unsigned firstIndex, unsigned indexCount)
-	{
-		if (!b.buffer || b.used < 3 || !b.indices || indexCount < 3 || indexCount % 3 != 0 || firstIndex > b.indexUsed || indexCount > b.indexUsed - firstIndex)
-		{
-			return;
-		}
-
-		if (SUCCEEDED(device->SetStreamSource(0, b.buffer, 0, sizeof(FloodSnowCorner))) && SUCCEEDED(device->SetIndices(b.indices)))
-		{
-			device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, b.used, firstIndex, indexCount / 3);
-			cornersDrawn += indexCount;
-		}
-	}
-
 	long long TrianglesOf(LayerBuffer const &b)
 	{
 		return !b.buffer || b.used < 3 ? 0 : (b.indices && b.indexUsed >= 3 ? (long long)(b.indexUsed / 3) : (long long)(b.used / 3));
@@ -1892,28 +1872,6 @@ static bool MakeLayers(LPDIRECT3DDEVICE9 device, FloodSnowSource const *source, 
 			cutGroundOnCard = source->cutGroundVersion;
 			groundWinding = FloodSnow::GroundWinding(mesh.corners.data(), mesh.corners.size(), mesh.indices.data(), mesh.indices.size());
 			TellEdgeDistances(mesh);
-		}
-
-		// THE GROUND UNDER COVER (water), the same way and under the same checks; with none this level the layer is let go
-		bool const haveUnder = source->underGround && source->underGroundIndices && source->underGroundCorners >= 3 && source->underGroundCorners <= FloodSnow::Grid().groundVertices
-			&& source->underGroundIndexCount >= 3 && source->underGroundIndexCount % 3 == 0 && source->underGroundIndexCount <= FloodSnow::Grid().groundIndices
-			&& source->underSheets && source->underSheetCount >= 2;   // (and the later sheets' ranges of it: one layer holds them all, each drawn by its own)
-
-		if (underGroundOnCard != source->cutGroundVersion || (haveUnder && !underGroundLayer.made))
-		{
-			if (haveUnder)
-			{
-				FloodSnow::SnowMesh under;
-				under.corners.assign(source->underGround, source->underGround + source->underGroundCorners);
-				under.indices.assign(source->underGroundIndices, source->underGroundIndices + source->underGroundIndexCount);
-				failed = !FillIndexed(device, underGroundLayer, under) || failed;
-			}
-			else
-			{
-				Release(underGroundLayer);
-			}
-
-			underGroundOnCard = source->cutGroundVersion;
 		}
 	}
 	else
@@ -3973,66 +3931,7 @@ void AvPxFloodSnow_DrawOnCard()
 
 				if (byCut)
 				{
-					// (a developer's word draws one sheet's water alone: card_material.h AvPxCardView_OnlySheet; only with water, never the snow)
-					int const onlySheet = water ? AvPxCardView_OnlySheet() : -1;
-
-					if (onlySheet < 0 || onlySheet == 0)
-					{
-						Draw(device, cutGroundLayer);   // the cut's one ground for the whole level, on the level's map (the first)
-					}
-
-					// THE GROUND UNDER COVER (water under cover: water_under_cover.h), right after it and through the same shaders: the second sheet's ground with the SAME THREE
-					// PICTURES (the tall picture, water_tall.h: its depth at the pixels' stage 3 and the corners' third sampler, its cells at stage 4 and the fourth, its flux at stage 5)
-					// read from the SECOND SHEET's rows: CardRows.y is its first row (the map's cells along z + 1). The same place on the map names the same cell in each sheet.
-					// THE BODIES' WAVES ARE THE SAME PICTURE FOR BOTH SHEETS (2026-12-23). Until now the ground under cover was drawn with no waves
-					// (their place's size sent 0), so wherever the two sheets meet the open sheet's edge rose and fell with every wave and the covered sheet's stayed:
-					// the surface tore along the line whenever a body moved nearby. The picture is one, laid round the player by the world's x and z, so a corner of
-					// either sheet on the line reads the same rise: the stage and the two constants are left as the first sheet's draw set them. (The waves themselves
-					// are still made from the first sheet's water alone: a body walking under cover makes none yet.)
-					// EACH LATER SHEET, by its range of the one layer, with ITS rows of the tall picture: the sheet's first row is water_tall.h's, and it is drawn only when the card has that
-					// sheet this frame (its pictures are as tall as the sheets lie) and the picture is tall enough for it
-					static bool toldUnder[kAvPxTallMostSheets] = {};
-					int const sheetsReady = AvPxSnowCard_SheetsReady();
-
-					for (int sheet = 1; water && depthFromCard && underGroundLayer.made && underGroundLayer.used >= 3 && underGroundOnCard == source->cutGroundVersion && source->underSheets
-						&& sheet < source->underSheetCount && sheet < kAvPxTallMostSheets; sheet++)
-					{
-						int const firstRow = AvPxTall_FirstRow(view.cellsZ, sheetsReady, sheet);
-						FloodSnowSheetRange const range = source->underSheets[sheet];
-
-						if (!(onlySheet < 0 || onlySheet == sheet) || range.indexCount < 3 || sheetsReady <= sheet || !groundCells || firstRow < 0 || cardRowsAll < firstRow + view.cellsZ)
-						{
-							continue;
-						}
-
-						float const underCardRows[4] = { (float)view.cellsZ, (float)firstRow, cardRows[2], cardRows[3] };
-						IDirect3DTexture9 *const underFlux = groundFlux;
-						float const underFluxLook[4] = { underFlux ? 1.0f : 0.0f, fluxLook[1], fluxLook[2], 0.0f };
-
-						device->SetVertexShaderConstantF(20, underCardRows, 1);
-						device->SetPixelShaderConstantF(31, underCardRows, 1);
-						device->SetPixelShaderConstantF(10, underFluxLook, 1);
-						// (the depth read's rule for a floor standing over its cell's ground: snowPools.fxh ReadCardDepthOnGround, use 2: under cover a cell's
-						// other floors are laid too, and a rail's top is wet only by what stands over it)
-						float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };
-						device->SetVertexShaderConstantF(13, underGroundRead, 1);
-						device->SetPixelShaderConstantF(8, underGroundRead, 1);
-						DrawRange(device, underGroundLayer, range.firstIndex, range.indexCount);
-						device->SetVertexShaderConstantF(13, groundRead, 1);
-						device->SetPixelShaderConstantF(8, groundRead, 1);
-						// (put back for whatever the ground's shader draws next with these: the first sheet's rows; the pictures are the same ones)
-						device->SetVertexShaderConstantF(20, cardRows, 1);
-						device->SetPixelShaderConstantF(31, cardRows, 1);
-						device->SetPixelShaderConstantF(10, fluxLook, 1);
-
-						if (!toldUnder[sheet])
-						{
-							toldUnder[sheet] = true;
-							LogString(std::string("AvPx under cover: the ") + (sheet == 1 ? std::string("second sheet's") : "sheet number " + std::to_string(sheet + 1) + "'s") + " ground is drawn (" + std::to_string(range.indexCount / 3)
-								+ " triangles), reading the tall picture's " + (sheet == 1 ? std::string("second") : "number " + std::to_string(sheet + 1)) + " sheet: its depth, cells"
-								+ std::string(underFlux ? " and flux" : " (no flux: all still)") + " (said once)");
-						}
-					}
+					Draw(device, cutGroundLayer);   // the cut's one ground for the whole level, on the level's map (the first)
 					TellPassOnce(kSnowPassGround, TrianglesOf(cutGroundLayer), std::string("the CUT's one mesh (each corner's exact distance to the edge); its depth from ") +
 						(depthFromCard ? "the card's own picture" : "the 1 m map's open cells") + "; its prints from " + (cardTrail ? "the card's" : "the processor's trail map") +
 						"; its light from the 1 m map (blue)");

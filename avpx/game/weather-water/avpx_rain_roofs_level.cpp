@@ -22,8 +22,8 @@
 #include "water_corner_places.h"   // THE ONE WATER SURFACE: the places a corner reads, through the table of neighbours
 #include "water_faces.h"   // and its falls: rows of the same mesh hung from its brinks, and the way out of every face
 #include "water_tall.h"   // a place's name on the card
-#include "card_material.h"   // AvPxCardView_OnlySheet: the one-sheet test word, the one way the later sheets' grounds are drawn beside the one surface
-#include "water_cover_area.h"   // WATER UNDER COVER: the cut's pieces shared out between the water's two grounds
+#include "water_under_cover.h"   // AvPxUnderCover_Landings: the landings of the card's falls of their own, checked before the card runs them
+#include "card_material.h"   // AvPxCardWater_On: whether the card's material is water
 
 #include "platform_time.h"   // Platform_Ticks: the log's time
 
@@ -437,9 +437,8 @@ std::vector<uint32_t> AvPxSnowCutIndices;
 unsigned AvPxSnowCutVersion = 0;
 std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;        // every rim of that ground: the floors' own ends over a drop and the cover edges (segment, the way out, the floor)
 std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;  // only the cover edges
-std::vector<FloodSnowCorner> AvPxWaterUnderCorners;        // WATER UNDER COVER (snow_area.h says what these three are)
-std::vector<uint32_t> AvPxWaterUnderIndices;
-std::vector<AvPxWaterSheetRange> AvPxWaterUnderRanges;   // where each later sheet's indices lie in that list (sheet 0's is none)
+// ALWAYS EMPTY since the covered split went (the stretches where the water's two grounds met): the snow's outline below and TellSnowBreaks still read it, and
+// are not edited while the snow's code is held as it is; the list and those two readings go when the snow's code may be touched
 std::vector<FloodSnow::SnowWallFoot> AvPxWaterCoverLines;
 std::vector<FloodSnowCorner> AvPxWaterSurfaceCorners;       // THE ONE WATER SURFACE (snow_area.h says what these three are)
 std::vector<uint32_t> AvPxWaterSurfaceIndices;
@@ -912,8 +911,8 @@ static std::string MeshFingerprintLine(char const *which, int map, FloodSnow::Sn
 		+ " triangles, fingerprint " + hex;
 }
 
-// THE ONE WATER SURFACE. The water's ground was a mesh a sheet (below: the cut's open pieces and its covered pieces shared out between them by
-// cells), so wherever a floor went from under the sky in under a roof the drawing changed mesh. Here it is made as ONE mesh:
+// THE ONE WATER SURFACE: a water level's water, made as ONE mesh, so that where a floor goes from under the sky in under a roof the drawing does not change
+// mesh:
 //   - every floor is laid WHOLE, from its own outline: for water the ground is the floor, whether the sky reaches it or not, so none of the cut's pieces is
 //     used and no cover's line lies inside the mesh. A ceiling's back is left out whole, as before (its water feeds the rooms and is not drawn);
 //   - a cell lays its floors when the water's field has a PLACE in it on any sheet (the builder's own rule asks for ground under the sky in the cell or
@@ -927,8 +926,8 @@ static std::string MeshFingerprintLine(char const *which, int map, FloodSnow::Sn
 //     ground the field has no way to hangs none. A sheet of rows hangs from the brink's own corners down to the floor at the place the table names, resting
 //     on the wall under the brink where one stands (the build-up's walk down a wall: AvPxBuildUp_WallDown, the walk the snow's veil runs down). A fall's
 //     row reads the brink's place and that landing's (FloodSnowWaterCorner says how), and every corner carries the way out of the face it is on.
-// Made only when the level's floors are (AvPxBuildUp_FloorSheets); else nothing is made here. When it is made it is what is drawn, by its own shaders
-// (waterSurface.vsh/.psh; flood_snow_draw.cpp), and the later sheets' grounds are not built beside it unless the one-sheet test word asks for them (AvPxSnowCut_Make).
+// Made only when the level's floors are (AvPxBuildUp_FloorSheets); else nothing is made here and no water is drawn. When it is made it is the level's only
+// water, drawn by its own shaders (waterSurface.vsh/.psh; flood_snow_draw.cpp).
 // (ours, 2026-12-24) A wall's top edge this near a brink's corner is the wall under it. A brink is the floor's own end, and the wall under it shares that
 // edge, give or take the level's own slack (a wall's foot is told from 30 mm short of a floor's end to 60 past it: snow_area.h). A named guess until a run
 // has shown the log's count of columns that rest on a wall
@@ -944,7 +943,7 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 	if (!floors || floorCount < 1 || !AvPxBuildUp_FloorSheets(&sheets, &has, &groundY, &sky) || !AvPxBuildUp_FloorNeighbours(&next, &nexts))
 	{
-		return;   // the level's floors are not made: the grounds a sheet are all there is
+		return;   // the level's floors are not made: no water is drawn
 	}
 
 	int64_t const started = Platform_Ticks();
@@ -1626,9 +1625,6 @@ void AvPxSnowCut_Make()
 	AvPxSnowCutIndices.clear();
 	AvPxSnowCutRims.clear();
 	AvPxSnowCutCoverEdges.clear();
-	AvPxWaterUnderCorners.clear();
-	AvPxWaterUnderIndices.clear();
-	AvPxWaterUnderRanges.clear();
 	AvPxWaterCoverLines.clear();
 	AvPxWaterSurfaceCorners.clear();
 	AvPxWaterSurfaceIndices.clear();
@@ -1812,13 +1808,9 @@ void AvPxSnowCut_Make()
 	size_t rimsTotal = 0;
 	size_t listedTotal = 0, laidTotal = 0, laidOnly = 0, laidOnlyFlat = 0, comparedPastCap = 0;   // the cells' two lists (flood_snow_view.h SnowCellFloors), for the log below
 	FloodSnow::SnowFineStats fine;
-	std::vector<uint32_t> underIndices[WaterCover::kMostSheetsSplit];   // the water's later sheets' indices, a sheet at a time (see below)
-	size_t underIndexTotal = 0;
 
-	// THE CUT'S PARTS, TIMED (the start's measure), for the level as a whole: the covered pieces shared out to the water's sheets, the first sheet's ground and
-	// the later sheets' grounds; the one water surface says its own time in its own line. Said after the cut's own line
-	int64_t splitTicks = 0, firstGroundTicks = 0, laterGroundTicks = 0;
-	int laterGroundsBuilt = 0, laterGroundsNotBuilt = 0;
+	// THE CUT'S GROUND, TIMED (the start's measure), for the level as a whole; the one water surface says its own time in its own line. Said after the cut's own line
+	int64_t firstGroundTicks = 0;
 
 	for (int i = 0; i < source->count; i++)
 	{
@@ -1833,144 +1825,6 @@ void AvPxSnowCut_Make()
 		FloodSnow::MakeSnowCellFloors(view, source->floors, source->floorCount, &cells, exactCut);
 		CountLaidOnly(view, source->floors, source->floorCount, cells, &listedTotal, &laidTotal, &laidOnly, &laidOnlyFlat, &comparedPastCap);
 
-		// WATER UNDER COVER (water_cover_area.h). For
-		// water the ground is the WHOLE floor, not only its part under the sky: the cut's covered pieces are shared out, cell by cell, between the first sheet's ground
-		// (with the open pieces: no hole is left under a beam) and the second sheet's (the ground under a deck, a room's floor), and the lines where the two meet are
-		// left out of both outlines, so neither ground's water comes down to its floor there. A level whose map has no second ground still gets the first part. When
-		// the sharing-out is refused (a cap), the ground is the open one, as it was. Snow never comes here: its ground is the cut's own
-		WaterCover::SheetsSplit split;
-		std::vector<FloodSnow::SnowWallFoot> allLines;   // the stretches where the sheets meet
-		bool shared = false;
-
-		if (waterOnTheCard && exactCut)
-		{
-			size_t const cellCount = (size_t)(view.cellsX > 0 ? view.cellsX : 0) * (size_t)(view.cellsZ > 0 ? view.cellsZ : 0);
-			bool const cellsKnown = view.open && view.floor && view.sheets >= 1 && view.sheetHas && view.sheetY && view.sky;   // each cell's ground under the sky, the floor it is, and the water's sheets (the view's)
-			// THE BACKS OF CEILINGS ARE NOT LAID (water_cover_area.h, A FLOOR THAT IS LEFT OUT WHOLE): the floors the build-up found by meeting a one-sided roof from
-			// behind (the drawing's floors are the build-up's, one for one: flood_snow_source.cpp)
-			std::vector<uint8_t> ceilingsBacks((size_t)(source->floorCount > 0 ? source->floorCount : 0), 0);
-
-			for (size_t i = 0; i < ceilingsBacks.size() && i < AvPxBuildUpFloors.size(); i++)
-			{
-				ceilingsBacks[i] = AvPxBuildUp_FloorIsACeilingsBack((int)i) ? 1 : 0;
-			}
-
-			// the lines of every sheet but the first are the stretches where the sheets meet (WATER UNDER COVER: asked for in the sheets' split, handed to every area below)
-			unsigned const laterSheets = view.sheets >= 2 ? (((1u << view.sheets) - 1u) & ~1u) : 0u;
-
-			int64_t const splitFrom = Platform_Ticks();
-
-			shared = cellCount > 0 && cellsKnown && WaterCover::SplitBySheets(source->floors, source->floorCount, area, view.cellsX, view.cellsZ, (float)view.originX, (float)view.originZ, (float)view.cellSize,
-				view.sheets, view.sheetHas, view.sheetY, view.sky, laterSheets, &split, ceilingsBacks.data());
-			splitTicks += Platform_Ticks() - splitFrom;
-
-			if (shared)
-			{
-				// WITH THE PROBE SET (-dev -rendersnowprobe=x,z): what each sheet's mesh is given in the probe's cell and the four beside it: which floor's pieces, where
-				// and how large, so "which sheet draws this floor here" is read from the log and not guessed from a picture. At most six pieces a cell and sheet are
-				// said; the rest are counted
-				if (AvPxSnowProbe().set && view.cellSize > 0)
-				{
-					float const cell = (float)view.cellSize;
-					int const px = (int)floorf((AvPxSnowProbe().x - (float)view.originX) / cell), pz = (int)floorf((AvPxSnowProbe().z - (float)view.originZ) / cell);
-					int const offsets[5][2] = { { 0, 0 }, { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-
-					for (int k = 0; k < 5; k++)
-					{
-						int const cx = px + offsets[k][0], cz = pz + offsets[k][1];
-
-						if (cx < 0 || cz < 0 || cx >= view.cellsX || cz >= view.cellsZ)
-						{
-							continue;
-						}
-
-						float const x0 = (float)view.originX + (float)cx * cell, z0 = (float)view.originZ + (float)cz * cell;
-
-						static FloodSnow::SnowCutArea const noSheet = FloodSnow::SnowCutArea();   // (a map with one sheet says the second's mesh is given nothing, as it always has)
-
-						for (int sheet = 0; sheet < (split.area.size() > 2 ? (int)split.area.size() : 2); sheet++)
-						{
-							FloodSnow::SnowCutArea const &its = (size_t)sheet < split.area.size() ? split.area[(size_t)sheet] : noSheet;
-							std::string said;
-							long long found = 0;
-
-							for (int i = 0; i < source->floorCount && (size_t)i + 1 < its.start.size(); i++)
-							{
-								for (int p = its.start[(size_t)i]; p < its.start[(size_t)i + 1] && p >= 0 && (size_t)p < its.pieces.size(); p++)
-								{
-									FloodSnow::SnowPoly const &q = its.pieces[(size_t)p];
-
-									if (q.n < 3 || q.n > FloodSnow::kMostPoly)
-									{
-										continue;
-									}
-
-									float lowX = q.x[0], highX = q.x[0], lowZ = q.z[0], highZ = q.z[0];
-
-									for (int c = 1; c < q.n; c++)
-									{
-										lowX = fminf(lowX, q.x[c]);
-										highX = fmaxf(highX, q.x[c]);
-										lowZ = fminf(lowZ, q.z[c]);
-										highZ = fmaxf(highZ, q.z[c]);
-									}
-
-									// (by the pieces' boxes: a piece whose box reaches over a millimetre into the cell)
-									if (fminf(highX, x0 + cell) - fmaxf(lowX, x0) > 1.0f && fminf(highZ, z0 + cell) - fmaxf(lowZ, z0) > 1.0f)
-									{
-										if (++found <= 6)
-										{
-											said += "; floor " + std::to_string(i) + " (y " + std::to_string((long long)FloodSnow::FloorPlaneY(source->floors[i], x0 + 0.5f * cell, z0 + 0.5f * cell)) + ") x "
-												+ std::to_string((long long)lowX) + ".." + std::to_string((long long)highX) + " z " + std::to_string((long long)lowZ) + ".." + std::to_string((long long)highZ)
-												+ ", " + std::to_string((long long)(fabsf(SnowArea::AreaOf(q)) * 0.0001f)) + " dm2";
-										}
-									}
-								}
-							}
-
-							LogString("AvPx under cover: the ground by the probe: cell " + std::to_string(cx) + " " + std::to_string(cz) + " (x " + std::to_string((long long)x0) + ".." + std::to_string((long long)(x0 + cell))
-								+ ", z " + std::to_string((long long)z0) + ".." + std::to_string((long long)(z0 + cell)) + "): the " + (sheet == 0 ? std::string("first") : (sheet == 1 ? std::string("second") : "number " + std::to_string(sheet + 1))) + " sheet's mesh is given "
-								+ std::to_string(found) + " pieces that reach into it" + said);
-						}
-					}
-				}
-
-				// the stretches where the sheets meet: the lines of every sheet but the first, one after the other (the cut's own wall feet come first in each area's feet)
-				for (size_t sheet = 1; sheet < split.lines.size(); sheet++)
-				{
-					allLines.insert(allLines.end(), split.lines[sheet].begin(), split.lines[sheet].end());
-				}
-
-				AvPxWaterCoverLines.insert(AvPxWaterCoverLines.end(), allLines.begin(), allLines.end());
-
-				// (with the walls' feet switched off, -rendersnowwallfoot, only the stretches are kept as feet: the switch still decides the real walls)
-				for (FloodSnow::SnowCutArea &sheetArea : split.area)
-				{
-					if (!AvPxSnowWallFoot_Keep())
-					{
-						sheetArea.walls.clear();
-					}
-
-					sheetArea.walls.insert(sheetArea.walls.end(), allLines.begin(), allLines.end());
-				}
-			}
-
-			long long laterParts = 0, laterOver = 0, laterOpenParts = 0;
-
-			for (size_t sheet = 1; sheet < split.parts.size(); sheet++)
-			{
-				laterParts += split.parts[sheet];
-				laterOver += split.partsOver[sheet];
-				laterOpenParts += split.openParts[sheet];
-			}
-
-			LogString(shared
-				? "AvPx under cover: the ground: the cut's " + std::to_string(area.covered.size()) + " covered pieces shared out: " + std::to_string(split.parts[0]) + " parts to the ground under the sky's sheet, "
-					+ std::to_string(laterParts) + " to the second sheet's, " + std::to_string(split.partsNone) + " to neither (the cell's ground under the sky is another ground, and no second ground is theirs: left bare), " + std::to_string(laterOver) + " of the second sheet's standing over their cell's second ground and laid from the cells beside them (a platform's corner over the track's cell), " + std::to_string(split.floorsLeftOut) + " floors left out whole (a ceiling's back: its water feeds the rooms and is not drawn), " + std::to_string(split.narrowOpen) + " open pieces narrower than a cell shared out with them (a strip under a crack between covers is no ground under the sky), " + std::to_string(split.wideOpenCut) + " wide open pieces cut along the sides of cells whose second ground is their floor and " + std::to_string(laterOpenParts) + " parts of them given to the second sheet (the two meshes meet on cells' sides; " + std::to_string(split.uncutFloorsCut) + " of those pieces whole floors no cover lies over; " + std::to_string(split.wideOpenWhole) + " more stayed whole past a cap), " + std::to_string(allLines.size()) + " stretches where the two meet left out of both outlines; left out by the cut: "
-					+ std::to_string(stats.coveredUnderGround) + " overlaps under a kerb or a step resting on the floor, " + std::to_string(stats.coveredRefused) + " floors past a cap"
-				: "AvPx under cover: the ground: the cut's covered pieces could not be shared out (a cap, or no exact cut), so the water's ground is the open one, as before");
-		}
-
 		// (the one water surface: MakeWaterSurface says what it is; the level's one map only. It counts as made only when its mesh is there)
 		bool const madeTheSurface = waterOnTheCard && exactCut && i == 0;
 
@@ -1978,8 +1832,6 @@ void AvPxSnowCut_Make()
 		{
 			MakeWaterSurface(view, source->floors, source->floorCount, area.walls);
 		}
-
-		bool const surfaceMadeHere = madeTheSurface && !AvPxWaterSurfaceIndices.empty();
 
 		// THE WATER'S FIRST SHEET'S GROUND IS NOT BUILT: on a water level the one water surface is all the water there is (flood_snow_draw.cpp: the ground pass draws it
 		// alone), so the cut's ground for it, and the rims, skirts and outline made from that ground, would be built for nothing (707 ms of a large level's load,
@@ -1991,7 +1843,7 @@ void AvPxSnowCut_Make()
 
 		int64_t const groundFrom = Platform_Ticks();
 
-		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, shared ? &split.area[0] : &area, &rims, &skirts, shared ? true : AvPxSnowWallFoot_Keep());
+		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, &area, &rims, &skirts, AvPxSnowWallFoot_Keep());
 		firstGroundTicks += Platform_Ticks() - groundFrom;
 		LogString(MeshFingerprintLine("the cut's mesh", i, mesh));
 
@@ -2019,86 +1871,6 @@ void AvPxSnowCut_Make()
 		rimsTotal += rims.size();
 		AvPxSnowCutRims.insert(AvPxSnowCutRims.end(), rims.begin(), rims.end());
 		mapsMade++;
-
-		// THE LATER SHEETS' GROUNDS (the second sheet's, and any more), each by the same builder from its own area, under the same caps over all of them together; past them a sheet's
-		// ground is left out (counted in the log). Their indices are kept a sheet at a time and laid one sheet after the other when every map is made, so each sheet has ONE range of
-		// the list whatever number of maps it is made on
-		// NOT BUILT WHEN NOTHING CAN DRAW THEM: with the one water surface made, every floor's water is the surface's draw, and these grounds are drawn only when it
-		// is not (flood_snow_draw.cpp): with the surface made, for the one-sheet test word (-rendercardsheet=N), or on a machine that cannot draw the surface (its
-		// shaders missing or refused: AvPxWaterSurface_CanDraw); then they are built. The frames at the level's start before the surface's pictures are the card's
-		// size show the first sheet's ground alone (counted and said by the drawing). Counted in the cut's parts line
-		bool const laterGroundsDrawn = !surfaceMadeHere || AvPxCardView_OnlySheet() >= 0 || !AvPxWaterSurface_CanDraw();
-
-		for (size_t sheet = 1; shared && !laterGroundsDrawn && sheet < split.area.size(); sheet++)
-		{
-			laterGroundsNotBuilt += split.area[sheet].pieces.empty() ? 0 : 1;
-		}
-
-		for (int sheet = 1; shared && laterGroundsDrawn && sheet < (int)split.area.size(); sheet++)
-		{
-			if (split.area[(size_t)sheet].pieces.empty())
-			{
-				continue;
-			}
-
-			FloodSnow::SnowMesh under;
-
-			// (built with the sheet's own floor of each cell, so a corner's hold is its own floor's slope and not the roof's over it: water_cover_area.h floorOf)
-			FloodSnowModuleView underView = view;
-
-			if (split.floorOf[(size_t)sheet].size() == (size_t)view.cellsX * (size_t)view.cellsZ)
-			{
-				underView.floor = split.floorOf[(size_t)sheet].data();
-			}
-
-			int64_t const laterFrom = Platform_Ticks();
-
-			FloodSnow::BuildSnowGround(underView, source->floors, source->floorCount, cells, &under, nullptr, &split.area[(size_t)sheet], nullptr, nullptr, true);
-			laterGroundTicks += Platform_Ticks() - laterFrom;
-			laterGroundsBuilt++;
-
-			std::string const sheetName = sheet == 1 ? "second sheet" : "sheet number " + std::to_string(sheet + 1);
-
-			LogString(MeshFingerprintLine(("the " + sheetName + "'s mesh").c_str(), i, under));
-
-			bool const fits = AvPxWaterUnderCorners.size() + under.corners.size() <= (size_t)AvPxSnowCutMostCorners() && underIndexTotal + under.indices.size() <= (size_t)AvPxSnowCutMostIndices();
-
-			if (fits && !under.corners.empty())
-			{
-				uint32_t const underBase = (uint32_t)AvPxWaterUnderCorners.size();
-
-				AvPxWaterUnderCorners.insert(AvPxWaterUnderCorners.end(), under.corners.begin(), under.corners.end());
-
-				for (uint32_t index : under.indices)
-				{
-					underIndices[(size_t)sheet].push_back(underBase + index);
-				}
-
-				underIndexTotal += under.indices.size();
-			}
-
-			LogString("AvPx under cover: the " + sheetName + "'s ground: " + std::to_string(under.corners.size()) + " corners, " + std::to_string(under.indices.size() / 3) + " triangles"
-				+ (fits ? "" : ", LEFT OUT: past the ground's caps"));
-		}
-	}
-
-	// THE LATER SHEETS' INDICES, one sheet after the other, and where each sheet's lie (sheet 0 has none: the cut's mesh is its own list)
-	{
-		int lastSheet = 0;
-
-		for (int sheet = 1; sheet < WaterCover::kMostSheetsSplit; sheet++)
-		{
-			lastSheet = underIndices[sheet].empty() ? lastSheet : sheet;
-		}
-
-		AvPxWaterUnderRanges.assign(lastSheet > 0 ? (size_t)lastSheet + 1 : 0, AvPxWaterSheetRange());
-
-		for (int sheet = 1; sheet <= lastSheet; sheet++)
-		{
-			AvPxWaterUnderRanges[(size_t)sheet].firstIndex = (uint32_t)AvPxWaterUnderIndices.size();
-			AvPxWaterUnderRanges[(size_t)sheet].indexCount = (uint32_t)underIndices[sheet].size();
-			AvPxWaterUnderIndices.insert(AvPxWaterUnderIndices.end(), underIndices[sheet].begin(), underIndices[sheet].end());
-		}
 	}
 
 	// THE OUTLINE (snow_area.h AvPxSnowCutOutline): every rim of the made ground on its floor's plane, told apart as a cover edge (it is one of the cut's own), a wall foot (it lies along one of
@@ -2249,9 +2021,7 @@ void AvPxSnowCut_Make()
 	// (the cut's parts, the start's measure: THE CUT'S PARTS, TIMED, above)
 	auto const msOf = [perSecond](int64_t ticks) { return std::to_string((double)ticks * 1000.0 / (double)(perSecond > 0 ? perSecond : 1)); };
 
-	LogString("AvPx snow cut: its parts, ms: the covered pieces shared out to the water's sheets " + msOf(splitTicks) + ", the first sheet's ground " + msOf(firstGroundTicks) +
-	          ", the later sheets' grounds " + msOf(laterGroundTicks) + " (" + std::to_string(laterGroundsBuilt) + " built" +
-	          (laterGroundsNotBuilt > 0 ? ", " + std::to_string(laterGroundsNotBuilt) + " not built: the one surface draws every floor" : std::string()) + "); the one water surface says its own time");
+	LogString("AvPx snow cut: its parts, ms: the cut's ground " + msOf(firstGroundTicks) + " (none on a water level: the one water surface is its water, and says its own time)");
 	// THE EDGES FROM THE MESH ITSELF (flood_snow_view.h: the weld across floors, JoinSteps, SetOutlineDistances): what was joined, and the outline every corner's v
 	// is measured to. The torn seams' count (flood_snow_draw.cpp) and the probe's hanging edges say what is left
 	LogString("AvPx snow cut: the mesh's own edges: " + std::to_string(fine.weldedAcrossFloors) + " corners made one across floors at a seam (and " + std::to_string(fine.weldedWithinMm) +

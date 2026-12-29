@@ -253,8 +253,8 @@ static void TestNoVeilOffACeilingsBack()
 	      "a lip whose high floor is the back of a ceiling is left out, and counted");
 	Check(ComesBefore(level, "if (waterVeils && AvPxBuildUp_FloorIsACeilingsBack(highFloor))", "found = SnowArea::SnapToFloorEnd("), "before any stretch is made for it");
 	Check(Has(level, "bool const waterVeils = AvPxCardWater_On();"), "only the card's water: snow's streams off a roof are as they were");
-	Check(Has(level, "ceilingsBacks[i] = AvPxBuildUp_FloorIsACeilingsBack((int)i) ? 1 : 0;") && !Has(level, "].seenFromBelow"),
-	      "the water's ground asks the same question for the floors it does not lay, and nothing in the file reads the mark itself");
+	Check(Has(level, "\t\tif (AvPxBuildUp_FloorIsACeilingsBack((int)f))\n\t\t{\n\t\t\twhole.cut[f] = 1;") && !Has(level, "].seenFromBelow"),
+	      "the one water surface asks the same question for the floors it does not lay, and nothing in the file reads the mark itself");
 	Check(Has(buildUp, "return floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size() && AvPxModuleLid_BackIsHidden(AvPxBuildUpFloors[(size_t)floor].seenFromBelow != 0, AvPxRainModulesByRecord);"),
 		"the question holds the number to the floors there are, and asks the rule that also looks at the level's own rain records (module_lid.h; module_lid_test runs it)");
 	Check(Has(level, "if (waterVeils && AvPxBuildUp_FloorIsACeilingsBack(lowFloor))\n\t\t{\n\t\t\tleftOut++;\n\t\t\tontoACeilingsBack++;\n\t\t\tcontinue;"),

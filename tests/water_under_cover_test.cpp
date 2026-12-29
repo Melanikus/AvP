@@ -1224,7 +1224,7 @@ int main()
 		// every file that read or named the floors' word while the floors were being built
 		char const *const files[] = { "avpx/game/weather-water/card_material.h", "avpx/game/main/winmain.cpp", "avpx/game/weather-water/water_map.cpp", "avpx/game/weather-water/water_map.h",
 		                              "avpx/game/weather-water/avpx_weather_buildup.cpp", "avpx/game/weather-water/avpx_weather_buildup.h", "avpx/game/weather-water/flood_snow_source.cpp",
-		                              "avpx/game/weather-water/water_cover_area.h", "avpx/game/weather-water/water_flow_tell.h", "avpx/renderer/shared/flood_snow_draw.cpp", "avpx/renderer/shared/snow_card_draw.cpp" };
+		                              "avpx/game/weather-water/water_flow_tell.h", "avpx/renderer/shared/flood_snow_draw.cpp", "avpx/renderer/shared/snow_card_draw.cpp" };
 		int read = 0, oldSwitch = 0, oldWordOutsideWinmain = 0;
 
 		for (char const *name : files)
@@ -1277,8 +1277,9 @@ int main()
 			Check(assigns == 4 && setsTrue == 1, "SOURCE: only the lists laid by the floors set it (its declaration, two resets and the one setting)");
 			Check(made.find("(or none were made)") == std::string::npos && made.find("\"the level's floors were not made\"") != std::string::npos
 				&& made.find("\"the level's floors do not fit this map's cells\"") != std::string::npos && made.find("\"the card's lists by the level's floors were refused (the floors made and fitting the map)\"") != std::string::npos
-				&& made.find("\"; the cut took the later sheets' floors, which the two sheets' split gives to no sheet: cut, not drawn\"") != std::string::npos,
-				"SOURCE: a card handed the two grounds says why, of three: the floors not made, not fitting, or their lists refused; and in the last, that the cut's later sheets' floors are cut and not drawn");
+				&& made.find("\", so the card is handed the two grounds and no water is drawn (the one water surface is laid by the level's floors alone)\"") != std::string::npos
+				&& made.find("the two sheets' split") == std::string::npos,
+				"SOURCE: a card handed the two grounds says why, of three: the floors not made, not fitting, or their lists refused; and that no water is drawn then (no split of the cut is left to name)");
 		}
 		Check(draw.find("those frames drew the grounds a sheet") == std::string::npos && draw.find("\"those frames drew no water; said once)\"") != std::string::npos,
 			"SOURCE: the one surface's waiting line says what those frames drew (no water: nothing else of it is drawn), with no switch");
