@@ -1,0 +1,1094 @@
+// water_floor_places.h: A FLOOR HAS A PLACE IN EVERY CELL IT LIES IN: the level's faces that look up, cut to each cell's square, joined into parts and places,
+// and COUNTED. Written 2026-12-29 for the AvP port (the field from the geometry, step A's first piece). Pure: water_map.cpp
+// (TellFloors) asks it for the log alone, and tests/water_floor_places_test.cpp holds it by its rows. NOTHING READS WHAT IT MAKES YET: the card, the table and
+// the one surface are made as before.
+//
+// WHY. Today a cell's floors are found on one line down its middle (water_floor_sheets.h AvPxSheets_FloorsOfACell), so a floor that does not pass under the
+// middle has no place in that cell: a ledge over one corner, a stair's tread, a floor that ends a little past a cell's side. Here every face is cut to every
+// cell's square it reaches, so it has a place wherever it lies.
+//
+// THE RULES, in four steps:
+//   1. A FACE CUT TO A CELL'S SQUARE (AvPxPlaces_CutToSquare): its corners seen from above, cut by the square's four sides (a convex face stays convex); the
+//      piece's AREA there, and its MEAN HEIGHT there (the face's plane at the piece's middle of area: on a plane the mean by area is the height at that middle).
+//   2. PARTS: two faces are THE SAME GROUND when (i) an edge of each lies on the same line in space, x, y and z, over a stretch (to the level's unit: the
+//      corners are whole numbers, and the line is told exactly, in whole numbers), or, when asked (fromAbove), also when (ii) an edge of each lies on the same
+//      line SEEN FROM ABOVE over a stretch and the step between them there is no more than a cell's size (the field's own limit for level ground: one cell of
+//      rise over one cell of run). A floor's edge a storey over another's is then a riser, not a join. Faces joined, one to another, are one PART.
+//   3. PLACES: a part's pieces in one cell are ONE PLACE when they are joined by the same test on their edges cut to the square (the stretch must lie inside
+//      the square, its length more than nothing); else separate places (a switchback: two flights of one part in one cell, a storey apart, joined elsewhere).
+//      A place's area is its pieces' sum, its ground their heights' mean by area.
+//   4. THE COUNT: the places in all; the most places in one cell; the cells with more than one, by kind: STACKED (one place over another, seen from above, by
+//      more than the unit squared, 1 mm2) or SIDE BY SIDE (places meeting in the cell, none over another); and THE SHEETS the places would need if the parts
+//      took sheets as today (highest first; each the lowest sheet no other part with a place in the same cell has). A part with two places in one cell is CUT
+//      there by height: its higher place keeps the part's first layer, the lower goes to the next (counted).
+// No list here is sized by a most: each is sized from a count made first, and the places made are exactly the places counted.
+//
+// A LEVEL IS OUTSIDE INPUT (Tao 3). A face is REFUSED ALONE, and counted, when a corner is no number or no whole number of the unit, when a corner lies more
+// than kAvPxPlacesFarthest from the map's origin (an arithmetic guard: the edges' lines are told in whole numbers in 64 bits, and past it a product could
+// overflow; it bounds no place where water may be), when it has one or two corners or more than a face holds (a face of NO corners is a slot the caller leaves empty, one of the level's faces that is no floor: passed over, not counted), when it has no area seen from above, and
+// when its corners are not in the order of a convex face. A cell's list that names no face is skipped and counted. A big face is cut like any other: how many
+// cells the faces reach is already counted and bounded by the lists of the faces near each cell (water_map_near.h), which this reads and never makes.
+
+#ifndef WATER_FLOOR_PLACES_H
+#define WATER_FLOOR_PLACES_H
+
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+#include "real_numbers.h"   // IsRealNumber: a corner is told to be a number by its bits (the game is built with /fp:fast)
+
+int const kAvPxPlacesCorners = 8;                      // a face's corners at most: the level's own polygons hold eight (alien_ways_map.h kAlienWaysMostCorners)
+int const kAvPxPlacesPieceCorners = kAvPxPlacesCorners + 4;   // a convex face cut by a square's four sides gains at most one corner a side
+long long const kAvPxPlacesFarthest = 1LL << 28;       // mm (268 km): THE ARITHMETIC GUARD above, not a bound on where water may be
+double const kAvPxPlacesStackedOver = 1.0;             // mm2: two places over one another by no more than the unit squared only touch
+
+// A FACE THAT LOOKS UP: its corners in order (the level's own, whole numbers of mm; y grows down)
+struct AvPxPlacesFace
+{
+	int corners = 0;
+	double x[kAvPxPlacesCorners] = {}, y[kAvPxPlacesCorners] = {}, z[kAvPxPlacesCorners] = {};
+};
+
+// THE MAP: its cells' first corner, a cell's side (mm) and the cells across (x) and along (z)
+struct AvPxPlacesMap
+{
+	long long originX = 0, originZ = 0, cell = 0;
+	int cellsX = 0, cellsZ = 0;
+};
+
+// A CONVEX PIECE seen from above
+struct AvPxPlacesPoly
+{
+	int n = 0;
+	double x[kAvPxPlacesPieceCorners] = {}, z[kAvPxPlacesPieceCorners] = {};
+};
+
+// A PLACE: its cell, its part, its area there (mm2), its ground there (the mean height by area, mm, y down), and how many pieces it is
+struct AvPxPlace
+{
+	int cell = -1;
+	int part = -1;
+	double area = 0.0, y = 0.0;
+	int pieces = 0;
+};
+
+// WHAT IS MADE, with the counts for the log
+struct AvPxPlacesMade
+{
+	std::vector<int> partOfFace;          // per face: its part, or -1 (refused, or a face with no place)
+	std::vector<AvPxPlace> places;        // every place, cell by cell
+	long long counted = 0;                // the places counted before that list was sized
+	int parts = 0;                        // the parts with a place
+	long long pieces = 0;                 // faces cut to a cell with some area there
+	int mostInACell = 0;                  // the most places in one cell
+	long long cellsWithMore = 0, cellsStacked = 0, cellsSideBySide = 0;   // cells with more than one place; of them, with one over another; with none over another
+	long long cuts = 0;                   // places that took their part's next layer: a part's second (third...) place in one cell
+	int sheets = 0;                       // the sheets the places need, the parts taken as today
+	long long sharing = 0;                // places on a sheet another place of their cell has (none can be: 0 is right)
+	long long refusedNoNumber = 0, refusedFar = 0, refusedCorners = 0, refusedNoArea = 0, refusedOrder = 0;   // faces refused, by why
+	long long nearRefused = 0;            // names in the cells' lists that name no face
+};
+
+// ---- 1. A FACE CUT TO A CELL'S SQUARE ----
+
+// THE AREA of a piece seen from above, mm2 (never under 0). Worked out from its first corner, so a piece lying on one line gives exactly nothing
+inline double AvPxPlaces_Area(AvPxPlacesPoly const &p)
+{
+	double twice = 0.0;
+
+	for (int k = 1; k + 1 < p.n; k++)
+	{
+		twice += (p.x[k] - p.x[0]) * (p.z[k + 1] - p.z[0]) - (p.x[k + 1] - p.x[0]) * (p.z[k] - p.z[0]);
+	}
+
+	return fabs(twice) * 0.5;
+}
+
+// the middle of a piece's area seen from above (its first corner for a piece of no area)
+inline void AvPxPlaces_Middle(AvPxPlacesPoly const &p, double *mx, double *mz)
+{
+	double twice = 0.0, sx = 0.0, sz = 0.0;
+
+	for (int k = 1; k + 1 < p.n; k++)
+	{
+		double const a = (p.x[k] - p.x[0]) * (p.z[k + 1] - p.z[0]) - (p.x[k + 1] - p.x[0]) * (p.z[k] - p.z[0]);
+
+		twice += a;
+		sx += a * (p.x[0] + p.x[k] + p.x[k + 1]) / 3.0;
+		sz += a * (p.z[0] + p.z[k] + p.z[k + 1]) / 3.0;
+	}
+
+	*mx = twice != 0.0 ? sx / twice : (p.n > 0 ? p.x[0] : 0.0);
+	*mz = twice != 0.0 ? sz / twice : (p.n > 0 ? p.z[0] : 0.0);
+}
+
+// one side of the square kept: side 0 x >= v, 1 x <= v, 2 z >= v, 3 z <= v. A corner made on the side takes the side's own number, exactly
+inline void AvPxPlaces_KeepSide(AvPxPlacesPoly const &in, int side, double v, AvPxPlacesPoly *out)
+{
+	out->n = 0;
+
+	auto const along = [side](double x, double z) { return side < 2 ? x : z; };
+	auto const inside = [side, v](double w) { return (side % 2 == 0) ? w >= v : w <= v; };
+
+	for (int k = 0; k < in.n; k++)
+	{
+		int const j = (k + 1) % in.n;
+		double const a = along(in.x[k], in.z[k]), b = along(in.x[j], in.z[j]);
+		bool const aIn = inside(a), bIn = inside(b);
+
+		if (aIn && out->n < kAvPxPlacesPieceCorners)
+		{
+			out->x[out->n] = in.x[k];
+			out->z[out->n] = in.z[k];
+			out->n++;
+		}
+
+		if (aIn != bIn && out->n < kAvPxPlacesPieceCorners)
+		{
+			double const t = (v - a) / (b - a);
+			double const cx = in.x[k] + t * (in.x[j] - in.x[k]), cz = in.z[k] + t * (in.z[j] - in.z[k]);
+
+			out->x[out->n] = side < 2 ? v : cx;
+			out->z[out->n] = side < 2 ? cz : v;
+			out->n++;
+		}
+	}
+}
+
+// A FACE'S CORNERS (x, z: n of them, convex) CUT TO THE SQUARE x0..x1, z0..z1: the piece, and its area (0: the face does not reach into the square)
+inline double AvPxPlaces_CutToSquare(double const *x, double const *z, int n, double x0, double z0, double x1, double z1, AvPxPlacesPoly *piece)
+{
+	AvPxPlacesPoly a, b;
+
+	piece->n = 0;
+
+	if (n < 3 || n > kAvPxPlacesCorners)
+	{
+		return 0.0;
+	}
+
+	a.n = n;
+
+	for (int k = 0; k < n; k++)
+	{
+		a.x[k] = x[k];
+		a.z[k] = z[k];
+	}
+
+	AvPxPlaces_KeepSide(a, 0, x0, &b);
+	AvPxPlaces_KeepSide(b, 1, x1, &a);
+	AvPxPlaces_KeepSide(a, 2, z0, &b);
+	AvPxPlaces_KeepSide(b, 3, z1, piece);
+	return piece->n >= 3 ? AvPxPlaces_Area(*piece) : 0.0;
+}
+
+// THE HEIGHT OF A FACE'S PLANE at (x, z), mm: the plane through its corners (Newell's normal); its middle's height for a face seen edge on (none is asked here)
+inline double AvPxPlaces_HeightAt(AvPxPlacesFace const &f, double x, double z)
+{
+	double nx = 0.0, ny = 0.0, nz = 0.0, cx = 0.0, cy = 0.0, cz = 0.0;
+
+	for (int k = 0; k < f.corners; k++)
+	{
+		int const j = (k + 1) % f.corners;
+
+		nx += (f.y[k] - f.y[j]) * (f.z[k] + f.z[j]);
+		ny += (f.z[k] - f.z[j]) * (f.x[k] + f.x[j]);
+		nz += (f.x[k] - f.x[j]) * (f.y[k] + f.y[j]);
+		cx += f.x[k];
+		cy += f.y[k];
+		cz += f.z[k];
+	}
+
+	cx /= f.corners;
+	cy /= f.corners;
+	cz /= f.corners;
+	return ny != 0.0 ? cy - (nx * (x - cx) + nz * (z - cz)) / ny : cy;
+}
+
+// ---- 2. THE SAME GROUND, BY EDGES ----
+
+// one edge of a face, its line told in whole numbers: in space (d3: the way, reduced and with its first number over 0; m3: the way crossed with a corner, the
+// same for every point of the line; t3: the corners' places along it) and seen from above (d2, m2, t2, with the corners' heights), each where it is an edge there
+struct AvPxPlacesEdge
+{
+	int face = -1;
+	bool inSpace = false, fromAbove = false;
+	long long d3[3] = {}, m3[3] = {}, t3p = 0, t3q = 0;
+	long long d2[2] = {}, m2 = 0, t2p = 0, t2q = 0;
+	double px = 0.0, py = 0.0, pz = 0.0, qx = 0.0, qy = 0.0, qz = 0.0;   // its corners (x, z from the map's origin)
+};
+
+inline long long AvPxPlaces_Gcd(long long a, long long b)
+{
+	a = a < 0 ? -a : a;
+	b = b < 0 ? -b : b;
+
+	while (b != 0)
+	{
+		long long const r = a % b;
+
+		a = b;
+		b = r;
+	}
+
+	return a;
+}
+
+// an edge from corner p to corner q (whole numbers, from the map's origin, each within the guard)
+inline AvPxPlacesEdge AvPxPlaces_EdgeOf(int face, long long px, long long py, long long pz, long long qx, long long qy, long long qz)
+{
+	AvPxPlacesEdge e;
+
+	e.face = face;
+	e.px = (double)px; e.py = (double)py; e.pz = (double)pz;
+	e.qx = (double)qx; e.qy = (double)qy; e.qz = (double)qz;
+
+	long long dx = qx - px, dy = qy - py, dz = qz - pz;
+	long long const g3 = AvPxPlaces_Gcd(AvPxPlaces_Gcd(dx, dy), dz);
+
+	if (g3 != 0)
+	{
+		long long w[3] = { dx / g3, dy / g3, dz / g3 };
+		int const first = w[0] != 0 ? 0 : (w[1] != 0 ? 1 : 2);
+
+		if (w[first] < 0)
+		{
+			w[0] = -w[0]; w[1] = -w[1]; w[2] = -w[2];
+		}
+
+		e.inSpace = true;
+		e.d3[0] = w[0]; e.d3[1] = w[1]; e.d3[2] = w[2];
+		e.m3[0] = w[1] * pz - w[2] * py;
+		e.m3[1] = w[2] * px - w[0] * pz;
+		e.m3[2] = w[0] * py - w[1] * px;
+		e.t3p = w[0] * px + w[1] * py + w[2] * pz;
+		e.t3q = w[0] * qx + w[1] * qy + w[2] * qz;
+	}
+
+	long long const g2 = AvPxPlaces_Gcd(dx, dz);
+
+	if (g2 != 0)
+	{
+		long long w[2] = { dx / g2, dz / g2 };
+
+		if (w[0] < 0 || (w[0] == 0 && w[1] < 0))
+		{
+			w[0] = -w[0]; w[1] = -w[1];
+		}
+
+		e.fromAbove = true;
+		e.d2[0] = w[0]; e.d2[1] = w[1];
+		e.m2 = w[0] * pz - w[1] * px;
+		e.t2p = w[0] * px + w[1] * pz;
+		e.t2q = w[0] * qx + w[1] * qz;
+	}
+
+	return e;
+}
+
+// an edge's height seen from above at its place t along its line (its two corners' heights, between)
+inline double AvPxPlaces_HeightAlong(AvPxPlacesEdge const &e, double t)
+{
+	double const span = (double)(e.t2q - e.t2p);
+
+	return span != 0.0 ? e.py + (t - (double)e.t2p) * (e.qy - e.py) / span : e.py;
+}
+
+// ONE STRETCH OF AN EDGE: the edge, and the part of it taken (u0 to u1 of the way from p to q)
+struct AvPxPlacesStretch
+{
+	int edge = -1;
+	int holder = -1;       // whom it joins: a face (the parts) or a piece (the places)
+	double u0 = 0.0, u1 = 1.0;
+};
+
+// union-find over n things
+struct AvPxPlacesSets
+{
+	std::vector<int> up;
+
+	explicit AvPxPlacesSets(size_t n) : up(n)
+	{
+		for (size_t i = 0; i < n; i++)
+		{
+			up[i] = (int)i;
+		}
+	}
+
+	int Top(int i)
+	{
+		while (up[(size_t)i] != i)
+		{
+			up[(size_t)i] = up[(size_t)up[(size_t)i]];
+			i = up[(size_t)i];
+		}
+
+		return i;
+	}
+
+	void Join(int a, int b)
+	{
+		a = Top(a);
+		b = Top(b);
+
+		if (a != b)
+		{
+			up[(size_t)std::max(a, b)] = std::min(a, b);   // (the lower keeps it: the level's own order decides, the same every time)
+		}
+	}
+};
+
+// THE SAME GROUND, over stretches: every two stretches whose edges lie on one line in space and overlap over more than nothing join their holders (rule i);
+// asked, so do two on one line seen from above whose heights over the overlap differ by no more than `step` at both its ends (rule ii). Each line's stretches
+// are swept in the order of their places along it: rule i joins each to the one reaching farthest before it (all that overlap are then one); rule ii asks
+// each one that is still open, for the step is between two edges, not a chain
+inline void AvPxPlaces_JoinAlong(std::vector<AvPxPlacesEdge> const &edges, std::vector<AvPxPlacesStretch> const &stretches, bool fromAbove, double step, AvPxPlacesSets *sets)
+{
+	struct Seen
+	{
+		size_t s;
+		double lo, hi;
+	};
+
+	// (i) in space
+	{
+		std::vector<Seen> seen;
+
+		seen.reserve(stretches.size());
+
+		for (size_t s = 0; s < stretches.size(); s++)
+		{
+			AvPxPlacesEdge const &e = edges[(size_t)stretches[s].edge];
+
+			if (!e.inSpace)
+			{
+				continue;
+			}
+
+			double const a = (double)e.t3p + stretches[s].u0 * (double)(e.t3q - e.t3p), b = (double)e.t3p + stretches[s].u1 * (double)(e.t3q - e.t3p);
+
+			seen.push_back(Seen{ s, std::min(a, b), std::max(a, b) });
+		}
+
+		auto const lineOf = [&](Seen const &v) -> AvPxPlacesEdge const & { return edges[(size_t)stretches[v.s].edge]; };
+		auto const sameLine = [&](Seen const &a, Seen const &b)
+		{
+			AvPxPlacesEdge const &p = lineOf(a), &q = lineOf(b);
+			return p.d3[0] == q.d3[0] && p.d3[1] == q.d3[1] && p.d3[2] == q.d3[2] && p.m3[0] == q.m3[0] && p.m3[1] == q.m3[1] && p.m3[2] == q.m3[2];
+		};
+
+		std::sort(seen.begin(), seen.end(), [&](Seen const &a, Seen const &b)
+		{
+			AvPxPlacesEdge const &p = lineOf(a), &q = lineOf(b);
+
+			for (int k = 0; k < 3; k++)
+			{
+				if (p.d3[k] != q.d3[k]) { return p.d3[k] < q.d3[k]; }
+			}
+
+			for (int k = 0; k < 3; k++)
+			{
+				if (p.m3[k] != q.m3[k]) { return p.m3[k] < q.m3[k]; }
+			}
+
+			return a.lo != b.lo ? a.lo < b.lo : a.s < b.s;
+		});
+
+		size_t reach = 0;
+
+		for (size_t i = 0; i < seen.size(); i++)
+		{
+			if (i > 0 && sameLine(seen[i], seen[reach]) && seen[i].lo < seen[reach].hi)
+			{
+				sets->Join(stretches[seen[i].s].holder, stretches[seen[reach].s].holder);
+				reach = seen[i].hi > seen[reach].hi ? i : reach;
+			}
+			else
+			{
+				reach = i;
+			}
+		}
+	}
+
+	if (!fromAbove)
+	{
+		return;
+	}
+
+	// (ii) seen from above, with the step
+	std::vector<Seen> seen;
+
+	seen.reserve(stretches.size());
+
+	for (size_t s = 0; s < stretches.size(); s++)
+	{
+		AvPxPlacesEdge const &e = edges[(size_t)stretches[s].edge];
+
+		if (!e.fromAbove)
+		{
+			continue;
+		}
+
+		double const a = (double)e.t2p + stretches[s].u0 * (double)(e.t2q - e.t2p), b = (double)e.t2p + stretches[s].u1 * (double)(e.t2q - e.t2p);
+
+		seen.push_back(Seen{ s, std::min(a, b), std::max(a, b) });
+	}
+
+	auto const lineOf = [&](Seen const &v) -> AvPxPlacesEdge const & { return edges[(size_t)stretches[v.s].edge]; };
+	auto const sameLine = [&](Seen const &a, Seen const &b)
+	{
+		AvPxPlacesEdge const &p = lineOf(a), &q = lineOf(b);
+		return p.d2[0] == q.d2[0] && p.d2[1] == q.d2[1] && p.m2 == q.m2;
+	};
+
+	std::sort(seen.begin(), seen.end(), [&](Seen const &a, Seen const &b)
+	{
+		AvPxPlacesEdge const &p = lineOf(a), &q = lineOf(b);
+
+		if (p.d2[0] != q.d2[0]) { return p.d2[0] < q.d2[0]; }
+		if (p.d2[1] != q.d2[1]) { return p.d2[1] < q.d2[1]; }
+		if (p.m2 != q.m2) { return p.m2 < q.m2; }
+		return a.lo != b.lo ? a.lo < b.lo : a.s < b.s;
+	});
+
+	std::vector<size_t> open;
+
+	for (size_t i = 0; i < seen.size(); i++)
+	{
+		if (i > 0 && !sameLine(seen[i], seen[i - 1]))
+		{
+			open.clear();
+		}
+
+		size_t kept = 0;
+
+		for (size_t o = 0; o < open.size(); o++)
+		{
+			Seen const &was = seen[open[o]];
+
+			if (!(was.hi > seen[i].lo))
+			{
+				continue;   // (it ends before this one starts: closed for the rest of the line)
+			}
+
+			open[kept++] = open[o];
+
+			double const lo = seen[i].lo, hi = std::min(seen[i].hi, was.hi);
+			AvPxPlacesEdge const &mine = lineOf(seen[i]), &theirs = lineOf(was);
+			double const stepLo = fabs(AvPxPlaces_HeightAlong(mine, lo) - AvPxPlaces_HeightAlong(theirs, lo));
+			double const stepHi = fabs(AvPxPlaces_HeightAlong(mine, hi) - AvPxPlaces_HeightAlong(theirs, hi));
+
+			if (hi > lo && stepLo <= step && stepHi <= step)
+			{
+				sets->Join(stretches[seen[i].s].holder, stretches[was.s].holder);
+			}
+		}
+
+		open.resize(kept);
+		open.push_back(i);
+	}
+}
+
+// AN EDGE CUT TO THE SQUARE seen from above: the part u0 to u1 of the way from p to q inside x0..x1, z0..z1 (closed). False when none of it is, or what is
+// has no length (an edge straight up and down is kept whole when its foot is inside: it has length in space)
+inline bool AvPxPlaces_EdgeInSquare(AvPxPlacesEdge const &e, double x0, double z0, double x1, double z1, double *u0, double *u1)
+{
+	double lo = 0.0, hi = 1.0;
+	double const dx = e.qx - e.px, dz = e.qz - e.pz;
+	double const p[4] = { -dx, dx, -dz, dz }, q[4] = { e.px - x0, x1 - e.px, e.pz - z0, z1 - e.pz };
+
+	for (int k = 0; k < 4; k++)
+	{
+		if (p[k] == 0.0)
+		{
+			if (q[k] < 0.0)
+			{
+				return false;
+			}
+
+			continue;
+		}
+
+		double const r = q[k] / p[k];
+
+		if (p[k] < 0.0)
+		{
+			lo = std::max(lo, r);
+		}
+		else
+		{
+			hi = std::min(hi, r);
+		}
+	}
+
+	*u0 = lo;
+	*u1 = hi;
+	return (dx == 0.0 && dz == 0.0) ? true : hi > lo;
+}
+
+// ---- 3 and 4. THE PLACES AND THE COUNT ----
+
+// whether two convex pieces lie over one another, seen from above, by more than the unit squared
+inline bool AvPxPlaces_Over(AvPxPlacesPoly const &a, AvPxPlacesPoly const &b)
+{
+	AvPxPlacesPoly kept = a, next;
+	double turn = 0.0;
+
+	for (int k = 1; k + 1 < b.n && turn == 0.0; k++)
+	{
+		turn = (b.x[k] - b.x[0]) * (b.z[k + 1] - b.z[0]) - (b.x[k + 1] - b.x[0]) * (b.z[k] - b.z[0]);
+	}
+
+	if (turn == 0.0 || a.n < 3)
+	{
+		return false;
+	}
+
+	for (int k = 0; k < b.n && kept.n >= 3; k++)
+	{
+		int const j = (k + 1) % b.n;
+		double const ex = b.x[j] - b.x[k], ez = b.z[j] - b.z[k];
+
+		next.n = 0;
+
+		for (int i = 0; i < kept.n; i++)
+		{
+			int const l = (i + 1) % kept.n;
+			double const si = (ex * (kept.z[i] - b.z[k]) - ez * (kept.x[i] - b.x[k])) * (turn > 0.0 ? 1.0 : -1.0);
+			double const sl = (ex * (kept.z[l] - b.z[k]) - ez * (kept.x[l] - b.x[k])) * (turn > 0.0 ? 1.0 : -1.0);
+
+			if (si >= 0.0 && next.n < kAvPxPlacesPieceCorners)
+			{
+				next.x[next.n] = kept.x[i];
+				next.z[next.n] = kept.z[i];
+				next.n++;
+			}
+
+			if ((si >= 0.0) != (sl >= 0.0) && next.n < kAvPxPlacesPieceCorners)
+			{
+				double const t = si / (si - sl);
+
+				next.x[next.n] = kept.x[i] + t * (kept.x[l] - kept.x[i]);
+				next.z[next.n] = kept.z[i] + t * (kept.z[l] - kept.z[i]);
+				next.n++;
+			}
+		}
+
+		kept = next;
+	}
+
+	return kept.n >= 3 && AvPxPlaces_Area(kept) > kAvPxPlacesStackedOver;
+}
+
+// A FACE LOOKED AT (the top of this file, A LEVEL IS OUTSIDE INPUT): 0 good, else why it is refused: 1 no number, 2 too far, 3 its corners, 4 no area, 5 order
+inline int AvPxPlaces_FaceFault(AvPxPlacesFace const &f, AvPxPlacesMap const &map, long long *x, long long *y, long long *z)
+{
+	if (f.corners < 3 || f.corners > kAvPxPlacesCorners)
+	{
+		return 3;
+	}
+
+	for (int k = 0; k < f.corners; k++)
+	{
+		double const v[3] = { f.x[k], f.y[k], f.z[k] };
+
+		for (int c = 0; c < 3; c++)
+		{
+			if (!IsRealNumber(v[c]) || v[c] != floor(v[c]))
+			{
+				return 1;
+			}
+		}
+
+		double const fx = f.x[k] - (double)map.originX, fz = f.z[k] - (double)map.originZ;
+
+		if (fabs(fx) > (double)kAvPxPlacesFarthest || fabs(f.y[k]) > (double)kAvPxPlacesFarthest || fabs(fz) > (double)kAvPxPlacesFarthest)
+		{
+			return 2;
+		}
+
+		x[k] = (long long)fx;
+		y[k] = (long long)f.y[k];
+		z[k] = (long long)fz;
+	}
+
+	// seen from above: twice its area, and every turn one way, once round
+	long long twice = 0;
+	int turnsLeft = 0, turnsRight = 0;
+	double angle = 0.0;
+
+	for (int k = 0; k < f.corners; k++)
+	{
+		int const j = (k + 1) % f.corners;
+
+		twice += x[k] * z[j] - x[j] * z[k];
+	}
+
+	if (twice == 0)
+	{
+		return 4;
+	}
+
+	for (int k = 0; k < f.corners; k++)
+	{
+		int const j = (k + 1) % f.corners, l = (k + 2) % f.corners;
+		long long const ax = x[j] - x[k], az = z[j] - z[k], bx = x[l] - x[j], bz = z[l] - z[j];
+
+		if ((ax == 0 && az == 0) || (bx == 0 && bz == 0))
+		{
+			continue;   // (two corners at one place seen from above: no turn there)
+		}
+
+		long long const cross = ax * bz - az * bx;
+
+		turnsLeft += cross > 0 ? 1 : 0;
+		turnsRight += cross < 0 ? 1 : 0;
+		angle += atan2((double)cross, (double)(ax * bx + az * bz));
+	}
+
+	if ((turnsLeft > 0 && turnsRight > 0) || !(fabs(fabs(angle) - 2.0 * 3.14159265358979323846) < 1.0))
+	{
+		return 5;
+	}
+
+	return 0;
+}
+
+// THE PLACES OF A LEVEL AND THEIR COUNT (the top of this file). faces: the level's faces that look up, in its own order; nearFaces: for each cell of the map,
+// the faces whose box covers it (water_map_near.h's lists); fromAbove: rule (ii) as well as rule (i). False, and nothing made, for a map that is none or
+// lists that are not its cells'
+inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace> const &faces, std::vector<std::vector<int> > const &nearFaces, bool fromAbove, AvPxPlacesMade *made)
+{
+	if (!made)
+	{
+		return false;
+	}
+
+	*made = AvPxPlacesMade();
+
+	if (map.cellsX < 1 || map.cellsZ < 1 || map.cell < 1 || map.cell > kAvPxPlacesFarthest || nearFaces.size() != (size_t)map.cellsX * (size_t)map.cellsZ)
+	{
+		return false;
+	}
+
+	size_t const cells = nearFaces.size(), faceCount = faces.size();
+	double const side = (double)map.cell;
+
+	// THE FACES LOOKED AT, and their edges (a refused face has none)
+	std::vector<char> good(faceCount, 0);
+	std::vector<int> firstEdge(faceCount + 1, 0);
+	long long edgeCount = 0;
+
+	for (size_t f = 0; f < faceCount; f++)
+	{
+		long long x[kAvPxPlacesCorners], y[kAvPxPlacesCorners], z[kAvPxPlacesCorners];
+		int const fault = AvPxPlaces_FaceFault(faces[f], map, x, y, z);
+
+		made->refusedCorners += (fault == 3 && faces[f].corners != 0) ? 1 : 0;   // (a face of no corners is a slot left empty: no face, passed over uncounted)
+		made->refusedNoNumber += fault == 1 ? 1 : 0;
+		made->refusedFar += fault == 2 ? 1 : 0;
+		made->refusedNoArea += fault == 4 ? 1 : 0;
+		made->refusedOrder += fault == 5 ? 1 : 0;
+		good[f] = fault == 0 ? 1 : 0;
+		edgeCount += fault == 0 ? faces[f].corners : 0;
+	}
+
+	std::vector<AvPxPlacesEdge> edges;
+
+	edges.reserve((size_t)edgeCount);
+
+	for (size_t f = 0; f < faceCount; f++)
+	{
+		firstEdge[f] = (int)edges.size();
+
+		if (!good[f])
+		{
+			continue;
+		}
+
+		long long x[kAvPxPlacesCorners], y[kAvPxPlacesCorners], z[kAvPxPlacesCorners];
+
+		AvPxPlaces_FaceFault(faces[f], map, x, y, z);
+
+		for (int k = 0; k < faces[f].corners; k++)
+		{
+			int const j = (k + 1) % faces[f].corners;
+
+			edges.push_back(AvPxPlaces_EdgeOf((int)f, x[k], y[k], z[k], x[j], y[j], z[j]));
+		}
+	}
+
+	firstEdge[faceCount] = (int)edges.size();
+
+	// PARTS: every edge whole, owned by its face
+	AvPxPlacesSets faceSets(faceCount);
+	{
+		std::vector<AvPxPlacesStretch> whole(edges.size());
+
+		for (size_t e = 0; e < edges.size(); e++)
+		{
+			whole[e].edge = (int)e;
+			whole[e].holder = edges[e].face;
+		}
+
+		AvPxPlaces_JoinAlong(edges, whole, fromAbove, side, &faceSets);
+	}
+
+	// THE PIECES, counted first, then made: a cell's faces taken once each (a list that names a face twice names it once), in the cell's order
+	std::vector<int> cellStart(cells + 1, 0);
+	long long pieceCount = 0;
+
+	auto const facesOfCell = [&](size_t c, std::vector<int> *out, bool count)
+	{
+		out->clear();
+
+		for (int k : nearFaces[c])
+		{
+			if (k < 0 || (size_t)k >= faceCount)
+			{
+				made->nearRefused += count ? 1 : 0;
+				continue;
+			}
+
+			if (good[(size_t)k])
+			{
+				out->push_back(k);
+			}
+		}
+
+		std::sort(out->begin(), out->end());
+		out->erase(std::unique(out->begin(), out->end()), out->end());
+	};
+
+	auto const squareOf = [&](size_t c, double *x0, double *z0, double *x1, double *z1)
+	{
+		*x0 = (double)(c % (size_t)map.cellsX) * side;
+		*z0 = (double)(c / (size_t)map.cellsX) * side;
+		*x1 = *x0 + side;
+		*z1 = *z0 + side;
+	};
+
+	auto const cornersOf = [&](size_t f, double *x, double *z)
+	{
+		for (int k = 0; k < faces[f].corners; k++)
+		{
+			x[k] = faces[f].x[k] - (double)map.originX;
+			z[k] = faces[f].z[k] - (double)map.originZ;
+		}
+	};
+
+	std::vector<int> here;
+
+	for (size_t c = 0; c < cells; c++)
+	{
+		double x0, z0, x1, z1;
+
+		squareOf(c, &x0, &z0, &x1, &z1);
+		facesOfCell(c, &here, true);
+
+		for (int f : here)
+		{
+			double x[kAvPxPlacesCorners], z[kAvPxPlacesCorners];
+			AvPxPlacesPoly piece;
+
+			cornersOf((size_t)f, x, z);
+			pieceCount += AvPxPlaces_CutToSquare(x, z, faces[(size_t)f].corners, x0, z0, x1, z1, &piece) > 0.0 ? 1 : 0;
+		}
+	}
+
+	struct Piece
+	{
+		int face;
+		double area, y;
+		AvPxPlacesPoly poly;
+	};
+
+	std::vector<Piece> pieces;
+
+	pieces.reserve((size_t)pieceCount);
+
+	for (size_t c = 0; c < cells; c++)
+	{
+		double x0, z0, x1, z1;
+
+		cellStart[c] = (int)pieces.size();
+		squareOf(c, &x0, &z0, &x1, &z1);
+		facesOfCell(c, &here, false);
+
+		for (int f : here)
+		{
+			double x[kAvPxPlacesCorners], z[kAvPxPlacesCorners];
+			Piece p;
+
+			cornersOf((size_t)f, x, z);
+			p.face = f;
+			p.area = AvPxPlaces_CutToSquare(x, z, faces[(size_t)f].corners, x0, z0, x1, z1, &p.poly);
+
+			if (p.area > 0.0)
+			{
+				double mx, mz;
+
+				AvPxPlaces_Middle(p.poly, &mx, &mz);
+				p.y = AvPxPlaces_HeightAt(faces[(size_t)f], mx + (double)map.originX, mz + (double)map.originZ);
+				pieces.push_back(p);
+			}
+		}
+	}
+
+	cellStart[cells] = (int)pieces.size();
+	made->pieces = (long long)pieces.size();
+
+	// THE PARTS NUMBERED in the level's order (a part's number is its first face's turn among the parts with a piece)
+	std::vector<int> partOfTop(faceCount, -1);
+
+	made->partOfFace.assign(faceCount, -1);
+
+	for (size_t f = 0; f < faceCount; f++)
+	{
+		int const top = faceSets.Top((int)f);
+
+		if (good[f] && partOfTop[(size_t)top] < 0)
+		{
+			partOfTop[(size_t)top] = made->parts++;
+		}
+
+		made->partOfFace[f] = good[f] ? partOfTop[(size_t)top] : -1;
+	}
+
+	// THE PLACES OF EACH CELL: its pieces of one part joined by their edges inside the square
+	AvPxPlacesSets pieceSets(pieces.size());
+	std::vector<AvPxPlacesStretch> inSquare;
+
+	for (size_t c = 0; c < cells; c++)
+	{
+		double x0, z0, x1, z1;
+
+		squareOf(c, &x0, &z0, &x1, &z1);
+		inSquare.clear();
+
+		for (int p = cellStart[c]; p < cellStart[c + 1]; p++)
+		{
+			int const f = pieces[(size_t)p].face;
+
+			for (int e = firstEdge[(size_t)f]; e < firstEdge[(size_t)f + 1]; e++)
+			{
+				AvPxPlacesStretch s;
+
+				s.edge = e;
+				s.holder = p;
+
+				if (AvPxPlaces_EdgeInSquare(edges[(size_t)e], x0, z0, x1, z1, &s.u0, &s.u1))
+				{
+					inSquare.push_back(s);
+				}
+			}
+		}
+
+		// (only pieces of one part may join: the stretches are swept a part at a time)
+		std::stable_sort(inSquare.begin(), inSquare.end(), [&](AvPxPlacesStretch const &a, AvPxPlacesStretch const &b)
+		{
+			return made->partOfFace[(size_t)pieces[(size_t)a.holder].face] < made->partOfFace[(size_t)pieces[(size_t)b.holder].face];
+		});
+
+		for (size_t i = 0; i < inSquare.size(); )
+		{
+			int const part = made->partOfFace[(size_t)pieces[(size_t)inSquare[i].holder].face];
+			size_t j = i;
+
+			while (j < inSquare.size() && made->partOfFace[(size_t)pieces[(size_t)inSquare[j].holder].face] == part)
+			{
+				j++;
+			}
+
+			std::vector<AvPxPlacesStretch> const ofPart(inSquare.begin() + (ptrdiff_t)i, inSquare.begin() + (ptrdiff_t)j);
+
+			AvPxPlaces_JoinAlong(edges, ofPart, fromAbove, side, &pieceSets);
+			i = j;
+		}
+	}
+
+	// THE COUNT, then the places made to it
+	std::vector<int> placeOfPiece(pieces.size(), -1);
+
+	for (size_t p = 0; p < pieces.size(); p++)
+	{
+		made->counted += pieceSets.Top((int)p) == (int)p ? 1 : 0;
+	}
+
+	made->places.reserve((size_t)made->counted);
+
+	for (size_t c = 0; c < cells; c++)
+	{
+		int const first = (int)made->places.size();
+
+		for (int p = cellStart[c]; p < cellStart[c + 1]; p++)
+		{
+			int const top = pieceSets.Top(p);
+
+			if (top == p)
+			{
+				AvPxPlace place;
+
+				place.cell = (int)c;
+				place.part = made->partOfFace[(size_t)pieces[(size_t)p].face];
+				placeOfPiece[(size_t)p] = (int)made->places.size();
+				made->places.push_back(place);
+			}
+		}
+
+		for (int p = cellStart[c]; p < cellStart[c + 1]; p++)
+		{
+			int const at = placeOfPiece[(size_t)pieceSets.Top(p)];
+			AvPxPlace &place = made->places[(size_t)at];
+
+			placeOfPiece[(size_t)p] = at;
+			place.y = (place.y * place.area + pieces[(size_t)p].y * pieces[(size_t)p].area) / (place.area + pieces[(size_t)p].area);
+			place.area += pieces[(size_t)p].area;
+			place.pieces++;
+		}
+
+		int const inCell = (int)made->places.size() - first;
+		bool stacked = false;
+
+		made->mostInACell = std::max(made->mostInACell, inCell);
+
+		for (int p = cellStart[c]; inCell > 1 && p < cellStart[c + 1] && !stacked; p++)
+		{
+			for (int q = p + 1; q < cellStart[c + 1] && !stacked; q++)
+			{
+				stacked = placeOfPiece[(size_t)p] != placeOfPiece[(size_t)q] && AvPxPlaces_Over(pieces[(size_t)p].poly, pieces[(size_t)q].poly);
+			}
+		}
+
+		made->cellsWithMore += inCell > 1 ? 1 : 0;
+		made->cellsStacked += (inCell > 1 && stacked) ? 1 : 0;
+		made->cellsSideBySide += (inCell > 1 && !stacked) ? 1 : 0;
+	}
+
+	// THE SHEETS, the parts taken as today: a part's places in one cell by height (higher first: y grows down), the first in its first layer, the next in its
+	// next; each layer of a part takes, highest first, the lowest sheet no other layer with a place in one of its cells has
+	std::vector<int> layerOf(made->places.size(), 0);
+	std::vector<int> cellFirst(cells + 1, 0);
+
+	for (size_t i = 0, c = 0; c <= cells; c++)
+	{
+		while (i < made->places.size() && (size_t)made->places[i].cell < c)
+		{
+			i++;
+		}
+
+		cellFirst[c] = (int)i;
+	}
+
+	int mostLayers = 1;
+
+	for (size_t c = 0; c < cells; c++)
+	{
+		std::vector<int> order;
+
+		for (int i = cellFirst[c]; i < cellFirst[c + 1]; i++)
+		{
+			order.push_back(i);
+		}
+
+		std::stable_sort(order.begin(), order.end(), [&](int a, int b)
+		{
+			AvPxPlace const &p = made->places[(size_t)a], &q = made->places[(size_t)b];
+			return p.part != q.part ? p.part < q.part : p.y < q.y;
+		});
+
+		for (size_t k = 1; k < order.size(); k++)
+		{
+			if (made->places[(size_t)order[k]].part == made->places[(size_t)order[k - 1]].part)
+			{
+				layerOf[(size_t)order[k]] = layerOf[(size_t)order[k - 1]] + 1;
+				made->cuts++;
+				mostLayers = std::max(mostLayers, layerOf[(size_t)order[k]] + 1);
+			}
+		}
+	}
+
+	// (a layer's number: the part's times the most layers, and its layer)
+	size_t const layers = (size_t)made->parts * (size_t)mostLayers;
+	std::vector<double> top(layers, 0.0);
+	std::vector<char> used(layers, 0);
+	std::vector<std::vector<int> > placesOfLayer(layers);
+	std::vector<int> sheetOfLayer(layers, -1);
+
+	for (size_t i = 0; i < made->places.size(); i++)
+	{
+		size_t const l = (size_t)made->places[i].part * (size_t)mostLayers + (size_t)layerOf[i];
+
+		top[l] = used[l] ? std::min(top[l], made->places[i].y) : made->places[i].y;
+		used[l] = 1;
+		placesOfLayer[l].push_back((int)i);
+	}
+
+	std::vector<int> order;
+
+	for (size_t l = 0; l < layers; l++)
+	{
+		if (used[l])
+		{
+			order.push_back((int)l);
+		}
+	}
+
+	std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return top[(size_t)a] < top[(size_t)b]; });
+
+	std::vector<char> taken;
+
+	for (int l : order)
+	{
+		taken.assign((size_t)made->sheets + 1, 0);
+
+		for (int i : placesOfLayer[(size_t)l])
+		{
+			int const c = made->places[(size_t)i].cell;
+
+			for (int o = cellFirst[(size_t)c]; o < cellFirst[(size_t)c + 1]; o++)
+			{
+				size_t const other = (size_t)made->places[(size_t)o].part * (size_t)mostLayers + (size_t)layerOf[(size_t)o];
+
+				if ((int)other != l && sheetOfLayer[other] >= 0)
+				{
+					taken[(size_t)sheetOfLayer[other]] = 1;
+				}
+			}
+		}
+
+		int sheet = 0;
+
+		while (taken[(size_t)sheet])
+		{
+			sheet++;
+		}
+
+		sheetOfLayer[(size_t)l] = sheet;
+		made->sheets = std::max(made->sheets, sheet + 1);
+	}
+
+	// (the check: no two places of one cell on one sheet)
+	for (size_t c = 0; c < cells; c++)
+	{
+		for (int a = cellFirst[c]; a < cellFirst[c + 1]; a++)
+		{
+			for (int b = a + 1; b < cellFirst[c + 1]; b++)
+			{
+				size_t const la = (size_t)made->places[(size_t)a].part * (size_t)mostLayers + (size_t)layerOf[(size_t)a];
+				size_t const lb = (size_t)made->places[(size_t)b].part * (size_t)mostLayers + (size_t)layerOf[(size_t)b];
+
+				made->sharing += sheetOfLayer[la] == sheetOfLayer[lb] ? 1 : 0;
+			}
+		}
+	}
+
+	return true;
+}
+
+#endif

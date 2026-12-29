@@ -26,6 +26,7 @@
 #include "water_column.h"        // the column of water drawn from each source to its floor: where each stands, from what laying the taps found
 #include "water_map_near.h"     // the faces near each cell, counted before any is put: a map past the most is refused whole
 #include "water_floor_sheets.h"  // sheets by floors: every floor under a cell, its part and its sheet (counted at the level's start, for the log)
+#include "water_floor_places.h"  // a floor has a place in every cell it lies in: the places by the square, counted beside the middle line's (for the log alone)
 #include "sha256_stream.h"       // the map's sum, a developer's measure (AvPxBuildUp_MapSumAsked)
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
@@ -904,6 +905,69 @@ namespace
 			+ std::to_string(kAvPxSheetsMost) + " sheets, " + std::to_string(made.placesRefused) + " refused, " + std::to_string(onNone) + " on no sheet in all (" + std::to_string(secondsLost)
 			+ " of them a cell's highest floor under its first face, the second grounds laid first: 0 is right); " + std::to_string(crowded)
 			+ " cells with more faces over them than are looked through; " + std::to_string(skyWithNoFace) + " open cells whose first face is no floor face (a square of the cell stands for it; squares side by side at one height join)");
+
+		// THE PLACES BY THE SQUARE, COUNTED BESIDE THE MIDDLE LINE'S (water_floor_places.h; the field from the geometry, step A's count). Every face that looks up, cut to
+		// every cell's square it reaches: the parts, the places, the most places in one cell, the cells with more than one by kind (stacked, or side by side: the new
+		// cost) and the sheets the places would need, under rule (i) (the same ground: one line in space) and under rule (i) or (ii) (or one line seen from above
+		// with a step of a cell at most), each with the time its cutting took. NOTHING READS THEM: the card, its table and the one surface are made as before
+		{
+			std::vector<AvPxPlacesFace> upFaces(polygons.size());   // (a slot left with no corners is a face that is no floor: passed over)
+
+			for (size_t k = 0; k < polygons.size(); k++)
+			{
+				AvPxPlacesFace &f = upFaces[k];
+
+				f.corners = faces[k].corners;   // (the floor faces the sheets were given: the same faces, the same test)
+
+				for (int i = 0; i < f.corners && i < kAvPxPlacesCorners; i++)
+				{
+					f.x[i] = (double)polygons[k].x[i];
+					f.y[i] = (double)polygons[k].y[i];
+					f.z[i] = (double)polygons[k].z[i];
+				}
+			}
+
+			AvPxPlacesMap placesMap;
+
+			placesMap.originX = m.originX;
+			placesMap.originZ = m.originZ;
+			placesMap.cell = m.cellSize;
+			placesMap.cellsX = m.cellsX;
+			placesMap.cellsZ = m.cellsZ;
+
+			// (the middle line's cells with more than one floor: one over another on its one line, so all of them stacked)
+			std::vector<int> floorsOfCell(cells, 0);
+			long long middleMore = 0;
+
+			for (AvPxSheetsPlace const &p : places)
+			{
+				if (p.cell >= 0 && (size_t)p.cell < cells && ++floorsOfCell[(size_t)p.cell] == 2)
+				{
+					middleMore++;
+				}
+			}
+
+			std::string bySquare;
+
+			for (int rule = 0; rule < 2; rule++)
+			{
+				AvPxPlacesMade cut;
+				int64_t const from = Platform_Ticks();
+				bool const made = AvPxPlaces_Make(placesMap, upFaces, buckets, rule == 1, &cut);
+				double const ms = 1000.0 * (double)(Platform_Ticks() - from) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+
+				bySquare += std::string(rule ? "; BY THE SQUARE, rule (i) or (ii): " : "; BY THE SQUARE, rule (i): ") + (!made ? std::string("not made (the map or its lists are none)")
+					: std::to_string(cut.parts) + " parts, " + std::to_string(cut.places.size()) + " places (" + std::to_string(cut.counted) + " counted), the most in a cell " + std::to_string(cut.mostInACell)
+					+ ", cells with more than one " + std::to_string(cut.cellsWithMore) + " (stacked " + std::to_string(cut.cellsStacked) + ", side by side " + std::to_string(cut.cellsSideBySide) + "), "
+					+ std::to_string(cut.sheets) + " sheets (" + std::to_string(cut.cuts) + " places cut to a part's next layer, " + std::to_string(cut.sharing) + " sharing a sheet in a cell: 0 is right), "
+					+ std::to_string(cut.pieces) + " pieces, faces refused " + std::to_string(cut.refusedNoNumber + cut.refusedFar + cut.refusedCorners + cut.refusedNoArea + cut.refusedOrder) + " (no number "
+					+ std::to_string(cut.refusedNoNumber) + ", past the guard " + std::to_string(cut.refusedFar) + ", corners " + std::to_string(cut.refusedCorners) + ", no area " + std::to_string(cut.refusedNoArea)
+					+ ", out of order " + std::to_string(cut.refusedOrder) + "), names of no face " + std::to_string(cut.nearRefused) + ", cut in " + std::to_string(ms) + " ms");
+			}
+
+			LogString("AvPx floors (counted, not yet used): the places BY THE MIDDLE LINE (today's): " + std::to_string(made.parts) + " parts, " + std::to_string(places.size()) + " places, the most in a cell "
+				+ std::to_string(made.tallestStack) + ", cells with more than one " + std::to_string(middleMore) + " (all stacked: one line), " + std::to_string(made.sheets) + " sheets (the first faces on the first)" + bySquare);
+		}
 
 		// WHAT EACH SHEET HOLDS: its parts and the heights they lie between; and the three largest parts of the LAST sheet with a cell of each, so the floors that
 		// cost a level its last sheet can be looked at (a sheet is as many texels again in every picture of the map, every step)
