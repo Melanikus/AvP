@@ -164,8 +164,13 @@ constexpr bool SaveLayout_RegionIsSound(const SaveLayoutRegion &region)
 			return region.fileSize == 4 && (region.nativeSize == 4 || region.nativeSize == 8);
 
 		case kSaveLayoutNested:
-			// the inner map is checked on its own, and its two sizes are matched by the map's test; a row of them splits evenly
-			return region.inner != nullptr && (region.count == 0 || (region.nativeSize % region.count == 0 && region.fileSize % region.count == 0));
+			// the inner map is checked on its own, and its two sizes are matched by the map's test; a row of them splits evenly. WHETHER THE REGION HAS AN INNER MAP is
+			// not asked here: the inner kind is another file's object (extern), and under the undefined-behaviour sanitizer gcc will not take "its address is not
+			// 0" as a constant, so every static_assert over a map that nests one stops the build. A nested region is made by SAVE_LAYOUT_NEST,
+			// SAVE_LAYOUT_NEST_ARRAY or SAVE_LAYOUT_DYNAMICS, each with the address of a named kind; one with none is refused where the table is walked, by
+			// SaveLayout_KindIsConsistent (save_layout_convert.h): in the unit test of every kind (tests/save_layout_kinds_test.cpp) and, in a debug build, at the
+			// game's first save or load (save_layout_map.cpp)
+			return region.count == 0 || (region.nativeSize % region.count == 0 && region.fileSize % region.count == 0);
 
 		case kSaveLayoutBits:
 			return region.nativeSize == 4 && region.fileSize == 4 && region.keepMask != 0;
