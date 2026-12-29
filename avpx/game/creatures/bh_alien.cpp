@@ -2455,10 +2455,9 @@ void LoadStrategy_Alien(SAVE_BLOCK_STRATEGY_HEADER* header)
 	COPYELEMENT_LOAD(CurveRadius)
 	COPYELEMENT_LOAD(CurveLength)
 	COPYELEMENT_LOAD(CurveTimeOut)
-	if(alienStatusPointer->CurveLength <= 0)
+	if(Save_CurveIsMadeAgain(alienStatusPointer->CurveLength))
 	{
-		//the length gets divided by, so this makes the alien work out a new curve
-		Save_NoteRefused("a curve with no length");
+		//the length gets divided by, so this makes the alien work out a new curve (save_checks.h: 0, as an alien starts, is left as it was; under 0 is refused)
 		alienStatusPointer->CurveTimeOut = 0;
 	}
 	COPYELEMENT_LOAD(FarStateTimer)

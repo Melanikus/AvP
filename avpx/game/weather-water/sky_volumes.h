@@ -529,6 +529,10 @@ extern std::vector<FloodSnowCorner> AvPxSkyVolumes;
 extern unsigned AvPxSkyVolumesVersion;
 void AvPxSkyVolumes_Build();
 
+// THE SKY'S VOLUMES LET GO (avpx_rain_roofs_level.cpp): emptied and their memory given back, their number moved on. At the start of every making and at a
+// level's end (AvPxWeather_LetGoOfTheLevel). Gives back the bytes they held
+long long AvPxSkyVolumes_LetGo();
+
 // The level's polygons with its doors SHUT (see avpx_rain_roofs_level.cpp): for whoever needs the floors and roofs as they stand while every door is shut
 std::vector<AlienWaysPolygon> const &AvPxSkyLevelPolygons();
 

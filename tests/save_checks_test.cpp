@@ -1049,6 +1049,54 @@ static void TestTheLoadersAsk()
 	Check(Has(savegame, "if(sbPtr && sbPtr != Player->ObStrategyBlock)"), "a save can't take the player's block away");
 }
 
+// WHAT A REAL SAVE HOLDS IS NO REFUSAL (save_checks.h Save_NoteLeftAsItWas): a sound handle with no sound playing (saved as a bare header) and an alien or a
+// facehugger whose curve length is 0 (as each starts, or a curve made at no distance) are left as they were and counted under their own words, so a save the
+// game made reads "no values refused"; one hostile value (a curve of negative length, which no save of the game holds) shows as one refused
+static void TestLeftAsTheyWere()
+{
+	char words[300] = { 0 };
+
+	Save_StartCountingRefusals();
+	Check(Save_SoundBlockHoldsNoSound(8, 8) && !Save_SoundBlockHoldsNoSound(74, 8), "a sound's block of the header's size holds no sound; one with a name after the header does");
+	Check(Save_CurveIsMadeAgain(0) && !Save_CurveIsMadeAgain(4000), "a curve of length 0 is made again; one with a length is kept");
+	Save_DescribeRefusals(words, sizeof(words));
+	Check(strcmp(words, "save: no values refused; 2 left as they were, by a sound not playing 1, a curve of length 0, made again 1") == 0,
+		"the normal states of a real save: no values refused, and the two left as they were, each by its own words");
+	Save_StartCountingRefusals();
+
+	Check(Save_CurveIsMadeAgain(-3), "a curve of negative length is made again too");
+	Save_DescribeRefusals(words, sizeof(words));
+	Check(strcmp(words, "save: 1 values refused, by a curve with no length 1") == 0, "one hostile value, a curve of negative length: one value refused, nothing left as it was");
+	Save_StartCountingRefusals();
+
+	// CUT SHORT INSIDE WHAT WAS LEFT: one value refused and one state left, the line written into rooms that end inside its "; 1 left as they were" (60) and
+	// inside the states' list after it (85): each is cut there, ends in its zero, and writes nothing past its room
+	char const *const whole = "save: 1 values refused, by a curve with no length 1; 1 left as they were, by a sound not playing 1";
+	char cut[120];
+
+	Save_CurveIsMadeAgain(-3);
+	Save_SoundBlockHoldsNoSound(8, 8);
+	Save_DescribeRefusals(words, sizeof(words));
+	Check(strcmp(words, whole) == 0, "one value refused and one state left, the whole line where it fits");
+	memset(cut, 'x', sizeof(cut));
+	Save_DescribeRefusals(cut, 60);
+	Check(cut[59] == 0 && cut[60] == 'x' && strncmp(cut, whole, 59) == 0, "a room that ends inside its 'left as they were': cut there, and nothing written past the room");
+	memset(cut, 'x', sizeof(cut));
+	Save_DescribeRefusals(cut, 85);
+	Check(cut[84] == 0 && cut[85] == 'x' && strncmp(cut, whole, 84) == 0, "a room that ends inside the states' list: cut there, and nothing written past the room");
+	Save_StartCountingRefusals();
+
+	// SOURCE: the loaders ask these, the sound's before it takes a name, and the creatures no longer count a curve of 0 as refused
+	std::string const sound = ReadSourceFile("avpx/engine/sound/psnd.cpp"), alien = ReadSourceFile("avpx/game/creatures/bh_alien.cpp"), hugger = ReadSourceFile("avpx/game/creatures/bh_facehugger.cpp");
+	size_t const load = sound.find("void Load_SoundState(int* soundHandle)");
+	size_t const bare = sound.find("Save_SoundBlockHoldsNoSound(block->header.size", load), name = sound.find("Save_TakeNameFillingBlock(", load);
+
+	Check(load != std::string::npos && bare != std::string::npos && bare < name, "SOURCE: Load_SoundState leaves a bare header as no sound before it takes a name");
+	Check(Has(alien, "Save_CurveIsMadeAgain(alienStatusPointer->CurveLength)") && Has(hugger, "Save_CurveIsMadeAgain(huggerStatusPointer->CurveLength)")
+		&& !Has(alien, "Save_NoteRefused(\"a curve with no length\")") && !Has(hugger, "Save_NoteRefused(\"a curve with no length\")"),
+		"SOURCE: the alien's and the facehugger's loaders ask Save_CurveIsMadeAgain, and count a curve themselves no more");
+}
+
 // Added 2026-11-09 by Melanikus for the AvP port (#86): a load from an empty slot ends its request, so it doesn't wait (reading the save
 // folder every frame) for the next save made there and load that unasked, as the 1999 code did. LoadSavedGame needs the whole game, so
 // it's read as text.
@@ -1281,6 +1329,7 @@ int main()
 	TestRanges();
 	TestDynamics();
 	TestCountingRefusals();
+	TestLeftAsTheyWere();
 	TestWallsAndGravity();
 	TestTargets();
 	TestPlacesTurnsSpeeds();

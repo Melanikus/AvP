@@ -52,6 +52,10 @@ IDirect3DTexture9 *AvPxSnowCard_Flux();
 // is to be read by the nearest); *inVertex: whether a vertex shader can read it. Null when there are none (not water, the card refused, or not stepped yet). Never read back.
 int AvPxSnowCard_WavesSheet();   // the sheet the waves lie on, as last stepped (the player's): the drawing lays them on that sheet's floors alone
 IDirect3DTexture9 *AvPxSnowCard_Waves(bool *smooth, bool *inVertex);
+
+// THE BYTES A PICTURE HOLDS ON THE CARD: its first level's width times its height times its format's bytes a texel (the formats the weather makes; 4 for any
+// other), 0 for none. For the count of what a level's end lets go of (avpx_weather_buildup.h AvPxWeather_LetGoOfTheLevel)
+long long AvPxCard_PictureBytes(IDirect3DTexture9 *picture);
 #endif
 
 #endif

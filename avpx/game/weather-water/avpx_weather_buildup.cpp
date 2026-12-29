@@ -14,6 +14,7 @@
 #include "avpx_weather_buildup.h"
 #include "card_material.h"   // the card build-up's material, snow or water: the steps' numbers
 #include "sky_volumes.h"   // AvPxSkyLevelPolygons: the level with its doors shut, read by the build-up as by the volumes and the cut
+#include "snow_area.h"     // AvPxSnowCut_LetGo: the cut's meshes, let go of with the build-up at a level's end
 #include "rock_bodies.h"   // which rock-rule faces are a boulder's (the ground's) and which a cliff's (walls)
 #include "module_lid.h"    // a module's lid, and which modules can have one
 #include "avpx_rain_doors.h"   // AvPxRainDoors::kMost: the doors a level's weather follows
@@ -107,6 +108,7 @@ std::vector<AvPxBuildUpDoorBox> AvPxBuildUpDoorBoxes;
 int AvPxBuildUpLayers = kAvPxBuildUpNone;
 double AvPxBuildUpTime = 0.0;
 AvPxBuildUpCard AvPxBuildUpCardInputs;
+unsigned AvPxBuildUpLevel = 0;
 
 namespace
 {
@@ -2237,38 +2239,120 @@ namespace
 	}
 }
 
-void AvPxBuildUp_Make()
+// The bytes a module's map holds in its lists
+static long long ModuleMapBytes(const AvPxBuildUpModule &m)
 {
+	return (long long)(m.groundY.capacity() * sizeof(int32_t) + (m.faceX.capacity() + m.faceY.capacity() + m.faceZ.capacity()) * sizeof(int16_t)
+		+ (m.water.capacity() + m.snow.capacity()) * sizeof(uint16_t) + (m.open.capacity() + m.openFine.capacity() + m.openTaper.capacity() + m.under.capacity()) * sizeof(uint8_t)
+		+ (m.underY.capacity() + m.floor.capacity()) * sizeof(int32_t));
+}
+
+// The bytes a list of lists holds, the inner lists' rooms with the outer's
+template <typename T>
+static long long ListsBytes(const std::vector<std::vector<T> > &lists)
+{
+	long long bytes = (long long)lists.capacity() * (long long)sizeof(std::vector<T>);
+
+	for (const std::vector<T> &list : lists)
+	{
+		bytes += (long long)list.capacity() * (long long)sizeof(T);
+	}
+
+	return bytes;
+}
+
+long long AvPxBuildUp_LetGo()
+{
+	long long bytes = 0;
+
+	for (const AvPxBuildUpModule &m : AvPxBuildUpModules)
+	{
+		bytes += ModuleMapBytes(m);
+	}
+
+	bytes += ListsBytes(snowCap) + ListsBytes(waterDepth) + ListsBytes(snowShare) + ListsBytes(relief) + ListsBytes(snowDepth) + ListsBytes(keptBuckets);
+	bytes += ListsBytes(AvPxBuildUpCardInputs.cells) + ListsBytes(AvPxBuildUpCardInputs.parts) + ListsBytes(AvPxBuildUpCardInputs.next) + ListsBytes(AvPxBuildUpCardInputs.width)
+		+ ListsBytes(AvPxBuildUpCardInputs.taps) + (long long)(AvPxBuildUpCardInputs.doorUnder.capacity() + AvPxBuildUpCardInputs.lips.capacity() + AvPxBuildUpCardInputs.doors.capacity()) * (long long)sizeof(float);
+	bytes += (long long)AvPxTrail.top.capacity() * (long long)sizeof(uint16_t);
+
+	AvPxBuildUpLevel++;   // (the copies kept of its lists are made again for the next level's: FloodSnowListKey)
+
 	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
 	keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
-	std::vector<AlienWaysPolygon>().swap(keptPolygons);
-	std::vector<std::vector<int> >().swap(keptBuckets);
-	AvPxBuildUpModules.clear();
-	AvPxBuildUpLips.clear();
-	AvPxBuildUpFloors.clear();
-	AvPxBuildUpWalls.clear();
-	AvPxBuildUpRocks.clear();
-	AvPxBuildUpWallTops.clear();
-	AvPxBuildUpBareFaces.clear();
-	WallTopsInCell().clear();
+	bytes += AvPxLetGoOf(keptPolygons);
+	AvPxLetGoOf(keptBuckets);
+	bytes += AvPxLetGoOf(AvPxBuildUpModules) + AvPxLetGoOf(AvPxBuildUpLips) + AvPxLetGoOf(AvPxBuildUpFloors) + AvPxLetGoOf(AvPxBuildUpWalls) + AvPxLetGoOf(AvPxBuildUpRocks)
+		+ AvPxLetGoOf(AvPxBuildUpWallTops) + AvPxLetGoOf(AvPxBuildUpBareFaces) + AvPxLetGoOf(AvPxBuildUpDoorBoxes) + AvPxLetGoOf(links) + AvPxLetGoOf(AvPxSnowBalls) + AvPxLetGoOf(AvPxSnowStretches);
+	AvPxSnowBallsVersion++;   // (the balls gone: whoever drew them takes the next ones as new)
+	AvPxLetGoOf(ballCell);
+	AvPxLetGoOf(ballLip);
+	AvPxLetGoOf(ballFootY);
+	AvPxLetGoOf(ballGrow);
+	AvPxLetGoOf(ballLeanShare);
+	AvPxLetGoOf(ballFloorY);
+	AvPxLetGoOf(ballFloating);
+	AvPxLetGoOf(ballMask);
+	WallTopsInCell().clear();   // (a map's clear gives its memory back)
 	RocksInCell().clear();
 	WallTopsPlace() = { 0.0, 0.0, 0.0 };
-	AvPxBuildUpDoorBoxes.clear();
-	snowCap.clear();
-	waterDepth.clear();
-	snowShare.clear();
-	relief.clear();
+	AvPxLetGoOf(snowCap);
+	AvPxLetGoOf(waterDepth);
+	AvPxLetGoOf(snowShare);
+	AvPxLetGoOf(relief);
 	underCover = UnderCoverKept();
 	floorsKept = FloorsKept();
-	snowDepth.clear();
-	falling.clear();
-	links.clear();
+	AvPxLetGoOf(snowDepth);
+	AvPxLetGoOf(falling);
 	AvPxBuildUpTime = 0.0;
 	owed = 0.0;
 	AvPxBuildUpLayers = kAvPxBuildUpNone;
-	waterMaterial = false;   // decided again below for this level; a level with no weather is never water
+	waterMaterial = false;   // decided again by the next making; a level with no weather is never water
 	cardLaidByFloors = false;
 	cardMaterialKind = kAvPxCardMaterialSnow;
+
+	// the trails: a window round the player (or the level's middle until the player is known), all of it unchanged; and the bodies seen walking and making
+	// waves, by the last level's blocks, gone with it
+	AvPxTrail = AvPxTrailMap();
+	AvPxLetGoOf(trailChange);
+	walkers.clear();
+	waveBodies.clear();
+	waveFrames = 0;
+	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = objectsStamped = objectsPastCap = 0;
+
+	// the card's inputs, all let go, their number going on as MakeCardInputs keeps it, so the card takes the next level's map as a new one
+	unsigned const version = AvPxBuildUpCardInputs.version;
+
+	AvPxBuildUpCardInputs = AvPxBuildUpCard();
+	AvPxBuildUpCardInputs.version = version + 1u;
+	cardOwed = 0.0;
+	cardTime = 0.0;
+
+	// and the water's sources and drains as they were laid, with their columns and sinks
+	AvPxWaterTaps::LaidNow().asked.clear();
+	AvPxWaterTaps::LaidNow().laid.clear();
+	AvPxLetGoOf(AvPxWaterColumn::Falls());
+	AvPxLetGoOf(AvPxWaterColumn::Sinks());
+	return bytes;
+}
+
+void AvPxWeather_LetGoOfTheLevel()
+{
+	long long const onTheCard = AvPxSnowCard_LetGo(), floodOnTheCard = AvPxFloodSnow_LetGo();
+	long long const cut = AvPxSnowCut_LetGo() + AvPxSkyVolumes_LetGo(), buildUp = AvPxBuildUp_LetGo();
+
+	if (onTheCard + floodOnTheCard + cut + buildUp > 0)
+	{
+		LogString("AvPx weather: the level's end let go of " + std::to_string((double)(onTheCard + floodOnTheCard) / 1048576.0) + " MB on the card (the steps' pictures "
+			+ std::to_string((double)onTheCard / 1048576.0) + ", the flood's and the snow's buffers and pictures " + std::to_string((double)floodOnTheCard / 1048576.0) + ") and "
+			+ std::to_string((double)(cut + buildUp) / 1048576.0) + " MB of the processor's lists (the cut's meshes and the sky's volumes " + std::to_string((double)cut / 1048576.0)
+			+ ", the build-up's maps, the card's inputs and the trail " + std::to_string((double)buildUp / 1048576.0) + "), which the menus would have held until the next level");
+	}
+}
+
+void AvPxBuildUp_Make()
+{
+	// the last level's build-up let go of (it was at that level's end too: AvPxWeather_LetGoOfTheLevel), and no weather until the ask below says
+	AvPxBuildUp_LetGo();
 
 	AvPxWeatherAsk const &ask = AvPxWeather_Ask();
 
@@ -2317,18 +2401,7 @@ void AvPxBuildUp_Make()
 		LogString("AvPx water taps: no rain feeds the water on the card (-renderwaternorain): only the sources bring it");
 	}
 
-	// the trails: a window round the player (or the level's middle until the player is known), all of it unchanged
-	AvPxTrail = AvPxTrailMap();
-	trailChange.clear();
-	walkers.clear();
-	waveBodies.clear();
-	waveFrames = 0;
-	AvPxBuildUpCardInputs.wavesSize = 0;
-	AvPxBuildUpCardInputs.wavesShiftX = AvPxBuildUpCardInputs.wavesShiftZ = 0;
-	AvPxBuildUpCardInputs.wavesOwed = 0.0;
-	AvPxBuildUpCardInputs.bodies.clear();
-	printsMade = printsOnNoSnow = walkersSeen = playerOnFloor = playerSeen = objectsStamped = objectsPastCap = 0;
-
+	// the trails (let go of at the start, above: a window round the player, or the level's middle until the player is known, all of it unchanged)
 	if ((AvPxBuildUpLayers & kAvPxBuildUpSnow) && !waterMaterial)
 	{
 		AvPxTrail.size = kAvPxTrailSize;
