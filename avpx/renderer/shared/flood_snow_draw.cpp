@@ -3876,8 +3876,24 @@ void AvPxFloodSnow_DrawOnCard()
 					break;   // left out for a look (-rendersnowoff=ground)
 				}
 
-				if (byCut && water)
+				if (water)
 				{
+					// ON A WATER LEVEL THE ONE SURFACE IS THE ONLY WATER. With the cut put off (a developer's view key can, while the level plays) or the surface not on the
+					// card (not made, refused by a cap, or the card would not take it), no water is drawn here, and never the map's own older ground below; said once, with why
+					if (!byCut)
+					{
+						static bool toldNoWater = false;
+
+						if (!toldNoWater)
+						{
+							toldNoWater = true;
+							LogString(std::string("AvPx water surface: no water is drawn: ") + (!AvPxSnowCover_Cut() ? "the cut is put off, and the one surface is the cut's"
+								: (!waterSurfaceLayer.made ? "the one surface is not on the card (not made, refused by a cap, or the card would not take it)" : "the one surface is not on the card for this cut")) + " (said once)");
+						}
+
+						break;   // (no water is drawn: the cut is off, or the surface is not on the card)
+					}
+
 					// THE ONE WATER SURFACE, A WATER LEVEL'S ONLY WATER: every floor in one mesh, a record beside each corner (flood_snow_view.h), drawn by its own shaders
 					// (waterSurface.vsh / .psh) when the card has what its corners read. Nothing else of the water is drawn: no cut's ground is built for it, and the frames at
 					// a level's start before the surface's pictures are the card's size draw no water (counted, and said when it first draws). A corner names the places it

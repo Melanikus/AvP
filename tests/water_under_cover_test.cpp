@@ -1323,13 +1323,17 @@ int main()
 		// THE GROUND PASS: on a water level its gate is the surface's own (its layer on the card for this cut), never the cut ground's, and inside it the surface is
 		// drawn and nothing else (until its pictures are the card's size, nothing at all)
 		size_t const gateAt = draw.find("bool const byCut = AvPxSnowCover_Cut() && source->snow && (water ? surfaceOnTheCard : cutGroundOnTheCard);");
-		size_t const waterAt = draw.find("\t\t\t\tif (byCut && water)\n\t\t\t\t{");
+		size_t const waterAt = draw.find("\t\t\t\tif (water)\n\t\t\t\t{\n\t\t\t\t\t// ON A WATER LEVEL THE ONE SURFACE IS THE ONLY WATER.");
 		size_t const cutGroundAt = draw.find("Draw(device, cutGroundLayer);");
+		size_t const mapGroundAt = draw.find("\t\t\t\tDraw(device, m.second.snow);");
 		size_t const waterEnd = waterAt == std::string::npos ? std::string::npos : draw.find("\t\t\t\t\tbreak;   // (the water has no other draw)\n\t\t\t\t}", waterAt);
+		size_t const noWaterAt = waterAt == std::string::npos ? std::string::npos : draw.find("\t\t\t\t\t\tbreak;   // (no water is drawn: the cut is off, or the surface is not on the card)", waterAt);
 
 		Check(gateAt != std::string::npos, "SOURCE: the ground pass's gate on a water level is the one surface's layer, not the cut ground's");
-		Check(waterAt != std::string::npos && waterEnd != std::string::npos && cutGroundAt != std::string::npos && waterAt < waterEnd && waterEnd < cutGroundAt,
-			"SOURCE: and on a water level the pass draws the surface, or nothing, and ends before the cut ground's draw");
+		Check(waterAt != std::string::npos && waterEnd != std::string::npos && cutGroundAt != std::string::npos && mapGroundAt != std::string::npos && waterAt < waterEnd && waterEnd < cutGroundAt && waterEnd < mapGroundAt,
+			"SOURCE: and on a water level the pass draws the surface, or nothing, and ends before the cut ground's draw and the map's own ground's");
+		Check(noWaterAt != std::string::npos && noWaterAt < waterEnd && draw.find("LogString(std::string(\"AvPx water surface: no water is drawn: \")", waterAt) < noWaterAt,
+			"SOURCE: with the cut off or the surface not on the card, a water level draws no water at all (never the map's own older ground), and says why once");
 		Check(draw.find("\t// THE ONE WATER SURFACE ON THE CARD, OF ITS OWN") != std::string::npos && draw.find("surfaceWinding = surfaceMade ? FloodSnow::GroundWinding(surface.corners.data(), surface.corners.size(), surface.indices.data(), surface.indices.size()) : 0.0f;") != std::string::npos
 			&& draw.find("\t\t\tgroundWinding = surfaceWinding;") != std::string::npos,
 			"SOURCE: the surface's layer is made outside the cut ground's (none is built on a water level), and on a water level its own triangles' winding culls the pass, as the cut ground's did");
