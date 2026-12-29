@@ -178,6 +178,21 @@ int main()
 		Check(ok && made.mostGivers == 2 && made.placesWithTwoGivers == 1, "so one place is given water from one side by two places, and that is counted");
 	}
 
+	// 5b. a brink over two floors: the fall lands on the first floor under it, whatever order the places come in
+	{
+		std::vector<AvPxPairsPlace> places = { Place(0, -6000.0), Place(1, 0.0), Place(1, -3000.0) };
+		AvPxPairsMade made;
+
+		Reaches(places[0], kPlusX);
+		Reaches(places[1], kMinusX);
+		Reaches(places[2], kMinusX);
+
+		bool const ok = Make(places, {}, &made);
+
+		Check(ok && made.fallTo[0 * 4 + kPlusX] == 2 && made.falls == 1, "a brink over two floors falls onto the higher of them (the first floor under it), not the one given first");
+		Check(ok && made.mostGivers == 1 && made.placesWithTwoGivers == 0, "and the floor under that one is given nothing by it");
+	}
+
 	// 6. stacked floors on both sides: each storey pairs with its own
 	{
 		std::vector<AvPxPairsPlace> places = { Place(0, 0.0), Place(0, -3000.0), Place(1, -3000.0), Place(1, 0.0) };
@@ -193,6 +208,7 @@ int main()
 		Check(ok && made.level[0 * 4 + kPlusX] == 3 && made.level[1 * 4 + kPlusX] == 2 && made.level[2 * 4 + kMinusX] == 1 && made.level[3 * 4 + kMinusX] == 0,
 			"a corridor of two storeys: each storey pairs with its own, in whatever order the places come");
 		Check(ok && made.levelPairs == 2 && made.falls == 0 && made.mostGivers == 1, "two level pairs, no fall, no place with two givers on a side");
+		Check(ok && made.tried == 4, "and four pairs of places were looked at for it: the two of one cell against the two of the other");
 	}
 
 	// 6b. two places equally near in height: the longer overlap wins
