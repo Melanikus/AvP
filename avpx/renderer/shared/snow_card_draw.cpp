@@ -820,6 +820,11 @@ namespace
 			return nullptr;   // a level where no quad was ever sent: no picture is made, nothing changes
 		}
 
+		if (AvPxBuildUpModules.size() != 1)
+		{
+			return nullptr;   // (the level's one map gives the cell and the origin: none, or more than one, and nothing is drawn)
+		}
+
 		if (!card.fluxOn || !card.next || d3d.snowCardMoverTopEffect == kNullEffectID)
 		{
 			if (!card.moversTopSaidOff)
