@@ -1306,6 +1306,30 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walkto=4,5,6", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 rooms=1 combat=alien walkfrom=1,2,3 walkto=4,5,6", kHudsonRefusedWalkNotAlone);
 	Refused("-hudson level=a frames=1 rooms=1 walkfrom=1,2,3 walkto=4,5,6", kHudsonRefusedWalkNotAlone);
+	// holdat= (added 2026-12-29): a hold is a walk that never walks: he's put at holdat= and held there, with what a walk does once he's there
+	Check(HudsonPlan_Read("-hudson level=a frames=1 holdat=1,2,3", &plan) == 0 && plan.holdSaid && plan.walkSaid && !plan.holdOnCeiling
+		&& plan.walkFromX == 1 && plan.walkFromY == 2 && plan.walkFromZ == 3 && plan.walkToX == 1 && plan.walkToY == 2 && plan.walkToZ == 3,
+		"holdat= is read as a walk from that place to the same place, and held");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6", &plan) == 0 && !plan.holdSaid, "and a walk is no hold");
+	Refused("-hudson level=a frames=1 holdat=1,2,3 walkfrom=4,5,6 walkto=7,8,9", kHudsonRefusedHoldWithWalk);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 walkto=7,8,9", kHudsonRefusedHoldWithWalk);
+	Refused("-hudson level=a frames=1 holdat=1,2", kHudsonRefusedWalkPlaceNotThreeNumbers);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 holdat=1,2,3", kHudsonRefusedAskedTwice);
+	Check(HudsonPlan_Read("-hudson level=a frames=3000 seconds=60 holdat=1,2,3 lookat=4,5,6 walklook=30 walkwait=10 still=yes record=pictures", &plan) == 0 && plan.holdSaid
+		&& plan.lookAtSaid && plan.walkLookSeconds == 30 && plan.walkWaitSeconds == 10 && plan.still && plan.pictures,
+		"a hold takes the words a walk takes once he's there: lookat=, walklook=, walkwait=, still= and its pictures");
+	Refused("-hudson level=a frames=1 rooms=1 holdat=1,2,3", kHudsonRefusedWalkNotAlone);
+	Check(HudsonPlan_Read("-hudson level=a frames=2400 seconds=40 holdat=1,2,3 walkwait=10 walklook=30", &plan) == 0, "a hold walks for no time, so its wait and its look are all the run needs");
+	Check(HudsonPlan_Read("-hudson level=a frames=2400 seconds=40 walkfrom=1,2,3 walkto=4,5,6 walkwait=10 walklook=30", &plan) != 0, "where a walk of up to 30 s needs more");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 holdat=1,2,3 species=alien", &plan) == 0 && plan.playAsAlien, "a hold can be an alien's");
+	Check(HudsonPlan_Read("-hudson level=a frames=1 holdat=1,2,3 species=predator", &plan) == 0 && plan.playAsPredator, "or a Predator's");
+	Refused("-hudson level=a frames=1 species=alien", kHudsonRefusedSpeciesWithoutGun);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 holdat=1,2,3 species=alien holdon=ceiling", &plan) == 0 && plan.holdOnCeiling, "an alien can be held on a ceiling");
+	Refused("-hudson level=a frames=1 holdon=ceiling species=alien", kHudsonRefusedHoldOnWithoutHold);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 holdon=ceiling", kHudsonRefusedHoldOnNotAlien);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 species=predator holdon=ceiling", kHudsonRefusedHoldOnNotAlien);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 species=alien holdon=floor", kHudsonRefusedHoldOn);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 species=alien holdon=ceiling holdon=ceiling", kHudsonRefusedAskedTwice);
 	// walklook=: how long he looks once he's there (added 2026-12-05 for the AvP port)
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=60", &plan) == 0 && plan.walkLookSeconds == 60, "he can look for longer once he's there");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=6", &plan) == 0 && plan.walkLookSeconds == 6, "as short as the 6 seconds of before");
@@ -1643,6 +1667,28 @@ static bool ComesBefore(const std::string &text, const char *first, const char *
 	std::string::size_type const two = text.find(second);
 
 	return one != std::string::npos && two != std::string::npos && one < two;
+}
+
+// A HOLD IN THE GAME (holdat=, holdon=ceiling; hudson.cpp A HOLD), read from the code: the custom maps page takes the run's species before its Start is pressed,
+// the put and every frame of a hold hold him, and the camera's tidy of his turn is left out for an alien on a ceiling, whose turn the game's wall-walk turns over
+static void TestTheHoldInTheGame()
+{
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+	std::string const menus = ReadSourceFile("avpx/game/menus/menus.cpp");
+	std::string const page = Between(menus, "static void ShowTheCustomMapsPageForHudsonRun(void)", "// The page's own Start row, pressed the way a player does");
+	std::string const camera = Between(hudson, "void Hudson_PointTheCamera(VECTORCH *place, MATRIXCH *turn)", "bool Hudson_KeepsStill(STRATEGYBLOCK *block)");
+	std::string const walk = Between(hudson, "static void WalkHim(PLAYER_STATUS *status)", "void Hudson_NetInput(void *playerStatus)");
+
+	Check(page.find("CustomMapSpecies = Hudson_PlayAsAlien() ? 2 : Hudson_PlayAsPredator() ? 1 : 0;") != std::string::npos,
+		"a custommap= run's species= is the page's own species row, before its Start is pressed (else it played as a marine)");
+	Check(ComesBefore(camera, "if (!(plan.holdSaid && plan.holdOnCeiling))", "HudsonNav_TidyHisTurn(marine);"),
+		"the camera's tidy of his turn is left out for an alien held on a ceiling (it made him upright, his eye over his body)");
+	Check(walk.find("HoldHim(status, me, true, 0);") != std::string::npos && walk.find("HoldHim(status, me, false, now - walkStageSince);") != std::string::npos,
+		"a hold holds him at the put and every frame after it");
+	Check(hudson.find("status->Mvt_InputRequests.Flags.Rqst_Crouch = CrouchIsToggleKey ? 0 : 1;") != std::string::npos,
+		"the ceiling hold asks the crouch as the player's toggle-crouch setting reads it (with it on, a crouch held every frame is a press to stand up)");
+	Check(hudson.find("the game moved him at most %d mm across and %d mm up or down before he was put back") != std::string::npos,
+		"the hold's line says how far the game moved him before each put-back, so a hold the game would lose says so");
 }
 
 static void TestTheRealGame()
@@ -3561,6 +3607,7 @@ int main()
 	CheckStockWord();
 	TestTheGridInTheGame();
 	TestEachAliensOwnBlows();
+	TestTheHoldInTheGame();
 	printf("What a Hudson run has been asked to do:\n");
 
 	TestWhoAsked();
