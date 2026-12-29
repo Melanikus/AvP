@@ -51,6 +51,8 @@
 #include "water_flow_tell.h"  // the measure itself: the card's water and flux added up, against a weir
 #include "water_tall.h"       // the tall picture: where each sheet lies in it, and a place's name on the card
 #include "water_taps.h"       // the water sources and drains: whether the level's picture holds any (AvPxWaterTaps::Any)
+#include "card_movers.h"      // how the movers' feet go to the card, a batch of them a draw
+#include "water_movers_list.h" // the movers' feet this frame, at the places the game has them now (AvPxMovers_Feet)
 #include "real_numbers.h"     // IsRealNumberFrom, by the bits (the game is built with /fp:fast): the waves read back by the probe
 #include "shadow_shoot_sums.h" // Shoot_HalfFloat: a 16-bit float of a picture read back widened (its rows in tests/shadow_shoot_test.cpp)
 #include "water_under_cover.h" // the ghosts' sources: which cell each cell with no floor on its sheet is the copy of
@@ -135,6 +137,16 @@ namespace
 		IDirect3DTexture9 *pairs = nullptr, *kinds = nullptr;
 		// THE WAYS' WIDTHS (sent with the table, four numbers a cell as it is: the share of its side each way has): the step sends through them (snowCardFlux.psh)
 		IDirect3DTexture9 *widths = nullptr;
+		// THE MOVERS' SLICE (water_movers.h says what it is, card_movers.h how the feet go to the card), on the card alone, made on the first frame a mover's foot is
+		// sent and only then: a level with no mover makes none. For the side toward +x and the side toward +z, two pictures each (A32B32G32R32F, a texel a place,
+		// the four lines' shares): each batch of feet draws from the one its batch before drew into the other, so the larger share is kept with no blending of
+		// floating pictures asked of the card. And THIS FRAME'S WIDTHS: the table's, each side's times 1 less the movers' share of it (snowCardWidths.psh), which
+		// the flux reads in place of the table's on a frame the movers were drawn
+		IDirect3DTexture9 *moversX[2] = {}, *moversZ[2] = {};
+		int moversXNow = 0, moversZNow = 0;   // which of each side's two holds its slice now
+		IDirect3DTexture9 *moverWidths = nullptr;
+		bool moversDrawn = false;             // the slice and the widths were drawn this frame: the flux reads moverWidths
+		bool moversSaidOff = false, moversSaidMade = false, moversSaidFailed = false;   // the log has said why the movers hold no water, that they do, or that a draw failed (each once)
 		// THE FLOW THE DRAWING READS (snowCardFlow.psh), on the card alone, made each frame after the steps from the flux of the last step: each cell's net
 		// outflow along x and z, and a GHOST's cell holds the first sheet's (the join: snowPools.fxh)
 		IDirect3DTexture9 *flow = nullptr;
@@ -177,6 +189,10 @@ namespace
 		if (c.tapAside) { c.tapAside->Release(); c.tapAside = nullptr; }
 		if (c.flow) { c.flow->Release(); c.flow = nullptr; }
 		c.flowMade = false;
+		for (int f = 0; f < 2; f++) { if (c.moversX[f]) { c.moversX[f]->Release(); c.moversX[f] = nullptr; } if (c.moversZ[f]) { c.moversZ[f]->Release(); c.moversZ[f] = nullptr; } }
+		if (c.moverWidths) { c.moverWidths->Release(); c.moverWidths = nullptr; }
+		c.moversXNow = c.moversZNow = 0;
+		c.moversDrawn = false;
 		for (int f = 0; f < 2; f++) { if (c.waves[f]) { c.waves[f]->Release(); c.waves[f] = nullptr; } }
 		c.wavesStarted = false;
 		c.wavesNow = 0;
@@ -567,15 +583,16 @@ namespace
 	};
 
 	// (sizeX by sizeZ: the picture's texels, the map's cells when 0; only: the texels it draws over, all of them when null)
+	// (more: a second block of the pass's numbers from register firstMore, moreRegisters of them: the movers' feet from c64)
 	bool Pass(effectID_t effect, IDirect3DTexture9 *into, std::initializer_list<Read> reading, uint32_t firstNumbers, const float *numbers, uint32_t registers,
-		int sizeX = 0, int sizeZ = 0, RECT const *only = nullptr)
+		int sizeX = 0, int sizeZ = 0, RECT const *only = nullptr, uint32_t firstMore = 0, const float *more = nullptr, uint32_t moreRegisters = 0)
 	{
 		RenderBackend &seam = RenderSeam_Direct3D9();
 		IDirect3DSurface9 *surface = nullptr;
 
 		// THE PASS'S OWN NUMBERS ARE LOOKED AT AS THE PICTURES' ARE (card_sent_sound.h): they are made from the game's state and the launch words each frame. A pass
 		// given a number that is none or endless IS NOT DRAWN: the picture it would have written keeps what it held, so nothing is made from such a number
-		if (registers > 0 && !AvPxSent_AllNumbers(numbers, numbers ? (size_t)registers * 4u : 0u))
+		if ((registers > 0 && !AvPxSent_AllNumbers(numbers, numbers ? (size_t)registers * 4u : 0u)) || (moreRegisters > 0 && !AvPxSent_AllNumbers(more, more ? (size_t)moreRegisters * 4u : 0u)))
 		{
 			if (!card.passNoneTold)
 			{
@@ -613,6 +630,11 @@ namespace
 		if (numbers && registers > 0)
 		{
 			seam.ScreenConstants(firstNumbers, numbers, registers);
+		}
+
+		if (more && moreRegisters > 0)
+		{
+			seam.ScreenConstants(firstMore, more, moreRegisters);
 		}
 
 		for (Read const &r : reading)
@@ -775,6 +797,103 @@ namespace
 		return true;
 	}
 
+	// THE MOVERS' SLICE AND THIS FRAME'S WIDTHS (card_movers.h says how the feet go to the card), once a frame before the steps: every mover face's foot at the
+	// place the game has it now (water_movers_list.h AvPxMovers_Feet) closes its share of each side it stands across (snowCardMovers.psh), and this frame's widths
+	// are the table's less those shares (snowCardWidths.psh), which the flux sends through. True when both were drawn; false, and the flux reads the table's
+	// widths as it always did, on a level where no foot was ever sent (no picture is made), without the flux and its table, without the two passes in the
+	// shaders folder, or when the card would not make or draw them (each said once)
+	bool MoversFrame()
+	{
+		std::vector<AvPxMoverFoot> const &feet = AvPxMovers_Feet();
+
+		if (feet.empty() && !card.moversX[0])
+		{
+			return false;   // a level where no foot was ever sent: no picture is made, nothing changes
+		}
+
+		if (!card.fluxOn || !card.next || !card.widths || d3d.snowCardMoversEffect == kNullEffectID || d3d.snowCardWidthsEffect == kNullEffectID)
+		{
+			if (!card.moversSaidOff)
+			{
+				card.moversSaidOff = true;
+				LogString(std::string("AvPx water movers: the level has moving things, but they hold no water on this card: ") + ((!card.fluxOn || !card.next || !card.widths)
+					? "the water does not run by the flux and its table here" : "the shaders folder has no snowCardMovers.psh or no snowCardWidths.psh") + " (said once)");
+			}
+
+			return false;
+		}
+
+		LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+		if (!card.moversX[0])
+		{
+			for (int f = 0; f < 2; f++)
+			{
+				card.moversX[f] = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
+				card.moversZ[f] = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
+			}
+
+			card.moverWidths = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
+			card.moversXNow = card.moversZNow = 0;
+
+			if (!card.moversX[0] || !card.moversX[1] || !card.moversZ[0] || !card.moversZ[1] || !card.moverWidths)
+			{
+				for (int f = 0; f < 2; f++) { if (card.moversX[f]) { card.moversX[f]->Release(); card.moversX[f] = nullptr; } if (card.moversZ[f]) { card.moversZ[f]->Release(); card.moversZ[f] = nullptr; } }
+				if (card.moverWidths) { card.moverWidths->Release(); card.moverWidths = nullptr; }
+
+				if (!card.moversSaidOff)
+				{
+					card.moversSaidOff = true;
+					LogString("AvPx water movers: the card wouldn't make the movers' slice, so the moving things hold no water (said once)");
+				}
+
+				return false;
+			}
+
+			if (!card.moversSaidMade)
+			{
+				card.moversSaidMade = true;
+				LogString("AvPx water movers: the movers' slice is on the card: 5 pictures of A32B32G32R32F, " + std::to_string(card.cellsX) + " x " + std::to_string(TallRows()) + " (" +
+					std::to_string((double)card.cellsX * (double)TallRows() * 16.0 * 5.0 / 1048576.0) + " MB); " + std::to_string(feet.size()) + " feet this frame, in " +
+					std::to_string(AvPxMovers_Batches(feet.size())) + " draws a side of up to " + std::to_string(kAvPxMoversFeetABatch) + " (said once)");
+			}
+		}
+
+		AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+		float numbers[8], batchFeet[kAvPxMoversFeetABatch * 8];
+		bool drawn = true;
+
+		for (int side = 0; side < 2 && drawn; side++)
+		{
+			IDirect3DTexture9 **const pictures = side == 0 ? card.moversX : card.moversZ;
+			int &now = side == 0 ? card.moversXNow : card.moversZNow;
+
+			for (size_t batch = 0; batch < AvPxMovers_Batches(feet.size()) && drawn; batch++)
+			{
+				AvPxMovers_FillBatch(feet, batch, side, (double)m.cellSize, m.originX, m.originZ, numbers, batchFeet);
+				drawn = Pass(d3d.snowCardMoversEffect, pictures[1 - now], { { 0, card.state }, { 1, card.cells }, { 2, card.next }, { 3, pictures[now] } }, 1, numbers, 2,
+					0, 0, nullptr, kAvPxMoversFirstFootRegister, batchFeet, (uint32_t)kAvPxMoversFeetABatch * kAvPxMoversFootRegisters);
+
+				if (drawn)
+				{
+					now = 1 - now;
+				}
+			}
+		}
+
+		float const widthsNumbers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+		drawn = drawn && Pass(d3d.snowCardWidthsEffect, card.moverWidths, { { 0, card.widths }, { 1, card.moversX[card.moversXNow] }, { 2, card.moversZ[card.moversZNow] }, { 3, card.next } }, 1,
+			widthsNumbers, 1);
+
+		if (!drawn && !card.moversSaidFailed)
+		{
+			card.moversSaidFailed = true;
+			LogString("AvPx water movers: a draw of the movers' slice or of this frame's widths failed, so that frame's flux took the table's widths (said once)");
+		}
+
+		return drawn;
+	}
+
 	bool FluxAndFall(AvPxBuildUpCard const &inputs, const float *step)
 	{
 		// c1: the cell mm, the step's seconds, Manning's roughness, the fastest water runs; c2: 0 not the start, the most of the step's weighting, the share a jump asks of
@@ -790,7 +909,7 @@ namespace
 
 		if (!Pass(d3d.snowCardPairsEffect, card.pairs, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, flows, 1)
 			|| !Pass(d3d.snowCardPairsEffect, card.kinds, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, theKinds, 1)
-			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))
+			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.moversDrawn ? card.moverWidths : card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))
 		{
 			return false;
 		}
@@ -1491,6 +1610,9 @@ void AvPxSnowCard_Step()
 	}
 
 	bool done = true;
+
+	// the movers' slice and this frame's widths, once a frame before the steps (MoversFrame says when they are not drawn)
+	card.moversDrawn = MoversFrame();
 
 	if (!card.started)
 	{

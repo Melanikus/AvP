@@ -696,11 +696,13 @@ int main()
 	}
 
 	size_t const passAt = card.find("bool Pass(effectID_t effect, IDirect3DTexture9 *into");
-	size_t const passLooks = card.find("if (registers > 0 && !AvPxSent_AllNumbers(numbers, numbers ? (size_t)registers * 4u : 0u))", passAt == std::string::npos ? 0 : passAt);
+	size_t const passLooks = card.find("if ((registers > 0 && !AvPxSent_AllNumbers(numbers, numbers ? (size_t)registers * 4u : 0u)) || (moreRegisters > 0 && !AvPxSent_AllNumbers(more, more ? (size_t)moreRegisters * 4u : 0u)))", passAt == std::string::npos ? 0 : passAt);
 	size_t const passSends = card.find("seam.ScreenConstants(firstNumbers, numbers, registers);", passAt == std::string::npos ? 0 : passAt);
+	size_t const passSendsMore = card.find("seam.ScreenConstants(firstMore, more, moreRegisters);", passAt == std::string::npos ? 0 : passAt);
 
-	Check(passAt != std::string::npos && passLooks != std::string::npos && passSends != std::string::npos && passLooks < passSends && CountOf(card, "seam.ScreenConstants(firstNumbers, numbers, registers);") == 1,
-		"SOURCE: a pass looks at its own numbers before it sends them, and is not drawn with one that is none or endless");
+	Check(passAt != std::string::npos && passLooks != std::string::npos && passSends != std::string::npos && passSendsMore != std::string::npos && passLooks < passSends && passLooks < passSendsMore
+		&& CountOf(card, "seam.ScreenConstants(firstNumbers, numbers, registers);") == 1 && CountOf(card, "seam.ScreenConstants(firstMore, more, moreRegisters);") == 1,
+		"SOURCE: a pass looks at its own numbers, both blocks of them (the movers' feet are the second), before it sends them, and is not drawn with one that is none or endless");
 	// (a pass not drawn ends the frame's steps: a later pass drawn on its own would take the last step's flows off the water a second time)
 	Check(card.find("for (int k = 0; k < steps && done; k++)") != std::string::npos && card.find("done = OneStep(inputs);") != std::string::npos
 		&& card.find("if (!OneStep(inputs))\r\n\t\t\t{\r\n\t\t\t\treturn false;") != std::string::npos,
