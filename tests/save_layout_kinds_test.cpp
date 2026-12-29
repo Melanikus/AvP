@@ -574,8 +574,12 @@ int main()
 	// its region says. The compiler cannot see this: the inner kind is another file's object.
 	{
 		std::string why;
-		const bool consistent = SaveLayout_KindsAreConsistent(&why);   // first: the words are read after it
+		long long steps = 0;
+		const bool consistent = SaveLayout_KindsAreConsistent(&why, &steps);   // first: the words are read after it
 		Check(consistent, "the table of kinds is consistent: every row's kind is there, and every nested kind holds the sizes its region says" + (consistent ? std::string() : " (" + why + ")"));
+		// THE WALK'S COST, the once-gate's at a run's first save or load (save_layout_map.cpp): the regions it looks at on the real table, inner kinds and older shapes too
+		printf("the walk of the real table of kinds looks at %lld regions\n", steps);
+		Check(steps > 0, "the walk of the real table looks at its regions (" + std::to_string(steps) + ")");
 	}
 
 	printf("save_layout_kinds_test: %d checks, %d failed\n", checksRun, checksFailed);
