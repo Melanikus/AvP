@@ -473,6 +473,15 @@ static void MakeStreamLips(FloodSnowSource const *source)
 		return;
 	}
 
+	// (no stream on a water level: the one water surface draws the water's falls itself, and the stream is the snow's; its lips would hang from a cut's ground
+	// that is not built for water)
+	if (AvPxCardWater_On())
+	{
+		AvPxSnowStreamLipsVersion()++;
+		LogString("AvPx snow stream: no lips made on a water level (the one water surface draws the water's falls)");
+		return;
+	}
+
 	const float kFoot = 100.0f;                 // mm: the foot lies this far out from the stretch's middle
 	const float kSquare = 1000.0f;              // mm: the squares the outline is listed in
 	auto const keyOf = [](int cx, int cz) -> uint64_t { return ((uint64_t)(uint32_t)cx << 32) | (uint64_t)(uint32_t)cz; };
@@ -2130,6 +2139,14 @@ void AvPxSnowCut_Make()
 
 		bool const surfaceMadeHere = madeTheSurface && !AvPxWaterSurfaceIndices.empty();
 
+		// THE WATER'S FIRST SHEET'S GROUND IS NOT BUILT: on a water level the one water surface is all the water there is (flood_snow_draw.cpp: the ground pass draws it
+		// alone), so the cut's ground for it, and the rims, skirts and outline made from that ground, would be built for nothing (707 ms of a large level's load,
+		// measured). The snow's ground is built as before
+		if (waterOnTheCard)
+		{
+			continue;   // (the water's first sheet's ground is not built)
+		}
+
 		int64_t const groundFrom = Platform_Ticks();
 
 		FloodSnow::BuildSnowGround(view, source->floors, source->floorCount, cells, &mesh, &fine, shared ? &split.area[0] : &area, &rims, &skirts, shared ? true : AvPxSnowWallFoot_Keep());
@@ -2484,6 +2501,13 @@ static void TellSnowBreaks()
 	static const float kOnLine = 1.0f;      // mm: seen from above, a corner this near another edge lies on it
 	static const float kCell = 1000.0f;     // mm: the squares the edges are listed in
 	static const float kProbeOut = 100.0f;  // mm: how far outside an alone break the ground is looked for
+
+	// (a water level has no cut's ground, so no break in it: the one water surface is its water, and the cut's ground is the snow's)
+	if (AvPxCardWater_On())
+	{
+		LogString("AvPx snow breaks: none on a water level (the cut's ground is the snow's; the water is the one surface)");
+		return;
+	}
 
 	FloodSnowSource const *const source = FloodSnow_Source();
 	FloodSnow::SnowMesh mesh;
