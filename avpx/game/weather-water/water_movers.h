@@ -296,7 +296,24 @@ inline void AvPxMovers_GroundNow(float const level[4], float top, float now[4])
 		now[i] = level[i];
 	}
 
-	(void)top;   // (the rows first)
+	// (each number told by its bits: the game is built with /fp:fast; a place with no ground, an empty row's cell, or a number that is none keeps its own)
+	bool const place = !IsNaN(level[0]) && level[0] > 0.5f && !IsNaN(level[2]) && level[2] >= 0.0f && level[2] <= 1.0e30f && !IsNaN(level[3]) && fabsf(level[3]) <= (float)kAvPxMoversFarthest;
+	bool const isTop = !IsNaN(top) && top > -(float)kAvPxMoversFarthest && top < kAvPxMoversTopNone;
+
+	if (!place || !isTop)
+	{
+		return;
+	}
+
+	float const rise = level[3] - top;   // mm the ground rises (y down)
+
+	if (!(rise > 0.0f) || rise > kAvPxMoversTopReach || rise > level[2])
+	{
+		return;
+	}
+
+	now[3] = top;
+	now[2] = level[2] - rise;
 }
 
 #endif
