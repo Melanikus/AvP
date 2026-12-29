@@ -1255,7 +1255,13 @@ int main()
 		// THE CARD AND THE DRAWING ARE HANDED THE SAME FLOORS: the drawing's sheets and the sheet of a place follow what the card's lists were laid by, so a card
 		// not laid by the floors (its lists by the floors refused, or no flux) has two sheets and the drawing and a place read two sheets too, never the floors
 		{
-			size_t const startAt = made.find("\twaterMaterial = false;   // decided again below for this level");
+			// (both reset in the build-up's let-go, which every making asks first, so at the level's start; the level's end asks it too: AvPxWeather_LetGoOfTheLevel)
+			size_t const letGoAt = made.find("\nlong long AvPxBuildUp_LetGo()\n{\n");
+			size_t const letGoEnd = letGoAt == std::string::npos ? std::string::npos : made.find("\n}\n", letGoAt);
+			size_t const startAt = letGoAt == std::string::npos ? std::string::npos : made.find("\twaterMaterial = false;   // decided again by the next making", letGoAt);
+			size_t const makeAt = made.find("\nvoid AvPxBuildUp_Make()\n{\n");
+			size_t const makeLetsGo = makeAt == std::string::npos ? std::string::npos : made.find("\tAvPxBuildUp_LetGo();", makeAt);
+			size_t const makeAsks = makeAt == std::string::npos ? std::string::npos : made.find("\tAvPxWeatherAsk const &ask = AvPxWeather_Ask();", makeAt);
 			size_t const inputsAt = made.find("\tvoid MakeCardInputs()\n\t{\n");
 			size_t const inputsReset = inputsAt == std::string::npos ? std::string::npos : made.find("\t\tcardLaidByFloors = false;", inputsAt);
 			size_t const listsAt = made.find("if (card.flux && !AvPxCardTwoGrounds_Asked())");
@@ -1270,8 +1276,9 @@ int main()
 				setsTrue += made.compare(at, none.size(), none) == 0 ? 0 : 1;
 			}
 
-			Check(made.find("\tbool cardLaidByFloors = false;") != std::string::npos && startAt != std::string::npos && made.find("\tcardLaidByFloors = false;", startAt) == made.find("\n", startAt) + 1,
-				"SOURCE: what the card was laid by is kept for the level, and none at the level's start, beside the water's own switch");
+			Check(made.find("\tbool cardLaidByFloors = false;") != std::string::npos && startAt != std::string::npos && startAt < letGoEnd
+				&& made.find("\tcardLaidByFloors = false;", startAt) == made.find("\n", startAt) + 1 && makeLetsGo != std::string::npos && makeAsks != std::string::npos && makeLetsGo < makeAsks,
+				"SOURCE: what the card was laid by is kept for the level, and none at the level's start, beside the water's own switch (both reset in the build-up's let-go, which every making asks before anything else)");
 			Check(inputsReset != std::string::npos && listsAt != std::string::npos && inputsReset < listsAt && keptAt != std::string::npos && listsAt < keptAt && pairRule != std::string::npos && keptAt < pairRule,
 				"SOURCE: none again as the card's inputs are made, then set from the lists as they were laid, before anything else reads it");
 			Check(assigns == 4 && setsTrue == 1, "SOURCE: only the lists laid by the floors set it (its declaration, two resets and the one setting)");

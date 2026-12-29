@@ -1620,7 +1620,7 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 
 			for (int i = 0; inside && i < walls[k].corners && i < kAvPxWallCorners; i++)
 			{
-				inside = withinTheGuard(walls[k].x[i], walls[k].y[i], walls[k].z[i]);   // (a corner that is no number is not within it either)
+				inside = withinTheGuard(walls[k].x[i], walls[k].y[i], walls[k].z[i]);   // (a corner that is no number: AvPxWalls_FootOf's own IsRealNumber refuses it just below, as a comparison under /fp:fast cannot be trusted to)
 			}
 
 			if (!inside || !AvPxWalls_FootOf(walls[k], &feet[k]))
@@ -1922,7 +1922,7 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 	{
 		made->work = work < 4.0e18 ? (long long)work : 4000000000000000000LL;
 		made->refusedForWork = true;
-		return false;   // (nothing looked for: workDone is 0)
+		return false;   // (nothing looked for: workDone holds step 1's pairs alone)
 	}
 
 	for (size_t c = 0; c < cells && work <= (double)workBudget; c++)

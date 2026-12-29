@@ -1381,8 +1381,11 @@ static bool ExecuteBuffer()
 	}
 
 	// AvPx's waterfall sheets and water on the card (avpx_data.h), once a frame, in its last drawing: after the solids, the shadows and the see-through polygons; then
-	// AvPx's rain, the drops of the raining modules on screen, from its own buffer on the card (made once a level), never the main list
-	if (toyFinalFlush && !EchoSense_IsShowing())   // none of it in AvPx's echo mode (echo_sense.h)
+	// AvPx's rain, the drops of the raining modules on screen, from its own buffer on the card (made once a level), never the main list.
+	// ONLY OVER A VIEW OF THE LEVEL: a menu page's frame has a last drawing too, and the weather's own state outlives its level, so without this the card stepped
+	// the last level's water in the menus and drew its little map over them. Asked once for the whole block (the steps, the read, the draws and the little map),
+	// by the mark every view of the level sets as it begins (D3D_DrawBackdrop) and every frame clears as it begins, in the game and the level editor alike
+	if (toyFinalFlush && levelViewDrawnThisFrame && !EchoSense_IsShowing())   // none of it in AvPx's echo mode (echo_sense.h)
 	{
 		AvPxFall_DrawOnCard();
 		FrameTiming_Mark(kStageAfter);   // the card's time for AvPx's water alone is between this mark and the next (frame_timing.h kStageWater; added 2026-12-05)
@@ -6581,7 +6584,8 @@ void AvPxDrips_DrawOnCard()
 #ifdef USE_D3D9   // Direct3D 9 only, as the rain is for now
 	LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
 
-	if (!device || d3d.rainEffect == kNullEffectID || AvPxWeather_Ask().kind == AvPxWeatherAsk::None || AvPxBuildUpLips.empty() || !AvPxSnowPassOn(kSnowPassDrips) || AvPxCardWater_On())
+	if (!device || d3d.rainEffect == kNullEffectID || AvPxWeather_Ask().kind == AvPxWeatherAsk::None || AvPxBuildUpLips.empty() || !AvPxSnowPassOn(kSnowPassDrips) || AvPxCardWater_On()
+		|| !Global_VDB_Ptr)   // (the eye, read below: none until a level's view is made)
 	{
 		return;   // (or left out for a look, -rendersnowoff=drips: snow_passes.h; or water on the card: its falls are the card's own, drawn from what the card sheds at each lip, and these drops
 		          // came from the processor's flood, which is not stepped then)

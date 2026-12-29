@@ -1910,6 +1910,39 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	return true;
 }
 
+long long AvPxCard_PictureBytes(IDirect3DTexture9 *picture)
+{
+	D3DSURFACE_DESC level;
+
+	if (!picture || FAILED(picture->GetLevelDesc(0, &level)))
+	{
+		return 0;
+	}
+
+	long long const texel = level.Format == D3DFMT_A32B32G32R32F ? 16 : (level.Format == D3DFMT_A16B16G16R16F || level.Format == D3DFMT_G32R32F) ? 8
+		: (level.Format == D3DFMT_L16 || level.Format == D3DFMT_R16F) ? 2 : 4;
+
+	return (long long)level.Width * (long long)level.Height * texel;
+}
+
+// THE LEVEL'S END (avpx_data.h): every picture of the card let go of, the ones made on it and the ones sent; the next level's map is sent and started as a
+// new one (ReleaseAll puts the inputs' number back to none). Gives back the bytes they held
+long long AvPxSnowCard_LetGo()
+{
+	IDirect3DTexture9 *const pictures[] = { card.state, card.scratch, card.read, card.shed, card.flux, card.pairs, card.kinds, card.doorAside, card.tapAside, card.flow,
+		card.waves[0], card.waves[1], card.trail[0], card.trail[1], card.cells, card.lips, card.next, card.widths, card.landings, card.taps, card.doors, card.ghosts,
+		card.twin, card.trailTwin };
+	long long bytes = 0;
+
+	for (IDirect3DTexture9 *const picture : pictures)
+	{
+		bytes += AvPxCard_PictureBytes(picture);
+	}
+
+	ReleaseAll(card);
+	return bytes;
+}
+
 IDirect3DTexture9 *AvPxSnowCard_Trail()
 {
 	return (AvPxSnowCard_On() && card.trailMade) ? card.trail[card.trailNow] : nullptr;

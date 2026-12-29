@@ -1308,6 +1308,11 @@ struct AvPxSnowOutlineSeg
 extern std::vector<AvPxSnowOutlineSeg> AvPxSnowCutOutline;
 void AvPxSnowCut_Make();
 
+// THE CUT LET GO (avpx_rain_roofs_level.cpp): every list AvPxSnowCut_Make makes (the cut's ground, its rims and edges, the water's ground under cover, the one
+// water surface, the skirts and the outline, the dusty stream's lips), emptied and their memory given back, the cut's number moved on. At the start of every
+// making and at a level's end (AvPxWeather_LetGoOfTheLevel). Gives back the bytes their lists held
+long long AvPxSnowCut_LetGo();
+
 // THE DUSTY STREAM'S LIPS (snow_stream.h): made at the end of AvPxSnowCut_Make, once the outline exists, from the build-up's lips (AvPxBuildUpLips): the stretch is the floor's real end
 // where the outline has one in the lip's high cell (SnowArea::SnapToFloorEnd), else the lip's own; the foot's v is its distance to the same outline the mesh's corners are measured to.
 // Empty with no snow or no cut. Called again by nobody else: the list is the cut's.
