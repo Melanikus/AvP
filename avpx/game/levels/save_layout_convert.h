@@ -206,7 +206,13 @@ inline bool SaveLayout_KindIsConsistent(const SaveLayoutKind &kind, std::string 
 
 		const uint32_t n = r.count == 0 ? 1 : r.count;
 
-		if (!r.inner || r.inner->nativeSize * n != r.nativeSize || r.inner->fileSize * n != r.fileSize)
+		if (!r.inner)
+		{
+			*why = "region " + std::to_string(i) + " of a kind of " + std::to_string(kind.fileSize) + " bytes is nested and has no inner kind";
+			return false;
+		}
+
+		if (r.inner->nativeSize * n != r.nativeSize || r.inner->fileSize * n != r.fileSize)
 		{
 			*why = "region " + std::to_string(i) + " of a kind of " + std::to_string(kind.fileSize) + " bytes holds " + std::to_string(n) + " of a kind whose sizes are not its own";
 			return false;

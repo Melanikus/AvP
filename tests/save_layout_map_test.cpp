@@ -205,7 +205,7 @@ int main()
 		static constexpr SaveLayoutRegion noInner[] = { SaveLayoutRegion{ 64u, 16u, 52u, 8u, kSaveLayoutNested, nullptr, 0 } };
 		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, wrongInner, 1u }, &why) && !why.empty(), "a nested region with the wrong file size is not consistent, in words");
 		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, wrongRow, 1u }, &why), "a row whose sizes are not the inner kind's times the count is not consistent");
-		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, noInner, 1u }, &why), "a nested region with no inner kind is not consistent");
+		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, noInner, 1u }, &why) && why.find("has no inner kind") != std::string::npos, "a nested region with no inner kind is not consistent, and the words say it has none");
 		Check(!SaveLayout_KindIsConsistent(SaveLayoutKind{ 80u, 60u, kMadeUpRegions, 6u, &kMadeUp }, &why), "an older shape that is not shorter is not consistent");
 	}
 
@@ -458,7 +458,7 @@ int main()
 		bool const ask1 = SaveLayout_TableIsSound(&bad, &WalkTheTableWithNoInner, &why1, &first1);
 		bool const ask2 = SaveLayout_TableIsSound(&bad, &WalkTheTableWithNoInner, &why2, &first2);
 
-		Check(!ask1 && !ask2 && why1 == why2 && why1.find("not consistent") != std::string::npos && why1.find("of a kind whose sizes are not its own") != std::string::npos,
+		Check(!ask1 && !ask2 && why1 == why2 && why1.find("not consistent") != std::string::npos && why1.find("has no inner kind") != std::string::npos,
 			"the gate: a table with a nested region that has no inner kind is refused, with the walk's words, at the first ask and the second");
 		Check(walksOfTheBadTable == 1 && bad.walks == 1 && first1 && !first2, "and it was walked once; the first refusal is the one said in the log");
 
