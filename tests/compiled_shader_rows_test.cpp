@@ -3298,6 +3298,83 @@ int main()
 		Check(haveWidths && widthsWrong > 500, "and the row can fail: reading a -x or -z side from the place's own slice in place of its partner's differs from the code at " + Num((double)widthsWrong, 0) + " places");
 	}
 
+	printf("the ground now: each place's ground raised to the movers' top, by the pass's own code, against water_movers.h AvPxMovers_GroundNow\n");
+	{
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardCellsNow.psh\"\n", "ps_main", "ps_3_0", &code);
+		float const noNumber = std::numeric_limits<float>::quiet_NaN();
+		int tries = 0, apart = 0, raised = 0, wrongApart = 0;
+		std::string first;
+
+		Check(have, "the ground now's pass compiles, lists, and every instruction is one this test runs (" + Num((double)code.ops.size(), 0) + " instructions)");
+
+		for (int t = 0; have && t < 600; t++)
+		{
+			// a place: any ground, any room (now and then an empty row's cell, a place with no ground, a number that is none); a top anywhere from under its
+			// floor to past the reach and the room (now and then none, or not a number)
+			float level[4] = { Chance() < 0.08f ? 0.0f : 1.0f, Chance() < 0.5f ? 1.0f : 0.0f, Chance() < 0.08f ? -1.0f : floorf(500.0f + 9500.0f * Chance()), floorf(-8000.0f + 16000.0f * Chance()) };
+			float const roll = Chance();
+			float top = roll < 0.08f ? 1.0e30f : (roll < 0.12f ? noNumber : floorf(level[3] + 500.0f - 5000.0f * Chance()));
+
+			if (t % 37 == 36) { level[3] = noNumber; }
+			if (t % 41 == 40) { level[2] = noNumber; }
+			if (t % 43 == 42) { level[0] = noNumber; }
+
+			float now[4], wrong[4];
+			AvPxMovers_GroundNow(level, top, now);
+			// (the wrong scene: the top read 1 m lower, which raises other places and by other heights)
+			AvPxMovers_GroundNow(level, top + 1000.0f, wrong);
+
+			ListingSample const pictures = [&level, top](int sampler, float, float, float out[4])
+			{
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+				if (sampler == 0) { for (int k = 0; k < 4; k++) { out[k] = level[k]; } }
+				if (sampler == 1) { out[0] = top; }
+			};
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				std::map<std::string, ListingNumbers> settings, registers;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+				settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+				settings["vPos"] = ListingNumbers{ 1.5f, 2.5f, 0.0f, 0.0f };
+				tries++;
+
+				if (!ShaderListing_Run(code, settings, pictures, &registers, &why, hard == 1, hard == 1))
+				{
+					apart++;
+					first = first.empty() ? "a run refused: " + why : first;
+					continue;
+				}
+
+				bool isApart = false, differs = false;
+
+				for (int k = 0; k < 4; k++)
+				{
+					float const got = registers["oC0"][(size_t)k];
+					bool const same = (got != got && now[k] != now[k]) || fabsf(got - now[k]) <= 1.0e-3f;
+					isApart = isApart || !same;
+					differs = differs || !((got != got && wrong[k] != wrong[k]) || fabsf(got - wrong[k]) <= 1.0e-3f);
+				}
+
+				apart += isApart ? 1 : 0;
+				wrongApart += differs ? 1 : 0;
+				raised += now[3] != level[3] ? 1 : 0;
+
+				if (isApart && first.empty())
+				{
+					first = "try " + Num((double)t, 0) + (hard ? " (hard)" : "") + ": the code " + Num(registers["oC0"][2], 1) + " " + Num(registers["oC0"][3], 1) + ", the sums " + Num(now[2], 1) + " " + Num(now[3], 1);
+				}
+			}
+		}
+
+		Check(have && tries == 1200 && apart == 0 && raised > 200, Num((double)tries, 0) + " places, both readings, tops under, over and past their floors and rooms, none or not a number, places that are no place: the code writes the sums' four numbers ("
+			+ Num((double)raised, 0) + " raised)" + (first.empty() ? std::string() : "; first apart " + first));
+		Check(have && wrongApart > 200, "and the row can fail: the sums of the top read 1 m lower differ from the code at " + Num((double)wrongApart, 0));
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed ? 1 : 0;
 }
