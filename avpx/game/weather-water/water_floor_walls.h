@@ -1,6 +1,6 @@
-// water_floor_walls.h: A WALL'S FOOT CUTS THE PIECE IT STANDS ON: the geometry of the level's upright faces over a floor, for the count of the water's
-// places (water_floor_places.h, which asks it). Written 2026-12-29 for the AvP port (the field from the geometry, step A's second piece, counted first).
-// Pure: tests/water_floor_walls_test.cpp holds it by its rows. NOTHING READS WHAT IT GIVES YET but the count's log.
+// water_floor_walls.h: A WALL'S FOOT CUTS THE PIECE IT STANDS ON: the geometry of the level's upright faces over a floor, for the places' maker
+// (water_floor_places.h AvPxPlaces_MakeField, which asks it). Written 2026-12-29 for the AvP port (the field from the geometry, step A's second piece).
+// Pure: tests/water_floor_walls_test.cpp holds it by its rows.
 //
 // WHY. A floor that runs under a wall is one place on each side of it only if the wall parts it. Moving a wall to a cell's side leaked at every wall off the
 // grid (a wall corner to corner through a cell blocks half of each side and leaves the other halves open), so here no wall is moved: each piece of floor is
@@ -10,21 +10,21 @@
 //   1. A WALL FACE: one of the level's faces that is neither floor nor ceiling (the 1999 game's own line: alien_ways_map.h AlienWays_KindOf), not
 //      invisible. A door's moving face is a wall face too, open or shut, and is said apart (the places never change when a door opens).
 //   2. ITS FOOT (AvPxWalls_FootOf): the face's lowest edge that has a length seen from above (its two corners' heights: y grows down, so the lowest is the
-//      largest y); a face that leans is a thin shape from above, and the line of its foot stands for it. Its TOP is its highest corner.
-//   3. WHICH WALLS CUT A PIECE, in two forms counted side by side:
-//      (a2) every wall face whose foot's segment, seen from above, crosses the piece and whose top is over the piece's floor where it crosses, whatever
-//           the height of its foot: a wall hung 5 mm over the floor is a lintel over an opening 5 mm high;
-//      (a1) only a wall face whose foot is at or under the floor where it crosses, to the level's unit (1 mm), and whose top is over it.
+//      largest y); a face that leans is a thin shape from above, and the line of its foot stands for it. Its TOP over a point of its line is its upper edge
+//      there (AvPxWalls_TopAt); its highest corner is said apart (AvPxWallFoot), and only asks whether the face is over a floor at all.
+//   3. WHICH WALLS CUT A PIECE: a wall face whose foot's segment, seen from above, crosses the piece, whose top is over the piece's floor, and which cuts by
+//      THE FLOATING-WALL RULE (AvPxWalls_StackCuts): its foot at the floor to the level's unit (1 mm), or, hanging, less high over the floor than it is tall.
+//      The places' maker says over which floor a face counts and which faces stand one on another as a stack (water_floor_places.h THE PLACES' MAKER).
 //      A piece is cut by the WHOLE LINE of each such foot inside it (a convex piece stays convex: AvPxWalls_CutByLine), and the parts join again past the
 //      foot's ends: a wall that ends inside a floor leaves it one place, as the water goes round its end. A foot ON ONE OF THE PIECE'S SIDES (AvPxWalls_FootAt,
 //      within rounding: most walls stand on the edge two floors share) cuts nothing and still blocks the joins along that side, as rule 4 asks.
 //   4. WHERE A WALL STANDS ON AN EDGE (AvPxWalls_OpenAlong): the two parts' shared edge, the wall's foot and the cut are three lines that are ONE line told in
 //      whole millimetres. So a wall stands on an edge where its foot lies along the edge's line within the same rounding the places' join takes seen from
 //      above (water_floor_places.h kAvPxPlacesRoundingFromAbove, the root of 2 = 1.4143 mm), at both ends of the stretch they share: no other nearness is
-//      picked. The edge is open where no such foot stands; (a2) asks the walls that cut; (a1) asks any wall face over the floor, on the lines its footed
-//      walls cut (so a doorway keeps its lintel), and nothing elsewhere (a face with no foot under it anywhere cuts nothing: the water passes under it).
-//   5. THE WORK, COUNTED FIRST: k feet over one piece make up to about k x k / 2 parts before they join again, so the caller counts the feet over each
-//      piece and the sum of pieces times feet before any cut is made (the load's one bound will be asked of it).
+//      picked. The edge is open where no such foot stands. The places' maker asks every wall face over the floor, on the lines its cutting walls cut or
+//      stand along (so a doorway keeps its lintel), and nothing elsewhere (a face that cuts nowhere: the water passes under it).
+//   5. THE WORK, COUNTED FIRST: k feet over one piece make up to k x (k + 1) / 2 + 1 parts before they join again, so the caller counts the feet over each
+//      piece before any cut is made, and holds the sum to the load's one bound (water_floor_places.h THE PLACES' MAKER says the sum).
 //
 // A LEVEL IS OUTSIDE INPUT (Tao 3): a wall face with a corner that is no number, fewer than three corners or more than a face holds, or no foot with a
 // length seen from above, gives no foot (false), and the caller counts it.
@@ -43,7 +43,7 @@
 
 int const kAvPxWallCorners = 8;                     // a face's corners at most (the level's own polygons hold eight)
 int const kAvPxWallPieceCorners = 24;               // a convex piece cut by a line gains at most one corner: room for the places' 12 and every cut after them
-double const kAvPxWallOnTheFloor = 1.0;             // mm: a foot at or under the floor to the level's unit stands on it (a1)
+double const kAvPxWallOnTheFloor = 1.0;             // mm: a foot at or under the floor to the level's unit stands on it
 constexpr double kAvPxWallAlongEdge = 1.4143;          // mm: the root of 2, the places' rounding seen from above (water_floor_places.h kAvPxPlacesRoundingFromAbove)
 double const kAvPxWallTouch = 1.0;                  // mm: a foot inside a piece over no more than the level's unit only touches it (at a corner): no crossing
 
@@ -57,8 +57,8 @@ struct AvPxWallFace
 
 // ITS FOOT: the segment of its lowest edge seen from above, from (x0, z0) to (x1, z1), the heights of the foot's two ends, and the face's top (its highest
 // corner: the smallest y). THE TOP IS THE HIGHEST CORNER, NOT THE TOP OVER EACH STRETCH: for one triangle of a wall cut corner to corner, or a wall under a
-// stair, it stands higher than the face does over most of its foot. The count asks only "is the top over the floor"; a way handed on with its wall's top
-// must take the top that stands for certain over that stretch, not this one
+// stair, it stands higher than the face does over most of its foot. It asks only "is the face over the floor", and how tall a stack is; what the places'
+// maker hands on as a wall's top is the one that stands for certain over that stretch (AvPxWalls_TopAt), not this one
 struct AvPxWallFoot
 {
 	double x0 = 0.0, z0 = 0.0, y0 = 0.0, x1 = 0.0, z1 = 0.0, y1 = 0.0;
@@ -420,7 +420,7 @@ inline double AvPxWalls_Hangs(AvPxWallFoot const &foot, double x, double z, doub
 	return floorY - AvPxWalls_FootHeightAt(foot, x, z);
 }
 
-// THE FLOATING-WALL RULE ((a3) as torn, water_floor_places.h THE FORMS COUNTED), in this one place: a face, or a stack of faces standing one on another, cuts the
+// THE FLOATING-WALL RULE ((a3) as torn, water_floor_places.h THE PLACES' MAKER), in this one place: a face, or a stack of faces standing one on another, cuts the
 // floor it is over when it stands on it (its foot at the floor to the unit), or when it closes more of the height than it leaves open under it: its hang
 // over the floor LESS than its own height (from its lowest foot to its highest top). A wall 2.4 m tall floating 5 mm cuts; a lamp box 0.3 m tall 2.5 m up does not
 inline bool AvPxWalls_StackCuts(double hangs, double tall)
