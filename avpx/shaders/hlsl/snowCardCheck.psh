@@ -19,10 +19,26 @@ float4 Corner : register(c4);     // the view's rectangle on the screen: left, t
 float4 Check : register(c5);      // x: the tolerance, mm; y: 0 the snow's map, 1 the trails' window (the prints: no open to check, a dent dark, a rim light); z: 1 for WATER (no check against the twin: the card's depth by intensity); w: the most water a cell holds, mm (the top of the blue ramp)
 float4 Sheet : register(c7);      // x: which sheet of the card's pictures the view shows (snowCard.fxh THE TALL PICTURE): 0 the ground under the sky
 float4 You : register(c6);        // x, y: the player's place in cells; z: the dot's radius, cells; w: 1 to draw it
+float4 Label : register(c8);      // A NUMBER WRITTEN ON THE VIEW (the water's sheet a panel shows: fluid_minimap.h AvPxFluidMinimap_DigitDots): x: its dots, 3 across by 5 down, the
+                                  // top row first and each row from the left, the first dot the highest of 15 bits (0: nothing written); y, z: its top-left pixel; w: a dot's side, pixels
+
+// whether this pixel is one of the number's dots that are lit
+bool OnLabel(float2 pixel)
+{
+    float2 at = floor((floor(pixel) - Label.yz) / max(Label.w, 1.0f));   // which dot: across, down
+    float place = 14.0f - (at.y * 3.0f + at.x);
+
+    return Label.x > 0.5f && at.x >= 0.0f && at.y >= 0.0f && at.x < 3.0f && at.y < 5.0f && fmod(floor(Label.x / exp2(place)), 2.0f) > 0.5f;
+}
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
 {
     float2 share = (floor(pixel) + 0.5f - Corner.xy) / Corner.zw;   // 0 to 1 across the view
+
+    if (OnLabel(pixel))
+    {
+        return float4(1.0f, 1.0f, 1.0f, 1.0f);
+    }
 
     if (You.w > 0.5f && length(share * Size.xy - You.xy) < You.z)
     {
