@@ -68,10 +68,10 @@ inline AvPxMapCells AvPxMap_OverTheFloors(AvPxFaceBox const &floors, std::vector
 			continue;
 		}
 
-		grown.lowX = std::min(grown.lowX, w.lowX);
-		grown.lowZ = std::min(grown.lowZ, w.lowZ);
-		grown.highX = std::max(grown.highX, w.highX);
-		grown.highZ = std::max(grown.highZ, w.highZ);
+		grown.lowX = (std::min)(grown.lowX, w.lowX);
+		grown.lowZ = (std::min)(grown.lowZ, w.lowZ);
+		grown.highX = (std::max)(grown.highX, w.highX);
+		grown.highZ = (std::max)(grown.highZ, w.highZ);
 		(*wallsTaken)++;
 	}
 
@@ -83,10 +83,10 @@ inline AvPxMapCells AvPxMap_OverTheFloors(AvPxFaceBox const &floors, std::vector
 		return d >= 0 ? d / cell : -((-d + cell - 1) / cell);
 	};
 
-	cells.x0 = std::max(0LL, cellOf(grown.lowX, originX) - 1);
-	cells.z0 = std::max(0LL, cellOf(grown.lowZ, originZ) - 1);
-	cells.x1 = std::min(cellsX - 1, cellOf(grown.highX, originX) + 1);
-	cells.z1 = std::min(cellsZ - 1, cellOf(grown.highZ, originZ) + 1);
+	cells.x0 = (std::max)(0LL, cellOf(grown.lowX, originX) - 1);
+	cells.z0 = (std::max)(0LL, cellOf(grown.lowZ, originZ) - 1);
+	cells.x1 = (std::min)(cellsX - 1, cellOf(grown.highX, originX) + 1);
+	cells.z1 = (std::min)(cellsZ - 1, cellOf(grown.highZ, originZ) + 1);
 
 	if (cells.x1 < cells.x0 || cells.z1 < cells.z0)
 	{

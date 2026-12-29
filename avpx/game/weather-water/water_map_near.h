@@ -28,8 +28,8 @@ inline bool AvPxMapNear_Side(long long low, long long high, long long origin, lo
 		return d >= 0 ? d / cell : -((-d + cell - 1) / cell);
 	};
 
-	*first = std::max(0ll, cellOf(low - origin));
-	*last = std::min(cells - 1, cellOf(high - origin));
+	*first = (std::max)(0ll, cellOf(low - origin));
+	*last = (std::min)(cells - 1, cellOf(high - origin));
 	return *first <= *last;
 }
 
