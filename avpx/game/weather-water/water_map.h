@@ -123,8 +123,22 @@ namespace WaterMap
 	// by MakeTheMap's own rule (each cell's first face from the sky) from the list as it now stands (polygons and buckets: the make's own, the mover's faces put at
 	// their new place), and the floors made again over the whole map from those cells' places and every other cell's places as the last making kept them (the
 	// floors' sheets, table and widths by their own rules; a side with an end in the window asked again). In and out: the map (AvPxBuildUpModules[0]) and the floors'
-	// entries (AvPxBuildUpFloors, by floorOf); uneven: the water's unevenness (the build-up's own); limit: the water's pipe limit. Out: the floors made again
-	// (*floors). False, and nothing changed, for a window or lists that are not the map's, or a map made with no floors
-	bool RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, int x0, int z0, int x1, int z1,
-	                  std::map<int, int> &floorOf, std::vector<float> const &uneven, double limit, FloorsKept *floors);
+	// entries (AvPxBuildUpFloors, by floorOf); movedFirst..movedLast (the last one out): the mover's faces on the list, whose floor entries take their corners and
+	// facing where they are now; uneven: the water's unevenness (the build-up's own); limit: the water's pipe limit. Out: the floors made again (*floors). False,
+	// and nothing changed (all of it put back), for a window or lists that are not the map's, a map made with no floors, or floors that could not be made again.
+	// True: what it changed is kept to put back (UndoWindow) until KeepWindow, the next window or LetGo
+	bool RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, int x0, int z0, int x1, int z1, int movedFirst,
+	                  int movedLast, std::map<int, int> &floorOf, std::vector<float> const &uneven, double limit, FloorsKept *floors);
+
+	// THE LAST WINDOW PUT BACK (when what was made from it cannot be used: the build-up's card lists): the map's window cells, the floors' entries and floorOf, and
+	// the floors' making, as they were before the last RemakeWindow that gave true. The floors made again (*floors) and the list's faces are the caller's to put
+	// back. False: nothing kept to put back
+	bool UndoWindow(std::map<int, int> &floorOf);
+
+	// THE LAST WINDOW KEPT: what UndoWindow would put back, let go
+	void KeepWindow();
+
+	// THE LEVEL LET GO (at its end: AvPxBuildUp_LetGo): the floors' making a window takes its cells from, each cell's kept first-face answer, and what the last
+	// window kept to put back. Gives back the bytes they held, the larger part
+	long long LetGo();
 }

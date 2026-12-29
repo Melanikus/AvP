@@ -1281,7 +1281,14 @@ int main()
 				"SOURCE: what the card was laid by is kept for the level, and none at the level's start, beside the water's own switch (both reset in the build-up's let-go, which every making asks before anything else)");
 			Check(inputsReset != std::string::npos && listsAt != std::string::npos && inputsReset < listsAt && keptAt != std::string::npos && listsAt < keptAt && pairRule != std::string::npos && keptAt < pairRule,
 				"SOURCE: none again as the card's inputs are made, then set from the lists as they were laid, before anything else reads it");
-			Check(assigns == 4 && setsTrue == 1, "SOURCE: only the lists laid by the floors set it (its declaration, two resets and the one setting)");
+			// (and a window of the map made again that cannot be used puts back what the card's lists were laid by, as they stand: AvPxBuildUp_RemakeWindow)
+			size_t const windowAt = made.find("\nbool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])\n{\n");
+			size_t const windowEnd = windowAt == std::string::npos ? std::string::npos : made.find("\n}\n", windowAt);
+			size_t const undoAt = windowAt == std::string::npos ? std::string::npos : made.find("\t\tWaterMap::UndoWindow(keptFloorOf);", windowAt);
+			size_t const putBackAt = undoAt == std::string::npos ? std::string::npos : made.find("\t\tcardLaidByFloors = laid;", undoAt);
+
+			Check(assigns == 5 && setsTrue == 2 && putBackAt != std::string::npos && windowEnd != std::string::npos && putBackAt < windowEnd && made.find("cardLaidByFloors = laid;") == putBackAt + 2,
+				"SOURCE: only the lists laid by the floors set it (its declaration, two resets and the one setting), and a window made again that cannot be used puts it back as it was");
 			Check(made.find("(or none were made)") == std::string::npos && made.find("\"the level's floors were not made\"") != std::string::npos
 				&& made.find("\"the level's floors do not fit this map's cells\"") != std::string::npos && made.find("\"the card's lists by the level's floors were refused (the floors made and fitting the map)\"") != std::string::npos
 				&& made.find("\"; the cut took the later sheets' floors, which the two sheets' split gives to no sheet: cut, not drawn\"") != std::string::npos,
@@ -1299,19 +1306,25 @@ int main()
 		Check(!goneBlock.empty() && goneBlock.find("= true") == std::string::npos && goneBlock.find("Asked()") == std::string::npos && start.find("devSwitch(\"-rendercardfloors\")") == std::string::npos,
 			"SOURCE: -rendercardfloors, given, only says in the log that it is gone: it turns nothing on and refuses nothing");
 
-		// A SNOW LEVEL MAKES NO FLOORS: they are made by TellFloors, called only from the under-cover pass, which the map runs for water alone
+		// A SNOW LEVEL MAKES NO FLOORS: they are made by TellFloors, called from the under-cover pass, which the map runs for water alone, and made again only over
+		// a window of the map (WaterMap::RemakeWindow), which makes nothing where the floors were not made
 		size_t const findAt = map.find("\tvoid FindUnderCover(std::vector<AlienWaysPolygon> const &polygons"), mapAt = map.find("bool WaterMap::MakeTheMap(");
 		size_t const tellCall = map.find("TellFloors(polygons"), coverCall = map.find("FindUnderCover(polygons");
+		size_t const windowAt = map.find("bool WaterMap::RemakeWindow("), windowCall = tellCall == std::string::npos ? std::string::npos : map.find("TellFloors(polygons", tellCall + 1);
 
-		Check(tellCall != std::string::npos && map.find("TellFloors(polygons", tellCall + 1) == std::string::npos && findAt != std::string::npos && mapAt != std::string::npos && findAt < tellCall && tellCall < mapAt,
-			"SOURCE: the floors are made in one place, inside the under-cover pass");
+		Check(tellCall != std::string::npos && findAt != std::string::npos && mapAt != std::string::npos && findAt < tellCall && tellCall < mapAt && windowAt != std::string::npos
+			&& windowCall != std::string::npos && windowAt < windowCall && map.find("TellFloors(polygons", windowCall + 1) == std::string::npos
+			&& map.find("if (!floors || AvPxBuildUpModules.size() != 1 || !floorsMaking.made)", windowAt) < windowCall,
+			"SOURCE: the floors are made in one place, inside the under-cover pass, and made again only over a window of a map whose floors were made");
 		Check(coverCall != std::string::npos && map.find("FindUnderCover(polygons", coverCall + 1) == std::string::npos
 			&& map.find("\tif (waterMaterial && !allBuckets.empty() && !allNothingUnder.empty())\n\t{\n\t\tstd::vector<int> secondPolygon;\n\n\t\tFindUnderCover(polygons") != std::string::npos,
 			"SOURCE: and the under-cover pass runs once, for a level whose card is water alone: a snow level makes no floors and keeps none");
-		Check(map.find("LogString(\"AvPx floors: the floors kept for the card and the drawing hold \"") != std::string::npos, "SOURCE: the floors' kept lists say their bytes in the log, for the cost of making them always");
-		Check(map.find("not yet used") == std::string::npos && map.find("LogString(\"AvPx floors: \" + std::to_string(places.size()) + \" floors of \"") != std::string::npos
-			&& map.find("LogString(\"AvPx floors: what each sheet holds: \"") != std::string::npos && map.find("LogString(\"AvPx floors: the two grounds' \" + std::to_string(notKept)") != std::string::npos
-			&& map.find("LogString(\"AvPx floors: the table of neighbours over the sheets has \"") != std::string::npos,
+		// (the floors' lines are said through FloorsSay: in the log when the whole map is made, and not for a window of it made again)
+		Check(map.find("\tvoid FloorsSay(std::string const &line)\n\t{\n\t\tif (!floorsWindow)\n\t\t{\n\t\t\tLogString(line);") != std::string::npos
+			&& map.find("FloorsSay(\"AvPx floors: the floors kept for the card and the drawing hold \"") != std::string::npos, "SOURCE: the floors' kept lists say their bytes in the log, for the cost of making them always");
+		Check(map.find("not yet used") == std::string::npos && map.find("FloorsSay(\"AvPx floors: \" + std::to_string(places.size()) + \" floors of \"") != std::string::npos
+			&& map.find("FloorsSay(\"AvPx floors: what each sheet holds: \"") != std::string::npos && map.find("FloorsSay(\"AvPx floors: the two grounds' \" + std::to_string(notKept)") != std::string::npos
+			&& map.find("FloorsSay(\"AvPx floors: the table of neighbours over the sheets has \"") != std::string::npos,
 			"SOURCE: the floors' lines say what each counts, and none says the floors are not used: they are, on every water level");
 		{
 			size_t const tellAt = map.find("\tvoid TellFloors("), findAt = map.find("\tvoid FindUnderCover(");

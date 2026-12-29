@@ -133,6 +133,8 @@ namespace
 		return movers;
 	}
 
+	int const kAvPxMoverMostSectionsRanged = 64;   // (ours) a track's sections whose ends widen the card's range of heights: the level's own number is not trusted (Tao 3)
+
 	std::vector<MoverPlace> &MoverPlacesAsked()
 	{
 		static std::vector<MoverPlace> asked;
@@ -411,6 +413,70 @@ namespace
 			LogString(line);
 		}
 	}
+
+	// THE CARD'S LISTS ARE THE MAP'S SIZE, the ones a window made again reads by a cell's number: a sheet of cells and of the table four numbers a cell each (the
+	// table, when there is one, a sheet for every sheet of cells), the map's own number of cells across and down
+	bool CardListsWhole(AvPxBuildUpCard const &card, int mapX, int mapZ, size_t cells)
+	{
+		bool whole = card.cellsX == mapX && card.cellsZ == mapZ && !card.cells.empty() && (card.next.empty() || card.next.size() == card.cells.size());
+
+		for (std::vector<float> const &sheet : card.cells)
+		{
+			whole = whole && sheet.size() == cells * 4u;
+		}
+
+		for (std::vector<float> const &sheet : card.next)
+		{
+			whole = whole && sheet.size() == cells * 4u;
+		}
+
+		return whole;
+	}
+
+	// WHICH CELLS A LIST CHANGED IN, for a window made again (and its check): a and b, stride numbers a cell, held number by number by their bytes; flag is raised
+	// in changed (a cell each) where one differs. A list of another length changes every cell
+	template <typename T>
+	void CellsChanged(std::vector<T> const &a, std::vector<T> const &b, size_t stride, unsigned flag, std::vector<unsigned> *changed)
+	{
+		if (a.size() != b.size())
+		{
+			for (unsigned &cell : *changed)
+			{
+				cell |= flag;
+			}
+
+			return;
+		}
+
+		for (size_t i = 0; i < a.size(); i++)
+		{
+			if (memcmp(&a[i], &b[i], sizeof(T)) != 0 && i / stride < changed->size())
+			{
+				(*changed)[i / stride] |= flag;
+			}
+		}
+	}
+
+	// and the same for a list a sheet (a sheet one has and the other has not: every cell)
+	template <typename T>
+	void SheetsChanged(std::vector<std::vector<T> > const &a, std::vector<std::vector<T> > const &b, size_t stride, unsigned flag, std::vector<unsigned> *changed)
+	{
+		std::vector<T> const none;
+
+		for (size_t s = 0; s < std::max(a.size(), b.size()); s++)
+		{
+			CellsChanged(s < a.size() ? a[s] : none, s < b.size() ? b[s] : none, stride, flag, changed);
+		}
+	}
+
+	// THE LAST WINDOW MADE AGAIN, measured (for the window check's line): the processor's ms it took, the moves it named, and the places that found no place to
+	// send their water to
+	struct LastWindow
+	{
+		double ms = 0.0;
+		long long moves = 0, movedNowhere = 0;
+	};
+	LastWindow lastWindow;
 	GroundView keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
 
 	// The ground's y at (x, z) by view v: false where there is none to find (no lists, a place that is no number or off the map, no face under the
@@ -1667,10 +1733,22 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 
 		return false;
 	};
+	int64_t const started = Platform_Ticks();
 
-	if (!name || !place || AvPxBuildUpModules.size() != 1 || keptBuckets.empty() || relief.size() != 1)
+	if (!name || !place || AvPxBuildUpModules.size() != 1 || relief.size() != 1)
 	{
 		return refuse("no map made with its lists kept");
+	}
+
+	// THE LISTS IT READS BY A CELL'S NUMBER, each as long as the map has cells, checked before any is read (Tao 1): the buckets and the unevenness one a cell, the
+	// card's cells and its table four numbers a cell on every sheet
+	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+	size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+	AvPxBuildUpCard &card = AvPxBuildUpCardInputs;
+
+	if (cells == 0 || keptBuckets.size() != cells || relief[0].size() != cells || !CardListsWhole(card, m.cellsX, m.cellsZ, cells))
+	{
+		return refuse("the map's lists and the card's are not one size");
 	}
 
 	ListedMover *mover = nullptr;
@@ -1688,7 +1766,7 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 		active = (sb && memcmp(sb->SBname, name, sizeof(mover->name)) == 0) ? i : active;
 	}
 
-	if (!mover || active < 0 || mover->first + mover->count > keptPolygons.size())
+	if (!mover || active < 0 || mover->count > keptPolygons.size() || mover->first > keptPolygons.size() - mover->count)
 	{
 		return refuse("no such mover listed, or it is gone");
 	}
@@ -1703,9 +1781,8 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	}
 
 	// THE CELLS ITS OLD AND ITS NEW FACES COVER, seen from above (the buckets' own rule: water_map_near.h), and the window: those, one cell wider each way
-	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
 	long long wx0 = m.cellsX, wx1 = -1, wz0 = m.cellsZ, wz1 = -1;
-	std::vector<uint8_t> touched((size_t)m.cellsX * (size_t)m.cellsZ, 0);
+	std::vector<uint8_t> touched(cells, 0);
 	auto const cover = [&](AlienWaysPolygon const &p)
 	{
 		// (the buckets' own rule, water_map.cpp CellsNear: a face that is not drawn, or has too few or too many corners, is near no cell)
@@ -1749,13 +1826,16 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 		cover(now[i]);
 	}
 
-	// ITS FACES PUT AT THEIR NEW PLACE on the list, and every cell they covered or cover now told its faces near it again, in the list's order
+	// ITS FACES PUT AT THEIR NEW PLACE on the list, and every cell they covered or cover now told its faces near it again, in the list's order. What that
+	// changes is kept first, to put back if the map or the card's lists cannot be made from it: the faces as they were, and the buckets of the cells touched
+	int const first = (int)mover->first, last = (int)(mover->first + mover->count);
+	std::vector<AlienWaysPolygon> const facesBefore(keptPolygons.begin() + (std::ptrdiff_t)first, keptPolygons.begin() + (std::ptrdiff_t)last);
+	std::vector<std::pair<size_t, std::vector<int> > > bucketsBefore;
+
 	for (size_t i = 0; i < mover->count; i++)
 	{
 		keptPolygons[mover->first + i] = now[i];
 	}
-
-	int const first = (int)mover->first, last = (int)(mover->first + mover->count);
 
 	for (size_t c = 0; c < touched.size(); c++)
 	{
@@ -1765,6 +1845,7 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 		}
 
 		std::vector<int> &bucket = keptBuckets[c];
+		bucketsBefore.push_back(std::pair<size_t, std::vector<int> >(c, bucket));
 		bucket.erase(std::remove_if(bucket.begin(), bucket.end(), [first, last](int k) { return k >= first && k < last; }), bucket.end());
 		long long const cx = (long long)(c % (size_t)m.cellsX), cz = (long long)(c / (size_t)m.cellsX);
 
@@ -1799,12 +1880,24 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 		std::sort(bucket.begin(), bucket.end());
 	}
 
-	mover->place[0] = place[0];
-	mover->place[1] = place[1];
-	mover->place[2] = place[2];
+	auto const putBack = [&]()
+	{
+		for (size_t i = 0; i < facesBefore.size(); i++)
+		{
+			keptPolygons[(size_t)first + i] = facesBefore[i];
+		}
+
+		for (std::pair<size_t, std::vector<int> > &kept : bucketsBefore)
+		{
+			keptBuckets[kept.first] = std::move(kept.second);
+		}
+	};
 
 	if (wx1 < wx0 || wz1 < wz0)
 	{
+		mover->place[0] = place[0];
+		mover->place[1] = place[1];
+		mover->place[2] = place[2];
 		return true;   // (it covers no cell of the map, before or now: nothing to make again)
 	}
 
@@ -1812,65 +1905,95 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	int const x0 = (int)std::max(0LL, wx0 - 1), z0 = (int)std::max(0LL, wz0 - 1), x1 = (int)std::min((long long)m.cellsX - 1, wx1 + 1), z1 = (int)std::min((long long)m.cellsZ - 1, wz1 + 1);
 	FloorsKept remade;
 
-	if (!WaterMap::RemakeWindow(keptPolygons, keptBuckets, x0, z0, x1, z1, keptFloorOf, relief[0], AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit, &remade))
+	if (!WaterMap::RemakeWindow(keptPolygons, keptBuckets, x0, z0, x1, z1, first, last, keptFloorOf, relief[0], AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit, &remade))
 	{
+		putBack();
 		return refuse("the map's window could not be made again");
 	}
 
+	FloorsKept floorsBefore = std::move(floorsKept);
 	floorsKept = std::move(remade);
 
-	AvPxBuildUpCard &card = AvPxBuildUpCardInputs;
-	AvPxBuildUpCard before = card;
+	// (the card's own state is the frame's, not the map's: its time, steps owed, presses and windows stay as they were, and its old lists are moved aside, not
+	// copied; MakeCardInputs reads only the card's number before it starts it again. What the lists were laid by is the new lists', as MakeCardInputs says it)
+	unsigned const version = card.version;
 	double const owed = cardOwed, time = cardTime;
 	bool const laid = cardLaidByFloors;
+	AvPxBuildUpCard old = std::move(card);
 
+	card = AvPxBuildUpCard();
+	card.version = version;
 	cardInputsQuiet = true;
 	MakeCardInputs();
 	cardInputsQuiet = false;
 
-	// (the card's own state is the frame's, not the map's: its time, steps owed, presses and windows stay as they were; only the lists are the new ones)
 	AvPxBuildUpCard lists = std::move(card);
-	card = std::move(before);
+	card = std::move(old);
 	cardOwed = owed;
 	cardTime = time;
-	cardLaidByFloors = laid;
 
-	// WHAT CHANGED, as windows for the card: the cells where any list differs, in one box (and the whole map when the sheets themselves changed)
-	size_t const cells = (size_t)m.cellsX * (size_t)m.cellsZ;
-	bool const sameSheets = lists.cells.size() == card.cells.size() && lists.next.size() == card.next.size() && lists.width.size() == card.width.size();
+	// (lists the card could not take, or not the map's size: the map, its floors and the list's faces put back as they were, and the card keeps what it has,
+	// and what it was laid by)
+	if (!lists.made || !CardListsWhole(lists, m.cellsX, m.cellsZ, cells))
+	{
+		WaterMap::UndoWindow(keptFloorOf);
+		floorsKept = std::move(floorsBefore);
+		cardLaidByFloors = laid;
+		putBack();
+		return refuse("the card's lists could not be made from the window");
+	}
+
+	WaterMap::KeepWindow();
+	mover->place[0] = place[0];
+	mover->place[1] = place[1];
+	mover->place[2] = place[2];
+
+	// WHAT CHANGED, as one window for the card: the cells where any list the card is sent differs, each with its list's flag (the parts, which the card's choice
+	// of ghosts reads, raise the cells'; a list of another length: every cell of it). The whole map when the sheets themselves changed, or what they are laid by
+	std::vector<unsigned> changed(cells, 0u);
+	bool const sameSheets = cardLaidByFloors == laid && lists.cells.size() == card.cells.size() && lists.next.size() == card.next.size() && lists.width.size() == card.width.size()
+		&& lists.taps.size() == card.taps.size() && lists.parts.size() == card.parts.size();
+
+	SheetsChanged(lists.cells, card.cells, 4u, kAvPxCardWindowCells, &changed);
+	SheetsChanged(lists.parts, card.parts, 1u, kAvPxCardWindowCells, &changed);
+	SheetsChanged(lists.next, card.next, 4u, kAvPxCardWindowNext, &changed);
+	SheetsChanged(lists.width, card.width, 4u, kAvPxCardWindowWidth, &changed);
+	SheetsChanged(lists.taps, card.taps, 4u, kAvPxCardWindowTaps, &changed);
+	CellsChanged(lists.doors, card.doors, 1u, kAvPxCardWindowDoors, &changed);
+	CellsChanged(lists.doorUnder, card.doorUnder, 1u, kAvPxCardWindowDoors, &changed);
+	CellsChanged(lists.lips, card.lips, 4u, kAvPxCardWindowLips, &changed);
+
 	long long bx0 = m.cellsX, bx1 = -1, bz0 = m.cellsZ, bz1 = -1;
 	unsigned flags = 0;
-	auto const differ = [&](std::vector<std::vector<float> > const &a, std::vector<std::vector<float> > const &b, unsigned flag)
+
+	for (size_t c = 0; c < cells; c++)
 	{
-		for (size_t s = 0; s < a.size() && s < b.size(); s++)
+		if (changed[c])
 		{
-			for (size_t i = 0; i < a[s].size() && i < b[s].size(); i++)
-			{
-				if (memcmp(&a[s][i], &b[s][i], sizeof(float)) != 0)
-				{
-					long long const c = (long long)(i / 4u), cx = c % m.cellsX, cz = c / m.cellsX;
+			long long const cx = (long long)(c % (size_t)m.cellsX), cz = (long long)(c / (size_t)m.cellsX);
 
-					bx0 = std::min(bx0, cx);
-					bx1 = std::max(bx1, cx);
-					bz0 = std::min(bz0, cz);
-					bz1 = std::max(bz1, cz);
-					flags |= flag;
-				}
-			}
+			bx0 = std::min(bx0, cx);
+			bx1 = std::max(bx1, cx);
+			bz0 = std::min(bz0, cz);
+			bz1 = std::max(bz1, cz);
+			flags |= changed[c];
 		}
-	};
+	}
 
-	differ(lists.cells, card.cells, kAvPxCardWindowCells);
-	differ(lists.next, card.next, kAvPxCardWindowNext);
-	differ(lists.width, card.width, kAvPxCardWindowWidth);
-
-	// WHERE A PLACE'S WATER GOES where a cell's places moved between sheets: to the place now holding its height, else the nearest over it in its cell, else
-	// the nearest under it (a cell that keeps no place keeps its water where it was, the card's own rule)
+	// WHERE A PLACE'S WATER GOES where a cell's places changed sheets (avpx_weather_buildup.h AvPxCardMove): to the place in its cell now holding its height, else
+	// the nearest over it there (a top come over it), else the nearest under it (a top gone from under it: the water falls), else the first place the table passed
+	// its water to that holds a ground now (its cell holds none: it goes the way it went). Only a place that holds a ground now is named; a place that finds none
+	// keeps its water where it was, and is counted
 	std::vector<AvPxCardMove> moves;
+	long long movedNowhere = 0;
+	long long mx0 = bx0, mx1 = bx1, mz0 = bz0, mz1 = bz1;   // (the window widened to hold every place a move names: the card sends a move only inside its windows)
 
 	if (sameSheets && bx1 >= bx0)
 	{
 		int const sheets = (int)card.cells.size();
+		long long const places = (long long)sheets * (long long)cells;
+		auto const holds = [&](long long p) { return p >= 0 && p < places && lists.cells[(size_t)(p / (long long)cells)][(size_t)(p % (long long)cells) * 4u] > 0.5f; };
+		bool const tableKnown = card.next.size() == card.cells.size();
 
 		for (long long cz = bz0; cz <= bz1; cz++)
 		{
@@ -1902,21 +2025,44 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 						under = (y2 > y && (under < 0 || y2 < lists.cells[(size_t)under][c * 4u + 3u])) ? t2 : under;
 					}
 
-					int const to = same >= 0 ? same : (over >= 0 ? over : under);
+					int const inCell = same >= 0 ? same : (over >= 0 ? over : under);
+					long long const from = (long long)s * (long long)cells + (long long)c;
+					long long to = inCell >= 0 ? (long long)inCell * (long long)cells + (long long)c : -1;
 
-					if (to >= 0 && to != s)
+					for (int side = 0; to < 0 && tableKnown && side < 4; side++)
+					{
+						float const way = card.next[(size_t)s][c * 4u + (size_t)side];
+						long long const p = (way >= 0.0f && way < (float)places) ? (long long)way : -1;
+
+						to = holds(p) ? p : to;
+					}
+
+					movedNowhere += to < 0 ? 1 : 0;
+
+					if (to >= 0 && to != from)
 					{
 						AvPxCardMove move;
-						move.from = AvPxTall_NameOfPlace(m.cellsX, m.cellsZ, sheets, (long long)s * (long long)cells + (long long)c);
-						move.to = AvPxTall_NameOfPlace(m.cellsX, m.cellsZ, sheets, (long long)to * (long long)cells + (long long)c);
+						long long const toCell = to % (long long)cells;
+
+						move.from = AvPxTall_NameOfPlace(m.cellsX, m.cellsZ, sheets, from);
+						move.to = AvPxTall_NameOfPlace(m.cellsX, m.cellsZ, sheets, to);
 						moves.push_back(move);
+						mx0 = std::min(mx0, toCell % (long long)m.cellsX);
+						mx1 = std::max(mx1, toCell % (long long)m.cellsX);
+						mz0 = std::min(mz0, toCell / (long long)m.cellsX);
+						mz1 = std::max(mz1, toCell / (long long)m.cellsX);
 					}
 				}
 			}
 		}
 	}
 
-	// the new lists, and the windows that say where
+	bx0 = mx0;
+	bx1 = mx1;
+	bz0 = mz0;
+	bz1 = mz1;
+
+	// the new lists, and the window that says where
 	card.cells = std::move(lists.cells);
 	card.next = std::move(lists.next);
 	card.width = std::move(lists.width);
@@ -1948,7 +2094,103 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	}
 
 	card.moves.insert(card.moves.end(), moves.begin(), moves.end());
+	lastWindow.ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+	lastWindow.moves = (long long)moves.size();
+	lastWindow.movedNowhere = movedNowhere;
 	return true;
+}
+
+namespace
+{
+	// HOW MANY NUMBERS OF TWO LISTS DIFFER (the window check), by their bytes, stride numbers a cell; a list of another length counts whole. The first that differs
+	// is said in *first, by its list, sheet, cell and number
+	template <typename T>
+	long long ListApart(std::vector<T> const &x, std::vector<T> const &y, size_t stride, int cellsX, char const *what, size_t sheet, std::string *first)
+	{
+		if (x.size() != y.size())
+		{
+			*first = first->empty() ? std::string(what) + " of sheet " + std::to_string(sheet) + ": not the same length" : *first;
+			return (long long)std::max(x.size(), y.size()) + 1;
+		}
+
+		long long count = 0;
+
+		for (size_t i = 0; i < x.size(); i++)
+		{
+			if (memcmp(&x[i], &y[i], sizeof(T)) != 0)
+			{
+				count++;
+
+				if (first->empty() && cellsX > 0)
+				{
+					size_t const c = i / stride;
+					*first = std::string(what) + " of sheet " + std::to_string(sheet) + " at cell " + std::to_string((long long)(c % (size_t)cellsX)) + ", "
+						+ std::to_string((long long)(c / (size_t)cellsX)) + ", number " + std::to_string(i % stride) + ": " + std::to_string((double)x[i]) + " against "
+						+ std::to_string((double)y[i]);
+				}
+			}
+		}
+
+		return count;
+	}
+
+	template <typename T>
+	long long SheetsApart(std::vector<std::vector<T> > const &x, std::vector<std::vector<T> > const &y, size_t stride, int cellsX, char const *what, std::string *first)
+	{
+		std::vector<T> const none;
+		long long count = 0;
+
+		for (size_t s = 0; s < std::max(x.size(), y.size()); s++)
+		{
+			count += ListApart(s < x.size() ? x[s] : none, s < y.size() ? y[s] : none, stride, cellsX, what, s, first);
+		}
+
+		return count;
+	}
+
+	// two cards' lists held number by number: every list the card is sent, and the parts
+	long long CardApart(AvPxBuildUpCard const &a, AvPxBuildUpCard const &b, std::string *first)
+	{
+		int const cellsX = a.cellsX;
+
+		return SheetsApart(a.cells, b.cells, 4u, cellsX, "cells", first) + SheetsApart(a.next, b.next, 4u, cellsX, "the table", first)
+			+ SheetsApart(a.width, b.width, 4u, cellsX, "the widths", first) + SheetsApart(a.parts, b.parts, 1u, cellsX, "the parts", first)
+			+ SheetsApart(a.taps, b.taps, 4u, cellsX, "the taps", first) + ListApart(a.doors, b.doors, 1u, cellsX, "the doors", 0u, first)
+			+ ListApart(a.doorUnder, b.doorUnder, 1u, cellsX, "the doors' under", 0u, first) + ListApart(a.lips, b.lips, 4u, cellsX, "the lips", 0u, first);
+	}
+
+	// the changes from a to b that no window of b's names: a cell whose list changed, outside every window that names that list
+	long long ChangesNoWindowNames(AvPxBuildUpCard const &a, AvPxBuildUpCard const &b)
+	{
+		size_t const cells = (size_t)(b.cellsX > 0 ? b.cellsX : 0) * (size_t)(b.cellsZ > 0 ? b.cellsZ : 0);
+		std::vector<unsigned> changed(cells, 0u);
+
+		SheetsChanged(a.cells, b.cells, 4u, kAvPxCardWindowCells, &changed);
+		SheetsChanged(a.parts, b.parts, 1u, kAvPxCardWindowCells, &changed);
+		SheetsChanged(a.next, b.next, 4u, kAvPxCardWindowNext, &changed);
+		SheetsChanged(a.width, b.width, 4u, kAvPxCardWindowWidth, &changed);
+		SheetsChanged(a.taps, b.taps, 4u, kAvPxCardWindowTaps, &changed);
+		CellsChanged(a.doors, b.doors, 1u, kAvPxCardWindowDoors, &changed);
+		CellsChanged(a.doorUnder, b.doorUnder, 1u, kAvPxCardWindowDoors, &changed);
+		CellsChanged(a.lips, b.lips, 4u, kAvPxCardWindowLips, &changed);
+
+		long long missed = 0;
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			int const cx = (int)(c % (size_t)b.cellsX), cz = (int)(c / (size_t)b.cellsX);
+			unsigned named = 0;
+
+			for (AvPxCardWindow const &w : b.windows)
+			{
+				named |= (cx >= w.x0 && cx <= w.x1 && cz >= w.z0 && cz <= w.z1) ? w.lists : 0u;
+			}
+
+			missed += (changed[c] & ~named) != 0 ? 1 : 0;
+		}
+
+		return missed;
+	}
 }
 
 void AvPxBuildUp_CheckWindow()
@@ -1957,51 +2199,6 @@ void AvPxBuildUp_CheckWindow()
 	{
 		return;
 	}
-
-	// the card's lists, as they stand: each sheet's cells, the table and the widths
-	struct Lists
-	{
-		std::vector<std::vector<float> > cells, next, width;
-	};
-
-	auto const take = []() { return Lists{ AvPxBuildUpCardInputs.cells, AvPxBuildUpCardInputs.next, AvPxBuildUpCardInputs.width }; };
-	// how many numbers of two lists differ (a list of another length counts whole), and the first that does, said
-	auto const apart = [](Lists const &a, Lists const &b, int cellsX, std::string *first)
-	{
-		long long count = 0;
-		auto const one = [&](std::vector<std::vector<float> > const &x, std::vector<std::vector<float> > const &y, char const *what)
-		{
-			for (size_t s = 0; s < std::max(x.size(), y.size()); s++)
-			{
-				if (s >= x.size() || s >= y.size() || x[s].size() != y[s].size())
-				{
-					count += (long long)std::max(s < x.size() ? x[s].size() : 0u, s < y.size() ? y[s].size() : 0u) + 1;
-					*first = first->empty() ? std::string(what) + " of sheet " + std::to_string(s) + ": not the same length" : *first;
-					continue;
-				}
-
-				for (size_t i = 0; i < x[s].size(); i++)
-				{
-					if (memcmp(&x[s][i], &y[s][i], sizeof(float)) != 0)
-					{
-						count++;
-
-						if (first->empty() && cellsX > 0)
-						{
-							size_t const c = i / 4u;
-							*first = std::string(what) + " of sheet " + std::to_string(s) + " at cell " + std::to_string((long long)(c % (size_t)cellsX)) + ", " + std::to_string((long long)(c / (size_t)cellsX))
-								+ ", number " + std::to_string(i % 4u) + ": " + std::to_string(x[s][i]) + " against " + std::to_string(y[s][i]);
-						}
-					}
-				}
-			}
-		};
-
-		one(a.cells, b.cells, "cells");
-		one(a.next, b.next, "the table");
-		one(a.width, b.width, "the widths");
-		return count;
-	};
 
 	std::vector<ListedMover> const movers = ListedMovers();
 	int checked = 0;
@@ -2029,37 +2226,42 @@ void AvPxBuildUp_CheckWindow()
 		TRACK_SECTION_DATA const &last = track->sections[track->num_sections - 1];
 		int const farEnd[3] = { last.pivot_start.vx + last.pivot_travel.vx + last.object_offset.vx, last.pivot_start.vy + last.pivot_travel.vy + last.object_offset.vy,
 			last.pivot_start.vz + last.pivot_travel.vz + last.object_offset.vz };
-		int const cellsX = AvPxBuildUpCardInputs.cellsX;
 
 		// THE WHOLE MAP with the mover at its far end
 		MoverPlacesAsked().clear();
 		MoverPlacesAsked().push_back({ std::string(mover.name, sizeof(mover.name)), { farEnd[0], farEnd[1], farEnd[2] } });
 		AvPxBuildUp_Make();
-		Lists const whole = take();
+		AvPxBuildUpCard const whole = AvPxBuildUpCardInputs;
 
-		// THE MAP as the level starts, then made again over the window with the mover at its far end
+		// THE MAP as the level starts, then made again over the window with the mover at its far end: every list held against the whole map's, and every change
+		// from the start inside a window that names its list
 		MoverPlacesAsked().clear();
 		AvPxBuildUp_Make();
-		Lists const start = take();
+		AvPxBuildUpCard const start = AvPxBuildUpCardInputs;
 		bool const remade = AvPxBuildUp_RemakeWindow(mover.name, farEnd);
-		Lists const windowed = take();
+		LastWindow const made = lastWindow;
+		AvPxBuildUpCard const windowed = AvPxBuildUpCardInputs;
 		std::string firstApart, firstChanged;
-		long long const apartCount = apart(whole, windowed, cellsX, &firstApart);
-		long long const changedFromStart = apart(start, windowed, cellsX, &firstChanged);
+		long long const apartCount = CardApart(whole, windowed, &firstApart);
+		long long const changedFromStart = CardApart(start, windowed, &firstChanged);
+		long long const notNamed = ChangesNoWindowNames(start, windowed);
+		size_t const windows = windowed.windows.size();
 
 		// AN UNCHANGED LIST made again over a window: nothing may change
 		AvPxBuildUp_Make();
-		Lists const again = take();
+		AvPxBuildUpCard const again = AvPxBuildUpCardInputs;
 		bool const remadeSame = AvPxBuildUp_RemakeWindow(mover.name, mover.place);
 		std::string firstUnchanged;
-		long long const unchangedApart = apart(again, take(), cellsX, &firstUnchanged);
+		long long const unchangedApart = CardApart(again, AvPxBuildUpCardInputs, &firstUnchanged);
+		bool const agrees = apartCount == 0 && unchangedApart == 0 && notNamed == 0 && remade && remadeSame;
 
 		LogString("AvPx water movers, the window check: the track object " + NameInHex(mover.name) + " from " + std::to_string(mover.place[0]) + " " + std::to_string(mover.place[1]) + " "
 			+ std::to_string(mover.place[2]) + " to its track's far end " + std::to_string(farEnd[0]) + " " + std::to_string(farEnd[1]) + " " + std::to_string(farEnd[2]) + ": the window "
-			+ (remade ? "made" : "NOT made") + ", " + std::to_string(changedFromStart) + " numbers of the card's lists changed from the start; against the whole map made with it there "
-			+ std::to_string(apartCount) + " apart" + (firstApart.empty() ? std::string() : " (the first: " + firstApart + ")") + "; an unchanged list made again over its window "
-			+ (remadeSame ? "made" : "NOT made") + ", " + std::to_string(unchangedApart) + " apart" + (firstUnchanged.empty() ? std::string() : " (the first: " + firstUnchanged + ")")
-			+ (apartCount == 0 && unchangedApart == 0 && remade && remadeSame ? ": AGREES" : ": DOES NOT AGREE"));
+			+ (remade ? "made" : "NOT made") + " in " + std::to_string(made.ms) + " ms, " + std::to_string(changedFromStart) + " numbers of the card's lists changed from the start ("
+			+ std::to_string(windows) + " windows, " + std::to_string(notNamed) + " changed cells no window names with their list; " + std::to_string(made.moves) + " places' water moved, "
+			+ std::to_string(made.movedNowhere) + " with no place to go); against the whole map made with it there " + std::to_string(apartCount) + " apart"
+			+ (firstApart.empty() ? std::string() : " (the first: " + firstApart + ")") + "; an unchanged list made again over its window " + (remadeSame ? "made" : "NOT made") + ", "
+			+ std::to_string(unchangedApart) + " apart" + (firstUnchanged.empty() ? std::string() : " (the first: " + firstUnchanged + ")") + (agrees ? ": AGREES" : ": DOES NOT AGREE"));
 		checked++;
 	}
 
@@ -2301,6 +2503,9 @@ long long AvPxBuildUp_LetGo()
 	AvPxLetGoOf(relief);
 	underCover = UnderCoverKept();
 	floorsKept = FloorsKept();
+	keptFloorOf.clear();   // (a map's clear gives its memory back)
+	bytes += AvPxLetGoOf(ListedMovers()) + WaterMap::LetGo();   // and the movers listed, and the making a window takes its cells from (water_map.h)
+	lastWindow = LastWindow();
 	AvPxLetGoOf(snowDepth);
 	AvPxLetGoOf(falling);
 	AvPxBuildUpTime = 0.0;
@@ -2451,11 +2656,13 @@ void AvPxBuildUp_Make()
 	// made again over the cells it covers when it moves. They count against the most the level's listing takes (kAlienWaysMostListed) with the level's own: a
 	// mover past it is refused whole, counted and said. With water only: snow's map is as it was
 	ListedMovers().clear();
+	long long trackLeastY = 1, trackMostY = 0;   // the heights the listed movers' tracks take them to (least over most: none)
 
 	if (waterMaterial && doorsShut)
 	{
 		AlienWaysLevelCounts moverCounts = {};
 		long long refused = 0, faces = 0;
+		int tracksPastRanged = 0;
 
 		for (int i = 0; i < NumActiveStBlocks; i++)
 		{
@@ -2481,6 +2688,44 @@ void AvPxBuildUp_Make()
 				continue;
 			}
 
+			// (and where its track takes it: its faces at each section's two ends widen the level's heights, so a floor it takes on its way is a height the card's
+			// range holds; a turn on the way is not followed, and a track past kAvPxMoverMostSectionsRanged sections is ranged over those and counted)
+			TRACK_OBJECT_BEHAV_BLOCK const *const block = (TRACK_OBJECT_BEHAV_BLOCK const *)object->SBdataptr;
+			TRACK_CONTROLLER const *const track = block ? block->to_track : nullptr;
+			int const sections = (track && track->sections && track->num_sections > 0) ? std::min(track->num_sections, kAvPxMoverMostSectionsRanged) : 0;
+
+			tracksPastRanged += (track && track->num_sections > kAvPxMoverMostSectionsRanged) ? 1 : 0;
+
+			for (int s = 0; s < sections; s++)
+			{
+				TRACK_SECTION_DATA const &section = track->sections[s];
+
+				for (int end = 0; end < 2; end++)
+				{
+					int const at[3] = { section.pivot_start.vx + (end ? section.pivot_travel.vx : 0) + section.object_offset.vx,
+						section.pivot_start.vy + (end ? section.pivot_travel.vy : 0) + section.object_offset.vy,
+						section.pivot_start.vz + (end ? section.pivot_travel.vz : 0) + section.object_offset.vz };
+					std::vector<AlienWaysPolygon> there;
+					AlienWaysLevelCounts thereCounts = {};
+
+					if (!AlienWaysLevel_TrackObjectPolygons(i, at, &there, &thereCounts))
+					{
+						continue;
+					}
+
+					for (AlienWaysPolygon const &p : there)
+					{
+						for (int k = 0; k < p.corners && k < kAlienWaysMostCorners; k++)
+						{
+							bool const firstHeight = trackLeastY > trackMostY;
+
+							trackLeastY = firstHeight ? p.y[k] : std::min<long long>(trackLeastY, p.y[k]);
+							trackMostY = firstHeight ? p.y[k] : std::max<long long>(trackMostY, p.y[k]);
+						}
+					}
+				}
+			}
+
 			ListedMover listed;
 			memcpy(listed.name, object->SBname, sizeof(listed.name));
 			listed.first = polygons.size();
@@ -2496,7 +2741,9 @@ void AvPxBuildUp_Make()
 		LogString("AvPx water movers: " + std::to_string(ListedMovers().size()) + " track objects on the water's list of the level's faces, " + std::to_string(faces)
 			+ " faces (left out: " + std::to_string(moverCounts.badCorner) + " with a corner past their shape's points, " + std::to_string(moverCounts.farCorner)
 			+ " with a corner past the world, " + std::to_string(moverCounts.noEnd) + " with no end within their record, " + std::to_string(moverCounts.tooFewCorners + moverCounts.tooManyCorners)
-			+ " with too few or too many corners); " + std::to_string(refused) + " refused whole, past the " + std::to_string(kAlienWaysMostListed) + " faces a level's list takes");
+			+ " with too few or too many corners); " + std::to_string(refused) + " refused whole, past the " + std::to_string(kAlienWaysMostListed) + " faces a level's list takes; "
+			+ (trackLeastY > trackMostY ? std::string("no track's heights") : "their tracks' heights " + std::to_string(trackLeastY) + " to " + std::to_string(trackMostY)) + " in the card's range"
+			+ (tracksPastRanged > 0 ? " (" + std::to_string(tracksPastRanged) + " tracks ranged over their first " + std::to_string(kAvPxMoverMostSectionsRanged) + " sections only)" : std::string()));
 	}
 
 	long long doorFacesListed = 0;
@@ -2516,6 +2763,12 @@ void AvPxBuildUp_Make()
 			levelLeastY = first ? p.y[k] : std::min<long long>(levelLeastY, p.y[k]);
 			levelMostY = first ? p.y[k] : std::max<long long>(levelMostY, p.y[k]);
 		}
+	}
+
+	if (trackLeastY <= trackMostY && levelLeastY <= levelMostY)
+	{
+		levelLeastY = std::min(levelLeastY, trackLeastY);
+		levelMostY = std::max(levelMostY, trackMostY);
 	}
 
 	long long totalOpen = 0, leftToAnother = 0;

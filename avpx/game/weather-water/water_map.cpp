@@ -294,6 +294,16 @@ namespace WaterMap
 		return false;
 	}
 
+	// A FACE'S FACING AS THE MAP KEEPS IT: turned to face up (y grows down, so a facing with its y over 0 faces down and is turned), in thousandths. n is the
+	// facing FaceOf gives. The map's cells and their floors' entries take it from here, and so does a mover's floor entry made again (RemakeWindow)
+	static void FacingUp(double const n[3], int16_t face[3])
+	{
+		double const s = n[1] > 0.0 ? -1.0 : 1.0;
+		face[0] = (int16_t)std::lround(s * n[0] * 1000.0);
+		face[1] = (int16_t)std::lround(s * n[1] * 1000.0);
+		face[2] = (int16_t)std::lround(s * n[2] * 1000.0);
+	}
+
 	int TopFaceAt(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &nearby, double x, double z, double lineStart, double bottom,
 		double *groundY, int16_t face[3], bool *fromBelow, long long *lids)
 	{
@@ -334,10 +344,7 @@ namespace WaterMap
 
 			if (found < 0 || y < best - 0.5 || (std::fabs(y - best) <= 0.5 && up && !foundUp))
 			{
-				double const s = n[1] > 0.0 ? -1.0 : 1.0;
-				face[0] = (int16_t)std::lround(s * n[0] * 1000.0);
-				face[1] = (int16_t)std::lround(s * n[1] * 1000.0);
-				face[2] = (int16_t)std::lround(s * n[2] * 1000.0);
+				FacingUp(n, face);
 				found = k;
 				foundUp = up;
 				best = y;
@@ -730,12 +737,32 @@ namespace
 	struct FloorsMaking
 	{
 		bool made = false;
+		long long pastBudget = 0;   // the sides the whole making left not asked for want of tests (a window asks its own with a budget of its own: RemakeWindow says so)
 		std::vector<std::vector<AvPxSheetsPlace> > placesOf;
 		std::vector<AvPxSheetsFace> squareOf;
 		std::vector<uint8_t> hasSquare;
 		std::map<SideAskedKey, SideAsked> asked;
 	};
 	FloorsMaking floorsMaking;
+	// WHAT THE LAST WINDOW CHANGED, kept to put back (RemakeWindow on a refusal, UndoWindow after it, when the card's lists cannot be made from it): the window's
+	// cells as they were, the floors' list's length, the mover's floor entries as they were, and the floors' making it replaced. Let go by KeepWindow
+	struct CellBefore
+	{
+		uint8_t open = 0, nothingUnder = 0;
+		int32_t groundY = 0, floor = -1;
+		int16_t face[3] = { 0, 0, 0 };
+		float firstFaceY = 0.0f;
+	};
+	struct WindowUndo
+	{
+		bool kept = false, makingKept = false;
+		int x0 = 0, z0 = 0, x1 = -1, z1 = -1;
+		std::vector<CellBefore> cells;   // the window's, row by row
+		size_t floors = 0;               // AvPxBuildUpFloors' length before: the entries past it are the window's own, and go
+		std::vector<std::pair<int, AvPxBuildUpFloor> > entries;   // the mover's floor entries as they were
+		FloorsMaking making;
+	};
+	WindowUndo windowUndo;
 	// A WINDOW OF CELLS, both ends in, set by RemakeWindow for its own call of TellFloors: cells outside it are taken from floorsMaking, and nothing is said
 	struct FloorsWindow
 	{
@@ -759,6 +786,12 @@ namespace
 		static_assert(kAlienWaysMostCorners <= kAvPxSheetsMostCorners, "a level's face has no more corners than a floor face of the sheets holds");
 
 		floorsKept = FloorsKept();
+
+		// (a whole making keeps no making from before it: a map that comes to no floors leaves none for a window to take, not the last level's)
+		if (!floorsWindow)
+		{
+			floorsMaking = FloorsMaking();
+		}
 
 		int64_t const started = Platform_Ticks();
 		size_t const cells = (size_t)m.cellsX * (size_t)m.cellsZ;
@@ -1585,6 +1618,14 @@ namespace
 
 		// KEPT, for the card and the drawing, and the making for a window made again
 		making.made = true;
+		making.pastBudget = floorsWindow ? floorsMaking.pastBudget : untested + besideUntested;
+
+		if (floorsWindow)
+		{
+			windowUndo.making = std::move(floorsMaking);   // (the making a window replaces, until the window is kept or put back)
+			windowUndo.makingKept = true;
+		}
+
 		floorsMaking = std::move(making);
 		floorsKept.made = true;
 		floorsKept.floors = floors;
@@ -2736,9 +2777,83 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 	return true;
 }
 
-bool WaterMap::RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, int x0, int z0, int x1, int z1,
-                            std::map<int, int> &floorOf, std::vector<float> const &uneven, double limit, FloorsKept *floors)
+namespace
 {
+	// THE MAP'S LISTS ARE THE WINDOW'S OWN: one map, and every per-cell list of it and of the kept answers as long as its cells (the window's bounds are the caller's)
+	bool MapListsWhole(AvPxBuildUpModule const &m, size_t cells)
+	{
+		return cells > 0 && m.open.size() == cells && m.groundY.size() == cells && m.faceX.size() == cells && m.faceY.size() == cells && m.faceZ.size() == cells
+			&& m.floor.size() == cells && keptNothingUnder.size() == cells && keptFirstFaceY.size() == cells;
+	}
+
+	// THE LAST WINDOW PUT BACK as it was before it (windowUndo): its cells, each floor's count of cells, the floors' list and floorOf without the window's own
+	// entries, the mover's floor entries, and the floors' making it replaced (when it got that far). The caller has checked the map's lists are whole
+	void PutTheWindowBack(AvPxBuildUpModule &m, std::map<int, int> &floorOf)
+	{
+		WindowUndo &u = windowUndo;
+		size_t i = 0;
+
+		for (int cz = u.z0; cz <= u.z1; cz++)
+		{
+			for (int cx = u.x0; cx <= u.x1 && i < u.cells.size(); cx++, i++)
+			{
+				size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+				CellBefore const &b = u.cells[i];
+
+				// (the floor the window gave it counts one cell less, the one it had one more: the reverse of the window's own counting)
+				if (m.floor[c] >= 0 && (size_t)m.floor[c] < AvPxBuildUpFloors.size() && AvPxBuildUpFloors[(size_t)m.floor[c]].cells > 0)
+				{
+					AvPxBuildUpFloors[(size_t)m.floor[c]].cells--;
+				}
+
+				m.open[c] = b.open;
+				m.groundY[c] = b.groundY;
+				m.faceX[c] = b.face[0];
+				m.faceY[c] = b.face[1];
+				m.faceZ[c] = b.face[2];
+				m.floor[c] = b.floor;
+				keptNothingUnder[c] = b.nothingUnder;
+				keptFirstFaceY[c] = b.firstFaceY;
+
+				if (b.floor >= 0 && (size_t)b.floor < u.floors && (size_t)b.floor < AvPxBuildUpFloors.size())
+				{
+					AvPxBuildUpFloors[(size_t)b.floor].cells++;
+				}
+			}
+		}
+
+		for (std::map<int, int>::iterator it = floorOf.begin(); it != floorOf.end();)
+		{
+			it = (it->second >= 0 && (size_t)it->second >= u.floors) ? floorOf.erase(it) : ++it;
+		}
+
+		if (AvPxBuildUpFloors.size() > u.floors)
+		{
+			AvPxBuildUpFloors.resize(u.floors);
+		}
+
+		for (std::pair<int, AvPxBuildUpFloor> const &entry : u.entries)
+		{
+			if (entry.first >= 0 && (size_t)entry.first < AvPxBuildUpFloors.size())
+			{
+				AvPxBuildUpFloors[(size_t)entry.first] = entry.second;
+			}
+		}
+
+		if (u.makingKept)
+		{
+			floorsMaking = std::move(u.making);
+		}
+
+		windowUndo = WindowUndo();
+	}
+}
+
+bool WaterMap::RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, int x0, int z0, int x1, int z1, int movedFirst,
+                            int movedLast, std::map<int, int> &floorOf, std::vector<float> const &uneven, double limit, FloorsKept *floors)
+{
+	windowUndo = WindowUndo();   // (a window before this one is kept: only this one can be put back)
+
 	if (!floors || AvPxBuildUpModules.size() != 1 || !floorsMaking.made)
 	{
 		return false;
@@ -2747,10 +2862,80 @@ bool WaterMap::RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::
 	AvPxBuildUpModule &m = AvPxBuildUpModules[0];
 	size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
 
-	if (cells == 0 || buckets.size() != cells || uneven.size() != cells || keptNothingUnder.size() != cells || keptFirstFaceY.size() != cells || m.open.size() != cells
-		|| m.floor.size() != cells || x0 < 0 || z0 < 0 || x1 >= m.cellsX || z1 >= m.cellsZ || x1 < x0 || z1 < z0)
+	if (!MapListsWhole(m, cells) || buckets.size() != cells || uneven.size() != cells || x0 < 0 || z0 < 0 || x1 >= m.cellsX || z1 >= m.cellsZ || x1 < x0 || z1 < z0
+		|| movedFirst < 0 || movedLast < movedFirst || (size_t)movedLast > polygons.size())
 	{
 		return false;
+	}
+
+	// (a level whose whole making ran out of tests: a window asks the sides with an end in it with a budget of its own, so there it can differ from a whole make)
+	static bool saidPastBudget = false;
+
+	if (floorsMaking.pastBudget > 0 && !saidPastBudget)
+	{
+		saidPastBudget = true;
+		LogString("AvPx floors, a window made again: the whole map left " + std::to_string(floorsMaking.pastBudget) + " sides not asked for want of tests; a window asks the"
+			" sides with an end in it with a budget of its own, so there it can differ from the whole map made again (said once)");
+	}
+
+	// WHAT IT CHANGES, KEPT FIRST, to put back on a refusal here or by UndoWindow: the window's cells, the floors' list's length, and below the mover's floor entries
+	windowUndo.x0 = x0;
+	windowUndo.z0 = z0;
+	windowUndo.x1 = x1;
+	windowUndo.z1 = z1;
+	windowUndo.floors = AvPxBuildUpFloors.size();
+	windowUndo.cells.reserve((size_t)(x1 - x0 + 1) * (size_t)(z1 - z0 + 1));
+
+	for (int cz = z0; cz <= z1; cz++)
+	{
+		for (int cx = x0; cx <= x1; cx++)
+		{
+			size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+			CellBefore b;
+
+			b.open = m.open[c];
+			b.groundY = m.groundY[c];
+			b.face[0] = m.faceX[c];
+			b.face[1] = m.faceY[c];
+			b.face[2] = m.faceZ[c];
+			b.floor = m.floor[c];
+			b.nothingUnder = keptNothingUnder[c];
+			b.firstFaceY = keptFirstFaceY[c];
+			windowUndo.cells.push_back(b);
+		}
+	}
+
+	// THE MOVER'S FLOOR ENTRIES take its faces' corners and facing where they are now: an entry keeps the face's corners as it was listed (by TopOfACell, the
+	// first time a cell landed on it), and the drawing and the snow read them
+	for (int k = movedFirst; k < movedLast; k++)
+	{
+		auto const known = floorOf.find(k);
+
+		if (known == floorOf.end() || known->second < 0 || (size_t)known->second >= AvPxBuildUpFloors.size())
+		{
+			continue;
+		}
+
+		AvPxBuildUpFloor &f = AvPxBuildUpFloors[(size_t)known->second];
+		AlienWaysPolygon const &p = polygons[(size_t)k];
+		double n[3];
+		int16_t face[3];
+
+		windowUndo.entries.push_back(std::pair<int, AvPxBuildUpFloor>(known->second, f));
+		f.corners = std::min(p.corners, kAvPxBuildUpFloorMostCorners);
+
+		for (int i = 0; i < kAvPxBuildUpFloorMostCorners; i++)
+		{
+			f.x[i] = i < f.corners ? p.x[i] : 0;
+			f.y[i] = i < f.corners ? p.y[i] : 0;
+			f.z[i] = i < f.corners ? p.z[i] : 0;
+		}
+
+		FaceOf(p, n);
+		FacingUp(n, face);
+		f.faceX = face[0];
+		f.faceY = face[1];
+		f.faceZ = face[2];
 	}
 
 	// THE WINDOW'S CELLS, each as a new map holds it, then asked again by MakeTheMap's own rule (its counts are its log's: kept here and let go)
@@ -2795,10 +2980,58 @@ bool WaterMap::RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::
 
 	if (!floorsKept.made)
 	{
+		PutTheWindowBack(m, floorOf);
 		return false;
 	}
 
+	windowUndo.kept = true;
 	*floors = std::move(floorsKept);
 	floorsKept = FloorsKept();
 	return true;
+}
+
+bool WaterMap::UndoWindow(std::map<int, int> &floorOf)
+{
+	if (!windowUndo.kept || AvPxBuildUpModules.size() != 1)
+	{
+		return false;
+	}
+
+	AvPxBuildUpModule &m = AvPxBuildUpModules[0];
+	size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+
+	if (!MapListsWhole(m, cells) || windowUndo.x0 < 0 || windowUndo.z0 < 0 || windowUndo.x1 >= m.cellsX || windowUndo.z1 >= m.cellsZ
+		|| windowUndo.cells.size() != (size_t)(windowUndo.x1 - windowUndo.x0 + 1) * (size_t)(windowUndo.z1 - windowUndo.z0 + 1))
+	{
+		windowUndo = WindowUndo();
+		return false;
+	}
+
+	PutTheWindowBack(m, floorOf);
+	return true;
+}
+
+void WaterMap::KeepWindow()
+{
+	windowUndo = WindowUndo();
+}
+
+long long WaterMap::LetGo()
+{
+	long long bytes = (long long)keptNothingUnder.capacity() * (long long)sizeof(uint8_t) + (long long)keptFirstFaceY.capacity() * (long long)sizeof(float);
+
+	for (std::vector<AvPxSheetsPlace> const &places : floorsMaking.placesOf)
+	{
+		bytes += (long long)places.capacity() * (long long)sizeof(AvPxSheetsPlace);
+	}
+
+	bytes += (long long)floorsMaking.squareOf.capacity() * (long long)sizeof(AvPxSheetsFace) + (long long)floorsMaking.hasSquare.capacity()
+		+ (long long)floorsMaking.asked.size() * (long long)(sizeof(SideAskedKey) + sizeof(SideAsked));
+	floorsMaking = FloorsMaking();
+	windowUndo = WindowUndo();
+	std::vector<uint8_t>().swap(keptNothingUnder);
+	std::vector<float>().swap(keptFirstFaceY);
+	keptLineStart = 0.0;
+	keptYHigh = 0.0;
+	return bytes;
 }
