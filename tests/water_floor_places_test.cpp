@@ -348,6 +348,10 @@ int main()
 		Check(found && af == 0 && bf == 1 && Near(std::max(closest.apartLow, closest.apartHigh), 30.0, 1e-9) && Near(closest.length, 1000.0, 1e-9) && Near(closest.step, 200.0, 1e-9),
 			"the nearest edges of two floors 30 mm apart: the near side of each, 30 mm apart, along 1000 mm, a step of 200");
 
+		// two floors that meet only at a corner: no two edges lie along one another (a corner is no stretch)
+		std::vector<AvPxPlacesFace> const corner = { Flat(0, 0, 500, 500, 0), Flat(500, 500, 1000, 1000, -200) };
+		Check(!AvPxPlaces_NearestEdges(corner, { 0 }, { 1 }, &af, &ae, &bf, &be, &closest), "two floors meeting only at a corner: no nearest edges along one another");
+
 		AvPxPlacesMade const m = Places(Make(1, 1, gap), true);
 		bool facesKept = m.places.size() == 2 && m.placeFacesStart.size() == 3 && m.placeFaces.size() == 2;
 

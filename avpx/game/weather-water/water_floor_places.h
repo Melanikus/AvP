@@ -1258,7 +1258,8 @@ inline AvPxPlacesBeside AvPxPlaces_Beside(double ax0, double ay0, double az0, do
 }
 
 // THE NEAREST EDGES OF TWO SETS OF FACES seen from above: of every edge of the first set against every edge of the second, the two that lie along one
-// another nearest (the larger of their two ends' distances the least). *aFace, *aEdge, *bFace, *bEdge: which; false when no two lie along one another
+// another nearest (the larger of their two ends' distances the least), along one another over more than the unit (1 mm: two edges that only touch at a
+// corner lie along nothing). *aFace, *aEdge, *bFace, *bEdge: which; false when no two lie along one another
 inline bool AvPxPlaces_NearestEdges(std::vector<AvPxPlacesFace> const &faces, std::vector<int> const &setA, std::vector<int> const &setB, int *aFace, int *aEdge, int *bFace, int *bEdge, AvPxPlacesBeside *beside)
 {
 	bool found = false;
@@ -1283,7 +1284,7 @@ inline bool AvPxPlaces_NearestEdges(std::vector<AvPxPlacesFace> const &faces, st
 					int const j1 = (j + 1) % b.corners;
 					AvPxPlacesBeside const s = AvPxPlaces_Beside(a.x[i], a.y[i], a.z[i], a.x[i1], a.y[i1], a.z[i1], b.x[j], b.y[j], b.z[j], b.x[j1], b.y[j1], b.z[j1]);
 
-					if (s.length > 0.0 && (!found || std::max(s.apartLow, s.apartHigh) < std::max(beside->apartLow, beside->apartHigh)))
+					if (s.length > 1.0 && (!found || std::max(s.apartLow, s.apartHigh) < std::max(beside->apartLow, beside->apartHigh)))
 					{
 						found = true;
 						*beside = s;
