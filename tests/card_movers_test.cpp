@@ -201,7 +201,8 @@ int main()
 
 		Check(!card.empty() && step != std::string::npos && movers != std::string::npos && steps != std::string::npos && movers < steps,
 			"SOURCE: the card draws the slice and the widths once a frame, before its steps");
-		Check(card.find("{ 2, card.moversDrawn ? card.moverWidths : card.widths }") != std::string::npos && card.find("{ 2, card.widths }") == std::string::npos,
+		Check(card.find("IDirect3DTexture9 *const widthsNow = card.moversDrawn ? card.moverWidths : card.widths;") != std::string::npos && card.find("{ 2, widthsNow }") != std::string::npos
+			&& card.find("{ 2, card.widths }") == std::string::npos,
 			"SOURCE: the flux reads this frame's widths only on a frame the movers were drawn, the table's on every other");
 		Check(card.find("\t\tif (feet.empty() && !card.moversX[0])\n\t\t{\n\t\t\treturn false;   // a level where no foot was ever sent: no picture is made, nothing changes") != std::string::npos,
 			"SOURCE: a level where no foot was ever sent makes no picture and changes nothing");
