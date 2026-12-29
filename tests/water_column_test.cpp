@@ -516,10 +516,21 @@ int main()
 		std::string::size_type const passEnd = pass == std::string::npos ? std::string::npos : draw.find("// THE SPRAY ROUND EACH DRAIN'S MOUTH", pass);
 		std::string const made = (pass == std::string::npos || passEnd == std::string::npos) ? std::string() : draw.substr(pass, passEnd - pass);
 
-		Check(!made.empty() && made.find("cardOn && rowsOfSheet(fall.footSheet, &firstRow)") != std::string::npos && made.find("SetVertexShaderConstantF(9, floorUnder, 1)") != std::string::npos,
+		Check(!made.empty() && made.find("cardOn && rowsOfSheet(fall.footSheet, &firstRow, false)") != std::string::npos && made.find("SetVertexShaderConstantF(9, floorUnder, 1)") != std::string::npos,
 			"the draw gives each column's spray its own foot's sheet of the card and the floor under it, as it gives the rings theirs");
 		Check(made.find("SetVertexShaderConstantF(43, noCard, 1)") != std::string::npos && made.find("SetVertexShaderConstantF(43, cardMapSize, 1)") != std::string::npos,
 			"with no card's water to read (no card, or its sheet not held this frame) the spray is told so, and stands on the floor as it did");
+	}
+
+	printf("THE LOG NEVER SAYS \"NOT DRAWN\" OF A SPRAY THAT IS DRAWN (SOURCE):\n");
+	{
+		std::string const draw = TextOf("avpx/renderer/shared/flood_snow_draw.cpp");
+
+		// (the rings and a drain's pieces are left out when their sheet is not held, and the one line a run says so; the spray is drawn all the same, over the floor)
+		Check(draw.find("auto const rowsOfSheet = [&](int sheet, int *firstRow, bool saysNotDrawn) -> bool") != std::string::npos
+			&& draw.find("if (saysNotDrawn && !toldSheetMissing)") != std::string::npos
+			&& draw.find("rowsOfSheet(fall.footSheet, &firstRow, true)") != std::string::npos && draw.find("rowsOfSheet(sink.groundSheet, &firstRow, true)") != std::string::npos,
+			"the spray's ask for its sheet's rows does not say the line of a piece left out, nor spend its one saying: a piece that IS left out says it");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

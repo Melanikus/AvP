@@ -4809,14 +4809,15 @@ void AvPxWaterColumn_DrawOnCard()
 	// a drain or a source under cover reads sheet 1's water
 	int const sheetsOnCard = AvPxSnowCard_SheetsReady();
 	static bool toldSheetMissing = false;
-	auto const rowsOfSheet = [&](int sheet, int *firstRow) -> bool
+	auto const rowsOfSheet = [&](int sheet, int *firstRow, bool saysNotDrawn) -> bool
 	{
 		int const first = AvPxTall_FirstRow((int)cardRows[0], sheetsOnCard, sheet);
 
 		if (first < 0)
 		{
-			// (said once a run: the piece is not drawn, so its absence alone would not say why)
-			if (!toldSheetMissing)
+			// (said once a run: the piece is not drawn, so its absence alone would not say why. Only an asker that leaves its piece out says it: a column's
+			// spray is drawn over the floor all the same, so its ask neither says the line nor spends the one saying)
+			if (saysNotDrawn && !toldSheetMissing)
 			{
 				LogString("AvPx water taps: a piece on the water of sheet " + std::to_string(sheet) + " is not drawn: the card holds " + std::to_string(sheetsOnCard) +
 				          " sheets this frame, " + std::to_string(source->time >= 0.0 ? source->time : 0.0) + " s into the level (said once: a moment at the start, before the card holds every sheet, reads so)");
@@ -4848,7 +4849,7 @@ void AvPxWaterColumn_DrawOnCard()
 			AvPxWaterColumn::Fall const &fall = falls[f];
 			int firstRow = 0;
 
-			if (!rowsOfSheet(fall.footSheet, &firstRow))
+			if (!rowsOfSheet(fall.footSheet, &firstRow, true))
 			{
 				continue;
 			}
@@ -4924,7 +4925,7 @@ void AvPxWaterColumn_DrawOnCard()
 			AvPxWaterColumn::Sink const &sink = sinks[s];
 			int firstRow = 0;
 
-			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			if (!rowsOfSheet(sink.groundSheet, &firstRow, true))
 			{
 				continue;
 			}
@@ -4978,7 +4979,7 @@ void AvPxWaterColumn_DrawOnCard()
 			int firstRow = 0;
 
 			// (the water this column strikes is its own foot's sheet's; a sheet the card does not hold has no water to stand on)
-			if (cardOn && rowsOfSheet(fall.footSheet, &firstRow))
+			if (cardOn && rowsOfSheet(fall.footSheet, &firstRow, false))
 			{
 				device->SetVertexShaderConstantF(43, cardMapSize, 1);
 			}
@@ -5018,7 +5019,7 @@ void AvPxWaterColumn_DrawOnCard()
 			AvPxWaterColumn::Sink const &sink = sinks[s];
 			int firstRow = 0;
 
-			if (!rowsOfSheet(sink.groundSheet, &firstRow))
+			if (!rowsOfSheet(sink.groundSheet, &firstRow, true))
 			{
 				continue;
 			}
