@@ -1214,6 +1214,10 @@ int main()
 			&& map.find("for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())") != std::string::npos
 			&& map.find("if (listed + listedBeside + listedByFloors >= kMostFloorsUnderCover)") != std::string::npos,
 			"SOURCE: with the floors asked, every polygon that holds a place on a sheet after the first joins the floors the cut cuts (a third floor or deeper too), under the same most");
+		Check(map.find("\t\tif (AvPxCardFloors_Asked())\n\t\t{\n\t\t\tTellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);\n\t\t}") != std::string::npos
+			&& map.find("\t\tTellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);\n\n\t\tunderCover.made") == std::string::npos,
+			"SOURCE: the floors' sheets are laid and kept only when they are asked (-rendercardfloors): every reader asks the word first, so without it they were work and memory "
+			"for their start line alone (their plain lists: 336 B a cell, measured)");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

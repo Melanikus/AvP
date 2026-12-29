@@ -1548,8 +1548,18 @@ namespace
 			}
 		}
 
-		// sheets by floors, counted for the log (nothing below is changed by it)
-		TellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);
+		// SHEETS BY FLOORS, laid and kept only when they are asked (-dev -rendercardfloors). Every reader of them asks the word first: the card's lists by the
+		// floors, AvPxBuildUp_FloorSheets and what reads through it (the one surface, the flood's source, the floors' neighbours), and the eye's floors. Without
+		// the word they were made for their start line alone: their plain lists held 336 B a cell on the two stock levels whose maps the default game takes (measured;
+		// more than the map's own lists, the build-up's and the under-cover pass's together, 136)
+		if (AvPxCardFloors_Asked())
+		{
+			TellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);
+		}
+		else
+		{
+			LogString("AvPx floors: the sheets by floors are not made (-rendercardfloors not asked: nothing reads them without it)");
+		}
 
 		underCover.made = found > 0;   // (with no second ground anywhere the table is the one sheet's own, and the card keeps one sheet)
 		underCover.has1 = has1;
@@ -1792,8 +1802,8 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 
 	if (!Bucket(polygons, m, &buckets, &nearCount))
 	{
-		LogString("AvPx build-up: no map, as the level's faces would be put near " + std::string(nearCount > kAvPxMapMostNearEntries ? "more than " : "") + std::to_string(kAvPxMapMostNearEntries)
-			+ " of its cells in all, the most a map holds (water_map_near.h)");
+		LogString("AvPx build-up: no map, as the level's faces would fill more than " + std::to_string(kAvPxMapMostNearEntries)
+			+ " places in the lists of the faces near each cell, the most a map holds (water_map_near.h)");
 		return false;
 	}
 
