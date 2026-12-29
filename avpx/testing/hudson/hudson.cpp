@@ -12929,6 +12929,11 @@ static void WalkSaysLookSunHasNoSun()
 static DWORD const kHoldCeilingSettleMs = 1000;
 static bool holdCeilingSettled = false;
 static int holdCeilingY = 0;
+// Where the hold left him last frame, and the most the game has moved him from there since the last line, before he was put back (across, and up or down): the
+// line says them, so a hold the game would have lost says so though the hold puts him back
+static VECTORCH holdPutLast = { 0, 0, 0 };
+static int holdMovedMostAcross = 0, holdMovedMostUpOrDown = 0;
+extern int CrouchIsToggleKey;   // pmove.cpp: the player's own setting: with it on, a crouch held every frame is read as a press to stand up (MaintainPlayerShape)
 
 // (first: whether this is the frame of the put; heldMs: how long since it. A hold on the floor or in the air is put back at holdat= every frame, all three numbers, so
 // an eye can be held at a chosen height, under the water or at a sheet's edge. A hold on the CEILING is put back across (x and z) only for its first second, while the
@@ -12956,9 +12961,24 @@ static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD 
 		LogString(line);
 	}
 
+	if (!first)
+	{
+		int const across = (int)sqrtf((float)(body->Position.vx - holdPutLast.vx) * (float)(body->Position.vx - holdPutLast.vx)
+			+ (float)(body->Position.vz - holdPutLast.vz) * (float)(body->Position.vz - holdPutLast.vz));
+		int const upOrDown = abs(body->Position.vy - holdPutLast.vy);
+
+		holdMovedMostAcross = across > holdMovedMostAcross ? across : holdMovedMostAcross;
+		holdMovedMostUpOrDown = upOrDown > holdMovedMostUpOrDown ? upOrDown : holdMovedMostUpOrDown;
+	}
+	else
+	{
+		holdMovedMostAcross = holdMovedMostUpOrDown = 0;
+	}
+
 	body->Position.vx = at.vx;
 	body->Position.vz = at.vz;
 	body->Position.vy = acrossOnly ? body->Position.vy : holdCeilingSettled ? holdCeilingY : at.vy;
+	holdPutLast = body->Position;
 	body->PrevPosition = body->Position;
 	body->LinVelocity.vx = body->LinVelocity.vz = 0;
 	body->LinVelocity.vy = acrossOnly ? body->LinVelocity.vy : 0;
@@ -12975,7 +12995,9 @@ static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD 
 		body->UseStandardGravity = 0;
 		body->RequestsToStandUp = 0;
 		status->ShapeState = PMph_Crouching;
-		status->Mvt_InputRequests.Flags.Rqst_Crouch = 1;
+		// the crouch held as the player's own setting reads it: with the toggle off a held crouch keeps him down; with it on a held crouch would be a press to stand up
+		// (pmove.cpp MaintainPlayerShape), so none is asked and the crouched shape alone does it
+		status->Mvt_InputRequests.Flags.Rqst_Crouch = CrouchIsToggleKey ? 0 : 1;
 	}
 }
 
@@ -12985,12 +13007,13 @@ static void SayTheHold(PLAYER_STATUS const *status, STRATEGYBLOCK *me, DWORD hel
 	VECTORCH const eye = Global_VDB_Ptr->VDB_World;
 	DYNAMICSBLOCK const *const body = me->DynPtr;
 	VECTORCH speed = body->LinVelocity;   // (Approximate3dMagnitude takes a vector it may write)
-	char line[300] = { 0 };
+	char line[400] = { 0 };
 
-	_snprintf(line, sizeof(line) - 1, "hold: %lu s: his body at %d %d %d, his eye at %d %d %d, in room %s, on the %s (gravity %d %d %d, %s; his turn's up %d, under 0 upside down; topple %d, crouched %d, standing up asked %d, gravity on %d), moving at %d mm a second", (unsigned long)(heldMs / 1000),
+	_snprintf(line, sizeof(line) - 1, "hold: %lu s: his body at %d %d %d, his eye at %d %d %d, in room %s, on the %s (gravity %d %d %d, %s; his turn's up %d, under 0 upside down; topple %d, crouched %d, standing up asked %d, gravity on %d), moving at %d mm a second; the game moved him at most %d mm across and %d mm up or down before he was put back", (unsigned long)(heldMs / 1000),
 		body->Position.vx, body->Position.vy, body->Position.vz, eye.vx, eye.vy, eye.vz, (me->containingModule && me->containingModule->name) ? me->containingModule->name : "(none)",
 		kWatchSurfaceWords[SurfaceItsOn(body)], body->GravityDirection.vx, body->GravityDirection.vy, body->GravityDirection.vz, body->UseStandardGravity ? "standard" : "surface", body->OrientMat.mat22,
-		(int)body->ToppleForce, status->ShapeState == PMph_Crouching ? 1 : 0, (int)body->RequestsToStandUp, (int)body->GravityOn, Approximate3dMagnitude(&speed));
+		(int)body->ToppleForce, status->ShapeState == PMph_Crouching ? 1 : 0, (int)body->RequestsToStandUp, (int)body->GravityOn, Approximate3dMagnitude(&speed), holdMovedMostAcross, holdMovedMostUpOrDown);
+	holdMovedMostAcross = holdMovedMostUpOrDown = 0;
 	LogString(line);
 }
 
@@ -13024,7 +13047,7 @@ static void WalkHim(PLAYER_STATUS *status)
 	}
 
 	VECTORCH const to = { plan.walkToX, plan.walkToY, plan.walkToZ };
-	char line[240] = { 0 };
+	char line[400] = { 0 };   // (the hold's put line with a long room name passes 240)
 
 	// looksun= with no walk: he stays where the level starts him, and is "there" at once
 	if (walkStage == kWalkWaiting && !plan.walkSaid)
@@ -13061,7 +13084,7 @@ static void WalkHim(PLAYER_STATUS *status)
 			walkStageSince = now;
 			walkSecondsLogged = 0;
 			_snprintf(line, sizeof(line) - 1, "hold: he's put at %d %d %d, in room %s, and held there%s", from.vx, from.vy, from.vz, room->name ? room->name : "(none)",
-				plan.holdOnCeiling ? " on the ceiling: his gravity turned up and his crouch held, the game's own wall-walk" : "");
+				plan.holdOnCeiling ? (CrouchIsToggleKey ? " on the ceiling: his gravity turned up and his shape crouched (the toggle-crouch setting is on, so no crouch is held), the game's own wall-walk" : " on the ceiling: his gravity turned up and his crouch held, the game's own wall-walk") : "");
 			LogString(line);
 			return;
 		}

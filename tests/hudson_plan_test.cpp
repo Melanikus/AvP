@@ -1685,6 +1685,10 @@ static void TestTheHoldInTheGame()
 		"the camera's tidy of his turn is left out for an alien held on a ceiling (it made him upright, his eye over his body)");
 	Check(walk.find("HoldHim(status, me, true, 0);") != std::string::npos && walk.find("HoldHim(status, me, false, now - walkStageSince);") != std::string::npos,
 		"a hold holds him at the put and every frame after it");
+	Check(hudson.find("status->Mvt_InputRequests.Flags.Rqst_Crouch = CrouchIsToggleKey ? 0 : 1;") != std::string::npos,
+		"the ceiling hold asks the crouch as the player's toggle-crouch setting reads it (with it on, a crouch held every frame is a press to stand up)");
+	Check(hudson.find("the game moved him at most %d mm across and %d mm up or down before he was put back") != std::string::npos,
+		"the hold's line says how far the game moved him before each put-back, so a hold the game would lose says so");
 }
 
 static void TestTheRealGame()
