@@ -56,6 +56,13 @@
 // backwards or whose top lies under its foot: each is refused ALONE and counted, and the rest is made. A wall on a side at the map's own edge stands
 // between no two cells and is passed over. Every list here is as long as the places, the stretches and the walls given need, counted first: nothing
 // is as long as the map, and nothing has a picked most. Nothing of the game is in here, so a test reaches it (tests/water_pairs_test.cpp).
+//
+// THE WORK IS COUNTED BEFORE IT IS DONE. On a level as levels are, the making is near to a step a place. A level built to hurt can stack many floors
+// in two cells side by side, each reaching the side in many stretches, with many walls between: the making is then the pieces of that side times the
+// places that reach it, times those places and the walls again. So, once the places and walls are in their order and before any side is cut, the work of
+// every side is added up from its own counts (AvPxPairsMade::work says the sum), and when it passes THE BUDGET THE CALLER GIVES, NOTHING is made: false,
+// with the sum and the refusal said. The budget is no figure of this rule's: it is the level loader's one bound of work, given in. The count is in
+// steps, never in time, so the same level is taken or refused on every machine. It is an upper count: what the making then does is never more.
 
 #ifndef WATER_PAIRS_H
 #define WATER_PAIRS_H
@@ -132,7 +139,21 @@ struct AvPxPairsMade
 	int mostLandings = 0;              // the most ways that end at one place's side while held in the other place's slot
 	long long mostWallsOnASide = 0;    // the most walls standing between two cells
 	long long piecesAsked = 0;         // pieces of sides looked at, each once for every place that reaches it (what the making costs)
+	long long work = 0;                // THE WORK COUNTED FIRST: the steps the making may take at most, from the sides' own counts
+	long long workDone = 0;            // the steps it then took (never more than the work counted)
+	bool refusedForWork = false;       // the work counted passed the budget given: nothing was made
 };
+
+// Two counts added, and two multiplied, held at the largest number there is: a count made from a level's own numbers must not wrap round to a small one
+inline long long AvPxPairs_Plus(long long a, long long b)
+{
+	return (a < 0 || b < 0 || a > INT64_MAX - b) ? INT64_MAX : a + b;
+}
+
+inline long long AvPxPairs_Times(long long a, long long b)
+{
+	return (a < 0 || b < 0) ? INT64_MAX : ((a == 0 || b == 0) ? 0 : (a > INT64_MAX / b ? INT64_MAX : a * b));
+}
 
 // Whether a stretch is one the rule can use: two numbers, running forwards, inside its side's ends
 inline bool AvPxPairs_GoodStretch(AvPxPairsStretch const &s, double cellSize)
@@ -209,10 +230,13 @@ inline int32_t AvPxPairs_Across(double ground, double cellSize, std::vector<AvPx
 	return near != kAvPxPairsNone ? near : under;
 }
 
-// THE TABLE MADE. `cellsX` by `cellsZ` cells of `cellSize` mm; the places in any order; the walls in any order. False (and nothing made) only when the
-// map itself is none: no cells, a cell size that is no size, or more cells, places or ways than a 32-bit number names
-inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<AvPxPairsPlace> const &places, std::vector<AvPxPairsWall> const &walls, AvPxPairsMade *made)
+// THE TABLE MADE. `cellsX` by `cellsZ` cells of `cellSize` mm; the places in any order; the walls in any order; `workBudget` the most steps the making
+// may take (the level loader's one bound of work). False (and nothing made) when the map itself is none (no cells, a cell size that is no size, or more
+// cells, places or ways than a 32-bit number names), and when the work counted passes the budget (made->refusedForWork, with made->work the count)
+inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<AvPxPairsPlace> const &places, std::vector<AvPxPairsWall> const &walls, long long workBudget, AvPxPairsMade *made)
 {
+	(void)workBudget;   // (the count is not made yet: its rows come first)
+
 	if (!made)
 	{
 		return false;

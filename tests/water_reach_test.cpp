@@ -30,6 +30,7 @@ static void Check(bool good, std::string const &what)
 
 static int const kPlusX = 0, kMinusX = 1;
 static double const kCell = 1000.0;
+static long long const kPlenty = std::numeric_limits<long long>::max();   // a budget of work no level here comes near (water_pairs.h: the work is counted first)
 
 // a floor's place in a cell at a height (y grows down), reaching the whole of its cell's two sides along x; open to the sky unless a room is given
 static AvPxPairsPlace Floor(int cell, double ground, double room = -1.0)
@@ -67,7 +68,7 @@ static bool Walk(int cells, std::vector<AvPxPairsPlace> const &places, std::vect
 {
 	AvPxPairsMade table;
 
-	return AvPxPairs_Make(cells, 1, kCell, places, walls, &table) && AvPxReach_Walk(places.size(), table.ways, seeds, made);
+	return AvPxPairs_Make(cells, 1, kCell, places, walls, kPlenty, &table) && AvPxReach_Walk(places.size(), table.ways, seeds, made);
 }
 
 // which places were reached, as text: "1101"
@@ -180,7 +181,7 @@ int main()
 		std::vector<AvPxPairsPlace> const places = { Floor(0, 0.0), Floor(1, 0.0), Floor(2, 5000.0, 1000.0) };
 		AvPxPairsMade table;
 		AvPxReachMade made;
-		bool const tableOk = AvPxPairs_Make(3, 1, kCell, places, {}, &table) && table.ways.size() == 2;
+		bool const tableOk = AvPxPairs_Make(3, 1, kCell, places, {}, kPlenty, &table) && table.ways.size() == 2;
 
 		Check(tableOk && AvPxReach_Walk(3, table.ways, { -1, 3, std::numeric_limits<int32_t>::max(), std::numeric_limits<int32_t>::min(), 0 }, &made) && made.seedsRefused == 4 && Reached(made) == "111",
 			"seeds that name no place (under 0, one past the last, the largest and the smallest number) are refused alone and counted once each; the good one is walked");
@@ -251,7 +252,7 @@ int main()
 		}
 
 		AvPxPairsMade table;
-		bool const tableOk = AvPxPairs_Make(across, along, kCell, places, walls, &table);
+		bool const tableOk = AvPxPairs_Make(across, along, kCell, places, walls, kPlenty, &table);
 		std::vector<int32_t> seeds, seedsBack;
 
 		for (size_t p = 0; p < places.size(); p += 17)

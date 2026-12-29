@@ -32,6 +32,7 @@ static void Check(bool good, std::string const &what)
 // the sides, in the table's order
 static int const kPlusX = 0, kMinusX = 1, kPlusZ = 2, kMinusZ = 3;
 static double const kCell = 1000.0;
+static long long const kPlenty = std::numeric_limits<long long>::max();   // a budget of work no level here comes near: the rows of the rule are not about it
 
 // a place of a cell at a height, open to the sky
 static AvPxPairsPlace Place(int cell, double ground)
@@ -79,7 +80,7 @@ static AvPxPairsWall Wall(int cell, int side, float from, float to, double top, 
 // a map of two cells side by side along x: cell 0 and cell 1; the places given, and the walls
 static bool Make(std::vector<AvPxPairsPlace> const &places, std::vector<AvPxPairsWall> const &walls, AvPxPairsMade *made)
 {
-	return AvPxPairs_Make(2, 1, kCell, places, walls, made);
+	return AvPxPairs_Make(2, 1, kCell, places, walls, kPlenty, made);
 }
 
 // two places across the side between cell 0 and cell 1, each reaching all of it: the first in cell 0, the second in cell 1
@@ -330,13 +331,13 @@ int main()
 		Reaches(places[0], kPlusZ);
 		Reaches(places[1], kMinusZ);
 
-		bool const ok = AvPxPairs_Make(1, 2, kCell, places, {}, &made);
+		bool const ok = AvPxPairs_Make(1, 2, kCell, places, {}, kPlenty, &made);
 
 		Check(ok && made.level[0 * 4 + kPlusZ] == 1 && made.level[1 * 4 + kMinusZ] == 0 && OnlyWay(made).alongZ == 1, "two cells side by side along z pair as two along x do");
 
 		Reaches(places[0], kPlusX);
 		Reaches(places[1], kMinusX);
-		Check(AvPxPairs_Make(2, 1, kCell, places, {}, &made) && made.level[0 * 4 + kPlusZ] == kAvPxPairsNone && made.level[0 * 4 + kPlusX] == 1 && made.ways.size() == 1,
+		Check(AvPxPairs_Make(2, 1, kCell, places, {}, kPlenty, &made) && made.level[0 * 4 + kPlusZ] == kAvPxPairsNone && made.level[0 * 4 + kPlusX] == 1 && made.ways.size() == 1,
 			"the same two places on a map two across: the pair is the x one, and the z stretches reach no cell");
 	}
 
@@ -375,10 +376,10 @@ int main()
 		std::vector<AvPxPairsPlace> places = { Place(0, 0.0) };
 		AvPxPairsMade made;
 
-		Check(!AvPxPairs_Make(0, 1, kCell, places, {}, &made) && !AvPxPairs_Make(2, -1, kCell, places, {}, &made), "a map with no cells across or along makes nothing");
-		Check(!AvPxPairs_Make(2, 1, 0.0, places, {}, &made) && !AvPxPairs_Make(2, 1, (double)std::numeric_limits<float>::quiet_NaN(), places, {}, &made), "nor does a cell with no size, or one that is no number");
-		Check(!AvPxPairs_Make(2, 1, kCell, places, {}, nullptr), "nor a call with nowhere to put the table");
-		Check(!AvPxPairs_Make(65536, 65536, kCell, places, {}, &made) && made.level.empty(), "nor a map of more cells than a 32-bit number names");
+		Check(!AvPxPairs_Make(0, 1, kCell, places, {}, kPlenty, &made) && !AvPxPairs_Make(2, -1, kCell, places, {}, kPlenty, &made), "a map with no cells across or along makes nothing");
+		Check(!AvPxPairs_Make(2, 1, 0.0, places, {}, kPlenty, &made) && !AvPxPairs_Make(2, 1, (double)std::numeric_limits<float>::quiet_NaN(), places, {}, kPlenty, &made), "nor does a cell with no size, or one that is no number");
+		Check(!AvPxPairs_Make(2, 1, kCell, places, {}, kPlenty, nullptr), "nor a call with nowhere to put the table");
+		Check(!AvPxPairs_Make(65536, 65536, kCell, places, {}, kPlenty, &made) && made.level.empty(), "nor a map of more cells than a 32-bit number names");
 	}
 
 	// 8c. a map far larger than its places: nothing made is as long as the map
@@ -392,7 +393,7 @@ int main()
 		Reaches(places[0], kMinusZ);
 		Reaches(places[2], kPlusZ);
 
-		bool const ok = AvPxPairs_Make(side, side, kCell, places, {}, &made);
+		bool const ok = AvPxPairs_Make(side, side, kCell, places, {}, kPlenty, &made);
 
 		Check(ok && made.level[0 * 4 + kPlusX] == 1 && made.level[0 * 4 + kMinusZ] == 2 && made.level[2 * 4 + kPlusZ] == 0 && made.ways.size() == 2 && made.level.size() == 12,
 			"three places in the far corner of a map of 1,600,000,000 cells pair as on a small one, and the table is as long as the places");
@@ -433,7 +434,7 @@ int main()
 		}
 
 		AvPxPairsMade made;
-		bool const ok = AvPxPairs_Make(across, along, kCell, places, walls, &made);
+		bool const ok = AvPxPairs_Make(across, along, kCell, places, walls, kPlenty, &made);
 		int notBack = 0, notTheSlotsWay = 0, wrongKind = 0, nobodySends = 0, notSideBySide = 0, passedUp = 0;
 		long long held = 0;
 
@@ -480,6 +481,7 @@ int main()
 		}
 
 		Check(ok && made.levelPairs > 10 && made.falls > 10 && made.waysOverAWall > 0 && made.shutByWalls > 0, "a field of chance (30 cells, up to three floors each, walls) makes level pairs, falls, weirs and shut sides");
+		Check(ok && made.work > 0 && made.workDone > 0 && made.workDone <= made.work, "and the work counted before it is no less than the steps it then took");
 		Check(ok && notBack == 0, "every level partner's partner back is the place itself, by the same way");
 		Check(ok && notTheSlotsWay == 0 && passedUp == 0, "every slot's partner is an end of the way the slot holds, and a slot names a higher place only where that one's own slot was taken");
 		Check(ok && wrongKind == 0 && nobodySends == 0 && notSideBySide == 0, "every way is level or a fall by the cell's size, has an end that can send, a crest at or over the higher floor, and joins two cells side by side");
@@ -545,6 +547,56 @@ int main()
 		}
 
 		Check(ok && made.ways.size() == 3 && toTheLower == 1 && toTheHigher == 0, "of two places as near in height across one piece, a place's way is to the lower: water runs down");
+	}
+
+	// 13. THE WORK IS COUNTED BEFORE IT IS DONE, and a level built to hurt is refused whole
+	{
+		// two flat cells: one side, at most three pieces of it (four ends of stretches), two places reaching it, no wall: 3 x 2 x (1 + 2 + 0) steps
+		AvPxPairsMade made;
+
+		Check(Make(Two(Place(0, 0.0), Place(1, 0.0)), {}, &made) && made.work == 18 && !made.refusedForWork, "two flat cells: the work counted first is 18 steps, from the side's own counts");
+		Check(made.workDone > 0 && made.workDone <= made.work, "and what the making then took is no more than that");
+		Check(AvPxPairs_Make(2, 1, kCell, Two(Place(0, 0.0), Place(1, 0.0)), {}, 18, &made) && made.ways.size() == 1, "a budget of exactly the work counted makes the table");
+		Check(!AvPxPairs_Make(2, 1, kCell, Two(Place(0, 0.0), Place(1, 0.0)), {}, 17, &made) && made.refusedForWork && made.work == 18 && made.ways.empty() && made.level.empty() && made.workDone == 0,
+			"one step under it: nothing is made, and the count and the refusal are said");
+
+		std::vector<AvPxPairsPlace> apart = { Place(0, 0.0), Place(2, 0.0) };
+
+		Reaches(apart[0], kPlusX);
+		Reaches(apart[1], kMinusX);
+		Check(AvPxPairs_Make(3, 1, kCell, apart, {}, 0, &made) && made.work == 0 && made.ways.empty(), "places with no cell side by side cost no work: made even on a budget of none");
+		Check(!AvPxPairs_Make(2, 1, kCell, Two(Place(0, 0.0), Place(1, 0.0)), {}, -5, &made) && made.refusedForWork, "a budget under nothing takes no side at all");
+
+		// a level built to hurt: 300 floors stacked in each of two cells, each reaching the side in 10 stretches, and 100 walls between
+		std::vector<AvPxPairsPlace> hurt;
+		std::vector<AvPxPairsWall> hurtWalls;
+
+		for (int p = 0; p < 600; p++)
+		{
+			AvPxPairsPlace place = Place(p < 300 ? 0 : 1, -(double)(p % 300) * 37.0);
+
+			for (int s = 0; s < 10; s++)
+			{
+				Reaches(place, p < 300 ? kPlusX : kMinusX, (float)(s * 100 + p % 7), (float)(s * 100 + 50 + p % 11));
+			}
+
+			hurt.push_back(place);
+		}
+
+		for (int w = 0; w < 100; w++)
+		{
+			hurtWalls.push_back(Wall(0, kPlusX, (float)(w * 9), (float)(w * 9 + 40), -(double)(w * 50), 0.0));
+		}
+
+		bool const refused = !AvPxPairs_Make(2, 1, kCell, hurt, hurtWalls, 100000000LL, &made);
+
+		// (6,000 stretches and 100 walls: at most 12,199 pieces; 600 places reach the side: 12,199 x 600 x (1 + 600 + 100))
+		Check(refused && made.refusedForWork && made.work == 12199LL * 600LL * 701LL && made.workDone == 0 && made.piecesAsked == 0 && made.ways.empty(),
+			"a level built to hurt (600 floors in two cells, 6,000 stretches, 100 walls): its work is counted as 5,130,899,400 steps and it is refused whole on a budget of 100,000,000, before a side is cut");
+
+		// counts that would wrap round are held at the largest number
+		Check(AvPxPairs_Times(INT64_MAX / 2, 3) == INT64_MAX && AvPxPairs_Plus(INT64_MAX - 1, 5) == INT64_MAX && AvPxPairs_Times(0, INT64_MAX) == 0 && AvPxPairs_Times(-1, 2) == INT64_MAX && AvPxPairs_Plus(7, 8) == 15,
+			"a count past the largest number is the largest number, never a small one");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
