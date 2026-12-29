@@ -50,12 +50,75 @@ struct AvPxMoverFoot
 // a petal: the TOP's), or no length seen from above. The foot runs between the two corners that lie farthest apart seen from above
 inline bool AvPxMovers_FootOf(double const *x, double const *y, double const *z, int corners, AvPxMoverFoot *foot)
 {
-	(void)x;
-	(void)y;
-	(void)z;
-	(void)corners;
-	(void)foot;
-	return false;   // (a stub: the rows come first)
+	if (!x || !y || !z || !foot || corners < 3 || corners > kAvPxMoverMostCorners)
+	{
+		return false;
+	}
+
+	for (int i = 0; i < corners; i++)
+	{
+		if (!IsRealNumber(x[i]) || !IsRealNumber(y[i]) || !IsRealNumber(z[i]) || fabs(x[i]) > kAvPxMoversFarthest || fabs(y[i]) > kAvPxMoversFarthest || fabs(z[i]) > kAvPxMoversFarthest)
+		{
+			return false;
+		}
+	}
+
+	// (the face's normal by its corners all round, Newell's way: a face whose corners are not quite in one plane still has one)
+	double nx = 0.0, ny = 0.0, nz = 0.0;
+
+	for (int i = 0; i < corners; i++)
+	{
+		int const j = (i + 1) % corners;
+
+		nx += (y[i] - y[j]) * (z[i] + z[j]);
+		ny += (z[i] - z[j]) * (x[i] + x[j]);
+		nz += (x[i] - x[j]) * (y[i] + y[j]);
+	}
+
+	double const length = sqrt(nx * nx + ny * ny + nz * nz);
+
+	if (!(length > 0.0) || fabs(ny) >= kAvPxMoversUpright * length)
+	{
+		return false;
+	}
+
+	int from = 0, to = 1;
+	double farthest = -1.0;
+
+	for (int i = 0; i < corners; i++)
+	{
+		for (int j = i + 1; j < corners; j++)
+		{
+			double const d = (x[i] - x[j]) * (x[i] - x[j]) + (z[i] - z[j]) * (z[i] - z[j]);
+
+			if (d > farthest)
+			{
+				farthest = d;
+				from = i;
+				to = j;
+			}
+		}
+	}
+
+	if (!(farthest > 0.0))
+	{
+		return false;
+	}
+
+	foot->x0 = x[from];
+	foot->z0 = z[from];
+	foot->x1 = x[to];
+	foot->z1 = z[to];
+	foot->top = y[0];
+	foot->bottom = y[0];
+
+	for (int i = 1; i < corners; i++)
+	{
+		foot->top = y[i] < foot->top ? y[i] : foot->top;
+		foot->bottom = y[i] > foot->bottom ? y[i] : foot->bottom;
+	}
+
+	return true;
 }
 
 // A FACE'S TOP AT A POINT: an upward face (its normal leaning up at least kAvPxMoversUpright, a floor or a slope of a mover: a lift's platform, a crate's
@@ -64,41 +127,92 @@ inline bool AvPxMovers_FootOf(double const *x, double const *y, double const *z,
 // three corners or more than kAvPxMoverMostCorners, or a point that is not over it seen from above
 inline bool AvPxMovers_TopAt(double const *x, double const *y, double const *z, int corners, double px, double pz, double *height, double *slopeX, double *slopeZ)
 {
-	(void)x;
-	(void)y;
-	(void)z;
-	(void)corners;
-	(void)px;
-	(void)pz;
-	(void)height;
-	(void)slopeX;
-	(void)slopeZ;
-	return false;   // (a stub: the rows come first)
+	if (!x || !y || !z || !height || !slopeX || !slopeZ || corners < 3 || corners > kAvPxMoverMostCorners || !IsRealNumber(px) || !IsRealNumber(pz)
+		|| fabs(px) > kAvPxMoversFarthest || fabs(pz) > kAvPxMoversFarthest)
+	{
+		return false;
+	}
+
+	for (int i = 0; i < corners; i++)
+	{
+		if (!IsRealNumber(x[i]) || !IsRealNumber(y[i]) || !IsRealNumber(z[i]) || fabs(x[i]) > kAvPxMoversFarthest || fabs(y[i]) > kAvPxMoversFarthest || fabs(z[i]) > kAvPxMoversFarthest)
+		{
+			return false;
+		}
+	}
+
+	double nx = 0.0, ny = 0.0, nz = 0.0;
+
+	for (int i = 0; i < corners; i++)
+	{
+		int const j = (i + 1) % corners;
+
+		nx += (y[i] - y[j]) * (z[i] + z[j]);
+		ny += (z[i] - z[j]) * (x[i] + x[j]);
+		nz += (x[i] - x[j]) * (y[i] + y[j]);
+	}
+
+	double const length = sqrt(nx * nx + ny * ny + nz * nz);
+
+	if (!(length > 0.0) || fabs(ny) < kAvPxMoversUpright * length)
+	{
+		return false;
+	}
+
+	// (over it seen from above: a line from the point crosses its edges an odd number of times)
+	bool inside = false;
+
+	for (int i = 0, j = corners - 1; i < corners; j = i++)
+	{
+		if ((z[i] > pz) != (z[j] > pz) && px < (x[j] - x[i]) * (pz - z[i]) / (z[j] - z[i]) + x[i])
+		{
+			inside = !inside;
+		}
+	}
+
+	if (!inside)
+	{
+		return false;
+	}
+
+	// (the plane through its first corner: nx (x - x0) + ny (y - y0) + nz (z - z0) = 0)
+	*slopeX = -nx / ny;
+	*slopeZ = -nz / ny;
+	*height = y[0] + *slopeX * (px - x[0]) + *slopeZ * (pz - z[0]);
+	return true;
 }
 
 // Whether two segments seen from above meet: p0-p1 (a face's foot, its ends counted) and q0-q1 (a line, its start counted and its END not: the end is the
 // partner's middle, whose own line starts there)
 inline bool AvPxMovers_SegmentsMeet(double p0x, double p0z, double p1x, double p1z, double q0x, double q0z, double q1x, double q1z)
 {
-	(void)p0x;
-	(void)p0z;
-	(void)p1x;
-	(void)p1z;
-	(void)q0x;
-	(void)q0z;
-	(void)q1x;
-	(void)q1z;
-	return false;   // (a stub: the rows come first)
+	auto side = [](double ax, double az, double bx, double bz, double cx, double cz) { return (bx - ax) * (cz - az) - (bz - az) * (cx - ax); };
+	double const d1 = side(q0x, q0z, q1x, q1z, p0x, p0z), d2 = side(q0x, q0z, q1x, q1z, p1x, p1z);
+	double const d3 = side(p0x, p0z, p1x, p1z, q0x, q0z), d4 = side(p0x, p0z, p1x, p1z, q1x, q1z);
+
+	// (they cross: each one's ends on either side of the other, so the crossing lies strictly inside both, never at the line's end)
+	if (((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0)) && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0)))
+	{
+		return true;
+	}
+
+	// (an end on the other segment: within its box on its line; a foot's end at the line's end, or the line's end on the foot, is not counted)
+	auto onIt = [](double ax, double az, double bx, double bz, double cx, double cz)
+	{
+		return cx >= (ax < bx ? ax : bx) && cx <= (ax > bx ? ax : bx) && cz >= (az < bz ? az : bz) && cz <= (az > bz ? az : bz);
+	};
+	bool const p0AtEnd = p0x == q1x && p0z == q1z, p1AtEnd = p1x == q1x && p1z == q1z;
+
+	return (d1 == 0.0 && !p0AtEnd && onIt(q0x, q0z, q1x, q1z, p0x, p0z)) || (d2 == 0.0 && !p1AtEnd && onIt(q0x, q0z, q1x, q1z, p1x, p1z))
+		|| (d3 == 0.0 && onIt(p0x, p0z, p1x, p1z, q0x, q0z));
 }
 
 // THE PAIR'S HEIGHT SPAN: the water's height span between two places side by side, from the higher of their waters' tops (y down: the smaller y) to the lower
 // of their floors (the larger y). Each place's floor and its water's top as the card has them
 inline void AvPxMovers_PairSpan(double floorA, double waterTopA, double floorB, double waterTopB, double *floorY, double *waterTopY)
 {
-	(void)floorB;
-	(void)waterTopB;
-	*floorY = floorA;   // (a stub: the rows come first)
-	*waterTopY = waterTopA;
+	*floorY = floorA > floorB ? floorA : floorB;
+	*waterTopY = waterTopA < waterTopB ? waterTopA : waterTopB;
 }
 
 // THE SHARE OF EACH LINE A FOOT CLOSES (shares[i] for the line at (2i + 1)/8 of the side's width, counted from the left of the way from the place to its
@@ -108,26 +222,55 @@ inline void AvPxMovers_PairSpan(double floorA, double waterTopA, double floorB, 
 // partner: every line wholly closed
 inline void AvPxMovers_LineShares(AvPxMoverFoot const &foot, double ax, double az, double bx, double bz, double width, double floorY, double waterTopY, double shares[kAvPxMoverLines])
 {
-	(void)foot;
-	(void)ax;
-	(void)az;
-	(void)bx;
-	(void)bz;
-	(void)width;
-	(void)floorY;
-	(void)waterTopY;
+	for (int i = 0; i < kAvPxMoverLines; i++)
+	{
+		shares[i] = 1.0;
+	}
+
+	double const numbers[12] = { foot.x0, foot.z0, foot.x1, foot.z1, foot.top, foot.bottom, ax, az, bx, bz, floorY, waterTopY };
+
+	for (double v : numbers)
+	{
+		if (!IsRealNumber(v) || fabs(v) > kAvPxMoversFarthest)
+		{
+			return;
+		}
+	}
+
+	double const wx = bx - ax, wz = bz - az, way = sqrt(wx * wx + wz * wz);
+
+	if (!IsRealNumber(width) || !(width > 0.0) || width > kAvPxMoversFarthest || !(way > 0.0))
+	{
+		return;
+	}
+
+	// (y down: the span runs from the water's top, a little over it, down to the floor; the face covers the part between its top and its bottom)
+	double const spanTop = waterTopY - kAvPxMoversAboveWater, spanBottom = floorY;
+	double const coverTop = foot.top > spanTop ? foot.top : spanTop, coverBottom = foot.bottom < spanBottom ? foot.bottom : spanBottom;
+	double const span = spanBottom - spanTop;
+	double const height = (span > 0.0 && coverBottom > coverTop) ? (coverBottom - coverTop) / span : 0.0;
+	double const leftX = -wz / way, leftZ = wx / way;   // across the way, to its left
 
 	for (int i = 0; i < kAvPxMoverLines; i++)
 	{
-		shares[i] = 0.0;   // (a stub: the rows come first)
+		double const off = ((i + 0.5) / kAvPxMoverLines - 0.5) * width;
+
+		shares[i] = AvPxMovers_SegmentsMeet(foot.x0, foot.z0, foot.x1, foot.z1, ax + leftX * off, az + leftZ * off, bx + leftX * off, bz + leftZ * off)
+			? (height > 1.0 ? 1.0 : height) : 0.0;
 	}
 }
 
 // THE SHARE OF A SIDE THE MOVERS CLOSE: the mean of its four lines' shares (each the largest any face gave it, as the card's MAX gives it), 0 to 1
 inline double AvPxMovers_Share(double const shares[kAvPxMoverLines])
 {
-	(void)shares;
-	return 0.0;   // (a stub: the rows come first)
+	double sum = 0.0;
+
+	for (int i = 0; i < kAvPxMoverLines; i++)
+	{
+		sum += (IsRealNumber(shares[i]) && shares[i] >= 0.0) ? (shares[i] > 1.0 ? 1.0 : shares[i]) : 1.0;
+	}
+
+	return sum / (double)kAvPxMoverLines;
 }
 
 #endif
