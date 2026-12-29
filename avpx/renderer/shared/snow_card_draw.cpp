@@ -968,7 +968,7 @@ namespace
 			return false;   // a level where no foot was ever sent: no picture is made, nothing changes
 		}
 
-		if (!card.fluxOn || !card.next || !card.widths || d3d.snowCardMoversEffect == kNullEffectID || d3d.snowCardWidthsEffect == kNullEffectID)
+		if (!card.fluxOn || !card.next || !card.widths || d3d.snowCardMoversEffect == kNullEffectID || d3d.snowCardWidthsEffect == kNullEffectID || AvPxBuildUpModules.size() != 1)
 		{
 			if (!card.moversSaidOff)
 			{
