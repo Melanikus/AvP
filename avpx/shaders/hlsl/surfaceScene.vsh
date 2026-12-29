@@ -90,7 +90,11 @@ VS_OUTPUT vs_main(in VS_INPUT In)
                 {
                     float turned = dot(In.Normal, toLight);
 
-                    strength *= (turned > 0.0f) ? (turned / distance + 0.25f) * 0.5f : 0.125f;
+                    // (the distance held to a thousandth of a unit, far under any two places apart: a vertex shader has no instruction that picks one of two
+                    // numbers, so the game's compiler works this division out even when the `if` above says no, and mixes it in by 0 or 1. For a light exactly
+                    // on the corner that was 1 over nothing: where a card makes that endless, nothing times endless is no number and the corner went black.
+                    // tests/scene_light_shader_test.cpp runs the compiled code)
+                    strength *= (turned > 0.0f) ? (turned / max(distance, 0.001f) + 0.25f) * 0.5f : 0.125f;
                 }
 
                 added += strength * colour.rgb;
