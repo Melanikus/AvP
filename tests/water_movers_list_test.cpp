@@ -247,6 +247,9 @@ int main()
 		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 1 && quads[0].y[3] == quads[0].y[2], "a triangle: one quad, its last corner repeated");
 		eight.y[1] = std::nan("");
 		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 0, "a corner that is no number: no quad");
+		eight.y[1] = 0.0;
+		eight.x[2] = 3.0e9;
+		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 0 && !AvPxMovers_BandOf(0.0, 0.0, 3.0e9, 0.0, 0.0, 1000.0, &band), "a corner past the world's range: no quad, no band");
 
 		std::string const half = ReadSourceFile("avpx/game/weather-water/water_movers_list.cpp");
 		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");

@@ -219,10 +219,12 @@ inline bool AvPxMovers_IsGround(double lowest, double floorY, bool hasCover, dou
 }
 
 // A BAND ONE CELL WIDE along the segment (x0, z0) to (x1, z1), half a cell each side and its ends half a cell longer, flat at height y. False for a segment of no
-// length seen from above, a cell that is not over 0, or a number that is no number
+// length seen from above, a cell that is not over 0, or a number that is no number or past the world's range (kAvPxMoversFarthest)
 inline bool AvPxMovers_BandOf(double x0, double z0, double x1, double z1, double y, double cell, AvPxMoverQuad *quad)
 {
-	if (!quad || !IsRealNumber(x0) || !IsRealNumber(z0) || !IsRealNumber(x1) || !IsRealNumber(z1) || !IsRealNumber(y) || !IsRealNumber(cell) || !(cell > 0.0))
+	if (!quad || !IsRealNumber(x0) || !IsRealNumber(z0) || !IsRealNumber(x1) || !IsRealNumber(z1) || !IsRealNumber(y) || !IsRealNumber(cell) || !(cell > 0.0)
+		|| fabs(x0) > kAvPxMoversFarthest || fabs(z0) > kAvPxMoversFarthest || fabs(x1) > kAvPxMoversFarthest || fabs(z1) > kAvPxMoversFarthest || fabs(y) > kAvPxMoversFarthest
+		|| cell > kAvPxMoversFarthest)
 	{
 		return false;
 	}
@@ -259,7 +261,8 @@ inline bool AvPxMovers_FootAsQuad(const AvPxMoverFoot &foot, double cell, AvPxMo
 // A LYING FACE AS GROUND, into quads[0..2]: how many were written. A face as wide as a cell seen from above goes as its own corners fanned into quads (0 1 2 3,
 // then 0 3 4 5, then 0 5 6 7; a quad short of a corner repeats its last), each corner at its own height. A face narrower than a cell across its long axis (the
 // two corners farthest apart seen from above) goes as a band one cell wide along that axis, flat at its highest point (y down: the smallest y), so a cell's
-// middle never falls between its edges. 0 for a face of fewer than three corners, of no length seen from above, or with a number that is no number
+// middle never falls between its edges. 0 for a face of fewer than three corners, of no length seen from above, or with a number that is no number or past the
+// world's range (kAvPxMoversFarthest)
 inline int AvPxMovers_FaceAsQuads(const AvPxMoverFace &face, double cell, AvPxMoverQuad quads[3])
 {
 	if (!quads || face.corners < 3 || face.corners > kAvPxMoverMostCorners || !IsRealNumber(cell) || !(cell > 0.0))
@@ -272,7 +275,8 @@ inline int AvPxMovers_FaceAsQuads(const AvPxMoverFace &face, double cell, AvPxMo
 
 	for (int i = 0; i < face.corners; i++)
 	{
-		if (!IsRealNumber(face.x[i]) || !IsRealNumber(face.y[i]) || !IsRealNumber(face.z[i]))
+		if (!IsRealNumber(face.x[i]) || !IsRealNumber(face.y[i]) || !IsRealNumber(face.z[i]) || fabs(face.x[i]) > kAvPxMoversFarthest || fabs(face.y[i]) > kAvPxMoversFarthest
+			|| fabs(face.z[i]) > kAvPxMoversFarthest)
 		{
 			return 0;
 		}
