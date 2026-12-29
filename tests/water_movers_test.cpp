@@ -182,9 +182,12 @@ int main()
 		AvPxMovers_GroundNow(noGround, -500.0f, now);
 		bool const ghost = Is(0.0f, 1.0f, 10000.0f, 250.0f);
 		AvPxMovers_GroundNow(badGround, -500.0f, now);
-		bool const bad = now[3] != now[3] && now[2] == 10000.0f;
+		bool const bad = Is(0.0f, 0.0f, -1.0f, 0.0f);
 		AvPxMovers_GroundNow(badRoom, -500.0f, now);
-		Check(empty && ghost && bad && now[2] != now[2] && now[3] == -376.0f, "an empty row's cell, a place with no ground, a ground or a room that is no number: kept as they are, nothing made from them");
+		bool const badToo = Is(0.0f, 0.0f, -1.0f, 0.0f);
+		float const endless[4] = { 1.0f, 1.0f, std::numeric_limits<float>::infinity(), 250.0f };
+		AvPxMovers_GroundNow(endless, -500.0f, now);
+		Check(empty && ghost && bad && badToo && Is(0.0f, 0.0f, -1.0f, 0.0f), "an empty row's cell and a place with no ground kept as they are; a ground or a room that is no number, or endless: the cell refused whole, written as no cell");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

@@ -349,7 +349,7 @@ int main()
 			"where it gathers speed it loses the speed's height, each speed a flow over the water standing at its pair and held to the ceiling; the hold on a run's gain is gone");
 		Check(Has(flux, "float down = topMe > topPartner ? 1.0f : (topMe < topPartner ? -1.0f : 0.0f);") && Has(flux, "float came = down > 0.0f ? max(before, 0.0f) : (down < 0.0f ? max(-after, 0.0f) : 0.0f);"),
 			"two surfaces that are level say so to both ends, and nothing arrives then");
-		Check(Has(flux, "abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls, and the water standing at each, are read from the number the card keeps of them");
+		Check(Has(flux, "abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f, widthMe[k] < tableMe[k]), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls, and the water standing at each, are read from the number the card keeps of them; and whether a mover narrows the side (this step's width under the table's)");
 		Check(Has(flux, "if (past < 1.0f && flow * down > carried)") && !Has(flux, "carried / (1.0f - past)") && Has(flux, "flow = clamp(flow, -head * Step.w, head * Step.w);"),
 			"just past a fall the flow is held to what the fall itself carries, whole, and nowhere faster than the ceiling");
 		Check(Has(pairs, "float flow = piped ? mine - theirs : 0.0f;") && Has(pairs, "static const int kBack[4] = { 1, 0, 3, 2 };") && Has(pairs, "told[k] = Sound(Which.x > 0.5f ? kind : flow);")
@@ -366,15 +366,18 @@ int main()
 			"a full cell refuses: the pair's flow is held to a share of the room its taker has left, the header's line, with both numbers held before they are compared");
 		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "return TheStep(floor(pixel));") && !Has(flux, "OldFlux") && !Has(flux, "Keeps"),
 			"never more than the cell has; and it is the pass's ONE step: no other is left in the file, and the last step's flux is not read by it");
-		Check(Has(card, "|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.moversDrawn ? card.moverWidths : card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))")
+		Check(Has(card, "IDirect3DTexture9 *const widthsNow = card.moversDrawn ? card.moverWidths : card.widths;") && Has(card, "IDirect3DTexture9 *const widthsSent = card.widthsSent ? card.widthsSent : widthsNow;")
+			&& Has(card, "|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, widthsNow }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds }, { 6, widthsSent },")
+			&& Has(card, "{ 7, card.widths } }, 1, flow, 2))") && Has(card, "card.widthsSent = widthsNow;")
 			&& Has(card, "card.fluxOn = inputs.flux && card.flux && card.pairs && card.kinds && card.next && card.widths;"),
-			"the flux pass is given the pairs, the kinds and the ways' widths (every sheet's, in the one picture of each), and the flux is on only when all of them are there");
-		Check(Has(flux, "return width > 0.0f ? kept / max(width, 0.01f) : 0.0f;") && Has(flux, "float flowMe[4] = { StepPerOpenSide(me.flows.x, widthMe[0]), StepPerOpenSide(me.flows.y, widthMe[1]), StepPerOpenSide(me.flows.z, widthMe[2]), StepPerOpenSide(me.flows.w, widthMe[3]) };")
-			&& Has(flux, "float flowSide[4] = { StepPerOpenSide(side.flows.x, side.widths.x), StepPerOpenSide(side.flows.y, side.widths.y), StepPerOpenSide(side.flows.z, side.widths.z), StepPerOpenSide(side.flows.w, side.widths.w) };")
+			"the flux pass is given the pairs, the kinds and the ways' widths (every sheet's, in the one picture of each: this step's, the last step's and the table's), and the flux is on only when all of them are there");
+		Check(Has(flux, "return width > 0.0f ? kept / max(width, 0.01f) : 0.0f;") && Has(flux, "float flowMe[4] = { StepPerOpenSide(me.flows.x, me.widthsSent.x), StepPerOpenSide(me.flows.y, me.widthsSent.y), StepPerOpenSide(me.flows.z, me.widthsSent.z), StepPerOpenSide(me.flows.w, me.widthsSent.w) };")
+			&& Has(flux, "float flowSide[4] = { StepPerOpenSide(side.flows.x, side.widthsSent.x), StepPerOpenSide(side.flows.y, side.widthsSent.y), StepPerOpenSide(side.flows.z, side.widthsSent.z), StepPerOpenSide(side.flows.w, side.widthsSent.w) };")
+			&& Has(flux, "p.widthsSent = saturate(float4(Sound(sent.x), Sound(sent.y), Sound(sent.z), Sound(sent.w)));")
 			&& Has(flux, "amount *= widthMe[k];") && Has(flux, "p.widths = saturate(float4(Sound(widths.x), Sound(widths.y), Sound(widths.z), Sound(widths.w)));"),
-			"a way is as wide as its clear lines: every kept flow is read over its own way's width (mine, and the partner's for the pair past it), what is sent goes through mine, and a width is held from nothing to all");
+			"a way is as wide as its clear lines: every kept flow is read over the width its way had when it was SENT (mine, and the partner's for the pair past it), what is sent goes through mine as it is this step, and a width is held from nothing to all");
 		{
-			std::string::size_type const helper = card.find("Pass(d3d.snowCardPairsEffect, card.pairs,"), kinds = card.find("Pass(d3d.snowCardPairsEffect, card.kinds,"), step = card.find("Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.moversDrawn ? card.moverWidths : card.widths }, { 3, card.next }, { 4,");
+			std::string::size_type const helper = card.find("Pass(d3d.snowCardPairsEffect, card.pairs,"), kinds = card.find("Pass(d3d.snowCardPairsEffect, card.kinds,"), step = card.find("Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, widthsNow }, { 3, card.next }, { 4,");
 			Check(helper != std::string::npos && kinds != std::string::npos && step != std::string::npos && helper < step && kinds < step,
 				"and the pairs are written before the step that reads them: it writes its sends over the last step's, which the pairs' pass has read by then");
 		}
