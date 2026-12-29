@@ -84,6 +84,7 @@ int main()
 		{ "avpx/game/weather-water/card_sent_sound.h", {} },
 		{ "avpx/game/weather-water/water_flow_tell.h", { "high", "lengthMm", "cellMm", "stepSeconds", "partner", "net", "standing", "drop", "slot" } },
 		{ "avpx/game/weather-water/water_under_cover.h", { "limit", "pair.apart", "slot" } },
+		{ "avpx/game/weather-water/water_movers.h", { "sectionTimes[i]", "t.controllerShare" } },
 		{ "avpx/game/weather-water/water_glints.h", { "l.strength" } },
 		{ "avpx/game/weather-water/avpx_weather_buildup.cpp", { "inZ", "inX", "v.cell", "seconds", "reach", "place.cell", "p.up", "up", "fx", "distance", "flat", "endY" } },
 		{ "avpx/renderer/shared/flood_snow_draw.cpp", { "length", "s.wallHeight", "outLength", "l.footY", "l.fallSeconds", "l.drift", "flat", "endY" } },

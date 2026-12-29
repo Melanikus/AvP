@@ -506,10 +506,25 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 					next[((size_t)a * cells + c) * 4u + (size_t)side] = (int32_t)((size_t)b * cells + n);
 					next[((size_t)b * cells + n) * 4u + (size_t)back] = (int32_t)((size_t)a * cells + c);
 				};
+				// (a pair a mover closes a share of: made, and both its ends marked with the mover's slot)
+				auto joinMarked = [&](int a, int b, int slot)
+				{
+					join(a, b);
+					links->mover[((size_t)a * cells + c) * 4u + (size_t)side] = (int32_t)slot;
+					links->mover[((size_t)b * cells + n) * 4u + (size_t)back] = (int32_t)slot;
+				};
 				// a pair with a floor under cover: made unless something stands between
 				auto joinUnderCover = [&](int a, int b)
 				{
 					int const stands = between(a, c, b, n);
+					int const slot = AvPxUnderCover_MoverOf(stands);
+
+					if (slot >= 0)
+					{
+						links->moverPairs++;
+						joinMarked(a, b, slot);
+						return true;
+					}
 
 					if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverNotAsked)   // (not asked: nothing passes untested under cover, as it never did)
 					{
@@ -541,6 +556,14 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 				auto joinOpen = [&](int a, int b)
 				{
 					int const stands = between(a, c, b, n);
+					int const slot = AvPxUnderCover_MoverOf(stands);
+
+					if (slot >= 0)
+					{
+						links->openMoverPairs++;
+						joinMarked(a, b, slot);
+						return true;
+					}
 
 					if (stands == kAvPxUnderCoverWall)
 					{
@@ -731,8 +754,10 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 
 						int const stands = way == 0 ? between((int)a, c, low, n) : between(low, c, (int)a, n);
 
-						// (not asked: one of the two lies under cover, where nothing passes untested)
-						if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor || stands == kAvPxUnderCoverNotAsked)
+						// (not asked: one of the two lies under cover, where nothing passes untested; a mover's line: no fall across one in this version)
+						links->fallsAcrossMovers += AvPxUnderCover_MoverOf(stands) >= 0 ? 1 : 0;
+
+						if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor || stands == kAvPxUnderCoverNotAsked || AvPxUnderCover_MoverOf(stands) >= 0)
 						{
 							if (fallsStopped)
 							{

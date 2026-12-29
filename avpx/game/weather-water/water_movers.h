@@ -34,8 +34,7 @@ double const kAvPxMoversLongestSection = 2147483647.0; // a section's time at mo
 // THE ANSWER OF A LINE A MOVER CLOSES, and back. A slot outside 0..kAvPxMoversMost - 1 is no mover: the line reads as a wall
 inline int AvPxMovers_Answer(int slot)
 {
-	(void)slot;
-	return (int)kAvPxUnderCoverWall;   // (a stub: the rows come first)
+	return (slot >= 0 && slot < kAvPxMoversMost) ? kAvPxMoverFirst + slot : (int)kAvPxUnderCoverWall;
 }
 
 inline bool AvPxMovers_IsMover(int answer)
@@ -73,11 +72,30 @@ struct AvPxMoverTrack
 // section's time that is not over 0 or past kAvPxMoversLongestSection, a current section outside the track, a time into it under 0 or past its time
 inline double AvPxMovers_TrackShare(double const *sectionTimes, int count, int currentSection, double timer)
 {
-	(void)sectionTimes;
-	(void)count;
-	(void)currentSection;
-	(void)timer;
-	return -1.0;   // (a stub: the rows come first)
+	if (!sectionTimes || count < 1 || count > kAvPxMoversMost * 64 || currentSection < 0 || currentSection >= count || !IsRealNumber(timer))
+	{
+		return -1.0;
+	}
+
+	double before = 0.0, whole = 0.0;
+
+	for (int i = 0; i < count; i++)
+	{
+		if (!IsRealNumber(sectionTimes[i]) || !(sectionTimes[i] > 0.0) || sectionTimes[i] > kAvPxMoversLongestSection)
+		{
+			return -1.0;
+		}
+
+		before += i < currentSection ? sectionTimes[i] : 0.0;
+		whole += sectionTimes[i];
+	}
+
+	if (timer < 0.0 || timer > sectionTimes[currentSection])
+	{
+		return -1.0;
+	}
+
+	return (before + timer) / whole;
 }
 
 // HOW OPEN A MOVER IS, 0 shut to 1 open. Its place now against its places at its track's two ends: the share of the way from its SHUT end toward the other,
@@ -86,9 +104,52 @@ inline double AvPxMovers_TrackShare(double const *sectionTimes, int count, int c
 // which; else *why is left as it was
 inline float AvPxMovers_HowOpen(AvPxMoverTrack const &t, char const **why = nullptr)
 {
-	(void)t;
-	(void)why;
-	return 0.0f;   // (a stub: the rows come first)
+	auto shut = [why](char const *because)
+	{
+		if (why)
+		{
+			*why = because;
+		}
+
+		return 0.0f;
+	};
+
+	for (int k = 0; k < 3; k++)
+	{
+		if (!IsRealNumber(t.now[k]) || !IsRealNumber(t.start[k]) || !IsRealNumber(t.end[k]) || fabs(t.now[k]) > kAvPxMoversFarthest
+			|| fabs(t.start[k]) > kAvPxMoversFarthest || fabs(t.end[k]) > kAvPxMoversFarthest)
+		{
+			return shut("a place that is no number or past the world's range");
+		}
+	}
+
+	if (t.shutEnd != kAvPxMoverShutAtStart && t.shutEnd != kAvPxMoverShutAtEnd)
+	{
+		return shut("no end it is shut at");
+	}
+
+	double const *const from = t.shutEnd == kAvPxMoverShutAtStart ? t.start : t.end;
+	double const *const to = t.shutEnd == kAvPxMoverShutAtStart ? t.end : t.start;
+	double const way[3] = { to[0] - from[0], to[1] - from[1], to[2] - from[2] };
+	double const length2 = way[0] * way[0] + way[1] * way[1] + way[2] * way[2];
+	double share = 0.0;
+
+	if (length2 < kAvPxMoversOnePlace * kAvPxMoversOnePlace)
+	{
+		// (one place: it turns, and its controller says how far)
+		if (!IsRealNumber(t.controllerShare) || t.controllerShare < 0.0 || t.controllerShare > 1.0)
+		{
+			return shut("a turning mover whose track tells nothing");
+		}
+
+		share = t.shutEnd == kAvPxMoverShutAtStart ? t.controllerShare : 1.0 - t.controllerShare;
+	}
+	else
+	{
+		share = ((t.now[0] - from[0]) * way[0] + (t.now[1] - from[1]) * way[1] + (t.now[2] - from[2]) * way[2]) / length2;
+	}
+
+	return share <= 0.0 ? 0.0f : (share >= 1.0 ? 1.0f : (float)share);
 }
 
 // ---- 2. WHAT A PAIR IS TOLD OF ITS THREE LINES, WITH MOVERS ----
@@ -108,9 +169,26 @@ struct AvPxMoverSide
 // (water_under_cover.h AvPxUnderCover_LinkFloors); the share and the width are its caller's to keep for the step
 inline AvPxMoverSide AvPxMovers_OfThreeLines(int middle, int oneSide, int otherSide)
 {
-	AvPxMoverSide side;
+	int const lines[3] = { middle, oneSide, otherSide };
+	int away[3], shutLines[3], mover = -1;
 
-	side.stands = AvPxUnderCover_OfThreeLines(middle, oneSide, otherSide, &side.width);   // (a stub: the rows come first)
+	for (int k = 0; k < 3; k++)
+	{
+		bool const isMover = AvPxMovers_IsMover(lines[k]);
+
+		away[k] = isMover ? (int)kAvPxUnderCoverClear : lines[k];
+		shutLines[k] = isMover ? (int)kAvPxUnderCoverWall : lines[k];
+		mover = (mover < 0 && isMover) ? AvPxMovers_Slot(lines[k]) : mover;
+	}
+
+	AvPxMoverSide side;
+	float widthShut = 0.0f;
+	AvPxUnderCover_OfThreeLines(away[0], away[1], away[2], &side.width);   // (with the movers away: only its width is wanted)
+	int const standsShut = AvPxUnderCover_OfThreeLines(shutLines[0], shutLines[1], shutLines[2], &widthShut);
+
+	side.moverShare = side.width > widthShut ? side.width - widthShut : 0.0f;
+	side.mover = side.moverShare > 0.0f ? mover : -1;
+	side.stands = side.mover < 0 ? standsShut : AvPxMovers_Answer(side.mover);
 	return side;
 }
 
