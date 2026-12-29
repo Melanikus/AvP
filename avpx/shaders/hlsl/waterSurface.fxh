@@ -15,7 +15,7 @@
 #define WATER_SURFACE_FXH
 
 #include "snowPools.fxh"
-#include "waterShut.fxh"   // how shut a side is for the drawing, packed in the read picture's b and a
+#include "waterShut.fxh"   // how shut a side is for the drawing, packed in the read picture's fourth number
 
 static const float kWaterNameAcross = 1024.0f;   // a place's name is its texel's row x this + x (water_tall.h kAvPxTallNameAcross)
 
@@ -79,7 +79,7 @@ float4 WaterSharesOf(float2 share)
 struct WaterFour
 {
     float4 depth, stands, ground, isOne;
-    float3 sidesX, sidesZ;   // how shut the sides are, packed (the read picture's b and a), of its own place, its x place and its z place: WaterOpenOfNames
+    float3 sides;            // how shut each side is, packed (the read picture's fourth number), of its own place, its x place and its z place: WaterOpenOfNames
     float3 open;             // how open its x place, z place and the place across are to it: 1 each, until the caller asks WaterOpenOfNames
 };
 
@@ -94,8 +94,7 @@ WaterFour WaterFourOf(sampler2D read, sampler2D cells, float4 names, float2 oneO
     four.depth = max(float4(read0.r, read1.r, read2.r, read3.r), 0.0f) * four.isOne;
     four.stands = saturate(float4(read0.g, read1.g, read2.g, read3.g));
     four.ground = float4(cell0.a, cell1.a, cell2.a, cell3.a);
-    four.sidesX = float3(read0.b, read1.b, read2.b);
-    four.sidesZ = float3(read0.a, read1.a, read2.a);
+    four.sides = float3(read0.a, read1.a, read2.a);
     four.open = float3(1.0f, 1.0f, 1.0f);
     return four;
 }
@@ -103,20 +102,22 @@ WaterFour WaterFourOf(sampler2D read, sampler2D cells, float4 names, float2 oneO
 // A SIDE A MOVER HOLDS SHUT (water_corner_places.h says why, and holds these sums line for line: AvPxCorner_UnpackShut, AvPxCorner_Open, AvPxCorner_OpenWeights).
 // The card's read pass writes how shut each side of each place is for the drawing into the read picture's two spare numbers, 8 bits a side: b = +x x 256 + -x,
 // a = +z x 256 + -z, each 0 (open) to 255 (shut). 0 is open, which is what the picture holds with no mover, so such a level is drawn as before.
-// (the packing, its constants and WaterShutOfSide: waterShut.fxh, which the read pass that writes them takes in too)
+// (the packing, its constants and WaterShutSides: waterShut.fxh, which the read pass that writes them takes in too)
 
 // HOW OPEN A CORNER'S THREE OTHER PLACES ARE TO IT, 0 to 1: toward x, toward z, and across. plus: 1 for each of the corner's sides that is the + one (it stands at
 // or past its own cell's middle toward it), 0 for the - one. The place across is open only as far as every side of both ways round is (its own two sides, the x
 // place's side along z and the z place's side along x, each only where that place is a partner and not its own place again), so no way blends a place through a
-// shut door. carries: 1 when the read picture carries the sides (four numbers a texel); else every place is open (a picture of one number reads b and a as 1)
+// shut door. carries: 1 when the read picture carries the sides (four numbers a texel); else every place is open (a picture of one number reads its fourth as 1)
 float3 WaterOpenOfNames(WaterFour four, float4 names, float2 plus, float carries)
 {
-    float openX = 1.0f - WaterShutOfSide(four.sidesX.x, plus.x);
-    float openZ = 1.0f - WaterShutOfSide(four.sidesZ.x, plus.y);
+    float4 mine = WaterShutSides(four.sides.x), xPlace = WaterShutSides(four.sides.y), zPlace = WaterShutSides(four.sides.z);
+    float2 side = saturate(plus);                               // 1 for the + side along x (and along z), 0 for the - one
+    float openX = 1.0f - lerp(mine.y, mine.x, side.x);
+    float openZ = 1.0f - lerp(mine.w, mine.z, side.y);
     float xIsAPartner = step(0.5f, abs(names.y - names.x));   // (a side with no partner names the corner's own place again: water_corner_places.h)
     float zIsAPartner = step(0.5f, abs(names.z - names.x));
-    float farZ = 1.0f - WaterShutOfSide(four.sidesZ.y, plus.y) * xIsAPartner;   // the x place's side along z, on the way by x
-    float farX = 1.0f - WaterShutOfSide(four.sidesX.z, plus.x) * zIsAPartner;   // the z place's side along x, on the way by z
+    float farZ = 1.0f - lerp(xPlace.w, xPlace.z, side.y) * xIsAPartner;   // the x place's side along z, on the way by x
+    float farX = 1.0f - lerp(zPlace.y, zPlace.x, side.x) * zIsAPartner;   // the z place's side along x, on the way by z
 
     return lerp(float3(1.0f, 1.0f, 1.0f), float3(openX, openZ, openX * openZ * farZ * farX), saturate(carries));
 }

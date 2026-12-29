@@ -394,62 +394,58 @@ inline bool AvPxCorner_Cover(AvPxCornerField const &f, const int32_t *cornerPlac
 // A SIDE A MOVER HOLDS SHUT, FOR THE DRAWING (added 2026-12-29 for the AvP port). A door's pair is made (the movers' slice closes it each frame, while
 // the door is shut), so a corner by a shut door names the room's place as well as the yard's, and blended by the shares above the water would run half
 // a cell into the room. The card's read pass works out how SHUT each side of each place is for the drawing (1 less the side's width now over its width
-// with nothing moving; 0 where that width is 0, and 0 on a level with no mover) and carries the four in the read picture's two spare numbers, 8 bits a
-// side. A corner then moves what a shut side would have blended onto its own place, as a wall's side keeps the corner's own place (section 2 above):
-// the water stands against the door. waterSurface.fxh does the same line for line, and tests/compiled_shader_rows_test.cpp holds it to these sums.
-int const kAvPxCornerShutSteps = 255;       // a side's shut number in 8 bits, 0 (open) to this (shut): the steps of one byte, so two pack exactly
-float const kAvPxCornerShutPack = 256.0f;   // two sides in one number: the first times this plus the second (65535 at most: exact in a 32-bit float)
+// with nothing moving; 0 where that width is 0, and 0 on a level with no mover) and carries the four in the read picture's FOURTH number, 6 bits a side.
+// (Its third number is the ghost's mark, which the ground's sums read: snowPools.fxh GhostCells. Nothing reads the fourth but the corners.) A corner then
+// moves what a shut side would have blended onto its own place, as a wall's side keeps the corner's own place (section 2 above): the water stands against
+// the door. waterShut.fxh and waterSurface.fxh do the same line for line, and tests/compiled_shader_rows_test.cpp holds them to these sums.
+int const kAvPxCornerShutSteps = 63;             // a side's shut number in 6 bits, 0 (open) to this (shut): four of them pack exactly into one 32-bit number
+float const kAvPxCornerShutPack = 64.0f;         // one side's room in the packed number: +x x 64^3 + -x x 64^2 + +z x 64 + -z
+float const kAvPxCornerShutMost = 16777215.0f;   // the most four sides pack: 64^4 less 1, which is 2^24 less 1, so every whole number up to it is exact
 
-// What a place's read carries for the drawing: its two packed numbers, +x and -x in the first, +z and -z in the second (the read picture's b and a)
+// What a place's read carries for the drawing: its four sides packed into one number, +x, -x, +z, -z (the read picture's fourth number)
 struct AvPxCornerShut
 {
-	float sidesX = 0.0f, sidesZ = 0.0f;
+	float sides = 0.0f;
 };
 
-// The two sides' shut numbers (0 open to 1 shut) packed into one, as the read pass writes it. Each is held to 0..1 (a number that is none is open)
-// and taken to the nearest of kAvPxCornerShutSteps steps
+// A side's shut number held to 0..1: one that is none is open
 inline float AvPxCorner_HeldShut(float shut)
 {
 	// (told by its bits first: the game is built with /fp:fast, where a comparison with a number that is none says nothing)
 	return !IsRealNumber(shut) ? 0.0f : (shut < 0.0f ? 0.0f : (shut > 1.0f ? 1.0f : shut));
 }
 
-inline float AvPxCorner_PackShut(float shutFirst, float shutSecond)
+// The four sides' shut numbers (0 open to 1 shut) packed into one, as the read pass writes it: each held to 0..1 and taken to the nearest of
+// kAvPxCornerShutSteps steps
+inline float AvPxCorner_PackShut(float shutPlusX, float shutMinusX, float shutPlusZ, float shutMinusZ)
 {
 	float const steps = (float)kAvPxCornerShutSteps;
+	float const plusX = floorf(AvPxCorner_HeldShut(shutPlusX) * steps + 0.5f), minusX = floorf(AvPxCorner_HeldShut(shutMinusX) * steps + 0.5f);
+	float const plusZ = floorf(AvPxCorner_HeldShut(shutPlusZ) * steps + 0.5f), minusZ = floorf(AvPxCorner_HeldShut(shutMinusZ) * steps + 0.5f);
 
-	return floorf(AvPxCorner_HeldShut(shutFirst) * steps + 0.5f) * kAvPxCornerShutPack + floorf(AvPxCorner_HeldShut(shutSecond) * steps + 0.5f);
+	return ((plusX * kAvPxCornerShutPack + minusX) * kAvPxCornerShutPack + plusZ) * kAvPxCornerShutPack + minusZ;
 }
 
-// The two sides' shut numbers of one packed number, 0 to 1 each: the first is what it holds of kAvPxCornerShutPack, the second what is left. A number
-// that is none, under 0, or past the most two sides can pack, holds no side shut (the picture is the card's own, made by our pass; held all the same)
-inline void AvPxCorner_UnpackShut(float packed, float *first, float *second)
+// One side's shut number, 0 to 1, of a place's packed one: side 0 is +x, 1 -x, 2 +z, 3 -z. A packed number that is none, under 0 or past the most four
+// sides pack holds no side shut, and neither does a side that is none of the four (the picture is the card's own, made by our pass; held all the same)
+inline float AvPxCorner_ShutOfSide(float packed, int side)
 {
-	float const steps = (float)kAvPxCornerShutSteps;
-	float const most = steps * kAvPxCornerShutPack + steps;
-
-	*first = 0.0f;
-	*second = 0.0f;
-
-	if (!IsRealNumberFrom(packed, 0.0f, most))
+	if (side < 0 || side > 3 || !IsRealNumberFrom(packed, 0.0f, kAvPxCornerShutMost))
 	{
-		return;
+		return 0.0f;
 	}
 
-	float const high = floorf(packed / kAvPxCornerShutPack);
-	float const low = packed - high * kAvPxCornerShutPack;
+	// (each step down divides by a power of two, which is exact, and every number here is a whole one under 2^24)
+	float const p = kAvPxCornerShutPack;
+	float const plusX = floorf(packed / (p * p * p));
+	float const afterPlusX = packed - plusX * (p * p * p);
+	float const minusX = floorf(afterPlusX / (p * p));
+	float const afterMinusX = afterPlusX - minusX * (p * p);
+	float const plusZ = floorf(afterMinusX / p);
+	float const minusZ = afterMinusX - plusZ * p;
+	float const each[4] = { plusX, minusX, plusZ, minusZ };
 
-	*first = AvPxCorner_HeldShut(high / steps);
-	*second = AvPxCorner_HeldShut(low / steps);
-}
-
-// One side's shut number of a place's two packed ones: plus, whether it is the + side (the first of its pair)
-inline float AvPxCorner_ShutOfSide(float packed, bool plus)
-{
-	float first = 0.0f, second = 0.0f;
-
-	AvPxCorner_UnpackShut(packed, &first, &second);
-	return plus ? first : second;
+	return AvPxCorner_HeldShut(each[side] / (float)kAvPxCornerShutSteps);
 }
 
 // How open a corner's three other places are to it, 0 to 1: toward x (through its own side along x), toward z, and across. plusX, plusZ: whether its
@@ -459,10 +455,10 @@ inline float AvPxCorner_ShutOfSide(float packed, bool plus)
 inline void AvPxCorner_Open(AvPxCornerShut const &own, AvPxCornerShut const &alongX, AvPxCornerShut const &alongZ, bool plusX, bool plusZ, bool xIsAPartner, bool zIsAPartner,
 	float open[3])
 {
-	float const openX = 1.0f - AvPxCorner_ShutOfSide(own.sidesX, plusX);
-	float const openZ = 1.0f - AvPxCorner_ShutOfSide(own.sidesZ, plusZ);
-	float const farZ = xIsAPartner ? 1.0f - AvPxCorner_ShutOfSide(alongX.sidesZ, plusZ) : 1.0f;   // the x place's side along z, on the way by x
-	float const farX = zIsAPartner ? 1.0f - AvPxCorner_ShutOfSide(alongZ.sidesX, plusX) : 1.0f;   // the z place's side along x, on the way by z
+	float const openX = 1.0f - AvPxCorner_ShutOfSide(own.sides, plusX ? 0 : 1);
+	float const openZ = 1.0f - AvPxCorner_ShutOfSide(own.sides, plusZ ? 2 : 3);
+	float const farZ = xIsAPartner ? 1.0f - AvPxCorner_ShutOfSide(alongX.sides, plusZ ? 2 : 3) : 1.0f;   // the x place's side along z, on the way by x
+	float const farX = zIsAPartner ? 1.0f - AvPxCorner_ShutOfSide(alongZ.sides, plusX ? 0 : 1) : 1.0f;   // the z place's side along x, on the way by z
 
 	open[0] = openX;
 	open[1] = openZ;
@@ -500,14 +496,14 @@ inline float AvPxCorner_ShutOfWidths(float widthNow, float widthAway)
 	return shut < 0.0f ? 0.0f : (shut > 1.0f ? 1.0f : shut);
 }
 
-// A PLACE'S TWO PACKED NUMBERS (the read picture's b and a) from its four sides' widths now and with nothing moving: +x, -x, +z, -z, as the Widths picture
+// A PLACE'S PACKED NUMBER (the read picture's fourth) from its four sides' widths now and with nothing moving: +x, -x, +z, -z, as the Widths picture
 // lays them (waterShut.fxh WaterSidesShutPacked)
 inline AvPxCornerShut AvPxCorner_SidesShutOfWidths(float const now[4], float const away[4])
 {
 	AvPxCornerShut s;
 
-	s.sidesX = AvPxCorner_PackShut(AvPxCorner_ShutOfWidths(now[0], away[0]), AvPxCorner_ShutOfWidths(now[1], away[1]));
-	s.sidesZ = AvPxCorner_PackShut(AvPxCorner_ShutOfWidths(now[2], away[2]), AvPxCorner_ShutOfWidths(now[3], away[3]));
+	s.sides = AvPxCorner_PackShut(AvPxCorner_ShutOfWidths(now[0], away[0]), AvPxCorner_ShutOfWidths(now[1], away[1]), AvPxCorner_ShutOfWidths(now[2], away[2]),
+		AvPxCorner_ShutOfWidths(now[3], away[3]));
 	return s;
 }
 

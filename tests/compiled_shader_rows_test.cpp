@@ -2738,6 +2738,7 @@ int main()
 			{
 				AvPxLevelCell cell;
 				AvPxCornerShut sides;
+				float ghost;   // the read picture's third number: 0.5 for a ghost (snowPools.fxh GhostCells), else 0; the corner never reads it
 			};
 			auto pictures = [kAcross, kRows](std::map<int, ShutPlace> const &places, float sidesNone) -> ListingSample
 			{
@@ -2755,8 +2756,8 @@ int main()
 					{
 						out[0] = p.cell.depth;
 						out[1] = p.cell.stands;
-						out[2] = sidesNone != 0.0f ? sidesNone : p.sides.sidesX;
-						out[3] = sidesNone != 0.0f ? sidesNone : p.sides.sidesZ;
+						out[2] = sidesNone != 0.0f ? sidesNone : p.ghost;
+						out[3] = sidesNone != 0.0f ? sidesNone : p.sides.sides;
 					}
 					else if (sampler == 1)
 					{
@@ -2795,9 +2796,9 @@ int main()
 						p.cell.ground = base + (kind < 0.4f ? 0.0f : (kind < 0.7f ? 500.0f * Chance() - 250.0f : 3000.0f * Chance() - 1500.0f));
 						p.cell.depth = Chance() < 0.2f ? 0.0f : 500.0f * Chance() * Chance();
 						p.cell.stands = Chance() < 0.4f ? 1.0f : (Chance() < 0.5f ? 0.0f : Chance());
-						// each side open half the time, else shut by any share (a door on its way, half open, shut)
-						p.sides.sidesX = AvPxCorner_PackShut(Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance());
-						p.sides.sidesZ = AvPxCorner_PackShut(Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance());
+						// each side open half the time, else shut by any share (a door on its way, half open, shut); a ghost now and then, whose mark the corner never reads
+						p.sides.sides = AvPxCorner_PackShut(Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance());
+						p.ghost = Chance() < 0.15f ? 0.5f : 0.0f;
 						places[names[i]] = p;
 					}
 				}
@@ -2897,8 +2898,8 @@ int main()
 
 				yard.cell = AvPxLevelCell{ 0.0f, 400.0f, 1000.0f, true, 1.0f, false, 0.0f, 0.0f };
 				room.cell = AvPxLevelCell{ 0.0f, 0.0f, 1000.0f, true, 1.0f, false, 0.0f, 0.0f };
-				yard.sides.sidesX = AvPxCorner_PackShut(1.0f, 0.0f);   // its +x side: the door, shut
-				room.sides.sidesX = AvPxCorner_PackShut(0.0f, 1.0f);   // and the same door from the room: its -x side
+				yard.sides.sides = AvPxCorner_PackShut(1.0f, 0.0f, 0.0f, 0.0f);   // its +x side: the door, shut
+				room.sides.sides = AvPxCorner_PackShut(0.0f, 1.0f, 0.0f, 0.0f);   // and the same door from the room: its -x side
 				places[0 * 1024 + 4] = yard;
 				places[0 * 1024 + 5] = room;
 				settings["c0"] = ListingNumbers{ 4.0f, 5.0f, 4.0f, 4.0f };
@@ -2908,8 +2909,8 @@ int main()
 
 				bool const ranShut = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &shut, &why);
 
-				places[0 * 1024 + 4].sides.sidesX = 0.0f;
-				places[0 * 1024 + 5].sides.sidesX = 0.0f;
+				places[0 * 1024 + 4].sides.sides = 0.0f;
+				places[0 * 1024 + 5].sides.sides = 0.0f;
 
 				bool const ranOpen = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &open, &why);
 
@@ -2918,20 +2919,79 @@ int main()
 					+ Num(ranShut ? shut["o0"][2] : -1.0f, 2) + " mm, top " + Num(ranShut ? shut["o0"][0] : -1.0f, 2) + ")");
 				Check(ranOpen && shut["o0"][2] - open["o0"][2] > 100.0f, "the door open: the same corner blends the dry room's place, less water at the door (got " + Num(ranOpen ? open["o0"][2] : -1.0f, 2) + " mm)");
 			}
+
+			// A GHOST, THE GATE ON, NO MOVER: its third number 0.5 is the ground's mark and its fourth 0, so the corner reads every place open and draws exactly as
+			// before: the level and the depth the same as with every third number 0, to the bit, and as the processor's sums with the shares as they were
+			{
+				int differs = 0, apartFromSums = 0;
+
+				for (int k = 0; k < 200; k++)
+				{
+					std::map<int, ShutPlace> asGhosts, asPlain;
+					int names[4] = { 0, 0, 0, 0 };
+					AvPxLevelCell four[4];
+
+					for (int i = 0; i < 4; i++)
+					{
+						names[i] = ((int)(Chance() * (float)kRows) % kRows) * 1024 + (int)(Chance() * (float)kAcross) % kAcross;
+
+						if (!asGhosts.count(names[i]))
+						{
+							ShutPlace p = {};
+
+							p.cell = AvPxLevelCell{ 0.0f, 50.0f + 400.0f * Chance(), 2000.0f + 300.0f * Chance(), true, Chance() < 0.5f ? 1.0f : 0.0f, false, 0.0f, 0.0f };
+							p.ghost = 0.5f;
+							asGhosts[names[i]] = p;
+							p.ghost = 0.0f;
+							asPlain[names[i]] = p;
+						}
+					}
+
+					float const sx = 0.5f * Chance(), sz = 0.5f * Chance();
+					float const plain[4] = { (1.0f - sx) * (1.0f - sz), sx * (1.0f - sz), (1.0f - sx) * sz, sx * sz };
+					float const floorY = asPlain[names[0]].cell.ground;
+
+					for (int i = 0; i < 4; i++)
+					{
+						four[i] = asPlain[names[i]].cell;
+						four[i].across = plain[i];
+					}
+
+					float pooledSums = 0.0f;
+					float const levelSums = AvPxLevel_Read(four, 0, floorY, kAvPxLevelPoolUnder, &pooledSums);
+					std::map<std::string, ListingNumbers> settings, ghosts, plainRun;
+					std::string why;
+
+					settings["c0"] = ListingNumbers{ (float)names[0], (float)names[1], (float)names[2], (float)names[3] };
+					settings["c1"] = ListingNumbers{ sx, sz, floorY, kAvPxLevelPoolUnder };
+					settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+					settings["c3"] = ListingNumbers{ Chance() < 0.5f ? 1.0f : 0.0f, Chance() < 0.5f ? 1.0f : 0.0f, 1.0f, 0.0f };
+
+					bool const ranGhosts = ShaderListing_Run(levelCode, settings, pictures(asGhosts, 0.0f), &ghosts, &why);
+					bool const ranPlain = ShaderListing_Run(levelCode, settings, pictures(asPlain, 0.0f), &plainRun, &why);
+
+					differs += (!ranGhosts || !ranPlain || ghosts["o0"][0] != plainRun["o0"][0] || ghosts["o0"][2] != plainRun["o0"][2]) ? 1 : 0;
+					apartFromSums += (!ranGhosts || !(fabsf(ghosts["o0"][0] - levelSums) <= 0.05f)) ? 1 : 0;
+				}
+
+				Check(differs == 0 && apartFromSums == 0, "200 corners whose places are all ghosts, the gate on and no mover: the same as with no ghost to the bit at all ("
+					+ Num((double)differs, 0) + " differ), and as the processor's sums with the shares as they were (" + Num((double)apartFromSums, 0) + " apart)");
+			}
 		}
 	}
 
 	printf("the read pass's packing of how shut each side is (waterShut.fxh), held to water_corner_places.h\n");
 	{
-		// c0: the four sides' widths now (+x, -x, +z, -z); c1: their widths with nothing moving. o0: the two packed numbers, and each side's shut number
+		// c0: the four sides' widths now (+x, -x, +z, -z); c1: their widths with nothing moving. o0: the packed number, and the +x and -z sides' shut numbers
 		static char const *const packText =
 			"#include \"waterShut.fxh\"\n"
 			"float4 Now : register(c0);\n"
 			"float4 Away : register(c1);\n"
 			"float4 ps_main() : COLOR0\n"
 			"{\n"
-			"    float2 packed = WaterSidesShutPacked(Now, Away);\n"
-			"    return float4(packed, WaterShutOfSide(packed.x, 1.0f), WaterShutOfSide(packed.y, 0.0f));\n"
+			"    float packed = WaterSidesShutPacked(Now, Away);\n"
+			"    float4 sides = WaterShutSides(packed);\n"
+			"    return float4(packed, sides.x, sides.w, 0.0f);\n"
 			"}\n";
 		ShaderListing packCode;
 		bool const havePack = CompiledListing(packText, "ps_main", "ps_3_0", &packCode);
@@ -2940,7 +3000,7 @@ int main()
 
 		if (havePack)
 		{
-			int apart = 0, oneStep = 0, shutSeen = 0;
+			int apart = 0, oneStep = 0, shutSeen = 0, packedApart = 0;
 			ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
 
 			for (int k = 0; k < 2000; k++)
@@ -2963,17 +3023,20 @@ int main()
 				settings["c1"] = ListingNumbers{ away[0], away[1], away[2], away[3] };
 
 				bool const ran = ShaderListing_Run(packCode, settings, noPictures, &got, &why);
-				float const dx = ran ? fabsf(got["oC0"][0] - twin.sidesX) : 1.0e9f, dz = ran ? fabsf(got["oC0"][1] - twin.sidesZ) : 1.0e9f;
+				float const d = ran ? fabsf(got["oC0"][0] - twin.sides) : 1.0e9f;
+				// (a side read back is a whole step over 63: the shader multiplies by 1 over 63 and the processor divides, which can differ in the last bit)
+				bool const sidesRead = ran && fabsf(got["oC0"][1] - AvPxCorner_ShutOfSide(twin.sides, 0)) <= 1.0e-6f && fabsf(got["oC0"][2] - AvPxCorner_ShutOfSide(twin.sides, 3)) <= 1.0e-6f;
 
-				// (a shut share that lands on a step's half can round either way between the two compilers' divisions: one step, said apart)
-				bool const same = dx == 0.0f && dz == 0.0f, byAStep = (dx == 0.0f || dx == 1.0f || dx == kAvPxCornerShutPack) && (dz == 0.0f || dz == 1.0f || dz == kAvPxCornerShutPack);
+				// (a shut share that lands on a step's half can round either way between the two compilers' divisions: one step of one side, said apart)
+				bool const same = d == 0.0f && sidesRead, byAStep = d == 1.0f || d == 64.0f || d == 4096.0f || d == 262144.0f;
 
 				apart += same ? 0 : (byAStep ? 0 : 1);
+				packedApart += d == 0.0f ? 0 : 1;
 				oneStep += (!same && byAStep) ? 1 : 0;
-				shutSeen += (twin.sidesX != 0.0f || twin.sidesZ != 0.0f) ? 1 : 0;
+				shutSeen += twin.sides != 0.0f ? 1 : 0;
 			}
 
-			Check(apart == 0 && oneStep <= 20 && shutSeen > 2000 / 4, "the two packed numbers at 2000 places: " + Num((double)apart, 0) + " apart from the processor's twin, " + Num((double)oneStep, 0)
+			Check(apart == 0 && oneStep <= 20 && shutSeen > 2000 / 4, "the packed number, and the +x and -z sides read back from it, at 2000 places: " + Num((double)apart, 0) + " apart from the processor's twin (the packed number alone at " + Num((double)packedApart, 0) + "), " + Num((double)oneStep, 0)
 				+ " a step apart on a half (" + Num((double)shutSeen, 0) + " of them have a side shut)");
 		}
 	}

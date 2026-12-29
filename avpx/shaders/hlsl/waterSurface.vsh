@@ -42,7 +42,7 @@ float4 GroundRead        : register(c13);   // y: how far the corners lie over t
 float4 Material          : register(c18);   // y: the film's most height, mm; z: the depth at which the pool's line is passed, mm
 float4 WavesSheet        : register(c24);   // the sheet the waves bodies make lie on (the player's: snowCardWaves.psh): x its number (under 0: every sheet), y its first row in the tall pictures
 float4 WavesPlace        : register(c19);   // the waves bodies make: x, y the world x and z of the picture's low corner; z 1 over its side, mm (0: none); w one texel of it
-float4 TallSize          : register(c21);   // the card's tall pictures: x 1 over their texels across; y 1 over their rows; z the rows from one sheet's first to the next's: the map's cells along z AND ONE (water_tall.h: an empty row lies between two sheets); w 1 when the read picture carries how shut each side is (its b and a: waterSurface.fxh WaterOpenOfNames), else 0
+float4 TallSize          : register(c21);   // the card's tall pictures: x 1 over their texels across; y 1 over their rows; z the rows from one sheet's first to the next's: the map's cells along z AND ONE (water_tall.h: an empty row lies between two sheets); w 1 when the read picture carries how shut each side is (its fourth number: waterSurface.fxh WaterOpenOfNames), else 0
 float4 Film              : register(c23);   // the step's own numbers, as the card's step is sent them (snowCardFlux.psh Step: its y, z and w): x the step's seconds; y Manning's roughness; z the fastest water runs, mm a second
 float4 MapPlace          : register(c22);   // the map: x, y the world x and z of its low corner; z its cell, mm
 
