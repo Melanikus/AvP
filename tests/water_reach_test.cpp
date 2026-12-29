@@ -40,6 +40,7 @@ static AvPxPairsPlace Floor(int cell, double ground, double room = -1.0)
 
 	whole.from = 0.0f;
 	whole.to = 1000.0f;
+	whole.yFrom = whole.yTo = ground;   // (its edge at its own ground)
 	p.cell = cell;
 	p.ground = ground;
 	p.roofed = room >= 0.0;
@@ -68,7 +69,7 @@ static bool Walk(int cells, std::vector<AvPxPairsPlace> const &places, std::vect
 {
 	AvPxPairsMade table;
 
-	return AvPxPairs_Make(cells, 1, kCell, places, walls, kPlenty, &table) && AvPxReach_Walk(places.size(), table.ways, seeds, made);
+	return AvPxPairs_Make(cells, 1, kCell, places, walls, {}, kPlenty, &table) && AvPxReach_Walk(places.size(), table.ways, seeds, made);
 }
 
 // which places were reached, as text: "1101"
@@ -181,24 +182,49 @@ int main()
 		std::vector<AvPxPairsPlace> const places = { Floor(0, 0.0), Floor(1, 0.0), Floor(2, 5000.0, 1000.0) };
 		AvPxPairsMade table;
 		AvPxReachMade made;
-		bool const tableOk = AvPxPairs_Make(3, 1, kCell, places, {}, kPlenty, &table) && table.ways.size() == 2;
+		bool const tableOk = AvPxPairs_Make(3, 1, kCell, places, {}, {}, kPlenty, &table) && table.ways.size() == 2;
 
 		Check(tableOk && AvPxReach_Walk(3, table.ways, { -1, 3, std::numeric_limits<int32_t>::max(), std::numeric_limits<int32_t>::min(), 0 }, &made) && made.seedsRefused == 4 && Reached(made) == "111",
 			"seeds that name no place (under 0, one past the last, the largest and the smallest number) are refused alone and counted once each; the good one is walked");
 
-		std::vector<AvPxPairsWay> broken = table.ways;
+		std::vector<AvPxPairsWay> broken = table.ways, asMade = table.ways;
+
+		broken.resize(2);   // (two ways when the table was made; when it was not, the rows under fail and the test goes on)
+		asMade.resize(2);
 
 		broken[0].b = 3;                                        // one past the last place
-		broken.push_back(table.ways[1]);
+		broken.push_back(asMade[1]);
 		broken.back().a = -7;
-		broken.push_back(table.ways[1]);
+		broken.push_back(asMade[1]);
 		broken.back().b = std::numeric_limits<int32_t>::max();
-		broken.push_back(table.ways[1]);
+		broken.push_back(asMade[1]);
 		broken.back().b = broken.back().a;                      // one place twice
 		Check(tableOk && AvPxReach_Walk(3, broken, { 1 }, &made) && made.waysRefused == 4 && Reached(made) == "011", "ways that name a place past the count, or one place twice, are not walked and are counted; the good way is");
 		Check(tableOk && AvPxReach_Walk(2, table.ways, { 0 }, &made) && made.waysRefused == 1 && Reached(made) == "11" && made.reached.size() == 2, "with fewer places told than the ways name, the ways past them are refused and the rest walked");
 		Check(tableOk && AvPxReach_Walk(0, table.ways, { 0 }, &made) && made.reached.empty() && made.waysRefused == 2 && made.seedsRefused == 1, "and with no place at all, every way and every seed is refused: nothing reached, no failure");
 		Check(!AvPxReach_Walk(3, table.ways, { 0 }, nullptr), "with nowhere to put the answer there is none");
+	}
+
+	// 6b. the floor inside a pillar: the walls cut it out of the floor round it, nothing opens into it and no rain reaches it
+	{
+		std::vector<AvPxPairsPlace> const places = { Floor(0, 0.0), Floor(1, 0.0), Floor(0, 0.0, 3000.0) };
+		AvPxPairsInside pillar;
+		AvPxPairsOn face;
+		AvPxPairsMade table;
+		AvPxReachMade made;
+
+		face.from = 0.0f;
+		face.to = 1600.0f;
+		face.top = -3000.0;
+		face.foot = 0.0;
+		pillar.a = 0;
+		pillar.b = 2;
+		pillar.length = 1600.0f;   // (the pillar's four faces, round it)
+		pillar.on.push_back(face);
+
+		bool const ok = AvPxPairs_Make(2, 1, kCell, places, {}, { pillar }, kPlenty, &table) && AvPxReach_Walk(places.size(), table.ways, { 0, 1 }, &made);
+
+		Check(ok && Reached(made) == "110" && table.shutByWalls == 1, "the floor inside a pillar's four faces is not reached: it is no place of the field, and nothing draws there");
 	}
 
 	// 7. a field of chance: the same whatever the order of the seeds, and exactly what a slow sum of the step finds
@@ -230,6 +256,7 @@ int main()
 
 						stretch.from = (float)(next() % 600u);
 						stretch.to = stretch.from + 1.0f + (float)(next() % 400u);
+				stretch.yFrom = stretch.yTo = p.ground;
 						p.side[side].push_back(stretch);
 					}
 				}
@@ -252,7 +279,7 @@ int main()
 		}
 
 		AvPxPairsMade table;
-		bool const tableOk = AvPxPairs_Make(across, along, kCell, places, walls, kPlenty, &table);
+		bool const tableOk = AvPxPairs_Make(across, along, kCell, places, walls, {}, kPlenty, &table);
 		std::vector<int32_t> seeds, seedsBack;
 
 		for (size_t p = 0; p < places.size(); p += 17)
