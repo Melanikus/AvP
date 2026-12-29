@@ -6644,8 +6644,13 @@ void Hudson_PointTheCamera(VECTORCH *place, MATRIXCH *turn)
 		return;
 	}
 
-	// The game's turning code lets his matrix grow or shrink, and the camera would stretch with it
-	HudsonNav_TidyHisTurn(marine);
+	// The game's turning code lets his matrix grow or shrink, and the camera would stretch with it. NOT for an alien held on the ceiling (A HOLD): the tidy makes his
+	// turn upright, and the game's own wall-walk turns an alien on a ceiling upside down (dynamics.cpp AlignObjectToGravityDirection), so with the tidy his eye stayed
+	// over his body, a metre above the ceiling, every frame of the hold (run 12-29 01:10)
+	if (!(plan.holdSaid && plan.holdOnCeiling))
+	{
+		HudsonNav_TidyHisTurn(marine);
+	}
 
 	// from his dynamics, and not his picture on the screen, because he only has one of those while he's near
 	*place = marine->DynPtr->Position;
@@ -12911,7 +12916,109 @@ static void WalkSaysLookSunHasNoSun()
 	LogString(line);
 }
 
+// A HOLD (holdat=, holdon=ceiling; hudson_plan.h says the words). A hold is a walk that never walks: the plan reads it as a walk from holdat= to the same place, so it waits
+// as a walk does, he is put there as a walk puts him at walkfrom=, and what a walk does once he's there is done (lookat=, the pictures, walklook=, the run's end). What a hold
+// adds is that he is HELD, every frame from the put on (HoldHim): put back at holdat= with his speed taken off, and no move asked of him, so a case can be looked at from
+// one place for as long as the run asks. Any species can be held (species=alien or predator). With holdon=ceiling an alien is held on the ceiling over holdat=: its gravity
+// turned to the ceiling and its crouch asked every frame, which is how the game itself keeps an alien player on a wall or a ceiling (pmove.cpp: an alien that is crouched
+// and not standing up has no standard gravity, and keeps to what its gravity points at), so it hangs there as a player holding the crouch key there does. All of it is
+// this run's own doing, on his blocks: nothing of the game's own code is changed for it, and a game run without -dev -hudson never reaches it. Each second the log says
+// where his body is, where his EYE is (the camera: what a case like an eye just under a ceiling's back is about), his room, what he is on and how fast he moves.
+// Added 2026-12-29 for the AvP port.
+// How long a hold on the ceiling lets the game's own wall-walk settle him against it (ms after the put), and the height he settled at, held from then on
+static DWORD const kHoldCeilingSettleMs = 1000;
+static bool holdCeilingSettled = false;
+static int holdCeilingY = 0;
+// Where the hold left him last frame, and the most the game has moved him from there since the last line, before he was put back (across, and up or down): the
+// line says them, so a hold the game would have lost says so though the hold puts him back
+static VECTORCH holdPutLast = { 0, 0, 0 };
+static int holdMovedMostAcross = 0, holdMovedMostUpOrDown = 0;
+extern int CrouchIsToggleKey;   // pmove.cpp: the player's own setting: with it on, a crouch held every frame is read as a press to stand up (MaintainPlayerShape)
+
+// (first: whether this is the frame of the put; heldMs: how long since it. A hold on the floor or in the air is put back at holdat= every frame, all three numbers, so
+// an eye can be held at a chosen height, under the water or at a sheet's edge. A hold on the CEILING is put back across (x and z) only for its first second, while the
+// game's own wall-walk takes him against the ceiling and turns him over: how high he hangs is the ceiling's, and his eye is where a player hanging there has his. From
+// then on that height is held too. Left to the game alone, the run of 12-29 01:5x saw him hang still for ten seconds, then pass up through the roof and land on the
+// hall's floor, upright: the hold is a test tool, so he is kept where the case is)
+static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD heldMs)
+{
+	VECTORCH const at = { plan.walkFromX, plan.walkFromY, plan.walkFromZ };
+	DYNAMICSBLOCK *const body = me->DynPtr;
+	bool const acrossOnly = plan.holdOnCeiling && !first && heldMs < kHoldCeilingSettleMs;
+
+	if (first)
+	{
+		holdCeilingSettled = false;
+	}
+
+	if (plan.holdOnCeiling && !first && heldMs >= kHoldCeilingSettleMs && !holdCeilingSettled)
+	{
+		char line[200] = { 0 };
+
+		holdCeilingSettled = true;
+		holdCeilingY = body->Position.vy;
+		_snprintf(line, sizeof(line) - 1, "hold: he settled against the ceiling with his body at y %d, his turn's up %d; held there from now on", holdCeilingY, body->OrientMat.mat22);
+		LogString(line);
+	}
+
+	if (!first)
+	{
+		int const across = (int)sqrtf((float)(body->Position.vx - holdPutLast.vx) * (float)(body->Position.vx - holdPutLast.vx)
+			+ (float)(body->Position.vz - holdPutLast.vz) * (float)(body->Position.vz - holdPutLast.vz));
+		int const upOrDown = abs(body->Position.vy - holdPutLast.vy);
+
+		holdMovedMostAcross = across > holdMovedMostAcross ? across : holdMovedMostAcross;
+		holdMovedMostUpOrDown = upOrDown > holdMovedMostUpOrDown ? upOrDown : holdMovedMostUpOrDown;
+	}
+	else
+	{
+		holdMovedMostAcross = holdMovedMostUpOrDown = 0;
+	}
+
+	body->Position.vx = at.vx;
+	body->Position.vz = at.vz;
+	body->Position.vy = acrossOnly ? body->Position.vy : holdCeilingSettled ? holdCeilingY : at.vy;
+	holdPutLast = body->Position;
+	body->PrevPosition = body->Position;
+	body->LinVelocity.vx = body->LinVelocity.vz = 0;
+	body->LinVelocity.vy = acrossOnly ? body->LinVelocity.vy : 0;
+	body->LinImpulse.vx = body->LinImpulse.vz = 0;
+	body->LinImpulse.vy = acrossOnly ? body->LinImpulse.vy : 0;
+	status->Mvt_InputRequests.Flags.Rqst_Forward = 0;
+	status->Mvt_MotionIncrement = 0;
+
+	if (plan.holdOnCeiling)
+	{
+		body->GravityDirection.vx = 0;
+		body->GravityDirection.vy = -ONE_FIXED;   // up: in the game's numbers y grows down
+		body->GravityDirection.vz = 0;
+		body->UseStandardGravity = 0;
+		body->RequestsToStandUp = 0;
+		status->ShapeState = PMph_Crouching;
+		// the crouch held as the player's own setting reads it: with the toggle off a held crouch keeps him down; with it on a held crouch would be a press to stand up
+		// (pmove.cpp MaintainPlayerShape), so none is asked and the crouched shape alone does it
+		status->Mvt_InputRequests.Flags.Rqst_Crouch = CrouchIsToggleKey ? 0 : 1;
+	}
+}
+
+// A hold's line each second (A HOLD, above): his body, his eye, his room, what he's on and how fast he moves
+static void SayTheHold(PLAYER_STATUS const *status, STRATEGYBLOCK *me, DWORD heldMs)
+{
+	VECTORCH const eye = Global_VDB_Ptr->VDB_World;
+	DYNAMICSBLOCK const *const body = me->DynPtr;
+	VECTORCH speed = body->LinVelocity;   // (Approximate3dMagnitude takes a vector it may write)
+	char line[400] = { 0 };
+
+	_snprintf(line, sizeof(line) - 1, "hold: %lu s: his body at %d %d %d, his eye at %d %d %d, in room %s, on the %s (gravity %d %d %d, %s; his turn's up %d, under 0 upside down; topple %d, crouched %d, standing up asked %d, gravity on %d), moving at %d mm a second; the game moved him at most %d mm across and %d mm up or down before he was put back", (unsigned long)(heldMs / 1000),
+		body->Position.vx, body->Position.vy, body->Position.vz, eye.vx, eye.vy, eye.vz, (me->containingModule && me->containingModule->name) ? me->containingModule->name : "(none)",
+		kWatchSurfaceWords[SurfaceItsOn(body)], body->GravityDirection.vx, body->GravityDirection.vy, body->GravityDirection.vz, body->UseStandardGravity ? "standard" : "surface", body->OrientMat.mat22,
+		(int)body->ToppleForce, status->ShapeState == PMph_Crouching ? 1 : 0, (int)body->RequestsToStandUp, (int)body->GravityOn, Approximate3dMagnitude(&speed), holdMovedMostAcross, holdMovedMostUpOrDown);
+	holdMovedMostAcross = holdMovedMostUpOrDown = 0;
+	LogString(line);
+}
+
 // Every frame of a walk: works out when it may start, turns him to walkto= and holds the forward key, and goes through the stages of WalkStage until he has looked at lookat= and the pictures are taken.
+// A hold (above) is put and held here too.
 static void WalkHim(PLAYER_STATUS *status)
 {
 	// The run clock: the wall clock, except under -renderfixedtime, where each frame is 16 ms, so walkburst='s pictures (and the walk's own 2 and 5 seconds) are that far apart in the
@@ -12940,7 +13047,7 @@ static void WalkHim(PLAYER_STATUS *status)
 	}
 
 	VECTORCH const to = { plan.walkToX, plan.walkToY, plan.walkToZ };
-	char line[240] = { 0 };
+	char line[400] = { 0 };   // (the hold's put line with a long room name passes 240)
 
 	// looksun= with no walk: he stays where the level starts him, and is "there" at once
 	if (walkStage == kWalkWaiting && !plan.walkSaid)
@@ -12961,13 +13068,27 @@ static void WalkHim(PLAYER_STATUS *status)
 		if (!room)
 		{
 			walkStage = kWalkDone;
-			EndTheLevel("walkfrom= isn't in any of this level's rooms", kHudsonExitBadArguments);
+			EndTheLevel(plan.holdSaid ? "holdat= isn't in any of this level's rooms" : "walkfrom= isn't in any of this level's rooms", kHudsonExitBadArguments);
 			return;
 		}
 
 		me->DynPtr->Position = from;
 		me->DynPtr->PrevPosition = from;
 		me->containingModule = room;
+
+		// A HOLD: there at once, and held from this frame on
+		if (plan.holdSaid)
+		{
+			HoldHim(status, me, true, 0);
+			walkStage = kWalkThere;
+			walkStageSince = now;
+			walkSecondsLogged = 0;
+			_snprintf(line, sizeof(line) - 1, "hold: he's put at %d %d %d, in room %s, and held there%s", from.vx, from.vy, from.vz, room->name ? room->name : "(none)",
+				plan.holdOnCeiling ? (CrouchIsToggleKey ? " on the ceiling: his gravity turned up and his shape crouched (the toggle-crouch setting is on, so no crouch is held), the game's own wall-walk" : " on the ceiling: his gravity turned up and his crouch held, the game's own wall-walk") : "");
+			LogString(line);
+			return;
+		}
+
 		walkStage = kWalkWalking;
 		walkStageSince = now;
 		walkSecondsLogged = 0;
@@ -13012,6 +13133,18 @@ static void WalkHim(PLAYER_STATUS *status)
 		}
 
 		return;
+	}
+
+	// A HOLD: held again this frame, and its line once a second
+	if (plan.holdSaid)
+	{
+		HoldHim(status, me, false, now - walkStageSince);
+
+		if ((now - walkStageSince) / 1000 >= walkSecondsLogged)
+		{
+			walkSecondsLogged = (now - walkStageSince) / 1000 + 1;
+			SayTheHold(status, me, now - walkStageSince);
+		}
 	}
 
 	// There: he looks at lookat=, every frame in case anything turns him
