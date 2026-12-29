@@ -30,6 +30,8 @@ frame, the last drawing:
   the shoulder lamp ..... shoulderLamp.psh, lightLampShine; lightLampGlass on glass
  the water and the weather:
   level's water ......... waterfall.vsh, then water.vsh or lightWater.*
+  the movers, a frame ... on a level with movers, once a frame before its steps: snowCardMovers (each side, each batch
+                          of feet) > snowCardWidths; the step's flux then reads the widths it wrote
   AvPxSnowCard_Step ..... a step of water: snowCardPairs x2 > snowCardFlux > snowCardFall > snowCardTaps > snowCardDoors
                                      > snowCardLips > snowCardShed
                           a step of snow:  snowCardFall > snowCardLips > snowCardShed
@@ -200,6 +202,9 @@ Passes over pictures of the level's map, a texel a 1 m cell: the snow and the wa
 | `snowCardFall.psh` | One step of the card: the rain or snow that arrives, the snow's spread, and for water each cell's sum of what it sent and was sent. |
 | `snowCardTaps.psh` | Water sources pour and water drains take: each cell under a source gets its water for the step, each cell under a drain loses water standing above the drain's height. Drawn only on a level that has one. |
 | `snowCardDoors.psh` | Water falls through an open door's cells: the face's water goes to the cell under it, only between two cells that name each other. |
+| `snowCardMovers.psh` | The movers' slice, each frame: how much of each of four lines across a place's +x or +z side the faces of track objects and moving doors close where they stand now, a batch of feet a draw, kept line by line over the batch before. |
+| `snowCardWidths.psh` | The ways' widths this frame: the table's width of each side times what the movers leave open, the -x and -z sides read from the partner that names the place back. The step's flux reads it on a frame the movers were drawn. |
+| `waterMovers.fxh` | The movers' sums the two passes share (water_movers.h line for line): where a face's foot meets a side's lines, the near test that lets a place skip a foot, and how a side's share is read. |
 | `snowCardLips.psh` | One step over the lips: snow past a lip's hold falls off to the cell it lands on. For water the older way, still used for drops the step does not take. |
 | `snowCardShed.psh` | What each lip sheds in a step, as a flow, for the curtain to hang as thick as it. For water the older way. |
 | `snowCardRead.psh` | The picture the drawing reads: snow carried two rings under a cover's edge, whether a pool may stand in a cell, and the ghosts at a way in. |

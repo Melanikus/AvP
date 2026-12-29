@@ -1,0 +1,61 @@
+// snowCardWidths.psh: THE WAYS' WIDTHS THIS FRAME: the table's widths less what the movers close. Written 2026-12-29 for the AvP port.
+//
+// The table of neighbours says once a level how much of each side is open to its way (the ways' widths: a third, two thirds or the whole, by the lines the
+// still modules leave clear). A mover closes part of a side for as long as it stands there: snowCardMovers.psh writes, each frame, how much of each of four
+// lines across a place's +x and +z sides its faces close. Here each side's width this frame is the table's width times what the movers leave open:
+//   width now = the table's width x (1 - the side's share), the share being the mean of its four lines (water_movers.h AvPxMovers_Share).
+// The -x and -z sides are the partner's +x and +z: read there, so both ends of a pair read the one number (the partner must name this place back on its own
+// side; one that does not is a table that cannot be trusted, and the side is closed). A side with no partner (none, or a fall of its own) keeps the table's
+// width: the movers' slice is only drawn between partners. The flux pass reads this picture in place of the table's widths on a frame the movers were drawn
+// (snowCardFlux.psh Widths), laid out as the table: +x (r), -x (g), +z (b), -z (a).
+// Anything that cannot be read is closed: a line's share that is no number, or out of 0 to 1, is that line wholly closed (waterMovers.fxh MoversShare); a
+// width is never under nothing.
+
+#include "snowCard.fxh"
+#include "waterMovers.fxh"
+
+sampler2D Widths : register(s0);   // the table's widths, +x (r), -x (g), +z (b), -z (a), 0 to 1
+sampler2D SliceX : register(s1);   // the movers' slice of each place's +x side, a line a number (snowCardMovers.psh)
+sampler2D SliceZ : register(s2);   // and of its +z side
+sampler2D Next   : register(s3);   // THE TABLE OF NEIGHBOURS (snowCard.fxh)
+
+float4 Unused : register(c1);      // (nothing yet)
+
+// THE SHARE OF A -x OR -z SIDE: its partner's own +x or +z share, when the partner names this place back on that side; else the side is closed. A slot that is no
+// partner's: nothing closed (the table's width stands)
+float WidthsFromPartner(float slot, bool alongZ, float myName)
+{
+    float name = NameInSlot(slot);
+    float2 other = TexelNamed(name);
+    bool paired = SlotIsAPartner(slot) && IsNamed(name, other);
+    float4 there = AtTexel(paired ? other : float2(0.0f, 0.0f));
+    float4 back = tex2Dlod(Next, there);
+    bool namesMe = Same(alongZ ? back.b : back.r, myName);
+    float share = MoversShare(alongZ ? tex2Dlod(SliceZ, there) : tex2Dlod(SliceX, there));
+
+    return paired ? (namesMe ? share : 1.0f) : 0.0f;
+}
+
+// THE TABLE'S WIDTH OF A SIDE, read as the flux pass reads it (snowCardFlux.psh PlaceAt): a width that is no number is no way, and it is held between 0 and 1
+float WidthsTable(float width)
+{
+    return saturate(Sound(width));
+}
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 texel = floor(pixel);   // the place's texel in the tall picture
+    float4 at = AtTexel(texel);
+    float4 table = tex2Dlod(Widths, at);
+    float4 next = tex2Dlod(Next, at);
+    float myName = texel.y * kNameAcross + texel.x;
+    float4 shares;
+
+    shares.x = SlotIsAPartner(next.r) ? MoversShare(tex2Dlod(SliceX, at)) : 0.0f;
+    shares.y = WidthsFromPartner(next.g, false, myName);
+    shares.z = SlotIsAPartner(next.b) ? MoversShare(tex2Dlod(SliceZ, at)) : 0.0f;
+    shares.w = WidthsFromPartner(next.a, true, myName);
+
+    return float4(WidthsTable(table.x) * (1.0f - shares.x), WidthsTable(table.y) * (1.0f - shares.y), WidthsTable(table.z) * (1.0f - shares.z),
+                  WidthsTable(table.w) * (1.0f - shares.w));
+}

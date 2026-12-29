@@ -35,6 +35,7 @@
 
 int const kAvPxMoverMostCorners = 8;              // a face's corners at most: the level's own polygons hold eight
 int const kAvPxMoverLines = 4;                    // lines across a side, at 1/8, 3/8, 5/8 and 7/8 of its width
+int const kAvPxMoversFeetABatch = 8;              // feet the card is sent in one draw of its slice (snowCardMovers.psh kMoversFeetABatch: written out foot by foot there)
 double const kAvPxMoversFarthest = 2147483647.0;  // the world's range on any axis (its places are 32-bit whole numbers): past it a place is no place
 double const kAvPxMoversUpright = 0.05;           // a face is upright when its normal's upward share is under this (about 3 degrees from vertical)
 double const kAvPxMoversAboveWater = 100.0;       // mm: a face whose bottom is this far over the water's top still crosses (a wave reaches it)

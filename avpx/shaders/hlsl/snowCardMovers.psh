@@ -1,0 +1,81 @@
+// snowCardMovers.psh: THE MOVERS' SLICE: how much of each side between two places the movers' faces close this frame. Written 2026-12-29 for the AvP port.
+//
+// A mover (a track object, a door that changes shape) is to the water what a still module's wall is, but it moves: so it is not in the table of neighbours,
+// which is made once a level, and is drawn here every frame at the place the game has it now, in view or not. Each of its upright faces is sent as its FOOT
+// (the segment it stands on seen from above, with its top and its bottom: water_movers.h AvPxMovers_FootOf). For each place and its partner across ONE side
+// (+x or +z, as Batch.x asks), this pass writes how much of each of four lines across that side the feet close within the pair's height span
+// (waterMovers.fxh MoversLineShares, held to water_movers.h by tests/compiled_shader_rows_test.cpp). The -x and -z sides are not written: they are the
+// partner's own +x and +z sides, and snowCardWidths.psh reads them there, so both ends of a pair read the one number.
+// THE FEET COME IN BATCHES (as many as the constants hold). Each batch is one draw: it reads what the batch before wrote for this side and keeps, line by line,
+// the larger (a door's left half in one batch and its right half in the next close the whole side). The first batch reads nothing. A frame with no foot
+// still draws one batch of none, so a side a mover closed opens again when it moves away.
+// What is written for a place with no partner on that side (none, or a fall of its own: water_under_cover.h): what the batch before wrote (nothing, on the
+// first). An empty row's cell: nothing. Anything that cannot be read closes the line wholly (MoversLineShares): a bad number shuts a way, it never opens one.
+
+#include "snowCard.fxh"
+#include "waterMovers.fxh"
+
+sampler2D Depth  : register(s0);   // the water now, mm, a texel a place
+sampler2D Cells  : register(s1);   // b: the most a place holds, mm (under nothing: an empty row's cell); a: its ground's y, mm (y down)
+sampler2D Next   : register(s2);   // THE TABLE OF NEIGHBOURS (snowCard.fxh): each side's partner, +x (r), -x (g), +z (b), -z (a)
+sampler2D Before : register(s3);   // this side's slice as the batch before wrote it (read only when Batch.y is 0)
+
+float4 Batch  : register(c1);      // x: the side, 0 for +x, 1 for +z; y: 1 on a side's first batch; z: the feet in this batch; w: a cell's side, mm
+float4 Origin : register(c2);      // x, y: the world x and z, mm, of the low corner of place (0, 0) of every sheet
+
+// THE FEET, two registers each from c64: (x0, z0, x1, z1), world mm, and (top, bottom, 0, 0), world y, mm, y down (top the least)
+static const int kMoversFeetABatch = 8;   // (water_movers.h kAvPxMoversFeetABatch: the card sends no more than this a draw)
+float4 Feet[2 * kMoversFeetABatch] : register(c64);
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 texel = floor(pixel);   // the place's texel in the tall picture
+    float4 at = AtTexel(texel);
+    bool first = Batch.y > 0.5f;
+    float4 before = tex2Dlod(Before, at);
+
+    float4 kept = first ? float4(0.0f, 0.0f, 0.0f, 0.0f) : float4(MoversLineRead(before.x), MoversLineRead(before.y), MoversLineRead(before.z), MoversLineRead(before.w));   // (waterMovers.fxh: a bad number closes its line)
+
+    // THE PARTNER ON THIS SIDE: a partner's slot names it, and it names this place back (snowCard.fxh A SLOT OF THE TABLE OF NEIGHBOURS)
+    bool alongZ = Batch.x > 0.5f;
+    float4 next = tex2Dlod(Next, at);
+    float slot = alongZ ? next.b : next.r;
+    float name = NameInSlot(slot);
+    float2 other = TexelNamed(name);
+    bool paired = SlotIsAPartner(slot) && IsNamed(name, other);
+    float4 there = AtTexel(paired ? other : texel);
+
+    // THE TWO PLACES' MIDDLES IN THE WORLD, mm: a texel's row less its sheet's first row is its z on the map (snowCard.fxh THE TALL PICTURE)
+    float cellMm = Batch.w;
+    float rows = max(Tall.x, 1.0f);
+    float2 mine = float2(texel.x, texel.y - floor((texel.y + 0.5f) / rows) * rows);
+    float2 theirs = float2(other.x, other.y - floor((other.y + 0.5f) / rows) * rows);
+    float2 a = Origin.xy + (mine + 0.5f) * cellMm, b = Origin.xy + (theirs + 0.5f) * cellMm;
+
+    // THE PAIR'S HEIGHT SPAN: from the higher water's top down to the lower floor (y down: water_movers.h AvPxMovers_PairSpan)
+    float4 cellsMine = tex2Dlod(Cells, at), cellsTheirs = tex2Dlod(Cells, there);
+    float depthMine = tex2Dlod(Depth, at).r, depthTheirs = tex2Dlod(Depth, there).r;
+    // (a ground that is no number makes a span that is none, which MoversLineShares reads as every line closed for a foot near the pair: a number past the
+    // world's range stands in for it here, so both readings of what a card does with a none in a max or a min come to the same)
+    bool grounds = MoversSound(cellsMine.a) && MoversSound(cellsTheirs.a);
+    float floorY = grounds ? max(cellsMine.a, cellsTheirs.a) : 2.0f * kMoversFarthest;
+    float waterTopY = grounds ? min(cellsMine.a - max(Sound(depthMine), 0.0f), cellsTheirs.a - max(Sound(depthTheirs), 0.0f)) : 2.0f * kMoversFarthest;
+
+    // (a count that is no number is none; never more than the constants hold)
+    float count = (Batch.z >= 0.0f && Batch.z <= (float)kMoversFeetABatch) ? Batch.z : 0.0f;
+    float4 shares = kept;
+
+    // (each foot by its own registers: the game's compiler cannot pick a pixel shader's register by a number worked out while it runs, so the batch is written
+    // out foot by foot. Most places lie far from every foot, and for those only the near test is run)
+    [unroll] for (int i = 0; i < kMoversFeetABatch; i++)
+    {
+        [branch] if ((float)i < count && MoversNear(Feet[2 * i], a, b, cellMm))
+        {
+            shares = max(shares, MoversLineShares(Feet[2 * i], Feet[2 * i + 1].xy, a, b, cellMm, floorY, waterTopY));
+        }
+    }
+
+    bool real = cellsMine.b >= 0.0f;   // (an empty row's cell holds nothing and is no place)
+
+    return real ? (paired ? shares : kept) : float4(0.0f, 0.0f, 0.0f, 0.0f);
+}

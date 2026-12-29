@@ -83,4 +83,32 @@ float4 MoversLineShares(float4 foot, float2 heights, float2 a, float2 b, float w
     return shares;
 }
 
+// WHETHER A FOOT CAN CLOSE ANY OF A SIDE'S LINES AT ALL: whether the box round the foot, seen from above, meets the box round the side's four lines (the
+// segment from a to b, half the side's width either way, and a millimetre more). A foot outside it meets no line, so MoversLineShares gives it nothing on
+// every line: the card skips its sums. A foot or a place that cannot be read is NEAR, so MoversLineShares closes every line for it, as it must. (Not in
+// water_movers.h: it only saves the card work, and tests/compiled_shader_rows_test.cpp holds the pass with it to the header's sums, near feet and far)
+bool MoversNear(float4 foot, float2 a, float2 b, float width)
+{
+    bool sound = MoversSound(foot.x) && MoversSound(foot.y) && MoversSound(foot.z) && MoversSound(foot.w) && MoversSound(a.x) && MoversSound(a.y)
+        && MoversSound(b.x) && MoversSound(b.y) && MoversSound(width);
+    float reach = 0.5f * abs(width) + 1.0f;
+    float2 low = min(a, b) - reach, high = max(a, b) + reach;
+    float2 footLow = min(foot.xy, foot.zw), footHigh = max(foot.xy, foot.zw);
+    bool apart = footHigh.x < low.x || footLow.x > high.x || footHigh.y < low.y || footLow.y > high.y;
+
+    return !sound || !apart;
+}
+
+// A LINE'S SHARE AS IT IS READ BACK FROM A PICTURE: 0 to 1; one that is no number, under nothing or over the whole is the line closed. THE SHARE OF A SIDE:
+// the mean of its four lines so read. water_movers.h AvPxMovers_Share (told by range: snowSound.fxh says why a number that is none is never asked "less than")
+float MoversLineRead(float share)
+{
+    return (share >= 0.0f && share <= 1.0f) ? share : 1.0f;
+}
+
+float MoversShare(float4 lines)
+{
+    return (MoversLineRead(lines.x) + MoversLineRead(lines.y) + MoversLineRead(lines.z) + MoversLineRead(lines.w)) * 0.25f;
+}
+
 #endif
