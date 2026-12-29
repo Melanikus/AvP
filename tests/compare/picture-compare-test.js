@@ -284,6 +284,108 @@ function decodeFile(file) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------------------------
+// THE FAR PIXELS AND THEIR LARGEST PATCH: the pixels more than 8 apart in some colour (the red ones of the difference picture), their share of the
+// picture, and the largest patch of them that touch by a side (never by a corner alone, never from one row's end to the next row's start), with its box.
+// A line of its own after "how far": every line the tool said before is as it was
+
+{
+  const folder = kit.make('patches');
+  const base = pattern(64, 48, 3);
+  const a = save(folder, 'a.png', png(base));
+  const out = nodePath.join(folder, 'out');
+  // a colour moved by "by" without wrapping round 256, so the difference is exactly "by"
+  const moved = (value, by) => (value + by <= 255 ? value + by : value - by);
+  const change = (picture, x, y, by) => {
+    const was = pixelOf(base, x, y);
+    setPixel(picture, x, y, [moved(was[0], by), was[1], was[2]]);
+  };
+
+  // two patches of known sizes, 5 x 4 and 3 x 3, and one pixel that touches the second only by its corner
+  let changed = copyOf(base);
+
+  for (let y = 5; y <= 8; y++) {
+    for (let x = 5; x <= 9; x++) {
+      change(changed, x, y, 40);
+    }
+  }
+
+  for (let y = 30; y <= 32; y++) {
+    for (let x = 30; x <= 32; x++) {
+      change(changed, x, y, 40);
+    }
+  }
+
+  change(changed, 33, 33, 40);
+  let result = kit.run('picture-compare.js', [a, save(folder, 'two-patches.png', png(changed)), '--out', out]);
+  check('two patches of 20 and 9 far pixels and one touching by a corner: 30 far, the largest patch 20 in the box x 5-9 y 5-8, 3 patches',
+    /\n  far pixels \(more than 8 apart in a colour\): 30 of 3072, a share of 0\.009766; the largest patch of them that touch by a side: 20 pixels, box x 5-9 y 5-8 \(3 patches in all\)/.test(result.out), say(result));
+  check('  and every line the tool said before is as it was', /: 30 of 3072 pixels differ, largest difference 40, box x 5-33 y 5-33;/.test(result.out) && /33-128: 30,/.test(result.out), say(result));
+
+  let report = null;
+
+  try {
+    report = JSON.parse(fs.readFileSync(nodePath.join(out, 'picture-compare-report.json'), 'utf8'));
+  } catch (error) {
+    report = null;
+  }
+
+  const row = report && report.rows ? report.rows[0] : null;
+  check('  the JSON report has the far pixels, the largest patch with its box, and the patches', row && row.far === 30 && row.patches === 3 && row.largestPatch && row.largestPatch.pixels === 20
+    && JSON.stringify(row.largestPatch.box) === JSON.stringify({ left: 5, right: 9, top: 5, bottom: 8 }), JSON.stringify(row && { far: row.far, patches: row.patches, largestPatch: row.largestPatch }));
+
+  // a field of lone speckles: every other pixel of a 20 x 20 square, each touching the others by its corners alone
+  changed = copyOf(base);
+
+  for (let y = 10; y < 30; y++) {
+    for (let x = 10; x < 30; x++) {
+      if ((x + y) % 2 === 0) {
+        change(changed, x, y, 40);
+      }
+    }
+  }
+
+  result = kit.run('picture-compare.js', [a, save(folder, 'speckles.png', png(changed))]);
+  check('a field of 200 speckles touching by their corners alone: no patch over 1, 200 patches', /far pixels \(more than 8 apart in a colour\): 200 of 3072, a share of 0\.065104; the largest patch of them that touch by a side: 1 pixels, box x \d+-\d+ y \d+-\d+ \(200 patches in all\)/.test(result.out), say(result));
+
+  // the edges of the picture: the last pixel of a row and the first of the next are not side by side
+  changed = copyOf(base);
+  change(changed, 63, 10, 40);
+  change(changed, 0, 11, 40);
+  result = kit.run('picture-compare.js', [a, save(folder, 'row-ends.png', png(changed))]);
+  check('a row\'s last pixel and the next row\'s first are two patches, not one', /far pixels \(more than 8 apart in a colour\): 2 of 3072, a share of 0\.000651; the largest patch of them that touch by a side: 1 pixels, box x \d+-\d+ y \d+-\d+ \(2 patches in all\)/.test(result.out), say(result));
+
+  // and along the picture's own edges: the top row and the left column, one patch through the corner
+  changed = copyOf(base);
+
+  for (let x = 0; x < 64; x++) {
+    change(changed, x, 0, 40);
+  }
+
+  for (let y = 1; y < 48; y++) {
+    change(changed, 0, y, 40);
+  }
+
+  result = kit.run('picture-compare.js', [a, save(folder, 'edges.png', png(changed))]);
+  check('the top row and the left column: one patch of 111 along the picture\'s edges, box x 0-63 y 0-47', /: 111 pixels, box x 0-63 y 0-47 \(1 patches in all\)/.test(result.out), say(result));
+
+  // near pixels are no far ones: a block moved by 8 has none, and no patch
+  changed = copyOf(base);
+
+  for (let y = 40; y < 44; y++) {
+    for (let x = 40; x < 44; x++) {
+      change(changed, x, y, 8);
+    }
+  }
+
+  result = kit.run('picture-compare.js', [a, save(folder, 'near.png', png(changed))]);
+  check('a block moved by 8 (yellow, not red): 0 far pixels and no patch', /: 16 of 3072 pixels differ, largest difference 8,/.test(result.out) && /\n  far pixels \(more than 8 apart in a colour\): 0 of 3072; no patch/.test(result.out), say(result));
+
+  // two equal pictures say no far line at all, as before
+  result = kit.run('picture-compare.js', [a, save(folder, 'equal.png', png(base))]);
+  check('two equal pictures: the one line they said before, and no far line', /0 of 3072 pixels differ/.test(result.out) && !/far pixels/.test(result.out), say(result));
+}
+
+// ------------------------------------------------------------------------------------------------------------------------------------------
 // SETS OF SCREENS
 
 {
