@@ -1224,7 +1224,7 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 
 		if (!areas.empty())
 		{
-			std::vector<double>::iterator const middle = areas.begin() + (ptrdiff_t)((areas.size() - 1) / 2);
+			const std::vector<double>::iterator middle = areas.begin() + (ptrdiff_t)((areas.size() - 1) / 2);
 
 			std::nth_element(areas.begin(), middle, areas.end());
 			made->medianArea = *middle;
