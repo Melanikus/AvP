@@ -1037,9 +1037,6 @@ static void TestTheLoadersAsk()
 	Check(Has(savegame, "if(sbPtr && sbPtr != Player->ObStrategyBlock)"), "a save can't take the player's block away");
 }
 
-// Added 2026-11-09 by Melanikus for the AvP port (#86): a load from an empty slot ends its request, so it doesn't wait (reading the save
-// folder every frame) for the next save made there and load that unasked, as the 1999 code did. LoadSavedGame needs the whole game, so
-// it's read as text.
 // WHAT A REAL SAVE HOLDS IS NO REFUSAL (save_checks.h Save_NoteLeftAsItWas): a sound handle with no sound playing (saved as a bare header) and an alien or a
 // facehugger that has not yet made a curve (a curve length of 0, as each starts) are left as they were and counted under their own words, so a save the
 // game made reads "no values refused"; one hostile value (a curve of negative length, which no save of the game holds) shows as one refused
@@ -1071,6 +1068,9 @@ static void TestLeftAsTheyWere()
 		"SOURCE: the alien's and the facehugger's loaders ask Save_CurveIsMadeAgain, and count a curve themselves no more");
 }
 
+// Added 2026-11-09 by Melanikus for the AvP port (#86): a load from an empty slot ends its request, so it doesn't wait (reading the save
+// folder every frame) for the next save made there and load that unasked, as the 1999 code did. LoadSavedGame needs the whole game, so
+// it's read as text.
 static void TestAnEmptySlot()
 {
 	std::string const saves = ReadSourceFile("avpx/game/levels/savegame.cpp");
