@@ -260,16 +260,16 @@ int main()
 		{
 			// 7. what a level may hold that is no face; and a face over the whole map, cut like any other
 			std::vector<AvPxPlacesFace> faces = { Flat(1000, 1000, 2000, 2000, 0) };
-			AvPxPlacesFace noNumber = Flat(0, 0, 500, 500, 0), notWhole = Flat(0, 0, 500, 500, 0), far = Flat(0, 0, 500, 500, 0), tooMany;
+			AvPxPlacesFace noNumber = Flat(0, 0, 500, 500, 0), notWhole = Flat(0, 0, 500, 500, 0), pastTheGuard = Flat(0, 0, 500, 500, 0), tooMany;
 
 			noNumber.y[2] = NAN;
 			notWhole.x[1] = 500.5;
-			far.x[1] = (double)kAvPxPlacesFarthest + 1000.0;
-			far.x[2] = (double)kAvPxPlacesFarthest + 1000.0;
+			pastTheGuard.x[1] = (double)kAvPxPlacesFarthest + 1000.0;
+			pastTheGuard.x[2] = (double)kAvPxPlacesFarthest + 1000.0;
 			tooMany.corners = kAvPxPlacesCorners + 1;
 			faces.push_back(noNumber);
 			faces.push_back(notWhole);
-			faces.push_back(far);
+			faces.push_back(pastTheGuard);
 			faces.push_back(Face({ 0, 0, 0, 500, 0, 500, 1000, 0, 1000 }));                    // no area seen from above: three corners on one line
 			faces.push_back(Face({ 0, 0, 0, 1000, 0, 800, 1000, 0, 0, 0, 0, 400 }));          // corners out of order: a bow tie, its two halves of unequal size (a bow tie of equal halves has no area)
 			faces.push_back(tooMany);
@@ -578,24 +578,45 @@ int main()
 		// THE WORK, COUNTED FIRST: three walls across one cell; 1 + 2 x 3 x 4 / 6 + 3 = 8 part-cuts at most and (7 parts of 7 edges)^2 = 2401 edge pairs at
 		// most; taken: 1 + 1 + 2 + 3 part-cuts and the 6 pairs of the 4 parts' 4 edges each, 96
 		AvPxFieldMade const three = field(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 250, 1000, 250, 0, -3000), upright(0, 500, 1000, 500, 0, -3000), upright(0, 750, 1000, 750, 0, -3000) }), plenty);
-		Check(three.places.size() == 4 && three.parts.size() == 4 && three.work == 2409 && three.workDone == 103, "the work counted first: three feet on one piece, 2409 steps at most, 103 taken; 4 parts, 4 places");
+		Check(three.places.size() == 4 && three.parts.size() == 4 && three.work == 2439 && three.workDone == 133, "the work counted first: three feet on one piece, 2409 steps at most for the cut and the join and 30 for the finding (2 x 1 piece x 3 walls x (1 cover + 1 + 3 walls)), 133 taken (103 and the finding's 30); 4 parts, 4 places");
 
 		// THE FLOORS' GUARD HOLDS THE WALLS AND THE COVERS TOO (kAvPxPlacesFarthest from the map's origin): a wall face and a ceiling face with a corner of 1e300, then
 		// each with a corner a millimetre past the guard, are refused alone and counted, and the field is made without them; at the guard itself they are taken
 		{
-			double const far = (double)kAvPxPlacesFarthest;
+			double const guard = (double)kAvPxPlacesFarthest;
 			Walled hugeOnes = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { wall({ 0, 0, 500, 1000, 0, 500, 1000, -3000, 500, 1e300, -3000, 500 }, false) },
 				{ Face({ 0, -3000, 0, 1000, -3000, 0, 1000, -3000, 1000, 0, -3000, 1e300 }) });
 			AvPxFieldMade const huge = field(hugeOnes, plenty);
 			Check(huge.wallsRefused == 1 && huge.facesRefused == 1 && huge.places.size() == 1, "a wall face and a ceiling face each with a corner of 1e300: both refused alone and counted, the floor one place without them");
 
-			Walled pastOnes = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { wall({ 0, 0, 500, 1000, 0, 500, 1000, -3000, 500, far + 1.0, -3000, 500 }, false) },
-				{ Face({ 0, -3000, 0, 1000, -3000, 0, 1000, -3000, 1000, 0, -3000, far + 1.0 }) });
-			Walled atOnes = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { wall({ 0, 0, 500, 1000, 0, 500, 1000, -3000, 500, far, -3000, 500 }, false) },
-				{ Face({ 0, -3000, 0, 1000, -3000, 0, 1000, -3000, 1000, 0, -3000, far }) });
+			Walled pastOnes = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { wall({ 0, 0, 500, 1000, 0, 500, 1000, -3000, 500, guard + 1.0, -3000, 500 }, false) },
+				{ Face({ 0, -3000, 0, 1000, -3000, 0, 1000, -3000, 1000, 0, -3000, guard + 1.0 }) });
+			Walled atOnes = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { wall({ 0, 0, 500, 1000, 0, 500, 1000, -3000, 500, guard, -3000, 500 }, false) },
+				{ Face({ 0, -3000, 0, 1000, -3000, 0, 1000, -3000, 1000, 0, -3000, guard }) });
 			AvPxFieldMade const past = field(pastOnes, plenty), at = field(atOnes, plenty);
 			Check(past.wallsRefused == 1 && past.facesRefused == 1 && at.wallsRefused == 0 && at.facesRefused == 0,
 				"a corner a millimetre past the floors' guard: the wall and the ceiling refused; at the guard itself: both taken");
+		}
+
+		// THE FINDING IS COUNTED BEFORE IT RUNS: a cell whose list names a hundred walls and a hundred covers, none over its floor (so the cut and the join cost next to
+		// nothing), is refused for its work BEFORE any foot is looked for (workDone 0: the finding counts its own steps as it runs); with room in the budget the same
+		// level is made, and its finding's steps are counted
+		{
+			std::vector<AvPxWallFace> beside;
+			std::vector<AvPxPlacesFace> covers;
+
+			for (int k = 0; k < 100; k++)
+			{
+				beside.push_back(upright(600.0 + 3.0 * k, 0, 600.0 + 3.0 * k, 1000, 0, -3000));
+				covers.push_back(Flat(600, 0, 1000, 1000, -3000.0 - 10.0 * k));
+			}
+
+			Walled const crowded = make(1, 1, { Flat(0, 0, 500, 1000, 0) }, beside, covers);
+			AvPxFieldMade const refused = field(crowded, 30000LL), madeAnyway = field(crowded, plenty);
+			Check(refused.refusedForWork && refused.workDone == 0 && refused.places.empty() && refused.work > 30000LL,
+				"a cell naming a hundred walls and a hundred covers, none over its floor: refused for the finding's work before any foot is looked for (no step taken)");
+			Check(!madeAnyway.refusedForWork && madeAnyway.places.size() == 1 && madeAnyway.workDone >= 100 && madeAnyway.workDone <= madeAnyway.work,
+				"the same level with room in the budget: made (one place), the finding's steps counted, never more than the work counted first");
 		}
 
 		// THE GUARD'S ONE ROW: sixty walls crossing one floor in one cell, every way: the cut and the join counted first, past the budget, and nothing cut
@@ -609,8 +630,8 @@ int main()
 		}
 
 		AvPxFieldMade const hurt = field(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, star), 1000000LL);
-		Check(hurt.refusedForWork && hurt.places.empty() && hurt.parts.empty() && hurt.work > 1000000LL && hurt.workDone == 0,
-			"sixty walls crossing one floor in one cell: the work counted before any cut passes the budget, and nothing is made or cut");
+		Check(hurt.refusedForWork && hurt.places.empty() && hurt.parts.empty() && hurt.work > 1000000LL && hurt.workDone == 3720,
+			"sixty walls crossing one floor in one cell: the work counted before any cut passes the budget, and nothing is made or cut (the steps taken are the count's own finding, 60 + 60 + 60 x 60: no part cut)");
 	}
 
 	printf("what is not a map\n");

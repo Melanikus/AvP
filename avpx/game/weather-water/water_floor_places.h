@@ -1466,8 +1466,11 @@ static_assert(kAvPxWallAlongEdge == kAvPxPlacesRoundingFromAbove, "a wall on an 
 // THE WORK IS COUNTED BEFORE ANY CUT, in steps, and held to the budget the caller gives (the loader's one bound of work): past it NOTHING is made (false,
 // refusedForWork, the work said). The cut of a piece by k feet asks at most 1 + (k - 1) k (k + 1) / 6 + k parts in turn (the i-th foot meets at most
 // i (i + 1) / 2 + 1 parts: the most k lines make of a convex piece); the join asks every two edges of a cell's parts, at most E x E for E the sum over the
-// cell's pieces of (k x (k + 1) / 2 + 1) parts of at most (corners + k) edges. workDone counts the steps taken: never more. The finding of which feet are over
-// which piece is bounded by the cells' lists (water_map_near.h), as the places' maker is, and is not in the work.
+// cell's pieces of (k x (k + 1) / 2 + 1) parts of at most (corners + k) edges. FIRST OF ALL, before any foot is looked for, THE FINDING itself is counted from the
+// cells' lists alone: each piece of a cell asks every wall of the cell (where its foot is against the piece), every floor or ceiling face of the cell for each
+// wall (what covers it), and every two walls over it (the stacks), and the finding runs twice (in the count of the cut and in the making): at most
+// 2 x pieces x walls x (covers + 1 + walls) steps a cell; past the budget there, nothing is looked for. workDone counts the steps taken, the finding's too:
+// never more.
 //
 // A LEVEL IS OUTSIDE INPUT (Tao 3): a floor face refused by the places' maker, a wall face with no foot, a floor or ceiling face with a corner that is no number
 // or too few or too many corners, and a wall or a floor or ceiling face with a corner past the floors' own arithmetic guard (kAvPxPlacesFarthest from the map's
@@ -1673,6 +1676,7 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 		out->over.clear();
 		out->cutting.clear();
 		out->alongSide.clear();
+		made->workDone += (long long)wallsHere.size();   // (each wall against the piece)
 
 		for (int w : wallsHere)
 		{
@@ -1697,6 +1701,8 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 			// face are planes, so each "lies between" is two straight lines in the stretch's place: its part is exact
 			double const span = sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
 			std::vector<std::pair<double, double> > covered;
+
+			made->workDone += (long long)flatHere.size();   // (each cover against this wall's stretch)
 
 			for (int g : flatHere)
 			{
@@ -1793,6 +1799,8 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 		// a stack hangs by its lowest foot, is as tall as from it to its highest top, and cuts by the floating-wall rule
 		AvPxPlacesSets stacks(candidates.size());
 
+		made->workDone += (long long)(candidates.size() * candidates.size());   // (every two walls over the piece)
+
 		for (size_t i = 0; i < candidates.size(); i++)
 		{
 			for (size_t j = i + 1; j < candidates.size(); j++)
@@ -1841,8 +1849,25 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 	AvPxWallPiece piece;
 	size_t const cells = nearFaces.size();
 
-	// THE WORK, COUNTED BEFORE ANY CUT (above): in doubles, so no sum of a level built to hurt can wrap; held as whole steps to a bound past any budget
+	// THE WORK, COUNTED BEFORE ANY CUT (above): in doubles, so no sum of a level built to hurt can wrap; held as whole steps to a bound past any budget.
+	// THE FINDING FIRST, from the lists' own sizes, before any foot is looked for
 	double work = 0.0, partsAtMost = 0.0;
+
+	for (size_t c = 0; c < cells && work <= (double)workBudget; c++)
+	{
+		listsOf(c, &here, &wallsHere, &flatHere);
+
+		double const pieces = (double)here.size(), w = (double)wallsHere.size();
+
+		work += 2.0 * pieces * w * ((double)flatHere.size() + 1.0 + w);
+	}
+
+	if (work > (double)workBudget)
+	{
+		made->work = work < 4.0e18 ? (long long)work : 4000000000000000000LL;
+		made->refusedForWork = true;
+		return false;   // (nothing looked for: workDone is 0)
+	}
 
 	for (size_t c = 0; c < cells && work <= (double)workBudget; c++)
 	{
