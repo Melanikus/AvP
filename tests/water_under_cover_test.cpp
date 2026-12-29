@@ -1217,7 +1217,7 @@ int main()
 		Check(map.find("\t\tif (AvPxCardFloors_Asked())\n\t\t{\n\t\t\tTellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);\n\t\t}") != std::string::npos
 			&& map.find("\t\tTellFloors(polygons, buckets, nothingUnder, firstFaceY, m, uneven, limit, has1, second, links);\n\n\t\tunderCover.made") == std::string::npos,
 			"SOURCE: the floors' sheets are laid and kept only when they are asked (-rendercardfloors): every reader asks the word first, so without it they were work and memory "
-			"for their start line alone (about 300 B a cell)");
+			"for their start line alone (their plain lists: 336 B a cell, measured)");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
