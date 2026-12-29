@@ -151,6 +151,11 @@ namespace
 		IDirect3DTexture9 *moversX[2] = {}, *moversZ[2] = {};
 		int moversXNow = 0, moversZNow = 0;   // which of each side's two holds its slice now
 		IDirect3DTexture9 *moverWidths = nullptr;
+		// A WAY THAT NARROWS WHILE THE WATER RUNS (water_step.h): the step reads its kept flow over the widths the LAST step sent through, so those are kept
+		// whole: a second picture of this frame's widths (the widths pass draws into whichever of the two the last step did not read), and which picture the
+		// last step read (the table's or one of the two; none after a start: then this step's)
+		IDirect3DTexture9 *moverWidthsOther = nullptr;
+		IDirect3DTexture9 *widthsSent = nullptr;
 		bool moversDrawn = false;             // the slice and the widths were drawn this frame: the flux reads moverWidths
 		bool moversSaidOff = false, moversSaidMade = false, moversSaidFailed = false;   // the log has said why the movers hold no water, that they do, or that a draw failed (each once)
 		// THE FLOW THE DRAWING READS (snowCardFlow.psh), on the card alone, made each frame after the steps from the flux of the last step: each cell's net
@@ -199,6 +204,8 @@ namespace
 		c.flowMade = false;
 		for (int f = 0; f < 2; f++) { if (c.moversX[f]) { c.moversX[f]->Release(); c.moversX[f] = nullptr; } if (c.moversZ[f]) { c.moversZ[f]->Release(); c.moversZ[f] = nullptr; } }
 		if (c.moverWidths) { c.moverWidths->Release(); c.moverWidths = nullptr; }
+		if (c.moverWidthsOther) { c.moverWidthsOther->Release(); c.moverWidthsOther = nullptr; }
+		c.widthsSent = nullptr;   // (the flux begins at rest after this: nothing is kept to read over them)
 		c.moversXNow = c.moversZNow = 0;
 		c.moversDrawn = false;
 		for (int f = 0; f < 2; f++) { if (c.waves[f]) { c.waves[f]->Release(); c.waves[f] = nullptr; } }
@@ -891,12 +898,14 @@ namespace
 			}
 
 			card.moverWidths = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
+			card.moverWidthsOther = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
 			card.moversXNow = card.moversZNow = 0;
 
-			if (!card.moversX[0] || !card.moversX[1] || !card.moversZ[0] || !card.moversZ[1] || !card.moverWidths)
+			if (!card.moversX[0] || !card.moversX[1] || !card.moversZ[0] || !card.moversZ[1] || !card.moverWidths || !card.moverWidthsOther)
 			{
 				for (int f = 0; f < 2; f++) { if (card.moversX[f]) { card.moversX[f]->Release(); card.moversX[f] = nullptr; } if (card.moversZ[f]) { card.moversZ[f]->Release(); card.moversZ[f] = nullptr; } }
 				if (card.moverWidths) { card.moverWidths->Release(); card.moverWidths = nullptr; }
+				if (card.moverWidthsOther) { card.moverWidthsOther->Release(); card.moverWidthsOther = nullptr; }
 
 				if (!card.moversSaidOff)
 				{
@@ -939,6 +948,13 @@ namespace
 		}
 
 		float const widthsNumbers[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+		// (never over the widths the last step read: the next step reads its kept flow over them)
+		if (card.widthsSent == card.moverWidths)
+		{
+			std::swap(card.moverWidths, card.moverWidthsOther);
+		}
+
 		drawn = drawn && Pass(d3d.snowCardWidthsEffect, card.moverWidths, { { 0, card.widths }, { 1, card.moversX[card.moversXNow] }, { 2, card.moversZ[card.moversZNow] }, { 3, card.next } }, 1,
 			widthsNumbers, 1);
 
@@ -964,12 +980,20 @@ namespace
 		// (c1: 0 the flows or 1 the kinds, the pipe's limit). Then the step itself writes the new sends over the last step's: it reads the pairs' pictures, not the flux
 		float const flows[4] = { 0.0f, inputs.stepUp, 0.0f, 0.0f }, theKinds[4] = { 1.0f, inputs.stepUp, 0.0f, 0.0f };
 
+		// the ways' widths: this step's (the table's, or on a frame the movers were drawn the table's less what they close), the ones the last step sent through
+		// (the kept flow is read over them), and the table's own (a side narrower than it is a gap a mover narrows: snowCardFlux.psh)
+		IDirect3DTexture9 *const widthsNow = card.moversDrawn ? card.moverWidths : card.widths;
+		IDirect3DTexture9 *const widthsSent = card.widthsSent ? card.widthsSent : widthsNow;
+
 		if (!Pass(d3d.snowCardPairsEffect, card.pairs, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, flows, 1)
 			|| !Pass(d3d.snowCardPairsEffect, card.kinds, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, theKinds, 1)
-			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.moversDrawn ? card.moverWidths : card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))
+			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, widthsNow }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds }, { 6, widthsSent },
+				{ 7, card.widths } }, 1, flow, 2))
 		{
 			return false;
 		}
+
+		card.widthsSent = widthsNow;
 
 		if (!Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux }, { 3, card.next }, { 4, card.landings } }, 1, fall, 2))
 		{
