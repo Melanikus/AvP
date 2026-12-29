@@ -38,6 +38,7 @@
 #include <stdint.h>
 
 #include <algorithm>
+#include <array>
 #include <utility>
 #include <vector>
 
@@ -539,6 +540,156 @@ inline bool AvPxPlaces_EdgeInSquare(AvPxPlacesEdge const &e, double x0, double z
 	return (dx == 0.0 && dz == 0.0) ? true : hi > lo;
 }
 
+// TWO EDGES SEEN FROM ABOVE, side by side: the stretch of the first that the second lies along (its length, mm), how far apart the two lines are at its two ends
+// (mm, seen from above), the step between them there (mm, the larger of the two ends), and the angle between them (degrees). length 0 when they do not lie
+// along one another at all (or one has no length seen from above)
+struct AvPxPlacesBeside
+{
+	double length = 0.0, apartLow = 0.0, apartHigh = 0.0, step = 0.0, angle = 0.0;
+	double midX = 0.0, midZ = 0.0;   // the stretch's middle seen from above
+};
+
+inline AvPxPlacesBeside AvPxPlaces_Beside(double ax0, double ay0, double az0, double ax1, double ay1, double az1, double bx0, double by0, double bz0, double bx1, double by1, double bz1)
+{
+	AvPxPlacesBeside b;
+	double const lenA = sqrt((ax1 - ax0) * (ax1 - ax0) + (az1 - az0) * (az1 - az0)), lenB = sqrt((bx1 - bx0) * (bx1 - bx0) + (bz1 - bz0) * (bz1 - bz0));
+
+	if (!(lenA > 0.0) || !(lenB > 0.0))
+	{
+		return b;
+	}
+
+	double const ux = (ax1 - ax0) / lenA, uz = (az1 - az0) / lenA, vx = (bx1 - bx0) / lenB, vz = (bz1 - bz0) / lenB;
+	double const t0 = (bx0 - ax0) * ux + (bz0 - az0) * uz, t1 = (bx1 - ax0) * ux + (bz1 - az0) * uz;
+	double const s0 = std::max(0.0, std::min(t0, t1)), s1 = std::min(lenA, std::max(t0, t1));
+
+	if (!(s1 > s0))
+	{
+		return b;
+	}
+
+	// the stretch's two ends on the first edge, how far each is from the second edge's line, and the second edge's own height across from each
+	double apart[2], step = 0.0;
+
+	for (int k = 0; k < 2; k++)
+	{
+		double const s = k == 0 ? s0 : s1, px = ax0 + s * ux, pz = az0 + s * uz, py = ay0 + (ay1 - ay0) * (s / lenA);
+		double const along = (px - bx0) * vx + (pz - bz0) * vz, qy = by0 + (by1 - by0) * std::max(0.0, std::min(1.0, along / lenB));
+
+		apart[k] = fabs((px - bx0) * vz - (pz - bz0) * vx);
+		step = std::max(step, fabs(py - qy));
+	}
+
+	b.length = s1 - s0;
+	b.apartLow = apart[0];
+	b.apartHigh = apart[1];
+	b.step = step;
+	b.angle = acos(std::min(1.0, fabs(ux * vx + uz * vz))) * (180.0 / 3.14159265358979323846);
+	b.midX = ax0 + 0.5 * (s0 + s1) * ux;
+	b.midZ = az0 + 0.5 * (s0 + s1) * uz;
+	return b;
+}
+
+// ---- ONE LINE WITHIN ROUNDING (the third way of telling the same ground, counted beside the exact two) ----
+//
+// Two edges lie on one line when, over the stretch they share, their lines are no further apart than rounding to the level's unit can make them. The sum: a
+// corner told in whole millimetres stands up to half a unit off its true place each way, so seen from above its true place is within the root of a half
+// (0.7072 mm) of it, and two edges cut from ONE true line can stand the root of 2 units apart there: 1.4143 mm. In space, each corner within the root of three
+// quarters (0.8661 mm), the two edges up to the root of 3 apart: 1.7321 mm. No other nearness is taken: a seam a few millimetres off is a slip of the level's
+// maker, not rounding, and no rule of lines joins it.
+double const kAvPxPlacesRoundingFromAbove = 1.4143;   // mm: the root of 2 (the sum above)
+double const kAvPxPlacesRoundingInSpace = 1.7321;     // mm: the root of 3
+
+// TWO EDGES IN SPACE, side by side: the stretch of the first that the second lies along (mm, in space) and how far apart the two lines are at its two ends (mm,
+// in space). length 0 when they share no stretch, or one has no length
+inline AvPxPlacesBeside AvPxPlaces_BesideInSpace(double ax0, double ay0, double az0, double ax1, double ay1, double az1, double bx0, double by0, double bz0, double bx1, double by1, double bz1)
+{
+	AvPxPlacesBeside b;
+	double const ax = ax1 - ax0, ay = ay1 - ay0, az = az1 - az0, bx = bx1 - bx0, by = by1 - by0, bz = bz1 - bz0;
+	double const lenA = sqrt(ax * ax + ay * ay + az * az), lenB = sqrt(bx * bx + by * by + bz * bz);
+
+	if (!(lenA > 0.0) || !(lenB > 0.0))
+	{
+		return b;
+	}
+
+	double const ux = ax / lenA, uy = ay / lenA, uz = az / lenA, vx = bx / lenB, vy = by / lenB, vz = bz / lenB;
+	double const t0 = (bx0 - ax0) * ux + (by0 - ay0) * uy + (bz0 - az0) * uz, t1 = (bx1 - ax0) * ux + (by1 - ay0) * uy + (bz1 - az0) * uz;
+	double const s0 = std::max(0.0, std::min(t0, t1)), s1 = std::min(lenA, std::max(t0, t1));
+
+	if (!(s1 > s0))
+	{
+		return b;
+	}
+
+	double apart[2];
+
+	for (int k = 0; k < 2; k++)
+	{
+		double const s = k == 0 ? s0 : s1, px = ax0 + s * ux - bx0, py = ay0 + s * uy - by0, pz = az0 + s * uz - bz0;
+		double const cx = py * vz - pz * vy, cy = pz * vx - px * vz, cz = px * vy - py * vx;
+
+		apart[k] = sqrt(cx * cx + cy * cy + cz * cz);
+	}
+
+	b.length = s1 - s0;
+	b.apartLow = apart[0];
+	b.apartHigh = apart[1];
+	b.angle = acos(std::min(1.0, fabs(ux * vx + uy * vy + uz * vz))) * (180.0 / 3.14159265358979323846);
+	return b;
+}
+
+// WHETHER TWO EDGES (each from (x0, y0, z0) to (x1, y1, z1)) LIE ON ONE LINE WITHIN ROUNDING: rule (i), in space within the root of 3 at both ends of a stretch
+// more than the unit long; or rule (ii), seen from above within the root of 2 at both ends of a stretch more than the unit long, with a step of `step` at most
+inline bool AvPxPlaces_OneLineWithinRounding(double const a[6], double const b[6], double step)
+{
+	AvPxPlacesBeside const inSpace = AvPxPlaces_BesideInSpace(a[0], a[1], a[2], a[3], a[4], a[5], b[0], b[1], b[2], b[3], b[4], b[5]);
+
+	if (inSpace.length > 1.0 && inSpace.apartLow <= kAvPxPlacesRoundingInSpace && inSpace.apartHigh <= kAvPxPlacesRoundingInSpace)
+	{
+		return true;
+	}
+
+	AvPxPlacesBeside const fromAbove = AvPxPlaces_Beside(a[0], a[1], a[2], a[3], a[4], a[5], b[0], b[1], b[2], b[3], b[4], b[5]);
+
+	return fromAbove.length > 1.0 && fromAbove.apartLow <= kAvPxPlacesRoundingFromAbove && fromAbove.apartHigh <= kAvPxPlacesRoundingFromAbove && fromAbove.step <= step;
+}
+
+// THE JOINS WITHIN ROUNDING, a cell at a time: each two of the given stretches (edges of faces, or of pieces, each cut to the cell's square) whose holders are
+// not yet one, and that lie on one line within rounding, join their holders. sameAs: only stretches whose holders give the same answer are asked (a part, for
+// the places; none for the parts). Every two in a cell are asked: what that costs is said by the caller's clock
+template <typename SameAs>
+inline void AvPxPlaces_JoinWithinRounding(std::vector<AvPxPlacesEdge> const &edges, std::vector<AvPxPlacesStretch> const &stretches, double step, SameAs sameAs, AvPxPlacesSets *sets)
+{
+	std::vector<std::array<double, 6> > cut(stretches.size());
+
+	for (size_t s = 0; s < stretches.size(); s++)
+	{
+		AvPxPlacesEdge const &e = edges[(size_t)stretches[s].edge];
+		double const u0 = stretches[s].u0, u1 = stretches[s].u1;
+
+		cut[s] = { e.px + u0 * (e.qx - e.px), e.py + u0 * (e.qy - e.py), e.pz + u0 * (e.qz - e.pz), e.px + u1 * (e.qx - e.px), e.py + u1 * (e.qy - e.py), e.pz + u1 * (e.qz - e.pz) };
+	}
+
+	for (size_t a = 0; a < stretches.size(); a++)
+	{
+		for (size_t b = a + 1; b < stretches.size(); b++)
+		{
+			int const ha = stretches[a].holder, hb = stretches[b].holder;
+
+			if (ha == hb || !sameAs(ha, hb) || sets->Top(ha) == sets->Top(hb))
+			{
+				continue;
+			}
+
+			if (AvPxPlaces_OneLineWithinRounding(cut[a].data(), cut[b].data(), step))
+			{
+				sets->Join(ha, hb);
+			}
+		}
+	}
+}
+
 // ---- 3 and 4. THE PLACES AND THE COUNT ----
 
 // whether two convex pieces lie over one another, seen from above, by more than the unit squared. Their common part is kept whole: a piece of 12 corners cut
@@ -692,8 +843,9 @@ inline int AvPxPlaces_FaceFault(AvPxPlacesFace const &f, AvPxPlacesMap const &ma
 
 // THE PLACES OF A LEVEL AND THEIR COUNT (the top of this file). faces: the level's faces that look up, in its own order; nearFaces: for each cell of the map,
 // the faces whose box covers it (water_map_near.h's lists); fromAbove: rule (ii) as well as rule (i). False, and nothing made, for a map that is none or
-// lists that are not its cells'
-inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace> const &faces, std::vector<std::vector<int> > const &nearFaces, bool fromAbove, AvPxPlacesMade *made)
+// lists that are not its cells'. withinRounding: the third way, counted beside the exact two: two edges are also on one line when they lie within rounding
+// (AvPxPlaces_OneLineWithinRounding), asked of every two edges in a cell (the parts) and of every two of one part's pieces' edges in a cell (the places)
+inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace> const &faces, std::vector<std::vector<int> > const &nearFaces, bool fromAbove, AvPxPlacesMade *made, bool withinRounding = false)
 {
 	if (!made)
 	{
@@ -826,6 +978,40 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 
 	std::vector<int> here;
 
+	// THE PARTS WITHIN ROUNDING: every two edges in a cell, each cut to its square, whose faces are not one part yet
+	if (withinRounding)
+	{
+		std::vector<AvPxPlacesStretch> inCell;
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			double x0, z0, x1, z1;
+
+			squareOf(c, &x0, &z0, &x1, &z1);
+			facesOfCell(c, &here, false);
+			inCell.clear();
+
+			for (int f : here)
+			{
+				for (int e = firstEdge[(size_t)f]; e < firstEdge[(size_t)f + 1]; e++)
+				{
+					AvPxPlacesStretch s;
+
+					s.edge = e;
+					s.holder = f;
+
+					if (AvPxPlaces_EdgeInSquare(edges[(size_t)e], x0, z0, x1, z1, &s.u0, &s.u1))
+					{
+						inCell.push_back(s);
+					}
+				}
+			}
+
+			AvPxPlaces_JoinWithinRounding(edges, inCell, side, [](int, int) { return true; }, &faceSets);
+		}
+
+	}
+
 	for (size_t c = 0; c < cells; c++)
 	{
 		double x0, z0, x1, z1;
@@ -956,6 +1142,12 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 			std::vector<AvPxPlacesStretch> const ofPart(inSquare.begin() + (ptrdiff_t)i, inSquare.begin() + (ptrdiff_t)j);
 
 			AvPxPlaces_JoinAlong(edges, ofPart, fromAbove, side, &pieceSets);
+
+			if (withinRounding)
+			{
+				AvPxPlaces_JoinWithinRounding(edges, ofPart, side, [](int, int) { return true; }, &pieceSets);   // (one part already: the stretches are of it alone)
+			}
+
 			i = j;
 		}
 	}
@@ -1206,56 +1398,6 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 }
 
 // ---- THE UNIT CHECK: does telling "the same line seen from above" exactly miss joins by a unit? (a measure for the log; no rule reads it) ----
-
-// TWO EDGES SEEN FROM ABOVE, side by side: the stretch of the first that the second lies along (its length, mm), how far apart the two lines are at its two ends
-// (mm, seen from above), the step between them there (mm, the larger of the two ends), and the angle between them (degrees). length 0 when they do not lie
-// along one another at all (or one has no length seen from above)
-struct AvPxPlacesBeside
-{
-	double length = 0.0, apartLow = 0.0, apartHigh = 0.0, step = 0.0, angle = 0.0;
-	double midX = 0.0, midZ = 0.0;   // the stretch's middle seen from above
-};
-
-inline AvPxPlacesBeside AvPxPlaces_Beside(double ax0, double ay0, double az0, double ax1, double ay1, double az1, double bx0, double by0, double bz0, double bx1, double by1, double bz1)
-{
-	AvPxPlacesBeside b;
-	double const lenA = sqrt((ax1 - ax0) * (ax1 - ax0) + (az1 - az0) * (az1 - az0)), lenB = sqrt((bx1 - bx0) * (bx1 - bx0) + (bz1 - bz0) * (bz1 - bz0));
-
-	if (!(lenA > 0.0) || !(lenB > 0.0))
-	{
-		return b;
-	}
-
-	double const ux = (ax1 - ax0) / lenA, uz = (az1 - az0) / lenA, vx = (bx1 - bx0) / lenB, vz = (bz1 - bz0) / lenB;
-	double const t0 = (bx0 - ax0) * ux + (bz0 - az0) * uz, t1 = (bx1 - ax0) * ux + (bz1 - az0) * uz;
-	double const s0 = std::max(0.0, std::min(t0, t1)), s1 = std::min(lenA, std::max(t0, t1));
-
-	if (!(s1 > s0))
-	{
-		return b;
-	}
-
-	// the stretch's two ends on the first edge, how far each is from the second edge's line, and the second edge's own height across from each
-	double apart[2], step = 0.0;
-
-	for (int k = 0; k < 2; k++)
-	{
-		double const s = k == 0 ? s0 : s1, px = ax0 + s * ux, pz = az0 + s * uz, py = ay0 + (ay1 - ay0) * (s / lenA);
-		double const along = (px - bx0) * vx + (pz - bz0) * vz, qy = by0 + (by1 - by0) * std::max(0.0, std::min(1.0, along / lenB));
-
-		apart[k] = fabs((px - bx0) * vz - (pz - bz0) * vx);
-		step = std::max(step, fabs(py - qy));
-	}
-
-	b.length = s1 - s0;
-	b.apartLow = apart[0];
-	b.apartHigh = apart[1];
-	b.step = step;
-	b.angle = acos(std::min(1.0, fabs(ux * vx + uz * vz))) * (180.0 / 3.14159265358979323846);
-	b.midX = ax0 + 0.5 * (s0 + s1) * ux;
-	b.midZ = az0 + 0.5 * (s0 + s1) * uz;
-	return b;
-}
 
 // THE NEAREST EDGES OF TWO SETS OF FACES seen from above: of every edge of the first set against every edge of the second, the two that lie along one
 // another nearest (the larger of their two ends' distances the least), along one another over more than the unit (1 mm: two edges that only touch at a

@@ -373,6 +373,48 @@ int main()
 			"near misses: the 1 mm one within 1 mm, the 5 mm one within 10 alone, the exact one (one part) not at all [got " + std::to_string(misses.withinOne) + ", " + std::to_string(misses.withinTwo) + ", " + std::to_string(misses.withinTen) + "]");
 	}
 
+	printf("one line within rounding (the third way, beside the exact two)\n");
+	{
+		auto const rounded = [](Level const &l)
+		{
+			AvPxPlacesMade made;
+			bool const ok = AvPxPlaces_Make(l.map, l.faces, l.nearFaces, true, &made, true);
+
+			Check(ok && (long long)made.places.size() == made.counted, std::string("  (made within rounding, the places made the places counted: ") + std::to_string(made.places.size()) + ")");
+			return made;
+		};
+		// a floor x 0 to 500, and beside it one whose shared edge's far corner is `off` mm off in x
+		auto const beside = [](int off)
+		{
+			return Make(1, 1, { Flat(0, 0, 500, 1000, 0), Face({ 500, 0, 0, 1000, 0, 0, 1000, 0, 1000, 500.0 + off, 0, 1000 }) });
+		};
+
+		AvPxPlacesMade const one = rounded(beside(1)), two = rounded(beside(2)), four = rounded(beside(4));
+		AvPxPlacesMade const oneExactI = Places(beside(1), false), oneExactII = Places(beside(1), true);
+
+		Check(one.parts == 1 && one.places.size() == 1, "a shared edge 1 mm off at one end: one part, one place within rounding");
+		Check(oneExactI.parts == 2 && oneExactII.parts == 2, "the same under the exact rules: two parts");
+		Check(two.parts == 2, "2 mm off: two parts (over the root of 2)");
+		Check(four.parts == 2, "a seam 4 mm off: two parts (a slip of the maker, no rule of lines joins it)");
+
+		// edges that cross at 30 degrees, sharing a corner: the second floor's edge from (500, 0) to (1077, 1000)
+		AvPxPlacesMade const crossing = rounded(Make(2, 1, { Flat(0, 0, 500, 1000, 0), Face({ 500, 0, 0, 1100, 0, 0, 1077, 0, 1000 }) }));
+		Check(crossing.parts == 2, "edges crossing at 30 degrees, sharing a corner: two parts");
+
+		// two edges 1 mm apart seen from above, a step of 1.5 m: neither rule within rounding
+		AvPxPlacesMade const stepped = rounded(Make(1, 1, { Flat(0, 0, 500, 1000, 0), Flat(501, 0, 1000, 1000, -1500) }));
+		Check(stepped.parts == 2, "two edges 1 mm apart seen from above with a step of 1.5 m: two parts (not within a cell's step seen from above, nor within the root of 3 in space)");
+
+		// the test itself: a stretch of exactly the unit joins nothing; the roots are the limits
+		double const a[6] = { 500, 0, 0, 500, 0, 1000 };
+		double const unitLong[6] = { 500, 0, 999, 500, 0, 2000 }, rootTwo[6] = { 501.414, 0, 0, 501.414, -500, 1000 }, overRootTwo[6] = { 501.42, 0, 0, 501.42, -500, 1000 };
+		double const inSpace[6] = { 501, 1, 0, 501, 1, 1000 }, overInSpace[6] = { 501.3, 1.3, 0, 501.3, 1.3, 1000 };
+
+		Check(!AvPxPlaces_OneLineWithinRounding(a, unitLong, 1000.0), "a stretch of exactly the unit: no join");
+		Check(AvPxPlaces_OneLineWithinRounding(a, rootTwo, 1000.0) && !AvPxPlaces_OneLineWithinRounding(a, overRootTwo, 1000.0), "seen from above: 1.414 mm apart joins, 1.42 does not");
+		Check(AvPxPlaces_OneLineWithinRounding(a, inSpace, 0.0) && !AvPxPlaces_OneLineWithinRounding(a, overInSpace, 0.0), "in space (no step allowed seen from above): 1 mm across and 1 mm up (1.414 in space) joins; 1.3 and 1.3 (1.84) does not");
+	}
+
 	printf("what is not a map\n");
 	{
 		AvPxPlacesMade made;

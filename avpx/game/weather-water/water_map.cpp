@@ -951,14 +951,14 @@ namespace
 			AvPxPlacesMade fromAbove;   // (rule (i) or (ii)'s, kept for its busiest cell and for the middle line's crowded cells, below)
 			bool fromAboveMade = false;
 
-			for (int rule = 0; rule < 2; rule++)
+			for (int rule = 0; rule < 3; rule++)   // (0: rule (i); 1: rule (i) or (ii); 2: the same within rounding, water_floor_places.h ONE LINE WITHIN ROUNDING)
 			{
 				AvPxPlacesMade cut;
 				int64_t const from = Platform_Ticks();
-				bool const made = AvPxPlaces_Make(placesMap, upFaces, buckets, rule == 1, &cut);
+				bool const made = AvPxPlaces_Make(placesMap, upFaces, buckets, rule >= 1, &cut, rule == 2);
 				double const ms = 1000.0 * (double)(Platform_Ticks() - from) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
 
-				bySquare += std::string(rule ? "; BY THE SQUARE, rule (i) or (ii): " : "; BY THE SQUARE, rule (i): ") + (!made ? std::string("not made (the map or its lists are none)")
+				bySquare += std::string(rule == 2 ? "; BY THE SQUARE, rule (i) or (ii) WITHIN ROUNDING (in space within 1.7321 mm, seen from above within 1.4143 mm): " : (rule == 1 ? "; BY THE SQUARE, rule (i) or (ii): " : "; BY THE SQUARE, rule (i): ")) + (!made ? std::string("not made (the map or its lists are none)")
 					: std::to_string(cut.parts) + " parts, " + std::to_string(cut.places.size()) + " places (" + std::to_string(cut.counted) + " counted), the most in a cell " + std::to_string(cut.mostInACell)
 					+ ", cells with more than one " + std::to_string(cut.cellsWithMore) + " (stacked " + std::to_string(cut.cellsStacked) + ", side by side " + std::to_string(cut.cellsSideBySide) + "), "
 					+ std::to_string(cut.sheets) + " sheets (" + std::to_string(cut.cuts) + " places cut to a part's next layer, " + std::to_string(cut.sharing) + " sharing a sheet in a cell: 0 is right), "
@@ -1065,7 +1065,7 @@ namespace
 
 				if (AvPxPlaces_CountNearMisses(placesMap, upFaces, buckets, fromAbove, &misses))
 				{
-					LogString("AvPx floors (counted, not yet used): the near misses of the exact line, rule (i) or (ii): pairs of edges of different parts along one another seen from above over more than 1 mm,"
+					LogString("AvPx floors (counted, not yet used): the near misses of the exact line, rule (i) or (ii), in pieces of seam, a cell at a time (a seam ten cells long counts ten): pairs of edges of different parts along one another seen from above over more than 1 mm,"
 						" on lines that are not one told exactly, a step of a cell at most: " + std::to_string(misses.withinOne) + " with their lines within 1 mm, " + std::to_string(misses.withinTwo) + " within 2 mm, "
 						+ std::to_string(misses.withinTen) + " within 10 mm");
 				}
