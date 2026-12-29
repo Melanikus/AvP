@@ -135,6 +135,19 @@ namespace
 		return asked;
 	}
 
+	// a strategy block's 8-letter name, as the log says it: its eight bytes in hex (the game's names are numbers, not words)
+	std::string NameInHex(char const name[8])
+	{
+		char text[17];
+
+		for (int i = 0; i < 8; i++)
+		{
+			snprintf(text + 2 * i, 3, "%02x", (unsigned)(unsigned char)name[i]);
+		}
+
+		return std::string(text, 16);
+	}
+
 	// whether the check asks the mover of this name to stand somewhere, and where
 	bool MoverPlaceAsked(char const name[8], int place[3])
 	{
@@ -1737,7 +1750,7 @@ void AvPxBuildUp_CheckWindow()
 		std::string firstUnchanged;
 		long long const unchangedApart = apart(again, take(), cellsX, &firstUnchanged);
 
-		LogString("AvPx water movers, the window check: " + std::string(mover.name, strnlen(mover.name, sizeof(mover.name))) + " from " + std::to_string(mover.place[0]) + " " + std::to_string(mover.place[1]) + " "
+		LogString("AvPx water movers, the window check: the track object " + NameInHex(mover.name) + " from " + std::to_string(mover.place[0]) + " " + std::to_string(mover.place[1]) + " "
 			+ std::to_string(mover.place[2]) + " to its track's far end " + std::to_string(farEnd[0]) + " " + std::to_string(farEnd[1]) + " " + std::to_string(farEnd[2]) + ": the window "
 			+ (remade ? "made" : "NOT made") + ", " + std::to_string(changedFromStart) + " numbers of the card's lists changed from the start; against the whole map made with it there "
 			+ std::to_string(apartCount) + " apart" + (firstApart.empty() ? std::string() : " (the first: " + firstApart + ")") + "; an unchanged list made again over its window "
