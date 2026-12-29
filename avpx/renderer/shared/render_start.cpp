@@ -282,6 +282,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.snowCardWavesEffect = d3d.effectSystem->Add("snowCardWaves", "shadowBlur.vsh", "snowCardWaves.psh", d3d.mainDecl);
 	d3d.snowCardShedEffect = d3d.effectSystem->Add("snowCardShed", "shadowBlur.vsh", "snowCardShed.psh", d3d.mainDecl);
 	d3d.snowCardDoorsEffect = d3d.effectSystem->Add("snowCardDoors", "shadowBlur.vsh", "snowCardDoors.psh", d3d.mainDecl);   // a folder without it: an open door's water stays on its faces
+	d3d.snowCardMoverTopEffect = d3d.effectSystem->Add("snowCardMoverTop", "shadowBlur.vsh", "snowCardMoverTop.psh", d3d.mainDecl);   // a folder without it: no mover raises the water's ground
 	d3d.snowCardMoversEffect = d3d.effectSystem->Add("snowCardMovers", "shadowBlur.vsh", "snowCardMovers.psh", d3d.mainDecl);   // a folder without it or the next: a moving thing holds no water
 	d3d.snowCardWidthsEffect = d3d.effectSystem->Add("snowCardWidths", "shadowBlur.vsh", "snowCardWidths.psh", d3d.mainDecl);   // (and the ways keep the table's widths, said once)
 	d3d.snowCardTapsEffect = d3d.effectSystem->Add("snowCardTaps", "shadowBlur.vsh", "snowCardTaps.psh", d3d.mainDecl);   // a folder without it: a water source pours nothing and a drain takes nothing, and the log says so

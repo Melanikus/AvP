@@ -142,6 +142,13 @@ namespace
 		// the four lines' shares): each batch of feet draws from the one its batch before drew into the other, so the larger share is kept with no blending of
 		// floating pictures asked of the card. And THIS FRAME'S WIDTHS: the table's, each side's times 1 less the movers' share of it (snowCardWidths.psh), which
 		// the flux reads in place of the table's on a frame the movers were drawn
+		// THE MOVERS' TOP (card_movers.h, snowCardMoverTop.psh), on the card alone, made on the first frame a mover's ground quad is sent and only then: for each
+		// place (a sheet's cell), the highest mover face over its cell in its own room, as world y (R32F, the tall grid: every sheet has its own); two pictures,
+		// each batch of quads drawn from the one its batch before drew into the other. The water's ground is raised to it (snowCardCellsNow.psh)
+		IDirect3DTexture9 *moversTop[2] = {};
+		int moversTopNow = 0;
+		IDirect3DTexture9 *moversTopDrawn = nullptr;   // this frame's top, or null when it was not drawn
+		bool moversTopSaidOff = false, moversTopSaidMade = false, moversTopSaidFailed = false;   // (each once)
 		IDirect3DTexture9 *moversX[2] = {}, *moversZ[2] = {};
 		int moversXNow = 0, moversZNow = 0;   // which of each side's two holds its slice now
 		IDirect3DTexture9 *moverWidths = nullptr;
@@ -191,6 +198,9 @@ namespace
 		c.flowMade = false;
 		for (int f = 0; f < 2; f++) { if (c.moversX[f]) { c.moversX[f]->Release(); c.moversX[f] = nullptr; } if (c.moversZ[f]) { c.moversZ[f]->Release(); c.moversZ[f] = nullptr; } }
 		if (c.moverWidths) { c.moverWidths->Release(); c.moverWidths = nullptr; }
+		for (int f = 0; f < 2; f++) { if (c.moversTop[f]) { c.moversTop[f]->Release(); c.moversTop[f] = nullptr; } }
+		c.moversTopNow = 0;
+		c.moversTopDrawn = nullptr;
 		c.moversXNow = c.moversZNow = 0;
 		c.moversDrawn = false;
 		for (int f = 0; f < 2; f++) { if (c.waves[f]) { c.waves[f]->Release(); c.waves[f] = nullptr; } }
@@ -795,6 +805,91 @@ namespace
 
 		std::swap(card.tapAside, card.scratch);
 		return true;
+	}
+
+	// THE MOVERS' TOP (card_movers.h, snowCardMoverTop.psh), once a frame before the slice and the steps: every mover's ground faces at the place the game has
+	// them now (water_movers_list.h AvPxMovers_Quads), drawn from above on the water's tall grid, each place's highest in its own room. Gives the picture it drew;
+	// null, and nothing raised, on a level where no quad was ever sent (no picture is made), without the flux and its table, without the pass in the shaders
+	// folder, or when the card would not make or draw it (each said once). It reads the LEVEL's cells, never the raised ones, for each place's room
+	IDirect3DTexture9 *MoversTopFrame()
+	{
+		std::vector<AvPxMoverQuad> const &quads = AvPxMovers_Quads();
+
+		if (quads.empty() && !card.moversTop[0])
+		{
+			return nullptr;   // a level where no quad was ever sent: no picture is made, nothing changes
+		}
+
+		if (!card.fluxOn || !card.next || d3d.snowCardMoverTopEffect == kNullEffectID)
+		{
+			if (!card.moversTopSaidOff)
+			{
+				card.moversTopSaidOff = true;
+				LogString(std::string("AvPx water movers: the level has moving ground, but it raises no water's ground on this card: ") + ((!card.fluxOn || !card.next)
+					? "the water does not run by the flux and its table here" : "the shaders folder has no snowCardMoverTop.psh") + " (said once)");
+			}
+
+			return nullptr;
+		}
+
+		if (!card.moversTop[0])
+		{
+			LPDIRECT3DDEVICE9 const device = d3d.lpD3DDevice;
+
+			card.moversTop[0] = MakeTarget(device, card.cellsX, TallRows());
+			card.moversTop[1] = MakeTarget(device, card.cellsX, TallRows());
+			card.moversTopNow = 0;
+
+			if (!card.moversTop[0] || !card.moversTop[1])
+			{
+				for (int f = 0; f < 2; f++) { if (card.moversTop[f]) { card.moversTop[f]->Release(); card.moversTop[f] = nullptr; } }
+
+				if (!card.moversTopSaidOff)
+				{
+					card.moversTopSaidOff = true;
+					LogString("AvPx water movers: the card wouldn't make the movers' top, so no moving ground raises the water's (said once)");
+				}
+
+				return nullptr;
+			}
+
+			if (!card.moversTopSaidMade)
+			{
+				card.moversTopSaidMade = true;
+				LogString("AvPx water movers: the movers' top is on the card, a sheet at a time: 2 pictures of R32F, " + std::to_string(card.cellsX) + " x " + std::to_string(TallRows()) +
+					"; " + std::to_string(quads.size()) + " ground quads this frame, in " + std::to_string(AvPxMovers_QuadBatches(quads.size())) + " draws of up to " +
+					std::to_string(kAvPxMoversQuadsABatch) + " (said once)");
+			}
+		}
+
+		AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+		float numbers[8], batchQuads[kAvPxMoversQuadsABatch * 12];
+		bool drawn = true;
+
+		for (size_t batch = 0; batch < AvPxMovers_QuadBatches(quads.size()) && drawn; batch++)
+		{
+			AvPxMovers_FillQuadBatch(quads, batch, (double)m.cellSize, m.originX, m.originZ, numbers, batchQuads);
+			drawn = Pass(d3d.snowCardMoverTopEffect, card.moversTop[1 - card.moversTopNow], { { 0, card.moversTop[card.moversTopNow] }, { 1, card.cells } }, 1, numbers, 2,
+				0, 0, nullptr, kAvPxMoversFirstFootRegister, batchQuads, (uint32_t)kAvPxMoversQuadsABatch * kAvPxMoversQuadRegisters);
+
+			if (drawn)
+			{
+				card.moversTopNow = 1 - card.moversTopNow;
+			}
+		}
+
+		if (!drawn)
+		{
+			if (!card.moversTopSaidFailed)
+			{
+				card.moversTopSaidFailed = true;
+				LogString("AvPx water movers: a draw of the movers' top failed, so that frame no moving ground raised the water's (said once)");
+			}
+
+			return nullptr;
+		}
+
+		return card.moversTop[card.moversTopNow];
 	}
 
 	// THE MOVERS' SLICE AND THIS FRAME'S WIDTHS (card_movers.h says how the feet go to the card), once a frame before the steps: every mover face's foot at the
@@ -1611,7 +1706,8 @@ void AvPxSnowCard_Step()
 
 	bool done = true;
 
-	// the movers' slice and this frame's widths, once a frame before the steps (MoversFrame says when they are not drawn)
+	// the movers' top, then their slice and this frame's widths, once a frame before the steps (MoversTopFrame and MoversFrame say when they are not drawn)
+	card.moversTopDrawn = MoversTopFrame();
 	card.moversDrawn = MoversFrame();
 
 	if (!card.started)

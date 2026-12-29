@@ -1,0 +1,106 @@
+// snowCardMoverTop.psh: THE MOVERS' TOP, A SHEET AT A TIME: each place's highest mover face over its cell, within that place's own room. Written 2026-12-29 for
+// the AvP port.
+//
+// A mover (a track object, a door that changes shape) is ground the water can stand on or be held back by, but it moves, so it is in none of the level's own
+// pictures: each frame its ground faces are sent as QUADS (water_movers_list.h AvPxMovers_Quads: four corners, world mm, y down; a triangle repeats its last
+// corner; a face narrower than a cell comes as a band a cell wide at its highest point) and drawn here from above, on the water's TALL grid, so EVERY SHEET HAS
+// ITS OWN TOP: for each place (a sheet's cell), the highest quad over its cell's middle that lies in that place's ROOM, from its own floor up to the nearest
+// floor over it among the cell's other sheets (the cover's own top). A door at street level raises the street's sheet in the doorway and never the floor of a
+// room above or below it; a quad that spans two sheets' rooms gives each sheet its own part. The water's ground is raised to it after (snowCardCellsNow.psh).
+// Written as world y, mm (the least y is the highest), and 1.0e30 where no quad lies over a place in its room (card_movers.h kAvPxMoversNoTop).
+// THE QUADS COME IN BATCHES (card_movers.h): each batch is one draw; it reads what the batch before wrote and keeps the least y. The first reads nothing; a frame
+// with no quad still draws one batch of none, so a top a mover laid goes when the mover does. The sums are card_movers.h's (AvPxMovers_QuadTopAt,
+// AvPxMovers_PlaceTop), held to them by tests/card_movers_test.cpp. A number that is no number or past the world's range: that quad is left out whole.
+
+#include "snowCard.fxh"
+
+sampler2D Before : register(s0);   // the top as the batch before wrote it (read only when Batch.y is 0)
+sampler2D Cells  : register(s1);   // THE LEVEL'S OWN CELLS: r whether the place has a ground on its sheet, b the most it holds (under 0: no place), a its ground's y
+
+float4 Batch  : register(c1);      // x: 0; y: 1 on the first batch; z: the quads in this batch; w: a cell's side, mm
+float4 Origin : register(c2);      // x, y: the world x and z, mm, of the low corner of cell (0, 0) of every sheet
+
+static const int kQuadsABatch = 8;           // (card_movers.h kAvPxMoversQuadsABatch)
+static const int kMostSheets = 8;            // (water_tall.h kAvPxTallMostSheets)
+static const float kNoTop = 1.0e30f;         // (card_movers.h kAvPxMoversNoTop)
+static const float kFarthest = 2147483647.0f;   // (water_movers.h kAvPxMoversFarthest) the world's range on any axis
+float4 Quads[3 * kQuadsABatch] : register(c64);   // a quad: (x0, x1, x2, x3), (y0, y1, y2, y3), (z0, z1, z2, z3)
+
+// a triangle's height at the origin of its corners a, b, c (each taken from the point), when the point lies over it; kNoTop when it does not or it has no area
+float TriangleTopHere(float2 a, float2 b, float2 c, float3 y)
+{
+    float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+    if (!(abs(area) > 1.0e-6f))
+    {
+        return kNoTop;
+    }
+
+    float wa = (b.x * c.y - b.y * c.x) / area, wb = (c.x * a.y - c.y * a.x) / area, wc = 1.0f - wa - wb;
+
+    return (wa >= 0.0f && wb >= 0.0f && wc >= 0.0f) ? wa * y.x + wb * y.y + wc * y.z : kNoTop;
+}
+
+bool InTheWorld(float4 v)
+{
+    return v.x >= -kFarthest && v.x <= kFarthest && v.y >= -kFarthest && v.y <= kFarthest && v.z >= -kFarthest && v.z <= kFarthest && v.w >= -kFarthest
+        && v.w <= kFarthest;
+}
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float2 texel = floor(pixel);   // the place's texel in the tall picture
+    float rows = max(Tall.x, 1.0f);
+    float sheet = floor((texel.y + 0.5f) / rows);
+    float z = texel.y - sheet * rows;   // its row on the map
+    float4 mine = tex2Dlod(Cells, AtTexel(texel));
+
+    // a place with no ground on its sheet, an empty row's cell or the empty row between two sheets: no top
+    if (!(mine.r > 0.5f) || !(mine.b >= 0.0f) || !(z < rows - 1.0f) || !(mine.a >= -kFarthest && mine.a <= kFarthest))
+    {
+        return float4(kNoTop, 0.0f, 0.0f, 0.0f);
+    }
+
+    // ITS ROOM: from its own floor (mine.a) up to the nearest floor over it among the cell's other sheets (y down: the largest y less than its own), or none
+    float above = -2.0f * kFarthest;
+
+    [unroll] for (int s = 0; s < kMostSheets; s++)
+    {
+        [branch] if ((float)s < Tall.y && (float)s != sheet)
+        {
+            float4 other = tex2Dlod(Cells, AtTexel(float2(texel.x, (float)s * rows + z)));
+
+            if (other.r > 0.5f && other.b >= 0.0f && other.a >= -kFarthest && other.a < mine.a)
+            {
+                above = max(above, other.a);
+            }
+        }
+    }
+
+    float before = tex2Dlod(Before, AtTexel(texel)).r;
+    float top = (Batch.y > 0.5f || !(before >= -kFarthest && before < 1.0e29f)) ? kNoTop : before;
+    float2 p = Origin.xy + (float2(texel.x, z) + 0.5f) * Batch.w;   // the cell's middle in the world, x and z
+    float count = (Batch.z >= 0.0f && Batch.z <= (float)kQuadsABatch) ? Batch.z : 0.0f;
+
+    [unroll] for (int i = 0; i < kQuadsABatch; i++)
+    {
+        [branch] if ((float)i < count)
+        {
+            float4 qx = Quads[3 * i], qy = Quads[3 * i + 1], qz = Quads[3 * i + 2];
+
+            if (InTheWorld(qx) && InTheWorld(qy) && InTheWorld(qz))
+            {
+                float2 a = float2(qx.x, qz.x) - p, b = float2(qx.y, qz.y) - p, c = float2(qx.z, qz.z) - p, d = float2(qx.w, qz.w) - p;
+                float t = min(TriangleTopHere(a, b, c, qy.xyz), TriangleTopHere(a, c, d, float3(qy.x, qy.z, qy.w)));
+
+                // (in its room: over its own floor, and under the floor over it)
+                if (t < mine.a && t > above)
+                {
+                    top = min(top, t);
+                }
+            }
+        }
+    }
+
+    return float4(top, 0.0f, 0.0f, 0.0f);
+}

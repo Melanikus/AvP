@@ -178,6 +178,7 @@ struct RenderCommon
 	effectID_t				snowCardWavesEffect;    // snowCardWaves.psh (the waves bodies make in the water, one step: a fine picture round the player)
 	effectID_t				snowCardShedEffect;     // snowCardShed.psh (the snow shed over each lip in a step, as a flow: the dusty stream's)
 	effectID_t				snowCardDoorsEffect;    // snowCardDoors.psh (water falls through an open door's cells to the ground under them)
+	effectID_t				snowCardMoverTopEffect; // snowCardMoverTop.psh (the movers' top: each place's highest mover face in its own room, the water's ground raised to it)
 	effectID_t				snowCardMoversEffect;   // snowCardMovers.psh (the movers' slice: how much of each side a moving thing stands across closes, water_movers.h)
 	effectID_t				snowCardWidthsEffect;   // snowCardWidths.psh (this frame's ways' widths: the table's, each less the share the movers close)
 	effectID_t				snowCardTapsEffect;     // snowCardTaps.psh (water sources pour and water drains take, a step: water_taps.h)
