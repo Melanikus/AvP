@@ -1,0 +1,33 @@
+// snowCardMovers.psh: THE MOVERS' SLICE: how much of each side between two places the movers' faces close this frame. Written 2026-12-29 for the AvP port.
+//
+// A mover (a track object, a door that changes shape) is to the water what a still module's wall is, but it moves: so it is not in the table of neighbours,
+// which is made once a level, and is drawn here every frame at the place the game has it now, in view or not. Each of its upright faces is sent as its FOOT
+// (the segment it stands on seen from above, with its top and its bottom: water_movers.h AvPxMovers_FootOf). For each place and its partner across ONE side
+// (+x or +z, as Batch.x asks), this pass writes how much of each of four lines across that side the feet close within the pair's height span
+// (waterMovers.fxh MoversLineShares, held to water_movers.h by tests/compiled_shader_rows_test.cpp). The -x and -z sides are not written: they are the
+// partner's own +x and +z sides, and snowCardWidths.psh reads them there, so both ends of a pair read the one number.
+// THE FEET COME IN BATCHES (as many as the constants hold). Each batch is one draw: it reads what the batch before wrote for this side and keeps, line by line,
+// the larger (a door's left half in one batch and its right half in the next close the whole side). The first batch reads nothing. A frame with no foot
+// still draws one batch of none, so a side a mover closed opens again when it moves away.
+// What is written for a place with no partner on that side (none, or a fall of its own: water_under_cover.h): what the batch before wrote (nothing, on the
+// first). An empty row's cell: nothing. Anything that cannot be read closes the line wholly (MoversLineShares): a bad number shuts a way, it never opens one.
+
+#include "snowCard.fxh"
+#include "waterMovers.fxh"
+
+sampler2D Depth  : register(s0);   // the water now, mm, a texel a place
+sampler2D Cells  : register(s1);   // b: the most a place holds, mm (under nothing: an empty row's cell); a: its ground's y, mm (y down)
+sampler2D Next   : register(s2);   // THE TABLE OF NEIGHBOURS (snowCard.fxh): each side's partner, +x (r), -x (g), +z (b), -z (a)
+sampler2D Before : register(s3);   // this side's slice as the batch before wrote it (read only when Batch.y is 0)
+
+float4 Batch  : register(c1);      // x: the side, 0 for +x, 1 for +z; y: 1 on a side's first batch; z: the feet in this batch; w: a cell's side, mm
+float4 Origin : register(c2);      // x, y: the world x and z, mm, of the low corner of place (0, 0) of every sheet
+
+// THE FEET, two registers each from c64: (x0, z0, x1, z1), world mm, and (top, bottom, 0, 0), world y, mm, y down (top the least)
+static const int kMoversFeetABatch = 8;   // (water_movers.h kAvPxMoversFeetABatch: the card sends no more than this a draw)
+float4 Feet[2 * kMoversFeetABatch] : register(c64);
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    return float4(0.0f, 0.0f, 0.0f, 0.0f);   // (the rows first: nothing written yet)
+}

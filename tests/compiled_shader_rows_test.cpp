@@ -2876,6 +2876,428 @@ int main()
 		}
 	}
 
+	printf("the movers' slice pass and the widths pass, by the game compiler's own code, against water_movers.h's sums\n");
+	{
+		// A SMALL TALL MAP: 4 places across, two sheets of 4 rows with the empty row between (rows 0 to 3, 4 empty, 5 to 8), far from the level's origin, a
+		// place 1000 mm. Every number of every picture comes from the try, the picture, the texel and the place in it, so a failing try can be found again
+		ShaderListing movers, widths;
+		bool const haveMovers = CompiledListing("#include \"snowCardMovers.psh\"\n", "ps_main", "ps_3_0", &movers);
+		bool const haveWidths = CompiledListing("#include \"snowCardWidths.psh\"\n", "ps_main", "ps_3_0", &widths);
+		float const across = (float)kAvPxTallNameAcross;
+		double const originX = -150000.0, originZ = 230000.0, cellMm = 1000.0;
+		int const kRows = 9, kAcross = 4, kSheetRows = 5;
+		float const noNumber = std::numeric_limits<float>::quiet_NaN();
+		auto const Of = [](int t, int picture, int x, int row, int k) { unsigned h = (unsigned)(t * 7919 + picture * 104729 + x * 1299709 + row * 15485863 + k * 32452843) * 2654435761u; return (float)((h >> 8) & 0xFFFFu) / 65536.0f; };
+		auto const NameOf = [across](int x, int row) { return (float)row * across + (float)x; };
+		auto const MiddleOf = [&](int x, int row, double *wx, double *wz) { *wx = originX + ((double)x + 0.5) * cellMm; *wz = originZ + ((double)(row % kSheetRows) + 0.5) * cellMm; };
+
+		Check(haveMovers && haveWidths, "the movers' slice pass and the widths pass compile, list, and every instruction is one this test runs (" + Num((double)movers.ops.size(), 0) + " and " + Num((double)widths.ops.size(), 0) + " instructions)");
+		Check(haveMovers && movers.sizes["c64"] == 2 * kAvPxMoversFeetABatch, "the slice pass takes " + Num((double)movers.sizes["c64"], 0) + " registers of feet from c64: two for each of water_movers.h's kAvPxMoversFeetABatch ("
+			+ Num((double)kAvPxMoversFeetABatch, 0) + "), which the card sends a draw");
+
+		// THE TABLE OF NEIGHBOURS of a try: each place paired with the one beside it toward +x and toward +z on its sheet, now and then across to the other
+		// sheet, a slot now and then a fall of its own or none, and (untrusted) now and then a slot that names a place which does not name it back: a table the
+		// game never makes (one way is a fall of its own), so a hostile one
+		auto const TableOf = [&](int t, bool untrusted, std::vector<ListingNumbers> *table)
+		{
+			table->assign((size_t)(kAcross * kRows), ListingNumbers{ -1.0f, -1.0f, -1.0f, -1.0f });
+
+			for (int row = 0; row < kRows; row++)
+			{
+				for (int x = 0; x < kAcross && row != 4; x++)
+				{
+					ListingNumbers &me = (*table)[(size_t)(row * kAcross + x)];
+
+					if (x + 1 < kAcross && Of(t, 9, x, row, 0) < 0.85f)
+					{
+						me[0] = NameOf(x + 1, row);
+						(*table)[(size_t)(row * kAcross + x + 1)][1] = NameOf(x, row);
+					}
+
+					if (row % kSheetRows + 1 < 4 && Of(t, 9, x, row, 2) < 0.85f)
+					{
+						me[2] = NameOf(x, row + 1);
+						(*table)[(size_t)((row + 1) * kAcross + x)][3] = NameOf(x, row);
+					}
+				}
+			}
+
+			// (across the sheets: a place with no partner toward +x pairs with the place beside it on the other sheet, when that one has none toward -x)
+			for (int row = 0; row < kRows; row++)
+			{
+				for (int x = 0; x + 1 < kAcross && row != 4; x++)
+				{
+					int const otherRow = (row + kSheetRows) % (2 * kSheetRows);
+					ListingNumbers &me = (*table)[(size_t)(row * kAcross + x)];
+
+					if (otherRow < kRows && otherRow != 4 && me[0] < 0.0f && (*table)[(size_t)(otherRow * kAcross + x + 1)][1] < 0.0f && Of(t, 9, x, row, 1) < 0.6f)
+					{
+						me[0] = NameOf(x + 1, otherRow);
+						(*table)[(size_t)(otherRow * kAcross + x + 1)][1] = NameOf(x, row);
+					}
+				}
+			}
+
+			for (int row = 0; row < kRows; row++)
+			{
+				for (int x = 0; x < kAcross && row != 4; x++)
+				{
+					ListingNumbers &me = (*table)[(size_t)(row * kAcross + x)];
+					int const k = (int)(Of(t, 10, x, row, 0) * 4.0f) & 3;
+					float const roll = Of(t, 10, x, row, 1);
+
+					if (roll < 0.06f)
+					{
+						// a fall of its own: the partner it had on that side, if any, no longer names it (the game makes a pair both ways or not at all)
+						if (me[(size_t)k] >= 0.0f)
+						{
+							int const was = (int)me[(size_t)k];
+							(*table)[(size_t)((was / 1024) * kAcross + was % 1024)][(size_t)(k ^ 1)] = -1.0f;
+						}
+
+						me[(size_t)k] = -(NameOf((x + 2) % kAcross, (row + 1) % 4) + 2.0f);
+					}
+					else if (roll < 0.12f && untrusted)
+					{
+						me[(size_t)k] = NameOf((x + 3) % kAcross, (row + 2) % 4);   // a name that is not named back (or, by chance, is)
+					}
+				}
+			}
+		};
+
+		// ---- THE SLICE PASS ----
+		// For a place and one side: what water_movers.h's sums say the pass writes. kept: the batch before's lines as read (a bad number closes its line);
+		// over it the largest of each line any of the batch's feet closes within the pair's span. A place with no partner on that side keeps what it had,
+		// an empty row's cell has nothing
+		auto const LineRead = [](float v) { return (IsRealNumber((double)v) && v >= 0.0f && v <= 1.0f) ? (double)v : 1.0; };
+		int tries = 0, apart = 0, wrongApart = 0, closing = 0, keptOnly = 0;
+		std::string first;
+
+		for (int t = 0; haveMovers && t < 360; t++)
+		{
+			std::vector<ListingNumbers> table;
+			TableOf(t, true, &table);
+
+			int const x = t % kAcross, row = (t / kAcross) % kRows;
+			bool const alongZ = (t / 36) % 2 == 1, firstBatch = (t / 72) % 2 == 0;
+			int const count = (t * 7 + t / 9) % (kAvPxMoversFeetABatch + 1);
+			ListingNumbers const slots = table[(size_t)(row * kAcross + x)];
+			float const slot = alongZ ? slots[2] : slots[0];
+			bool const paired = row != 4 && slot >= 0.0f;
+			int const otherX = paired ? (int)slot % 1024 : x, otherRow = paired ? (int)slot / 1024 : row;
+			double ax, az, bx, bz;
+			MiddleOf(x, row, &ax, &az);
+			MiddleOf(otherX, otherRow, &bx, &bz);
+
+			ListingSample const pictures = [&](int sampler, float u, float v, float out[4])
+			{
+				int const px = (int)floorf(u * (float)kAcross), prow = (int)floorf(v * (float)kRows);
+				bool const empty = prow == 4 || px < 0 || px >= kAcross || prow < 0 || prow >= kRows;
+
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+				if (sampler == 0) { out[0] = (empty || Of(t, 0, px, prow, 0) < 0.3f) ? 0.0f : floorf(1500.0f * Of(t, 0, px, prow, 1)); }                    // the water, mm
+				if (sampler == 1) { out[0] = empty ? 0.0f : 1.0f; out[1] = 1.0f; out[2] = empty ? -1.0f : 2000.0f; out[3] = floorf(-2000.0f + 4000.0f * Of(t, 1, px, prow, 0)); }   // the cells
+				if (sampler == 2 && !empty) { for (int k = 0; k < 4; k++) { out[k] = table[(size_t)(prow * kAcross + px)][(size_t)k]; } }                    // the table
+				if (sampler == 3)   // the batch before's slice: shares, now and then a bad one
+				{
+					for (int k = 0; k < 4; k++)
+					{
+						float const roll = Of(t, 3, px, prow, k);
+						out[k] = roll < 0.05f ? noNumber : (roll < 0.1f ? 1.5f : (roll < 0.4f ? 0.0f : floorf(64.0f * Of(t, 3, px, prow, k + 4)) / 64.0f));
+					}
+				}
+			};
+
+			// the feet: each across or aslant this pair's way, its ends kept a millimetre or more off every line and both middles (where 32-bit numbers and
+			// 64-bit ones may decide a touch apart); every third one moved 5 m to one side, where it closes nothing and the pass skips its sums
+			AvPxMoverFoot feet[kAvPxMoversFeetABatch];
+			double const wayX = bx - ax, wayZ = bz - az, wayLength = sqrt(wayX * wayX + wayZ * wayZ);
+			double const alongUnitX = wayLength > 0.0 ? wayX / wayLength : 1.0, alongUnitZ = wayLength > 0.0 ? wayZ / wayLength : 0.0;
+			double const leftX = -alongUnitZ, leftZ = alongUnitX;   // (the left of the way, as water_movers.h counts its lines)
+
+			for (int i = 0; i < kAvPxMoversFeetABatch; i++)
+			{
+				bool fine = false;
+
+				for (int g = 0; g < 40 && !fine; g++)
+				{
+					double const along = -100.0 + (wayLength + 200.0) * Chance(), from = -600.0 + 1200.0 * Chance(), to = -600.0 + 1200.0 * Chance(), lean = Chance() < 0.7f ? 0.0 : 400.0 * Chance() - 200.0;
+					double const u0 = along, u1 = along + lean, v0 = from, v1 = to, aside = i % 3 == 2 ? 5000.0 : 0.0;
+					auto offLines = [](double v) { for (double line : { -375.0, -125.0, 125.0, 375.0 }) { if (fabs(v - line) < 1.0) { return false; } } return true; };
+
+					fine = offLines(v0) && offLines(v1) && fabs(u0) > 1.0 && fabs(u1) > 1.0 && fabs(u0 - wayLength) > 1.0 && fabs(u1 - wayLength) > 1.0 && fabs(v1 - v0) > 1.0;
+					feet[i].x0 = ax + u0 * alongUnitX + (v0 + aside) * leftX;
+					feet[i].z0 = az + u0 * alongUnitZ + (v0 + aside) * leftZ;
+					feet[i].x1 = ax + u1 * alongUnitX + (v1 + aside) * leftX;
+					feet[i].z1 = az + u1 * alongUnitZ + (v1 + aside) * leftZ;
+				}
+
+				feet[i].bottom = floor(1000.0 - 3000.0 * Chance());
+				feet[i].top = feet[i].bottom - floor(100.0 + 2500.0 * Chance());
+			}
+
+			// what the sums say
+			float pictureNumbers[4][4];
+			for (int s = 0; s < 4; s++) { pictures(s, ((float)x + 0.5f) / (float)kAcross, ((float)row + 0.5f) / (float)kRows, pictureNumbers[s]); }
+			float theirs[2][4];
+			pictures(0, ((float)otherX + 0.5f) / (float)kAcross, ((float)otherRow + 0.5f) / (float)kRows, theirs[0]);
+			pictures(1, ((float)otherX + 0.5f) / (float)kAcross, ((float)otherRow + 0.5f) / (float)kRows, theirs[1]);
+
+			double kept[kAvPxMoverLines], should[kAvPxMoverLines], wrong[kAvPxMoverLines];
+			for (int k = 0; k < kAvPxMoverLines; k++) { kept[k] = firstBatch ? 0.0 : LineRead(pictureNumbers[3][k]); should[k] = kept[k]; wrong[k] = kept[k]; }
+
+			double floorY, waterTopY;
+			AvPxMovers_PairSpan(pictureNumbers[1][3], pictureNumbers[1][3] - pictureNumbers[0][0], theirs[1][3], theirs[1][3] - theirs[0][0], &floorY, &waterTopY);
+
+			for (int i = 0; paired && i < count; i++)
+			{
+				double one[kAvPxMoverLines], otherSide[kAvPxMoverLines];
+				AvPxMovers_LineShares(feet[i], ax, az, bx, bz, cellMm, floorY, waterTopY, one);
+				// (the wrong scene: the same feet against the pair of the other side, toward +z for +x and the other way)
+				AvPxMovers_LineShares(feet[i], ax, az, ax + (alongZ ? cellMm : 0.0), az + (alongZ ? 0.0 : cellMm), cellMm, floorY, waterTopY, otherSide);
+
+				for (int k = 0; k < kAvPxMoverLines; k++) { should[k] = one[k] > should[k] ? one[k] : should[k]; wrong[k] = otherSide[k] > wrong[k] ? otherSide[k] : wrong[k]; }
+			}
+
+			if (row == 4) { for (int k = 0; k < kAvPxMoverLines; k++) { should[k] = 0.0; } }
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				std::map<std::string, ListingNumbers> settings, registers;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ (float)kAcross, 4.0f, 1.0f / (float)kAcross, 0.25f };
+				settings["c60"] = ListingNumbers{ (float)kSheetRows, 2.0f, (float)kRows, 1.0f / (float)kRows };
+				settings["c1"] = ListingNumbers{ alongZ ? 1.0f : 0.0f, firstBatch ? 1.0f : 0.0f, (float)count, (float)cellMm };
+				settings["c2"] = ListingNumbers{ (float)originX, (float)originZ, 0.0f, 0.0f };
+				settings["vPos"] = ListingNumbers{ (float)x + 0.5f, (float)row + 0.5f, 0.0f, 0.0f };
+
+				for (int i = 0; i < kAvPxMoversFeetABatch; i++)
+				{
+					settings["c" + std::to_string(64 + 2 * i)] = ListingNumbers{ (float)feet[i].x0, (float)feet[i].z0, (float)feet[i].x1, (float)feet[i].z1 };
+					settings["c" + std::to_string(65 + 2 * i)] = ListingNumbers{ (float)feet[i].top, (float)feet[i].bottom, 0.0f, 0.0f };
+				}
+
+				tries++;
+
+				if (!ShaderListing_Run(movers, settings, pictures, &registers, &why, hard == 1, hard == 1))
+				{
+					apart++;
+					first = first.empty() ? "a run refused: " + why : first;
+					continue;
+				}
+
+				bool isApart = false, wrongDiffers = false, closes = false;
+
+				for (int k = 0; k < kAvPxMoverLines; k++)
+				{
+					float const got = registers["oC0"][(size_t)k];
+					isApart = isApart || !(fabs((double)got - should[k]) <= 1e-3);
+					wrongDiffers = wrongDiffers || !(fabs((double)got - wrong[k]) <= 1e-3);
+					closes = closes || should[k] > kept[k];
+				}
+
+				apart += isApart ? 1 : 0;
+				wrongApart += wrongDiffers ? 1 : 0;
+				closing += closes ? 1 : 0;
+				keptOnly += (!paired && row != 4) ? 1 : 0;
+
+				if (isApart && first.empty())
+				{
+					first = "try " + Num((double)t, 0) + (hard ? " (hard)" : "") + " at " + Num((double)x, 0) + " " + Num((double)row, 0) + (alongZ ? " +z" : " +x") + ", " + Num((double)count, 0) + " feet: the code "
+						+ Num(registers["oC0"][0], 3) + " " + Num(registers["oC0"][1], 3) + " " + Num(registers["oC0"][2], 3) + " " + Num(registers["oC0"][3], 3) + ", the sums " + Num(should[0], 3) + " " + Num(should[1], 3) + " "
+						+ Num(should[2], 3) + " " + Num(should[3], 3);
+				}
+			}
+		}
+
+		Check(haveMovers && tries == 720 && apart == 0 && closing > 100 && keptOnly > 20, Num((double)tries, 0) + " places and sides, both readings, any water, any batch before, 0 to " + Num((double)kAvPxMoversFeetABatch, 0)
+			+ " feet near and 5 m off: the pass writes the sums' four lines within a thousandth (" + Num((double)closing, 0) + " closed a line, " + Num((double)keptOnly, 0) + " had no partner and kept their own)"
+			+ (first.empty() ? std::string() : "; first apart " + first));
+		Check(haveMovers && wrongApart > 100, "and the row can fail: the same feet against the place's other side differ from the code at " + Num((double)wrongApart, 0) + " of them");
+
+		// HOSTILE NUMBERS, at a paired place (0, 0) toward +x with a door across its way: both readings
+		if (haveMovers)
+		{
+			std::vector<ListingNumbers> table((size_t)(kAcross * kRows), ListingNumbers{ -1.0f, -1.0f, -1.0f, -1.0f });
+			table[0] = ListingNumbers{ NameOf(1, 0), -1.0f, -1.0f, -1.0f };
+			table[1] = ListingNumbers{ -1.0f, NameOf(0, 0), -1.0f, -1.0f };
+			float groundHere = -500.0f;
+			ListingSample const pictures = [&](int sampler, float u, float v, float out[4])
+			{
+				int const px = (int)floorf(u * (float)kAcross), prow = (int)floorf(v * (float)kRows);
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+				if (sampler == 0) { out[0] = 300.0f; }
+				if (sampler == 1) { out[0] = 1.0f; out[1] = 1.0f; out[2] = prow == 4 ? -1.0f : 2000.0f; out[3] = (px == 0 && prow == 0) ? groundHere : -500.0f; }
+				if (sampler == 2 && prow >= 0 && prow < kRows && px >= 0 && px < kAcross) { for (int k = 0; k < 4; k++) { out[k] = table[(size_t)(prow * kAcross + px)][(size_t)k]; } }
+				if (sampler == 3) { out[0] = 0.25f; out[1] = noNumber; out[2] = 0.0f; out[3] = 0.0f; }
+			};
+			auto const RunAt = [&](float countSent, float firstSent, bool badFoot, bool doorAway, ListingNumbers *plainOut, ListingNumbers *hardOut)
+			{
+				std::map<std::string, ListingNumbers> settings, plain, hard;
+				std::string why;
+				double ax, az;
+				MiddleOf(0, 0, &ax, &az);
+				settings["c0"] = ListingNumbers{ (float)kAcross, 4.0f, 1.0f / (float)kAcross, 0.25f };
+				settings["c60"] = ListingNumbers{ (float)kSheetRows, 2.0f, (float)kRows, 1.0f / (float)kRows };
+				settings["c1"] = ListingNumbers{ 0.0f, firstSent, countSent, (float)cellMm };
+				settings["c2"] = ListingNumbers{ (float)originX, (float)originZ, 0.0f, 0.0f };
+				settings["vPos"] = ListingNumbers{ 0.5f, 0.5f, 0.0f, 0.0f };
+				for (int i = 0; i < kAvPxMoversFeetABatch; i++)
+				{
+					double const aside = doorAway ? 5000.0 : 0.0;   // (a door across the way, half a place on: x from the place's middle + 500, z across it all)
+					settings["c" + std::to_string(64 + 2 * i)] = ListingNumbers{ (float)(ax + 500.0), (float)(az - 600.0 + aside), (float)(ax + 500.0), (float)(az + 600.0 + aside) };
+					settings["c" + std::to_string(65 + 2 * i)] = ListingNumbers{ -3000.0f, 1000.0f, 0.0f, 0.0f };
+				}
+				if (badFoot) { settings["c68"] = ListingNumbers{ noNumber, (float)az, (float)(ax + 500.0), (float)(az + 600.0) }; }   // (the third foot)
+				bool const ran = ShaderListing_Run(movers, settings, pictures, &plain, &why) && ShaderListing_Run(movers, settings, pictures, &hard, &why, true, true);
+				*plainOut = ran ? plain["oC0"] : ListingNumbers{ -9.0f, -9.0f, -9.0f, -9.0f };
+				*hardOut = ran ? hard["oC0"] : ListingNumbers{ -9.0f, -9.0f, -9.0f, -9.0f };
+			};
+			auto const Is = [](ListingNumbers const &got, float x0, float x1, float x2, float x3) { return got[0] == x0 && got[1] == x1 && got[2] == x2 && got[3] == x3; };
+			ListingNumbers p, h;
+
+			RunAt(3.0f, 1.0f, false, false, &p, &h);
+			Check(Is(p, 1.0f, 1.0f, 1.0f, 1.0f) && Is(h, 1.0f, 1.0f, 1.0f, 1.0f), "a door across the way, floor to over the water, on the first batch: every line wholly closed, both readings");
+			RunAt(3.0f, 1.0f, false, true, &p, &h);
+			Check(Is(p, 0.0f, 0.0f, 0.0f, 0.0f) && Is(h, 0.0f, 0.0f, 0.0f, 0.0f), "the same door 5 m to one side: nothing closed");
+			RunAt(3.0f, 1.0f, true, true, &p, &h);
+			Check(Is(p, 1.0f, 1.0f, 1.0f, 1.0f) && Is(h, 1.0f, 1.0f, 1.0f, 1.0f), "the doors 5 m off but the third foot with a number that is none: every line wholly closed (a bad foot shuts, never opens)");
+			RunAt(0.0f, 0.0f, false, false, &p, &h);
+			Check(Is(p, 0.25f, 1.0f, 0.0f, 0.0f) && Is(h, 0.25f, 1.0f, 0.0f, 0.0f), "no feet in the batch, after a batch before: its lines kept, the one that was no number closed");
+			RunAt(noNumber, 0.0f, false, false, &p, &h);
+			bool const countNone = Is(p, 0.25f, 1.0f, 0.0f, 0.0f) && Is(h, 0.25f, 1.0f, 0.0f, 0.0f);
+			RunAt((float)kAvPxMoversFeetABatch + 1.0f, 0.0f, false, false, &p, &h);
+			bool const countOver = Is(p, 0.25f, 1.0f, 0.0f, 0.0f) && Is(h, 0.25f, 1.0f, 0.0f, 0.0f);
+			RunAt(-1.0f, 0.0f, false, false, &p, &h);
+			bool const countUnder = Is(p, 0.25f, 1.0f, 0.0f, 0.0f) && Is(h, 0.25f, 1.0f, 0.0f, 0.0f);
+			Check(countNone && countOver && countUnder, "a count of feet that is no number, one past the batch, or under nothing: no feet read, the batch before's lines kept");
+			groundHere = noNumber;
+			RunAt(3.0f, 1.0f, false, true, &p, &h);
+			bool const groundAway = Is(p, 0.0f, 0.0f, 0.0f, 0.0f) && Is(h, 0.0f, 0.0f, 0.0f, 0.0f);
+			RunAt(1.0f, 1.0f, false, false, &p, &h);
+			Check(groundAway && Is(p, 1.0f, 1.0f, 1.0f, 1.0f) && Is(h, 1.0f, 1.0f, 1.0f, 1.0f), "a place whose ground is no number: a door by it closes every line, both readings; doors 5 m off close nothing");
+		}
+
+		// ---- THE WIDTHS PASS ----
+		// each side's width this frame: the table's width (as the flux reads it) times what the movers leave open. +x and +z: this place's own slice; -x and
+		// -z: the partner's +x and +z slice when it names this place back, else the side is closed; a slot that is no partner's keeps the table's width
+		auto const TableWidth = [](float w) { double const v = (w >= -1.0e30f && w <= 1.0e30f) ? (double)w : 0.0; return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v); };
+		int places = 0, widthsApart = 0, widthsWrong = 0, narrowed = 0, closedUntrusted = 0, unchangedApart = 0, unchangedPlaces = 0;
+		std::string firstWidth;
+
+		for (int t = 0; haveWidths && t < 60; t++)
+		{
+			bool const noMovers = t % 6 == 5;   // (every sixth try: every slice nothing and a table the game makes, so every width must be the table's own, to the bit)
+			std::vector<ListingNumbers> table;
+			TableOf(t + 1000, !noMovers, &table);
+			ListingSample const pictures = [&](int sampler, float u, float v, float out[4])
+			{
+				int const px = (int)floorf(u * (float)kAcross), prow = (int)floorf(v * (float)kRows);
+				bool const inside = px >= 0 && px < kAcross && prow >= 0 && prow < kRows;
+
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+				for (int k = 0; k < 4 && inside; k++)
+				{
+					float const roll = Of(t, 20 + sampler, px, prow, k);
+
+					if (sampler == 0) { out[k] = noMovers ? (float)((int)(4.0f * roll)) / 3.0f : (roll < 0.04f ? noNumber : (roll < 0.08f ? 1.5f : (float)((int)(4.0f * Of(t, 30, px, prow, k))) / 3.0f)); }   // the table's widths
+					if (sampler == 1 || sampler == 2) { out[k] = noMovers ? 0.0f : (roll < 0.04f ? noNumber : (roll < 0.08f ? -1.0f : (roll < 0.5f ? 0.0f : floorf(64.0f * Of(t, 31, px, prow, k)) / 64.0f))); }   // the slices
+					if (sampler == 3) { out[k] = table[(size_t)(prow * kAcross + px)][(size_t)k]; }
+				}
+			};
+
+			for (int row = 0; row < kRows; row++)
+			{
+				for (int x = 0; x < kAcross; x++)
+				{
+					float here[4][4];
+					for (int s = 0; s < 4; s++) { pictures(s, ((float)x + 0.5f) / (float)kAcross, ((float)row + 0.5f) / (float)kRows, here[s]); }
+					double should[4], wrong[4];
+
+					for (int k = 0; k < 4; k++)
+					{
+						float const slot = here[3][k];
+						bool const partner = slot >= 0.0f;
+						double share = 0.0, wrongShare = 0.0;
+
+						if (partner && (k == 0 || k == 2))
+						{
+							double lines[kAvPxMoverLines] = { here[k == 0 ? 1 : 2][0], here[k == 0 ? 1 : 2][1], here[k == 0 ? 1 : 2][2], here[k == 0 ? 1 : 2][3] };
+							share = AvPxMovers_Share(lines);
+							wrongShare = share;
+						}
+						else if (partner)
+						{
+							int const px = (int)slot % 1024, prow = (int)slot / 1024;
+							float there[4][4];
+							for (int s = 0; s < 4; s++) { pictures(s, ((float)px + 0.5f) / (float)kAcross, ((float)prow + 0.5f) / (float)kRows, there[s]); }
+							bool const namesBack = fabsf(there[3][k == 1 ? 0 : 2] - NameOf(x, row)) <= 0.25f;
+							double lines[kAvPxMoverLines] = { there[k == 1 ? 1 : 2][0], there[k == 1 ? 1 : 2][1], there[k == 1 ? 1 : 2][2], there[k == 1 ? 1 : 2][3] };
+							double mine[kAvPxMoverLines] = { here[k == 1 ? 1 : 2][0], here[k == 1 ? 1 : 2][1], here[k == 1 ? 1 : 2][2], here[k == 1 ? 1 : 2][3] };
+							share = namesBack ? AvPxMovers_Share(lines) : 1.0;
+							wrongShare = AvPxMovers_Share(mine);   // (the wrong rule: this place's own +x or +z slice for its -x or -z side)
+							closedUntrusted += namesBack ? 0 : 1;
+						}
+
+						should[k] = TableWidth(here[0][k]) * (1.0 - share);
+						wrong[k] = TableWidth(here[0][k]) * (1.0 - wrongShare);
+					}
+
+					for (int hard = 0; hard < 2; hard++)
+					{
+						std::map<std::string, ListingNumbers> settings, registers;
+						std::string why;
+
+						settings["c0"] = ListingNumbers{ (float)kAcross, 4.0f, 1.0f / (float)kAcross, 0.25f };
+						settings["c60"] = ListingNumbers{ (float)kSheetRows, 2.0f, (float)kRows, 1.0f / (float)kRows };
+						settings["c1"] = ListingNumbers{ 0.0f, 0.0f, 0.0f, 0.0f };
+						settings["vPos"] = ListingNumbers{ (float)x + 0.5f, (float)row + 0.5f, 0.0f, 0.0f };
+						places++;
+
+						if (!ShaderListing_Run(widths, settings, pictures, &registers, &why, hard == 1, hard == 1))
+						{
+							widthsApart++;
+							firstWidth = firstWidth.empty() ? "a run refused: " + why : firstWidth;
+							continue;
+						}
+
+						bool isApart = false, wrongDiffers = false, isNarrowed = false, sameAsTable = true;
+
+						for (int k = 0; k < 4; k++)
+						{
+							float const got = registers["oC0"][(size_t)k];
+							isApart = isApart || !(fabs((double)got - should[k]) <= 1e-5);
+							wrongDiffers = wrongDiffers || !(fabs((double)got - wrong[k]) <= 1e-5);
+							isNarrowed = isNarrowed || should[k] < TableWidth(here[0][k]);
+							sameAsTable = sameAsTable && got == here[0][k];
+						}
+
+						widthsApart += isApart ? 1 : 0;
+						widthsWrong += wrongDiffers ? 1 : 0;
+						narrowed += isNarrowed ? 1 : 0;
+						unchangedPlaces += noMovers ? 1 : 0;
+						unchangedApart += (noMovers && !sameAsTable) ? 1 : 0;
+
+						if (isApart && firstWidth.empty())
+						{
+							firstWidth = "try " + Num((double)t, 0) + (hard ? " (hard)" : "") + " at " + Num((double)x, 0) + " " + Num((double)row, 0) + ": the code " + Num(registers["oC0"][0], 4) + " " + Num(registers["oC0"][1], 4)
+								+ " " + Num(registers["oC0"][2], 4) + " " + Num(registers["oC0"][3], 4) + ", the sums " + Num(should[0], 4) + " " + Num(should[1], 4) + " " + Num(should[2], 4) + " " + Num(should[3], 4);
+						}
+					}
+				}
+			}
+		}
+
+		Check(haveWidths && places == 4320 && widthsApart == 0 && narrowed > 1000 && closedUntrusted > 50, Num((double)places, 0) + " places, both readings, any table with falls of their own and names not named back, any slices with bad numbers: "
+			"each side's width is the table's times what the movers leave open, the -x and -z sides read from the partner (" + Num((double)narrowed, 0) + " narrowed, " + Num((double)closedUntrusted, 0)
+			+ " sides closed for a partner that does not name the place back)" + (firstWidth.empty() ? std::string() : "; first apart " + firstWidth));
+		Check(haveWidths && unchangedPlaces == 720 && unchangedApart == 0, "where the movers close nothing, every width is the table's own, to the bit, at " + Num((double)unchangedPlaces, 0) + " places");
+		Check(haveWidths && widthsWrong > 500, "and the row can fail: reading a -x or -z side from the place's own slice in place of its partner's differs from the code at " + Num((double)widthsWrong, 0) + " places");
+	}
+
 	printf("%d checks, %d failed\n", checks, checksFailed);
 	return checksFailed ? 1 : 0;
 }
