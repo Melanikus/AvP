@@ -1002,10 +1002,23 @@ namespace
 			if (roundedMade)
 			{
 				std::vector<AvPxWallFace> walls(polygons.size());
+				std::vector<AvPxPlacesFace> overhead(polygons.size());   // (the faces that look down, by the same line: asked by (a3) as torn, over which floor a face counts)
 
 				for (size_t k = 0; k < polygons.size(); k++)
 				{
 					AlienWaysPolygon const &p = polygons[k];
+
+					if (!p.invisible && !IsNaN(p.up) && AlienWays_KindOf(p.up) == kAlienWaysCeiling && p.corners >= 3 && p.corners <= kAlienWaysMostCorners)
+					{
+						overhead[k].corners = p.corners;
+
+						for (int i = 0; i < p.corners; i++)
+						{
+							overhead[k].x[i] = (double)p.x[i];
+							overhead[k].y[i] = (double)p.y[i];
+							overhead[k].z[i] = (double)p.z[i];
+						}
+					}
 
 					if (p.invisible || IsNaN(p.up) || AlienWays_KindOf(p.up) != kAlienWaysWall || p.corners < 3 || p.corners > kAlienWaysMostCorners)
 					{
@@ -1023,14 +1036,15 @@ namespace
 					}
 				}
 
-				char const *const formName[3] = { "(a2) every face over the floor cuts", "(a1) only a face whose foot stands on the floor cuts", "(a2) with only the faces hanging 100 mm or less" };
-				int const forms[3] = { kAvPxPlacesWallsEvery, kAvPxPlacesWallsFooted, kAvPxPlacesWallsHangingLittle };
+				char const *const formName[5] = { "(a2) every face over the floor cuts", "(a1) only a face whose foot stands on the floor cuts", "(a2) with only the faces hanging 100 mm or less",
+					"(a3) as first written: a footed face cuts, and a hanging face whose hang is less than its own height", "(a3) as torn: the faces one on another taken as one stack, and a face counting only over a floor with no ceiling between" };
+				int const forms[5] = { kAvPxPlacesWallsEvery, kAvPxPlacesWallsFooted, kAvPxPlacesWallsHangingLittle, kAvPxPlacesWallsCloseMore, kAvPxPlacesWallsCloseMoreStacked };
 
-				for (int f = 0; f < 3; f++)
+				for (int f = 0; f < 5; f++)
 				{
 					AvPxPlacesWalled w;
 					int64_t const from = Platform_Ticks();
-					bool const counted = AvPxPlaces_CountWithWalls(placesMap, upFaces, walls, buckets, rounded, forms[f], &w);
+					bool const counted = AvPxPlaces_CountWithWalls(placesMap, upFaces, walls, buckets, rounded, forms[f], &w, &overhead);
 					double const ms = 1000.0 * (double)(Platform_Ticks() - from) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
 
 					if (!counted)
@@ -1048,7 +1062,13 @@ namespace
 						+ ", " + std::to_string(w.placesInCellsOverEight) + " places in cells of more than 8; the edges between two places of a cell " + std::to_string(w.edgesInCells) + " (with a wall on them "
 						+ std::to_string(w.edgesWithWall) + ", with a door " + std::to_string(w.edgesWithDoor) + "); the walls over a piece's floor by how far their foot hangs, at it / to 10 mm / to 100 mm / more: "
 						+ std::to_string(w.hang[0]) + " / " + std::to_string(w.hang[1]) + " / " + std::to_string(w.hang[2]) + " / " + std::to_string(w.hang[3]) + " (a wall face each, by the least it hangs: "
-						+ std::to_string(w.facesByHang[0]) + " / " + std::to_string(w.facesByHang[1]) + " / " + std::to_string(w.facesByHang[2]) + " / " + std::to_string(w.facesByHang[3]) + "); cut in " + std::to_string(ms) + " ms");
+						+ std::to_string(w.facesByHang[0]) + " / " + std::to_string(w.facesByHang[1]) + " / " + std::to_string(w.facesByHang[2]) + " / " + std::to_string(w.facesByHang[3]) + "); THE JOIN'S OWN WORK (the sum over cells of the parts squared) "
+						+ std::to_string(w.joinWork) + (forms[f] == kAvPxPlacesWallsCloseMore || forms[f] == kAvPxPlacesWallsCloseMoreStacked ? "; the hanging faces that cut, up to 10 mm / up to 100 mm / more: " + std::to_string(w.hangingCut[0]) + " / " + std::to_string(w.hangingCut[1]) + " / " + std::to_string(w.hangingCut[2]) : std::string())
+						+ (w.busiestCell < 0 ? std::string() : "; THE BUSIEST CELL " + std::to_string(w.busiestCell % m.cellsX) + ", " + std::to_string(w.busiestCell / m.cellsX) + " (x " + std::to_string((long long)m.originX + (long long)(w.busiestCell % m.cellsX) * (long long)m.cellSize)
+							+ ", z " + std::to_string((long long)m.originZ + (long long)(w.busiestCell / m.cellsX) * (long long)m.cellSize) + "): the wall faces whose feet cut its floors, by the share of up they face, under 0.1 / to 0.3 / to 0.458 / more: "
+							+ std::to_string(w.busiestWallsByUp[0]) + " / " + std::to_string(w.busiestWallsByUp[1]) + " / " + std::to_string(w.busiestWallsByUp[2]) + " / " + std::to_string(w.busiestWallsByUp[3]) + "; its places by area, under 1,000 mm2 / under 10,000 / the rest: "
+							+ std::to_string(w.busiestPlacesByArea[0]) + " / " + std::to_string(w.busiestPlacesByArea[1]) + " / " + std::to_string(w.busiestPlacesByArea[2]))
+						+ "; cut in " + std::to_string(ms) + " ms");
 
 					// (once: the faces a little off their floor, over a unit and no more than 100 mm, named by their foot's middle)
 					if (f == 0)

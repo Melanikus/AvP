@@ -423,6 +423,7 @@ int main()
 		{
 			Level level;
 			std::vector<AvPxWallFace> walls;
+			std::vector<AvPxPlacesFace> ceilings;   // (a slot each as the faces are; empty: none given)
 		};
 
 		auto const wall = [](std::vector<double> const &corners, bool door)
@@ -446,7 +447,7 @@ int main()
 		{
 			return wall({ xa, foot, za, xb, foot, zb, xb, top, zb, xa, top, za }, door);
 		};
-		auto const make = [](int cellsX, int cellsZ, std::vector<AvPxPlacesFace> const &floors, std::vector<AvPxWallFace> const &walls)
+		auto const make = [](int cellsX, int cellsZ, std::vector<AvPxPlacesFace> const &floors, std::vector<AvPxWallFace> const &walls, std::vector<AvPxPlacesFace> const &overhead = {})
 		{
 			Walled w;
 			std::vector<AvPxPlacesFace> faces = floors;
@@ -469,19 +470,33 @@ int main()
 				boxes.push_back(box);
 			}
 
+			for (AvPxPlacesFace const &c : overhead)
+			{
+				faces.push_back(AvPxPlacesFace());
+				boxes.push_back(c);
+			}
+
 			Level const listed = Make(cellsX, cellsZ, boxes);
 
 			w.level = listed;
 			w.level.faces = faces;
 			w.walls.assign(floors.size(), AvPxWallFace());
 			w.walls.insert(w.walls.end(), walls.begin(), walls.end());
+			w.walls.resize(faces.size());
+
+			if (!overhead.empty())
+			{
+				w.ceilings.assign(floors.size() + walls.size(), AvPxPlacesFace());
+				w.ceilings.insert(w.ceilings.end(), overhead.begin(), overhead.end());
+			}
+
 			return w;
 		};
 		auto const cut = [](Walled const &w, int form)
 		{
 			AvPxPlacesMade base;
 			AvPxPlacesWalled walled;
-			bool const ok = AvPxPlaces_Make(w.level.map, w.level.faces, w.level.nearFaces, true, &base, true) && AvPxPlaces_CountWithWalls(w.level.map, w.level.faces, w.walls, w.level.nearFaces, base, form, &walled);
+			bool const ok = AvPxPlaces_Make(w.level.map, w.level.faces, w.level.nearFaces, true, &base, true) && AvPxPlaces_CountWithWalls(w.level.map, w.level.faces, w.walls, w.level.nearFaces, base, form, &walled, w.ceilings.empty() ? nullptr : &w.ceilings);
 
 			Check(ok, std::string("  (counted with the walls, form ") + (form == kAvPxPlacesWallsFooted ? "a1)" : (form == kAvPxPlacesWallsEvery ? "a2)" : "a2 up to 100 mm)")));
 			return walled;
@@ -533,6 +548,40 @@ int main()
 		AvPxPlacesWalled const hungLittle = cut(hung, kAvPxPlacesWallsHangingLittle);
 		Check(hungLittle.places == 2 && hungLittle.facesByHang[1] == 1 && hungLittle.hangingLittle.size() == 1 && Near(hungLittle.hangingLittle[0][3], 5.0, 1e-9) && hungLittle.partsOutOfRoom == 0,
 			"the wall hung 5 mm: two places under a2 up to 100 mm, named among the faces a little off their floor (5 mm), no part out of room");
+
+		// (a3) A HANGING FACE CUTS WHEN IT CLOSES MORE OF THE HEIGHT THAN IT LEAVES OPEN: a wall 2.4 m tall floating 5 mm cuts; a lamp box 0.3 m tall 2.5 m up does not;
+		// a lintel 0.5 m tall 2 m up does not by itself, and the doorway under it is kept by the footed walls' line
+		Walled const floating = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 1000, 500, -5, -2405) });
+		AvPxPlacesWalled const floatA3 = cut(floating, kAvPxPlacesWallsCloseMore), floatA1 = cut(floating, kAvPxPlacesWallsFooted);
+		Check(floatA3.places == 2 && floatA1.places == 1 && floatA3.hangingCut[0] == 1, "(a3) a wall 2.4 m tall floating 5 mm: it cuts (two places; one under a1), counted among the hanging faces that cut, up to 10 mm");
+		AvPxPlacesWalled const lamp = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 1000, 500, -2500, -2800) }), kAvPxPlacesWallsCloseMore);
+		Check(lamp.places == 1 && lamp.hangingCut[0] + lamp.hangingCut[1] + lamp.hangingCut[2] == 0, "(a3) a lamp box 0.3 m tall hanging 2.5 m up: it does not cut (one place)");
+		AvPxPlacesWalled const lintel = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 400, 500, 0, -3000), upright(600, 500, 1000, 500, 0, -3000), upright(400, 500, 600, 500, -2000, -2500) }), kAvPxPlacesWallsCloseMore);
+		Check(lintel.places == 2 && lintel.edgesWithWall == 1, "(a3) a lintel 0.5 m tall 2 m up over a doorway: it cuts nothing by itself, and the doorway stays one edge with the lintel over it (two places)");
+
+		// (a3) AS TORN: (1) the stack: a wall of ten bands 100 mm tall floating 150 mm cuts as one, a band alone hanging more than it is tall does not;
+		// (2) over which floor: a hall's wall 4 m tall standing 3.2 m over a basement, with the slab between, cuts nothing in the basement; over a gallery open
+		// to the room below (no slab) it does
+		std::vector<AvPxWallFace> bands;
+
+		for (int k = 0; k < 10; k++)
+		{
+			bands.push_back(upright(0, 500, 1000, 500, -150.0 - 100.0 * k, -250.0 - 100.0 * k));
+		}
+
+		Walled const banded = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, bands);
+		AvPxPlacesWalled const bandsTorn = cut(banded, kAvPxPlacesWallsCloseMoreStacked), bandsFirst = cut(banded, kAvPxPlacesWallsCloseMore);
+		Check(bandsTorn.places == 2 && bandsFirst.places == 1, "(a3) as torn: a wall of ten bands 100 mm tall floating 150 mm cuts as one stack (two places); as first written none of its bands cut (one)");
+		AvPxPlacesWalled const oneBand = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { bands[0] }), kAvPxPlacesWallsCloseMoreStacked);
+		Check(oneBand.places == 1, "(a3) as torn: one band alone, hanging 150 mm and 100 mm tall, does not cut");
+
+		std::vector<AvPxPlacesFace> const storeys = { Flat(0, 0, 1000, 1000, 0), Flat(0, 0, 1000, 1000, -3200) };
+		AvPxWallFace const hallWall = upright(0, 500, 1000, 500, -3200, -7200);
+		AvPxPlacesWalled const withSlab = cut(make(1, 1, storeys, { hallWall }, { Flat(0, 0, 1000, 1000, -3000) }), kAvPxPlacesWallsCloseMoreStacked);
+		AvPxPlacesWalled const slabFirst = cut(make(1, 1, storeys, { hallWall }, { Flat(0, 0, 1000, 1000, -3000) }), kAvPxPlacesWallsCloseMore);
+		AvPxPlacesWalled const gallery = cut(make(1, 1, storeys, { hallWall }), kAvPxPlacesWallsCloseMoreStacked);
+		Check(withSlab.places == 3 && slabFirst.places == 4, "(a3) as torn: the hall's wall cuts the hall (two places) and nothing in the basement under the slab (one): three places; as first written it cut the basement too (four)");
+		Check(gallery.places == 4, "(a3) as torn: the same wall over a gallery open to the room below (no slab): it cuts the room below too (four places)");
 
 		// THE WORK, COUNTED FIRST: three walls across one cell, each over the floor
 		AvPxPlacesWalled const three = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 250, 1000, 250, 0, -3000), upright(0, 500, 1000, 500, 0, -3000), upright(0, 750, 1000, 750, 0, -3000) }), false);

@@ -1405,8 +1405,16 @@ static_assert(kAvPxWallAlongEdge == kAvPxPlacesRoundingFromAbove, "a wall on an 
 // THE FORMS COUNTED (water_floor_walls.h rule 3): (a2) every wall face over the floor cuts; (a1) only one whose foot stands on it; and, to price (a2), the
 // same as (a2) with only the faces whose foot hangs no more than kAvPxPlacesWallsPriceHang over the floor (the places (a2) makes ONLY from the higher ones
 // are the difference: beams, lamps, furniture). The 100 mm is the measure's own line between "a foot a little off its floor" and "a face that hangs", not
-// a rule of the field
-int const kAvPxPlacesWallsEvery = 0, kAvPxPlacesWallsFooted = 1, kAvPxPlacesWallsHangingLittle = 2;
+// a rule of the field. And (a3): a footed face cuts as in (a1), and a HANGING face cuts when it closes more of the height than it leaves open under it: where it
+// crosses the piece, its hang over the floor is LESS than its own height there (from its foot to its top: two lengths of the face itself, no figure). A wall
+// 2.4 m tall floating 5 mm cuts; a lamp box 0.3 m tall 2.5 m up does not; a lintel 0.5 m tall 2 m up does not by itself (it keeps its doorway on the lines the
+// footed walls cut, as in (a1)). Its "top" is the face's highest corner (water_floor_walls.h AvPxWallFoot says what that is and is not): a count's reading
+// (a3), AS TORN: (1) THE STACK: along one line the faces that stand one on another (their heights meet within the unit: skirting, dado, trim, a wall on a
+// kerb) are taken together; the stack hangs by its lowest foot and is as tall as from that foot to its highest top, and cuts when it hangs less than it is
+// tall. (2) OVER WHICH FLOOR: a face counts for a piece only along the part of its line where no face that looks down lies between the floor and its foot
+// (a ceiling between them: the storey above stands on that, not on this floor); under open sky any height counts. Both (a3) as first written and as torn are
+// counted, so what the two changes do is seen
+int const kAvPxPlacesWallsEvery = 0, kAvPxPlacesWallsFooted = 1, kAvPxPlacesWallsHangingLittle = 2, kAvPxPlacesWallsCloseMore = 3, kAvPxPlacesWallsCloseMoreStacked = 4;
 double const kAvPxPlacesWallsPriceHang = 100.0;   // mm (the measure's, above)
 
 // WHAT THE CUT GIVES, for one form
@@ -1425,18 +1433,24 @@ struct AvPxPlacesWalled
 	long long facesByHang[4] = {};                             // the same, a WALL FACE each, by the least its foot hangs over any floor it stands over
 	std::vector<std::array<double, 4> > hangingLittle;         // the faces whose foot hangs over a unit and no more than 100 mm: its foot's middle x, z, its height, how far it hangs (the first 20)
 	long long partsOutOfRoom = 0;                              // parts a cut left with more corners than a piece holds (the last dropped: 0 is right)
+	long long joinWork = 0;                                    // THE JOIN'S OWN WORK: the sum over cells of (parts in the cell) squared (every two parts are asked)
+	long long hangingCut[3] = {};                              // (a3) the hanging faces that cut (a face each, by the least hang it cut at): up to 10 mm, up to 100 mm, more
+	int busiestCell = -1;                                      // THE BUSIEST CELL (the first with the most places): the wall faces whose feet cut its floors, by the share of up
+	long long busiestWallsByUp[4] = {};                        // they face (under 0.1, to 0.3, to the 1999 line's 0.458, the rest: facing down), and its places by area (under 1,000 mm2,
+	long long busiestPlacesByArea[3] = {};                     // under 10,000, the rest)
 };
 
 // THE PLACES WITH THE WALLS' CUT. walls: the level's upright faces, a slot each as the faces are (the cells' lists name both: a slot with no corners is
-// none); base: the count within rounding (its parts); form: kAvPxPlacesWalls... (above). False, and nothing made, for lists that are not the map's or the
-// faces', or a form that is none
+// none); base: the count within rounding (its parts); form: kAvPxPlacesWalls... (above); ceilings: the level's faces that look down, a slot each as the
+// faces are (asked by (a3) as torn; none given: none). False, and nothing made, for lists that are not the map's or the faces', or a form that is none
 inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace> const &faces, std::vector<AvPxWallFace> const &walls, std::vector<std::vector<int> > const &nearFaces,
-	AvPxPlacesMade const &base, int form, AvPxPlacesWalled *out)
+	AvPxPlacesMade const &base, int form, AvPxPlacesWalled *out, std::vector<AvPxPlacesFace> const *ceilings = nullptr)
 {
-	bool const footedOnly = form == kAvPxPlacesWallsFooted;
-	double const mostHang = form == kAvPxPlacesWallsFooted ? kAvPxWallOnTheFloor : (form == kAvPxPlacesWallsHangingLittle ? kAvPxPlacesWallsPriceHang : 1.0e300);
+	bool const stacked = form == kAvPxPlacesWallsCloseMoreStacked;
+	bool const footedOnly = form == kAvPxPlacesWallsFooted || form == kAvPxPlacesWallsCloseMore || stacked;   // (the forms that block as (a1) does: on the lines their cutting faces cut)
+	double const mostHang = footedOnly ? kAvPxWallOnTheFloor : (form == kAvPxPlacesWallsHangingLittle ? kAvPxPlacesWallsPriceHang : 1.0e300);
 
-	if (form < kAvPxPlacesWallsEvery || form > kAvPxPlacesWallsHangingLittle)
+	if (form < kAvPxPlacesWallsEvery || form > kAvPxPlacesWallsCloseMoreStacked || (ceilings && ceilings->size() != faces.size()))
 	{
 		return false;
 	}
@@ -1454,6 +1468,27 @@ inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPx
 	std::vector<AvPxWallFoot> feet(walls.size());
 	std::vector<char> hasFoot(walls.size(), 0);
 	std::vector<double> leastHang(walls.size(), 1.0e300);   // (each face's least hang over a floor it stands over; none: it stands over none)
+	std::vector<double> hangCut(walls.size(), 1.0e300);     // ((a3) the least hang a hanging face cut at)
+	std::vector<double> upOf(walls.size(), 0.0);            // (the share of up each face faces: its plane's normal, Newell's, y down)
+
+	for (size_t k = 0; k < walls.size(); k++)
+	{
+		AvPxWallFace const &w = walls[k];
+		double nx = 0.0, ny = 0.0, nz = 0.0;
+
+		for (int i = 0; i < w.corners && w.corners <= kAvPxWallCorners; i++)
+		{
+			int const j = (i + 1) % w.corners;
+
+			nx += (w.y[i] - w.y[j]) * (w.z[i] + w.z[j]);
+			ny += (w.z[i] - w.z[j]) * (w.x[i] + w.x[j]);
+			nz += (w.x[i] - w.x[j]) * (w.y[i] + w.y[j]);
+		}
+
+		double const length = sqrt(nx * nx + ny * ny + nz * nz);
+
+		upOf[k] = length > 0.0 ? fabs(ny) / length : 0.0;   // (which way it winds is not asked: a wall faces either way)
+	}
 
 	for (size_t k = 0; k < walls.size(); k++)
 	{
@@ -1482,10 +1517,11 @@ inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPx
 		AvPxWallPiece poly;
 	};
 
-	std::vector<int> here, wallsHere;
+	std::vector<int> here, wallsHere, ceilingsHere;
 	std::vector<AvPxWallPiece> cutNow, cutNext;
 	std::vector<Sub> subs;
 	std::vector<std::vector<AvPxWallFoot> > blockOf, cutOf;   // per piece of the cell: the feet that block its joins, and the feet that cut it
+	std::vector<std::vector<int> > cutFacesOf;                // (and which faces those are)
 
 	for (size_t c = 0; c < nearFaces.size(); c++)
 	{
@@ -1493,11 +1529,17 @@ inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPx
 
 		here.clear();
 		wallsHere.clear();
+		ceilingsHere.clear();
 
 		for (int k : nearFaces[c])
 		{
 			if (k >= 0 && (size_t)k < faces.size())
 			{
+				if (ceilings && (*ceilings)[(size_t)k].corners >= 3 && (*ceilings)[(size_t)k].corners <= kAvPxPlacesCorners)
+				{
+					ceilingsHere.push_back(k);
+				}
+
 				if (base.partOfFace[(size_t)k] >= 0)
 				{
 					here.push_back(k);
@@ -1518,6 +1560,7 @@ inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPx
 		subs.clear();
 		blockOf.clear();
 		cutOf.clear();
+		cutFacesOf.clear();
 
 		// EACH PIECE OF THE CELL: which feet cross it, which of them cut it (the form), and its parts after the cuts
 		for (int f : here)
@@ -1548,6 +1591,17 @@ inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPx
 
 			int const pieceAt = (int)blockOf.size();
 			std::vector<AvPxWallFoot> cutting, over;
+			std::vector<int> cuttingFaces;
+
+			// ((a3) as torn: the faces over the piece that count for it, each with its parts, its hang, its foot's height and its top)
+			struct Candidate
+			{
+				int face;
+				std::vector<AvPxWallFoot> parts;
+				double hangs, foot, top;
+			};
+
+			std::vector<Candidate> candidates;
 
 			for (int w : wallsHere)
 			{
@@ -1571,11 +1625,163 @@ inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPx
 
 				out->hang[hangs <= kAvPxWallOnTheFloor ? 0 : (hangs <= 10.0 ? 1 : (hangs <= 100.0 ? 2 : 3))]++;
 				leastHang[(size_t)w] = std::min(leastHang[(size_t)w], hangs);
+
+				if (stacked)
+				{
+					// OVER WHICH FLOOR: the parts of the foot's stretch over this piece (a to b) where no face that looks down lies between the floor and the foot. Along the
+					// stretch the floor, the foot and each ceiling are planes, so each "lies between" is two straight lines in the stretch's place: its part is exact
+					double const span = sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+					std::vector<std::pair<double, double> > covered;
+
+					for (int g : ceilingsHere)
+					{
+						AvPxPlacesFace const &ceiling = (*ceilings)[(size_t)g];
+						AvPxWallPiece shape;
+						AvPxWallFoot along;
+						double cx0, cz0, cx1, cz1;
+
+						shape.n = ceiling.corners;
+
+						for (int i = 0; i < ceiling.corners; i++)
+						{
+							shape.x[i] = ceiling.x[i] - ox;
+							shape.z[i] = ceiling.z[i] - oz;
+						}
+
+						along.x0 = ax; along.z0 = az; along.x1 = bx; along.z1 = bz;
+
+						if (!(span > 0.0) || !AvPxWalls_FootInPiece(along, shape, &cx0, &cz0, &cx1, &cz1))
+						{
+							continue;
+						}
+
+						double const t0 = ((cx0 - ax) * (bx - ax) + (cz0 - az) * (bz - az)) / (span * span), t1 = ((cx1 - ax) * (bx - ax) + (cz1 - az) * (bz - az)) / (span * span);
+						double lo = std::min(t0, t1), hi = std::max(t0, t1);
+
+						// where the ceiling is under the foot and over the floor (y grows down): both differences over 0, each straight in t
+						for (int test = 0; test < 2 && hi > lo; test++)
+						{
+							double value[2];
+
+							for (int e = 0; e < 2; e++)
+							{
+								double const t = e == 0 ? lo : hi, x = ax + t * (bx - ax), z = az + t * (bz - az);
+								double const ceilingY = AvPxPlaces_HeightAt(ceiling, x + ox, z + oz), floorY = floorA + t * (floorB - floorA), footY = AvPxWalls_FootHeightAt(foot, x, z);
+
+								value[e] = test == 0 ? ceilingY - footY : floorY - ceilingY;
+							}
+
+							if (!(value[0] > 0.0) && !(value[1] > 0.0))
+							{
+								hi = lo;
+							}
+							else if (!(value[0] > 0.0) || !(value[1] > 0.0))
+							{
+								double const cross = lo + (hi - lo) * value[0] / (value[0] - value[1]);
+
+								lo = value[0] > 0.0 ? lo : cross;
+								hi = value[0] > 0.0 ? cross : hi;
+							}
+						}
+
+						if (hi > lo)
+						{
+							covered.push_back(std::make_pair(lo, hi));
+						}
+					}
+
+					// the parts that count: the stretch less what a ceiling covers, each over the unit long, as feet of their own (the same line, the same heights)
+					std::sort(covered.begin(), covered.end());
+
+					std::vector<AvPxWallFoot> parts;
+					double reached = 0.0;
+
+					for (size_t i = 0; i <= covered.size(); i++)
+					{
+						double const until = i < covered.size() ? covered[i].first : 1.0;
+
+						if ((until - reached) * span > 1.0)
+						{
+							AvPxWallFoot part = foot;
+							double const px0 = ax + reached * (bx - ax), pz0 = az + reached * (bz - az), px1 = ax + until * (bx - ax), pz1 = az + until * (bz - az);
+
+							part.x0 = px0; part.z0 = pz0; part.y0 = AvPxWalls_FootHeightAt(foot, px0, pz0);
+							part.x1 = px1; part.z1 = pz1; part.y1 = AvPxWalls_FootHeightAt(foot, px1, pz1);
+							parts.push_back(part);
+						}
+
+						reached = i < covered.size() ? std::max(reached, covered[i].second) : reached;
+					}
+
+					if (!parts.empty())
+					{
+						double const footHere = AvPxWalls_FootHeightAt(foot, 0.5 * (ax + bx), 0.5 * (az + bz));
+
+						over.insert(over.end(), parts.begin(), parts.end());
+						candidates.push_back(Candidate{ w, parts, hangs, footHere, foot.top });
+					}
+
+					continue;   // (cut or not as a stack, once every face over the piece is known: below)
+				}
+
 				over.push_back(foot);
 
-				if (hangs <= mostHang)
+				// ((a3): a hanging face that closes more of the height than it leaves open: its hang under its own height from its foot to its top, there)
+				double const tall = std::min(AvPxWalls_FootHeightAt(foot, ax, az), AvPxWalls_FootHeightAt(foot, bx, bz)) - foot.top;
+				bool const closesMore = form == kAvPxPlacesWallsCloseMore && hangs > kAvPxWallOnTheFloor && hangs < tall;
+
+				if (hangs <= mostHang || closesMore)
 				{
 					cutting.push_back(foot);
+					cuttingFaces.push_back(w);
+					hangCut[(size_t)w] = closesMore ? std::min(hangCut[(size_t)w], hangs) : hangCut[(size_t)w];
+				}
+			}
+
+			// THE STACKS ((a3) as torn): faces on one line seen from above (within the root of 2 over more than the unit) whose heights meet within the unit stand one
+			// on another; a stack hangs by its lowest foot and is as tall as from it to its highest top; it cuts when it stands on the floor or hangs less than it is tall
+			if (stacked && !candidates.empty())
+			{
+				AvPxPlacesSets stacks(candidates.size());
+
+				for (size_t i = 0; i < candidates.size(); i++)
+				{
+					for (size_t j = i + 1; j < candidates.size(); j++)
+					{
+						AvPxWallFoot const &p = feet[(size_t)candidates[i].face], &q = feet[(size_t)candidates[j].face];
+						AvPxPlacesBeside const s = AvPxPlaces_Beside(p.x0, p.y0, p.z0, p.x1, p.y1, p.z1, q.x0, q.y0, q.z0, q.x1, q.y1, q.z1);
+						bool const oneLine = s.length > 1.0 && s.apartLow <= kAvPxWallAlongEdge && s.apartHigh <= kAvPxWallAlongEdge;
+						bool const meet = candidates[i].top <= candidates[j].foot + kAvPxWallOnTheFloor && candidates[j].top <= candidates[i].foot + kAvPxWallOnTheFloor;
+
+						if (oneLine && meet)
+						{
+							stacks.Join((int)i, (int)j);
+						}
+					}
+				}
+
+				std::vector<double> hangOf(candidates.size(), 1.0e300), lowestFoot(candidates.size(), -1.0e300), highestTop(candidates.size(), 1.0e300);
+
+				for (size_t i = 0; i < candidates.size(); i++)
+				{
+					size_t const s = (size_t)stacks.Top((int)i);
+
+					hangOf[s] = std::min(hangOf[s], candidates[i].hangs);
+					lowestFoot[s] = std::max(lowestFoot[s], candidates[i].foot);
+					highestTop[s] = std::min(highestTop[s], candidates[i].top);
+				}
+
+				for (size_t i = 0; i < candidates.size(); i++)
+				{
+					size_t const s = (size_t)stacks.Top((int)i);
+					bool const footed = hangOf[s] <= kAvPxWallOnTheFloor, closes = !footed && hangOf[s] < lowestFoot[s] - highestTop[s];
+
+					if (footed || closes)
+					{
+						cutting.insert(cutting.end(), candidates[i].parts.begin(), candidates[i].parts.end());
+						cuttingFaces.push_back(candidates[i].face);
+						hangCut[(size_t)candidates[i].face] = closes ? std::min(hangCut[(size_t)candidates[i].face], hangOf[s]) : hangCut[(size_t)candidates[i].face];
+					}
 				}
 			}
 
@@ -1624,10 +1830,13 @@ inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPx
 			// what blocks this piece's joins: (a2) the feet that cut it; (a1) every foot over it, asked only on the lines its footed feet cut
 			blockOf.push_back(footedOnly ? over : cutting);
 			cutOf.push_back(cutting);
+			cutFacesOf.push_back(cuttingFaces);
 		}
 
 		// THE JOINS: two parts of one part (the base's) whose edges lie on one line within rounding, open over more than the unit where no wall stands
 		AvPxPlacesSets sets(subs.size());
+
+		out->joinWork += (long long)subs.size() * (long long)subs.size();
 
 		auto const height = [&](Sub const &s, double x, double z) { return AvPxPlaces_HeightAt(faces[(size_t)s.face], x + ox, z + oz); };
 		auto const onACutLine = [&](std::vector<AvPxWallFoot> const &cutting, double ax, double az, double bx, double bz)
@@ -1730,6 +1939,54 @@ inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPx
 
 		int const inCell = (int)distinct.size();
 
+		// (the busiest cell so far: its cutting faces by the share of up, and its places by area)
+		if (inCell > out->mostInACell)
+		{
+			std::vector<int> faced;
+
+			for (std::vector<int> const &list : cutFacesOf)
+			{
+				faced.insert(faced.end(), list.begin(), list.end());
+			}
+
+			std::sort(faced.begin(), faced.end());
+			faced.erase(std::unique(faced.begin(), faced.end()), faced.end());
+			out->busiestCell = (int)c;
+
+			for (int b = 0; b < 4; b++) { out->busiestWallsByUp[b] = 0; }
+			for (int b = 0; b < 3; b++) { out->busiestPlacesByArea[b] = 0; }
+
+			for (int w : faced)
+			{
+				double const up = upOf[(size_t)w];
+
+				out->busiestWallsByUp[up < 0.1 ? 0 : (up <= 0.3 ? 1 : (up <= 30000.0 / 65536.0 ? 2 : 3))]++;
+			}
+
+			for (int top : distinct)
+			{
+				double area = 0.0;
+
+				for (size_t i = 0; i < subs.size(); i++)
+				{
+					if (tops[i] == top)
+					{
+						AvPxWallPiece const &q = subs[i].poly;
+						double twice = 0.0;
+
+						for (int k = 1; k + 1 < q.n; k++)
+						{
+							twice += (q.x[k] - q.x[0]) * (q.z[k + 1] - q.z[0]) - (q.x[k + 1] - q.x[0]) * (q.z[k] - q.z[0]);
+						}
+
+						area += fabs(twice) * 0.5;
+					}
+				}
+
+				out->busiestPlacesByArea[area < 1000.0 ? 0 : (area < 10000.0 ? 1 : 2)]++;
+			}
+		}
+
 		out->places += inCell;
 		out->mostInACell = std::max(out->mostInACell, inCell);
 		out->cellsByPlaces[inCell <= 0 ? 0 : (inCell <= 4 ? inCell - 1 : (inCell <= 8 ? 4 : (inCell <= 16 ? 5 : 6)))] += inCell > 0 ? 1 : 0;
@@ -1774,9 +2031,14 @@ inline bool AvPxPlaces_CountWithWalls(AvPxPlacesMap const &map, std::vector<AvPx
 		}
 	}
 
-	// THE FACES BY HOW FAR THEY HANG (each by the least over any floor it stands over), and those a little off their floor named
+	// THE FACES BY HOW FAR THEY HANG (each by the least over any floor it stands over), and those a little off their floor named; and the hanging faces (a3) cut
 	for (size_t k = 0; k < walls.size(); k++)
 	{
+		if (hasFoot[k] && hangCut[k] < 1.0e299)
+		{
+			out->hangingCut[hangCut[k] <= 10.0 ? 0 : (hangCut[k] <= 100.0 ? 1 : 2)]++;
+		}
+
 		double const h = leastHang[k];
 
 		if (!hasFoot[k] || !(h < 1.0e299))
