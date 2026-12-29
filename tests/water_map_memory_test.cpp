@@ -90,6 +90,12 @@ static std::string Trim(std::string const &s)
 		to--;
 	}
 
+	// (nothing left but blanks: an empty text; else the length between them, never wrapped)
+	if (to <= from)
+	{
+		return std::string();
+	}
+
 	return s.substr(from, to - from);
 }
 
@@ -119,8 +125,15 @@ static std::vector<std::string> ListsOf(std::string const &text, std::string con
 			continue;
 		}
 
-		size_t const close = line.rfind('>', semi);
-		std::stringstream each(line.substr(close + 1, semi - close - 1));
+		// (the names lie between the type's last '>' and the ';': a line whose ';' comes before its type, or with no '>' between them, holds no list here)
+		size_t const close = semi > type ? line.rfind('>', semi) : std::string::npos;
+
+		if (close == std::string::npos || close < type)
+		{
+			continue;
+		}
+
+		std::stringstream each(line.substr(close + 1, semi - (close + 1)));   // (type <= close < semi)
 		std::string name;
 
 		while (std::getline(each, name, ','))
@@ -156,14 +169,16 @@ static std::vector<std::string> PicturesOf(std::string const &text, int *sites)
 		size_t const call = l.find("MakeTarget(device") != std::string::npos ? l.find("MakeTarget(device") : (l.find("SendTall(device") != std::string::npos ? l.find("SendTall(device") : l.find(" Send(device"));
 		size_t const equals = l.find(" = ");
 
-		if (call == std::string::npos || equals == std::string::npos || equals > call || Trim(l).compare(0, 2, "//") == 0)
+		// a line that makes no picture is passed over; so is one whose " = " comes after the call, or none: the call's answer is not held by that line (SendTall's own
+		// "return Send(device, ...)"), so it names no picture of the card's here. Past this, equals lies before the call, inside the line
+		if (call == std::string::npos || equals == std::string::npos || equals >= call || call > l.size() || Trim(l).compare(0, 2, "//") == 0)
 		{
 			continue;
 		}
 
 		(*sites)++;
 
-		std::string held = Trim(l.substr(0, equals));
+		std::string held = Trim(l.substr(0, equals));   // (equals < call <= the line's length)
 		size_t const bracket = held.find('[');
 
 		if (bracket != std::string::npos)
@@ -190,14 +205,19 @@ static std::vector<std::string> PicturesOf(std::string const &text, int *sites)
 
 			for (size_t amp = lines[back].find("&card."); amp != std::string::npos; amp = lines[back].find("&card.", amp + 1))
 			{
-				size_t to = amp + 6;
+				size_t const from = amp + 6;   // (amp is a place in the line found by find, so from is at most its length plus 6, far from wrapping)
+				size_t to = from;
 
 				while (to < lines[back].size() && IsNameLetter(lines[back][to]))
 				{
 					to++;
 				}
 
-				names.push_back(lines[back].substr(amp + 6, to - amp - 6));
+				// (the name's letters from after "&card." to the first that is no name's letter: none when the line ends there)
+				if (to > from)
+				{
+					names.push_back(lines[back].substr(from, to - from));
+				}
 			}
 
 			break;
