@@ -56,10 +56,15 @@ by frame number; `--route-a old --route-b seam` takes one route from each side, 
 
     render compare: frame 120, screen (old vs seam): 12 of 921600 pixels differ, largest difference 17, box x 10-200 y 30-400; pixels drawn: old 1500000, seam 1500012
       how far: 1-2: 3, 3-8: 4, 9-32: 5, 33-128: 0, 129-255: 0; average difference over the whole picture 0.0012 of 255
+      far pixels (more than 8 apart in a colour): 5 of 921600, a share of 0.000005; the largest patch of them that touch by a side: 3 pixels, box x 40-42 y 30-30 (2 patches in all)
       difference picture: <out>/render-compare-f120-screen-difference.png
 
 A pixel differs if any of red, green or blue differs (alpha means nothing). In the difference picture a pixel that is the same is the first
 picture's at a quarter of its brightness, a pixel that differs is **red**, or **yellow** when it differs by 8 or less in every colour.
+The **far pixels** are the red ones: more than 8 apart in some colour. Their line gives how many there are, their share of the picture, and the
+**largest patch** of them that touch by a side (not by a corner alone, and not from one row's end to the next row's start), with its box and the
+number of patches. Two renderers that round differently part by a few levels, or along thin lines at edges; a missing pass or a wrong picture
+is a patch with an area. A comparison with no far pixel says `0 of N; no patch`; two equal screens say nothing more than they did.
 
 It judges nothing. `--expect zero` (the default) exits `0` only if every screen is the same, pixel for pixel: that is what a Direct3D 9
 to Direct3D 9 move has to read. `--expect report` exits `0` when every screen could be compared and at least one was: for Direct3D 9 against
