@@ -14,7 +14,10 @@
 //     lower, since water runs down);
 //     with none so near, the highest of those under it (the first floor under its brink).
 //   Places further over it than a cell of rise are not its to choose: it is theirs, where their fall lands. TWO PLACES HAVE A WAY where either is the
-//   other's place across. So a storey passes to its own storey and never through the floor to the one under it; a corridor passes to each of two rooms
+//   other's place across. A SIDE IS NOT CUT WHERE TWO EDGES OF ONE CELL CROSS (two flights of one cell crossing on it): which of them a place beyond
+//   takes as nearest can change there, and the piece's mean decides it for the whole piece. Two edges of one cell that cross also cross, near the same
+//   point, the edges of the cell beyond that meet them, and that crossing does cut the piece; what is left between the two is said here, not hidden.
+//   So a storey passes to its own storey and never through the floor to the one under it; a corridor passes to each of two rooms
 //   that open on it side by side; and two cells of one ramp are level with one another all along, whatever their mean grounds, because their edges are.
 //
 //   AN EDGE INSIDE A CELL is handed in already paired: a floor's end, a brink over a floor of the same cell, the two sides of a wall that stands on a
@@ -52,14 +55,17 @@
 // stretch that is no number, runs backwards or lies past its side's ends; a thing standing that is no number, in no cell, on no side, whose stretch
 // runs backwards or whose top lies under its foot; an edge inside a cell whose places are not two good places of one cell, or that has no length: each
 // is refused ALONE and counted, and the rest is made. A thing on a side at the map's own edge stands between no two cells and is passed over. Every
-// list here is as long as what is given needs, counted first: nothing is as long as the map, and nothing has a picked most.
+// list here is as long as what is given needs, counted first: nothing is as long as the map, and nothing has a picked most. EVERY HEIGHT IS ASKED TO
+// BE WITHIN ANY LEVEL'S RANGE at the door too (kAvPxPairsFarthest): a number can be real and still far past any corner a level has, and two such make an
+// endless one, or none, inside a sum; that would then reach a sort, which must be given an order that is one.
 //
 // THE WORK IS COUNTED BEFORE IT IS DONE. On a level as levels are, the making is near to a step a place. A level built to hurt can stack many floors
 // in two cells side by side, each reaching the side in many stretches, with many things standing between. So, once the places and what stands are in
 // their order and before any side is cut, the work of every side and of every edge inside a cell is added up from its own counts
 // (AvPxPairsMade::work), and when it passes THE BUDGET THE CALLER GIVES, NOTHING is made: false, with the sum and the refusal said. The budget is no
 // figure of this rule's: it is the level loader's one bound of work, given in. The count is in steps, never in time, so the same level is taken or
-// refused on every machine. It is an upper count: what the making then does is never more. Nothing of the game is in here, so a test reaches it
+// refused on every machine. It is an upper count: what the making then does is never more. (It counts the steps of asking; the sorts of each side's
+// cuts, pieces and ways are of lists the count already holds, each times the bits of its length.) Nothing of the game is in here, so a test reaches it
 // (tests/water_pairs_test.cpp).
 
 #ifndef WATER_PAIRS_H
@@ -77,6 +83,8 @@
 int const kAvPxPairsSides = 4;           // a cell's four sides, in order: toward +x, -x, +z, -z (a side's opposite is the side with its last bit turned)
 int32_t const kAvPxPairsNone = -1;       // no place, no door
 double const kAvPxPairsUnit = 1.0;       // mm: the level's own unit (its corners are whole mm). A thing whose foot hangs less than this over where the water stands, stands there
+double const kAvPxPairsFarthest = 2147483648.0;   // mm: 2 to the 31st. A level's corners are 32-bit whole numbers of mm, so no height it tells, and no cell's side, is further
+                                                   // from 0; a room is the difference of two heights, so no more than twice this
 int const kAvPxPairsAlongX = 0, kAvPxPairsAlongZ = 1, kAvPxPairsInACell = 2;   // where a way is: between a cell and the next toward +x, toward +z, or inside one cell
 
 // A STRETCH of one side of a cell that a place's floor reaches: from and to, in mm along the side from the cell's low corner (0 to the cell's size),
@@ -174,7 +182,14 @@ inline long long AvPxPairs_Times(long long a, long long b)
 // Whether a stretch is one the rule can use: four numbers, running forwards, inside its side's ends
 inline bool AvPxPairs_GoodStretch(AvPxPairsStretch const &s, double cellSize)
 {
-	return IsRealNumber(s.from) && IsRealNumber(s.to) && IsRealNumber(s.yFrom) && IsRealNumber(s.yTo) && s.from >= 0.0f && (double)s.to <= cellSize && s.from < s.to;
+	return IsRealNumber(s.from) && IsRealNumber(s.to) && IsRealNumberFrom(s.yFrom, -kAvPxPairsFarthest, kAvPxPairsFarthest) && IsRealNumberFrom(s.yTo, -kAvPxPairsFarthest, kAvPxPairsFarthest)
+		&& s.from >= 0.0f && (double)s.to <= cellSize && s.from < s.to;
+}
+
+// Whether a height is one a level can tell (a real number within kAvPxPairsFarthest of 0)
+inline bool AvPxPairs_GoodHeight(double y)
+{
+	return IsRealNumberFrom(y, -kAvPxPairsFarthest, kAvPxPairsFarthest);
 }
 
 // Whether a place's room reaches a height: open above it reaches any; under a ceiling, up to the ceiling
@@ -427,7 +442,7 @@ inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<
 
 	*made = AvPxPairsMade();
 
-	if (cellsX < 1 || cellsZ < 1 || !IsRealNumber(cellSize) || cellSize <= 0.0 || (long long)cellsX * (long long)cellsZ > (long long)INT32_MAX || places.size() > (size_t)INT32_MAX / 4u)
+	if (cellsX < 1 || cellsZ < 1 || !IsRealNumberFrom(cellSize, 0.0, kAvPxPairsFarthest) || cellSize <= 0.0 || (long long)cellsX * (long long)cellsZ > (long long)INT32_MAX || places.size() > (size_t)INT32_MAX / 4u)
 	{
 		return false;
 	}
@@ -445,7 +460,7 @@ inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<
 	{
 		AvPxPairsPlace const &place = places[p];
 
-		if (place.cell < 0 || (long long)place.cell >= cells || !IsRealNumber(place.ground) || (place.roofed && (!IsRealNumber(place.room) || place.room < 0.0)))
+		if (place.cell < 0 || (long long)place.cell >= cells || !AvPxPairs_GoodHeight(place.ground) || (place.roofed && (!IsRealNumberFrom(place.room, 0.0, 2.0 * kAvPxPairsFarthest))))
 		{
 			made->placesRefused++;
 			continue;
@@ -553,7 +568,7 @@ inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<
 			for (AvPxPairsWall const &wall : walls)
 			{
 				if (wall.cell < 0 || (long long)wall.cell >= cells || wall.side < 0 || wall.side >= kAvPxPairsSides || !IsRealNumber(wall.from) || !IsRealNumber(wall.to) || wall.from >= wall.to
-					|| !IsRealNumber(wall.top) || !IsRealNumber(wall.foot) || wall.top > wall.foot)
+					|| !AvPxPairs_GoodHeight(wall.top) || !AvPxPairs_GoodHeight(wall.foot) || wall.top > wall.foot)
 				{
 					made->wallsRefused += pass == 0 ? 1 : 0;
 					continue;
@@ -605,7 +620,8 @@ inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<
 		AvPxPairsInside const &in = insides[i];
 
 		if (in.a < 0 || in.b < 0 || (size_t)in.a >= count || (size_t)in.b >= count || in.a == in.b || !good[(size_t)in.a] || !good[(size_t)in.b] || places[(size_t)in.a].cell != places[(size_t)in.b].cell
-			|| !IsRealNumber(in.length) || in.length <= 0.0f || !IsRealNumber(in.aFrom) || !IsRealNumber(in.aTo) || !IsRealNumber(in.bFrom) || !IsRealNumber(in.bTo))
+			|| !IsRealNumberFrom((double)in.length, 0.0, kAvPxPairsFarthest) || in.length <= 0.0f || !AvPxPairs_GoodHeight(in.aFrom) || !AvPxPairs_GoodHeight(in.aTo) || !AvPxPairs_GoodHeight(in.bFrom)
+			|| !AvPxPairs_GoodHeight(in.bTo))
 		{
 			made->insidesRefused++;
 			continue;
@@ -616,7 +632,7 @@ inline bool AvPxPairs_Make(int cellsX, int cellsZ, double cellSize, std::vector<
 
 	auto const goodOn = [](AvPxPairsOn const &on, float length)
 	{
-		return IsRealNumber(on.from) && IsRealNumber(on.to) && IsRealNumber(on.top) && IsRealNumber(on.foot) && on.from < on.to && on.to > 0.0f && on.from < length && on.top <= on.foot;
+		return IsRealNumber(on.from) && IsRealNumber(on.to) && AvPxPairs_GoodHeight(on.top) && AvPxPairs_GoodHeight(on.foot) && on.from < on.to && on.to > 0.0f && on.from < length && on.top <= on.foot;
 	};
 
 	// one side's two cells, and what stands between them: found the same way by the count and by the making
