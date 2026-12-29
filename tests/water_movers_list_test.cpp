@@ -179,7 +179,7 @@ int main()
 		std::string const half = ReadSourceFile("avpx/game/weather-water/water_movers_list.cpp");
 		std::string const doors = ReadSourceFile("avpx/game/weather-water/avpx_rain_doors.cpp");
 		std::string const list = FunctionOf(half, "void AvPxMovers_List()");
-		std::string const place = FunctionOf(half, "void AvPxMovers_Place()");
+		std::string const place = FunctionOf(half, "static void PlaceAll(std::string *each)");
 
 		Check(Has(game, "\tAvPxBuildUp_Make();\n\t// the water's movers") && Has(game, "\tAvPxMovers_List();\n")
 			&& Has(game, "AvPxBuildUp_Step((double)NormalFrameTime / (double)ONE_FIXED);\n\t\t// and the movers' faces") && Has(game, "\t\tAvPxMovers_Place();\n\t}\n"),
@@ -192,6 +192,9 @@ int main()
 		Check(Has(list, "> kAlienWaysMostListed") && Has(list, "feet.reserve(faces);") && Has(list, "tops.reserve(faces);") && Has(half, "if (feet.size() + tops.size() >= facesListed)"),
 			"SOURCE: the faces stop at the most a level's listing takes, the lists are sized from the count, and a frame never fills past it");
 		Check(Has(list, "\tAvPxMovers_LetGo();\n") && Has(list, "LogString(\"AvPx movers: \""), "SOURCE: each level's start lets the last level's lists go first, and says its counts in one line");
+		// (this test does not link the game half, so the lists' two readers are checked as written: declared in the header, defined in the game half)
+		Check(Has(half, "const std::vector<AvPxMoverFoot> &AvPxMovers_Feet()\n{\n\treturn feet;\n}") && Has(half, "const std::vector<AvPxMoverFace> &AvPxMovers_Tops()\n{\n\treturn tops;\n}"),
+			"SOURCE: the frame's two lists have their readers defined, as the header declares them, for the card to read");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

@@ -151,8 +151,20 @@ long long AvPxMovers_LetGo()
 	return bytes;
 }
 
-void AvPxMovers_Place()
+// Every face of every listed mover placed where the game has it now, into this frame's lists. With each (the level's start), each mover's place and how many of
+// its faces are upright and lying is said in it, for the start's line (at most kMostMoversSaid of them)
+static void PlaceAll(std::string *each)
 {
+	int said = 0;
+	auto const tell = [&](std::string const &what, int x, int y, int z, size_t feetBefore, size_t topsBefore)
+	{
+		if (each && said++ < kMostMoversSaid)
+		{
+			*each += std::string(each->empty() ? "" : ", ") + what + " at " + std::to_string(x) + " " + std::to_string(y) + " " + std::to_string(z) + ": "
+				+ std::to_string(feet.size() - feetBefore) + " upright, " + std::to_string(tops.size() - topsBefore) + " lying";
+		}
+	};
+
 	feet.clear();   // (their room kept: sized at the start)
 	tops.clear();
 	std::fill(leftOut, leftOut + kAvPxMoverReasons, 0LL);
@@ -173,8 +185,10 @@ void AvPxMovers_Place()
 		if (shape)
 		{
 			AlienWaysTurn const turn = TurnOf(object->DynPtr->OrientMat);
+			size_t const feetBefore = feet.size(), topsBefore = tops.size();
 
 			TakeShape(shape, nullptr, 0, &turn, AlienWaysXYZ{ object->DynPtr->Position.vx, object->DynPtr->Position.vy, object->DynPtr->Position.vz }, nullptr);
+			tell("a track object of " + std::to_string(shape->numitems) + " faces", object->DynPtr->Position.vx, object->DynPtr->Position.vy, object->DynPtr->Position.vz, feetBefore, topsBefore);
 		}
 	}
 
@@ -197,7 +211,10 @@ void AvPxMovers_Place()
 			continue;
 		}
 
+		size_t const feetBefore = feet.size(), topsBefore = tops.size();
+
 		TakeShape(first, second, blend, nullptr, AlienWaysXYZ{ x, y, z }, &door.moving);
+		tell("a morph door (module " + std::to_string(door.module) + ")", x, y, z, feetBefore, topsBefore);
 	}
 
 	if (pastTheLists > 0 && !toldPastTheLists)
@@ -208,14 +225,28 @@ void AvPxMovers_Place()
 	}
 }
 
+void AvPxMovers_Place()
+{
+	PlaceAll(nullptr);
+}
+
+const std::vector<AvPxMoverFoot> &AvPxMovers_Feet()
+{
+	return feet;
+}
+
+const std::vector<AvPxMoverFace> &AvPxMovers_Tops()
+{
+	return tops;
+}
+
 void AvPxMovers_List()
 {
 	AvPxMovers_LetGo();
 
 	size_t faces = 0;
-	int trackObjects = 0, said = 0;
+	int trackObjects = 0;
 	long long refused = 0;
-	std::string places;
 
 	for (int i = 0; i < NumActiveStBlocks; i++)
 	{
@@ -235,12 +266,6 @@ void AvPxMovers_List()
 
 		trackObjects++;
 		faces += (size_t)shape->numitems;
-
-		if (said++ < kMostMoversSaid)
-		{
-			places += std::string(places.empty() ? "" : ", ") + "a track object at " + std::to_string(object->DynPtr->Position.vx) + " " + std::to_string(object->DynPtr->Position.vy)
-				+ " " + std::to_string(object->DynPtr->Position.vz) + " (" + std::to_string(shape->numitems) + " faces)";
-		}
 	}
 
 	for (int m = 0; m < ModuleArraySize; m++)
@@ -270,27 +295,20 @@ void AvPxMovers_List()
 		door.module = m;
 		door.points = shutShape->numpoints;
 		faces += moving;
-
-		int shape1 = -1, shape2 = -1, blend = 0, x = 0, y = 0, z = 0;
-
-		if (said++ < kMostMoversSaid && AvPxRainDoors_ShapeNowOf(m, &shape1, &shape2, &blend, &x, &y, &z))
-		{
-			places += std::string(places.empty() ? "" : ", ") + "a morph door (module " + std::to_string(m) + ") at " + std::to_string(x) + " " + std::to_string(y) + " "
-				+ std::to_string(z) + " (" + std::to_string(moving) + " moving faces)";
-		}
-
 		doors.push_back(door);
 	}
 
 	facesListed = faces;
 	feet.reserve(faces);
 	tops.reserve(faces);
-	AvPxMovers_Place();   // (where they stand now, for the line's counts)
+	std::string places;
+
+	PlaceAll(&places);   // (where they stand now, for the line's counts and each mover's)
 
 	LogString("AvPx movers: " + std::to_string(trackObjects) + " track objects and " + std::to_string(doors.size()) + " morph doors, " + std::to_string(faces)
-		+ " faces listed; where they stand now, " + std::to_string(feet.size()) + " upright (their feet) and " + std::to_string(tops.size()) + " lying (tops), "
+		+ " faces listed; where they stand now, " + std::to_string(AvPxMovers_Feet().size()) + " upright (their feet) and " + std::to_string(AvPxMovers_Tops().size()) + " lying (tops), "
 		+ std::to_string(noArea) + " of no area; left out: " + std::to_string(leftOut[kAvPxMoverCornerNumberOutside]) + " with a corner number past their shape's points, "
 		+ std::to_string(leftOut[kAvPxMoverTooFewCorners]) + " with fewer than three corners, " + std::to_string(leftOut[kAvPxMoverNoEnd]) + " with no end within their record, "
 		+ std::to_string(leftOut[kAvPxMoverPastTheWorld]) + " with a corner past the world, and " + std::to_string(refused) + " past the " + std::to_string(kAlienWaysMostListed)
-		+ " a level's listing takes" + (places.empty() ? std::string() : "; " + places) + (said > kMostMoversSaid ? ", and more" : ""));
+		+ " a level's listing takes" + (places.empty() ? std::string() : "; " + places) + ((size_t)trackObjects + doors.size() > (size_t)kMostMoversSaid ? ", and more" : ""));
 }
