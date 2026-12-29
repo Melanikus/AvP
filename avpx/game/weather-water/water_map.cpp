@@ -897,8 +897,8 @@ namespace
 			perSheet += (s ? " / " : "") + std::to_string(onSheet[s]);
 		}
 
-		LogString("AvPx floors (counted, not yet used): " + std::to_string(places.size()) + " floors of " + std::to_string(cells) + " cells (" + std::to_string(floorsUnder) + " of them under a first face, in "
-			+ std::to_string(cellsWithFloors) + " cells; today's second ground is the highest of those in " + std::to_string(sameAsToday) + " of the " + std::to_string(hadSecond) + " cells that have one): "
+		LogString("AvPx floors: " + std::to_string(places.size()) + " floors of " + std::to_string(cells) + " cells (" + std::to_string(floorsUnder) + " of them under a first face, in "
+			+ std::to_string(cellsWithFloors) + " cells; the two grounds' second ground is the highest of those in " + std::to_string(sameAsToday) + " of the " + std::to_string(hadSecond) + " cells that have one): "
 			+ std::to_string(made.parts) + " parts (floor faces joined edge to edge; " + std::to_string(made.cuts) + " cut where a part would pass over itself) on " + std::to_string(made.sheets)
 			+ " sheets (the first faces on the first, the floors under cover on the others by their parts), cells a sheet " + perSheet + "; the tallest stack " + std::to_string(made.tallestStack) + " floors; " + std::to_string(made.placesLeftOut) + " floors left out past the "
 			+ std::to_string(kAvPxSheetsMost) + " sheets, " + std::to_string(made.placesRefused) + " refused, " + std::to_string(onNone) + " on no sheet in all (" + std::to_string(secondsLost)
@@ -973,7 +973,7 @@ namespace
 					+ std::to_string((long long)m.originZ + (long long)(part.aCell / m.cellsX) * (long long)m.cellSize + (long long)m.cellSize / 2) + ")";
 			}
 
-			LogString("AvPx floors (counted, not yet used): what each sheet holds: " + sheetsSaid + ". The last sheet's largest parts: " + (lastSaid.empty() ? std::string("none") : lastSaid));
+			LogString("AvPx floors: what each sheet holds: " + sheetsSaid + ". The last sheet's largest parts: " + (lastSaid.empty() ? std::string("none") : lastSaid));
 		}
 
 		// THE TABLE OVER THOSE SHEETS, and today's pairs looked for in it
@@ -1363,9 +1363,9 @@ namespace
 				byKind += std::string(k ? "; " : "") + kinds[k] + ": " + std::to_string(lost[k][0]) + " / " + std::to_string(lost[k][1]) + " / " + std::to_string(lost[k][2]) + " / " + std::to_string(lost[k][3]) + " / " + std::to_string(lost[k][4]);
 			}
 
-			LogString("AvPx floors (counted, not yet used): today's " + std::to_string(notKept) + " pairs that the new table has not, by today's kind, each as: (0) an end has no floor now / (1) a fall of its own now / "
+			LogString("AvPx floors: the two grounds' " + std::to_string(notKept) + " pairs that the floors' table has not, by their kind, each as: (0) an end has no floor now / (1) a fall of its own now / "
 				"(2) that side passes to another floor of the same cell / (3) to another cell / (4) no partner there now: " + byKind + ". Of reason 2, " + std::to_string(toAFloorTodayHasNot)
-				+ " pass to a floor today's table has not (a third floor or a deeper one), and " + std::to_string(nearerThanTodays) + " to one nearer in height than today's partner; of reason 4, in "
+				+ " pass to a floor the two grounds' table has not (a third floor or a deeper one), and " + std::to_string(nearerThanTodays) + " to one nearer in height than the two grounds' partner; of reason 4, in "
 				+ std::to_string(otherEndTaken) + " the other end's side is taken now by another floor of this cell. Some of them (never a fall of its own): " + (lostSaid.empty() ? std::string("none") : lostSaid));
 		}
 
@@ -1388,9 +1388,9 @@ namespace
 			landingsOf[it->second > 3 ? 3 : it->second - 1]++;
 		}
 
-		LogString("AvPx floors (counted, not yet used): the table of neighbours over the sheets has " + std::to_string(pairsByFloors) + " pairs (" + std::to_string(byFloors.openPairs + byFloors.openFarPairs)
+		LogString("AvPx floors: the table of neighbours over the sheets has " + std::to_string(pairsByFloors) + " pairs (" + std::to_string(byFloors.openPairs + byFloors.openFarPairs)
 			+ " of first faces, " + std::to_string(byFloors.underPairs) + " under cover, " + std::to_string(byFloors.crossPairs) + " ways in, " + std::to_string(byFloors.underFalls + byFloors.fallsIn + byFloors.fallsOut)
-			+ " falls; " + std::to_string(byFloors.stoppedByWall) + " stopped by a wall, " + std::to_string(byFloors.stoppedByDoor) + " by a shut door's face); of today's " + std::to_string(todays)
+			+ " falls; " + std::to_string(byFloors.stoppedByWall) + " stopped by a wall, " + std::to_string(byFloors.stoppedByDoor) + " by a shut door's face); of the two grounds' " + std::to_string(todays)
 			+ " pairs, " + std::to_string(kept) + " are in it and " + std::to_string(notKept) + " are not; " + std::to_string(falls.size() / 2u) + " falls of their own (a floor with no partner on a side, onto the floor under it next door; "
 			+ std::to_string(fallsStopped) + " more stopped by a wall or a door): places with 1 / 2 / 3 / more landings " + std::to_string(landingsOf[0]) + " / " + std::to_string(landingsOf[1]) + " / "
 			+ std::to_string(landingsOf[2]) + " / " + std::to_string(landingsOf[3]) + "; " + std::to_string(untested) + " pairs left unasked for walls (the cap); "

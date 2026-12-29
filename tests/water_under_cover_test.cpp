@@ -1298,6 +1298,10 @@ int main()
 			&& map.find("\tif (waterMaterial && !allBuckets.empty() && !allNothingUnder.empty())\n\t{\n\t\tstd::vector<int> secondPolygon;\n\n\t\tFindUnderCover(polygons") != std::string::npos,
 			"SOURCE: and the under-cover pass runs once, for a level whose card is water alone: a snow level makes no floors and keeps none");
 		Check(map.find("LogString(\"AvPx floors: the floors kept for the card and the drawing hold \"") != std::string::npos, "SOURCE: the floors' kept lists say their bytes in the log, for the cost of making them always");
+		Check(map.find("not yet used") == std::string::npos && map.find("LogString(\"AvPx floors: \" + std::to_string(places.size()) + \" floors of \"") != std::string::npos
+			&& map.find("LogString(\"AvPx floors: what each sheet holds: \"") != std::string::npos && map.find("LogString(\"AvPx floors: the two grounds' \" + std::to_string(notKept)") != std::string::npos
+			&& map.find("LogString(\"AvPx floors: the table of neighbours over the sheets has \"") != std::string::npos,
+			"SOURCE: the floors' lines say what each counts, and none says the floors are not used: they are, on every water level");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
