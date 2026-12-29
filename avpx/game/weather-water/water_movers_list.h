@@ -195,6 +195,8 @@ inline AvPxMoverFaceKind AvPxMovers_KindOf(const AvPxMoverFace &face)
 // A QUAD of that ground: four corners in order round it, world mm, y down (a triangle repeats its last corner). The card samples each cell at its middle, so
 // nothing is sent narrower than a cell: an upright face goes as a band one cell wide along its foot, flat at its top; a lying face narrower than a cell seen
 // from above (a steep panel) goes as the same band along its long axis at its highest point; a wider lying face goes as its own corners, each at its own height.
+// So a narrow sloped plank is drawn as a WALL at its crest's height, not as a ramp: right for a door, which is to hold the water up to its crest; a plank laid
+// as a narrow ramp would hold water too, where a real one would let it climb.
 struct AvPxMoverQuad
 {
 	double x[4] = {}, y[4] = {}, z[4] = {};
