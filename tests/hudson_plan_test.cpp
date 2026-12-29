@@ -1691,6 +1691,37 @@ static void TestTheHoldInTheGame()
 		"the hold's line says how far the game moved him before each put-back, so a hold the game would lose says so");
 }
 
+// WHERE A PICTURE IS DRAWN FROM (added 2026-12-29): each picture's line says the place of the view the frame was drawn from, read once the frame is drawn, so a picture drawn from
+// somewhere the run did not mean (a held body thrown on a long frame and put back the next) says so in the log
+static void TestThePictureSaysWhereItIsDrawnFrom()
+{
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+	std::string const take = Between(hudson, "void Hudson_TakePictureIfDue()", "static void PutTheCameraBehindHim(");
+
+	Check(Has(take, "Global_VDB_Ptr->VDB_World.vx, Global_VDB_Ptr->VDB_World.vy, Global_VDB_Ptr->VDB_World.vz") && Has(take, "\", drawn from %d %d %d\""),
+		"a picture's line says where the frame it keeps was drawn from (the view's place)");
+	Check(ComesBefore(take, "bool const saved = SaveTheScreen(path);", "\", drawn from %d %d %d\""),
+		"the place is read after the frame is drawn, as the picture is, never before it");
+	Check(Has(take, "LogString(std::string(\"hudson: saved \") + name + drawnFrom"),
+		"it goes after the picture's name and a comma, so the tools that read the name (\"hudson: saved <name>, ...\") still read it");
+}
+
+// HOW LONG THE FRAME OF A HELD BODY'S MOVE WAS (added 2026-12-29): the game's step moves a body by its speed times the frame's length, so the hold's line says, beside the most the
+// game moved him, how long the frame that made it was: a move that grows with the frame's length is the step's, not the hold's place
+static void TestTheHoldSaysItsFrame()
+{
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+	std::string const hold = Between(hudson, "static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD heldMs)", "static void SayTheHold(");
+	std::string const say = Between(hudson, "static void SayTheHold(", "static void WalkHim(");
+
+	Check(Has(say, "before he was put back, the most in a frame of %d ms") && Has(say, "holdMovedMostFrameMs);"),
+		"the hold's line says how long the frame of the most up or down was");
+	Check(ComesBefore(hold, "holdMovedMostFrameMs = holdFrameMs;", "holdMovedMostUpOrDown = upOrDown > holdMovedMostUpOrDown") && Has(hold, "if (upOrDown > holdMovedMostUpOrDown)"),
+		"the frame kept is that of the move that is the most so far, taken before the most is updated");
+	Check(ComesBefore(hold, "holdPutLast = body->Position;", "holdFrameMs = (int)(((long long)NormalFrameTime * 1000) / ONE_FIXED);"),
+		"the frame's length is read at the put-back, as the step after it will use it (the move measured at the next put-back is that step's)");
+}
+
 static void TestTheRealGame()
 {
 	std::string const winmain = ReadSourceFile("avpx/game/main/winmain.cpp");
@@ -3608,6 +3639,8 @@ int main()
 	TestTheGridInTheGame();
 	TestEachAliensOwnBlows();
 	TestTheHoldInTheGame();
+	TestThePictureSaysWhereItIsDrawnFrom();
+	TestTheHoldSaysItsFrame();
 	printf("What a Hudson run has been asked to do:\n");
 
 	TestWhoAsked();

@@ -6580,7 +6580,17 @@ void Hudson_TakePictureIfDue()
 	if (saved)
 	{
 		InterlockedIncrement(&picturesSaved);
-		LogString(std::string("hudson: saved ") + name + (ViewSwitches_MainDrawWentThroughHeights() ? ", drawn through the depth maps" : ""));
+
+		// WHERE THE FRAME WAS DRAWN FROM: the view's place, read now, once the frame this picture keeps is drawn (the view moves only at the next frame), so a picture drawn from
+		// somewhere the run did not mean says so (a held body thrown on one frame and put back on the next was drawn from the thrown place). Added 2026-12-29
+		char drawnFrom[64] = { 0 };
+
+		if (Global_VDB_Ptr)
+		{
+			_snprintf(drawnFrom, sizeof(drawnFrom) - 1, ", drawn from %d %d %d", Global_VDB_Ptr->VDB_World.vx, Global_VDB_Ptr->VDB_World.vy, Global_VDB_Ptr->VDB_World.vz);
+		}
+
+		LogString(std::string("hudson: saved ") + name + drawnFrom + (ViewSwitches_MainDrawWentThroughHeights() ? ", drawn through the depth maps" : ""));
 	}
 	else
 	{
@@ -12933,6 +12943,10 @@ static int holdCeilingY = 0;
 // line says them, so a hold the game would have lost says so though the hold puts him back
 static VECTORCH holdPutLast = { 0, 0, 0 };
 static int holdMovedMostAcross = 0, holdMovedMostUpOrDown = 0;
+// And how long the frame of each move was: the game's step after a put-back moves him by his speed times that frame's length (NormalFrameTime as it is at the put-back,
+// in ms), so a move that grows with the frame's length is the step's. holdFrameMs is the length the next step will use; holdMovedMostFrameMs, that of the most up or down
+static int holdFrameMs = 0, holdMovedMostFrameMs = 0;
+extern int NormalFrameTime;     // io.cpp: the length of the frame the game's step is about to use, ONE_FIXED a second
 extern int CrouchIsToggleKey;   // pmove.cpp: the player's own setting: with it on, a crouch held every frame is read as a press to stand up (MaintainPlayerShape)
 
 // (first: whether this is the frame of the put; heldMs: how long since it. A hold on the floor or in the air is put back at holdat= every frame, all three numbers, so
@@ -12967,18 +12981,24 @@ static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD 
 			+ (float)(body->Position.vz - holdPutLast.vz) * (float)(body->Position.vz - holdPutLast.vz));
 		int const upOrDown = abs(body->Position.vy - holdPutLast.vy);
 
+		if (upOrDown > holdMovedMostUpOrDown)
+		{
+			holdMovedMostFrameMs = holdFrameMs;
+		}
+
 		holdMovedMostAcross = across > holdMovedMostAcross ? across : holdMovedMostAcross;
 		holdMovedMostUpOrDown = upOrDown > holdMovedMostUpOrDown ? upOrDown : holdMovedMostUpOrDown;
 	}
 	else
 	{
-		holdMovedMostAcross = holdMovedMostUpOrDown = 0;
+		holdMovedMostAcross = holdMovedMostUpOrDown = holdMovedMostFrameMs = 0;
 	}
 
 	body->Position.vx = at.vx;
 	body->Position.vz = at.vz;
 	body->Position.vy = acrossOnly ? body->Position.vy : holdCeilingSettled ? holdCeilingY : at.vy;
 	holdPutLast = body->Position;
+	holdFrameMs = (int)(((long long)NormalFrameTime * 1000) / ONE_FIXED);
 	body->PrevPosition = body->Position;
 	body->LinVelocity.vx = body->LinVelocity.vz = 0;
 	body->LinVelocity.vy = acrossOnly ? body->LinVelocity.vy : 0;
@@ -13007,13 +13027,13 @@ static void SayTheHold(PLAYER_STATUS const *status, STRATEGYBLOCK *me, DWORD hel
 	VECTORCH const eye = Global_VDB_Ptr->VDB_World;
 	DYNAMICSBLOCK const *const body = me->DynPtr;
 	VECTORCH speed = body->LinVelocity;   // (Approximate3dMagnitude takes a vector it may write)
-	char line[400] = { 0 };
+	char line[512] = { 0 };   // (the longest seen is under 400; room names and far places make it longer)
 
-	_snprintf(line, sizeof(line) - 1, "hold: %lu s: his body at %d %d %d, his eye at %d %d %d, in room %s, on the %s (gravity %d %d %d, %s; his turn's up %d, under 0 upside down; topple %d, crouched %d, standing up asked %d, gravity on %d), moving at %d mm a second; the game moved him at most %d mm across and %d mm up or down before he was put back", (unsigned long)(heldMs / 1000),
+	_snprintf(line, sizeof(line) - 1, "hold: %lu s: his body at %d %d %d, his eye at %d %d %d, in room %s, on the %s (gravity %d %d %d, %s; his turn's up %d, under 0 upside down; topple %d, crouched %d, standing up asked %d, gravity on %d), moving at %d mm a second; the game moved him at most %d mm across and %d mm up or down before he was put back, the most in a frame of %d ms", (unsigned long)(heldMs / 1000),
 		body->Position.vx, body->Position.vy, body->Position.vz, eye.vx, eye.vy, eye.vz, (me->containingModule && me->containingModule->name) ? me->containingModule->name : "(none)",
 		kWatchSurfaceWords[SurfaceItsOn(body)], body->GravityDirection.vx, body->GravityDirection.vy, body->GravityDirection.vz, body->UseStandardGravity ? "standard" : "surface", body->OrientMat.mat22,
-		(int)body->ToppleForce, status->ShapeState == PMph_Crouching ? 1 : 0, (int)body->RequestsToStandUp, (int)body->GravityOn, Approximate3dMagnitude(&speed), holdMovedMostAcross, holdMovedMostUpOrDown);
-	holdMovedMostAcross = holdMovedMostUpOrDown = 0;
+		(int)body->ToppleForce, status->ShapeState == PMph_Crouching ? 1 : 0, (int)body->RequestsToStandUp, (int)body->GravityOn, Approximate3dMagnitude(&speed), holdMovedMostAcross, holdMovedMostUpOrDown, holdMovedMostFrameMs);
+	holdMovedMostAcross = holdMovedMostUpOrDown = holdMovedMostFrameMs = 0;
 	LogString(line);
 }
 
