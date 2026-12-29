@@ -1008,7 +1008,8 @@ namespace
 
 			// THE MAP'S MEMORY, PLANNED BEFORE ANYTHING OF IT IS COPIED OR SENT (water_map_memory.h): what the game's memory and the card will hold for this map at the
 			// sheets this card steps, against the bound and against what the card says it has free. Past either nothing of it is copied or sent: this card steps
-			// nothing of the map on this level, said once with both sums
+			// nothing of the map on this level, said once with both sums. (The floors' sheets, kept with -rendercardfloors at their own count whether or not the card
+			// takes them, were planned with the card's parts at that count where they were counted: water_map.cpp TellFloors)
 			{
 				AvPxMapMemoryAsk ask;
 

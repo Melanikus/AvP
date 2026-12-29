@@ -3493,7 +3493,9 @@ void AvPxBuildUp_Make()
 	MakeCardInputs();
 
 	// THE LISTS AS MADE, BESIDE THEIR PLAN (water_map_memory.h): what the map's lists, the build-up's, the under-cover pass's, the floors' and the card's inputs
-	// really hold (each list's size times its element's), said once a level beside what the plan gives for the same parts, so a run shows a list the plan missed
+	// really hold (each list's size times its element's), said once a level beside what the plan gives for the same parts, so a run shows a list the plan missed.
+	// The floors are kept at their own sheets, which may be more than the card takes, so their part is planned at those; their falls of their own, which the
+	// plan leaves out (few: a pair of numbers a fall), are said apart
 	if (AvPxBuildUpModules.size() == 1)
 	{
 		auto const bytes = [](auto const &v) -> unsigned long long { return (unsigned long long)v.size() * (unsigned long long)sizeof(v[0]); };
@@ -3509,8 +3511,8 @@ void AvPxBuildUp_Make()
 		held[2] = bytes(underCover.has1) + bytes(underCover.ground1) + bytes(underCover.links.next) + bytes(underCover.nothingUnder) + bytes(underCover.stopped)
 			+ bytes(underCover.moreBelow) + bytes(underCover.firstFaceY) + bytes(underCover.second) + bytes(underCover.roomOver);
 		held[3] = each(floorsKept.floors.has) + each(floorsKept.floors.ground) + each(floorsKept.floors.part) + bytes(floorsKept.floors.sky) + bytes(floorsKept.links.next)
-			+ bytes(floorsKept.falls) + bytes(floorsKept.width) + bytes(floorsKept.underSheet) + each(floorsKept.real) + bytes(floorsKept.viewHas) + bytes(floorsKept.viewY)
-			+ bytes(floorsKept.viewSky);
+			+ bytes(floorsKept.width) + bytes(floorsKept.underSheet) + each(floorsKept.real) + bytes(floorsKept.viewHas) + bytes(floorsKept.viewY) + bytes(floorsKept.viewSky);
+		unsigned long long const falls = bytes(floorsKept.falls);
 		held[4] = each(k.cells) + each(k.parts) + each(k.next) + each(k.width) + each(k.taps) + bytes(k.doorUnder) + bytes(k.lips) + bytes(k.doors);
 
 		AvPxMapMemoryAsk ask;
@@ -3524,18 +3526,26 @@ void AvPxBuildUp_Make()
 		ask.taps = !k.taps.empty();
 
 		AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
+		AvPxMapMemoryAsk floorsAsk = ask;
+
+		floorsAsk.sheets = std::max(1, std::min(floorsKept.floors.sheets, kAvPxTallMostSheets));
+
+		AvPxMapMemoryPlan const floorsPlan = AvPxMap_PlanMemory(floorsAsk);
 		unsigned long long heldAll = 0, plannedAll = 0;
 		std::string said;
 
 		for (int p = 0; p < 5; p++)
 		{
+			unsigned long long const planned = parts[p] == kAvPxMapProcessFloors ? floorsPlan.process[parts[p]] : plan.process[parts[p]];
+
 			heldAll += held[p];
-			plannedAll += plan.process[parts[p]];
-			said += std::string(p == 0 ? "" : ", ") + AvPxMap_ProcessPartName(parts[p]) + " " + AvPxMap_MiB(held[p]) + " (planned " + AvPxMap_MiB(plan.process[parts[p]]) + ")";
+			plannedAll += planned;
+			said += std::string(p == 0 ? "" : ", ") + AvPxMap_ProcessPartName(parts[p]) + " " + AvPxMap_MiB(held[p]) + " (planned " + AvPxMap_MiB(planned) + ")";
 		}
 
 		LogString("AvPx memory: the lists hold " + AvPxMap_MiB(heldAll) + " MiB (" + said + ") against the plan's " + AvPxMap_MiB(plannedAll) + " MiB for them: "
-			+ (heldAll <= plannedAll ? "within the plan" : "PAST THE PLAN: a list it does not count"));
+			+ (heldAll <= plannedAll ? "within the plan" : "PAST THE PLAN: a list it does not count") + (floorsKept.made ? "; and the floors' falls of their own, "
+			+ std::to_string(falls / 1024u) + " KiB, which the plan leaves out" : ""));
 	}
 
 	// THE MAP'S SUM, when a developer asked (-dev -renderwatermapsum): the map, the floors and the card's inputs as they are made, before anything steps
