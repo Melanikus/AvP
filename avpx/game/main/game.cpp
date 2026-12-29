@@ -504,6 +504,10 @@ void UpdateGame(void)
 
 	ObjectDynamics();
 
+	// A hudson run's hold (holdat=): the held body put back after the step too, before anything reads where it is, so no frame is drawn from where a long frame's
+	// step moved it (hudson.h). Nothing outside a hold
+	Hudson_HoldAfterTheStep();
+
 	// AvPx's Set Parent (avpx_parent.h): each child put at its offset from where its track object is now, after the dynamics have moved it
 	AvPxParent_Follow();
 

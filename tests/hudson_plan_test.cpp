@@ -1707,19 +1707,55 @@ static void TestThePictureSaysWhereItIsDrawnFrom()
 }
 
 // HOW LONG THE FRAME OF A HELD BODY'S MOVE WAS (added 2026-12-29): the game's step moves a body by its speed times the frame's length, so the hold's line says, beside the most the
-// game moved him, how long the frame that made it was: a move that grows with the frame's length is the step's, not the hold's place
+// step moved him, how long the frame of that move was: a move that grows with the frame's length is the step's, not the hold's place
 static void TestTheHoldSaysItsFrame()
 {
 	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
-	std::string const hold = Between(hudson, "static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD heldMs)", "static void SayTheHold(");
+	std::string const after = Between(hudson, "void Hudson_HoldAfterTheStep()", "static void SayTheHold(");
 	std::string const say = Between(hudson, "static void SayTheHold(", "static void WalkHim(");
 
 	Check(Has(say, "before he was put back, the most in a frame of %d ms") && Has(say, "holdMovedMostFrameMs);"),
 		"the hold's line says how long the frame of the most up or down was");
-	Check(ComesBefore(hold, "holdMovedMostFrameMs = holdFrameMs;", "holdMovedMostUpOrDown = upOrDown > holdMovedMostUpOrDown") && Has(hold, "if (upOrDown > holdMovedMostUpOrDown)"),
+	Check(ComesBefore(after, "holdMovedMostFrameMs = frameMs;", "holdMovedMostUpOrDown = upOrDown > holdMovedMostUpOrDown") && Has(after, "if (upOrDown > holdMovedMostUpOrDown)"),
 		"the frame kept is that of the move that is the most so far, taken before the most is updated");
-	Check(ComesBefore(hold, "holdPutLast = body->Position;", "holdFrameMs = (int)(((long long)NormalFrameTime * 1000) / ONE_FIXED);"),
-		"the frame's length is read at the put-back, as the step after it will use it (the move measured at the next put-back is that step's)");
+	Check(Has(after, "int const frameMs = (int)(((long long)NormalFrameTime * 1000) / ONE_FIXED);"),
+		"the frame's length is read right after the step, the length the step has just used (the game sets the next one at the frame's end)");
+}
+
+// THE PUT AFTER THE STEP (added 2026-12-29): the hold puts him before the game's step, and again right after it, before the frame is drawn (the camera reads his place after the
+// step), so no frame is drawn from where a long frame's step moved him; what the step moved him is measured there, before the put, so the line still says it
+static void TestTheHoldAfterTheStep()
+{
+	std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+	std::string const header = ReadSourceFile("avpx/testing/hudson/hudson.h");
+	std::string const game = ReadSourceFile("avpx/game/main/game.cpp");
+	std::string const hold = Between(hudson, "static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD heldMs)", "void Hudson_HoldAfterTheStep()");
+	std::string const after = Between(hudson, "void Hudson_HoldAfterTheStep()", "static void SayTheHold(");
+
+	Check(Has(header, "void Hudson_HoldAfterTheStep();") && ComesBefore(game, "\tObjectDynamics();", "\tHudson_HoldAfterTheStep();")
+		&& ComesBefore(game, "\tHudson_HoldAfterTheStep();", "\tAvPxParent_Follow();"),
+		"the game calls the put after the step right after its dynamics, before anything reads where he is");
+	Check(CountOf(hudson, "static void PutHimBack(DYNAMICSBLOCK *body, bool acrossOnly)") == 1 && Has(hold, "PutHimBack(body, acrossOnly);")
+		&& Has(after, "PutHimBack(body, holdAcrossOnlyThisFrame);"),
+		"the put before the step and the put after it are one put, with y left free the same while he settles on a ceiling");
+	Check(ComesBefore(after, "int const upOrDown = abs(body->Position.vy - holdPutLast.vy);", "PutHimBack(body, holdAcrossOnlyThisFrame);"),
+		"what the step moved him is measured before he is put back, so the line still says what the game did");
+	Check(Has(after, "if (!HudsonRunIsOn || !holdPutThisFrame)") && Has(hold, "holdPutThisFrame = true;"),
+		"the put after the step acts only in a frame the hold put him in");
+	Check(!hold.empty() && Has(hold, "holdCeilingSettled = true;") && !Has(hold, "holdMovedMostUpOrDown = upOrDown > holdMovedMostUpOrDown"),
+		"the hold before the step measures nothing any more: after the put after the step there is nothing left there to measure");
+	Check(ComesBefore(after, "PutHimBack(body, holdAcrossOnlyThisFrame);", "shown->ObWorld.vx += body->Position.vx - thrown.vx;")
+		&& Has(after, "shown->ObWorld.vy += body->Position.vy - thrown.vy;") && Has(after, "shown->ObWorld.vz += body->Position.vz - thrown.vz;"),
+		"the world place he is drawn and seen from (his display block's, which the step copied from where it left him) moves back with him, by as much as the put moved him");
+	Check(Has(hudson, "static int const kHoldLongFrameMs = 50;") && Has(after, "if (frameMs > kHoldLongFrameMs && !holdFirstFrameThisFrame)")
+		&& Has(after, "body->Position = holdBefore.place;") && Has(after, "body->OrientMat = holdBefore.turn;")
+		&& Has(after, "shown->ObWorld = holdBefore.shownPlace;") && Has(after, "shown->ObMat = holdBefore.shownTurn;"),
+		"a long frame's step is undone whole: his place, his turn, and the place and turn he is drawn from, as they were before it (it threw him through the ceiling, and"
+		" turned him upright on the roof: a run held his body and drew him upright, his eye through the roof; another settled him 3.4 m over it)");
+	Check(ComesBefore(hold, "PutHimBack(body, acrossOnly);", "holdBefore.turn = body->OrientMat;") && Has(hold, "holdBefore.shownPlace = me->SBdptr->ObWorld;"),
+		"what a long frame's step is undone to is kept by the hold before the step, after its put, so the place and the drawn place agree");
+	Check(!Has(after, "if (holdAcrossOnlyThisFrame && frameMs > kHoldLongFrameMs)"),
+		"the settle has no rule of its own for a long frame any more: the whole undo covers it");
 }
 
 static void TestTheRealGame()
@@ -3641,6 +3677,7 @@ int main()
 	TestTheHoldInTheGame();
 	TestThePictureSaysWhereItIsDrawnFrom();
 	TestTheHoldSaysItsFrame();
+	TestTheHoldAfterTheStep();
 	printf("What a Hudson run has been asked to do:\n");
 
 	TestWhoAsked();

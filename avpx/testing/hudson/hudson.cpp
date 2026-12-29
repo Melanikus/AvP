@@ -12932,31 +12932,66 @@ static void WalkSaysLookSunHasNoSun()
 // one place for as long as the run asks. Any species can be held (species=alien or predator). With holdon=ceiling an alien is held on the ceiling over holdat=: its gravity
 // turned to the ceiling and its crouch asked every frame, which is how the game itself keeps an alien player on a wall or a ceiling (pmove.cpp: an alien that is crouched
 // and not standing up has no standard gravity, and keeps to what its gravity points at), so it hangs there as a player holding the crouch key there does. All of it is
-// this run's own doing, on his blocks: nothing of the game's own code is changed for it, and a game run without -dev -hudson never reaches it. Each second the log says
+// this run's own doing, on his blocks: the game's own code only calls the put after its step (game.cpp, Hudson_HoldAfterTheStep), which does nothing outside a hold,
+// and a game run without -dev -hudson never reaches any of it. Each second the log says
 // where his body is, where his EYE is (the camera: what a case like an eye just under a ceiling's back is about), his room, what he is on and how fast he moves.
 // Added 2026-12-29 for the AvP port.
 // How long a hold on the ceiling lets the game's own wall-walk settle him against it (ms after the put), and the height he settled at, held from then on
 static DWORD const kHoldCeilingSettleMs = 1000;
+// A long frame: a frame is about 16 ms at 60 a second; the game's step threw a held body through a ceiling that is one face with the roof in frames of 142 ms and more
+// (runs of 12-29), and a 77 ms one moved it nothing. A step taken in a longer frame than this is undone whole (Hudson_HoldAfterTheStep)
+static int const kHoldLongFrameMs = 50;
 static bool holdCeilingSettled = false;
 static int holdCeilingY = 0;
-// Where the hold left him last frame, and the most the game has moved him from there since the last line, before he was put back (across, and up or down): the
-// line says them, so a hold the game would have lost says so though the hold puts him back
+// Where the hold put him last, and the most the game's step has moved him from there since the last line, before he was put back (across, and up or down): the line
+// says them, so a hold the game would have lost says so though the hold puts him back
 static VECTORCH holdPutLast = { 0, 0, 0 };
 static int holdMovedMostAcross = 0, holdMovedMostUpOrDown = 0;
-// And how long the frame of each move was: the game's step after a put-back moves him by his speed times that frame's length (NormalFrameTime as it is at the put-back,
-// in ms), so a move that grows with the frame's length is the step's. holdFrameMs is the length the next step will use; holdMovedMostFrameMs, that of the most up or down
-static int holdFrameMs = 0, holdMovedMostFrameMs = 0;
-extern int NormalFrameTime;     // io.cpp: the length of the frame the game's step is about to use, ONE_FIXED a second
+// And how long the frame of the most up or down was (ms): the step moves him by his speed times the frame's length, so a move that grows with it is the step's
+static int holdMovedMostFrameMs = 0;
+// Whether the hold put him in this frame, before the game's step, and with y left free (the settle on a ceiling): the put after the step does the same
+static bool holdPutThisFrame = false, holdAcrossOnlyThisFrame = false;
+// What a long frame's step is undone to: his place and turn, and the place and turn he is drawn from (his display block's), kept by HoldHim after its put, before the
+// step. The two agree: the drawn ones are what the last step and the put after it left for that place and turn. Not on the put's own frame, whose drawn place is still
+// where he was before the put (holdFirstFrameThisFrame)
+struct HoldBefore
+{
+	VECTORCH place;
+	MATRIXCH turn;
+	bool shownKept;
+	VECTORCH shownPlace;
+	MATRIXCH shownTurn;
+};
+static HoldBefore holdBefore = {};
+static bool holdFirstFrameThisFrame = false;
+extern int NormalFrameTime;     // io.cpp: the length of the frame the game's step uses, ONE_FIXED a second (set at the end of each frame for the next)
 extern int CrouchIsToggleKey;   // pmove.cpp: the player's own setting: with it on, a crouch held every frame is read as a press to stand up (MaintainPlayerShape)
+
+// THE PUT: at the hold's place, at rest (y left as it is while he settles on a ceiling, then the height he settled at). Before the game's step (HoldHim) and right after
+// it (Hudson_HoldAfterTheStep): one put, so the two are always the same
+static void PutHimBack(DYNAMICSBLOCK *body, bool acrossOnly)
+{
+	VECTORCH const at = { plan.walkFromX, plan.walkFromY, plan.walkFromZ };
+
+	body->Position.vx = at.vx;
+	body->Position.vz = at.vz;
+	body->Position.vy = acrossOnly ? body->Position.vy : holdCeilingSettled ? holdCeilingY : at.vy;
+	holdPutLast = body->Position;
+	body->PrevPosition = body->Position;
+	body->LinVelocity.vx = body->LinVelocity.vz = 0;
+	body->LinVelocity.vy = acrossOnly ? body->LinVelocity.vy : 0;
+	body->LinImpulse.vx = body->LinImpulse.vz = 0;
+	body->LinImpulse.vy = acrossOnly ? body->LinImpulse.vy : 0;
+}
 
 // (first: whether this is the frame of the put; heldMs: how long since it. A hold on the floor or in the air is put back at holdat= every frame, all three numbers, so
 // an eye can be held at a chosen height, under the water or at a sheet's edge. A hold on the CEILING is put back across (x and z) only for its first second, while the
 // game's own wall-walk takes him against the ceiling and turns him over: how high he hangs is the ceiling's, and his eye is where a player hanging there has his. From
-// then on that height is held too. Left to the game alone, the run of 12-29 01:5x saw him hang still for ten seconds, then pass up through the roof and land on the
-// hall's floor, upright: the hold is a test tool, so he is kept where the case is)
+// then on that height is held too. Left to the game alone (a run of 12-29 08:3x: no place or speed written after the settle), he hung there, sliding 116 mm along
+// the ceiling's slope in 170 s, until the long frame after a picture: its step threw him 3.8 m up through the roof, and he landed on the hall's floor. The hold is a test
+// tool, so he is kept where the case is, before the game's step and after it (Hudson_HoldAfterTheStep))
 static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD heldMs)
 {
-	VECTORCH const at = { plan.walkFromX, plan.walkFromY, plan.walkFromZ };
 	DYNAMICSBLOCK *const body = me->DynPtr;
 	bool const acrossOnly = plan.holdOnCeiling && !first && heldMs < kHoldCeilingSettleMs;
 
@@ -12975,35 +13010,25 @@ static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD 
 		LogString(line);
 	}
 
-	if (!first)
-	{
-		int const across = (int)sqrtf((float)(body->Position.vx - holdPutLast.vx) * (float)(body->Position.vx - holdPutLast.vx)
-			+ (float)(body->Position.vz - holdPutLast.vz) * (float)(body->Position.vz - holdPutLast.vz));
-		int const upOrDown = abs(body->Position.vy - holdPutLast.vy);
-
-		if (upOrDown > holdMovedMostUpOrDown)
-		{
-			holdMovedMostFrameMs = holdFrameMs;
-		}
-
-		holdMovedMostAcross = across > holdMovedMostAcross ? across : holdMovedMostAcross;
-		holdMovedMostUpOrDown = upOrDown > holdMovedMostUpOrDown ? upOrDown : holdMovedMostUpOrDown;
-	}
-	else
+	if (first)
 	{
 		holdMovedMostAcross = holdMovedMostUpOrDown = holdMovedMostFrameMs = 0;
 	}
 
-	body->Position.vx = at.vx;
-	body->Position.vz = at.vz;
-	body->Position.vy = acrossOnly ? body->Position.vy : holdCeilingSettled ? holdCeilingY : at.vy;
-	holdPutLast = body->Position;
-	holdFrameMs = (int)(((long long)NormalFrameTime * 1000) / ONE_FIXED);
-	body->PrevPosition = body->Position;
-	body->LinVelocity.vx = body->LinVelocity.vz = 0;
-	body->LinVelocity.vy = acrossOnly ? body->LinVelocity.vy : 0;
-	body->LinImpulse.vx = body->LinImpulse.vz = 0;
-	body->LinImpulse.vy = acrossOnly ? body->LinImpulse.vy : 0;
+	// (what the game's step moved him is measured after the step, in Hudson_HoldAfterTheStep: by now he has been put back there)
+	PutHimBack(body, acrossOnly);
+	holdPutThisFrame = true;
+	holdAcrossOnlyThisFrame = acrossOnly;
+	holdFirstFrameThisFrame = first;
+	holdBefore.place = body->Position;
+	holdBefore.turn = body->OrientMat;
+	holdBefore.shownKept = me->SBdptr != nullptr;
+
+	if (me->SBdptr)
+	{
+		holdBefore.shownPlace = me->SBdptr->ObWorld;
+		holdBefore.shownTurn = me->SBdptr->ObMat;
+	}
 	status->Mvt_InputRequests.Flags.Rqst_Forward = 0;
 	status->Mvt_MotionIncrement = 0;
 
@@ -13022,6 +13047,74 @@ static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD 
 }
 
 // A hold's line each second (A HOLD, above): his body, his eye, his room, what he's on and how fast he moves
+// THE PUT AFTER THE STEP (2026-12-29): HoldHim puts him before the game's step; the step then moves him by his speed times the frame's length, and the frame is drawn from
+// where it leaves him: the step copies his place into his display block's world place, with an offset along his turn (dynamics.cpp UpdateDisplayBlockData), and the
+// camera starts from that (view.cpp UpdateCamera). On a long frame (the one after a picture is saved, a heavy one) that was half a metre and
+// more, through a ceiling that is one face with the roof (runs of 12-29: 537 mm in a 144 ms frame, 667 mm in 161 ms: the game's gravity times the frame's length
+// squared, from rest). So what the step moved him is measured here and he is put back, and his display block's world place moves back by as much (his turn is the
+// step's in both, so the offset is the same), before anything reads where he is. Only in a frame the hold put him in
+void Hudson_HoldAfterTheStep()
+{
+	if (!HudsonRunIsOn || !holdPutThisFrame)
+	{
+		return;
+	}
+
+	holdPutThisFrame = false;
+
+	if (!Player || !Player->ObStrategyBlock || !Player->ObStrategyBlock->DynPtr)
+	{
+		return;
+	}
+
+	DYNAMICSBLOCK *const body = Player->ObStrategyBlock->DynPtr;
+	int const across = (int)sqrtf((float)(body->Position.vx - holdPutLast.vx) * (float)(body->Position.vx - holdPutLast.vx)
+		+ (float)(body->Position.vz - holdPutLast.vz) * (float)(body->Position.vz - holdPutLast.vz));
+	int const upOrDown = abs(body->Position.vy - holdPutLast.vy);
+	int const frameMs = (int)(((long long)NormalFrameTime * 1000) / ONE_FIXED);
+
+	if (upOrDown > holdMovedMostUpOrDown)
+	{
+		holdMovedMostFrameMs = frameMs;
+	}
+
+	holdMovedMostAcross = across > holdMovedMostAcross ? across : holdMovedMostAcross;
+	holdMovedMostUpOrDown = upOrDown > holdMovedMostUpOrDown ? upOrDown : holdMovedMostUpOrDown;
+
+	VECTORCH const thrown = body->Position;
+	DISPLAYBLOCK *const shown = Player->ObStrategyBlock->SBdptr;
+
+	// A LONG FRAME'S STEP IS UNDONE WHOLE. From rest it moves him the game's gravity times the frame's length squared, through the ceiling, and where it lands him it
+	// turns him: runs of 12-29 drew him upright with his body held, his eye through the roof, and settled him 3.4 m over it when it came while he settled. So his place,
+	// his turn, and the place and turn he is drawn from go back to what they were before the step, at rest; the next frame steps from there
+	if (frameMs > kHoldLongFrameMs && !holdFirstFrameThisFrame)
+	{
+		body->Position = holdBefore.place;
+		body->PrevPosition = body->Position;
+		body->OrientMat = holdBefore.turn;
+		body->LinVelocity.vx = body->LinVelocity.vy = body->LinVelocity.vz = 0;
+		body->LinImpulse.vx = body->LinImpulse.vy = body->LinImpulse.vz = 0;
+		holdPutLast = body->Position;
+
+		if (shown && holdBefore.shownKept)
+		{
+			shown->ObWorld = holdBefore.shownPlace;
+			shown->ObMat = holdBefore.shownTurn;
+		}
+
+		return;
+	}
+
+	PutHimBack(body, holdAcrossOnlyThisFrame);
+
+	if (shown)
+	{
+		shown->ObWorld.vx += body->Position.vx - thrown.vx;
+		shown->ObWorld.vy += body->Position.vy - thrown.vy;
+		shown->ObWorld.vz += body->Position.vz - thrown.vz;
+	}
+}
+
 static void SayTheHold(PLAYER_STATUS const *status, STRATEGYBLOCK *me, DWORD heldMs)
 {
 	VECTORCH const eye = Global_VDB_Ptr->VDB_World;

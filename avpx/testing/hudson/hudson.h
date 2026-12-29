@@ -296,6 +296,10 @@ int Hudson_ClassSlider();
 // The end of each frame of the level.
 void Hudson_EndOfFrame();
 
+// Right after the game's step (game.cpp, after ObjectDynamics): a hold (holdat=) measures what the step moved him and puts him back, so no frame is drawn from
+// where a long frame's step moved him. Nothing outside a hold. Added 2026-12-29
+void Hudson_HoldAfterTheStep();
+
 // Just before each frame is drawn: puts the camera where the marine is, and hides him, or it would be inside his head. It leaves the camera alone until he's been made, or if he's gone.
 void Hudson_PointTheCamera(VECTORCH *place, MATRIXCH *turn);
 
