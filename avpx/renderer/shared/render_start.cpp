@@ -285,6 +285,7 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.snowCardTapsEffect = d3d.effectSystem->Add("snowCardTaps", "shadowBlur.vsh", "snowCardTaps.psh", d3d.mainDecl);   // a folder without it: a water source pours nothing and a drain takes nothing, and the log says so
 	d3d.snowCardPairsEffect = d3d.effectSystem->Add("snowCardPairs", "shadowBlur.vsh", "snowCardPairs.psh", d3d.mainDecl);   // a folder without it: the water's flux is refused, as without snowCardFlux.psh
 	d3d.snowCardFlowEffect = d3d.effectSystem->Add("snowCardFlow", "shadowBlur.vsh", "snowCardFlow.psh", d3d.mainDecl);   // a folder without it: the water is drawn all still, and the log says so
+	d3d.snowCardMovesEffect = d3d.effectSystem->Add("snowCardMoves", "shadowBlur.vsh", "snowCardMoves.psh", d3d.mainDecl);   // a folder without it: where a mover changes a cell's places its water stays where it was, and the log says so
 	// the dusty stream's curtains over the lips (flood_snow_draw.cpp THE DUSTY STREAM); a folder without them: no stream, and the log says so
 	d3d.snowCurtainEffect = d3d.effectSystem->Add("snowCurtain", "floodSnowCurtain.vsh", "floodSnowCurtain.psh", d3d.snowCurtainDecl);
 	d3d.waterColumnEffect = d3d.effectSystem->Add("waterColumn", "floodSnowColumn.vsh", "floodSnowColumn.psh", d3d.waterDecl);   // a folder without them: a source still pours, its falling column is not drawn
