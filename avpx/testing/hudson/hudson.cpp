@@ -12936,13 +12936,12 @@ static void WalkSaysLookSunHasNoSun()
 // and a game run without -dev -hudson never reaches any of it. Each second the log says
 // where his body is, where his EYE is (the camera: what a case like an eye just under a ceiling's back is about), his room, what he is on and how fast he moves.
 // Added 2026-12-29 for the AvP port.
-// How long a hold on the ceiling lets the game's own wall-walk settle him against it (ms after the put), and the height he settled at, held from then on
+// How long a hold on the ceiling lets the game's own wall-walk settle him against it (ms after the put); whether he has (holdCeilingSettled) and what is put back from then on (holdSettled) are below
 static DWORD const kHoldCeilingSettleMs = 1000;
 // A long frame: a frame is about 16 ms at 60 a second; the game's step threw a held body through a ceiling that is one face with the roof in frames of 142 ms and more
 // (runs of 12-29), and a 77 ms one moved it nothing. A step taken in a longer frame than this is undone whole (Hudson_HoldAfterTheStep)
 static int const kHoldLongFrameMs = 50;
 static bool holdCeilingSettled = false;
-static int holdCeilingY = 0;
 // Where the hold put him last, and the most the game's step has moved him from there since the last line, before he was put back (across, and up or down): the line
 // says them, so a hold the game would have lost says so though the hold puts him back
 static VECTORCH holdPutLast = { 0, 0, 0 };
@@ -12963,6 +12962,19 @@ struct HoldBefore
 	MATRIXCH shownTurn;
 };
 static HoldBefore holdBefore = {};
+// What a ceiling hold puts back from the settle on, before every step and after it: the place and turn he settled with, and the place and turn he was drawn from
+// then (taken at the settle, before that frame's step: the drawn ones are what the last step and its put left for that place and turn)
+struct HoldSettled
+{
+	VECTORCH place;
+	MATRIXCH turn;
+	EULER euler;
+	bool shownKept;
+	VECTORCH shownPlace;
+	MATRIXCH shownTurn;
+	EULER shownEuler;
+};
+static HoldSettled holdSettled = {};
 static bool holdFirstFrameThisFrame = false;
 extern int NormalFrameTime;     // io.cpp: the length of the frame the game's step uses, ONE_FIXED a second (set at the end of each frame for the next)
 extern int CrouchIsToggleKey;   // pmove.cpp: the player's own setting: with it on, a crouch held every frame is read as a press to stand up (MaintainPlayerShape)
@@ -12973,9 +12985,22 @@ static void PutHimBack(DYNAMICSBLOCK *body, bool acrossOnly)
 {
 	VECTORCH const at = { plan.walkFromX, plan.walkFromY, plan.walkFromZ };
 
-	body->Position.vx = at.vx;
-	body->Position.vz = at.vz;
-	body->Position.vy = acrossOnly ? body->Position.vy : holdCeilingSettled ? holdCeilingY : at.vy;
+	// From the settle on, a ceiling hold puts back the place AND THE TURN he settled with: a long frame's step changed what he touches, and the game's wall-walk
+	// then turned him upright over the frames after it (dynamics.cpp: an alien's gravity is what he touches, AlignObjectToGravityDirection turns him to it)
+	if (holdCeilingSettled && plan.holdOnCeiling)
+	{
+		body->Position = holdSettled.place;
+		body->OrientMat = holdSettled.turn;
+		body->OrientEuler = holdSettled.euler;
+		body->PrevOrientMat = holdSettled.turn;
+	}
+	else
+	{
+		body->Position.vx = at.vx;
+		body->Position.vz = at.vz;
+		body->Position.vy = acrossOnly ? body->Position.vy : at.vy;
+	}
+
 	holdPutLast = body->Position;
 	body->PrevPosition = body->Position;
 	body->LinVelocity.vx = body->LinVelocity.vz = 0;
@@ -13005,8 +13030,20 @@ static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD 
 		char line[200] = { 0 };
 
 		holdCeilingSettled = true;
-		holdCeilingY = body->Position.vy;
-		_snprintf(line, sizeof(line) - 1, "hold: he settled against the ceiling with his body at y %d, his turn's up %d; held there from now on", holdCeilingY, body->OrientMat.mat22);
+		holdSettled.place = body->Position;
+		holdSettled.place.vx = plan.walkFromX;
+		holdSettled.place.vz = plan.walkFromZ;
+		holdSettled.turn = body->OrientMat;
+		holdSettled.euler = body->OrientEuler;
+		holdSettled.shownKept = me->SBdptr != nullptr;
+
+		if (me->SBdptr)
+		{
+			holdSettled.shownPlace = me->SBdptr->ObWorld;
+			holdSettled.shownTurn = me->SBdptr->ObMat;
+			holdSettled.shownEuler = me->SBdptr->ObEuler;
+		}
+		_snprintf(line, sizeof(line) - 1, "hold: he settled against the ceiling with his body at y %d, his turn's up %d; held there from now on", holdSettled.place.vy, holdSettled.turn.mat22);
 		LogString(line);
 	}
 
@@ -13018,7 +13055,7 @@ static void HoldHim(PLAYER_STATUS *status, STRATEGYBLOCK *me, bool first, DWORD 
 	// (what the game's step moved him is measured after the step, in Hudson_HoldAfterTheStep: by now he has been put back there)
 	PutHimBack(body, acrossOnly);
 	holdPutThisFrame = true;
-	holdAcrossOnlyThisFrame = acrossOnly;
+	holdAcrossOnlyThisFrame = plan.holdOnCeiling && heldMs < kHoldCeilingSettleMs;   // (from the put's own frame: the step after the put is the settle's first)
 	holdFirstFrameThisFrame = first;
 	holdBefore.place = body->Position;
 	holdBefore.turn = body->OrientMat;
@@ -13106,6 +13143,19 @@ void Hudson_HoldAfterTheStep()
 	}
 
 	PutHimBack(body, holdAcrossOnlyThisFrame);
+
+	// From the settle on he is drawn from where he was drawn as he settled, place and turn: his eye never moves
+	if (holdCeilingSettled && plan.holdOnCeiling)
+	{
+		if (shown && holdSettled.shownKept)
+		{
+			shown->ObWorld = holdSettled.shownPlace;
+			shown->ObMat = holdSettled.shownTurn;
+			shown->ObEuler = holdSettled.shownEuler;
+		}
+
+		return;
+	}
 
 	if (shown)
 	{

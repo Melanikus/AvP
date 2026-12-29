@@ -691,6 +691,7 @@ const char *const kHudsonRefusedHoldWithWalk = "holdat= holds him at one place, 
 const char *const kHudsonRefusedHoldOn = "holdon= can only say ceiling";
 const char *const kHudsonRefusedHoldOnWithoutHold = "holdon= says where he is held, so it needs holdat=";
 const char *const kHudsonRefusedHoldOnNotAlien = "holdon=ceiling is an alien's way to hold on, so it needs species=alien";
+const char *const kHudsonRefusedHoldOnWithLookAt = "holdon=ceiling holds his turn from the settle on, so lookat= couldn't turn him: leave one of them out";
 
 // True for a space or a tab
 static bool IsSpace(char c)
@@ -4215,6 +4216,12 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (plan->holdOnCeiling && !plan->playAsAlien)
 	{
 		return kHudsonRefusedHoldOnNotAlien;
+	}
+
+	// a ceiling hold puts back the turn he settled with after every step (hudson.cpp Hudson_HoldAfterTheStep), so a look somewhere else could never turn him
+	if (plan->holdOnCeiling && state.seenLookAt)
+	{
+		return kHudsonRefusedHoldOnWithLookAt;
 	}
 
 	// Nobody is there to look, so asking for this can only be a mistake about what was asked for.

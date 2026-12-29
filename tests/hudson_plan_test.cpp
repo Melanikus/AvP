@@ -1330,6 +1330,8 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 holdat=1,2,3 species=predator holdon=ceiling", kHudsonRefusedHoldOnNotAlien);
 	Refused("-hudson level=a frames=1 holdat=1,2,3 species=alien holdon=floor", kHudsonRefusedHoldOn);
 	Refused("-hudson level=a frames=1 holdat=1,2,3 species=alien holdon=ceiling holdon=ceiling", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 holdat=1,2,3 species=alien holdon=ceiling lookat=4,5,6", kHudsonRefusedHoldOnWithLookAt);
+	Check(HudsonPlan_Read("-hudson level=a frames=1 holdat=1,2,3 species=alien lookat=4,5,6", &plan) == 0 && plan.lookAtSaid, "an alien held on the floor or in the air still looks where lookat= says");
 	// walklook=: how long he looks once he's there (added 2026-12-05 for the AvP port)
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=60", &plan) == 0 && plan.walkLookSeconds == 60, "he can look for longer once he's there");
 	Check(HudsonPlan_Read("-hudson level=a frames=1 walkfrom=1,2,3 walkto=4,5,6 walklook=6", &plan) == 0 && plan.walkLookSeconds == 6, "as short as the 6 seconds of before");
@@ -1756,6 +1758,17 @@ static void TestTheHoldAfterTheStep()
 		"what a long frame's step is undone to is kept by the hold before the step, after its put, so the place and the drawn place agree");
 	Check(!Has(after, "if (holdAcrossOnlyThisFrame && frameMs > kHoldLongFrameMs)"),
 		"the settle has no rule of its own for a long frame any more: the whole undo covers it");
+	std::string const put = Between(hudson, "static void PutHimBack(DYNAMICSBLOCK *body, bool acrossOnly)", "// (first: whether this is the frame of the put;");
+
+	Check(ComesBefore(hold, "holdCeilingSettled = true;", "holdSettled.turn = body->OrientMat;") && Has(hold, "holdSettled.shownPlace = me->SBdptr->ObWorld;"),
+		"at the settle the hold keeps the place and turn he settled with, and the place and turn he was drawn from then");
+	Check(Has(put, "if (holdCeilingSettled && plan.holdOnCeiling)") && Has(put, "body->Position = holdSettled.place;") && Has(put, "body->OrientMat = holdSettled.turn;")
+		&& Has(put, "body->OrientEuler = holdSettled.euler;") && Has(put, "body->PrevOrientMat = holdSettled.turn;"),
+		"from the settle on, every put (before the step and after it) puts back his place AND his turn: a long step's contacts turned him upright over the frames after it");
+	Check(Has(after, "shown->ObWorld = holdSettled.shownPlace;") && Has(after, "shown->ObMat = holdSettled.shownTurn;") && Has(after, "shown->ObEuler = holdSettled.shownEuler;"),
+		"and after every step from the settle on, the place and turn he is drawn from are the settle's: his eye never moves");
+	Check(Has(hold, "holdAcrossOnlyThisFrame = plan.holdOnCeiling && heldMs < kHoldCeilingSettleMs;"),
+		"the put after the step leaves his height free from the put's own frame on, as the settle needs (put back there, he stayed 17 mm under the ceiling)");
 }
 
 static void TestTheRealGame()

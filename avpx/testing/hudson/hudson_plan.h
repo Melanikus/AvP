@@ -1171,6 +1171,8 @@ extern const char *const kHudsonRefusedHoldOn;
 extern const char *const kHudsonRefusedHoldOnWithoutHold;
 // The words a run is refused with: "holdon=ceiling is an alien's way to hold on, so it needs species=alien"
 extern const char *const kHudsonRefusedHoldOnNotAlien;
+// The words a run is refused with: "holdon=ceiling holds his turn from the settle on, so lookat= couldn't turn him: leave one of them out"
+extern const char *const kHudsonRefusedHoldOnWithLookAt;
 // The words a run is refused with: "together= is how many aliens at once, from 2 to 8"
 extern const char *const kHudsonRefusedTogetherNotANumber;
 // The words a run is refused with: "together= is how many aliens a watched fight has at once, so it needs watch=alien"
