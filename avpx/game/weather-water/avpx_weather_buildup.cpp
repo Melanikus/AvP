@@ -3400,6 +3400,27 @@ void AvPxBuildUp_Make()
 		+ std::to_string(AvPxBuildUpWalls.size()) + " walls (" + std::to_string(wallsPastCap) + " past the cap, " + std::to_string(wallsByADoor) + " left bare by a doorway (of " + std::to_string(doorBoxes.size()) + " door faces), " + std::to_string(wallsTiny) + " too low to hold a coat, " + std::to_string(wallsUnderALip) + " under a lip), " + std::to_string(driftCells) + " cells drifting against a wall, full depth in " + std::to_string(3600 / multiplier) + " s; made in "
 		+ std::to_string(1000.0 * (double)(Platform_Ticks() - makeStarted) / (double)Platform_TicksPerSecond()) + " ms");
 
+	// THE MAP OVER ITS FLOORS, CHECKED (with the wider maps' word: water_map.cpp): the walls listed here whose corners lie off the map's picture (their mapU or
+	// mapV outside 0 to 1), which would read its edge cell's snow and water. The box takes in every wall within a cell of the floors, so this says 0
+	if (AvPxMapWide_Asked())
+	{
+		long long off = 0;
+
+		for (AvPxBuildUpWall const &w : AvPxBuildUpWalls)
+		{
+			bool past = false;
+
+			for (int i = 0; i < w.corners && i < kAvPxBuildUpFloorMostCorners; i++)
+			{
+				past = past || !(w.mapU[i] >= 0.0f && w.mapU[i] <= 1.0f && w.mapV[i] >= 0.0f && w.mapV[i] <= 1.0f);
+			}
+
+			off += past ? 1 : 0;
+		}
+
+		LogString("AvPx build-up: walls with a corner off the map's picture: " + std::to_string(off) + " of " + std::to_string(AvPxBuildUpWalls.size()));
+	}
+
 	// THE FACES IN THE AIR (THE STACKED FACES, above): how many stood on a wall and were listed, and how many are left with no side snow (their lowest
 	// edge more than 50 cm over the open ground in front and on no wall: a fascia, a face over a gap); with the probe the nearest 16 left, within 12 m
 	{

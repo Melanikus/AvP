@@ -1625,6 +1625,71 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 		return false;
 	}
 
+	// THE MAP OVER ITS FLOORS, with the wider maps' word (water_map_side.h AvPxMap_OverTheFloors): the map is taken over the cells that can hold water, not over
+	// every weathered module's box. Its box: every floor face (the faces the map lands on: drawn, not a wall, facing up, three corners or more) and every wall face
+	// within a cell of them, whole; a cell's margin; today's grid (the origin moves by whole cells, the cell stays); never past today's box. Without a floor face,
+	// or with its floors outside the box, the map stays as it was. Before anything of the map's size is made or planned
+	if (AvPxMapWide_Asked())
+	{
+		AvPxFaceBox floorsBox;
+		std::vector<AvPxFaceBox> walls;
+		long long floorFaces = 0, wallsTaken = 0;
+
+		floorsBox.lowX = floorsBox.lowZ = LLONG_MAX;
+		floorsBox.highX = floorsBox.highZ = LLONG_MIN;
+
+		for (AlienWaysPolygon const &p : polygons)
+		{
+			if (p.invisible || IsNaN(p.up) || p.corners < 3 || p.corners > kAlienWaysMostCorners)
+			{
+				continue;
+			}
+
+			AvPxFaceBox box;
+
+			box.lowX = box.lowZ = LLONG_MAX;
+			box.highX = box.highZ = LLONG_MIN;
+
+			for (int k = 0; k < p.corners; k++)
+			{
+				box.lowX = std::min(box.lowX, (long long)p.x[k]);
+				box.highX = std::max(box.highX, (long long)p.x[k]);
+				box.lowZ = std::min(box.lowZ, (long long)p.z[k]);
+				box.highZ = std::max(box.highZ, (long long)p.z[k]);
+			}
+
+			if (AlienWays_KindOf(p.up) == kAlienWaysWall)
+			{
+				walls.push_back(box);
+			}
+			else if (p.up > 0.0f)
+			{
+				floorsBox.lowX = std::min(floorsBox.lowX, box.lowX);
+				floorsBox.lowZ = std::min(floorsBox.lowZ, box.lowZ);
+				floorsBox.highX = std::max(floorsBox.highX, box.highX);
+				floorsBox.highZ = std::max(floorsBox.highZ, box.highZ);
+				floorFaces++;
+			}
+		}
+
+		AvPxMapCells const over = floorFaces > 0 ? AvPxMap_OverTheFloors(floorsBox, walls, originX, originZ, cell, cellsX, cellsZ, &wallsTaken) : AvPxMapCells();
+
+		if (over.x1 < over.x0)
+		{
+			LogString(std::string("AvPx build-up: the map stays over the weathered modules' box (-rendermapwide): ") + (floorFaces == 0 ? "the level has no floor face" : "its floors lie outside it"));
+		}
+		else
+		{
+			LogString("AvPx build-up: the map over its floors (-rendermapwide): " + std::to_string(over.x1 - over.x0 + 1) + " x " + std::to_string(over.z1 - over.z0 + 1) + " cells from cell "
+				+ std::to_string(over.x0) + "," + std::to_string(over.z0) + " of the weathered modules' " + std::to_string(cellsX) + " x " + std::to_string(cellsZ) + ", over " + std::to_string(floorFaces)
+				+ " floor faces and " + std::to_string(wallsTaken) + " walls at their edges");
+			originX += over.x0 * cell;
+			originZ += over.z0 * cell;
+			cellsX = over.x1 - over.x0 + 1;
+			cellsZ = over.z1 - over.z0 + 1;
+		}
+	}
+
 	// THE MAP'S MEMORY, PLANNED BEFORE ANY LIST OF ITS SIZE IS MADE (water_map_memory.h): its lists, the build-up's and the trails' window; and, when the card takes
 	// a map this wide, the under-cover pass's lists, the card's inputs, what the card's sender copies and the pictures, at the sheets the default game has (the first
 	// face, and the ground under cover for water). The floors' sheets (-rendercardfloors) are planned again once they are counted (TellFloors), and the card plans

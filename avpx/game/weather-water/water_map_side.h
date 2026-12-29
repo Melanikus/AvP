@@ -11,6 +11,9 @@
 // at the most across is shorter along.
 #pragma once
 
+#include <algorithm>
+#include <vector>
+
 int const kAvPxMapMostCellsAside = 2048;     // the capacity (above)
 int const kAvPxMapDefaultCellsAside = 512;   // the side the default game takes a map with
 
@@ -26,4 +29,69 @@ inline bool &AvPxMapWide_Asked()
 inline int AvPxMap_CellsAsideAllowed()
 {
 	return AvPxMapWide_Asked() ? kAvPxMapMostCellsAside : kAvPxMapDefaultCellsAside;
+}
+
+// THE MAP OVER ITS FLOORS (with the word, water_map.cpp MakeTheMap). A level's weathered modules can make a box that is mostly sky (one stock level: 6,690
+// open cells in 665 x 819), and the map need only hold the cells that can hold water. A face's box, in world units, x and z from low to high:
+struct AvPxFaceBox
+{
+	long long lowX = 0, lowZ = 0, highX = 0, highZ = 0;
+};
+
+// a map's cells, of its own grid, from x0, z0 to x1, z1 inclusive; none when x1 < x0
+struct AvPxMapCells
+{
+	long long x0 = 0, z0 = 0, x1 = -1, z1 = -1;
+};
+
+// THE BOX OVER THE FLOORS, in the cells of today's map (its origin, its cell, cellsX by cellsZ): the floor faces' box, grown by every wall face that comes within
+// one cell of it, taken whole (a wall's corners read the map's picture: off its edge they would read the edge cell's; a steep face the sky's line lands on is a
+// wall by its kind); then a cell's margin on each side; held to today's map. THE GRID IS TODAY'S: the cells are today's cells, so a map made over them keeps
+// every cell's place in the world. None for a cell under 1, no map, or floors wholly outside it. *wallsTaken: how many walls grew it
+inline AvPxMapCells AvPxMap_OverTheFloors(AvPxFaceBox const &floors, std::vector<AvPxFaceBox> const &walls, long long originX, long long originZ, long long cell,
+	long long cellsX, long long cellsZ, long long *wallsTaken)
+{
+	AvPxMapCells cells;
+	AvPxFaceBox grown = floors;
+
+	*wallsTaken = 0;
+
+	if (cell < 1 || cellsX < 1 || cellsZ < 1 || floors.highX < floors.lowX || floors.highZ < floors.lowZ)
+	{
+		return cells;
+	}
+
+	for (AvPxFaceBox const &w : walls)
+	{
+		if (w.highX < floors.lowX - cell || w.lowX > floors.highX + cell || w.highZ < floors.lowZ - cell || w.lowZ > floors.highZ + cell)
+		{
+			continue;
+		}
+
+		grown.lowX = std::min(grown.lowX, w.lowX);
+		grown.lowZ = std::min(grown.lowZ, w.lowZ);
+		grown.highX = std::max(grown.highX, w.highX);
+		grown.highZ = std::max(grown.highZ, w.highZ);
+		(*wallsTaken)++;
+	}
+
+	// (a place's cell, rounded down: a place before the origin is in a cell under 0)
+	auto const cellOf = [cell](long long place, long long origin) -> long long
+	{
+		long long const d = place - origin;
+
+		return d >= 0 ? d / cell : -((-d + cell - 1) / cell);
+	};
+
+	cells.x0 = std::max(0LL, cellOf(grown.lowX, originX) - 1);
+	cells.z0 = std::max(0LL, cellOf(grown.lowZ, originZ) - 1);
+	cells.x1 = std::min(cellsX - 1, cellOf(grown.highX, originX) + 1);
+	cells.z1 = std::min(cellsZ - 1, cellOf(grown.highZ, originZ) + 1);
+
+	if (cells.x1 < cells.x0 || cells.z1 < cells.z0)
+	{
+		cells = AvPxMapCells();
+	}
+
+	return cells;
 }
