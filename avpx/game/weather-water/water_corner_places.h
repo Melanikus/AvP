@@ -289,8 +289,9 @@ struct AvPxCornerCover
 
 // cornerPlaces: four a corner, as AvPxCorner_Places gives them (its own place first), kAvPxCornerNoPlace for none; corners: how many corners. A name that
 // is past the field's places, or under nothing, names no place (Tao 3). leftOut: when given, one for each of the field's places: 1 where the mesh leaves
-// that place out by its own rule. False, and nothing counted, for a field that is not whole, no out, or corners said and not given
-inline bool AvPxCorner_Cover(AvPxCornerField const &f, const int32_t *cornerPlaces, size_t corners, const uint8_t *leftOut, AvPxCornerCover *out)
+// that place out by its own rule. withNoGround: when given, every place counted as read only or unnamed, in the places' own order (as long as their
+// count: the caller may say what kind of place each is). False, and nothing counted, for a field that is not whole, no out, or corners said and not given
+inline bool AvPxCorner_Cover(AvPxCornerField const &f, const int32_t *cornerPlaces, size_t corners, const uint8_t *leftOut, AvPxCornerCover *out, std::vector<int32_t> *withNoGround = nullptr)
 {
 	if (!out || !AvPxCorner_FieldIsWhole(f) || (corners > 0 && !cornerPlaces))
 	{
@@ -298,6 +299,11 @@ inline bool AvPxCorner_Cover(AvPxCornerField const &f, const int32_t *cornerPlac
 	}
 
 	*out = AvPxCornerCover();
+
+	if (withNoGround)
+	{
+		withNoGround->clear();
+	}
 
 	// what is known of each place: 1 read by a corner beside, 2 some corner's own (the larger stays)
 	std::vector<uint8_t> seen(f.places, 0);
@@ -346,6 +352,11 @@ inline bool AvPxCorner_Cover(AvPxCornerField const &f, const int32_t *cornerPlac
 
 		out->readOnly += seen[place] == 1 ? 1 : 0;
 		out->unnamed += seen[place] == 0 ? 1 : 0;
+
+		if (withNoGround)
+		{
+			withNoGround->push_back((int32_t)place);
+		}
 
 		if (out->firstCount < AvPxCornerCover::kFirst)
 		{

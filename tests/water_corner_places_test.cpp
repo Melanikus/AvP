@@ -460,6 +460,11 @@ int main()
 		Check(AvPxCorner_Cover(f, some.data(), some.size() / 4u, byRule.data(), &cover) && cover.places == 4 && cover.withGround == 2 && cover.readOnly == 1 && cover.unnamed == 0 && cover.leftOutByRule == 1
 			&& cover.firstCount == 1 && cover.first[0] == s.Place(0, 2, 0),
 			"a place the mesh leaves out by its own rule is counted apart: not unnamed, not among the first named");
+		std::vector<int32_t> noGround;
+
+		Check(AvPxCorner_Cover(f, some.data(), some.size() / 4u, byRule.data(), &cover, &noGround) && noGround.size() == 1 && noGround[0] == s.Place(0, 2, 0),
+			"every place with no ground of its own is given back when asked (not the ones left out by rule), so the caller can say what kind of place each is");
+		Check(AvPxCorner_Cover(f, nullptr, 0, nullptr, &cover, &noGround) && noGround.size() == 4 && noGround[3] == s.Place(1, 1, 0), "all of them, in the places' own order, however many (the list of the first is only the log's)");
 		byRule[(size_t)s.Place(0, 0, 0)] = 1;
 		Check(AvPxCorner_Cover(f, some.data(), some.size() / 4u, byRule.data(), &cover) && cover.withGround == 2 && cover.leftOutByRule == 1 && cover.drawnThoughLeftOut == 1,
 			"a place said to be left out that a corner HAS as its own is counted as what it is: drawn, and the rule and the mesh disagreeing");
@@ -497,11 +502,14 @@ int main()
 		std::string const made = (maker == std::string::npos || makerEnd == std::string::npos) ? std::string() : level.substr(maker, makerEnd - maker);
 		std::string::size_type const own = made.find("ownPlaces[i * 4u + (size_t)k] = places.place[k];");
 		std::string::size_type const backs = made.find("leftOutByRule[place] = AvPxBuildUp_FloorIsACeilingsBack(which) ? 1 : 0;");
-		std::string::size_type const asked = made.find("AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover)");
+		std::string::size_type const asked = made.find("AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover, &withNoGround)");
 		std::string::size_type const said = made.find("AvPx water surface: the field's places and the mesh: ");
+		std::string::size_type const steep = made.find("view.open[cell] && view.floor[cell] < 0");
 
 		Check(!made.empty() && own != std::string::npos && asked != std::string::npos && own < asked && backs != std::string::npos && backs < asked,
 			"the surface's maker keeps each surface corner's places as AvPxCorner_Places gave them, and asks the cover's count of them");
+		Check(steep != std::string::npos && asked < steep && steep < said,
+			"and counts, of the places with no ground, those whose cell's first face is too steep to be laid as a floor, by the map's own lists (open, on no floor)");
 		Check(said != std::string::npos && asked < said && made.find("(0 is right for both)", said) != std::string::npos,
 			"and says the count in the log, with what is right, after it is counted");
 	}

@@ -1455,8 +1455,21 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 			}
 		}
 
-		if (AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover))
+		std::vector<int32_t> withNoGround;
+
+		if (AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, leftOutByRule.data(), &cover, &withNoGround))
 		{
+			// WHAT KIND THE PLACES WITH NO GROUND ARE, by the map's own lists: a cell that is open to the sky and lies on no floor of the list has a first face too
+			// steep to be laid as a floor (water_map.cpp: its snow is the side snow's). The field keeps a place on it (the first sheet's) and this mesh lays none
+			long long onSteepFaces = 0;
+
+			for (int32_t const place : withNoGround)
+			{
+				size_t const cell = cells > 0 ? (size_t)place % cells : 0;
+
+				onSteepFaces += ((size_t)place < cells && view.open && view.floor && view.open[cell] && view.floor[cell] < 0) ? 1 : 0;
+			}
+
 			std::string first;
 
 			for (int k = 0; k < cover.firstCount && cells > 0; k++)
@@ -1469,7 +1482,8 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 			LogString("AvPx water surface: the field's places and the mesh: " + std::to_string(cover.places) + " places; " + std::to_string(cover.withGround)
 				+ " have ground in the mesh (a corner whose own place it is); " + std::to_string(cover.readOnly) + " are only read by a corner beside them, and "
-				+ std::to_string(cover.unnamed) + " are named by no corner: their water is held and not drawn there (0 is right for both); apart from those, "
+				+ std::to_string(cover.unnamed) + " are named by no corner: their water is held and not drawn there (0 is right for both); " + std::to_string(onSteepFaces)
+				+ " of those two kinds are the first sheet's place of a cell whose first face is too steep to be laid as a floor (the map's own list: open to the sky, on no floor); apart from those, "
 				+ std::to_string(cover.leftOutByRule) + " are ceilings' backs, left out by the mesh's own rule (what reaches one drains away), and "
 				+ std::to_string(cover.drawnThoughLeftOut) + " are backs a corner has as its own all the same (0 is right)"
 				+ (first.empty() ? std::string() : "; the first: " + first));
