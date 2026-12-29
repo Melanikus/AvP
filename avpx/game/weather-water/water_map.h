@@ -118,4 +118,13 @@ namespace WaterMap
 	bool MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool doorsShut, long long doorFacesListed, long long &totalOpen, long long &leftToAnother,
 	                long long &noFloorNothing, int &floorsFromBelow, long long &lidsPassed, long long &steepCells, std::map<int, int> &floorOf,
 	                std::vector<std::vector<std::vector<int> > > &allBuckets, std::vector<std::vector<uint8_t> > &allNothingUnder, MapMade *made);
+
+	// THE MAP MADE AGAIN OVER A WINDOW (2026-12-29: a mover's faces moved on the list): the cells x0..x1, z0..z1 (both ends in) of the level's one map made again
+	// by MakeTheMap's own rule (each cell's first face from the sky) from the list as it now stands (polygons and buckets: the make's own, the mover's faces put at
+	// their new place), and the floors made again over the whole map from those cells' places and every other cell's places as the last making kept them (the
+	// floors' sheets, table and widths by their own rules; a side with an end in the window asked again). In and out: the map (AvPxBuildUpModules[0]) and the floors'
+	// entries (AvPxBuildUpFloors, by floorOf); uneven: the water's unevenness (the build-up's own); limit: the water's pipe limit. Out: the floors made again
+	// (*floors). False, and nothing changed, for a window or lists that are not the map's, or a map made with no floors
+	bool RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, int x0, int z0, int x1, int z1,
+	                  std::map<int, int> &floorOf, std::vector<float> const &uneven, double limit, FloorsKept *floors);
 }
