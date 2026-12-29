@@ -423,7 +423,8 @@ int main()
 		{
 			Level level;
 			std::vector<AvPxWallFace> walls;
-			std::vector<AvPxPlacesFace> ceilings;   // (a slot each as the faces are; empty: none given)
+			std::vector<AvPxPlacesFace> between;   // (the floor and ceiling faces, a slot each as the faces are) and which of them look down
+			std::vector<char> looksDown;
 		};
 
 		auto const wall = [](std::vector<double> const &corners, bool door)
@@ -484,11 +485,11 @@ int main()
 			w.walls.insert(w.walls.end(), walls.begin(), walls.end());
 			w.walls.resize(faces.size());
 
-			if (!overhead.empty())
-			{
-				w.ceilings.assign(floors.size() + walls.size(), AvPxPlacesFace());
-				w.ceilings.insert(w.ceilings.end(), overhead.begin(), overhead.end());
-			}
+			w.between = floors;
+			w.between.resize(floors.size() + walls.size());
+			w.between.insert(w.between.end(), overhead.begin(), overhead.end());
+			w.looksDown.assign(floors.size() + walls.size(), 0);
+			w.looksDown.resize(faces.size(), 1);
 
 			return w;
 		};
@@ -496,7 +497,7 @@ int main()
 		{
 			AvPxPlacesMade base;
 			AvPxPlacesWalled walled;
-			bool const ok = AvPxPlaces_Make(w.level.map, w.level.faces, w.level.nearFaces, true, &base, true) && AvPxPlaces_CountWithWalls(w.level.map, w.level.faces, w.walls, w.level.nearFaces, base, form, &walled, w.ceilings.empty() ? nullptr : &w.ceilings);
+			bool const ok = AvPxPlaces_Make(w.level.map, w.level.faces, w.level.nearFaces, true, &base, true) && AvPxPlaces_CountWithWalls(w.level.map, w.level.faces, w.walls, w.level.nearFaces, base, form, &walled, &w.between, &w.looksDown);
 
 			Check(ok, std::string("  (counted with the walls, form ") + (form == kAvPxPlacesWallsFooted ? "a1)" : (form == kAvPxPlacesWallsEvery ? "a2)" : "a2 up to 100 mm)")));
 			return walled;
@@ -521,6 +522,13 @@ int main()
 		// 6. a wall that ends in the middle of a floor: one place (the halves meet past its end)
 		AvPxPlacesWalled const ends = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 500, 500, 0, -3000) }), false);
 		Check(ends.places == 1 && ends.piecesBefore == 1 && ends.piecesAfter == 2 && ends.feetInAll == 1, "6. a wall that ends in the middle of a floor: cut in two, one place (the water goes round its end)");
+
+		// A WALL ON THE EDGE TWO FLOORS SHARE (the walls' finder says ON A SIDE of both): it cuts neither and blocks the join along it, both forms; 1 mm inside one
+		// of them, the same; with no wall the two floors are one place
+		std::vector<AvPxPlacesFace> const twoFloors = { Flat(0, 0, 500, 1000, 0), Flat(500, 0, 1000, 1000, 0) };
+		Walled const onTheEdge = make(1, 1, twoFloors, { upright(500, 0, 500, 1000, 0, -3000) }), inside = make(1, 1, twoFloors, { upright(501, 0, 501, 1000, 0, -3000) }), noWall = make(1, 1, twoFloors, {});
+		Check(cut(onTheEdge, kAvPxPlacesWallsEvery).places == 2 && cut(onTheEdge, kAvPxPlacesWallsFooted).places == 2 && cut(inside, kAvPxPlacesWallsEvery).places == 2 && cut(inside, kAvPxPlacesWallsFooted).places == 2
+			&& cut(noWall, kAvPxPlacesWallsFooted).places == 1 && cut(onTheEdge, kAvPxPlacesWallsFooted).feetInAll == 0, "a wall on the edge two floors share, or 1 mm inside one: two places in both forms, cut by nothing; no wall: one");
 
 		// 7. a doorway with a lintel over it: two places, the gap an edge with the lintel over it, both forms
 		Walled const doorway = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 400, 500, 0, -3000), upright(600, 500, 1000, 500, 0, -3000), upright(400, 500, 600, 500, -2000, -3000) });
@@ -560,8 +568,8 @@ int main()
 		Check(lintel.places == 2 && lintel.edgesWithWall == 1, "(a3) a lintel 0.5 m tall 2 m up over a doorway: it cuts nothing by itself, and the doorway stays one edge with the lintel over it (two places)");
 
 		// (a3) AS TORN: (1) the stack: a wall of ten bands 100 mm tall floating 150 mm cuts as one, a band alone hanging more than it is tall does not;
-		// (2) over which floor: a hall's wall 4 m tall standing 3.2 m over a basement, with the slab between, cuts nothing in the basement; over a gallery open
-		// to the room below (no slab) it does
+		// (2) over which floor: a hall's wall 4 m tall standing 3.2 m over a basement, with the slab between, cuts nothing in the basement; nor with no ceiling face
+		// under the hall's floor (a cave, a roof drawn from one side): the floor it stands on is between, and asking only the faces that look down would have let it
 		std::vector<AvPxWallFace> bands;
 
 		for (int k = 0; k < 10; k++)
@@ -579,9 +587,10 @@ int main()
 		AvPxWallFace const hallWall = upright(0, 500, 1000, 500, -3200, -7200);
 		AvPxPlacesWalled const withSlab = cut(make(1, 1, storeys, { hallWall }, { Flat(0, 0, 1000, 1000, -3000) }), kAvPxPlacesWallsCloseMoreStacked);
 		AvPxPlacesWalled const slabFirst = cut(make(1, 1, storeys, { hallWall }, { Flat(0, 0, 1000, 1000, -3000) }), kAvPxPlacesWallsCloseMore);
-		AvPxPlacesWalled const gallery = cut(make(1, 1, storeys, { hallWall }), kAvPxPlacesWallsCloseMoreStacked);
+		AvPxPlacesWalled const noCeiling = cut(make(1, 1, storeys, { hallWall }), kAvPxPlacesWallsCloseMoreStacked);
 		Check(withSlab.places == 3 && slabFirst.places == 4, "(a3) as torn: the hall's wall cuts the hall (two places) and nothing in the basement under the slab (one): three places; as first written it cut the basement too (four)");
-		Check(gallery.places == 4, "(a3) as torn: the same wall over a gallery open to the room below (no slab): it cuts the room below too (four places)");
+		Check(noCeiling.places == 3 && noCeiling.droppedFaces == 0 && noCeiling.droppedOver == 1 && withSlab.droppedOver == 0,
+			"(a3) as torn: the same wall on a floor with no ceiling face under it cuts nothing below (three places); only the faces that look down would have let it cut there (dropped over one piece; not wholly: it still counts over the hall)");
 
 		// THE WORK, COUNTED FIRST: three walls across one cell, each over the floor
 		AvPxPlacesWalled const three = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 250, 1000, 250, 0, -3000), upright(0, 500, 1000, 500, 0, -3000), upright(0, 750, 1000, 750, 0, -3000) }), false);

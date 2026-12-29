@@ -107,24 +107,26 @@ int main()
 		AvPxWallPiece const cell = Square(0, 0, 1000, 1000);
 		double ax = 0.0, az = 0.0, bx = 0.0, bz = 0.0;
 
-		Check(AvPxWalls_FootInPiece(Foot(-500, 500, 1500, 500), cell, &ax, &az, &bx, &bz) && Near(ax, 0.0, 1e-9) && Near(bx, 1000.0, 1e-9) && Near(az, 500.0, 1e-9),
+		Check(AvPxWalls_FootAt(Foot(-500, 500, 1500, 500), cell, &ax, &az, &bx, &bz) == kAvPxWallAcross && Near(ax, 0.0, 1e-9) && Near(bx, 1000.0, 1e-9) && Near(az, 500.0, 1e-9),
 			"a wall right across the cell: inside it from x 0 to 1000");
-		Check(AvPxWalls_FootInPiece(Foot(-500, 500, 500, 500), cell, &ax, &az, &bx, &bz) && Near(ax, 0.0, 1e-9) && Near(bx, 500.0, 1e-9), "a wall that ends in the cell's middle: inside it to x 500");
-		Check(!AvPxWalls_FootInPiece(Foot(-500, 1500, 1500, 1500), cell, &ax, &az, &bx, &bz) && !AvPxWalls_FootInPiece(Foot(-900, 500, -100, 500), cell, &ax, &az, &bx, &bz),
-			"a wall beside the cell, or one that ends before it: not across it");
+		Check(AvPxWalls_FootAt(Foot(-500, 500, 500, 500), cell, &ax, &az, &bx, &bz) == kAvPxWallAcross && Near(ax, 0.0, 1e-9) && Near(bx, 500.0, 1e-9), "a wall that ends in the cell's middle: inside it to x 500");
+		Check(AvPxWalls_FootAt(Foot(-500, 1500, 1500, 1500), cell, &ax, &az, &bx, &bz) == kAvPxWallNotThere && AvPxWalls_FootAt(Foot(-900, 500, -100, 500), cell, &ax, &az, &bx, &bz) == kAvPxWallNotThere,
+			"a wall beside the cell, or one that ends before it: not there");
 	}
 
-	printf("a foot on a piece's side, or at its corner, is not across it\n");
+	printf("a foot on a piece's side is on it; one at its corner is not there\n");
 	{
 		AvPxWallPiece const cell = Square(0, 0, 1000, 1000);
 		double ax = 0.0, az = 0.0, bx = 0.0, bz = 0.0;
 
-		Check(!AvPxWalls_FootInPiece(Foot(-500, 0, 1500, 0), cell, &ax, &az, &bx, &bz) && !AvPxWalls_FootInPiece(Foot(1000, -500, 1000, 1500), cell, &ax, &az, &bx, &bz),
-			"a wall exactly along a side of the cell: on its edge, not across it");
-		Check(!AvPxWalls_FootInPiece(Foot(-500, 1, 1500, 1), cell, &ax, &az, &bx, &bz), "a wall 1 mm inside, along a side: within rounding of the side, so on it");
-		Check(AvPxWalls_FootInPiece(Foot(-500, 2, 1500, 2), cell, &ax, &az, &bx, &bz), "a wall 2 mm inside, along a side: across the cell (past the rounding)");
-		Check(AvPxWalls_FootInPiece(Foot(-500, 1500, 1500, -500), cell, &ax, &az, &bx, &bz) && !AvPxWalls_FootInPiece(Foot(1000, 1000, 2000, 2000), cell, &ax, &az, &bx, &bz),
-			"a wall corner to corner crosses; one that only touches the cell's corner does not");
+		Check(AvPxWalls_FootAt(Foot(-500, 0, 1500, 0), cell, &ax, &az, &bx, &bz) == kAvPxWallOnASide && Near(ax, 0.0, 1e-9) && Near(bx, 1000.0, 1e-9)
+			&& AvPxWalls_FootAt(Foot(1000, -500, 1000, 1500), cell, &ax, &az, &bx, &bz) == kAvPxWallOnASide, "a wall exactly along a side of the cell: on that side, along all of it");
+		Check(AvPxWalls_FootAt(Foot(-500, 1, 1500, 1), cell, &ax, &az, &bx, &bz) == kAvPxWallOnASide && AvPxWalls_FootAt(Foot(-500, -1, 1500, -1), cell, &ax, &az, &bx, &bz) == kAvPxWallOnASide,
+			"a wall 1 mm inside or 1 mm outside, along a side: within rounding of the side, so on it");
+		Check(AvPxWalls_FootAt(Foot(-500, 2, 1500, 2), cell, &ax, &az, &bx, &bz) == kAvPxWallAcross && AvPxWalls_FootAt(Foot(-500, -2, 1500, -2), cell, &ax, &az, &bx, &bz) == kAvPxWallNotThere,
+			"2 mm inside, along a side: across the cell; 2 mm outside: not there (past the rounding)");
+		Check(AvPxWalls_FootAt(Foot(-500, 1500, 1500, -500), cell, &ax, &az, &bx, &bz) == kAvPxWallAcross && AvPxWalls_FootAt(Foot(1000, 1000, 2000, 2000), cell, &ax, &az, &bx, &bz) == kAvPxWallNotThere,
+			"a wall corner to corner crosses; one that only touches the cell's corner is not there");
 	}
 
 	printf("a piece cut by a line\n");
@@ -160,7 +162,7 @@ int main()
 		bool ranOut = true;
 
 		tooMany.n = kAvPxWallPieceCorners + 1;
-		Check(!AvPxWalls_CutByLine(tooMany, 0, 500, 1000, 500, &left, &right, &ranOut) && left.n == tooMany.n && right.n == 0 && !ranOut && !AvPxWalls_FootInPiece(Foot(-500, 500, 1500, 500), tooMany, &ax, &az, &bx, &bz),
+		Check(!AvPxWalls_CutByLine(tooMany, 0, 500, 1000, 500, &left, &right, &ranOut) && left.n == tooMany.n && right.n == 0 && !ranOut && AvPxWalls_FootAt(Foot(-500, 500, 1500, 500), tooMany, &ax, &az, &bx, &bz) == kAvPxWallNotThere,
 			"a piece said to have more corners than a piece holds: no piece, neither cut nor crossed, given back as it came");
 
 		// a piece of 24 corners round a circle, its first corner cut off: the larger part would need 25

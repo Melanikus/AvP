@@ -16,7 +16,8 @@
 //           the height of its foot: a wall hung 5 mm over the floor is a lintel over an opening 5 mm high;
 //      (a1) only a wall face whose foot is at or under the floor where it crosses, to the level's unit (1 mm), and whose top is over it.
 //      A piece is cut by the WHOLE LINE of each such foot inside it (a convex piece stays convex: AvPxWalls_CutByLine), and the parts join again past the
-//      foot's ends: a wall that ends inside a floor leaves it one place, as the water goes round its end.
+//      foot's ends: a wall that ends inside a floor leaves it one place, as the water goes round its end. A foot ON ONE OF THE PIECE'S SIDES (AvPxWalls_FootAt,
+//      within rounding: most walls stand on the edge two floors share) cuts nothing and still blocks the joins along that side, as rule 4 asks.
 //   4. WHERE A WALL STANDS ON AN EDGE (AvPxWalls_OpenAlong): the two parts' shared edge, the wall's foot and the cut are three lines that are ONE line told in
 //      whole millimetres. So a wall stands on an edge where its foot lies along the edge's line within the same rounding the places' join takes seen from
 //      above (water_floor_places.h kAvPxPlacesRoundingFromAbove, the root of 2 = 1.4143 mm), at both ends of the stretch they share: no other nearness is
@@ -128,16 +129,27 @@ inline double AvPxWalls_FootHeightAt(AvPxWallFoot const &foot, double x, double 
 	return foot.y0 + t * (foot.y1 - foot.y0);
 }
 
-// WHETHER THE FOOT'S SEGMENT CROSSES THE PIECE seen from above, and where: the stretch of it inside the piece, its two ends given in (*ax, *az) and (*bx, *bz).
-// The piece is convex. TOLD WITHIN ROUNDING, never by the sign of a number that is exactly 0 in true sums (the game is built with /fp:fast, which may give such
-// a number either sign, so a wall standing on a cell's side would be across the cell or not by how the build happened to order its sums): a foot that lies
-// along one of the piece's sides within the root of 2 at both ends of its stretch is ON that side, not across the piece (it stands on the edge, which
-// AvPxWalls_OpenAlong asks); and a stretch inside the piece no longer than the unit (a touch at a corner) is no crossing
-inline bool AvPxWalls_FootInPiece(AvPxWallFoot const &foot, AvPxWallPiece const &p, double *ax, double *az, double *bx, double *bz)
+// WHERE A FOOT IS AGAINST A PIECE, seen from above: ACROSS it (it cuts the piece and blocks its joins), ON ONE OF ITS SIDES (it cuts nothing and still blocks
+// the joins along that side: a wall standing on the edge two floors share), or NOT THERE
+enum AvPxWallAt
+{
+	kAvPxWallNotThere = 0,
+	kAvPxWallAcross = 1,
+	kAvPxWallOnASide = 2
+};
+
+// WHERE THE FOOT'S SEGMENT IS AGAINST THE PIECE (above), and over what: the stretch of the foot across the piece or along its side, its two ends given in
+// (*ax, *az) and (*bx, *bz). The piece is convex. TOLD WITHIN ROUNDING, never by the sign of a number that is exactly 0 in true sums (the game is built with
+// /fp:fast, which may give such a number either sign, so a wall standing on a side would be across the piece, on it or not there by how the build ordered its
+// sums). ON A SIDE is asked first, by lengths alone: the foot's stretch along a side (the side's two ends brought square onto the foot's line), longer than the
+// unit, with the foot within the root of 2 of the side's line at both ends of it. Then ACROSS, by the foot kept inside each side in turn (Cyrus-Beck): a foot
+// that is not along a side is far from parallel to it or far from it, and neither gives a sign that is a matter of rounding. A stretch inside the piece no
+// longer than the unit (a touch at a corner) is not there
+inline AvPxWallAt AvPxWalls_FootAt(AvPxWallFoot const &foot, AvPxWallPiece const &p, double *ax, double *az, double *bx, double *bz)
 {
 	if (p.n < 3 || p.n > kAvPxWallPieceCorners)
 	{
-		return false;   // (no piece: fewer than three corners, or more than a piece holds)
+		return kAvPxWallNotThere;   // (no piece: fewer than three corners, or more than a piece holds)
 	}
 
 	double turn = 0.0;
@@ -147,15 +159,46 @@ inline bool AvPxWalls_FootInPiece(AvPxWallFoot const &foot, AvPxWallPiece const 
 		turn = (p.x[k] - p.x[0]) * (p.z[k + 1] - p.z[0]) - (p.x[k + 1] - p.x[0]) * (p.z[k] - p.z[0]);
 	}
 
-	if (turn == 0.0)
+	double const dx = foot.x1 - foot.x0, dz = foot.z1 - foot.z0, length2 = dx * dx + dz * dz, footLength = sqrt(length2);
+
+	if (turn == 0.0 || !(footLength > 0.0))
 	{
-		return false;
+		return kAvPxWallNotThere;
 	}
 
-	double lo = 0.0, hi = 1.0;
-	double const dx = foot.x1 - foot.x0, dz = foot.z1 - foot.z0;
+	// ON A SIDE
+	for (int k = 0; k < p.n; k++)
+	{
+		int const j = (k + 1) % p.n;
+		double const ex = p.x[j] - p.x[k], ez = p.z[j] - p.z[k], sideLength = sqrt(ex * ex + ez * ez);
 
-	// the foot kept on the inside of each of the piece's sides in turn (Cyrus-Beck)
+		if (!(sideLength > 0.0))
+		{
+			continue;
+		}
+
+		double const tk = ((p.x[k] - foot.x0) * dx + (p.z[k] - foot.z0) * dz) / length2, tj = ((p.x[j] - foot.x0) * dx + (p.z[j] - foot.z0) * dz) / length2;
+		double const lo = std::max(0.0, std::min(tk, tj)), hi = std::min(1.0, std::max(tk, tj));
+
+		if (!((hi - lo) * footLength > kAvPxWallTouch))
+		{
+			continue;
+		}
+
+		double const sa = fabs(ex * (foot.z0 + lo * dz - p.z[k]) - ez * (foot.x0 + lo * dx - p.x[k])) / sideLength;
+		double const sb = fabs(ex * (foot.z0 + hi * dz - p.z[k]) - ez * (foot.x0 + hi * dx - p.x[k])) / sideLength;
+
+		if (sa <= kAvPxWallAlongEdge && sb <= kAvPxWallAlongEdge)
+		{
+			*ax = foot.x0 + lo * dx; *az = foot.z0 + lo * dz;
+			*bx = foot.x0 + hi * dx; *bz = foot.z0 + hi * dz;
+			return kAvPxWallOnASide;
+		}
+	}
+
+	// ACROSS
+	double lo = 0.0, hi = 1.0;
+
 	for (int k = 0; k < p.n; k++)
 	{
 		int const j = (k + 1) % p.n;
@@ -168,7 +211,7 @@ inline bool AvPxWalls_FootInPiece(AvPxWallFoot const &foot, AvPxWallPiece const 
 		{
 			if (at < 0.0)
 			{
-				return false;
+				return kAvPxWallNotThere;
 			}
 
 			continue;
@@ -186,36 +229,14 @@ inline bool AvPxWalls_FootInPiece(AvPxWallFoot const &foot, AvPxWallPiece const 
 		}
 	}
 
-	double const footLength = sqrt(dx * dx + dz * dz);
-
 	if (!((hi - lo) * footLength > kAvPxWallTouch))
 	{
-		return false;   // (inside over no more than the unit: a touch, no crossing)
-	}
-
-	// (along one of the piece's sides within rounding at both of the stretch's ends: on the side, not across)
-	for (int k = 0; k < p.n; k++)
-	{
-		int const j = (k + 1) % p.n;
-		double const ex = p.x[j] - p.x[k], ez = p.z[j] - p.z[k], sideLength = sqrt(ex * ex + ez * ez);
-
-		if (!(sideLength > 0.0))
-		{
-			continue;
-		}
-
-		double const sa = fabs(ex * (foot.z0 + lo * dz - p.z[k]) - ez * (foot.x0 + lo * dx - p.x[k])) / sideLength;
-		double const sb = fabs(ex * (foot.z0 + hi * dz - p.z[k]) - ez * (foot.x0 + hi * dx - p.x[k])) / sideLength;
-
-		if (sa <= kAvPxWallAlongEdge && sb <= kAvPxWallAlongEdge)
-		{
-			return false;
-		}
+		return kAvPxWallNotThere;   // (inside over no more than the unit: a touch, no crossing)
 	}
 
 	*ax = foot.x0 + lo * dx; *az = foot.z0 + lo * dz;
 	*bx = foot.x0 + hi * dx; *bz = foot.z0 + hi * dz;
-	return true;
+	return kAvPxWallAcross;
 }
 
 // A CONVEX PIECE CUT BY THE WHOLE LINE through (x0, z0) and (x1, z1): the part on each side (each convex). False, and the piece given back whole as `left`,
