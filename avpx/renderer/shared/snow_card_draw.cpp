@@ -956,7 +956,7 @@ namespace
 			}
 		}
 
-		if (Pass(d3d.snowCardCellsNowEffect, card.cellsNow, { { 0, card.cellsLevel }, { 1, top } }, 1, nullptr, 0))
+		if (Pass(d3d.snowCardCellsNowEffect, card.cellsNow, { { 0, card.cellsLevel }, { 1, top }, { 2, card.state } }, 1, nullptr, 0))   // (the water now: no room is made less than it)
 		{
 			card.cells = card.cellsNow;
 		}

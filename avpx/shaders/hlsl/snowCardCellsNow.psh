@@ -2,7 +2,9 @@
 //
 // Each frame the card draws every mover's faces from straight above into a TOP picture (the tall grid, a texel a place: the highest mover face over the
 // place's cell between its own floor and the floor of the sheet above). This pass makes the cells again for the frame: each place's ground is the HIGHER of
-// the level's and that top, and its room is less the rise, when the top lies over the place's floor, within its room and within 3 m of the floor. Every pass
+// the level's and that top (never past the cover over it: a door as tall as its room shuts the room), and its room is less the rise but never less than the
+// water the place holds now, so the card, which holds each place's water to its room, cuts none of it (which faces are ground is the movers' list's to say:
+// water_movers_list.h). Every pass
 // of the step and the one surface then read the cells as they always did (the card points its cells at this picture for the frame), so a sloped door across a
 // doorway is a ramp of ground the flood climbs and stands under the crest of, and the open door's places read the level's ground again. The water is kept as
 // a depth over the ground, so water where a ground rises rides up with it. The sums are water_movers.h AvPxMovers_GroundNow, line for line, held to this
@@ -13,9 +15,9 @@
 
 sampler2D Cells : register(s0);   // THE LEVEL'S cells: r has a ground, g its share of the rain, b the most it holds (under nothing: an empty row's cell), a its ground's y
 sampler2D Top   : register(s1);   // the movers' top over each place, world y, mm (y down); 1.0e30 for none
+sampler2D Water : register(s2);   // the water each place holds now, mm: its room is never made less than this (nothing is lost)
 
 static const float kCellsNowTopNone = 1.0e29f;     // (water_movers.h kAvPxMoversTopNone) at or past it: no top
-static const float kCellsNowReach = 3000.0f;       // (kAvPxMoversTopReach) mm: a top higher than this over the floor is a canopy, not a ground
 static const float kCellsNowFarthest = 2147483647.0f;   // (kAvPxMoversFarthest) the world's range on any axis
 
 float4 ps_main(float2 pixel : VPOS) : COLOR0
@@ -29,8 +31,12 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
         && level.a >= -1.0e30f && level.a <= 1.0e30f;
     bool place = level.r >= 0.5f && level.b >= 0.0f && level.b <= 1.0e30f && level.a >= -kCellsNowFarthest && level.a <= kCellsNowFarthest;
     bool isTop = top >= -kCellsNowFarthest && top < kCellsNowTopNone;   // (at least first: a top that is none fails it whatever the compiler makes of "less than")
-    float rise = level.a - top;   // mm the ground rises (y down)
-    bool raised = place && isTop && rise > 0.0f && rise <= kCellsNowReach && rise <= level.b;
+    // the ground rises to the top, and never past the cover over it (y down); the room is never less than the water there, held to the level's room as read
+    float rise = level.a - top;
+    bool raised = place && isTop && rise > 0.0f;
+    float lifted = min(rise, level.b);
+    float depth = tex2Dlod(Water, at).r;
+    float water = depth >= 0.0f ? min(depth, level.b) : 0.0f;   // (at least first: water that is no number is none)
 
-    return sound ? (raised ? float4(level.r, level.g, level.b - rise, top) : level) : float4(0.0f, 0.0f, -1.0f, 0.0f);
+    return sound ? (raised ? float4(level.r, level.g, max(level.b - lifted, water), level.a - lifted) : level) : float4(0.0f, 0.0f, -1.0f, 0.0f);
 }

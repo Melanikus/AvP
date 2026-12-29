@@ -318,17 +318,20 @@ inline void AvPxMovers_GroundNow(float const level[4], float top, float depth, f
 		return;
 	}
 
-	float const rise = level[3] - top;   // mm the ground rises (y down)
+	// the ground rises to the top, and never past the cover over it (y down)
+	float const rise = level[3] - top;
 
-	(void)depth;   // (the rows first)
-
-	if (!(rise > 0.0f) || rise > 3000.0f || rise > level[2])
+	if (!(rise > 0.0f))
 	{
 		return;
 	}
 
-	now[3] = top;
-	now[2] = level[2] - rise;
+	float const raised = rise < level[2] ? rise : level[2];
+	// (the water there now, held to what the level's room could hold: a number that is none, or under nothing, is none)
+	float const water = (!IsNaN(depth) && depth > 0.0f) ? (depth < level[2] ? depth : level[2]) : 0.0f;
+
+	now[3] = level[3] - raised;
+	now[2] = (level[2] - raised) > water ? (level[2] - raised) : water;
 }
 
 #endif
