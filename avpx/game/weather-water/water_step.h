@@ -157,7 +157,13 @@ inline float AvPxStep_Clean(float v)
 //   - what the card KEPT of a pair is what was sent (less what came back): over the width again, it is the flow the sums take as the pair's own of the last
 //     step (AvPxStep_PerOpenSide). Read as it was kept, a narrow pair would be told each step that it had run slower than it did, and it would never get up
 //     to its speed (a row holds that: a third as wide must pass about a third, not a twentieth).
-// Both ends of a pair hold the same width, so both still come to the same number. A width that is no number, or under nothing, is no way at all; over 1, all
+// Both ends of a pair hold the same width, so both still come to the same number.
+// A WAY THAT NARROWS WHILE THE WATER RUNS (a door shutting across it: the movers, water_movers.h). What the card kept of a pair was SENT through the width the
+// pair had in the step that sent it, so it is read over THAT width: AvPxStep_PerOpenSide(kept, the width it was sent through). Read over this step's width,
+// a door closing by half would tell its gap that the water had run twice as fast through it as it did, the next step would send that on, and the flow
+// a mm of the gap would grow each step the door closed, to the speed's ceiling: water flung out of a shutting door by a wrong sum, not by any head behind
+// it. Where nothing moves the two widths are the same number, and nothing changes.
+// A width that is no number, or under nothing, is no way at all; over 1, all
 inline float AvPxStep_Width(float width)
 {
 	return (IsNaN(width) || !(width > 0.0f)) ? 0.0f : (width < 1.0f ? width : 1.0f);
@@ -173,6 +179,28 @@ inline float AvPxStep_PerOpenSide(float kept, float width)
 	float const open = AvPxStep_Width(width);
 
 	return open > 0.0f ? AvPxStep_Clean(kept) / open : 0.0f;
+}
+
+// THROUGH A GAP THE MOVERS NARROW, THE WATER SQUIRTS (2026-12-29). Water pushed through a gap by a head runs no faster than that head gives it (Torricelli:
+// the root of 2 g times the drop across the gap, the brink's own law). The step's sums are told for a mm of OPEN side and send that times the width, so a
+// gap that narrows already sends less water; what holds its SPEED is this: through a side a mover narrows this step (AvPxStep_Narrowed), a pair's flow
+// a mm of the gap is held to the water standing at the pair times that speed (AvPxStep_Squirt). So a door shutting on a full room sends a thinner and
+// thinner jet at the speed of the room's head, and never more water than the room holds (AvPxStep_Scale still holds every cell to its water). A side
+// nothing narrows is the step as it was: its walls and the table's thirds are not gaps a jet leaves.
+inline bool AvPxStep_Narrowed(float widthNow, float widthOfTheTable)
+{
+	return AvPxStep_Width(widthNow) < AvPxStep_Width(widthOfTheTable);
+}
+
+// the flow a mm of a narrowed gap held to the water standing at it (head, mm) times the speed its drop across the gap gives (drop, mm, surface to surface):
+// mm2 a second a mm of open side, either way. A head or a drop that is no number, or none, holds the flow to nothing
+inline float AvPxStep_Squirt(float flow, float head, float drop)
+{
+	float const h = AvPxStep_Clean(head) > 0.0f ? AvPxStep_Clean(head) : 0.0f, d = AvPxStep_Clean(drop) > 0.0f ? AvPxStep_Clean(drop) : 0.0f;
+	float const jet = h * sqrtf(2.0f * kAvPxStepGravity * d);
+	float const f = AvPxStep_Clean(flow);
+
+	return f > jet ? jet : (f < -jet ? -jet : f);
 }
 
 // mm of depth a step, from mm2 a second across a cell's side, and back
@@ -304,11 +332,12 @@ inline float AvPxStep_JumpWeight(float q, float before, float after, float headB
 // at each of those two pairs (AvPxStep_Head), 0 where there is none: their flows over these are the speeds the water arrives and leaves with. inLine: those two pairs and this one are
 // all wet pairs (AvPxStep_WetPair): only then the weighting. beforeIsAFall, afterIsAFall: whether each of those two pairs is itself a fall (AvPxStep_IsAFall): a
 // stream that comes DOWN A FALL to an edge goes over at its own flow, water that comes ALONG A FLOOR adds nothing to the edge's own flow (said true where it
-// is not known: then what arrives always counts). Swapping the ends changes only the sign:
-//     AvPxStep_Pair(me, partner, last, before, after, headBefore, headAfter, inLine, n, beforeFall, afterFall)
-//         == -AvPxStep_Pair(partner, me, -last, -after, -before, headAfter, headBefore, inLine, n, afterFall, beforeFall)
+// is not known: then what arrives always counts). narrowed: a mover narrows this pair's side this step (AvPxStep_Narrowed): its flow squirts (AvPxStep_Squirt).
+// Swapping the ends changes only the sign:
+//     AvPxStep_Pair(me, partner, last, before, after, headBefore, headAfter, inLine, n, beforeFall, afterFall, narrowed)
+//         == -AvPxStep_Pair(partner, me, -last, -after, -before, headAfter, headBefore, inLine, n, afterFall, beforeFall, narrowed)
 inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, float lastBefore, float lastAfter, float headBefore, float headAfter, bool inLine,
-                           AvPxStepNumbers const &n, bool beforeIsAFall = true, bool afterIsAFall = true)
+                           AvPxStepNumbers const &n, bool beforeIsAFall = true, bool afterIsAFall = true, bool narrowed = false)
 {
 	if (!me.has || !partner.has || IsNaN(n.cellMm) || !(n.cellMm > 0.0f) || IsNaN(n.stepSeconds) || !(n.stepSeconds > 0.0f))
 	{
@@ -386,6 +415,12 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 		float const ceiling = head * n.speedCapMms;
 
 		flow = flow > ceiling ? ceiling : (flow < -ceiling ? -ceiling : flow);
+	}
+
+	// THROUGH A GAP A MOVER NARROWS: no faster than the head across it gives (above)
+	if (narrowed)
+	{
+		flow = AvPxStep_Squirt(flow, head, drop);
 	}
 
 	// A FULL CELL REFUSES (above): toward my partner no more than it takes, toward me no more than I take
