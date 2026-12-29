@@ -23,6 +23,11 @@
 //      there by height: its higher place keeps the part's first layer, the lower goes to the next (counted).
 // No list here is sized by a most: each is sized from a count made first, and the places made are exactly the places counted. The counts are held as whole
 // numbers of 32 bits where they are stored: a level whose cells, faces, edges or pieces pass INT32_MAX makes nothing (false), before any list of them is made.
+// THE WORK IS COUNTED BEFORE ANY PAIR IS ASKED, in steps, and held to the budget the caller gives: once the faces are looked at, and before any edge is joined,
+// every two stretches a cell may ask (the parts within rounding, the places' joins by the same ground and within rounding, and the whole level's joins seen
+// from above, whose every two overlapping stretches lie in some cell both list) and every two pieces a cell may ask (stacked or side by side) are counted from
+// the cells' lists alone: a stretch a stretch of the level, and 3 x S x S + P x P a cell, S the edges and P the faces its list names. Past the budget NOTHING is
+// made (false, refusedForWork, the work said). workDone counts the pairs then asked: never more.
 //
 // A LEVEL IS OUTSIDE INPUT (Tao 3). A face is REFUSED ALONE, and counted, when a corner is no number or no whole number of the unit, when a corner lies more
 // than kAvPxPlacesFarthest from the map's origin (an arithmetic guard: the edges' lines are told in whole numbers in 64 bits, and past it a product could
@@ -99,6 +104,9 @@ struct AvPxPlacesMade
 	long long sharing = 0;                // places on a sheet another place of their cell has (none can be: 0 is right)
 	long long refusedNoNumber = 0, refusedFar = 0, refusedCorners = 0, refusedNoArea = 0, refusedOrder = 0;   // faces refused, by why
 	long long nearRefused = 0;            // names in the cells' lists that name no face
+	long long work = 0;                   // THE WORK COUNTED FIRST (the top of this file): the pairs the joins and the stacked test may ask, at most
+	long long workDone = 0;               // the pairs then asked (never more than the work counted)
+	bool refusedForWork = false;          // the work counted passed the budget given: nothing was made
 };
 
 // ---- 1. A FACE CUT TO A CELL'S SQUARE ----
@@ -354,7 +362,8 @@ struct AvPxPlacesSets
 // asked, so do two on one line seen from above whose heights over the overlap differ by no more than `step` at both its ends (rule ii). Each line's stretches
 // are swept in the order of their places along it: rule i joins each to the one reaching farthest before it (all that overlap are then one); rule ii asks
 // each one that is still open, for the step is between two edges, not a chain
-inline void AvPxPlaces_JoinAlong(std::vector<AvPxPlacesEdge> const &edges, std::vector<AvPxPlacesStretch> const &stretches, bool fromAbove, double step, AvPxPlacesSets *sets)
+inline void AvPxPlaces_JoinAlong(std::vector<AvPxPlacesEdge> const &edges, std::vector<AvPxPlacesStretch> const &stretches, bool fromAbove, double step, AvPxPlacesSets *sets,
+	long long *asked = nullptr)   // asked: the stretches looked at, and every two looked at together, added to it
 {
 	struct Seen
 	{
@@ -473,6 +482,11 @@ inline void AvPxPlaces_JoinAlong(std::vector<AvPxPlacesEdge> const &edges, std::
 		}
 
 		size_t kept = 0;
+
+		if (asked)
+		{
+			*asked += 1 + (long long)open.size();
+		}
 
 		for (size_t o = 0; o < open.size(); o++)
 		{
@@ -657,7 +671,8 @@ inline bool AvPxPlaces_OneLineWithinRounding(double const a[6], double const b[6
 // not yet one, and that lie on one line within rounding, join their holders. sameAs: only stretches whose holders give the same answer are asked (a part, for
 // the places; none for the parts). Every two in a cell are asked: what that costs is said by the caller's clock
 template <typename SameAs>
-inline void AvPxPlaces_JoinWithinRounding(std::vector<AvPxPlacesEdge> const &edges, std::vector<AvPxPlacesStretch> const &stretches, double step, SameAs sameAs, AvPxPlacesSets *sets)
+inline void AvPxPlaces_JoinWithinRounding(std::vector<AvPxPlacesEdge> const &edges, std::vector<AvPxPlacesStretch> const &stretches, double step, SameAs sameAs, AvPxPlacesSets *sets,
+	long long *asked = nullptr)   // asked: every two stretches looked at together, added to it
 {
 	std::vector<std::array<double, 6> > cut(stretches.size());
 
@@ -667,6 +682,11 @@ inline void AvPxPlaces_JoinWithinRounding(std::vector<AvPxPlacesEdge> const &edg
 		double const u0 = stretches[s].u0, u1 = stretches[s].u1;
 
 		cut[s] = { e.px + u0 * (e.qx - e.px), e.py + u0 * (e.qy - e.py), e.pz + u0 * (e.qz - e.pz), e.px + u1 * (e.qx - e.px), e.py + u1 * (e.qy - e.py), e.pz + u1 * (e.qz - e.pz) };
+	}
+
+	if (asked && stretches.size() > 1)
+	{
+		*asked += (long long)(stretches.size() * (stretches.size() - 1) / 2);
 	}
 
 	for (size_t a = 0; a < stretches.size(); a++)
@@ -842,8 +862,10 @@ inline int AvPxPlaces_FaceFault(AvPxPlacesFace const &f, AvPxPlacesMap const &ma
 // THE PLACES OF A LEVEL AND THEIR COUNT (the top of this file). faces: the level's faces that look up, in its own order; nearFaces: for each cell of the map,
 // the faces whose box covers it (water_map_near.h's lists); fromAbove: rule (ii) as well as rule (i). False, and nothing made, for a map that is none or
 // lists that are not its cells'. withinRounding: the third way, counted beside the exact two: two edges are also on one line when they lie within rounding
-// (AvPxPlaces_OneLineWithinRounding), asked of every two edges in a cell (the parts) and of every two of one part's pieces' edges in a cell (the places)
-inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace> const &faces, std::vector<std::vector<int> > const &nearFaces, bool fromAbove, AvPxPlacesMade *made, bool withinRounding = false)
+// (AvPxPlaces_OneLineWithinRounding), asked of every two edges in a cell (the parts) and of every two of one part's pieces' edges in a cell (the places).
+// workBudget: the most steps the pairs may take (the top of this file, THE WORK); past it nothing is made, and made->refusedForWork and made->work say so
+inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace> const &faces, std::vector<std::vector<int> > const &nearFaces, bool fromAbove, long long workBudget,
+	AvPxPlacesMade *made, bool withinRounding = false)
 {
 	if (!made)
 	{
@@ -890,6 +912,35 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 		return false;   // (the door: an edge's number is held as 32 bits)
 	}
 
+	// THE WORK, COUNTED BEFORE ANY PAIR IS ASKED (the top of this file), from the cells' lists alone, in doubles so no sum of a level built to hurt can wrap
+	{
+		double work = (double)edgeCount;
+
+		for (size_t c = 0; c < cells && work <= (double)workBudget; c++)
+		{
+			double edgesHere = 0.0, facesHere = 0.0;
+
+			for (int k : nearFaces[c])
+			{
+				if (k >= 0 && (size_t)k < faceCount && good[(size_t)k])
+				{
+					edgesHere += (double)faces[(size_t)k].corners;
+					facesHere += 1.0;
+				}
+			}
+
+			work += 3.0 * edgesHere * edgesHere + facesHere * facesHere;
+		}
+
+		made->work = work < 4.0e18 ? (long long)work : 4000000000000000000LL;
+
+		if (workBudget < 0 || work > (double)workBudget)
+		{
+			made->refusedForWork = true;
+			return false;   // (nothing joined: workDone is 0, and no place is made)
+		}
+	}
+
 	std::vector<AvPxPlacesEdge> edges;
 
 	edges.reserve((size_t)edgeCount);
@@ -928,7 +979,7 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 			whole[e].holder = edges[e].face;
 		}
 
-		AvPxPlaces_JoinAlong(edges, whole, fromAbove, side, &faceSets);
+		AvPxPlaces_JoinAlong(edges, whole, fromAbove, side, &faceSets, &made->workDone);
 	}
 
 	// THE PIECES, counted first, then made: a cell's faces taken once each (a list that names a face twice names it once), in the cell's order
@@ -1005,7 +1056,7 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 				}
 			}
 
-			AvPxPlaces_JoinWithinRounding(edges, inCell, side, [](int, int) { return true; }, &faceSets);
+			AvPxPlaces_JoinWithinRounding(edges, inCell, side, [](int, int) { return true; }, &faceSets, &made->workDone);
 		}
 
 	}
@@ -1139,11 +1190,11 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 
 			std::vector<AvPxPlacesStretch> const ofPart(inSquare.begin() + (ptrdiff_t)i, inSquare.begin() + (ptrdiff_t)j);
 
-			AvPxPlaces_JoinAlong(edges, ofPart, fromAbove, side, &pieceSets);
+			AvPxPlaces_JoinAlong(edges, ofPart, fromAbove, side, &pieceSets, &made->workDone);
 
 			if (withinRounding)
 			{
-				AvPxPlaces_JoinWithinRounding(edges, ofPart, side, [](int, int) { return true; }, &pieceSets);   // (one part already: the stretches are of it alone)
+				AvPxPlaces_JoinWithinRounding(edges, ofPart, side, [](int, int) { return true; }, &pieceSets, &made->workDone);   // (one part already: the stretches are of it alone)
 			}
 
 			i = j;
@@ -1201,6 +1252,7 @@ inline bool AvPxPlaces_Make(AvPxPlacesMap const &map, std::vector<AvPxPlacesFace
 		{
 			for (int q = p + 1; q < cellStart[c + 1] && !stacked; q++)
 			{
+				made->workDone++;
 				stacked = placeOfPiece[(size_t)p] != placeOfPiece[(size_t)q] && AvPxPlaces_Over(pieces[(size_t)p].poly, pieces[(size_t)q].poly);
 			}
 		}
@@ -1536,13 +1588,17 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 		return false;
 	}
 
-	// 1. THE PARTS WITHIN ROUNDING
+	// 1. THE PARTS WITHIN ROUNDING, held to the same budget (its own pairs counted first, inside it)
 	AvPxPlacesMade base;
 
-	if (!AvPxPlaces_Make(map, faces, nearFaces, true, &base, true))
+	if (!AvPxPlaces_Make(map, faces, nearFaces, true, workBudget, &base, true))
 	{
+		made->refusedForWork = base.refusedForWork;
+		made->work = base.work;
 		return false;
 	}
+
+	made->workDone = base.workDone;
 
 	made->facesRefused = base.refusedNoNumber + base.refusedFar + base.refusedCorners + base.refusedNoArea + base.refusedOrder;
 	made->nearRefused = base.nearRefused;
@@ -1850,8 +1906,8 @@ inline bool AvPxPlaces_MakeField(AvPxPlacesMap const &map, std::vector<AvPxPlace
 	size_t const cells = nearFaces.size();
 
 	// THE WORK, COUNTED BEFORE ANY CUT (above): in doubles, so no sum of a level built to hurt can wrap; held as whole steps to a bound past any budget.
-	// THE FINDING FIRST, from the lists' own sizes, before any foot is looked for
-	double work = 0.0, partsAtMost = 0.0;
+	// THE FINDING FIRST, from the lists' own sizes, before any foot is looked for; after what step 1 counted
+	double work = (double)base.work, partsAtMost = 0.0;
 
 	for (size_t c = 0; c < cells && work <= (double)workBudget; c++)
 	{

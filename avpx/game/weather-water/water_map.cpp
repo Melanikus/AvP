@@ -955,6 +955,8 @@ namespace
 				}
 			}
 
+			// (THE LOG'S OWN BUDGET, in steps, for every count below: no loader's bound is named yet; this one keeps a level built to hurt from holding the log for long)
+			long long const kAvPxFloorsLogWorkBudget = 1LL << 36;
 			std::string bySquare;
 			AvPxPlacesMade fromAbove;   // (rule (i) or (ii)'s, kept for the middle line's crowded cells, below)
 			bool fromAboveMade = false;
@@ -963,10 +965,10 @@ namespace
 			{
 				AvPxPlacesMade cut;
 				int64_t const from = Platform_Ticks();
-				bool const made = AvPxPlaces_Make(placesMap, upFaces, buckets, rule >= 1, &cut, rule == 2);
+				bool const made = AvPxPlaces_Make(placesMap, upFaces, buckets, rule >= 1, kAvPxFloorsLogWorkBudget, &cut, rule == 2);
 				double const ms = 1000.0 * (double)(Platform_Ticks() - from) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
 
-				bySquare += std::string(rule == 2 ? "; BY THE SQUARE, rule (i) or (ii) WITHIN ROUNDING (in space within 1.7321 mm, seen from above within 1.4143 mm): " : (rule == 1 ? "; BY THE SQUARE, rule (i) or (ii): " : "; BY THE SQUARE, rule (i): ")) + (!made ? std::string("not made (the map or its lists are none)")
+				bySquare += std::string(rule == 2 ? "; BY THE SQUARE, rule (i) or (ii) WITHIN ROUNDING (in space within 1.7321 mm, seen from above within 1.4143 mm): " : (rule == 1 ? "; BY THE SQUARE, rule (i) or (ii): " : "; BY THE SQUARE, rule (i): ")) + (!made ? (cut.refusedForWork ? "refused for its work: " + std::to_string(cut.work) + " steps counted before any pair (the log's budget " + std::to_string(kAvPxFloorsLogWorkBudget) + ")" : std::string("not made (the map or its lists are none)"))
 					: std::to_string(cut.parts) + " parts, " + std::to_string(cut.places.size()) + " places (" + std::to_string(cut.counted) + " counted), the most in a cell " + std::to_string(cut.mostInACell)
 					+ ", cells with more than one " + std::to_string(cut.cellsWithMore) + " (stacked " + std::to_string(cut.cellsStacked) + ", side by side " + std::to_string(cut.cellsSideBySide) + "), "
 					+ std::to_string(cut.sheets) + " sheets (" + std::to_string(cut.cuts) + " places cut to a part's next layer, " + std::to_string(cut.sharing) + " sharing a sheet in a cell: 0 is right), "
@@ -1032,8 +1034,6 @@ namespace
 					}
 				}
 
-				// (THE LOG'S OWN BUDGET, in steps: no loader's bound is named yet; this one keeps a level built to hurt from holding the log for long)
-				long long const kAvPxFloorsLogWorkBudget = 1LL << 36;
 				AvPxFieldMade field;
 				int64_t const from = Platform_Ticks();
 				bool const fieldMade = AvPxPlaces_MakeField(placesMap, upFaces, walls, flatFaces, buckets, kAvPxFloorsLogWorkBudget, &field);

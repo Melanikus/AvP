@@ -106,10 +106,13 @@ static Level Make(int cellsX, int cellsZ, std::vector<AvPxPlacesFace> const &fac
 	return l;
 }
 
+// a budget of work no row's level comes near (the rows of THE WORK below give their own)
+static long long const kEnoughWork = 1LL << 40;
+
 static AvPxPlacesMade Places(Level const &l, bool fromAbove)
 {
 	AvPxPlacesMade made;
-	bool const ok = AvPxPlaces_Make(l.map, l.faces, l.nearFaces, fromAbove, &made);
+	bool const ok = AvPxPlaces_Make(l.map, l.faces, l.nearFaces, fromAbove, kEnoughWork, &made);
 
 	Check(ok && (long long)made.places.size() == made.counted, std::string("  (made, and the places made are the places counted: ") + std::to_string(made.places.size()) + " of " + std::to_string(made.counted) + ")");
 	return made;
@@ -346,7 +349,7 @@ int main()
 		auto const rounded = [](Level const &l)
 		{
 			AvPxPlacesMade made;
-			bool const ok = AvPxPlaces_Make(l.map, l.faces, l.nearFaces, true, &made, true);
+			bool const ok = AvPxPlaces_Make(l.map, l.faces, l.nearFaces, true, kEnoughWork, &made, true);
 
 			Check(ok && (long long)made.places.size() == made.counted, std::string("  (made within rounding, the places made the places counted: ") + std::to_string(made.places.size()) + ")");
 			return made;
@@ -578,7 +581,8 @@ int main()
 		// THE WORK, COUNTED FIRST: three walls across one cell; 1 + 2 x 3 x 4 / 6 + 3 = 8 part-cuts at most and (7 parts of 7 edges)^2 = 2401 edge pairs at
 		// most; taken: 1 + 1 + 2 + 3 part-cuts and the 6 pairs of the 4 parts' 4 edges each, 96
 		AvPxFieldMade const three = field(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 250, 1000, 250, 0, -3000), upright(0, 500, 1000, 500, 0, -3000), upright(0, 750, 1000, 750, 0, -3000) }), plenty);
-		Check(three.places.size() == 4 && three.parts.size() == 4 && three.work == 2439 && three.workDone == 133, "the work counted first: three feet on one piece, 2409 steps at most for the cut and the join and 30 for the finding (2 x 1 piece x 3 walls x (1 cover + 1 + 3 walls)), 133 taken (103 and the finding's 30); 4 parts, 4 places");
+		Check(three.places.size() == 4 && three.parts.size() == 4 && three.work == 2492 && three.workDone == 153,
+			"the work counted first: three feet on one piece, 2409 steps at most for the cut and the join, 30 for the finding (2 x 1 piece x 3 walls x (1 cover + 1 + 3 walls)) and 53 for step 1's pairs (4 stretches, 3 x 4 x 4 + 1 x 1), 153 taken (103, the finding's 30 and step 1's 20); 4 parts, 4 places");
 
 		// THE FLOORS' GUARD HOLDS THE WALLS AND THE COVERS TOO (kAvPxPlacesFarthest from the map's origin): a wall face and a ceiling face with a corner of 1e300, then
 		// each with a corner a millimetre past the guard, are refused alone and counted, and the field is made without them; at the guard itself they are taken
@@ -598,6 +602,31 @@ int main()
 				"a corner a millimetre past the floors' guard: the wall and the ceiling refused; at the guard itself: both taken");
 		}
 
+		// STEP 1 IS HELD TO THE BUDGET TOO, inside the places' maker: sixty floor faces in one cell (240 edges) cost 240 + 3 x 240 x 240 + 60 x 60 = 176640 pairs at
+		// most; under a budget of 100000 the places' maker makes nothing and asks no pair, and the field's maker, given the same level, stops there (workDone 0); with
+		// room, the places are made and the pairs asked are never more than counted
+		{
+			std::vector<AvPxPlacesFace> tiles;
+
+			for (int k = 0; k < 60; k++)
+			{
+				tiles.push_back(Flat(10.0 + 15.0 * (k % 6), 10.0 + 15.0 * (k / 6), 20.0 + 15.0 * (k % 6), 20.0 + 15.0 * (k / 6), -100.0 * k));
+			}
+
+			Walled const tiled = make(1, 1, tiles, {});
+			AvPxPlacesMade refusedOne, madeOne;
+			bool const one = AvPxPlaces_Make(tiled.level.map, tiled.level.faces, tiled.level.nearFaces, true, 100000LL, &refusedOne, true);
+			bool const two = AvPxPlaces_Make(tiled.level.map, tiled.level.faces, tiled.level.nearFaces, true, plenty, &madeOne, true);
+			Check(!one && refusedOne.refusedForWork && refusedOne.work == 176640 && refusedOne.workDone == 0 && refusedOne.places.empty(),
+				"step 1, sixty floor faces in one cell: 176640 pairs counted first; under a budget of 100000 nothing is made and no pair asked");
+			Check(two && !madeOne.refusedForWork && madeOne.places.size() == 60 && madeOne.workDone > 0 && madeOne.workDone <= madeOne.work,
+				"the same with room: the sixty places made, the pairs asked never more than counted");
+
+			AvPxFieldMade const tiledField = field(tiled, 100000LL);
+			Check(tiledField.refusedForWork && tiledField.workDone == 0 && tiledField.places.empty() && tiledField.work == 176640,
+				"the field's maker, given the same level and budget: refused at step 1, no pair asked, the work said");
+		}
+
 		// THE FINDING IS COUNTED BEFORE IT RUNS: a cell whose list names a hundred walls and a hundred covers, none over its floor (so the cut and the join cost next to
 		// nothing), is refused for its work BEFORE any foot is looked for (workDone 0: the finding counts its own steps as it runs); with room in the budget the same
 		// level is made, and its finding's steps are counted
@@ -613,7 +642,10 @@ int main()
 
 			Walled const crowded = make(1, 1, { Flat(0, 0, 500, 1000, 0) }, beside, covers);
 			AvPxFieldMade const refused = field(crowded, 30000LL), madeAnyway = field(crowded, plenty);
-			Check(refused.refusedForWork && refused.workDone == 0 && refused.places.empty() && refused.work > 30000LL,
+			AvPxPlacesMade stepOne;   // (step 1's own pairs, which the field takes first: its steps are the only ones a refusal before the finding may have taken)
+
+			AvPxPlaces_Make(crowded.level.map, crowded.level.faces, crowded.level.nearFaces, true, plenty, &stepOne, true);
+			Check(refused.refusedForWork && refused.workDone == stepOne.workDone && refused.places.empty() && refused.work > 30000LL,
 				"a cell naming a hundred walls and a hundred covers, none over its floor: refused for the finding's work before any foot is looked for (no step taken)");
 			Check(!madeAnyway.refusedForWork && madeAnyway.places.size() == 1 && madeAnyway.workDone >= 100 && madeAnyway.workDone <= madeAnyway.work,
 				"the same level with room in the budget: made (one place), the finding's steps counted, never more than the work counted first");
@@ -629,9 +661,13 @@ int main()
 			star.push_back(upright(500.0 + 800.0 * cos(a), 500.0 + 800.0 * sin(a), 500.0 - 800.0 * cos(a), 500.0 - 800.0 * sin(a), 0, -3000));
 		}
 
-		AvPxFieldMade const hurt = field(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, star), 1000000LL);
-		Check(hurt.refusedForWork && hurt.places.empty() && hurt.parts.empty() && hurt.work > 1000000LL && hurt.workDone == 3720,
-			"sixty walls crossing one floor in one cell: the work counted before any cut passes the budget, and nothing is made or cut (the steps taken are the count's own finding, 60 + 60 + 60 x 60: no part cut)");
+		Walled const hurting = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, star);
+		AvPxFieldMade const hurt = field(hurting, 1000000LL);
+		AvPxPlacesMade hurtStepOne;
+
+		AvPxPlaces_Make(hurting.level.map, hurting.level.faces, hurting.level.nearFaces, true, plenty, &hurtStepOne, true);
+		Check(hurt.refusedForWork && hurt.places.empty() && hurt.parts.empty() && hurt.work > 1000000LL && hurt.workDone == hurtStepOne.workDone + 3720,
+			"sixty walls crossing one floor in one cell: the work counted before any cut passes the budget, and nothing is made or cut (the steps taken are step 1's pairs and the count's own finding, 60 + 60 + 60 x 60: no part cut)");
 	}
 
 	printf("what is not a map\n");
@@ -640,14 +676,14 @@ int main()
 		AvPxPlacesMap none;
 		std::vector<AvPxPlacesFace> const faces;
 
-		Check(!AvPxPlaces_Make(none, faces, std::vector<std::vector<int> >(), false, &made) && made.places.empty(), "a map of no cells: refused, nothing made");
+		Check(!AvPxPlaces_Make(none, faces, std::vector<std::vector<int> >(), false, kEnoughWork, &made) && made.places.empty(), "a map of no cells: refused, nothing made");
 
 		AvPxPlacesMap two;
 
 		two.cell = 1000;
 		two.cellsX = 2;
 		two.cellsZ = 1;
-		Check(!AvPxPlaces_Make(two, faces, std::vector<std::vector<int> >(3), false, &made) && !AvPxPlaces_Make(two, faces, std::vector<std::vector<int> >(2), false, nullptr), "lists that are not the map's cells, or nowhere to put what is made: refused");
+		Check(!AvPxPlaces_Make(two, faces, std::vector<std::vector<int> >(3), false, kEnoughWork, &made) && !AvPxPlaces_Make(two, faces, std::vector<std::vector<int> >(2), false, kEnoughWork, nullptr), "lists that are not the map's cells, or nowhere to put what is made: refused");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
