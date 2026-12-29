@@ -170,7 +170,8 @@ void Save_NoteLeftAsItWas(const char *state);
 bool Save_SoundBlockHoldsNoSound(int blockSize, int headerSize);
 
 // A CURVE TO BE MADE AGAIN: an alien's or a facehugger's curve length is divided by, so one of no length makes it work out a new curve. An alien
-// that has not yet made a curve holds 0, as it starts (left as it was); a length under 0 no save of the game holds (refused). True for both.
+// that has not yet made a curve holds 0, as it starts, and so does one whose curve was made at no distance from its end (left as it was, said as a
+// curve of length 0); a length under 0 no save of the game holds (refused). True for both.
 bool Save_CurveIsMadeAgain(int curveLength);
 
 // The line for the log, cut short if it doesn't fit: the refusals, then what was left as it was.

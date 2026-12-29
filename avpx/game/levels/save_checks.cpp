@@ -82,7 +82,7 @@ bool Save_CurveIsMadeAgain(int curveLength)
 
 	if (curveLength == 0)
 	{
-		Save_NoteLeftAsItWas("a curve not yet made");
+		Save_NoteLeftAsItWas("a curve of length 0, made again");
 	}
 	else
 	{
