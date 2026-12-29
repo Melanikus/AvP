@@ -2485,6 +2485,9 @@ char const *SunLight_SeenWords();
 // then keeps the clock and its hold, if a system is on at the unload (the first set after the ask) and the system put on is the same one (star_clock_keep.h); that put-on ends the ask, kept or not (the unload before it, SetSystem(0),
 // does not). Only the editor's code calls it: a game run never does, so the game starts a level's system as it always has.
 void SunLight_KeepClockOnNextSet(bool keep);
+// With the developer's -dev -renderskyclock, writes the star system's clock to the log ("sky clock: <clock> held|running, system <name> (<when>)", or off with no system on); without the word it writes nothing
+// (sky_clock_line.h). when says where the line is from: the loader of a saved game says it right after the load.
+void SunLight_SayTheSkyClock(const char *when);
 int64_t SunLight_SystemClockNow();
 void SunLight_SystemClockSet(int64_t clock);
 void SunLight_SystemClockHold(bool held);

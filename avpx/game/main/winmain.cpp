@@ -136,6 +136,7 @@
 #include "sun_launch_words.h"   // the sun's launch words, read in one place (sun_launch_words.h)
 #include "second_sun.h"         // the star system's other stars' launch words (second_sun.h)
 #include "no_aliens_word.h"   // -dev -noaliens: the generators make no alien (no_aliens_word.h)
+#include "sky_clock_line.h"    // -dev -renderskyclock: the star system's clock in the log (sky_clock_line.h)
 #include "level_sky.h"     // each sun launch word that took, kept on top of a level's own sun (added 2026-12-06 for the AvP port)
 #include "sim_checksum.h"  // -simchecksum: the world's sums every N frames, to compare two runs (sim_checksum.h)
 #include "platform_time.h"
@@ -632,6 +633,13 @@ int Game_Main(char *lpCmdLine)
 		{
 			NoAliens::Ask(true);
 			LogString(NoAliens::WordLine());
+		}
+
+		// Added 2026-12-28 for the AvP port: -dev -renderskyclock, the star system's clock goes to the log every 10 s, at every put-on and unload and right after a saved game is loaded (sky_clock_line.h)
+		if (devSwitch("-renderskyclock"))
+		{
+			SkyClockLine::Ask(true);
+			LogString("sky clock: the star system's clock goes to the log every 10 s, at every put-on and unload of a system and right after a saved game is loaded (-renderskyclock)");
 		}
 		extern int ShadowFlickerOn;
 		if (devSwitch("-shadowflicker"))

@@ -53,6 +53,7 @@
 #include "sun_pictures.h"       // the two pictures, with any renderer but Direct3D 9 (and which is which, with every renderer)
 #include "surface_pictures.h"   // the frame's colours: where the level was drawn, so a ship in the sky is drawn only past it
 #include "avpx_data.h"          // a level's ships in the sky (AvPxData_Ships)
+#include "sky_clock_line.h"     // the dev-only line of the star system's clock (-dev -renderskyclock)
 #include "light_passes.h"       // the sky's passes with any renderer but Direct3D 9 (SunLight_DrawThroughTheSeam), and where they draw (SkyDrawnOn)
 #ifndef USE_D3D9
 #include "render_screen_passes.h"   // the pulsar's own picture, with any renderer but Direct3D 9 (RenderSeam_BodyPictureBegin)
@@ -391,6 +392,20 @@ static int64_t SystemClockAt(ULONGLONG now)
 
 	return (running < 0) ? 0 : (running >= kSystemClockMost ? kSystemClockMost - 1 : running);
 }
+
+// THE DEV-ONLY LINE OF THE CLOCK (-dev -renderskyclock, sky_clock_line.h): the machine's clock at the last line (0 before any, and made 0 by every set so a system's first frame says it)
+static ULONGLONG skyClockLoggedAt = 0;
+
+// Says the clock in the log, only when the word was asked (sun_light.h)
+void SunLight_SayTheSkyClock(const char *when)
+{
+	if (!SkyClockLine::Asked())
+	{
+		return;
+	}
+
+	LogString(SkyClockLine::Line(systemOn, systemOn ? SystemClockAt(SkyClockNow()) : 0, systemOn && systemClockHeld, systemNow.name, sizeof(systemNow.name), when));
+}
 static double DrawnWidthOf(const StarSystem::InTheSky &sky);
 
 // A PULSAR IS DRAWN AS A STAR (2026-12-14): its disc at a star's drawn width, and its own shader's look (lightSkyPulsar.psh draws its beacon
@@ -468,6 +483,13 @@ static void PlaceFromTheSystem()
 		systemStartedAt = now;
 		systemSkyAt = 0;
 		SunLight_SayOfTheSystem("sun: the star system's clock starts now");
+	}
+
+	// THE DEV-ONLY LINE OF THE CLOCK (-dev -renderskyclock): every 10 s of the machine's clock, asked before the early return below so a frame that works nothing out is counted too
+	if (SkyClockLine::Due(SkyClockLine::Asked(), now, skyClockLoggedAt))
+	{
+		SunLight_SayTheSkyClock("every 10 s");
+		skyClockLoggedAt = now;
 	}
 
 	if (systemSkyAt == now && systemSkyCount > 0)
@@ -1640,6 +1662,14 @@ bool SunLight_DayIsRunning()
 
 void SunLight_SetSystem(const StarSystem::System *system)
 {
+	// THE DEV-ONLY LINE OF THE CLOCK (-dev -renderskyclock): the system on now, as it is taken off (a call that puts none on is the level's unload)
+	if (system == nullptr || systemOn)
+	{
+		SunLight_SayTheSkyClock(system ? "taken off by the next put-on" : "unload");
+	}
+
+	skyClockLoggedAt = 0;
+
 	// THE EDITOR'S ASK (star_clock_keep.h, SK-5): when the editor has asked that this set keep the clock, and a system was on, its clock and hold are read here, before they are zeroed; the ask is ended by the set that puts a system on, kept or not (an unload, SetSystem(0), leaves it standing and remembers what it found on).
 	// They are put back at the end only if the system put on is the same one
 	StarClockKeep::Memory const keep = StarClockKeep::Take(systemOn, systemNow, systemOn && StarClockKeep::Asked() ? SunLight_SystemClockNow() : 0, systemClockHeld, system != nullptr);
@@ -1660,6 +1690,11 @@ void SunLight_SetSystem(const StarSystem::System *system)
 
 	if (!system || SunForTheMap(*system) < 0)
 	{
+		if (system)
+		{
+			SunLight_SayTheSkyClock("put-on refused: no sun");
+		}
+
 		return;
 	}
 
@@ -1763,6 +1798,8 @@ void SunLight_SetSystem(const StarSystem::System *system)
 			SunLight_SystemClockHold(true);
 		}
 	}
+
+	SunLight_SayTheSkyClock("put on");
 }
 
 // Whether the nebula from a ship is drawn now, with any renderer (sun_light.h; added 2026-12-15 for the AvP port). Direct3D 9's

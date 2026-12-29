@@ -72,6 +72,7 @@
 #include "custom_maps.h"
 #include "level_switch.h"
 #include "avpx_parent.h"   // AvPxParent_AfterLoad: Set Parent's children put where the save left their parents (added 2026-12-18 for the AvP port, AvP #468)
+#include "sun_light.h"   // SunLight_SayTheSkyClock: the dev-only line of the star clock right after a load (-dev -renderskyclock)
 
 extern void NewOnScreenMessage(char *messagePtr);
 extern BOOL GetFilenameForSaveSlot(int i, char *filenamePtr);
@@ -1108,6 +1109,7 @@ void LoadSavedGame()
 	{
 		savesLoaded++;
 		LogString("save: loaded");
+		SunLight_SayTheSkyClock("right after the saved game was loaded");   // the dev-only line of the star clock (-dev -renderskyclock, sky_clock_line.h)
 		NewOnScreenMessage(GetTextString(TEXTSTRING_SAVEGAME_GAMELOADED));
 		DisplaySavesLeft();
 	}
