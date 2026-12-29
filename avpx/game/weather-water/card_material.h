@@ -124,27 +124,6 @@ inline bool &AvPxCardField_Asked()
 	return asked;
 }
 
-// ONE SHEET'S WATER ALONE, FOR A TEST, -dev -rendercardsheet=N (N a single figure from 0 to 7; anything else leaves every sheet drawn, and the log says so):
-// the water lies on sheets (water_tall.h), each with a mesh of its own, and where two meet it is hard to tell by eye whose water a pixel is. With the word
-// only the ground mesh of sheet N is drawn (0: the ground under the sky's; 1: the ground under a cover's); the card steps every sheet all the same. -1: all
-inline int &AvPxCardView_OnlySheet()
-{
-	static int sheet = -1;
-	return sheet;
-}
-
-// (the word's number: one figure, 0 to 7, and then the word's end. False, and *sheet left, for anything else)
-inline bool AvPxCardView_ReadSheet(char const *text, int *sheet)
-{
-	if (!text || !sheet || text[0] < '0' || text[0] > '7' || !(text[1] == '\0' || text[1] == ' ' || text[1] == '\t'))
-	{
-		return false;
-	}
-
-	*sheet = text[0] - '0';
-	return true;
-}
-
 // THE CARD'S STEPS FOR EACH SIXTIETH OF A SECOND, FOR A TEST, -dev -rendercardsteps=N (N one of 1, 2, 4, 8, 16; anything else leaves the table's, and the log says why): the
 // WATER's card then takes N steps for each 1/60 s, so its step (stepSeconds) is 1/(60 x N) and its most steps a frame (mostSteps) 16 x N, held to kAvPxCardMostStepsAFrame
 // so a long frame still never stalls. WHY: one step moves at most a share of a cell's drop (the pipe's c), so deep water on a gentle slope is held to a fraction of the
