@@ -404,6 +404,28 @@ int main()
 			&& made.wallsRefused == 0 && OnlyWay(made).crest == 0.0 && made.mostWallsOnASide == 0, "walls on the map's own edge stand between no two cells: passed over, not refused");
 	}
 
+	// 8d. heights that are numbers but past any level's (a level's corners are 32-bit whole numbers of mm): refused alone at every door, so no sum
+	// meets an endless number on the way to a sort
+	{
+		double const far = 1.0e300;
+		std::vector<AvPxPairsPlace> places = { Place(0, 0.0), Place(1, 0.0), Place(1, far), Roofed(1, 0.0, far), Place(1, 0.0), Place(0, 0.0) };
+		AvPxPairsMade made;
+
+		Reaches(places[0], kPlusX);
+		Reaches(places[1], kMinusX);
+		Reaches(places[2], kMinusX);
+		Reaches(places[3], kMinusX);
+		ReachesAt(places[4], kMinusX, 0.0f, 1000.0f, far, -far);   // (an edge from past the top of any level to past its bottom)
+
+		bool const ok = AvPxPairs_Make(2, 1, kCell, places, { Wall(0, kPlusX, 0.0f, 1000.0f, -far, 0.0), Wall(0, kPlusX, 0.0f, 1000.0f, -3000.0, far) },
+			{ Inside(0, 5, 500.0f, far, 0.0), Inside(0, 5, 500.0f, 0.0, -far) }, kPlenty, &made);
+
+		Check(ok && made.placesRefused == 2 && made.stretchesRefused == 1 && made.wallsRefused == 2 && made.insidesRefused == 2,
+			"a ground, a room, an edge's heights, a wall's top and foot and an edge inside a cell past any level's heights are refused alone, and counted");
+		Check(ok && made.ways.size() == 1 && OnlyWay(made).crest == 0.0 && OnlyWay(made).width == 1000.0f, "and the good way beside them is made, whole");
+		Check(!AvPxPairs_Make(2, 1, 1.0e300, { Place(0, 0.0) }, {}, {}, kPlenty, &made), "a cell past any level's size is no map");
+	}
+
 	// 8b. a map that is none
 	{
 		std::vector<AvPxPairsPlace> places = { Place(0, 0.0) };
