@@ -150,6 +150,43 @@ int main()
 			"a corner or a point that is no number: no top");
 	}
 
+	printf("THE GROUND NOW: a mover's top is ground:\n");
+	{
+		float const noNumber = std::numeric_limits<float>::quiet_NaN();
+		// a place: it has a ground, its share of the rain, the most it holds (its room), its ground's y (y down); the card's Cells numbers
+		float const floorUnderARoof[4] = { 1.0f, 0.0f, 2847.0f, -376.0f }, yard[4] = { 1.0f, 1.0f, 10000.0f, 250.0f };
+		float now[4];
+		auto Is = [&now](float a, float b, float c, float d) { return now[0] == a && now[1] == b && now[2] == c && now[3] == d; };
+
+		AvPxMovers_GroundNow(floorUnderARoof, -1576.0f, now);
+		Check(Is(1.0f, 0.0f, 1647.0f, -1576.0f), "a door's sloped panel 1.2 m over a floor under a roof: the floor's ground is the panel's, and its room 1.2 m less");
+		AvPxMovers_GroundNow(yard, -950.0f, now);
+		Check(Is(1.0f, 1.0f, 8800.0f, -950.0f), "the same panel 1.2 m over a yard under the sky: the yard's ground rises 1.2 m");
+		AvPxMovers_GroundNow(yard, 250.0f, now);
+		bool const atTheFloor = Is(1.0f, 1.0f, 10000.0f, 250.0f);
+		AvPxMovers_GroundNow(yard, 900.0f, now);
+		Check(atTheFloor && Is(1.0f, 1.0f, 10000.0f, 250.0f), "a top at the floor, or under it: the place keeps its own ground");
+		AvPxMovers_GroundNow(floorUnderARoof, -3300.0f, now);
+		Check(Is(1.0f, 0.0f, 2847.0f, -376.0f), "a top over the roof (past the room): not this place's, it keeps its own (the roof's place takes it)");
+		AvPxMovers_GroundNow(yard, 250.0f - 3500.0f, now);
+		bool const past = Is(1.0f, 1.0f, 10000.0f, 250.0f);
+		AvPxMovers_GroundNow(yard, 250.0f - 3000.0f, now);
+		Check(past && Is(1.0f, 1.0f, 7000.0f, -2750.0f), "a top 3.5 m over the yard (a palm's leaves): a canopy, no ground; 3 m over it: ground, the reach's end");
+		AvPxMovers_GroundNow(yard, 1.0e30f, now);
+		bool const none = Is(1.0f, 1.0f, 10000.0f, 250.0f);
+		AvPxMovers_GroundNow(yard, noNumber, now);
+		Check(none && Is(1.0f, 1.0f, 10000.0f, 250.0f), "no top (the picture's 1.0e30) or a top that is no number: the yard keeps its ground");
+		float const emptyRow[4] = { 0.0f, 0.0f, -1.0f, 0.0f }, noGround[4] = { 0.0f, 1.0f, 10000.0f, 250.0f }, badGround[4] = { 1.0f, 1.0f, 10000.0f, noNumber }, badRoom[4] = { 1.0f, 0.0f, noNumber, -376.0f };
+		AvPxMovers_GroundNow(emptyRow, -500.0f, now);
+		bool const empty = Is(0.0f, 0.0f, -1.0f, 0.0f);
+		AvPxMovers_GroundNow(noGround, -500.0f, now);
+		bool const ghost = Is(0.0f, 1.0f, 10000.0f, 250.0f);
+		AvPxMovers_GroundNow(badGround, -500.0f, now);
+		bool const bad = now[3] != now[3] && now[2] == 10000.0f;
+		AvPxMovers_GroundNow(badRoom, -500.0f, now);
+		Check(empty && ghost && bad && now[2] != now[2] && now[3] == -376.0f, "an empty row's cell, a place with no ground, a ground or a room that is no number: kept as they are, nothing made from them");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed == 0 ? 0 : 1;
 }

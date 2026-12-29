@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "water_step.h"
+#include "water_movers.h"   // AvPxMovers_GroundNow: a mover's top as a place's ground
 
 static int checks = 0, checksFailed = 0;
 double const kCrestAsItWas = 0.3219;   // m2/s a metre: what CrestFlow gave with the step as it was (run and written down before the zigzag's tell was added)
@@ -1219,6 +1220,55 @@ int main()
 		broken.most = -5.0f;
 		Check(AvPxStep_Takes(broken) == 0.0f && AvPxStep_Takes(nearly) == 0.5f && AvPxStep_Takes(AvPxStepCell{ 0.0f, 50.0f, true }) > 1.0e28f,
 		      "a most under nothing is no room; 4 mm of room takes 0.5 mm from one giver; a cell with no most said takes anything");
+	}
+
+	printf("a mover's top as ground: a sloped door across a doorway holds the flood below its crest\n");
+	{
+		AvPxStepNumbers const n = Numbers(0.1f);
+		// A yard of 10 cells, a doorway of 4 under a sloped door's panel (its top 500, 1000, 1500 and 2000 mm over the floor), a room of 16; all on one floor.
+		// The doorway's grounds are made by water_movers.h AvPxMovers_GroundNow from the level's and the panel's, as the card makes them each frame
+		auto const Doorway = [&n](float yardDepth, bool shut, int steps, double *room, double *made, float *lowest)
+		{
+			Line line = MakeLine(30);
+			for (size_t i = 0; i < 30; i++) { line.depth[i] = i < 10 ? yardDepth : 0.0f; }
+			for (size_t i = 10; i < 14; i++)
+			{
+				float const level[4] = { 1.0f, 1.0f, 10000.0f, 0.0f };
+				float now[4];
+				AvPxMovers_GroundNow(level, shut ? -500.0f * (float)(i - 9) : 1.0e30f, now);
+				line.ground[i] = now[3];
+			}
+			double const put = Water(line);
+			for (int s = 0; s < steps; s++) { Step(&line, n); }
+			*room = 0.0; *lowest = 1.0e9f;
+			for (size_t i = 14; i < 30; i++) { *room += line.depth[i]; }
+			for (size_t i = 0; i < 30; i++) { *lowest = line.depth[i] < *lowest ? line.depth[i] : *lowest; }
+			*made = Water(line) - put;
+		};
+		double room, made, roomOver, madeOver, roomOpen, madeOpen;
+		float lowest, lowestOver, lowestOpen;
+		Doorway(1500.0f, true, 1200, &room, &made, &lowest);
+		Doorway(2600.0f, true, 1200, &roomOver, &madeOver, &lowestOver);
+		Doorway(1500.0f, false, 1200, &roomOpen, &madeOpen, &lowestOpen);
+		Check(room == 0.0 && fabs(made) <= 10.0 * 1500.0 * 1.0e-5, "the door shut, a yard 1.5 m deep against a crest 2 m up: the room stays dry for 20 s (" + Num(room, 3) + " mm in it), nothing made or lost");
+		Check(roomOver > 1000.0 && roomOpen > 1000.0, "and the row can fail: a yard 2.6 m deep pours over the crest (" + Num(roomOver, 0) + " mm in the room), and the door gone the water goes through (" + Num(roomOpen, 0) + ")");
+		Check(fabs(madeOver) <= 10.0 * 2600.0 * 1.0e-5 && fabs(madeOpen) <= 10.0 * 1500.0 * 1.0e-5 && lowest >= 0.0f && lowestOver >= 0.0f && lowestOpen >= 0.0f,
+			"over the crest and through the open door alike, nothing is made or lost, and no cell goes under nothing");
+
+		// a ground that rises under standing water: the water is kept as a depth over it, so it rides up and runs off; nothing is made or lost
+		Line pool = MakeLine(12);
+		for (size_t i = 0; i < 12; i++) { pool.depth[i] = 400.0f; }
+		double const before = Water(pool);
+		float const level[4] = { 1.0f, 1.0f, 10000.0f, 0.0f };
+		float now[4];
+		AvPxMovers_GroundNow(level, -300.0f, now);
+		pool.ground[5] = now[3];
+		pool.ground[6] = now[3];
+		double const raised = Water(pool);
+		for (int s = 0; s < 600; s++) { Step(&pool, n); }
+		Check(raised == before && fabs(Water(pool) - before) <= before * 1.0e-5 && pool.depth[5] < 400.0f && pool.depth[0] > 400.0f,
+			"a ground raised 300 mm under 400 mm of standing water: the same water, riding up then running off to the cells beside (" + Num(pool.depth[5], 1) + " mm left on the raised cell, "
+			+ Num(pool.depth[0], 1) + " at the far end)");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
