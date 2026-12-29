@@ -6,6 +6,7 @@
 // 2026-12-29 for the AvP port. tests/build.ps1 compiles this, and the program gives back a non-zero result if any check failed. It runs none of the game.
 
 #include <math.h>
+#include <cmath>
 #include <stdio.h>
 
 #include <fstream>
@@ -195,6 +196,65 @@ int main()
 		// (this test does not link the game half, so the lists' two readers are checked as written: declared in the header, defined in the game half)
 		Check(Has(half, "const std::vector<AvPxMoverFoot> &AvPxMovers_Feet()\n{\n\treturn feet;\n}") && Has(half, "const std::vector<AvPxMoverFace> &AvPxMovers_Tops()\n{\n\treturn tops;\n}"),
 			"SOURCE: the frame's two lists have their readers defined, as the header declares them, for the card to read");
+	}
+
+	printf("the movers' ground: what is ground, and its quads at least a cell wide\n");
+	{
+		// a door standing on a floor at y 0 (y down), under a roof at y -3000; a crown 5 m up over open ground; a door lifted 1 m off its sill
+		Check(AvPxMovers_IsGround(0.0, 0.0, true, -3000.0) && AvPxMovers_IsGround(300.0, 0.0, true, -3000.0) && AvPxMovers_IsGround(-400.0, 0.0, false, 0.0),
+			"a face standing on its floor (or sunk a little into it, or a little over it) under its cover, or under the sky, is ground");
+		Check(!AvPxMovers_IsGround(-5000.0, 0.0, false, 0.0) && !AvPxMovers_IsGround(-1000.0, 0.0, true, -3000.0), "a crown 5 m over open ground, and a door lifted 1 m off its sill, are not");
+		Check(!AvPxMovers_IsGround(-100.0, 0.0, true, -50.0), "a face over the cover (above the next floor up) is not ground under it");
+		Check(!AvPxMovers_IsGround(std::nan(""), 0.0, false, 0.0) && !AvPxMovers_IsGround(0.0, std::nan(""), false, 0.0), "a number that is no number: not ground");
+
+		AvPxMoverFoot foot;
+		AvPxMoverQuad band;
+
+		foot.x0 = 0.0; foot.z0 = 0.0; foot.x1 = 4000.0; foot.z1 = 0.0; foot.top = -2500.0; foot.bottom = 0.0;
+		Check(AvPxMovers_FootAsQuad(foot, 1000.0, &band) && band.x[0] == -500.0 && band.z[0] == 500.0 && band.x[1] == 4500.0 && band.z[1] == 500.0 && band.x[2] == 4500.0
+			&& band.z[2] == -500.0 && band.x[3] == -500.0 && band.z[3] == -500.0 && band.y[0] == -2500.0 && band.y[3] == -2500.0,
+			"an upright foot 4 m long: a band one cell wide (half a cell each side, its ends half a cell longer), flat at its top");
+		foot.x1 = 0.0;
+		Check(!AvPxMovers_FootAsQuad(foot, 1000.0, &band) && !AvPxMovers_BandOf(0.0, 0.0, 100.0, 0.0, 0.0, 0.0, &band), "a foot of no length seen from above, or a cell not over 0: no band");
+
+		// a sloped panel 4 m along x, leaning 2 m across z from its foot (y 0) to its crest (y -2500): wider than a cell, so its own corners at their own heights
+		double const wideX[4] = { 0.0, 4000.0, 4000.0, 0.0 }, wideY[4] = { 0.0, 0.0, -2500.0, -2500.0 }, wideZ[4] = { 0.0, 0.0, 2000.0, 2000.0 };
+		AvPxMoverQuad quads[3];
+
+		Check(AvPxMovers_FaceAsQuads(FaceOf(wideX, wideY, wideZ), 1000.0, quads) == 1 && quads[0].y[0] == 0.0 && quads[0].y[2] == -2500.0 && quads[0].z[2] == 2000.0,
+			"a sloped panel wider than a cell seen from above: one quad, its own corners, each at its own height (the water climbs the slope)");
+
+		// the same panel leaning only 300 mm across: narrower than a cell, so a band along its long axis at its crest
+		double const thinZ[4] = { 0.0, 0.0, 300.0, 300.0 };
+
+		Check(AvPxMovers_FaceAsQuads(FaceOf(wideX, wideY, thinZ), 1000.0, quads) == 1 && quads[0].y[0] == -2500.0 && quads[0].y[2] == -2500.0
+			&& fabs(hypot(quads[0].x[0] - quads[0].x[3], quads[0].z[0] - quads[0].z[3]) - 1000.0) < 1e-6,
+			"a steep panel narrower than a cell: a band a cell wide (measured across it) along its long axis, flat at its crest (no cell's middle falls between its edges)");
+
+		AvPxMoverFace eight;
+
+		eight.corners = 8;
+
+		for (int i = 0; i < 8; i++)
+		{
+			eight.x[i] = 3000.0 * cos(i * 0.785398);
+			eight.z[i] = 3000.0 * sin(i * 0.785398);
+			eight.y[i] = -100.0 * i;
+		}
+
+		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 3 && quads[2].y[3] == -700.0 && quads[1].y[0] == 0.0, "a face of eight corners: three quads fanned from its first corner");
+		eight.corners = 3;
+		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 1 && quads[0].y[3] == quads[0].y[2], "a triangle: one quad, its last corner repeated");
+		eight.y[1] = std::nan("");
+		Check(AvPxMovers_FaceAsQuads(eight, 1000.0, quads) == 0, "a corner that is no number: no quad");
+
+		std::string const half = ReadSourceFile("avpx/game/weather-water/water_movers_list.cpp");
+		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+
+		Check(Has(FunctionOf(half, "static void PlaceAll(std::string *each)"), "\tMakeQuads();") && Has(half, "AvPxBuildUp_FloorAndCoverAt(x, lowest, z, kAvPxMoverGroundFoot, &floorY, &hasCover, &coverY) && AvPxMovers_IsGround(lowest, floorY, hasCover, coverY)")
+			&& Has(half, "const std::vector<AvPxMoverQuad> &AvPxMovers_Quads()\n{\n\treturn quads;\n}") && Has(half, "quads.reserve(3 * faces);"),
+			"SOURCE: each frame the ground is made from the frame's feet and lying faces, each tested on the floor and the cover under it, into a list sized at the start");
+		Check(Has(FunctionOf(buildUp, "bool AvPxBuildUp_FloorAndCoverAt("), "AvPxBuildUp_FloorSheets(&sheets, &has, &sheetY, &sky)"), "SOURCE: the floor and the cover are read from every sheet's floors of the cell");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

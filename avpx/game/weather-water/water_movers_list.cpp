@@ -18,6 +18,7 @@
 
 #include "alien_ways_level.h"   // kAlienWaysMostListed: the most polygons the level's own listing takes
 #include "avpx_rain_doors.h"    // the morph doors: which of their faces move, and their shape now
+#include "avpx_weather_buildup.h" // the water's map: its cell, and the floor and the cover over a place (the movers' ground)
 #include "water_movers_list.h"
 
 #include <algorithm>
@@ -41,6 +42,7 @@ namespace
 	size_t facesListed = 0;               // the faces counted at the start: the most the frame's lists take
 	std::vector<AvPxMoverFoot> feet;      // this frame's upright faces' feet
 	std::vector<AvPxMoverFace> tops;      // and its lying faces
+	std::vector<AvPxMoverQuad> quads;     // and its GROUND: the quads of the faces and feet that are ground (water_movers_list.h THE MOVERS' GROUND)
 	long long leftOut[kAvPxMoverReasons] = {};   // this frame's faces left out, by reason
 	long long noArea = 0;                 // this frame's faces of no area (or no length seen from above), handed on as neither
 	long long pastTheLists = 0;           // this frame's faces past what the lists were sized for
@@ -126,6 +128,58 @@ namespace
 		}
 	}
 
+	// THIS FRAME'S GROUND, from this frame's feet and lying faces: each one whose lowest point stands on the floor under its middle and under that floor's cover
+	// (AvPxBuildUp_FloorAndCoverAt, AvPxMovers_IsGround), as quads one cell wide at least (AvPxMovers_FootAsQuad, AvPxMovers_FaceAsQuads). Only with the water's
+	// one map (its cell is the band's width); never more quads than were room made for at the level's start
+	void MakeQuads()
+	{
+		quads.clear();
+
+		if (AvPxBuildUpModules.size() != 1 || AvPxBuildUpModules[0].cellSize <= 0)
+		{
+			return;
+		}
+
+		double const cell = (double)AvPxBuildUpModules[0].cellSize;
+		auto const isGround = [](double x, double lowest, double z)
+		{
+			double floorY = 0.0, coverY = 0.0;
+			bool hasCover = false;
+
+			return AvPxBuildUp_FloorAndCoverAt(x, lowest, z, kAvPxMoverGroundFoot, &floorY, &hasCover, &coverY) && AvPxMovers_IsGround(lowest, floorY, hasCover, coverY);
+		};
+
+		for (const AvPxMoverFoot &foot : feet)
+		{
+			AvPxMoverQuad quad;
+
+			if (quads.size() < quads.capacity() && isGround(0.5 * (foot.x0 + foot.x1), foot.bottom, 0.5 * (foot.z0 + foot.z1)) && AvPxMovers_FootAsQuad(foot, cell, &quad))
+			{
+				quads.push_back(quad);
+			}
+		}
+
+		for (const AvPxMoverFace &face : tops)
+		{
+			double lowest = face.y[0], x = 0.0, z = 0.0;
+
+			for (int i = 0; i < face.corners; i++)
+			{
+				lowest = face.y[i] > lowest ? face.y[i] : lowest;
+				x += face.x[i];
+				z += face.z[i];
+			}
+
+			AvPxMoverQuad made[3];
+			int const count = (face.corners > 0 && isGround(x / face.corners, lowest, z / face.corners)) ? AvPxMovers_FaceAsQuads(face, cell, made) : 0;
+
+			for (int k = 0; k < count && quads.size() < quads.capacity(); k++)
+			{
+				quads.push_back(made[k]);
+			}
+		}
+	}
+
 	// A track object's turn, from its dynamics' matrix, in the game's own order (as the level's listing turns a still object: alien_ways_level.cpp AddShape)
 	AlienWaysTurn TurnOf(const MATRIXCH &m)
 	{
@@ -143,8 +197,10 @@ long long AvPxMovers_LetGo()
 		bytes += (long long)(door.moving.capacity() / 8);
 	}
 
+	bytes += (long long)quads.capacity() * (long long)sizeof(AvPxMoverQuad);
 	std::vector<AvPxMoverFoot>().swap(feet);
 	std::vector<AvPxMoverFace>().swap(tops);
+	std::vector<AvPxMoverQuad>().swap(quads);
 	std::vector<ListedDoor>().swap(doors);
 	facesListed = 0;
 	toldPastTheLists = false;
@@ -217,6 +273,8 @@ static void PlaceAll(std::string *each)
 		tell("a morph door (module " + std::to_string(door.module) + ")", x, y, z, feetBefore, topsBefore);
 	}
 
+	MakeQuads();   // (this frame's ground, from the feet and the lying faces just placed)
+
 	if (pastTheLists > 0 && !toldPastTheLists)
 	{
 		toldPastTheLists = true;
@@ -238,6 +296,11 @@ const std::vector<AvPxMoverFoot> &AvPxMovers_Feet()
 const std::vector<AvPxMoverFace> &AvPxMovers_Tops()
 {
 	return tops;
+}
+
+const std::vector<AvPxMoverQuad> &AvPxMovers_Quads()
+{
+	return quads;
 }
 
 void AvPxMovers_List()
@@ -301,13 +364,14 @@ void AvPxMovers_List()
 	facesListed = faces;
 	feet.reserve(faces);
 	tops.reserve(faces);
+	quads.reserve(3 * faces);   // (a lying face is at most three quads, a foot one)
 	std::string places;
 
 	PlaceAll(&places);   // (where they stand now, for the line's counts and each mover's)
 
 	LogString("AvPx movers: " + std::to_string(trackObjects) + " track objects and " + std::to_string(doors.size()) + " morph doors, " + std::to_string(faces)
 		+ " faces listed; where they stand now, " + std::to_string(AvPxMovers_Feet().size()) + " upright (their feet) and " + std::to_string(AvPxMovers_Tops().size()) + " lying (tops), "
-		+ std::to_string(noArea) + " of no area; left out: " + std::to_string(leftOut[kAvPxMoverCornerNumberOutside]) + " with a corner number past their shape's points, "
+		+ std::to_string(noArea) + " of no area; " + std::to_string(AvPxMovers_Quads().size()) + " quads of ground (THE MOVERS' GROUND); left out: " + std::to_string(leftOut[kAvPxMoverCornerNumberOutside]) + " with a corner number past their shape's points, "
 		+ std::to_string(leftOut[kAvPxMoverTooFewCorners]) + " with fewer than three corners, " + std::to_string(leftOut[kAvPxMoverNoEnd]) + " with no end within their record, "
 		+ std::to_string(leftOut[kAvPxMoverPastTheWorld]) + " with a corner past the world, and " + std::to_string(refused) + " past the " + std::to_string(kAlienWaysMostListed)
 		+ " a level's listing takes" + (places.empty() ? std::string() : "; " + places) + ((size_t)trackObjects + doors.size() > (size_t)kMostMoversSaid ? ", and more" : ""));

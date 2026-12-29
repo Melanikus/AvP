@@ -188,6 +188,149 @@ inline AvPxMoverFaceKind AvPxMovers_KindOf(const AvPxMoverFace &face)
 	return fabs(ny) < kAvPxMoversUpright * length ? kAvPxMoverFaceUpright : kAvPxMoverFaceLying;
 }
 
+// THE MOVERS' GROUND (2026-12-29, the dam): each frame the card draws every mover's face that is GROUND from straight above into one picture on the water's map
+// grid, the highest face over each cell's middle winning, and the water's step takes each cell's ground as the higher of the level's ground and that height.
+// So a door panel is raised ground: the water climbs it and stands below its crest; a door opened away from its line leaves the ground as it was.
+//
+// A QUAD of that ground: four corners in order round it, world mm, y down (a triangle repeats its last corner). The card samples each cell at its middle, so
+// nothing is sent narrower than a cell: an upright face goes as a band one cell wide along its foot, flat at its top; a lying face narrower than a cell seen
+// from above (a steep panel) goes as the same band along its long axis at its highest point; a wider lying face goes as its own corners, each at its own height.
+struct AvPxMoverQuad
+{
+	double x[4] = {}, y[4] = {}, z[4] = {};
+};
+
+// mm (ours, 2026-12-29): a mover's face is the water's ground only where its lowest point is within this of the floor under it (a door standing on its sill):
+// a palm's crown high over open ground, a lift raised off its floor and a door lifted off its sill are not ground under them
+double const kAvPxMoverGroundFoot = 500.0;
+
+// WHETHER A MOVER'S FACE IS GROUND OVER ITS PLACE: its lowest point (y down: the largest y) within kAvPxMoverGroundFoot of the floor under it, above or below,
+// and under the cover over it (the next floor up, its y; none: the sky). A number that is no number: not ground
+inline bool AvPxMovers_IsGround(double lowest, double floorY, bool hasCover, double coverY)
+{
+	if (!IsRealNumber(lowest) || !IsRealNumber(floorY) || (hasCover && !IsRealNumber(coverY)))
+	{
+		return false;
+	}
+
+	return fabs(floorY - lowest) <= kAvPxMoverGroundFoot && (!hasCover || lowest > coverY);
+}
+
+// A BAND ONE CELL WIDE along the segment (x0, z0) to (x1, z1), half a cell each side and its ends half a cell longer, flat at height y. False for a segment of no
+// length seen from above, a cell that is not over 0, or a number that is no number
+inline bool AvPxMovers_BandOf(double x0, double z0, double x1, double z1, double y, double cell, AvPxMoverQuad *quad)
+{
+	if (!quad || !IsRealNumber(x0) || !IsRealNumber(z0) || !IsRealNumber(x1) || !IsRealNumber(z1) || !IsRealNumber(y) || !IsRealNumber(cell) || !(cell > 0.0))
+	{
+		return false;
+	}
+
+	double const dx = x1 - x0, dz = z1 - z0, length = sqrt(dx * dx + dz * dz);
+
+	if (!(length > 0.0))
+	{
+		return false;
+	}
+
+	double const half = cell * 0.5, ax = dx / length * half, az = dz / length * half;   // half a cell along it
+	double const sx = -az, sz = ax;                                                   // and half a cell across it
+
+	quad->x[0] = x0 - ax + sx; quad->z[0] = z0 - az + sz;
+	quad->x[1] = x1 + ax + sx; quad->z[1] = z1 + az + sz;
+	quad->x[2] = x1 + ax - sx; quad->z[2] = z1 + az - sz;
+	quad->x[3] = x0 - ax - sx; quad->z[3] = z0 - az - sz;
+
+	for (int i = 0; i < 4; i++)
+	{
+		quad->y[i] = y;
+	}
+
+	return true;
+}
+
+// AN UPRIGHT FACE AS GROUND: its foot as a band one cell wide, flat at its top
+inline bool AvPxMovers_FootAsQuad(const AvPxMoverFoot &foot, double cell, AvPxMoverQuad *quad)
+{
+	return AvPxMovers_BandOf(foot.x0, foot.z0, foot.x1, foot.z1, foot.top, cell, quad);
+}
+
+// A LYING FACE AS GROUND, into quads[0..2]: how many were written. A face as wide as a cell seen from above goes as its own corners fanned into quads (0 1 2 3,
+// then 0 3 4 5, then 0 5 6 7; a quad short of a corner repeats its last), each corner at its own height. A face narrower than a cell across its long axis (the
+// two corners farthest apart seen from above) goes as a band one cell wide along that axis, flat at its highest point (y down: the smallest y), so a cell's
+// middle never falls between its edges. 0 for a face of fewer than three corners, of no length seen from above, or with a number that is no number
+inline int AvPxMovers_FaceAsQuads(const AvPxMoverFace &face, double cell, AvPxMoverQuad quads[3])
+{
+	if (!quads || face.corners < 3 || face.corners > kAvPxMoverMostCorners || !IsRealNumber(cell) || !(cell > 0.0))
+	{
+		return 0;
+	}
+
+	int from = 0, to = 1;
+	double farthest = -1.0, highest = face.y[0];
+
+	for (int i = 0; i < face.corners; i++)
+	{
+		if (!IsRealNumber(face.x[i]) || !IsRealNumber(face.y[i]) || !IsRealNumber(face.z[i]))
+		{
+			return 0;
+		}
+
+		highest = face.y[i] < highest ? face.y[i] : highest;
+
+		for (int j = i + 1; j < face.corners; j++)
+		{
+			double const d = (face.x[i] - face.x[j]) * (face.x[i] - face.x[j]) + (face.z[i] - face.z[j]) * (face.z[i] - face.z[j]);
+
+			if (d > farthest)
+			{
+				farthest = d;
+				from = i;
+				to = j;
+			}
+		}
+	}
+
+	if (!(farthest > 0.0))
+	{
+		return 0;
+	}
+
+	// (how wide it is across that axis seen from above: the farthest any corner lies off the line, both sides together)
+	double const length = sqrt(farthest), ux = (face.x[to] - face.x[from]) / length, uz = (face.z[to] - face.z[from]) / length;
+	double leftMost = 0.0, rightMost = 0.0;
+
+	for (int i = 0; i < face.corners; i++)
+	{
+		double const across = (face.x[i] - face.x[from]) * -uz + (face.z[i] - face.z[from]) * ux;
+
+		leftMost = across > leftMost ? across : leftMost;
+		rightMost = across < rightMost ? across : rightMost;
+	}
+
+	if (leftMost - rightMost < cell)
+	{
+		return AvPxMovers_BandOf(face.x[from], face.z[from], face.x[to], face.z[to], highest, cell, &quads[0]) ? 1 : 0;
+	}
+
+	int written = 0;
+
+	for (int first = 1; first + 1 < face.corners && written < 3; first += 2)
+	{
+		int const order[4] = { 0, first, first + 1, first + 2 < face.corners ? first + 2 : first + 1 };
+
+		for (int k = 0; k < 4; k++)
+		{
+			quads[written].x[k] = face.x[order[k]];
+			quads[written].y[k] = face.y[order[k]];
+			quads[written].z[k] = face.z[order[k]];
+		}
+
+		written++;
+	}
+
+	return written;
+}
+
 // THE GAME'S HALF (water_movers_list.cpp): it reads the loaded level, so the unit test does not reach it.
 //
 // AT A LEVEL'S START (game.cpp, after the build-up): the last level's lists let go of, then every track object and every morph door listed, their faces
@@ -201,6 +344,8 @@ void AvPxMovers_List();
 void AvPxMovers_Place();
 const std::vector<AvPxMoverFoot> &AvPxMovers_Feet();
 const std::vector<AvPxMoverFace> &AvPxMovers_Tops();
+// and this frame's GROUND for the card (THE MOVERS' GROUND, above): the quads of every lying face and upright foot that is ground, made from the two lists above
+const std::vector<AvPxMoverQuad> &AvPxMovers_Quads();
 
 // The lists let go of, with their memory: at a level's start (AvPxMovers_List) and for a level's end. Gives back the bytes they held
 long long AvPxMovers_LetGo();

@@ -388,6 +388,10 @@ int AvPxBuildUp_WaterSheetAt(double x, double y, double z, AvPxPlaceAsk const &a
 // under the sky (0: the first faces keep the first sheet) or -1. The lists are the build-up's own and stay until the next level's map is made.
 // False, and nothing given, when the card is handed the two grounds (-dev -rendercardtwogrounds, or floors that do not fit): the drawing then makes its sheets from the map's two grounds
 bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, const int32_t **sky);
+// THE FLOOR UNDER A PLACE AND THE COVER OVER IT, for the water's movers (water_movers_list.cpp): at world (x, y, z), y down, among the floors of the map's cell
+// there (every sheet's, AvPxBuildUp_FloorSheets; else the map's two grounds) the nearest at or under y less 'reach' (*floorY) and the nearest over that
+// (*coverY, when there is one: *hasCover). False off the map, with no water map, or with no floor there
+bool AvPxBuildUp_FloorAndCoverAt(double x, double y, double z, double reach, double *floorY, bool *hasCover, double *coverY);
 // THE TABLE OF NEIGHBOURS over those sheets, for the corners of the one water surface (water_corner_places.h): for each place (sheet x cells + cell) and each of its
 // four sides (toward +x, -x, +z, -z) the place the water passes to, or -1; *count is how long the list is (the map's cells x the sheets x 4). True exactly when
 // AvPxBuildUp_FloorSheets is, and the list is that long; the list is the build-up's own and stays until the level's floors are made again
