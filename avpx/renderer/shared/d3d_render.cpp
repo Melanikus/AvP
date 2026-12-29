@@ -172,6 +172,7 @@
 #include "avpx_rain_world.h"   // where one of AvPx's rain drops stops in the world, tried by avpx_rain_world_test (2026-11-30)
 #include "avpx_water_stream.h" // the water's per-corner stream, its buffers made here on the card (added 2026-12-05 for the AvP port)
 #include "avpx_weather_buildup.h"   // the build-up maps and the edges the water runs over, for the drips (the rain and snow proof of concept)
+#include "hud_texel.h"   // the HUD's unfiltered pictures read half a step off their texels' edges (2026-12-29)
 #include "avpx_weather_ask.h"   // what the run asked of the weather: rain or snow on every module (the rain and snow proof of concept, 2026-12-22)
 #include "card_material.h"      // kAvPxWaterSkyLight: the sky's light on the water, which the rain takes too
 #include "avpx_rain_card.h"   // the rain's corners and the sink they are written into, for every renderer (added 2026-12-15 for the AvP port)
@@ -3022,7 +3023,8 @@ void D3D_Rectangle(int x0, int y0, int x1, int y1, int r, int g, int b, int a)
 	orthoList->CreateOrthoIndices(orthoIndex);
 }
 
-// D3D_HUDQuad_Output: a HUD picture on four corners of the screen, glowing, with the filtering asked for.
+// D3D_HUDQuad_Output: a HUD picture on four corners of the screen, glowing, with the filtering asked for. An unfiltered one has its texture places moved, along
+// each side, half a step from its texels' edges, where Direct3D 9 and OpenGL chose different texels (hud_texel.h; changed 2026-12-29 for the AvP port)
 void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, uint32_t colour, enum FILTERING_MODE_ID filteringType)
 {
 	uint32_t texWidth, texHeight;
@@ -3030,6 +3032,23 @@ void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, ui
 
 	float RecipW = 1.0f / texWidth;
 	float RecipH = 1.0f / texHeight;
+	float shiftU = 0.0f, shiftV = 0.0f;
+
+	// AN UNFILTERED QUAD: each side's shift from where its corners lie on the screen, as WPos2DC and HPos2DC put them (hud_texel.h). Only a quad lying square
+	// on the screen, its first corner top left and its second top right, as the HUD's are; any other is left as it was
+	if (filteringType == FILTERING_BILINEAR_OFF && quadVerticesPtr[0].Y == quadVerticesPtr[1].Y && quadVerticesPtr[0].X == quadVerticesPtr[3].X
+		&& quadVerticesPtr[0].U == quadVerticesPtr[3].U && quadVerticesPtr[0].V == quadVerticesPtr[1].V)
+	{
+		HudScreen const screen = { drawingToChain || GetAvPMenuState() == MENUSSTATE_STARTGAME, ScreenDescriptorBlock.SDB_Width, ScreenDescriptorBlock.SDB_Height, MenuBackdropFullWidth };
+		long long left = 0, right = 0, top = 0, bottom = 0, across = 1, down = 1;
+
+		HudAcross(screen, quadVerticesPtr[0].X, &left, &across);
+		HudAcross(screen, quadVerticesPtr[1].X, &right, &across);
+		HudDown(screen, quadVerticesPtr[0].Y, &top, &down);
+		HudDown(screen, quadVerticesPtr[3].Y, &bottom, &down);
+		shiftU = (float)HudSideShift(left, right, across, quadVerticesPtr[0].U, quadVerticesPtr[1].U);
+		shiftV = (float)HudSideShift(top, bottom, down, quadVerticesPtr[0].V, quadVerticesPtr[3].V);
+	}
 
 	if (!orthoList->AddItem(4, textureID, TRANSLUCENCY_GLOWING, filteringType, TEXTURE_CLAMP)) {
 		return;
@@ -3040,8 +3059,8 @@ void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, ui
 	orthoVertex[orthoVBOffset].y = HPos2DC(quadVerticesPtr[3].Y);
 	orthoVertex[orthoVBOffset].z = 1.0f;
 	orthoVertex[orthoVBOffset].colour = colour;
-	orthoVertex[orthoVBOffset].u = quadVerticesPtr[3].U * RecipW;
-	orthoVertex[orthoVBOffset].v = quadVerticesPtr[3].V * RecipH;
+	orthoVertex[orthoVBOffset].u = ((float)quadVerticesPtr[3].U + shiftU) * RecipW;
+	orthoVertex[orthoVBOffset].v = ((float)quadVerticesPtr[3].V + shiftV) * RecipH;
 	orthoVBOffset++;
 
 	// top left
@@ -3049,8 +3068,8 @@ void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, ui
 	orthoVertex[orthoVBOffset].y = HPos2DC(quadVerticesPtr[0].Y);
 	orthoVertex[orthoVBOffset].z = 1.0f;
 	orthoVertex[orthoVBOffset].colour = colour;
-	orthoVertex[orthoVBOffset].u = quadVerticesPtr[0].U * RecipW;
-	orthoVertex[orthoVBOffset].v = quadVerticesPtr[0].V * RecipH;
+	orthoVertex[orthoVBOffset].u = ((float)quadVerticesPtr[0].U + shiftU) * RecipW;
+	orthoVertex[orthoVBOffset].v = ((float)quadVerticesPtr[0].V + shiftV) * RecipH;
 	orthoVBOffset++;
 
 	// bottom right
@@ -3058,8 +3077,8 @@ void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, ui
 	orthoVertex[orthoVBOffset].y = HPos2DC(quadVerticesPtr[2].Y);
 	orthoVertex[orthoVBOffset].z = 1.0f;
 	orthoVertex[orthoVBOffset].colour = colour;
-	orthoVertex[orthoVBOffset].u = quadVerticesPtr[2].U * RecipW;
-	orthoVertex[orthoVBOffset].v = quadVerticesPtr[2].V * RecipH;
+	orthoVertex[orthoVBOffset].u = ((float)quadVerticesPtr[2].U + shiftU) * RecipW;
+	orthoVertex[orthoVBOffset].v = ((float)quadVerticesPtr[2].V + shiftV) * RecipH;
 	orthoVBOffset++;
 
 	// top right
@@ -3067,8 +3086,8 @@ void D3D_HUDQuad_Output(texID_t textureID, struct VertexTag *quadVerticesPtr, ui
 	orthoVertex[orthoVBOffset].y = HPos2DC(quadVerticesPtr[1].Y);
 	orthoVertex[orthoVBOffset].z = 1.0f;
 	orthoVertex[orthoVBOffset].colour = colour;
-	orthoVertex[orthoVBOffset].u = quadVerticesPtr[1].U * RecipW;
-	orthoVertex[orthoVBOffset].v = quadVerticesPtr[1].V * RecipH;
+	orthoVertex[orthoVBOffset].u = ((float)quadVerticesPtr[1].U + shiftU) * RecipW;
+	orthoVertex[orthoVBOffset].v = ((float)quadVerticesPtr[1].V + shiftV) * RecipH;
 	orthoVBOffset++;
 
 	orthoList->CreateOrthoIndices(orthoIndex);
