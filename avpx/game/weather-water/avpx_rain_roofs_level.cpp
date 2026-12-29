@@ -1491,6 +1491,43 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 			long long const toldByNeither = (long long)withNoGround.size() - onNoFloorOfTheList - laterWithNoFloorUnder;
 
+			// THE BACKS A CORNER HAS AS ITS OWN, told by the floor under that corner. The mesh lays no ceiling's back, so a corner whose own place is a back's
+			// is either a corner of a LAID floor that the place lookup gave the back's place (the cell's nearest ground in height was the back: the lookup's
+			// fault, not the mesh's), or a corner of a back itself (the mesh's own rule broken: 0 is right). The floor is asked at the corner's own point, at
+			// its own height, of every floor of the list. Each such place is counted once, by the first corner that names it. (The corners are the surface's
+			// own list by now: the mesh handed them over above; asked inside that list's length.)
+			long long backsNamedFromALaidFloor = 0, backsNamedFromABack = 0, backsNamedUntold = 0;
+			std::vector<uint8_t> backTold(field.places, 0);
+
+			for (size_t i = 0; i < surfaceCorners && i < AvPxWaterSurfaceCorners.size() && i * 4u < ownPlaces.size(); i++)
+			{
+				int32_t const own = ownPlaces[i * 4u];
+
+				if (own < 0 || (size_t)own >= field.places || !leftOutByRule[(size_t)own] || backTold[(size_t)own])
+				{
+					continue;
+				}
+
+				FloodSnowCorner const &corner = AvPxWaterSurfaceCorners[i];
+				float floorY = 0.0f;
+				int which = -1;
+
+				backTold[(size_t)own] = 1;
+
+				if (!FloodSnow::HighestGroundUnder(view, floors, floorCount, inEveryCell, corner.x, corner.z, corner.y + FloodSnow::kLiftOffFloor - (float)kAvPxSheetsSameHeight, &floorY, &which) || which < 0)
+				{
+					backsNamedUntold++;   // (no floor of the list found under the corner's own point: a corner on a floor's very edge can read so)
+				}
+				else if (AvPxBuildUp_FloorIsACeilingsBack(which))
+				{
+					backsNamedFromABack++;
+				}
+				else
+				{
+					backsNamedFromALaidFloor++;
+				}
+			}
+
 			std::string first;
 
 			for (int k = 0; k < cover.firstCount && cells > 0; k++)
@@ -1508,7 +1545,9 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 				+ std::to_string(laterWithNoFloorUnder) + " are a later sheet's place with no floor of the list at or under its ground, and " + std::to_string(toldByNeither)
 				+ " are told by neither (0 is right); apart from those, "
 				+ std::to_string(cover.leftOutByRule) + " are ceilings' backs, left out by the mesh's own rule (what reaches one drains away), and "
-				+ std::to_string(cover.drawnThoughLeftOut) + " are backs a corner has as its own all the same (0 is right)"
+				+ std::to_string(cover.drawnThoughLeftOut) + " are backs a corner has as its own all the same: " + std::to_string(backsNamedFromALaidFloor)
+				+ " by a corner of a laid floor that the lookup gave the back's place, " + std::to_string(backsNamedFromABack) + " by a corner of a back itself (0 is right), "
+				+ std::to_string(backsNamedUntold) + " with no floor of the list found under the corner"
 				+ (first.empty() ? std::string() : "; the first: " + first));
 		}
 		else

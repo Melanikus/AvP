@@ -536,6 +536,9 @@ int main()
 		Check(made.find("laterWithNoFloorUnder") != std::string::npos && made.find("toldByNeither") != std::string::npos && said != std::string::npos
 			&& made.find("are told by neither (0 is right)", said) != std::string::npos,
 			"of the places with no ground, the later sheets' with no floor of the list at or under their ground are counted too, and what neither count tells is said, with 0 as right");
+		Check(made.find("backsNamedFromALaidFloor") != std::string::npos && made.find("backsNamedFromABack") != std::string::npos && made.find("backsNamedUntold") != std::string::npos
+			&& made.find("AvPxWaterSurfaceCorners.size()") != std::string::npos && said != std::string::npos && made.find("by a corner of a back itself (0 is right)", said) != std::string::npos,
+			"a back a corner has as its own is told by the floor under that corner: a laid floor's corner given the back's place, or a corner of the back itself; the corners are asked in the list that holds them, inside its length");
 		Check(said != std::string::npos && asked < said && made.find("(0 is right for both)", said) != std::string::npos,
 			"and says the count in the log, with what is right, after it is counted");
 	}
