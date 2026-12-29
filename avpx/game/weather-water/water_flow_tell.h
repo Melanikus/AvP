@@ -1109,6 +1109,76 @@ inline std::vector<std::string> AvPxFlow_PlaceLines(int px, int pz, int cellsX, 
 	return lines;
 }
 
+// THE WATER AT ONE PLACE, AS NUMBERS (hudson's waterwatch=, which writes them to the log and may wait on them: hudson_plan.h). The cell at world (x, z), counted
+// from the map's corner as the measure counts the probe's, and on each sheet that has a ground there the water it holds, in mm, and the deepest of those. Only the
+// cells and the water are read. False, with found left empty, for a place off the map, a map of no size, or lists that are not the map's. A cell with no ground on
+// any sheet is found, with no sheet and the deepest 0. A cell any of whose four numbers is no number has no ground, as AvPxFlow_SoundCells makes it
+struct AvPxFlowWaterAt
+{
+	int cellX = -1, cellZ = -1;              // the cell, counted from the map's corner
+	int grounds = 0;                         // how many sheets have a ground there
+	int sheetOf[kAvPxFlowMostSheets] = {};   // which sheet each of those is
+	double mm[kAvPxFlowMostSheets] = {};     // and the water that sheet holds there, mm
+	double deepest = 0.0;                    // the deepest of them, mm
+};
+
+inline bool AvPxFlow_WaterAt(double x, double z, double originX, double originZ, double cellMm, int cellsX, int cellsZ, AvPxFlowSheets const &s, AvPxFlowWaterAt *found)
+{
+	*found = AvPxFlowWaterAt();
+
+	if (cellsX < 1 || cellsZ < 1 || (long long)cellsX * (long long)cellsZ > kAvPxFlowMostCells || !IsRealNumber(cellMm) || !(cellMm > 0.0))
+	{
+		return false;
+	}
+
+	double const inX = (x - originX) / cellMm, inZ = (z - originZ) / cellMm;
+
+	if (!IsRealNumber(inX) || !IsRealNumber(inZ) || !(inX >= 0.0) || !(inZ >= 0.0) || !(inX < (double)cellsX) || !(inZ < (double)cellsZ))
+	{
+		return false;
+	}
+
+	size_t const count = (size_t)cellsX * (size_t)cellsZ, sheets = s.cells.size();
+
+	if (sheets < 1u || sheets > (size_t)kAvPxFlowMostSheets || s.water.size() != sheets)
+	{
+		return false;
+	}
+
+	for (size_t k = 0; k < sheets; k++)
+	{
+		if (s.cells[k].size() != count * 4u || s.water[k].size() != count)
+		{
+			return false;
+		}
+	}
+
+	found->cellX = (int)inX;
+	found->cellZ = (int)inZ;
+
+	size_t const c = (size_t)found->cellZ * (size_t)cellsX + (size_t)found->cellX;
+
+	for (size_t sheet = 0; sheet < sheets; sheet++)
+	{
+		const std::vector<float> &its = s.cells[sheet];
+		bool const sound = IsRealNumber(its[c * 4u]) && IsRealNumber(its[c * 4u + 1u]) && IsRealNumber(its[c * 4u + 2u]) && IsRealNumber(its[c * 4u + 3u]);
+
+		if (!sound || !(its[c * 4u] > 0.5f))
+		{
+			continue;
+		}
+
+		double const water = AvPxFlow_Clean(s.water[sheet][c]);
+
+		found->sheetOf[found->grounds] = (int)sheet;
+		found->mm[found->grounds] = water;
+		found->grounds++;
+		found->deepest = water > found->deepest ? water : found->deepest;
+	}
+
+	return true;
+}
+
 // THE WATER BODY AT THE PROBE, AND ITS BUDGET: so that a pool's rise can be set against what flows into it (the question it answers, asked 2026-12-24 of a metre of water in a
 // corridor: did it come in through the mouth, or was it rained on?). The body is every place reachable by pairs from a SEED, a ground of the probe's cell on any sheet
 // holding kAvPxFlowWet or more, where both places of a pair hold kAvPxFlowWet or more and the pair stands in ONE WATER (the lower surface over the higher ground: the deep-water

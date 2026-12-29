@@ -2291,6 +2291,23 @@ namespace
 	}
 }
 
+namespace
+{
+	// THE LAST MEASURE'S WATER, KEPT for AvPxSnowCard_MeasuredWaterAt (avpx_data.h; hudson's waterwatch=): what the measure below copied off the card, its map's
+	// place and size, and which measure it was. Only the cells and the water are kept: next and flux are left empty, as AvPxFlow_WaterAt reads neither
+	struct MeasuredKept
+	{
+		long long measure = 0;   // which measure it was, counted from 1 as the game runs (0: none kept)
+		long long steps = 0;     // the card's steps when it was taken
+		unsigned version = 0;    // the map it was taken on (AvPxBuildUpCardInputs.version: a new number each level)
+		int cellsX = 0, cellsZ = 0;
+		double originX = 0.0, originZ = 0.0, cellMm = 0.0;
+		AvPxFlowSheets sheets;
+	};
+
+	MeasuredKept measuredKept;
+}
+
 // THE DEVELOPER'S MEASURE (avpx_data.h; water_flow_tell.h has the sums and says what they are for). The one place the card's pictures are downloaded
 bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 {
@@ -2338,6 +2355,18 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 	}
 
 	LogString("AvPx water flow: measured after " + std::to_string(card.steps) + " steps of " + AvPxFlow_Number(stepSeconds, 4) + " s (the developer's measure: the card's water and flux copied off it once)");
+
+	// kept for AvPxSnowCard_MeasuredWaterAt (avpx_data.h; hudson's waterwatch=): the cells and the water of every sheet as they were copied off now, and where the map lies
+	measuredKept.measure++;
+	measuredKept.steps = (long long)card.steps;
+	measuredKept.version = inputs.version;
+	measuredKept.cellsX = card.cellsX;
+	measuredKept.cellsZ = card.cellsZ;
+	measuredKept.originX = (double)m.originX;
+	measuredKept.originZ = (double)m.originZ;
+	measuredKept.cellMm = cellMm;
+	measuredKept.sheets.cells = held.cells;
+	measuredKept.sheets.water = held.water;
 
 	for (std::string const &line : AvPxFlow_Lines(totals, card.cellsX, cellMm, (double)m.originX, (double)m.originZ))
 	{
@@ -2441,6 +2470,23 @@ long long AvPxSnowCard_LetGo()
 
 	ReleaseAll(card);
 	return bytes;
+}
+
+// THE WATER AT A PLACE, AS THE LAST MEASURE READ IT (avpx_data.h): from the copy the measure above kept, never the card. None while no measure of this map is kept
+bool AvPxSnowCard_MeasuredWaterAt(double atX, double atZ, AvPxFlowWaterAt *found, long long *measure, long long *steps)
+{
+	*found = AvPxFlowWaterAt();
+	*measure = 0;
+	*steps = 0;
+
+	if (measuredKept.measure == 0 || measuredKept.version != AvPxBuildUpCardInputs.version)
+	{
+		return false;
+	}
+
+	*measure = measuredKept.measure;
+	*steps = measuredKept.steps;
+	return AvPxFlow_WaterAt(atX, atZ, measuredKept.originX, measuredKept.originZ, measuredKept.cellMm, measuredKept.cellsX, measuredKept.cellsZ, measuredKept.sheets, found);
 }
 
 IDirect3DTexture9 *AvPxSnowCard_Trail()

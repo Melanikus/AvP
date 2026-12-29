@@ -131,6 +131,9 @@ param(
     [string]$Strategy = '',
     [int]$StrategySeconds = 0,
     [string]$StrategyLook = '',
+    [int]$StrategyAgain = 0,        # strategyagain=: ask -Strategy a second time, at the latest this many seconds after the first (1 to 600); -StrategySeconds then counts from that second ask
+    [int]$StrategyAgainWater = 0,   # strategyagainwater=: ask it again sooner, once the first place of -WaterWatch holds this many mm of water. Needs -StrategyAgain and -WaterWatch
+    [string]$WaterWatch = '',       # waterwatch=: up to 4 places x,z (m for minus), a / between two: the log gives their water at each developer's measure (-rendersnowprobe= in -RenderSwitches makes one every 300 frames)
     [string]$Combat = '',
     [string]$Static = '',
     [string]$ShadowSwitches = '',
@@ -744,6 +747,9 @@ if ($Strategies) { $arguments += " strategies=$Strategies" }
 if ($Strategy) { $arguments += " strategy=$Strategy" }
 if ($StrategySeconds -gt 0) { $arguments += " strategyseconds=$StrategySeconds" }
 if ($StrategyLook) { $arguments += " strategylook=$StrategyLook" }
+if ($StrategyAgain -gt 0) { $arguments += " strategyagain=$StrategyAgain" }
+if ($StrategyAgainWater -gt 0) { $arguments += " strategyagainwater=$StrategyAgainWater" }
+if ($WaterWatch) { $arguments += " waterwatch=$($WaterWatch -replace 'm', '-')" }
 if ($Combat) { $arguments += " combat=$Combat" }
 if ($Aliens -gt 0) { $arguments += " aliens=$Aliens" }
 if ($Watch) { $arguments += " watch=$Watch" }

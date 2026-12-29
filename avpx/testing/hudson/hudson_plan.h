@@ -68,6 +68,15 @@
 //
 //   AvPx.exe -dev -hudson level=derelict frames=500000 rooms=1 strategy=swch-ALCK1 strategylook=DR-VAENT01 strategyseconds=30
 //
+// To shut something and open it again, strategyagain= asks the same strategy a second time, at the latest that many seconds after the first, the way a second press of
+// a switch would; strategyagainwater= asks it sooner, once the first place of waterwatch= holds that many mm of water. waterwatch= writes the water at up to four
+// places (world x,z, with a / between two) to the log each time the developer's measure reads the card (avpx_data.h AvPxSnowCard_MeasuredWaterAt: every 300 frames of
+// a run made with -rendersnowprobe=), with the seconds since the first ask. strategyseconds= then counts from the second ask. Here the doors are shut, the water
+// outside climbs to a metre, and they are opened again:
+//
+//   AvPx.exe -dev -rendersnowprobe=0,10500 -hudson level=invasion frames=100000 rooms=1 strategy=switch_1 strategylook=Door_01 strategyseconds=75 strategyagain=150
+//            strategyagainwater=1000 waterwatch=500,11500/500,9500/500,5500
+//
 //   AvPx.exe -dev -hudson level=derelict frames=20000 rooms=1 views=3 wall=hive01 wallroom=hole compare=relief record=pictures lighting=relief shadows=off
 //
 // Or, to watch a fight: the world runs with nothing held back, an alien is made in front of him, and he deals with it his own way. aliens=5 makes five, one after another, because one is over in about a second.
@@ -122,6 +131,9 @@ enum
 	kHudsonMostTogether = 8,       // together=: the most aliens a watched fight has at once. Each is followed once a second
 	kHudsonDefaultStrategySeconds = 12,
 	kHudsonMostStrategySeconds = 300,
+	kHudsonMostStrategyAgainSeconds = 600,   // strategyagain=: ten minutes, longer than any water takes to climb in a run
+	kHudsonMostStrategyAgainWaterMm = 100000,   // strategyagainwater=: 100 m of water, deeper than any level
+	kHudsonMostWaterWatches = 4,   // waterwatch=: the most places its line gives
 	kHudsonMostWallRank = 1000,
 	kHudsonWallDistance = 2000,        // how far from a wall he stands: two metres
 	kHudsonSmallestWallSide = 500      // a polygon narrower or shorter than this, half a metre, is no wall to judge anything by
@@ -274,6 +286,10 @@ struct HudsonPlan
 	char strategy[kHudsonLongestStrategyName + 1];   // the name of the strategy to stand in front of and ask to go on. Nothing means none
 	int strategySeconds;   // how long to watch it for afterwards
 	char strategyLook[kHudsonLongestStrategyName + 1];   // the name of the strategy to stand in front of instead. Nothing means the one being asked
+	int strategyAgainSeconds;   // strategyagain=: ask the strategy a second time, at the latest this many seconds after the first. 0 means it is asked once
+	int strategyAgainWaterMm;   // strategyagainwater=: ask it again sooner, once the first place of waterwatch= holds this much water, in mm. 0 means by the clock alone
+	int waterWatches;           // waterwatch=: how many places the log gives the water of at each measure, up to kHudsonMostWaterWatches
+	int waterWatchX[kHudsonMostWaterWatches], waterWatchZ[kHudsonMostWaterWatches];   // and those places, world mm
 	char wall[kHudsonLongestWallName + 1];   // the name of the picture on the wall to stand in front of. Nothing means where the level starts him
 	int wallRank;      // which wall showing it: 1 is the biggest
 	char wallRoom[kHudsonLongestWallName + 1];   // only look in the room of this name. Nothing means every room
@@ -1098,6 +1114,26 @@ extern const char *const kHudsonRefusedStrategySecondsNotANumber;
 extern const char *const kHudsonRefusedStrategySecondsOutOfRange;
 // The words a run is refused with: "strategyseconds= means nothing without strategy="
 extern const char *const kHudsonRefusedStrategySecondsWithoutStrategy;
+// The words a run is refused with: "strategyagain= isn't a number"
+extern const char *const kHudsonRefusedStrategyAgainNotANumber;
+// The words a run is refused with: "strategyagain= is out of range"
+extern const char *const kHudsonRefusedStrategyAgainOutOfRange;
+// The words a run is refused with: "strategyagain= means nothing without strategy="
+extern const char *const kHudsonRefusedStrategyAgainWithoutStrategy;
+// The words a run is refused with: "strategyagainwater= isn't a number"
+extern const char *const kHudsonRefusedStrategyAgainWaterNotANumber;
+// The words a run is refused with: "strategyagainwater= is out of range"
+extern const char *const kHudsonRefusedStrategyAgainWaterOutOfRange;
+// The words a run is refused with: "strategyagainwater= means nothing without strategyagain=, the latest it may wait"
+extern const char *const kHudsonRefusedStrategyAgainWaterWithoutAgain;
+// The words a run is refused with: "strategyagainwater= needs waterwatch=: it waits on the water at its first place"
+extern const char *const kHudsonRefusedStrategyAgainWaterWithoutWatch;
+// The words a run is refused with: "waterwatch= is places x,z, with a / between two"
+extern const char *const kHudsonRefusedWaterWatchNotPlaces;
+// The words a run is refused with: "waterwatch= takes at most 4 places"
+extern const char *const kHudsonRefusedWaterWatchTooMany;
+// The words a run is refused with: "waterwatch= means nothing without strategy="
+extern const char *const kHudsonRefusedWaterWatchWithoutStrategy;
 // The words a run is refused with: "compare= isn't relief"
 extern const char *const kHudsonRefusedCompareUnknown;
 // The words a run is refused with: "compare= means nothing without record=pictures"

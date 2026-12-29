@@ -1080,6 +1080,39 @@ static void TestWallPlans()
 	Refused("-hudson level=a frames=1 rooms=1 strategyseconds=5", kHudsonRefusedStrategySecondsWithoutStrategy);
 	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategy=b", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyseconds=5 strategyseconds=6", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=x", kHudsonRefusedStrategyAgainNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=-5", kHudsonRefusedStrategyAgainNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=0", kHudsonRefusedStrategyAgainOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=601", kHudsonRefusedStrategyAgainOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 strategyagain=5", kHudsonRefusedStrategyAgainWithoutStrategy);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=5 strategyagain=6", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=5 strategyagainwater=x waterwatch=0,0", kHudsonRefusedStrategyAgainWaterNotANumber);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=5 strategyagainwater=0 waterwatch=0,0", kHudsonRefusedStrategyAgainWaterOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=5 strategyagainwater=100001 waterwatch=0,0", kHudsonRefusedStrategyAgainWaterOutOfRange);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagainwater=5 waterwatch=0,0", kHudsonRefusedStrategyAgainWaterWithoutAgain);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=5 strategyagainwater=5", kHudsonRefusedStrategyAgainWaterWithoutWatch);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=5 strategyagainwater=5 strategyagainwater=6 waterwatch=0,0", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=", kHudsonRefusedWaterWatchNotPlaces);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1", kHudsonRefusedWaterWatchNotPlaces);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2,3", kHudsonRefusedWaterWatchNotPlaces);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2/", kHudsonRefusedWaterWatchNotPlaces);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=/1,2", kHudsonRefusedWaterWatchNotPlaces);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2//3,4", kHudsonRefusedWaterWatchNotPlaces);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=a,2", kHudsonRefusedWaterWatchNotPlaces);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,--2", kHudsonRefusedWaterWatchNotPlaces);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2/3,4/5,6/7,8/9,10", kHudsonRefusedWaterWatchTooMany);
+	Refused("-hudson level=a frames=1 rooms=1 waterwatch=1,2", kHudsonRefusedWaterWatchWithoutStrategy);
+	Refused("-hudson level=a frames=1 rooms=1 strategy=a waterwatch=1,2 waterwatch=3,4", kHudsonRefusedAskedTwice);
+	{
+		HudsonPlan againPlan;
+		Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=600 strategyagainwater=100000 waterwatch=500,11500/-500,9500/0,-5500/1,2", &againPlan) == 0
+			&& againPlan.strategyAgainSeconds == 600 && againPlan.strategyAgainWaterMm == 100000 && againPlan.waterWatches == 4 && againPlan.waterWatchX[0] == 500 && againPlan.waterWatchZ[0] == 11500
+			&& againPlan.waterWatchX[1] == -500 && againPlan.waterWatchZ[2] == -5500 && againPlan.waterWatchX[3] == 1 && againPlan.waterWatchZ[3] == 2,
+			"strategyagain=, strategyagainwater= at their most and waterwatch='s four places, below zero too, are all read");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 strategy=a strategyagain=1 waterwatch=7,8", &againPlan) == 0 && againPlan.strategyAgainSeconds == 1 && againPlan.strategyAgainWaterMm == 0
+			&& againPlan.waterWatches == 1, "the fewest seconds, by the clock alone, with one place watched");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 rooms=1 strategy=a", &againPlan) == 0 && againPlan.strategyAgainSeconds == 0 && againPlan.waterWatches == 0, "a strategy is asked once, and no water is watched, unless they are asked for");
+	}
 	{
 		HudsonPlan strategyPlan;
 		Check(HudsonPlan_Read("-hudson level=a frames=1", &strategyPlan) == 0 && strategyPlan.strategy[0] == 0 && strategyPlan.strategyLook[0] == 0 && !strategyPlan.listStrategies && strategyPlan.strategySeconds == 12, "no strategy, unless one is asked for, and 12 seconds to watch one");
@@ -2069,6 +2102,19 @@ static void TestTheRealGame()
 	Check(Has(hudson, "EndTheLevel(\"strategies aren't looked at or asked in a network game\", kHudsonExitNetworkGame);"), "strategies are refused in a network game");
 	Check(Has(hudson, "if ((plan.strategy[0] || plan.listStrategies) && WatchTheStrategy(frame))"), "a run with a strategy word goes that way, and no other run does");
 	Check(Has(Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n"), "WatchEveryStrategy(0, false);\n\t\tRequestState(target, 1, 0);"), "it's asked the way a switch asks, as soon as every strategy is being watched");
+	Check(Has(Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n"), "strategyStateAtSecondAsk = state;\n\t\tRequestState(target, 1, 0);"), "SOURCE: strategyagain= asks it again by the same request, a second press of the switch");
+	Check(Has(Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n"), "waterMeasureSaid > waterMeasureAtFirstAsk && waterFirstDeepest >= (double)plan.strategyAgainWaterMm"),
+		"SOURCE: and strategyagainwater= waits on a measure made after the first ask, never one from before it");
+	Check(Has(Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n"), "if (strategyAskedAgain && !strategyAgainChanged)\n\t{\n\t\tEndTheLevel(\"the strategy was asked again and its state never changed\", kHudsonExitStrategyDidNothing);"),
+		"SOURCE: a second ask that changes nothing ends the run as a strategy that did nothing");
+	Check(Has(script, "if ($StrategyAgain -gt 0) { $arguments += \" strategyagain=$StrategyAgain\" }") && Has(script, "if ($StrategyAgainWater -gt 0) { $arguments += \" strategyagainwater=$StrategyAgainWater\" }")
+		&& Has(script, "if ($WaterWatch) { $arguments += \" waterwatch=$($WaterWatch -replace 'm', '-')\" }"), "SOURCE: the script passes on strategyagain=, strategyagainwater= and waterwatch=");
+	{
+		std::string const card = ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp");
+		std::string const kept = Between(card, "bool AvPxSnowCard_MeasuredWaterAt(double atX, double atZ, AvPxFlowWaterAt *found, long long *measure, long long *steps)", "\n}\n");
+		Check(Has(kept, "return AvPxFlow_WaterAt(atX, atZ, measuredKept.originX") && !Has(kept, "ReadBack") && Has(card, "measuredKept.sheets.water = held.water;"),
+			"SOURCE: waterwatch= reads the copy the developer's measure kept, and nothing more off the card");
+	}
 	Check(Has(script, "'scene' { $staticSwitches = ' -staticscene' }"), "-Static scene turns the route on");
 	Check(Has(script, "'compare' { $staticSwitches = ' -staticscene -staticcompare' }"), "and compare turns on both switches, because it needs the route");
 	Check(Has(script, "'drop' { $staticSwitches = ' -staticscene -staticcompare -staticcomparedrop' }"), "and drop breaks the new route on purpose, to prove the comparison finds holes");

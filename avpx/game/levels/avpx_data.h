@@ -255,6 +255,17 @@ inline long long AvPxSnowCard_LetGo() { return 0; }
 inline long long AvPxFloodSnow_LetGo() { return 0; }
 #endif
 
+// THE WATER AT A PLACE, AS THE DEVELOPER'S MEASURE LAST READ IT (hudson's waterwatch=, hudson_plan.h). Each measure above keeps what it copied off the card: the
+// cells and the water of every sheet. This reads one place in that copy (water_flow_tell.h AvPxFlow_WaterAt). Nothing more is read off the card for it, so a run
+// has these numbers only as often as its measures come (every 300 frames with -dev -rendersnowprobe=x,z). measure: which measure it was, counted from 1 as the game
+// runs (0: none kept); steps: the card's steps then. False when no measure of this level's map is kept, or the place is off its map
+struct AvPxFlowWaterAt;
+#ifdef USE_D3D9
+bool AvPxSnowCard_MeasuredWaterAt(double atX, double atZ, AvPxFlowWaterAt *found, long long *measure, long long *steps);
+#else
+inline bool AvPxSnowCard_MeasuredWaterAt(double, double, AvPxFlowWaterAt *, long long *measure, long long *steps) { *measure = 0; *steps = 0; return false; }
+#endif
+
 // Each frame, after the rain and before the water: every waterfall one of whose modules is on screen is marked to have its sheet drawn,
 // its picture run down, its spray moved and drawn, and its ripples made
 void AvPxFall_Draw();

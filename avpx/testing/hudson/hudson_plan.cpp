@@ -603,6 +603,26 @@ const char *const kHudsonRefusedStrategySecondsNotANumber = "strategyseconds= is
 const char *const kHudsonRefusedStrategySecondsOutOfRange = "strategyseconds= is out of range";
 // The refusal for strategy seconds without strategy
 const char *const kHudsonRefusedStrategySecondsWithoutStrategy = "strategyseconds= means nothing without strategy=";
+// The refusal for strategy again not a number
+const char *const kHudsonRefusedStrategyAgainNotANumber = "strategyagain= isn't a number";
+// The refusal for strategy again out of range
+const char *const kHudsonRefusedStrategyAgainOutOfRange = "strategyagain= is out of range";
+// The refusal for strategy again without strategy
+const char *const kHudsonRefusedStrategyAgainWithoutStrategy = "strategyagain= means nothing without strategy=";
+// The refusal for strategy again water not a number
+const char *const kHudsonRefusedStrategyAgainWaterNotANumber = "strategyagainwater= isn't a number";
+// The refusal for strategy again water out of range
+const char *const kHudsonRefusedStrategyAgainWaterOutOfRange = "strategyagainwater= is out of range";
+// The refusal for strategy again water without strategy again
+const char *const kHudsonRefusedStrategyAgainWaterWithoutAgain = "strategyagainwater= means nothing without strategyagain=, the latest it may wait";
+// The refusal for strategy again water without water watch
+const char *const kHudsonRefusedStrategyAgainWaterWithoutWatch = "strategyagainwater= needs waterwatch=: it waits on the water at its first place";
+// The refusal for water watch not places
+const char *const kHudsonRefusedWaterWatchNotPlaces = "waterwatch= is places x,z, with a / between two";
+// The refusal for water watch too many
+const char *const kHudsonRefusedWaterWatchTooMany = "waterwatch= takes at most 4 places";
+// The refusal for water watch without strategy
+const char *const kHudsonRefusedWaterWatchWithoutStrategy = "waterwatch= means nothing without strategy=";
 // The refusal for compare unknown
 const char *const kHudsonRefusedCompareUnknown = "compare= isn't relief";
 // The refusal for compare without pictures
@@ -711,13 +731,12 @@ static bool WordIs(const char *word, size_t length, const char *wanted)
 // Only plain digits count, and few enough of them that the number can't go past what an int holds. There's no sign, no spaces, and nothing after them.
 static bool ReadNumber(const char *text, size_t length, int *number);
 
-// Three numbers with commas between them, any of which can be below zero, as a place in a level can be.
-static bool ReadPlace(const char *text, size_t length, int *x, int *y, int *z)
+// As many numbers as parts holds, with commas between them, any of which can be below zero, as a place in a level can be.
+static bool ReadSignedNumbers(const char *text, size_t length, int *const *parts, int count)
 {
-	int *const parts[3] = { x, y, z };
 	size_t at = 0;
 
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < count; i++)
 	{
 		bool const below = at < length && text[at] == '-';
 
@@ -737,7 +756,7 @@ static bool ReadPlace(const char *text, size_t length, int *x, int *y, int *z)
 
 		*parts[i] = below ? -*parts[i] : *parts[i];
 
-		if (i < 2)
+		if (i < count - 1)
 		{
 			if (at >= length)
 			{
@@ -749,6 +768,13 @@ static bool ReadPlace(const char *text, size_t length, int *x, int *y, int *z)
 	}
 
 	return at == length;
+}
+
+// Three numbers with commas between them, any of which can be below zero: a place in a level.
+static bool ReadPlace(const char *text, size_t length, int *x, int *y, int *z)
+{
+	int *const parts[3] = { x, y, z };
+	return ReadSignedNumbers(text, length, parts, 3);
 }
 
 // A cosine as lampcone= takes it (added 2026-12-21 for the AvP port): "0." and one to three digits, so 0.96 is 960 thousandths. Nothing else: no "1e9", no comma
@@ -1436,7 +1462,7 @@ struct HudsonWordsRead
 	bool seenFilm = false, seenLamp = false, seenLampKind = false, seenLampAt = false, seenBright = false, seenFlare = false, seenCloak = false, seenPlotFilm = false, seenBreak = false, seenVision = false, seenSize = false, seenShow = false, seenMachine = false, seenHoldSeconds = false, seenTourFrom = false, seenSteam = false;
 	bool seenNet = false;
 	bool seenMap = false;
-	bool seenStrategies = false, seenStrategy = false, seenStrategySeconds = false, seenStrategyLook = false;
+	bool seenStrategies = false, seenStrategy = false, seenStrategySeconds = false, seenStrategyLook = false, seenStrategyAgain = false, seenStrategyAgainWater = false, seenWaterWatch = false;
 
 	bool seenWall = false, seenWallRank = false, seenWallRoom = false, seenCompare = false, seenCombat = false, seenAliens = false;
 	bool seenWatch = false, seenHoldFire = false, seenAlienAt = false, seenStandAt = false, seenWatchFrom = false;
@@ -1465,7 +1491,7 @@ struct HudsonWordsRead
 	const char *ReadTheLastWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
 };
 
-// The level, how long the run is, the rooms and their views, the route he walks, the lighting and the strategies (17 words)
+// The level, how long the run is, the rooms and their views, the route he walks, the lighting and the strategies (20 words)
 const char *HudsonWordsRead::ReadTheLevelAndHowItIsLookedAt(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
 {
 	if (WordIs(place, nameLength, "level"))
@@ -1847,6 +1873,85 @@ const char *HudsonWordsRead::ReadTheLevelAndHowItIsLookedAt(HudsonPlan *plan, co
 		if (plan->strategySeconds < 1 || plan->strategySeconds > kHudsonMostStrategySeconds)
 		{
 			return kHudsonRefusedStrategySecondsOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "strategyagain"))
+	{
+		if (seenStrategyAgain)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStrategyAgain = true;
+
+		if (!ReadNumber(value, valueLength, &plan->strategyAgainSeconds))
+		{
+			return kHudsonRefusedStrategyAgainNotANumber;
+		}
+
+		if (plan->strategyAgainSeconds < 1 || plan->strategyAgainSeconds > kHudsonMostStrategyAgainSeconds)
+		{
+			return kHudsonRefusedStrategyAgainOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "strategyagainwater"))
+	{
+		if (seenStrategyAgainWater)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStrategyAgainWater = true;
+
+		if (!ReadNumber(value, valueLength, &plan->strategyAgainWaterMm))
+		{
+			return kHudsonRefusedStrategyAgainWaterNotANumber;
+		}
+
+		if (plan->strategyAgainWaterMm < 1 || plan->strategyAgainWaterMm > kHudsonMostStrategyAgainWaterMm)
+		{
+			return kHudsonRefusedStrategyAgainWaterOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "waterwatch"))
+	{
+		if (seenWaterWatch)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWaterWatch = true;
+
+		// x,z places with a / between two: each read whole, an empty one (a / at either end, or two together) refused
+		for (size_t start = 0;;)
+		{
+			size_t end = start;
+
+			while (end < valueLength && value[end] != '/')
+			{
+				end++;
+			}
+
+			if (plan->waterWatches >= kHudsonMostWaterWatches)
+			{
+				return kHudsonRefusedWaterWatchTooMany;
+			}
+
+			int *const parts[2] = { &plan->waterWatchX[plan->waterWatches], &plan->waterWatchZ[plan->waterWatches] };
+
+			if (!ReadSignedNumbers(value + start, end - start, parts, 2))
+			{
+				return kHudsonRefusedWaterWatchNotPlaces;
+			}
+
+			plan->waterWatches++;
+
+			if (end >= valueLength)
+			{
+				break;
+			}
+
+			start = end + 1;
 		}
 	}
 	else
@@ -4515,6 +4620,26 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (state.seenStrategySeconds && !state.seenStrategy)
 	{
 		return kHudsonRefusedStrategySecondsWithoutStrategy;
+	}
+
+	if (state.seenStrategyAgain && !state.seenStrategy)
+	{
+		return kHudsonRefusedStrategyAgainWithoutStrategy;
+	}
+
+	if (state.seenWaterWatch && !state.seenStrategy)
+	{
+		return kHudsonRefusedWaterWatchWithoutStrategy;
+	}
+
+	if (state.seenStrategyAgainWater && !state.seenStrategyAgain)
+	{
+		return kHudsonRefusedStrategyAgainWaterWithoutAgain;
+	}
+
+	if (state.seenStrategyAgainWater && !state.seenWaterWatch)
+	{
+		return kHudsonRefusedStrategyAgainWaterWithoutWatch;
 	}
 
 	if (state.seenWall && plan->rooms == 0)

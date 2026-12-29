@@ -484,6 +484,43 @@ int main()
 		Check(PlaceLinesTwo(1, 0, 4, 1, 1000.0, 1.0 / 60.0, s.cells, s.cells1, s.water0, s.flux0, s.water1, s.flux1).empty(), "arrays of another length than the map's: nothing is said");
 	}
 
+	printf("the water at one place, as numbers (hudson's waterwatch=)\n");
+	{
+		// a map 3 cells across and 2 along, cells of 1000 mm, its corner at (-1000, 2000). Two sheets: the first has a ground in every cell, the second only in
+		// cell (1, 1); cell (2, 1) holds 4000 mm on the second sheet, where it has no ground
+		AvPxFlowSheets s;
+		size_t const count = 6;
+		s.cells.assign(2, std::vector<float>(count * 4u, 0.0f));
+		s.water.assign(2, std::vector<float>(count, 0.0f));
+
+		for (size_t c = 0; c < count; c++)
+		{
+			s.cells[0][c * 4u] = 1.0f;
+		}
+
+		s.cells[1][(1 * 3 + 1) * 4u] = 1.0f;
+		s.water[0][1 * 3 + 1] = 120.0f;
+		s.water[1][1 * 3 + 1] = 950.5f;
+		s.water[1][1 * 3 + 2] = 4000.0f;
+		AvPxFlowWaterAt found;
+		Check(AvPxFlow_WaterAt(500.0, 3999.0, -1000.0, 2000.0, 1000.0, 3, 2, s, &found) && found.cellX == 1 && found.cellZ == 1 && found.grounds == 2 && found.sheetOf[0] == 0
+			&& found.mm[0] == 120.0 && found.sheetOf[1] == 1 && found.mm[1] == 950.5 && found.deepest == 950.5,
+			"a place lies in the cell its distance from the map's corner over a cell's size gives; each sheet with a ground there gives its water, and the deepest is the most");
+		Check(AvPxFlow_WaterAt(1500.0, 3500.0, -1000.0, 2000.0, 1000.0, 3, 2, s, &found) && found.cellX == 2 && found.cellZ == 1 && found.grounds == 1 && found.deepest == 0.0,
+			"water on a sheet with no ground in the cell is no part of it");
+		Check(!AvPxFlow_WaterAt(-1001.0, 2500.0, -1000.0, 2000.0, 1000.0, 3, 2, s, &found) && found.cellX == -1 && !AvPxFlow_WaterAt(500.0, 1999.0, -1000.0, 2000.0, 1000.0, 3, 2, s, &found)
+			&& !AvPxFlow_WaterAt(2000.0, 2500.0, -1000.0, 2000.0, 1000.0, 3, 2, s, &found) && !AvPxFlow_WaterAt(500.0, 4000.0, -1000.0, 2000.0, 1000.0, 3, 2, s, &found),
+			"a place before the map's corner, or at or past its far sides, is not found");
+		Check(!AvPxFlow_WaterAt(500.0, 2500.0, -1000.0, 2000.0, 1000.0, 4, 2, s, &found) && !AvPxFlow_WaterAt(500.0, 2500.0, -1000.0, 2000.0, 0.0, 3, 2, s, &found)
+			&& !AvPxFlow_WaterAt(std::numeric_limits<double>::quiet_NaN(), 2500.0, -1000.0, 2000.0, 1000.0, 3, 2, s, &found),
+			"lists that are not the map's size, a cell of no size, or a place that is no number: nothing is found");
+		AvPxFlowSheets none = s;
+		none.cells[1][(1 * 3 + 1) * 4u + 2u] = std::numeric_limits<float>::quiet_NaN();
+		none.water[0][1 * 3 + 1] = std::numeric_limits<float>::quiet_NaN();
+		Check(AvPxFlow_WaterAt(500.0, 3500.0, -1000.0, 2000.0, 1000.0, 3, 2, none, &found) && found.grounds == 1 && found.mm[0] == 0.0 && found.deepest == 0.0,
+			"a cell one of whose numbers is no number has no ground, and water that is no number is none");
+	}
+
 	printf("what the drawing reads at one place\n");
 	{
 		// three cells along x: the middle one's second-sheet texel is a ghost (third number 0.5) carrying 295 mm

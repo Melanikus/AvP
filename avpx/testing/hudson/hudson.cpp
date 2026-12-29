@@ -234,6 +234,8 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "load_shape.h"
 #include "hudson_plan.h"
 #include "hudson_clock.h"   // HudsonClock::Now: the clock the timed steps count on
+#include "avpx_data.h"      // waterwatch=: AvPxSnowCard_MeasuredWaterAt, the water at a place as the developer's measure last read it
+#include "water_flow_tell.h"   // and what it gives: AvPxFlowWaterAt
 #include "render_seam.h"    // RenderSeam_FixedTime: -renderfixedtime
 #include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19)
 #include "custom_maps.h"
@@ -4107,6 +4109,9 @@ static void DrawThisCase()
 // A STRATEGY. strategies=list writes them all to the log, and strategy= shows one working. He goes and stands in front of
 // it, looks at it, and holds still for long enough to see how it was. Then the game's own RequestState asks it to go on,
 // which is what a switch does, and he watches for strategyseconds=. The log says how it was, each change, and how it ended.
+// strategyagain= asks it a second time, as a second press of the switch would: once the first place of waterwatch= holds strategyagainwater= mm of water by a
+// measure made after the first ask, or at the latest strategyagain= seconds after it; strategyseconds= then counts from that second ask. waterwatch= writes the
+// water at its places each time the developer's measure reads the card (WatchTheWater, below).
 // strategylook= stands him in front of something else, so that he can watch a door while the switch that opens it is asked.
 // Every strategy whose state changes goes in the log, not only the one asked, because one request can set off a whole chain.
 // This takes over from the views, and it goes by the clock, because frames go by too fast to see anything in.
@@ -4140,6 +4145,79 @@ static bool strategyChanged = false;
 static bool strategyLookChanged = false;
 static std::map<const STRATEGYBLOCK *, std::string> strategyStatesNow;   // how each one was, the last time anyone looked
 static std::map<std::string, std::string> strategiesThatChanged;         // its name, and how it ended up
+static bool strategyAskedAgain = false;        // true once strategyagain= has asked it the second time
+static DWORD strategyAskedAgainAt = 0;         // when that was, by the tick clock
+static std::string strategyStateAtSecondAsk;   // how it was then
+static bool strategyAgainChanged = false;      // true once its state changed after the second ask
+static long long waterMeasureSaid = 0;         // the last of the developer's measures whose water waterwatch= wrote (0: none yet)
+static long long waterMeasureAtFirstAsk = 0;   // the last one written before the first ask: strategyagainwater= waits on a later one
+static double waterFirstDeepest = -1.0;        // the deepest water at waterwatch='s first place by the last measure written, mm (below 0: not measured)
+
+// THE WATER AT THE PLACES OF waterwatch= (hudson_plan.h). Each time the developer's measure has read the card again (avpx_data.h AvPxSnowCard_MeasuredWaterAt:
+// every 300 frames of a run made with -rendersnowprobe=; nothing more is read off the card for this), one line for each place: its cell, the water of each sheet
+// with a ground there and the deepest, with the seconds since the first ask, or "before the ask". The first place's deepest is kept for strategyagainwater=
+static void WatchTheWater(bool asked, DWORD sinceAsk)
+{
+	AvPxFlowWaterAt found;
+	long long measure = 0, steps = 0;
+
+	if (plan.waterWatches < 1)
+	{
+		return;
+	}
+
+	AvPxSnowCard_MeasuredWaterAt((double)plan.waterWatchX[0], (double)plan.waterWatchZ[0], &found, &measure, &steps);
+
+	if (measure == 0 || measure == waterMeasureSaid)
+	{
+		return;
+	}
+
+	waterMeasureSaid = measure;
+
+	for (int i = 0; i < plan.waterWatches; i++)
+	{
+		bool const onTheMap = AvPxSnowCard_MeasuredWaterAt((double)plan.waterWatchX[i], (double)plan.waterWatchZ[i], &found, &measure, &steps);
+		char line[160] = { 0 };
+
+		if (asked)
+		{
+			_snprintf(line, sizeof(line) - 1, "hudson water: after %lu.%03lu seconds (measure %lld, card step %lld): at %d %d", sinceAsk / 1000, sinceAsk % 1000, measure, steps, plan.waterWatchX[i], plan.waterWatchZ[i]);
+		}
+		else
+		{
+			_snprintf(line, sizeof(line) - 1, "hudson water: before the ask (measure %lld, card step %lld): at %d %d", measure, steps, plan.waterWatchX[i], plan.waterWatchZ[i]);
+		}
+
+		std::string said = line;
+
+		if (!onTheMap)
+		{
+			said += ": off the water's map";
+		}
+		else
+		{
+			_snprintf(line, sizeof(line) - 1, " (cell %d %d):", found.cellX, found.cellZ);
+			said += line;
+
+			for (int g = 0; g < found.grounds; g++)
+			{
+				_snprintf(line, sizeof(line) - 1, "%s sheet %d %.1f mm", g == 0 ? "" : ",", found.sheetOf[g], found.mm[g]);
+				said += line;
+			}
+
+			_snprintf(line, sizeof(line) - 1, "%s the deepest %.1f mm", found.grounds == 0 ? " no ground on any sheet;" : ";", found.deepest);
+			said += line;
+		}
+
+		LogString(said);
+
+		if (i == 0)
+		{
+			waterFirstDeepest = onTheMap ? found.deepest : -1.0;
+		}
+	}
+}
 
 // Looks at every strategy whose state can be read. It writes down the ones that are new, and says which have changed.
 static void WatchEveryStrategy(DWORD watched, bool saying)
@@ -4259,6 +4337,8 @@ static bool WatchTheStrategy(LONG frame)
 	VECTORCH const place = marine->DynPtr->Position;
 	DWORD const now = Platform_Milliseconds();
 
+	WatchTheWater(strategyStage == kStrategyWatching, now - strategyStageStarted);
+
 	if (strategyStage == kStrategySettling)
 	{
 		bool const stoodStill = abs(place.vx - marinePlaceLastFrame.vx) <= kStillIsWithin && abs(place.vy - marinePlaceLastFrame.vy) <= kStillIsWithin && abs(place.vz - marinePlaceLastFrame.vz) <= kStillIsWithin;
@@ -4308,6 +4388,7 @@ static bool WatchTheStrategy(LONG frame)
 		WatchEveryStrategy(0, false);
 		RequestState(target, 1, 0);
 
+		waterMeasureAtFirstAsk = waterMeasureSaid;
 		strategyStage = kStrategyWatching;
 		strategyStageStarted = now;
 		return true;
@@ -4331,9 +4412,50 @@ static bool WatchTheStrategy(LONG frame)
 		strategyLookChanged = true;
 	}
 
+	// THE SECOND ASK (strategyagain=): the same request as the first, once the first place of waterwatch= holds strategyagainwater= mm by a measure made after the
+	// first ask, or at the latest strategyagain= seconds after it. Until then the watch goes on and never ends
+	if (plan.strategyAgainSeconds > 0 && !strategyAskedAgain)
+	{
+		bool const deep = plan.strategyAgainWaterMm > 0 && waterMeasureSaid > waterMeasureAtFirstAsk && waterFirstDeepest >= (double)plan.strategyAgainWaterMm;
+
+		if (!deep && watched < (DWORD)plan.strategyAgainSeconds * 1000)
+		{
+			return true;
+		}
+
+		char line[200] = { 0 };
+
+		if (deep)
+		{
+			_snprintf(line, sizeof(line) - 1, "hudson strategy: asking it again at frame %ld, after %lu.%03lu seconds: the water at %d %d holds %.1f mm by measure %lld, at least the %d asked",
+				frame, watched / 1000, watched % 1000, plan.waterWatchX[0], plan.waterWatchZ[0], waterFirstDeepest, waterMeasureSaid, plan.strategyAgainWaterMm);
+		}
+		else
+		{
+			_snprintf(line, sizeof(line) - 1, "hudson strategy: asking it again at frame %ld, after %lu.%03lu seconds: the latest strategyagain= allows%s", frame, watched / 1000, watched % 1000,
+				plan.strategyAgainWaterMm > 0 ? (waterFirstDeepest < 0.0 ? ", the water never measured at waterwatch='s first place" : ", the water short of strategyagainwater=") : "");
+		}
+
+		LogString(line);
+		LogString("hudson strategy: before the second ask: " + HudsonStrategies_Title(target) + " is " + state);
+
+		strategyStateAtSecondAsk = state;
+		RequestState(target, 1, 0);
+		strategyAskedAgain = true;
+		strategyAskedAgainAt = now;
+		return true;
+	}
+
+	if (strategyAskedAgain && state != strategyStateAtSecondAsk)
+	{
+		strategyAgainChanged = true;
+	}
+
+	// (with a second ask, strategyseconds= counts from it)
+	DWORD const sinceTheLastAsk = strategyAskedAgain ? now - strategyAskedAgainAt : watched;
 	DWORD const toWatch = (DWORD)plan.strategySeconds * 1000;
 
-	if (plan.pictures && !strategyPictureAfterTaken && watched >= toWatch * 3 / 4)
+	if (plan.pictures && !strategyPictureAfterTaken && sinceTheLastAsk >= toWatch * 3 / 4)
 	{
 		strategyPictureAfterTaken = true;
 		viewNow = 1;
@@ -4341,12 +4463,17 @@ static bool WatchTheStrategy(LONG frame)
 		return true;
 	}
 
-	if (watched < toWatch)
+	if (sinceTheLastAsk < toWatch)
 	{
 		return true;
 	}
 
 	LogString("hudson strategy: after: " + HudsonStrategies_Title(target) + " is " + state + ". Its state changed: " + (strategyChanged ? "yes" : "no"));
+
+	if (strategyAskedAgain)
+	{
+		LogString(std::string("hudson strategy: after the second ask, its state changed: ") + (strategyAgainChanged ? "yes" : "no"));
+	}
 
 	if (lookedAt && lookedAt != target)
 	{
@@ -4366,7 +4493,11 @@ static bool WatchTheStrategy(LONG frame)
 	InterlockedIncrement(&viewsDone);
 	marineStage = kMarineFinished;
 
-	if (strategyChanged && strategyLookChanged)
+	if (strategyAskedAgain && !strategyAgainChanged)
+	{
+		EndTheLevel("the strategy was asked again and its state never changed", kHudsonExitStrategyDidNothing);
+	}
+	else if (strategyChanged && strategyLookChanged)
 	{
 		EndTheLevel("it finished", kHudsonExitFinished);
 	}
