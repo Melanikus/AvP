@@ -3559,6 +3559,93 @@ bool AvPxBuildUp_GroundAt(double x, double z, double *groundY)
 	return GroundAtIn(keptGround, x, z, groundY);
 }
 
+bool AvPxBuildUp_FloorAndCoverAt(double x, double y, double z, double reach, double *floorY, bool *hasCover, double *coverY)
+{
+	if (!floorY || !hasCover || !coverY || AvPxBuildUpModules.size() != 1 || IsNaN(x) || IsNaN(y) || IsNaN(z) || IsNaN(reach))
+	{
+		return false;
+	}
+
+	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+	size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+
+	if (cells == 0 || m.cellSize <= 0)
+	{
+		return false;
+	}
+
+	double const inX = std::floor((x - (double)m.originX) / (double)m.cellSize), inZ = std::floor((z - (double)m.originZ) / (double)m.cellSize);
+
+	if (IsNaN(inX) || !(inX >= 0.0) || IsNaN(inZ) || !(inZ >= 0.0) || !(inX < (double)m.cellsX) || !(inZ < (double)m.cellsZ))
+	{
+		return false;
+	}
+
+	size_t const c = (size_t)inZ * (size_t)m.cellsX + (size_t)inX;
+	// (the cell's floors: every sheet's when the card's lists were laid by the floors, else the map's two grounds)
+	double floors[kAvPxUnderCoverMostSheets + 2];
+	int count = 0;
+	int sheets = 0;
+	const uint8_t *has = nullptr;
+	const float *sheetY = nullptr;
+	const int32_t *sky = nullptr;
+
+	if (AvPxBuildUp_FloorSheets(&sheets, &has, &sheetY, &sky))
+	{
+		for (int s = 0; s < sheets && count < kAvPxUnderCoverMostSheets; s++)
+		{
+			size_t const at = (size_t)s * cells + c;
+
+			if (has[at] && !IsNaN((double)sheetY[at]))
+			{
+				floors[count++] = (double)sheetY[at];
+			}
+		}
+	}
+	else
+	{
+		if (m.open.size() == cells && m.groundY.size() == cells && m.open[c])
+		{
+			floors[count++] = (double)m.groundY[c];
+		}
+
+		if (m.under.size() == cells && m.underY.size() == cells && m.under[c])
+		{
+			floors[count++] = (double)m.underY[c];
+		}
+	}
+
+	// the nearest floor at or under the place (y down: the smallest y not less than y less the reach), and the nearest one over that
+	bool found = false;
+
+	for (int i = 0; i < count; i++)
+	{
+		if (floors[i] >= y - reach && (!found || floors[i] < *floorY))
+		{
+			*floorY = floors[i];
+			found = true;
+		}
+	}
+
+	if (!found)
+	{
+		return false;
+	}
+
+	*hasCover = false;
+
+	for (int i = 0; i < count; i++)
+	{
+		if (floors[i] < *floorY && (!*hasCover || floors[i] > *coverY))
+		{
+			*coverY = floors[i];
+			*hasCover = true;
+		}
+	}
+
+	return true;
+}
+
 bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, const int32_t **sky)
 {
 	if (!sheets || !has || !y || !sky)
