@@ -12,6 +12,9 @@
 #include <string>
 #include <vector>
 
+#include <algorithm>
+#include <fstream>
+#include <sstream>
 #include "water_corner_places.h"
 
 static int checksRun = 0, checksFailed = 0;
@@ -118,6 +121,29 @@ static double BlendOfNames(AvPxCornerPlaces const &p)
 
 	AvPxCorner_Weights(p, w);
 	return (double)w[0] * p.place[0] + (double)w[1] * p.place[1] + (double)w[2] * p.place[2] + (double)w[3] * p.place[3];
+}
+
+// The game's own source, as text (its line ends made one kind): for the rows that say the game really asks what this header gives. /FC in this test's
+// settings makes __FILE__ the whole path of this file, so the repository's top is found from it
+static std::string ReadSourceFile(const char *name)
+{
+	std::string path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+
+	if (tests == std::string::npos)
+	{
+		return "";
+	}
+
+	std::ifstream file((path.substr(0, tests) + name).c_str(), std::ios::binary);
+	std::stringstream all;
+
+	all << file.rdbuf();
+
+	std::string text = all.str();
+
+	text.erase(std::remove(text.begin(), text.end(), '\r'), text.end());
+	return text;
 }
 
 int main()
@@ -394,6 +420,77 @@ int main()
 
 		s.ground[0] = none;
 		Check(AvPxCorner_Places(s.Field(), 400.0, 400.0, 0.0, 0.0, 0.0, &p) && p.place[0] != 0, "a place whose height is no number is no corner's own place");
+	}
+
+	printf("Every place of the field has ground in the mesh (the cover's count):\n");
+	{
+		// a floor of three cells in a row on one sheet, and a second floor under the middle one
+		Scene s(3, 1, 2);
+
+		s.Floor(0, 0, 0, 0.0f);
+		s.Floor(0, 1, 0, 0.0f);
+		s.Floor(0, 2, 0, 0.0f);
+		s.Floor(1, 1, 0, 3000.0f);
+		s.PairSheet(0);
+
+		AvPxCornerField const f = s.Field();
+		AvPxCornerCover cover;
+		int32_t const none = kAvPxCornerNoPlace;
+
+		// a mesh whose corners have every place as some corner's own (four names a corner: its own, toward x, toward z, across)
+		std::vector<int32_t> all = { s.Place(0, 0, 0), s.Place(0, 1, 0), none, none,   s.Place(0, 1, 0), s.Place(0, 2, 0), none, none,
+		                             s.Place(0, 2, 0), none, none, none,                s.Place(1, 1, 0), none, none, none };
+
+		Check(AvPxCorner_Cover(f, all.data(), all.size() / 4u, &cover) && cover.places == 4 && cover.withGround == 4 && cover.readOnly == 0 && cover.unnamed == 0 && cover.firstCount == 0,
+			"every place is some corner's own: 4 places, 4 with ground in the mesh, none read only from beside, none unnamed");
+
+		// the mesh lays nothing in the third cell: its place is only read from the second cell's corner; the floor underneath is named by no corner
+		std::vector<int32_t> some = { s.Place(0, 0, 0), s.Place(0, 1, 0), none, none,   s.Place(0, 1, 0), s.Place(0, 2, 0), none, none };
+
+		Check(AvPxCorner_Cover(f, some.data(), some.size() / 4u, &cover) && cover.places == 4 && cover.withGround == 2 && cover.readOnly == 1 && cover.unnamed == 1,
+			"a place read only from the cell beside has no ground of its own (counted apart), and a place no corner names is counted too");
+		Check(cover.firstCount == 2 && cover.first[0] == s.Place(0, 2, 0) && cover.first[1] == s.Place(1, 1, 0),
+			"the first places with no ground of their own are named, in the places' own order, so a run can stand on one");
+
+		// no mesh at all: every place is unnamed
+		Check(AvPxCorner_Cover(f, nullptr, 0, &cover) && cover.places == 4 && cover.withGround == 0 && cover.unnamed == 4 && cover.firstCount == 4, "with no corners every place is unnamed");
+
+		// more places without ground than the list of the first holds: the count goes on, the list stops
+		Scene wide(12, 1, 1);
+
+		for (int x = 0; x < 12; x++)
+		{
+			wide.Floor(0, x, 0, 0.0f);
+		}
+
+		Check(AvPxCorner_Cover(wide.Field(), nullptr, 0, &cover) && cover.unnamed == 12 && cover.firstCount == AvPxCornerCover::kFirst, "the list of the first stops at its own length; the count does not");
+
+		// lists that are not what they say (Tao 3): a name past the places, or under nothing, names nothing; a field that is not whole gives no count
+		std::vector<int32_t> wild = { 99, -7, s.Place(0, 0, 0), none };
+
+		Check(AvPxCorner_Cover(f, wild.data(), 1, &cover) && cover.withGround == 0 && cover.readOnly == 1 && cover.unnamed == 3, "a name past the lists or under nothing names no place");
+
+		AvPxCornerField broken = f;
+
+		broken.has = nullptr;
+		Check(!AvPxCorner_Cover(broken, all.data(), all.size() / 4u, &cover) && !AvPxCorner_Cover(f, all.data(), all.size() / 4u, nullptr) && !AvPxCorner_Cover(f, nullptr, 3, &cover),
+			"a field that is not whole, nowhere to put the count, or corners said and not given: no count");
+	}
+
+	printf("SOURCE: the game counts the cover when it makes the surface, and says it:\n");
+	{
+		std::string const level = ReadSourceFile("avpx/game/weather-water/avpx_rain_roofs_level.cpp");
+		std::string::size_type const maker = level.find("static void MakeWaterSurface(");
+		std::string::size_type const makerEnd = maker == std::string::npos ? std::string::npos : level.find("\n}\n", maker);
+		std::string const made = (maker == std::string::npos || makerEnd == std::string::npos) ? std::string() : level.substr(maker, makerEnd - maker);
+		std::string::size_type const own = made.find("ownPlaces[i * 4u + (size_t)k] = places.place[k];");
+		std::string::size_type const asked = made.find("AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, &cover)");
+		std::string::size_type const said = made.find("AvPx water surface: the field's places and the mesh: ");
+
+		Check(!made.empty() && own != std::string::npos && asked != std::string::npos && own < asked,
+			"the surface's maker keeps each surface corner's places as AvPxCorner_Places gave them, and asks the cover's count of them");
+		Check(said != std::string::npos && asked < said && made.find("(0 is right for both)", said) != std::string::npos,
+			"and says the count in the log, with what is right, after it is counted");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

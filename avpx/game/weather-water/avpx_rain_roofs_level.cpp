@@ -1337,6 +1337,7 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 
 	// what each corner reads: its floor is 8 mm under it (the builder's lift off the floor), and its slope is the corner's own (mm a metre)
 	std::vector<FloodSnowWaterCorner> records(mesh.corners.size());
+	std::vector<int32_t> ownPlaces(surfaceCorners * 4u, kAvPxCornerNoPlace);   // each surface corner's places as they are found, for the cover's count below
 	long long noPlace = 0, withFilm = 0;
 
 	for (size_t i = 0; i < surfaceCorners; i++)
@@ -1350,6 +1351,7 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 			for (int k = 0; k < 4; k++)
 			{
 				record.name[k] = AvPxTall_NameOfPlace(view.cellsX, view.cellsZ, sheets, (long long)places.place[k]);
+				ownPlaces[i * 4u + (size_t)k] = places.place[k];
 			}
 
 			record.shareX = places.shareX;
@@ -1425,6 +1427,34 @@ static void MakeWaterSurface(FloodSnowModuleView const &view, const FloodSnowFlo
 		risersArea += area;
 		risersAreaOverAStorey += riser.drop > 3000.0f ? area : 0.0;
 		riserTallest = riser.drop > riserTallest ? (double)riser.drop : riserTallest;
+	}
+
+	// EVERY PLACE OF THE FIELD HAS GROUND IN THE MESH: counted, and said (water_corner_places.h AvPxCorner_Cover says why). A place with no ground of its own
+	// holds water the drawing does not show there; the first of them are named by sheet, cell and height, so a run can stand on one
+	{
+		AvPxCornerCover cover;
+
+		if (AvPxCorner_Cover(field, ownPlaces.data(), surfaceCorners, &cover))
+		{
+			std::string first;
+
+			for (int k = 0; k < cover.firstCount && cells > 0; k++)
+			{
+				size_t const place = (size_t)cover.first[k], cell = place % cells;
+
+				first += std::string(k ? "; " : "") + "sheet " + std::to_string(place / cells) + " cell " + std::to_string(cell % (size_t)view.cellsX) + "," + std::to_string(cell / (size_t)view.cellsX)
+					+ " ground y " + std::to_string((long long)groundY[place]);
+			}
+
+			LogString("AvPx water surface: the field's places and the mesh: " + std::to_string(cover.places) + " places; " + std::to_string(cover.withGround)
+				+ " have ground in the mesh (a corner whose own place it is); " + std::to_string(cover.readOnly) + " are only read by a corner beside them, and "
+				+ std::to_string(cover.unnamed) + " are named by no corner: their water is held and not drawn there (0 is right for both)"
+				+ (first.empty() ? std::string() : "; the first: " + first));
+		}
+		else
+		{
+			LogString("AvPx water surface: the field's places and the mesh: not counted (the field's lists are not whole)");
+		}
 	}
 
 	LogString("AvPx water surface: the risers: " + std::to_string(risers.size()) + " steps are joined by a face between two floors' edges that lie on one another seen from above; "
