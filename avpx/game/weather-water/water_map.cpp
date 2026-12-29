@@ -950,6 +950,8 @@ namespace
 			std::string bySquare;
 			AvPxPlacesMade fromAbove;   // (rule (i) or (ii)'s, kept for its busiest cell and for the middle line's crowded cells, below)
 			bool fromAboveMade = false;
+			AvPxPlacesMade rounded;     // (the rounding's, kept for the walls' cut, below: its parts)
+			bool roundedMade = false;
 
 			for (int rule = 0; rule < 3; rule++)   // (0: rule (i); 1: rule (i) or (ii); 2: the same within rounding, water_floor_places.h ONE LINE WITHIN ROUNDING)
 			{
@@ -981,11 +983,89 @@ namespace
 					fromAbove = cut;
 					fromAboveMade = true;
 				}
+
+				if (rule == 2 && made)
+				{
+					rounded = cut;
+					roundedMade = true;
+				}
 			}
 
 			LogString("AvPx floors (counted, not yet used): the places BY THE MIDDLE LINE (today's): " + std::to_string(made.parts) + " parts, " + std::to_string(places.size()) + " places, the most in a cell "
 				+ std::to_string(made.tallestStack) + ", cells with more than one " + std::to_string(middleMore) + " (all stacked: one line), " + std::to_string(made.sheets) + " sheets (the first faces on the first)" + bySquare
 				+ "; the " + std::to_string(skyWithNoFace) + " squares the middle line gives open cells whose first face is no floor face are not among the faces cut by the square");
+
+			// THE PLACES WITH THE WALLS' CUT (water_floor_walls.h), on the rounding's parts: the level's upright faces by the 1999 game's own line (neither floor nor
+			// ceiling), not invisible, a slot each as the faces are; a door's moving face among them, said apart. Three forms, each its own line: (a2) every face over
+			// the floor cuts; (a1) only one whose foot stands on it; and (a2) with only the faces hanging 100 mm or less, so the places (a2) makes from the higher ones
+			// are seen (water_floor_places.h THE FORMS COUNTED). The work is counted before the cut and said; nothing reads any of it
+			if (roundedMade)
+			{
+				std::vector<AvPxWallFace> walls(polygons.size());
+
+				for (size_t k = 0; k < polygons.size(); k++)
+				{
+					AlienWaysPolygon const &p = polygons[k];
+
+					if (p.invisible || IsNaN(p.up) || AlienWays_KindOf(p.up) != kAlienWaysWall || p.corners < 3 || p.corners > kAlienWaysMostCorners)
+					{
+						continue;
+					}
+
+					walls[k].corners = p.corners;
+					walls[k].door = p.door != 0;
+
+					for (int i = 0; i < p.corners; i++)
+					{
+						walls[k].x[i] = (double)p.x[i];
+						walls[k].y[i] = (double)p.y[i];
+						walls[k].z[i] = (double)p.z[i];
+					}
+				}
+
+				char const *const formName[3] = { "(a2) every face over the floor cuts", "(a1) only a face whose foot stands on the floor cuts", "(a2) with only the faces hanging 100 mm or less" };
+				int const forms[3] = { kAvPxPlacesWallsEvery, kAvPxPlacesWallsFooted, kAvPxPlacesWallsHangingLittle };
+
+				for (int f = 0; f < 3; f++)
+				{
+					AvPxPlacesWalled w;
+					int64_t const from = Platform_Ticks();
+					bool const counted = AvPxPlaces_CountWithWalls(placesMap, upFaces, walls, buckets, rounded, forms[f], &w);
+					double const ms = 1000.0 * (double)(Platform_Ticks() - from) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+
+					if (!counted)
+					{
+						LogString(std::string("AvPx floors (counted, not yet used): the walls' cut, ") + formName[f] + ": not counted (the lists are not the map's)");
+						continue;
+					}
+
+					LogString(std::string("AvPx floors (counted, not yet used): the walls' cut, ") + formName[f] + ", on the rounding's parts: " + std::to_string(w.wallFaces) + " wall faces ("
+						+ std::to_string(w.doorFaces) + " of them doors', " + std::to_string(w.wallsRefused) + " with no foot); THE WORK, counted before the cut: " + std::to_string(w.feetInAll) + " cutting feet over "
+						+ std::to_string(w.piecesBefore) + " pieces, the most over one piece " + std::to_string(w.mostFeetOnAPiece) + ", at most " + std::to_string(w.work) + " parts (k x (k + 1) / 2 + 1 a piece); "
+						+ std::to_string(w.piecesAfter) + " parts made (" + std::to_string(w.partsOutOfRoom) + " out of room: 0 is right); " + std::to_string(w.places) + " places (the rounding's " + std::to_string(rounded.places.size())
+						+ "), the most in a cell " + std::to_string(w.mostInACell) + ", the cells holding 1 / 2 / 3 / 4 / 5 to 8 / 9 to 16 / over 16: " + std::to_string(w.cellsByPlaces[0]) + " / " + std::to_string(w.cellsByPlaces[1])
+						+ " / " + std::to_string(w.cellsByPlaces[2]) + " / " + std::to_string(w.cellsByPlaces[3]) + " / " + std::to_string(w.cellsByPlaces[4]) + " / " + std::to_string(w.cellsByPlaces[5]) + " / " + std::to_string(w.cellsByPlaces[6])
+						+ ", " + std::to_string(w.placesInCellsOverEight) + " places in cells of more than 8; the edges between two places of a cell " + std::to_string(w.edgesInCells) + " (with a wall on them "
+						+ std::to_string(w.edgesWithWall) + ", with a door " + std::to_string(w.edgesWithDoor) + "); the walls over a piece's floor by how far their foot hangs, at it / to 10 mm / to 100 mm / more: "
+						+ std::to_string(w.hang[0]) + " / " + std::to_string(w.hang[1]) + " / " + std::to_string(w.hang[2]) + " / " + std::to_string(w.hang[3]) + " (a wall face each, by the least it hangs: "
+						+ std::to_string(w.facesByHang[0]) + " / " + std::to_string(w.facesByHang[1]) + " / " + std::to_string(w.facesByHang[2]) + " / " + std::to_string(w.facesByHang[3]) + "); cut in " + std::to_string(ms) + " ms");
+
+					// (once: the faces a little off their floor, over a unit and no more than 100 mm, named by their foot's middle)
+					if (f == 0)
+					{
+						std::string named;
+
+						for (std::array<double, 4> const &h : w.hangingLittle)
+						{
+							named += std::string(named.empty() ? "" : "; ") + "x " + std::to_string((long long)std::lround(h[0])) + ", y " + std::to_string((long long)std::lround(h[2])) + ", z "
+								+ std::to_string((long long)std::lround(h[1])) + ": " + std::to_string(h[3]) + " mm";
+						}
+
+						LogString("AvPx floors (counted, not yet used): the wall faces whose foot hangs over a unit and no more than 100 mm over a floor: " + std::to_string(w.facesByHang[1] + w.facesByHang[2])
+							+ (w.hangingLittle.empty() ? std::string() : " (the first " + std::to_string(w.hangingLittle.size()) + ", by their foot's middle: " + named + ")"));
+					}
+				}
+			}
 
 			if (fromAboveMade && fromAbove.busiestCell >= 0)
 			{

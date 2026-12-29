@@ -140,6 +140,31 @@ int main()
 		Check(Near(AvPxWalls_OpenAlong(0, 500, 1000, 500, 0, 1000, { Foot(0, 501.41, 1000, 501.41) }), 0.0, 1e-9), "1.41 mm off: it stands on all of it");
 	}
 
+	printf("a piece that is no piece, and a cut that runs out of room\n");
+	{
+		AvPxWallPiece tooMany = Square(0, 0, 1000, 1000), left, right;
+		double ax = 0.0, az = 0.0, bx = 0.0, bz = 0.0;
+		bool ranOut = true;
+
+		tooMany.n = kAvPxWallPieceCorners + 1;
+		Check(!AvPxWalls_CutByLine(tooMany, 0, 500, 1000, 500, &left, &right, &ranOut) && left.n == tooMany.n && right.n == 0 && !ranOut && !AvPxWalls_FootInPiece(Foot(-500, 500, 1500, 500), tooMany, &ax, &az, &bx, &bz),
+			"a piece said to have more corners than a piece holds: no piece, neither cut nor crossed, given back as it came");
+
+		// a piece of 24 corners round a circle, its first corner cut off: the larger part would need 25
+		AvPxWallPiece round;
+
+		round.n = kAvPxWallPieceCorners;
+
+		for (int k = 0; k < round.n; k++)
+		{
+			round.x[k] = 1000.0 * cos(6.283185307179586 * k / round.n);
+			round.z[k] = 1000.0 * sin(6.283185307179586 * k / round.n);
+		}
+
+		Check(AvPxWalls_CutByLine(round, 990, -1000, 990, 1000, &left, &right, &ranOut) && ranOut, "a piece of 24 corners with one corner cut off: the larger part runs out of room, and says so");
+		Check(AvPxWalls_CutByLine(Square(0, 0, 1000, 1000), 0, 500, 1000, 500, &left, &right, &ranOut) && !ranOut, "a square cut in two: no part runs out of room");
+	}
+
 	printf("how far a foot hangs\n");
 	{
 		Check(Near(AvPxWalls_Hangs(Foot(0, 0, 1000, 0, -5.0), 500, 0, 0.0), 5.0, 1e-9) && Near(AvPxWalls_Hangs(Foot(0, 0, 1000, 0, 20.0), 500, 0, 0.0), -20.0, 1e-9),

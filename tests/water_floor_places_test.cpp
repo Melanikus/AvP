@@ -415,6 +415,130 @@ int main()
 		Check(AvPxPlaces_OneLineWithinRounding(a, inSpace, 0.0) && !AvPxPlaces_OneLineWithinRounding(a, overInSpace, 0.0), "in space (no step allowed seen from above): 1 mm across and 1 mm up (1.414 in space) joins; 1.3 and 1.3 (1.84) does not");
 	}
 
+	printf("the places with the walls' cut (water_floor_walls.h): the rows of the design's second piece\n");
+	{
+		// a level of floors and walls, a slot each in one list as the game's polygons are (a floor's slot has no wall, a wall's no floor), and each cell's list
+		// of the slots whose box covers it
+		struct Walled
+		{
+			Level level;
+			std::vector<AvPxWallFace> walls;
+		};
+
+		auto const wall = [](std::vector<double> const &corners, bool door)
+		{
+			AvPxWallFace w;
+
+			w.corners = (int)(corners.size() / 3);
+			w.door = door;
+
+			for (int k = 0; k < w.corners && k < kAvPxWallCorners; k++)
+			{
+				w.x[k] = corners[(size_t)k * 3];
+				w.y[k] = corners[(size_t)k * 3 + 1];
+				w.z[k] = corners[(size_t)k * 3 + 2];
+			}
+
+			return w;
+		};
+		// an upright wall from (xa, za) to (xb, zb), its foot at y foot and its top at y top (y down)
+		auto const upright = [&](double xa, double za, double xb, double zb, double foot, double top, bool door = false)
+		{
+			return wall({ xa, foot, za, xb, foot, zb, xb, top, zb, xa, top, za }, door);
+		};
+		auto const make = [](int cellsX, int cellsZ, std::vector<AvPxPlacesFace> const &floors, std::vector<AvPxWallFace> const &walls)
+		{
+			Walled w;
+			std::vector<AvPxPlacesFace> faces = floors;
+			std::vector<AvPxPlacesFace> boxes = floors;   // (the near lists: a wall's slot listed by its own box)
+
+			for (AvPxWallFace const &wf : walls)
+			{
+				AvPxPlacesFace box;
+
+				box.corners = wf.corners;
+
+				for (int k = 0; k < wf.corners; k++)
+				{
+					box.x[k] = wf.x[k];
+					box.y[k] = wf.y[k];
+					box.z[k] = wf.z[k];
+				}
+
+				faces.push_back(AvPxPlacesFace());
+				boxes.push_back(box);
+			}
+
+			Level const listed = Make(cellsX, cellsZ, boxes);
+
+			w.level = listed;
+			w.level.faces = faces;
+			w.walls.assign(floors.size(), AvPxWallFace());
+			w.walls.insert(w.walls.end(), walls.begin(), walls.end());
+			return w;
+		};
+		auto const cut = [](Walled const &w, int form)
+		{
+			AvPxPlacesMade base;
+			AvPxPlacesWalled walled;
+			bool const ok = AvPxPlaces_Make(w.level.map, w.level.faces, w.level.nearFaces, true, &base, true) && AvPxPlaces_CountWithWalls(w.level.map, w.level.faces, w.walls, w.level.nearFaces, base, form, &walled);
+
+			Check(ok, std::string("  (counted with the walls, form ") + (form == kAvPxPlacesWallsFooted ? "a1)" : (form == kAvPxPlacesWallsEvery ? "a2)" : "a2 up to 100 mm)")));
+			return walled;
+		};
+
+		// 5. a wall at 45 degrees through six cells, one floor under it: two places in each cell it crosses, the wall on the edge between them, whole
+		Walled const diagonal = make(6, 6, { Flat(0, 0, 6000, 6000, 0) }, { upright(0, 0, 6000, 6000, 0, -3000) });
+
+		for (int form = 0; form < 2; form++)
+		{
+			AvPxPlacesWalled const w = cut(diagonal, form == 1);
+
+			Check(w.places == 42 && w.cellsByPlaces[0] == 30 && w.cellsByPlaces[1] == 6 && w.edgesInCells == 6 && w.edgesWithWall == 6,
+				std::string("5. a wall at 45 degrees through six cells: two places in each of the six, the wall on the one edge between them, 42 places in all (form ") + (form ? "a1)" : "a2)"));
+		}
+
+		// the same wall one degree off the grid, across one row of six cells
+		Walled const slant = make(6, 6, { Flat(0, 0, 6000, 6000, 0) }, { upright(0, 2500, 6000, 2605, 0, -3000) });
+		AvPxPlacesWalled const slanted = cut(slant, false);
+		Check(slanted.places == 42 && slanted.cellsByPlaces[1] == 6 && slanted.edgesWithWall == 6, "5. the same wall one degree off the grid: two places in each of the six cells it crosses");
+
+		// 6. a wall that ends in the middle of a floor: one place (the halves meet past its end)
+		AvPxPlacesWalled const ends = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 500, 500, 0, -3000) }), false);
+		Check(ends.places == 1 && ends.piecesBefore == 1 && ends.piecesAfter == 2 && ends.feetInAll == 1, "6. a wall that ends in the middle of a floor: cut in two, one place (the water goes round its end)");
+
+		// 7. a doorway with a lintel over it: two places, the gap an edge with the lintel over it, both forms
+		Walled const doorway = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 400, 500, 0, -3000), upright(600, 500, 1000, 500, 0, -3000), upright(400, 500, 600, 500, -2000, -3000) });
+		AvPxPlacesWalled const doorA2 = cut(doorway, false), doorA1 = cut(doorway, true);
+		Check(doorA2.places == 2 && doorA1.places == 2 && doorA2.edgesWithWall == 1 && doorA1.edgesWithWall == 1, "7. a doorway with a lintel: two places in both forms, the one edge between them with walls on it");
+
+		// 7. a kerb 100 mm high across a floor: two places
+		AvPxPlacesWalled const kerb = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 1000, 500, 0, -100) }), true);
+		Check(kerb.places == 2 && kerb.hang[0] == 1, "7. a kerb 100 mm high across a floor: two places (its foot on the floor)");
+
+		// 7. a wall hung 5 mm over the floor along its whole length: two places under a2, one under a1
+		Walled const hung = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 1000, 500, -5, -3000) });
+		AvPxPlacesWalled const hungA2 = cut(hung, false), hungA1 = cut(hung, true);
+		Check(hungA2.places == 2 && hungA1.places == 1 && hungA2.hang[1] == 1, "7. a wall hung 5 mm over the floor: two places under a2 (a lintel over a 5 mm opening), one under a1 (it cuts nothing); its foot counted 5 mm up");
+
+		// 7. a door: its face cuts as a wall's does, so the places are the same whether it is open or shut (its face is the same face)
+		AvPxPlacesWalled const door = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 1000, 500, 0, -3000, true) }), false);
+		Check(door.places == 2 && door.doorFaces == 1 && door.edgesWithDoor == 1 && door.wallFaces == 1, "7. a door across a floor: two places as a wall makes, the door counted apart, the edge with a door on it");
+
+		// THE PRICE OF (a2): a beam whose foot hangs 500 mm over the floor parts it only under (a2); a wall hung 5 mm parts it under (a2) and (a2) up to 100 mm,
+		// and is named among the faces a little off their floor
+		Walled const beam = make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 500, 1000, 500, -500, -800) });
+		AvPxPlacesWalled const beamA2 = cut(beam, kAvPxPlacesWallsEvery), beamLittle = cut(beam, kAvPxPlacesWallsHangingLittle), beamA1 = cut(beam, kAvPxPlacesWallsFooted);
+		Check(beamA2.places == 2 && beamLittle.places == 1 && beamA1.places == 1 && beamA2.facesByHang[3] == 1 && beamA2.hangingLittle.empty(), "a beam hanging 500 mm: two places under a2 alone (its price), one under a2 up to 100 mm and under a1");
+		AvPxPlacesWalled const hungLittle = cut(hung, kAvPxPlacesWallsHangingLittle);
+		Check(hungLittle.places == 2 && hungLittle.facesByHang[1] == 1 && hungLittle.hangingLittle.size() == 1 && Near(hungLittle.hangingLittle[0][3], 5.0, 1e-9) && hungLittle.partsOutOfRoom == 0,
+			"the wall hung 5 mm: two places under a2 up to 100 mm, named among the faces a little off their floor (5 mm), no part out of room");
+
+		// THE WORK, COUNTED FIRST: three walls across one cell, each over the floor
+		AvPxPlacesWalled const three = cut(make(1, 1, { Flat(0, 0, 1000, 1000, 0) }, { upright(0, 250, 1000, 250, 0, -3000), upright(0, 500, 1000, 500, 0, -3000), upright(0, 750, 1000, 750, 0, -3000) }), false);
+		Check(three.feetInAll == 3 && three.mostFeetOnAPiece == 3 && three.work == 7 && three.piecesAfter == 4 && three.places == 4, "the work counted first: three feet on one piece, at most 3 x 4 / 2 + 1 = 7 parts; 4 made, 4 places");
+	}
+
 	printf("what is not a map\n");
 	{
 		AvPxPlacesMade made;

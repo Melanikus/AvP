@@ -43,7 +43,7 @@
 int const kAvPxWallCorners = 8;                     // a face's corners at most (the level's own polygons hold eight)
 int const kAvPxWallPieceCorners = 24;               // a convex piece cut by a line gains at most one corner: room for the places' 12 and every cut after them
 double const kAvPxWallOnTheFloor = 1.0;             // mm: a foot at or under the floor to the level's unit stands on it (a1)
-double const kAvPxWallAlongEdge = 1.4143;           // mm: the root of 2, the places' rounding seen from above (water_floor_places.h kAvPxPlacesRoundingFromAbove)
+constexpr double kAvPxWallAlongEdge = 1.4143;          // mm: the root of 2, the places' rounding seen from above (water_floor_places.h kAvPxPlacesRoundingFromAbove)
 
 // AN UPRIGHT FACE OF THE LEVEL: its corners (whole mm; y grows down), and whether it is a door's moving face
 struct AvPxWallFace
@@ -54,7 +54,9 @@ struct AvPxWallFace
 };
 
 // ITS FOOT: the segment of its lowest edge seen from above, from (x0, z0) to (x1, z1), the heights of the foot's two ends, and the face's top (its highest
-// corner: the smallest y)
+// corner: the smallest y). THE TOP IS THE HIGHEST CORNER, NOT THE TOP OVER EACH STRETCH: for one triangle of a wall cut corner to corner, or a wall under a
+// stair, it stands higher than the face does over most of its foot. The count asks only "is the top over the floor"; a way handed on with its wall's top
+// must take the top that stands for certain over that stretch, not this one
 struct AvPxWallFoot
 {
 	double x0 = 0.0, z0 = 0.0, y0 = 0.0, x1 = 0.0, z1 = 0.0, y1 = 0.0;
@@ -129,9 +131,9 @@ inline double AvPxWalls_FootHeightAt(AvPxWallFoot const &foot, double x, double 
 // (*ax, *az) and (*bx, *bz). The piece is convex
 inline bool AvPxWalls_FootInPiece(AvPxWallFoot const &foot, AvPxWallPiece const &p, double *ax, double *az, double *bx, double *bz)
 {
-	if (p.n < 3)
+	if (p.n < 3 || p.n > kAvPxWallPieceCorners)
 	{
-		return false;
+		return false;   // (no piece: fewer than three corners, or more than a piece holds)
 	}
 
 	double turn = 0.0;
@@ -191,9 +193,22 @@ inline bool AvPxWalls_FootInPiece(AvPxWallFoot const &foot, AvPxWallPiece const 
 }
 
 // A CONVEX PIECE CUT BY THE WHOLE LINE through (x0, z0) and (x1, z1): the part on each side (each convex). False, and the piece given back whole as `left`,
-// when the line leaves all of it on one side (or touches it only along a side or at a corner)
-inline bool AvPxWalls_CutByLine(AvPxWallPiece const &p, double x0, double z0, double x1, double z1, AvPxWallPiece *left, AvPxWallPiece *right)
+// when the line leaves all of it on one side (or touches it only along a side or at a corner), or it is no piece (fewer than three corners, more than a
+// piece holds). *ranOut: a part would have had more corners than a piece holds, and the last were dropped (the part is the wrong shape: the caller counts it)
+inline bool AvPxWalls_CutByLine(AvPxWallPiece const &p, double x0, double z0, double x1, double z1, AvPxWallPiece *left, AvPxWallPiece *right, bool *ranOut = nullptr)
 {
+	if (ranOut)
+	{
+		*ranOut = false;
+	}
+
+	if (p.n < 3 || p.n > kAvPxWallPieceCorners)
+	{
+		*left = p;
+		right->n = 0;
+		return false;
+	}
+
 	double const dx = x1 - x0, dz = z1 - z0;
 	double side[kAvPxWallPieceCorners];
 	bool anyLeft = false, anyRight = false;
@@ -219,14 +234,21 @@ inline bool AvPxWalls_CutByLine(AvPxWallPiece const &p, double x0, double z0, do
 	{
 		int const j = (k + 1) % p.n;
 
-		if (side[k] >= 0.0 && left->n < kAvPxWallPieceCorners)
+		bool const toLeft = side[k] >= 0.0, toRight = side[k] <= 0.0;
+
+		if (ranOut && ((toLeft && left->n >= kAvPxWallPieceCorners) || (toRight && right->n >= kAvPxWallPieceCorners)))
+		{
+			*ranOut = true;
+		}
+
+		if (toLeft && left->n < kAvPxWallPieceCorners)
 		{
 			left->x[left->n] = p.x[k];
 			left->z[left->n] = p.z[k];
 			left->n++;
 		}
 
-		if (side[k] <= 0.0 && right->n < kAvPxWallPieceCorners)
+		if (toRight && right->n < kAvPxWallPieceCorners)
 		{
 			right->x[right->n] = p.x[k];
 			right->z[right->n] = p.z[k];
@@ -237,6 +259,11 @@ inline bool AvPxWalls_CutByLine(AvPxWallPiece const &p, double x0, double z0, do
 		{
 			double const t = side[k] / (side[k] - side[j]);
 			double const cx = p.x[k] + t * (p.x[j] - p.x[k]), cz = p.z[k] + t * (p.z[j] - p.z[k]);
+
+			if (ranOut && (left->n >= kAvPxWallPieceCorners || right->n >= kAvPxWallPieceCorners))
+			{
+				*ranOut = true;
+			}
 
 			if (left->n < kAvPxWallPieceCorners)
 			{
@@ -294,16 +321,16 @@ inline double AvPxWalls_OpenAlong(double ax, double az, double bx, double bz, do
 		}
 
 		// both ends of that shared stretch within the rounding of the foot's line
-		bool near = true;
+		bool onItsLine = true;   // (not "near": the Windows headers make that word nothing)
 
-		for (int k = 0; k < 2 && near; k++)
+		for (int k = 0; k < 2 && onItsLine; k++)
 		{
 			double const s = k == 0 ? lo : hi, px = ax + s * ux - f.x0, pz = az + s * uz - f.z0;
 
-			near = fabs(px * fz - pz * fx) / flen <= kAvPxWallAlongEdge;
+			onItsLine = fabs(px * fz - pz * fx) / flen <= kAvPxWallAlongEdge;
 		}
 
-		if (near)
+		if (onItsLine)
 		{
 			blocked.push_back(std::make_pair(lo, hi));
 
