@@ -277,6 +277,19 @@ static void TestBadPlans()
 	// Drake's MUST 1 on f3b96f12: class= and listplace= start a skirmish, which the game plays as a network game (AvP.Network = I_Host), so it saves none
 	Refused("-hudson level=invasion frames=5 gun=1 class=shotgun save=5", kHudsonRefusedSaveInASkirmish);
 	Refused("-hudson level=a frames=1 listplace=13 save=5", kHudsonRefusedSaveInASkirmish);
+	// loadatstart= (added 2026-12-29): the save an EARLIER run made is loaded at the first frame; only yes, once, alone of the other saves and loads, and in single player
+	Refused("-hudson level=a frames=1 loadatstart=no", kHudsonRefusedLoadAtStartNotYes);
+	Refused("-hudson level=a frames=1 loadatstart=1", kHudsonRefusedLoadAtStartNotYes);
+	Refused("-hudson level=a frames=1 loadatstart=", kHudsonRefusedLoadAtStartNotYes);
+	Refused("-hudson level=a frames=1 loadatstart=yes loadatstart=yes", kHudsonRefusedAskedTwice);
+	Refused("-hudson level=a frames=1 save=5 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=a frames=1 loadat=9 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=a frames=1 save=5 loadat=9 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=a frames=1 save=5 loadat=9 saveafterload=5 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=a frames=1 restartat=5 loadatstart=yes", kHudsonRefusedLoadAtStartWithOtherSave);
+	Refused("-hudson level=invasion frames=5 machine=shared net=host loadatstart=yes", kHudsonRefusedLoadAtStartInAGame);
+	Refused("-hudson level=invasion frames=5 gun=1 class=shotgun loadatstart=yes", kHudsonRefusedLoadAtStartInAGame);
+	Refused("-hudson level=a frames=1 listplace=13 loadatstart=yes", kHudsonRefusedLoadAtStartInAGame);
 	Refused("-hudson level=a frames=1 levelfilms=no", kHudsonRefusedLevelFilmsNotYes);
 	Refused("-hudson level=a frames=1 levelfilms=yes levelfilms=yes", kHudsonRefusedAskedTwice);
 	Refused("-hudson level=a frames=1 levelfilms=yes filmskip=0", kHudsonRefusedFilmSkipNotANumber);
@@ -576,6 +589,9 @@ static void TestBadPlans()
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 loadat=9 saveafterload=5", &plan) == 0 && plan.saveAfterLoadSeconds == 5,
 			"saveafterload= goes with save= and loadat=, and is read");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5 loadat=9", &plan) == 0 && plan.saveAfterLoadSeconds == 0, "without saveafterload= there is no second save");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 loadatstart=yes", &plan) == 0 && plan.loadAtStart && plan.loadAtSeconds == 0 && plan.saveAtSeconds == 0, "loadatstart=yes is read, alone: no seconds of its own");
+		Check(HudsonPlan_Read("-hudson level=a frames=1 custommap=My_map mapstarts=any loadatstart=yes", &plan) == 0 && plan.loadAtStart, "loadatstart=yes goes with a custom map");
+		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && !plan.loadAtStart, "a run loads nothing at its start unless asked");
 		// save= (Frost 2026-11-23, Bishop 2's card for #294's Hudson round): the game saved as the console's QUICKSAVE saves it, that many seconds in
 		Check(HudsonPlan_Read("-hudson level=a frames=1", &plan) == 0 && plan.saveAtSeconds == 0, "a run saves nothing unless asked");
 		Check(HudsonPlan_Read("-hudson level=a frames=1 save=5", &plan) == 0 && plan.saveAtSeconds == 5, "save= is read");
@@ -1842,6 +1858,27 @@ static void TestTheRealGame()
 		Check(Has(slotFileCode, "if (*letter == '\\\\' || *letter == '/')\n\t\t{\n\t\t\tlastPart = letter + 1;"), "SOURCE: the save's name in the result is what comes after the last \\ or /");
 		Check(Has(watchCode, "static const char *saveSaid = \"not-yet\";") && !Has(watchCode, "not-asked"), "SOURCE: a run that ends before save='s time says not-yet");
 		Check(Has(ReadSourceFile("tools/hudson/run-hudson.ps1"), "not-yet"), "SOURCE: and -SaveAt's help lists it");
+		// loadatstart= (added 2026-12-29): the load of the first slot is asked at the run's first call, with no seconds to wait, by the same stages and the same load= answer as loadat=
+		{
+			std::string const hudson = ReadSourceFile("avpx/testing/hudson/hudson.cpp");
+			std::string::size_type const from = hudson.find("static void LoadIfItIsTime()");
+			std::string::size_type const to = from == std::string::npos ? std::string::npos : hudson.find("\n}", from);
+			std::string const loadCode = to == std::string::npos ? std::string() : hudson.substr(from, to - from);
+
+			Check(!loadCode.empty() && Has(loadCode, "if ((plan.loadAtSeconds == 0 && !plan.loadAtStart) || stage == 2)"), "SOURCE: LoadIfItIsTime works for loadatstart= as for loadat=");
+			Check(Has(loadCode, "if (!plan.loadAtStart && now - started < (DWORD)plan.loadAtSeconds * 1000)"), "SOURCE: and waits for no seconds when it is loadatstart=");
+			Check(Has(loadCode, "(loadatstart=)"), "SOURCE: and its log line says which word asked");
+			Check(Has(hudson, "if (plan.loadAtSeconds != 0 || plan.loadAtStart)\n\t\t{\n\t\t\tfprintf(file, \"load=%s\\n\", loadSaid);"), "SOURCE: the result says load= for loadatstart= too");
+			std::string const script = ReadSourceFile("tools/hudson/run-hudson.ps1");
+			std::string::size_type const clear = script.find("$refusal = Clear-HudsonRunFolder $folder");
+			std::string::size_type const copy = script.find("Copy-Item -LiteralPath $LoadSaveFile");
+			std::string::size_type const start = script.find("$arguments += \" loadatstart=yes\"");
+
+			Check(Has(script, "[string]$LoadSaveFile = ''"), "SOURCE: run-hudson.ps1 takes -LoadSaveFile");
+			Check(clear != std::string::npos && copy != std::string::npos && clear < copy, "SOURCE: and copies the save in AFTER the run folder is cleared");
+			Check(start != std::string::npos && Has(script, "if ($LoadSaveFile) { $arguments += \" loadatstart=yes\" }"), "SOURCE: and puts the word on the command line only through -LoadSaveFile");
+			Check(Has(script, "-LoadSaveFile takes a plain file") && Has(script, "-LoadSaveFile can't go with"), "SOURCE: and refuses a link, a folder, a wrong name, and the other save and load words");
+		}
 		// saveafterload= (added 2026-12-22): looked at every frame after loadat=; a second save into the SECOND slot, its own file, never over save='s; only after a
 		// load that ended well; its file looked at as save='s is; the result says what came of it; the script asks for it and keeps its file with the run
 		std::string const afterCode = Between(watchCode, "static void SaveAfterLoadIfItIsTime()", "\n}\n");

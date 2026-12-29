@@ -301,6 +301,9 @@ struct HudsonPlan
 	int loadAtSeconds;    // loadat=: this many seconds in, once in the run, the save save= made is loaded as the console's QUICKLOAD loads it (after
 	                      // save='s time, up to 3600), for trying a save's round trip, a custom map's included (AvP #419; added 2026-12-08 for the
 	                      // AvP port). 0: nothing is loaded
+	bool loadAtStart;     // loadatstart=yes: at the run's first frame, the save an EARLIER run made (in the first slot, put there by run-hudson's -LoadSaveFile) is loaded as the menu's Load
+	                      // loads it (hudson.cpp, LoadIfItIsTime; added 2026-12-29 for the AvP port, so a run can show what a load made from a fresh start brings back). Single player only; it
+	                      // can't go with save=, loadat=, saveafterload= or restartat=. false: no load at the start
 	int saveAfterLoadSeconds; // saveafterload=: this many seconds after loadat='s load has ended, once in the run, a second save, into the second slot (a file of its
 	                      // own, never over save='s), so the state a load made can be read (1 to 3600; needs loadat=; added 2026-12-22 for the AvP port, saves
 	                      // everywhere). 0: no second save
@@ -799,6 +802,12 @@ extern const char *const kHudsonRefusedRestartAtNotANumber;
 extern const char *const kHudsonRefusedRestartAtInANetGame;
 // The words a run is refused with: "save= saves a single-player game: class= and listplace= start a skirmish, which the game plays as a network game of one (InitAVPNetGameForHost) and saves none in"
 extern const char *const kHudsonRefusedSaveInASkirmish;
+// The words a run is refused with: "loadatstart= can only be yes"
+extern const char *const kHudsonRefusedLoadAtStartNotYes;
+// The words a run is refused with: loadatstart= with save=, loadat=, saveafterload= or restartat=
+extern const char *const kHudsonRefusedLoadAtStartWithOtherSave;
+// The words a run is refused with: loadatstart= in a network game or a skirmish
+extern const char *const kHudsonRefusedLoadAtStartInAGame;
 // The words a run is refused with: "levelfilms= can only be yes"
 extern const char *const kHudsonRefusedLevelFilmsNotYes;
 // The words a run is refused with: "screen= is second, main or away"
