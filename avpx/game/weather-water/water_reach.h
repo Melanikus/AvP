@@ -52,14 +52,119 @@ struct AvPxReachMade
 // them more than once. False (and nothing reached) only when there is nowhere to put the answer, or more places or ways than a 32-bit number names
 inline bool AvPxReach_Walk(size_t placeCount, std::vector<AvPxPairsWay> const &ways, std::vector<int32_t> const &seeds, AvPxReachMade *made)
 {
-	(void)placeCount; (void)ways; (void)seeds;
-
-	if (made)
+	if (!made)
 	{
-		*made = AvPxReachMade();
+		return false;
 	}
 
-	return false;   // (not written yet: the rows come first)
+	*made = AvPxReachMade();
+
+	if (placeCount > (size_t)INT32_MAX || ways.size() > (size_t)INT32_MAX)
+	{
+		return false;
+	}
+
+	// THE STEPS OUT OF EACH PLACE: for each way, a step from each end that can send over it, to the other end. Counted first for each place, then laid:
+	// stepTo[stepFrom[p] .. stepFrom[p + 1]) are the places p passes to, and stepBoth says of each whether BOTH ends can send over its way. The ways are
+	// asked here, once: one that names no place of the count, or one place twice, gives no step and is counted
+	std::vector<size_t> stepFrom(placeCount + 1u, 0);
+
+	for (AvPxPairsWay const &way : ways)
+	{
+		if (way.a < 0 || way.b < 0 || (size_t)way.a >= placeCount || (size_t)way.b >= placeCount || way.a == way.b)
+		{
+			made->waysRefused++;
+			continue;
+		}
+
+		stepFrom[(size_t)way.a + 1u] += way.fromA ? 1u : 0u;
+		stepFrom[(size_t)way.b + 1u] += way.fromB ? 1u : 0u;
+		made->oneWayWays += (way.fromA != 0) != (way.fromB != 0) ? 1 : 0;
+	}
+
+	for (size_t p = 0; p < placeCount; p++)
+	{
+		stepFrom[p + 1u] += stepFrom[p];
+	}
+
+	std::vector<int32_t> stepTo(stepFrom[placeCount]);
+	std::vector<uint8_t> stepBoth(stepFrom[placeCount], 0);
+
+	{
+		std::vector<size_t> next(stepFrom.begin(), stepFrom.end() - 1);
+
+		for (AvPxPairsWay const &way : ways)
+		{
+			if (way.a < 0 || way.b < 0 || (size_t)way.a >= placeCount || (size_t)way.b >= placeCount || way.a == way.b)
+			{
+				continue;
+			}
+
+			uint8_t const both = (way.fromA && way.fromB) ? 1 : 0;
+
+			if (way.fromA && next[(size_t)way.a] < stepFrom[(size_t)way.a + 1u])
+			{
+				stepBoth[next[(size_t)way.a]] = both;
+				stepTo[next[(size_t)way.a]++] = way.b;
+			}
+
+			if (way.fromB && next[(size_t)way.b] < stepFrom[(size_t)way.b + 1u])
+			{
+				stepBoth[next[(size_t)way.b]] = both;
+				stepTo[next[(size_t)way.b]++] = way.a;
+			}
+		}
+	}
+
+	// TWO WALKS from the same seeds: the rule's (every step), and the second for the count (only steps over ways both ends can send over). A place goes
+	// on a walk's list once, when it is first reached, so the list is never longer than the places
+	std::vector<uint8_t> byBoth(placeCount, 0);
+	std::vector<int32_t> list;
+	long long reachedByBoth = 0;
+
+	made->reached.assign(placeCount, 0);
+	list.reserve(placeCount);
+
+	for (int walk = 0; walk < 2; walk++)
+	{
+		std::vector<uint8_t> &reached = walk == 0 ? made->reached : byBoth;
+
+		list.clear();
+
+		for (int32_t const seed : seeds)
+		{
+			if (seed < 0 || (size_t)seed >= placeCount)
+			{
+				made->seedsRefused += walk == 0 ? 1 : 0;
+			}
+			else if (!reached[(size_t)seed])
+			{
+				reached[(size_t)seed] = 1;
+				list.push_back(seed);
+			}
+		}
+
+		for (size_t at = 0; at < list.size(); at++)
+		{
+			size_t const p = (size_t)list[at];
+
+			for (size_t s = stepFrom[p]; s < stepFrom[p + 1u]; s++)
+			{
+				size_t const q = (size_t)stepTo[s];
+
+				if ((walk == 0 || stepBoth[s]) && q < placeCount && !reached[q])
+				{
+					reached[q] = 1;
+					list.push_back((int32_t)q);
+				}
+			}
+		}
+
+		(walk == 0 ? made->reachedCount : reachedByBoth) = (long long)list.size();
+	}
+
+	made->onlyOverOneWayWays = made->reachedCount - reachedByBoth;   // (the second walk's places are all the first's: it takes fewer steps from the same seeds)
+	return true;
 }
 
 #endif

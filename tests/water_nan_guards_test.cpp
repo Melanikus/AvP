@@ -92,6 +92,7 @@ int main()
 		{ "avpx/game/weather-water/water_corner_places.h", {} },
 		{ "avpx/game/weather-water/water_floor_sheets.h", {} },
 		{ "avpx/game/weather-water/water_pairs.h", {} },
+		{ "avpx/game/weather-water/water_reach.h", {} },
 		{ "avpx/game/weather-water/water_cover_area.h", {} },
 		{ "avpx/game/weather-water/rock_bodies.h", {} },
 		{ "avpx/game/weather-water/water_film.h", { "flowMm2", "fallMm", "roughness", "speedCapMms", "hasWall", "cellMm", "stepSeconds" } },
