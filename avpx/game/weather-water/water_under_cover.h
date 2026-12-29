@@ -973,8 +973,8 @@ struct AvPxPlaceAsk
 	bool backsCount = false;
 };
 
-// THE ASK OF A BODY IN THE WATER, ONE FOR EVERY READER OF WHERE A BODY STANDS: the eye's (underwater_view.cpp: the look under the water) and the player's feet's (avpx_weather_buildup.cpp: the
-// sheet the waves lie on), so the two never read the water round a body by two rules. 50 mm of slack: the ground's own unevenness inside a cell, NOT a reader's reach (where a ceiling is one
+// THE ASK OF A BODY IN THE WATER, for where a body STANDS: the player's feet's (avpx_weather_buildup.cpp: the sheet the waves lie on). The eye asks with its own, the same but with no
+// slack (AvPxPlaceAsk_OfAnEye, below, says why). 50 mm of slack: the ground's own unevenness inside a cell, NOT a reader's reach (where a ceiling is one
 // polygon thick the roof's top and the room's ceiling are one plane, and with the reach, 300 mm, an eye at the top of a room flooded to its ceiling was handed the roof's back and read dry);
 // a body under every floor is in the lowest one's water; a ceiling's back is passed over (what reaches one drains away, card_material.h)
 inline AvPxPlaceAsk AvPxPlaceAsk_OfABody()
@@ -984,6 +984,22 @@ inline AvPxPlaceAsk AvPxPlaceAsk_OfABody()
 	ask.slack = 50.0;
 	ask.underAllTakesLowest = true;
 	ask.backsCount = false;
+	return ask;
+}
+
+// THE EYE'S OWN ASK (underwater_view.cpp: the look under the water): the body's, but NO SLACK. The slack is a floor's unevenness under the FEET; an eye is never within
+// it of a floor it stands on (a body's eye is a third of a metre and more over its floor), so for an eye the slack only ever decided one case, and decided it wrong: an
+// eye under a ceiling that is one face with the roof over it, within 50 mm of it, was handed the roof's water (run 12-29, an alien held on a hall's ceiling:
+// the eye 20 mm under the roof's plane read sheet 0, the roof's; 95 mm under, sheet 1, the hall's). With no slack an eye under a floor's height at all is under it, and goes
+// on to the floor below: the room's water. Under every floor the lowest, and a ceiling's back passed over, as the body's.
+// KNOWN, said: a floor's height is ONE PER CELL (AvPxBuildUp_WaterSheetAt: where the line down the cell's middle met it), not its plane at the eye. Under a flat ceiling that is exact. Under
+// a sloped one that is one face with the roof, an eye just under the face, in the part of the cell where the face stands higher than at the middle, still reads the roof: by up to
+// the slope across half a cell's diagonal (the 50 mm missed more). The plane at the eye, from the cell's own facing (water_map.cpp, faceX/faceY/faceZ), would make it exact
+inline AvPxPlaceAsk AvPxPlaceAsk_OfAnEye()
+{
+	AvPxPlaceAsk ask = AvPxPlaceAsk_OfABody();
+
+	ask.slack = 0.0;
 	return ask;
 }
 

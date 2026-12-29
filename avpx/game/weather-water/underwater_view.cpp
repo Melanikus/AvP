@@ -948,17 +948,18 @@ void Underwater_Draw(IDirect3DTexture9 *depthPicture, bool gunDrawn)
 	bool const measuredView = AvPxSnowAlphaTest_On() || (AvPxCardView_Mode() != kAvPxCardViewNormal && AvPxCardView_Mode() != kAvPxCardViewOnPicture);   // (the on-picture view is the real picture: the look stays)
 	// THE SHEET THE EYE IS IN: an eye that lies under its
 	// cell's first ground at all, where the cell has a ground under cover, is in the room under it, and the water round it is the second sheet's: an eye is never
-	// under a ground it stands on. The margin is the ground's own unevenness inside a cell (ours, 50 mm), NOT the reader's reach: a ceiling here is one polygon
-	// thick, the roof's top and the room's ceiling in one plane, so with the reach (300 mm) an eye in the top of a room flooded to its ceiling was handed the
-	// roof's back and read dry.
+	// under a ground it stands on. NO MARGIN: the ground's own unevenness (the body's 50 mm) is under the feet, never the eye; and never the reader's reach: a ceiling
+	// here is one polygon thick, the roof's top and the room's ceiling in one plane, so with the reach (300 mm) an eye in the top of a room flooded to its ceiling was
+	// handed the roof's back and read dry.
 	// KNOWN, said: (1) the sheet is picked once a frame by the eye's cell, the level per pixel. For the frames the eye stands outside within the slice's reach
 	// of a doorway, the pixels over the room's side read the outside level flat where the drawn surface is the join's ramp: off by at most the ramp's fall that
 	// far in (tens of mm), on part of the screen. Picking per pixel would need both sheets' pictures here. (2) On two sheets a floor under cover that is on
 	// neither (a third floor) asks the first sheet and reads dry; with a sheet a floor the eye's own floor answers.
-	// The one rule (water_under_cover.h AvPxUnderCover_SheetOfAPlace) asked with the ask of a body in the water, the waves' too (AvPxPlaceAsk_OfABody: 50 mm of slack, an eye under
-	// every floor in the lowest one's water, and a ceiling's back passed over: an eye at the top of a room flooded to its ceiling is in the room's water, not the roof's back read dry; an
+	// The one rule (water_under_cover.h AvPxUnderCover_SheetOfAPlace) asked with the EYE'S OWN ask (AvPxPlaceAsk_OfAnEye: the body's with NO slack, so an eye under a floor's height at all
+	// is under it, the height one per cell, as it says: an eye just under a ceiling that is one face with the roof is in the room's water, not the roof's; an eye under every floor in the lowest one's water, and a ceiling's
+	// back passed over: an eye at the top of a room flooded to its ceiling is in the room's water, not the roof's back read dry; an
 	// eye over a back's undrawn water is in the room's under it, which stands under the roof, so not under water). A sheet that is none (-1): the first sheet's (CardWaterPictures)
-	int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], AvPxPlaceAsk_OfABody());
+	int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], AvPxPlaceAsk_OfAnEye());
 
 	// THE EYE'S SHEET, SAID WHEN IT CHANGES (a developer's line, for the runs that compare the look before and after a change to the sheet of a place): the sheet the
 	// eye's cell gives (-1: none, read as the first sheet's), with the eye's place, the first kMostEyeSheetLines times it changes in a run

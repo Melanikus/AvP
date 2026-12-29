@@ -566,10 +566,14 @@ int main()
 
 		Check(buildUp.find("int const sheetHere = AvPxBuildUp_WaterSheetAt(px, Player->ObStrategyBlock->DynPtr->Position.vy, pz, AvPxPlaceAsk_OfABody());") != std::string::npos,
 			"the waves ask the sheet round the player's feet with the same ask as the eye's (one rule, one ask)");
-		Check(look.find("int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], AvPxPlaceAsk_OfABody());") != std::string::npos
+		Check(look.find("int const eyeSheet = AvPxBuildUp_WaterSheetAt(eye[0], eye[1], eye[2], AvPxPlaceAsk_OfAnEye());") != std::string::npos
 			&& look.find("CardWaterPictures(&cardDepth, &cardCells, cardMapPlace, cardMapSize, cardRows, eyeSheet);") != std::string::npos
 			&& look.find("CardWaterPictures(depth, cells, mapPlace, mapSize, rows, 0);") != std::string::npos,
-			"the look asks the sheet the eye is in with the ask of a body; the rain keeps the first sheet");
+			"the look asks the sheet the eye is in with the eye's own ask; the rain keeps the first sheet");
+
+		// THE EYE'S OWN ASK (added 2026-12-29): the body's with no slack. The case: a hall, its ceiling one face with the roof over it at y -7524, its floor at y 237
+		AvPxPlaceAsk const eyeAsk = AvPxPlaceAsk_OfAnEye();
+		Check(eyeAsk.slack == 0.0 && eyeAsk.underAllTakesLowest && !eyeAsk.backsCount, "the eye's own ask: no slack (an eye is never within a floor's unevenness of the floor it stands on); under every floor the lowest; a ceiling's back passed over");
 
 		// A LOOK ONLY OVER WATER THAT IS DRAWN: the card steps its water whether or not it can draw it (a card that refuses the ground's shaders draws none);
 		// the two looks that read the card's water (under the water, the rain's end) both ask through CardWaterPictures, which asks the draw first
@@ -1096,6 +1100,18 @@ int main()
 		Check(AvPxUnderCover_SheetOfAPlace(onlySky, 500.0, old) == 0 && AvPxUnderCover_SheetOfAPlace(onlyUnder, -100.0, old) == 1 && AvPxUnderCover_SheetOfAPlace(onlyUnder, 900.0, old) == 1,
 			"a cell of one ground only: its own, a place under it in its water (the lowest)");
 
+		// THE EYE'S OWN ASK against the body's (added 2026-12-29), on a hall: its ceiling one face with the roof over it at y -7524, its floor at y 237
+		AvPxCellFloors const hall = stackOf({ -7524.0f, 237.0f });
+
+		Check(AvPxUnderCover_SheetOfAPlace(hall, -7504.0, AvPxPlaceAsk_OfAnEye()) == 1 && AvPxUnderCover_SheetOfAPlace(hall, -7429.0, AvPxPlaceAsk_OfAnEye()) == 1,
+			"an eye 20 mm and 95 mm under a ceiling that is one face with the roof is in the hall's water (the 20 mm eye was handed the roof's, run 12-29)");
+		Check(AvPxUnderCover_SheetOfAPlace(hall, -7524.0, AvPxPlaceAsk_OfAnEye()) == 0 && AvPxUnderCover_SheetOfAPlace(hall, -7525.0, AvPxPlaceAsk_OfAnEye()) == 0 && AvPxUnderCover_SheetOfAPlace(hall, -7523.0, AvPxPlaceAsk_OfAnEye()) == 1,
+			"an eye on the roof's plane or over it is on the roof; a millimetre under it, in the hall");
+		Check(AvPxUnderCover_SheetOfAPlace(hall, -7504.0, AvPxPlaceAsk_OfABody()) == 0 && AvPxUnderCover_SheetOfAPlace(hall, -7473.0, AvPxPlaceAsk_OfABody()) == 1,
+			"THE FEET STAY AT 50: a foot 20 mm under a floor's plane is on that floor (its unevenness), and the waves' reader asks so");
+		Check(AvPxUnderCover_SheetOfAPlace(hall, -7280.0, AvPxPlaceAsk_OfABody()) == 1 && AvPxUnderCover_SheetOfAPlace(hall, -7502.0, AvPxPlaceAsk_OfAnEye()) == 1,
+			"the alien held on the hall's ceiling (run 12-29: his body at y -7280, his eye at -7502): his body and his eye are both in the hall's water, the two asks agreeing");
+
 		// three floors: the slab over the level (y -34430, sheet 0), the shop level (y -14424, sheet 1), the corridor (y -4379, sheet 2)
 		AvPxCellFloors const three = stackOf({ -34430.0f, -14424.0f, -4379.0f });
 
@@ -1140,8 +1156,8 @@ int main()
 
 			return cell;
 		};
-		AvPxPlaceAsk const eye = AvPxPlaceAsk_OfABody();     // the look under the water and the waves at the player's feet ask as the game does: one ask of a body (50 mm, under every
-		AvPxPlaceAsk const waves = AvPxPlaceAsk_OfABody();   // floor the lowest one's water, backs passed over)
+		AvPxPlaceAsk const eye = AvPxPlaceAsk_OfAnEye();     // the look under the water asks as the game does: the eye's own ask (no slack, under every floor the lowest one's water, backs passed over)
+		AvPxPlaceAsk const waves = AvPxPlaceAsk_OfABody();   // the waves at the player's feet: one ask of a body (50 mm, under every floor the lowest one's water, backs passed over)
 		AvPxPlaceAsk tap;
 
 		tap.slack = 100.0;    // a tap's landing: 100 mm (its water arrives from above), under every floor none, backs passed over
@@ -1159,18 +1175,19 @@ int main()
 			&& AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 60.0, tap) == 1 && AvPxUnderCover_SheetOfAPlace(three, -14424.0 + 120.0, tap) == 2,
 			"a sunk place is given its floor's height within the maker's own slack: 40 mm under the shop's floor is the shop's at 50 mm, 60 mm is the corridor's; the tap keeps 60 mm and lets 120 go");
 		Check(AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, eye) == 2 && AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, tap) == -1 && AvPxUnderCover_SheetOfAPlace(three, -4379.0 + 1000.0, waves) == 2,
-			"a place under every floor: the eye and the waves (one ask of a body) are in the lowest one's water, the tap's landing in none");
+			"a place under every floor: the eye and the waves are in the lowest one's water, the tap's landing in none");
 
 		// a roof whose top is a ceiling's back (y -3000, sheet 0) over a room (y 0, sheet 1)
 		AvPxCellFloors const roof = floorsOf({ -3000.0f, 0.0f }, { true, false });
-		AvPxPlaceAsk eyeCountingBacks = eye;
+		AvPxPlaceAsk eyeCountingBacks = eye, bodyCountingBacks = waves;
 
 		eyeCountingBacks.backsCount = true;
+		bodyCountingBacks.backsCount = true;
 
 		Check(AvPxUnderCover_SheetOfAPlace(roof, -3000.0 - 1700.0, eye) == 1 && AvPxUnderCover_SheetOfAPlace(roof, -3000.0 - 1700.0, eyeCountingBacks) == 0,
 			"an eye standing on a ceiling's back: passed over, it is in the room's water under the roof (standing under it, so not under water); counted, the back's");
-		Check(AvPxUnderCover_SheetOfAPlace(roof, -2990.0, eye) == 1 && AvPxUnderCover_SheetOfAPlace(roof, -2990.0, eyeCountingBacks) == 0,
-			"an eye at the top of a room flooded to its ceiling, 10 mm under the roof's plane: the room's water, not the roof's back read dry (underwater_view.cpp's own case)");
+		Check(AvPxUnderCover_SheetOfAPlace(roof, -2990.0, eye) == 1 && AvPxUnderCover_SheetOfAPlace(roof, -2990.0, waves) == 1 && AvPxUnderCover_SheetOfAPlace(roof, -2990.0, bodyCountingBacks) == 0,
+			"an eye at the top of a room flooded to its ceiling, 10 mm under the roof's plane: the room's water, not the roof's back read dry (underwater_view.cpp's own case); a body there too, whose 50 mm would hand it the back were backs counted");
 		Check(AvPxUnderCover_SheetOfAPlace(floorsOf({ -3000.0f }, { true }), -4000.0, eye) == -1 && AvPxUnderCover_SheetOfAPlace(floorsOf({ -3000.0f }, { true }), -4000.0, eyeCountingBacks) == 0,
 			"a cell whose only floor is a ceiling's back: passed over there is no floor, so none, even for a maker that takes the lowest");
 
