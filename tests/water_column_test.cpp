@@ -46,6 +46,37 @@ static std::vector<float> Sheet(int cellsX, int cellsZ, float groundY)
 	return cells;
 }
 
+// The game's own text (a shader, a source file), its line ends made one kind: for the rows that say the game really does what a header's sums are for. /FC in
+// this test's settings makes __FILE__ the whole path of this file, so the repository's top is found from it
+static std::string TextOf(const char *name)
+{
+	std::string path = __FILE__;
+	std::string::size_type const tests = path.rfind("tests");
+	std::string text;
+	FILE *const file = tests == std::string::npos ? nullptr : fopen((path.substr(0, tests) + name).c_str(), "rb");
+
+	if (file)
+	{
+		char piece[4096];
+		size_t got = 0;
+
+		while ((got = fread(piece, 1, sizeof(piece), file)) > 0)
+		{
+			for (size_t i = 0; i < got; i++)
+			{
+				if (piece[i] != '\r')
+				{
+					text += piece[i];
+				}
+			}
+		}
+
+		fclose(file);
+	}
+
+	return text;
+}
+
 int main()
 {
 	using namespace AvPxWaterColumn;
@@ -466,6 +497,29 @@ int main()
 		Check(falls.empty(), "a source whose place, litres, radius or floor is no number gets no column (each in turn)");
 		MakeFalls({ bad }, { found }, &falls);
 		Check(falls.size() == 1u, "and the same source with every number real gets its column: the row above can fail");
+	}
+
+	printf("THE SPRAY STANDS ON THE WATER (SOURCE): where a column strikes a pool, its drops are born on the pool's own level, as its rings lie on it:\n");
+	{
+		std::string const spray = TextOf("avpx/shaders/hlsl/floodSnowSpray.vsh");
+		std::string const draw = TextOf("avpx/renderer/shared/flood_snow_draw.cpp");
+		std::string::size_type const state = spray.find("#include \"floodSnowSinkState.fxh\"");
+		std::string::size_type const stood = spray.find("float waterY = Drain.y - SinkStateNow().deep;");
+
+		Check(state != std::string::npos && stood != std::string::npos && state < stood,
+			"the spray's shader reads the water standing at the column's foot by the same sums the rings and the drain read it by (one answer for all three)");
+		Check(spray.find("DropAt(born, waterY - kOver,") != std::string::npos && spray.find("DropAt(born, Foot.y - kOver,") == std::string::npos
+			&& spray.find("saturate((waterY - head.y) / 30.0f + 1.0f)") != std::string::npos,
+			"a drop is born a little over the WATER (the floor where none stands), and is not drawn once it has fallen back under the water's level");
+
+		std::string::size_type const pass = draw.find("if (sprayOn)");
+		std::string::size_type const passEnd = pass == std::string::npos ? std::string::npos : draw.find("// THE SPRAY ROUND EACH DRAIN'S MOUTH", pass);
+		std::string const made = (pass == std::string::npos || passEnd == std::string::npos) ? std::string() : draw.substr(pass, passEnd - pass);
+
+		Check(!made.empty() && made.find("cardOn && rowsOfSheet(fall.footSheet, &firstRow)") != std::string::npos && made.find("SetVertexShaderConstantF(9, floorUnder, 1)") != std::string::npos,
+			"the draw gives each column's spray its own foot's sheet of the card and the floor under it, as it gives the rings theirs");
+		Check(made.find("SetVertexShaderConstantF(43, noCard, 1)") != std::string::npos && made.find("SetVertexShaderConstantF(43, cardMapSize, 1)") != std::string::npos,
+			"with no card's water to read (no card, or its sheet not held this frame) the spray is told so, and stands on the floor as it did");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);
