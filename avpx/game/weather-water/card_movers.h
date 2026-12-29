@@ -2,8 +2,8 @@
 // AvP port.
 //
 // WHY. The movers' slice (water_movers.h says what it is) is drawn on the card from every mover face's foot, at the places the game has them this frame
-// (water_movers_list.h AvPxMovers_Feet). A pixel shader is handed its numbers in registers, and ps_3_0 has 224 of them, so the feet go in BATCHES: one draw a
-// batch, each pixel taking the larger share of what the batch before it drew and what its own feet close (the card keeps two pictures a side and draws from
+// (water_movers_list.h AvPxMovers_Feet). A pixel shader is handed its numbers in registers, and the game's compiler cannot pick one by an index a loop
+// works out (snowCardMovers.psh is unrolled, a foot at a time), so the feet go in BATCHES of water_movers.h's kAvPxMoversFeetABatch: one draw a batch, each pixel taking the larger share of what the batch before it drew and what its own feet close (the card keeps two pictures a side and draws from
 // one into the other: no blending of floating pictures is asked of the card). How many batches comes from how many feet there are, with no cap picked: a
 // level with more movers takes more draws.
 //
@@ -11,7 +11,7 @@
 //   c1  (the side: 0 the side toward +x, 1 toward +z; first: 1 on a side's first batch, which reads nothing back, else 0; the feet in this batch; the cell, mm)
 //   c2  (the world x and z, mm, of the low corner of cell (0, 0) of the level's one map; 0; 0)
 //   c64 and on, two registers a foot, in AvPxMoverFoot's order: (x0, z0, x1, z1) and (top, bottom, 0, 0), world mm, y down (top the least y). A batch holds
-//       kAvPxMoversFeetABatch feet (c64 to c223, the last register there is); its own are written and the rest left at 0.
+//       kAvPxMoversFeetABatch feet (water_movers.h: 8, so c64 to c79); its own are written and the rest left at 0.
 // A side always takes at least one batch, one with no foot when there is none: a slice that was shut this way opens again when its movers go (a destroyed
 // mover is not in the frame's list).
 //
@@ -25,9 +25,8 @@
 
 #include <vector>
 
-#include "water_movers.h"   // AvPxMoverFoot
+#include "water_movers.h"   // AvPxMoverFoot, and kAvPxMoversFeetABatch: the feet in one draw (the shader's own number is held to it by its rows)
 
-int const kAvPxMoversFeetABatch = 80;               // feet in one draw: two registers each, from c64 to c223
 uint32_t const kAvPxMoversFirstFootRegister = 64;   // where a batch's feet start (snowCardMovers.psh)
 uint32_t const kAvPxMoversFootRegisters = 2;        // registers a foot
 

@@ -1,4 +1,4 @@
-// The test for avpx/game/weather-water/card_movers.h: HOW THE MOVERS' FEET GO TO THE CARD. What must hold: a side takes one draw for every 80 feet or part of
+// The test for avpx/game/weather-water/card_movers.h: HOW THE MOVERS' FEET GO TO THE CARD. What must hold: a side takes one draw for every 8 feet or part of
 // that, and one with none when there are none (so a shut slice opens again); each batch's numbers say its side, whether it is the first, how many feet it holds
 // and the cell, then the map's origin, and its feet in AvPxMoverFoot's order from c64, the rest left at 0; and, read as text, the card draws the slice and the
 // widths once a frame before its steps, makes no picture on a level where no foot was ever sent, has the flux read this frame's widths only when they were
@@ -70,16 +70,17 @@ int main()
 	printf("how many draws a side takes:\n");
 	{
 		Check(AvPxMovers_Batches(0) == 1, "no foot: one draw with none, so a slice that was shut opens again");
-		Check(AvPxMovers_Batches(1) == 1 && AvPxMovers_Batches(80) == 1, "1 or 80 feet: one draw");
-		Check(AvPxMovers_Batches(81) == 2 && AvPxMovers_Batches(160) == 2, "81 or 160 feet: two");
-		Check(AvPxMovers_Batches(161) == 3 && AvPxMovers_Batches(8001) == 101, "161 feet: three; 8001: 101 (from the count, no cap picked)");
+		Check(kAvPxMoversFeetABatch == 8, "a batch is 8 feet (water_movers.h, the shader's unrolled batch)");
+		Check(AvPxMovers_Batches(1) == 1 && AvPxMovers_Batches(8) == 1, "1 or 8 feet: one draw");
+		Check(AvPxMovers_Batches(9) == 2 && AvPxMovers_Batches(16) == 2, "9 or 16 feet: two");
+		Check(AvPxMovers_Batches(17) == 3 && AvPxMovers_Batches(8001) == 1001, "17 feet: three; 8001: 1001 (from the count, no cap picked)");
 	}
 
 	printf("one batch's numbers:\n");
 	{
 		std::vector<AvPxMoverFoot> feet;
 
-		for (int n = 0; n < 81; n++)
+		for (int n = 0; n < 9; n++)
 		{
 			feet.push_back(Foot(n));
 		}
@@ -87,12 +88,12 @@ int main()
 		float numbers[8], first[kAvPxMoversFeetABatch * 8], second[kAvPxMoversFeetABatch * 8];
 		int const inFirst = AvPxMovers_FillBatch(feet, 0, 1, 250.0, -40000, 125000, numbers, first);
 
-		Check(inFirst == 80, "of 81 feet, the first batch holds 80");
-		Check(numbers[0] == 1.0f && numbers[1] == 1.0f && numbers[2] == 80.0f && numbers[3] == 250.0f, "c1: the side (+z), first, its 80 feet, the cell's 250 mm");
+		Check(inFirst == 8, "of 9 feet, the first batch holds 8");
+		Check(numbers[0] == 1.0f && numbers[1] == 1.0f && numbers[2] == 8.0f && numbers[3] == 250.0f, "c1: the side (+z), first, its 8 feet, the cell's 250 mm");
 		Check(numbers[4] == -40000.0f && numbers[5] == 125000.0f && numbers[6] == 0.0f && numbers[7] == 0.0f, "c2: the map's origin x and z, then 0, 0");
 		Check(first[0] == 1000.0f && first[1] == 2000.0f && first[2] == 3000.0f && first[3] == 4000.0f && first[4] == 500.0f && first[5] == 1500.0f && first[6] == 0.0f
 			&& first[7] == 0.0f, "the first foot from c64: (x0, z0, x1, z1), then (top, bottom, 0, 0)");
-		Check(first[79 * 8 + 0] == 1079.0f && first[79 * 8 + 5] == 1579.0f, "the 80th foot in the batch's last two registers");
+		Check(first[7 * 8 + 0] == 1007.0f && first[7 * 8 + 5] == 1507.0f, "the 8th foot in the batch's last two registers");
 
 		int const inSecond = AvPxMovers_FillBatch(feet, 1, 0, 250.0, -40000, 125000, numbers, second);
 		bool restZero = true;
@@ -103,7 +104,7 @@ int main()
 		}
 
 		Check(inSecond == 1 && numbers[0] == 0.0f && numbers[1] == 0.0f && numbers[2] == 1.0f, "the second batch: the side (+x), not the first, its one foot");
-		Check(second[0] == 1080.0f && second[3] == 4080.0f && restZero, "its one foot first, and every register after it 0");
+		Check(second[0] == 1008.0f && second[3] == 4008.0f && restZero, "its one foot first, and every register after it 0");
 
 		std::vector<AvPxMoverFoot> const none;
 		int const inNone = AvPxMovers_FillBatch(none, 0, 0, 250.0, 0, 0, numbers, second);
