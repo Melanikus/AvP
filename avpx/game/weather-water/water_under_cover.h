@@ -58,19 +58,6 @@ enum AvPxUnderCoverBetween
 	                            // first faces pass, and a pair with a floor under cover does not. Never a reason of its own to stop water, and counted by the asker
 };
 
-// A LINE A MOVER CLOSES (water_movers.h: a track object or a morph door across a doorway is a dam, shut it passes nothing, open it passes as if it were not
-// there): answered kAvPxUnderCoverMoverFirst + the mover's slot, past every answer above. The table MAKES a pair so answered and marks both its ends with the
-// slot (links->mover); the water's step passes the share the mover closes by how open the mover is. A reader that does not know movers reads such an answer as
-// a wall (AvPxUnderCover_OfThreeLines's own rule for an answer it does not know). A fall is never made across one in this version: it is counted as stopped
-int const kAvPxUnderCoverMoverFirst = 64;
-int const kAvPxUnderCoverMoversMost = 1000;   // movers a level can have: one a strategy block at most, as the game holds them (system.h maxstblocks)
-
-// The mover's slot an answer names, or -1 for an answer that is no mover's
-inline int AvPxUnderCover_MoverOf(int answer)
-{
-	return (answer >= kAvPxUnderCoverMoverFirst && answer < kAvPxUnderCoverMoverFirst + kAvPxUnderCoverMoversMost) ? answer - kAvPxUnderCoverMoverFirst : -1;
-}
-
 // WHAT A PAIR IS TOLD, OF THREE LINES ACROSS ITS SIDE (2026-12-24). Two places side by side share a side one cell wide. One line through the two cells'
 // middles says little of it: a wall that closes half the side and not its middle stopped nothing, and a post on the middles' line stopped the whole side. So
 // the asker draws three lines across the side (the middles', and one to either side of it), and this says what the pair is told of them:
@@ -134,10 +121,6 @@ inline float AvPxUnderCover_CapOfCovered(bool hasSecondGround, float room, float
 struct AvPxUnderCoverLinks
 {
 	std::vector<int32_t> next;        // for each place and each of its four sides (place x 4 + side): the place the water passes to, or kAvPxUnderCoverNone
-	std::vector<int32_t> mover;       // as long as next (AvPxUnderCover_LinkFloors): the slot of the mover that closes a share of that way, or kAvPxUnderCoverNone
-	long long openMoverPairs = 0;     // pairs of two first faces made across a mover (rule 1 or 4), marked with its slot
-	long long moverPairs = 0;         // and pairs with a floor under cover (rules 2, 3, F)
-	long long fallsAcrossMovers = 0;  // falls a mover's line crossed: not made in this version (counted with the falls stopped too)
 	long long openPairs = 0;          // rule 1: open ground side by side within the limit
 	long long openFarPairs = 0;       // rule 4: open ground side by side past the limit, kept as a pair
 	long long underPairs = 0;         // rule 2
@@ -443,7 +426,6 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 	AvPxUnderCoverSoundGrounds const sound = AvPxUnderCover_SoundGrounds(floors);
 
 	links->next.assign(cells * sheets * (size_t)kAvPxUnderCoverWays, kAvPxUnderCoverNone);
-	links->mover.assign(cells * sheets * (size_t)kAvPxUnderCoverWays, kAvPxUnderCoverNone);
 	std::vector<int32_t> &next = links->next;
 
 	// a cell's first face, if it has one that is there
@@ -506,25 +488,10 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 					next[((size_t)a * cells + c) * 4u + (size_t)side] = (int32_t)((size_t)b * cells + n);
 					next[((size_t)b * cells + n) * 4u + (size_t)back] = (int32_t)((size_t)a * cells + c);
 				};
-				// (a pair a mover closes a share of: made, and both its ends marked with the mover's slot)
-				auto joinMarked = [&](int a, int b, int slot)
-				{
-					join(a, b);
-					links->mover[((size_t)a * cells + c) * 4u + (size_t)side] = (int32_t)slot;
-					links->mover[((size_t)b * cells + n) * 4u + (size_t)back] = (int32_t)slot;
-				};
 				// a pair with a floor under cover: made unless something stands between
 				auto joinUnderCover = [&](int a, int b)
 				{
 					int const stands = between(a, c, b, n);
-					int const slot = AvPxUnderCover_MoverOf(stands);
-
-					if (slot >= 0)
-					{
-						links->moverPairs++;
-						joinMarked(a, b, slot);
-						return true;
-					}
 
 					if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverNotAsked)   // (not asked: nothing passes untested under cover, as it never did)
 					{
@@ -556,14 +523,6 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 				auto joinOpen = [&](int a, int b)
 				{
 					int const stands = between(a, c, b, n);
-					int const slot = AvPxUnderCover_MoverOf(stands);
-
-					if (slot >= 0)
-					{
-						links->openMoverPairs++;
-						joinMarked(a, b, slot);
-						return true;
-					}
 
 					if (stands == kAvPxUnderCoverWall)
 					{
@@ -754,10 +713,8 @@ bool AvPxUnderCover_LinkFloors(int cellsX, int cellsZ, AvPxUnderCoverFloors cons
 
 						int const stands = way == 0 ? between((int)a, c, low, n) : between(low, c, (int)a, n);
 
-						// (not asked: one of the two lies under cover, where nothing passes untested; a mover's line: no fall across one in this version)
-						links->fallsAcrossMovers += AvPxUnderCover_MoverOf(stands) >= 0 ? 1 : 0;
-
-						if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor || stands == kAvPxUnderCoverNotAsked || AvPxUnderCover_MoverOf(stands) >= 0)
+						// (not asked: one of the two lies under cover, where nothing passes untested)
+						if (stands == kAvPxUnderCoverWall || stands == kAvPxUnderCoverDoor || stands == kAvPxUnderCoverNotAsked)
 						{
 							if (fallsStopped)
 							{
