@@ -26,10 +26,70 @@ static int refusalCounts[kMostKindsOfRefusal];
 static int numChecksRefusing = 0;
 static int refusalsWithNoPlace = 0;
 
+// What was left as it was (save_checks.h), counted the same way, apart
+static const char *leftStates[kMostKindsOfRefusal];
+static int leftCounts[kMostKindsOfRefusal];
+static int numStatesLeft = 0;
+static int leftWithNoPlace = 0;
+
 void Save_StartCountingRefusals()
 {
 	numChecksRefusing = 0;
 	refusalsWithNoPlace = 0;
+	numStatesLeft = 0;
+	leftWithNoPlace = 0;
+}
+
+void Save_NoteLeftAsItWas(const char *state)
+{
+	for (int i = 0; i < numStatesLeft; i++)
+	{
+		if (strcmp(leftStates[i], state) == 0)
+		{
+			leftCounts[i]++;
+			return;
+		}
+	}
+
+	if (numStatesLeft == kMostKindsOfRefusal)
+	{
+		leftWithNoPlace++;
+		return;
+	}
+
+	leftStates[numStatesLeft] = state;
+	leftCounts[numStatesLeft] = 1;
+	numStatesLeft++;
+}
+
+bool Save_SoundBlockHoldsNoSound(int blockSize, int headerSize)
+{
+	if (blockSize != headerSize)
+	{
+		return false;
+	}
+
+	Save_NoteLeftAsItWas("a sound not playing");
+	return true;
+}
+
+bool Save_CurveIsMadeAgain(int curveLength)
+{
+	if (curveLength > 0)
+	{
+		return false;
+	}
+
+	if (curveLength == 0)
+	{
+		Save_NoteLeftAsItWas("a curve not yet made");
+	}
+	else
+	{
+		Save_NoteRefused("a curve with no length");
+	}
+
+	return true;
 }
 
 void Save_NoteRefused(const char *check)
@@ -63,22 +123,53 @@ void Save_DescribeRefusals(char *words, int size)
 		total += refusalCounts[i];
 	}
 
+	int used = 0;
+
 	if (total == 0)
 	{
-		snprintf(words, (size_t)size, "save: no values refused");
+		used = snprintf(words, (size_t)size, "save: no values refused");
+	}
+	else
+	{
+		used = snprintf(words, (size_t)size, "save: %d values refused, by", total);
+
+		for (int i = 0; i < numChecksRefusing && used >= 0 && used < size; i++)
+		{
+			used += snprintf(words + used, (size_t)(size - used), "%s %s %d", (i == 0) ? "" : ",", refusingChecks[i], refusalCounts[i]);
+		}
+
+		if (refusalsWithNoPlace > 0 && used >= 0 && used < size)
+		{
+			used += snprintf(words + used, (size_t)(size - used), ", others %d", refusalsWithNoPlace);
+		}
+	}
+
+	// then what was left as it was, when anything was
+	int left = leftWithNoPlace;
+
+	for (int i = 0; i < numStatesLeft; i++)
+	{
+		left += leftCounts[i];
+	}
+
+	if (left == 0)
+	{
 		return;
 	}
 
-	int used = snprintf(words, (size_t)size, "save: %d values refused, by", total);
-
-	for (int i = 0; i < numChecksRefusing && used >= 0 && used < size; i++)
+	if (used >= 0 && used < size)
 	{
-		used += snprintf(words + used, (size_t)(size - used), "%s %s %d", (i == 0) ? "" : ",", refusingChecks[i], refusalCounts[i]);
+		used += snprintf(words + used, (size_t)(size - used), "; %d left as they were, by", left);
 	}
 
-	if (refusalsWithNoPlace > 0 && used >= 0 && used < size)
+	for (int i = 0; i < numStatesLeft && used >= 0 && used < size; i++)
 	{
-		snprintf(words + used, (size_t)(size - used), ", others %d", refusalsWithNoPlace);
+		used += snprintf(words + used, (size_t)(size - used), "%s %s %d", (i == 0) ? "" : ",", leftStates[i], leftCounts[i]);
+	}
+
+	if (leftWithNoPlace > 0 && used >= 0 && used < size)
+	{
+		snprintf(words + used, (size_t)(size - used), ", others %d", leftWithNoPlace);
 	}
 }
 
