@@ -1021,12 +1021,18 @@ namespace
 				ask.taps = !inputs.taps.empty();
 				ask.trailSize = kMostTrailSize;   // (the trails' and the waves' windows at the most this file takes)
 				ask.wavesSize = inputs.water ? kMostTrailSize : 0;
+				ask.nearEntries = inputs.nearEntries;
 
 				AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
 				unsigned long long const cardFree = (unsigned long long)device->GetAvailableTextureMem();
 				std::string const which = std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + " cells, " + std::to_string(card.sheets) + (card.sheets == 1 ? " sheet" : " sheets");
+				// THE CARD'S SUM REFUSES ONLY WITH THE WIDER MAPS' WORD. What the card says it has free is a driver's rough figure (on some it holds the shared memory, on
+				// others it reads low while the level's own pictures are there), and a default map (512 a side at most) was always tried, each maker turning down what the
+				// card won't make. So in the default game the card's sum is said, never a refusal of its own; the game's memory, which no default map comes near, still refuses
+				bool const cardRefuses = AvPxMapWide_Asked() && !AvPxMap_CardFits(plan, cardFree);
+				std::string const floorsBeside = AvPxCardFloors_Asked() && !ask.floors ? "; the floors' sheets kept beside it are planned where they are counted (the floors' plan)" : "";
 
-				if (!AvPxMap_ProcessFits(plan) || !AvPxMap_CardFits(plan, cardFree))
+				if (!AvPxMap_ProcessFits(plan) || cardRefuses)
 				{
 					card.memoryRefusedFor = inputs.version;
 					LogString("AvPx card memory: this map (" + which + ") is not sent: " + AvPxMap_TellProcess(plan) + "; " + AvPxMap_TellCard(plan, cardFree)
@@ -1035,7 +1041,8 @@ namespace
 					return false;
 				}
 
-				LogString("AvPx card memory: the plan for this map (" + which + "): " + AvPxMap_TellProcess(plan) + "; " + AvPxMap_TellCard(plan, cardFree));
+				LogString("AvPx card memory: the plan for this map (" + which + "): " + AvPxMap_TellProcess(plan) + "; " + AvPxMap_TellCard(plan, cardFree)
+					+ (AvPxMap_CardFits(plan, cardFree) ? std::string() : std::string(" (past it, said only: the card's sum refuses only with -rendermapwide)")) + floorsBeside);
 			}
 
 			size_t const sheets = (size_t)card.sheets;

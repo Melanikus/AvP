@@ -311,6 +311,52 @@ int main()
 		Check(!AvPxMap_ProcessFits(AvPxMap_PlanMemory(Ask(0, 0, 1))) && !AvPxMap_CardFits(AvPxMap_PlanMemory(Ask(0, 0, 1)), 1ull << 40), "and no plan fits");
 	}
 
+	// EACH SIDE HELD BEFORE THE PRODUCT, and every count held (an ask with a side or a count past 2^40 is no map's, and no product overflows)
+	{
+		AvPxMapMemoryAsk farNear = Ask(512, 512, 2), farPlaces = Ask(512, 512, 2);
+
+		farNear.nearEntries = (1ll << 40) + 1;
+		farPlaces.floorsPlaces = -1;
+		Check(!AvPxMap_PlanMemory(Ask(1ll << 40, 1, 1)).known && !AvPxMap_PlanMemory(Ask(1, 1ll << 40, 1)).known && !AvPxMap_PlanMemory(Ask(1ll << 22, 1, 1)).known,
+			"a side past the map's own bound (2^40, or 2^22 by 1) is no map's, before the two sides are multiplied");
+		Check(!AvPxMap_PlanMemory(farNear).known && !AvPxMap_PlanMemory(farPlaces).known, "a count past 2^40, or under 0, is no map's");
+	}
+
+	// THE FACES NEAR EACH CELL (water_map_near.h): a cell's list, a number a place, a block of the heap for each list that holds any; in the lists-alone sum too
+	{
+		AvPxMapMemoryAsk stat = Ask(1138, 717, 2), alone = Ask(1138, 717, 1);
+
+		stat.nearEntries = alone.nearEntries = 488362;   // (Stat101's own count, measured)
+		alone.toTheCard = false;
+		alone.underCover = false;
+
+		unsigned long long const cells = 1138ull * 717ull;
+		unsigned long long const expected = cells * (unsigned long long)sizeof(std::vector<int>) + 488362ull * 4u + 488362ull * (unsigned long long)kAvPxMemoryHeapBlock;
+		AvPxMapMemoryPlan const withNear = AvPxMap_PlanMemory(stat), without = AvPxMap_PlanMemory(Ask(1138, 717, 2)), lone = AvPxMap_PlanMemory(alone);
+
+		Check(withNear.process[kAvPxMapProcessNear] == expected && without.process[kAvPxMapProcessNear] == 0u && withNear.processBytes == without.processBytes + expected,
+			"Stat101's 488,362 faces near its cells: its cells' lists, 4 B a number and a heap block a list (" + std::to_string(expected) + " B), and none when not counted");
+		Check(lone.process[kAvPxMapProcessNear] == expected && lone.processBytes == lone.process[kAvPxMapProcessMap] + lone.process[kAvPxMapProcessNear] + lone.process[kAvPxMapProcessBuildUp],
+			"and a map the card never takes counts them with its own lists alone");
+	}
+
+	// THE FLOORS' COUNT'S WORKING LISTS (water_map.cpp TellFloors): planned at the counts its first pass found, and none when it counted none
+	{
+		AvPxMapMemoryAsk working = Ask(257, 260, 1);
+
+		working.floorsPlaces = 140000;
+		working.floorsFaces = 60000;
+
+		unsigned long long const expected = AvPxMap_FloorsWorkBytes(140000, 60000, 257ull * 260ull);
+		unsigned long long const list = sizeof(std::vector<int>) + kAvPxMemoryHeapBlock;
+
+		Check(AvPxMap_PlanMemory(working).process[kAvPxMapProcessFloorsWork] == expected && AvPxMap_PlanMemory(Ask(257, 260, 1)).process[kAvPxMapProcessFloorsWork] == 0u,
+			"the working lists at the counts found (" + std::to_string(expected) + " B), and none when none were counted");
+		Check(AvPxMap_FloorsWorkBytes(1, 0, 0) == sizeof(AvPxSheetsPlace) + 13u && AvPxMap_FloorsWorkBytes(0, 0, 1) == 13u + list
+			&& AvPxMap_FloorsWorkBytes(0, 1, 0) == sizeof(AvPxSheetsFace) + (unsigned long long)kAvPxSheetsMostCorners * 32u + 9u + 2u * list + 16u + list,
+			"a place, a cell and a face each cost what their lists hold, from the types");
+	}
+
 	// THE CARD'S FREE MEMORY: 0 is a card that said nothing
 	{
 		AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(Ask(512, 512, 2));
@@ -388,16 +434,27 @@ int main()
 		Check(missing.empty() && !pictures.empty(), "every picture the card makes is named in the plan" + (missing.empty() ? std::string() : ": not" + missing));
 
 		// the plan is asked before what it plans is made
+		std::string const makeTheMap = BodyOf(map, "bool WaterMap::MakeTheMap(");
+
 		std::string const tellFloors = BodyOf(map, "\tvoid TellFloors("), ready = BodyOf(draw, "\tbool Ready(LPDIRECT3DDEVICE9 device"), measure = BodyOf(draw, "bool AvPxSnowCard_TellWaterFlow(");
 		std::string const step = BodyOf(buildUp, "void AvPxBuildUp_Step(double seconds)");
 
-		std::string const makeTheMap = BodyOf(map, "bool WaterMap::MakeTheMap(");
-
 		Check(Before(makeTheMap, "AvPxMap_PlanMemory(", "m.groundY.assign(cells"), "the map is planned (in MakeTheMap) before its lists are made");
-		Check(Before(tellFloors, "AvPxSheets_Make(", "AvPxMap_PlanMemory(") && Before(tellFloors, "AvPxMap_PlanMemory(", "floors.has.assign((size_t)made.sheets"),
-			"the floors are planned once their sheets are counted, before their lists are made");
+		size_t const madeAt = tellFloors.find("AvPxSheets_Make(");
+		size_t const secondPlan = madeAt == std::string::npos ? madeAt : tellFloors.find("AvPxMap_PlanMemory(", madeAt);
+		size_t const keptAt = madeAt == std::string::npos ? madeAt : tellFloors.find("floors.has.assign((size_t)made.sheets", madeAt);
+
+		Check(Before(tellFloors, "for (int pass = 0; pass < 2; pass++)", "AvPxMap_PlanMemory(") && Before(tellFloors, "if (make)", "AvPxMap_PlanMemory(")
+			&& tellFloors.find("if (!make)\n\t\t\t\t\t\t{\n\t\t\t\t\t\t\tplacesToMake++;") != std::string::npos && Before(tellFloors, "AvPxMap_PlanMemory(", "faces.assign(polygons.size()")
+			&& Before(tellFloors, "AvPxMap_PlanMemory(", "places.push_back(sky)") && Before(tellFloors, "AvPxMap_PlanMemory(", "AvPxSheets_Make("),
+			"the floors' count counts its places and faces in a first pass, and plans them before any is made");
+		Check(secondPlan != std::string::npos && keptAt != std::string::npos && secondPlan < keptAt && tellFloors.find("ask.floorsPlaces = (long long)places.size();") != std::string::npos,
+			"and plans again at the sheets made, with the lists as made, before the floors kept are made");
+		Check(Before(makeTheMap, "ask.nearEntries = AvPxMapNear_Add(", "AvPxMap_PlanMemory("), "the map's plan counts the faces near each cell first");
 		Check(Before(ready, "AvPxMap_PlanMemory(", "SendTall(device") && Before(ready, "AvPxMap_PlanMemory(", "lists.cells = inputs.cells") && ready.find("GetAvailableTextureMem()") != std::string::npos,
 			"the card plans both sums before it copies or sends anything of the map");
+		Check(ready.find("bool const cardRefuses = AvPxMapWide_Asked() && !AvPxMap_CardFits(plan, cardFree);") != std::string::npos
+			&& ready.find("if (!AvPxMap_ProcessFits(plan) || cardRefuses)") != std::string::npos, "the card's own sum refuses only with the wider maps' word; the game's memory always");
 		Check(Before(measure, "AvPxMap_PlanMemory(", "ReadBack(device") && measure.find("ask.readBack = true") != std::string::npos, "the measure plans its own copies before it reads one back");
 		Check(Before(step, "Net_NobodyElseCanBeHere()", "StepNow(seconds)") && step.find("AvPxMapWide_Asked()") != std::string::npos,
 			"each frame, before the step, a map the word took wider is let go when someone else can be in the game");

@@ -319,6 +319,7 @@ struct AvPxBuildUpCard
 	float backKeeps = 1.0f;       // WATER: what the back of a ceiling keeps of its water over one step (card_material.h AvPxCardMaterial_BackKeeps); 1: nothing drains
 	int mostSteps = 0;            // the most steps a frame
 	unsigned version = 0;         // a new number for each level's map: the card sends its pictures again when it changes
+	long long nearEntries = 0;    // the faces near each cell the map holds (water_map_near.h), for the card's own plan of the map's memory (snow_card_draw.cpp Ready)
 	long long landingsDropped = 0;   // lips whose snow had no room in their low cell's three (counted, the log says how many)
 	bool water = false;           // the card's material is water (card_material.h): the fall pass spreads by the surface, the lips hold none
 	bool flux = false;            // water with momentum: the card keeps a flux picture (card_material.h); the card sets it false if it cannot make the pictures

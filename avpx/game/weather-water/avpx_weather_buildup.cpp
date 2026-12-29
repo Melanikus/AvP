@@ -3543,18 +3543,34 @@ void AvPxBuildUp_Make()
 		auto const each = [&bytes](auto const &lists) -> unsigned long long { unsigned long long sum = 0; for (auto const &l : lists) { sum += bytes(l); } return sum; };
 		AvPxBuildUpModule const &mm = AvPxBuildUpModules[0];
 		AvPxBuildUpCard const &k = AvPxBuildUpCardInputs;
-		unsigned long long held[5] = {};
-		int const parts[5] = { kAvPxMapProcessMap, kAvPxMapProcessBuildUp, kAvPxMapProcessUnderCover, kAvPxMapProcessFloors, kAvPxMapProcessInputs };
+		unsigned long long held[6] = {};
+		int const parts[6] = { kAvPxMapProcessMap, kAvPxMapProcessNear, kAvPxMapProcessBuildUp, kAvPxMapProcessUnderCover, kAvPxMapProcessFloors, kAvPxMapProcessInputs };
+		long long nearEntries = 0, nearLists = 0;
+
+		// (the faces near each cell: each cell's list, the numbers it has room for, and a block of the heap for each that holds any: water_map_memory.h)
+		std::vector<std::vector<int> > const *const nearOfTheMap = allBuckets.empty() ? nullptr : &allBuckets[0];   // (read in place: never a copy)
+
+		for (size_t c = 0; nearOfTheMap && c < nearOfTheMap->size(); c++)
+		{
+			std::vector<int> const &ofACell = (*nearOfTheMap)[c];
+
+			nearEntries += (long long)ofACell.size();
+			nearLists += ofACell.capacity() > 0 ? 1 : 0;
+			held[1] += (unsigned long long)sizeof(std::vector<int>) + (unsigned long long)ofACell.capacity() * 4u;
+		}
+
+		held[1] += (unsigned long long)nearLists * (unsigned long long)kAvPxMemoryHeapBlock;
+		AvPxBuildUpCardInputs.nearEntries = nearEntries;   // (for the card's own plan of the map: snow_card_draw.cpp Ready)
 
 		held[0] = bytes(mm.groundY) + bytes(mm.faceX) + bytes(mm.faceY) + bytes(mm.faceZ) + bytes(mm.water) + bytes(mm.snow) + bytes(mm.open) + bytes(mm.openFine) + bytes(mm.openTaper)
 			+ bytes(mm.under) + bytes(mm.underY) + bytes(mm.floor);
-		held[1] = each(waterDepth) + each(snowDepth) + each(snowShare) + each(snowCap) + each(relief);
-		held[2] = bytes(underCover.has1) + bytes(underCover.ground1) + bytes(underCover.links.next) + bytes(underCover.nothingUnder) + bytes(underCover.stopped)
+		held[2] = each(waterDepth) + each(snowDepth) + each(snowShare) + each(snowCap) + each(relief);
+		held[3] = bytes(underCover.has1) + bytes(underCover.ground1) + bytes(underCover.links.next) + bytes(underCover.nothingUnder) + bytes(underCover.stopped)
 			+ bytes(underCover.moreBelow) + bytes(underCover.firstFaceY) + bytes(underCover.second) + bytes(underCover.roomOver);
-		held[3] = each(floorsKept.floors.has) + each(floorsKept.floors.ground) + each(floorsKept.floors.part) + bytes(floorsKept.floors.sky) + bytes(floorsKept.links.next)
+		held[4] = each(floorsKept.floors.has) + each(floorsKept.floors.ground) + each(floorsKept.floors.part) + bytes(floorsKept.floors.sky) + bytes(floorsKept.links.next)
 			+ bytes(floorsKept.width) + bytes(floorsKept.underSheet) + each(floorsKept.real) + bytes(floorsKept.viewHas) + bytes(floorsKept.viewY) + bytes(floorsKept.viewSky);
 		unsigned long long const falls = bytes(floorsKept.falls);
-		held[4] = each(k.cells) + each(k.parts) + each(k.next) + each(k.width) + each(k.taps) + bytes(k.doorUnder) + bytes(k.lips) + bytes(k.doors);
+		held[5] = each(k.cells) + each(k.parts) + each(k.next) + each(k.width) + each(k.taps) + bytes(k.doorUnder) + bytes(k.lips) + bytes(k.doors);
 
 		AvPxMapMemoryAsk ask;
 
@@ -3565,6 +3581,7 @@ void AvPxBuildUp_Make()
 		ask.underCover = underCover.made;
 		ask.floors = floorsKept.made;
 		ask.taps = !k.taps.empty();
+		ask.nearEntries = nearEntries;
 
 		AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
 		AvPxMapMemoryAsk floorsAsk = ask;
@@ -3575,7 +3592,7 @@ void AvPxBuildUp_Make()
 		unsigned long long heldAll = 0, plannedAll = 0;
 		std::string said;
 
-		for (int p = 0; p < 5; p++)
+		for (int p = 0; p < 6; p++)
 		{
 			unsigned long long const planned = parts[p] == kAvPxMapProcessFloors ? floorsPlan.process[parts[p]] : plan.process[parts[p]];
 
@@ -3726,7 +3743,8 @@ bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)
 
 int AvPxBuildUp_WaterSheetAt(double x, double y, double z, AvPxPlaceAsk const &ask)
 {
-	if (!waterMaterial || AvPxBuildUpModules.size() != 1 || !underCover.made)
+	// (a map let go while the level runs, as the wider maps are when someone else can come into the game: AvPxBuildUp_Step, gives no sheet)
+	if (!waterMaterial || AvPxBuildUpLayers == kAvPxBuildUpNone || AvPxBuildUpModules.size() != 1 || !underCover.made)
 	{
 		return -1;
 	}

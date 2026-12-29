@@ -18,13 +18,19 @@
 // there and not named here fails it. A run checks the sums against what the lists really hold (the build-up's line "AvPx memory: the lists hold").
 #pragma once
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
-#include "water_map_side.h"   // the capacity a side
-#include "water_tall.h"       // the most sheets a tall picture holds
+#include "water_floor_sheets.h"   // the floors' count's working types: their sizes
+#include "water_map_side.h"       // the capacity a side
+#include "water_tall.h"           // the most sheets a tall picture holds
 
 // THE MAP'S OWN BOUND: its cells, 2^21 (avpx_weather_buildup.h kAvPxBuildUpMostCells; a map past it is made of wider cells), so no product here passes 2^42
 long long const kAvPxMapMostCells = 1ll << 21;
+// the most of anything counted that an ask may say (the faces near each cell, the floors' places and faces): far past any bound they meet, and so no sum of their
+// bytes here passes 2^52
+long long const kAvPxMapMostCountedEntries = 1ll << 40;
 
 // THE BOUNDS (ours, above)
 unsigned long long const kAvPxMapMostProcessBytes32 = 768ull << 20;   // 768 MiB
@@ -36,6 +42,9 @@ unsigned long long const kAvPxMapMostProcessBytes = sizeof(void *) == 4 ? kAvPxM
 // the map's lists, a cell (avpx_weather_buildup.h AvPxBuildUpModule): groundY 4, faceX faceY faceZ 2 each, water 2, snow 2, open 1, under 1, underY 4, floor 4; and
 // openFine and openTaper, 1 a subcell each, at 4 x 4 subcells a cell (water_map.cpp: fine is 4)
 int const kAvPxMemoryMapACell = 4 + 3 * 2 + 2 + 2 + 1 + 1 + 4 + 4 + 2 * 16;
+// THE FACES NEAR EACH CELL (water_map.cpp Bucket, counted before any is put: water_map_near.h): a cell's list (a std::vector's own size, 12 B in a 32-bit game, 24 in a
+// 64-bit one), a face's number 4 a place in it, and each list that holds any a block of the heap of its own (at most one a place)
+int const kAvPxMemoryHeapBlock = 16;   // ours: a block's own words on the heap, not measured
 // the build-up's own lists, a cell (avpx_weather_buildup.cpp): waterDepth 8 and snowDepth 8 (doubles), snowShare 4, snowCap 4, relief 4
 int const kAvPxMemoryBuildUpACell = 8 + 8 + 4 + 4 + 4;
 // the under-cover pass's lists, a cell (water_map.h UnderCoverKept): has1 1, ground1 4, links.next 32 (two sheets by four sides, int32), nothingUnder 1, stopped 1,
@@ -77,6 +86,20 @@ int const kAvPxMemoryTrailInGameATexel = 2 + 4 + 4;
 // a tall texel at its most: water 4 and flux 16 copied off the card, each sheet's taken out of them with the cells' and the table's copies (held: cells 16, next 16,
 // water 4, flux 16), read 16 and its sheets 16, and one system surface the picture's size at a time (ReadBack), 16
 int const kAvPxMemoryReadBackATallTexel = 4 + 16 + 16 + 16 + 4 + 16 + 16 + 16 + 16;
+// THE FLOORS' COUNT'S WORKING LISTS (water_map.cpp TellFloors and water_floor_sheets.h AvPxSheets_Make, with the floors asked), counted before any is made. A place:
+// the place itself (AvPxSheetsPlace), given 1, sheetOfPlace 4, and its number in placesOfFace and in placesOverCell, 4 each. A face: the face itself (AvPxSheetsFace),
+// its edges at the most (one a corner, each two corners of three ints and the face's number, 28 B), partOfFace 4, refusedOnce 1, its number in its part 4, beside's
+// and placesOfFace's own lists with a neighbour's number a corner at the most, and at the most a part of its own (top 8, three flags 1 each, sheetOfPart 4, leftOut 1,
+// facesOfPart's own list). A cell: skyPlace 4, firstUnderPlace 4, floorsOverCell 4, hasFirst 1, placesOverCell's own list. Each own list a block of the heap
+inline unsigned long long AvPxMap_FloorsWorkBytes(unsigned long long places, unsigned long long faces, unsigned long long cells)
+{
+	unsigned long long const list = sizeof(std::vector<int>) + kAvPxMemoryHeapBlock;
+	unsigned long long const place = sizeof(AvPxSheetsPlace) + 1 + 4 + 4 + 4;
+	unsigned long long const face = sizeof(AvPxSheetsFace) + (unsigned long long)kAvPxSheetsMostCorners * (28 + 4) + 4 + 1 + 4 + 2 * list + (8 + 3 + 4 + 1 + list);
+	unsigned long long const cell = 4 + 4 + 4 + 1 + list;
+
+	return places * place + faces * face + cells * cell;
+}
 // IN NEITHER SUM, each for its reason: the card's stamps, bodies and glints (avpx_weather_buildup.h AvPxBuildUpCard): this frame's, each held to a fixed count;
 // FloorsKept's underPolygons: a number a polygon of the level, not a cell's; its falls (above); the build-up's landings: this step's, a lip's each
 
@@ -94,15 +117,20 @@ struct AvPxMapMemoryAsk
 	bool readBack = false;              // the developer's measure of the flow reads the card's pictures back: asked by that measure alone, for its own plan
 	long long trailSize = 0;            // the trails' window, texels a side (0: none)
 	long long wavesSize = 0;            // the waves' window, texels a side (0: none)
+	long long nearEntries = 0;          // the faces near each cell, as counted (water_map_near.h; 0: none)
+	long long floorsPlaces = 0;         // the floors' count's working lists, as counted by its first pass (water_map.cpp TellFloors): its places,
+	long long floorsFaces = 0;          // and its faces (0 and 0: none)
 };
 
 // THE PARTS, each named in the log
 enum AvPxMapProcessPart
 {
 	kAvPxMapProcessMap,
+	kAvPxMapProcessNear,
 	kAvPxMapProcessBuildUp,
 	kAvPxMapProcessUnderCover,
 	kAvPxMapProcessFloors,
+	kAvPxMapProcessFloorsWork,
 	kAvPxMapProcessInputs,
 	kAvPxMapProcessSending,
 	kAvPxMapProcessSent,
@@ -121,7 +149,7 @@ enum AvPxMapCardPart
 
 inline const char *AvPxMap_ProcessPartName(int part)
 {
-	static const char *const names[kAvPxMapProcessParts] = { "the map's lists", "the build-up's", "under cover", "the floors' sheets", "the card's inputs",
+	static const char *const names[kAvPxMapProcessParts] = { "the map's lists", "the faces near each cell", "the build-up's", "under cover", "the floors' sheets", "the floors' count's working lists", "the card's inputs",
 		"the sending's copies", "the sent pictures' system copies", "the measure's read-back", "the trails' window" };
 
 	return part >= 0 && part < kAvPxMapProcessParts ? names[part] : "";
@@ -137,7 +165,7 @@ inline const char *AvPxMap_CardPartName(int part)
 struct AvPxMapMemoryPlan
 {
 	bool known = false;   // false: the ask is no map's (a side under 1 or past the map's own bound, 2^21 cells; for the card, past the capacity a side; sheets outside 1 to
-	                      // kAvPxTallMostSheets; a window past 4096): nothing of it is made
+	                      // kAvPxTallMostSheets; a window past 4096; a count under 0 or past kAvPxMapMostCountedEntries): nothing of it is made
 	unsigned long long process[kAvPxMapProcessParts] = {};
 	unsigned long long card[kAvPxMapCardParts] = {};
 	unsigned long long processBytes = 0, cardBytes = 0;
@@ -148,8 +176,11 @@ inline AvPxMapMemoryPlan AvPxMap_PlanMemory(AvPxMapMemoryAsk const &ask)
 {
 	AvPxMapMemoryPlan plan;
 
-	if (ask.cellsX < 1 || ask.cellsZ < 1 || ask.cellsX * ask.cellsZ > kAvPxMapMostCells || (ask.toTheCard && (ask.cellsX > kAvPxMapMostCellsAside || ask.cellsZ > kAvPxMapMostCellsAside))
-		|| ask.sheets < 1 || ask.sheets > kAvPxTallMostSheets || ask.trailSize < 0 || ask.trailSize > 4096 || ask.wavesSize < 0 || ask.wavesSize > 4096)
+	// (each side is held to the map's bound before the two are multiplied, so no product here can overflow)
+	if (ask.cellsX < 1 || ask.cellsZ < 1 || ask.cellsX > kAvPxMapMostCells || ask.cellsZ > kAvPxMapMostCells || ask.cellsX * ask.cellsZ > kAvPxMapMostCells
+		|| (ask.toTheCard && (ask.cellsX > kAvPxMapMostCellsAside || ask.cellsZ > kAvPxMapMostCellsAside)) || ask.sheets < 1 || ask.sheets > kAvPxTallMostSheets
+		|| ask.trailSize < 0 || ask.trailSize > 4096 || ask.wavesSize < 0 || ask.wavesSize > 4096 || ask.nearEntries < 0 || ask.nearEntries > kAvPxMapMostCountedEntries
+		|| ask.floorsPlaces < 0 || ask.floorsPlaces > kAvPxMapMostCountedEntries || ask.floorsFaces < 0 || ask.floorsFaces > kAvPxMapMostCountedEntries)
 	{
 		return plan;
 	}
@@ -168,6 +199,8 @@ inline AvPxMapMemoryPlan AvPxMap_PlanMemory(AvPxMapMemoryAsk const &ask)
 	plan.process[kAvPxMapProcessMap] = cells * kAvPxMemoryMapACell;
 	plan.process[kAvPxMapProcessBuildUp] = cells * kAvPxMemoryBuildUpACell;
 	plan.process[kAvPxMapProcessTrails] = trail * kAvPxMemoryTrailInGameATexel;
+	plan.process[kAvPxMapProcessNear] = ask.nearEntries > 0 ? cells * (unsigned long long)sizeof(std::vector<int>) + (unsigned long long)ask.nearEntries * 4u
+		+ (std::min)(cells, (unsigned long long)ask.nearEntries) * (unsigned long long)kAvPxMemoryHeapBlock : 0u;
 
 	if (!ask.toTheCard)
 	{
@@ -181,6 +214,7 @@ inline AvPxMapMemoryPlan AvPxMap_PlanMemory(AvPxMapMemoryAsk const &ask)
 
 	plan.process[kAvPxMapProcessUnderCover] = ask.underCover ? cells * kAvPxMemoryUnderCoverACell : 0u;
 	plan.process[kAvPxMapProcessFloors] = ask.floors ? sheetsCells * kAvPxMemoryFloorsASheetsCell + cells * kAvPxMemoryFloorsACell : 0u;
+	plan.process[kAvPxMapProcessFloorsWork] = ask.floorsPlaces + ask.floorsFaces > 0 ? AvPxMap_FloorsWorkBytes((unsigned long long)ask.floorsPlaces, (unsigned long long)ask.floorsFaces, cells) : 0u;
 	plan.process[kAvPxMapProcessInputs] = sheetsCells * inputsASheetsCell + cells * (kAvPxMemoryInputsACell + (ask.floors ? kAvPxMemoryInputsFloorsACell : 0));
 	plan.process[kAvPxMapProcessSending] = sheetsCells * kAvPxMemorySendingASheetsCell + cells * kAvPxMemorySendingACell + tall * kAvPxMemorySendingATallTexel;
 	plan.process[kAvPxMapProcessSent] = tall * sentATallTexel + cells * kAvPxMemorySentACell;

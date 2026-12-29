@@ -714,158 +714,222 @@ namespace
 			return;
 		}
 
-		// THE FLOOR FACES, each under its own place in the level's list (a face that is no floor keeps no corners: it joins nothing)
-		std::vector<AvPxSheetsFace> faces(polygons.size());
-
-		for (size_t k = 0; k < polygons.size(); k++)
+		// A FLOOR FACE: drawn, not a wall, facing up, three corners or more. The faces below keep the corners of these alone (a face that is no floor keeps none: it joins nothing)
+		auto const isFloorFace = [&polygons](size_t k) -> bool
 		{
 			AlienWaysPolygon const &p = polygons[k];
 
-			if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || IsNaN(p.up) || !(p.up > 0.0f) || p.corners < 3 || p.corners > kAlienWaysMostCorners)
-			{
-				continue;
-			}
+			return !(p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || IsNaN(p.up) || !(p.up > 0.0f) || p.corners < 3 || p.corners > kAlienWaysMostCorners);
+		};
 
-			faces[k].corners = p.corners;
+		// THE PLACES: each cell's first face under the sky where it is open ground, and every floor under it, IN TWO PASSES over the cells. The first only COUNTS the places
+		// and the cells' own square faces; their memory is planned then (water_map_memory.h), before any of them is made; and only when the plan takes them are the faces
+		// and the lists made, and the second pass lays them, cell by cell as the first counted
+		std::vector<AvPxSheetsFace> faces;
+		std::vector<AvPxSheetsPlace> places;
+		std::vector<int> skyPlace, firstUnderPlace;
+		long long crowded = 0, skyWithNoFace = 0, hadSecond = 0, sameAsToday = 0, floorsUnder = 0, cellsWithFloors = 0;
+		long long placesToMake = 0, squaresToMake = 0, nearHeld = 0;
 
-			for (int i = 0; i < p.corners; i++)
-			{
-				faces[k].x[i] = p.x[i];
-				faces[k].y[i] = p.y[i];
-				faces[k].z[i] = p.z[i];
-			}
+		for (std::vector<int> const &ofACell : buckets)
+		{
+			nearHeld += (long long)ofACell.size();
 		}
 
-		// THE PLACES: each cell's first face under the sky where it is open ground, and every floor under it
-		std::vector<AvPxSheetsPlace> places;
-		std::vector<int> skyPlace(cells, -1), firstUnderPlace(cells, -1);
-		long long crowded = 0, skyWithNoFace = 0, hadSecond = 0, sameAsToday = 0, floorsUnder = 0, cellsWithFloors = 0;
-
-		for (int cz = 0; cz < m.cellsZ; cz++)
+		for (int pass = 0; pass < 2; pass++)
 		{
-			for (int cx = 0; cx < m.cellsX; cx++)
+			bool const make = pass == 1;
+
+			if (make)
 			{
-				size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+				// THE WORKING LISTS' MEMORY, PLANNED BEFORE ANY IS MADE: the map's lists with these lists at the counts the first pass found (the floors themselves and the
+				// card's parts are planned again at their sheets, once those are known, below). Past the bound nothing more is made: the floors are not kept, said
+				AvPxMapMemoryAsk ask;
 
-				if (nothingUnder[c])
+				ask.cellsX = m.cellsX;
+				ask.cellsZ = m.cellsZ;
+				ask.underCover = true;
+				ask.nearEntries = nearHeld;
+				ask.floorsPlaces = placesToMake;
+				ask.floorsFaces = (long long)polygons.size() + squaresToMake;
+
+				AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
+
+				if (!AvPxMap_ProcessFits(plan))
 				{
-					continue;
+					LogString("AvPx floors: the sheets by floors are not counted, as their " + std::to_string(placesToMake) + " places and " + std::to_string(ask.floorsFaces)
+						+ " faces would pass the memory's bound: " + AvPxMap_TellProcess(plan) + "; the card is handed the two sheets");
+					return;
 				}
 
-				// (the sky's line's own place in the cell, and the faces over it from the first face down: as SecondGroundAt reads them)
-				double const x = m.originX + (cx + 0.5) * m.cellSize + 7.3, z = m.originZ + (cz + 0.5) * m.cellSize + 3.1, firstY = (double)firstFaceY[c];
-				std::vector<AvPxSheetsOver> over;
-				int skyFace = -1;
-				bool tooMany = false;
+				faces.assign(polygons.size(), AvPxSheetsFace());
+				faces.reserve(polygons.size() + (size_t)squaresToMake);
 
-				for (int k : buckets[c])
+				for (size_t k = 0; k < polygons.size(); k++)
 				{
-					AlienWaysPolygon const &p = polygons[(size_t)k];
-
-					if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || !InsideFromAbove(p, x, z))
+					if (!isFloorFace(k))
 					{
 						continue;
 					}
 
-					double n[3];
-					FaceOf(p, n);
+					AlienWaysPolygon const &p = polygons[k];
 
-					if (std::fabs(n[1]) < 1e-6)
+					faces[k].corners = p.corners;
+
+					for (int i = 0; i < p.corners; i++)
+					{
+						faces[k].x[i] = p.x[i];
+						faces[k].y[i] = p.y[i];
+						faces[k].z[i] = p.z[i];
+					}
+				}
+
+				places.reserve((size_t)placesToMake);
+				skyPlace.assign(cells, -1);
+				firstUnderPlace.assign(cells, -1);
+				crowded = skyWithNoFace = hadSecond = sameAsToday = floorsUnder = cellsWithFloors = 0;   // (counted again by the pass that lays them)
+			}
+
+			for (int cz = 0; cz < m.cellsZ; cz++)
+			{
+				for (int cx = 0; cx < m.cellsX; cx++)
+				{
+					size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+					if (nothingUnder[c])
 					{
 						continue;
 					}
 
-					double const y = p.y[0] - (n[0] * (x - p.x[0]) + n[2] * (z - p.z[0])) / n[1];
-					bool const up = p.up > 0.0f;
+					// (the sky's line's own place in the cell, and the faces over it from the first face down: as SecondGroundAt reads them)
+					double const x = m.originX + (cx + 0.5) * m.cellSize + 7.3, z = m.originZ + (cz + 0.5) * m.cellSize + 3.1, firstY = (double)firstFaceY[c];
+					std::vector<AvPxSheetsOver> over;
+					int skyFace = -1;
+					bool tooMany = false;
 
-					if (y < firstY - 2.0 || IsModuleLid(x, z, y, up))
+					for (int k : buckets[c])
 					{
+						AlienWaysPolygon const &p = polygons[(size_t)k];
+
+						if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || !InsideFromAbove(p, x, z))
+						{
+							continue;
+						}
+
+						double n[3];
+						FaceOf(p, n);
+
+						if (std::fabs(n[1]) < 1e-6)
+						{
+							continue;
+						}
+
+						double const y = p.y[0] - (n[0] * (x - p.x[0]) + n[2] * (z - p.z[0])) / n[1];
+						bool const up = p.up > 0.0f;
+
+						if (y < firstY - 2.0 || IsModuleLid(x, z, y, up))
+						{
+							continue;
+						}
+
+						if (over.size() == (size_t)kAvPxSheetsMostFacesOverACell)
+						{
+							tooMany = true;
+							break;
+						}
+
+						AvPxSheetsOver one;
+
+						one.y = y;
+						one.up = up;
+						one.face = k;
+						over.push_back(one);
+
+						if (up && skyFace < 0 && std::fabs(y - firstY) <= 2.0 && isFloorFace((size_t)k))
+						{
+							skyFace = k;
+						}
+					}
+
+					if (m.open[c])
+					{
+						// (open ground whose first face is not among the floor faces: a square of its own, the cell's, so it is a part by itself)
+						if (skyFace < 0 && !make)
+						{
+							squaresToMake++;   // (the first pass counts the square it would make)
+						}
+						else if (skyFace < 0)
+						{
+							AvPxSheetsFace square;
+							int const x0 = (int)std::lround(m.originX + cx * m.cellSize), z0 = (int)std::lround(m.originZ + cz * m.cellSize), side = (int)std::lround(m.cellSize), y0 = (int)std::lround(firstY);
+
+							square.corners = 4;
+							square.x[0] = x0;        square.z[0] = z0;
+							square.x[1] = x0 + side; square.z[1] = z0;
+							square.x[2] = x0 + side; square.z[2] = z0 + side;
+							square.x[3] = x0;        square.z[3] = z0 + side;
+							square.y[0] = square.y[1] = square.y[2] = square.y[3] = y0;
+							faces.push_back(square);
+							skyFace = (int)faces.size() - 1;
+							skyWithNoFace++;
+						}
+
+						AvPxSheetsPlace sky;
+
+						sky.cell = (int)c;
+						sky.face = skyFace;
+						sky.y = firstY;
+						sky.first = true;   // (the first faces keep the first sheet)
+						if (!make)
+						{
+							placesToMake++;
+						}
+						else
+						{
+							skyPlace[c] = (int)places.size();
+							places.push_back(sky);
+						}
+					}
+
+					if (tooMany)
+					{
+						crowded++;
 						continue;
 					}
 
-					if (over.size() == (size_t)kAvPxSheetsMostFacesOverACell)
+					int floorsHere[kAvPxSheetsMost];
+					int const count = AvPxSheets_FloorsOfACell(over, firstY, floorsHere, kAvPxSheetsMost);
+
+					placesToMake += make ? 0 : count;
+
+					for (int i = 0; make && i < count; i++)
 					{
-						tooMany = true;
-						break;
+						AvPxSheetsPlace floor;
+
+						floor.cell = (int)c;
+						floor.face = over[(size_t)floorsHere[i]].face;
+						floor.y = over[(size_t)floorsHere[i]].y;
+
+						if (i == 0)
+						{
+							firstUnderPlace[c] = (int)places.size();
+							floor.second = true;   // (the highest floor under the cell's first face: the two-sheet way's second ground, laid first)
+						}
+
+						places.push_back(floor);
 					}
 
-					AvPxSheetsOver one;
+					floorsUnder += count;
+					cellsWithFloors += count > 0 ? 1 : 0;
 
-					one.y = y;
-					one.up = up;
-					one.face = k;
-					over.push_back(one);
-
-					if (up && skyFace < 0 && std::fabs(y - firstY) <= 2.0 && faces[(size_t)k].corners >= 3)
+					if (has1[c])
 					{
-						skyFace = k;
+						hadSecond++;
+						sameAsToday += (count > 0 && std::fabs(over[(size_t)floorsHere[0]].y - (double)second[c]) <= 2.0) ? 1 : 0;
 					}
-				}
-
-				if (m.open[c])
-				{
-					// (open ground whose first face is not among the floor faces: a square of its own, the cell's, so it is a part by itself)
-					if (skyFace < 0)
-					{
-						AvPxSheetsFace square;
-						int const x0 = (int)std::lround(m.originX + cx * m.cellSize), z0 = (int)std::lround(m.originZ + cz * m.cellSize), side = (int)std::lround(m.cellSize), y0 = (int)std::lround(firstY);
-
-						square.corners = 4;
-						square.x[0] = x0;        square.z[0] = z0;
-						square.x[1] = x0 + side; square.z[1] = z0;
-						square.x[2] = x0 + side; square.z[2] = z0 + side;
-						square.x[3] = x0;        square.z[3] = z0 + side;
-						square.y[0] = square.y[1] = square.y[2] = square.y[3] = y0;
-						faces.push_back(square);
-						skyFace = (int)faces.size() - 1;
-						skyWithNoFace++;
-					}
-
-					AvPxSheetsPlace sky;
-
-					sky.cell = (int)c;
-					sky.face = skyFace;
-					sky.y = firstY;
-					sky.first = true;   // (the first faces keep the first sheet)
-					skyPlace[c] = (int)places.size();
-					places.push_back(sky);
-				}
-
-				if (tooMany)
-				{
-					crowded++;
-					continue;
-				}
-
-				int floorsHere[kAvPxSheetsMost];
-				int const count = AvPxSheets_FloorsOfACell(over, firstY, floorsHere, kAvPxSheetsMost);
-
-				for (int i = 0; i < count; i++)
-				{
-					AvPxSheetsPlace floor;
-
-					floor.cell = (int)c;
-					floor.face = over[(size_t)floorsHere[i]].face;
-					floor.y = over[(size_t)floorsHere[i]].y;
-
-					if (i == 0)
-					{
-						firstUnderPlace[c] = (int)places.size();
-						floor.second = true;   // (the highest floor under the cell's first face: the two-sheet way's second ground, laid first)
-					}
-
-					places.push_back(floor);
-				}
-
-				floorsUnder += count;
-				cellsWithFloors += count > 0 ? 1 : 0;
-
-				if (has1[c])
-				{
-					hadSecond++;
-					sameAsToday += (count > 0 && std::fabs(over[(size_t)floorsHere[0]].y - (double)second[c]) <= 2.0) ? 1 : 0;
 				}
 			}
+
 		}
 
 		AvPxSheetsMade made;
@@ -876,8 +940,9 @@ namespace
 			return;
 		}
 
-		// THE FLOORS' MEMORY, PLANNED NOW THAT THEIR SHEETS ARE COUNTED and before any list of them is made (water_map_memory.h): the map's lists with the floors
-		// kept, and the card's inputs, copies and pictures at these sheets. Past the bound the floors are not kept: the card is handed the two sheets, said
+		// THE FLOORS' MEMORY, PLANNED NOW THAT THEIR SHEETS ARE COUNTED and before any list of the floors kept is made (water_map_memory.h): the map's lists, the working
+		// lists as made, the floors kept and the card's inputs, copies and pictures at these sheets, all as if held at once (the working lists go before the card's are
+		// made, so the sum is over both moments). Past the bound the floors are not kept: the card is handed the two sheets, said
 		{
 			AvPxMapMemoryAsk ask;
 
@@ -886,6 +951,9 @@ namespace
 			ask.sheets = std::min(made.sheets, kAvPxTallMostSheets);
 			ask.underCover = true;
 			ask.floors = true;
+			ask.nearEntries = nearHeld;
+			ask.floorsPlaces = (long long)places.size();
+			ask.floorsFaces = (long long)faces.size();
 			ask.taps = !AvPxWaterTaps::AllAsked().empty();
 			ask.wavesSize = kAvPxTrailSize;
 
@@ -1759,6 +1827,23 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 		ask.taps = waterMaterial && !AvPxWaterTaps::AllAsked().empty();
 		ask.trailSize = waterMaterial ? 0 : kAvPxTrailSize;
 		ask.wavesSize = waterMaterial ? kAvPxTrailSize : 0;
+
+		// (the faces near each cell, counted from their boxes alone before any is put: water_map_near.h. Bucket counts them again as it puts them, and refuses on its own)
+		{
+			AvPxBuildUpModule probe = AvPxBuildUpModule();
+			long long a0 = 0, a1 = -1, b0 = 0, b1 = -1;
+
+			probe.originX = (int)originX;
+			probe.originZ = (int)originZ;
+			probe.cellSize = (int)cell;
+			probe.cellsX = (int)cellsX;
+			probe.cellsZ = (int)cellsZ;
+
+			for (size_t k = 0; k < polygons.size() && AvPxMapNear_Fits(ask.nearEntries); k++)
+			{
+				ask.nearEntries = AvPxMapNear_Add(ask.nearEntries, CellsNear(polygons[k], probe, &a0, &a1, &b0, &b1));
+			}
+		}
 
 		AvPxMapMemoryPlan const plan = AvPxMap_PlanMemory(ask);
 		std::string const which = std::to_string(cellsX) + " x " + std::to_string(cellsZ) + " cells, " + (ask.toTheCard ? std::to_string(ask.sheets) + (ask.sheets == 1 ? " sheet" : " sheets")
