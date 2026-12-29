@@ -103,6 +103,7 @@ std::vector<AvPxBuildUpDoorBox> AvPxBuildUpDoorBoxes;
 int AvPxBuildUpLayers = kAvPxBuildUpNone;
 double AvPxBuildUpTime = 0.0;
 AvPxBuildUpCard AvPxBuildUpCardInputs;
+unsigned AvPxBuildUpLevel = 0;
 
 namespace
 {
@@ -1778,6 +1779,8 @@ long long AvPxBuildUp_LetGo()
 	bytes += ListsBytes(AvPxBuildUpCardInputs.cells) + ListsBytes(AvPxBuildUpCardInputs.parts) + ListsBytes(AvPxBuildUpCardInputs.next) + ListsBytes(AvPxBuildUpCardInputs.width)
 		+ ListsBytes(AvPxBuildUpCardInputs.taps) + (long long)(AvPxBuildUpCardInputs.doorUnder.capacity() + AvPxBuildUpCardInputs.lips.capacity() + AvPxBuildUpCardInputs.doors.capacity()) * (long long)sizeof(float);
 	bytes += (long long)AvPxTrail.top.capacity() * (long long)sizeof(uint16_t);
+
+	AvPxBuildUpLevel++;   // (the copies kept of its lists are made again for the next level's: FloodSnowListKey)
 
 	// the ground lookup kept from the last level, freed (its view first, so nothing reads what is gone)
 	keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };

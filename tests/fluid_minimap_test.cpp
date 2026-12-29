@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "fluid_minimap.h"
+#include "flood_snow_view.h"   // FloodSnowListKey: the copies' key (the build-up's level number with a list's address and length)
 
 // One of the game's source files as text, found from this file's own place, with Windows line ends made plain. A file that can't be read is empty, and the checks on it fail
 static std::string ReadSourceFile(char const *name)
@@ -415,6 +416,42 @@ int main()
 		Check(Has(FunctionOf(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "long long AvPxSnowCard_LetGo()"), "\tReleaseAll(card);\n")
 			&& Has(FunctionOf(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "long long AvPxFloodSnow_LetGo()"), "\tReleaseAll();\n"),
 			"SOURCE: the card's and the flood's let go of everything they made, by their own release of all");
+	}
+
+	printf("a copy kept of one of the build-up's lists is made again for a next level's list, even at the same address and length\n");
+	{
+		// THE COPIES' KEY (flood_snow_view.h FloodSnowListKey): the walls' views and the doorways' boxes were copied again only for a new address and length (the
+		// boxes only for a new length), so a next level's list landing where the last one's was, with as many, kept the last level's copy. The build-up's level
+		// number, moved on by every letting go, is now in the key
+		FloodSnowListKey key;
+
+		Check(!FloodSnow_CopyHolds(key, 0, nullptr, 0), "no copy made yet: none holds, even of an empty list");
+
+		std::vector<int> list(5, 1);   // a level's list
+		unsigned level = 1;
+
+		key.level = level;
+		key.address = list.data();
+		key.length = list.size();
+		key.made = true;
+		Check(FloodSnow_CopyHolds(key, level, list.data(), list.size()), "the same level's list, unchanged: the copy holds");
+
+		int const *const where = list.data();
+
+		level++;   // (the level let go of, the next one's list made in the same room)
+		list.assign(5, 2);
+		Check(list.data() == where && list.size() == 5, "the next level's list lands at the same address with the same length (the case asked)");
+		Check(!FloodSnow_CopyHolds(key, level, list.data(), list.size()), "and its copy is made anew: the level number has moved on");
+		Check(!FloodSnow_CopyHolds(key, key.level, list.data(), 6) && !FloodSnow_CopyHolds(key, key.level, nullptr, list.size()), "a list of another length, or at another address, is copied anew too");
+
+		std::string const source = ReadSourceFile("avpx/game/weather-water/flood_snow_source.cpp");
+		std::string const buildUp = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
+
+		Check(Has(source, "if (!FloodSnow_CopyHolds(wallsKey, AvPxBuildUpLevel, AvPxBuildUpWalls.data(), AvPxBuildUpWalls.size()))")
+			&& Has(source, "if (!FloodSnow_CopyHolds(doorBoxesKey, AvPxBuildUpLevel, AvPxBuildUpDoorBoxes.data(), AvPxBuildUpDoorBoxes.size()))")
+			&& !Has(source, "wallsCopiedFrom") && !Has(source, "if (doorBoxViews.size() != AvPxBuildUpDoorBoxes.size())"),
+			"SOURCE: the walls' views and the doorways' boxes are copied again unless the copy holds for the level number, the address and the length");
+		Check(Has(FunctionOf(buildUp, "long long AvPxBuildUp_LetGo()"), "\tAvPxBuildUpLevel++;"), "SOURCE: every letting go of the build-up moves the level number on");
 	}
 
 	printf("%d checks, %d failed\n", checksRun, checksFailed);

@@ -390,6 +390,10 @@ inline long long AvPxLetGoOf(std::vector<T> &list)
 // Gives back the bytes its lists held (the maps and their per-cell lists, the card's inputs and the trail: the larger part, not every small list)
 long long AvPxBuildUp_LetGo();
 
+// THE BUILD-UP'S LEVEL NUMBER: moved on by every letting go (AvPxBuildUp_LetGo, at a level's end and at the start of every making), so whoever keeps a
+// copy of one of the build-up's lists (flood_snow_view.h FloodSnowListKey) takes a next level's list for a new one, even at the same address and length
+extern unsigned AvPxBuildUpLevel;
+
 void AvPxBuildUp_Make();
 
 // THE WEATHER LET GO AT A LEVEL'S END (Destroy_CurrentEnvironment, system.cpp): the card's pictures and the flood's buffers (renderer/shared), the cut's meshes and
