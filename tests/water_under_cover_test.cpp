@@ -1275,6 +1275,10 @@ int main()
 			Check(inputsReset != std::string::npos && listsAt != std::string::npos && inputsReset < listsAt && keptAt != std::string::npos && listsAt < keptAt && pairRule != std::string::npos && keptAt < pairRule,
 				"SOURCE: none again as the card's inputs are made, then set from the lists as they were laid, before anything else reads it");
 			Check(assigns == 4 && setsTrue == 1, "SOURCE: only the lists laid by the floors set it (its declaration, two resets and the one setting)");
+			Check(made.find("(or none were made)") == std::string::npos && made.find("\"the level's floors were not made\"") != std::string::npos
+				&& made.find("\"the level's floors do not fit this map's cells\"") != std::string::npos && made.find("\"the card's lists by the level's floors were refused (the floors made and fitting the map)\"") != std::string::npos
+				&& made.find("\"; the cut took the later sheets' floors, which the two sheets' split gives to no sheet: cut, not drawn\"") != std::string::npos,
+				"SOURCE: a card handed the two grounds says why, of three: the floors not made, not fitting, or their lists refused; and in the last, that the cut's later sheets' floors are cut and not drawn");
 		}
 		Check(draw.find("those frames drew the grounds a sheet") == std::string::npos && draw.find("\"those frames drew the first sheet's ground alone; said once)\"") != std::string::npos,
 			"SOURCE: the one surface's waiting line says what those frames drew, with no switch (the surface is made only with the floors)");

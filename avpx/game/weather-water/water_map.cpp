@@ -2272,7 +2272,10 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 
 		// AND, WITH THE FLOORS (every water level but the older two grounds'), EVERY FLOOR THAT HOLDS A PLACE ON A LATER SHEET: a sheet a floor gives a floor its sheet whether or not
 		// it is some cell's second ground, and the drawing lays each sheet from the cut's pieces of its floors. A floor that is only ever the third of its cells (a
-		// floor under the room under the cover) was never listed, so the cut had no piece of it and its sheet no mesh, though the card held its water
+		// floor under the room under the cover) was never listed, so the cut had no piece of it and its sheet no mesh, though the card held its water.
+		// DECIDED HERE, BEFORE THE CARD'S LISTS ARE MADE (MakeCardInputs): if those are then refused, the card and the drawing hold two sheets, and in the two
+		// sheets' split these floors' pieces go to no sheet (water_cover_area.h rule 5, the row of a floor under its cell's second ground in water_cover_area_test):
+		// they are cut and not drawn. MakeCardInputs' log says when that happens
 		bool const floorsByPlace = !AvPxCardTwoGrounds_Asked() && floorsKept.made && floorsKept.fits;
 
 		for (int k : floorsByPlace ? floorsKept.underPolygons : std::vector<int>())

@@ -1247,7 +1247,14 @@ namespace
 			}
 			else
 			{
-				LogString("AvPx card material: the level's floors do not fit this map's cells (or none were made), so the card is handed the two grounds");
+				// (which of the three: the floors not made, not fitting the map's cells, or made and fitting with the card's lists by them refused. In the last the
+				// map's cut has already taken the later sheets' floors (water_map.cpp floorsByPlace, decided before this): with two sheets the split gives their pieces
+				// to no sheet (water_cover_area.h, rule 5), so they are cut and not drawn, and no water is drawn at a wrong height)
+				bool const fits = floorsKept.made && floorsKept.fits && floorsKept.underSheet.size() == cells;
+
+				LogString(std::string("AvPx card material: ") + (!floorsKept.made ? "the level's floors were not made" : !fits ? "the level's floors do not fit this map's cells"
+					: "the card's lists by the level's floors were refused (the floors made and fitting the map)") + ", so the card is handed the two grounds"
+					+ (fits ? "; the cut took the later sheets' floors, which the two sheets' split gives to no sheet: cut, not drawn" : ""));
 			}
 		}
 
