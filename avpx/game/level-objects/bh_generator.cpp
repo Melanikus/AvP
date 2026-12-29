@@ -33,6 +33,9 @@
 #include "huddefs.h"
 #include "showcmds.h"
 #include "pldnet.h"
+#include "networking.h"
+#include "no_aliens_word.h"
+#include "logstring.h"
 
 /* externs for this file */
 extern char *ModuleCurrVisArray;
@@ -133,6 +136,26 @@ void InitGenerator(void *bhdata, STRATEGYBLOCK *sbPtr)
 	}
 }
 
+
+// Whether the alien this generator has just drawn is made at all: not with the developer's -dev -noaliens, in a game nobody else can be in (no_aliens_word.h). It is asked AFTER the draw and the
+// weights, in the three alien branches only, so the skip adds and takes away no draw and the pick at that moment is the one made without the word. From the first alien not made the random stream parts
+// (the aliens that are not made would have drawn from it themselves): a run with the word is a run with no generator aliens, not the same run less its aliens.
+static bool NoAlienThisTime(void)
+{
+	if (!NoAliens::GeneratorsMakeNone(Net_NobodyElseCanBeHere()))
+	{
+		return false;
+	}
+
+	int const told = NoAliens::NoteSkipped();
+
+	if (told)
+	{
+		LogString(NoAliens::SkipLine(told));
+	}
+
+	return true;
+}
 
 /*----------------Patrick 22/1/97-------------------
   Generator Behaviour function.
@@ -369,6 +392,7 @@ void GeneratorBehaviour(STRATEGYBLOCK *sbPtr)
 		//alien
 		if(random<genBlock->Alien_Wt)
 		{
+			if(NoAlienThisTime()) return;
 			CreateAlienDynamic(sbPtr,AT_Standard);
 			return;
 		}
@@ -377,6 +401,7 @@ void GeneratorBehaviour(STRATEGYBLOCK *sbPtr)
 		//predator alien
 		if(random<genBlock->PredAlien_Wt)
 		{
+			if(NoAlienThisTime()) return;
 			CreateAlienDynamic(sbPtr,AT_Predalien);
 			return;
 		}
@@ -385,6 +410,7 @@ void GeneratorBehaviour(STRATEGYBLOCK *sbPtr)
 		//praetorian
 		if(random<genBlock->Praetorian_Wt)
 		{
+			if(NoAlienThisTime()) return;
 			CreateAlienDynamic(sbPtr,AT_Praetorian);
 			return;
 		}
@@ -461,9 +487,18 @@ void InitHive(void)
 	in, and how many generators there are.
 	*/
 	sbIndex = 0;
+	NoAliens::Placed placed = {0, 0, 0, 0, 0};   // what the level places by itself, for the -noaliens line below
 	while(sbIndex < NumActiveStBlocks)
 	{
 		sbPtr = ActiveStBlockList[sbIndex++];
+		switch(sbPtr->I_SBtype)
+		{
+			case I_BehaviourAlien: placed.aliens++; break;
+			case I_BehaviourQueenAlien: placed.queens++; break;
+			case I_BehaviourFaceHugger: placed.facehuggers++; break;
+			case I_BehaviourXenoborg: placed.xenoborgs++; break;
+			default: break;
+		}
 		if(sbPtr->I_SBtype == I_BehaviourGenerator)
 		{
 			GENERATOR_BLOCK *genBlock = (GENERATOR_BLOCK *)sbPtr->SBdataptr;
@@ -481,6 +516,12 @@ void InitHive(void)
 		}
 	}
 	
+	if(NoAliens::Asked())
+	{
+		placed.generators = NPCHive.numGenerators;
+		NoAliens::StartLevel();
+		LogString(NoAliens::LevelLine(placed, Net_NobodyElseCanBeHere()));
+	}
 
 	ActivateHive();
 }
