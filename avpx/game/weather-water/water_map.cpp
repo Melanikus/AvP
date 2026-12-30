@@ -768,6 +768,8 @@ namespace
 	};
 	WindowUndo windowUndo;
 	bool pastBudgetSaid = false;   // a window on a level whose whole making ran out of tests: said once a level (LetGo)
+	double windowCellsMs = 0.0, windowFloorsMs = 0.0;   // the last window's times (LastWindowTimes)
+	double floorsStagesMs[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };   // the last TellFloors' own: the faces and places, the sheets, the sheets' lists, the table, the widths
 	// A WINDOW OF CELLS, both ends in, set by RemakeWindow for its own call of TellFloors: cells outside it are taken from floorsMaking, and nothing is said
 	struct FloorsWindow
 	{
@@ -1015,12 +1017,15 @@ namespace
 		}
 
 		AvPxSheetsMade made;
+		int64_t const sheetsFrom = Platform_Ticks();
 
 		if (!AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true, true) || made.sheets < 1)
 		{
 			FloorsSay("AvPx floors: no sheets were made of " + std::to_string(places.size()) + " places");
 			return;
 		}
+
+		int64_t const sheetsTo = Platform_Ticks();
 
 		long long onSheet[kAvPxSheetsMost] = {}, onNone = 0, secondsLost = 0;
 
@@ -1545,12 +1550,15 @@ namespace
 		AvPxUnderCoverLinks byFloors;
 		std::vector<int32_t> falls;
 		long long fallsStopped = 0;
+		int64_t const tableFrom = Platform_Ticks();
 
 		if (!AvPxUnderCover_LinkFloors(m.cellsX, m.cellsZ, floors, limit, between, &byFloors, &falls, &fallsStopped))
 		{
 			FloorsSay("AvPx floors: no table of neighbours could be made over the sheets");
 			return;
 		}
+
+		int64_t const widthsFrom = Platform_Ticks();
 
 		// THE WAYS' WIDTHS: for every way the table made (a pair, at both its ends; a fall of its own, at its high place), the share of its side the water has, as
 		// its three lines said when the table asked (between, above). The log says how many ways have which width, what the lines beside the middles' changed,
@@ -1666,6 +1674,18 @@ namespace
 				+ " by a shut door's face; faces asked: " + std::to_string(kUnderCoverMostWallTests - testsLeft) + " on the middles' lines and " + std::to_string(kUnderCoverMostWallTests - besideTestsLeft)
 				+ " beside, of " + std::to_string(kUnderCoverMostWallTests) + " each; " + std::to_string(steepMet + besideSteep) + " lines crossed by a steep face that is no wall, on "
 				+ std::to_string(waysWithASteepFace) + " ways made (the first, each as x y z of its two places: " + (steepPlaces.empty() ? std::string("none") : steepPlaces) + ")");
+		}
+
+		// (the stages' times, for a window's line: LastWindowTimes)
+		{
+			double const perMs = 1000.0 / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+			int64_t const widthsTo = Platform_Ticks();
+
+			floorsStagesMs[0] = (double)(sheetsFrom - started) * perMs;
+			floorsStagesMs[1] = (double)(sheetsTo - sheetsFrom) * perMs;
+			floorsStagesMs[2] = (double)(tableFrom - sheetsTo) * perMs;
+			floorsStagesMs[3] = (double)(widthsFrom - tableFrom) * perMs;
+			floorsStagesMs[4] = (double)(widthsTo - widthsFrom) * perMs;
 		}
 
 		// KEPT, for the card and the drawing, and the making for a window made again
@@ -2991,6 +3011,7 @@ bool WaterMap::RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::
 	}
 
 	// THE WINDOW'S CELLS, each as a new map holds it, then asked again by MakeTheMap's own rule (its counts are its log's: kept here and let go)
+	int64_t const cellsFrom = Platform_Ticks();
 	long long totalOpen = 0, leftToAnother = 0, noFloorNothing = 0, lidsPassed = 0, steepCells = 0;
 	int floorsFromBelow = 0;
 
@@ -3032,9 +3053,14 @@ bool WaterMap::RemakeWindow(std::vector<AlienWaysPolygon> const &polygons, std::
 	FloorsWindow const window = { x0, z0, x1, z1 };
 
 	noTable.next.assign(cells * 8u, -1);
+	int64_t const floorsFrom = Platform_Ticks();
+	double const perMs = 1000.0 / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+
 	floorsWindow = &window;
 	TellFloors(polygons, buckets, keptNothingUnder, keptFirstFaceY, m, uneven, limit, noSecond, noHeight, noTable);
 	floorsWindow = nullptr;
+	windowCellsMs = (double)(floorsFrom - cellsFrom) * perMs;
+	windowFloorsMs = (double)(Platform_Ticks() - floorsFrom) * perMs;
 
 	if (!floorsKept.made)
 	{
@@ -3077,6 +3103,21 @@ void WaterMap::KeepWindow()
 std::vector<uint8_t> const &WaterMap::KeptNothingUnder()
 {
 	return keptNothingUnder;
+}
+
+WaterMap::WindowTimes WaterMap::LastWindowTimes()
+{
+	WindowTimes times;
+
+	times.cellsMs = windowCellsMs;
+	times.floorsMs = windowFloorsMs;
+
+	for (int i = 0; i < 5; i++)
+	{
+		times.floorsStagesMs[i] = floorsStagesMs[i];
+	}
+
+	return times;
 }
 
 long long WaterMap::LetGo()

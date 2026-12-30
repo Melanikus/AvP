@@ -145,6 +145,15 @@ namespace WaterMap
 	// again over a window (the build-up's FindTheEdges)
 	std::vector<uint8_t> const &KeptNothingUnder();
 
+	// THE LAST WINDOW'S TIMES, ms of the processor, for the window check's line: its cells asked again by MakeTheMap's rule, and the floors made again over the
+	// whole map from them (their sheets, table and widths)
+	struct WindowTimes
+	{
+		double cellsMs = 0.0, floorsMs = 0.0;
+		double floorsStagesMs[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };   // of the floors: the faces and places, the sheets, the sheets' lists, the table, the widths
+	};
+	WindowTimes LastWindowTimes();
+
 	// THE LEVEL LET GO (at its end: AvPxBuildUp_LetGo): the floors' making a window takes its cells from, each cell's kept first-face answer, and what the last
 	// window kept to put back. Gives back the bytes they held, the larger part
 	long long LetGo();

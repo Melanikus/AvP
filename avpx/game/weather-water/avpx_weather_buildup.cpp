@@ -474,6 +474,9 @@ namespace
 	struct LastWindow
 	{
 		double ms = 0.0;
+		double floorsStagesMs[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };   // of the floors: the faces and places, the sheets, the sheets' lists, the table, the widths
+		double facesMs = 0.0, cellsMs = 0.0, floorsMs = 0.0, edgesMs = 0.0, cardMs = 0.0, windowsMs = 0.0;   // by stage: the mover's faces and buckets, the window's
+		                                                                                                   // cells, the floors, the edges, the card's lists, and the windows and moves
 		long long moves = 0, movedNowhere = 0;
 	};
 	LastWindow lastWindow;
@@ -2138,6 +2141,8 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	int const x0 = (int)std::max(0LL, wx0 - 1), z0 = (int)std::max(0LL, wz0 - 1), x1 = (int)std::min((long long)m.cellsX - 1, wx1 + 1), z1 = (int)std::min((long long)m.cellsZ - 1, wz1 + 1);
 	FloorsKept remade;
 
+	int64_t const mapFrom = Platform_Ticks();
+
 	if (!WaterMap::RemakeWindow(keptPolygons, keptBuckets, x0, z0, x1, z1, first, last, keptFloorOf, relief[0], AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit, &remade))
 	{
 		putBack();
@@ -2154,6 +2159,8 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	std::vector<Link> linksBefore;
 	std::vector<std::deque<Falling> > fallingBefore;
 	bool const edgesFound = WaterMap::KeptNothingUnder().size() == cells;
+
+	int64_t const edgesFrom = Platform_Ticks();
 
 	lipsBefore.swap(AvPxBuildUpLips);
 	linksBefore.swap(links);
@@ -2179,11 +2186,15 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	bool const laid = cardLaidByFloors;
 	AvPxBuildUpCard old = std::move(card);
 
+	int64_t const cardFrom = Platform_Ticks();
+
 	card = AvPxBuildUpCard();
 	card.version = version;
 	cardInputsQuiet = true;
 	MakeCardInputs();
 	cardInputsQuiet = false;
+
+	int64_t const windowsFrom = Platform_Ticks();
 
 	AvPxBuildUpCard lists = std::move(card);
 	card = std::move(old);
@@ -2359,7 +2370,23 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	}
 
 	card.moves.insert(card.moves.end(), moves.begin(), moves.end());
-	lastWindow.ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+	double const perMs = 1000.0 / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+	int64_t const ended = Platform_Ticks();
+	WaterMap::WindowTimes const mapTimes = WaterMap::LastWindowTimes();
+
+	lastWindow.ms = (double)(ended - started) * perMs;
+	lastWindow.facesMs = (double)(mapFrom - started) * perMs;
+	lastWindow.cellsMs = mapTimes.cellsMs;
+	lastWindow.floorsMs = mapTimes.floorsMs;
+
+	for (int i = 0; i < 5; i++)
+	{
+		lastWindow.floorsStagesMs[i] = mapTimes.floorsStagesMs[i];
+	}
+
+	lastWindow.edgesMs = (double)(cardFrom - edgesFrom) * perMs;
+	lastWindow.cardMs = (double)(windowsFrom - cardFrom) * perMs;
+	lastWindow.windowsMs = (double)(ended - windowsFrom) * perMs;
 	lastWindow.moves = (long long)moves.size();
 	lastWindow.movedNowhere = movedNowhere;
 	return true;
@@ -2524,7 +2551,11 @@ void AvPxBuildUp_CheckWindow()
 
 		LogString("AvPx water movers, the window check: the track object " + NameInHex(mover.name) + " from " + std::to_string(mover.place[0]) + " " + std::to_string(mover.place[1]) + " "
 			+ std::to_string(mover.place[2]) + " to its track's far end " + std::to_string(farEnd[0]) + " " + std::to_string(farEnd[1]) + " " + std::to_string(farEnd[2]) + ": the window "
-			+ (remade ? "made" : "NOT made") + " in " + std::to_string(made.ms) + " ms, " + std::to_string(changedFromStart) + " numbers of the card's lists changed from the start ("
+			+ (remade ? "made" : "NOT made") + " in " + std::to_string(made.ms) + " ms (the faces and buckets " + std::to_string(made.facesMs) + ", the window's cells "
+			+ std::to_string(made.cellsMs) + ", the floors " + std::to_string(made.floorsMs) + " (their faces and places " + std::to_string(made.floorsStagesMs[0]) + ", sheets "
+			+ std::to_string(made.floorsStagesMs[1]) + ", the sheets' lists " + std::to_string(made.floorsStagesMs[2]) + ", the table " + std::to_string(made.floorsStagesMs[3])
+			+ ", the widths " + std::to_string(made.floorsStagesMs[4]) + "), the edges " + std::to_string(made.edgesMs) + ", the card's lists "
+			+ std::to_string(made.cardMs) + ", the windows and moves " + std::to_string(made.windowsMs) + "), " + std::to_string(changedFromStart) + " numbers of the card's lists changed from the start ("
 			+ std::to_string(windows) + " windows, " + std::to_string(notNamed) + " changed cells no window names with their list; " + std::to_string(made.moves) + " places' water moved, "
 			+ std::to_string(made.movedNowhere) + " with no place to go); against the whole map made with it there " + std::to_string(apartCount) + " apart"
 			+ (firstApart.empty() ? std::string() : " (the first: " + firstApart + ")") + "; an unchanged list made again over its window " + (remadeSame ? "made" : "NOT made") + ", "
