@@ -82,8 +82,8 @@
 // It is asked once before the first ask too, so there is a measure of the water before the strategy is touched.
 //
 // PICTURES OF WHAT IT DOES (shotplaces=, shotsfirst=, shotsagain=): at each second listed in shotsfirst= after the first ask, and in shotsagain= after the second (0: at
-// the moment the second is due, just before it is asked), he stands at each place of shotplaces= in turn (x,y,z, then the point he looks at, x,y,z; the camera is his
-// eye) and two pictures are taken there: the normal view, and the same place in the colour test view (snow_tint.h AvPxSnowAlphaTest_On: the level red by its
+// the moment the second is due, just before it is asked), he stands at each place of shotplaces= in turn (x,y,z, then the point he looks at, x,y,z; y is
+// where his feet are put, and the camera is his eye, 1750 mm above it: for an eye 2 m over a floor at 200, y is about -50) and two pictures are taken there: the normal view, and the same place in the colour test view (snow_tint.h AvPxSnowAlphaTest_On: the level red by its
 // distance, every snow and water pass blue). Then he goes back to where the strategy stood him:
 //
 //   ... strategyagain=150 strategyagainwater=1000 shotplaces=0,-288,14000,0,-958,10622/0,-288,6500,0,-958,10622 shotsfirst=3 shotsagain=0/2/5/10/30
