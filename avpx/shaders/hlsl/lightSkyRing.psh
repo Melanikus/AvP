@@ -17,9 +17,9 @@ float4 RingColour : register(c41);   // .rgb its colour, 0 to 1 (sky_ring.h kCol
 // WHAT LIGHTS IT. The planet's star, by the way to it the planet's own pass gets (c5, on the face). The face that the star lights, seen from that side, gives
 // the ring's colour; seen from the other face, kDarkFace of it, the light that comes through. THE PLANET'S SHADOW lies on it: where the ray from a ring point
 // toward the star meets the ball, the point keeps only what the planet's dark side keeps (c5.w). The ring's shadow on the planet is not drawn (a later step).
-// BY DAY the sky's own light lies in front of it, as of the planet (lightSkyBody.psh kDayHides): it hides less, by the day's share (c6.w), and adds its light.
-// LEFT FOR NOW: by day the planet's own pass lets the sky through its face, so the far half shows through the ball (as a farther moon did before the frame
-// copy, lightSkyBody.psh A NEARER BODY HIDES A FARTHER ONE); at night the ball hides it.
+// BY DAY the sky's own light lies in front of it, as of the planet (lightSkyBody.psh kDayHides and A NEARER BODY HIDES A FARTHER ONE). With the frame's copy
+// (made while a planet wears a ring, sun_light.cpp SunLight_BodiesOverlap) it hides all its density covers, the ball's lit face under its near half included,
+// and gives the day's share (c6.w) of the sky back from the copy; so the ball's own pass hides the far half by day as by night. With no copy it hides less by day
 
 // What the pixel shader takes in: for a screen pass the pixel's own place (VPOS).
 struct PS_INPUT
@@ -29,6 +29,10 @@ struct PS_INPUT
 
 #include "lightShapes.fxh"
 #include "skyBody.fxh"
+
+// the frame as it was after the sun's pass, and whether there is such a copy (c21.x 1), as lightSkyBody.psh has them
+sampler2D FrameAfterSun : register(s6);
+float4    FrameCopy     : register(c21);
 
 // ours, picked: what a ring gives seen from its unlit face, of what its lit face gives (the light that comes through it)
 static const float kDarkFace = 0.35f;
@@ -78,5 +82,9 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  cover = RingShape.z * onRing * thisHalf * here.shown;
     float3 light = RingColour.rgb * (RingColour.w * BodyAcross.w) * lit * cover;
 
-    return float4(light, cover * (1.0f - BodyColour.w));
+    float  hidesDay = cover * (1.0f - BodyColour.w);
+    float  hides    = (FrameCopy.x > 0.5f) ? cover : hidesDay;
+    float3 skyBack  = (hides - hidesDay) * tex2Dlod(FrameAfterSun, float4(here.place.xy * ViewOnPicture.xy, 0.0f, 0.0f)).rgb;
+
+    return float4(light + skyBack, hides);
 }

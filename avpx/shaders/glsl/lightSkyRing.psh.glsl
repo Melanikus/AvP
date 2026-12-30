@@ -6,6 +6,7 @@
 //
 // WHAT DIFFERS FROM THE HLSL, and why:
 // - The HLSL's static const numbers are GLSL's const, its float2/3/4 are vec2/3/4, and its lerp is mix.
+// - Pictures by register: FrameAfterSun (s6) is Tex6, read at the place the HLSL means (lightShapes.fxh.glsl, Picture).
 // - Direct3D draws this pass with its alpha test off (pixel_lights.cpp, SetRectangleState), so the colour goes out as it is, with no AlphaTested.
 
 #include "lightShapes.fxh"
@@ -13,6 +14,10 @@
 
 uniform vec4 RingShape;    // register(c40): .x its inner edge and .y its outer edge, in the planet's radii; .z how much it hides; .w the half: the far, or the near
 uniform vec4 RingColour;   // register(c41): .rgb its colour; .w how bright, times the planet's own
+
+// the frame as it was after the sun's pass, and whether there is such a copy
+uniform sampler2D Tex6;   // FrameAfterSun, register(s6)
+uniform vec4 FrameCopy;   // register(c21)
 
 // what a ring gives seen from its unlit face, of what its lit face gives
 const float kDarkFace = 0.35;
@@ -53,5 +58,9 @@ void main()
 	float cover = RingShape.z * onRing * thisHalf * here.shown;
 	vec3  light = RingColour.rgb * (RingColour.w * BodyAcross.w) * lit * cover;
 
-	Color = vec4(light, cover * (1.0 - BodyColour.w));
+	float hidesDay = cover * (1.0 - BodyColour.w);
+	float hides    = (FrameCopy.x > 0.5) ? cover : hidesDay;
+	vec3  skyBack  = (hides - hidesDay) * Picture(Tex6, vec4(here.place.xy * ViewOnPicture.xy, 0.0, 0.0)).rgb;
+
+	Color = vec4(light + skyBack, hides);
 }

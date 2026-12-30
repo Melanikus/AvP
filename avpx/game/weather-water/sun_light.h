@@ -2233,7 +2233,8 @@ float SunLight_SunCovered();
 
 // Whether the discs of two bodies of a star system on the sky meet on the screen this moment, each at the width it is drawn (the sun left out:
 // it has its own pass): while true, the frame is copied after the sun's pass too, so the nearer body hides the farther one by day as by night
-// (avpx/renderer/direct3d9/pixel_lights.cpp, PixelLights_AddSun; shaders/lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE; added 2026-12-14)
+// (avpx/renderer/direct3d9/pixel_lights.cpp, PixelLights_AddSun; shaders/lightSkyBody.psh, A NEARER BODY HIDES A FARTHER ONE; added 2026-12-14).
+// True too while a planet wears a ring (sky_ring.h): its ball and the ring's halves lie one in front of the other
 bool SunLight_BodiesOverlap();
 
 // Whether a body of a star system on the sky hides a star of the level's night sky at this way from the eye (the game's world: x east,

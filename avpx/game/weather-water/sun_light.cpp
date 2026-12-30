@@ -3119,10 +3119,18 @@ float SunLight_SunCovered()
 	return systemOn ? (float)systemSunCovered : 0.0f;
 }
 
-// Whether two bodies of the star system on the sky are drawn one in front of the other now (sun_light.h)
+// Whether a planet of the star system wears a ring now (sky_ring.h): the body asked for is there, and a planet
+static bool RingIsWorn()
+{
+	SkyRing::Ask const &ring = SkyRing::Asked();
+
+	return systemOn && ring.asked && ring.body >= 0 && ring.body < systemNow.count && systemNow.bodies[ring.body].used && systemNow.bodies[ring.body].kind == StarSystem::kPlanet;
+}
+
+// Whether two bodies of the star system on the sky are drawn one in front of the other now, or a planet and its own ring are (sun_light.h)
 bool SunLight_BodiesOverlap()
 {
-	return systemOn && systemBodiesOverlap;
+	return systemOn && (systemBodiesOverlap || RingIsWorn());
 }
 
 // Whether a body of the star system hides a star of the level's night sky at this way from the eye (sun_light.h)
@@ -3872,7 +3880,7 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 	SkyRing::Ask const &ringAsked = SkyRing::Asked();
 	float const ringNumbers[8] = { ringAsked.inner, ringAsked.outer, ringAsked.density, 0.0f, SkyRing::kColour[0], SkyRing::kColour[1], SkyRing::kColour[2], 1.0f };
 
-	if (ringAsked.asked && !(ringAsked.body < systemNow.count && systemNow.bodies[ringAsked.body].used && systemNow.bodies[ringAsked.body].kind == StarSystem::kPlanet))
+	if (ringAsked.asked && !RingIsWorn())
 	{
 		static bool ringToldNo = false;
 
