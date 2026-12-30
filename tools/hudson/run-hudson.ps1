@@ -555,7 +555,8 @@ $tryingOut = if ($ShadowSwitches) { " $ShadowSwitches" } else { '' }
 # (From 2026-12-08 to 2026-12-17 one switch took a name, -rendersystempulsar=NAME: retired, the star system's record says which body is the pulsar, avpx/game/weather-water/pulsar_lens.h)
 # -rendershaderrefuse=<file>[,<file>...] takes shader file names (letters, digits, _ and . only, which the pattern below doesn't allow in a value): it is held to its own
 # pattern here and taken out, and what is left is checked by the pattern below as before
-$switchesToCheck = ($RenderSwitches -replace '(^| )-rendershaderrefuse=[A-Za-z0-9_.]+(,[A-Za-z0-9_.]+)*(?= |$)', ' ' -replace '\s+', ' ').Trim()
+# -renderwatermovingonly=<name>[/<name>...] takes track objects' names (letters, digits and _, a _ standing for a space): held to its own pattern too
+$switchesToCheck = ($RenderSwitches -replace '(^| )-rendershaderrefuse=[A-Za-z0-9_.]+(,[A-Za-z0-9_.]+)*(?= |$)', ' ' -replace '(^| )-renderwatermovingonly=[A-Za-z0-9_]+(/[A-Za-z0-9_]+)*(?= |$)', ' ' -replace '\s+', ' ').Trim()
 if ($switchesToCheck -and $switchesToCheck -notmatch '^-render[a-z]+(=(-?\d+(\.\d+)?(,-?\d+(\.\d+)?)*|[a-z]+(,[a-z]+)*))?( -render[a-z]+(=(-?\d+(\.\d+)?(,-?\d+(\.\d+)?)*|[a-z]+(,[a-z]+)*))?)*$') { Stop-Here "-RenderSwitches only takes the game's -render switches, and $RenderSwitches isn't" }
 if ($RenderSwitches) { $tryingOut += " $RenderSwitches" }
 # The sim checksum's switches (avpx/testing/support/sim_checksum.h): only those, the same way (added 2026-12-03 for the AvP port)
