@@ -1044,15 +1044,15 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // plus what is there times (1 - its alpha), and then the look added, is the same sum the one pass of all of it together gave
 // (lightSkyEclipse.psh says it in full). A look whose shader couldn't be made is not drawn, and the log says so once
 // A PLANET'S RING, ONE HALF OF IT (avpx/game/weather-water/sky_ring.h; a proof, added 2026-12-29 for the AvP port): lightSkyRing.psh over the whole screen, on the
-// bodies' own blend. The planet's numbers are on c1 to c7 already (sent for its own pass; the card keeps them between shaders); the ring's eight go to c40 and
-// c41, c40.w saying which half: 0 the far one, drawn before the planet's own pass, 1 the near one, after it
+// bodies' own blend. The planet's numbers are on c1 to c7 already (sent for its own pass; the card keeps them between shaders); the ring's go to c40 to
+// c59, c40.w saying which half: 0 the far one, drawn before the planet's own pass, 1 the near one, after it
 // THE PART OF THE SCREEN IT CAN BE ON (sky_ring.h SkyRing::Bound, projected as a light's reach is, light_reach.h): the half is drawn only inside
 // that box, the scissor on for it and off again after, as the bodies' pass leaves it. With no bound to be had (numbers that are no numbers) it is
 // drawn over the whole screen as before; a ring whose box is wholly off the screen is not drawn. bodyWay: the planet's c1 (its way and its radius on
 // the card)
 static void DrawSkyRingHalf(LPDIRECT3DDEVICE9 device, const float *bodyWay, const float *ringNumbers, bool nearHalf)
 {
-	float numbers[8];
+	float numbers[SkyRing::kNumbers];
 
 	memcpy(numbers, ringNumbers, sizeof(numbers));
 	numbers[3] = nearHalf ? 1.0f : 0.0f;
@@ -1068,7 +1068,7 @@ static void DrawSkyRingHalf(LPDIRECT3DDEVICE9 device, const float *bodyWay, cons
 	}
 
 	d3d.effectSystem->SetActive(d3d.skyRingEffect);
-	device->SetPixelShaderConstantF(40, numbers, 2);
+	device->SetPixelShaderConstantF(40, numbers, SkyRing::kNumbers / 4);
 
 	if (bounded)
 	{

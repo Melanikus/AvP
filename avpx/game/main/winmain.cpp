@@ -1562,6 +1562,17 @@ int Game_Main(char *lpCmdLine)
 				}
 				else
 				{
+					long look = 1;
+					char const *const lookSwitch = devNumber("-renderskyringlook=");
+
+					if (lookSwitch && (!CommandLineWholeNumber(lookSwitch + strlen("-renderskyringlook="), &look) || look < 1 || look > SkyRing::kLookCount))
+					{
+						look = 1;
+						LogString("sky ring: -renderskyringlook= takes a whole number, 1 to " + std::to_string(SkyRing::kLookCount) + ", so the ring has the first look");
+					}
+
+					ask.look = (int)look - 1;
+					LogString("sky ring: its bands are look " + std::to_string(look) + ", " + SkyRing::kLooks[ask.look].name);
 					SkyRing::Asked() = ask;
 					LogString("sky ring: round body " + std::to_string(ask.body) + " of the level's star system, if it is a planet, from " + std::to_string(ask.inner) + " to "
 						+ std::to_string(ask.outer) + " of its radii, hiding " + std::to_string(ask.density) + " of what is behind it (-renderskyring)");

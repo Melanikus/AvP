@@ -3,9 +3,11 @@
 // PixelLights_AddSkyBodies): its FAR half just before the planet's own pass (lightSkyBody.psh), so the ball hides it where it is behind, and its NEAR half
 // just after, over the ball. Over the whole screen, as the bodies' passes are, on the same blend: what it gives, plus what is there times one less its alpha.
 //
-// THE REGISTERS. c1 to c7 are the planet's, sent for its own pass (skyBody.fxh lists them; the card keeps them between shaders); c40 and c41 the ring's:
-float4 RingShape  : register(c40);   // .x its inner edge and .y its outer edge, in the planet's radii; .z how much it hides, 0 to 1; .w 0 for the far half, 1 for the near
-float4 RingColour : register(c41);   // .rgb its colour, 0 to 1 (sky_ring.h kColour); .w how bright, times the planet's own (BodyAcross.w)
+// THE REGISTERS. c1 to c7 are the planet's, sent for its own pass (skyBody.fxh lists them; the card keeps them between shaders); c40 to c59 the ring's (sky_ring.h SkyRing::Numbers):
+float4 RingShape  : register(c40);   // .x its inner edge and .y its outer edge, in the planet's radii; .z how much of its bands' density it has, 0 to 1; .w 0 for the far half, 1 for the near
+float4 RingFine   : register(c41);   // .x how strong its fine ringlets are, 0 to 1; .w how bright it is, times the planet's own (BodyAcross.w)
+float4 RingBands[16] : register(c42);   // its 8 bands, two rows each: .x where it starts, 0 the inner edge to 1 the outer, and .y how much it hides; then .rgb its colour
+float4 RingWaves[2]  : register(c58);   // where each of the ringlets' six waves stands, 0 to 1
 //
 // WHERE THE RING IS. The sky's passes know a body by angles only: its way, and its radius on a card one unit from the eye (BodyWay.w, the tangent of half
 // its width on the sky). So the planet is taken as a ball of radius 1 at the distance that gives that width: D = sqrt(1 + 1 / w^2) along its way, its middle
@@ -14,6 +16,10 @@ float4 RingColour : register(c41);   // .rgb its colour, 0 to 1 (sky_ring.h kCol
 // point is from the middle, in the ball's radii, says whether it is on the ring (between the inner and outer edges, soft over one pixel).
 // WHICH HALF. The ring starts outside the ball (its inner edge is over 1), so a ring point is never inside it: along one look, a point nearer than the
 // ball's middle (t under look . middle) is in front of the ball, a farther one behind it. The far half is drawn before the ball, the near half after.
+// ITS BANDS. How far out a point is, from the inner edge (0) to the outer (1), alone says its bands, so they are the ring's own ellipses. A pixel covers a
+// width of the ring (reach, below), so it gets the mean of the bands over that width: the part of it each band fills, times what the band hides and its colour.
+// Bands finer than a pixel so fade into their mean, and past the edges there is nothing, which makes the edges soft. The ringlets are six waves, each kFiner
+// times finer than the last; one whose length nears two pixels is let go, so none makes a pattern with the pixels.
 // WHAT LIGHTS IT. The planet's star, by the way to it the planet's own pass gets (c5, on the face). The face that the star lights, seen from that side, gives
 // the ring's colour; seen from the other face, kDarkFace of it, the light that comes through. THE PLANET'S SHADOW lies on it: where the ray from a ring point
 // toward the star meets the ball, the point keeps only what the planet's dark side keeps (c5.w). The ring's shadow on the planet is not drawn (a later step).
@@ -35,10 +41,16 @@ sampler2D FrameAfterSun : register(s6);
 float4    FrameCopy     : register(c21);
 
 // ours, picked: what a ring gives seen from its unlit face, of what its lit face gives (the light that comes through it)
-static const float kDarkFace = 0.35f;
+static const float kDarkFace = 0.6f;
 
-// ours: the most a ring's edge is softened, in its planet's radii (one pixel is far less wherever the ring is in view)
-static const float kMostSoft = 0.05f;
+// ours: the least and the most width of the ring a pixel is taken to cover, as a part of the ring's own width. The least keeps the bands' own edges soft close
+// up; the most holds the reach where the ring's plane is seen edge on, and the meeting point leaps from pixel to pixel
+static const float kLeastReach = 0.012f, kMostReach = 0.5f;
+// ours: the ringlets' first wave, in waves across the ring, and how much finer each next one is
+static const float kFirstWave = 9.0f, kFiner = 1.73f;
+static const float kTurn = 6.2831853f;
+// ours: how soft the planet's shadow's edge on the ring is at least, in its radii
+static const float kShadowSoft = 0.03f;
 
 // ps_main: Draws one half of a planet's ring on the sky pixels that look at it: lit by the planet's star, in the planet's shadow where the ball hides the star
 // from it, hiding what is behind it by its density at night and less by day
@@ -61,26 +73,57 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float3 onPlane = look * t;
     float  across  = length(onPlane - middle);
 
-    // on the ring: between its edges, soft over one pixel, and in front of the eye. The softness is held to kMostSoft: along the line of looks that run
-    // square to the axis (the ring's plane seen edge on from the eye) the meeting point leaps from pixel to pixel, so fwidth runs away there, and an
-    // edge that wide would draw a quarter of the ring all along that line across the screen (the first proof did, 2026-12-29)
-    float  edge   = min(max(fwidth(across), 0.0001f), kMostSoft);
-    float  onRing = step(0.0f, t) * smoothstep(RingShape.x - edge, RingShape.x + edge, across) * (1.0f - smoothstep(RingShape.y - edge, RingShape.y + edge, across));
+    // how far out on the ring that is, the width of it the pixel covers, and the mean of the bands over that width (ITS BANDS, above)
+    float  wide  = max(RingShape.y - RingShape.x, 0.0001f);
+    float  at    = (across - RingShape.x) / wide;
+    float  reach = clamp(fwidth(across) / wide, kLeastReach, kMostReach);
+    float  low   = at - 0.5f * reach;
+    float  high  = at + 0.5f * reach;
+    float  dense = 0.0f;
+    float3 dust  = float3(0.0f, 0.0f, 0.0f);
+
+    [unroll] for (int band = 0; band < 8; band++)
+    {
+        float from  = RingBands[2 * band].x;
+        float to    = (band < 7) ? min(RingBands[2 * min(band + 1, 7)].x, 1.0f) : 1.0f;
+        float share = max(min(high, to) - max(low, from), 0.0f) / reach * RingBands[2 * band].y;
+
+        dense += share;
+        dust  += share * RingBands[2 * band + 1].rgb;
+    }
+
+    // the ringlets thicken and thin what is there
+    float fine = 0.0f;
+    float wave = kFirstWave;
+
+    [unroll] for (int ripple = 0; ripple < 6; ripple++)
+    {
+        float stands = (ripple < 4) ? RingWaves[0][min(ripple, 3)] : RingWaves[1][max(ripple - 4, 0)];
+
+        fine += sin((at * wave + stands) * kTurn) * (1.0f - smoothstep(0.25f, 0.5f, wave * reach));
+        wave *= kFiner;
+    }
+
+    float thicker = max(1.0f + RingFine.x * fine * 0.5f, 0.0f);
+    float onRing  = step(0.0f, t) * min(dense * thicker, 1.0f);
+    float3 dustColour = dust / max(dense, 0.0001f);
 
     // this pass's half (WHICH HALF, above)
     float  nearHalf = step(t, dot(look, middle));
     float  thisHalf = (RingShape.w > 0.5f) ? nearHalf : 1.0f - nearHalf;
 
-    // its light: the lit face or the other (WHAT LIGHTS IT), and the planet's shadow: the ray from the point toward the star passes within 1 of the middle
+    // its light: the lit face or the other (WHAT LIGHTS IT), and the planet's shadow: how near the ray from the point toward the star passes the middle, soft at 1
     float  litFace  = (dot(axis, -look) * dot(axis, toStar) > 0.0f) ? 1.0f : kDarkFace;
     float3 toMiddle = middle - onPlane;
     float  ahead    = dot(toMiddle, toStar);
-    float  shadowed = (ahead > 0.0f && dot(toMiddle, toMiddle) - ahead * ahead < 1.0f) ? 1.0f : 0.0f;
+    float  miss     = sqrt(max(dot(toMiddle, toMiddle) - ahead * ahead, 0.0f));
+    float  soft     = clamp(fwidth(miss), kShadowSoft, 0.25f);
+    float  shadowed = step(0.0f, ahead) * (1.0f - smoothstep(1.0f - soft, 1.0f + soft, miss));
     float  lit      = litFace * lerp(1.0f, BodyLight.w, shadowed);
 
     // what it covers here, and what it gives and hides (BY DAY, above)
     float  cover = RingShape.z * onRing * thisHalf * here.shown;
-    float3 light = RingColour.rgb * (RingColour.w * BodyAcross.w) * lit * cover;
+    float3 light = dustColour * (RingFine.w * BodyAcross.w) * lit * cover;
 
     float  hidesDay = cover * (1.0f - BodyColour.w);
     float  hides    = (FrameCopy.x > 0.5f) ? cover : hidesDay;

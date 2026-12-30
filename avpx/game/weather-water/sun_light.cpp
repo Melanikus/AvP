@@ -3875,10 +3875,12 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 	float const holeNumbers[4] = { SunSums::HoleTurnedAt(SkyDriftNow()), SunSums::kHoleTilt, AirColourLeft() <= 0.0f ? SunSums::kHoleNightBrighter : 0.0f,
 		(float)(1.0 / kHoleGlowEndRadii) };
 
-	// THE RING'S NUMBERS (sky_ring.h; lightSkyRing.psh c40 and c41): its edges and how much it hides, then its colour and how bright. A ring asked
+	// THE RING'S NUMBERS (sky_ring.h SkyRing::Numbers; lightSkyRing.psh c40 to c59): its edges, its bands and its ringlets. A ring asked
 	// round a body this level's system holds not as a planet draws none, said once
 	SkyRing::Ask const &ringAsked = SkyRing::Asked();
-	float const ringNumbers[8] = { ringAsked.inner, ringAsked.outer, ringAsked.density, 0.0f, SkyRing::kColour[0], SkyRing::kColour[1], SkyRing::kColour[2], 1.0f };
+	float ringNumbers[SkyRing::kNumbers];
+
+	SkyRing::Numbers(ringAsked, ringNumbers);
 
 	if (ringAsked.asked && !RingIsWorn())
 	{
