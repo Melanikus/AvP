@@ -126,6 +126,7 @@
 #include "weather_launch_words.h"   // -renderweather=, -renderweatherbuildup=: rain or snow on every module (weather_launch_words.h)
 #include "snow_tint.h"     // -rendersnowtint: the snow's layers each in a colour of their own (snow_tint.h)
 #include "snow_cover.h"    // -rendersnowcover=stencil | map: how the snow knows where the sky reaches (snow_cover.h)
+#include "device_reset_hooks.h"   // -renderloseat=N: a device lost at a frame, for a test
 #include "card_material.h"   // -rendercardmaterial=water | snow: the card build-up's material (card_material.h)
 #include "shader_refuse.h"   // -rendershaderrefuse=: shaders the game takes as refused by the card (shader_refuse.h)
 #include "height_fog.h"    // -renderfog=height: the height fog over the snow (height_fog.h)
@@ -1259,6 +1260,13 @@ int Game_Main(char *lpCmdLine)
 			{
 				LogString("card material: -rendercardwavescount= takes a whole number of frames from 10 to 300, so the waves are counted only with the probe's tell");
 			}
+		}
+
+		// THE DEVICE LOST AT A FRAME, FOR A TEST, -dev -renderloseat=N (device_reset_hooks.h: a frame from 1 to 1,000,000; anything else asks for none, and says so)
+		if (char const *const loseSwitch = devNumber("-renderloseat="))
+		{
+			LogString(DeviceReset_AskAt(loseSwitch + strlen("-renderloseat=")) ? "render: the device is lost and reset once at the frame asked for (-renderloseat=), a developer's test"
+				: "render: -renderloseat= takes a whole number of frames from 1 to 1000000, so no loss is asked for");
 		}
 
 		// THE CARD'S TALLEST PICTURE HELD LOWER, FOR A TEST, -dev -rendercardmostrows=N (card_material.h: 1024, 2048 or 4096; anything else leaves the card's own, and says so)

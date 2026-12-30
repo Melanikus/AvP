@@ -128,6 +128,33 @@ int main()
 	Check(addedRest == kMostDeviceResetHooks - 3 && !oneMore && calledAtFull == kMostDeviceResetHooks, "(4) " + std::to_string((unsigned long long)kMostDeviceResetHooks) +
 		" owners held, and one more refused (" + std::to_string((unsigned long long)calledAtFull) + " called at a reset)");
 
+	// ---- (5) a loss asked for at a frame: that frame alone, and only for a whole number of frames in range
+	{
+		int asked = 0, at = 0;
+		bool const none = DeviceReset_AskedNow();
+		bool refused = true;
+
+		for (char const *wrong : { "", "0", "-3", "+3", "3x", "3.5", " 3", "1000001", "99999999", "123456789", "4294967299" })
+		{
+			refused = refused && !DeviceReset_AskAt(wrong) && !DeviceReset_AskedNow();
+		}
+
+		bool const read = DeviceReset_AskAt("3 -renderweather=rain");
+
+		for (int frame = 1; frame <= 10; frame++)
+		{
+			if (DeviceReset_AskedNow())
+			{
+				asked++;
+				at = frame;
+			}
+		}
+
+		Check(!none && refused && !DeviceReset_AskAt(nullptr), "(5) no loss is asked for with no word, nor for one that is no whole number of 1 to 1,000,000 frames");
+		Check(read && asked == 1 && at == 3, "(5) asked at frame 3: that frame alone (" + std::to_string(asked) + " times, last at " + std::to_string(at) + ")");
+		Check(DeviceReset_AskAt("1000000"), "(5) the most is read");
+	}
+
 	printf(checksFailed ? "device_reset_hooks_test: %d checks FAILED\n" : "device_reset_hooks_test: all checks passed\n", checksFailed);
 	return checksFailed ? 1 : 0;
 }

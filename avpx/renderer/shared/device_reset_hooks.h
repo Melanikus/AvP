@@ -30,4 +30,11 @@ bool DeviceReset_Add(void *owner, DeviceResetRelease release);
 // every hook called once, the last added first (an owner added later may hold what an earlier one made). A hook that adds one is refused.
 void DeviceReset_ReleaseAll();
 
+// A DEVICE LOST AT A CHOSEN FRAME, for a test (-dev -renderloseat=<frame>, added 2026-12-30): a real loss needs another program to take the whole screen, which no hidden run can
+// ask for, so nothing proved that what is let go of here comes back right. DeviceReset_AskAt reads the word's number: a whole number of frames, 1 to 1,000,000, and nothing
+// after it; false, and nothing asked, for anything else. DeviceReset_AskedNow is called once a frame, by R_BeginScene: true at that frame alone, which then lets go of
+// everything and resets the device as a real loss does
+bool DeviceReset_AskAt(const char *text);
+bool DeviceReset_AskedNow();
+
 #endif

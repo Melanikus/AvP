@@ -748,6 +748,16 @@ bool R_BeginScene()
 
 	// check for lost device
 	LastError = d3d.lpD3DDevice->TestCooperativeLevel();
+
+	// (a test's loss, asked for at this frame: device_reset_hooks.h. Everything on the card alone is let go of and the device truly reset, so one thing still held is
+	// refused here as it would be then; a refusal goes on into the wait below, as a real one)
+	if (DeviceReset_AskedNow() && SUCCEEDED(LastError))
+	{
+		ReleaseVolatileResources();
+		LastError = d3d.lpD3DDevice->Reset(&d3d.d3dpp);
+		LogDebugString(SUCCEEDED(LastError) ? "A device loss was asked for (-renderloseat=): the device is reset" : "A device loss was asked for (-renderloseat=): THE RESET WAS REFUSED, something on the card is still held");
+	}
+
 	if (FAILED(LastError))
 	{
 		// release dynamic vertex and index buffers and dynamic textures

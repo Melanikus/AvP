@@ -20,6 +20,8 @@ namespace
 	// How many hooks are held
 	size_t held = 0;
 	bool calling = false;   // DeviceReset_ReleaseAll is walking the list
+	long askedAt = 0;       // the frame a loss was asked for (0: none), and the frames counted so far
+	long framesCounted = 0;
 }
 
 // Adds a hook for an owner. Refused (false) for no owner or no hook, an owner added already, a full list, or while the hooks are being called.
@@ -55,4 +57,37 @@ void DeviceReset_ReleaseAll()
 	}
 
 	calling = false;
+}
+
+// The frame a loss is asked for, read from the launch word
+bool DeviceReset_AskAt(const char *text)
+{
+	long frame = 0;
+	int figures = 0;
+
+	for (; text && *text >= '0' && *text <= '9' && figures < 8; text++, figures++)
+	{
+		frame = frame * 10 + (*text - '0');
+	}
+
+	// (a word ends at the line's end or at a space)
+	if (!text || figures == 0 || (*text != '\0' && *text != ' ') || frame < 1 || frame > 1000000)
+	{
+		return false;
+	}
+
+	askedAt = frame;
+	framesCounted = 0;
+	return true;
+}
+
+// One frame more: whether it is the one asked for
+bool DeviceReset_AskedNow()
+{
+	if (askedAt == 0 || framesCounted >= askedAt)
+	{
+		return false;
+	}
+
+	return ++framesCounted == askedAt;
 }
