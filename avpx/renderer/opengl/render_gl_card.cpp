@@ -10,7 +10,7 @@
 #include "3dc.h"
 #include "logstring.h"
 #include "platform_gl.h"
-#include "render_gl_surface.h"   // RenderGL_VertexHelpers, RenderGL_HalfPixel
+#include "render_gl_surface.h"   // RenderGL_VertexHelpers, RenderGL_PixelHelpers: the text put before a file of ours is the loader's own; RenderGL_HalfPixel, RenderGL_SurfaceSize
 #include "render_gl_textures.h"
 #include "render_gl_card.h"
 #include "render_gl_binds_watch.h"   // the renderer remembers what it has bound: a call of this file that binds says so
@@ -130,20 +130,6 @@ namespace
 
 		return all;
 	}
-
-	// The helpers the game's own GLSL files get (render_gl.cpp), so a file of ours reads the same: the vertex shader's are the loader's own text, taken from it (RenderGL_VertexHelpers:
-	// the version line, HalfPixel and FromDirect3D, which puts a corner half a pixel where Direct3D 9 would), so there is one copy of it
-	const char *const kPixelHelpers =
-		"#version 330 core\n"
-		"vec4 AlphaTested(vec4 colour)\n"
-		"{\n"
-		"\tif (colour.a <= 0.0)\n"
-		"\t{\n"
-		"\t\tdiscard;\n"
-		"\t}\n"
-		"\treturn colour;\n"
-		"}\n"
-		"#line 1\n";
 
 	// A plain name from the game's own words, so it cannot name a file outside the folder
 	bool IsAPlainName(const char *name)
@@ -410,7 +396,7 @@ namespace RenderGLCard
 		}
 
 		GLuint const vertex = Compile(GL_VERTEX_SHADER, RenderGL_VertexHelpers(), vertexText, vertexPath, why);
-		GLuint const pixel = vertex ? Compile(GL_FRAGMENT_SHADER, kPixelHelpers, pixelText, pixelPath, why) : 0;
+		GLuint const pixel = vertex ? Compile(GL_FRAGMENT_SHADER, RenderGL_PixelHelpers(), pixelText, pixelPath, why) : 0;
 
 		if (!vertex || !pixel)
 		{
@@ -479,7 +465,7 @@ namespace RenderGLCard
 		return true;
 	}
 
-	// Makes it the program drawn with, sends the half-pixel shift for the surface drawn on now, and puts each picture's place (Tex0 to Tex7) on its unit. False when it is not made.
+	// Makes it the program drawn with, sends the half-pixel shift and the size of the surface drawn on now, and puts each picture's place (Tex0 to Tex7) on its unit. False when it is not made.
 	bool Program::Use()
 	{
 		if (!program || !Ready())
@@ -498,6 +484,17 @@ namespace RenderGLCard
 
 			RenderGL_HalfPixel(shift);
 			gl.Uniform4fv(half, 1, shift);
+		}
+
+		// and that surface's size, which a pixel shader turns OpenGL's rows into Direct3D's with (only the ones that ask for their place on the screen have it)
+		int const surface = Place("SurfaceSize");
+
+		if (surface >= 0)
+		{
+			float size[2] = { 0.0f, 0.0f };
+
+			RenderGL_SurfaceSize(size);
+			gl.Uniform2fv(surface, 1, size);
 		}
 
 		// each picture's place: TexN reads unit N (the loader's rule: render_gl.cpp, THE RULES FOR A GLSL FILE). A name the shader does not have is quietly left out
