@@ -413,7 +413,9 @@ static const float kRunReach = 1500.0f, kRunPast = 2000.0f;   // mm (chosen): a 
 //      along a wall, in a cell whose middle is inside the wall) has no water of its own under it, and takes a level only by 1 and 2, from a neighbour on its own
 //      floor: asked by the reach it rose to the water on the roof of the next cell, a sheet from the floor to the lintel across a doorway.
 // What these do not reach: a place whose own cell HAS a ground on the sheet, and it is another floor's, over it (a room's floor in the cell a window's sill
-// took). By the cells alone that is a pit. The ground's meshes are made so that no such part is laid on that sheet (water_cover_area.h)
+// took). By the cells alone that is a pit. AN OPEN CASE: the one water surface lays every floor whole, and a corner takes as its own place the place in its
+// cell whose ground is nearest its floor, within a metre (water_corner_places.h, rule 1). So a room floor's strip under a sill up to a metre high is given the
+// sill's place, and the reach (3 above) can lift it to the sill's pool
 // WATER THAT RUNS OFF IS NO POOL, AND A RUN HAS AN INCLINE (2026-12-23: the water was drawn as discontinuous slabs; on a stair it
 // is a stream, a raised water floor continuous on the steps, following them in light rain and becoming a slightly bumpy, deeper river as it moves down).
 // A stair's cell holds the water crossing it, tens of millimetres in a downpour, and by its depth alone it read as a pool: every tread in that metre

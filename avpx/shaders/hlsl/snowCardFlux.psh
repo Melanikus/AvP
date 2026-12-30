@@ -20,6 +20,7 @@ sampler2D Next : register(s3);     // THE TABLE OF NEIGHBOURS (water_under_cover
 sampler2D Pairs : register(s4);    // each cell's four pairs' flows of the last step (snowCardPairs.psh),
 sampler2D Kinds : register(s5);    // and their kinds, each the water standing at the pair with a sign (over 0 a wet pair, under 0 a fall, 0 neither)
 sampler2D Widths : register(s2);   // THE WAYS' WIDTHS, laid as the table: the share of its side each way has, toward +x (r), -x (g), +z (b), -z (a): a third, two thirds or 1; 0 for no way
+sampler2D WidthsSent : register(s6);   // THE WIDTHS THE LAST STEP SENT THROUGH, the same layout: each pair's kept flow is read over these (water_step.h A WAY THAT NARROWS WHILE THE WATER RUNS)
 
 float4 Step : register(c1);        // x: the cell, mm; y: the step's seconds; z: Manning's roughness; w: the fastest water runs, mm a second
 float4 Weigh : register(c2);       // x: 1 to write nothing; y: the most of the step's weighting (water_step.h calm); z: the share a jump asks of the weighting for this step's
@@ -46,6 +47,7 @@ struct Place
     float has, ground, depth, share;   // (share: its share of the rain: nothing under cover, snowCard.fxh UnderCover)
     float most;                        // the most it holds, mm
     float4 widths;                     // the share of each of its four sides that is open to its way there, 0 to 1 (water_step.h AvPxStep_Width)
+    float4 widthsSent;                 // the same, as the last step sent through them: what its kept flows are read over
     float4 flows, kinds;
 };
 
@@ -66,6 +68,10 @@ Place PlaceAt(float2 texel, bool isOne)
     float4 widths = tex2Dlod(Widths, at);
 
     p.widths = saturate(float4(Sound(widths.x), Sound(widths.y), Sound(widths.z), Sound(widths.w)));   // (a width that is no number is no way)
+
+    float4 sent = tex2Dlod(WidthsSent, at);
+
+    p.widthsSent = saturate(float4(Sound(sent.x), Sound(sent.y), Sound(sent.z), Sound(sent.w)));
     p.depth = max(Sound(depth), 0.0f);   // (a number that is none counts as no water, and as no flow below: snowSound.fxh)
     p.flows = float4(Sound(flows.x), Sound(flows.y), Sound(flows.z), Sound(flows.w));
     p.kinds = isOne ? kinds : float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -206,8 +212,8 @@ float4 TheStep(float2 cell)
     float4 partners = tex2Dlod(Next, at);
     float partner[4] = { partners.r, partners.g, partners.b, partners.a };
     float widthMe[4] = { me.widths.x, me.widths.y, me.widths.z, me.widths.w };   // the share of each of my sides that is open to its way
-    // each of my pairs' flow of the last step, + toward that side, for a mm of its open side
-    float flowMe[4] = { StepPerOpenSide(me.flows.x, widthMe[0]), StepPerOpenSide(me.flows.y, widthMe[1]), StepPerOpenSide(me.flows.z, widthMe[2]), StepPerOpenSide(me.flows.w, widthMe[3]) };
+    // each of my pairs' flow of the last step, + toward that side, for a mm of its open side: over the width it was SENT through (water_step.h A WAY THAT NARROWS)
+    float flowMe[4] = { StepPerOpenSide(me.flows.x, me.widthsSent.x), StepPerOpenSide(me.flows.y, me.widthsSent.y), StepPerOpenSide(me.flows.z, me.widthsSent.z), StepPerOpenSide(me.flows.w, me.widthsSent.w) };
     float kindMe[4] = { me.kinds.x, me.kinds.y, me.kinds.z, me.kinds.w };   // and the water standing at it, with its kind as the sign: over 0 a wet pair, under 0 a fall
     float sends[4];
     float inAll = 0.0f;
@@ -219,7 +225,7 @@ float4 TheStep(float2 cell)
         bool isPartner = SlotIsAPartner(partner[k]);
         float2 next = TexelNamed(name);
         Place side = PlaceAt(next, IsNamed(name, next));
-        float flowSide[4] = { StepPerOpenSide(side.flows.x, side.widths.x), StepPerOpenSide(side.flows.y, side.widths.y), StepPerOpenSide(side.flows.z, side.widths.z), StepPerOpenSide(side.flows.w, side.widths.w) };
+        float flowSide[4] = { StepPerOpenSide(side.flows.x, side.widthsSent.x), StepPerOpenSide(side.flows.y, side.widthsSent.y), StepPerOpenSide(side.flows.z, side.widthsSent.z), StepPerOpenSide(side.flows.w, side.widthsSent.w) };
         float kindSide[4] = { side.kinds.x, side.kinds.y, side.kinds.z, side.kinds.w };
         // whether the pair is stepped here at all: grounds within the limit, or a step the lower pool has drowned, or an end under cover (a taller dry drop
         // between two cells under the sky is the lips' pass's)

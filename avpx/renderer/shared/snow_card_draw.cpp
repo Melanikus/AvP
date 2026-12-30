@@ -787,10 +787,12 @@ namespace
 		// WHAT EACH CELL KNOWS OF ITS FOUR PAIRS, before the step: the flows of the last step and the kinds as the water stands now
 		// (c1: 0 the flows or 1 the kinds, the pipe's limit). Then the step itself writes the new sends over the last step's: it reads the pairs' pictures, not the flux
 		float const flows[4] = { 0.0f, inputs.stepUp, 0.0f, 0.0f }, theKinds[4] = { 1.0f, inputs.stepUp, 0.0f, 0.0f };
+		// (the ways' widths: this step's on s2, and on s6 the ones the last step sent through, over which each pair's kept flow is read: water_step.h A WAY THAT
+		// NARROWS WHILE THE WATER RUNS. The ways of a map do not change while it runs, so the two are one picture here)
 
 		if (!Pass(d3d.snowCardPairsEffect, card.pairs, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, flows, 1)
 			|| !Pass(d3d.snowCardPairsEffect, card.kinds, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, theKinds, 1)
-			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds } }, 1, flow, 2))
+			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds }, { 6, card.widths } }, 1, flow, 2))
 		{
 			return false;
 		}

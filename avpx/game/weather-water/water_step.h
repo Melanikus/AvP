@@ -157,7 +157,13 @@ inline float AvPxStep_Clean(float v)
 //   - what the card KEPT of a pair is what was sent (less what came back): over the width again, it is the flow the sums take as the pair's own of the last
 //     step (AvPxStep_PerOpenSide). Read as it was kept, a narrow pair would be told each step that it had run slower than it did, and it would never get up
 //     to its speed (a row holds that: a third as wide must pass about a third, not a twentieth).
-// Both ends of a pair hold the same width, so both still come to the same number. A width that is no number, or under nothing, is no way at all; over 1, all
+// Both ends of a pair hold the same width, so both still come to the same number.
+// A WAY THAT NARROWS WHILE THE WATER RUNS (a door shutting across it, when a mover's cells of the map are made again). What the card kept of a pair was SENT
+// through the width the pair had in the step that sent it, so it is read over THAT width: AvPxStep_PerOpenSide(kept, the width it was sent through). Read
+// over this step's width, a door closing by half would tell its gap that the water had run twice as fast through it as it did, the next step would send that
+// on, and the flow a mm of the gap would grow each step the door closed, to the speed's ceiling: water flung out of a shutting door by a wrong sum, not by
+// any head behind it. Where nothing moves the two widths are the same number, and nothing changes.
+// A width that is no number, or under nothing, is no way at all; over 1, all
 inline float AvPxStep_Width(float width)
 {
 	return (IsNaN(width) || !(width > 0.0f)) ? 0.0f : (width < 1.0f ? width : 1.0f);
