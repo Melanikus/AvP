@@ -33,6 +33,7 @@
 #include "shader_listing_run.h"
 #include "water_tall.h"
 #include "water_level_read.h"
+#include "water_corner_places.h"
 #include "water_step.h"
 
 static int checks = 0, checksFailed = 0;
@@ -1096,6 +1097,78 @@ int main()
 
 		Check(have && tries == 600 && noGhost == 0 && apart == 0 && running > 60, Num((double)tries, 0) + " tries of any water and grounds, both readings: the ghost is marked (0.5) and its source is not in all but "
 			+ Num((double)noGhost, 0) + "; its water and its second number are not its source's own pixel's, to the bit, in " + Num((double)apart, 0) + " (in " + Num((double)running, 0) + " the cell's water runs off: a second number under 1)");
+	}
+
+	printf("the read's fourth number is how shut each side is, packed as the header packs it (snowCardRead.psh SidesShut)\n");
+	{
+		// A cell with a ground, its four ways' widths this step and with no mover in the level each a third, two thirds, all or nothing: in the second ring,
+		// asked (c2.w 1), the read writes in its fourth number water_corner_places.h's AvPxCorner_PackShut of AvPxCorner_ShutOfWidths on each side, to the bit;
+		// not asked (c2.w 0), 0, every side open. Both readings of the card
+		ShaderListing code;
+		bool const have = CompiledListing("#include \"snowCardRead.psh\"\n", "ps_main", "ps_3_0", &code);
+		float const shares[4] = { 0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f };
+		int tries = 0, apart = 0, notAskedNotZero = 0, someShut = 0;
+		std::string first;
+
+		for (int t = 0; have && t < 200; t++)
+		{
+			float now[4], level[4];
+
+			for (int k = 0; k < 4; k++)
+			{
+				level[k] = shares[(t * 7 + k * 3) % 4];
+				now[k] = (t + k) % 3 == 0 ? level[k] : shares[(t * 5 + k) % 4];
+			}
+
+			ListingSample const pictures = [&now, &level](int sampler, float u, float v, float out[4])
+			{
+				int const x = (int)floorf(u * 4.0f), row = (int)floorf(v * 9.0f);
+				bool const mine = x == 1 && row == 1;
+
+				out[0] = out[1] = out[2] = out[3] = 0.0f;
+
+				if (sampler == 0 || sampler == 2) { out[0] = row == 4 ? (sampler == 0 ? -1.0f : 0.0f) : 100.0f; }                 // the first ring's picture; the water
+				if (sampler == 1) { out[0] = row == 4 ? 0.0f : 1.0f; out[1] = 1.0f; out[2] = row == 4 ? -1.0f : 2000.0f; out[3] = 1000.0f; }   // the cells
+				if (sampler == 3) { out[0] = out[1] = out[2] = out[3] = -1.0f; }                                                    // the table: no neighbour
+				if (sampler == 4) { out[0] = -1.0f; }                                                                                // no ghost
+				if (sampler == 5 && mine) { out[0] = now[0]; out[1] = now[1]; out[2] = now[2]; out[3] = now[3]; }                   // the widths this step
+				if (sampler == 6 && mine) { out[0] = level[0]; out[1] = level[1]; out[2] = level[2]; out[3] = level[3]; }           // and with no mover
+			};
+			float const wanted = AvPxCorner_PackShut(AvPxCorner_ShutOfWidths(now[0], level[0]), AvPxCorner_ShutOfWidths(now[1], level[1]), AvPxCorner_ShutOfWidths(now[2], level[2]),
+				AvPxCorner_ShutOfWidths(now[3], level[3]));
+
+			someShut += wanted > 0.0f ? 1 : 0;
+
+			for (int hard = 0; hard < 2; hard++)
+			{
+				for (int asked = 0; asked < 2; asked++)
+				{
+					std::map<std::string, ListingNumbers> settings, registers;
+					std::string why;
+
+					settings["c0"] = ListingNumbers{ 4.0f, 4.0f, 0.25f, 0.25f };
+					settings["c60"] = ListingNumbers{ 5.0f, 2.0f, 9.0f, 1.0f / 9.0f };
+					settings["c2"] = ListingNumbers{ 1.0f, 1.0f, 0.0f, asked ? 1.0f : 0.0f };   // the second ring, with the second number, no ghosts, the sides asked or not
+					settings["vPos"] = ListingNumbers{ 1.5f, 1.5f, 0.0f, 0.0f };
+
+					bool const ran = ShaderListing_Run(code, settings, pictures, &registers, &why, hard == 1, hard == 1);
+					float const got = ran ? registers["oC0"][3] : -1.0f;
+
+					tries++;
+
+					if (asked && !(ran && got == wanted))
+					{
+						apart++;
+						first = first.empty() ? " (the first: try " + Num((double)t, 0) + ", the sum " + Num((double)wanted, 0) + ", the code " + Num((double)got, 0) + (ran ? "" : ", not run: " + why) + ")" : first;
+					}
+
+					notAskedNotZero += (!asked && !(ran && got == 0.0f)) ? 1 : 0;
+				}
+			}
+		}
+
+		Check(have && tries == 800 && apart == 0 && notAskedNotZero == 0 && someShut > 50, Num((double)tries / 2.0, 0) + " asked of any widths, both readings: the fourth number is the header's packing of each side's shut share, to the bit, but in "
+			+ Num((double)apart, 0) + first + " (" + Num((double)someShut, 0) + " of the 200 with a side held shut); not asked, 0 in all but " + Num((double)notAskedNotZero, 0));
 	}
 
 	printf("a ghost is made only by a source that is one, in the read and in the flow\n");
@@ -2774,6 +2847,358 @@ int main()
 					+ Num((double)wrong, 0) + " wrong");
 				Check(plainWrong > 0, "and the row can fail: the sum without the half, as it was first written, is wrong at " + Num((double)plainWrong, 0) + " of them");
 			}
+		}
+	}
+
+	printf("the one water surface at a side a mover holds shut: the corner keeps that side's share on its own place\n");
+	{
+		// waterSurface.fxh as the surface's vertex shader calls it, against water_corner_places.h's twin (AvPxCorner_Open, AvPxCorner_OpenWeights) and the
+		// processor's sums by names (water_level_read.h). c0: the four names; c1: the shares toward x and toward z, the floor's y, the reach; c2: 1 over the
+		// pictures' texels across and 1 over their rows; c3: x, y 1 for the corner's + side along x and along z, z 1 when the read carries the sides. Three
+		// wrappers, each giving four numbers: the three open shares; the four weights for three open shares given in c3; the level, pooled and the depth
+		static char const *const head =
+			"#include \"waterSurface.fxh\"\n"
+			"sampler2D Pic : register(s0);\n"
+			"sampler2D CellsPic : register(s1);\n"
+			"float4 Names : register(c0);\n"
+			"float4 Where : register(c1);\n"
+			"float4 OneOver : register(c2);\n"
+			"float4 Sides : register(c3);\n";
+		std::string const openText = std::string(head) +
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    WaterFour four = WaterFourOf(Pic, CellsPic, Names, OneOver.xy);\n"
+			"    return float4(WaterOpenOfNames(four, Names, Sides.xy, Sides.z), 0.0f);\n"
+			"}\n";
+		std::string const weightsText = std::string(head) +
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    return WaterOpenSharesOf(Where.xy, Sides.xyz);\n"
+			"}\n";
+		std::string const levelText = std::string(head) +
+			"float4 vs_main() : POSITION\n"
+			"{\n"
+			"    WaterFour four = WaterFourOf(Pic, CellsPic, Names, OneOver.xy);\n"
+			"    float pooled;\n"
+			"    float4 shares;\n"
+			"    four.open = WaterOpenOfNames(four, Names, Sides.xy, Sides.z);\n"
+			"    float top = WaterTopByNames(four, Where.xy, Where.z, Where.w, pooled);\n"
+			"    float depth = WaterDepthByNames(four, Where.xy, float4(Where.z, Where.z, Where.z, Where.z), 0.0f, shares);\n"
+			"    return float4(top, pooled, depth, 1.0f);\n"
+			"}\n";
+		ShaderListing openCode, weightsCode, levelCode;
+		bool const haveOpen = CompiledListing(openText.c_str(), "vs_main", "vs_3_0", &openCode), haveWeights = CompiledListing(weightsText.c_str(), "vs_main", "vs_3_0", &weightsCode);
+		bool const haveLevel = CompiledListing(levelText.c_str(), "vs_main", "vs_3_0", &levelCode);
+
+		Check(haveOpen && haveWeights && haveLevel, "the game's compiler makes the corner's open shares, its weights and its level with them");
+
+		if (haveOpen && haveWeights && haveLevel)
+		{
+			int const kAcross = 16, kRows = 12, kCorners = 400;
+			struct ShutPlace
+			{
+				AvPxLevelCell cell;
+				AvPxCornerShut sides;
+				float ghost;   // the read picture's third number: 0.5 for a ghost (snowPools.fxh GhostCells), else 0; the corner never reads it
+			};
+			auto pictures = [kAcross, kRows](std::map<int, ShutPlace> const &places, float sidesNone) -> ListingSample
+			{
+				return [places, kAcross, kRows, sidesNone](int sampler, float u, float v, float out[4])
+				{
+					int const x = (int)floorf(u * (float)kAcross), row = (int)floorf(v * (float)kRows);
+					const std::map<int, ShutPlace>::const_iterator found = places.find(row * 1024 + x);
+					ShutPlace none = {};
+
+					none.cell = AvPxLevelCell{ 0.0f, 0.0f, 0.0f, false, 0.0f, false, 0.0f, 0.0f };
+
+					ShutPlace const &p = found != places.end() ? found->second : none;
+
+					if (sampler == 0)
+					{
+						out[0] = p.cell.depth;
+						out[1] = p.cell.stands;
+						out[2] = sidesNone != 0.0f ? sidesNone : p.ghost;
+						out[3] = sidesNone != 0.0f ? sidesNone : p.sides.sides;
+					}
+					else if (sampler == 1)
+					{
+						out[0] = p.cell.hasGround ? 1.0f : 0.0f;
+						out[1] = 0.0f;
+						out[2] = 10000.0f;
+						out[3] = p.cell.ground;
+					}
+					else
+					{
+						out[0] = out[1] = out[2] = out[3] = std::numeric_limits<float>::quiet_NaN();
+					}
+				};
+			};
+			int openApart = 0, weightsApart = 0, levelApart = 0, depthApart = 0, hardApart = 0, shutSeen = 0, controlApart = 0, offApart = 0;
+			float worst = 0.0f;
+
+			for (int k = 0; k < kCorners; k++)
+			{
+				std::map<int, ShutPlace> places;
+				int names[4] = { 0, 0, 0, 0 };
+				float const base = 1000.0f + 4000.0f * Chance();
+
+				for (int i = 0; i < 4; i++)
+				{
+					bool const again = i > 0 && Chance() < 0.25f;
+
+					names[i] = again ? names[0] : ((int)(Chance() * (float)kRows) % kRows) * 1024 + (int)(Chance() * (float)kAcross) % kAcross;
+
+					if (!places.count(names[i]))
+					{
+						float const kind = Chance();
+						ShutPlace p = {};
+
+						p.cell = AvPxLevelCell{ 0.0f, 0.0f, 0.0f, true, 0.0f, false, 0.0f, 0.0f };
+						p.cell.ground = base + (kind < 0.4f ? 0.0f : (kind < 0.7f ? 500.0f * Chance() - 250.0f : 3000.0f * Chance() - 1500.0f));
+						p.cell.depth = Chance() < 0.2f ? 0.0f : 500.0f * Chance() * Chance();
+						p.cell.stands = Chance() < 0.4f ? 1.0f : (Chance() < 0.5f ? 0.0f : Chance());
+						// each side open half the time, else shut by any share (a door on its way, half open, shut); a ghost now and then, whose mark the corner never reads
+						p.sides.sides = AvPxCorner_PackShut(Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance(), Chance() < 0.5f ? 0.0f : Chance());
+						p.ghost = Chance() < 0.15f ? 0.5f : 0.0f;
+						places[names[i]] = p;
+					}
+				}
+
+				bool const plusX = Chance() < 0.5f, plusZ = Chance() < 0.5f, carries = Chance() < 0.85f;
+				AvPxCornerPlaces corner = {};
+				float open[3] = { 1.0f, 1.0f, 1.0f }, w[4], plain[4];
+
+				corner.shareX = 0.5f * Chance();
+				corner.shareZ = 0.5f * Chance();
+
+				if (carries)
+				{
+					AvPxCorner_Open(places[names[0]].sides, places[names[1]].sides, places[names[2]].sides, plusX, plusZ, names[1] != names[0], names[2] != names[0], open);
+				}
+
+				AvPxCorner_OpenWeights(corner, open, w);
+				AvPxCorner_Weights(corner, plain);
+				shutSeen += (open[0] < 1.0f || open[1] < 1.0f || open[2] < 1.0f) ? 1 : 0;
+
+				float const floorY = places[names[0]].cell.ground + (Chance() < 0.5f ? 0.0f : 900.0f * Chance() - 450.0f);
+				float const reach = Chance() < 0.5f ? kAvPxLevelPoolUnder : 150.0f;
+				AvPxLevelCell four[4], asBefore[4];
+
+				for (int i = 0; i < 4; i++)
+				{
+					four[i] = places[names[i]].cell;
+					four[i].across = w[i];
+					asBefore[i] = four[i];
+					asBefore[i].across = plain[i];
+				}
+
+				float pooledSums = 0.0f, pooledBefore = 0.0f;
+				float const levelSums = AvPxLevel_Read(four, 0, floorY, reach, &pooledSums), depthSums = AvPxLevel_DepthOnGround(four, floorY, 2);
+				float const levelBefore = AvPxLevel_Read(asBefore, 0, floorY, reach, &pooledBefore);
+				std::map<std::string, ListingNumbers> settings, gotOpen, gotWeights, gotLevel, gotHard, gotOff;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ (float)names[0], (float)names[1], (float)names[2], (float)names[3] };
+				settings["c1"] = ListingNumbers{ corner.shareX, corner.shareZ, floorY, reach };
+				settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+				settings["c3"] = ListingNumbers{ plusX ? 1.0f : 0.0f, plusZ ? 1.0f : 0.0f, carries ? 1.0f : 0.0f, 0.0f };
+
+				bool const ranOpen = ShaderListing_Run(openCode, settings, pictures(places, 0.0f), &gotOpen, &why);
+				bool const ranLevel = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &gotLevel, &why);
+				bool const ranHard = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &gotHard, &why, true, true);
+
+				openApart += (!ranOpen || fabsf(gotOpen["o0"][0] - open[0]) > 1.0e-5f || fabsf(gotOpen["o0"][1] - open[1]) > 1.0e-5f || fabsf(gotOpen["o0"][2] - open[2]) > 1.0e-5f) ? 1 : 0;
+
+				std::map<std::string, ListingNumbers> withOpen = settings;
+
+				withOpen["c3"] = ListingNumbers{ open[0], open[1], open[2], 0.0f };
+
+				bool const ranWeights = ShaderListing_Run(weightsCode, withOpen, pictures(places, 0.0f), &gotWeights, &why);
+
+				for (int i = 0; i < 4 && ranWeights; i++)
+				{
+					weightsApart += fabsf(gotWeights["o0"][i] - w[i]) > 1.0e-5f ? 1 : 0;
+				}
+
+				weightsApart += ranWeights ? 0 : 1;
+
+				float const dLevel = ranLevel ? fabsf(gotLevel["o0"][0] - levelSums) : 1.0e9f, dDepth = ranLevel ? fabsf(gotLevel["o0"][2] - depthSums) : 1.0e9f;
+
+				levelApart += !(dLevel <= 0.05f) ? 1 : 0;
+				depthApart += !(dDepth <= 0.05f) ? 1 : 0;
+				hardApart += (!ranHard || !(fabsf(gotHard["o0"][0] - levelSums) <= 0.05f) || !(fabsf(gotHard["o0"][2] - depthSums) <= 0.05f)) ? 1 : 0;
+				worst = !(dLevel <= worst) ? dLevel : worst;
+				worst = !(dDepth <= worst) ? dDepth : worst;
+				// (the control: the level with the shares as they were, as a corner that knew nothing of shut sides would read it)
+				controlApart += (ranLevel && fabsf(gotLevel["o0"][0] - levelBefore) > 0.05f) ? 1 : 0;
+
+				// A PICTURE OF ONE NUMBER reads b and a as 1: with c3.z 0 the corner reads every place open, the shares as they were
+				std::map<std::string, ListingNumbers> off = settings;
+
+				off["c3"] = ListingNumbers{ plusX ? 1.0f : 0.0f, plusZ ? 1.0f : 0.0f, 0.0f, 0.0f };
+
+				bool const ranOff = ShaderListing_Run(levelCode, off, pictures(places, 1.0f), &gotOff, &why);
+
+				offApart += (!ranOff || !(fabsf(gotOff["o0"][0] - levelBefore) <= 0.05f)) ? 1 : 0;
+			}
+
+			Check(openApart == 0 && weightsApart == 0, "the open shares and the weights at " + Num((double)kCorners, 0) + " corners: " + Num((double)openApart, 0) + " and "
+				+ Num((double)weightsApart, 0) + " apart from the processor's twin (water_corner_places.h)");
+			Check(levelApart == 0 && depthApart == 0 && hardApart == 0, "the level and the depth by names with those weights: " + Num((double)levelApart, 0) + " and " + Num((double)depthApart, 0)
+				+ " apart from the processor's sums, " + Num((double)hardApart, 0) + " on a card where a none spreads (the most " + Num(worst, 4) + " mm)");
+			Check(offApart == 0, "a read picture of one number (b and a read as 1) with the sides not carried: every corner as it was (" + Num((double)offApart, 0) + " apart)");
+			Check(shutSeen > kCorners / 2 && controlApart > 0, "(" + Num((double)shutSeen, 0) + " of those corners have a side shut; and the row can fail: against the shares as they were, "
+				+ Num((double)controlApart, 0) + " levels differ)");
+
+			// A DOOR SHUT ON A FLOODED YARD: the corner's own place deep, its x place across the shut door dry, both on one floor; the corner a third of a cell toward it
+			{
+				std::map<int, ShutPlace> places;
+				ShutPlace yard = {}, room = {};
+				std::map<std::string, ListingNumbers> settings, shut, open;
+				std::string why;
+
+				yard.cell = AvPxLevelCell{ 0.0f, 400.0f, 1000.0f, true, 1.0f, false, 0.0f, 0.0f };
+				room.cell = AvPxLevelCell{ 0.0f, 0.0f, 1000.0f, true, 1.0f, false, 0.0f, 0.0f };
+				yard.sides.sides = AvPxCorner_PackShut(1.0f, 0.0f, 0.0f, 0.0f);   // its +x side: the door, shut
+				room.sides.sides = AvPxCorner_PackShut(0.0f, 1.0f, 0.0f, 0.0f);   // and the same door from the room: its -x side
+				places[0 * 1024 + 4] = yard;
+				places[0 * 1024 + 5] = room;
+				settings["c0"] = ListingNumbers{ 4.0f, 5.0f, 4.0f, 4.0f };
+				settings["c1"] = ListingNumbers{ 1.0f / 3.0f, 0.0f, 1000.0f, kAvPxLevelPoolUnder };
+				settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+				settings["c3"] = ListingNumbers{ 1.0f, 1.0f, 1.0f, 0.0f };
+
+				bool const ranShut = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &shut, &why);
+
+				places[0 * 1024 + 4].sides.sides = 0.0f;
+				places[0 * 1024 + 5].sides.sides = 0.0f;
+
+				bool const ranOpen = ShaderListing_Run(levelCode, settings, pictures(places, 0.0f), &open, &why);
+
+				Check(ranShut && fabsf(shut["o0"][2] - 400.0f) <= 0.05f && fabsf(shut["o0"][0] - 600.0f) <= 0.05f,
+					"the door shut: the corner by it shows the yard's own water, 400 mm, its top at the yard's level (600), standing against the door (got "
+					+ Num(ranShut ? shut["o0"][2] : -1.0f, 2) + " mm, top " + Num(ranShut ? shut["o0"][0] : -1.0f, 2) + ")");
+				Check(ranOpen && shut["o0"][2] - open["o0"][2] > 100.0f, "the door open: the same corner blends the dry room's place, less water at the door (got " + Num(ranOpen ? open["o0"][2] : -1.0f, 2) + " mm)");
+			}
+
+			// A GHOST, THE GATE ON, NO MOVER: its third number 0.5 is the ground's mark and its fourth 0, so the corner reads every place open and draws exactly as
+			// before: the level and the depth the same as with every third number 0, to the bit, and as the processor's sums with the shares as they were
+			{
+				int differs = 0, apartFromSums = 0;
+
+				for (int k = 0; k < 200; k++)
+				{
+					std::map<int, ShutPlace> asGhosts, asPlain;
+					int names[4] = { 0, 0, 0, 0 };
+					AvPxLevelCell four[4];
+
+					for (int i = 0; i < 4; i++)
+					{
+						names[i] = ((int)(Chance() * (float)kRows) % kRows) * 1024 + (int)(Chance() * (float)kAcross) % kAcross;
+
+						if (!asGhosts.count(names[i]))
+						{
+							ShutPlace p = {};
+
+							p.cell = AvPxLevelCell{ 0.0f, 50.0f + 400.0f * Chance(), 2000.0f + 300.0f * Chance(), true, Chance() < 0.5f ? 1.0f : 0.0f, false, 0.0f, 0.0f };
+							p.ghost = 0.5f;
+							asGhosts[names[i]] = p;
+							p.ghost = 0.0f;
+							asPlain[names[i]] = p;
+						}
+					}
+
+					float const sx = 0.5f * Chance(), sz = 0.5f * Chance();
+					float const plain[4] = { (1.0f - sx) * (1.0f - sz), sx * (1.0f - sz), (1.0f - sx) * sz, sx * sz };
+					float const floorY = asPlain[names[0]].cell.ground;
+
+					for (int i = 0; i < 4; i++)
+					{
+						four[i] = asPlain[names[i]].cell;
+						four[i].across = plain[i];
+					}
+
+					float pooledSums = 0.0f;
+					float const levelSums = AvPxLevel_Read(four, 0, floorY, kAvPxLevelPoolUnder, &pooledSums);
+					std::map<std::string, ListingNumbers> settings, ghosts, plainRun;
+					std::string why;
+
+					settings["c0"] = ListingNumbers{ (float)names[0], (float)names[1], (float)names[2], (float)names[3] };
+					settings["c1"] = ListingNumbers{ sx, sz, floorY, kAvPxLevelPoolUnder };
+					settings["c2"] = ListingNumbers{ 1.0f / (float)kAcross, 1.0f / (float)kRows, 0.0f, 0.0f };
+					settings["c3"] = ListingNumbers{ Chance() < 0.5f ? 1.0f : 0.0f, Chance() < 0.5f ? 1.0f : 0.0f, 1.0f, 0.0f };
+
+					bool const ranGhosts = ShaderListing_Run(levelCode, settings, pictures(asGhosts, 0.0f), &ghosts, &why);
+					bool const ranPlain = ShaderListing_Run(levelCode, settings, pictures(asPlain, 0.0f), &plainRun, &why);
+
+					differs += (!ranGhosts || !ranPlain || ghosts["o0"][0] != plainRun["o0"][0] || ghosts["o0"][2] != plainRun["o0"][2]) ? 1 : 0;
+					apartFromSums += (!ranGhosts || !(fabsf(ghosts["o0"][0] - levelSums) <= 0.05f)) ? 1 : 0;
+				}
+
+				Check(differs == 0 && apartFromSums == 0, "200 corners whose places are all ghosts, the gate on and no mover: the same as with no ghost to the bit at all ("
+					+ Num((double)differs, 0) + " differ), and as the processor's sums with the shares as they were (" + Num((double)apartFromSums, 0) + " apart)");
+			}
+		}
+	}
+
+	printf("the read pass's packing of how shut each side is (waterShut.fxh), held to water_corner_places.h\n");
+	{
+		// c0: the four sides' widths now (+x, -x, +z, -z); c1: their widths with nothing moving. o0: the packed number, and the +x and -z sides' shut numbers
+		static char const *const packText =
+			"#include \"waterShut.fxh\"\n"
+			"float4 Now : register(c0);\n"
+			"float4 Away : register(c1);\n"
+			"float4 ps_main() : COLOR0\n"
+			"{\n"
+			"    float packed = WaterSidesShutPacked(Now, Away);\n"
+			"    float4 sides = WaterShutSides(packed);\n"
+			"    return float4(packed, sides.x, sides.w, 0.0f);\n"
+			"}\n";
+		ShaderListing packCode;
+		bool const havePack = CompiledListing(packText, "ps_main", "ps_3_0", &packCode);
+
+		Check(havePack, "the game's compiler makes the read pass's packing");
+
+		if (havePack)
+		{
+			int apart = 0, oneStep = 0, shutSeen = 0, packedApart = 0;
+			ListingSample const noPictures = [](int, float, float, float out[4]) { out[0] = out[1] = out[2] = out[3] = 0.0f; };
+
+			for (int k = 0; k < 2000; k++)
+			{
+				float away[4], now[4];
+
+				for (int i = 0; i < 4; i++)
+				{
+					float const kind = Chance();
+
+					away[i] = kind < 0.15f ? 0.0f : (kind < 0.5f ? 1.0f : (kind < 0.75f ? 2.0f / 3.0f : 1.0f / 3.0f));
+					now[i] = Chance() < 0.5f ? away[i] : away[i] * (Chance() < 0.3f ? 0.0f : Chance());
+				}
+
+				AvPxCornerShut const twin = AvPxCorner_SidesShutOfWidths(now, away);
+				std::map<std::string, ListingNumbers> settings, got;
+				std::string why;
+
+				settings["c0"] = ListingNumbers{ now[0], now[1], now[2], now[3] };
+				settings["c1"] = ListingNumbers{ away[0], away[1], away[2], away[3] };
+
+				bool const ran = ShaderListing_Run(packCode, settings, noPictures, &got, &why);
+				float const d = ran ? fabsf(got["oC0"][0] - twin.sides) : 1.0e9f;
+				// (a side read back is a whole step over 63: the shader multiplies by 1 over 63 and the processor divides, which can differ in the last bit)
+				bool const sidesRead = ran && fabsf(got["oC0"][1] - AvPxCorner_ShutOfSide(twin.sides, 0)) <= 1.0e-6f && fabsf(got["oC0"][2] - AvPxCorner_ShutOfSide(twin.sides, 3)) <= 1.0e-6f;
+
+				// (a shut share that lands on a step's half can round either way between the two compilers' divisions: one step of one side, said apart)
+				bool const same = d == 0.0f && sidesRead, byAStep = d == 1.0f || d == 64.0f || d == 4096.0f || d == 262144.0f;
+
+				apart += same ? 0 : (byAStep ? 0 : 1);
+				packedApart += d == 0.0f ? 0 : 1;
+				oneStep += (!same && byAStep) ? 1 : 0;
+				shutSeen += twin.sides != 0.0f ? 1 : 0;
+			}
+
+			Check(apart == 0 && oneStep <= 20 && shutSeen > 2000 / 4, "the packed number, and the +x and -z sides read back from it, at 2000 places: " + Num((double)apart, 0) + " apart from the processor's twin (the packed number alone at " + Num((double)packedApart, 0) + "), " + Num((double)oneStep, 0)
+				+ " a step apart on a half (" + Num((double)shutSeen, 0) + " of them have a side shut)");
 		}
 	}
 

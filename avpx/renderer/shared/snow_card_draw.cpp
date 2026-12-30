@@ -1741,6 +1741,11 @@ IDirect3DTexture9 *AvPxSnowCard_Read()
 	return (AvPxSnowCard_On() && card.readMade) ? card.read : nullptr;
 }
 
+bool AvPxSnowCard_ReadCarriesSides()
+{
+	return AvPxSnowCard_On() && card.readMade && card.readTwo;
+}
+
 int AvPxSnowCard_SheetsReady()
 {
 	return (AvPxSnowCard_On() && card.readMade) ? card.sheets : 0;
@@ -1980,9 +1985,13 @@ void AvPxSnowCard_Step()
 	// (the second ring also writes THE GHOSTS, the first sheet's cells across each way in, into the rows of a sheet under a cover: snowCardRead.psh; only into
 	// a picture of four numbers, and only with the table of neighbours)
 	float const askTheGhosts = (askTheSecond > 0.5f && card.sheets > 1 && card.ghosts) ? 1.0f : 0.0f;
-	float const secondRing[4] = { 1.0f, askTheSecond, askTheGhosts, 0.0f };
+	// (and in a picture of four numbers with the ways' widths, THE FOURTH NUMBER: how shut each side is now against the level with no mover, packed: snowCardRead.psh
+	// SidesShut, waterShut.fxh. With no widths with no mover sent, this step's are read for both: every side open)
+	float const askTheSides = (askTheSecond > 0.5f && card.widths) ? 1.0f : 0.0f;
+	float const secondRing[4] = { 1.0f, askTheSecond, askTheGhosts, askTheSides };
+	IDirect3DTexture9 *const readsLevel = card.widthsLevel ? card.widthsLevel : card.widths;
 	done = done && Pass(d3d.snowCardReadEffect, card.scratch, { { 0, card.state }, { 1, card.cells } }, 2, firstRing, 1)
-		&& Pass(d3d.snowCardReadEffect, card.read, { { 0, card.scratch }, { 1, card.cells }, { 2, card.state }, { 3, card.next }, { 4, card.ghosts } }, 2, secondRing, 1);
+		&& Pass(d3d.snowCardReadEffect, card.read, { { 0, card.scratch }, { 1, card.cells }, { 2, card.state }, { 3, card.next }, { 4, card.ghosts }, { 5, card.widths }, { 6, readsLevel } }, 2, secondRing, 1);
 	card.readMade = done;
 
 	// THE FLOW THE DRAWING READS (snowCardFlow.psh): each cell's net outflow in the last step, and the GHOSTS' from the first sheet (asked as the read picture's

@@ -224,6 +224,7 @@ The snow and the water as they are drawn from the card's pictures, and the fog (
 | `snowStream.fxh` | What the stream's curtain reads of the card: how strong the flow over its lip is and how high the snow or water stands at its foot, so the curtain lands on what is drawn. |
 | `heightFog.fxh` | How much fog lies along a line between two points, thick near the module's top and thin along the ground, worked out exactly. One sum for the fog's pass and the flakes, so the two never disagree. |
 | `waterSurface.fxh` | What a corner of the one water surface reads of the card by the names of its own four places, so the water is one mesh that knows no sheet. |
+| `waterShut.fxh` | How shut each side of a place is for the drawing, packed 6 bits a side into the read picture's fourth number (its third is the ghost's mark): the read pass packs it from the step's widths, and the one water surface's corners read it, so the water stands against a shut door. |
 | `waterFaces.fxh` | The sums for water on an upright face of the one water surface (the film by friction, the throw off a free brink), written so a vertex shader can run them. |
 | `waterSurface.vsh` | The one water surface's corners: every floor's water in one mesh and one draw, lifted to the water's top by the names of its places; a face's corner stands out by its film. |
 | `waterSurface.psh` | The one water surface per pixel: the water's look from the numbers its corner hands down, reading no card picture. |

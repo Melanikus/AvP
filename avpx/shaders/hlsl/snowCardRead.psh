@@ -28,12 +28,15 @@
 // (the first ring writes -1 there, the second no water), so no sheet's ring takes anything from another's.
 
 #include "snowCard.fxh"
+#include "waterShut.fxh"   // THE FOURTH NUMBER: how shut each side is, packed (the one water surface reads it: waterSurface.fxh)
 
 sampler2D From : register(s0);    // the first pass: the snow, mm; the second: the first pass's picture
 sampler2D Cells : register(s1);   // r: open to the sky (1 or 0); b: the most it holds (under nothing: an empty row's cell); a: the cell's ground y (the second number reads it)
 sampler2D Water : register(s2);   // THE SECOND NUMBER: the water as it stands, mm
 sampler2D Next : register(s3);    // the table of neighbours (snowCardFlux.psh): the place this one's water passes to on each side, whichever sheet it is on; under 0 for none
 sampler2D Ghosts : register(s4);  // THE THIRD NUMBER: for each cell, the name of the cell it is the copy of; under 0 for none
+sampler2D WidthsNow : register(s5);    // THE FOURTH NUMBER: the ways' widths this step, laid as the table (snowCardFlux.psh's own)
+sampler2D WidthsLevel : register(s6);  // and with no mover in the level (snowCardFlux.psh's s7): a side narrower now than this is held shut that much
 
 float4 Ring : register(c2);       // x: 0 for the first pass, 1 for the second; y: 1 to work out the second number (water, with the table of neighbours); z: 1 to write the ghosts (the second pass, into a picture of four numbers)
 
@@ -81,6 +84,16 @@ bool Given(float2 cell, out float value)
     return (Ring.x < 0.5f) ? (tex2Dlod(Cells, at).r > 0.5f) : (value >= 0.0f);
 }
 
+// THE FOURTH NUMBER (the second pass, when asked: Ring.w 1): how shut each of a cell's four sides is now, against the level with no mover in it, packed as
+// waterShut.fxh packs it; each width held from nothing to all first (a width that is no number is no way). 0 where nothing is narrowed: all open
+float SidesShut(float2 cell)
+{
+    float4 at = AtTexel(cell);
+    float4 now = tex2Dlod(WidthsNow, at), level = tex2Dlod(WidthsLevel, at);
+
+    return WaterSidesShutPacked(saturate(float4(Sound(now.x), Sound(now.y), Sound(now.z), Sound(now.w))), saturate(float4(Sound(level.x), Sound(level.y), Sound(level.z), Sound(level.w))));
+}
+
 // whether cell is a ghost, and what it is written as: the top of this file
 bool Ghost(float2 cell, out float4 copy)
 {
@@ -113,7 +126,7 @@ float4 ps_main(float2 pixel : VPOS) : COLOR0
 
     if (Given(cell, own))
     {
-        return float4(own, Ring.x > 0.5f ? Stands(cell) : 1.0f, 0.0f, 0.0f);
+        return float4(own, Ring.x > 0.5f ? Stands(cell) : 1.0f, 0.0f, (Ring.x > 0.5f && Ring.w > 0.5f) ? SidesShut(cell) : 0.0f);
     }
 
     float sum = 0.0f, count = 0.0f;

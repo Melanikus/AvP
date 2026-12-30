@@ -544,6 +544,150 @@ int main()
 			"and says the count in the log, with what is right, after it is counted");
 	}
 
+	printf("A side a mover holds shut, for the drawing: what that side would blend stays on the corner's own place, as at a wall:\n");
+	{
+		float const oneStep = 1.0f / (float)kAvPxCornerShutSteps;
+		float const none = NotANumberFloat();
+
+		// THE PACKING the read pass writes into the read picture's fourth number and the corner reads: four sides, 6 bits each
+		Check(AvPxCorner_PackShut(0.0f, 0.0f, 0.0f, 0.0f) == 0.0f, "four open sides pack to 0, which is what the read picture's fourth number holds today: a level with no mover is drawn as before");
+		Check(AvPxCorner_PackShut(1.0f, 1.0f, 1.0f, 1.0f) == kAvPxCornerShutMost && AvPxCorner_PackShut(1.0f, 0.0f, 0.0f, 0.0f) == 63.0f * 262144.0f
+			&& AvPxCorner_PackShut(0.0f, 1.0f, 0.0f, 0.0f) == 63.0f * 4096.0f && AvPxCorner_PackShut(0.0f, 0.0f, 1.0f, 0.0f) == 63.0f * 64.0f && AvPxCorner_PackShut(0.0f, 0.0f, 0.0f, 1.0f) == 63.0f,
+			"a shut side is 63: +x times 64^3, -x times 64^2, +z times 64, -z once; all four shut is 2^24 less 1");
+
+		float const mixed = AvPxCorner_PackShut(0.5f, 0.25f, 1.0f, 0.0f);
+
+		Check(fabsf(AvPxCorner_ShutOfSide(mixed, 0) - 0.5f) <= oneStep && fabsf(AvPxCorner_ShutOfSide(mixed, 1) - 0.25f) <= oneStep && AvPxCorner_ShutOfSide(mixed, 2) == 1.0f
+			&& AvPxCorner_ShutOfSide(mixed, 3) == 0.0f, "each side comes back on its own: half, a quarter, shut, open (within a step)");
+
+		unsigned stepSeed = 777u;
+		int apart = 0;
+
+		for (int side = 0; side < 4; side++)
+		{
+			for (int s = 0; s <= kAvPxCornerShutSteps; s++)
+			{
+				float v[4];
+
+				for (int k = 0; k < 4; k++)
+				{
+					stepSeed = stepSeed * 1664525u + 1013904223u;
+					v[k] = (float)((stepSeed >> 10) % (unsigned)(kAvPxCornerShutSteps + 1)) / (float)kAvPxCornerShutSteps;
+				}
+
+				v[side] = (float)s / (float)kAvPxCornerShutSteps;
+
+				float const packed = AvPxCorner_PackShut(v[0], v[1], v[2], v[3]);
+
+				for (int k = 0; k < 4; k++)
+				{
+					apart += AvPxCorner_ShutOfSide(packed, k) == v[k] ? 0 : 1;
+				}
+			}
+		}
+
+		Check(apart == 0, "every step of each side, the other three at random steps, comes back exactly (" + std::to_string(apart) + " apart)");
+		Check(AvPxCorner_ShutOfSide(none, 0) == 0.0f && AvPxCorner_ShutOfSide(-1.0f, 1) == 0.0f && AvPxCorner_ShutOfSide(kAvPxCornerShutMost + 1.0f, 2) == 0.0f
+			&& AvPxCorner_ShutOfSide(kAvPxCornerShutMost, 4) == 0.0f && AvPxCorner_ShutOfSide(kAvPxCornerShutMost, -1) == 0.0f,
+			"a packed number that is none, under 0 or past the most four sides pack, or a side that is none of the four, holds no side shut");
+		Check(AvPxCorner_PackShut(none, 2.0f, -1.0f, 0.5f) == 63.0f * 4096.0f + 32.0f,
+			"the writer holds each side to 0..1: a side that is none is open, one past 1 is shut, one under 0 is open, a half is 32 steps");
+
+		// THE CORNER: a quarter cell toward +x and +z (shares 0.4 and 0.3)
+		AvPxCornerPlaces p = {};
+		p.shareX = 0.4f;
+		p.shareZ = 0.3f;
+		float plain[4], w[4], open[3];
+		AvPxCornerShut const nothingShut;
+		AvPxCornerShut shutPlusX, shutMinusX, halfPlusX, shutPlusZ;
+
+		shutPlusX.sides = AvPxCorner_PackShut(1.0f, 0.0f, 0.0f, 0.0f);
+		shutMinusX.sides = AvPxCorner_PackShut(0.0f, 1.0f, 0.0f, 0.0f);
+		halfPlusX.sides = AvPxCorner_PackShut(0.5f, 0.0f, 0.0f, 0.0f);
+		shutPlusZ.sides = AvPxCorner_PackShut(0.0f, 0.0f, 1.0f, 0.0f);
+		AvPxCorner_Weights(p, plain);
+
+		AvPxCorner_Open(nothingShut, nothingShut, nothingShut, true, true, true, true, open);
+		AvPxCorner_OpenWeights(p, open, w);
+		Check(open[0] == 1.0f && open[1] == 1.0f && open[2] == 1.0f && w[0] == plain[0] && w[1] == plain[1] && w[2] == plain[2] && w[3] == plain[3],
+			"nothing shut: every place open, and the shares as they were, to the bit");
+
+		AvPxCorner_Open(shutPlusX, nothingShut, nothingShut, true, true, true, true, open);
+		AvPxCorner_OpenWeights(p, open, w);
+		Check(open[0] == 0.0f && open[1] == 1.0f && open[2] == 0.0f && w[1] == 0.0f && w[3] == 0.0f && w[2] == plain[2] && Close(w[0], plain[0] + plain[1] + plain[3]),
+			"its +x side shut: the x place and the place across weigh nothing, their shares are on its own place, and z's is as it was");
+
+		AvPxCorner_Open(shutPlusX, nothingShut, nothingShut, false, true, true, true, open);
+		Check(open[0] == 1.0f && open[2] == 1.0f, "a corner in its cell's -x half: the shut +x side is not its side");
+		AvPxCorner_Open(shutMinusX, nothingShut, nothingShut, false, true, true, true, open);
+		Check(open[0] == 0.0f && open[2] == 0.0f, "and its own -x side shut shuts it");
+
+		AvPxCorner_Open(halfPlusX, nothingShut, nothingShut, true, true, true, true, open);
+		AvPxCorner_OpenWeights(p, open, w);
+		Check(Close(open[0], 1.0f - 32.0f / 63.0f) && Close(w[1], plain[1] * open[0]) && Close(w[0] + w[1] + w[2] + w[3], 1.0f) && w[0] > plain[0],
+			"half shut: the x place keeps half its share (to a step), and the rest is on its own place");
+
+		AvPxCorner_Open(nothingShut, shutPlusZ, nothingShut, true, true, true, true, open);
+		Check(open[0] == 1.0f && open[1] == 1.0f && open[2] == 0.0f, "its own sides open but the x place's +z side shut: the place across is shut by that way");
+		AvPxCorner_Open(nothingShut, shutPlusZ, nothingShut, true, true, false, true, open);
+		Check(open[2] == 1.0f, "the same when the x name is no partner (the corner's own place again): that way is not one, so it shuts nothing");
+		AvPxCorner_Open(nothingShut, nothingShut, shutPlusX, true, true, true, true, open);
+		Check(open[0] == 1.0f && open[1] == 1.0f && open[2] == 0.0f, "and the z place's +x side shut: shut by the other way round");
+
+		// over many corners and sides: the weights add up to one, none is under 0, and no place but its own ever weighs more than it did
+		unsigned seed = 12345u;
+		auto next = [&seed]() -> float
+		{
+			seed = seed * 1664525u + 1013904223u;
+			return (float)(seed >> 8) / 16777216.0f;
+		};
+		int notOne = 0, under = 0, more = 0;
+
+		for (int k = 0; k < 2000; k++)
+		{
+			AvPxCornerPlaces q = {};
+			AvPxCornerShut s[3];
+
+			q.shareX = 0.5f * next();
+			q.shareZ = 0.5f * next();
+
+			for (int i = 0; i < 3; i++)
+			{
+				s[i].sides = AvPxCorner_PackShut(next() < 0.5f ? 0.0f : next(), next() < 0.5f ? 0.0f : next(), next() < 0.5f ? 0.0f : next(), next() < 0.5f ? 0.0f : next());
+			}
+
+			AvPxCorner_Weights(q, plain);
+			AvPxCorner_Open(s[0], s[1], s[2], next() < 0.5f, next() < 0.5f, next() < 0.7f, next() < 0.7f, open);
+			AvPxCorner_OpenWeights(q, open, w);
+			notOne += fabsf(w[0] + w[1] + w[2] + w[3] - 1.0f) <= 1.0e-5f ? 0 : 1;
+			under += (w[0] < 0.0f || w[1] < 0.0f || w[2] < 0.0f || w[3] < 0.0f) ? 1 : 0;
+			more += (w[1] > plain[1] || w[2] > plain[2] || w[3] > plain[3] || w[0] < plain[0]) ? 1 : 0;
+		}
+
+		Check(notOne == 0 && under == 0 && more == 0, "at 2000 corners with sides shut at random: the weights add up to one at all (" + std::to_string(notOne) + " not), none under 0 ("
+			+ std::to_string(under) + "), and only the corner's own place ever gains (" + std::to_string(more) + " other)");
+	}
+
+	printf("How shut a side is, from its width now and its width with nothing moving (what the read pass packs):\n");
+	{
+		float const none = NotANumberFloat();
+
+		Check(AvPxCorner_ShutOfWidths(1.0f, 1.0f) == 0.0f && AvPxCorner_ShutOfWidths(2.0f / 3.0f, 2.0f / 3.0f) == 0.0f, "a side as wide as with nothing moving: open");
+		Check(AvPxCorner_ShutOfWidths(0.0f, 1.0f) == 1.0f && AvPxCorner_ShutOfWidths(0.0f, 1.0f / 3.0f) == 1.0f, "a side a mover closes whole: shut, whatever its width");
+		Check(Close(AvPxCorner_ShutOfWidths(0.5f, 1.0f), 0.5f) && Close(AvPxCorner_ShutOfWidths(1.0f / 3.0f, 2.0f / 3.0f), 0.5f), "half its width closed: half shut");
+		Check(AvPxCorner_ShutOfWidths(0.0f, 0.0f) == 0.0f && AvPxCorner_ShutOfWidths(1.0f, 0.0f) == 0.0f, "a side with no way at all (a wall): nothing shut, its corner names its own place there");
+		Check(AvPxCorner_ShutOfWidths(none, 1.0f) == 1.0f && AvPxCorner_ShutOfWidths(0.5f, none) == 0.0f,
+			"a width now that is no number is shut, as the step reads it; a width with nothing moving that is no number is no way");
+		Check(AvPxCorner_ShutOfWidths(2.0f, 1.0f) == 0.0f && AvPxCorner_ShutOfWidths(-1.0f, 1.0f) == 1.0f, "a width now past 1 is held to 1, one under 0 to 0");
+
+		float const away[4] = { 1.0f, 1.0f, 2.0f / 3.0f, 0.0f }, open[4] = { 1.0f, 1.0f, 2.0f / 3.0f, 0.0f }, doorPlusX[4] = { 0.0f, 1.0f, 2.0f / 3.0f, 0.0f };
+		AvPxCornerShut const nothing = AvPxCorner_SidesShutOfWidths(open, away), door = AvPxCorner_SidesShutOfWidths(doorPlusX, away);
+
+		Check(nothing.sides == 0.0f, "a place with every side as wide as with nothing moving packs 0: what the read picture's fourth number holds today");
+		Check(AvPxCorner_ShutOfSide(door.sides, 0) == 1.0f && AvPxCorner_ShutOfSide(door.sides, 1) == 0.0f && AvPxCorner_ShutOfSide(door.sides, 2) == 0.0f
+			&& AvPxCorner_ShutOfSide(door.sides, 3) == 0.0f, "a door shut across its +x side: +x shut, the other three open");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
 }

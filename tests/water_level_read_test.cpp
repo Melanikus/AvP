@@ -541,7 +541,7 @@ int main()
 			&& Has(pools, "float4 across = AcrossAtAJoin(float4((1.0f - f.x) * (1.0f - f.y), f.x * (1.0f - f.y), (1.0f - f.x) * f.y, f.x * f.y), f, ghost, nearItsFloor);")
 			&& Has(pools, "across = AcrossAtAJoin(across, f, GhostCells(float4(read0.b, read1.b, read2.b, read3.b)), saturate(2.0f - abs(ground - expected) / kPoolOwn));"),
 			"both readers take the join, the level's and the depth's, each by the ghost's nearness to the place's own floor");
-		Check(Has(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "{ { 0, card.scratch }, { 1, card.cells }, { 2, card.state }, { 3, card.next }, { 4, card.ghosts } }, 2, secondRing, 1);")
+		Check(Has(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "{ { 0, card.scratch }, { 1, card.cells }, { 2, card.state }, { 3, card.next }, { 4, card.ghosts }, { 5, card.widths }, { 6, readsLevel } }, 2, secondRing, 1);")
 			&& Has(read, "float water = max(Sound(tex2Dlod(From, AtTexel(its)).r), 0.0f), stands = saturate(SoundOr(Stands(its), 1.0f));"),
 			"and a ghost is written in the one draw that writes its source's own cell, from the first ring's water there and the second number worked out for that cell");
 		Check(Has(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };"),
