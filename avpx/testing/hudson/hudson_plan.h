@@ -79,6 +79,7 @@
 //
 // watersoon=<every>,<frames> asks the developer's measure itself, at waterwatch='s first place, every that many frames for that many frames after each ask, so
 // the first frames after a door opens are measured too (each is one copy off the card, as the console's WATERPROBE makes: a developer's run only).
+// It is asked once before the first ask too, so there is a measure of the water before the strategy is touched.
 //
 // PICTURES OF WHAT IT DOES (shotplaces=, shotsfirst=, shotsagain=): at each second listed in shotsfirst= after the first ask, and in shotsagain= after the second (0: at
 // the moment the second is due, just before it is asked), he stands at each place of shotplaces= in turn (x,y,z, then the point he looks at, x,y,z; the camera is his

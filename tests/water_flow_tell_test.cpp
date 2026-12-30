@@ -891,6 +891,85 @@ int main()
 
 		broken.s.next[1].pop_back();
 		Check(BodyAsk(broken, 1).empty() && AvPxFlow_BodyLines(7, 0, 6, 1, 1000.0, 0.0167, 0.0, fed.s).empty() && AvPxFlow_BodyLines(1, 0, 6, 1, 0.0, 0.0167, 0.0, fed.s).empty(), "a list of another length, a probe off the map or a cell that is no size: no line");
+
+		// WHERE IT PASSES: two pools over one probe cell (sheet 0 at y 0, sheet 1 at y 2000, one under the other) with two known openings between them, and a third way into the lower one
+		// from a dry ground that is in neither. By hand, m3/s = mm a step x perStep: the pair (sheet 0 cell 2, sheet 1 cell 3) passes 7 less 2 back = 5 down; the pair (sheet 0 cell 0,
+		// sheet 1 cell 0) passes 1 up; the dry ground (sheet 0 cell 5) sends 9 into the lower pool
+		BodyScene two = BodyMake(7, 2);
+
+		for (int x = 0; x < 3; x++)
+		{
+			BodyCell(&two, 0, x, 0.0f, 100.0f, 1.0f);
+		}
+
+		for (int x = 0; x < 5; x++)
+		{
+			BodyCell(&two, 1, x, 2000.0f, 300.0f, 0.0f);
+		}
+
+		BodyPair(&two, 0, 0, 0, 0, 1);
+		BodyPair(&two, 0, 1, 0, 0, 2);
+		BodyPair(&two, 1, 0, 0, 1, 1);
+		BodyPair(&two, 1, 1, 0, 1, 2);
+		BodyPair(&two, 1, 2, 0, 1, 3);
+		BodyPair(&two, 1, 3, 0, 1, 4);
+		BodyPair(&two, 0, 2, 2, 1, 3);
+		BodySends(&two, 0, 2, 2, 7.0f);
+		BodySends(&two, 1, 3, 3, 2.0f);
+		BodyPair(&two, 0, 0, 2, 1, 0);
+		BodySends(&two, 1, 0, 3, 1.0f);
+		BodyCell(&two, 0, 5, -500.0f, 0.0f, 1.0f);
+		BodyPair(&two, 0, 5, 1, 1, 4);
+		BodySends(&two, 0, 5, 1, 9.0f);
+
+		auto waysOf = [](BodyScene const &b, int px) {
+			std::vector<std::string> ways;
+
+			AvPxFlow_BodyLines(px, 0, b.cellsX, 1, 1000.0, 0.0167, 0.0, b.s, &ways);
+			return ways;
+		};
+
+		std::string const down = "AvPx water flow:   " + AvPxFlow_Number(5.0 * perStep, 3) + " m3/s from cell 2 0 sheet 0 (ground y 0, 100 mm) to cell 3 0 sheet 1 (ground y 2000, 300 mm)";
+		std::string const up = "AvPx water flow:   " + AvPxFlow_Number(1.0 * perStep, 3) + " m3/s from cell 0 0 sheet 1 (ground y 2000, 300 mm) to cell 0 0 sheet 0 (ground y 0, 100 mm)";
+		std::string const third = "AvPx water flow:   " + AvPxFlow_Number(9.0 * perStep, 3) + " m3/s from cell 5 0 sheet 0 (ground y -500, 0 mm) to cell 4 0 sheet 1 (ground y 2000, 300 mm)";
+		std::vector<std::string> const known = {
+			"AvPx water flow: the ways into the body through sheet 0, the largest first, 1 of 1:", up,
+			"AvPx water flow: the ways joining the body through sheet 0 and the one through sheet 1: in all " + AvPxFlow_Number(5.0 * perStep, 3) + " m3/s to the second and " + AvPxFlow_Number(1.0 * perStep, 3)
+				+ " m3/s to the first; the largest first, 2 of 2:", down, up,
+			"AvPx water flow: the ways into the body through sheet 1, the largest first, 2 of 2:", third, down };
+
+		Check(waysOf(two, 1) == known, "two pools with two known openings: each is named with both cells, sheets, grounds and its flow, their sums each way, and the third way in is the lower pool's alone");
+
+		// a fall of its own joining them: named as one
+		BodyFall(&two, 0, 1, 3, 1, 1);
+		BodySends(&two, 0, 1, 3, 20.0f);
+
+		std::vector<std::string> const fallen = waysOf(two, 1);
+
+		Check(fallen.size() == 10 && fallen[3] == "AvPx water flow:   " + AvPxFlow_Number(20.0 * perStep, 3) + " m3/s from cell 1 0 sheet 0 (ground y 0, 100 mm) to cell 1 0 sheet 1 (ground y 2000, 300 mm), a fall of its own",
+			"a fall of its own from one pool into the other joins them too, and is said to be one");
+
+		// more ways than the list names: the largest eight, and how many there are
+		BodyScene many = BodyMake(20, 2);
+
+		for (int x = 0; x < 10; x++)
+		{
+			BodyCell(&many, 1, x, 0.0f, 100.0f, 0.0f);
+			BodyCell(&many, 0, x, -1500.0f, 0.0f, 1.0f);
+			BodyPair(&many, 0, x, 2, 1, x);
+			BodySends(&many, 0, x, 2, (float)(x + 1));
+
+			if (x > 0)
+			{
+				BodyPair(&many, 1, x - 1, 0, 1, x);
+			}
+		}
+
+		std::vector<std::string> const eight = waysOf(many, 0);
+
+		Check(eight.size() == 9 && eight[0] == "AvPx water flow: the ways into the body through sheet 1, the largest first, 8 of 10:" && eight[1].find("from cell 9 0 sheet 0") != std::string::npos
+			&& eight[8].find("from cell 2 0 sheet 0") != std::string::npos, "of ten ways in the largest eight are named, the largest first, and the ten are counted");
+		Check(waysOf(dry, 1).empty() && waysOf(broken, 1).empty(), "a dry probe or lists that are not the map's: no way is named");
 	}
 
 	printf("the sheets one by one\n");

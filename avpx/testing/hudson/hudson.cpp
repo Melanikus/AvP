@@ -4592,6 +4592,13 @@ static bool WatchTheStrategy(LONG frame)
 		strategyStateBefore = strategyStateLast = HudsonStrategies_State(target);
 		LogString("hudson strategy: before: " + HudsonStrategies_Title(target) + " is " + strategyStateBefore);
 
+		// watersoon= asks the measure once before the first ask too: what stood there, and what ran, before anything was touched
+		if (plan.waterSoonEvery > 0)
+		{
+			AvPxSnowCard_TellWaterFlow(true, (double)plan.waterWatchX[0], (double)plan.waterWatchZ[0]);
+			WatchTheWater(false, 0, frame);
+		}
+
 		char line[80] = { 0 };
 		_snprintf(line, sizeof(line) - 1, "hudson strategy: asking it to go on at frame %ld", frame);
 		LogString(line);

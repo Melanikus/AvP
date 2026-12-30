@@ -2405,7 +2405,15 @@ bool AvPxSnowCard_TellWaterFlow(bool atAPlace, double atX, double atZ)
 			}
 
 			// the body of water the probe stands in, and what flows into it and out of it (the same lists as held)
-			for (std::string const &line : AvPxFlow_BodyLines((int)inX, (int)inZ, card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, held))
+			std::vector<std::string> ways;
+
+			for (std::string const &line : AvPxFlow_BodyLines((int)inX, (int)inZ, card.cellsX, card.cellsZ, cellMm, stepSeconds, (double)inputs.addedPerStep, held, &ways))
+			{
+				LogString(line);
+			}
+
+			// and where that water passes: the largest ways in, and what joins two bodies of the place
+			for (std::string const &line : ways)
 			{
 				LogString(line);
 			}

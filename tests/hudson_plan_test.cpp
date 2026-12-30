@@ -2148,6 +2148,12 @@ static void TestTheRealGame()
 	Check(Has(Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n"), "AvPxSnowCard_TellWaterFlow(true, (double)plan.waterWatchX[0], (double)plan.waterWatchZ[0]);\n\t\tWatchTheWater(true, now - strategyStageStarted, frame);")
 		&& Has(Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n"), "strategyAskedAgainAt = now;\n\t\twaterSoonFrom = frame;"),
 		"SOURCE: watersoon= asks the measure at waterwatch='s first place and writes its water at once, counting from each ask, the second too");
+	{
+		std::string const watch = Between(hudson, "static bool WatchTheStrategy(LONG frame)", "\n}\n");
+		size_t const before = watch.find("AvPxSnowCard_TellWaterFlow(true, (double)plan.waterWatchX[0], (double)plan.waterWatchZ[0]);\n\t\t\tWatchTheWater(false, 0, frame);");
+
+		Check(before != std::string::npos && before < watch.find("WatchEveryStrategy(0, false);\n\t\tRequestState(target, 1, 0);"), "SOURCE: and once before the first ask, so a run has the water as it stood before the strategy was touched");
+	}
 	Check(Has(script, "if ($WaterSoon) { $arguments += \" watersoon=$WaterSoon\" }"), "SOURCE: the script passes on watersoon=");
 	Check(Has(script, "if ($ShotPlaces) { $arguments += \" shotplaces=$($ShotPlaces -replace 'm', '-')\" }") && Has(script, "if ($ShotsFirst) { $arguments += \" shotsfirst=$ShotsFirst\" }")
 		&& Has(script, "if ($ShotsAgain) { $arguments += \" shotsagain=$ShotsAgain\" }"), "SOURCE: the script passes on shotplaces=, shotsfirst= and shotsagain=");

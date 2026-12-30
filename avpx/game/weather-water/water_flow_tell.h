@@ -1179,6 +1179,36 @@ inline bool AvPxFlow_WaterAt(double x, double z, double originX, double originZ,
 	return true;
 }
 
+// ONE WAY THROUGH A BODY'S EDGE, for the list below: a pair with one place in the body and one outside it, or a fall of its own across the edge, named the way its water runs now
+struct AvPxFlowWay
+{
+	size_t from = 0, to = 0;   // the place the water leaves and the place it comes to (sheet x cells + cell)
+	double flow = 0.0;         // m3/s, over 0
+	bool fall = false;         // a fall of its own; else a pair
+};
+
+size_t const kAvPxFlowMostWays = 8;   // ours: the ways a list names, the largest first
+
+// The ways as lines of their own, the largest first, kAvPxFlowMostWays at most: how much each passes, and from which cell, sheet, ground and water to which
+inline void AvPxFlow_WayLines(std::vector<AvPxFlowWay> *ways, AvPxFlowReader const &rd, int cellsX, std::vector<std::string> *lines)
+{
+	std::stable_sort(ways->begin(), ways->end(), [](const AvPxFlowWay &a, const AvPxFlowWay &b) { return a.flow > b.flow; });
+
+	auto const placed = [&](size_t place) {
+		size_t const c = place % rd.count;
+
+		return "cell " + std::to_string(c % (size_t)cellsX) + " " + std::to_string(c / (size_t)cellsX) + " sheet " + std::to_string(place / rd.count) + " (ground y " + AvPxFlow_Number(rd.groundOf(place), 0)
+			+ ", " + AvPxFlow_Number(rd.waterOf(place), 0) + " mm)";
+	};
+
+	for (size_t i = 0; i < ways->size() && i < kAvPxFlowMostWays; i++)
+	{
+		const AvPxFlowWay &way = (*ways)[i];
+
+		lines->push_back("AvPx water flow:   " + AvPxFlow_Number(way.flow, 3) + " m3/s from " + placed(way.from) + " to " + placed(way.to) + (way.fall ? ", a fall of its own" : ""));
+	}
+}
+
 // THE WATER BODY AT THE PROBE, AND ITS BUDGET: so that a pool's rise can be set against what flows into it (the question it answers, asked 2026-12-24 of a metre of water in a
 // corridor: did it come in through the mouth, or was it rained on?). The body is every place reachable by pairs from a SEED, a ground of the probe's cell on any sheet
 // holding kAvPxFlowWet or more, where both places of a pair hold kAvPxFlowWet or more and the pair stands in ONE WATER (the lower surface over the higher ground: the deep-water
@@ -1194,8 +1224,13 @@ inline bool AvPxFlow_WaterAt(double x, double z, double originX, double originZ,
 // WHAT IT CANNOT COUNT, said in the line: the doors, on every body (a door's fall moves the face's water to the floor under it outside the flux, and that floor lies on
 // whichever sheet its part has: a body with no place on the first sheet can be fed by one), and the lips when the body has a place on the first sheet (the lips' pass
 // moves water off a lip on the first sheet outside the flux): the measure holds neither list.
+// ways, if given, takes WHERE that water passes, in lines of their own:
+//   - for each body, the largest ways INTO it (the pairs of its edge whose net runs in, and the falls landing in it), kAvPxFlowMostWays of them, with both cells, sheets, grounds and
+//     waters: a room that fills behind a shut door is fed through one of these, and a pair on the door's own cells would be a leak;
+//   - for each two bodies of the probe's cell, the ways JOINING them, either way they run: the sum of all of them each way, and the largest.
 // Nothing for a probe cell with no wet ground, or with lists that are not the map's. The lists as AvPxFlow_Measure takes them, the table too. rainPerStep: mm a step adds where the share is 1
-inline std::vector<std::string> AvPxFlow_BodyLines(int px, int pz, int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, AvPxFlowSheets const &sIn)
+inline std::vector<std::string> AvPxFlow_BodyLines(int px, int pz, int cellsX, int cellsZ, double cellMm, double stepSeconds, double rainPerStep, AvPxFlowSheets const &sIn,
+	std::vector<std::string> *ways = nullptr)
 {
 	std::vector<std::string> lines;
 
@@ -1220,6 +1255,7 @@ inline std::vector<std::string> AvPxFlow_BodyLines(int px, int pz, int cellsX, i
 	double const cellM2 = cellMm * cellMm * 1.0e-6, perStep = cellM2 * 0.001 / stepSeconds;
 	double const rain = (!IsNaN(rainPerStep) && rainPerStep > 0.0 && rainPerStep < 1.0e6) ? rainPerStep : 0.0;
 	std::vector<uint8_t> inBody(places, 0);
+	std::vector<std::vector<AvPxFlowWay> > acrossOf(sheets);   // for ways: what passes each body's edge, by the body's first seed
 
 	for (size_t seedSheet = 0; seedSheet < sheets; seedSheet++)
 	{
@@ -1324,6 +1360,16 @@ inline std::vector<std::string> AvPxFlow_BodyLines(int px, int pz, int cellsX, i
 				edgeIn += net < 0.0 ? -net : 0.0;
 				edgeOut += net > 0.0 ? net : 0.0;
 				edgePairs++;
+
+				if (ways && fabs(net) > 0.0)
+				{
+					AvPxFlowWay way;
+
+					way.from = net > 0.0 ? place : n;
+					way.to = net > 0.0 ? n : place;
+					way.flow = fabs(net);
+					acrossOf[seedSheet].push_back(way);
+				}
 			}
 		}
 
@@ -1357,6 +1403,17 @@ inline std::vector<std::string> AvPxFlow_BodyLines(int px, int pz, int cellsX, i
 
 				fallOut += inBody[place] == id ? sends : 0.0;
 				fallIn += inBody[foot] == id ? sends : 0.0;
+
+				if (ways && sends > 0.0)
+				{
+					AvPxFlowWay way;
+
+					way.from = place;
+					way.to = foot;
+					way.flow = sends;
+					way.fall = true;
+					acrossOf[seedSheet].push_back(way);
+				}
 			}
 		}
 
@@ -1383,6 +1440,51 @@ inline std::vector<std::string> AvPxFlow_BodyLines(int px, int pz, int cellsX, i
 				: "; doors are not counted (a door's fall moves water the flux does not carry, onto the floor under the door on any sheet)"));
 
 		// (every place of this body is marked: a later seed in it was passed over above; one in another body is walked on its own turn)
+	}
+
+	// WHERE IT PASSES, once every body is marked
+	for (size_t a = 0; ways && a < sheets; a++)
+	{
+		uint8_t const idA = (uint8_t)(a + 1u);
+		std::vector<AvPxFlowWay> into;
+
+		for (const AvPxFlowWay &way : acrossOf[a])
+		{
+			if (inBody[way.to] == idA)
+			{
+				into.push_back(way);
+			}
+		}
+
+		if (!into.empty())
+		{
+			ways->push_back("AvPx water flow: the ways into the body through sheet " + std::to_string(a) + ", the largest first, " + std::to_string(std::min(into.size(), kAvPxFlowMostWays)) + " of " + std::to_string(into.size()) + ":");
+			AvPxFlow_WayLines(&into, rd, cellsX, ways);
+		}
+
+		for (size_t b = a + 1; b < sheets; b++)
+		{
+			uint8_t const idB = (uint8_t)(b + 1u);
+			std::vector<AvPxFlowWay> joining;
+			double toA = 0.0, toB = 0.0;
+
+			for (const AvPxFlowWay &way : acrossOf[a])   // (a way between the two crosses both edges: the first body's list alone holds every one, once)
+			{
+				if (inBody[way.from] == idB || inBody[way.to] == idB)
+				{
+					toA += inBody[way.to] == idA ? way.flow : 0.0;
+					toB += inBody[way.to] == idB ? way.flow : 0.0;
+					joining.push_back(way);
+				}
+			}
+
+			if (!joining.empty())
+			{
+				ways->push_back("AvPx water flow: the ways joining the body through sheet " + std::to_string(a) + " and the one through sheet " + std::to_string(b) + ": in all " + AvPxFlow_Number(toB, 3) + " m3/s to the second and "
+					+ AvPxFlow_Number(toA, 3) + " m3/s to the first; the largest first, " + std::to_string(std::min(joining.size(), kAvPxFlowMostWays)) + " of " + std::to_string(joining.size()) + ":");
+				AvPxFlow_WayLines(&joining, rd, cellsX, ways);
+			}
+		}
 	}
 
 	return lines;
