@@ -405,9 +405,15 @@ void AvPxBuildUp_CheckWindow();
 // THE MAP MADE AGAIN OVER A WINDOW (2026-12-29): the track object named (its strategy block's 8-letter name) is put on the water's list at place (world x, y, z)
 // and the map is made again by the same rules over the cells its old and new places cover; the card's lists are written again there and the window added to
 // AvPxBuildUpCardInputs.windows, with where each place's water goes (moves). False, with nothing changed (all of it put back), when no such mover is listed, the
-// map's or the card's lists are not the map's size, or the window or the card's lists could not be made from it (the log says why, once). Nothing calls it on a
-// frame yet: the frame's call, after a test of whether a listed mover moved, is the next piece
+// map's or the card's lists are not the map's size, or the window or the card's lists could not be made from it (the log says why, once). The frame's call asks
+// it (AvPxBuildUp_MoversFrameAsked, below), and the window check
 bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3]);
+
+// THE MOVERS EACH FRAME (2026-12-29; water_movers_frame.h): with water and the developer's word -dev -renderwatermoving, each frame of the build-up's step asks
+// every listed mover where it stands and how it is turned, and one that moved has its window made again (AvPxBuildUp_RemakeWindow), at most one a frame, the
+// movers that moved taking their turns round. Off without the word: a window costs the processor much until it is windowed itself. Never while the window
+// check makes its own maps. One line every 120 frames says the movers that moved, the windows made, those left waiting, those refused and the frames' ms
+bool &AvPxBuildUp_MoversFrameAsked();
 
 // The snow in the air over the lips: what has fallen off and not landed yet, by the cell it will land on, mm (the one map's size; empty without one).
 // For the card's check, which lands its snow in the same step

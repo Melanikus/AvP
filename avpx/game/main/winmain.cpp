@@ -1136,6 +1136,7 @@ int Game_Main(char *lpCmdLine)
 			AvPxRainDoors_CountAsked() = devSwitch("-renderdoorcount") || AvPxRainDoors_ListAsked();   // the doors counted at each level's start (avpx_rain_roofs.h)
 			AvPxBuildUp_MapSumAsked() = devSwitch("-renderwatermapsum");   // the map's sum at each level's start (avpx_weather_buildup.h)
 			AvPxBuildUp_WindowCheckAsked() = devSwitch("-renderwatermapwindow");   // the movers' window check at each level's start (avpx_weather_buildup.h)
+			AvPxBuildUp_MoversFrameAsked() = devSwitch("-renderwatermoving");   // a moved mover's window of the water's map made again each frame (avpx_weather_buildup.h)
 
 			if (AvPxWaterTaps::NoRain())
 			{

@@ -51,6 +51,7 @@
 #include "water_map.h"   // the water's map, made in one place
 #include "water_map_near.h"   // AvPxMapNear_Cells: the cells a mover's face covers, as the buckets take them (a window made again)
 #include "water_tall.h"       // AvPxTall_NameOfPlace: a place's name on the card, for where its water goes
+#include "water_movers_frame.h"   // whether a listed mover moved, and whose window is made again this frame
 
 // THE MAP'S NAMES (water_map.h), named here so that this file's lines did not change when the map's code moved out (piece 2 of the water's sheets plan). A later
 // piece writes WaterMap:: at the calls and drops this block, so the build-up names what it depends on
@@ -119,7 +120,19 @@ namespace
 		char name[8] = {};
 		size_t first = 0, count = 0;
 		int place[3] = { 0, 0, 0 };
+		int turn[9] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // and how it was turned (its turn's matrix, as the game keeps it): a swinging door turns where it stands
 	};
+
+	// A TURN'S NINE NUMBERS, as a listed mover keeps them (water_movers_frame.h)
+	void TurnOf(MATRIXCH const &m, int turn[9])
+	{
+		int const numbers[9] = { m.mat11, m.mat12, m.mat13, m.mat21, m.mat22, m.mat23, m.mat31, m.mat32, m.mat33 };
+
+		for (int i = 0; i < 9; i++)
+		{
+			turn[i] = numbers[i];
+		}
+	}
 
 	struct MoverPlace
 	{
@@ -3002,6 +3015,7 @@ void AvPxBuildUp_Make()
 			listed.place[0] = isAsked ? asked[0] : object->DynPtr->Position.vx;
 			listed.place[1] = isAsked ? asked[1] : object->DynPtr->Position.vy;
 			listed.place[2] = isAsked ? asked[2] : object->DynPtr->Position.vz;
+			TurnOf(object->DynPtr->OrientMat, listed.turn);
 			polygons.insert(polygons.end(), own.begin(), own.end());
 			ListedMovers().push_back(listed);
 			faces += (long long)own.size();
@@ -5355,6 +5369,102 @@ int AvPxCardMaterial_Now()
 	return cardMaterialKind;
 }
 
+bool &AvPxBuildUp_MoversFrameAsked()
+{
+	static bool asked = false;
+	return asked;
+}
+
+namespace
+{
+	// THE MOVERS THIS FRAME (avpx_weather_buildup.h AvPxBuildUp_MoversFrameAsked; water_movers_frame.h): each listed mover found by its strategy block's name and
+	// asked where it stands and how it is turned. A block gone, or no track object with dynamics any more, is skipped and counted, never read. Of the movers that
+	// moved, one has its window made again, after the one made last, at its place now. One whose window is refused is taken as made where it stands, so it is not
+	// asked again until it moves again (the map keeps it where it was made last: RemakeWindow puts everything back), and counted. Before the frame's steps are
+	// counted, so the card takes the window this frame (AvPxSnowCard_Step's Ready, drawn after the build-up's step)
+	void MoversFrame()
+	{
+		static int frames = 0, lastMade = -1;
+		static long long movedSeen = 0, windowsMade = 0, waiting = 0, refused = 0, gone = 0, framesWithAWindow = 0;
+		static double windowMs = 0.0, windowMostMs = 0.0;
+
+		if (!waterMaterial || !AvPxBuildUp_MoversFrameAsked() || AvPxBuildUp_WindowCheckAsked() || ListedMovers().empty())
+		{
+			return;
+		}
+
+		std::vector<ListedMover> &movers = ListedMovers();
+		std::vector<bool> moved(movers.size(), false);
+		std::vector<int> active(movers.size(), -1);
+		long long movedNow = 0;
+
+		for (size_t m = 0; m < movers.size(); m++)
+		{
+			for (int i = 0; i < NumActiveStBlocks && active[m] < 0; i++)
+			{
+				STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
+
+				active[m] = (sb && memcmp(sb->SBname, movers[m].name, sizeof(movers[m].name)) == 0) ? i : -1;
+			}
+
+			STRATEGYBLOCK const *const object = active[m] >= 0 ? ActiveStBlockList[active[m]] : nullptr;
+
+			if (!object || object->I_SBtype != I_BehaviourTrackObject || !object->DynPtr)
+			{
+				active[m] = -1;
+				gone++;
+				continue;
+			}
+
+			int const place[3] = { object->DynPtr->Position.vx, object->DynPtr->Position.vy, object->DynPtr->Position.vz };
+			int turn[9];
+
+			TurnOf(object->DynPtr->OrientMat, turn);
+			moved[m] = AvPxMoversFrame_Moved(place, turn, movers[m].place, movers[m].turn);
+			movedNow += moved[m] ? 1 : 0;
+		}
+
+		int const next = AvPxMoversFrame_Next(moved, lastMade);
+
+		movedSeen += movedNow;
+		waiting += movedNow > 1 ? movedNow - 1 : 0;
+
+		if (next >= 0 && active[(size_t)next] >= 0)
+		{
+			STRATEGYBLOCK const *const object = ActiveStBlockList[active[(size_t)next]];
+			int const place[3] = { object->DynPtr->Position.vx, object->DynPtr->Position.vy, object->DynPtr->Position.vz };
+			char name[8];
+			int64_t const started = Platform_Ticks();
+
+			memcpy(name, movers[(size_t)next].name, sizeof(name));
+
+			bool const made = AvPxBuildUp_RemakeWindow(name, place);
+			double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+			ListedMover &mover = movers[(size_t)next];
+
+			// (made: RemakeWindow set its place; refused: taken as made where it stands, so it waits for its next move)
+			mover.place[0] = place[0];
+			mover.place[1] = place[1];
+			mover.place[2] = place[2];
+			TurnOf(object->DynPtr->OrientMat, mover.turn);
+			windowsMade += made ? 1 : 0;
+			refused += made ? 0 : 1;
+			framesWithAWindow++;
+			windowMs += ms;
+			windowMostMs = std::max(windowMostMs, ms);
+			lastMade = next;
+		}
+
+		if (++frames % 120 == 0)
+		{
+			LogString("AvPx water movers, each frame: " + std::to_string(movers.size()) + " listed; so far, over " + std::to_string(frames) + " frames: " + std::to_string(movedSeen)
+				+ " moves seen, " + std::to_string(windowsMade) + " windows made, " + std::to_string(waiting) + " left waiting a frame, " + std::to_string(refused) + " refused, "
+				+ std::to_string(gone) + " gone or no track object; the frames with a window: " + std::to_string(framesWithAWindow) + ", "
+				+ (framesWithAWindow > 0 ? "mean " + std::to_string(windowMs / (double)framesWithAWindow) + " ms, at most " + std::to_string(windowMostMs) + " ms" : std::string("none")));
+		}
+	}
+}
+
 void AvPxBuildUp_Step(double seconds)
 {
 	static int frames = 0;
@@ -5364,6 +5474,9 @@ void AvPxBuildUp_Step(double seconds)
 	{
 		return;
 	}
+
+	// a moved mover's window of the water's map made again, before anything of this frame reads the map or counts the card's steps (MoversFrame)
+	MoversFrame();
 
 	int64_t const started = Platform_Ticks();
 	StepNow(seconds);
