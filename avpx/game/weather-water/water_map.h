@@ -149,6 +149,11 @@ namespace WaterMap
 	// again over a window (the build-up's FindTheEdges)
 	std::vector<uint8_t> const &KeptNothingUnder();
 
+	// WHOSE TOP A FLOOR IS, by its part (FloorsKept floors.part) and its cell: the mover's number, in the order of MapMade moversFirst; -1 for a floor of the level's own
+	// and for no floor. bucket: the polygons near the cell, as they now stand. (A square that stands for a mover's first face has a part of its cell's own: the first
+	// mover with a face near the cell is its)
+	int MoverOfPart(int part, std::vector<int> const &bucket);
+
 	// FOR THE BUILD-UP'S WINDOW CHECK ALONE: every floor laid on its sheet together, a mover's with the level's own, where a level with movers keeps its own floors'
 	// sheets as they are with no mover in it (water_floor_sheets.h). The check holds the two makings against each other. Never set while a window is made
 	bool &FloorsLaidTogether();

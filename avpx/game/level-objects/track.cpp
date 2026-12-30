@@ -6,6 +6,8 @@
 //   a saved track has to be on one of its own sections
 // Modified 2026-11-14 by Melanikus for the AvP port:
 //   a saved track's timer has to be inside its section, or its start, and its speed from nothing to full
+// Modified 2026-12-30 for the AvP port:
+//   where a track puts its object at a section and a time is a function of its own (Track_PoseAt), read by the water's map too
 #define DB_LEVEL 1
 #include "3dc.h"
 #include "inline.h"
@@ -258,6 +260,49 @@ void Deallocate_Track_Sound(TRACK_SOUND* ts)
 	#endif
 }
 
+// WHERE A TRACK PUTS ITS OBJECT at a time (timer) into one of its sections: the 1999 code's own sums, taken out of Update_Track_Position_Only below, which asks
+// it. The water's map asks it for places the object is not at (water_track_steps.h). *orient is written where the track turns its object, and left as it is
+// where it does not (no_rotation). The section has to be one of the track's, and the track made ready (Preprocess_Track_Controller)
+void Track_PoseAt(TRACK_CONTROLLER const* tc, int section, int timer, VECTORCH* position, MATRIXCH* orient)
+{
+	GLOBALASSERT(tc && tc->sections && position && orient);
+	GLOBALASSERT(section >= 0 && section < tc->num_sections);
+
+	TRACK_SECTION_DATA* const cur_tsd=&tc->sections[section];
+	int const lerp=MUL_FIXED(timer,cur_tsd->oneovertime);
+
+	/* KJL 14:47:44 24/03/98 - check for smoothing; if you've
+	less than 3 points then smoothing is a bit pointless */
+	if (tc->use_smoothing && tc->num_sections>=3)
+	{
+		SmoothTrackOrientation(cur_tsd,lerp,orient);
+		SmoothTrackPosition(cur_tsd,lerp,position);
+		return;
+	}
+
+	VECTORCH pivot_pos=cur_tsd->pivot_start;
+
+	pivot_pos.vx+=MUL_FIXED(cur_tsd->pivot_travel.vx,lerp);
+	pivot_pos.vy+=MUL_FIXED(cur_tsd->pivot_travel.vy,lerp);
+	pivot_pos.vz+=MUL_FIXED(cur_tsd->pivot_travel.vz,lerp);
+
+	if (tc->no_rotation)
+	{
+		*position=pivot_pos;
+		return;
+	}
+
+	MATRIXCH turned;
+	VECTORCH object_pos=cur_tsd->object_offset;
+
+	TrackSlerp(cur_tsd,lerp,&turned);
+	RotateVector(&object_pos,&turned);
+	AddVector(&pivot_pos,&object_pos);
+
+	*orient=turned;
+	*position=object_pos;
+}
+
 void Update_Track_Position_Only(TRACK_CONTROLLER* tc)
 {
 	TRACK_SECTION_DATA* cur_tsd;
@@ -338,49 +383,7 @@ void Update_Track_Position_Only(TRACK_CONTROLLER* tc)
 	
 	// now work out the object position at this time
 
-	/* KJL 14:47:44 24/03/98 - check for smoothing; if you've
-	less than 3 points then smoothing is a bit pointless */
-	if (tc->use_smoothing && tc->num_sections>=3)
-	{
-		int lerp=MUL_FIXED(tc->timer,cur_tsd->oneovertime);
-		SmoothTrackOrientation(cur_tsd,lerp,&(dynptr->OrientMat));
-		SmoothTrackPosition(cur_tsd,lerp,&(dynptr->Position));
-		
-	}
-	else
-	{
-		if (tc->no_rotation)
-		{
-			int lerp=MUL_FIXED(tc->timer,cur_tsd->oneovertime);
-			VECTORCH pivot_pos=cur_tsd->pivot_start;
-		
-			pivot_pos.vx+=MUL_FIXED(cur_tsd->pivot_travel.vx,lerp);
-			pivot_pos.vy+=MUL_FIXED(cur_tsd->pivot_travel.vy,lerp);
-			pivot_pos.vz+=MUL_FIXED(cur_tsd->pivot_travel.vz,lerp);
-
-			dynptr->Position=pivot_pos;
-		}
-		else
-		{
-			int lerp=MUL_FIXED(tc->timer,cur_tsd->oneovertime);
-			MATRIXCH orient;
-			VECTORCH pivot_pos=cur_tsd->pivot_start;
-			VECTORCH object_pos=cur_tsd->object_offset;
-
-			TrackSlerp(cur_tsd,lerp,&orient);
-
-			pivot_pos.vx+=MUL_FIXED(cur_tsd->pivot_travel.vx,lerp);
-			pivot_pos.vy+=MUL_FIXED(cur_tsd->pivot_travel.vy,lerp);
-			pivot_pos.vz+=MUL_FIXED(cur_tsd->pivot_travel.vz,lerp);
-		
-			RotateVector(&object_pos,&orient);
-
-			AddVector(&pivot_pos,&object_pos);
-
-			dynptr->OrientMat=orient;
-			dynptr->Position=object_pos;
-		}
-	}
+	Track_PoseAt(tc,tc->current_section,tc->timer,&(dynptr->Position),&(dynptr->OrientMat));
 }
 
 // WHERE A TRACK'S SOUNDS PLAY FROM (added 2026-12-18 for the AvP port, AvP #468): the place of the object the track moves, as the 1999 code

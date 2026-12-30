@@ -68,6 +68,7 @@ namespace
 	AvPxSheetsFrozen floorsFrozen;
 	std::vector<int> moverPartOf;
 	int moverParts = 0;                  // how many parts the movers' faces have
+	std::vector<int> moverFirstPart;     // and where each mover's start among them, in the list's order
 }
 
 namespace
@@ -989,6 +990,7 @@ namespace
 		floorsFrozen = AvPxSheetsFrozen();
 		moverPartOf.clear();
 		moverParts = 0;
+		moverFirstPart.clear();
 
 		if (buckets.size() != cells || nothingUnder.size() != cells || firstFaceY.size() != cells || m.open.size() != cells || faces.size() != polygons.size() || levelOwnFaces > polygons.size())
 		{
@@ -1052,6 +1054,8 @@ namespace
 			bool const made = AvPxSheets_Make(1, its, std::vector<AvPxSheetsPlace>(), 1, &joined) && joined.partOfFace.size() == its.size();
 			int const parts = made ? (int)joined.sheetOfPart.size() : 0;
 
+			moverFirstPart.push_back(moverParts);
+
 			for (size_t k = 0; k < its.size(); k++)
 			{
 				moverPartOf[first - levelOwnFaces + k] = moverParts + (made && joined.partOfFace[k] >= 0 ? joined.partOfFace[k] : parts + (int)k);
@@ -1060,7 +1064,14 @@ namespace
 			moverParts += parts + (int)its.size();
 		}
 
-		return std::none_of(moverPartOf.begin(), moverPartOf.end(), [](int part) { return part < 0; });
+		// (a face in no mover's run has no part: nothing is kept then, so nothing reads a half of it)
+		if (std::any_of(moverPartOf.begin(), moverPartOf.end(), [](int part) { return part < 0; }))
+		{
+			floorsFrozen = AvPxSheetsFrozen();
+			return false;
+		}
+
+		return true;
 	}
 
 	void TellFloors(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder,
@@ -2427,6 +2438,7 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 	floorsFrozen = AvPxSheetsFrozen();
 	moverPartOf.clear();
 	moverParts = 0;
+	moverFirstPart.clear();
 	relief.clear();
 	underCover = UnderCoverKept();
 	floorsKept = FloorsKept();
@@ -3316,6 +3328,37 @@ long long WaterMap::LetGo()
 	floorsFrozen = AvPxSheetsFrozen();
 	std::vector<int>().swap(moverPartOf);
 	std::vector<size_t>().swap(moversFirst);
+	std::vector<int>().swap(moverFirstPart);
 	moverParts = 0;
 	return bytes;
+}
+
+int WaterMap::MoverOfPart(int part, std::vector<int> const &bucket)
+{
+	if (!floorsFrozen.made || part < floorsFrozen.parts)
+	{
+		return -1;
+	}
+
+	int const among = part - floorsFrozen.parts;
+
+	if (among < moverParts)
+	{
+		// (the last mover whose parts start at or before it)
+		return (int)(std::upper_bound(moverFirstPart.begin(), moverFirstPart.end(), among) - moverFirstPart.begin()) - 1;
+	}
+
+	int nearest = -1;
+
+	for (int const k : bucket)
+	{
+		if (k >= 0 && (size_t)k >= levelOwnFaces)
+		{
+			int const mover = (int)(std::upper_bound(moversFirst.begin(), moversFirst.end(), (size_t)k) - moversFirst.begin()) - 1;
+
+			nearest = (nearest < 0 || mover < nearest) ? mover : nearest;
+		}
+	}
+
+	return nearest;
 }

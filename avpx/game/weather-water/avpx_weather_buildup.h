@@ -405,12 +405,21 @@ bool &AvPxBuildUp_MapSumAsked();
 bool &AvPxBuildUp_WindowCheckAsked();
 void AvPxBuildUp_CheckWindow();
 
-// THE MAP MADE AGAIN OVER A WINDOW (2026-12-29): the track object named (its strategy block's 8-letter name) is put on the water's list at place (world x, y, z)
-// and the map is made again by the same rules over the cells its old and new places cover; the card's lists are written again there and the window added to
+// THE MAP MADE AGAIN OVER A WINDOW (2026-12-29): the track object named (its strategy block's 8-letter name) is put on the water's list at place (world x, y, z),
+// turned by turn (its turn's nine numbers, mat11 to mat33), and the map is made again by the same rules over the cells its old and new places cover; the card's lists are written again there and the window added to
 // AvPxBuildUpCardInputs.windows, with where each place's water goes (moves). False, with nothing changed (all of it put back), when no such mover is listed, the
 // map's or the card's lists are not the map's size, or the window or the card's lists could not be made from it (the log says why, once). The frame's call asks
 // it (AvPxBuildUp_MoversFrameAsked, below), and the window check
-bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3]);
+bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3], int const turn[9]);
+
+// THE MOVERS' PLACES MADE READY (2026-12-30; water_ready_places.h says why): at the level's start, after the whole map is made, every listed mover that goes along a
+// track is taken to each step of it (water_track_steps.h) and the map made again there, and what each step makes of the cells it changes is kept. Two movers that
+// can stand on one cell are taken to every pair of their steps. The map is left as the level starts, with as many sheets as any step needs, so the card's pictures
+// are made once. LEFT AS THE LEVEL STARTS, each said in the log with why: a mover whose track goes round without end (ours, 2026-12-30: until one is measured by
+// itself), one whose track has none or too many steps, three or more that share cells, and what is past the most makings a level's start may take.
+// With the movers followed (AvPxBuildUp_MoversFrameAsked) or the window check asked; then the check also stands every mover at mixed steps and holds the map
+// really made there against the one put together from what is kept
+void AvPxBuildUp_MakeReadyPlaces();
 
 // THE MOVERS EACH FRAME (2026-12-29; water_movers_frame.h): with water and the developer's word -dev -renderwatermoving, each frame of the build-up's step asks
 // every listed mover where it stands and how it is turned, and one that moved has its window made again (AvPxBuildUp_RemakeWindow), at most one a frame, the

@@ -325,6 +325,8 @@ void StartGame(void)
 	AvPxBuildUp_Make();
 	// (with -dev -renderwatermapwindow: the map made again over a mover's window held against the whole map made with it there; the map is left as it starts)
 	AvPxBuildUp_CheckWindow();
+	// (what the map holds at each step of a mover's track, made now so that no frame makes a map)
+	AvPxBuildUp_MakeReadyPlaces();
 
 	// the sky's shadow volumes, for the stencil's way of deciding where the snow lies (snow_cover.h): made once here, from the level's polygons and the
 	// build-up's floors, whenever the level snows, so J's SNOW STENCIL place can turn the stencil on while playing (their cost is in their log line)

@@ -84,6 +84,7 @@ typedef struct track_controller
 }TRACK_CONTROLLER;
 
 void Update_Track_Position_Only(TRACK_CONTROLLER* tc); //just moves track to correspond with current timer setting
+void Track_PoseAt(TRACK_CONTROLLER const* tc, int section, int timer, VECTORCH* position, MATRIXCH* orient); //where the track puts its object at a time into a section; moves nothing (added 2026-12-30 for the AvP port)
 void Update_Track_Position(TRACK_CONTROLLER* tc);
 void Preprocess_Track_Controller(TRACK_CONTROLLER* tc);
 

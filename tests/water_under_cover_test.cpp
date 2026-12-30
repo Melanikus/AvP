@@ -1305,7 +1305,7 @@ int main()
 			Check(inputsReset != std::string::npos && listsAt != std::string::npos && inputsReset < listsAt && keptAt != std::string::npos && listsAt < keptAt && pairRule != std::string::npos && keptAt < pairRule,
 				"SOURCE: none again as the card's inputs are made, then set from the lists as they were laid, before anything else reads it");
 			// (and a window of the map made again that cannot be used puts back what the card's lists were laid by, as they stand: AvPxBuildUp_RemakeWindow)
-			size_t const windowAt = made.find("\nbool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])\n{\n");
+			size_t const windowAt = made.find("\nbool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3], int const turn[9])\n{\n");
 			size_t const windowEnd = windowAt == std::string::npos ? std::string::npos : made.find("\n}\n", windowAt);
 			size_t const undoAt = windowAt == std::string::npos ? std::string::npos : made.find("\t\tWaterMap::UndoWindow(keptFloorOf);", windowAt);
 			size_t const putBackAt = undoAt == std::string::npos ? std::string::npos : made.find("\t\tcardLaidByFloors = laid;", undoAt);

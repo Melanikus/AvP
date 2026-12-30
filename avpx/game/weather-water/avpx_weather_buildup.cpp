@@ -52,6 +52,8 @@
 #include "water_map_near.h"   // AvPxMapNear_Cells: the cells a mover's face covers, as the buckets take them (a window made again)
 #include "water_tall.h"       // AvPxTall_NameOfPlace: a place's name on the card, for where its water goes
 #include "water_movers_frame.h"   // whether a listed mover moved, and whose window is made again this frame
+#include "water_ready_places.h"   // what the map holds at each step of a mover's track, made when the level starts
+#include "water_track_steps.h"    // and the steps along the track
 #include "water_places_apart.h"   // the window check: two makings held by heights and joins
 
 // THE MAP'S NAMES (water_map.h), named here so that this file's lines did not change when the map's code moved out (piece 2 of the water's sheets plan). A later
@@ -499,6 +501,13 @@ namespace
 		long long moves = 0, movedNowhere = 0;
 	};
 	LastWindow lastWindow;
+	// THE MOVERS' PLACES MADE READY at the level's start (AvPxBuildUp_MakeReadyPlaces), and each listed mover's steps (none: it stays as the level starts)
+	struct ReadyKept
+	{
+		AvPxReadyPlaces places;
+		std::vector<std::vector<AvPxTrackStep> > stepsOf;
+	};
+	ReadyKept readyKept;
 	bool windowRefusalSaid = false;   // a window of the map not made again, and why: said once a level (let go with it)
 	GroundView keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
 
@@ -2001,7 +2010,29 @@ static void FindTheEdges(std::vector<AlienWaysPolygon> const &polygons, std::vec
 	}
 }
 
-bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
+// THE CELLS A FACE COVERS, seen from above, by the buckets' own rule (water_map.cpp CellsNear, water_map_near.h): a face that is not drawn, or has too few or too
+// many corners, is near no cell. False: none
+static bool CellsOfAFace(AlienWaysPolygon const &p, AvPxBuildUpModule const &m, long long *cx0, long long *cx1, long long *cz0, long long *cz1)
+{
+	if (p.corners < 3 || p.corners > kAlienWaysMostCorners || p.invisible)
+	{
+		return false;
+	}
+
+	int xLow = p.x[0], xHigh = p.x[0], zLow = p.z[0], zHigh = p.z[0];
+
+	for (int i = 1; i < p.corners && i < kAlienWaysMostCorners; i++)
+	{
+		xLow = std::min(xLow, p.x[i]);
+		xHigh = std::max(xHigh, p.x[i]);
+		zLow = std::min(zLow, p.z[i]);
+		zHigh = std::max(zHigh, p.z[i]);
+	}
+
+	return AvPxMapNear_Cells(xLow, xHigh, zLow, zHigh, m.originX, m.originZ, m.cellSize, m.cellsX, m.cellsZ, cx0, cx1, cz0, cz1) > 0;
+}
+
+bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3], int const turn[9])
 {
 	auto const refuse = [](std::string const &why)
 	{
@@ -2015,7 +2046,7 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	};
 	int64_t const started = Platform_Ticks();
 
-	if (!name || !place || AvPxBuildUpModules.size() != 1 || relief.size() != 1)
+	if (!name || !place || !turn || AvPxBuildUpModules.size() != 1 || relief.size() != 1)
 	{
 		return refuse("no map made with its lists kept");
 	}
@@ -2055,7 +2086,7 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	std::vector<AlienWaysPolygon> now;
 	AlienWaysLevelCounts counts = {};
 
-	if (!AlienWaysLevel_TrackObjectPolygons(active, place, &now, &counts) || now.size() != mover->count)
+	if (!AlienWaysLevel_TrackObjectPolygons(active, place, turn, &now, &counts) || now.size() != mover->count)
 	{
 		return refuse("its faces where it stands are not the ones listed");
 	}
@@ -2065,25 +2096,9 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	std::vector<uint8_t> touched(cells, 0);
 	auto const cover = [&](AlienWaysPolygon const &p)
 	{
-		// (the buckets' own rule, water_map.cpp CellsNear: a face that is not drawn, or has too few or too many corners, is near no cell)
-		if (p.corners < 3 || p.corners > kAlienWaysMostCorners || p.invisible)
-		{
-			return;
-		}
-
-		int xLow = p.x[0], xHigh = p.x[0], zLow = p.z[0], zHigh = p.z[0];
-
-		for (int i = 1; i < p.corners; i++)
-		{
-			xLow = std::min(xLow, p.x[i]);
-			xHigh = std::max(xHigh, p.x[i]);
-			zLow = std::min(zLow, p.z[i]);
-			zHigh = std::max(zHigh, p.z[i]);
-		}
-
 		long long cx0 = 0, cx1 = -1, cz0 = 0, cz1 = -1;
 
-		if (AvPxMapNear_Cells(xLow, xHigh, zLow, zHigh, m.originX, m.originZ, m.cellSize, m.cellsX, m.cellsZ, &cx0, &cx1, &cz0, &cz1) > 0)
+		if (CellsOfAFace(p, m, &cx0, &cx1, &cz0, &cz1))
 		{
 			for (long long cz = cz0; cz <= cz1; cz++)
 			{
@@ -2131,27 +2146,9 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 
 		for (int k = first; k < last; k++)
 		{
-			AlienWaysPolygon const &p = keptPolygons[(size_t)k];
-
-			if (p.corners < 3 || p.corners > kAlienWaysMostCorners || p.invisible)
-			{
-				continue;
-			}
-
-			int xLow = p.x[0], xHigh = p.x[0], zLow = p.z[0], zHigh = p.z[0];
-
-			for (int i = 1; i < p.corners && i < kAlienWaysMostCorners; i++)
-			{
-				xLow = std::min(xLow, p.x[i]);
-				xHigh = std::max(xHigh, p.x[i]);
-				zLow = std::min(zLow, p.z[i]);
-				zHigh = std::max(zHigh, p.z[i]);
-			}
-
 			long long cx0 = 0, cx1 = -1, cz0 = 0, cz1 = -1;
 
-			if (AvPxMapNear_Cells(xLow, xHigh, zLow, zHigh, m.originX, m.originZ, m.cellSize, m.cellsX, m.cellsZ, &cx0, &cx1, &cz0, &cz1) > 0 && cx >= cx0 && cx <= cx1
-				&& cz >= cz0 && cz <= cz1)
+			if (CellsOfAFace(keptPolygons[(size_t)k], m, &cx0, &cx1, &cz0, &cz1) && cx >= cx0 && cx <= cx1 && cz >= cz0 && cz <= cz1)
 			{
 				bucket.push_back(k);
 			}
@@ -2175,9 +2172,8 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 
 	if (wx1 < wx0 || wz1 < wz0)
 	{
-		mover->place[0] = place[0];
-		mover->place[1] = place[1];
-		mover->place[2] = place[2];
+		memcpy(mover->place, place, sizeof(mover->place));
+		memcpy(mover->turn, turn, sizeof(mover->turn));
 		return true;   // (it covers no cell of the map, before or now: nothing to make again)
 	}
 
@@ -2252,9 +2248,8 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	}
 
 	WaterMap::KeepWindow();
-	mover->place[0] = place[0];
-	mover->place[1] = place[1];
-	mover->place[2] = place[2];
+	memcpy(mover->place, place, sizeof(mover->place));
+	memcpy(mover->turn, turn, sizeof(mover->turn));
 
 	// WHAT CHANGED, as one window for the card: the cells where any list the card is sent differs, each with its list's flag (the parts, which the card's choice
 	// of ghosts reads, raise the cells'; a list of another length: every cell of it). The whole map when the sheets themselves changed, or what they are laid by
@@ -2614,7 +2609,7 @@ void AvPxBuildUp_CheckWindow()
 		MoverPlacesAsked().clear();
 		AvPxBuildUp_Make();
 		AvPxBuildUpCard const start = AvPxBuildUpCardInputs;
-		bool const remade = AvPxBuildUp_RemakeWindow(mover.name, farEnd);
+		bool const remade = AvPxBuildUp_RemakeWindow(mover.name, farEnd, mover.turn);
 		LastWindow const made = lastWindow;
 		AvPxBuildUpCard const windowed = AvPxBuildUpCardInputs;
 		std::string firstApart, firstChanged;
@@ -2626,7 +2621,7 @@ void AvPxBuildUp_CheckWindow()
 		// AN UNCHANGED LIST made again over a window: nothing may change
 		AvPxBuildUp_Make();
 		AvPxBuildUpCard const again = AvPxBuildUpCardInputs;
-		bool const remadeSame = AvPxBuildUp_RemakeWindow(mover.name, mover.place);
+		bool const remadeSame = AvPxBuildUp_RemakeWindow(mover.name, mover.place, mover.turn);
 		std::string firstUnchanged;
 		long long const unchangedApart = CardApart(again, AvPxBuildUpCardInputs, &firstUnchanged);
 		bool const agrees = apartCount == 0 && unchangedApart == 0 && notNamed == 0 && remade && remadeSame && named.held && named.All() == 0;
@@ -2649,6 +2644,758 @@ void AvPxBuildUp_CheckWindow()
 	MoverPlacesAsked().clear();
 	AvPxBuildUp_Make();
 	LogString("AvPx water movers, the window check: " + std::to_string(checked) + " of " + std::to_string(movers.size()) + " listed track objects checked (those with a track, at most 4)");
+}
+
+namespace
+{
+	int const kMostReadyMakings = 256;   // (ours) how many times a level's start may make the map again for its movers' steps: past it the movers left stay as the level starts
+
+	// A LIST OF NUMBERS FOR EVERY READY LIST AND SHEET, of the map as it stands: kAvPxSheetsMost sheets always, a sheet the map has not made as the card's lists have a
+	// sheet with no floor on it (water_under_cover.h AvPxUnderCover_CardLists), so two makings of a different count of sheets are held cell by cell all the same
+	struct ReadyMap
+	{
+		size_t cells = 0;
+		int sheets = 0;                                          // how many the map has
+		bool has[kAvPxReadyLists] = {};                          // whether the level has the list at all
+		std::vector<std::vector<float> > lists[kAvPxReadyLists]; // a sheet each
+	};
+
+	bool ReadyMapNow(ReadyMap *map)
+	{
+		*map = ReadyMap();
+
+		AvPxBuildUpCard const &card = AvPxBuildUpCardInputs;
+		size_t const cells = AvPxBuildUpModules.size() == 1 ? AvPxBuildUpModules[0].groundY.size() : 0u, sheets = card.cells.size();
+		size_t const lipSheets = card.lipSheets > 0 ? (size_t)card.lipSheets : 0u;
+
+		if (cells == 0 || !card.made || !cardLaidByFloors || sheets < 1u || sheets > (size_t)kAvPxSheetsMost || !CardListsWhole(card, card.cellsX, card.cellsZ, cells) || relief.size() != 1
+			|| relief[0].size() != cells || keptBuckets.size() != cells || floorsKept.floors.sheets != (int)sheets || floorsKept.floors.sky.size() != cells || floorsKept.viewY.size() != sheets * cells
+			|| floorsKept.viewHas.size() != sheets * cells || card.parts.size() != sheets || card.lips.size() != lipSheets * cells * 4u || lipSheets > sheets)
+		{
+			return false;
+		}
+
+		map->cells = cells;
+		map->sheets = (int)sheets;
+
+		// (the lists a level may have none of are the same length as each other when it has them: a sheet each, or one for the map)
+		std::vector<std::vector<float> > const *const given[] = { &card.cells, &card.next, &card.width, &card.widthLevel, nullptr, &card.taps };
+
+		for (int l = 0; l < kAvPxReadyLists; l++)
+		{
+			size_t const stride = AvPxReady_Stride(l);
+
+			map->lists[l].assign(AvPxReady_OneSheet(l) ? 1u : (size_t)kAvPxSheetsMost, std::vector<float>(cells * stride, (l == kAvPxReadyCells || l == kAvPxReadyWidth || l == kAvPxReadyWidthLevel || l == kAvPxReadyTaps
+				|| l == kAvPxReadyDoors) ? 0.0f : l == kAvPxReadyReal ? kAvPxUnderCoverNoFloor : -1.0f));
+			map->has[l] = true;
+
+			if (l <= kAvPxReadyTaps && l != kAvPxReadyLips)
+			{
+				std::vector<std::vector<float> > const &from = *given[l];
+
+				map->has[l] = !from.empty();
+
+				if (!from.empty() && from.size() != sheets)
+				{
+					return false;
+				}
+
+				for (size_t s = 0; s < from.size(); s++)
+				{
+					if (from[s].size() != cells * stride)
+					{
+						return false;
+					}
+
+					map->lists[l][s] = from[s];
+				}
+			}
+		}
+
+		if ((!card.doors.empty() && card.doors.size() != cells) || card.doorUnder.size() != card.doors.size())
+		{
+			return false;
+		}
+
+		map->has[kAvPxReadyDoors] = map->has[kAvPxReadyDoorUnder] = !card.doors.empty();
+
+		if (!card.doors.empty())
+		{
+			map->lists[kAvPxReadyDoors][0] = card.doors;
+			map->lists[kAvPxReadyDoorUnder][0] = card.doorUnder;
+		}
+
+		for (size_t s = 0; s < lipSheets; s++)
+		{
+			std::copy_n(card.lips.begin() + (std::ptrdiff_t)(s * cells * 4u), cells * 4u, map->lists[kAvPxReadyLips][s].begin());
+		}
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			map->lists[kAvPxReadySky][0][c] = (float)floorsKept.floors.sky[c];
+
+			for (size_t s = 0; s < (size_t)kAvPxSheetsMost; s++)
+			{
+				if (s >= sheets)
+				{
+					// (a sheet with no floor in the cell: the material's hold, and the first face's height, which a read blended across its edge can stay on)
+					map->lists[kAvPxReadyCells][s][c * 4u + 2u] = card.capMm;
+					map->lists[kAvPxReadyCells][s][c * 4u + 3u] = (float)AvPxBuildUpModules[0].groundY[c] + relief[0][c];
+					continue;
+				}
+
+				if (card.parts[s].size() != cells)
+				{
+					return false;
+				}
+
+				map->lists[kAvPxReadyPart][s][c] = (float)card.parts[s][c];
+
+				if (floorsKept.viewHas[s * cells + c] != 0)
+				{
+					map->lists[kAvPxReadyReal][s][c] = floorsKept.viewY[s * cells + c];
+					map->lists[kAvPxReadyTopOf][s][c] = (float)WaterMap::MoverOfPart(card.parts[s][c], keptBuckets[c]);
+				}
+			}
+		}
+
+		return true;
+	}
+
+	// ONE CELL'S NUMBERS on the first `sheets` sheets, laid as water_ready_places.h has a cell's: list by list, sheet by sheet, only the lists the level has
+	std::vector<float> ReadyCellOf(ReadyMap const &map, bool const has[kAvPxReadyLists], int sheets, size_t c)
+	{
+		std::vector<float> numbers;
+
+		for (int l = 0; l < kAvPxReadyLists; l++)
+		{
+			size_t const stride = AvPxReady_Stride(l), count = !has[l] ? 0u : AvPxReady_OneSheet(l) ? 1u : (size_t)sheets;
+
+			for (size_t s = 0; s < count; s++)
+			{
+				numbers.insert(numbers.end(), map.lists[l][s].begin() + (std::ptrdiff_t)(c * stride), map.lists[l][s].begin() + (std::ptrdiff_t)((c + 1u) * stride));
+			}
+		}
+
+		return numbers;
+	}
+
+	// which cells of two maps differ, in any list on any of the first `sheets` sheets, by their bytes
+	std::vector<uint8_t> ReadyMapsApart(ReadyMap const &a, ReadyMap const &b, int sheets = kAvPxSheetsMost)
+	{
+		std::vector<uint8_t> apart(a.cells, 1);
+
+		if (a.cells != b.cells)
+		{
+			return apart;
+		}
+
+		for (size_t c = 0; c < a.cells; c++)
+		{
+			bool same = true;
+
+			for (int l = 0; l < kAvPxReadyLists && same; l++)
+			{
+				size_t const stride = AvPxReady_Stride(l);
+
+				for (size_t s = 0; s < a.lists[l].size() && s < (size_t)sheets && same; s++)
+				{
+					same = memcmp(&a.lists[l][s][c * stride], &b.lists[l][s][c * stride], stride * sizeof(float)) == 0;
+				}
+			}
+
+			apart[c] = same ? 0 : 1;
+		}
+
+		return apart;
+	}
+
+	// ONE MAKING FOR A STEP, or for a pair of steps: the cells it changed from the start, each with all its numbers on all the sheets there can be
+	struct ReadyMaking
+	{
+		AvPxReadyCells cells;
+	};
+
+	// WHAT ONE LISTED MOVER HAS while its places are made ready
+	struct ReadyMover
+	{
+		std::vector<AvPxTrackStep> steps;
+		AvPxTrackPose start;                 // where it stands as the level starts
+		std::string leftOut;                 // why it is not followed; empty: it is
+		std::vector<int32_t> makingOfStep;   // each step's making; steps that make the same map share one
+		std::vector<std::vector<uint8_t> > touches;   // for each step, a cell each: 1 where a face of its is over the cell or a number of the cell's changed, 2 for a
+		                                              // cell beside one of those, else 0
+	};
+
+	// WHETHER TWO MOVERS STAND CLEAR OF EACH OTHER, each at one step: no cell one touches is a cell the other touches or one beside it. Then what the two make together
+	// is what each makes by itself, for a cell is made from the faces near it and the cells beside it
+	bool ReadyStepsClear(std::vector<uint8_t> const &a, std::vector<uint8_t> const &b)
+	{
+		for (size_t c = 0; c < a.size() && c < b.size(); c++)
+		{
+			if (a[c] != 0 && b[c] != 0 && (a[c] == 1 || b[c] == 1))
+			{
+				return false;
+			}
+		}
+
+		return a.size() == b.size();
+	}
+
+	// THE STEPS OF EACH LISTED MOVER'S TRACK, or why it has none
+	std::vector<ReadyMover> ReadyMoversSteps(double reach)
+	{
+		std::vector<ReadyMover> all(ListedMovers().size());
+
+		for (size_t i = 0; i < all.size(); i++)
+		{
+			ListedMover const &listed = ListedMovers()[i];
+			ReadyMover &mover = all[i];
+			STRATEGYBLOCK const *object = nullptr;
+
+			memcpy(mover.start.place, listed.place, sizeof(mover.start.place));
+			memcpy(mover.start.turn, listed.turn, sizeof(mover.start.turn));
+
+			for (int k = 0; k < NumActiveStBlocks && !object; k++)
+			{
+				STRATEGYBLOCK const *const sb = ActiveStBlockList[k];
+				object = (sb && sb->I_SBtype == I_BehaviourTrackObject && memcmp(sb->SBname, listed.name, sizeof(listed.name)) == 0) ? sb : nullptr;
+			}
+
+			TRACK_OBJECT_BEHAV_BLOCK const *const block = object ? (TRACK_OBJECT_BEHAV_BLOCK const *)object->SBdataptr : nullptr;
+			TRACK_CONTROLLER const *const track = block ? block->to_track : nullptr;
+
+			if (!listed.followed)
+			{
+				mover.leftOut = "not one of the movers named";
+			}
+			else if (!track || !track->sections || track->num_sections < 1 || !object->DynPtr)
+			{
+				mover.leftOut = "it has no track";
+			}
+			else if (track->loop || track->loop_backandforth)
+			{
+				mover.leftOut = "its track goes round without end";
+			}
+			else if (track->num_sections > kAvPxReadyMostSteps)
+			{
+				mover.leftOut = "its track has " + std::to_string(track->num_sections) + " sections, past the " + std::to_string(kAvPxReadyMostSteps) + " steps a mover may have";
+			}
+			else
+			{
+				std::vector<int> lengths;
+				MATRIXCH const turned = object->DynPtr->OrientMat;
+
+				for (int s = 0; s < track->num_sections; s++)
+				{
+					lengths.push_back(track->sections[s].time_for_section);
+				}
+
+				AvPxTrackPoseAt const poseAt = [track, turned](int section, int timer)
+				{
+					AvPxTrackPose pose;
+					VECTORCH at = { 0, 0, 0 };
+					MATRIXCH turn = turned;   // (a track that does not turn its object leaves it as it is)
+
+					Track_PoseAt(track, section, timer, &at, &turn);
+					pose.place[0] = at.vx;
+					pose.place[1] = at.vy;
+					pose.place[2] = at.vz;
+					TurnOf(turn, pose.turn);
+					return pose;
+				};
+
+				if (!AvPxTrackSteps_Make(lengths, listed.radius, reach, kAvPxReadyMostSteps, poseAt, &mover.steps))
+				{
+					mover.leftOut = "its track needs more than " + std::to_string(kAvPxReadyMostSteps) + " steps, or a section of it takes no time";
+				}
+			}
+		}
+
+		return all;
+	}
+}
+
+void AvPxBuildUp_MakeReadyPlaces()
+{
+	readyKept = ReadyKept();
+
+	if (!waterMaterial || !(AvPxBuildUp_MoversFrameAsked() || AvPxBuildUp_WindowCheckAsked()) || ListedMovers().empty() || AvPxBuildUpModules.size() != 1)
+	{
+		return;
+	}
+
+	int64_t const started = Platform_Ticks();
+	ReadyMap start;
+
+	if (!ReadyMapNow(&start))
+	{
+		LogString("AvPx water movers, places made ready: none, for the card is not laid by the level's floors, or its lists are not the map's size: every mover stays as the level starts");
+		return;
+	}
+
+	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+	std::vector<ReadyMover> movers = ReadyMoversSteps(AvPxMoversFrame_Reach((double)m.cellSize));
+	std::vector<ReadyMaking> makings(1u);   // (the first: the map as the level starts, no cell changed)
+	int windows = 0, sheetsMost = start.sheets;
+	bool sound = true;                      // every list the start has not, no step has either
+	auto const standAt = [&](size_t mover, AvPxTrackPose const &pose)
+	{
+		char name[8];
+
+		memcpy(name, ListedMovers()[mover].name, sizeof(name));
+		windows++;
+
+		return AvPxBuildUp_RemakeWindow(name, pose.place, pose.turn);
+	};
+	// (the map as it stands now, held against the start: its making's number, one made before when it is the same; -1: the map could not be read)
+	auto const makingNow = [&](std::vector<uint8_t> *touches) -> int32_t
+	{
+		ReadyMap now;
+		ReadyMaking making;
+		bool all[kAvPxReadyLists];
+
+		if (!ReadyMapNow(&now))
+		{
+			return -1;
+		}
+
+		for (int l = 0; l < kAvPxReadyLists; l++)
+		{
+			all[l] = true;
+			sound = sound && (start.has[l] || !now.has[l]);
+		}
+
+		sheetsMost = std::max(sheetsMost, now.sheets);
+
+		std::vector<uint8_t> const apart = ReadyMapsApart(start, now);
+
+		for (size_t c = 0; c < apart.size(); c++)
+		{
+			if (apart[c])
+			{
+				making.cells[(int32_t)c] = ReadyCellOf(now, all, kAvPxSheetsMost, c);
+
+				if (touches)
+				{
+					(*touches)[c] = 1;
+				}
+			}
+		}
+
+		for (size_t k = 0; k < makings.size(); k++)
+		{
+			if (makings[k].cells == making.cells)
+			{
+				return (int32_t)k;
+			}
+		}
+
+		makings.push_back(making);
+		return (int32_t)makings.size() - 1;
+	};
+
+	// EACH MOVER BY ITSELF at every step, the others as the level starts
+	for (size_t i = 0; i < movers.size(); i++)
+	{
+		ReadyMover &mover = movers[i];
+
+		if (!mover.leftOut.empty())
+		{
+			continue;
+		}
+
+		if (windows + (int)mover.steps.size() + 1 > kMostReadyMakings)
+		{
+			mover.leftOut = "the level's movers have more steps than its start may make";
+			continue;
+		}
+
+		for (AvPxTrackStep const &step : mover.steps)
+		{
+			std::vector<uint8_t> touches(start.cells, 0);
+			int32_t const making = standAt(i, step.pose) ? makingNow(&touches) : -1;
+
+			if (making < 0)
+			{
+				mover.leftOut = "the map could not be made at a step of its track";
+				break;
+			}
+
+			mover.makingOfStep.push_back(making);
+
+			for (size_t k = 0; k < ListedMovers()[i].count; k++)
+			{
+				long long cx0 = 0, cx1 = -1, cz0 = 0, cz1 = -1;
+
+				if (CellsOfAFace(keptPolygons[ListedMovers()[i].first + k], m, &cx0, &cx1, &cz0, &cz1))
+				{
+					for (long long cz = cz0; cz <= cz1; cz++)
+					{
+						for (long long cx = cx0; cx <= cx1; cx++)
+						{
+							touches[(size_t)cz * (size_t)m.cellsX + (size_t)cx] = 1;
+						}
+					}
+				}
+			}
+
+			for (int c = 0; c < (int)start.cells; c++)
+			{
+				for (int dz = -1; dz <= 1 && touches[(size_t)c] == 1; dz++)
+				{
+					for (int dx = -1; dx <= 1; dx++)
+					{
+						int const x = c % m.cellsX + dx, z = c / m.cellsX + dz;
+
+						if (x >= 0 && z >= 0 && x < m.cellsX && z < m.cellsZ)
+						{
+							uint8_t &beside = touches[(size_t)z * (size_t)m.cellsX + (size_t)x];
+
+							beside = beside == 0 ? 2 : beside;
+						}
+					}
+				}
+			}
+
+			mover.touches.push_back(touches);
+		}
+
+		sound = standAt(i, mover.start) && sound;
+	}
+
+	// WHICH COME NEAR EACH OTHER at some pair of their steps: two that do are taken to those pairs together; three or more joined that way stay as the level starts
+	std::vector<std::vector<size_t> > shares(movers.size());
+
+	for (size_t i = 0; i < movers.size(); i++)
+	{
+		for (size_t k = i + 1u; k < movers.size(); k++)
+		{
+			bool one = false;
+
+			for (size_t p = 0; p < movers[i].touches.size() && !one && movers[i].leftOut.empty() && movers[k].leftOut.empty(); p++)
+			{
+				for (size_t q = 0; q < movers[k].touches.size() && !one; q++)
+				{
+					one = !ReadyStepsClear(movers[i].touches[p], movers[k].touches[q]);
+				}
+			}
+
+			if (one)
+			{
+				shares[i].push_back(k);
+				shares[k].push_back(i);
+			}
+		}
+	}
+
+	for (size_t i = 0; i < movers.size(); i++)
+	{
+		if (shares[i].size() > 1u)
+		{
+			movers[i].leftOut = "it comes near two or more movers";
+
+			for (size_t const k : shares[i])
+			{
+				movers[k].leftOut = "it comes near a mover that comes near others";
+			}
+		}
+	}
+
+	// THE PAIRS, AND THE SETS OF BOTH KINDS
+	struct Sorted
+	{
+		int32_t movers[2], steps[2];
+		std::vector<int32_t> makingOf;
+	};
+
+	std::vector<Sorted> sorted;
+
+	for (size_t i = 0; i < movers.size(); i++)
+	{
+		if (!movers[i].leftOut.empty() || (shares[i].size() == 1u && shares[i][0] < i))
+		{
+			continue;
+		}
+
+		Sorted one = { { (int32_t)i, -1 }, { (int32_t)movers[i].steps.size(), 1 }, movers[i].makingOfStep };
+
+		if (shares[i].size() == 1u)
+		{
+			size_t const k = shares[i][0];
+			ReadyMover const &a = movers[i], &b = movers[k];
+			bool whole = true;
+
+			one.movers[1] = (int32_t)k;
+			one.steps[1] = (int32_t)b.steps.size();
+			one.makingOf.clear();
+
+			for (size_t p = 0; p < a.steps.size() && whole; p++)
+			{
+				bool stands = false;
+
+				for (size_t q = 0; q < b.steps.size() && whole; q++)
+				{
+					// (a pair that stands clear is the two makings joined; every other is really made: two steps that change nothing by themselves can still change
+					// something together, a gap both doors narrow)
+					if (ReadyStepsClear(a.touches[p], b.touches[q]))
+					{
+						ReadyMaking joined = makings[(size_t)a.makingOfStep[p]];
+						AvPxReadyCells const &others = makings[(size_t)b.makingOfStep[q]].cells;
+
+						joined.cells.insert(others.begin(), others.end());
+						makings.push_back(joined);
+						one.makingOf.push_back((int32_t)makings.size() - 1);
+						continue;
+					}
+
+					whole = windows + 4 <= kMostReadyMakings && (stands || standAt(i, a.steps[p].pose)) && standAt(k, b.steps[q].pose);
+					stands = true;
+
+					int32_t const making = whole ? makingNow(nullptr) : -1;
+
+					whole = making >= 0;
+					one.makingOf.push_back(making);
+				}
+			}
+
+			if (!whole)
+			{
+				movers[i].leftOut = movers[k].leftOut = "it comes near another mover, and their pairs of steps are past what a level's start may make, or one could not be made";
+			}
+
+			sound = standAt(i, movers[i].start) && standAt(k, movers[k].start) && sound;
+
+			if (!whole)
+			{
+				continue;
+			}
+		}
+
+		sorted.push_back(one);
+	}
+
+	// THE MAP IS LEFT AS THE LEVEL STARTS, on as many sheets as any step needed: held against the start number by number
+	ReadyMap end;
+	bool const asItStarted = ReadyMapNow(&end) && [&]() { std::vector<uint8_t> const apart = ReadyMapsApart(start, end); return std::none_of(apart.begin(), apart.end(), [](uint8_t a) { return a != 0; }); }()
+		&& end.sheets == sheetsMost;
+
+	AvPxBuildUpCardInputs.windows.clear();   // (the card is sent the lists whole when it first draws: nothing it has sent yet is out of date)
+	AvPxBuildUpCardInputs.moves.clear();
+
+	// EVERY MAKING CUT to the sheets there are, and sorted into sets
+	AvPxReadyPlaces &places = readyKept.places;
+
+	places.cellsX = m.cellsX;
+	places.cellsZ = m.cellsZ;
+	places.sheets = sheetsMost;
+
+	for (int l = 0; l < kAvPxReadyLists; l++)
+	{
+		places.listSheets[l] = !start.has[l] ? 0 : AvPxReady_OneSheet(l) ? 1 : sheetsMost;
+	}
+
+	auto const cut = [&](std::vector<float> const &numbers)
+	{
+		std::vector<float> kept;
+		size_t at = 0;
+
+		for (int l = 0; l < kAvPxReadyLists; l++)
+		{
+			size_t const stride = AvPxReady_Stride(l), all = (AvPxReady_OneSheet(l) ? 1u : (size_t)kAvPxSheetsMost) * stride, some = (size_t)places.listSheets[l] * stride;
+
+			kept.insert(kept.end(), numbers.begin() + (std::ptrdiff_t)at, numbers.begin() + (std::ptrdiff_t)(at + some));
+			at += all;
+		}
+
+		return kept;
+	};
+
+	bool good = sound && asItStarted;
+
+	for (size_t i = 0; i < sorted.size() && good; i++)
+	{
+		AvPxReadyCells startCells;
+		std::vector<AvPxReadyCells> its;
+		std::map<int32_t, int32_t> itsNumber;
+		std::vector<int32_t> makingOf;
+
+		for (int32_t const making : sorted[i].makingOf)
+		{
+			if (itsNumber.find(making) == itsNumber.end())
+			{
+				itsNumber[making] = (int32_t)its.size();
+				its.push_back(AvPxReadyCells());
+
+				for (AvPxReadyCells::value_type const &cell : makings[(size_t)making].cells)
+				{
+					its.back()[cell.first] = cut(cell.second);
+
+					if (startCells.find(cell.first) == startCells.end())
+					{
+						startCells[cell.first] = ReadyCellOf(start, start.has, sheetsMost, (size_t)cell.first);
+					}
+				}
+			}
+
+			makingOf.push_back(itsNumber[making]);
+		}
+
+		good = AvPxReady_AddSets(&places, sorted[i].movers, sorted[i].steps, startCells, its, makingOf);
+	}
+
+	long long heirs = 0, heirless = 0, cellsInAll = 0, contents = 0;
+
+	if (good)
+	{
+		AvPxReady_FindHeirs(&places, AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit, [&start](int32_t place, float *y)
+		{
+			size_t const s = (size_t)place / start.cells, c = (size_t)place % start.cells;
+
+			*y = start.lists[kAvPxReadyCells][s][c * 4u + 3u];
+			return start.lists[kAvPxReadyCells][s][c * 4u] > 0.5f;
+		});
+		places.made = true;
+		good = AvPxReady_Whole(places);
+	}
+
+	for (AvPxReadySet const &set : places.sets)
+	{
+		cellsInAll += (long long)set.cells.size();
+		contents += (long long)set.contents.size();
+
+		for (AvPxReadyContent const &content : set.contents)
+		{
+			heirs += (long long)content.heirs.size();
+			heirless += content.heirless;
+		}
+	}
+
+	std::string byMover;
+
+	for (size_t i = 0; i < movers.size(); i++)
+	{
+		if (!good && movers[i].leftOut.empty())
+		{
+			movers[i].leftOut = "what was made did not hold together";
+		}
+
+		readyKept.stepsOf.push_back(movers[i].leftOut.empty() ? movers[i].steps : std::vector<AvPxTrackStep>());
+		byMover += " \"" + ListedMovers()[i].title + "\" " + (movers[i].leftOut.empty() ? std::to_string(movers[i].steps.size()) + " steps"
+			+ (shares[i].size() == 1u ? ", with \"" + ListedMovers()[shares[i][0]].title + "\"" : std::string()) : "left as the level starts (" + movers[i].leftOut + ")") + ";";
+	}
+
+	LogString("AvPx water movers, places made ready: " + std::string(good ? "" : "NONE KEPT (") + (good ? "" : !sound ? "a step has a list the level's start has not, or a mover could not be put back" : !asItStarted ? "the map was not left as the level starts" : "the sets are not whole")
+		+ (good ? "" : ") ") + std::to_string(windows) + " times the map was made again, in " + std::to_string(1000.0 * (double)(Platform_Ticks() - started) / (double)std::max<int64_t>(1, Platform_TicksPerSecond())) + " ms; "
+		+ std::to_string(places.sets.size()) + " sets of " + std::to_string(cellsInAll) + " cells, " + std::to_string(contents) + " contents of " + std::to_string(places.numbers) + " numbers, " + std::to_string(sheetsMost)
+		+ " sheets (" + std::to_string(start.sheets) + " as the level starts); " + std::to_string(heirs) + " places have where their water goes, " + std::to_string(heirless) + " have nowhere; by mover:" + byMover);
+
+	if (!good)
+	{
+		readyKept.places = AvPxReadyPlaces();
+
+		if (!asItStarted)
+		{
+			AvPxBuildUp_Make();   // (this lets the kept steps go too)
+		}
+
+		return;
+	}
+
+	if (!AvPxBuildUp_WindowCheckAsked())
+	{
+		return;
+	}
+
+	// THE CHECK: every followed mover at a step of its own, a few mixes, the map really made there against the start's lists with each set's content written in
+	int const kMixes = 6;
+	int agreed = 0;
+	std::string firstApart;
+
+	for (int mix = 0; mix < kMixes; mix++)
+	{
+		std::vector<int32_t> stepOf(movers.size(), -1);
+		bool stood = true;
+
+		for (size_t i = 0; i < movers.size(); i++)
+		{
+			if (!readyKept.stepsOf[i].empty())
+			{
+				size_t const count = readyKept.stepsOf[i].size();
+
+				stepOf[i] = (int32_t)((mix == 0 ? count - 1u : (size_t)mix * (i + 2u) + i) % count);
+				stood = standAt(i, readyKept.stepsOf[i][(size_t)stepOf[i]].pose) && stood;
+			}
+		}
+
+		ReadyMap really, together = start;
+		bool written = ReadyMapNow(&really);
+
+		for (AvPxReadySet const &set : places.sets)
+		{
+			AvPxReadyContent const *const content = AvPxReady_ContentOf(set, stepOf);
+
+			for (int l = 0; l < kAvPxReadyLists && content; l++)
+			{
+				size_t const stride = AvPxReady_Stride(l);
+				size_t from = 0;
+
+				for (size_t s = 0; s < (size_t)places.listSheets[l]; s++)
+				{
+					for (int32_t const c : set.cells)
+					{
+						for (size_t n = 0; n < stride; n++)
+						{
+							together.lists[l][s][(size_t)c * stride + n] = content->lists[l][from++];
+						}
+					}
+				}
+			}
+
+			written = written && content != nullptr;
+		}
+
+		std::vector<uint8_t> const apart = ReadyMapsApart(really, together, sheetsMost);   // (the sheets the map has: a content holds no more)
+		long long const count = (long long)std::count(apart.begin(), apart.end(), (uint8_t)1);
+
+		agreed += stood && written && count == 0 ? 1 : 0;
+
+		if (count > 0 && firstApart.empty())
+		{
+			long long const c = (long long)(std::find(apart.begin(), apart.end(), (uint8_t)1) - apart.begin());
+
+			firstApart = "; the first that does not: mix " + std::to_string(mix) + ", " + std::to_string(count) + " cells apart, the first at " + std::to_string(c % (long long)m.cellsX) + ", " + std::to_string(c / (long long)m.cellsX);
+
+			for (int l = 0; l < kAvPxReadyLists; l++)
+			{
+				size_t const stride = AvPxReady_Stride(l);
+
+				for (size_t s = 0; s < really.lists[l].size() && s < (size_t)sheetsMost; s++)
+				{
+					for (size_t n = 0; n < stride; n++)
+					{
+						float const x = really.lists[l][s][(size_t)c * stride + n], y = together.lists[l][s][(size_t)c * stride + n];
+
+						firstApart += memcmp(&x, &y, sizeof(float)) == 0 ? std::string() : ", list " + std::to_string(l) + " sheet " + std::to_string(s) + " number " + std::to_string(n) + ": "
+							+ std::to_string(x) + " really, " + std::to_string(y) + " put together";
+					}
+				}
+			}
+		}
+	}
+
+	for (size_t i = 0; i < movers.size(); i++)
+	{
+		if (!readyKept.stepsOf[i].empty())
+		{
+			standAt(i, movers[i].start);
+		}
+	}
+
+	AvPxBuildUpCardInputs.windows.clear();
+	AvPxBuildUpCardInputs.moves.clear();
+	LogString("AvPx water movers, places made ready, the check: " + std::to_string(agreed) + " of " + std::to_string(kMixes) + " mixes of the movers' steps are the same put together as really made"
+		+ firstApart + (agreed == kMixes ? ": AGREES" : ": DOES NOT AGREE"));
 }
 
 namespace
@@ -2886,6 +3633,7 @@ long long AvPxBuildUp_LetGo()
 	keptFloorOf.clear();   // (a map's clear gives its memory back)
 	bytes += AvPxLetGoOf(ListedMovers()) + WaterMap::LetGo();   // and the movers listed, and the making a window takes its cells from (water_map.h)
 	lastWindow = LastWindow();
+	readyKept = ReadyKept();
 	windowRefusalSaid = false;
 	AvPxLetGoOf(snowDepth);
 	AvPxLetGoOf(falling);
@@ -3059,7 +3807,7 @@ void AvPxBuildUp_Make()
 			bool const isAsked = MoverPlaceAsked(object->SBname, asked);
 			std::vector<AlienWaysPolygon> own;
 
-			if (!AlienWaysLevel_TrackObjectPolygons(i, isAsked ? asked : nullptr, &own, &moverCounts))
+			if (!AlienWaysLevel_TrackObjectPolygons(i, isAsked ? asked : nullptr, nullptr, &own, &moverCounts))
 			{
 				continue;
 			}
@@ -3090,7 +3838,7 @@ void AvPxBuildUp_Make()
 					std::vector<AlienWaysPolygon> there;
 					AlienWaysLevelCounts thereCounts = {};
 
-					if (!AlienWaysLevel_TrackObjectPolygons(i, at, &there, &thereCounts))
+					if (!AlienWaysLevel_TrackObjectPolygons(i, at, nullptr, &there, &thereCounts))
 					{
 						continue;
 					}
@@ -5602,11 +6350,13 @@ namespace
 			STRATEGYBLOCK const *const object = ActiveStBlockList[active[(size_t)next]];
 			int const place[3] = { object->DynPtr->Position.vx, object->DynPtr->Position.vy, object->DynPtr->Position.vz };
 			char name[8];
+			int turn[9];
 			int64_t const started = Platform_Ticks();
 
 			memcpy(name, movers[(size_t)next].name, sizeof(name));
+			TurnOf(object->DynPtr->OrientMat, turn);
 
-			bool const made = AvPxBuildUp_RemakeWindow(name, place);
+			bool const made = AvPxBuildUp_RemakeWindow(name, place, turn);
 			double const ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
 			ListedMover &mover = movers[(size_t)next];
 

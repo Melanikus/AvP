@@ -227,7 +227,7 @@ void AlienWaysLevel_ModuleShapePolygons(int moduleNumber, int shapeNumber, const
 	AddShape(GetShapeData(shapeNumber), module->m_mapptr->MapWorld, 0, &listing, keep);
 }
 
-bool AlienWaysLevel_TrackObjectPolygons(int activeIndex, const int *place, std::vector<AlienWaysPolygon> *out, AlienWaysLevelCounts *counts)
+bool AlienWaysLevel_TrackObjectPolygons(int activeIndex, const int *place, const int *turn, std::vector<AlienWaysPolygon> *out, AlienWaysLevelCounts *counts)
 {
 	if (!out || !counts || activeIndex < 0 || activeIndex >= NumActiveStBlocks)
 	{
@@ -247,7 +247,22 @@ bool AlienWaysLevel_TrackObjectPolygons(int activeIndex, const int *place, std::
 	Listing listing = { out, &modules, &doors, counts, false };
 	VECTORCH const where = place ? VECTORCH{ place[0], place[1], place[2] } : object->DynPtr->Position;
 
-	AddShape(GetShapeData(object->shapeIndex), where, &object->DynPtr->OrientMat, &listing);
+	MATRIXCH turned = object->DynPtr->OrientMat;
+
+	if (turn)
+	{
+		turned.mat11 = turn[0];
+		turned.mat12 = turn[1];
+		turned.mat13 = turn[2];
+		turned.mat21 = turn[3];
+		turned.mat22 = turn[4];
+		turned.mat23 = turn[5];
+		turned.mat31 = turn[6];
+		turned.mat32 = turn[7];
+		turned.mat33 = turn[8];
+	}
+
+	AddShape(GetShapeData(object->shapeIndex), where, &turned, &listing);
 	counts->objects++;
 	return true;
 }
