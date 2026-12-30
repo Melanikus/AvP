@@ -139,6 +139,9 @@ namespace
 		IDirect3DTexture9 *pairs = nullptr, *kinds = nullptr;
 		// THE WAYS' WIDTHS (sent with the table, four numbers a cell as it is: the share of its side each way has): the step sends through them (snowCardFlux.psh)
 		IDirect3DTexture9 *widths = nullptr;
+		// THE WAYS' WIDTHS WITH NO MOVER (sent with the widths, the same layout; snowCardFlux.psh s7): a side narrower now is a gap a mover narrows, and squirts.
+		// None when the build-up gives none: the flux then takes this step's widths for them, so nothing is narrowed
+		IDirect3DTexture9 *widthsLevel = nullptr;
 		// THE WINDOWS (card_window.h; avpx_weather_buildup.h AvPxCardWindow): when a mover moves, the map's maker makes the cells it covers again and says which.
 		// Ready writes those texels into the sent pictures above IN PLACE and lets go of nothing, so the water stays. What the steps need of them is drawn before
 		// this frame's steps (WindowsBeforeTheSteps): the flux over them put at rest, and the water re-placed by their moves. Kept here from Ready until then
@@ -148,8 +151,13 @@ namespace
 		IDirect3DTexture9 *moves = nullptr;   // sent (A32B32G32R32F): for each place, the names of up to three places whose water it takes, and in a 1 where it keeps its
 		                                      // own (snowCardMoves.psh); every texel takes none and keeps its own, but over a frame's windows while their moves are drawn
 		bool windowsFailed = false;           // a window could not be written: the map is made again whole at the next frame (said each time)
+		// THE WIDTHS THE LAST STEP SENT THROUGH (snowCardFlux.psh s6: each pair's kept flow is read over them): a copy of the ways' widths on the card alone
+		// (A32B32G32R32F), made with the flux. A window writes the widths in place before the frame's steps, so the copy still holds the last step's; after the
+		// next step it is copied again (snowCardCopy.psh). With no copy (none made, or no copy pass) the flux reads this step's widths for both
+		IDirect3DTexture9 *widthsLast = nullptr;
+		bool widthsLastBehind = false;        // the widths changed since the copy was made: it is made again after the next step
 		bool movesSaidOff = false;            // the log has said why no water is re-placed (once)
-		long long windowsSent = 0, windowFrames = 0, movesSent = 0, movesRefused = 0;   // for the log
+		long long windowsSent = 0, windowFrames = 0, movesSent = 0, movesRefused = 0, windowsNotWritten = 0;   // for the log (not written: the map made again whole)
 		double windowMs = 0.0, windowMostMs = 0.0;   // the processor's time of the windows' frames (the lists made again and their texels written), for the log
 		// THE FLOW THE DRAWING READS (snowCardFlow.psh), on the card alone, made each frame after the steps from the flux of the last step: each cell's net
 		// outflow along x and z, and a GHOST's cell holds the first sheet's (the join: snowPools.fxh)
@@ -186,6 +194,8 @@ namespace
 		if (c.read) { c.read->Release(); c.read = nullptr; }
 		if (c.shed) { c.shed->Release(); c.shed = nullptr; }
 		if (c.flux) { c.flux->Release(); c.flux = nullptr; }
+		if (c.widthsLast) { c.widthsLast->Release(); c.widthsLast = nullptr; }
+		c.widthsLastBehind = false;
 		c.fluxOn = false;
 		if (c.pairs) { c.pairs->Release(); c.pairs = nullptr; }
 		if (c.kinds) { c.kinds->Release(); c.kinds = nullptr; }
@@ -214,6 +224,7 @@ namespace
 		if (c.lips) { c.lips->Release(); c.lips = nullptr; }
 		if (c.next) { c.next->Release(); c.next = nullptr; }
 		if (c.widths) { c.widths->Release(); c.widths = nullptr; }
+		if (c.widthsLevel) { c.widthsLevel->Release(); c.widthsLevel = nullptr; }
 		if (c.landings) { c.landings->Release(); c.landings = nullptr; }
 		if (c.taps) { c.taps->Release(); c.taps = nullptr; }
 		if (c.doors) { c.doors->Release(); c.doors = nullptr; }
@@ -393,12 +404,24 @@ namespace
 	// which is input from outside): a texel holding a number that is none, endless or past the largest anything sent can be gets noCell: that picture's own
 	// numbers for a cell that is not there. *laid is added the texels that were. THIS IS THE ONLY PLACE this file opens a picture to write, so no pass and no
 	// drawing can read such a number from a sent picture (tests/card_sent_sound_test.cpp reads this file for that). False when the card won't open it, or gives
-	// a row shorter than the picture's (nothing is written past what the card gave)
+	// a row shorter than the picture's (nothing is written past what the card gave). WHAT IS COPIED IS HELD TO WHAT IS OPENED, here at the write whatever the
+	// caller worked out: the rows and texels are the band's own height and width, the band lies inside the picture, and with no band they are the picture's own;
+	// the picture is of numbers 32-bit numbers a texel. Else nothing is opened
 	bool Lay(IDirect3DTexture9 *into, RECT const *band, size_t across, size_t down, int numbers, const float *from, const float *noCell, long long *laid)
 	{
+		D3DSURFACE_DESC is;
 		D3DLOCKED_RECT locked;
 
-		if (!into || (numbers != 1 && numbers != 4) || across < 1 || down < 1 || !from || !noCell || !laid || FAILED(into->LockRect(0, &locked, band, 0)))
+		if (!into || (numbers != 1 && numbers != 4) || across < 1 || down < 1 || !from || !noCell || !laid || FAILED(into->GetLevelDesc(0, &is))
+			|| is.Format != (numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F))
+		{
+			return false;
+		}
+
+		bool const fitsTheBand = band ? (band->left >= 0 && band->top >= 0 && band->right <= (LONG)is.Width && band->bottom <= (LONG)is.Height && band->right > band->left
+			&& band->bottom > band->top && (size_t)(band->right - band->left) == across && (size_t)(band->bottom - band->top) == down) : (across == (size_t)is.Width && down == (size_t)is.Height);
+
+		if (!fitsTheBand || FAILED(into->LockRect(0, &locked, band, 0)))
 		{
 			return false;
 		}
@@ -847,7 +870,9 @@ namespace
 
 			for (AvPxCardWindow const &w : card.windowsTaken)
 			{
-				for (int s = 0; s < card.sheets; s++)
+				// (only where a place's ways themselves changed, its cells or its table: a way that only narrowed or widened keeps its flow, read over the width it
+				// was sent through, water_step.h A WAY THAT NARROWS WHILE THE WATER RUNS)
+				for (int s = 0; (w.lists & (kAvPxCardWindowCells | kAvPxCardWindowNext)) != 0u && s < card.sheets; s++)
 				{
 					int const top = AvPxTall_FirstRow(card.cellsZ, card.sheets, s);
 					RECT const band = { (LONG)w.x0, (LONG)(top + w.z0), (LONG)(w.x1 + 1), (LONG)(top + w.z1 + 1) };
@@ -1033,13 +1058,23 @@ namespace
 		// (c1: 0 the flows or 1 the kinds, the pipe's limit). Then the step itself writes the new sends over the last step's: it reads the pairs' pictures, not the flux
 		float const flows[4] = { 0.0f, inputs.stepUp, 0.0f, 0.0f }, theKinds[4] = { 1.0f, inputs.stepUp, 0.0f, 0.0f };
 		// (the ways' widths: this step's on s2, and on s6 the ones the last step sent through, over which each pair's kept flow is read: water_step.h A WAY THAT
-		// NARROWS WHILE THE WATER RUNS. The ways of a map do not change while it runs, so the two are one picture here)
+		// NARROWS WHILE THE WATER RUNS. Their copy on the card alone, widthsLast, when there is one; else this step's for both)
+		IDirect3DTexture9 *const widthsSent = card.widthsLast ? card.widthsLast : card.widths;
+		// (and on s7 the widths with no mover in the level: a side narrower now squirts, snowCardFlux.psh. With none sent, this step's: nothing is narrowed)
+		IDirect3DTexture9 *const widthsNoMover = card.widthsLevel ? card.widthsLevel : card.widths;
 
 		if (!Pass(d3d.snowCardPairsEffect, card.pairs, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, flows, 1)
 			|| !Pass(d3d.snowCardPairsEffect, card.kinds, { { 0, card.flux }, { 1, card.cells }, { 2, card.state }, { 3, card.next } }, 1, theKinds, 1)
-			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds }, { 6, card.widths } }, 1, flow, 2))
+			|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds }, { 6, widthsSent }, { 7, widthsNoMover } }, 1, flow, 2))
 		{
 			return false;
+		}
+
+		// (the widths this step sent through are the next step's s6: copied again only when a window changed them since; a copy that fails stays behind and is
+		// asked again after the next step)
+		if (card.widthsLast && card.widthsLastBehind)
+		{
+			card.widthsLastBehind = !Pass(d3d.snowCardCopyEffect, card.widthsLast, { { 0, card.widths } }, 1, nullptr, 0);
 		}
 
 		if (!Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux }, { 3, card.next }, { 4, card.landings } }, 1, fall, 2))
@@ -1092,6 +1127,12 @@ namespace
 			if (!Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 3, card.next } }, 1, rest, 2))
 			{
 				return false;
+			}
+
+			// (and the copy of the widths starts as the widths: nothing has been sent through any other)
+			if (card.widthsLast)
+			{
+				card.widthsLastBehind = !Pass(d3d.snowCardCopyEffect, card.widthsLast, { { 0, card.widths } }, 1, nullptr, 0);
 			}
 
 			// (a sheet under a cover begins dry and at rest too: this draw writes its rows of the flux nothing, and the seed below writes its water nothing)
@@ -1430,6 +1471,29 @@ namespace
 				}
 
 				card.widths = card.next ? put(card.widths, kAvPxCardWindowWidth | kAvPxCardWindowNext, 0, sent(widthSent), 4u, rowNoWidth, 0u, rowNoWidth.data(), false) : nullptr;
+
+				// THE WAYS' WIDTHS WITH NO MOVER (AvPxBuildUpCard widthLevel), laid as the widths over the same ways, only when the build-up gives a list for every
+				// sheet of the table: a sheet's list that is not the table's size takes that sheet's widths (nothing narrowed there). Else none is sent
+				bool const levelGiven = !tableSent.empty() && inputs.widthLevel.size() >= tableSent.size();
+				std::vector<std::vector<float> > levelSent;
+
+				for (size_t s = 0; levelGiven && s < tableSent.size(); s++)
+				{
+					std::vector<float> ofSheet(tableSent[s].size(), 0.0f);
+					bool const fits = inputs.widthLevel[s].size() == tableSent[s].size();
+
+					for (size_t i = 0; i < ofSheet.size(); i++)
+					{
+						bool const aWay = tableSent[s][i] >= -0.5f || tableSent[s][i] <= -1.5f;   // (the table as it is sent, as for the widths)
+
+						ofSheet[i] = !aWay ? 0.0f : (fits ? inputs.widthLevel[s][i] : widthSent[s][i]);
+					}
+
+					levelSent.push_back(ofSheet);
+				}
+
+				card.widthsLevel = (card.next && levelGiven) ? put(card.widthsLevel, kAvPxCardWindowWidth | kAvPxCardWindowNext, 0, sent(levelSent), 4u, rowNoWidth, 0u,
+					rowNoWidth.data(), false) : (anew ? nullptr : card.widthsLevel);
 			}
 
 			// THE WATER SOURCES AND DRAINS (water_taps.h), laid as the cells are (a list a sheet from the build-up), only when the level has one and its lists are a
@@ -1629,6 +1693,11 @@ namespace
 				card.windowsTaken = taken;
 				card.movesTaken = false;
 
+				for (AvPxCardWindow const &w : taken)
+				{
+					card.widthsLastBehind = card.widthsLastBehind || (w.lists & (kAvPxCardWindowWidth | kAvPxCardWindowNext)) != 0u;
+				}
+
 				if (!card.windowsFailed && !inputs.moves.empty())
 				{
 					long long sentNow = 0, refusedNow = 0;
@@ -1641,6 +1710,7 @@ namespace
 
 				if (card.windowsFailed)
 				{
+					card.windowsNotWritten++;
 					card.windowsTaken.clear();
 					card.movesTaken = false;
 					LogString("AvPx card windows: a window of the map made again could not be written into the card's pictures, so the map is made again whole at the next frame and its water starts again");
@@ -1655,7 +1725,8 @@ namespace
 				if (++card.windowFrames % 120 == 1)
 				{
 					LogString("AvPx card windows: " + std::to_string(card.windowFrames) + " frames with windows, " + std::to_string(card.windowsSent) + " windows written into pictures, "
-						+ std::to_string(card.movesSent) + " moves sent, " + std::to_string(card.movesRefused) + " refused (their water stays where it was); the processor's time of such a frame: mean "
+						+ std::to_string(card.movesSent) + " moves sent, " + std::to_string(card.movesRefused) + " refused (their water stays where it was), " + std::to_string(card.windowsNotWritten)
+						+ " frames whose windows could not be written (the map made again whole and its water started again: 0 is right); the processor's time of such a frame: mean "
 						+ std::to_string(card.windowMs / (double)card.windowFrames) + " ms, at most " + std::to_string(card.windowMostMs) + " ms");
 				}
 			}
@@ -1804,6 +1875,13 @@ void AvPxSnowCard_Step()
 			{
 				*picture = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
 			}
+		}
+
+		// (the copy of the widths the last step sent through, only with the pass that makes it: else the flux reads this step's widths for both, as before)
+		if (can && !card.widthsLast && d3d.snowCardCopyEffect != kNullEffectID)
+		{
+			card.widthsLast = MakeTarget(device, card.cellsX, TallRows(), D3DFMT_A32B32G32R32F);
+			card.widthsLastBehind = card.widthsLast != nullptr;
 		}
 
 		if (!can || !card.flux || !card.pairs || !card.kinds)

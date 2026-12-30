@@ -21,6 +21,7 @@ sampler2D Pairs : register(s4);    // each cell's four pairs' flows of the last 
 sampler2D Kinds : register(s5);    // and their kinds, each the water standing at the pair with a sign (over 0 a wet pair, under 0 a fall, 0 neither)
 sampler2D Widths : register(s2);   // THE WAYS' WIDTHS, laid as the table: the share of its side each way has, toward +x (r), -x (g), +z (b), -z (a): a third, two thirds or 1; 0 for no way
 sampler2D WidthsSent : register(s6);   // THE WIDTHS THE LAST STEP SENT THROUGH, the same layout: each pair's kept flow is read over these (water_step.h A WAY THAT NARROWS WHILE THE WATER RUNS)
+sampler2D WidthsLevel : register(s7);  // THE WIDTHS WITH NO MOVER, the same layout: a side narrower this step than this is a gap a mover narrows, and squirts (water_step.h AvPxStep_Narrowed)
 
 float4 Step : register(c1);        // x: the cell, mm; y: the step's seconds; z: Manning's roughness; w: the fastest water runs, mm a second
 float4 Weigh : register(c2);       // x: 1 to write nothing; y: the most of the step's weighting (water_step.h calm); z: the share a jump asks of the weighting for this step's
@@ -48,6 +49,7 @@ struct Place
     float most;                        // the most it holds, mm
     float4 widths;                     // the share of each of its four sides that is open to its way there, 0 to 1 (water_step.h AvPxStep_Width)
     float4 widthsSent;                 // the same, as the last step sent through them: what its kept flows are read over
+    float4 widthsLevel;                // and as the level's own map gives them with no mover in it: a side narrower now is a gap a mover narrows
     float4 flows, kinds;
 };
 
@@ -72,6 +74,10 @@ Place PlaceAt(float2 texel, bool isOne)
     float4 sent = tex2Dlod(WidthsSent, at);
 
     p.widthsSent = saturate(float4(Sound(sent.x), Sound(sent.y), Sound(sent.z), Sound(sent.w)));
+
+    float4 level = tex2Dlod(WidthsLevel, at);
+
+    p.widthsLevel = saturate(float4(Sound(level.x), Sound(level.y), Sound(level.z), Sound(level.w)));
     p.depth = max(Sound(depth), 0.0f);   // (a number that is none counts as no water, and as no flow below: snowSound.fxh)
     p.flows = float4(Sound(flows.x), Sound(flows.y), Sound(flows.z), Sound(flows.w));
     p.kinds = isOne ? kinds : float4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -118,10 +124,20 @@ float StepJumpWeight(float q, float before, float after, float headBefore, float
     return saturate(Sound(Weigh.z)) * jump;
 }
 
+// (AvPxStep_Squirt: THROUGH A GAP A MOVER NARROWS, no faster than the head across it gives: the flow a mm of the gap held to the water standing at it times the
+// root of 2 g times its drop, either way. A head or a drop that is none holds it to nothing)
+float StepSquirt(float flow, float head, float drop)
+{
+    float h = max(Sound(head), 0.0f), d = max(Sound(drop), 0.0f);
+    float jet = h * sqrt(2.0f * kStepGravity * d);
+
+    return clamp(Sound(flow), -jet, jet);
+}
+
 // (AvPxStep_Pair: the pair's flow after this step, mm of depth a step, + from me toward my partner; last, before, after: the flows of the last step, mm a
 // step, of this pair, of the pair across my other side and of the pair across my partner's far side, each + along the same way; headBefore, headAfter: the
-// water standing at each of those two pairs, mm; beforeIsAFall, afterIsAFall: whether each of them is a fall)
-float StepPair(Place me, Place partner, float last, float lastBefore, float lastAfter, float headBefore, float headAfter, bool inLine, bool beforeIsAFall, bool afterIsAFall)
+// water standing at each of those two pairs, mm; beforeIsAFall, afterIsAFall: whether each of them is a fall; narrowed: a mover narrows this side)
+float StepPair(Place me, Place partner, float last, float lastBefore, float lastAfter, float headBefore, float headAfter, bool inLine, bool beforeIsAFall, bool afterIsAFall, bool narrowed)
 {
     float cellMm = max(Step.x, 1.0f), stepSeconds = Step.y;
     float toFlow = cellMm / max(stepSeconds, 0.000001f), toSends = stepSeconds / cellMm;
@@ -189,6 +205,9 @@ float StepPair(Place me, Place partner, float last, float lastBefore, float last
         flow = clamp(flow, -head * Step.w, head * Step.w);
     }
 
+    // THROUGH A GAP A MOVER NARROWS: no faster than the head across it gives (water_step.h AvPxStep_Squirt)
+    flow = narrowed ? StepSquirt(flow, head, drop) : flow;
+
     // A FULL CELL REFUSES (water_step.h says why): toward my partner no more than it takes, toward me no more than I take
     float sends = Sound(flow * toSends);
     float takenThere = StepTakes(partner), takenHere = StepTakes(me);
@@ -212,6 +231,7 @@ float4 TheStep(float2 cell)
     float4 partners = tex2Dlod(Next, at);
     float partner[4] = { partners.r, partners.g, partners.b, partners.a };
     float widthMe[4] = { me.widths.x, me.widths.y, me.widths.z, me.widths.w };   // the share of each of my sides that is open to its way
+    float levelMe[4] = { me.widthsLevel.x, me.widthsLevel.y, me.widthsLevel.z, me.widthsLevel.w };   // and with no mover in the level
     // each of my pairs' flow of the last step, + toward that side, for a mm of its open side: over the width it was SENT through (water_step.h A WAY THAT NARROWS)
     float flowMe[4] = { StepPerOpenSide(me.flows.x, me.widthsSent.x), StepPerOpenSide(me.flows.y, me.widthsSent.y), StepPerOpenSide(me.flows.z, me.widthsSent.z), StepPerOpenSide(me.flows.w, me.widthsSent.w) };
     float kindMe[4] = { me.kinds.x, me.kinds.y, me.kinds.z, me.kinds.w };   // and the water standing at it, with its kind as the sign: over 0 a wet pair, under 0 a fall
@@ -237,7 +257,7 @@ float4 TheStep(float2 cell)
         // (past a fall of its own there is no pair in line: what the low cell knows of that side is another pair's)
         float after = isPartner ? flowSide[k] : 0.0f;
         bool inLine = isPartner && kindMe[kBack[k]] > 0.0f && kindMe[k] > 0.0f && kindSide[k] > 0.0f;
-        float amount = stepped ? max(StepPair(me, side, flowMe[k], before, after, abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f), 0.0f) : 0.0f;
+        float amount = stepped ? max(StepPair(me, side, flowMe[k], before, after, abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f, widthMe[k] < levelMe[k]), 0.0f) : 0.0f;
 
         // A FALL OF ITS OWN IS NEVER SENT UP: nothing from the moment the low cell's surface stands at or over this one's (y grows down). The low cell has
         // no slot to send back by, so a flow against the fall could only make water

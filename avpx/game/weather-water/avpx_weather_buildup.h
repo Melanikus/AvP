@@ -329,6 +329,8 @@ struct AvPxBuildUpCard
 	                              // all for snow and the pair rule
 	std::vector<std::vector<float> > width;   // WATER by the flux: THE WAYS' WIDTHS, a list a sheet as `next`, four numbers a cell: the share of its side each way of the table has (a third,
 	                              // two thirds or 1: water_under_cover.h AvPxUnderCover_OfThreeLines; 0 where the table has no way). The step sends through it (water_step.h)
+	std::vector<std::vector<float> > widthLevel;   // WATER by the flux: THE WAYS' WIDTHS WITH NO MOVER IN THE LEVEL, laid as width, the same places: a side whose width
+	                              // now is under this one is a gap a mover narrows, and its water squirts (water_step.h AvPxStep_Narrowed). Empty: none given (nothing squirts)
 	std::vector<float> doors;     // WATER UNDER COVER: one number a cell: the door (1 to AvPxRainDoors::kMost) whose moving face is the cell's ground under the sky, where the
 	                              // cell has a second ground under it (water_under_cover.h AvPxUnderCover_DoorOfCell); 0 for every other cell. Empty: no such cell this level.
 	                              // While that door is open the card moves the face's water to the ground under it (snowCardDoors.psh)

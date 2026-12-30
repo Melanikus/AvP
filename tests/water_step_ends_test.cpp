@@ -349,7 +349,11 @@ int main()
 			"where it gathers speed it loses the speed's height, each speed a flow over the water standing at its pair and held to the ceiling; the hold on a run's gain is gone");
 		Check(Has(flux, "float down = topMe > topPartner ? 1.0f : (topMe < topPartner ? -1.0f : 0.0f);") && Has(flux, "float came = down > 0.0f ? max(before, 0.0f) : (down < 0.0f ? max(-after, 0.0f) : 0.0f);"),
 			"two surfaces that are level say so to both ends, and nothing arrives then");
-		Check(Has(flux, "abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls, and the water standing at each, are read from the number the card keeps of them");
+		Check(Has(flux, "abs(kindMe[kBack[k]]), isPartner ? abs(kindSide[k]) : 0.0f, inLine, kindMe[kBack[k]] < 0.0f, isPartner && kindSide[k] < 0.0f, widthMe[k] < levelMe[k]), 0.0f) : 0.0f;"), "whether the pair behind and the pair past the partner are falls, and the water standing at each, are read from the number the card keeps of them");
+		Check(Has(flux, "sampler2D WidthsLevel : register(s7);") && Has(flux, "p.widthsLevel = saturate(float4(Sound(level.x), Sound(level.y), Sound(level.z), Sound(level.w)));")
+			&& Has(flux, "float jet = h * sqrt(2.0f * kStepGravity * d);") && Has(flux, "return clamp(Sound(flow), -jet, jet);") && Has(flux, "flow = narrowed ? StepSquirt(flow, head, drop) : flow;")
+			&& Has(flux, "float levelMe[4] = { me.widthsLevel.x, me.widthsLevel.y, me.widthsLevel.z, me.widthsLevel.w };"),
+			"through a side narrower now than with no mover in the level the flow is held to the jet, the header's AvPxStep_Squirt and AvPxStep_Narrowed line for line");
 		Check(Has(flux, "if (past < 1.0f && flow * down > carried)") && !Has(flux, "carried / (1.0f - past)") && Has(flux, "flow = clamp(flow, -head * Step.w, head * Step.w);"),
 			"just past a fall the flow is held to what the fall itself carries, whole, and nowhere faster than the ceiling");
 		Check(Has(pairs, "float flow = piped ? mine - theirs : 0.0f;") && Has(pairs, "static const int kBack[4] = { 1, 0, 3, 2 };") && Has(pairs, "told[k] = Sound(Which.x > 0.5f ? kind : flow);")
@@ -366,7 +370,7 @@ int main()
 			"a full cell refuses: the pair's flow is held to a share of the room its taker has left, the header's line, with both numbers held before they are compared");
 		Check(Has(flux, "float scale = inAll > me.depth ? me.depth / inAll : 1.0f;") && Has(flux, "return TheStep(floor(pixel));") && !Has(flux, "OldFlux") && !Has(flux, "Keeps"),
 			"never more than the cell has; and it is the pass's ONE step: no other is left in the file, and the last step's flux is not read by it");
-		Check(Has(card, "|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds }, { 6, card.widths } }, 1, flow, 2))")
+		Check(Has(card, "|| !Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds }, { 6, widthsSent }, { 7, widthsNoMover } }, 1, flow, 2))")
 			&& Has(card, "card.fluxOn = inputs.flux && card.flux && card.pairs && card.kinds && card.next && card.widths;"),
 			"the flux pass is given the pairs, the kinds and the ways' widths (every sheet's, in the one picture of each), and the flux is on only when all of them are there");
 		Check(Has(flux, "return width > 0.0f ? kept / max(width, 0.01f) : 0.0f;") && Has(flux, "float flowMe[4] = { StepPerOpenSide(me.flows.x, me.widthsSent.x), StepPerOpenSide(me.flows.y, me.widthsSent.y), StepPerOpenSide(me.flows.z, me.widthsSent.z), StepPerOpenSide(me.flows.w, me.widthsSent.w) };")

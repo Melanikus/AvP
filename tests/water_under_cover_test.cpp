@@ -497,7 +497,7 @@ int main()
 		// (every sheet lies in the one tall picture, so each pass is one draw and no sheet's fall can come before another's flux)
 		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardPairsEffect, card.pairs,", "Pass(d3d.snowCardPairsEffect, card.kinds,", "Pass(d3d.snowCardFluxEffect, card.flux,", "Pass(d3d.snowCardFallEffect, card.scratch,", "return DoorsLetTheirWaterFall();" }),
 			"each pass once, in the order: what each cell knows of its pairs (their flows, their kinds), the flux, the fall, and then an open door's cells let their water fall");
-		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds }, { 6, card.widths } }" }),
+		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFluxEffect, card.flux, { { 0, card.state }, { 1, card.cells }, { 2, card.widths }, { 3, card.next }, { 4, card.pairs }, { 5, card.kinds }, { 6, widthsSent }, { 7, widthsNoMover } }" }),
 			"the flux reads every sheet's depth, its ways' widths (this step's, and the ones the last step sent through) and its pairs' flows and kinds from the one picture of each, from before this step's fall");
 		Check(OnceEachInOrder(step, { "Pass(d3d.snowCardFallEffect, card.scratch, { { 0, card.state }, { 1, card.cells }, { 2, card.flux }, { 3, card.next }, { 4, card.landings } }" }),
 			"the fall reads this step's flux, every sheet's from the one picture");

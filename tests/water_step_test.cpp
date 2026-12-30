@@ -56,6 +56,10 @@ struct Line
 	// starts, so a row that sets its widths before stepping is stepped as before)
 	std::vector<float> widthSent;
 	bool keptOverWidthNow = false;      // FOR A CONTROL ONLY: the kept flow read over this step's width, not the one it was sent through (what the narrowing row must turn red on)
+	// and each pair's width with no mover in the level, when a row moves a door: a pair narrower than that this step is a gap a mover narrows, and squirts
+	// (AvPxStep_Narrowed). Empty: nothing moves
+	std::vector<float> widthNoMover;
+	bool squirtOff = false;             // FOR A CONTROL ONLY: no pair taken as narrowed
 };
 
 static Line MakeLine(size_t cells)
@@ -103,7 +107,9 @@ static void Step(Line *line, AvPxStepNumbers const &n)
 		// width it was SENT through: A WAY THAT NARROWS WHILE THE WATER RUNS)
 		auto const kept = [line](size_t pair) { return line->keptReadAsItIs ? line->flow[pair] : AvPxStep_PerOpenSide(line->flow[pair], line->keptOverWidthNow ? line->width[pair] : line->widthSent[pair]); };
 
-		next[e] = AvPxStep_ThroughWidth(AvPxStep_Pair(CellOf(*line, e - 1), CellOf(*line, e), kept(e), kept(e - 1), kept(e + 1), headBefore, headAfter, inLine, n, standsBefore < 0.0f, standsAfter < 0.0f), line->width[e]);
+		bool const narrowed = !line->squirtOff && line->widthNoMover.size() == line->width.size() && AvPxStep_Narrowed(line->width[e], line->widthNoMover[e]);
+
+		next[e] = AvPxStep_ThroughWidth(AvPxStep_Pair(CellOf(*line, e - 1), CellOf(*line, e), kept(e), kept(e - 1), kept(e + 1), headBefore, headAfter, inLine, n, standsBefore < 0.0f, standsAfter < 0.0f, narrowed), line->width[e]);
 
 		if (inLine && AvPxStep_JumpWeight(AvPxStep_ToFlow(kept(e), n), AvPxStep_ToFlow(kept(e - 1), n), AvPxStep_ToFlow(kept(e + 1), n), headBefore, headAfter, n) > 0.0f)
 		{
@@ -1269,6 +1275,83 @@ int main()
 		Check(fabs(made) <= 30.0 * 2000.0 * 1.0e-6, "and no water is made or lost by the narrowing (" + Num(made, 6) + " mm over the 30 cells)");
 		Check(wrongNarrowed > wrongAsItWas * 1.5, "and the row can fail: read over this step's width, the narrowed door's flow a mm grows to "
 			+ Num(wrongNarrowed / (wrongAsItWas > 0.0 ? wrongAsItWas : 1.0), 2) + " times its own");
+	}
+
+	printf("a door that shuts while the water runs: the kept flow read over the width it was sent through, and a squirt through the gap\n");
+	{
+		AvPxStepNumbers const n = Numbers(0.1f);
+		float const noNumber = std::numeric_limits<float>::quiet_NaN();
+
+		Check(AvPxStep_Narrowed(0.5f, 1.0f) && AvPxStep_Narrowed(0.0f, 1.0f / 3.0f) && !AvPxStep_Narrowed(1.0f, 1.0f) && !AvPxStep_Narrowed(1.0f / 3.0f, 1.0f / 3.0f) && !AvPxStep_Narrowed(1.0f, 1.0f / 3.0f)
+			&& AvPxStep_Narrowed(noNumber, 1.0f) && !AvPxStep_Narrowed(0.5f, noNumber),
+			"a side is narrowed when its width this step is under its width with no mover: half of a whole one is, a third of a third is not, nor a side wider than that (a width that is no number is none)");
+
+		// the jet's speed: the root of 2 g times the drop. 2 m standing at a gap with a drop of 800 mm across it: 2000 x sqrt(2 x 9810 x 800) mm2 a second
+		float const jet = 2000.0f * sqrtf(2.0f * kAvPxStepGravity * 800.0f);
+		Check(AvPxStep_Squirt(2.0e7f, 2000.0f, 800.0f) == jet && AvPxStep_Squirt(-2.0e7f, 2000.0f, 800.0f) == -jet && AvPxStep_Squirt(1.0e6f, 2000.0f, 800.0f) == 1.0e6f,
+			"the flow a mm of a narrowed gap is held to the water standing at it times the root of 2 g times its drop (" + Num(jet / 1.0e6, 3) + " m2/s at 2 m and 800 mm), either way; a slower flow is its own");
+		Check(AvPxStep_Squirt(5.0e6f, 0.0f, 800.0f) == 0.0f && AvPxStep_Squirt(5.0e6f, 2000.0f, 0.0f) == 0.0f && AvPxStep_Squirt(5.0e6f, noNumber, 800.0f) == 0.0f && AvPxStep_Squirt(5.0e6f, 2000.0f, noNumber) == 0.0f
+			&& AvPxStep_Squirt(noNumber, 2000.0f, 800.0f) == 0.0f, "no water at the gap, no drop across it, or a number that is none: nothing passes");
+
+		// a full room beside a yard 1.2 m deep on the same ground, its last flow at the ceiling: through a narrowed side it squirts at the jet's speed, through an
+		// open one the run keeps its own flow
+		AvPxStepCell const room = { 0.0f, 2000.0f, true }, yard = { 0.0f, 1200.0f, true };
+		float const lastFast = AvPxStep_ToSends(2.0e7f, n);
+		float const squirts = AvPxStep_Pair(room, yard, lastFast, lastFast, lastFast, 2000.0f, 1200.0f, false, n, false, false, true);
+		float const runs = AvPxStep_Pair(room, yard, lastFast, lastFast, lastFast, 2000.0f, 1200.0f, false, n, false, false, false);
+		Check(fabsf(AvPxStep_ToFlow(squirts, n) - jet) <= jet * 1.0e-5f && runs > squirts * 1.5f && AvPxStep_Pair(yard, room, -lastFast, -lastFast, -lastFast, 1200.0f, 2000.0f, false, n, false, false, true) == -squirts,
+			"a full room beside a yard: through a narrowed side the pair passes the jet (" + Num(AvPxStep_ToFlow(squirts, n) / 1.0e6, 3) + " m2/s), through an open one its own run (" + Num(AvPxStep_ToFlow(runs, n) / 1.0e6, 3)
+			+ "); the other end works out the same with the other sign");
+
+		// THE DOOR SHUTS ON A FULL ROOM: 10 cells of 2 m of water, the door between cell 9 and cell 10, 20 cells of yard 300 mm deep beyond it. The door opens wide
+		// for 2 s, then shuts over 2 s (its width 1 down to nothing, a step at a time). Read each step: the speed a mm of the door's gap (its flow over the water
+		// standing at it) against the jet's speed for the drop across it, and how much passes the door in the first and the last half second of the shutting
+		auto const DoorShuts = [&n](bool rightWay, double *fastest, double *firstHalf, double *lastHalf, double *made, double *lowest)
+		{
+			Line line = MakeLine(30);
+			for (size_t i = 0; i < 30; i++) { line.depth[i] = i < 10 ? 2000.0f : 300.0f; }
+			line.widthNoMover.assign(31, 1.0f);
+			line.keptOverWidthNow = !rightWay;
+			line.squirtOff = !rightWay;
+			double const put = Water(line);
+			int const open = 120, shut = 120;
+			*fastest = 0.0; *firstHalf = 0.0; *lastHalf = 0.0; *lowest = 1.0e9;
+
+			for (int s = 0; s < open + shut; s++)
+			{
+				line.width[10] = s < open ? 1.0f : 1.0f - (float)(s - open + 1) / (float)shut;
+
+				// (the water standing at the door and the drop across it as the step finds them, before it moves any)
+				AvPxStepCell const a = CellOf(line, 9), b = CellOf(line, 10);
+				float const head = AvPxStep_Head(a, b), drop = fabsf(a.depth - b.depth);
+
+				Step(&line, n);
+
+				float const passed = line.flow[10];
+
+				if (s >= open && line.width[10] > 0.05f && head > kAvPxStepLeast)
+				{
+					double const speed = fabs((double)AvPxStep_ToFlow(AvPxStep_PerOpenSide(passed, line.width[10]), n)) / (double)head;
+					double const jetSpeed = sqrt(2.0 * (double)kAvPxStepGravity * (double)drop);
+					*fastest = speed / (jetSpeed > 1.0 ? jetSpeed : 1.0) > *fastest ? speed / (jetSpeed > 1.0 ? jetSpeed : 1.0) : *fastest;
+				}
+
+				*firstHalf += (s >= open && s < open + 30) ? passed : 0.0;
+				*lastHalf += (s >= open + shut - 30) ? passed : 0.0;
+
+				for (size_t i = 0; i < 30; i++) { *lowest = line.depth[i] < *lowest ? line.depth[i] : *lowest; }
+			}
+
+			*made = Water(line) - put;
+		};
+		double fastest, firstHalf, lastHalf, made, lowest, wrongFastest, wrongFirst, wrongLast, wrongMade, wrongLowest;
+		DoorShuts(true, &fastest, &firstHalf, &lastHalf, &made, &lowest);
+		DoorShuts(false, &wrongFastest, &wrongFirst, &wrongLast, &wrongMade, &wrongLowest);
+		printf("    (the door shutting: fastest %.3f of the jet's speed, first half second %.1f mm, last %.1f; read the old way: fastest %.3f, first %.1f, last %.1f)\n", fastest, firstHalf, lastHalf, wrongFastest, wrongFirst, wrongLast);
+		Check(fastest <= 1.001 && lastHalf < firstHalf * 0.5 && lastHalf > 0.0, "a door shutting on a full room: the water through its gap never runs faster than the jet's speed for the drop across it ("
+			+ Num(fastest, 3) + " of it at most), and thinner as it shuts: " + Num(lastHalf, 1) + " mm passed in the last half second against " + Num(firstHalf, 1) + " in the first");
+		Check(fabs(made) <= 30.0 * 2000.0 * 1.0e-5 && lowest >= 0.0, "and never more water than was there: " + Num(made, 3) + " mm made or lost over the 30 cells, no cell under nothing (the least " + Num(lowest, 1) + " mm)");
+		Check(wrongFastest > 1.5, "and the row can fail: read over this step's width and with no squirt, the gap's water runs at " + Num(wrongFastest, 2) + " times the jet's speed");
 	}
 
 	printf("%d checks, %d failed\n", checks, checksFailed);

@@ -181,6 +181,7 @@ struct RenderCommon
 	effectID_t				snowCardTapsEffect;     // snowCardTaps.psh (water sources pour and water drains take, a step: water_taps.h)
 	effectID_t				snowCardPairsEffect;    // snowCardPairs.psh (what each cell knows of its four pairs, for the water's step: snowCardFlux.psh)
 	effectID_t				snowCardFlowEffect;     // snowCardFlow.psh (the flow the drawing reads: each cell's net outflow, a ghost's from the first sheet)
+	effectID_t				snowCardCopyEffect;     // snowCardCopy.psh (a picture of four numbers a texel copied: the widths the last step sent through)
 	effectID_t				snowCardMovesEffect;    // snowCardMoves.psh (the water re-placed where a mover changed a cell's places: card_window.h)
 	class VertexDeclaration	*snowCurtainDecl;       // the dusty stream's curtains (flood_snow_draw.cpp CurtainCorner): six float4s a corner
 	effectID_t				snowCurtainEffect;      // floodSnowCurtain.vsh with floodSnowCurtain.psh (the dusty stream over the lips; added 2026-12-22)

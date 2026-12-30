@@ -181,6 +181,30 @@ inline float AvPxStep_PerOpenSide(float kept, float width)
 	return open > 0.0f ? AvPxStep_Clean(kept) / open : 0.0f;
 }
 
+// THROUGH A GAP A MOVER NARROWS, THE WATER SQUIRTS (2026-12-29). Water pushed through a gap by a head runs no faster than that head gives it (Torricelli:
+// the root of 2 g times the drop across the gap, the brink's own law). The step's sums are told for a mm of OPEN side and send that times the width, so a
+// gap that narrows already sends less water; what holds its SPEED is this: through a side a mover narrows (AvPxStep_Narrowed), a pair's flow a mm of the
+// gap is held to the water standing at the pair times that speed (AvPxStep_Squirt). So a door shutting on a full room sends a thinner and thinner jet at
+// the speed of the room's head, and never more water than the room holds (AvPxStep_Scale still holds every cell to its water). A side no mover narrows is
+// the step as it was: the level's walls and the table's thirds are not gaps a jet leaves.
+// A side is NARROWED when its width now is under the width the level's own map gives it with no mover in it (the card's widths with no mover: a mover's
+// window of the map writes both). Not the width at the level's start: a door that starts shut would then never squirt as it shut again
+inline bool AvPxStep_Narrowed(float widthNow, float widthWithNoMover)
+{
+	return AvPxStep_Width(widthNow) < AvPxStep_Width(widthWithNoMover);
+}
+
+// the flow a mm of a narrowed gap held to the water standing at it (head, mm) times the speed its drop across the gap gives (drop, mm, surface to surface):
+// mm2 a second a mm of open side, either way. A head or a drop that is no number, or none, holds the flow to nothing
+inline float AvPxStep_Squirt(float flow, float head, float drop)
+{
+	float const h = AvPxStep_Clean(head) > 0.0f ? AvPxStep_Clean(head) : 0.0f, d = AvPxStep_Clean(drop) > 0.0f ? AvPxStep_Clean(drop) : 0.0f;
+	float const jet = h * sqrtf(2.0f * kAvPxStepGravity * d);
+	float const f = AvPxStep_Clean(flow);
+
+	return f > jet ? jet : (f < -jet ? -jet : f);
+}
+
 // mm of depth a step, from mm2 a second across a cell's side, and back
 inline float AvPxStep_ToSends(float flow, AvPxStepNumbers const &n)
 {
@@ -310,11 +334,12 @@ inline float AvPxStep_JumpWeight(float q, float before, float after, float headB
 // at each of those two pairs (AvPxStep_Head), 0 where there is none: their flows over these are the speeds the water arrives and leaves with. inLine: those two pairs and this one are
 // all wet pairs (AvPxStep_WetPair): only then the weighting. beforeIsAFall, afterIsAFall: whether each of those two pairs is itself a fall (AvPxStep_IsAFall): a
 // stream that comes DOWN A FALL to an edge goes over at its own flow, water that comes ALONG A FLOOR adds nothing to the edge's own flow (said true where it
-// is not known: then what arrives always counts). Swapping the ends changes only the sign:
-//     AvPxStep_Pair(me, partner, last, before, after, headBefore, headAfter, inLine, n, beforeFall, afterFall)
-//         == -AvPxStep_Pair(partner, me, -last, -after, -before, headAfter, headBefore, inLine, n, afterFall, beforeFall)
+// is not known: then what arrives always counts). narrowed: a mover narrows this pair's side (AvPxStep_Narrowed): its flow squirts (AvPxStep_Squirt).
+// Swapping the ends changes only the sign:
+//     AvPxStep_Pair(me, partner, last, before, after, headBefore, headAfter, inLine, n, beforeFall, afterFall, narrowed)
+//         == -AvPxStep_Pair(partner, me, -last, -after, -before, headAfter, headBefore, inLine, n, afterFall, beforeFall, narrowed)
 inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, float lastBefore, float lastAfter, float headBefore, float headAfter, bool inLine,
-                           AvPxStepNumbers const &n, bool beforeIsAFall = true, bool afterIsAFall = true)
+                           AvPxStepNumbers const &n, bool beforeIsAFall = true, bool afterIsAFall = true, bool narrowed = false)
 {
 	if (!me.has || !partner.has || IsNaN(n.cellMm) || !(n.cellMm > 0.0f) || IsNaN(n.stepSeconds) || !(n.stepSeconds > 0.0f))
 	{
@@ -392,6 +417,12 @@ inline float AvPxStep_Pair(AvPxStepCell me, AvPxStepCell partner, float last, fl
 		float const ceiling = head * n.speedCapMms;
 
 		flow = flow > ceiling ? ceiling : (flow < -ceiling ? -ceiling : flow);
+	}
+
+	// THROUGH A GAP A MOVER NARROWS: no faster than the head across it gives (above)
+	if (narrowed)
+	{
+		flow = AvPxStep_Squirt(flow, head, drop);
 	}
 
 	// A FULL CELL REFUSES (above): toward my partner no more than it takes, toward me no more than I take

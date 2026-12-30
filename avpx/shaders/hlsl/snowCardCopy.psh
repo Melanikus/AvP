@@ -1,0 +1,17 @@
+// snowCardCopy.psh: A PICTURE OF FOUR NUMBERS A TEXEL COPIED, texel for texel. Written 2026-12-29 for the AvP port (a way that narrows while the water runs).
+//
+// The flux reads each pair's kept flow over the widths the last step sent through (snowCardFlux.psh s6; water_step.h A WAY THAT NARROWS WHILE THE WATER RUNS).
+// When a mover's window writes the ways' widths in place before the frame's steps, the widths of the last step are a copy on the card alone, made by this pass
+// after the step that read them (snow_card_draw.cpp). ONE DRAW over the tall picture (snowCard.fxh). A number that is none or endless is copied as none (0: no
+// way), so nothing the copy holds is less sound than what the flux would have read.
+
+#include "snowCard.fxh"
+
+sampler2D From : register(s0);   // the picture copied: four numbers a texel
+
+float4 ps_main(float2 pixel : VPOS) : COLOR0
+{
+    float4 v = tex2Dlod(From, AtTexel(floor(pixel)));
+
+    return float4(Sound(v.x), Sound(v.y), Sound(v.z), Sound(v.w));
+}

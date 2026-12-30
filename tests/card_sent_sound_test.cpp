@@ -639,9 +639,12 @@ int main()
 		&& closed != std::string::npos && copied < looked && looked < closed,
 		"SOURCE: every row the one write copies is looked at, cell by cell, before the picture is closed");
 	Check(send.find("if ((numbers != 1 && numbers != 4) || x < 1 || z < 1 || !from || !noCell || !laid)") != std::string::npos, "SOURCE: the sender sends nothing without the numbers for no cell and a count, or for a picture that is not 1 or 4 numbers a cell");
-	Check(lay.find("if (!into || (numbers != 1 && numbers != 4) || across < 1 || down < 1 || !from || !noCell || !laid || FAILED(into->LockRect(0, &locked, band, 0)))") != std::string::npos
+	Check(lay.find("if (!into || (numbers != 1 && numbers != 4) || across < 1 || down < 1 || !from || !noCell || !laid || FAILED(into->GetLevelDesc(0, &is))") != std::string::npos
+		&& lay.find("bool const fitsTheBand = band ? (band->left >= 0 && band->top >= 0 && band->right <= (LONG)is.Width && band->bottom <= (LONG)is.Height && band->right > band->left") != std::string::npos
+		&& lay.find("&& band->bottom > band->top && (size_t)(band->right - band->left) == across && (size_t)(band->bottom - band->top) == down) : (across == (size_t)is.Width && down == (size_t)is.Height);") != std::string::npos
+		&& lay.find("if (!fitsTheBand || FAILED(into->LockRect(0, &locked, band, 0)))") != std::string::npos
 		&& window.find("if ((numbers != 1 && numbers != 4) || !into || !noCell || !laid || w.x0 < 0 || w.z0 < 0 || w.x1 < w.x0 || w.z1 < w.z0 || w.x1 >= card.cellsX || w.z1 >= card.cellsZ") != std::string::npos,
-		"SOURCE: and neither the one write nor the window form opens a picture without them, nor the window form for a window off the map or turned round");
+		"SOURCE: and neither the one write nor the window form opens a picture without them, nor the window form for a window off the map or turned round; and the one write copies only the rows and texels it opened: the band's own, inside the picture, or with none the picture's own");
 
 	// (every place the file calls the sender: the statement up to its end names the count it adds to)
 	size_t sends = 0, counted = 0;
