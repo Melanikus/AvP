@@ -121,6 +121,7 @@ namespace
 		size_t first = 0, count = 0;
 		int place[3] = { 0, 0, 0 };
 		int turn[9] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // and how it was turned (its turn's matrix, as the game keeps it): a swinging door turns where it stands
+		double radius = 0.0;   // the farthest corner of its faces from its place when listed, world units: how far a turn can carry a corner (water_movers_frame.h)
 	};
 
 	// A TURN'S NINE NUMBERS, as a listed mover keeps them (water_movers_frame.h)
@@ -3016,6 +3017,16 @@ void AvPxBuildUp_Make()
 			listed.place[1] = isAsked ? asked[1] : object->DynPtr->Position.vy;
 			listed.place[2] = isAsked ? asked[2] : object->DynPtr->Position.vz;
 			TurnOf(object->DynPtr->OrientMat, listed.turn);
+
+			for (AlienWaysPolygon const &p : own)
+			{
+				for (int k = 0; k < p.corners && k < kAlienWaysMostCorners; k++)
+				{
+					double const dx = (double)p.x[k] - (double)listed.place[0], dy = (double)p.y[k] - (double)listed.place[1], dz = (double)p.z[k] - (double)listed.place[2];
+
+					listed.radius = std::max(listed.radius, std::sqrt(dx * dx + dy * dy + dz * dz));
+				}
+			}
 			polygons.insert(polygons.end(), own.begin(), own.end());
 			ListedMovers().push_back(listed);
 			faces += (long long)own.size();
@@ -5397,6 +5408,8 @@ namespace
 		std::vector<bool> moved(movers.size(), false);
 		std::vector<int> active(movers.size(), -1);
 		long long movedNow = 0;
+		// (a quarter of the map's cell: water_movers_frame.h says why)
+		double const reach = AvPxMoversFrame_Reach(AvPxBuildUpModules.size() == 1 ? (double)AvPxBuildUpModules[0].cellSize : 0.0);
 
 		for (size_t m = 0; m < movers.size(); m++)
 		{
@@ -5420,7 +5433,7 @@ namespace
 			int turn[9];
 
 			TurnOf(object->DynPtr->OrientMat, turn);
-			moved[m] = AvPxMoversFrame_Moved(place, turn, movers[m].place, movers[m].turn);
+			moved[m] = AvPxMoversFrame_Moved(place, turn, movers[m].place, movers[m].turn, movers[m].radius, reach);
 			movedNow += moved[m] ? 1 : 0;
 		}
 

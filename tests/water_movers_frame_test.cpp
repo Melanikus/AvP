@@ -1,5 +1,6 @@
 // The test for avpx/game/weather-water/water_movers_frame.h: WHICH MOVER'S WINDOW OF THE WATER'S MAP IS MADE AGAIN THIS FRAME. What must hold: a mover that
-// stands or turns otherwise than its window was made with has moved, and one that does neither has not; at most one window is made a frame, the movers that moved
+// has gone a quarter of the map's cell from where its window was made, by its place or by what its turn does to its farthest corner, has moved, and one that
+// sways less has not; at most one window is made a frame, the movers that moved
 // taking their turns round from the one after the last made; a mover that moved by one cell is made once and then, standing where it was made, never again; none
 // moved, none made. Written 2026-12-29 for the AvP port.
 // tests/build.ps1 compiles every tests/*_test.cpp file by itself and runs it; main() returns a non-zero result if any check failed. It runs none of the game.
@@ -29,11 +30,12 @@ struct StubMover
 {
 	int place[3], turn[9];
 	int madePlace[3], madeTurn[9];
+	double radius;
 };
 
 static StubMover StandingStill(int x, int y, int z)
 {
-	StubMover m = { { x, y, z }, { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 }, { x, y, z }, { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 } };
+	StubMover m = { { x, y, z }, { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 }, { x, y, z }, { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 }, 2000.0 };
 	return m;
 }
 
@@ -45,7 +47,7 @@ static int Frame(std::vector<StubMover> *movers, int *lastMade)
 	for (size_t i = 0; i < movers->size(); i++)
 	{
 		StubMover const &m = (*movers)[i];
-		moved[i] = AvPxMoversFrame_Moved(m.place, m.turn, m.madePlace, m.madeTurn);
+		moved[i] = AvPxMoversFrame_Moved(m.place, m.turn, m.madePlace, m.madeTurn, m.radius, AvPxMoversFrame_Reach(1000.0));
 	}
 
 	int const next = AvPxMoversFrame_Next(moved, *lastMade);
@@ -67,15 +69,24 @@ int main()
 {
 	printf("whether a mover moved\n");
 	{
-		StubMover still = StandingStill(1000, -500, 2000), slid = still, turned = still;
+		double const reach = AvPxMoversFrame_Reach(1000.0);   // a quarter of a metre's cell
+		StubMover still = StandingStill(1000, -500, 2000), slid = still, nudged = still, turned = still, swayed = still;
 
 		slid.place[0] += 1000;          // one cell along x (a cell is a metre)
-		turned.turn[0] = 60000;         // a swinging door: its place is the same
+		nudged.place[2] += 249;         // under a quarter of the cell
+		turned.turn[0] = 60000;         // a swinging door: its place is the same, its far corner 2 m out
 		turned.turn[2] = 26000;
+		swayed.radius = 3000.0;         // a palm's crown 3 m out, its turn wavering a little
+		swayed.turn[0] = 65500;
+		swayed.turn[2] = 200;
 
-		Check(!AvPxMoversFrame_Moved(still.place, still.turn, still.madePlace, still.madeTurn), "one standing and turned as its window was made has not moved");
-		Check(AvPxMoversFrame_Moved(slid.place, slid.turn, slid.madePlace, slid.madeTurn), "one a cell along has moved");
-		Check(AvPxMoversFrame_Moved(turned.place, turned.turn, turned.madePlace, turned.madeTurn), "one turned where it stands (a swinging door) has moved");
+		Check(reach == 250.0 && AvPxMoversFrame_Reach(0.0) == 0.0, "the reach is a quarter of the map's cell: 250 of a metre; a cell that is no size has none");
+		Check(!AvPxMoversFrame_Moved(still.place, still.turn, still.madePlace, still.madeTurn, still.radius, reach), "one standing and turned as its window was made has not moved");
+		Check(AvPxMoversFrame_Moved(slid.place, slid.turn, slid.madePlace, slid.madeTurn, slid.radius, reach), "one a cell along has moved");
+		Check(!AvPxMoversFrame_Moved(nudged.place, nudged.turn, nudged.madePlace, nudged.madeTurn, nudged.radius, reach)
+			&& AvPxMoversFrame_Moved(nudged.place, nudged.turn, nudged.madePlace, nudged.madeTurn, nudged.radius, 0.0), "one nudged 249 of a 1000 cell has not moved far enough; with no reach any change counts");
+		Check(AvPxMoversFrame_Moved(turned.place, turned.turn, turned.madePlace, turned.madeTurn, turned.radius, reach), "one turned where it stands (a swinging door) has moved");
+		Check(!AvPxMoversFrame_Moved(swayed.place, swayed.turn, swayed.madePlace, swayed.madeTurn, swayed.radius, reach), "a crown swaying a little in the wind has not moved far enough (its far corner carried about 27 of 250)");
 	}
 
 	printf("one window a frame, the movers taking their turns round\n");
@@ -110,13 +121,28 @@ int main()
 
 		Check(made == 1 && lastMade == 1 && madeOfTheStill == 0, "over ten frames: one window made, of the mover that moved (" + std::to_string(made) + " made), and none of the still one");
 
+		// a crown that sways every frame by less than the reach: never made
+		std::vector<StubMover> palm = { StandingStill(0, 0, 0) };
+		int palmLast = -1, palmMade = 0;
+
+		palm[0].radius = 3000.0;
+
+		for (int frame = 0; frame < 60; frame++)
+		{
+			palm[0].turn[2] = (frame % 2) ? 150 : -150;   // swaying to and fro
+			palm[0].place[0] = (frame % 3) - 1;          // and its place by a unit
+			palmMade += Frame(&palm, &palmLast);
+		}
+
+		Check(palmMade == 0, "a crown swaying every frame by less than a quarter cell: no window over 60 frames (" + std::to_string(palmMade) + " made)");
+
 		// two that keep moving each frame: each made in turn, never two in one frame
 		int turnsOfEach[2] = { 0, 0 }, mostAFrame = 0;
 
 		for (int frame = 0; frame < 10; frame++)
 		{
-			movers[0].place[0] += 100;
-			movers[1].place[0] += 100;
+			movers[0].place[0] += 300;   // (past the reach each frame)
+			movers[1].place[0] += 300;
 
 			int const madeNow = Frame(&movers, &lastMade);
 
