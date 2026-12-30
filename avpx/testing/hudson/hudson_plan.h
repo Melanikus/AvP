@@ -80,6 +80,13 @@
 // watersoon=<every>,<frames> asks the developer's measure itself, at waterwatch='s first place, every that many frames for that many frames after each ask, so
 // the first frames after a door opens are measured too (each is one copy off the card, as the console's WATERPROBE makes: a developer's run only).
 //
+// PICTURES OF WHAT IT DOES (shotplaces=, shotsfirst=, shotsagain=): at each second listed in shotsfirst= after the first ask, and in shotsagain= after the second (0: at
+// the moment the second is due, just before it is asked), he stands at each place of shotplaces= in turn (x,y,z, then the point he looks at, x,y,z; the camera is his
+// eye) and two pictures are taken there: the normal view, and the same place in the colour test view (snow_tint.h AvPxSnowAlphaTest_On: the level red by its
+// distance, every snow and water pass blue). Then he goes back to where the strategy stood him:
+//
+//   ... strategyagain=150 strategyagainwater=1000 shotplaces=0,-288,14000,0,-958,10622/0,-288,6500,0,-958,10622 shotsfirst=3 shotsagain=0/2/5/10/30
+//
 //   AvPx.exe -dev -hudson level=derelict frames=20000 rooms=1 views=3 wall=hive01 wallroom=hole compare=relief record=pictures lighting=relief shadows=off
 //
 // Or, to watch a fight: the world runs with nothing held back, an alien is made in front of him, and he deals with it his own way. aliens=5 makes five, one after another, because one is over in about a second.
@@ -140,6 +147,9 @@ enum
 	kHudsonFewestWaterSoonEvery = 10,   // watersoon=: a measure at most every 10 frames (each copies the card's water off it)
 	kHudsonMostWaterSoonEvery = 300,    // and at least every 300, the measure's own beat
 	kHudsonMostWaterSoonFrames = 3000,  // for at most 3000 frames after an ask
+	kHudsonMostShotPlaces = 4,          // shotplaces=: the most places a set of pictures is taken from
+	kHudsonMostShots = 8,               // shotsfirst=, shotsagain=: the most moments each lists
+	kHudsonMostShotSeconds = 600,       // and the latest, in seconds after its ask
 	kHudsonMostWallRank = 1000,
 	kHudsonWallDistance = 2000,        // how far from a wall he stands: two metres
 	kHudsonSmallestWallSide = 500      // a polygon narrower or shorter than this, half a metre, is no wall to judge anything by
@@ -297,6 +307,10 @@ struct HudsonPlan
 	int waterWatches;           // waterwatch=: how many places the log gives the water of at each measure, up to kHudsonMostWaterWatches
 	int waterWatchX[kHudsonMostWaterWatches], waterWatchZ[kHudsonMostWaterWatches];   // and those places, world mm
 	int waterSoonEvery, waterSoonFrames;   // watersoon=: the measure asked every this many frames for this many after each ask. 0 means only the measure's own beat
+	int shotPlaces;                        // shotplaces=: how many places the pictures are taken from, up to kHudsonMostShotPlaces
+	int shotPlace[kHudsonMostShotPlaces][6];   // and each: where he stands (x, y, z) and the point he looks at (x, y, z), world mm
+	int shotsFirst, shotFirstSeconds[kHudsonMostShots];   // shotsfirst=: the seconds after the first ask a set of pictures is taken
+	int shotsAgain, shotAgainSeconds[kHudsonMostShots];   // shotsagain=: the seconds after the second ask (0: at its moment, before it is asked)
 	char wall[kHudsonLongestWallName + 1];   // the name of the picture on the wall to stand in front of. Nothing means where the level starts him
 	int wallRank;      // which wall showing it: 1 is the biggest
 	char wallRoom[kHudsonLongestWallName + 1];   // only look in the room of this name. Nothing means every room
@@ -1147,6 +1161,22 @@ extern const char *const kHudsonRefusedWaterSoonNotNumbers;
 extern const char *const kHudsonRefusedWaterSoonOutOfRange;
 // The words a run is refused with: "watersoon= needs waterwatch=: it measures at its first place"
 extern const char *const kHudsonRefusedWaterSoonWithoutWatch;
+// The words a run is refused with: "shotplaces= is places x,y,z,lookx,looky,lookz, with a / between two"
+extern const char *const kHudsonRefusedShotPlacesNotPlaces;
+// The words a run is refused with: "shotplaces= takes at most 4 places"
+extern const char *const kHudsonRefusedShotPlacesTooMany;
+// The words a run is refused with: "shotplaces= means nothing without strategy="
+extern const char *const kHudsonRefusedShotPlacesWithoutStrategy;
+// The words a run is refused with: "shotsfirst= and shotsagain= are seconds, with a / between two"
+extern const char *const kHudsonRefusedShotsNotSeconds;
+// The words a run is refused with: "shotsfirst= and shotsagain= take at most 8 moments"
+extern const char *const kHudsonRefusedShotsTooMany;
+// The words a run is refused with: "shotsfirst= and shotsagain= are 0 to 600 seconds"
+extern const char *const kHudsonRefusedShotsOutOfRange;
+// The words a run is refused with: "shotsfirst= and shotsagain= need shotplaces=: where he stands for them"
+extern const char *const kHudsonRefusedShotsWithoutPlaces;
+// The words a run is refused with: "shotsagain= means nothing without strategyagain="
+extern const char *const kHudsonRefusedShotsAgainWithoutAgain;
 // The words a run is refused with: "compare= isn't relief"
 extern const char *const kHudsonRefusedCompareUnknown;
 // The words a run is refused with: "compare= means nothing without record=pictures"

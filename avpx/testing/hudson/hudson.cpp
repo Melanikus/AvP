@@ -236,6 +236,7 @@ static const float kHudsonLampWideUp = 200.0f;
 #include "hudson_clock.h"   // HudsonClock::Now: the clock the timed steps count on
 #include "avpx_data.h"      // waterwatch=: AvPxSnowCard_MeasuredWaterAt, the water at a place as the developer's measure last read it
 #include "water_flow_tell.h"   // and what it gives: AvPxFlowWaterAt
+#include "snow_tint.h"        // the shots' second picture: AvPxSnowAlphaTest_On, the colour test view
 #include "render_seam.h"    // RenderSeam_FixedTime: -renderfixedtime
 #include "hudson_lanes.h"   // lanes=yes, the lane probe (added 2026-11-19)
 #include "custom_maps.h"
@@ -535,6 +536,8 @@ static volatile LONG viewsDone = 0;
 static volatile LONG picturesSaved = 0;
 // True when a picture of the screen is to be taken at the end of this frame (Hudson_TakePictureIfDue).
 static bool pictureIsDue = false;
+// The name of the picture due, when the shots asked for it (TakeTheShots, below); empty for every other picture, named by the run's kind
+static char shotPictureName[48] = { 0 };
 // True when the checks of what is drawn (vision=) are to be made at the end of this frame.
 static bool visionIsDue = false;
 // True once the vision checks have been made in this hold, so that they are made once.
@@ -4153,6 +4156,157 @@ static long long waterMeasureSaid = 0;         // the last of the developer's me
 static long long waterMeasureAtFirstAsk = 0;   // the last one written before the first ask: strategyagainwater= waits on a later one
 static double waterFirstDeepest = -1.0;        // the deepest water at waterwatch='s first place by the last measure written, mm (below 0: not measured)
 static LONG waterSoonFrom = -1;                // watersoon=: the frame of the last ask (below 0: none yet)
+static bool strategyAgainDue = false;          // true once strategyagain='s moment has come (the water or the clock): its shots at 0 s are taken before it is asked
+static bool strategyAgainDueDeep = false;      // and whether the water made it due (false: the clock)
+
+// THE SHOTS (shotplaces=, shotsfirst=, shotsagain=: hudson_plan.h): a set of pictures at each moment listed, from each place in turn. One step a frame: he is stood
+// at the place facing its point, given time to face it (the camera is his eye: Hudson_PointTheCamera), the normal picture is taken, then the colour test view is put
+// on for the next picture and taken off again, and the next place; after the last he goes back to where the strategy stood him. Nothing else in the world waits:
+// the door, the water and the clock run on, so each picture's line says when it was taken
+enum ShotStep { kShotNone, kShotMove, kShotSettle, kShotColour, kShotColourOff, kShotBack };
+
+static int const kShotFramesToFace = 8;      // frames he stands facing the point before the picture (the view follows the turn a frame late)
+static int const kShotMostFramesToFace = 90;  // and the most he is given to face it: the picture is taken then, facing or not, and the line says so
+static ShotStep shotStep = kShotNone;
+static int shotPlaceNow = 0, shotFramesInStep = 0, shotSet = 0;
+static bool shotSetAgain = false, shotFacing = false, shotColourWas = false;
+static bool shotFirstTaken[kHudsonMostShots] = { false }, shotAgainTaken[kHudsonMostShots] = { false };
+static VECTORCH shotBackPlace = { 0, 0, 0 };   // where the strategy stood him, and the way he faced: he goes back there after a set
+static int shotBackX = 0, shotBackZ = 0;
+
+// Stands him at place, facing looksAt (only its x and z: he turns, he does not tip), the way the strategy stands him
+static void ShotStand(STRATEGYBLOCK *marine, VECTORCH place, VECTORCH looksAt)
+{
+	marine->DynPtr->Position = place;
+	marine->DynPtr->PrevPosition = place;
+	marine->containingModule = ModuleFromPosition(&place, (MODULE *)0);
+	marinePlaceLastFrame = place;
+	MoveThePlayerTo(place);
+	wantedX = looksAt.vx - place.vx;
+	wantedZ = looksAt.vz - place.vz;
+	looksAt.vy = place.vy;
+	Marine_GuardAndFace(marine, &looksAt);
+}
+
+// The shots' step for this frame; true while a set is being taken (the watch then does nothing else this frame). sinceFirst, sinceAgain: milliseconds after each ask
+static bool TakeTheShots(STRATEGYBLOCK *marine, LONG frame, DWORD sinceFirst, DWORD sinceAgain)
+{
+	if (plan.shotPlaces < 1 || !marine)
+	{
+		return false;
+	}
+
+	if (shotStep == kShotNone)
+	{
+		// the next set due: one after the first ask, then one after the second (0 s: its moment has come and it is not asked yet)
+		int set = -1;
+		bool again = false;
+
+		for (int i = 0; i < plan.shotsFirst && set < 0; i++)
+		{
+			set = !shotFirstTaken[i] && sinceFirst >= (DWORD)plan.shotFirstSeconds[i] * 1000 ? i : -1;
+		}
+
+		for (int i = 0; i < plan.shotsAgain && set < 0; i++)
+		{
+			bool const due = plan.shotAgainSeconds[i] == 0 ? (strategyAgainDue && !strategyAskedAgain) : (strategyAskedAgain && sinceAgain >= (DWORD)plan.shotAgainSeconds[i] * 1000);
+
+			set = !shotAgainTaken[i] && due ? i : -1;
+			again = set >= 0;
+		}
+
+		if (set < 0)
+		{
+			return false;
+		}
+
+		shotSet = set;
+		shotSetAgain = again;
+		shotPlaceNow = 0;
+		shotBackPlace = marine->DynPtr->Position;
+		shotBackX = wantedX;
+		shotBackZ = wantedZ;
+		shotColourWas = AvPxSnowAlphaTest_On();
+		shotStep = kShotMove;
+	}
+
+	int const seconds = shotSetAgain ? plan.shotAgainSeconds[shotSet] : plan.shotFirstSeconds[shotSet];
+	int const *const at = plan.shotPlace[shotPlaceNow < plan.shotPlaces ? shotPlaceNow : 0];   // (past the last place only on the way back, where it is not read)
+	char name[48] = { 0 };
+
+	_snprintf(name, sizeof(name) - 1, "shot-%s-%ds-place%d-%s.png", shotSetAgain ? "again" : "first", seconds, shotPlaceNow + 1, shotStep == kShotColour ? "colour" : "normal");
+
+	switch (shotStep)
+	{
+		case kShotMove:
+		{
+			VECTORCH const place = { at[0], at[1], at[2] }, looksAt = { at[3], at[4], at[5] };
+
+			ShotStand(marine, place, looksAt);
+			shotFramesInStep = 0;
+			shotStep = kShotSettle;
+			return true;
+		}
+
+		case kShotSettle:
+		{
+			shotFramesInStep++;
+			shotFacing = HudsonPlan_IsFacing(marine->DynPtr->OrientMat.mat31, marine->DynPtr->OrientMat.mat33, wantedX, wantedZ);
+
+			if ((shotFacing && shotFramesInStep >= kShotFramesToFace) || shotFramesInStep >= kShotMostFramesToFace)
+			{
+				break;
+			}
+
+			return true;
+		}
+
+		case kShotColour:
+		{
+			// the colour view on for this frame and the next; the picture is asked on the second, so the frame it is taken from is drawn in it whole
+			AvPxSnowAlphaTest_On() = true;
+
+			if (++shotFramesInStep < 2)
+			{
+				return true;
+			}
+
+			break;
+		}
+
+		case kShotColourOff:
+			AvPxSnowAlphaTest_On() = shotColourWas;
+			shotPlaceNow++;
+			shotStep = shotPlaceNow < plan.shotPlaces ? kShotMove : kShotBack;
+			return true;
+
+		case kShotBack:
+		{
+			VECTORCH const looksAt = { shotBackPlace.vx + shotBackX, shotBackPlace.vy, shotBackPlace.vz + shotBackZ };
+
+			ShotStand(marine, shotBackPlace, looksAt);
+			(shotSetAgain ? shotAgainTaken : shotFirstTaken)[shotSet] = true;
+			shotStep = kShotNone;
+			return true;
+		}
+
+		default:
+			shotStep = kShotNone;
+			return false;
+	}
+
+	// the picture of this place, normal or in the colour view, asked for: taken once this frame is drawn (Hudson_TakePictureIfDue), and said with when
+	char line[220] = { 0 };
+	_snprintf(line, sizeof(line) - 1, "hudson shot: %s at frame %ld, %lu.%03lu s after the first ask%s, at %d %d %d looking at %d %d %d%s", name, frame, sinceFirst / 1000, sinceFirst % 1000,
+		strategyAskedAgain ? (", " + std::to_string(sinceAgain / 1000) + "." + std::to_string(sinceAgain % 1000 / 100) + " s after the second").c_str() : "", at[0], at[1], at[2], at[3], at[4], at[5],
+		shotFacing ? "" : " (not yet facing it: the most frames given)");
+	LogString(line);
+	memcpy(shotPictureName, name, sizeof(shotPictureName));
+	pictureIsDue = true;
+	shotFramesInStep = 0;
+	shotStep = shotStep == kShotSettle ? kShotColour : kShotColourOff;
+	return true;
+}
 
 // THE WATER AT THE PLACES OF waterwatch= (hudson_plan.h). Each time the developer's measure has read the card again (avpx_data.h AvPxSnowCard_MeasuredWaterAt:
 // every 300 frames of a run made with -rendersnowprobe=; nothing more is read off the card for this), one line for each place: its cell, the water of each sheet
@@ -4425,20 +4579,41 @@ static bool WatchTheStrategy(LONG frame)
 		strategyLookChanged = true;
 	}
 
+	// THE SHOTS (shotplaces=, shotsfirst=, shotsagain=): while a set is being taken, nothing else of the watch is done this frame
+	if (TakeTheShots(marine, frame, watched, strategyAskedAgain ? now - strategyAskedAgainAt : 0))
+	{
+		return true;
+	}
+
 	// THE SECOND ASK (strategyagain=): the same request as the first, once the first place of waterwatch= holds strategyagainwater= mm by a measure made after the
-	// first ask, or at the latest strategyagain= seconds after it. Until then the watch goes on and never ends
+	// first ask, or at the latest strategyagain= seconds after it. Until then the watch goes on and never ends. Its moment is kept once it has come, so a set of
+	// shots at 0 s (shotsagain=) is taken then, before it is asked (TakeTheShots, above, from the next frame)
 	if (plan.strategyAgainSeconds > 0 && !strategyAskedAgain)
 	{
 		bool const deep = plan.strategyAgainWaterMm > 0 && waterMeasureSaid > waterMeasureAtFirstAsk && waterFirstDeepest >= (double)plan.strategyAgainWaterMm;
 
-		if (!deep && watched < (DWORD)plan.strategyAgainSeconds * 1000)
+		if (!strategyAgainDue && !deep && watched < (DWORD)plan.strategyAgainSeconds * 1000)
 		{
 			return true;
 		}
 
+		if (!strategyAgainDue)
+		{
+			strategyAgainDue = true;
+			strategyAgainDueDeep = deep;
+		}
+
+		for (int i = 0; i < plan.shotsAgain; i++)
+		{
+			if (plan.shotAgainSeconds[i] == 0 && !shotAgainTaken[i])
+			{
+				return true;
+			}
+		}
+
 		char line[200] = { 0 };
 
-		if (deep)
+		if (strategyAgainDueDeep)
 		{
 			_snprintf(line, sizeof(line) - 1, "hudson strategy: asking it again at frame %ld, after %lu.%03lu seconds: the water at %d %d holds %.1f mm by measure %lld, at least the %d asked",
 				frame, watched / 1000, watched % 1000, plan.waterWatchX[0], plan.waterWatchZ[0], waterFirstDeepest, waterMeasureSaid, plan.strategyAgainWaterMm);
@@ -6687,7 +6862,13 @@ void Hudson_TakePictureIfDue()
 
 	char name[48] = { 0 };
 
-	if (plan.gunSlot)
+	// a picture the shots asked for, named by them (TakeTheShots)
+	if (shotPictureName[0])
+	{
+		memcpy(name, shotPictureName, sizeof(name) - 1);
+		shotPictureName[0] = '\0';
+	}
+	else if (plan.gunSlot)
 	{
 		_snprintf(name, sizeof(name) - 1, "gun%d-state%d.png", gunPictureSlot, gunPictureState);
 	}
