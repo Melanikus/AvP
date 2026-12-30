@@ -31,11 +31,12 @@ struct StubMover
 	int place[3], turn[9];
 	int madePlace[3], madeTurn[9];
 	double radius;
+	int lastPlace[3], lastTurn[9], kept;   // the frame before, and the frames running it kept them (at rest)
 };
 
 static StubMover StandingStill(int x, int y, int z)
 {
-	StubMover m = { { x, y, z }, { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 }, { x, y, z }, { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 }, 2000.0 };
+	StubMover m = { { x, y, z }, { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 }, { x, y, z }, { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 }, 2000.0, { x, y, z }, { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 }, 0 };
 	return m;
 }
 
@@ -46,8 +47,14 @@ static int Frame(std::vector<StubMover> *movers, int *lastMade)
 
 	for (size_t i = 0; i < movers->size(); i++)
 	{
-		StubMover const &m = (*movers)[i];
-		moved[i] = AvPxMoversFrame_Moved(m.place, m.turn, m.madePlace, m.madeTurn, m.radius, AvPxMoversFrame_Reach(1000.0));
+		StubMover &m = (*movers)[i];
+
+		// (as the build-up does: at rest after kAvPxMoversFrameRestFrames frames keeping place and turn, and then any difference from the window's is a move)
+		m.kept = AvPxMoversFrame_Kept(m.place, m.turn, m.lastPlace, m.lastTurn) ? (m.kept + 1 < kAvPxMoversFrameRestFrames ? m.kept + 1 : kAvPxMoversFrameRestFrames) : 0;
+		for (int k = 0; k < 3; k++) { m.lastPlace[k] = m.place[k]; }
+		for (int k = 0; k < 9; k++) { m.lastTurn[k] = m.turn[k]; }
+		moved[i] = AvPxMoversFrame_Moved(m.place, m.turn, m.madePlace, m.madeTurn, m.radius, AvPxMoversFrame_Reach(1000.0))
+			|| (m.kept >= kAvPxMoversFrameRestFrames && AvPxMoversFrame_Moved(m.place, m.turn, m.madePlace, m.madeTurn, m.radius, 0.0));
 	}
 
 	int const next = AvPxMoversFrame_Next(moved, *lastMade);
@@ -135,6 +142,28 @@ int main()
 		}
 
 		Check(palmMade == 0, "a crown swaying every frame by less than a quarter cell: no window over 60 frames (" + std::to_string(palmMade) + " made)");
+
+		// A DOOR THAT RESTS 20 PAST ITS LAST WINDOW: a slide of 1,520 a quarter cell a frame (windows at 250 ... 1,500), then 20 more, then still: one last window, at
+		// 1,520, once it has kept its place kAvPxMoversFrameRestFrames frames; and one that rests just on its last window makes no more
+		for (int pastIt = 20; pastIt >= 0; pastIt -= 20)
+		{
+			std::vector<StubMover> door = { StandingStill(0, 0, 0) };
+			int doorLast = -1, doorMade = 0, madeAtRest = 0;
+
+			for (int frame = 0; frame < 40; frame++)
+			{
+				door[0].place[0] = frame < 6 ? 250 * (frame + 1) : 1500 + pastIt;
+
+				int const madeNow = Frame(&door, &doorLast);
+
+				doorMade += madeNow;
+				madeAtRest += (frame >= 6 && madeNow) ? 1 : 0;
+			}
+
+			Check(pastIt == 20 ? (doorMade == 7 && madeAtRest == 1 && door[0].madePlace[0] == 1520) : (doorMade == 6 && madeAtRest == 0),
+				pastIt == 20 ? "a door resting 20 past its last window: one last window at rest, so the map holds it where it stays (" + std::to_string(doorMade) + " made, the last at " + std::to_string(door[0].madePlace[0]) + ")"
+					: "a door resting just on its last window makes no more (" + std::to_string(doorMade) + " made)");
+		}
 
 		// two that keep moving each frame: each made in turn, never two in one frame
 		int turnsOfEach[2] = { 0, 0 }, mostAFrame = 0;

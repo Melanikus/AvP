@@ -6,6 +6,10 @@
 // FAR ENOUGH IS A QUARTER OF THE MAP'S CELL (AvPxMoversFrame_Reach). A side between two cells is asked along three lines a quarter of a cell apart
 // (water_under_cover.h AvPxUnderCover_OfThreeLines), so a move smaller than that changes no width the map can tell. Without it a palm's crown that sways in the
 // wind, a track object, has its window made again every frame: a stuttering level for no change of the water's map.
+// AND ONE LAST WINDOW AT REST. A door that stops within the reach of its last window (a slide of 1,520 makes windows at 250, 500 ... 1,500 and rests at 1,520)
+// would keep a map up to a reach off the place it stays at, and a door that stays is the dam the water stands against. So a mover AT REST (its place and turn
+// the very same for kAvPxMoversFrameRestFrames frames running) that differs at all from where its window was made has moved too. A crown that sways never
+// rests, so it still makes none.
 // AT MOST ONE WINDOW A FRAME. A window costs the processor a great deal (the window check's line says how much), so no frame waits on several: the movers that
 // moved take their turns round, starting after the one made last. One left waiting is made at its newest place when its turn comes.
 //
@@ -20,6 +24,30 @@
 #include <vector>
 
 int const kAvPxMoversFrameOne = 65536;   // ONE in the game's fixed point: what a turn's matrix numbers are counted in
+int const kAvPxMoversFrameRestFrames = 8;   // (ours) frames a mover keeps the very same place and turn to be AT REST: a track object that has stopped keeps them
+                                            // exactly every frame, and a few frames' wait keeps a one-frame pause inside a move from counting
+
+// WHETHER A MOVER KEPT ITS PLACE AND TURN since the frame before, the very same numbers (the count of such frames running says whether it is at rest)
+inline bool AvPxMoversFrame_Kept(int const place[3], int const turn[9], int const lastPlace[3], int const lastTurn[9])
+{
+	for (int i = 0; i < 3; i++)
+	{
+		if (place[i] != lastPlace[i])
+		{
+			return false;
+		}
+	}
+
+	for (int i = 0; i < 9; i++)
+	{
+		if (turn[i] != lastTurn[i])
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
 
 // THE REACH: how far a mover must go before its window is made again, world units: a quarter of the map's cell (above). A cell that is no size: 0
 inline double AvPxMoversFrame_Reach(double cellSize)

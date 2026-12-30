@@ -122,6 +122,8 @@ namespace
 		int place[3] = { 0, 0, 0 };
 		int turn[9] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // and how it was turned (its turn's matrix, as the game keeps it): a swinging door turns where it stands
 		double radius = 0.0;   // the farthest corner of its faces from its place when listed, world units: how far a turn can carry a corner (water_movers_frame.h)
+		int lastPlace[3] = { 0, 0, 0 }, lastTurn[9] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // its place and turn the frame before, and how many frames running it
+		int keptFrames = 0;                                                             // kept them (at rest: water_movers_frame.h)
 	};
 
 	// A TURN'S NINE NUMBERS, as a listed mover keeps them (water_movers_frame.h)
@@ -3017,6 +3019,8 @@ void AvPxBuildUp_Make()
 			listed.place[1] = isAsked ? asked[1] : object->DynPtr->Position.vy;
 			listed.place[2] = isAsked ? asked[2] : object->DynPtr->Position.vz;
 			TurnOf(object->DynPtr->OrientMat, listed.turn);
+			memcpy(listed.lastPlace, listed.place, sizeof(listed.lastPlace));
+			memcpy(listed.lastTurn, listed.turn, sizeof(listed.lastTurn));
 
 			for (AlienWaysPolygon const &p : own)
 			{
@@ -5433,7 +5437,15 @@ namespace
 			int turn[9];
 
 			TurnOf(object->DynPtr->OrientMat, turn);
-			moved[m] = AvPxMoversFrame_Moved(place, turn, movers[m].place, movers[m].turn, movers[m].radius, reach);
+
+			// (at rest: the very same place and turn for kAvPxMoversFrameRestFrames frames; then any difference from where its window was made is a move: one last window)
+			ListedMover &mover = movers[m];
+
+			mover.keptFrames = AvPxMoversFrame_Kept(place, turn, mover.lastPlace, mover.lastTurn) ? std::min(mover.keptFrames + 1, kAvPxMoversFrameRestFrames) : 0;
+			memcpy(mover.lastPlace, place, sizeof(mover.lastPlace));
+			memcpy(mover.lastTurn, turn, sizeof(mover.lastTurn));
+			moved[m] = AvPxMoversFrame_Moved(place, turn, mover.place, mover.turn, mover.radius, reach)
+				|| (mover.keptFrames >= kAvPxMoversFrameRestFrames && AvPxMoversFrame_Moved(place, turn, mover.place, mover.turn, mover.radius, 0.0));
 			movedNow += moved[m] ? 1 : 0;
 		}
 
