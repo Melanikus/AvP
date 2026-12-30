@@ -254,6 +254,48 @@ New-Copy
 Add-ToTheEnd 'libsmackerdec.dll' ([System.Text.Encoding]::ASCII.GetBytes("see https://github.com/Melanikus/AvP and ogg.pdb`0"))
 Expect-Passes (Run-Imports) 'none names a folder on the machine that built it' "a web address, and a .pdb's name with no folder, aren't refused"
 
+# THE TWO ADDRESS TABLES ARE NOT READ, AND NOTHING ELSE IS LEFT OUT (check-package-imports.ps1, Clear-AddressTables; 2026-12-29). The bytes a 64-bit program's
+# exception table once held that read as UTF-16 "j:\c\" (a function from 0x5C003A to 0x5C0063, its unwinding at 0x6A9270), with a space before them so
+# they match on their own: written into the game's .rdata, a section that is read, they are refused; written into its exception table (the section .pdata,
+# found here by its name, where the check finds it by the header's directory) they are not. A 32-bit program has no exception table, so that row is the
+# 64-bit try's alone. Each row writes over the copy's bytes, never adds to them
+function Get-Section([string]$name, [string]$section)
+{
+    $bytes = [System.IO.File]::ReadAllBytes((Join-Path $work $name))
+    $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+    $count = [BitConverter]::ToUInt16($bytes, $pe + 6)
+    $table = $pe + 24 + [BitConverter]::ToUInt16($bytes, $pe + 20)
+
+    for ($i = 0; $i -lt $count; $i++) {
+        $at = $table + 40 * $i
+        if ([System.Text.Encoding]::ASCII.GetString($bytes, $at, 8).TrimEnd([char]0) -eq $section) {
+            return @{ At = [long][BitConverter]::ToUInt32($bytes, $at + 20); Size = [long][BitConverter]::ToUInt32($bytes, $at + 16) }
+        }
+    }
+
+    throw "$name has no section $section"
+}
+
+function Write-Over([string]$name, [long]$at, [byte[]]$more)
+{
+    $file = Join-Path $work $name
+    $bytes = [System.IO.File]::ReadAllBytes($file)
+    [Array]::Copy($more, 0, $bytes, $at, $more.Length)
+    [System.IO.File]::WriteAllBytes($file, $bytes)
+}
+
+$addressesThatRead = [byte[]](0x20, 0, 0x6A, 0, 0x3A, 0, 0x5C, 0, 0x63, 0, 0x5C, 0)
+
+New-Copy
+Write-Over 'AvPx.exe' ((Get-Section 'AvPx.exe' '.rdata').At + 64) $addressesThatRead
+Expect-Refused (Run-Imports) 'AvPx.exe, as UTF-16, names a folder: j:\c\' 'the bytes that read as "j:\c\", written into a section that is read (.rdata), are refused'
+
+if ($Platform -eq 'x64') {
+    New-Copy
+    Write-Over 'AvPx.exe' ((Get-Section 'AvPx.exe' '.pdata').At + 64) $addressesThatRead
+    Expect-Passes (Run-Imports) 'none names a folder on the machine that built it' 'and the same bytes in the exception table, which holds only addresses, are not'
+}
+
 if (Test-Path -LiteralPath $work) { Remove-Item -Recurse -Force -LiteralPath $work }
 
 Write-Host "$($script:passes) passed, $($script:failures) failed"

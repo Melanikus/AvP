@@ -241,6 +241,48 @@ foreach ($name in @($inPackage | Where-Object { $runtimeThePackageMayCarry -cont
 # the colon is followed by a second slash, not a name. The look-behind, rather than \b, is because .NET's \b counts as letters the accented characters
 # that stray bytes read as, and would miss a drive letter after one.
 $buildFolder = [regex]::new('(?<![A-Za-z0-9])[A-Za-z]:[\\/][A-Za-z0-9_ .$()~-]+[\\/]|[\\/](?:Users|source)[\\/]', 'IgnoreCase')
+
+# THE TWO TABLES THAT HOLD ONLY ADDRESSES are read as zeros (added 2026-12-29). A program's exception table (64-bit Windows: for each function, three 32-bit
+# addresses: where it starts, where it ends, and where its unwinding is said) and its relocation table (the pages that hold addresses, and 12-bit places in
+# them) hold numbers and nothing else, by their format, so no folder can be in them. Read as UTF-16 they can still look like one: in the 64-bit OpenGL
+# program a function from 0x5C003A to 0x5C0063, with its unwinding at 0x6A9270, read as "j:\c\". So those two tables, where the program's own header puts
+# them (its data directories 3 and 5, never a section's name, which anyone can give), are cleared in the bytes read here; a table the header puts outside its
+# section's bytes is left to be read. Every other byte (the headers, every other section, anything past the last one) is read as before, so a folder
+# anywhere a string can be is still caught. tests/try-package.ps1 shows both: the found bytes in the exception table pass, and the same bytes in .rdata are refused
+function Clear-AddressTables([byte[]]$bytes) {
+    if ($bytes.Length -lt 0x40 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { return }
+    $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+    if ($pe -lt 0 -or [long]$pe + 24 -gt $bytes.Length -or [BitConverter]::ToUInt32($bytes, $pe) -ne 0x00004550) { return }
+    $sections = [BitConverter]::ToUInt16($bytes, $pe + 6)
+    $optionalSize = [BitConverter]::ToUInt16($bytes, $pe + 20)
+    $optional = $pe + 24
+    if ($optionalSize -lt 2 -or [long]$optional + $optionalSize -gt $bytes.Length) { return }
+    # the data directories: 112 bytes into a 64-bit program's optional header, 96 into a 32-bit one's; eight bytes each, an address and a size
+    $magic = [BitConverter]::ToUInt16($bytes, $optional)
+    if ($magic -eq 0x20B) { $directories = $optional + 112 } elseif ($magic -eq 0x10B) { $directories = $optional + 96 } else { return }
+    $table = $optional + $optionalSize
+
+    foreach ($index in 3, 5) {
+        $entry = $directories + 8 * $index
+        if ([long]$entry + 8 -gt [long]$optional + $optionalSize) { continue }
+        $address = [BitConverter]::ToUInt32($bytes, $entry)
+        $size = [BitConverter]::ToUInt32($bytes, $entry + 4)
+        if ($address -eq 0 -or $size -eq 0) { continue }
+
+        for ($i = 0; $i -lt $sections; $i++) {
+            $at = $table + 40 * $i
+            if ([long]$at + 40 -gt $bytes.Length) { break }
+            $start = [BitConverter]::ToUInt32($bytes, $at + 12)
+            $rawSize = [BitConverter]::ToUInt32($bytes, $at + 16)
+            $rawAt = [BitConverter]::ToUInt32($bytes, $at + 20)
+
+            if ([long]$address -ge [long]$start -and [long]$address + $size -le [long]$start + $rawSize -and [long]$rawAt + $rawSize -le $bytes.Length) {
+                [Array]::Clear($bytes, [int]([long]$rawAt + ($address - $start)), [int]$size)
+                break
+            }
+        }
+    }
+}
 $plainText = [System.Text.Encoding]::GetEncoding(28591)
 $utf16 = [System.Text.Encoding]::Unicode
 $folderNamed = @()
@@ -253,6 +295,7 @@ foreach ($file in $files) {
     if ($provenMicrosofts -contains $file.Name.ToLowerInvariant()) { continue }
 
     $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
+    Clear-AddressTables $bytes
     $evenLength = $bytes.Length - ($bytes.Length % 2)
     $oddLength = if ($bytes.Length -gt 1) { ($bytes.Length - 1) - (($bytes.Length - 1) % 2) } else { 0 }
     $readings = @(
