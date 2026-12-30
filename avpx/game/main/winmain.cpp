@@ -1235,21 +1235,6 @@ int Game_Main(char *lpCmdLine)
 		{
 			LogString("card material: -rendercardfloors is gone: a water level's water always lies on the level's own floors, drawn by the one water surface (-dev -rendercardtwogrounds asks for the older two grounds)");
 		}
-		// ONE SHEET'S WATER ALONE, FOR A TEST, -dev -rendercardsheet=N (card_material.h: a single figure, 0 to 7; anything else leaves every sheet drawn, and says so)
-		if (char const *const sheetSwitch = devNumber("-rendercardsheet="))
-		{
-			int sheet = -1;
-
-			if (AvPxCardView_ReadSheet(sheetSwitch + strlen("-rendercardsheet="), &sheet))
-			{
-				AvPxCardView_OnlySheet() = sheet;
-				LogString("card view: only the water of sheet " + std::to_string(sheet) + " is drawn (-rendercardsheet=" + std::to_string(sheet) + "; 0 the ground under the sky's, 1 the ground under a cover's); the card steps every sheet");
-			}
-			else
-			{
-				LogString("card view: -rendercardsheet= takes one figure from 0 to 7, so every sheet is drawn");
-			}
-		}
 		// THE WAVES COUNTED EVERY N FRAMES, FOR A TEST, -dev -rendercardwavescount=N (card_material.h: 10 to 300 frames; anything else leaves it unasked, and says so)
 		if (char const *const wavesSwitch = devNumber("-rendercardwavescount="))
 		{

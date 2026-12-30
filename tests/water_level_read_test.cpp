@@ -145,7 +145,7 @@ int main()
 
 		Check(dry, "the floor is lifted to the sill's water nowhere, whether that water stands, trickles off or pours off: no sheet on end");
 		Check(LiftBetween(floorCell, Cell(-1400.0f, 60.0f, true), 1.0f, 0.0f) > 1000.0f,
-			"(what the reader cannot tell, held here so that nobody leans on it: a place at the very middle of the sill's own cell, with standing water on the sill and none of its own floor among the four, reads as a pit and rises; the ground's meshes lay no floor there: water_cover_area.h)");
+			"(what the reader cannot tell, held here so that nobody leans on it: a place at the very middle of the sill's own cell, with standing water on the sill and none of its own floor among the four, reads as a pit and rises)");
 	}
 
 	printf("a stair: cells a metre apart and a metre down, treads between them\n");
@@ -544,8 +544,6 @@ int main()
 		Check(Has(ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), "{ { 0, card.scratch }, { 1, card.cells }, { 2, card.state }, { 3, card.next }, { 4, card.ghosts } }, 2, secondRing, 1);")
 			&& Has(read, "float water = max(Sound(tex2Dlod(From, AtTexel(its)).r), 0.0f), stands = saturate(SoundOr(Stands(its), 1.0f));"),
 			"and a ghost is written in the one draw that writes its source's own cell, from the first ring's water there and the second number worked out for that cell");
-		Check(Has(ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp"), "float const underGroundRead[4] = { 2.0f, groundRead[1], groundRead[2], groundRead[3] };"),
-			"and use 2 is what the second sheet's ground is drawn with, the first sheet's put back after it");
 		// THE WALL'S CARD ROWS ARE THE SNOW'S REGISTER, NOT THE LAMP'S: c26 and c27 belong to the lamp's cone and fall (lightShapes.fxh; tests/shoulder_lamp_test.cpp counts them), and the
 		// wall pass that set c26 for its own rows overwrote the lamp's look for whatever drew next. floodSnowWall.psh reads CardRows from c31, where floodSnowSnow.psh reads its own, and the draw sets that one
 		Check(Has(ReadSourceFile("avpx/shaders/hlsl/floodSnowWall.psh"), "float4 CardRows : register(c31);") && Has(ReadSourceFile("avpx/shaders/hlsl/floodSnowSnow.psh"), "float4 CardRows : register(c31);")
@@ -569,18 +567,7 @@ int main()
 		Check(!Has(join, "float4(0.0f, 1.0f, 0.0f, 1.0f)") && !Has(join, "max(max(offX, offZ)"), "and not the greater of two vectors of four, which the game's compiler made three of");
 	}
 
-	printf("the bodies' waves at the line where the two sheets meet (flood_snow_draw.cpp, read as text)\n");
-	{
-		std::string const draw = ReadSourceFile("avpx/renderer/shared/flood_snow_draw.cpp");
-		size_t const from = draw.find("// THE GROUND UNDER COVER (water under cover: water_under_cover.h)"), to = draw.find("if (!toldUnder[sheet])");
-		std::string const under = (from != std::string::npos && to != std::string::npos && to > from) ? draw.substr(from, to - from) : std::string();
-
-		Check(!under.empty() && Has(under, "DrawRange(device, underGroundLayer, range.firstIndex, range.indexCount);"), "the part that draws the ground under cover (each later sheet by its range) is found");
-		Check(!Has(under, "noWaves") && !Has(under, "SetTexture(6,") && !Has(under, "SetPixelShaderConstantF(12,") && !Has(under, "SetVertexShaderConstantF(19,"),
-			"it leaves the waves' picture and its two places as the first sheet's draw set them: a corner of either sheet on the line reads the same rise, so a wave does not tear the surface there");
-	}
-
-	printf("a floor's part standing over its cell's ground (a platform's corner in a cell whose middle is over the track bed 2.1 m below; water_cover_area.h lays it)\n");
+	printf("a floor's part standing over its cell's ground (a platform's corner in a cell whose middle is over the track bed 2.1 m below)\n");
 	{
 		// the place on the platform (y 1477), lying in a bed cell (ground y 3605); two of its four cells the bed's, two the platform's
 		auto const four = [](float bedDepth, bool bedStands, float platformDepth, bool platformStands)

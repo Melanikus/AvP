@@ -1224,7 +1224,7 @@ int main()
 		// every file that read or named the floors' word while the floors were being built
 		char const *const files[] = { "avpx/game/weather-water/card_material.h", "avpx/game/main/winmain.cpp", "avpx/game/weather-water/water_map.cpp", "avpx/game/weather-water/water_map.h",
 		                              "avpx/game/weather-water/avpx_weather_buildup.cpp", "avpx/game/weather-water/avpx_weather_buildup.h", "avpx/game/weather-water/flood_snow_source.cpp",
-		                              "avpx/game/weather-water/water_cover_area.h", "avpx/game/weather-water/water_flow_tell.h", "avpx/renderer/shared/flood_snow_draw.cpp", "avpx/renderer/shared/snow_card_draw.cpp" };
+		                              "avpx/game/weather-water/water_flow_tell.h", "avpx/renderer/shared/flood_snow_draw.cpp", "avpx/renderer/shared/snow_card_draw.cpp" };
 		int read = 0, oldSwitch = 0, oldWordOutsideWinmain = 0;
 
 		for (char const *name : files)
@@ -1284,11 +1284,16 @@ int main()
 			Check(assigns == 4 && setsTrue == 1, "SOURCE: only the lists laid by the floors set it (its declaration, two resets and the one setting)");
 			Check(made.find("(or none were made)") == std::string::npos && made.find("\"the level's floors were not made\"") != std::string::npos
 				&& made.find("\"the level's floors do not fit this map's cells\"") != std::string::npos && made.find("\"the card's lists by the level's floors were refused (the floors made and fitting the map)\"") != std::string::npos
-				&& made.find("\"; the cut took the later sheets' floors, which the two sheets' split gives to no sheet: cut, not drawn\"") != std::string::npos,
-				"SOURCE: a card handed the two grounds says why, of three: the floors not made, not fitting, or their lists refused; and in the last, that the cut's later sheets' floors are cut and not drawn");
+				&& made.find("\", so the card is handed the two grounds and no water is drawn (the one water surface is laid by the level's floors alone)\"") != std::string::npos
+				&& made.find("the two sheets' split") == std::string::npos,
+				"SOURCE: a card handed the two grounds says why, of three: the floors not made, not fitting, or their lists refused; and that no water is drawn then (no split of the cut is left to name)");
 		}
 		Check(draw.find("those frames drew the grounds a sheet") == std::string::npos && draw.find("\"those frames drew no water; said once)\"") != std::string::npos,
 			"SOURCE: the one surface's waiting line says what those frames drew (no water: nothing else of it is drawn), with no switch");
+		Check(draw.find("\t\t\tif (!AvPxCardWater_On() && (!cf.made || cf.cellsX != m.cellsX") != std::string::npos,
+			"SOURCE: on a water level the map's own 1 m ground is not built (nothing draws it there: the one surface is the level's water)");
+		Check(draw.find("\tany = any || strips.used > 2 || wallSnow.used > 2 || AvPxCardWater_On();") != std::string::npos,
+			"SOURCE: and a water level still goes on to the ground pass, which draws the one surface or says once why it cannot");
 
 		size_t const word = start.find("\t\tif (devSwitch(\"-rendercardtwogrounds\"))\n\t\t{\n\t\t\tAvPxCardTwoGrounds_Asked() = true;\n\t\t\tLogString(");
 		size_t const gone = start.find("\t\tif (CommandLineFindSwitch(command_line, \"-rendercardfloors\"))\n\t\t{\n\t\t\tLogString(");
@@ -1341,6 +1346,28 @@ int main()
 			"SOURCE: and on a water level the pass draws the surface, or nothing, and ends before the cut ground's draw and the map's own ground's");
 		Check(noWaterAt != std::string::npos && noWaterAt < waterEnd && draw.find("LogString(std::string(\"AvPx water surface: no water is drawn: \")", waterAt) < noWaterAt,
 			"SOURCE: with the cut off or the surface not on the card, a water level draws no water at all (never the map's own older ground), and says why once");
+		auto const saysBeforeTheBreak = [&](char const *words) { size_t const at = waterAt == std::string::npos ? std::string::npos : draw.find(words, waterAt); return at != std::string::npos && at < noWaterAt; };
+
+		Check(saysBeforeTheBreak("\"the cut is put off, and the one surface is the cut's\"") && saysBeforeTheBreak("\"the build-up's snow layer is off, and the one surface is drawn only with it\"")
+			&& saysBeforeTheBreak("\"the one surface was not made, or was refused whole on its way to the drawing (flood_snow_source.cpp)\"")
+			&& saysBeforeTheBreak("\"the one surface is refused by the drawing's own check (not whole, fewer than three corners, not a whole number of triangles, or past its caps)\"")
+			&& saysBeforeTheBreak("\"the card would not take the one surface (its buffers could not be made or filled)\"") && saysBeforeTheBreak("\"the one surface is on the card for another cut\"")
+			&& draw.find("not made, refused by a cap, or the card would not take it") == std::string::npos,
+			"SOURCE: and the once-said reason names which cause, by what the drawing knows: the cut off, no snow layer, no surface handed over, refused by the drawing's own check, refused by the card, or on the card for another cut");
+		{
+			size_t const fits = draw.find("static bool WaterSurfaceFitsTheDrawing(FloodSnowSource const *source)");
+			size_t const making = draw.find("\t\tbool const haveSurface = WaterSurfaceFitsTheDrawing(source);");
+			size_t const saying = draw.find("bool const drawingRefuses = source->waterSurface && !WaterSurfaceFitsTheDrawing(source);");
+			int calls = 0;
+
+			for (size_t at = draw.find("WaterSurfaceFitsTheDrawing("); at != std::string::npos; at = draw.find("WaterSurfaceFitsTheDrawing(", at + 1))
+			{
+				calls++;
+			}
+
+			Check(fits != std::string::npos && making != std::string::npos && saying != std::string::npos && fits < making && calls == 3,
+				"SOURCE: the drawing's check of the one surface is one function, asked where the surface is put on the card and where the reason is said, so the two cannot part");
+		}
 		Check(draw.find("\t// THE ONE WATER SURFACE ON THE CARD, OF ITS OWN") != std::string::npos && draw.find("surfaceWinding = surfaceMade ? FloodSnow::GroundWinding(surface.corners.data(), surface.corners.size(), surface.indices.data(), surface.indices.size()) : 0.0f;") != std::string::npos
 			&& draw.find("\t\t\tgroundWinding = surfaceWinding;") != std::string::npos,
 			"SOURCE: the surface's layer is made outside the cut ground's (none is built on a water level), and on a water level its own triangles' winding culls the pass, as the cut ground's did");
