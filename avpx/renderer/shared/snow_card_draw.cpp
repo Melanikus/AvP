@@ -158,6 +158,7 @@ namespace
 		bool widthsLastBehind = false;        // the widths changed since the copy was made: it is made again after the next step
 		bool movesSaidOff = false;            // the log has said why no water is re-placed (once)
 		long long windowsSent = 0, windowFrames = 0, movesSent = 0, movesRefused = 0, windowsNotWritten = 0;   // for the log (not written: the map made again whole)
+		double windowStageMs[7] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // and by stage: sound, table, widths, taps, doors, ghosts, the rest (the log's line)
 		double windowMs = 0.0, windowMostMs = 0.0;   // the processor's time of the windows' frames (the lists made again and their texels written), for the log
 		// THE FLOW THE DRAWING READS (snowCardFlow.psh), on the card alone, made each frame after the steps from the flux of the last step: each cell's net
 		// outflow along x and z, and a GHOST's cell holds the first sheet's (the join: snowPools.fxh)
@@ -1340,6 +1341,20 @@ namespace
 			if (table) { lists.next = inputs.next; }
 			if (doors) { lists.doors = inputs.doors; }
 
+			// (a window's frame timed by stage, for the log's windows line: each mark adds the time since the one before to its stage)
+			int64_t stageFrom = windowStarted;
+			auto const stageDone = [&](int stage)
+			{
+				int64_t const now = Platform_Ticks();
+
+				if (windowed)
+				{
+					card.windowStageMs[stage] += 1000.0 * (double)(now - stageFrom) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+				}
+
+				stageFrom = now;
+			};
+
 			if (!AvPxSent_MakeSound(level, &lists, &found, &noCells))
 			{
 				LogString("AvPx snow card: the map's lists are not the size the map says (" + std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + "), so nothing is sent and the snow stays on the processor");
@@ -1441,6 +1456,7 @@ namespace
 				tableSent.push_back(lists.next[s]);
 			}
 
+			stageDone(0);   // (the lists made sound, and the cells' and the lips' pictures)
 			bool const landed = table && AvPxUnderCover_Landings(card.cellsX, card.cellsZ, &tableSent, &landingsSent, &landingsMade, &fallsDropped);
 
 			// (for windows, a table that no longer lands: the map is made again whole at the next frame)
@@ -1448,6 +1464,7 @@ namespace
 			card.next = landed ? put(card.next, kAvPxCardWindowNext, 0, sent(tableSent), 4u, rowNone, 15u, kAvPxSentNone, true) : (anew ? nullptr : card.next);
 			card.landings = card.next ? put(card.landings, kAvPxCardWindowNext | kAvPxCardWindowLips, 1, sent(landingsSent), 4u, rowLanding, 7u, rowLanding.data(), false) : nullptr;
 
+			stageDone(1);   // (the table and its landings)
 			// THE WAYS' WIDTHS, laid as the table (a list a sheet from the build-up; with none given, or lists that are not the table's size, every way of the
 			// table sent has its whole side, as it had before widths were told). A number that may not be sent is no width: no way
 			{
@@ -1496,6 +1513,7 @@ namespace
 					rowNoWidth.data(), false) : (anew ? nullptr : card.widthsLevel);
 			}
 
+			stageDone(2);   // (the widths, and with no mover)
 			// THE WATER SOURCES AND DRAINS (water_taps.h), laid as the cells are (a list a sheet from the build-up), only when the level has one and its lists are a
 			// list for every sheet of the level. A number that may not be sent is no tap: nothing poured, nothing taken. A place the map's numbers made no cell has
 			// no ground in the cells' picture, and the pass pours nothing into a cell that is not there
@@ -1519,6 +1537,7 @@ namespace
 			// the doors' cells, when the level has any (a card that won't take it has no door's fall: the water stays on the face, as before)
 			// Each of a door's two cells is sent the other's NAME and which of the two it is (snowCardDoors.psh): the face, on the first sheet, gives; the
 			// cell under it, on the second, takes
+			stageDone(3);   // (the taps)
 			card.doors = anew ? nullptr : card.doors;   // (for windows the picture the card has is kept and written into: put)
 
 			if (doors && card.next)
@@ -1562,6 +1581,7 @@ namespace
 				card.doors = put(card.doors, kAvPxCardWindowDoors | kAvPxCardWindowCells, 0, sent(doorCells), 4u, rowDoor, 2u, rowDoor.data(), false);
 			}
 
+			stageDone(4);   // (the doors' cells)
 			// THE GHOSTS' SOURCES (water_under_cover.h AvPxUnderCover_GhostSources): found once from the sheets' floors and the table of neighbours, and sent
 			// as names. With one sheet there are none
 			card.ghosts = anew ? nullptr : card.ghosts;
@@ -1659,6 +1679,7 @@ namespace
 				}
 			}
 
+			stageDone(5);   // (the ghosts' sources and their grounds)
 			card.inputsVersion = inputs.version;
 
 			if (anew && (found.numbers > 0 || laid > 0))
@@ -1716,6 +1737,7 @@ namespace
 					LogString("AvPx card windows: a window of the map made again could not be written into the card's pictures, so the map is made again whole at the next frame and its water starts again");
 				}
 
+				stageDone(6);   // (the rest: the checks, the moves picture)
 				double const ms = 1000.0 * (double)(Platform_Ticks() - windowStarted) / (double)Platform_TicksPerSecond();
 
 				card.windowMs += ms;
@@ -1727,7 +1749,10 @@ namespace
 					LogString("AvPx card windows: " + std::to_string(card.windowFrames) + " frames with windows, " + std::to_string(card.windowsSent) + " windows written into pictures, "
 						+ std::to_string(card.movesSent) + " moves sent, " + std::to_string(card.movesRefused) + " refused (their water stays where it was), " + std::to_string(card.windowsNotWritten)
 						+ " frames whose windows could not be written (the map made again whole and its water started again: 0 is right); the processor's time of such a frame: mean "
-						+ std::to_string(card.windowMs / (double)card.windowFrames) + " ms, at most " + std::to_string(card.windowMostMs) + " ms");
+						+ std::to_string(card.windowMs / (double)card.windowFrames) + " ms, at most " + std::to_string(card.windowMostMs) + " ms; by stage, mean ms: sound " + std::to_string(card.windowStageMs[0] / (double)card.windowFrames)
+						+ ", table " + std::to_string(card.windowStageMs[1] / (double)card.windowFrames) + ", widths " + std::to_string(card.windowStageMs[2] / (double)card.windowFrames) + ", taps "
+						+ std::to_string(card.windowStageMs[3] / (double)card.windowFrames) + ", doors " + std::to_string(card.windowStageMs[4] / (double)card.windowFrames) + ", ghosts "
+						+ std::to_string(card.windowStageMs[5] / (double)card.windowFrames) + ", the rest " + std::to_string(card.windowStageMs[6] / (double)card.windowFrames));
 				}
 			}
 		}
