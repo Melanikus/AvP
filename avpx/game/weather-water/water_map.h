@@ -74,6 +74,8 @@ namespace WaterMap
 		std::vector<int32_t> falls;         // the falls of their own: the high place, then the low
 		std::vector<float> width;           // the share of its side each way has, laid as the table (place x 4 + side): 0 where the place has no way on that side,
 		                                    // else a third, two thirds or 1 (AvPxUnderCover_OfThreeLines); a fall of its own is written at its high place's side
+		std::vector<float> widthLevel;      // the same, with no mover in the level: each side near a mover's face asked again of the level's own faces alone; every
+		                                    // other side the same as width
 		std::vector<int32_t> underSheet;    // per cell: the sheet of the highest floor under its first face (the two grounds' second ground), or -1
 		std::vector<std::vector<float> > real;   // a sheet each: every floor's real height, without the water's unevenness
 		std::vector<int> underPolygons;      // the level's polygons that hold a place on a sheet after the first, each once: with the floors they join the floors the
@@ -109,6 +111,7 @@ namespace WaterMap
 		int fine = 0;
 		bool waterMaterial = false;                    // in: the card's material is water this level
 		int cardMaterialKind = 0;                       // in: which material (card_material.h; the build-up gives it before the call)
+		size_t levelFaces = (size_t)-1;                 // in: how many of the polygons are the level's own; the rest, at the list's end, are the movers'
 		double kSnowSpread = 0.0;                       // out: the snow's spread for this map's cell
 		std::vector<std::vector<float> > relief;         // out: the water's unevenness, per map, per cell
 		UnderCoverKept underCover;                      // out: the ground under cover and its table

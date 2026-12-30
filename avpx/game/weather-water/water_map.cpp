@@ -37,6 +37,7 @@
 #include "platform_time.h"   // Platform_Ticks: the log's times
 #include <algorithm>
 #include <climits>
+#include <iterator>   // std::back_inserter: a cell's own faces, the movers' left out
 #include <cmath>
 #include <cstdio>   // snprintf: the map's sum in hex
 #include <deque>
@@ -60,6 +61,7 @@ namespace
 	std::vector<uint8_t> keptNothingUnder;
 	std::vector<float> keptFirstFaceY;
 	double keptLineStart = 0.0, keptYHigh = 0.0;
+	size_t levelOwnFaces = (size_t)-1;   // how many of the polygons are the level's own (MapMade levelFaces); the rest, at the list's end, are the movers'
 }
 
 namespace
@@ -718,6 +720,7 @@ namespace
 	{
 		int stands = kAvPxUnderCoverClear;   // what the pair was told
 		float width = 0.0f;                  // the share of its side the water has
+		float widthLevel = 0.0f;             // the same share with no mover in the level: asked of the level's own faces alone where a mover's face is near, else width
 		bool middleStopped = false;          // a wall or a shut door's face stands on the middles' line: a way made here is made by a line beside it
 		bool lineNotAsked = false;           // one of its three lines was past its budget
 		bool steep = false;                  // a steep face that is no wall crosses one of its lines at both heights, where no wall does
@@ -1445,6 +1448,10 @@ namespace
 		std::map<std::pair<size_t, size_t>, SideAsked> sidesAsked;
 		long long testsLeft = kUnderCoverMostWallTests, untested = 0, steepMet = 0;
 		long long besideTestsLeft = kUnderCoverMostWallTests, besideUntested = 0, besideSteep = 0;
+		// (and the same side asked of the level's own faces alone where a mover's face is near either cell, for the width it has with no mover: budgets of their own,
+		// so the asks above are as they ever were)
+		long long levelTestsLeft = kUnderCoverMostWallTests, levelBesideTestsLeft = kUnderCoverMostWallTests, levelUntested = 0, levelSteep = 0, sidesNearAMover = 0;
+		auto nearAMover = [&](std::vector<int> const &bucket) { return std::any_of(bucket.begin(), bucket.end(), [](int k) { return k >= 0 && (size_t)k >= levelOwnFaces; }); };
 		auto between = [&](int sheetA, size_t a, int sheetB, size_t b)
 		{
 			std::pair<size_t, size_t> const key((size_t)sheetA * cells + a, (size_t)sheetB * cells + b);
@@ -1482,7 +1489,17 @@ namespace
 			}
 
 			int lines[3] = { kAvPxUnderCoverNotAsked, kAvPxUnderCoverNotAsked, kAvPxUnderCoverNotAsked };
+			int levelLines[3] = { kAvPxUnderCoverNotAsked, kAvPxUnderCoverNotAsked, kAvPxUnderCoverNotAsked };
 			SideAsked asked;
+			bool const moverNear = nearAMover(buckets[a]) || nearAMover(buckets[b]);
+			std::vector<int> ownA, ownB;   // (the two cells' faces near them that are the level's own)
+
+			if (moverNear)
+			{
+				std::copy_if(buckets[a].begin(), buckets[a].end(), std::back_inserter(ownA), [](int k) { return k >= 0 && (size_t)k < levelOwnFaces; });
+				std::copy_if(buckets[b].begin(), buckets[b].end(), std::back_inserter(ownB), [](int k) { return k >= 0 && (size_t)k < levelOwnFaces; });
+				sidesNearAMover++;
+			}
 
 			for (int line = 0; line < 3; line++)
 			{
@@ -1501,9 +1518,25 @@ namespace
 				}
 
 				asked.steep = asked.steep || steepLines > steepBefore;
+
+				if (moverNear)
+				{
+					long long &levelLeft = line == 0 ? levelTestsLeft : levelBesideTestsLeft;
+					long long const levelNotAskedBefore = levelUntested;
+
+					levelLines[line] = BetweenCells(polygons, ownA, ownB, fromA, toB, top, &levelLeft, &levelUntested, &levelSteep);
+					levelLines[line] = levelUntested > levelNotAskedBefore ? kAvPxUnderCoverNotAsked : levelLines[line];
+				}
 			}
 
 			asked.stands = AvPxUnderCover_OfThreeLines(lines[0], lines[1], lines[2], &asked.width);
+			asked.widthLevel = asked.width;
+
+			if (moverNear)
+			{
+				AvPxUnderCover_OfThreeLines(levelLines[0], levelLines[1], levelLines[2], &asked.widthLevel);
+			}
+
 			asked.middleStopped = lines[0] == kAvPxUnderCoverWall || lines[0] == kAvPxUnderCoverDoor;
 			sidesAsked[key] = asked;
 			making.asked[heightKey] = asked;
@@ -1522,7 +1555,7 @@ namespace
 		// THE WAYS' WIDTHS: for every way the table made (a pair, at both its ends; a fall of its own, at its high place), the share of its side the water has, as
 		// its three lines said when the table asked (between, above). The log says how many ways have which width, what the lines beside the middles' changed,
 		// and where a steep face that is no wall crosses a way's line (only upright faces stop water here: BetweenCells)
-		std::vector<float> width(byFloors.next.size(), 0.0f);
+		std::vector<float> width(byFloors.next.size(), 0.0f), widthLevel(byFloors.next.size(), 0.0f);
 		{
 			size_t const placeCount = cells * (size_t)floors.sheets;
 			long long pairsMade = 0, fallsMade = 0, notBeside = 0, noLineAsked = 0, ofThirds[4] = { 0, 0, 0, 0 }, byALineBeside = 0, byTheMiddlesAlone = 0, waysWithASteepFace = 0;
@@ -1566,6 +1599,15 @@ namespace
 
 				return asked.width;
 			};
+			// (and the same way's width with no mover in the level, not counted again; a way no line was asked of has its whole side, as above)
+			auto widthLevelOf = [&](size_t placeA, size_t placeB)
+			{
+				bool const inOrder = placeA % cells < placeB % cells;
+				auto const kept = sidesAsked.find(std::make_pair(inOrder ? placeA : placeB, inOrder ? placeB : placeA));
+
+				return kept == sidesAsked.end() ? 1.0f : kept->second.widthLevel;
+			};
+			long long narrowedByAMover = 0;
 
 			for (size_t place = 0; place < placeCount && byFloors.next.size() == placeCount * (size_t)kAvPxUnderCoverWays; place++)
 			{
@@ -1576,11 +1618,14 @@ namespace
 
 					if (other >= 0 && (size_t)other < placeCount && byFloors.next[(size_t)other * (size_t)kAvPxUnderCoverWays + (size_t)(side ^ 1)] == (int32_t)place)
 					{
-						float const share = widthOf(place, (size_t)other);
+						float const share = widthOf(place, (size_t)other), shareLevel = widthLevelOf(place, (size_t)other);
 
 						pairsMade++;
+						narrowedByAMover += share < shareLevel ? 1 : 0;
 						width[place * (size_t)kAvPxUnderCoverWays + (size_t)side] = share;
 						width[(size_t)other * (size_t)kAvPxUnderCoverWays + (size_t)(side ^ 1)] = share;
+						widthLevel[place * (size_t)kAvPxUnderCoverWays + (size_t)side] = shareLevel;
+						widthLevel[(size_t)other * (size_t)kAvPxUnderCoverWays + (size_t)(side ^ 1)] = shareLevel;
 					}
 				}
 			}
@@ -1604,7 +1649,12 @@ namespace
 
 				fallsMade++;
 				width[high * (size_t)kAvPxUnderCoverWays + (size_t)side] = widthOf(high, low);
+				widthLevel[high * (size_t)kAvPxUnderCoverWays + (size_t)side] = widthLevelOf(high, low);
 			}
+
+			FloorsSay("AvPx floors: the ways' widths with no mover in the level: " + std::to_string(sidesNearAMover) + " sides with a mover's face near asked again of the level's"
+				" own faces alone (" + std::to_string(kUnderCoverMostWallTests - levelTestsLeft) + " faces asked on the middles' lines and " + std::to_string(kUnderCoverMostWallTests - levelBesideTestsLeft)
+				+ " beside, " + std::to_string(levelUntested) + " lines not asked); " + std::to_string(narrowedByAMover) + " pairs narrower with the movers where they are than with none");
 
 			FloorsSay("AvPx floors: the ways' widths: " + std::to_string(sidesAsked.size()) + " sides asked along three lines (the two cells' middles', and " + std::to_string((long long)(m.cellSize * 0.25))
 				+ " mm to either side of it); of the ways the table made, " + std::to_string(pairsMade) + " pairs and " + std::to_string(fallsMade) + " falls of their own ("
@@ -1634,6 +1684,7 @@ namespace
 		floorsKept.links = byFloors;
 		floorsKept.falls = falls;
 		floorsKept.width = width;
+		floorsKept.widthLevel = widthLevel;
 		floorsKept.real = real;
 		floorsKept.underSheet.assign(cells, -1);
 
@@ -2170,6 +2221,7 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 	// the settings this level was made with, and the outputs made afresh (the build-up cleared its own at its start)
 	waterMaterial = made->waterMaterial;
 	cardMaterialKind = made->cardMaterialKind;
+	levelOwnFaces = made->levelFaces;
 	relief.clear();
 	underCover = UnderCoverKept();
 	floorsKept = FloorsKept();
@@ -3045,5 +3097,6 @@ long long WaterMap::LetGo()
 	std::vector<float>().swap(keptFirstFaceY);
 	keptLineStart = 0.0;
 	keptYHigh = 0.0;
+	levelOwnFaces = (size_t)-1;
 	return bytes;
 }

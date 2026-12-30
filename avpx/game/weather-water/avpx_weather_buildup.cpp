@@ -1488,13 +1488,15 @@ namespace
 		// the water has. From the floors' own asking (floorsKept.width: three lines across each side) when the card is laid by the floors; else every way has
 		// its whole side, as it always had. A way the floors gave no width keeps its whole side too, and is counted: 0 is right
 		card.width.clear();
+		card.widthLevel.clear();
 		{
 			bool const byFloors = laidByFloors && floorsKept.width.size() == card.next.size() * cells * 4u;
+			bool const levelGiven = byFloors && floorsKept.widthLevel.size() == floorsKept.width.size();
 			long long ways = 0, narrow = 0, noWidthGiven = 0;
 
 			for (size_t s = 0; card.flux && s < card.next.size(); s++)
 			{
-				std::vector<float> ofSheet(cells * 4u, 0.0f);
+				std::vector<float> ofSheet(cells * 4u, 0.0f), ofSheetLevel(cells * 4u, 0.0f);
 
 				for (size_t i = 0; i < cells * 4u && i < card.next[s].size(); i++)
 				{
@@ -1503,12 +1505,18 @@ namespace
 					bool const sound = IsRealNumberFrom(given, 0.01f, 1.0f);
 
 					ofSheet[i] = !aWay ? 0.0f : (sound ? given : 1.0f);
+
+					// (and with no mover: the floors' own when they gave one that is a number of a side's share, else this sheet's width, so nothing is narrowed there)
+					float const givenLevel = levelGiven ? floorsKept.widthLevel[s * cells * 4u + i] : ofSheet[i];
+
+					ofSheetLevel[i] = !aWay ? 0.0f : (IsRealNumberFrom(givenLevel, 0.01f, 1.0f) ? givenLevel : ofSheet[i]);
 					ways += aWay ? 1 : 0;
 					narrow += (aWay && sound && given < 0.99f) ? 1 : 0;
 					noWidthGiven += (aWay && !sound) ? 1 : 0;
 				}
 
 				card.width.push_back(ofSheet);
+				card.widthLevel.push_back(ofSheetLevel);
 			}
 
 			if (card.flux)
@@ -2205,12 +2213,13 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	// of ghosts reads, raise the cells'; a list of another length: every cell of it). The whole map when the sheets themselves changed, or what they are laid by
 	std::vector<unsigned> changed(cells, 0u);
 	bool const sameSheets = cardLaidByFloors == laid && lists.cells.size() == card.cells.size() && lists.next.size() == card.next.size() && lists.width.size() == card.width.size()
-		&& lists.taps.size() == card.taps.size() && lists.parts.size() == card.parts.size();
+		&& lists.taps.size() == card.taps.size() && lists.parts.size() == card.parts.size() && lists.widthLevel.size() == card.widthLevel.size();
 
 	SheetsChanged(lists.cells, card.cells, 4u, kAvPxCardWindowCells, &changed);
 	SheetsChanged(lists.parts, card.parts, 1u, kAvPxCardWindowCells, &changed);
 	SheetsChanged(lists.next, card.next, 4u, kAvPxCardWindowNext, &changed);
 	SheetsChanged(lists.width, card.width, 4u, kAvPxCardWindowWidth, &changed);
+	SheetsChanged(lists.widthLevel, card.widthLevel, 4u, kAvPxCardWindowWidth, &changed);
 	SheetsChanged(lists.taps, card.taps, 4u, kAvPxCardWindowTaps, &changed);
 	CellsChanged(lists.doors, card.doors, 1u, kAvPxCardWindowDoors, &changed);
 	CellsChanged(lists.doorUnder, card.doorUnder, 1u, kAvPxCardWindowDoors, &changed);
@@ -2289,7 +2298,7 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 						float const way = card.next[(size_t)s][c * 4u + (size_t)side];
 						long long const p = (way >= 0.0f && way < (float)places) ? (long long)way : -1;
 
-						to = (holds(p) && std::fabs((double)groundOf(p) - (double)y) <= pipe) ? p : to;   // (the same floor the table meant: a place's number may name another one now)
+						to = (holds(p) && IsRealNumber(groundOf(p)) && std::fabs((double)groundOf(p) - (double)y) <= pipe) ? p : to;   // (the same floor the table meant: a place's number may name another one now)
 					}
 
 					movedNowhere += to < 0 ? 1 : 0;
@@ -2321,6 +2330,7 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
 	card.cells = std::move(lists.cells);
 	card.next = std::move(lists.next);
 	card.width = std::move(lists.width);
+	card.widthLevel = std::move(lists.widthLevel);
 	card.parts = std::move(lists.parts);
 	card.doors = std::move(lists.doors);
 	card.doorUnder = std::move(lists.doorUnder);
@@ -2409,7 +2419,8 @@ namespace
 		int const cellsX = a.cellsX;
 
 		return SheetsApart(a.cells, b.cells, 4u, cellsX, "cells", first) + SheetsApart(a.next, b.next, 4u, cellsX, "the table", first)
-			+ SheetsApart(a.width, b.width, 4u, cellsX, "the widths", first) + SheetsApart(a.parts, b.parts, 1u, cellsX, "the parts", first)
+			+ SheetsApart(a.width, b.width, 4u, cellsX, "the widths", first) + SheetsApart(a.widthLevel, b.widthLevel, 4u, cellsX, "the widths with no mover", first)
+			+ SheetsApart(a.parts, b.parts, 1u, cellsX, "the parts", first)
 			+ SheetsApart(a.taps, b.taps, 4u, cellsX, "the taps", first) + ListApart(a.doors, b.doors, 1u, cellsX, "the doors", 0u, first)
 			+ ListApart(a.doorUnder, b.doorUnder, 1u, cellsX, "the doors' under", 0u, first) + ListApart(a.lips, b.lips, 4u, cellsX, "the lips", 0u, first);
 	}
@@ -2424,6 +2435,7 @@ namespace
 		SheetsChanged(a.parts, b.parts, 1u, kAvPxCardWindowCells, &changed);
 		SheetsChanged(a.next, b.next, 4u, kAvPxCardWindowNext, &changed);
 		SheetsChanged(a.width, b.width, 4u, kAvPxCardWindowWidth, &changed);
+		SheetsChanged(a.widthLevel, b.widthLevel, 4u, kAvPxCardWindowWidth, &changed);
 		SheetsChanged(a.taps, b.taps, 4u, kAvPxCardWindowTaps, &changed);
 		CellsChanged(a.doors, b.doors, 1u, kAvPxCardWindowDoors, &changed);
 		CellsChanged(a.doorUnder, b.doorUnder, 1u, kAvPxCardWindowDoors, &changed);
@@ -2911,6 +2923,7 @@ void AvPxBuildUp_Make()
 	// map takes it as any still face: a floor where it lies, a wall where it stands. Each one's polygons are kept by their place on the list, so the map can be
 	// made again over the cells it covers when it moves. They count against the most the level's listing takes (kAlienWaysMostListed) with the level's own: a
 	// mover past it is refused whole, counted and said. With water only: snow's map is as it was
+	size_t const levelFaces = polygons.size();   // (the level's own faces: the movers' are put after them, below)
 	ListedMovers().clear();
 	long long trackLeastY = 1, trackMostY = 0;   // the heights the listed movers' tracks take them to (least over most: none)
 
@@ -3042,6 +3055,7 @@ void AvPxBuildUp_Make()
 
 	made.waterMaterial = waterMaterial;
 	made.cardMaterialKind = cardMaterialKind;
+	made.levelFaces = levelFaces;
 
 	if (!MakeTheMap(polygons, doorsShut, doorFacesListed, totalOpen, leftToAnother, noFloorNothing, floorsFromBelow, lidsPassed, steepCells, floorOf, allBuckets, allNothingUnder,
 	                &made))
@@ -4554,14 +4568,15 @@ bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)
 	size_t const cells = (size_t)(card.cellsX > 0 ? card.cellsX : 0) * (size_t)(card.cellsZ > 0 ? card.cellsZ : 0);
 
 	if (cells < 1 || card.cells.empty() || card.cells.size() > 8u || (!card.next.empty() && card.next.size() != card.cells.size()) || card.lips.size() != cells * 4u
-		|| (!card.width.empty() && card.width.size() != card.next.size()))
+		|| (!card.width.empty() && card.width.size() != card.next.size()) || (!card.widthLevel.empty() && card.widthLevel.size() != card.next.size()))
 	{
 		return false;
 	}
 
 	for (size_t s = 0; s < card.cells.size(); s++)
 	{
-		if (card.cells[s].size() != cells * 4u || (!card.next.empty() && card.next[s].size() != cells * 4u) || (!card.width.empty() && card.width[s].size() != cells * 4u))
+		if (card.cells[s].size() != cells * 4u || (!card.next.empty() && card.next[s].size() != cells * 4u) || (!card.width.empty() && card.width[s].size() != cells * 4u)
+			|| (!card.widthLevel.empty() && card.widthLevel[s].size() != cells * 4u))
 		{
 			return false;
 		}
