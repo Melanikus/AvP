@@ -297,9 +297,11 @@ unsigned const kAvPxCardWindowCells = 1u, kAvPxCardWindowNext = 2u, kAvPxCardWin
 int const kAvPxCardMostWindows = 64;   // (ours) windows since the card last sent them: past it the card sends the whole lists once, and the log says so
 
 // WHERE A PLACE'S WATER GOES when a window changed which sheets hold a ground in a cell: from the place it was to the place that holds it now, each named as the card names places (its
-// texel's row x 1024 + x: water_tall.h AvPxTall_NameOfPlace). Always a real place: the one now holding that height, else the nearest place over
-// it in the same cell (a mover's top), else the place the table pairs it with; the card refuses a name that is none, or past its picture, says so and keeps the
-// water where it was
+// texel's row x 1024 + x: water_tall.h AvPxTall_NameOfPlace). Always a place that holds a ground now: the one in its cell now holding that height, else the
+// nearest over it there (a mover's top come over it), else the nearest under it (a top gone from under it: the water falls), else the first place the table
+// passed its water to that holds a ground now (its cell holds none). A place that finds none is named in no move and keeps its water where it was (the window
+// check counts them); the card refuses a name that is none, or past its picture, says so and keeps the water where it was. The water moved is the place's amount,
+// never a height: no water is made or lost
 struct AvPxCardMove
 {
 	float from = -1.0f, to = -1.0f;
@@ -389,6 +391,23 @@ extern AvPxBuildUpCard AvPxBuildUpCardInputs;
 // card's lists. Two builds whose lines are the same make the same map and hand the card the same inputs, byte for byte: the proof that moving the map's making
 // into a function of its own changed nothing. It reads only; it changes nothing
 bool &AvPxBuildUp_MapSumAsked();
+
+// THE MOVERS ARE FACES OF THE LEVEL (2026-12-29): with water, every track object's shape is on the water's list of the level's faces, where the game has it, by
+// the level listing's own rules, and when one moves the map is made again over the cells its old and new places cover (AvPxBuildUp_RemakeWindow).
+// A DEVELOPER'S CHECK, -dev -renderwatermapwindow: at the level's start, each listed track object with a track is taken to its track's far end, and the whole
+// map made with it there is held against the map made with it where it stands and then made again over the window: every list of the card's (each sheet's cells,
+// the table, the widths, the parts and the taps, the doors and the doors' under, the lips) number for number; every changed cell inside a window that names its
+// list; and a window made again over an unchanged list must change nothing. One line a mover, with the window's ms and its moves; the map is left as the level
+// starts. Called right after AvPxBuildUp_Make
+bool &AvPxBuildUp_WindowCheckAsked();
+void AvPxBuildUp_CheckWindow();
+
+// THE MAP MADE AGAIN OVER A WINDOW (2026-12-29): the track object named (its strategy block's 8-letter name) is put on the water's list at place (world x, y, z)
+// and the map is made again by the same rules over the cells its old and new places cover; the card's lists are written again there and the window added to
+// AvPxBuildUpCardInputs.windows, with where each place's water goes (moves). False, with nothing changed (all of it put back), when no such mover is listed, the
+// map's or the card's lists are not the map's size, or the window or the card's lists could not be made from it (the log says why, once). Nothing calls it on a
+// frame yet: the frame's call, after a test of whether a listed mover moved, is the next piece
+bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3]);
 
 // The snow in the air over the lips: what has fallen off and not landed yet, by the cell it will land on, mm (the one map's size; empty without one).
 // For the card's check, which lands its snow in the same step

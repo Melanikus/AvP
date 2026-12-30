@@ -30,12 +30,15 @@
 
 #include "strategy_def.h"   // the characters that leave prints: the active strategy blocks
 #include "dynblock.h"
+#include "bh_track.h"   // a track object's track: the window check takes it to its far end
 #include "gamedef.h"        // Player
 #include "inline.h"         // RotateVector: an object's shape turned as it lies
 
 #include "platform_time.h"   // Platform_Ticks: the log's times
 
 #include <algorithm>
+#include <array>
+#include <cstring>   // memcmp, memcpy: a mover's 8-letter name
 #include <climits>
 #include <cmath>
 #include <cstdio>   // snprintf: the map's sum in hex
@@ -46,6 +49,8 @@
 
 #include "real_numbers.h"   // IsNaN: a number told to be a none by its bits (the game is built with /fp:fast, where no comparison is promised to catch one)
 #include "water_map.h"   // the water's map, made in one place
+#include "water_map_near.h"   // AvPxMapNear_Cells: the cells a mover's face covers, as the buckets take them (a window made again)
+#include "water_tall.h"       // AvPxTall_NameOfPlace: a place's name on the card, for where its water goes
 
 // THE MAP'S NAMES (water_map.h), named here so that this file's lines did not change when the map's code moved out (piece 2 of the water's sheets plan). A later
 // piece writes WaterMap:: at the calls and drops this block, so the build-up names what it depends on
@@ -107,6 +112,65 @@ unsigned AvPxBuildUpLevel = 0;
 
 namespace
 {
+	// THE MOVERS ON THE WATER'S LIST (AvPxBuildUp_Make; avpx_weather_buildup.h): each track object listed, by its strategy block's 8-letter name, where its
+	// polygons lie on the list (first, how many) and the place they were listed at; and the places the window check asks movers to stand at, by name
+	struct ListedMover
+	{
+		char name[8] = {};
+		size_t first = 0, count = 0;
+		int place[3] = { 0, 0, 0 };
+	};
+
+	struct MoverPlace
+	{
+		std::string name;
+		std::array<int, 3> place;
+	};
+
+	std::vector<ListedMover> &ListedMovers()
+	{
+		static std::vector<ListedMover> movers;
+		return movers;
+	}
+
+	int const kAvPxMoverMostSectionsRanged = 64;   // (ours) a track's sections whose ends widen the card's range of heights: the level's own number is not trusted (Tao 3)
+
+	std::vector<MoverPlace> &MoverPlacesAsked()
+	{
+		static std::vector<MoverPlace> asked;
+		return asked;
+	}
+
+	// a strategy block's 8-letter name, as the log says it: its eight bytes in hex (the game's names are numbers, not words)
+	std::string NameInHex(char const name[8])
+	{
+		char text[17];
+
+		for (int i = 0; i < 8; i++)
+		{
+			snprintf(text + 2 * i, 3, "%02x", (unsigned)(unsigned char)name[i]);
+		}
+
+		return std::string(text, 16);
+	}
+
+	// whether the check asks the mover of this name to stand somewhere, and where
+	bool MoverPlaceAsked(char const name[8], int place[3])
+	{
+		for (MoverPlace const &m : MoverPlacesAsked())
+		{
+			if (m.name.size() == 8u && memcmp(m.name.data(), name, 8u) == 0)
+			{
+				place[0] = m.place[0];
+				place[1] = m.place[1];
+				place[2] = m.place[2];
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	double const kGravity = 9810.0;          // world units (mm) per second per second
 	double subStep = AvPxCardMaterial_Numbers(kAvPxCardMaterialSnow).stepSeconds;   // the build-up moves in steps of this many seconds, whatever the frame rate (the material's: card_material.h; set at the level's start)
 	double const kFloodSpread = 0.12;        // the share of a surface difference that moves to a neighbour in one step (4 neighbours: stable below 0.25)
@@ -338,6 +402,82 @@ namespace
 
 	std::vector<AlienWaysPolygon> keptPolygons;
 	std::vector<std::vector<int> > keptBuckets;
+	std::map<int, int> keptFloorOf;   // the level's polygon -> its entry in AvPxBuildUpFloors, as the make left it: a window made again lists a new floor face after them
+	bool cardInputsQuiet = false;     // MakeCardInputs says nothing: a window made again makes the card's lists again on frames a mover moves
+
+	// the card's inputs' lines in the log, said only when the whole map is made
+	void CardSay(std::string const &line)
+	{
+		if (!cardInputsQuiet)
+		{
+			LogString(line);
+		}
+	}
+
+	// THE CARD'S LISTS ARE THE MAP'S SIZE, the ones a window made again reads by a cell's number: a sheet of cells and of the table four numbers a cell each (the
+	// table, when there is one, a sheet for every sheet of cells), the map's own number of cells across and down
+	bool CardListsWhole(AvPxBuildUpCard const &card, int mapX, int mapZ, size_t cells)
+	{
+		bool whole = card.cellsX == mapX && card.cellsZ == mapZ && !card.cells.empty() && (card.next.empty() || card.next.size() == card.cells.size());
+
+		for (std::vector<float> const &sheet : card.cells)
+		{
+			whole = whole && sheet.size() == cells * 4u;
+		}
+
+		for (std::vector<float> const &sheet : card.next)
+		{
+			whole = whole && sheet.size() == cells * 4u;
+		}
+
+		return whole;
+	}
+
+	// WHICH CELLS A LIST CHANGED IN, for a window made again (and its check): a and b, stride numbers a cell, held number by number by their bytes; flag is raised
+	// in changed (a cell each) where one differs. A list of another length changes every cell
+	template <typename T>
+	void CellsChanged(std::vector<T> const &a, std::vector<T> const &b, size_t stride, unsigned flag, std::vector<unsigned> *changed)
+	{
+		if (a.size() != b.size())
+		{
+			for (unsigned &cell : *changed)
+			{
+				cell |= flag;
+			}
+
+			return;
+		}
+
+		for (size_t i = 0; i < a.size(); i++)
+		{
+			if (memcmp(&a[i], &b[i], sizeof(T)) != 0 && i / stride < changed->size())
+			{
+				(*changed)[i / stride] |= flag;
+			}
+		}
+	}
+
+	// and the same for a list a sheet (a sheet one has and the other has not: every cell)
+	template <typename T>
+	void SheetsChanged(std::vector<std::vector<T> > const &a, std::vector<std::vector<T> > const &b, size_t stride, unsigned flag, std::vector<unsigned> *changed)
+	{
+		std::vector<T> const none;
+
+		for (size_t s = 0; s < std::max(a.size(), b.size()); s++)
+		{
+			CellsChanged(s < a.size() ? a[s] : none, s < b.size() ? b[s] : none, stride, flag, changed);
+		}
+	}
+
+	// THE LAST WINDOW MADE AGAIN, measured (for the window check's line): the processor's ms it took, the moves it named, and the places that found no place to
+	// send their water to
+	struct LastWindow
+	{
+		double ms = 0.0;
+		long long moves = 0, movedNowhere = 0;
+	};
+	LastWindow lastWindow;
+	bool windowRefusalSaid = false;   // a window of the map not made again, and why: said once a level (let go with it)
 	GroundView keptGround = { nullptr, nullptr, 0.0, 0.0, 0.0, 0, 0, 0.0, 0.0 };
 
 	// The ground's y at (x, z) by view v: false where there is none to find (no lists, a place that is no number or off the map, no face under the
@@ -1113,7 +1253,7 @@ namespace
 
 		if (!(AvPxBuildUpLayers & kAvPxBuildUpSnow) || AvPxBuildUpModules.size() != 1 || snowShare.size() != 1 || snowCap.size() != 1)
 		{
-			LogString("AvPx build-up on the card: nothing to step (" + std::string(!(AvPxBuildUpLayers & kAvPxBuildUpSnow) ? "no snow" : "not one map") + ")");
+			CardSay("AvPx build-up on the card: nothing to step (" + std::string(!(AvPxBuildUpLayers & kAvPxBuildUpSnow) ? "no snow" : "not one map") + ")");
 			return;
 		}
 
@@ -1123,7 +1263,7 @@ namespace
 		if (m.cellsX < 1 || m.cellsZ < 1 || m.cellsX > kFloodSnowMostCellsAside || m.cellsZ > kFloodSnowMostCellsAside || m.open.size() != cells
 			|| m.groundY.size() != cells || snowShare[0].size() != cells || snowCap[0].size() != cells)
 		{
-			LogString("AvPx build-up on the card: nothing to step (the map is " + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells, past "
+			CardSay("AvPx build-up on the card: nothing to step (the map is " + std::to_string(m.cellsX) + " x " + std::to_string(m.cellsZ) + " cells, past "
 				+ std::to_string(kFloodSnowMostCellsAside) + " a side or with an array short)");
 			return;
 		}
@@ -1132,7 +1272,7 @@ namespace
 
 		if (waterMaterial && (relief.size() != 1 || relief[0].size() != cells))
 		{
-			LogString("AvPx build-up on the card: nothing to step (water without the ground's unevenness for its map)");
+			CardSay("AvPx build-up on the card: nothing to step (water without the ground's unevenness for its map)");
 			return;
 		}
 
@@ -1152,7 +1292,7 @@ namespace
 		// THE WATER'S NUMBERS IN FORCE, said once a level: what the launch words, the level's own settings (flood_settings.h) or the table gave, so a run's log shows which
 		if (waterMaterial)
 		{
-			LogString("AvPx card material: the water's numbers in force: a moving body's bump " + std::to_string((int)card.waveMm) + " mm, the shallowest water hides " + std::to_string((int)(card.shallowCover * 100.0f + 0.5f)) + "% of its floor, the friction's n " + std::to_string(card.fluxRoughness)
+			CardSay("AvPx card material: the water's numbers in force: a moving body's bump " + std::to_string((int)card.waveMm) + " mm, the shallowest water hides " + std::to_string((int)(card.shallowCover * 100.0f + 0.5f)) + "% of its floor, the friction's n " + std::to_string(card.fluxRoughness)
 			          + ", the floor shakes " + std::to_string((int)AvPxCardMaterial_Shake(kAvPxCardMaterialWater)) + " pixels at a metre, the sky's mirror " + std::to_string((int)AvPxCardMaterial_Mirror(kAvPxCardMaterialWater)) + "%");
 		}
 		card.cellMm = (float)m.cellSize;
@@ -1179,7 +1319,7 @@ namespace
 
 		if (waterMaterial)
 		{
-			LogString("AvPx card material: the rain is made on " + std::to_string(rained) + " cells of real ground; " + std::to_string(backs) + " cells are the backs of ceilings: no rain is made on them, and water that reaches one drains away ("
+			CardSay("AvPx card material: the rain is made on " + std::to_string(rained) + " cells of real ground; " + std::to_string(backs) + " cells are the backs of ceilings: no rain is made on them, and water that reaches one drains away ("
 				+ std::to_string((int)(kAvPxCardBackDrains * 100.0)) + " in 100 of it each sixtieth of a second)");
 		}
 
@@ -1243,7 +1383,7 @@ namespace
 				}
 
 				laidByFloors = true;
-				LogString("AvPx card material: A SHEET A FLOOR: the card is handed " + std::to_string(byCells.size()) + " sheets from the level's own floors, cells with a ground a sheet "
+				CardSay("AvPx card material: A SHEET A FLOOR: the card is handed " + std::to_string(byCells.size()) + " sheets from the level's own floors, cells with a ground a sheet "
 					+ perSheet + "; " + std::to_string(marked) + " falls of their own written in the table (" + std::to_string(notMarked) + " could not be: their cells are not side by side, or the side has a partner); "
 					+ std::to_string(doorCells) + " cells have a door's moving face over a floor");
 			}
@@ -1254,7 +1394,7 @@ namespace
 				// to no sheet (water_cover_area.h, rule 5), so they are cut and not drawn, and no water is drawn at a wrong height)
 				bool const fits = floorsKept.made && floorsKept.fits && floorsKept.underSheet.size() == cells;
 
-				LogString(std::string("AvPx card material: ") + (!floorsKept.made ? "the level's floors were not made" : !fits ? "the level's floors do not fit this map's cells"
+				CardSay(std::string("AvPx card material: ") + (!floorsKept.made ? "the level's floors were not made" : !fits ? "the level's floors do not fit this map's cells"
 					: "the card's lists by the level's floors were refused (the floors made and fitting the map)") + ", so the card is handed the two grounds"
 					+ (fits ? "; the cut took the later sheets' floors, which the two sheets' split gives to no sheet: cut, not drawn" : ""));
 			}
@@ -1297,7 +1437,7 @@ namespace
 			else
 			{
 				card.flux = false;
-				LogString("AvPx card material: no table of neighbours could be made for the water's flux, so the water runs the pair rule");
+				CardSay("AvPx card material: no table of neighbours could be made for the water's flux, so the water runs the pair rule");
 			}
 
 			if (twoSheets && card.flux)
@@ -1339,7 +1479,7 @@ namespace
 					card.doors.clear();
 				}
 
-				LogString("AvPx card material: water under cover: " + std::to_string(doorCells) + " cells have a door's moving face for their ground under the sky and a ground under it: while that door "
+				CardSay("AvPx card material: water under cover: " + std::to_string(doorCells) + " cells have a door's moving face for their ground under the sky and a ground under it: while that door "
 					"is open, the water on the face falls to the ground under (snowCardDoors.psh)");
 			}
 		}
@@ -1348,13 +1488,15 @@ namespace
 		// the water has. From the floors' own asking (floorsKept.width: three lines across each side) when the card is laid by the floors; else every way has
 		// its whole side, as it always had. A way the floors gave no width keeps its whole side too, and is counted: 0 is right
 		card.width.clear();
+		card.widthLevel.clear();
 		{
 			bool const byFloors = laidByFloors && floorsKept.width.size() == card.next.size() * cells * 4u;
+			bool const levelGiven = byFloors && floorsKept.widthLevel.size() == floorsKept.width.size();
 			long long ways = 0, narrow = 0, noWidthGiven = 0;
 
 			for (size_t s = 0; card.flux && s < card.next.size(); s++)
 			{
-				std::vector<float> ofSheet(cells * 4u, 0.0f);
+				std::vector<float> ofSheet(cells * 4u, 0.0f), ofSheetLevel(cells * 4u, 0.0f);
 
 				for (size_t i = 0; i < cells * 4u && i < card.next[s].size(); i++)
 				{
@@ -1363,17 +1505,23 @@ namespace
 					bool const sound = IsRealNumberFrom(given, 0.01f, 1.0f);
 
 					ofSheet[i] = !aWay ? 0.0f : (sound ? given : 1.0f);
+
+					// (and with no mover: the floors' own when they gave one that is a number of a side's share, else this sheet's width, so nothing is narrowed there)
+					float const givenLevel = levelGiven ? floorsKept.widthLevel[s * cells * 4u + i] : ofSheet[i];
+
+					ofSheetLevel[i] = !aWay ? 0.0f : (IsRealNumberFrom(givenLevel, 0.01f, 1.0f) ? givenLevel : ofSheet[i]);
 					ways += aWay ? 1 : 0;
 					narrow += (aWay && sound && given < 0.99f) ? 1 : 0;
 					noWidthGiven += (aWay && !sound) ? 1 : 0;
 				}
 
 				card.width.push_back(ofSheet);
+				card.widthLevel.push_back(ofSheetLevel);
 			}
 
 			if (card.flux)
 			{
-				LogString("AvPx card material: the ways' widths for the card: " + std::to_string(ways) + " sides of the table have a way, " + std::to_string(narrow) + " of them narrower than their whole side"
+				CardSay("AvPx card material: the ways' widths for the card: " + std::to_string(ways) + " sides of the table have a way, " + std::to_string(narrow) + " of them narrower than their whole side"
 					+ (byFloors ? "" : " (the card is not laid by the floors: every way has its whole side)") + "; " + std::to_string(noWidthGiven) + " were given no width and keep their whole side (0 is right)");
 			}
 		}
@@ -1435,7 +1583,7 @@ namespace
 
 		if (waterMaterial && numbers.pipeLimit > 0.0)
 		{
-			LogString("AvPx card material: water with pipes up to " + std::to_string((int)numbers.pipeLimit) + " mm of ground between two cells: " + std::to_string(prunedLips) + " of " + std::to_string(AvPxBuildUpLips.size()) +
+			CardSay("AvPx card material: water with pipes up to " + std::to_string((int)numbers.pipeLimit) + " mm of ground between two cells: " + std::to_string(prunedLips) + " of " + std::to_string(AvPxBuildUpLips.size()) +
 			          " lips are pipes instead (a drop with its pipe has one way, not two); " + std::to_string(walkedKept) + " walked lips of that size kept as lips (their two cells are not neighbours, no pipe joins them); " +
 			          std::to_string(keptAtTheLimit) + " kept at the limit (inside its last mm: both ways, conserved); Manning's n " + std::to_string(card.fluxRoughness) + " (the friction's speed held to " + std::to_string((int)card.fluxSpeedCap) +
 			          " mm/s), moving from " + std::to_string((int)card.movingMms) + " mm/s, a sheen from " + std::to_string((int)card.sheenFromMms) + " mm/s, rain " + std::to_string(waterRainMmPerHour) + " mm an hour times the build-up's x" + std::to_string(AvPxWeather_Ask().buildUp >= 1 && AvPxWeather_Ask().buildUp <= 3600 ? AvPxWeather_Ask().buildUp : 1));
@@ -1458,12 +1606,12 @@ namespace
 
 			if (!(waterMaterial && card.flux))
 			{
-				LogString("AvPx water taps: a source or a drain was asked, but the water is not on the card by the flux (it needs -renderweather=rain, the card, the cut and -rendercardmaterial=water), so nothing pours and nothing drains");
+				CardSay("AvPx water taps: a source or a drain was asked, but the water is not on the card by the flux (it needs -renderweather=rain, the card, the cut and -rendercardmaterial=water), so nothing pours and nothing drains");
 			}
 			else if (!AvPxWaterTaps::Lay(m.cellsX, m.cellsZ, (double)m.originX, (double)m.originZ, (double)m.cellSize, card.cells, asked, &card.taps, &laid))
 			{
 				card.taps.clear();
-				LogString("AvPx water taps: the map's lists are not a map's, so nothing pours and nothing drains");
+				CardSay("AvPx water taps: the map's lists are not a map's, so nothing pours and nothing drains");
 			}
 			else
 			{
@@ -1475,7 +1623,7 @@ namespace
 					AvPxWaterTaps::Ask const &tap = asked[t];
 					bool const drain = tap.kind == AvPxWaterTaps::kDrain;
 
-					LogString(std::string("AvPx water taps: the ") + (drain ? "drain" : "source") + " at " + std::to_string((long long)tap.x) + ", " + std::to_string((long long)tap.y) + ", " + std::to_string((long long)tap.z)
+					CardSay(std::string("AvPx water taps: the ") + (drain ? "drain" : "source") + " at " + std::to_string((long long)tap.x) + ", " + std::to_string((long long)tap.y) + ", " + std::to_string((long long)tap.z)
 						+ ": " + std::to_string(tap.litres) + " litres a second" + (drain ? " at most" : "") + " over " + std::to_string(laid[t].cells) + " cells of the map, " + std::to_string(laid[t].mmASecond)
 						+ " mm a second each" + (laid[t].held ? " (held to the most a cell is sent)" : "") + "; " + std::to_string(laid[t].noGround) + " cells under its shape have no ground at or under its height"
 						+ (laid[t].cells == 0 ? (drain ? ": IT DRAINS NOTHING" : ": IT POURS NOTHING") : ""));
@@ -1494,7 +1642,7 @@ namespace
 
 						if (below > 0)
 						{
-							LogString(std::string("AvPx water taps: the ") + (drain ? "drain" : "source") + " at " + std::to_string((long long)tap.x) + ", " + std::to_string((long long)tap.y) + ", " + std::to_string((long long)tap.z)
+							CardSay(std::string("AvPx water taps: the ") + (drain ? "drain" : "source") + " at " + std::to_string((long long)tap.x) + ", " + std::to_string((long long)tap.y) + ", " + std::to_string((long long)tap.z)
 								+ ": " + std::to_string(below) + " of its " + std::to_string(laid[t].dry.size()) + " cells with no ground at or under it have a floor under the two the card holds (a third floor or lower), which the card's"
 								+ " two sheets leave out; with a sheet a floor (without -rendercardtwogrounds, on floors that fit the map) the tap's water lands on it when it lies at or under the tap");
 						}
@@ -1507,14 +1655,14 @@ namespace
 
 				for (AvPxWaterColumn::Sink const &sink : AvPxWaterColumn::Sinks())
 				{
-					LogString("AvPx water sink: over the drain at " + std::to_string((long long)sink.x) + ", " + std::to_string((long long)sink.y) + ", " + std::to_string((long long)sink.z) + ": its floor at y "
+					CardSay("AvPx water sink: over the drain at " + std::to_string((long long)sink.x) + ", " + std::to_string((long long)sink.y) + ", " + std::to_string((long long)sink.z) + ": its floor at y "
 						+ std::to_string((long long)sink.groundY) + ", " + std::to_string((long long)sink.radius) + " mm in radius; its funnel grows with the water that runs in to it, by the head of the water standing round it, whole at "
 						+ std::to_string(sink.litres) + " litres a second");
 				}
 
 				for (AvPxWaterColumn::Fall const &fall : AvPxWaterColumn::Falls())
 				{
-					LogString("AvPx water column: from the source at " + std::to_string((long long)fall.x) + ", " + std::to_string((long long)fall.y) + ", " + std::to_string((long long)fall.z) + " down to its floor at y "
+					CardSay("AvPx water column: from the source at " + std::to_string((long long)fall.x) + ", " + std::to_string((long long)fall.y) + ", " + std::to_string((long long)fall.z) + " down to its floor at y "
 						+ std::to_string((long long)fall.footY) + ": a fall of " + std::to_string((long long)(fall.footY - fall.y)) + " mm, " + std::to_string((long long)fall.radius) + " mm in radius at the mouth, leaving it at "
 						+ std::to_string((long long)AvPxWaterColumn::StartSpeed(fall.litres, fall.radius)) + " mm a second");
 				}
@@ -1556,12 +1704,12 @@ namespace
 				walkedLine += " " + std::to_string(walkedLips[w]) + " past " + std::to_string(w);
 			}
 
-			LogString(walkedLine + "; " + std::to_string(walkedLips[0]) + " to the cell beside");
-			LogString("AvPx build-up: the lips' falls: the longest " + std::to_string(longest) + " s (a drop of " + std::to_string(longestDrop) + " mm), "
+			CardSay(walkedLine + "; " + std::to_string(walkedLips[0]) + " to the cell beside");
+			CardSay("AvPx build-up: the lips' falls: the longest " + std::to_string(longest) + " s (a drop of " + std::to_string(longestDrop) + " mm), "
 				+ std::to_string(overTwo) + " of " + std::to_string(AvPxBuildUpLips.size()) + " over 2 s; their snow lands in the step it falls off (the water after its fall)");
 		}
 
-		LogString("AvPx build-up on the card: inputs made for a map of " + std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + " cells, "
+		CardSay("AvPx build-up on the card: inputs made for a map of " + std::to_string(card.cellsX) + " x " + std::to_string(card.cellsZ) + " cells, "
 			+ std::to_string(AvPxBuildUpLips.size()) + " lips (" + std::to_string(card.landingsDropped) + " past a low cell's three), "
 			+ std::to_string(card.addedPerStep) + " mm a step at share 1, version " + std::to_string(card.version));
 	}
@@ -1572,6 +1720,822 @@ bool &AvPxBuildUp_MapSumAsked()
 {
 	static bool asked = false;
 	return asked;
+}
+
+// THE WINDOW CHECK (avpx_weather_buildup.h): asked once for the run, by the game's launch word
+bool &AvPxBuildUp_WindowCheckAsked()
+{
+	static bool asked = false;
+	return asked;
+}
+
+// THE EDGES OF THE MAP FOUND, the whole make's (AvPxBuildUp_Make) and a window's of the map made again (AvPxBuildUp_RemakeWindow): moved here from
+// AvPxBuildUp_Make line for line, 2026-12-29. In: the level's faces the map was made from, each map's faces near a cell (allBuckets) and its cells whose sky
+// line found nothing (allNothingUnder). Out: AvPxBuildUpLips and links made afresh, and the edges with a wall under them and across two maps counted on
+static void FindTheEdges(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<std::vector<int> > > const &allBuckets,
+                         std::vector<std::vector<uint8_t> > const &allNothingUnder, int &flushLips, int &acrossLips)
+{
+	AvPxBuildUpLips.clear();
+	links.clear();
+
+	// THE NEIGHBOURS AND THE EDGES, over every map at once, so water crosses from one module's map to the next. For each open cell and each of its
+	// four sides, the neighbour is the cell beside it in its own map when that one is open; otherwise (past the map's border, or a cell the overlap
+	// rule gave to another room) it is the open cell of another map under the same point, the one whose ground is nearest this one's from a step
+	// above downwards (a higher one is that cell's own edge, found from its side). Within a step: water runs between them (in another map: a link,
+	// below). Lower by more: an EDGE. A short line across the step, from the low cell's middle toward the high one, just under the lip, says whether
+	// a wall stands right under it (the bridge) and where the lip really is
+	int const stepX[4] = { 1, -1, 0, 0 }, stepZ[4] = { 0, 0, 1, -1 };
+	long long mapReadsLeft = kMostMapReads;
+	std::set<std::pair<long long, long long> > linked;
+
+	for (size_t mi = 0; mi < AvPxBuildUpModules.size(); mi++)
+	{
+		AvPxBuildUpModule const &m = AvPxBuildUpModules[mi];
+
+		for (int cz = 0; cz < m.cellsZ; cz++)
+		{
+			for (int cx = 0; cx < m.cellsX; cx++)
+			{
+				size_t const high = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+				if (!m.open[high])
+				{
+					continue;
+				}
+
+				for (int d = 0; d < 4; d++)
+				{
+					int const nx = cx + stepX[d], nz = cz + stepZ[d];
+					int lowMap = -1;
+					size_t low = 0;
+
+					if (nx >= 0 && nz >= 0 && nx < m.cellsX && nz < m.cellsZ && m.open[(size_t)nz * (size_t)m.cellsX + (size_t)nx])
+					{
+						lowMap = (int)mi;
+						low = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
+					}
+					else
+					{
+						// another map's open cell under the neighbour's middle
+						double const px = m.originX + (nx + 0.5) * m.cellSize, pz = m.originZ + (nz + 0.5) * m.cellSize;
+						long long best = 0;
+
+						for (size_t mj = 0; mj < AvPxBuildUpModules.size() && mapReadsLeft > 0; mj++)
+						{
+							if (mj == mi)
+							{
+								continue;
+							}
+
+							mapReadsLeft--;
+							AvPxBuildUpModule const &o = AvPxBuildUpModules[mj];
+							int const ox = (int)std::floor((px - o.originX) / o.cellSize), oz = (int)std::floor((pz - o.originZ) / o.cellSize);
+
+							if (ox < 0 || oz < 0 || ox >= o.cellsX || oz >= o.cellsZ)
+							{
+								continue;
+							}
+
+							size_t const oc = (size_t)oz * (size_t)o.cellsX + (size_t)ox;
+							long long const lower = (long long)o.groundY[oc] - m.groundY[high];   // > 0: below this cell (y grows down)
+
+							if (!o.open[oc] || lower < -kAvPxBuildUpStep)
+							{
+								continue;
+							}
+
+							if (lowMap < 0 || std::llabs(lower) < std::llabs(best))
+							{
+								lowMap = (int)mj;
+								low = oc;
+								best = lower;
+							}
+						}
+					}
+
+					// PAST CLOSED CELLS (avpx_weather_buildup.h kAvPxLipReach): when the cell beside is closed only because its sky line found nothing (it fell past
+					// faces steep enough to be walls, as round a pillar whose sides flare out under its top), look on along the same way, past at most
+					// kAvPxLipReach such cells, for the first open cell. It is this cell's low side only if it lies kAvPxEdgeDropsFrom or more lower: the snow
+					// falls off the top over the flare and lands there. A cell closed for any other reason (a face in no weathered module), or the map's
+					// border, ends the look: nothing is ever looked through but empty sky
+					int walked = 0;
+					int lowX = nx, lowZ = nz;
+
+					if (lowMap < 0 && mi < allNothingUnder.size() && nx >= 0 && nz >= 0 && nx < m.cellsX && nz < m.cellsZ &&
+					    allNothingUnder[mi][(size_t)nz * (size_t)m.cellsX + (size_t)nx])
+					{
+						for (int s = 2; s <= kAvPxLipReach + 1; s++)
+						{
+							int const wx = cx + s * stepX[d], wz = cz + s * stepZ[d];
+
+							if (wx < 0 || wz < 0 || wx >= m.cellsX || wz >= m.cellsZ)
+							{
+								break;
+							}
+
+							size_t const wc = (size_t)wz * (size_t)m.cellsX + (size_t)wx;
+
+							if (m.open[wc])
+							{
+								if ((long long)m.groundY[wc] - (long long)m.groundY[high] >= (long long)kAvPxEdgeDropsFrom)
+								{
+									lowMap = (int)mi;
+									low = wc;
+									walked = s - 1;
+									lowX = wx;
+									lowZ = wz;
+								}
+
+								break;
+							}
+
+							if (!allNothingUnder[mi][wc])
+							{
+								break;   // closed for another reason: never looked through
+							}
+						}
+					}
+
+					if (lowMap < 0)
+					{
+						continue;
+					}
+
+					AvPxBuildUpModule const &lm = AvPxBuildUpModules[(size_t)lowMap];
+					long long const lower = (long long)lm.groundY[low] - m.groundY[high];
+
+					if (lower <= kAvPxBuildUpStep)
+					{
+						// within a step: in the same map the flow finds it; across maps it is a link, kept once for the pair
+						if (lowMap != (int)mi && lower >= -kAvPxBuildUpStep)
+						{
+							std::pair<long long, long long> const a((long long)mi << 32 | (long long)high, (long long)lowMap << 32 | (long long)low);
+							std::pair<long long, long long> const key = a.first < a.second ? a : std::make_pair(a.second, a.first);
+
+							if (linked.insert(key).second)
+							{
+								links.push_back({ (int)mi, (int)high, lowMap, (int)low });
+							}
+						}
+
+						continue;
+					}
+
+					if ((int)AvPxBuildUpLips.size() >= kAvPxBuildUpMostLips)
+					{
+						continue;
+					}
+
+					AvPxBuildUpLip lip;
+					lip.module = (int)mi;
+					lip.lowModule = lowMap;
+					lip.highCell = (int)high;
+					lip.lowCell = (int)low;
+					lip.nx = stepX[d] * 1000;
+					lip.nz = stepZ[d] * 1000;
+					lip.width = m.cellSize;
+					lip.y = m.groundY[high];
+					lip.footY = lm.groundY[low];
+					lip.walked = walked;
+					double const drop = (double)lip.footY - lip.y;
+					lip.fallSeconds = (float)std::sqrt(2.0 * drop / kGravity);
+					lip.litresPerSecond = 0.0f;
+					lip.flow = 0;
+					lip.snowClumpLitres = 0.0f;
+
+					// the shared side's middle, where the lip is if nothing stands under it
+					lip.x = (int)std::lround(m.originX + (cx + 0.5 + 0.5 * stepX[d]) * m.cellSize);
+					lip.z = (int)std::lround(m.originZ + (cz + 0.5 + 0.5 * stepZ[d]) * m.cellSize);
+					lip.flush = 0;
+
+					double const below = std::min(200.0, drop / 2.0);
+					double const start[3] = { m.originX + (lowX + 0.5) * m.cellSize, lip.y + below, m.originZ + (lowZ + 0.5) * m.cellSize };
+					double const way[3] = { (double)-stepX[d], 0.0, (double)-stepZ[d] };
+					double nearest = -1.0;
+					std::vector<int> const *near2[2] = { &allBuckets[(size_t)lowMap][low], &allBuckets[mi][high] };
+
+					for (std::vector<int> const *list : near2)
+					{
+						for (int k : *list)
+						{
+							AlienWaysPolygon const &p = polygons[(size_t)k];
+
+							if (std::fabs(p.up) > 0.5f)
+							{
+								continue;   // a floor or a ceiling: not a wall
+							}
+
+							double const t = LineMeets(p, start, way);
+
+							if (t >= 0.0 && t <= m.cellSize * (double)(walked + 1) && (nearest < 0.0 || t < nearest))
+							{
+								nearest = t;
+							}
+						}
+					}
+
+					if (nearest >= 0.0)
+					{
+						lip.flush = 1;
+						lip.x = (int)std::lround(start[0] + way[0] * nearest);
+						lip.z = (int)std::lround(start[2] + way[2] * nearest);
+						flushLips++;
+					}
+
+					if (lowMap != (int)mi)
+					{
+						acrossLips++;
+					}
+
+					AvPxBuildUpLips.push_back(lip);
+				}
+			}
+		}
+	}
+}
+
+bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3])
+{
+	auto const refuse = [](std::string const &why)
+	{
+		if (!windowRefusalSaid)
+		{
+			windowRefusalSaid = true;
+			LogString("AvPx water movers: a window of the map was not made again (" + why + "; said once)");
+		}
+
+		return false;
+	};
+	int64_t const started = Platform_Ticks();
+
+	if (!name || !place || AvPxBuildUpModules.size() != 1 || relief.size() != 1)
+	{
+		return refuse("no map made with its lists kept");
+	}
+
+	// THE LISTS IT READS BY A CELL'S NUMBER, each as long as the map has cells, checked before any is read (Tao 1): the buckets and the unevenness one a cell, the
+	// card's cells and its table four numbers a cell on every sheet
+	AvPxBuildUpModule const &m = AvPxBuildUpModules[0];
+	size_t const cells = (size_t)(m.cellsX > 0 ? m.cellsX : 0) * (size_t)(m.cellsZ > 0 ? m.cellsZ : 0);
+	AvPxBuildUpCard &card = AvPxBuildUpCardInputs;
+
+	if (cells == 0 || keptBuckets.size() != cells || relief[0].size() != cells || !CardListsWhole(card, m.cellsX, m.cellsZ, cells))
+	{
+		return refuse("the map's lists and the card's are not one size");
+	}
+
+	ListedMover *mover = nullptr;
+
+	for (ListedMover &listed : ListedMovers())
+	{
+		mover = (!mover && memcmp(listed.name, name, sizeof(listed.name)) == 0) ? &listed : mover;
+	}
+
+	int active = -1;
+
+	for (int i = 0; i < NumActiveStBlocks && mover && active < 0; i++)
+	{
+		STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
+		active = (sb && memcmp(sb->SBname, name, sizeof(mover->name)) == 0) ? i : active;
+	}
+
+	if (!mover || active < 0 || mover->count > keptPolygons.size() || mover->first > keptPolygons.size() - mover->count)
+	{
+		return refuse("no such mover listed, or it is gone");
+	}
+
+	// ITS FACES WHERE IT STANDS NOW, by the listing's own rules: as many as were listed, or the window is not made (a face lost past the world's range)
+	std::vector<AlienWaysPolygon> now;
+	AlienWaysLevelCounts counts = {};
+
+	if (!AlienWaysLevel_TrackObjectPolygons(active, place, &now, &counts) || now.size() != mover->count)
+	{
+		return refuse("its faces where it stands are not the ones listed");
+	}
+
+	// THE CELLS ITS OLD AND ITS NEW FACES COVER, seen from above (the buckets' own rule: water_map_near.h), and the window: those, one cell wider each way
+	long long wx0 = m.cellsX, wx1 = -1, wz0 = m.cellsZ, wz1 = -1;
+	std::vector<uint8_t> touched(cells, 0);
+	auto const cover = [&](AlienWaysPolygon const &p)
+	{
+		// (the buckets' own rule, water_map.cpp CellsNear: a face that is not drawn, or has too few or too many corners, is near no cell)
+		if (p.corners < 3 || p.corners > kAlienWaysMostCorners || p.invisible)
+		{
+			return;
+		}
+
+		int xLow = p.x[0], xHigh = p.x[0], zLow = p.z[0], zHigh = p.z[0];
+
+		for (int i = 1; i < p.corners; i++)
+		{
+			xLow = std::min(xLow, p.x[i]);
+			xHigh = std::max(xHigh, p.x[i]);
+			zLow = std::min(zLow, p.z[i]);
+			zHigh = std::max(zHigh, p.z[i]);
+		}
+
+		long long cx0 = 0, cx1 = -1, cz0 = 0, cz1 = -1;
+
+		if (AvPxMapNear_Cells(xLow, xHigh, zLow, zHigh, m.originX, m.originZ, m.cellSize, m.cellsX, m.cellsZ, &cx0, &cx1, &cz0, &cz1) > 0)
+		{
+			for (long long cz = cz0; cz <= cz1; cz++)
+			{
+				for (long long cx = cx0; cx <= cx1; cx++)
+				{
+					touched[(size_t)cz * (size_t)m.cellsX + (size_t)cx] = 1;
+				}
+			}
+
+			wx0 = std::min(wx0, cx0);
+			wx1 = std::max(wx1, cx1);
+			wz0 = std::min(wz0, cz0);
+			wz1 = std::max(wz1, cz1);
+		}
+	};
+
+	for (size_t i = 0; i < mover->count; i++)
+	{
+		cover(keptPolygons[mover->first + i]);
+		cover(now[i]);
+	}
+
+	// ITS FACES PUT AT THEIR NEW PLACE on the list, and every cell they covered or cover now told its faces near it again, in the list's order. What that
+	// changes is kept first, to put back if the map or the card's lists cannot be made from it: the faces as they were, and the buckets of the cells touched
+	int const first = (int)mover->first, last = (int)(mover->first + mover->count);
+	std::vector<AlienWaysPolygon> const facesBefore(keptPolygons.begin() + (std::ptrdiff_t)first, keptPolygons.begin() + (std::ptrdiff_t)last);
+	std::vector<std::pair<size_t, std::vector<int> > > bucketsBefore;
+
+	for (size_t i = 0; i < mover->count; i++)
+	{
+		keptPolygons[mover->first + i] = now[i];
+	}
+
+	for (size_t c = 0; c < touched.size(); c++)
+	{
+		if (!touched[c])
+		{
+			continue;
+		}
+
+		std::vector<int> &bucket = keptBuckets[c];
+		bucketsBefore.push_back(std::pair<size_t, std::vector<int> >(c, bucket));
+		bucket.erase(std::remove_if(bucket.begin(), bucket.end(), [first, last](int k) { return k >= first && k < last; }), bucket.end());
+		long long const cx = (long long)(c % (size_t)m.cellsX), cz = (long long)(c / (size_t)m.cellsX);
+
+		for (int k = first; k < last; k++)
+		{
+			AlienWaysPolygon const &p = keptPolygons[(size_t)k];
+
+			if (p.corners < 3 || p.corners > kAlienWaysMostCorners || p.invisible)
+			{
+				continue;
+			}
+
+			int xLow = p.x[0], xHigh = p.x[0], zLow = p.z[0], zHigh = p.z[0];
+
+			for (int i = 1; i < p.corners && i < kAlienWaysMostCorners; i++)
+			{
+				xLow = std::min(xLow, p.x[i]);
+				xHigh = std::max(xHigh, p.x[i]);
+				zLow = std::min(zLow, p.z[i]);
+				zHigh = std::max(zHigh, p.z[i]);
+			}
+
+			long long cx0 = 0, cx1 = -1, cz0 = 0, cz1 = -1;
+
+			if (AvPxMapNear_Cells(xLow, xHigh, zLow, zHigh, m.originX, m.originZ, m.cellSize, m.cellsX, m.cellsZ, &cx0, &cx1, &cz0, &cz1) > 0 && cx >= cx0 && cx <= cx1
+				&& cz >= cz0 && cz <= cz1)
+			{
+				bucket.push_back(k);
+			}
+		}
+
+		std::sort(bucket.begin(), bucket.end());
+	}
+
+	auto const putBack = [&]()
+	{
+		for (size_t i = 0; i < facesBefore.size(); i++)
+		{
+			keptPolygons[(size_t)first + i] = facesBefore[i];
+		}
+
+		for (std::pair<size_t, std::vector<int> > &kept : bucketsBefore)
+		{
+			keptBuckets[kept.first] = std::move(kept.second);
+		}
+	};
+
+	if (wx1 < wx0 || wz1 < wz0)
+	{
+		mover->place[0] = place[0];
+		mover->place[1] = place[1];
+		mover->place[2] = place[2];
+		return true;   // (it covers no cell of the map, before or now: nothing to make again)
+	}
+
+	// THE WINDOW MADE AGAIN (water_map.cpp), then the card's lists made again from it, quietly, the card's own state kept as it was
+	int const x0 = (int)std::max(0LL, wx0 - 1), z0 = (int)std::max(0LL, wz0 - 1), x1 = (int)std::min((long long)m.cellsX - 1, wx1 + 1), z1 = (int)std::min((long long)m.cellsZ - 1, wz1 + 1);
+	FloorsKept remade;
+
+	if (!WaterMap::RemakeWindow(keptPolygons, keptBuckets, x0, z0, x1, z1, first, last, keptFloorOf, relief[0], AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit, &remade))
+	{
+		putBack();
+		return refuse("the map's window could not be made again");
+	}
+
+	FloorsKept floorsBefore = std::move(floorsKept);
+	floorsKept = std::move(remade);
+
+	// THE EDGES FOUND AGAIN over the map as it is now, by the whole make's own search (FindTheEdges: the lips and the links), the ones found before kept to put
+	// back. The processor's water in the air over each lip (falling, a list a lip, which its step reads lip by lip) is made again as long as the lips, empty:
+	// on a level whose card is water, where a window is made, the processor puts nothing in the air
+	std::vector<AvPxBuildUpLip> lipsBefore;
+	std::vector<Link> linksBefore;
+	std::vector<std::deque<Falling> > fallingBefore;
+	bool const edgesFound = WaterMap::KeptNothingUnder().size() == cells;
+
+	lipsBefore.swap(AvPxBuildUpLips);
+	linksBefore.swap(links);
+	fallingBefore.swap(falling);
+
+	if (edgesFound)
+	{
+		std::vector<std::vector<std::vector<int> > > bucketsOfTheMap(1);
+		std::vector<std::vector<uint8_t> > const nothingOfTheMap(1, WaterMap::KeptNothingUnder());
+		int flushLips = 0, acrossLips = 0;
+
+		bucketsOfTheMap[0].swap(keptBuckets);
+		FindTheEdges(keptPolygons, bucketsOfTheMap, nothingOfTheMap, flushLips, acrossLips);
+		keptBuckets.swap(bucketsOfTheMap[0]);
+	}
+
+	falling.assign(AvPxBuildUpLips.size(), std::deque<Falling>());
+
+	// (the card's own state is the frame's, not the map's: its time, steps owed, presses and windows stay as they were, and its old lists are moved aside, not
+	// copied; MakeCardInputs reads only the card's number before it starts it again. What the lists were laid by is the new lists', as MakeCardInputs says it)
+	unsigned const version = card.version;
+	double const owed = cardOwed, time = cardTime;
+	bool const laid = cardLaidByFloors;
+	AvPxBuildUpCard old = std::move(card);
+
+	card = AvPxBuildUpCard();
+	card.version = version;
+	cardInputsQuiet = true;
+	MakeCardInputs();
+	cardInputsQuiet = false;
+
+	AvPxBuildUpCard lists = std::move(card);
+	card = std::move(old);
+	cardOwed = owed;
+	cardTime = time;
+
+	// (lists the card could not take, or not the map's size: the map, its floors and the list's faces put back as they were, and the card keeps what it has,
+	// and what it was laid by)
+	if (!edgesFound || !lists.made || !CardListsWhole(lists, m.cellsX, m.cellsZ, cells))
+	{
+		WaterMap::UndoWindow(keptFloorOf);
+		floorsKept = std::move(floorsBefore);
+		AvPxBuildUpLips.swap(lipsBefore);
+		links.swap(linksBefore);
+		falling.swap(fallingBefore);
+		cardLaidByFloors = laid;
+		putBack();
+		return refuse("the card's lists could not be made from the window");
+	}
+
+	WaterMap::KeepWindow();
+	mover->place[0] = place[0];
+	mover->place[1] = place[1];
+	mover->place[2] = place[2];
+
+	// WHAT CHANGED, as one window for the card: the cells where any list the card is sent differs, each with its list's flag (the parts, which the card's choice
+	// of ghosts reads, raise the cells'; a list of another length: every cell of it). The whole map when the sheets themselves changed, or what they are laid by
+	std::vector<unsigned> changed(cells, 0u);
+	bool const sameSheets = cardLaidByFloors == laid && lists.cells.size() == card.cells.size() && lists.next.size() == card.next.size() && lists.width.size() == card.width.size()
+		&& lists.taps.size() == card.taps.size() && lists.parts.size() == card.parts.size() && lists.widthLevel.size() == card.widthLevel.size();
+
+	SheetsChanged(lists.cells, card.cells, 4u, kAvPxCardWindowCells, &changed);
+	SheetsChanged(lists.parts, card.parts, 1u, kAvPxCardWindowCells, &changed);
+	SheetsChanged(lists.next, card.next, 4u, kAvPxCardWindowNext, &changed);
+	SheetsChanged(lists.width, card.width, 4u, kAvPxCardWindowWidth, &changed);
+	SheetsChanged(lists.widthLevel, card.widthLevel, 4u, kAvPxCardWindowWidth, &changed);
+	SheetsChanged(lists.taps, card.taps, 4u, kAvPxCardWindowTaps, &changed);
+	CellsChanged(lists.doors, card.doors, 1u, kAvPxCardWindowDoors, &changed);
+	CellsChanged(lists.doorUnder, card.doorUnder, 1u, kAvPxCardWindowDoors, &changed);
+	CellsChanged(lists.lips, card.lips, 4u, kAvPxCardWindowLips, &changed);
+
+	long long bx0 = m.cellsX, bx1 = -1, bz0 = m.cellsZ, bz1 = -1;
+	unsigned flags = 0;
+
+	for (size_t c = 0; c < cells; c++)
+	{
+		if (changed[c])
+		{
+			long long const cx = (long long)(c % (size_t)m.cellsX), cz = (long long)(c / (size_t)m.cellsX);
+
+			bx0 = std::min(bx0, cx);
+			bx1 = std::max(bx1, cx);
+			bz0 = std::min(bz0, cz);
+			bz1 = std::max(bz1, cz);
+			flags |= changed[c];
+		}
+	}
+
+	// WHERE A PLACE'S WATER GOES where a cell's places changed sheets (avpx_weather_buildup.h AvPxCardMove): to the place in its cell now holding its height, else
+	// the nearest over it there (a top come over it), else the nearest under it (a top gone from under it: the water falls), else the first place the table passed
+	// its water to that holds a ground now (its cell holds none: it goes the way it went). Only a place that holds a ground now is named; a place that finds none
+	// keeps its water where it was, and is counted
+	std::vector<AvPxCardMove> moves;
+	long long movedNowhere = 0;
+	long long mx0 = bx0, mx1 = bx1, mz0 = bz0, mz1 = bz1;   // (the window widened to hold every place a move names: the card sends a move only inside its windows)
+
+	if (sameSheets && bx1 >= bx0)
+	{
+		int const sheets = (int)card.cells.size();
+		long long const places = (long long)sheets * (long long)cells;
+		auto const holds = [&](long long p) { return p >= 0 && p < places && lists.cells[(size_t)(p / (long long)cells)][(size_t)(p % (long long)cells) * 4u] > 0.5f; };
+		auto const groundOf = [&](long long p) { return lists.cells[(size_t)(p / (long long)cells)][(size_t)(p % (long long)cells) * 4u + 3u]; };
+		double const pipe = AvPxCardMaterial_Numbers(cardMaterialKind).pipeLimit;
+		bool const tableKnown = card.next.size() == card.cells.size();
+
+		for (long long cz = bz0; cz <= bz1; cz++)
+		{
+			for (long long cx = bx0; cx <= bx1; cx++)
+			{
+				size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+				for (int s = 0; s < sheets; s++)
+				{
+					if (!(card.cells[(size_t)s][c * 4u] > 0.5f))
+					{
+						continue;
+					}
+
+					float const y = card.cells[(size_t)s][c * 4u + 3u];
+					int same = -1, over = -1, under = -1;
+
+					for (int t2 = 0; t2 < sheets; t2++)
+					{
+						if (!(lists.cells[(size_t)t2][c * 4u] > 0.5f))
+						{
+							continue;
+						}
+
+						float const y2 = lists.cells[(size_t)t2][c * 4u + 3u];
+
+						same = (same < 0 && std::fabs(y2 - y) <= 2.0f) ? t2 : same;
+						over = (y2 < y && (over < 0 || y2 > lists.cells[(size_t)over][c * 4u + 3u])) ? t2 : over;
+						under = (y2 > y && (under < 0 || y2 < lists.cells[(size_t)under][c * 4u + 3u])) ? t2 : under;
+					}
+
+					int const inCell = same >= 0 ? same : (over >= 0 ? over : under);
+					long long const from = (long long)s * (long long)cells + (long long)c;
+					long long to = inCell >= 0 ? (long long)inCell * (long long)cells + (long long)c : -1;
+
+					for (int side = 0; to < 0 && tableKnown && side < 4; side++)
+					{
+						float const way = card.next[(size_t)s][c * 4u + (size_t)side];
+						long long const p = (way >= 0.0f && way < (float)places) ? (long long)way : -1;
+
+						to = (holds(p) && IsRealNumber(groundOf(p)) && std::fabs((double)groundOf(p) - (double)y) <= pipe) ? p : to;   // (the same floor the table meant: a place's number may name another one now)
+					}
+
+					movedNowhere += to < 0 ? 1 : 0;
+
+					if (to >= 0 && to != from)
+					{
+						AvPxCardMove move;
+						long long const toCell = to % (long long)cells;
+
+						move.from = AvPxTall_NameOfPlace(m.cellsX, m.cellsZ, sheets, from);
+						move.to = AvPxTall_NameOfPlace(m.cellsX, m.cellsZ, sheets, to);
+						moves.push_back(move);
+						mx0 = std::min(mx0, toCell % (long long)m.cellsX);
+						mx1 = std::max(mx1, toCell % (long long)m.cellsX);
+						mz0 = std::min(mz0, toCell / (long long)m.cellsX);
+						mz1 = std::max(mz1, toCell / (long long)m.cellsX);
+					}
+				}
+			}
+		}
+	}
+
+	bx0 = mx0;
+	bx1 = mx1;
+	bz0 = mz0;
+	bz1 = mz1;
+
+	// the new lists, and the window that says where
+	card.cells = std::move(lists.cells);
+	card.next = std::move(lists.next);
+	card.width = std::move(lists.width);
+	card.widthLevel = std::move(lists.widthLevel);
+	card.parts = std::move(lists.parts);
+	card.doors = std::move(lists.doors);
+	card.doorUnder = std::move(lists.doorUnder);
+	card.taps = std::move(lists.taps);
+	card.lips = std::move(lists.lips);
+
+	if (!sameSheets || (bx1 >= bx0 && card.windows.size() >= (size_t)kAvPxCardMostWindows))
+	{
+		AvPxCardWindow whole;
+		whole.x0 = 0;
+		whole.z0 = 0;
+		whole.x1 = m.cellsX - 1;
+		whole.z1 = m.cellsZ - 1;
+		whole.lists = kAvPxCardWindowCells | kAvPxCardWindowNext | kAvPxCardWindowWidth | kAvPxCardWindowDoors | kAvPxCardWindowTaps | kAvPxCardWindowLips;
+		card.windows.assign(1u, whole);
+	}
+	else if (bx1 >= bx0)
+	{
+		AvPxCardWindow window;
+		window.x0 = (int)bx0;
+		window.z0 = (int)bz0;
+		window.x1 = (int)bx1;
+		window.z1 = (int)bz1;
+		window.lists = flags;
+		card.windows.push_back(window);
+	}
+
+	card.moves.insert(card.moves.end(), moves.begin(), moves.end());
+	lastWindow.ms = 1000.0 * (double)(Platform_Ticks() - started) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
+	lastWindow.moves = (long long)moves.size();
+	lastWindow.movedNowhere = movedNowhere;
+	return true;
+}
+
+namespace
+{
+	// HOW MANY NUMBERS OF TWO LISTS DIFFER (the window check), by their bytes, stride numbers a cell; a list of another length counts whole. The first that differs
+	// is said in *first, by its list, sheet, cell and number
+	template <typename T>
+	long long ListApart(std::vector<T> const &x, std::vector<T> const &y, size_t stride, int cellsX, char const *what, size_t sheet, std::string *first)
+	{
+		if (x.size() != y.size())
+		{
+			*first = first->empty() ? std::string(what) + " of sheet " + std::to_string(sheet) + ": not the same length" : *first;
+			return (long long)std::max(x.size(), y.size()) + 1;
+		}
+
+		long long count = 0;
+
+		for (size_t i = 0; i < x.size(); i++)
+		{
+			if (memcmp(&x[i], &y[i], sizeof(T)) != 0)
+			{
+				count++;
+
+				if (first->empty() && cellsX > 0)
+				{
+					size_t const c = i / stride;
+					*first = std::string(what) + " of sheet " + std::to_string(sheet) + " at cell " + std::to_string((long long)(c % (size_t)cellsX)) + ", "
+						+ std::to_string((long long)(c / (size_t)cellsX)) + ", number " + std::to_string(i % stride) + ": " + std::to_string((double)x[i]) + " against "
+						+ std::to_string((double)y[i]);
+				}
+			}
+		}
+
+		return count;
+	}
+
+	template <typename T>
+	long long SheetsApart(std::vector<std::vector<T> > const &x, std::vector<std::vector<T> > const &y, size_t stride, int cellsX, char const *what, std::string *first)
+	{
+		std::vector<T> const none;
+		long long count = 0;
+
+		for (size_t s = 0; s < std::max(x.size(), y.size()); s++)
+		{
+			count += ListApart(s < x.size() ? x[s] : none, s < y.size() ? y[s] : none, stride, cellsX, what, s, first);
+		}
+
+		return count;
+	}
+
+	// two cards' lists held number by number: every list the card is sent, and the parts
+	long long CardApart(AvPxBuildUpCard const &a, AvPxBuildUpCard const &b, std::string *first)
+	{
+		int const cellsX = a.cellsX;
+
+		return SheetsApart(a.cells, b.cells, 4u, cellsX, "cells", first) + SheetsApart(a.next, b.next, 4u, cellsX, "the table", first)
+			+ SheetsApart(a.width, b.width, 4u, cellsX, "the widths", first) + SheetsApart(a.widthLevel, b.widthLevel, 4u, cellsX, "the widths with no mover", first)
+			+ SheetsApart(a.parts, b.parts, 1u, cellsX, "the parts", first)
+			+ SheetsApart(a.taps, b.taps, 4u, cellsX, "the taps", first) + ListApart(a.doors, b.doors, 1u, cellsX, "the doors", 0u, first)
+			+ ListApart(a.doorUnder, b.doorUnder, 1u, cellsX, "the doors' under", 0u, first) + ListApart(a.lips, b.lips, 4u, cellsX, "the lips", 0u, first);
+	}
+
+	// the changes from a to b that no window of b's names: a cell whose list changed, outside every window that names that list
+	long long ChangesNoWindowNames(AvPxBuildUpCard const &a, AvPxBuildUpCard const &b)
+	{
+		size_t const cells = (size_t)(b.cellsX > 0 ? b.cellsX : 0) * (size_t)(b.cellsZ > 0 ? b.cellsZ : 0);
+		std::vector<unsigned> changed(cells, 0u);
+
+		SheetsChanged(a.cells, b.cells, 4u, kAvPxCardWindowCells, &changed);
+		SheetsChanged(a.parts, b.parts, 1u, kAvPxCardWindowCells, &changed);
+		SheetsChanged(a.next, b.next, 4u, kAvPxCardWindowNext, &changed);
+		SheetsChanged(a.width, b.width, 4u, kAvPxCardWindowWidth, &changed);
+		SheetsChanged(a.widthLevel, b.widthLevel, 4u, kAvPxCardWindowWidth, &changed);
+		SheetsChanged(a.taps, b.taps, 4u, kAvPxCardWindowTaps, &changed);
+		CellsChanged(a.doors, b.doors, 1u, kAvPxCardWindowDoors, &changed);
+		CellsChanged(a.doorUnder, b.doorUnder, 1u, kAvPxCardWindowDoors, &changed);
+		CellsChanged(a.lips, b.lips, 4u, kAvPxCardWindowLips, &changed);
+
+		long long missed = 0;
+
+		for (size_t c = 0; c < cells; c++)
+		{
+			int const cx = (int)(c % (size_t)b.cellsX), cz = (int)(c / (size_t)b.cellsX);
+			unsigned named = 0;
+
+			for (AvPxCardWindow const &w : b.windows)
+			{
+				named |= (cx >= w.x0 && cx <= w.x1 && cz >= w.z0 && cz <= w.z1) ? w.lists : 0u;
+			}
+
+			missed += (changed[c] & ~named) != 0 ? 1 : 0;
+		}
+
+		return missed;
+	}
+}
+
+void AvPxBuildUp_CheckWindow()
+{
+	if (!AvPxBuildUp_WindowCheckAsked() || !waterMaterial)
+	{
+		return;
+	}
+
+	std::vector<ListedMover> const movers = ListedMovers();
+	int checked = 0;
+
+	for (ListedMover const &mover : movers)
+	{
+		// its track's far end: the last section's pivot at its end, and the object's offset from it (a turn on the way is not followed: the check holds two makes
+		// of the one list against each other, whatever the place)
+		STRATEGYBLOCK const *object = nullptr;
+
+		for (int i = 0; i < NumActiveStBlocks && !object; i++)
+		{
+			STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
+			object = (sb && sb->I_SBtype == I_BehaviourTrackObject && memcmp(sb->SBname, mover.name, sizeof(mover.name)) == 0) ? sb : nullptr;
+		}
+
+		TRACK_OBJECT_BEHAV_BLOCK const *const block = object ? (TRACK_OBJECT_BEHAV_BLOCK const *)object->SBdataptr : nullptr;
+		TRACK_CONTROLLER const *const track = block ? block->to_track : nullptr;
+
+		if (!track || track->num_sections < 1 || !track->sections || checked >= 4)
+		{
+			continue;
+		}
+
+		TRACK_SECTION_DATA const &last = track->sections[track->num_sections - 1];
+		int const farEnd[3] = { last.pivot_start.vx + last.pivot_travel.vx + last.object_offset.vx, last.pivot_start.vy + last.pivot_travel.vy + last.object_offset.vy,
+			last.pivot_start.vz + last.pivot_travel.vz + last.object_offset.vz };
+
+		// THE WHOLE MAP with the mover at its far end
+		MoverPlacesAsked().clear();
+		MoverPlacesAsked().push_back({ std::string(mover.name, sizeof(mover.name)), { farEnd[0], farEnd[1], farEnd[2] } });
+		AvPxBuildUp_Make();
+		AvPxBuildUpCard const whole = AvPxBuildUpCardInputs;
+
+		// THE MAP as the level starts, then made again over the window with the mover at its far end: every list held against the whole map's, and every change
+		// from the start inside a window that names its list
+		MoverPlacesAsked().clear();
+		AvPxBuildUp_Make();
+		AvPxBuildUpCard const start = AvPxBuildUpCardInputs;
+		bool const remade = AvPxBuildUp_RemakeWindow(mover.name, farEnd);
+		LastWindow const made = lastWindow;
+		AvPxBuildUpCard const windowed = AvPxBuildUpCardInputs;
+		std::string firstApart, firstChanged;
+		long long const apartCount = CardApart(whole, windowed, &firstApart);
+		long long const changedFromStart = CardApart(start, windowed, &firstChanged);
+		long long const notNamed = ChangesNoWindowNames(start, windowed);
+		size_t const windows = windowed.windows.size();
+
+		// AN UNCHANGED LIST made again over a window: nothing may change
+		AvPxBuildUp_Make();
+		AvPxBuildUpCard const again = AvPxBuildUpCardInputs;
+		bool const remadeSame = AvPxBuildUp_RemakeWindow(mover.name, mover.place);
+		std::string firstUnchanged;
+		long long const unchangedApart = CardApart(again, AvPxBuildUpCardInputs, &firstUnchanged);
+		bool const agrees = apartCount == 0 && unchangedApart == 0 && notNamed == 0 && remade && remadeSame;
+
+		LogString("AvPx water movers, the window check: the track object " + NameInHex(mover.name) + " from " + std::to_string(mover.place[0]) + " " + std::to_string(mover.place[1]) + " "
+			+ std::to_string(mover.place[2]) + " to its track's far end " + std::to_string(farEnd[0]) + " " + std::to_string(farEnd[1]) + " " + std::to_string(farEnd[2]) + ": the window "
+			+ (remade ? "made" : "NOT made") + " in " + std::to_string(made.ms) + " ms, " + std::to_string(changedFromStart) + " numbers of the card's lists changed from the start ("
+			+ std::to_string(windows) + " windows, " + std::to_string(notNamed) + " changed cells no window names with their list; " + std::to_string(made.moves) + " places' water moved, "
+			+ std::to_string(made.movedNowhere) + " with no place to go); against the whole map made with it there " + std::to_string(apartCount) + " apart"
+			+ (firstApart.empty() ? std::string() : " (the first: " + firstApart + ")") + "; an unchanged list made again over its window " + (remadeSame ? "made" : "NOT made") + ", "
+			+ std::to_string(unchangedApart) + " apart" + (firstUnchanged.empty() ? std::string() : " (the first: " + firstUnchanged + ")") + (agrees ? ": AGREES" : ": DOES NOT AGREE"));
+		checked++;
+	}
+
+	// the map as the level starts, whatever the check did
+	MoverPlacesAsked().clear();
+	AvPxBuildUp_Make();
+	LogString("AvPx water movers, the window check: " + std::to_string(checked) + " of " + std::to_string(movers.size()) + " listed track objects checked (those with a track, at most 4)");
 }
 
 namespace
@@ -1806,6 +2770,10 @@ long long AvPxBuildUp_LetGo()
 	AvPxLetGoOf(relief);
 	underCover = UnderCoverKept();
 	floorsKept = FloorsKept();
+	keptFloorOf.clear();   // (a map's clear gives its memory back)
+	bytes += AvPxLetGoOf(ListedMovers()) + WaterMap::LetGo();   // and the movers listed, and the making a window takes its cells from (water_map.h)
+	lastWindow = LastWindow();
+	windowRefusalSaid = false;
 	AvPxLetGoOf(snowDepth);
 	AvPxLetGoOf(falling);
 	AvPxBuildUpTime = 0.0;
@@ -1950,6 +2918,103 @@ void AvPxBuildUp_Make()
 		polygons = shutLevel;
 	}
 
+	// THE MOVERS ARE FACES OF THE LEVEL (2026-12-29; avpx_weather_buildup.h): every track object's shape, where the game has it now (or where the window check
+	// asks it to stand), read by the level listing's own rules (alien_ways_level.h AlienWaysLevel_TrackObjectPolygons) and put on the same list, so the water's
+	// map takes it as any still face: a floor where it lies, a wall where it stands. Each one's polygons are kept by their place on the list, so the map can be
+	// made again over the cells it covers when it moves. They count against the most the level's listing takes (kAlienWaysMostListed) with the level's own: a
+	// mover past it is refused whole, counted and said. With water only: snow's map is as it was
+	size_t const levelFaces = polygons.size();   // (the level's own faces: the movers' are put after them, below)
+	ListedMovers().clear();
+	long long trackLeastY = 1, trackMostY = 0;   // the heights the listed movers' tracks take them to (least over most: none)
+
+	if (waterMaterial && doorsShut)
+	{
+		AlienWaysLevelCounts moverCounts = {};
+		long long refused = 0, faces = 0;
+		int tracksPastRanged = 0;
+
+		for (int i = 0; i < NumActiveStBlocks; i++)
+		{
+			STRATEGYBLOCK const *const object = ActiveStBlockList[i];
+
+			if (!object || object->I_SBtype != I_BehaviourTrackObject || !object->DynPtr)
+			{
+				continue;
+			}
+
+			int asked[3] = { 0, 0, 0 };
+			bool const isAsked = MoverPlaceAsked(object->SBname, asked);
+			std::vector<AlienWaysPolygon> own;
+
+			if (!AlienWaysLevel_TrackObjectPolygons(i, isAsked ? asked : nullptr, &own, &moverCounts))
+			{
+				continue;
+			}
+
+			if (polygons.size() + own.size() > (size_t)kAlienWaysMostListed)
+			{
+				refused++;
+				continue;
+			}
+
+			// (and where its track takes it: its faces at each section's two ends widen the level's heights, so a floor it takes on its way is a height the card's
+			// range holds; a turn on the way is not followed, and a track past kAvPxMoverMostSectionsRanged sections is ranged over those and counted)
+			TRACK_OBJECT_BEHAV_BLOCK const *const block = (TRACK_OBJECT_BEHAV_BLOCK const *)object->SBdataptr;
+			TRACK_CONTROLLER const *const track = block ? block->to_track : nullptr;
+			int const sections = (track && track->sections && track->num_sections > 0) ? std::min(track->num_sections, kAvPxMoverMostSectionsRanged) : 0;
+
+			tracksPastRanged += (track && track->num_sections > kAvPxMoverMostSectionsRanged) ? 1 : 0;
+
+			for (int s = 0; s < sections; s++)
+			{
+				TRACK_SECTION_DATA const &section = track->sections[s];
+
+				for (int end = 0; end < 2; end++)
+				{
+					int const at[3] = { section.pivot_start.vx + (end ? section.pivot_travel.vx : 0) + section.object_offset.vx,
+						section.pivot_start.vy + (end ? section.pivot_travel.vy : 0) + section.object_offset.vy,
+						section.pivot_start.vz + (end ? section.pivot_travel.vz : 0) + section.object_offset.vz };
+					std::vector<AlienWaysPolygon> there;
+					AlienWaysLevelCounts thereCounts = {};
+
+					if (!AlienWaysLevel_TrackObjectPolygons(i, at, &there, &thereCounts))
+					{
+						continue;
+					}
+
+					for (AlienWaysPolygon const &p : there)
+					{
+						for (int k = 0; k < p.corners && k < kAlienWaysMostCorners; k++)
+						{
+							bool const firstHeight = trackLeastY > trackMostY;
+
+							trackLeastY = firstHeight ? p.y[k] : std::min<long long>(trackLeastY, p.y[k]);
+							trackMostY = firstHeight ? p.y[k] : std::max<long long>(trackMostY, p.y[k]);
+						}
+					}
+				}
+			}
+
+			ListedMover listed;
+			memcpy(listed.name, object->SBname, sizeof(listed.name));
+			listed.first = polygons.size();
+			listed.count = own.size();
+			listed.place[0] = isAsked ? asked[0] : object->DynPtr->Position.vx;
+			listed.place[1] = isAsked ? asked[1] : object->DynPtr->Position.vy;
+			listed.place[2] = isAsked ? asked[2] : object->DynPtr->Position.vz;
+			polygons.insert(polygons.end(), own.begin(), own.end());
+			ListedMovers().push_back(listed);
+			faces += (long long)own.size();
+		}
+
+		LogString("AvPx water movers: " + std::to_string(ListedMovers().size()) + " track objects on the water's list of the level's faces, " + std::to_string(faces)
+			+ " faces (left out: " + std::to_string(moverCounts.badCorner) + " with a corner past their shape's points, " + std::to_string(moverCounts.farCorner)
+			+ " with a corner past the world, " + std::to_string(moverCounts.noEnd) + " with no end within their record, " + std::to_string(moverCounts.tooFewCorners + moverCounts.tooManyCorners)
+			+ " with too few or too many corners); " + std::to_string(refused) + " refused whole, past the " + std::to_string(kAlienWaysMostListed) + " faces a level's list takes; "
+			+ (trackLeastY > trackMostY ? std::string("no track's heights") : "their tracks' heights " + std::to_string(trackLeastY) + " to " + std::to_string(trackMostY)) + " in the card's range"
+			+ (tracksPastRanged > 0 ? " (" + std::to_string(tracksPastRanged) + " tracks ranged over their first " + std::to_string(kAvPxMoverMostSectionsRanged) + " sections only)" : std::string()));
+	}
+
 	long long doorFacesListed = 0;
 
 	// (and the level's own lowest and highest corner, for the card: every ground the map finds lies on one of these polygons)
@@ -1969,6 +3034,12 @@ void AvPxBuildUp_Make()
 		}
 	}
 
+	if (trackLeastY <= trackMostY && levelLeastY <= levelMostY)
+	{
+		levelLeastY = std::min(levelLeastY, trackLeastY);
+		levelMostY = std::max(levelMostY, trackMostY);
+	}
+
 	long long totalOpen = 0, leftToAnother = 0;
 	int flushLips = 0, pastCap = 0, acrossLips = 0;
 	long long noFloorNothing = 0, noFloorMissed = 0, throughCracks = 0;
@@ -1984,6 +3055,7 @@ void AvPxBuildUp_Make()
 
 	made.waterMaterial = waterMaterial;
 	made.cardMaterialKind = cardMaterialKind;
+	made.levelFaces = levelFaces;
 
 	if (!MakeTheMap(polygons, doorsShut, doorFacesListed, totalOpen, leftToAnother, noFloorNothing, floorsFromBelow, lidsPassed, steepCells, floorOf, allBuckets, allNothingUnder,
 	                &made))
@@ -2922,220 +3994,8 @@ void AvPxBuildUp_Make()
 	snowCap.push_back(std::move(cap));
 
 
-	// THE NEIGHBOURS AND THE EDGES, over every map at once, so water crosses from one module's map to the next. For each open cell and each of its
-	// four sides, the neighbour is the cell beside it in its own map when that one is open; otherwise (past the map's border, or a cell the overlap
-	// rule gave to another room) it is the open cell of another map under the same point, the one whose ground is nearest this one's from a step
-	// above downwards (a higher one is that cell's own edge, found from its side). Within a step: water runs between them (in another map: a link,
-	// below). Lower by more: an EDGE. A short line across the step, from the low cell's middle toward the high one, just under the lip, says whether
-	// a wall stands right under it (the bridge) and where the lip really is
-	int const stepX[4] = { 1, -1, 0, 0 }, stepZ[4] = { 0, 0, 1, -1 };
-	long long mapReadsLeft = kMostMapReads;
-	std::set<std::pair<long long, long long> > linked;
-
-	for (size_t mi = 0; mi < AvPxBuildUpModules.size(); mi++)
-	{
-		AvPxBuildUpModule const &m = AvPxBuildUpModules[mi];
-
-		for (int cz = 0; cz < m.cellsZ; cz++)
-		{
-			for (int cx = 0; cx < m.cellsX; cx++)
-			{
-				size_t const high = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
-
-				if (!m.open[high])
-				{
-					continue;
-				}
-
-				for (int d = 0; d < 4; d++)
-				{
-					int const nx = cx + stepX[d], nz = cz + stepZ[d];
-					int lowMap = -1;
-					size_t low = 0;
-
-					if (nx >= 0 && nz >= 0 && nx < m.cellsX && nz < m.cellsZ && m.open[(size_t)nz * (size_t)m.cellsX + (size_t)nx])
-					{
-						lowMap = (int)mi;
-						low = (size_t)nz * (size_t)m.cellsX + (size_t)nx;
-					}
-					else
-					{
-						// another map's open cell under the neighbour's middle
-						double const px = m.originX + (nx + 0.5) * m.cellSize, pz = m.originZ + (nz + 0.5) * m.cellSize;
-						long long best = 0;
-
-						for (size_t mj = 0; mj < AvPxBuildUpModules.size() && mapReadsLeft > 0; mj++)
-						{
-							if (mj == mi)
-							{
-								continue;
-							}
-
-							mapReadsLeft--;
-							AvPxBuildUpModule const &o = AvPxBuildUpModules[mj];
-							int const ox = (int)std::floor((px - o.originX) / o.cellSize), oz = (int)std::floor((pz - o.originZ) / o.cellSize);
-
-							if (ox < 0 || oz < 0 || ox >= o.cellsX || oz >= o.cellsZ)
-							{
-								continue;
-							}
-
-							size_t const oc = (size_t)oz * (size_t)o.cellsX + (size_t)ox;
-							long long const lower = (long long)o.groundY[oc] - m.groundY[high];   // > 0: below this cell (y grows down)
-
-							if (!o.open[oc] || lower < -kAvPxBuildUpStep)
-							{
-								continue;
-							}
-
-							if (lowMap < 0 || std::llabs(lower) < std::llabs(best))
-							{
-								lowMap = (int)mj;
-								low = oc;
-								best = lower;
-							}
-						}
-					}
-
-					// PAST CLOSED CELLS (avpx_weather_buildup.h kAvPxLipReach): when the cell beside is closed only because its sky line found nothing (it fell past
-					// faces steep enough to be walls, as round a pillar whose sides flare out under its top), look on along the same way, past at most
-					// kAvPxLipReach such cells, for the first open cell. It is this cell's low side only if it lies kAvPxEdgeDropsFrom or more lower: the snow
-					// falls off the top over the flare and lands there. A cell closed for any other reason (a face in no weathered module), or the map's
-					// border, ends the look: nothing is ever looked through but empty sky
-					int walked = 0;
-					int lowX = nx, lowZ = nz;
-
-					if (lowMap < 0 && mi < allNothingUnder.size() && nx >= 0 && nz >= 0 && nx < m.cellsX && nz < m.cellsZ &&
-					    allNothingUnder[mi][(size_t)nz * (size_t)m.cellsX + (size_t)nx])
-					{
-						for (int s = 2; s <= kAvPxLipReach + 1; s++)
-						{
-							int const wx = cx + s * stepX[d], wz = cz + s * stepZ[d];
-
-							if (wx < 0 || wz < 0 || wx >= m.cellsX || wz >= m.cellsZ)
-							{
-								break;
-							}
-
-							size_t const wc = (size_t)wz * (size_t)m.cellsX + (size_t)wx;
-
-							if (m.open[wc])
-							{
-								if ((long long)m.groundY[wc] - (long long)m.groundY[high] >= (long long)kAvPxEdgeDropsFrom)
-								{
-									lowMap = (int)mi;
-									low = wc;
-									walked = s - 1;
-									lowX = wx;
-									lowZ = wz;
-								}
-
-								break;
-							}
-
-							if (!allNothingUnder[mi][wc])
-							{
-								break;   // closed for another reason: never looked through
-							}
-						}
-					}
-
-					if (lowMap < 0)
-					{
-						continue;
-					}
-
-					AvPxBuildUpModule const &lm = AvPxBuildUpModules[(size_t)lowMap];
-					long long const lower = (long long)lm.groundY[low] - m.groundY[high];
-
-					if (lower <= kAvPxBuildUpStep)
-					{
-						// within a step: in the same map the flow finds it; across maps it is a link, kept once for the pair
-						if (lowMap != (int)mi && lower >= -kAvPxBuildUpStep)
-						{
-							std::pair<long long, long long> const a((long long)mi << 32 | (long long)high, (long long)lowMap << 32 | (long long)low);
-							std::pair<long long, long long> const key = a.first < a.second ? a : std::make_pair(a.second, a.first);
-
-							if (linked.insert(key).second)
-							{
-								links.push_back({ (int)mi, (int)high, lowMap, (int)low });
-							}
-						}
-
-						continue;
-					}
-
-					if ((int)AvPxBuildUpLips.size() >= kAvPxBuildUpMostLips)
-					{
-						continue;
-					}
-
-					AvPxBuildUpLip lip;
-					lip.module = (int)mi;
-					lip.lowModule = lowMap;
-					lip.highCell = (int)high;
-					lip.lowCell = (int)low;
-					lip.nx = stepX[d] * 1000;
-					lip.nz = stepZ[d] * 1000;
-					lip.width = m.cellSize;
-					lip.y = m.groundY[high];
-					lip.footY = lm.groundY[low];
-					lip.walked = walked;
-					double const drop = (double)lip.footY - lip.y;
-					lip.fallSeconds = (float)std::sqrt(2.0 * drop / kGravity);
-					lip.litresPerSecond = 0.0f;
-					lip.flow = 0;
-					lip.snowClumpLitres = 0.0f;
-
-					// the shared side's middle, where the lip is if nothing stands under it
-					lip.x = (int)std::lround(m.originX + (cx + 0.5 + 0.5 * stepX[d]) * m.cellSize);
-					lip.z = (int)std::lround(m.originZ + (cz + 0.5 + 0.5 * stepZ[d]) * m.cellSize);
-					lip.flush = 0;
-
-					double const below = std::min(200.0, drop / 2.0);
-					double const start[3] = { m.originX + (lowX + 0.5) * m.cellSize, lip.y + below, m.originZ + (lowZ + 0.5) * m.cellSize };
-					double const way[3] = { (double)-stepX[d], 0.0, (double)-stepZ[d] };
-					double nearest = -1.0;
-					std::vector<int> const *near2[2] = { &allBuckets[(size_t)lowMap][low], &allBuckets[mi][high] };
-
-					for (std::vector<int> const *list : near2)
-					{
-						for (int k : *list)
-						{
-							AlienWaysPolygon const &p = polygons[(size_t)k];
-
-							if (std::fabs(p.up) > 0.5f)
-							{
-								continue;   // a floor or a ceiling: not a wall
-							}
-
-							double const t = LineMeets(p, start, way);
-
-							if (t >= 0.0 && t <= m.cellSize * (double)(walked + 1) && (nearest < 0.0 || t < nearest))
-							{
-								nearest = t;
-							}
-						}
-					}
-
-					if (nearest >= 0.0)
-					{
-						lip.flush = 1;
-						lip.x = (int)std::lround(start[0] + way[0] * nearest);
-						lip.z = (int)std::lround(start[2] + way[2] * nearest);
-						flushLips++;
-					}
-
-					if (lowMap != (int)mi)
-					{
-						acrossLips++;
-					}
-
-					AvPxBuildUpLips.push_back(lip);
-				}
-			}
-		}
-	}
+	// THE NEIGHBOURS AND THE EDGES, over every map at once: FindTheEdges (above AvPxBuildUp_RemakeWindow, which finds them again for a window of the map)
+	FindTheEdges(polygons, allBuckets, allNothingUnder, flushLips, acrossLips);
 
 	// THE WALLS UNDER A LIP: an edge whose high side lies at a wall's top (within 15 cm), whose lip is within 1.2 m out from the wall's face (flush with
 	// it, or a ledge reaching out over it) and along its width. Snow builds under such a lip (the side snow's band below the wall's top)
@@ -3599,6 +4459,7 @@ void AvPxBuildUp_Make()
 	{
 		keptPolygons = std::move(polygons);
 		keptBuckets = std::move(allBuckets[0]);
+		keptFloorOf = floorOf;
 		keptGround = { &keptPolygons, &keptBuckets, (double)originX, (double)originZ, (double)cell, cellsX, cellsZ, AvPxRainSkyKnown ? (double)AvPxRainSky : (double)yLow, (double)yHigh };
 	}
 }
@@ -3707,14 +4568,15 @@ bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)
 	size_t const cells = (size_t)(card.cellsX > 0 ? card.cellsX : 0) * (size_t)(card.cellsZ > 0 ? card.cellsZ : 0);
 
 	if (cells < 1 || card.cells.empty() || card.cells.size() > 8u || (!card.next.empty() && card.next.size() != card.cells.size()) || card.lips.size() != cells * 4u
-		|| (!card.width.empty() && card.width.size() != card.next.size()))
+		|| (!card.width.empty() && card.width.size() != card.next.size()) || (!card.widthLevel.empty() && card.widthLevel.size() != card.next.size()))
 	{
 		return false;
 	}
 
 	for (size_t s = 0; s < card.cells.size(); s++)
 	{
-		if (card.cells[s].size() != cells * 4u || (!card.next.empty() && card.next[s].size() != cells * 4u) || (!card.width.empty() && card.width[s].size() != cells * 4u))
+		if (card.cells[s].size() != cells * 4u || (!card.next.empty() && card.next[s].size() != cells * 4u) || (!card.width.empty() && card.width[s].size() != cells * 4u)
+			|| (!card.widthLevel.empty() && card.widthLevel[s].size() != cells * 4u))
 		{
 			return false;
 		}
@@ -3989,7 +4851,7 @@ static void StepNow(double seconds)
 		}
 
 		// OVER THE EDGES: water goes over each lip and lands on the low cell after its fall; snow past kAvPxSnowLipHold falls off as a clump
-		for (size_t li = 0; li < AvPxBuildUpLips.size(); li++)
+		for (size_t li = 0; li < AvPxBuildUpLips.size() && li < falling.size(); li++)
 		{
 			AvPxBuildUpLip &lip = AvPxBuildUpLips[li];
 			AvPxBuildUpModule const &m = AvPxBuildUpModules[(size_t)lip.module];
