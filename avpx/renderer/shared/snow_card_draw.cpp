@@ -1449,10 +1449,25 @@ namespace
 			level.mostDoors = AvPxRainDoors::kMost;
 			level.fallsOfTheirOwn = true;   // (this line's table may mark a fall of its own: water_under_cover.h)
 			lists.cells = inputs.cells;
-			lists.lips = inputs.lips;
+			// (the build-up's lips are the first sheet's alone, where every first face lies there, or every sheet's one after another: avpx_weather_buildup.h lipSheets.
+			// Here a list a sheet, a sheet past the build-up's with no lip. A length that is neither leaves a list too short, and nothing is sent)
+			lists.lips.assign(lists.cells.size(), std::vector<float>());
+
+			for (size_t s = 0; s < lists.lips.size(); s++)
+			{
+				if (s >= 1u && inputs.lipSheets == 1)
+				{
+					lists.lips[s].assign(count * 4u, -1.0f);
+				}
+				else if (inputs.lips.size() == count * 4u * (size_t)std::max(1, inputs.lipSheets) && inputs.lips.size() >= (s + 1u) * count * 4u)
+				{
+					lists.lips[s].assign(inputs.lips.begin() + (ptrdiff_t)(s * count * 4u), inputs.lips.begin() + (ptrdiff_t)((s + 1u) * count * 4u));
+				}
+			}
 
 			if (table) { lists.next = inputs.next; }
 			if (doors) { lists.doors = inputs.doors; }
+			if (doors) { lists.face = AvPxSent_FirstFaces(lists.cells, count); }   // (a door's face is its cell's first face, on whichever sheet)
 
 			// (a window's frame timed by stage, for the log's windows line: each mark adds the time since the one before to its stage)
 			int64_t stageFrom = windowStarted;
@@ -1559,7 +1574,7 @@ namespace
 			// The tables name a cell by its texel (water_tall.h A PLACE'S NAME ON THE CARD): every number of the table of neighbours; of the lips' table the high
 			// cells that land in a cell, and for water the low cell a lip falls to as well (for snow that number is a hold in mm, and stays)
 			card.cells = put(card.cells, kAvPxCardWindowCells, 0, sent(lists.cells), 4u, rowCells, 0u, kAvPxSentNoCell, false);
-			card.lips = put(card.lips, kAvPxCardWindowLips, 0, { &lists.lips }, 4u, rowNone, inputs.water ? 15u : 14u, kAvPxSentNone, false);
+			card.lips = put(card.lips, kAvPxCardWindowLips, 0, sent(lists.lips), 4u, rowNone, inputs.water ? 15u : 14u, kAvPxSentNone, false);
 			// (no table for snow; a flux without it is refused, below)
 			// THE TABLE AND THE LANDINGS OF ITS FALLS OF THEIR OWN (water_under_cover.h AvPxUnderCover_Landings): the landings are made from the table itself, of the
 			// sheets this card steps, and a fall with no landing (no room at its foot, or a foot on a sheet this card does not step) is made none in the table
@@ -1651,15 +1666,15 @@ namespace
 					+ " falls made none (a fourth onto one place, or a foot the card does not step)");
 			}
 			// the doors' cells, when the level has any (a card that won't take it has no door's fall: the water stays on the face, as before)
-			// Each of a door's two cells is sent the other's NAME and which of the two it is (snowCardDoors.psh): the face, on the first sheet, gives; the
-			// cell under it, on the second, takes
+			// Each of a door's two cells is sent the other's NAME and which of the two it is (snowCardDoors.psh): the face, on the sheet of the cell's first face,
+			// gives; the ground under it, on the sheet the build-up says (the second with two), takes
 			stageDone(3);   // (the taps)
 
 			if (doors && card.next)
 			{
 				// (every cell of every sheet starts as no door's: no door, no other cell, neither of the two)
 				std::vector<std::vector<float> > doorCells(sheets, std::vector<float>(count * 4u, 0.0f));
-				AvPxSentRange const underIn = { 1.0f, (float)(sheets - 1u), true };   // the sheet under a face: one this card steps, and never the first
+				AvPxSentRange const underIn = { 0.0f, (float)(sheets - 1u), true };   // the sheet under a face: one this card steps, and never the face's own
 
 				for (size_t s = 0; s < sheets; s++)
 				{
@@ -1679,17 +1694,18 @@ namespace
 						continue;
 					}
 
-					size_t const under = (size_t)underAsked;
+					// (a cell with no first face kept no door above)
+					size_t const under = (size_t)underAsked, face = (size_t)std::max(0, lists.face[c]);
 
-					if (noCells[0][c] != 0 || noCells[under][c] != 0)
+					if (face >= sheets || under == face || noCells[face][c] != 0 || noCells[under][c] != 0)
 					{
 						continue;
 					}
 
-					doorCells[0][c * 4u + 0u] = doorCells[under][c * 4u + 0u] = lists.doors[c];
-					doorCells[0][c * 4u + 1u] = (float)(under * count + c);   // (a place's number: sheet x cells + cell; made a name as it is sent)
-					doorCells[under][c * 4u + 1u] = (float)c;
-					doorCells[0][c * 4u + 2u] = 1.0f;       // the face: it gives
+					doorCells[face][c * 4u + 0u] = doorCells[under][c * 4u + 0u] = lists.doors[c];
+					doorCells[face][c * 4u + 1u] = (float)(under * count + c);   // (a place's number: sheet x cells + cell; made a name as it is sent)
+					doorCells[under][c * 4u + 1u] = (float)(face * count + c);
+					doorCells[face][c * 4u + 2u] = 1.0f;       // the face: it gives
 					doorCells[under][c * 4u + 2u] = 2.0f;   // the cell under it: it takes
 				}
 
@@ -1719,22 +1735,14 @@ namespace
 						floors.part[s] = inputs.parts[s];
 					}
 				}
-				floors.sky.assign(count, -1);
+				floors.sky = AvPxSent_FirstFaces(lists.cells, count, sheets);
 
 				for (size_t s = 0; s < sheets; s++)
 				{
 					for (size_t c = 0; c < count; c++)
 					{
-						float const share = lists.cells[s][c * 4u + 1u];
-
 						floors.has[s][c] = lists.cells[s][c * 4u] > 0.5f ? 1 : 0;
 						floors.ground[s][c] = lists.cells[s][c * 4u + 3u];
-
-						// (the cell's first face under the sky is its ground with a share of the rain: 1 on real ground, -1 on a ceiling's back; under cover it is 0)
-						if (floors.has[s][c] && floors.sky[c] < 0 && !(share >= -0.5f && share <= 0.5f))
-						{
-							floors.sky[c] = (int32_t)s;
-						}
 					}
 
 					for (size_t i = 0; i < count * 4u; i++)

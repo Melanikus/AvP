@@ -109,11 +109,11 @@ inline void AvPxSent_TableRanges(size_t places, bool fallsOfTheirOwn, AvPxSentRa
 	}
 }
 
-// THE LIPS: the last three name the high cells that land in this one (a cell of the map, whole, or -1). The first is, for WATER, the low cell this one's
+// THE LIPS: the last three name the high places that land in this one (a place of the map, whole, or -1). The first is, for WATER, the low place this one's
 // water falls to (the same), and for snow what a lip's high cell holds, mm (or -1 for no lip)
-inline void AvPxSent_LipsRanges(size_t cells, bool water, AvPxSentRange *four)
+inline void AvPxSent_LipsRanges(size_t places, bool water, AvPxSentRange *four)
 {
-	float const most = cells > 0u ? (float)(cells - 1u) : -1.0f;
+	float const most = places > 0u ? (float)(places - 1u) : -1.0f;
 
 	four[0] = water ? AvPxSentRange{ -1.0f, most, true } : AvPxSentRange{ -1.0f, kAvPxSentMostHoldMm, false };
 
@@ -207,8 +207,9 @@ struct AvPxSentLists
 {
 	std::vector<std::vector<float> > cells;   // a sheet each, four numbers a cell: whether it has a ground, its share, what it holds, its ground's y
 	std::vector<std::vector<float> > next;    // THE TABLE OF NEIGHBOURS, a sheet each, four a cell: the place toward +x, -x, +z, -z, or -1; no lists at all: no table (snow)
-	std::vector<float> lips;                  // the first sheet's, four a cell (AvPxSent_LipsRanges says which)
-	std::vector<float> doors;                 // one a cell: the door whose face is the first sheet's ground there, over the second sheet's; empty: no doors
+	std::vector<std::vector<float> > lips;    // a sheet each, four a cell (AvPxSent_LipsRanges says which): a lip lies on the sheet of its cell's first face
+	std::vector<float> doors;                 // one a cell: the door whose face is the cell's first face, over a ground on another sheet; empty: no doors
+	std::vector<int32_t> face;                // one a cell: THE SHEET of the cell's first face under the sky (AvPxSent_FirstFaces), -1 for none; empty: the first sheet in every cell
 };
 
 // WHAT THE LEVEL IS, for the ranges
@@ -231,8 +232,31 @@ struct AvPxSentFound
 int const kAvPxSentMostSheets = 8;                 // ours: as the tall picture's
 size_t const kAvPxSentMostCells = 512u * 512u;     // ours: the build-up's own cap on a map
 
+// THE SHEET OF EACH CELL'S FIRST FACE UNDER THE SKY, read from the cells' own numbers, which are the one place that says it: a first face is a ground with a share of the
+// rain (1 on real ground, -1 on a ceiling's back), and a floor under cover has none (0). The first such sheet; -1 for a cell with none. A list that is not the
+// map's size holds no face. sheets: the first so many alone (those a card steps)
+inline std::vector<int32_t> AvPxSent_FirstFaces(std::vector<std::vector<float> > const &cellsOfSheets, size_t cells, size_t sheets = (size_t)kAvPxSentMostSheets)
+{
+	std::vector<int32_t> face(cells, -1);
+
+	for (size_t s = 0; s < cellsOfSheets.size() && s < sheets; s++)
+	{
+		for (size_t c = 0; cellsOfSheets[s].size() == cells * 4u && c < cells; c++)
+		{
+			float const share = cellsOfSheets[s][c * 4u + 1u];
+
+			if (face[c] < 0 && cellsOfSheets[s][c * 4u] > 0.5f && !(share >= -0.5f && share <= 0.5f))
+			{
+				face[c] = (int32_t)s;
+			}
+		}
+	}
+
+	return face;
+}
+
 // ALL OF A MAP'S LISTS MADE SOUND TOGETHER, in place (the caller hands over its own copies, and sends those):
-//   1. every number is held to its range; a place with a number outside it, in ANY of its lists, is marked (the lips and a door's cell go with the first sheet's);
+//   1. every number is held to its range; a place with a number outside it, in ANY of its lists, is marked (a door's number goes with the place of its cell's first face);
 //   2. nobody names a marked place: such a name in the table or the lips is made -1; a lip whose LOW cell is marked is no lip (its high cell would shed into a
 //      cell that gathers nothing); a door's cell over or under a marked place is no door;
 //   3. every marked place is laid as no cell in each of its lists.
@@ -249,14 +273,23 @@ inline bool AvPxSent_MakeSound(AvPxSentLevel const &level, AvPxSentLists *lists,
 	size_t const cells = level.cells, sheets = lists->cells.size();
 
 	if (cells < 1u || cells > kAvPxSentMostCells || sheets < 1u || sheets > (size_t)kAvPxSentMostSheets || (!lists->next.empty() && lists->next.size() != sheets)
-		|| lists->lips.size() != cells * 4u || (!lists->doors.empty() && lists->doors.size() != cells))
+		|| lists->lips.size() != sheets || (!lists->doors.empty() && lists->doors.size() != cells) || (!lists->face.empty() && lists->face.size() != cells))
 	{
 		return false;
 	}
 
 	for (size_t s = 0; s < sheets; s++)
 	{
-		if (lists->cells[s].size() != cells * 4u || (!lists->next.empty() && lists->next[s].size() != cells * 4u))
+		if (lists->cells[s].size() != cells * 4u || lists->lips[s].size() != cells * 4u || (!lists->next.empty() && lists->next[s].size() != cells * 4u))
+		{
+			return false;
+		}
+	}
+
+	// (a first face on a sheet the level does not have: refused whole, as a list of another size is)
+	for (int32_t face : lists->face)
+	{
+		if (face < -1 || face >= (int32_t)sheets)
 		{
 			return false;
 		}
@@ -266,49 +299,66 @@ inline bool AvPxSent_MakeSound(AvPxSentLevel const &level, AvPxSentLists *lists,
 	bool const table = !lists->next.empty();
 	AvPxSentRange cellsIn[4], tableIn[4], lipsIn[4];
 	AvPxSentRange const doorIn = AvPxSent_DoorRange(level.mostDoors);
-	AvPxSentRange const aCell = { 0.0f, (float)(cells - 1u), true };
+	AvPxSentRange const aPlace = { 0.0f, (float)(places - 1u), true };
 	std::vector<std::vector<uint8_t> > mark(sheets, std::vector<uint8_t>(cells, 0));
 
 	AvPxSent_CellsRanges(level.leastY, level.mostY, cellsIn);
 	AvPxSent_TableRanges(places, level.fallsOfTheirOwn, tableIn);
-	AvPxSent_LipsRanges(cells, level.water, lipsIn);
+	AvPxSent_LipsRanges(places, level.water, lipsIn);
 
 	// 1. the ranges
 	for (size_t s = 0; s < sheets; s++)
 	{
 		found->numbers += AvPxSent_MarkOutside(lists->cells[s].data(), cells, 4, cellsIn, mark[s].data());
 		found->numbers += table ? AvPxSent_MarkOutside(lists->next[s].data(), cells, 4, tableIn, mark[s].data()) : 0;
+		found->numbers += AvPxSent_MarkOutside(lists->lips[s].data(), cells, 4, lipsIn, mark[s].data());
 	}
 
-	found->numbers += AvPxSent_MarkOutside(lists->lips.data(), cells, 4, lipsIn, mark[0].data());
-	found->numbers += !lists->doors.empty() ? AvPxSent_MarkOutside(lists->doors.data(), cells, 1, &doorIn, mark[0].data()) : 0;
+	// (a door of a cell with no first face has no face: it is made no door below, and a number the game does not keep marks the first sheet's place)
+	auto const faceOf = [&](size_t c) { return (lists->face.empty() || lists->face[c] < 0) ? (size_t)0 : (size_t)lists->face[c]; };
+
+	for (size_t c = 0; c < lists->doors.size(); c++)
+	{
+		if (!AvPxSent_InRange(lists->doors[c], doorIn))
+		{
+			mark[faceOf(c)][c] = 1;
+			found->numbers++;
+		}
+	}
 
 	// 2. nobody names a marked place. THE LIPS: a marked low cell's high cells are no lips (the low cell's own three name them; for water the high cell names
 	// its low cell itself, and that name goes below); then every name of a marked cell
-	for (size_t low = 0; low < cells; low++)
+	for (size_t low = 0; low < places; low++)
 	{
-		for (size_t k = 1; mark[0][low] && k < 4u; k++)
+		for (size_t k = 1; mark[low / cells][low % cells] && k < 4u; k++)
 		{
-			float const high = lists->lips[low * 4u + k];
+			float const high = lists->lips[low / cells][(low % cells) * 4u + k];
 
-			if (high >= 0.0f && AvPxSent_InRange(high, aCell) && lists->lips[(size_t)high * 4u] >= 0.0f)
+			if (!AvPxSent_InRange(high, aPlace))
 			{
-				lists->lips[(size_t)high * 4u] = -1.0f;
+				continue;
+			}
+
+			float &itsLip = lists->lips[(size_t)high / cells][((size_t)high % cells) * 4u];
+
+			if (itsLip >= 0.0f)
+			{
+				itsLip = -1.0f;
 				found->names++;
 			}
 		}
 	}
 
-	for (size_t c = 0; c < cells; c++)
+	for (size_t place = 0; place < places; place++)
 	{
 		for (size_t k = level.water ? 0u : 1u; k < 4u; k++)
 		{
-			float &name = lists->lips[c * 4u + k];
+			float &name = lists->lips[place / cells][(place % cells) * 4u + k];
 
-			if (name >= 0.0f && AvPxSent_InRange(name, aCell) && mark[0][(size_t)name])
+			if (AvPxSent_InRange(name, aPlace) && mark[(size_t)name / cells][(size_t)name % cells])
 			{
 				name = -1.0f;
-				found->names += mark[0][c] ? 0 : 1;   // (a marked cell's own names go with it: not counted twice)
+				found->names += mark[place / cells][place % cells] ? 0 : 1;   // (a marked cell's own names go with it: not counted twice)
 			}
 		}
 	}
@@ -335,10 +385,11 @@ inline bool AvPxSent_MakeSound(AvPxSentLevel const &level, AvPxSentLists *lists,
 		}
 	}
 
-	// A DOOR'S CELL: its face is the first sheet's ground and its water falls to the second sheet's under it; with either no cell, no door
+	// A DOOR'S CELL: its face is the cell's first face; with no faces named, the first sheet's, and its water falls to the second sheet's under it. With either no
+	// cell, no door (where the faces are named the ground under one may be on any sheet: whoever sends the doors asks that one, snow_card_draw.cpp)
 	for (size_t c = 0; c < lists->doors.size(); c++)
 	{
-		if (mark[0][c] || (sheets > 1u && mark[1][c]))
+		if (mark[faceOf(c)][c] || (!lists->face.empty() && lists->face[c] < 0) || (lists->face.empty() && sheets > 1u && mark[1][c]))
 		{
 			lists->doors[c] = 0.0f;
 		}
@@ -354,13 +405,13 @@ inline bool AvPxSent_MakeSound(AvPxSentLevel const &level, AvPxSentLists *lists,
 			AvPxSent_LayNoCell(lists->next[s].data(), cells, 4, kAvPxSentNone, mark[s].data());
 		}
 
+		AvPxSent_LayNoCell(lists->lips[s].data(), cells, 4, kAvPxSentNone, mark[s].data());
+
 		for (size_t c = 0; c < cells; c++)
 		{
 			found->grounds += mark[s][c] ? 1 : 0;
 		}
 	}
-
-	AvPxSent_LayNoCell(lists->lips.data(), cells, 4, kAvPxSentNone, mark[0].data());
 
 	if (marked)
 	{

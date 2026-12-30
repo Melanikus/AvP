@@ -43,7 +43,12 @@ static bool SameBits(std::vector<float> const &a, std::vector<float> const &b)
 
 static bool SameLists(AvPxSentLists const &a, AvPxSentLists const &b)
 {
-	bool same = a.cells.size() == b.cells.size() && a.next.size() == b.next.size() && SameBits(a.lips, b.lips) && SameBits(a.doors, b.doors);
+	bool same = a.cells.size() == b.cells.size() && a.next.size() == b.next.size() && a.lips.size() == b.lips.size() && SameBits(a.doors, b.doors) && a.face == b.face;
+
+	for (size_t s = 0; same && s < a.lips.size(); s++)
+	{
+		same = SameBits(a.lips[s], b.lips[s]);
+	}
 
 	for (size_t s = 0; same && s < a.cells.size(); s++)
 	{
@@ -152,24 +157,24 @@ static AvPxSentLists SoundMap(bool water, size_t sheets, bool falls)
 		lists.next.push_back(next);
 	}
 
-	lists.lips.assign(kCells * 4u, -1.0f);
-	lists.lips[2u * 4u + 0u] = water ? 6.0f : 40.0f;   // cell 2 is a lip's high cell: water names its low cell, snow says what it holds
-	lists.lips[6u * 4u + 1u] = 2.0f;                   // and cell 6 names it as a high cell that lands in it
+	lists.lips.assign(sheets, std::vector<float>(kCells * 4u, -1.0f));
+	lists.lips[0][2u * 4u + 0u] = water ? 6.0f : 40.0f;   // cell 2 is a lip's high cell: water names its low cell, snow says what it holds
+	lists.lips[0][6u * 4u + 1u] = 2.0f;                 // and cell 6 names it as a high cell that lands in it
 	lists.doors.assign(kCells, 0.0f);
 	lists.doors[5] = 3.0f;
 	return lists;
 }
 
-// Whether any list still names the place: a lip's cell (the first sheet's), a partner in the table, the foot of a fall of its own
+// Whether any list still names the place: a lip, a partner in the table, the foot of a fall of its own
 static bool Names(AvPxSentLists const &lists, bool water, bool falls, size_t place)
 {
 	size_t const sheets = lists.cells.size();
 
-	for (size_t c = 0; place < kCells && c < kCells; c++)
+	for (std::vector<float> const &lips : lists.lips)
 	{
-		for (size_t k = water ? 0u : 1u; k < 4u; k++)
+		for (size_t i = 0; i < lips.size(); i++)
 		{
-			if (lists.lips[c * 4u + k] == (float)place)
+			if ((water || i % 4u != 0u) && lips[i] == (float)place)
 			{
 				return true;
 			}
@@ -196,7 +201,7 @@ static bool AllMayBeSent(AvPxSentLists const &lists)
 
 	for (std::vector<float> const &list : lists.cells) { for (float v : list) { all = all && AvPxSent_MayBeSent(v); } }
 	for (std::vector<float> const &list : lists.next) { for (float v : list) { all = all && AvPxSent_MayBeSent(v); } }
-	for (float v : lists.lips) { all = all && AvPxSent_MayBeSent(v); }
+	for (std::vector<float> const &list : lists.lips) { for (float v : list) { all = all && AvPxSent_MayBeSent(v); } }
 	for (float v : lists.doors) { all = all && AvPxSent_MayBeSent(v); }
 
 	return all;
@@ -205,7 +210,7 @@ static bool AllMayBeSent(AvPxSentLists const &lists)
 // One number of a map's lists, by which list it is in: 0 the cells of a sheet, 1 the table of a sheet, 2 the lips, 3 the doors
 static float &NumberOf(AvPxSentLists &lists, int list, size_t sheet, size_t index)
 {
-	return list == 0 ? lists.cells[sheet][index] : list == 1 ? lists.next[sheet][index] : list == 2 ? lists.lips[index] : lists.doors[index];
+	return list == 0 ? lists.cells[sheet][index] : list == 1 ? lists.next[sheet][index] : list == 2 ? lists.lips[sheet][index] : lists.doors[index];
 }
 
 // WHAT MUST HOLD AFTER THE LISTS WERE MADE SOUND, whatever went in: every number may be sent; a marked place has no ground and is named by nobody; the count of
@@ -303,7 +308,7 @@ int main()
 		Check(table[0].least == -1.0f && table[3].most == 15.0f && table[2].whole && withFalls[0].least == -17.0f && withFalls[0].most == 15.0f && noPlaces[0].least == -1.0f && noPlaces[0].most == -1.0f,
 			"the table of 16 places: none (-1) or place 0 to 15, whole; with falls of their own down to -17, the mark of place 15; a map of no places: none only");
 		Check(water[0].least == -1.0f && water[0].most == 7.0f && water[0].whole && water[3].most == 7.0f && snow[0].most == 100000.0f && !snow[0].whole && snow[1].most == 7.0f && snow[1].whole,
-			"the lips of 8 cells: the three high cells are none or cell 0 to 7; the first number the same for water (the low cell), a hold to 100 m for snow");
+			"the lips of 8 places: the three high places are none or place 0 to 7; the first number the same for water (the low place), a hold to 100 m for snow");
 		Check(AvPxSent_DoorRange(32).least == 0.0f && AvPxSent_DoorRange(32).most == 32.0f && AvPxSent_DoorRange(32).whole && AvPxSent_DoorRange(-5).most == 0.0f, "a door: none (0) or 1 to the most the game keeps, whole");
 	}
 
@@ -333,7 +338,7 @@ int main()
 
 		for (int list = 0; list < 4; list++)
 		{
-			for (size_t sheet = 0; sheet < (list < 2 ? 2u : 1u); sheet++)
+			for (size_t sheet = 0; sheet < (list < 3 ? 2u : 1u); sheet++)
 			{
 				for (size_t index = 0; index < sizes[list]; index++)
 				{
@@ -384,8 +389,8 @@ int main()
 			{ 1, 1, 0u * 4u + 2u, 3.5f, true, false, true, "a table naming place 3.5" }, { 1, 1, 0u * 4u + 2u, -2.0f, true, false, true, "a table's -2 where there are no falls of their own" },
 			{ 1, 1, 0u * 4u + 2u, -2.0f, true, true, false, "a table's -2 where there are: a fall onto place 0" }, { 1, 0, 0u * 4u + 2u, -17.0f, true, true, false, "a fall onto the last place, -17" },
 			{ 1, 0, 0u * 4u + 2u, -18.0f, true, true, true, "a fall onto a place off the map, -18" }, { 1, 0, 0u * 4u + 2u, -0.5f, true, true, true, "a table's -0.5" },
-			{ 2, 0, 4u * 4u + 2u, 7.0f, true, false, false, "a lip naming the last cell, 7" }, { 2, 0, 4u * 4u + 2u, 8.0f, true, false, true, "a lip naming cell 8, off the map" },
-			{ 2, 0, 4u * 4u + 0u, 8.0f, true, false, true, "water: a lip's low cell off the map" }, { 2, 0, 4u * 4u + 0u, 5000.0f, false, false, false, "snow: a lip holding 5 m" },
+			{ 2, 0, 4u * 4u + 2u, 15.0f, true, false, false, "a lip naming the last place, 15" }, { 2, 1, 4u * 4u + 2u, 16.0f, true, false, true, "a lip naming place 16, off the map" },
+			{ 2, 0, 4u * 4u + 0u, 16.0f, true, false, true, "water: a lip's low place off the map" }, { 2, 0, 4u * 4u + 0u, 5000.0f, false, false, false, "snow: a lip holding 5 m" },
 			{ 2, 0, 4u * 4u + 0u, 100001.0f, false, false, true, "snow: a lip holding past 100 m" }, { 2, 0, 4u * 4u + 3u, 1.5f, false, false, true, "a lip naming cell 1.5" },
 			{ 3, 0, 1u, 32.0f, true, false, false, "door 32" }, { 3, 0, 1u, 33.0f, true, false, true, "door 33" }, { 3, 0, 1u, 1.5f, true, false, true, "door 1.5" }, { 3, 0, 1u, -1.0f, true, false, true, "door -1" },
 		};
@@ -427,14 +432,14 @@ int main()
 		AvPxSentLists low = SoundMap(water, 2u, false);
 		low.cells[0][6u * 4u + 3u] = FromBits(0x7FC00000u);
 
-		Check(AvPxSent_MakeSound(TheLevel(water, false), &low, &found) && found.grounds == 1 && low.lips[2u * 4u] == -1.0f && low.lips[6u * 4u + 1u] == -1.0f && found.names >= 1,
+		Check(AvPxSent_MakeSound(TheLevel(water, false), &low, &found) && found.grounds == 1 && low.lips[0][2u * 4u] == -1.0f && low.lips[0][6u * 4u + 1u] == -1.0f && found.names >= 1,
 			which + ": a lip's LOW cell made no cell: its high cell is no lip (its first number is none), so it sheds into nowhere no more; counted among the names");
 
 		// the HIGH cell, 2, is no cell: the low cell names it no more
 		AvPxSentLists high = SoundMap(water, 2u, false);
 		high.cells[0][2u * 4u + 3u] = 1.0e30f;
 
-		Check(AvPxSent_MakeSound(TheLevel(water, false), &high, &found) && found.grounds == 1 && high.lips[6u * 4u + 1u] == -1.0f && high.lips[2u * 4u] == -1.0f && found.names >= 1,
+		Check(AvPxSent_MakeSound(TheLevel(water, false), &high, &found) && found.grounds == 1 && high.lips[0][6u * 4u + 1u] == -1.0f && high.lips[0][2u * 4u] == -1.0f && found.names >= 1,
 			which + ": a lip's HIGH cell made no cell: the low cell names it no more, so it lands nothing of a cell that is not there");
 	}
 
@@ -466,6 +471,67 @@ int main()
 			"a door whose face, or whose cell under it, is made no cell is no door (its water has nowhere to fall to); a door beside one keeps its number");
 	}
 
+	// A CELL'S FIRST FACE ON ANOTHER SHEET THAN THE FIRST (a level's own floors keep their places, and a shut door's top takes one after them): its lip, its landing and
+	// its door go by that place, not by the first sheet's
+	{
+		AvPxSentFound found;
+		std::vector<std::vector<uint8_t> > marked;
+		// cells 2, 5 and 6 have their first face on the second sheet: places 10, 13 and 14. Place 10's water falls to the first sheet's cell 7, and the first sheet's cell 3's to place 14
+		AvPxSentLists laid = SoundMap(true, 2u, false);
+		laid.face = { 0, 0, 1, 0, 0, 1, 1, 0 };
+		laid.lips.assign(2u, std::vector<float>(kCells * 4u, -1.0f));
+		laid.lips[1][2u * 4u + 0u] = 7.0f;
+		laid.lips[0][7u * 4u + 1u] = 10.0f;
+		laid.lips[0][3u * 4u + 0u] = 14.0f;
+		laid.lips[1][6u * 4u + 1u] = 3.0f;
+
+		AvPxSentLists const whole = laid;
+
+		// the faces read from the cells: a ground with a share is one, a floor under cover (share 0) and a place with no ground are none, and a ceiling's back is
+		{
+			std::vector<std::vector<float> > cells(3u, std::vector<float>(4u * 4u, 0.0f));
+			cells[0][0u * 4u] = 1.0f; cells[0][0u * 4u + 1u] = 1.0f; cells[2][0u * 4u] = 1.0f; cells[2][0u * 4u + 1u] = 1.0f;   // cell 0: on two sheets, the first is taken
+			cells[0][1u * 4u] = 1.0f; cells[2][1u * 4u] = 1.0f; cells[2][1u * 4u + 1u] = -1.0f;                                  // cell 1: a floor under cover, a back on the third
+			cells[1][2u * 4u] = 1.0f;                                                                                             // cell 2: under cover alone
+			cells[1][3u * 4u + 1u] = 1.0f;                                                                                        // cell 3: a share and no ground
+			std::vector<std::vector<float> > shorter = cells;
+			shorter[0].pop_back();
+
+			Check(AvPxSent_FirstFaces(cells, 4u) == std::vector<int32_t>({ 0, 2, -1, -1 }) && AvPxSent_FirstFaces(shorter, 4u) == std::vector<int32_t>({ 2, 2, -1, -1 }) && AvPxSent_FirstFaces({}, 2u) == std::vector<int32_t>({ -1, -1 })
+				&& AvPxSent_FirstFaces(cells, 4u, 2u) == std::vector<int32_t>({ 0, -1, -1, -1 }),
+				"a cell's first face is read from the cells' own share of the rain, on whichever sheet it lies; none under cover; a list a number short has none");
+		}
+
+		Check(AvPxSent_MakeSound(TheLevel(true, false), &laid, &found) && found.numbers == 0 && found.names == 0 && SameLists(laid, whole),
+			"lips between two sheets, both ways, and first faces on the second sheet: sound as they are, and kept to the bit");
+
+		AvPxSentLists lowGone = whole, highGone = whole, faceGone = whole, faceKept = whole, badDoor = whole, badFace = whole, underFace = whole, shortFace = whole, noFace = whole;
+		lowGone.cells[1][6u * 4u + 3u] = 1.0e30f;    // place 14, a low place on the second sheet
+		highGone.cells[1][2u * 4u + 3u] = 1.0e30f;   // place 10, a high one
+
+		Check(AvPxSent_MakeSound(TheLevel(true, false), &lowGone, &found, &marked) && marked[1][6] == 1 && lowGone.lips[0][3u * 4u] == -1.0f && lowGone.lips[1][2u * 4u] == 7.0f && !Names(lowGone, true, false, 14u),
+			"a low place on the second sheet made no cell: the first sheet's lip over it is no lip, and the other lip stays");
+		Check(AvPxSent_MakeSound(TheLevel(true, false), &highGone, &found, &marked) && marked[1][2] == 1 && highGone.lips[0][7u * 4u + 1u] == -1.0f && highGone.lips[1][6u * 4u + 1u] == 3.0f && !Names(highGone, true, false, 10u),
+			"a high place on the second sheet made no cell: its low cell gathers from it no more, and the other lip stays");
+
+		// (cell 5's door has its face on the second sheet: the first sheet's cell 5 made no cell leaves the door, the second's takes it)
+		faceKept.cells[0][5u * 4u + 3u] = 1.0e30f;
+		faceGone.cells[1][5u * 4u + 3u] = 1.0e30f;
+		badDoor.doors[5] = 99.0f;
+		badFace.face[4] = 2;
+		underFace.face[4] = -2;
+		shortFace.face.pop_back();
+		noFace.face[5] = -1;
+
+		Check(AvPxSent_MakeSound(TheLevel(true, false), &noFace, &found) && noFace.doors[5] == 0.0f && found.numbers == 0, "a door in a cell with no first face is no door");
+
+		Check(AvPxSent_MakeSound(TheLevel(true, false), &faceKept, &found) && faceKept.doors[5] == 3.0f && AvPxSent_MakeSound(TheLevel(true, false), &faceGone, &found) && faceGone.doors[5] == 0.0f,
+			"a door goes with the place of its own face: that place made no cell, no door");
+		Check(AvPxSent_MakeSound(TheLevel(true, false), &badDoor, &found, &marked) && marked[1][5] == 1 && marked[0][5] == 0 && badDoor.doors[5] == 0.0f, "a door the game does not keep marks its face's own place, not the first sheet's");
+		Check(!AvPxSent_MakeSound(TheLevel(true, false), &badFace, &found) && !AvPxSent_MakeSound(TheLevel(true, false), &underFace, &found) && !AvPxSent_MakeSound(TheLevel(true, false), &shortFace, &found),
+			"a first face on a sheet the level has not, past or under, or a list of faces a cell short: refused");
+	}
+
 	// MANY MAPS WITH SEVERAL BAD NUMBERS AT ONCE, anywhere (4000, made by a fixed rule so every run is the same): what must hold after holds in all of them
 	{
 		uint32_t seed = 20261224u;
@@ -485,7 +551,7 @@ int main()
 			for (size_t p = 0; p < poisons; p++)
 			{
 				int const list = (int)(next() % 4u);
-				size_t const sheet = list < 2 ? next() % sheets : 0u, index = next() % (list == 3 ? kCells : kCells * 4u);
+				size_t const sheet = list < 3 ? next() % sheets : 0u, index = next() % (list == 3 ? kCells : kCells * 4u);
 
 				NumberOf(lists, list, sheet, index) = pool[next() % (sizeof pool / sizeof pool[0])];
 			}
@@ -512,13 +578,14 @@ int main()
 
 		noCells.cells = 0;
 		tooMany.cells = 512u * 512u + 1u;
-		shortLips.lips.pop_back();
+		shortLips.lips[1].pop_back();
 		shortCells.cells[1].pop_back();
 		oneTable.next.pop_back();
 		shortDoors.doors.pop_back();
 		noSheets.cells.clear();
 		nineSheets.cells.assign(9u, sound.cells[0]);
 		nineSheets.next.assign(9u, sound.next[0]);
+		nineSheets.lips.assign(9u, sound.lips[0]);
 
 		AvPxSentLists const shortLipsWas = shortLips, shortCellsWas = shortCells;
 

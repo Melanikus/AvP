@@ -1224,10 +1224,10 @@ int main()
 			"SOURCE: the card makes the landings from the table BEFORE it sends the table (a fall with no landing is made none first), then sends both");
 		Check(card.find("for (size_t s = 0; table && s < sheets && s < lists.next.size(); s++)") != std::string::npos && card.find("tableSent.push_back(lists.next[s]);") != std::string::npos,
 			"SOURCE: from the sheets this card steps alone, out of the lists already made sound: a foot on a sheet it does not step is no landing");
-		Check(card.find("AvPxSentRange const underIn = { 1.0f, (float)(sheets - 1u), true };") != std::string::npos
+		Check(card.find("AvPxSentRange const underIn = { 0.0f, (float)(sheets - 1u), true };") != std::string::npos
 			&& card.find("if (!(lists.doors[c] >= 0.5f && lists.doors[c] <= (float)AvPxRainDoors::kMost + 0.5f) || !AvPxSent_InRange(underAsked, underIn))") != std::string::npos
-			&& card.find("if (noCells[0][c] != 0 || noCells[under][c] != 0)") != std::string::npos,
-			"SOURCE: a door's cell under its face is named only by a sheet this card steps, never the first, and never when either of the two places was made no cell");
+			&& card.find("if (face >= sheets || under == face || noCells[face][c] != 0 || noCells[under][c] != 0)") != std::string::npos,
+			"SOURCE: a door's cell under its face is named only by a sheet this card steps, never the face's own, and never when either of the two places was made no cell");
 		Check(made.find("if (card.flux && !AvPxCardTwoGrounds_Asked())") != std::string::npos && made.find("if (card.flux && !laidByFloors)") != std::string::npos
 			&& made.find("&& AvPxUnderCover_CardLists(m.cellsX, m.cellsZ, floorsKept.floors, floorsKept.links, floorsKept.falls, card.cells[0], (float)numbers.capMm, &byCells, &byTable, &marked, &notMarked))") != std::string::npos,
 			"SOURCE: the build-up hands the card the floors on every water level, from the first sheet's cells as it laid them; with the older two grounds asked, or when they do not fit, two sheets");
