@@ -340,6 +340,9 @@ bool RenderStart_MakeDeclarationsAndEffects(void (*makeThePictures)(void), bool 
 	d3d.skyPulsarEffect = d3d.effectSystem->Add("lightSkyPulsar", "shadowBlur.vsh", "lightSkyPulsar.psh", d3d.mainDecl);
 	// A SECOND BLACK HOLE (avpx/game/weather-water/sun_light.cpp): one that is not the map's sun; made as shader model 3, as above
 	d3d.skyHoleBodyEffect = d3d.effectSystem->Add("lightSkyHoleBody", "shadowBlur.vsh", "lightSkyHoleBody.psh", d3d.mainDecl);
+	// A PLANET'S RING (avpx/game/weather-water/sky_ring.h; a proof, added 2026-12-29 for the AvP port): its far half before the planet's own pass and its near half
+	// after (avpx/renderer/direct3d9/pixel_lights.cpp); made as shader model 3, as above
+	d3d.skyRingEffect = d3d.effectSystem->Add("lightSkyRing", "shadowBlur.vsh", "lightSkyRing.psh", d3d.mainDecl);
 	// THE ECLIPSE'S LOOK (avpx/renderer/direct3d9/pixel_lights.cpp): drawn after the body covering the sun most and any other on its disc; made as shader model 3, as above
 	d3d.skyEclipseEffect = d3d.effectSystem->Add("lightSkyEclipse", "shadowBlur.vsh", "lightSkyEclipse.psh", d3d.mainDecl);
 	// THE AURORA (avpx/game/weather-water/aurora_sums.h; added 2026-12-14 for the AvP port): drawn after the star system's bodies; made as shader model 3, as above

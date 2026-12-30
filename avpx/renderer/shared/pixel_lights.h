@@ -45,9 +45,10 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // each body that is one of the star system's pulsars, drawn by its own shader (lightSkyPulsar.psh), body n's bit 1 << n (0 for none). lookAfter: one bit for each body after whose
 // pass the eclipse's look's pass is drawn (lightSkyEclipse.psh; sun_light.cpp, EclipseSums::LookPassAfter), body n's bit 1 << n.
 // wraps and clouds (added 2026-12-14): each body's picture for s3 and its clouds' for s5, 0 for none (sun_light.cpp, THE PICTURE AND THE AIR)
+// ringAt and ringNumbers (a proof, added 2026-12-29): the one bit of the planet that wears a ring (sky_ring.h), and eight numbers for lightSkyRing.psh's c40 and c41
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
 	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt, unsigned int lookAfter,
-	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers);
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers, unsigned int ringAt, const float *ringNumbers);
 // THE PULSAR'S OWN LENS (pixel_lights.cpp): the pulsar's own picture, drawn on between Begin (false: not this frame) and End,
 // then bent round the hole and added to the frame by PixelLights_LensBody, with lightLensBody.psh's twenty-eight numbers (c1 to c7)
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);

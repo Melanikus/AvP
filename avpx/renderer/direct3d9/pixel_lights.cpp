@@ -1041,9 +1041,23 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // ONE / INVSRCALPHA (below): what a body gives (its light, and a star's light on the map) is added as it is, not times its alpha, so that
 // plus what is there times (1 - its alpha), and then the look added, is the same sum the one pass of all of it together gave
 // (lightSkyEclipse.psh says it in full). A look whose shader couldn't be made is not drawn, and the log says so once
+// A PLANET'S RING, ONE HALF OF IT (avpx/game/weather-water/sky_ring.h; a proof, added 2026-12-29 for the AvP port): lightSkyRing.psh over the whole screen, on the
+// bodies' own blend. The planet's numbers are on c1 to c7 already (sent for its own pass; the card keeps them between shaders); the ring's eight go to c40 and
+// c41, c40.w saying which half: 0 the far one, drawn before the planet's own pass, 1 the near one, after it
+static void DrawSkyRingHalf(LPDIRECT3DDEVICE9 device, const float *ringNumbers, bool nearHalf)
+{
+	float numbers[8];
+
+	memcpy(numbers, ringNumbers, sizeof(numbers));
+	numbers[3] = nearHalf ? 1.0f : 0.0f;
+	d3d.effectSystem->SetActive(d3d.skyRingEffect);
+	device->SetPixelShaderConstantF(40, numbers, 2);
+	DrawRectangle(device);
+}
+
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
 	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt, unsigned int lookAfter,
-	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers)
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers, unsigned int ringAt, const float *ringNumbers)
 {
 	// A PLANET'S OR A MOON'S PICTURE AND ITS CLOUDS' (added 2026-12-14 for the AvP port; lightSkyBody.psh BodyWrap and CloudWrap): on s3 and s5,
 	// which this pass reads nothing else from, smoothed, wrapped round across and held at the poles
@@ -1135,6 +1149,29 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 			device->SetSamplerState(sampler, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
 			device->SetSamplerState(sampler, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
 		}
+
+		// A PLANET'S RING (sky_ring.h): its far half first, so this body's own pass hides it where it is behind the ball, then the body's own shader again.
+		// Only a planet wears one (sun_light.cpp), never the pulsar or a black hole. A ring whose shader couldn't be made is not drawn, said once
+		bool const ringAsked = body < 32 && (ringAt & (1u << body)) != 0u && ringNumbers && !pulsar && !hole;
+		bool const ringed = ringAsked && d3d.skyRingEffect != kNullEffectID;
+
+		if (ringAsked && !ringed)
+		{
+			static bool ringShaderToldNo = false;
+
+			if (!ringShaderToldNo)
+			{
+				ringShaderToldNo = true;
+				LogString("sky bodies: the ring's shader (lightSkyRing.psh) couldn't be made, so the ring isn't drawn (said once)");
+			}
+		}
+
+		if (ringed)
+		{
+			DrawSkyRingHalf(device, ringNumbers, false);
+			d3d.effectSystem->SetActive(d3d.skyBodyEffect);
+		}
+
 		DrawRectangle(device);
 
 		// THE ECLIPSE'S LOOK after this body, if its bit is set (above): added, then the bodies' own blend back for the next
@@ -1157,6 +1194,12 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 				DrawRectangle(device);
 				device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
 			}
+		}
+
+		// and the ring's near half, over the ball and any look drawn on it (above)
+		if (ringed)
+		{
+			DrawSkyRingHalf(device, ringNumbers, true);
 		}
 	}
 

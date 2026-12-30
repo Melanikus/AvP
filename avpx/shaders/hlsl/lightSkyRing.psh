@@ -1,0 +1,82 @@
+// lightSkyRing.psh: A PLANET'S RING ON THE SKY (a proof, added 2026-12-29 for the AvP port; avpx/game/weather-water/sky_ring.h says how it is asked for). Without
+// it a planet has no ring. It is drawn twice for the planet that wears one, inside the sky bodies' pass (avpx/renderer/direct3d9/pixel_lights.cpp,
+// PixelLights_AddSkyBodies): its FAR half just before the planet's own pass (lightSkyBody.psh), so the ball hides it where it is behind, and its NEAR half
+// just after, over the ball. Over the whole screen, as the bodies' passes are, on the same blend: what it gives, plus what is there times one less its alpha.
+//
+// THE REGISTERS. c1 to c7 are the planet's, sent for its own pass (skyBody.fxh lists them; the card keeps them between shaders); c40 and c41 the ring's:
+float4 RingShape  : register(c40);   // .x its inner edge and .y its outer edge, in the planet's radii; .z how much it hides, 0 to 1; .w 0 for the far half, 1 for the near
+float4 RingColour : register(c41);   // .rgb its colour, 0 to 1 (sky_ring.h kColour); .w how bright, times the planet's own (BodyAcross.w)
+//
+// WHERE THE RING IS. The sky's passes know a body by angles only: its way, and its radius on a card one unit from the eye (BodyWay.w, the tangent of half
+// its width on the sky). So the planet is taken as a ball of radius 1 at the distance that gives that width: D = sqrt(1 + 1 / w^2) along its way, its middle
+// at D times the way. The ring lies in the plane through that middle, square to the planet's spin axis (c7, on the face: across, up, toward the eye), so it
+// lies over the equator and leans as the axis does. A pixel's look (one unit long) meets that plane at t = (middle . axis) / (look . axis); how far that
+// point is from the middle, in the ball's radii, says whether it is on the ring (between the inner and outer edges, soft over one pixel).
+// WHICH HALF. The ring starts outside the ball (its inner edge is over 1), so a ring point is never inside it: along one look, a point nearer than the
+// ball's middle (t under look . middle) is in front of the ball, a farther one behind it. The far half is drawn before the ball, the near half after.
+// WHAT LIGHTS IT. The planet's star, by the way to it the planet's own pass gets (c5, on the face). The face that the star lights, seen from that side, gives
+// the ring's colour; seen from the other face, kDarkFace of it, the light that comes through. THE PLANET'S SHADOW lies on it: where the ray from a ring point
+// toward the star meets the ball, the point keeps only what the planet's dark side keeps (c5.w). The ring's shadow on the planet is not drawn (a later step).
+// BY DAY the sky's own light lies in front of it, as of the planet (lightSkyBody.psh kDayHides): it hides less, by the day's share (c6.w), and adds its light.
+// LEFT FOR NOW: by day the planet's own pass lets the sky through its face, so the far half shows through the ball (as a farther moon did before the frame
+// copy, lightSkyBody.psh A NEARER BODY HIDES A FARTHER ONE); at night the ball hides it.
+
+// What the pixel shader takes in: for a screen pass the pixel's own place (VPOS).
+struct PS_INPUT
+{
+    float2 ScreenPlace : VPOS;
+};
+
+#include "lightShapes.fxh"
+#include "skyBody.fxh"
+
+// ours, picked: what a ring gives seen from its unlit face, of what its lit face gives (the light that comes through it)
+static const float kDarkFace = 0.35f;
+
+// ours: the most a ring's edge is softened, in its planet's radii (one pixel is far less wherever the ring is in view)
+static const float kMostSoft = 0.05f;
+
+// ps_main: Draws one half of a planet's ring on the sky pixels that look at it: lit by the planet's star, in the planet's shadow where the ball hides the star
+// from it, hiding what is behind it by its density at night and less by day
+float4 ps_main(in PS_INPUT In) : COLOR0
+{
+    // where this pixel looks, and whether a body may be drawn there at all: on sky, in front of the eye, above the horizon (skyBody.fxh)
+    BodyHere here = FindTheBodyHere(In.ScreenPlace);
+    float3 look = here.ray;
+
+    // the ball: radius 1, its middle at the distance that gives its width on the sky (WHERE THE RING IS, above)
+    float  w      = max(BodyWay.w, 0.0001f);
+    float3 middle = BodyWay.xyz * sqrt(1.0f + 1.0f / (w * w));
+    float3 toEye  = -BodyWay.xyz;
+    float3 axis   = normalize(BodyAxis.x * BodyAcross.xyz + BodyAxis.y * BodyUp.xyz + BodyAxis.z * toEye);
+    float3 toStar = normalize(BodyLight.x * BodyAcross.xyz + BodyLight.y * BodyUp.xyz + BodyLight.z * toEye);
+
+    // where the look meets the ring's plane, and how far that is from the middle, in the ball's radii (a look along the plane is held off 0)
+    float  along   = dot(look, axis);
+    float  t       = dot(middle, axis) / ((abs(along) > 0.000001f) ? along : 0.000001f);
+    float3 onPlane = look * t;
+    float  across  = length(onPlane - middle);
+
+    // on the ring: between its edges, soft over one pixel, and in front of the eye. The softness is held to kMostSoft: along the line of looks that run
+    // square to the axis (the ring's plane seen edge on from the eye) the meeting point leaps from pixel to pixel, so fwidth runs away there, and an
+    // edge that wide would draw a quarter of the ring all along that line across the screen (the first proof did, 2026-12-29)
+    float  edge   = min(max(fwidth(across), 0.0001f), kMostSoft);
+    float  onRing = step(0.0f, t) * smoothstep(RingShape.x - edge, RingShape.x + edge, across) * (1.0f - smoothstep(RingShape.y - edge, RingShape.y + edge, across));
+
+    // this pass's half (WHICH HALF, above)
+    float  nearHalf = step(t, dot(look, middle));
+    float  thisHalf = (RingShape.w > 0.5f) ? nearHalf : 1.0f - nearHalf;
+
+    // its light: the lit face or the other (WHAT LIGHTS IT), and the planet's shadow: the ray from the point toward the star passes within 1 of the middle
+    float  litFace  = (dot(axis, -look) * dot(axis, toStar) > 0.0f) ? 1.0f : kDarkFace;
+    float3 toMiddle = middle - onPlane;
+    float  ahead    = dot(toMiddle, toStar);
+    float  shadowed = (ahead > 0.0f && dot(toMiddle, toMiddle) - ahead * ahead < 1.0f) ? 1.0f : 0.0f;
+    float  lit      = litFace * lerp(1.0f, BodyLight.w, shadowed);
+
+    // what it covers here, and what it gives and hides (BY DAY, above)
+    float  cover = RingShape.z * onRing * thisHalf * here.shown;
+    float3 light = RingColour.rgb * (RingColour.w * BodyAcross.w) * lit * cover;
+
+    return float4(light, cover * (1.0f - BodyColour.w));
+}

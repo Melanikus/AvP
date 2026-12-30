@@ -30,6 +30,7 @@
 #include "sun_light_quiet.h"
 #include "sun_casters.h"
 #include "pulsar_lens.h"
+#include "sky_ring.h"   // a planet's ring on the sky, a proof: which body wears it and its numbers (-renderskyring=)
 #include "second_sun.h"
 #include "eclipse_sums.h"
 #include "aurora_sums.h"     // THE AURORA (DrawTheAurora)
@@ -78,7 +79,7 @@ void ToyShadows_ViewMatrix(float *matrix);   // kshape.cpp: the game's view of t
 void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDirect3DTexture9 *sunPicture, IDirect3DTexture9 *skyPicture, const float *waysColourPictureLines, const float *skyLook);
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
 	IDirect3DTexture9 *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt, unsigned int lookAfter,
-	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers);
+	IDirect3DTexture9 *const *wraps, IDirect3DTexture9 *const *clouds, unsigned int holesAt, const float *holeNumbers, unsigned int ringAt, const float *ringNumbers);
 bool PixelLights_BodyPictureBegin(LPDIRECT3DDEVICE9 device);
 void PixelLights_BodyPictureEnd(LPDIRECT3DDEVICE9 device);
 void PixelLights_LensBody(LPDIRECT3DDEVICE9 device, const float *numbers);
@@ -3592,6 +3593,7 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 	std::fill(clouds, clouds + StarSystem::kMostBodies, NoBodyPicture());
 	unsigned int pulsarsAt = 0u;   // one bit for each of them that is a pulsar, drawn by its own shader (PixelLights_AddSkyBodies)
 	unsigned int holesAt = 0u;     // and for each black hole that is not the map's sun, drawn by its own (lightSkyHoleBody.psh)
+	unsigned int ringAt = 0u;      // and the planet that wears a ring (sky_ring.h, a proof): lightSkyRing.psh draws its two halves round it
 	// how far a black hole's soft glow reaches, in its shadow's radii (lightSkyHoleBody.psh kGlowEnd): its drawn half-width
 	static double const kHoleGlowEndRadii = 7.5;
 	unsigned int lookAfter = 0;   // and after which of them the eclipse's look's pass is drawn, one bit each (lightSkyEclipse.psh; below)
@@ -3826,6 +3828,8 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 		memcpy(line, numbers, sizeof(numbers));
 		pulsarsAt |= pulsar ? (1u << count) : 0u;
 		holesAt |= hole ? (1u << count) : 0u;
+		// A PLANET'S RING (sky_ring.h): the body the developer's word names, if it is a planet, in the frame's own drawing (not the pulsar's own picture)
+		ringAt |= (SkyRing::Asked().asked && sky.body == SkyRing::Asked().body && sky.kind == StarSystem::kPlanet && part != 3) ? (1u << count) : 0u;
 		// THE LOOK'S PASS after this body (EclipseSums::LookPassAfter): the covering-most body, and any other in front of the sun whose disc
 		// reaches the sun's, for the sky on its face; never the pulsar or a second black hole, whose own shaders never drew that sky
 		lookAfter |= (!pulsar && !hole && EclipseSums::LookPassAfter(coversMost, coversSun, candidates[which].apart, half, sunReach)) ? (1u << count) : 0u;
@@ -3863,12 +3867,29 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 	float const holeNumbers[4] = { SunSums::HoleTurnedAt(SkyDriftNow()), SunSums::kHoleTilt, AirColourLeft() <= 0.0f ? SunSums::kHoleNightBrighter : 0.0f,
 		(float)(1.0 / kHoleGlowEndRadii) };
 
+	// THE RING'S NUMBERS (sky_ring.h; lightSkyRing.psh c40 and c41): its edges and how much it hides, then its colour and how bright. A ring asked
+	// round a body this level's system holds not as a planet draws none, said once
+	SkyRing::Ask const &ringAsked = SkyRing::Asked();
+	float const ringNumbers[8] = { ringAsked.inner, ringAsked.outer, ringAsked.density, 0.0f, SkyRing::kColour[0], SkyRing::kColour[1], SkyRing::kColour[2], 1.0f };
+
+	if (ringAsked.asked && !(ringAsked.body < systemNow.count && systemNow.bodies[ringAsked.body].used && systemNow.bodies[ringAsked.body].kind == StarSystem::kPlanet))
+	{
+		static bool ringToldNo = false;
+
+		if (!ringToldNo)
+		{
+			ringToldNo = true;
+			LogString("sky ring: body " + std::to_string(ringAsked.body) + " is no planet of this level's star system, so no ring is drawn (said once)");
+		}
+	}
+
 	// each renderer draws them with its own passes (SkyDrawnOn): with any other than Direct3D 9, the sky picture and the second sun's as its
 	// passes read them
 #ifdef USE_D3D9
 	PixelLights_AddSkyBodies(on.device, on.depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarsAt, lookAfter,
-		wraps, clouds, holesAt, holeNumbers);
+		wraps, clouds, holesAt, holeNumbers, ringAt, ringNumbers);
 #else
+	(void)ringAt;   // (the other renderers draw no ring yet: lightSkyRing.psh has no GLSL twin)
 	LightPasses_AddSkyBodies(*on.passes, *on.pictures, lines, count, starsSky.picture ? SunPictures_ForThePasses(kSunPictureSky) : 0, starsSky.numbers,
 		secondSunPicture ? SunPictures_ForThePasses(kSunPictureSecond) : 0,
 		secondSunNumbers, ownPicture, pulsarsAt, lookAfter, wraps, clouds, holesAt, holeNumbers);

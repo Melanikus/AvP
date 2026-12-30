@@ -208,6 +208,7 @@ struct RenderCommon
 	effectID_t				lensBodyEffect;      // THE PULSAR'S OWN LENS: the pulsar's own picture bent round the hole, lightLensBody.psh (avpx/game/weather-water/sun_light.cpp)
 	effectID_t				skyPulsarEffect;     // a star system's pulsar on the sky, in every drawing of it: lightSkyPulsar.psh (avpx/game/weather-water/sun_light.cpp)
 	effectID_t				skyHoleBodyEffect;   // a black hole that is not the map's sun, on the sky: lightSkyHoleBody.psh (avpx/renderer/direct3d9/pixel_lights.cpp)
+	effectID_t				skyRingEffect;       // A PLANET'S RING, its two halves round the planet's own pass: lightSkyRing.psh (avpx/game/weather-water/sky_ring.h; a proof, added 2026-12-29)
 	effectID_t				skyAuroraEffect;     // THE AURORA over a world with a magnetic field, drawn after the star system's bodies: lightSkyAurora.psh (avpx/game/weather-water/sun_light.cpp)
 	effectID_t				skyEclipseEffect;    // THE ECLIPSE'S LOOK, drawn after the body covering the sun most and any other on its disc: lightSkyEclipse.psh (avpx/renderer/direct3d9/pixel_lights.cpp)
 	effectID_t				skyShipEffect;       // A LEVEL'S SHIPS IN THE SKY, each a model drawn on the sky: lightSkyShip.vsh and .psh (avpx/game/weather-water/sun_light.cpp DrawTheShips)

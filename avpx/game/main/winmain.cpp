@@ -120,6 +120,7 @@
 #include "fast_random.h"   // -renderfixedtime starts the random numbers from a fixed number (render_seam.h)
 #include "echo_sense.h"    // the Alien's third vision mode, the world lit by its sounds (echo_sense.h)
 #include "sun_light.h"     // -rendersun: a sun up from the start (sun_light.h)
+#include "sky_ring.h"      // -renderskyring=: a planet's ring on the sky, a proof (sky_ring.h)
 #include "avpx_rain_roofs.h"   // -dev -renderdoorcount: the doors counted at each level's start
 #include "avpx_weather_buildup.h"   // -dev -renderwatermapsum: the map's sum at each level's start
 #include "water_taps.h"   // -dev -renderwatersource=, -renderwaterdrain=, -renderwaternorain: a water source and a drain for a developer's run (water_taps.h)
@@ -1557,6 +1558,28 @@ int Game_Main(char *lpCmdLine)
 					SunLight_SetPulsar((int)turns);
 					LevelSky_LaunchWordTook("-renderpulsar=");   // the level's own choice under it is left unused (level_sky.h)
 					LogString("sun: a pulsar from the start, turning " + std::to_string(turns) + " times a minute (-renderpulsar)");
+				}
+			}
+		}
+		// A PLANET'S RING ON THE SKY, a proof, -renderskyring=<body>,<inner>,<outer>,<density> (sky_ring.h says each number and its range; added
+		// 2026-12-29 for the AvP port). Anything else draws no ring and says so (Tao 3)
+		{
+			char const *const ringSwitch = devNumber("-renderskyring=");
+
+			if (ringSwitch)
+			{
+				SkyRing::Ask ask;
+
+				if (!SkyRing::Read(ringSwitch + strlen("-renderskyring="), &ask))
+				{
+					LogString("sky ring: -renderskyring= takes <body>,<inner>,<outer>,<density>: a body's place from 0, two edges in its radii (1 < inner < outer <= 20, at most four "
+						"figures after a point) and 0 to 255, so no ring is drawn");
+				}
+				else
+				{
+					SkyRing::Asked() = ask;
+					LogString("sky ring: round body " + std::to_string(ask.body) + " of the level's star system, if it is a planet, from " + std::to_string(ask.inner) + " to "
+						+ std::to_string(ask.outer) + " of its radii, hiding " + std::to_string(ask.density) + " of what is behind it (-renderskyring)");
 				}
 			}
 		}
