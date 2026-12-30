@@ -15,9 +15,12 @@
 
 #include "star_system.h"
 
+#include <cmath>
+
 namespace SkyRing
 {
-	double const kMostRadius = 20.0;                     // ours: no ring reaches past 20 of its planet's radii (Saturn's bright rings end near 2.3)
+	double const kMostRadius = 20.0;
+	float const kNearest = 0.0001f;                    // the nearest the ring's bound may be, in its planet's radii, for LightReach_Box: only one behind the eye is left out                     // ours: no ring reaches past 20 of its planet's radii (Saturn's bright rings end near 2.3)
 	float const kColour[3] = { 0.80f, 0.72f, 0.60f };    // ours, picked: pale ice and dust, times the light that reaches it
 
 	struct Ask
@@ -109,6 +112,37 @@ namespace SkyRing
 		into->inner = (float)inner;
 		into->outer = (float)outer;
 		into->density = (float)(density / 255.0);
+		return true;
+	}
+
+	// THE RING'S BOUNDS, for the scissor that keeps each half's pass to its part of the screen (two passes over the whole
+	// screen for a speck of sky cost for nothing): the ball round the planet's middle as wide as the ring's outer edge, in the camera's space the
+	// planet's numbers use. bodyWay: its c1, the way to it, one unit long, and in [3] its radius on the card. The planet's radius is 1 and its middle
+	// sqrt(1 + 1 / w^2) along its way (lightSkyRing.psh, WHERE THE RING IS), so that ball holds the ring however it leans. False, and nothing written,
+	// for a way or a radius on the card that is no number, a radius outside its range, or an outer edge outside the word's (Read, above)
+	inline bool Bound(const float *bodyWay, float outer, float centre[3], float *radius)
+	{
+		if (!bodyWay || !centre || !radius || !(bodyWay[3] > 0.0001f && bodyWay[3] < 1000.0f) || !(outer > 1.0f && outer <= (float)kMostRadius))
+		{
+			return false;
+		}
+
+		float const distance = std::sqrt(1.0f + 1.0f / (bodyWay[3] * bodyWay[3]));
+
+		for (int i = 0; i < 3; i++)
+		{
+			if (!std::isfinite(bodyWay[i]))
+			{
+				return false;
+			}
+		}
+
+		for (int i = 0; i < 3; i++)
+		{
+			centre[i] = bodyWay[i] * distance;
+		}
+
+		*radius = outer;
 		return true;
 	}
 }

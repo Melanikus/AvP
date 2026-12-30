@@ -19,6 +19,8 @@
 #include "pixel_look.h"      // PixelLook_Numbers
 #include "ShaderManager.h"   // kNullEffectID
 #include "logstring.h"
+#include "light_reach.h"     // LightReach_Box: a planet's ring's part of the screen (DrawSkyRingHalf)
+#include "sky_ring.h"        // SkyRing::Bound (DrawSkyRingHalf)
 #include "render_seam.h"     // RenderSeam_DropLight
 #include "sun_light.h"       // kSunNumbers, SunSums::kSkyLookNumbers: how many numbers the sun's pass sends
 
@@ -376,15 +378,45 @@ void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictur
 // A PLANET'S RING, ONE HALF OF IT (avpx/game/weather-water/sky_ring.h; a proof, added 2026-12-29 for the AvP port), as pixel_lights.cpp's DrawSkyRingHalf
 // asks Direct3D 9 for it: lightSkyRing.psh over the screen on the bodies' own blend, the planet's numbers already on c1 to c7, the ring's eight on c40 and
 // c41, c40.w saying which half (0 the far one, before the planet's own pass, 1 the near one, after it)
-static void DrawSkyRingHalf(RenderBackend &renderer, const float *ringNumbers, bool nearHalf)
+// (pixel_lights.cpp says the scissor's part: inside the box the ring's bound gives, the whole screen with none, nothing for a box off the screen.
+// width and height: the pictures' own, which the passes are drawn over)
+static void DrawSkyRingHalf(RenderBackend &renderer, const float *bodyWay, const float *ringNumbers, bool nearHalf, uint32_t width, uint32_t height)
 {
 	float numbers[8];
 
 	memcpy(numbers, ringNumbers, sizeof(numbers));
 	numbers[3] = nearHalf ? 1.0f : 0.0f;
+
+	float centre[3] = { 0.0f, 0.0f, 0.0f }, radius = 0.0f;
+	bool const bounded = SkyRing::Bound(bodyWay, ringNumbers[1], centre, &radius);
+	LightReachBox box = { -1.0f, 1.0f, -1.0f, 1.0f };
+
+	if (bounded && !LightReach_Box(centre[0], centre[1], centre[2], radius, SkyRing::kNearest, d3d.matProjection._11, d3d.matProjection._22, &box))
+	{
+		return;
+	}
+
 	renderer.ScreenShader(d3d.skyRingEffect);
 	renderer.ScreenConstants(40, numbers, 2);
+
+	if (bounded)
+	{
+		RECT part;
+
+		part.left   = (LONG)floor((box.left + 1.0f) * 0.5f * (float)width);
+		part.right  = (LONG)ceil((box.right + 1.0f) * 0.5f * (float)width);
+		part.top    = (LONG)floor((1.0f - box.top) * 0.5f * (float)height);
+		part.bottom = (LONG)ceil((1.0f - box.bottom) * 0.5f * (float)height);
+		renderer.ScreenScissorPart(part);
+		renderer.ScreenScissorOn(true);
+	}
+
 	renderer.ScreenRectangle();
+
+	if (bounded)
+	{
+		renderer.ScreenScissorOn(false);
+	}
 }
 
 void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &pictures, const float *lines, int count, void *skyPicture,
@@ -473,7 +505,7 @@ void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &
 
 		if (ringed)
 		{
-			DrawSkyRingHalf(renderer, ringNumbers, false);
+			DrawSkyRingHalf(renderer, lines + body * kSkyBodyNumbers, ringNumbers, false, pictures.width, pictures.height);
 			renderer.ScreenShader(d3d.skyBodyEffect);
 		}
 
@@ -504,7 +536,7 @@ void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &
 		// and the ring's near half, over the ball and any look drawn on it (above)
 		if (ringed)
 		{
-			DrawSkyRingHalf(renderer, ringNumbers, true);
+			DrawSkyRingHalf(renderer, lines + body * kSkyBodyNumbers, ringNumbers, true, pictures.width, pictures.height);
 		}
 	}
 

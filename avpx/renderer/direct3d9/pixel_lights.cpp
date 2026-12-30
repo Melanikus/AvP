@@ -30,6 +30,8 @@
 #include "d3_func.h"
 #include "d3d_render.h"
 #include "logstring.h"
+#include "light_reach.h"    // LightReach_Box: a planet's ring's part of the screen, as a light's reach (DrawSkyRingHalf)
+#include "sky_ring.h"       // SkyRing::Bound (DrawSkyRingHalf)
 #include "pixel_lights.h"
 #include "sun_light.h"     // SunSums::kSkyLookNumbers, how many numbers the sky's look is
 #include "pixel_look.h"
@@ -1044,15 +1046,48 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // A PLANET'S RING, ONE HALF OF IT (avpx/game/weather-water/sky_ring.h; a proof, added 2026-12-29 for the AvP port): lightSkyRing.psh over the whole screen, on the
 // bodies' own blend. The planet's numbers are on c1 to c7 already (sent for its own pass; the card keeps them between shaders); the ring's eight go to c40 and
 // c41, c40.w saying which half: 0 the far one, drawn before the planet's own pass, 1 the near one, after it
-static void DrawSkyRingHalf(LPDIRECT3DDEVICE9 device, const float *ringNumbers, bool nearHalf)
+// THE PART OF THE SCREEN IT CAN BE ON (sky_ring.h SkyRing::Bound, projected as a light's reach is, light_reach.h): the half is drawn only inside
+// that box, the scissor on for it and off again after, as the bodies' pass leaves it. With no bound to be had (numbers that are no numbers) it is
+// drawn over the whole screen as before; a ring whose box is wholly off the screen is not drawn. bodyWay: the planet's c1 (its way and its radius on
+// the card)
+static void DrawSkyRingHalf(LPDIRECT3DDEVICE9 device, const float *bodyWay, const float *ringNumbers, bool nearHalf)
 {
 	float numbers[8];
 
 	memcpy(numbers, ringNumbers, sizeof(numbers));
 	numbers[3] = nearHalf ? 1.0f : 0.0f;
+
+	float centre[3] = { 0.0f, 0.0f, 0.0f }, radius = 0.0f;
+	D3DVIEWPORT9 viewport;
+	bool const bounded = SkyRing::Bound(bodyWay, ringNumbers[1], centre, &radius) && SUCCEEDED(device->GetViewport(&viewport));
+	LightReachBox box = { -1.0f, 1.0f, -1.0f, 1.0f };
+
+	if (bounded && !LightReach_Box(centre[0], centre[1], centre[2], radius, SkyRing::kNearest, d3d.matProjection._11, d3d.matProjection._22, &box))
+	{
+		return;
+	}
+
 	d3d.effectSystem->SetActive(d3d.skyRingEffect);
 	device->SetPixelShaderConstantF(40, numbers, 2);
+
+	if (bounded)
+	{
+		RECT part;
+
+		part.left   = viewport.X + (LONG)floor((box.left + 1.0f) * 0.5f * viewport.Width);
+		part.right  = viewport.X + (LONG)ceil((box.right + 1.0f) * 0.5f * viewport.Width);
+		part.top    = viewport.Y + (LONG)floor((1.0f - box.top) * 0.5f * viewport.Height);
+		part.bottom = viewport.Y + (LONG)ceil((1.0f - box.bottom) * 0.5f * viewport.Height);
+		device->SetScissorRect(&part);
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+	}
+
 	DrawRectangle(device);
+
+	if (bounded)
+	{
+		device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+	}
 }
 
 void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, const float *lines, int count, IDirect3DTexture9 *skyPicture, const float *skyNumbers,
@@ -1168,7 +1203,7 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 		if (ringed)
 		{
-			DrawSkyRingHalf(device, ringNumbers, false);
+			DrawSkyRingHalf(device, lines + body * kSkyBodyNumbers, ringNumbers, false);
 			d3d.effectSystem->SetActive(d3d.skyBodyEffect);
 		}
 
@@ -1199,7 +1234,7 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 		// and the ring's near half, over the ball and any look drawn on it (above)
 		if (ringed)
 		{
-			DrawSkyRingHalf(device, ringNumbers, true);
+			DrawSkyRingHalf(device, lines + body * kSkyBodyNumbers, ringNumbers, true);
 		}
 	}
 
