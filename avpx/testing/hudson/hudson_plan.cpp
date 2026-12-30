@@ -603,6 +603,48 @@ const char *const kHudsonRefusedStrategySecondsNotANumber = "strategyseconds= is
 const char *const kHudsonRefusedStrategySecondsOutOfRange = "strategyseconds= is out of range";
 // The refusal for strategy seconds without strategy
 const char *const kHudsonRefusedStrategySecondsWithoutStrategy = "strategyseconds= means nothing without strategy=";
+// The refusal for strategy again not a number
+const char *const kHudsonRefusedStrategyAgainNotANumber = "strategyagain= isn't a number";
+// The refusal for strategy again out of range
+const char *const kHudsonRefusedStrategyAgainOutOfRange = "strategyagain= is out of range";
+// The refusal for strategy again without strategy
+const char *const kHudsonRefusedStrategyAgainWithoutStrategy = "strategyagain= means nothing without strategy=";
+// The refusal for strategy again water not a number
+const char *const kHudsonRefusedStrategyAgainWaterNotANumber = "strategyagainwater= isn't a number";
+// The refusal for strategy again water out of range
+const char *const kHudsonRefusedStrategyAgainWaterOutOfRange = "strategyagainwater= is out of range";
+// The refusal for strategy again water without strategy again
+const char *const kHudsonRefusedStrategyAgainWaterWithoutAgain = "strategyagainwater= means nothing without strategyagain=, the latest it may wait";
+// The refusal for strategy again water without water watch
+const char *const kHudsonRefusedStrategyAgainWaterWithoutWatch = "strategyagainwater= needs waterwatch=: it waits on the water at its first place";
+// The refusal for water watch not places
+const char *const kHudsonRefusedWaterWatchNotPlaces = "waterwatch= is places x,z, with a / between two";
+// The refusal for water watch too many
+const char *const kHudsonRefusedWaterWatchTooMany = "waterwatch= takes at most 4 places";
+// The refusal for water watch without strategy
+const char *const kHudsonRefusedWaterWatchWithoutStrategy = "waterwatch= means nothing without strategy=";
+// The refusal for water soon not numbers
+const char *const kHudsonRefusedWaterSoonNotNumbers = "watersoon= is two numbers, every,frames";
+// The refusal for water soon out of range
+const char *const kHudsonRefusedWaterSoonOutOfRange = "watersoon= is out of range: every 10 to 300 frames, for that up to 3000";
+// The refusal for water soon without water watch
+const char *const kHudsonRefusedWaterSoonWithoutWatch = "watersoon= needs waterwatch=: it measures at its first place";
+// The refusal for shot places not places
+const char *const kHudsonRefusedShotPlacesNotPlaces = "shotplaces= is places x,y,z,lookx,looky,lookz, with a / between two";
+// The refusal for shot places too many
+const char *const kHudsonRefusedShotPlacesTooMany = "shotplaces= takes at most 4 places";
+// The refusal for shot places without strategy
+const char *const kHudsonRefusedShotPlacesWithoutStrategy = "shotplaces= means nothing without strategy=";
+// The refusal for shots not seconds
+const char *const kHudsonRefusedShotsNotSeconds = "shotsfirst= and shotsagain= are seconds, with a / between two";
+// The refusal for shots too many
+const char *const kHudsonRefusedShotsTooMany = "shotsfirst= and shotsagain= take at most 8 moments";
+// The refusal for shots out of range
+const char *const kHudsonRefusedShotsOutOfRange = "shotsfirst= and shotsagain= are 0 to 600 seconds";
+// The refusal for shots without places
+const char *const kHudsonRefusedShotsWithoutPlaces = "shotsfirst= and shotsagain= need shotplaces=: where he stands for them";
+// The refusal for shots again without strategy again
+const char *const kHudsonRefusedShotsAgainWithoutAgain = "shotsagain= means nothing without strategyagain=";
 // The refusal for compare unknown
 const char *const kHudsonRefusedCompareUnknown = "compare= isn't relief";
 // The refusal for compare without pictures
@@ -711,13 +753,12 @@ static bool WordIs(const char *word, size_t length, const char *wanted)
 // Only plain digits count, and few enough of them that the number can't go past what an int holds. There's no sign, no spaces, and nothing after them.
 static bool ReadNumber(const char *text, size_t length, int *number);
 
-// Three numbers with commas between them, any of which can be below zero, as a place in a level can be.
-static bool ReadPlace(const char *text, size_t length, int *x, int *y, int *z)
+// As many numbers as parts holds, with commas between them, any of which can be below zero, as a place in a level can be.
+static bool ReadSignedNumbers(const char *text, size_t length, int *const *parts, int count)
 {
-	int *const parts[3] = { x, y, z };
 	size_t at = 0;
 
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < count; i++)
 	{
 		bool const below = at < length && text[at] == '-';
 
@@ -737,7 +778,7 @@ static bool ReadPlace(const char *text, size_t length, int *x, int *y, int *z)
 
 		*parts[i] = below ? -*parts[i] : *parts[i];
 
-		if (i < 2)
+		if (i < count - 1)
 		{
 			if (at >= length)
 			{
@@ -749,6 +790,65 @@ static bool ReadPlace(const char *text, size_t length, int *x, int *y, int *z)
 	}
 
 	return at == length;
+}
+
+// GROUPS OF NUMBERS (waterwatch=, shotplaces=, shotsfirst=, shotsagain=): groups of `count` numbers each, commas inside a group and a / between two, any number below
+// zero or not, into out one group after another, `most` groups at most; *groups says how many were read. kGroupsTooMany for a group past `most` (said before it is
+// read), kGroupsNotNumbers for an empty group (a / at either end, or two together) or a group that is not `count` numbers. `count` is 1 to kMostGroupNumbers
+enum GroupsRead { kGroupsRead, kGroupsNotNumbers, kGroupsTooMany };
+static int const kMostGroupNumbers = 6;
+
+static GroupsRead ReadGroups(const char *text, size_t length, int count, int most, int *out, int *groups)
+{
+	*groups = 0;
+
+	if (count < 1 || count > kMostGroupNumbers)
+	{
+		return kGroupsNotNumbers;
+	}
+
+	for (size_t start = 0;;)
+	{
+		size_t end = start;
+
+		while (end < length && text[end] != '/')
+		{
+			end++;
+		}
+
+		if (*groups >= most)
+		{
+			return kGroupsTooMany;
+		}
+
+		int *parts[kMostGroupNumbers] = { nullptr };
+
+		for (int i = 0; i < count; i++)
+		{
+			parts[i] = &out[*groups * count + i];
+		}
+
+		if (!ReadSignedNumbers(text + start, end - start, parts, count))
+		{
+			return kGroupsNotNumbers;
+		}
+
+		(*groups)++;
+
+		if (end >= length)
+		{
+			return kGroupsRead;
+		}
+
+		start = end + 1;
+	}
+}
+
+// Three numbers with commas between them, any of which can be below zero: a place in a level.
+static bool ReadPlace(const char *text, size_t length, int *x, int *y, int *z)
+{
+	int *const parts[3] = { x, y, z };
+	return ReadSignedNumbers(text, length, parts, 3);
 }
 
 // A cosine as lampcone= takes it (added 2026-12-21 for the AvP port): "0." and one to three digits, so 0.96 is 960 thousandths. Nothing else: no "1e9", no comma
@@ -1436,7 +1536,7 @@ struct HudsonWordsRead
 	bool seenFilm = false, seenLamp = false, seenLampKind = false, seenLampAt = false, seenBright = false, seenFlare = false, seenCloak = false, seenPlotFilm = false, seenBreak = false, seenVision = false, seenSize = false, seenShow = false, seenMachine = false, seenHoldSeconds = false, seenTourFrom = false, seenSteam = false;
 	bool seenNet = false;
 	bool seenMap = false;
-	bool seenStrategies = false, seenStrategy = false, seenStrategySeconds = false, seenStrategyLook = false;
+	bool seenStrategies = false, seenStrategy = false, seenStrategySeconds = false, seenStrategyLook = false, seenStrategyAgain = false, seenStrategyAgainWater = false, seenWaterWatch = false, seenWaterSoon = false, seenShotPlaces = false, seenShotsFirst = false, seenShotsAgain = false;
 
 	bool seenWall = false, seenWallRank = false, seenWallRoom = false, seenCompare = false, seenCombat = false, seenAliens = false;
 	bool seenWatch = false, seenHoldFire = false, seenAlienAt = false, seenStandAt = false, seenWatchFrom = false;
@@ -1465,7 +1565,7 @@ struct HudsonWordsRead
 	const char *ReadTheLastWords(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength);
 };
 
-// The level, how long the run is, the rooms and their views, the route he walks, the lighting and the strategies (17 words)
+// The level, how long the run is, the rooms and their views, the route he walks, the lighting and the strategies (24 words)
 const char *HudsonWordsRead::ReadTheLevelAndHowItIsLookedAt(HudsonPlan *plan, const char *place, size_t nameLength, const char *value, size_t valueLength)
 {
 	if (WordIs(place, nameLength, "level"))
@@ -1847,6 +1947,138 @@ const char *HudsonWordsRead::ReadTheLevelAndHowItIsLookedAt(HudsonPlan *plan, co
 		if (plan->strategySeconds < 1 || plan->strategySeconds > kHudsonMostStrategySeconds)
 		{
 			return kHudsonRefusedStrategySecondsOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "strategyagain"))
+	{
+		if (seenStrategyAgain)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStrategyAgain = true;
+
+		if (!ReadNumber(value, valueLength, &plan->strategyAgainSeconds))
+		{
+			return kHudsonRefusedStrategyAgainNotANumber;
+		}
+
+		if (plan->strategyAgainSeconds < 1 || plan->strategyAgainSeconds > kHudsonMostStrategyAgainSeconds)
+		{
+			return kHudsonRefusedStrategyAgainOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "strategyagainwater"))
+	{
+		if (seenStrategyAgainWater)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenStrategyAgainWater = true;
+
+		if (!ReadNumber(value, valueLength, &plan->strategyAgainWaterMm))
+		{
+			return kHudsonRefusedStrategyAgainWaterNotANumber;
+		}
+
+		if (plan->strategyAgainWaterMm < 1 || plan->strategyAgainWaterMm > kHudsonMostStrategyAgainWaterMm)
+		{
+			return kHudsonRefusedStrategyAgainWaterOutOfRange;
+		}
+	}
+	else if (WordIs(place, nameLength, "waterwatch"))
+	{
+		if (seenWaterWatch)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWaterWatch = true;
+
+		// x,z places with a / between two
+		int places[kHudsonMostWaterWatches * 2] = { 0 };
+		GroupsRead const read = ReadGroups(value, valueLength, 2, kHudsonMostWaterWatches, places, &plan->waterWatches);
+
+		if (read != kGroupsRead)
+		{
+			plan->waterWatches = 0;
+			return read == kGroupsTooMany ? kHudsonRefusedWaterWatchTooMany : kHudsonRefusedWaterWatchNotPlaces;
+		}
+
+		for (int i = 0; i < plan->waterWatches; i++)
+		{
+			plan->waterWatchX[i] = places[i * 2];
+			plan->waterWatchZ[i] = places[i * 2 + 1];
+		}
+	}
+	else if (WordIs(place, nameLength, "shotplaces"))
+	{
+		if (seenShotPlaces)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenShotPlaces = true;
+
+		GroupsRead const read = ReadGroups(value, valueLength, 6, kHudsonMostShotPlaces, &plan->shotPlace[0][0], &plan->shotPlaces);
+
+		if (read != kGroupsRead)
+		{
+			plan->shotPlaces = 0;
+			return read == kGroupsTooMany ? kHudsonRefusedShotPlacesTooMany : kHudsonRefusedShotPlacesNotPlaces;
+		}
+	}
+	else if (WordIs(place, nameLength, "shotsfirst") || WordIs(place, nameLength, "shotsagain"))
+	{
+		bool const first = WordIs(place, nameLength, "shotsfirst");
+		bool *const seen = first ? &seenShotsFirst : &seenShotsAgain;
+		int *const seconds = first ? plan->shotFirstSeconds : plan->shotAgainSeconds;
+		int *const count = first ? &plan->shotsFirst : &plan->shotsAgain;
+
+		if (*seen)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		*seen = true;
+
+		GroupsRead const read = ReadGroups(value, valueLength, 1, kHudsonMostShots, seconds, count);
+
+		if (read != kGroupsRead)
+		{
+			*count = 0;
+			return read == kGroupsTooMany ? kHudsonRefusedShotsTooMany : kHudsonRefusedShotsNotSeconds;
+		}
+
+		for (int i = 0; i < *count; i++)
+		{
+			if (seconds[i] < 0 || seconds[i] > kHudsonMostShotSeconds)
+			{
+				return kHudsonRefusedShotsOutOfRange;
+			}
+		}
+	}
+	else if (WordIs(place, nameLength, "watersoon"))
+	{
+		if (seenWaterSoon)
+		{
+			return kHudsonRefusedAskedTwice;
+		}
+
+		seenWaterSoon = true;
+
+		int *const parts[2] = { &plan->waterSoonEvery, &plan->waterSoonFrames };
+
+		if (!ReadSignedNumbers(value, valueLength, parts, 2))
+		{
+			return kHudsonRefusedWaterSoonNotNumbers;
+		}
+
+		if (plan->waterSoonEvery < kHudsonFewestWaterSoonEvery || plan->waterSoonEvery > kHudsonMostWaterSoonEvery || plan->waterSoonFrames < plan->waterSoonEvery
+			|| plan->waterSoonFrames > kHudsonMostWaterSoonFrames)
+		{
+			return kHudsonRefusedWaterSoonOutOfRange;
 		}
 	}
 	else
@@ -4515,6 +4747,46 @@ const char *HudsonPlan_Read(const char *commandLine, HudsonPlan *plan)
 	if (state.seenStrategySeconds && !state.seenStrategy)
 	{
 		return kHudsonRefusedStrategySecondsWithoutStrategy;
+	}
+
+	if (state.seenStrategyAgain && !state.seenStrategy)
+	{
+		return kHudsonRefusedStrategyAgainWithoutStrategy;
+	}
+
+	if (state.seenWaterWatch && !state.seenStrategy)
+	{
+		return kHudsonRefusedWaterWatchWithoutStrategy;
+	}
+
+	if (state.seenStrategyAgainWater && !state.seenStrategyAgain)
+	{
+		return kHudsonRefusedStrategyAgainWaterWithoutAgain;
+	}
+
+	if (state.seenStrategyAgainWater && !state.seenWaterWatch)
+	{
+		return kHudsonRefusedStrategyAgainWaterWithoutWatch;
+	}
+
+	if (state.seenWaterSoon && !state.seenWaterWatch)
+	{
+		return kHudsonRefusedWaterSoonWithoutWatch;
+	}
+
+	if (state.seenShotPlaces && !state.seenStrategy)
+	{
+		return kHudsonRefusedShotPlacesWithoutStrategy;
+	}
+
+	if ((state.seenShotsFirst || state.seenShotsAgain) && !state.seenShotPlaces)
+	{
+		return kHudsonRefusedShotsWithoutPlaces;
+	}
+
+	if (state.seenShotsAgain && !state.seenStrategyAgain)
+	{
+		return kHudsonRefusedShotsAgainWithoutAgain;
 	}
 
 	if (state.seenWall && plan->rooms == 0)
