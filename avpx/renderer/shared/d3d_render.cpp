@@ -4765,8 +4765,8 @@ static void WaterTile_Make(AvPxWaterSurface const &surface, WaterSurfaceDraw con
 }
 
 #ifndef USE_D3D9
-// ---- OpenGL's AvPxWater_DrawOnCard (added 2026-12-15 for the AvP port): the same frame of water, the plain water only for now (not lit per pixel, no sun, no editor's
-// look or wire), through render_gl_water.cpp. What is chosen (which surfaces and tiles, which rings, which numbers) is the code above, read by both renderers
+// ---- OpenGL's AvPxWater_DrawOnCard (added 2026-12-15 for the AvP port): the same frame of water, lit per pixel and by the sun when the lights are added per pixel
+// and plain when they aren't (not yet the editor's look or wire), through render_gl_water.cpp. What is chosen (which surfaces and tiles, which rings, which numbers) is the code above, read by both renderers
 
 // The per-corner stream's buffers on OpenGL's card: one for each of the plan's buffers (WaterStream_Ready's twin), made when the plan's count changes
 static std::vector<uint32_t> waterStreamGL;
@@ -4837,8 +4837,8 @@ public:
 	}
 };
 
-// AvPxWater_DrawOnOpenGL: AvPx's water on OpenGL: the same surfaces, tiles, rings and numbers as on Direct3D 9, drawn plain (not lit
-// per pixel, no sun, no editor's look or wire).
+// AvPxWater_DrawOnOpenGL: AvPx's water on OpenGL: the same surfaces, tiles, rings and numbers as on Direct3D 9, lit per pixel and by
+// the sun when the lights are added per pixel, plain when they aren't (not yet the editor's look or wire).
 static void AvPxWater_DrawOnOpenGL()
 {
 	static bool toldNoGrid = false, toldNoStream = false, toldFirst = false;
@@ -5449,7 +5449,7 @@ void AvPxWater_DrawOnCard()
 		measuredMs = 0.0;
 	}
 #else
-	// OpenGL's own (above): the plain water through render_gl_water.cpp
+	// OpenGL's own (above): the water, lit or plain, through render_gl_water.cpp
 	AvPxWater_DrawOnOpenGL();
 #endif   // USE_D3D9
 }

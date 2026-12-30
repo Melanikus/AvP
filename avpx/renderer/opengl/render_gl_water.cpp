@@ -3,7 +3,7 @@
 // d3d_render.cpp works out a frame of water (AvPxWater_DrawOnCard: which surfaces and tiles are in view, their waves, ripples, picture and colour) and hands the numbers
 // over (avpx_water_draw.h). This draws them as the Direct3D 9 draw does: one grid of 128 x 128 corners made once, drawn tile after tile with the tile's own stream of
 // per-corner numbers, by shaders/glsl/avpx/water.vsh.glsl and the game's stock pixel shader. When the lights are added per pixel it is drawn lit instead (lightWater.vsh.glsl and
-// lightWater.psh.glsl: the lights that reach each tile, as the walls beside it are lit). The sun on the water waits for the sun's pass.
+// lightWater.psh.glsl: the lights that reach each tile, as the walls beside it are lit), and the sun on it is added by lightWaterSun.psh.glsl.
 
 #include "3dc.h"
 #include "renderer.h"
