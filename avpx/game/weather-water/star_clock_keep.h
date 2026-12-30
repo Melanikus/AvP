@@ -30,8 +30,8 @@ namespace StarClockKeep
 	// SameBody and SameSystem below name EVERY field of the two records by hand. These sizes are the records' shape today: when a field is added or taken away the build stops here, and whoever
 	// changed the record must put the new field into the comparison (or say why it is not part of what makes a system the same) and then change the number. Without this, a new field would be
 	// ignored silently and the clock would be carried across a system that differs in it.
-	static_assert(sizeof(StarSystem::Body) == 168, "StarSystem::Body changed: SameBody must name every field of it (star_clock_keep.h)");
-	static_assert(sizeof(StarSystem::System) == 2748, "StarSystem::System changed: SameSystem must name every field of it (star_clock_keep.h)");
+	static_assert(sizeof(StarSystem::Body) == 504, "StarSystem::Body changed: SameBody must name every field of it (star_clock_keep.h)");
+	static_assert(sizeof(StarSystem::System) == 8124, "StarSystem::System changed: SameSystem must name every field of it (star_clock_keep.h)");
 
 	// Whether two systems are the same: their numbers, and the numbers of the bodies they count (a body beyond the count is not part of the system)
 	inline bool SameBody(StarSystem::Body const &a, StarSystem::Body const &b)
@@ -40,7 +40,7 @@ namespace StarClockKeep
 			a.closest == b.closest && a.farthest == b.farthest && a.turn == b.turn && a.day == b.day && a.startAngle == b.startAngle && a.closestAngle == b.closestAngle && a.tilt == b.tilt &&
 			a.node == b.node && a.axisTilt == b.axisTilt && a.heat == b.heat && a.realTurn == b.realTurn && memcmp(a.picture, b.picture, sizeof(a.picture)) == 0 && a.pulseTurns == b.pulseTurns &&
 			a.beams == b.beams && a.airKind == b.airKind && a.airTint == b.airTint && a.tidalLock == b.tidalLock && a.field == b.field && a.fieldStrength == b.fieldStrength &&
-			a.cloudStrength == b.cloudStrength && a.used == b.used;
+			a.cloudStrength == b.cloudStrength && StarSystem::SameRing(a.ring, b.ring) && a.used == b.used;
 	}
 
 	inline bool SameSystem(StarSystem::System const &a, StarSystem::System const &b)

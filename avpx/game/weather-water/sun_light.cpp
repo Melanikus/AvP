@@ -3119,12 +3119,24 @@ float SunLight_SunCovered()
 	return systemOn ? (float)systemSunCovered : 0.0f;
 }
 
-// Whether a planet of the star system wears a ring now (sky_ring.h): the body asked for is there, and a planet
+// The ring a body of the star system wears now (sky_ring.h SkyRing::WornBy): its own, or the one the developer's word gives it; null for none
+static StarSystem::Ring const *RingOf(int body)
+{
+	return (systemOn && body >= 0 && body < systemNow.count) ? SkyRing::WornBy(systemNow.bodies[body], body) : nullptr;
+}
+
+// Whether any planet of the star system wears a ring now
 static bool RingIsWorn()
 {
-	SkyRing::Ask const &ring = SkyRing::Asked();
+	for (int body = 0; systemOn && body < systemNow.count; body++)
+	{
+		if (RingOf(body))
+		{
+			return true;
+		}
+	}
 
-	return systemOn && ring.asked && ring.body >= 0 && ring.body < systemNow.count && systemNow.bodies[ring.body].used && systemNow.bodies[ring.body].kind == StarSystem::kPlanet;
+	return false;
 }
 
 // Whether two bodies of the star system on the sky are drawn one in front of the other now, or a planet and its own ring are (sun_light.h)
@@ -3601,7 +3613,8 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 	std::fill(clouds, clouds + StarSystem::kMostBodies, NoBodyPicture());
 	unsigned int pulsarsAt = 0u;   // one bit for each of them that is a pulsar, drawn by its own shader (PixelLights_AddSkyBodies)
 	unsigned int holesAt = 0u;     // and for each black hole that is not the map's sun, drawn by its own (lightSkyHoleBody.psh)
-	unsigned int ringAt = 0u;      // and the planet that wears a ring (sky_ring.h, a proof): lightSkyRing.psh draws its two halves round it
+	unsigned int ringAt = 0u;      // and for each planet that wears a ring (sky_ring.h): lightSkyRing.psh draws its two halves round it
+	float ringNumbers[StarSystem::kMostBodies * SkyRing::kNumbers] = {};
 	// how far a black hole's soft glow reaches, in its shadow's radii (lightSkyHoleBody.psh kGlowEnd): its drawn half-width
 	static double const kHoleGlowEndRadii = 7.5;
 	unsigned int lookAfter = 0;   // and after which of them the eclipse's look's pass is drawn, one bit each (lightSkyEclipse.psh; below)
@@ -3836,8 +3849,16 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 		memcpy(line, numbers, sizeof(numbers));
 		pulsarsAt |= pulsar ? (1u << count) : 0u;
 		holesAt |= hole ? (1u << count) : 0u;
-		// A PLANET'S RING (sky_ring.h): the body the developer's word names, if it is a planet, in the frame's own drawing (not the pulsar's own picture)
-		ringAt |= (SkyRing::Asked().asked && sky.body == SkyRing::Asked().body && sky.kind == StarSystem::kPlanet && part != 3) ? (1u << count) : 0u;
+		// A PLANET'S RING (sky_ring.h), in the frame's own drawing (not the pulsar's own picture): its numbers in this body's row, for lightSkyRing.psh
+		if (StarSystem::Ring const *const ring = (part != 3) ? RingOf(sky.body) : nullptr)
+		{
+			float ringAxis[3], ringAxisOnFace[3];
+
+			SunSums::WayToSunForCamera(view, sky.ringAxis, ringAxis);
+			onFace(ringAxis, ringAxisOnFace);
+			SkyRing::Numbers(*ring, ringAxisOnFace, &ringNumbers[count * SkyRing::kNumbers]);
+			ringAt |= 1u << count;
+		}
 		// THE LOOK'S PASS after this body (EclipseSums::LookPassAfter): the covering-most body, and any other in front of the sun whose disc
 		// reaches the sun's, for the sky on its face; never the pulsar or a second black hole, whose own shaders never drew that sky
 		lookAfter |= (!pulsar && !hole && EclipseSums::LookPassAfter(coversMost, coversSun, candidates[which].apart, half, sunReach)) ? (1u << count) : 0u;
@@ -3875,14 +3896,10 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 	float const holeNumbers[4] = { SunSums::HoleTurnedAt(SkyDriftNow()), SunSums::kHoleTilt, AirColourLeft() <= 0.0f ? SunSums::kHoleNightBrighter : 0.0f,
 		(float)(1.0 / kHoleGlowEndRadii) };
 
-	// THE RING'S NUMBERS (sky_ring.h SkyRing::Numbers; lightSkyRing.psh c40 to c59): its edges, its bands and its ringlets. A ring asked
-	// round a body this level's system holds not as a planet draws none, said once
+	// the developer's word asked for a ring round a body that is not a planet of this level's system: none is drawn, said once
 	SkyRing::Ask const &ringAsked = SkyRing::Asked();
-	float ringNumbers[SkyRing::kNumbers];
 
-	SkyRing::Numbers(ringAsked, ringNumbers);
-
-	if (ringAsked.asked && !RingIsWorn())
+	if (ringAsked.asked && !RingOf(ringAsked.body))
 	{
 		static bool ringToldNo = false;
 

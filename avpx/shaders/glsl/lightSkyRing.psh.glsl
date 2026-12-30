@@ -12,10 +12,12 @@
 #include "lightShapes.fxh"
 #include "skyBody.fxh"
 
-uniform vec4 RingShape;    // register(c40): .x its inner edge and .y its outer edge, in the planet's radii; .z how much it hides; .w the half: the far, or the near
+uniform vec4 RingShape;    // register(c40): .x its inner edge and .y its outer edge, in the planet's radii; .w the half: the far, or the near
 uniform vec4 RingFine;     // register(c41): .x how strong its fine ringlets are; .w how bright it is, times the planet's own
-uniform vec4 RingBands[16];   // register(c42)
-uniform vec4 RingWaves[2];   // register(c58)
+uniform vec4 RingBands[17];   // register(c42)
+uniform vec4 RingStarts[5];   // register(c59)
+uniform vec4 RingWaves[2];   // register(c64)
+uniform vec4 RingAxis;   // register(c66)
 
 // the frame as it was after the sun's pass, and whether there is such a copy
 uniform sampler2D Tex6;   // FrameAfterSun, register(s6)
@@ -40,7 +42,7 @@ void main()
 	float w      = max(BodyWay.w, 0.0001);
 	vec3  middle = BodyWay.xyz * sqrt(1.0 + 1.0 / (w * w));
 	vec3  toEye  = -BodyWay.xyz;
-	vec3  axis   = normalize(BodyAxis.x * BodyAcross.xyz + BodyAxis.y * BodyUp.xyz + BodyAxis.z * toEye);
+	vec3  axis   = normalize(RingAxis.x * BodyAcross.xyz + RingAxis.y * BodyUp.xyz + RingAxis.z * toEye);
 	vec3  toStar = normalize(BodyLight.x * BodyAcross.xyz + BodyLight.y * BodyUp.xyz + BodyLight.z * toEye);
 
 	float along   = dot(look, axis);
@@ -57,14 +59,15 @@ void main()
 	float  dense = 0.0;
 	vec3 dust  = vec3(0.0, 0.0, 0.0);
 
-	for (int band = 0; band < 8; band++)
+	for (int band = 0; band < 17; band++)
 	{
-		float from  = RingBands[2 * band].x;
-		float to    = (band < 7) ? min(RingBands[2 * min(band + 1, 7)].x, 1.0) : 1.0;
-		float share = max(min(high, to) - max(low, from), 0.0) / reach * RingBands[2 * band].y;
+		int   next  = band + 1;
+		float from  = RingStarts[band / 4][band % 4];
+		float to    = min(RingStarts[next / 4][next % 4], 1.0);
+		float share = max(min(high, to) - max(low, from), 0.0) / reach * RingBands[band].a;
 
 		dense += share;
-		dust  += share * RingBands[2 * band + 1].rgb;
+		dust  += share * RingBands[band].rgb;
 	}
 
 	// the ringlets thicken and thin what is there
@@ -94,7 +97,7 @@ void main()
 	float shadowed = step(0.0, ahead) * (1.0 - smoothstep(1.0 - soft, 1.0 + soft, miss));
 	float lit      = litFace * mix(1.0, BodyLight.w, shadowed);
 
-	float cover = RingShape.z * onRing * thisHalf * here.shown;
+	float cover = onRing * thisHalf * here.shown;
 	vec3  light = dustColour * (RingFine.w * BodyAcross.w) * lit * cover;
 
 	float hidesDay = cover * (1.0 - BodyColour.w);

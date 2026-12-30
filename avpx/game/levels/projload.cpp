@@ -5235,7 +5235,7 @@ static void TakeSystem(char const *file, int record, char const *body, int bytes
 
 	// AN OLDER LAYOUT (1 or 2; layout 3 from 2026-12-08) is updated first (StarSystem::Update, the only place older layouts are known), then read as
 	// any record is. One that can't be updated is left out, with its words
-	static unsigned char updated[StarSystem::kHeaderBytes + StarSystem::kMostBodies * StarSystem::kBodyBytes];
+	static unsigned char updated[StarSystem::kMostBytes];
 	char const *readFrom = body;
 	int readBytes = bytes;
 
@@ -5267,6 +5267,16 @@ static void TakeSystem(char const *file, int record, char const *body, int bytes
 	LogString("AvPx data, " + std::string(file) + ": record " + std::to_string(record) + " (" + what + "): read, \"" + levelSystem.name + "\", "
 			  + std::to_string(levelSystem.count) + " bodies, the map on \"" + levelSystem.bodies[levelSystem.standsOn].name + "\""
 			  + (reading.leftOut ? ", " + std::to_string(reading.leftOut) + " of a kind this AvPx doesn't know left out of the sky" : std::string()));
+
+	for (int which = 0; which < levelSystem.count; which++)
+	{
+		StarSystem::Body const &one = levelSystem.bodies[which];
+
+		if (one.used && !StarSystem::NoRing(one.ring))
+		{
+			LogString("AvPx data, " + std::string(file) + ": \"" + one.name + "\" has a ring" + (one.kind == StarSystem::kPlanet ? "" : ": only a planet's is drawn, so it is not"));
+		}
+	}
 }
 
 // A LEVEL'S OWN BLACK HOLE FOLDED INTO ITS STAR SYSTEM (2026-12-08; star_system.h FoldTheHole). Before layout 3 a system's sun was made a black hole
@@ -5296,7 +5306,7 @@ static void FoldTheLevelsHole(char const *file)
 		folded.bodies[hole].green = gas.green;
 		folded.bodies[hole].blue = gas.blue;
 	}
-	static unsigned char again[StarSystem::kHeaderBytes + StarSystem::kMostBodies * StarSystem::kBodyBytes];
+	static unsigned char again[StarSystem::kMostBytes];
 	StarSystem::System checked = {};
 
 	if (why.empty())

@@ -3,16 +3,18 @@
 // PixelLights_AddSkyBodies): its FAR half just before the planet's own pass (lightSkyBody.psh), so the ball hides it where it is behind, and its NEAR half
 // just after, over the ball. Over the whole screen, as the bodies' passes are, on the same blend: what it gives, plus what is there times one less its alpha.
 //
-// THE REGISTERS. c1 to c7 are the planet's, sent for its own pass (skyBody.fxh lists them; the card keeps them between shaders); c40 to c59 the ring's (sky_ring.h SkyRing::Numbers):
-float4 RingShape  : register(c40);   // .x its inner edge and .y its outer edge, in the planet's radii; .z how much of its bands' density it has, 0 to 1; .w 0 for the far half, 1 for the near
+// THE REGISTERS. c1 to c7 are the planet's, sent for its own pass (skyBody.fxh lists them; the card keeps them between shaders); c40 to c66 the ring's (sky_ring.h SkyRing::Numbers):
+float4 RingShape  : register(c40);   // .x its inner edge and .y its outer edge, in the planet's radii; .w 0 for the far half, 1 for the near
 float4 RingFine   : register(c41);   // .x how strong its fine ringlets are, 0 to 1; .w how bright it is, times the planet's own (BodyAcross.w)
-float4 RingBands[16] : register(c42);   // its 8 bands, two rows each: .x where it starts, 0 the inner edge to 1 the outer, and .y how much it hides; then .rgb its colour
-float4 RingWaves[2]  : register(c58);   // where each of the ringlets' six waves stands, 0 to 1
+float4 RingBands[17] : register(c42);   // its bands and gaps, from the inner edge out: .rgb the colour and .a how much it hides
+float4 RingStarts[5] : register(c59);   // where each starts, four to a row, 0 the inner edge to 1 the outer; past the last one, 2
+float4 RingWaves[2]  : register(c64);   // where each of the ringlets' six waves stands, 0 to 1
+float4 RingAxis   : register(c66);   // .xyz the way square to its plane, on the planet's face: across, up, toward the eye
 //
 // WHERE THE RING IS. The sky's passes know a body by angles only: its way, and its radius on a card one unit from the eye (BodyWay.w, the tangent of half
 // its width on the sky). So the planet is taken as a ball of radius 1 at the distance that gives that width: D = sqrt(1 + 1 / w^2) along its way, its middle
-// at D times the way. The ring lies in the plane through that middle, square to the planet's spin axis (c7, on the face: across, up, toward the eye), so it
-// lies over the equator and leans as the axis does. A pixel's look (one unit long) meets that plane at t = (middle . axis) / (look . axis); how far that
+// at D times the way. The ring lies in the plane through that middle, square to RingAxis: the planet's spin axis, leaned by the ring's own tilt
+// (star_system.h RingAxisOf). A pixel's look (one unit long) meets that plane at t = (middle . axis) / (look . axis); how far that
 // point is from the middle, in the ball's radii, says whether it is on the ring (between the inner and outer edges, soft over one pixel).
 // WHICH HALF. The ring starts outside the ball (its inner edge is over 1), so a ring point is never inside it: along one look, a point nearer than the
 // ball's middle (t under look . middle) is in front of the ball, a farther one behind it. The far half is drawn before the ball, the near half after.
@@ -64,7 +66,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  w      = max(BodyWay.w, 0.0001f);
     float3 middle = BodyWay.xyz * sqrt(1.0f + 1.0f / (w * w));
     float3 toEye  = -BodyWay.xyz;
-    float3 axis   = normalize(BodyAxis.x * BodyAcross.xyz + BodyAxis.y * BodyUp.xyz + BodyAxis.z * toEye);
+    float3 axis   = normalize(RingAxis.x * BodyAcross.xyz + RingAxis.y * BodyUp.xyz + RingAxis.z * toEye);
     float3 toStar = normalize(BodyLight.x * BodyAcross.xyz + BodyLight.y * BodyUp.xyz + BodyLight.z * toEye);
 
     // where the look meets the ring's plane, and how far that is from the middle, in the ball's radii (a look along the plane is held off 0)
@@ -82,14 +84,15 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  dense = 0.0f;
     float3 dust  = float3(0.0f, 0.0f, 0.0f);
 
-    [unroll] for (int band = 0; band < 8; band++)
+    [unroll] for (int band = 0; band < 17; band++)
     {
-        float from  = RingBands[2 * band].x;
-        float to    = (band < 7) ? min(RingBands[2 * min(band + 1, 7)].x, 1.0f) : 1.0f;
-        float share = max(min(high, to) - max(low, from), 0.0f) / reach * RingBands[2 * band].y;
+        int   next  = band + 1;
+        float from  = RingStarts[band / 4][band % 4];
+        float to    = min(RingStarts[next / 4][next % 4], 1.0f);
+        float share = max(min(high, to) - max(low, from), 0.0f) / reach * RingBands[band].a;
 
         dense += share;
-        dust  += share * RingBands[2 * band + 1].rgb;
+        dust  += share * RingBands[band].rgb;
     }
 
     // the ringlets thicken and thin what is there
@@ -122,7 +125,7 @@ float4 ps_main(in PS_INPUT In) : COLOR0
     float  lit      = litFace * lerp(1.0f, BodyLight.w, shadowed);
 
     // what it covers here, and what it gives and hides (BY DAY, above)
-    float  cover = RingShape.z * onRing * thisHalf * here.shown;
+    float  cover = onRing * thisHalf * here.shown;
     float3 light = dustColour * (RingFine.w * BodyAcross.w) * lit * cover;
 
     float  hidesDay = cover * (1.0f - BodyColour.w);

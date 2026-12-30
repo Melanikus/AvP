@@ -1546,39 +1546,6 @@ int Game_Main(char *lpCmdLine)
 				}
 			}
 		}
-		// A PLANET'S RING ON THE SKY, a proof, -renderskyring=<body>,<inner>,<outer>,<density> (sky_ring.h says each number and its range; added
-		// 2026-12-29 for the AvP port). Anything else draws no ring and says so (Tao 3)
-		{
-			char const *const ringSwitch = devNumber("-renderskyring=");
-
-			if (ringSwitch)
-			{
-				SkyRing::Ask ask;
-
-				if (!SkyRing::Read(ringSwitch + strlen("-renderskyring="), &ask))
-				{
-					LogString("sky ring: -renderskyring= takes <body>,<inner>,<outer>,<density>: a body's place from 0, two edges in its radii (1 < inner < outer <= 20, at most four "
-						"figures after a point) and 0 to 255, so no ring is drawn");
-				}
-				else
-				{
-					long look = 1;
-					char const *const lookSwitch = devNumber("-renderskyringlook=");
-
-					if (lookSwitch && (!CommandLineWholeNumber(lookSwitch + strlen("-renderskyringlook="), &look) || look < 1 || look > SkyRing::kLookCount))
-					{
-						look = 1;
-						LogString("sky ring: -renderskyringlook= takes a whole number, 1 to " + std::to_string(SkyRing::kLookCount) + ", so the ring has the first look");
-					}
-
-					ask.look = (int)look - 1;
-					LogString("sky ring: its bands are look " + std::to_string(look) + ", " + SkyRing::kLooks[ask.look].name);
-					SkyRing::Asked() = ask;
-					LogString("sky ring: round body " + std::to_string(ask.body) + " of the level's star system, if it is a planet, from " + std::to_string(ask.inner) + " to "
-						+ std::to_string(ask.outer) + " of its radii, hiding " + std::to_string(ask.density) + " of what is behind it (-renderskyring)");
-				}
-			}
-		}
 		// which look a pulsar's jets have, -renderjets=1 or 2 (SunLight_SetJetsLook; added 2026-12-06 for the AvP port). Anything else
 		// leaves the first look and says so
 		{
@@ -1771,6 +1738,40 @@ int Game_Main(char *lpCmdLine)
 		{
 			UnderwaterLine_Set(true);
 			LogString("AvPx under the water: the bright line on the water's edge from the start (-renderwaterline; the console's UNDERWATERLINE switches it)");
+		}
+		// A PLANET'S RING ON THE SKY, a proof, -renderskyring=<body>,<inner>,<outer>,<density> (sky_ring.h says each number and its range; added
+		// 2026-12-29 for the AvP port). Anything else draws no ring and says so (Tao 3)
+		{
+			char const *const ringSwitch = devNumber("-renderskyring=");
+
+			if (ringSwitch)
+			{
+				SkyRing::Ask ask;
+
+				if (!SkyRing::Read(ringSwitch + strlen("-renderskyring="), &ask))
+				{
+					LogString("sky ring: -renderskyring= takes <body>,<inner>,<outer>,<density>: a body's place from 0, two edges in its radii (1 < inner < outer <= 20, at most four "
+						"figures after a point) and 0 to 255, so no ring is drawn");
+				}
+				else
+				{
+					long look = 1;
+					char const *const lookSwitch = devNumber("-renderskyringlook=");
+
+					if (lookSwitch && (!CommandLineWholeNumber(lookSwitch + strlen("-renderskyringlook="), &look) || look < 1 || look > SkyRing::kMaterials))
+					{
+						look = 1;
+						LogString("sky ring: -renderskyringlook= takes a whole number, 1 to " + std::to_string(SkyRing::kMaterials) + ", so the ring has the first material");
+					}
+
+					ask.look = (int)look - 1;
+					ask.ring = SkyRing::RingAsked(ask);
+					LogString("sky ring: its material is " + std::to_string(look) + ", " + SkyRing::MaterialNumber(ask.look).words);
+					SkyRing::Asked() = ask;
+					LogString("sky ring: round body " + std::to_string(ask.body) + " of the level's star system, if it is a planet, from " + std::to_string(ask.inner) + " to "
+						+ std::to_string(ask.outer) + " of its radii, " + std::to_string(ask.density) + " of its bands' own density (-renderskyring)");
+				}
+			}
 		}
 		// the look under the water off from the start (added 2026-12-05 for the AvP port), for a test run's picture of a frame without it; the
 		// console's UNDERWATER switches it back

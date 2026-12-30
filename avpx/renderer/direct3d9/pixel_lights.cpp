@@ -1045,7 +1045,7 @@ void PixelLights_AddSun(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth, IDir
 // (lightSkyEclipse.psh says it in full). A look whose shader couldn't be made is not drawn, and the log says so once
 // A PLANET'S RING, ONE HALF OF IT (avpx/game/weather-water/sky_ring.h; a proof, added 2026-12-29 for the AvP port): lightSkyRing.psh over the whole screen, on the
 // bodies' own blend. The planet's numbers are on c1 to c7 already (sent for its own pass; the card keeps them between shaders); the ring's go to c40 to
-// c59, c40.w saying which half: 0 the far one, drawn before the planet's own pass, 1 the near one, after it
+// c76, c40.w saying which half: 0 the far one, drawn before the planet's own pass, 1 the near one, after it
 // THE PART OF THE SCREEN IT CAN BE ON (sky_ring.h SkyRing::Bound, projected as a light's reach is, light_reach.h): the half is drawn only inside
 // that box, the scissor on for it and off again after, as the bodies' pass leaves it. With no bound to be had (numbers that are no numbers) it is
 // drawn over the whole screen as before; a ring whose box is wholly off the screen is not drawn. bodyWay: the planet's c1 (its way and its radius on
@@ -1203,7 +1203,7 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 
 		if (ringed)
 		{
-			DrawSkyRingHalf(device, lines + body * kSkyBodyNumbers, ringNumbers, false);
+			DrawSkyRingHalf(device, lines + body * kSkyBodyNumbers, ringNumbers + body * SkyRing::kNumbers, false);
 			d3d.effectSystem->SetActive(d3d.skyBodyEffect);
 		}
 
@@ -1234,7 +1234,7 @@ void PixelLights_AddSkyBodies(LPDIRECT3DDEVICE9 device, IDirect3DTexture9 *depth
 		// and the ring's near half, over the ball and any look drawn on it (above)
 		if (ringed)
 		{
-			DrawSkyRingHalf(device, lines + body * kSkyBodyNumbers, ringNumbers, true);
+			DrawSkyRingHalf(device, lines + body * kSkyBodyNumbers, ringNumbers + body * SkyRing::kNumbers, true);
 		}
 	}
 

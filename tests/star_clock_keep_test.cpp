@@ -100,6 +100,12 @@ int main()
 		b.bodies[1].used = false;
 		Check(!SameSystem(a, b), "a body that is not used now");
 		b = Pair();
+		b.bodies[1].ring.tilt = 1;
+		Check(!SameSystem(a, b), "a body's ring differs");
+		b = Pair();
+		b.bodies[1].ring.bands[StarSystem::kMostRingBands - 1].gap = true;
+		Check(!SameSystem(a, b), "the last band of a body's ring differs");
+		b = Pair();
 		b.bodies[5].sizeKm = 12345;
 		Check(SameSystem(a, b), "a body past the count is no part of the system");
 	}

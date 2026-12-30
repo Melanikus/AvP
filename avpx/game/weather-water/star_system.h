@@ -32,8 +32,11 @@ namespace StarSystem
 	// (2026-12-08) added the black hole and the pulsar as kinds, and four numbers to a body. LAYOUT 4 (2026-12-14) added a body's tidal lock: a
 	// planet or a moon that always shows its parent the same face. LAYOUT 5 (2026-12-14) added a body's magnetic field: on or off, and how strong.
 	// LAYOUT 6 (2026-12-14) added a planet's or a moon's cloud strength: how bright the sky's clouds are seen from it.
+	// LAYOUT 7 (2026-12-30) added a planet's ring (A PLANET'S RING, below), and is written only for a system that has one: a system with none is written
+	// as layout 6, byte for byte as before, and this reader takes both. An older AvPx steps over the ring's bytes and draws none
 	char const kRecordName[] = "AVPXSYST";
-	int const kLayout = 6;
+	int const kLayout = 6;                       // the oldest layout read, and the one written for a system with no ring
+	int const kRingLayout = 7;                   // written for a system with a ring
 	int const kNewestBreaking = 0;
 	int const kVersion = kLayout;                // breaking number 0
 	int const kNameBytes = 32;
@@ -102,6 +105,25 @@ namespace StarSystem
 	int const kCloudStrengthAt = 160;    // a planet's or a moon's cloud strength, in hundredths: kCloudsAsNow (100) as the clouds were before it,
 	                                     // 0 to kMostCloudStrength; 0 for every other kind
 	int const kBodyBytes = kCloudStrengthAt + 4;                      // 164
+	// layout 7 from here (2026-12-30): A PLANET'S RING. All 0: no ring. What each number means is said at the struct Ring, below
+	int const kRingMaterialAt = 164;     // its material's id, kPictureNameBytes bytes, by the picture name's own rule (PictureNameIsGood)
+	int const kRingInnerAt = 196;
+	int const kRingOuterAt = 200;
+	int const kRingTiltAt = 204;
+	int const kRingTiltWayAt = 208;
+	int const kRingColourAt = 212;
+	int const kRingBrightnessAt = 216;
+	int const kRingDensityAt = 220;
+	int const kRingShownAt = 224;
+	int const kRingGapWidthAt = 228;
+	int const kRingRingletsAt = 232;
+	int const kRingSeedAt = 236;
+	int const kRingCountAt = 240;
+	int const kRingTableAt = 244;        // kMostRingBands entries of kRingBandBytes: the start, the density, the colour with kRingGap over it for a gap
+	int const kRingBandBytes = 12;
+	int const kMostRingBands = 16;
+	int const kRingGap = 0x01000000;
+	int const kRingBodyBytes = kRingTableAt + kMostRingBands * kRingBandBytes;   // 436
 
 	// How long a header or a body may say it is: room for many later layouts, and the most a record can then be is about 17 KB
 	int const kMostHeaderBytes = 1024;
@@ -237,6 +259,44 @@ namespace StarSystem
 		return !(km >= 1.0) ? 1 : (km >= (double)kMostSizeKm) ? kMostSizeKm : (int)km;
 	}
 
+	// A PLANET'S RING (layout 7). Its MATERIAL's bands as they were when it was picked, and how the map maker tuned them; sky_ring.h turns both into the bands
+	// drawn. The id only says which material the editor shows: the numbers draw the ring, so a material changed later changes no saved level, and an id this
+	// AvPx doesn't know draws as any other. A band runs from its start to the next one's start (the last to the outer edge). The first starts at 0:
+	// a ring clear at its inner edge says so with a gap, so a gap is said in one way only
+	struct RingBand
+	{
+		int start;           // ten-thousandths of the way from the inner edge to the outer, 0 to kMostRingStart
+		int density;         // how much it hides, 0 to 255
+		int colour;          // 0x00RRGGBB
+		bool gap;            // a gap between bands (it may still hold a little dust), not one of the bands counted and shown
+	};
+
+	struct Ring
+	{
+		unsigned char material[kPictureNameBytes];
+		int inner, outer;    // its edges, thousandths of the planet's radius from its middle: kLeastRingInner up, inner under outer, outer to kMostRingOuter
+		int tilt;            // how far it leans from the planet's equator, hundredths of a degree, 0 to kMostRingTilt
+		int tiltWay;         // which way it leans, hundredths of a degree round the planet's axis, 0 to kMostAngle; 0: the way a plus axis tilt leans (RingAxisOf)
+		int colour;          // 0x00RRGGBB, times each band's own
+		int brightness;      // percent, 0 to kMostRingPercent
+		int density;         // percent of each band's own, 0 to kMostRingDensity, held at hiding all
+		int shown;           // how many bands are drawn, gaps not counted, 1 to kMostRingShown
+		int gapWidth;        // percent of the material's own, 0 to kMostRingPercent
+		int ringlets;        // how strong the fine ringlets are, percent, 0 to 100
+		int seed;            // only picks where the ringlets stand, 0 to kMostRingSeed
+		int count;           // entries in the table, 1 to kMostRingBands, 1 to kMostRingShown of them bands; 0: no ring
+		RingBand bands[kMostRingBands];
+	};
+
+	int const kLeastRingInner = 1001;
+	int const kMostRingOuter = 20000;
+	int const kMostRingTilt = 9000;
+	int const kMostRingPercent = 400;
+	int const kMostRingDensity = 200;
+	int const kMostRingShown = 8;
+	int const kMostRingSeed = 65535;
+	int const kMostRingStart = 9999;
+
 	struct Body
 	{
 		int kind;
@@ -264,6 +324,7 @@ namespace StarSystem
 		int field;           // layout 5: 1, a planet or a moon with a magnetic field; 0 otherwise
 		int fieldStrength;   // its strength, hundredths of Earth's: 1 to kMostFieldStrength when on, 0 to it when off; 0 for a star, a black hole or a pulsar
 		int cloudStrength;   // layout 6: its clouds' strength, hundredths (kCloudsAsNow as before), 0 to kMostCloudStrength; 0 for a star, a black hole or a pulsar
+		Ring ring;           // layout 7: a planet's ring; a moon's is read and kept, and not drawn; all 0 for none, and for a star, a black hole or a pulsar
 		bool used;           // false: of a kind this AvPx doesn't know, or going round one; it is not in the sky
 	};
 
@@ -433,12 +494,150 @@ namespace StarSystem
 	{
 		return value >= lowest && value <= highest;
 	}
+	// Whether a body wears no ring: every one of its numbers is 0
+	// Whether two rings are the same: every number of them and of their bands (a field added to either struct belongs here too: star_clock_keep.h stops the
+	// build when their size changes)
+	inline bool SameRing(const Ring &a, const Ring &b)
+	{
+		if (memcmp(a.material, b.material, sizeof(a.material)) != 0 || a.inner != b.inner || a.outer != b.outer || a.tilt != b.tilt || a.tiltWay != b.tiltWay
+			|| a.colour != b.colour || a.brightness != b.brightness || a.density != b.density || a.shown != b.shown || a.gapWidth != b.gapWidth
+			|| a.ringlets != b.ringlets || a.seed != b.seed || a.count != b.count)
+		{
+			return false;
+		}
+
+		for (int i = 0; i < kMostRingBands; i++)
+		{
+			if (a.bands[i].start != b.bands[i].start || a.bands[i].density != b.bands[i].density || a.bands[i].colour != b.bands[i].colour || a.bands[i].gap != b.bands[i].gap)
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	inline bool NoRing(const Ring &ring)
+	{
+		bool none = NoPicture(ring.material) && ring.inner == 0 && ring.outer == 0 && ring.tilt == 0 && ring.tiltWay == 0 && ring.colour == 0 && ring.brightness == 0
+			&& ring.density == 0 && ring.shown == 0 && ring.gapWidth == 0 && ring.ringlets == 0 && ring.seed == 0 && ring.count == 0;
+
+		for (RingBand const &band : ring.bands)
+		{
+			none = none && band.start == 0 && band.density == 0 && band.colour == 0 && !band.gap;
+		}
+
+		return none;
+	}
+
+	// WHAT IS WRONG WITH A BODY'S RING, in the log's words, or null for a good one or none. The reader asks it of every body, and the editor before it keeps one
+	inline const char *RingProblem(int kind, const Ring &ring)
+	{
+		if (NoRing(ring))
+		{
+			return nullptr;
+		}
+
+		if (kind != kPlanet && kind != kMoon)
+		{
+			return "a star, a black hole or a pulsar has a ring: its numbers must be 0";
+		}
+
+		if (!PictureNameIsGood(ring.material))
+		{
+			return "a ring's material is not a good name (a-z, 0-9 and -, ending inside its 32 bytes)";
+		}
+
+		if (!Between(ring.inner, kLeastRingInner, kMostRingOuter) || !Between(ring.outer, ring.inner + 1, kMostRingOuter))
+		{
+			return "a ring's edges are not over 1 radius, the inner under the outer, to 20 radii";
+		}
+
+		if (!Between(ring.tilt, 0, kMostRingTilt) || !Between(ring.tiltWay, 0, kMostAngle))
+		{
+			return "a ring's lean is not 0 to 90 degrees, or its way not 0 to 359.99";
+		}
+
+		if (!Between(ring.colour, 0, kMostTint) || !Between(ring.brightness, 0, kMostRingPercent) || !Between(ring.density, 0, kMostRingDensity)
+			|| !Between(ring.gapWidth, 0, kMostRingPercent) || !Between(ring.ringlets, 0, 100) || !Between(ring.seed, 0, kMostRingSeed))
+		{
+			return "a ring's colour, brightness, density, gap width, ringlets or seed is out of its range";
+		}
+
+		if (!Between(ring.shown, 1, kMostRingShown) || !Between(ring.count, 1, kMostRingBands))
+		{
+			return "a ring's bands to show are not 1 to 8, or its table's entries not 1 to 16";
+		}
+
+		int shown = 0;
+
+		for (int i = 0; i < kMostRingBands; i++)
+		{
+			RingBand const &band = ring.bands[i];
+
+			if (i >= ring.count)
+			{
+				if (band.start != 0 || band.density != 0 || band.colour != 0 || band.gap)
+				{
+					return "a ring's table has numbers past its last entry: they must be 0";
+				}
+
+				continue;
+			}
+
+			if (!Between(band.start, (i == 0) ? 0 : ring.bands[i - 1].start + 1, (i == 0) ? 0 : kMostRingStart) || !Between(band.density, 0, 255) || !Between(band.colour, 0, kMostTint))
+			{
+				return "a ring's first band doesn't start at its inner edge, one doesn't start past the one before it, or a density or colour is out of its range";
+			}
+
+			shown += band.gap ? 0 : 1;
+		}
+
+		return Between(shown, 1, kMostRingShown) ? nullptr : "a ring's table has no bands but gaps, or more than 8";
+	}
+
+	// A body's ring from its bytes, of layout 7 or later, before anything is judged (RingProblem judges it). false for a colour whose top byte is neither
+	// a band's nor a gap's, which the struct can't hold
+	inline bool RingFrom(const unsigned char *at, Ring *ring)
+	{
+		memcpy(ring->material, at + kRingMaterialAt, kPictureNameBytes);
+		ring->inner = NumberAt(at, kRingInnerAt);
+		ring->outer = NumberAt(at, kRingOuterAt);
+		ring->tilt = NumberAt(at, kRingTiltAt);
+		ring->tiltWay = NumberAt(at, kRingTiltWayAt);
+		ring->colour = NumberAt(at, kRingColourAt);
+		ring->brightness = NumberAt(at, kRingBrightnessAt);
+		ring->density = NumberAt(at, kRingDensityAt);
+		ring->shown = NumberAt(at, kRingShownAt);
+		ring->gapWidth = NumberAt(at, kRingGapWidthAt);
+		ring->ringlets = NumberAt(at, kRingRingletsAt);
+		ring->seed = NumberAt(at, kRingSeedAt);
+		ring->count = NumberAt(at, kRingCountAt);
+
+		for (int i = 0; i < kMostRingBands; i++)
+		{
+			int const from = kRingTableAt + i * kRingBandBytes;
+			int const colour = NumberAt(at, from + 8);
+
+			if (!Between(colour, 0, kRingGap + kMostTint))
+			{
+				return false;
+			}
+
+			ring->bands[i].start = NumberAt(at, from);
+			ring->bands[i].density = NumberAt(at, from + 4);
+			ring->bands[i].gap = colour >= kRingGap;
+			ring->bands[i].colour = colour % kRingGap;
+		}
+
+		return true;
+	}
 
 	// READING, as hostile (Tao 3): the record's body, `bytes` long (its version first), into *system. The record is read whole or LEFT
 	// OUT WHOLE: one broken rule, and *system is all zeros, read is false, and why says which rule, in the log's words. The rules, in the
 	// order they are tried, every count, size and angle before it is used:
 	//   - the record holds its version and its header; its layout is 3 or later and its breaking number isn't newer than this AvPx knows;
-	//   - the header and each body are at least as long as layout 3's (a body 148 bytes), and
+	//   - the header and each body are at least as long as the layout's own (a body 164 bytes for layout 6, 436 for layout 7 and later), and
 	//     no longer than kMostHeaderBytes and kMostBodyBytes;
 	//   - 1 to kMostBodies bodies, every one of them inside the record (the sum made in 64 bits);
 	//   - the system's name is good (NameIsGood), its version isn't under 0, the map's place is on its body (a latitude from pole to pole,
@@ -455,6 +654,7 @@ namespace StarSystem
 	//     its beams 0 or 1, and every other kind's are 0; its air is 0 to kMostAir and its tint 0 to kMostTint, both 0 for a star, a black hole
 	//     or a pulsar, and the tint 0 with no air; a black hole goes round the middle (or stands still there); any number of black holes and
 	//     of pulsars (changed 2026-12-14 from one of each at most: the sun is the first hole, SunOf);
+	//   - a ring (layout 7) is none, or good by RingProblem's rules: on a planet or a moon, every number in its range, its bands' starts rising;
 	//   - every body going round the middle clears every body standing still there, by the same sum as a parent (once all are read, as
 	//     either may come first);
 	//   - the body the map stands on is in the sky's list (not left out), a planet or a moon (never a star, a black hole or a pulsar), and it
@@ -514,6 +714,13 @@ namespace StarSystem
 		if (!Between(bodyBytes, kBodyBytes, kMostBodyBytes))
 		{
 			return refuse("it says a body's length this AvPx can't read (under layout 6's 164 bytes, or over 1024)");
+		}
+
+		bool const holdsRings = (version & 0xFFFFu) >= (uint32_t)kRingLayout;
+
+		if (holdsRings && bodyBytes < kRingBodyBytes)
+		{
+			return refuse("its layout has rings, but its bodies are too short to hold one (under layout 7's 436 bytes)");
 		}
 
 		if (!Between(count, 1, kMostBodies))
@@ -639,6 +846,16 @@ namespace StarSystem
 			one.field = NumberAt(at, kFieldAt);
 			one.fieldStrength = NumberAt(at, kFieldStrengthAt);
 			one.cloudStrength = NumberAt(at, kCloudStrengthAt);
+
+			if (holdsRings && !RingFrom(at, &one.ring))
+			{
+				return refuse("a ring's band has a colour that is neither a band's nor a gap's");
+			}
+
+			if (const char *const problem = RingProblem(one.kind, one.ring))
+			{
+				return refuse(problem);
+			}
 
 			if (!Between(one.sizeKm, 1, kMostSizeKm))
 			{
@@ -860,30 +1077,80 @@ namespace StarSystem
 		return Read(reinterpret_cast<const unsigned char *>(body), bytes, system);
 	}
 
-	// How many bytes Write needs for a system of `count` bodies
-	inline int BytesFor(int count)
+	// HOW LONG A RECORD'S BODY IS. A system with a ring is written in layout 7, whose bodies are longer, so it hangs on the system, not on its count alone.
+	// MostBytes: room for any system. BytesWithNoRing: count bodies of layout 6, which is what Update writes
+	inline bool HasARing(const System &system)
+	{
+		for (int which = 0; which < system.count && which < kMostBodies; which++)
+		{
+			if (!NoRing(system.bodies[which].ring))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	int const kMostBytes = kHeaderBytes + kMostBodies * kRingBodyBytes;   // 7064
+
+	inline int BytesWithNoRing(int count)
 	{
 		return kHeaderBytes + count * kBodyBytes;
 	}
 
-	// WRITING: the record's body for this system, in this layout, into out (room bytes). Gives back how many bytes it wrote, or 0 when the
+	inline int BytesFor(const System &system)
+	{
+		return kHeaderBytes + system.count * (HasARing(system) ? kRingBodyBytes : kBodyBytes);
+	}
+
+	// A body's ring put at its bytes, as RingFrom reads them
+	inline void PutRing(unsigned char *at, const Ring &ring)
+	{
+		memcpy(at + kRingMaterialAt, ring.material, kPictureNameBytes);
+		PutNumber(at, kRingInnerAt, ring.inner);
+		PutNumber(at, kRingOuterAt, ring.outer);
+		PutNumber(at, kRingTiltAt, ring.tilt);
+		PutNumber(at, kRingTiltWayAt, ring.tiltWay);
+		PutNumber(at, kRingColourAt, ring.colour);
+		PutNumber(at, kRingBrightnessAt, ring.brightness);
+		PutNumber(at, kRingDensityAt, ring.density);
+		PutNumber(at, kRingShownAt, ring.shown);
+		PutNumber(at, kRingGapWidthAt, ring.gapWidth);
+		PutNumber(at, kRingRingletsAt, ring.ringlets);
+		PutNumber(at, kRingSeedAt, ring.seed);
+		PutNumber(at, kRingCountAt, ring.count);
+
+		for (int i = 0; i < kMostRingBands; i++)
+		{
+			int const to = kRingTableAt + i * kRingBandBytes;
+
+			PutNumber(at, to, ring.bands[i].start);
+			PutNumber(at, to + 4, ring.bands[i].density);
+			PutNumber(at, to + 8, (ring.bands[i].colour & kMostTint) | (ring.bands[i].gap ? kRingGap : 0));
+		}
+	}
+
+	// WRITING: the record's body for this system, in layout 7 when a body has a ring and in layout 6 when none has, into out (room bytes). Gives back how many bytes it wrote, or 0 when the
 	// count is not 0 to kMostBodies or the room is too small. A name is cut to 31 letters. Nothing is checked here: Read does that, on the
 	// bytes, in the game and in the editor alike
 	inline int Write(const System &system, unsigned char *out, int room)
 	{
-		if (!out || system.count < 0 || system.count > kMostBodies || room < BytesFor(system.count))
+		if (!out || system.count < 0 || system.count > kMostBodies || room < BytesFor(system))
 		{
 			return 0;
 		}
 
-		int const bytes = BytesFor(system.count);
+		int const bytes = BytesFor(system);
+		bool const holdsRings = HasARing(system);
+		int const bodyBytes = holdsRings ? kRingBodyBytes : kBodyBytes;
 
 		memset(out, 0, (size_t)bytes);
-		PutNumber(out, 0, kVersion);
+		PutNumber(out, 0, holdsRings ? kRingLayout : kVersion);
 		memcpy(out + kNameAt, system.name, strnlen(system.name, kNameBytes - 1));
 		PutNumber(out, kSystemVersionAt, system.systemVersion);
 		PutNumber(out, kHeaderBytesAt, kHeaderBytes);
-		PutNumber(out, kBodyBytesAt, kBodyBytes);
+		PutNumber(out, kBodyBytesAt, bodyBytes);
 		PutNumber(out, kCountAt, system.count);
 		PutNumber(out, kStandsOnAt, system.standsOn);
 		PutNumber(out, kLatitudeAt, system.latitude);
@@ -894,7 +1161,7 @@ namespace StarSystem
 		for (int which = 0; which < system.count; which++)
 		{
 			Body const &one = system.bodies[which];
-			unsigned char *const at = out + kHeaderBytes + which * kBodyBytes;
+			unsigned char *const at = out + kHeaderBytes + which * bodyBytes;
 
 			PutNumber(at, kKindAt, one.kind);
 			memcpy(at + kBodyNameAt, one.name, strnlen(one.name, kNameBytes - 1));
@@ -924,6 +1191,11 @@ namespace StarSystem
 			PutNumber(at, kFieldAt, one.field);
 			PutNumber(at, kFieldStrengthAt, one.fieldStrength);
 			PutNumber(at, kCloudStrengthAt, one.cloudStrength);
+
+			if (holdsRings)
+			{
+				PutRing(at, one.ring);
+			}
 		}
 
 		return bytes;
@@ -1020,12 +1292,12 @@ namespace StarSystem
 			return cant("its bodies run past its end");
 		}
 
-		if (room < BytesFor(count))
+		if (room < BytesWithNoRing(count))
 		{
 			return cant("there is no room to write it");
 		}
 
-		int const made = BytesFor(count);
+		int const made = BytesWithNoRing(count);
 
 		memset(out, 0, (size_t)made);
 		memcpy(out, body, (size_t)kHeaderBytes);
@@ -1627,9 +1899,29 @@ namespace StarSystem
 		int lamp;            // a planet's or a moon's: the star that gives it the most light, from 0; -1 for a star
 		float lightWay[3];   // and the way from it to that star, in the game's world; 0s for a star
 		float axis[3];       // the way its spin axis points, in the game's world
+		float ringAxis[3];   // and the way square to its ring's plane (RingAxisOf); its spin axis for a body with no ring
 		float middle[3];     // a planet's or a moon's: the way its picture's middle column faces now, in the game's world (WrapWaysOf, added
 		float east[3];       // 2026-12-14), and a quarter turn east of it; 0s for none
 	};
+
+	// THE WAY SQUARE TO A BODY'S RING, in the system's frame, one long: the body's spin axis leaned by the ring's tilt, toward the way round the axis that
+	// tiltWay says, told from the body's own circle, which it always has: 0 the way a plus axis tilt leans it, 90 degrees its circle's start way. Both keep still in space, so the ring doesn't turn
+	// with the body's day. With no tilt it is the axis: the ring lies over the equator
+	inline Way RingAxisOf(const Body &one)
+	{
+		Way along, quarter, square;
+
+		CircleWays(one, &along, &quarter, &square);
+
+		double const lean = (double)one.axisTilt / 100.0 * kDegree;
+		double const tilt = (double)one.ring.tilt / 100.0 * kDegree;
+		double const round = (double)one.ring.tiltWay / 100.0 * kDegree;
+		Way const axis = Minus(Times(square, cos(lean)), Times(quarter, sin(lean)));
+		Way const leans = Times(Plus(Times(quarter, cos(lean)), Times(square, sin(lean))), -1.0);
+		Way const toward = Plus(Times(leans, cos(round)), Times(along, sin(round)));
+
+		return Plus(Times(axis, cos(tilt)), Times(toward, sin(tilt)));
+	}
 
 	// EVERY BODY ON THE MAP'S SKY at this clock, but the one the map stands on and any the eye would be inside: into out (room of them),
 	// the farthest first, so a body drawn later in that order is nearer and covers the ones behind it. Gives back how many
@@ -1680,6 +1972,7 @@ namespace StarSystem
 			Way const spin = Minus(Times(square, cos(lean)), Times(quarter, sin(lean)));
 
 			InTheWorld(ground, spin, sky.axis);
+			InTheWorld(ground, RingAxisOf(one), sky.ringAxis);
 
 			// its picture's ways (WrapWaysOf): a planet's or a moon's, 0s for any other
 			Way middle = { 0.0, 0.0, 0.0 }, east = { 0.0, 0.0, 0.0 };

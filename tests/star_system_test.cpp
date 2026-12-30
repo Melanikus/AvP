@@ -127,7 +127,7 @@ static StarSystem::System GoodSystem()
 
 static std::vector<unsigned char> Bytes(const StarSystem::System &system)
 {
-	std::vector<unsigned char> bytes((size_t)StarSystem::BytesFor(system.count));
+	std::vector<unsigned char> bytes((size_t)StarSystem::BytesFor(system));
 	int const wrote = StarSystem::Write(system, bytes.data(), (int)bytes.size());
 
 	bytes.resize((size_t)wrote);
@@ -141,7 +141,7 @@ static bool SameBody(const StarSystem::Body &a, const StarSystem::Body &b)
 		&& a.startAngle == b.startAngle && a.closestAngle == b.closestAngle && a.tilt == b.tilt && a.node == b.node && a.axisTilt == b.axisTilt
 		&& a.heat == b.heat && a.realTurn == b.realTurn && memcmp(a.picture, b.picture, StarSystem::kPictureNameBytes) == 0 && a.used == b.used
 		&& a.pulseTurns == b.pulseTurns && a.beams == b.beams && a.airKind == b.airKind && a.airTint == b.airTint
-		&& a.tidalLock == b.tidalLock && a.field == b.field && a.fieldStrength == b.fieldStrength && a.cloudStrength == b.cloudStrength;
+		&& a.tidalLock == b.tidalLock && a.field == b.field && a.fieldStrength == b.fieldStrength && a.cloudStrength == b.cloudStrength && StarSystem::SameRing(a.ring, b.ring);
 }
 
 static bool SameSystem(const StarSystem::System &a, const StarSystem::System &b)
@@ -507,11 +507,11 @@ static void TestTheUnknownSteppedOver()
 	Put(first, 0, 1);
 	Put(first, StarSystem::kBodyBytesAt, StarSystem::kLayout1BodyBytes);
 
-	std::vector<unsigned char> firstUpdated((size_t)StarSystem::BytesFor(4));
+	std::vector<unsigned char> firstUpdated((size_t)StarSystem::BytesWithNoRing(4));
 	StarSystem::Updating const firstUpdating = StarSystem::Update(first.data(), (int)first.size(), firstUpdated.data(), (int)firstUpdated.size());
 
 	reading = StarSystem::Read(firstUpdated.data(), firstUpdating.bytes, &read);
-	Check(firstUpdating.done && firstUpdating.fromLayout == 1 && firstUpdating.bytes == StarSystem::BytesFor(4) && StarSystem::NumberAt(firstUpdated.data(), 0) == 6,
+	Check(firstUpdating.done && firstUpdating.fromLayout == 1 && firstUpdating.bytes == StarSystem::BytesWithNoRing(4) && StarSystem::NumberAt(firstUpdated.data(), 0) == 6,
 	      "a layout-1 record is updated to layout 6 (version 6, 88 + 4 x 164 bytes)");
 
 	StarSystem::System circles = good;
@@ -702,7 +702,7 @@ static void TestRandomBytes()
 	for (int round = 0; round < 20000; round++)
 	{
 		int const count = 1 + (int)(next() % 16);
-		std::vector<unsigned char> bytes((size_t)StarSystem::BytesFor(count));
+		std::vector<unsigned char> bytes((size_t)StarSystem::BytesWithNoRing(count));
 
 		for (unsigned char &byte : bytes)
 		{
@@ -1447,7 +1447,7 @@ static std::vector<unsigned char> Layout3(const StarSystem::System &system, cons
 // first (StarSystem::Update), then read; when it can't be updated, left out with the updater's words
 static StarSystem::Reading ReadLayout3(const std::vector<unsigned char> &bytes, StarSystem::System *system)
 {
-	std::vector<unsigned char> made((size_t)StarSystem::BytesFor(StarSystem::kMostBodies));
+	std::vector<unsigned char> made((size_t)StarSystem::BytesWithNoRing(StarSystem::kMostBodies));
 	StarSystem::Updating const updating = StarSystem::Update(bytes.data(), (int)bytes.size(), made.data(), (int)made.size());
 
 	if (!updating.done)
@@ -1538,7 +1538,7 @@ static void TestLayout3()
 		Put(two, StarSystem::kBodyBytesAt, 132);
 
 		StarSystem::System fromTwo, again;
-		std::vector<unsigned char> twoUpdated((size_t)StarSystem::BytesFor(4));
+		std::vector<unsigned char> twoUpdated((size_t)StarSystem::BytesWithNoRing(4));
 		StarSystem::Updating const twoUpdating = StarSystem::Update(two.data(), (int)two.size(), twoUpdated.data(), (int)twoUpdated.size());
 		StarSystem::Reading const twoRead = StarSystem::Read(twoUpdated.data(), twoUpdating.bytes, &fromTwo);
 
@@ -1845,13 +1845,13 @@ static void TestTheUpdater()
 		{ "its last body cut short by a byte", [](std::vector<unsigned char> &b) { b.resize(b.size() - 1); }, "its bodies run past its end", 0 },
 		{ "a body count that runs past the end in 64 bits", [](std::vector<unsigned char> &b) { Put(b, StarSystem::kHeaderBytesAt, 1024); Put(b, StarSystem::kBodyBytesAt, 1024); Put(b, StarSystem::kCountAt, 16); },
 		  "its bodies run past its end", 0 },
-		{ "room for one byte less than it needs", [](std::vector<unsigned char> &b) { (void)b; }, "there is no room to write it", StarSystem::BytesFor(4) - 1 },
+		{ "room for one byte less than it needs", [](std::vector<unsigned char> &b) { (void)b; }, "there is no room to write it", StarSystem::BytesWithNoRing(4) - 1 },
 	};
 
 	for (Row const &row : rows)
 	{
 		std::vector<unsigned char> old = Layout2Good();
-		std::vector<unsigned char> out((size_t)StarSystem::BytesFor(StarSystem::kMostBodies), 0xAB);
+		std::vector<unsigned char> out((size_t)StarSystem::BytesWithNoRing(StarSystem::kMostBodies), 0xAB);
 
 		row.make(old);
 
@@ -1871,7 +1871,7 @@ static void TestTheUpdater()
 	// an updated record is the reader's to judge: a layout-2 record with a colour of 256 is updated (its numbers copied), then refused by Read
 	{
 		std::vector<unsigned char> old = Layout2Good();
-		std::vector<unsigned char> out((size_t)StarSystem::BytesFor(4));
+		std::vector<unsigned char> out((size_t)StarSystem::BytesWithNoRing(4));
 		StarSystem::System read;
 
 		Put(old, StarSystem::kHeaderBytes + 2 * 132 + StarSystem::kRedAt, 256);
@@ -1897,7 +1897,7 @@ static void TestTheUpdater()
 
 		// an old map as the game takes it: a layout-2 record updated, read, folded, written and read again
 		std::vector<unsigned char> const old = Layout2Good();
-		std::vector<unsigned char> out((size_t)StarSystem::BytesFor(4));
+		std::vector<unsigned char> out((size_t)StarSystem::BytesWithNoRing(4));
 		StarSystem::Updating const updating = StarSystem::Update(old.data(), (int)old.size(), out.data(), (int)out.size());
 		StarSystem::System taken, again;
 		StarSystem::Reading const takenRead = StarSystem::Read(out.data(), updating.bytes, &taken);
@@ -2150,7 +2150,7 @@ static void TestCloudStrength()
 	Put(five, 0, 5);
 	Put(five, StarSystem::kBodyBytesAt, 160);
 
-	std::vector<unsigned char> made((size_t)StarSystem::BytesFor(StarSystem::kMostBodies));
+	std::vector<unsigned char> made((size_t)StarSystem::BytesWithNoRing(StarSystem::kMostBodies));
 	StarSystem::Updating const updating = StarSystem::Update(five.data(), (int)five.size(), made.data(), (int)made.size());
 	StarSystem::System updated;
 	StarSystem::Reading const updatedReading = updating.done ? StarSystem::Read(made.data(), updating.bytes, &updated) : StarSystem::Reading{ false, "", 0 };
@@ -2190,7 +2190,7 @@ static void TestTidalLock()
 
 	// ---- a layout-3 record
 	std::vector<unsigned char> const three = AsLayout3(Bytes(GoodSystem()));
-	std::vector<unsigned char> made((size_t)StarSystem::BytesFor(StarSystem::kMostBodies));
+	std::vector<unsigned char> made((size_t)StarSystem::BytesWithNoRing(StarSystem::kMostBodies));
 	StarSystem::Updating const updating = StarSystem::Update(three.data(), (int)three.size(), made.data(), (int)made.size());
 	StarSystem::System updated;
 	StarSystem::Reading const updatedReading = updating.done ? StarSystem::Read(made.data(), updating.bytes, &updated) : StarSystem::Reading{ false, "", 0 };
@@ -2283,6 +2283,216 @@ static void TestTidalLock()
 	      "rocks east and west (" + Said(freeMoon) + ")");
 }
 
+// LAYOUT 7, A PLANET'S RING (2026-12-30). A system with no ring is written byte for byte as layout 6; one with a ring in layout 7 and read back as written; the
+// ring taken off again gives layout 6's bytes; a reader of layout 6 steps over the ring; every number out of its range is refused with its words, and a ring on
+// a body that wears none; a sound ring on a moon is read. The way square to the ring leans from the axis by its tilt, toward the way asked for
+static StarSystem::Ring GoodRing()
+{
+	StarSystem::Ring ring = {};
+
+	memcpy(ring.material, "a-material", 10);
+	ring.inner = 1400;
+	ring.outer = 2400;
+	ring.tilt = 1250;
+	ring.tiltWay = 27000;
+	ring.colour = 0xFFEEDD;
+	ring.brightness = 120;
+	ring.density = 90;
+	ring.shown = 3;
+	ring.gapWidth = 150;
+	ring.ringlets = 45;
+	ring.seed = 65535;
+	ring.count = 3;
+	ring.bands[0] = { 0, 200, 0x102030, false };
+	ring.bands[1] = { 4000, 5, 0x405060, true };
+	ring.bands[2] = { 9999, 255, 0xFFFFFF, false };
+	return ring;
+}
+
+static void TestTheRing()
+{
+	printf("A PLANET'S RING\n");
+
+	int const star = 0, giant = 2, moon = 3;
+	int const each = StarSystem::kRingBodyBytes;
+	int const header = StarSystem::kHeaderBytes;
+	std::vector<unsigned char> const without = Bytes(GoodSystem());
+	StarSystem::System ringed = GoodSystem();
+
+	ringed.bodies[giant].ring = GoodRing();
+
+	std::vector<unsigned char> const bytes = Bytes(ringed);
+	StarSystem::System read;
+	StarSystem::Reading reading = StarSystem::Read(bytes.data(), (int)bytes.size(), &read);
+
+	Check(each == 436 && StarSystem::kRingMaterialAt == StarSystem::kBodyBytes && StarSystem::kMostBytes == 88 + 16 * 436, "a body with room for a ring is 436 bytes, its ring after layout 6's own");
+	Check(without.size() == 744 && StarSystem::NumberAt(without.data(), 0) == 6, "a system with no ring is written as layout 6, 744 bytes");
+	// the very bytes the writer made before rings were added (their FNV-1a sum, taken from that writer on this same system, 2026-12-30)
+	unsigned long long sum = 14695981039346656037ull;
+
+	for (unsigned char const byte : without)
+	{
+		sum = (sum ^ byte) * 1099511628211ull;
+	}
+
+	Check(sum == 0x7fa19c99131fa308ull, "and byte for byte as it was written before a planet could have a ring");
+	Check(bytes.size() == (size_t)(header + 4 * each) && StarSystem::NumberAt(bytes.data(), 0) == 7 && StarSystem::NumberAt(bytes.data(), StarSystem::kBodyBytesAt) == each,
+		"one with a ring as layout 7");
+	Check(reading.read && SameSystem(read, ringed), std::string("and read back as written, the ring with it (") + reading.why + ")");
+
+	std::vector<unsigned char> small(bytes.size() - 1);
+
+	Check(StarSystem::Write(ringed, small.data(), (int)small.size()) == 0, "room for one byte less than it needs: nothing written");
+	ringed.bodies[giant].ring = StarSystem::Ring{};
+	Check(Bytes(ringed) == without, "the ring taken off: the bytes of layout 6 again");
+	Check(!bytes.empty() && StarSystem::Update(bytes.data(), (int)bytes.size(), small.data(), (int)small.size()).done == false, "a layout-7 record is not updated");
+
+	// as a reader of layout 6 takes it: a later layout with longer bodies, whose own numbers are the same
+	std::vector<unsigned char> asSix = bytes;
+
+	Put(asSix, 0, 6);
+	reading = StarSystem::Read(asSix.data(), (int)asSix.size(), &read);
+	Check(reading.read && SameSystem(read, GoodSystem()), "by layout 6's rules the same bytes are read, with no ring");
+
+	StarSystem::System moonRinged = GoodSystem();
+
+	moonRinged.bodies[moon].ring = GoodRing();
+	std::vector<unsigned char> const moonBytes = Bytes(moonRinged);
+	reading = StarSystem::Read(moonBytes.data(), (int)moonBytes.size(), &read);
+	Check(reading.read && SameSystem(read, moonRinged), "a sound ring on a moon is read and kept");
+
+	struct Bad
+	{
+		int body, at;
+		int32_t number;
+		const char *what;
+	};
+	int const table = StarSystem::kRingTableAt;
+	Bad const bads[] =
+	{
+		{ giant, StarSystem::kRingMaterialAt, 0, "no material" }, { giant, StarSystem::kRingMaterialAt, 0x2F2E2E, "a material that climbs out of a folder" },
+		{ giant, StarSystem::kRingInnerAt, 1000, "an inner edge on the planet" }, { giant, StarSystem::kRingInnerAt, 2400, "an inner edge at the outer" },
+		{ giant, StarSystem::kRingInnerAt, INT32_MAX, "the greatest inner edge there is" }, { giant, StarSystem::kRingOuterAt, 20001, "an outer edge past 20 radii" },
+		{ giant, StarSystem::kRingTiltAt, -1, "a lean under 0" }, { giant, StarSystem::kRingTiltAt, 9001, "a lean over 90 degrees" },
+		{ giant, StarSystem::kRingTiltWayAt, 36000, "a way of 360 degrees" }, { giant, StarSystem::kRingColourAt, 0x01000000, "a colour over 24 bits" },
+		{ giant, StarSystem::kRingBrightnessAt, 401, "a brightness of 401" }, { giant, StarSystem::kRingDensityAt, 201, "a density of 201" },
+		{ giant, StarSystem::kRingShownAt, 0, "no bands to show" }, { giant, StarSystem::kRingShownAt, 9, "9 bands to show" },
+		{ giant, StarSystem::kRingGapWidthAt, 401, "a gap width of 401" }, { giant, StarSystem::kRingRingletsAt, 101, "ringlets of 101" },
+		{ giant, StarSystem::kRingSeedAt, 65536, "a seed of 65,536" }, { giant, StarSystem::kRingSeedAt, -1, "a seed of -1" },
+		{ giant, StarSystem::kRingCountAt, 0, "a table of none, its numbers there" }, { giant, StarSystem::kRingCountAt, 17, "a table of 17" },
+		{ giant, StarSystem::kRingCountAt, INT32_MIN, "a table of the least number there is" }, { giant, StarSystem::kRingCountAt, 2, "a table with numbers past its end" },
+		{ giant, table, 1, "a first band past the inner edge" }, { giant, table + 12, 0, "a band that starts where the one before it does" },
+		{ giant, table + 24, 10000, "a band that starts at the outer edge" }, { giant, table + 4, 256, "a band's density of 256" },
+		{ giant, table + 8, 0x02000000, "a colour neither a band's nor a gap's" }, { giant, table + 8, -1, "a colour under 0" },
+		{ star, StarSystem::kRingSeedAt, 1, "a star with a ring's number" },
+	};
+
+	for (Bad const &bad : bads)
+	{
+		std::vector<unsigned char> hostile = bytes;
+
+		Put(hostile, header + bad.body * each + bad.at, bad.number);
+		reading = StarSystem::Read(hostile.data(), (int)hostile.size(), &read);
+		Check(!reading.read && std::string(reading.why).find("ring") != std::string::npos && NothingKept(read), std::string(bad.what) + ": the record left out, saying why (" + reading.why + ")");
+	}
+
+	// how many bands and gaps a table may hold
+	StarSystem::System table9 = GoodSystem();
+	StarSystem::Ring &many = table9.bodies[giant].ring;
+
+	many = GoodRing();
+	many.count = 9;
+
+	for (int i = 0; i < 9; i++)
+	{
+		many.bands[i] = { i * 1000, 100, 0x808080, false };
+	}
+
+	Check(StarSystem::RingProblem(StarSystem::kPlanet, many) != nullptr, "a table of 9 bands is refused: 8 at most, gaps not counted");
+	many.bands[4].gap = true;
+	Check(StarSystem::RingProblem(StarSystem::kPlanet, many) == nullptr, "8 bands and a gap are good");
+
+	for (StarSystem::RingBand &band : many.bands)
+	{
+		band.gap = band.density != 0;
+	}
+
+	Check(StarSystem::RingProblem(StarSystem::kPlanet, many) != nullptr, "a table of gaps alone is refused");
+
+	std::vector<unsigned char> shortBodies = without;
+
+	Put(shortBodies, 0, 7);
+	reading = StarSystem::Read(shortBodies.data(), (int)shortBodies.size(), &read);
+	Check(!reading.read && std::string(reading.why).find("too short to hold one") != std::string::npos, "layout 7 with bodies too short for a ring is left out");
+
+	// every length cut short: nothing is read past the end, and nothing kept
+	bool cut = true;
+
+	for (size_t length = 0; length < bytes.size(); length++)
+	{
+		std::vector<unsigned char> const part(bytes.begin(), bytes.begin() + (std::ptrdiff_t)length);
+
+		cut = cut && !StarSystem::Read(part.data(), (int)part.size(), &read).read;
+	}
+
+	Check(cut, "cut short at every length: left out");
+
+	// THE WAY SQUARE TO THE RING
+	StarSystem::Body body = GoodSystem().bodies[giant];
+	auto apart = [](StarSystem::Way a, StarSystem::Way b) { return StarSystem::Length(StarSystem::Minus(a, b)); };
+	bool axis = true, square = true, mirror = true, steady = true, unit = true;
+
+	body.ring = GoodRing();
+
+	for (int way = 0; way < 36000; way += 1500)
+	{
+		body.ring.tiltWay = way;
+		body.axisTilt = 2670;
+		body.ring.tilt = 0;
+
+		StarSystem::Way const spin = StarSystem::RingAxisOf(body);
+
+		body.ring.tiltWay = 0;
+		axis = axis && apart(spin, StarSystem::RingAxisOf(body)) < 1e-12;
+		body.ring.tiltWay = way;
+		body.ring.tilt = 9000;
+		square = square && fabs(StarSystem::DotOf(spin, StarSystem::RingAxisOf(body))) < 1e-12;
+		body.ring.tilt = 3000;
+
+		StarSystem::Way const one = StarSystem::RingAxisOf(body);
+
+		body.ring.tiltWay = (way + 18000) % 36000;
+
+		StarSystem::Way const other = StarSystem::RingAxisOf(body);
+
+		mirror = mirror && apart(StarSystem::Plus(one, other), StarSystem::Times(spin, 2.0 * cos(30.0 * StarSystem::kDegree))) < 1e-12;
+		unit = unit && fabs(StarSystem::Length(one) - 1.0) < 1e-12;
+		body.ring.tiltWay = way;
+		body.axisTilt = -1;
+
+		StarSystem::Way const under = StarSystem::RingAxisOf(body);
+
+		body.axisTilt = 1;
+		steady = steady && apart(under, StarSystem::RingAxisOf(body)) < 0.001;
+	}
+
+	Check(axis, "with no tilt it is the same way whatever way the ring leans");
+	Check(square, "leaned 90 degrees it is square to the axis");
+	Check(mirror, "two ways half a turn apart lean it alike on either side of the axis");
+	Check(steady, "it doesn't jump as the axis's own tilt goes through 0");
+	Check(unit, "it is one long");
+
+	body.ring.tilt = 1000;
+	body.ring.tiltWay = 0;
+	body.axisTilt = 2000;
+
+	StarSystem::Way const leaned = StarSystem::RingAxisOf(body);
+
+	body.ring.tilt = 0;
+	body.axisTilt = 3000;
+	Check(apart(leaned, StarSystem::RingAxisOf(body)) < 1e-12, "leaned the way 0, a ring's 10 degrees add to the axis's 20");
+}
+
 int main()
 {
 	TestTheGoodRecord();
@@ -2298,6 +2508,7 @@ int main()
 	TestTheUpdater();
 	TestTidalLock();
 	TestCloudStrength();
+	TestTheRing();
 	TestTheLonePulsar();
 
 	printf("%d checks, %d failed\n", checksDone, checksFailed);
