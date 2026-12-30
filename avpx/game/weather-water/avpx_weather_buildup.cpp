@@ -1405,14 +1405,12 @@ namespace
 			}
 			else
 			{
-				// (which of the three: the floors not made, not fitting the map's cells, or made and fitting with the card's lists by them refused. In the last the
-				// map's cut has already taken the later sheets' floors (water_map.cpp floorsByPlace, decided before this): with two sheets the split gives their pieces
-				// to no sheet (water_cover_area.h, rule 5), so they are cut and not drawn, and no water is drawn at a wrong height)
+				// (which of the three: the floors not made, not fitting the map's cells, or made and fitting with the card's lists by them refused. In each the one
+				// water surface is not laid (AvPxBuildUp_FloorSheets gives no sheets), so no water is drawn, and none at a wrong height)
 				bool const fits = floorsKept.made && floorsKept.fits && floorsKept.underSheet.size() == cells;
 
 				CardSay(std::string("AvPx card material: ") + (!floorsKept.made ? "the level's floors were not made" : !fits ? "the level's floors do not fit this map's cells"
-					: "the card's lists by the level's floors were refused (the floors made and fitting the map)") + ", so the card is handed the two grounds"
-					+ (fits ? "; the cut took the later sheets' floors, which the two sheets' split gives to no sheet: cut, not drawn" : ""));
+					: "the card's lists by the level's floors were refused (the floors made and fitting the map)") + ", so the card is handed the two grounds and no water is drawn (the one water surface is laid by the level's floors alone)");
 			}
 		}
 
@@ -4535,7 +4533,7 @@ bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, 
 	*sky = nullptr;
 
 	// (EXACTLY WHEN THE CARD'S LISTS WERE LAID BY THE FLOORS: MakeCardInputs. A card handed the two grounds, by the developer's word, by floors that do not fit the map's
-	// cells or by lists by the floors refused, is two sheets for the card and for the drawing alike)
+	// cells or by lists by the floors refused, is two sheets for the card, and the one water surface is not laid: no water is drawn)
 	if (!waterMaterial || !cardLaidByFloors || AvPxBuildUpModules.size() != 1 || !floorsKept.made || !floorsKept.fits)
 	{
 		return false;

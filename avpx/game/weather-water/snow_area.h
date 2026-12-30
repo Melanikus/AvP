@@ -1262,21 +1262,8 @@ extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutRims;
 extern std::vector<FloodSnow::SnowRimSeg> AvPxSnowCutCoverEdges;
 extern std::vector<FloodSnow::SnowSkirt> AvPxSnowCutSkirts;
 
-// WATER UNDER COVER (water_cover_area.h), made with the cut when the card's material is water, empty otherwise:
-//   the SECOND SHEET's ground: the ground under a deck or a roof, as the cut's ground above is the ground under the sky (the same builder, the same caps, the same
-//   version); and
-//   the STRETCHES where the two grounds meet, each a foot taller than any wall: along them neither ground's water comes down to its floor. Whoever else measures a
-//   distance to the water's end (a veil's foot) must leave these out of the end, as the ground's builder does.
-extern std::vector<FloodSnowCorner> AvPxWaterUnderCorners;
-extern std::vector<uint32_t> AvPxWaterUnderIndices;
-// WHERE EACH LATER SHEET'S TRIANGLES LIE in AvPxWaterUnderIndices: sheet s's are indexCount indices from firstIndex (three a triangle), each under AvPxWaterUnderCorners. Entry 0 is
-// the first sheet's, which has none here (the cut's mesh is its own list); the list is empty when no later sheet has a ground. With two sheets entry 1 is the whole of the indices
-struct AvPxWaterSheetRange
-{
-	uint32_t firstIndex = 0;
-	uint32_t indexCount = 0;
-};
-extern std::vector<AvPxWaterSheetRange> AvPxWaterUnderRanges;
+// ALWAYS EMPTY since the covered split went (the stretches where the water's two grounds met): the snow's outline and TellSnowBreaks
+// (avpx_rain_roofs_level.cpp) still read it, and go with it when the snow's code may be touched
 extern std::vector<FloodSnow::SnowWallFoot> AvPxWaterCoverLines;
 
 // THE ONE WATER SURFACE (avpx_rain_roofs_level.cpp MakeWaterSurface), made with the cut when the card's material is water and the level's floors are made, empty

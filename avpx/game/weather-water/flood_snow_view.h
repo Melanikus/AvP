@@ -73,13 +73,6 @@ struct FloodSnowModuleView
 	const int32_t *floor;       // per cell: its place in the source's floors, or -1 for none
 	const uint8_t *under = nullptr;    // WATER UNDER COVER, per cell: 1 where the cell has a second ground under its first face (a deck's, a roof's); null when there is none to tell
 	const int32_t *underY = nullptr;   // and that ground's y, in mm (meaningful where under is 1); null with under
-	// THE WATER'S SHEETS AS THE SPLIT TAKES THEM (water_cover_area.h SplitBySheets): how many (0: none given), then for each sheet and cell whether it has a ground there and that
-	// ground's y in mm (a none where it lies on no floor's plane), and for each cell the sheet of its first face, or -1. For now made from today's two grounds (open, floor, under,
-	// underY: WaterCover::SheetsOfTwoGrounds, in flood_snow_source.cpp); when the sheets come from the floors, only what fills these changes
-	int sheets = 0;
-	const uint8_t *sheetHas = nullptr;   // sheets x cells
-	const float *sheetY = nullptr;       // sheets x cells
-	const int32_t *sky = nullptr;        // cells
 	unsigned version;            // changes when the depths change, so the corners are made again only then
 };
 
@@ -159,12 +152,6 @@ struct FloodSnowSource
 	const uint32_t *cutGroundIndices;           // three a triangle, each under cutGroundCorners
 	int cutGroundIndexCount;                    // how many indices
 	unsigned cutGroundVersion;                  // changes when it is made again
-	const struct FloodSnowCorner *underGround;  // WATER UNDER COVER (snow_area.h AvPxWaterUnderCorners): the second sheet's ground, made with the cut's and laid out as it; null when there is none
-	int underGroundCorners;
-	const uint32_t *underGroundIndices;         // three a triangle, each under underGroundCorners
-	int underGroundIndexCount;
-	int underSheetCount;                        // the later sheets' ranges of those indices: one entry a sheet, sheet 0's (the first's) empty; 0 when there is no under ground. Each range lies inside the indices, three to a triangle
-	const struct FloodSnowSheetRange *underSheets;
 	// THE ONE WATER SURFACE (snow_area.h AvPxWaterSurfaceCorners): every floor of the level in one mesh, made with the cut's ground when the card's material is
 	// water and the level's floors are made; null when it is not. The records lie beside the corners one for one (as many of them): what each corner reads of the
 	// water's field. Whole together or not at all: the corners, the indices (three a triangle, each under waterSurfaceCorners) and the records
@@ -176,12 +163,6 @@ struct FloodSnowSource
 	double time;                 // the clock, in seconds
 	bool flood;                  // draw the flood layer
 	bool snow;                   // draw the snow layer
-};
-
-// Where one later water sheet's triangles lie in the under ground's indices: indexCount indices (a multiple of three) from firstIndex, each under underGroundCorners
-struct FloodSnowSheetRange
-{
-	unsigned firstIndex, indexCount;
 };
 
 // A corner of what is drawn: where, and what the pixel shader needs. 12 bytes of place, 16 of texture 0 (u and v in metres of world, the depth in mm,

@@ -460,11 +460,11 @@ void AvPxWeather_LetGoOfTheLevel();
 struct AvPxPlaceAsk;   // (water_under_cover.h)
 int AvPxBuildUp_WaterSheetAt(double x, double y, double z, AvPxPlaceAsk const &ask);
 
-// THE WATER'S SHEETS FOR THE DRAWING, when the card is handed the level's floors (every water level but the older two grounds'; water_floor_sheets.h): what the drawing's split by
-// sheets takes (water_cover_area.h SplitBySheets) for the level's one map: how many sheets; has[sheet x cells + cell] 1 where the cell has a floor on that
+// THE WATER'S SHEETS FOR THE DRAWING, when the card is handed the level's floors (every water level but the older two grounds'; water_floor_sheets.h): what the one water
+// surface is laid by (avpx_rain_roofs_level.cpp MakeWaterSurface) for the level's one map: how many sheets; has[sheet x cells + cell] 1 where the cell has a floor on that
 // sheet; y[sheet x cells + cell] that floor's real height (a number that is none where it has no floor there); sky[cell] the sheet of the cell's first face
 // under the sky (0: the first faces keep the first sheet) or -1. The lists are the build-up's own and stay until the next level's map is made.
-// False, and nothing given, when the card is handed the two grounds (-dev -rendercardtwogrounds, or floors that do not fit): the drawing then makes its sheets from the map's two grounds
+// False, and nothing given, when the card is handed the two grounds (-dev -rendercardtwogrounds, or floors that do not fit): the one water surface is then not laid, and no water is drawn
 bool AvPxBuildUp_FloorSheets(int *sheets, const uint8_t **has, const float **y, const int32_t **sky);
 // THE TABLE OF NEIGHBOURS over those sheets, for the corners of the one water surface (water_corner_places.h): for each place (sheet x cells + cell) and each of its
 // four sides (toward +x, -x, +z, -z) the place the water passes to, or -1; *count is how long the list is (the map's cells x the sheets x 4). True exactly when
