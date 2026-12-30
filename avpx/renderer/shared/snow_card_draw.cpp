@@ -82,6 +82,18 @@ namespace
 	// (the tall picture's sums are made for maps to this size: a larger map than they fit would have no pictures at all)
 	static_assert(kFloodSnowMostCellsAside <= kAvPxTallMostCellsAside, "the build-up makes no map larger than the tall picture lays out");
 
+	// A PICTURE THE PROCESSOR FILLS IS TWO: the card's own, which every pass and every drawing reads, and its copy in plain memory, the only one written here (Lay). What is
+	// written is then copied to the card's own, the part that changed alone (CopyToTheCard). WHY: Direct3D's own managed pictures did both at once and cost the card about
+	// 1 ms a frame when a door moved; a part's copy costs under a fifth of it (measured 2026-12-30). A LOST DEVICE takes the card's own and leaves the copy, which holds
+	// everything written so far: the picture is put back whole from it (PutTheSentBack). Used where a picture is read, it is the card's own (none: nullptr)
+	struct SentPicture
+	{
+		IDirect3DTexture9 *onCard = nullptr;
+		IDirect3DTexture9 *kept = nullptr;
+
+		operator IDirect3DTexture9 *() const { return onCard; }
+	};
+
 	struct Card
 	{
 		LPDIRECT3DDEVICE9 device = nullptr;   // the device the pictures belong to
@@ -111,10 +123,10 @@ namespace
 		IDirect3DTexture9 *shed = nullptr;    // the snow shed over each lip's edge in the last step, mm a second: the dusty stream's flow (R32F, on the card alone; snowCardShed.psh)
 		bool shedMade = false;                // shed holds a step's flow (none before the first step after a start)
 		bool shedRefused = false;             // the card wouldn't make it, or the pass didn't load: no stream (said once)
-		IDirect3DTexture9 *cells = nullptr;   // sent: open, share, hold, ground (A32B32G32R32F)
-		IDirect3DTexture9 *lips = nullptr;    // sent: the lips' table (A32B32G32R32F)
-		IDirect3DTexture9 *next = nullptr;    // sent, for the water's flux alone: the table of neighbours (A32B32G32R32F; AvPxBuildUpCard next), else none
-		IDirect3DTexture9 *landings = nullptr; // sent with it: each cell's LANDINGS (snowCardFall.psh: the cells whose water falls here by a fall of its own, and the
+		SentPicture cells;   // sent: open, share, hold, ground (A32B32G32R32F)
+		SentPicture lips;    // sent: the lips' table (A32B32G32R32F)
+		SentPicture next;    // sent, for the water's flux alone: the table of neighbours (A32B32G32R32F; AvPxBuildUpCard next), else none
+		SentPicture landings; // sent with it: each cell's LANDINGS (snowCardFall.psh: the cells whose water falls here by a fall of its own, and the
 		                                      // side each sends on). No level's table has such a fall yet: every cell's is "none"
 		// THE SHEETS (water under cover: water_under_cover.h; water_tall.h THE TALL PICTURE). Every picture here that holds the map, sent or on the card alone, is
 		// TALL: it holds every sheet, the ground under the sky first and the ground under a deck or a roof after it, with an empty row between. One sheet for
@@ -124,13 +136,13 @@ namespace
 		unsigned sheetsRefusedFor = 0;        // the build-up's version (a level's map) the card wouldn't make more than one sheet's pictures for (0: none)
 		// THE DOORS' CELLS (snowCardDoors.psh): sent, one number a cell (AvPxBuildUpCard doors), when the level has any; and a picture on the card alone that the
 		// pass writes into, then changed places with the fallen water (like for like: R32F, the tall picture's size)
-		IDirect3DTexture9 *doors = nullptr;
+		SentPicture doors;
 		// THE GHOSTS' SOURCES (snowCardRead.psh, snowCardFlow.psh): sent, one number a cell: the name of the cell it is the copy of, or none
-		IDirect3DTexture9 *ghosts = nullptr;
+		SentPicture ghosts;
 		IDirect3DTexture9 *doorAside = nullptr;
 		// THE WATER SOURCES AND DRAINS (snowCardTaps.psh; water_taps.h): sent, four numbers a cell (AvPxBuildUpCard taps), only when the level has a source or a drain; and a
 		// picture on the card alone that the pass writes into, then changed places with the fallen water (like for like: R32F, the tall picture's size)
-		IDirect3DTexture9 *taps = nullptr;
+		SentPicture taps;
 		IDirect3DTexture9 *tapAside = nullptr;
 		bool tapsSaidOff = false;             // the log has said why the taps do nothing on this card (said once)
 		// THE WATER'S STEP KEEPS EACH PAIR'S FLOW (water_step.h): before each step a small pass writes what each cell knows of its four pairs
@@ -138,17 +150,17 @@ namespace
 		// and under 0 for a fall: the step takes a pair's speed from it), a picture each (A32B32G32R32F, on the card alone). Made with the flux's picture
 		IDirect3DTexture9 *pairs = nullptr, *kinds = nullptr;
 		// THE WAYS' WIDTHS (sent with the table, four numbers a cell as it is: the share of its side each way has): the step sends through them (snowCardFlux.psh)
-		IDirect3DTexture9 *widths = nullptr;
+		SentPicture widths;
 		// THE WAYS' WIDTHS WITH NO MOVER (sent with the widths, the same layout; snowCardFlux.psh s7): a side narrower now is a gap a mover narrows, and squirts.
 		// None when the build-up gives none: the flux then takes this step's widths for them, so nothing is narrowed
-		IDirect3DTexture9 *widthsLevel = nullptr;
+		SentPicture widthsLevel;
 		// THE WINDOWS (card_window.h; avpx_weather_buildup.h AvPxCardWindow): when a mover moves, the map's maker makes the cells it covers again and says which.
 		// Ready writes those texels into the sent pictures above IN PLACE and lets go of nothing, so the water stays. What the steps need of them is drawn before
 		// this frame's steps (WindowsBeforeTheSteps): the flux over them put at rest, and the water re-placed by their moves. Kept here from Ready until then
 		int levelSheets = 0;                  // the level's own sheets when its pictures were made (a map of more or fewer is made again whole)
 		std::vector<AvPxCardWindow> windowsTaken;   // this frame's windows, sent (more than kAvPxCardMostWindows came as one window over the whole map)
 		bool movesTaken = false;              // this frame's moves were sent into the moves picture over them
-		IDirect3DTexture9 *moves = nullptr;   // sent (A32B32G32R32F): for each place, the names of up to three places whose water it takes, and in a 1 where it keeps its
+		SentPicture moves;   // sent (A32B32G32R32F): for each place, the names of up to three places whose water it takes, and in a 1 where it keeps its
 		                                      // own (snowCardMoves.psh); every texel takes none and keeps its own, but over a frame's windows while their moves are drawn
 		bool windowsFailed = false;           // a window could not be written: the map is made again whole at the next frame (said each time)
 		// THE WIDTHS THE LAST STEP SENT THROUGH (snowCardFlux.psh s6: each pair's kept flow is read over them): a copy of the ways' widths on the card alone
@@ -166,7 +178,7 @@ namespace
 		IDirect3DTexture9 *flow = nullptr;
 		bool flowMade = false;                // it holds this frame's
 		bool flowRefused = false;             // the pass or its picture is not there (said once): the water is drawn all still
-		IDirect3DTexture9 *twin = nullptr;    // sent: the processor's snow, for the check (R32F)
+		SentPicture twin;    // sent: the processor's snow, for the check (R32F)
 		unsigned twinVersion = 0xFFFFFFFFu;   // the processor's map version the twin was sent for
 		bool passNoneTold = false;            // the log has said that a pass was given a number that is none or endless, and was not drawn (once)
 		unsigned noneToldFor = 0;             // the build-up's version for which the log has said that the processor's snow or trail held a number that is none (once a level)
@@ -182,12 +194,26 @@ namespace
 		int trailSize = 0;
 		bool trailStarted = false;            // cleared at the level's start (and after a lost device: the prints made before it are gone)
 		bool trailMade = false;               // the trail now holds this frame's
-		IDirect3DTexture9 *trailTwin = nullptr;
+		SentPicture trailTwin;
 		unsigned trailTwinVersion = 0xFFFFFFFFu;
 		long long stamps = 0, stampsOff = 0;  // presses drawn, and left out for lying off the window or the map (for the log)
 	};
 
 	Card card;
+
+	// Every sent picture of the card. A new one is added here too, or a lost device would take it for good (tests/card_sent_sound_test.cpp holds the list to the fields)
+	std::array<SentPicture *, 12> AllSent(Card &c)
+	{
+		return { { &c.cells, &c.lips, &c.next, &c.widths, &c.widthsLevel, &c.landings, &c.taps, &c.doors, &c.ghosts, &c.moves, &c.twin, &c.trailTwin } };
+	}
+
+	// A sent picture let go of, the card's own and its copy
+	void LetGoOf(SentPicture &p)
+	{
+		if (p.onCard) { p.onCard->Release(); }
+		if (p.kept) { p.kept->Release(); }
+		p = SentPicture();
+	}
 
 	void ReleaseOnCardAlone(Card &c)
 	{
@@ -222,22 +248,15 @@ namespace
 	{
 		ReleaseOnCardAlone(c);
 
-		if (c.cells) { c.cells->Release(); c.cells = nullptr; }
-		if (c.lips) { c.lips->Release(); c.lips = nullptr; }
-		if (c.next) { c.next->Release(); c.next = nullptr; }
-		if (c.widths) { c.widths->Release(); c.widths = nullptr; }
-		if (c.widthsLevel) { c.widthsLevel->Release(); c.widthsLevel = nullptr; }
-		if (c.landings) { c.landings->Release(); c.landings = nullptr; }
-		if (c.taps) { c.taps->Release(); c.taps = nullptr; }
-		if (c.doors) { c.doors->Release(); c.doors = nullptr; }
-		if (c.ghosts) { c.ghosts->Release(); c.ghosts = nullptr; }
-		if (c.moves) { c.moves->Release(); c.moves = nullptr; }
+		for (SentPicture *const p : AllSent(c))
+		{
+			LetGoOf(*p);
+		}
+
 		c.windowsTaken.clear();
 		c.movesTaken = false;
 		c.windowsFailed = false;
 		c.levelSheets = 0;
-		if (c.twin) { c.twin->Release(); c.twin = nullptr; }
-		if (c.trailTwin) { c.trailTwin->Release(); c.trailTwin = nullptr; }
 		c.inputsVersion = 0;
 		c.twinVersion = 0xFFFFFFFFu;
 		c.trailTwinVersion = 0xFFFFFFFFu;
@@ -246,8 +265,8 @@ namespace
 		c.trailSize = 0;
 	}
 
-	// THE LOST DEVICE'S HOOK (device_reset_hooks.h): what lives on the card alone is let go before the reset; the sent pictures are the managed kind and
-	// stay. The snow is started again at the next frame.
+	// THE LOST DEVICE'S HOOK (device_reset_hooks.h): what lives on the card alone is let go before the reset, the sent pictures' own on
+	// the card with it (their copies in plain memory stay: SentPicture). The snow is started again at the next frame.
 	void ReleaseForReset(void *cardItself)
 	{
 		Card *const c = (Card *)cardItself;
@@ -258,6 +277,15 @@ namespace
 		}
 
 		ReleaseOnCardAlone(*c);
+
+		for (SentPicture *const p : AllSent(*c))
+		{
+			if (p->onCard)
+			{
+				p->onCard->Release();
+				p->onCard = nullptr;
+			}
+		}
 	}
 
 	// Whether this card can step the snow: the passes' shaders, a 32-bit one-number picture to draw into, the same read by a vertex shader (the drawing's),
@@ -443,27 +471,101 @@ namespace
 		return fits;
 	}
 
+	// THE ONE COPY FROM PLAIN MEMORY TO THE CARD: a sent picture's copy into the card's own, the part `band` of it alone, or all of it with none. False, and nothing
+	// copied, unless both are there, of one size and kind, and the part lies inside them; or when the card refuses
+	bool CopyToTheCard(LPDIRECT3DDEVICE9 device, SentPicture const &p, RECT const *band)
+	{
+		D3DSURFACE_DESC kept, own;
+
+		if (!device || !p.kept || !p.onCard || FAILED(p.kept->GetLevelDesc(0, &kept)) || FAILED(p.onCard->GetLevelDesc(0, &own))
+			|| kept.Width != own.Width || kept.Height != own.Height || kept.Format != own.Format)
+		{
+			return false;
+		}
+
+		if (band && (band->left < 0 || band->top < 0 || band->right <= band->left || band->bottom <= band->top || band->right > (LONG)own.Width || band->bottom > (LONG)own.Height))
+		{
+			return false;
+		}
+
+		IDirect3DSurface9 *from = nullptr, *to = nullptr;
+		POINT const at = { band ? band->left : 0, band ? band->top : 0 };
+		bool const done = SUCCEEDED(p.kept->GetSurfaceLevel(0, &from)) && SUCCEEDED(p.onCard->GetSurfaceLevel(0, &to)) && SUCCEEDED(device->UpdateSurface(from, band, to, &at));
+
+		if (from) { from->Release(); }
+		if (to) { to->Release(); }
+		return done;
+	}
+
+	// THE CARD'S OWN of a sent picture made, and filled whole from its copy: when it is first sent, and after a lost device. True with nothing to do for one that
+	// stands. False, with none on the card, when there is no copy or the card won't make or fill it
+	bool PutOnTheCard(LPDIRECT3DDEVICE9 device, SentPicture &p)
+	{
+		D3DSURFACE_DESC is;
+
+		if (p.onCard)
+		{
+			return true;
+		}
+
+		if (!p.kept || FAILED(p.kept->GetLevelDesc(0, &is)) || FAILED(device->CreateTexture(is.Width, is.Height, 1, 0, is.Format, D3DPOOL_DEFAULT, &p.onCard, NULL)))
+		{
+			p.onCard = nullptr;
+			return false;
+		}
+
+		if (!CopyToTheCard(device, p, nullptr))
+		{
+			p.onCard->Release();
+			p.onCard = nullptr;
+			return false;
+		}
+
+		return true;
+	}
+
+	// AFTER A LOST DEVICE: every sent picture whose own on the card went with it, put back from its copy. How many were; *all false when one could not be
+	int PutTheSentBack(LPDIRECT3DDEVICE9 device, bool *all)
+	{
+		int back = 0;
+
+		*all = true;
+
+		for (SentPicture *const p : AllSent(card))
+		{
+			if (p->kept && !p->onCard)
+			{
+				bool const there = PutOnTheCard(device, *p);
+
+				back += there ? 1 : 0;
+				*all = *all && there;
+			}
+		}
+
+		return back;
+	}
+
 	// A sent picture of x by z texels of `numbers` 32-bit numbers each (1 or 4), made and filled from from (x by z by numbers of them, row by row) by the one
 	// write above, which looks at every number as it goes in (*laid is added the texels laid as no cell). THIS IS THE ONLY WAY a picture of 32-bit numbers is
 	// made to be sent to the card; the map's own lists are made sound together before they come here (Ready, below)
-	IDirect3DTexture9 *Send(LPDIRECT3DDEVICE9 device, int x, int z, int numbers, const float *from, const float *noCell, long long *laid)
+	SentPicture Send(LPDIRECT3DDEVICE9 device, int x, int z, int numbers, const float *from, const float *noCell, long long *laid)
 	{
-		IDirect3DTexture9 *made = nullptr;
+		SentPicture made;
 
 		if ((numbers != 1 && numbers != 4) || x < 1 || z < 1 || !from || !noCell || !laid)
 		{
-			return nullptr;
+			return SentPicture();
 		}
 
-		if (FAILED(device->CreateTexture((UINT)x, (UINT)z, 1, 0, numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F, D3DPOOL_MANAGED, &made, NULL)))
+		if (FAILED(device->CreateTexture((UINT)x, (UINT)z, 1, 0, numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F, D3DPOOL_SYSTEMMEM, &made.kept, NULL)))
 		{
-			return nullptr;
+			return SentPicture();
 		}
 
-		if (!Lay(made, nullptr, (size_t)x, (size_t)z, numbers, from, noCell, laid))
+		if (!Lay(made.kept, nullptr, (size_t)x, (size_t)z, numbers, from, noCell, laid) || !PutOnTheCard(device, made))
 		{
-			made->Release();
-			return nullptr;
+			LetGoOf(made);
+			return SentPicture();
 		}
 
 		return made;
@@ -553,9 +655,9 @@ namespace
 	// the filler. names: which of a cell's numbers are places' numbers (bit k: the k-th): those are sent as the card's names for the places (their texels).
 	// THE NUMBERS ARE LOOKED AT HERE ONCE MORE (card_sent_sound.h; the map's lists come sound from Ready): a cell holding a number that may not be sent gets
 	// noCell, this picture's numbers for a cell that is not there, BEFORE the places are named, so no name is worked out from such a number. laid is added the
-	// texels that were. nullptr when a list is not the map's size, the map does not fit, or the card won't take the picture
+	// texels that were. No picture when a list is not the map's size, the map does not fit, or the card won't take the picture
 	// (namesMayBeFalls: the table of neighbours, where a number under -1 is a fall of its own and keeps its mark on the name: water_tall.h)
-	IDirect3DTexture9 *SendTall(LPDIRECT3DDEVICE9 device, std::vector<std::vector<float> const *> const &lists, size_t numbersACell, std::vector<float> const &filler, unsigned names,
+	SentPicture SendTall(LPDIRECT3DDEVICE9 device, std::vector<std::vector<float> const *> const &lists, size_t numbersACell, std::vector<float> const &filler, unsigned names,
 		const float *noCell, long long &laid, bool namesMayBeFalls = false)
 	{
 		std::vector<float> tall;
@@ -563,14 +665,14 @@ namespace
 
 		if (!noCell || numbersACell != filler.size() || !AvPxTall_Start(card.cellsX, card.cellsZ, card.sheets, filler, &tall))
 		{
-			return nullptr;
+			return SentPicture();
 		}
 
 		for (std::vector<float> const *list : lists)
 		{
 			if (list && sheet < card.sheets && !AvPxTall_Lay(*list, card.cellsX, card.cellsZ, card.sheets, sheet, numbersACell, &tall))
 			{
-				return nullptr;
+				return SentPicture();
 			}
 
 			sheet++;
@@ -580,7 +682,7 @@ namespace
 
 		if (names != 0u && !AvPxTall_NameThePlaces(card.cellsX, card.cellsZ, card.sheets, numbersACell, names, &tall, namesMayBeFalls))
 		{
-			return nullptr;
+			return SentPicture();
 		}
 
 		return Send(device, card.cellsX, TallRows(), (int)numbersACell, tall.data(), noCell, &laid);
@@ -598,15 +700,15 @@ namespace
 
 	// THE SENDER'S WINDOW FORM: a window's texels written into a picture this file already sent, in place, each sheet's band of the window by the one write
 	// above (Lay), which looks at every number as it goes in, as for a picture made whole (*laid is added the texels laid as no cell). card_window.h
-	// AvPxCardWindow_Texels lays the texels, a sheet after a sheet, exactly as SendTall lays the whole picture there (a managed picture: the card is sent that
-	// band again). False, with what was written kept, when the picture is not this map's tall picture of `numbers` numbers a texel (1 or 4), the texels are
+	// AvPxCardWindow_Texels lays the texels, a sheet after a sheet, exactly as SendTall lays the whole picture there: into the
+	// picture's copy, and that band alone copied to the card's own. False, with what was written kept, when the picture is not this map's tall picture of `numbers` numbers a texel (1 or 4), the texels are
 	// not the window's, or the card won't open a band
-	bool SendWindow(IDirect3DTexture9 *into, AvPxCardRect const &w, int numbers, std::vector<float> const &from, const float *noCell, long long *laid)
+	bool SendWindow(SentPicture const &into, AvPxCardRect const &w, int numbers, std::vector<float> const &from, const float *noCell, long long *laid)
 	{
 		D3DSURFACE_DESC is;
 
-		if ((numbers != 1 && numbers != 4) || !into || !noCell || !laid || w.x0 < 0 || w.z0 < 0 || w.x1 < w.x0 || w.z1 < w.z0 || w.x1 >= card.cellsX || w.z1 >= card.cellsZ
-			|| FAILED(into->GetLevelDesc(0, &is)) || is.Format != (numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F) || is.Width != (UINT)card.cellsX || is.Height != (UINT)TallRows())
+		if ((numbers != 1 && numbers != 4) || !into.kept || !into.onCard || !noCell || !laid || w.x0 < 0 || w.z0 < 0 || w.x1 < w.x0 || w.z1 < w.z0 || w.x1 >= card.cellsX || w.z1 >= card.cellsZ
+			|| FAILED(into.kept->GetLevelDesc(0, &is)) || is.Format != (numbers == 4 ? D3DFMT_A32B32G32R32F : D3DFMT_R32F) || is.Width != (UINT)card.cellsX || is.Height != (UINT)TallRows())
 		{
 			return false;
 		}
@@ -623,7 +725,7 @@ namespace
 			int const top = AvPxTall_FirstRow(card.cellsZ, card.sheets, s);
 			RECT const band = { (LONG)w.x0, (LONG)(top + w.z0), (LONG)(w.x1 + 1), (LONG)(top + w.z1 + 1) };
 
-			if (top < 0 || !Lay(into, &band, across, down, numbers, from.data() + (size_t)s * down * row, noCell, laid))
+			if (top < 0 || !Lay(into.kept, &band, across, down, numbers, from.data() + (size_t)s * down * row, noCell, laid) || !CopyToTheCard(card.device, into, &band))
 			{
 				return false;
 			}
@@ -1236,6 +1338,16 @@ namespace
 			return false;
 		}
 
+		// (a device lost and found again: the map's pictures put back from their copies, with every window written since. One that can't be: the map made again whole)
+		bool allBack = true;
+		int const back = PutTheSentBack(device, &allBack);
+
+		if (back > 0 || !allBack)
+		{
+			card.windowsFailed = card.windowsFailed || !allBack;
+			LogString("AvPx snow card: after a lost device " + std::to_string(back) + " of the map's pictures were put back on the card from their copies" + (allBack ? "" : "; the rest could not be, so the map is sent again whole"));
+		}
+
 		// A NEW MAP (a new level's, one of another size or of more or fewer sheets, or after a window that could not be written): every picture let go and made
 		// again. THE SAME MAP WITH WINDOWS (a mover moved: avpx_weather_buildup.h AvPxCardWindow): the same lists made and looked at below exactly as for a new
 		// map, and only the windows' texels written into the pictures the card has (put, below), so nothing is let go and the water stays
@@ -1400,8 +1512,8 @@ namespace
 			// (card_window.h AvPxCardWindow_Texels), written into the picture the card has, which is kept (a picture the card has not got stays not got). A window
 			// that can't be laid or written makes the map again whole at the next frame (said below, with the windows taken)
 			// (border: cells more each way, for a picture the card makes of the lists, where a change reaches the cell beside: a fall's landing next door, a ghost)
-			auto put = [&](IDirect3DTexture9 *had, unsigned listsOfIt, int border, std::vector<std::vector<float> const *> const &these, size_t numbersACell,
-				std::vector<float> const &filler, unsigned names, const float *noCell, bool fallsToo) -> IDirect3DTexture9 *
+			auto put = [&](SentPicture const &had, unsigned listsOfIt, int border, std::vector<std::vector<float> const *> const &these, size_t numbersACell,
+				std::vector<float> const &filler, unsigned names, const float *noCell, bool fallsToo) -> SentPicture
 			{
 				if (anew)
 				{
@@ -1465,8 +1577,8 @@ namespace
 
 			// (for windows, a table that no longer lands: the map is made again whole at the next frame)
 			card.windowsFailed = card.windowsFailed || (windowed && table && !landed);
-			card.next = landed ? put(card.next, kAvPxCardWindowNext, 0, sent(tableSent), 4u, rowNone, 15u, kAvPxSentNone, true) : (anew ? nullptr : card.next);
-			card.landings = card.next ? put(card.landings, kAvPxCardWindowNext | kAvPxCardWindowLips, 1, sent(landingsSent), 4u, rowLanding, 7u, rowLanding.data(), false) : nullptr;
+			card.next = landed ? put(card.next, kAvPxCardWindowNext, 0, sent(tableSent), 4u, rowNone, 15u, kAvPxSentNone, true) : (anew ? SentPicture() : card.next);
+			card.landings = card.next ? put(card.landings, kAvPxCardWindowNext | kAvPxCardWindowLips, 1, sent(landingsSent), 4u, rowLanding, 7u, rowLanding.data(), false) : SentPicture();
 
 			stageDone(1);   // (the table and its landings)
 			// THE WAYS' WIDTHS, laid as the table (a list a sheet from the build-up; with none given, or lists that are not the table's size, every way of the
@@ -1491,7 +1603,7 @@ namespace
 					widthSent.push_back(ofSheet);
 				}
 
-				card.widths = card.next ? put(card.widths, kAvPxCardWindowWidth | kAvPxCardWindowNext, 0, sent(widthSent), 4u, rowNoWidth, 0u, rowNoWidth.data(), false) : nullptr;
+				card.widths = card.next ? put(card.widths, kAvPxCardWindowWidth | kAvPxCardWindowNext, 0, sent(widthSent), 4u, rowNoWidth, 0u, rowNoWidth.data(), false) : SentPicture();
 
 				// THE WAYS' WIDTHS WITH NO MOVER (AvPxBuildUpCard widthLevel), laid as the widths over the same ways, only when the build-up gives a list for every
 				// sheet of the table: a sheet's list that is not the table's size takes that sheet's widths (nothing narrowed there). Else none is sent
@@ -1514,7 +1626,7 @@ namespace
 				}
 
 				card.widthsLevel = (card.next && levelGiven) ? put(card.widthsLevel, kAvPxCardWindowWidth | kAvPxCardWindowNext, 0, sent(levelSent), 4u, rowNoWidth, 0u,
-					rowNoWidth.data(), false) : (anew ? nullptr : card.widthsLevel);
+					rowNoWidth.data(), false) : (anew ? SentPicture() : card.widthsLevel);
 			}
 
 			stageDone(2);   // (the widths, and with no mover)
@@ -1542,7 +1654,6 @@ namespace
 			// Each of a door's two cells is sent the other's NAME and which of the two it is (snowCardDoors.psh): the face, on the first sheet, gives; the
 			// cell under it, on the second, takes
 			stageDone(3);   // (the taps)
-			card.doors = anew ? nullptr : card.doors;   // (for windows the picture the card has is kept and written into: put)
 
 			if (doors && card.next)
 			{
@@ -1588,7 +1699,6 @@ namespace
 			stageDone(4);   // (the doors' cells)
 			// THE GHOSTS' SOURCES (water_under_cover.h AvPxUnderCover_GhostSources): found once from the sheets' floors and the table of neighbours, and sent
 			// as names. With one sheet there are none
-			card.ghosts = anew ? nullptr : card.ghosts;
 
 			if (card.next)
 			{
@@ -1668,12 +1778,12 @@ namespace
 						}
 						else
 						{
-							IDirect3DTexture9 *const again = SendTall(device, sent(withGrounds), 4u, rowCells, 0u, kAvPxSentNoCell, laid);
+							SentPicture const again = SendTall(device, sent(withGrounds), 4u, rowCells, 0u, kAvPxSentNoCell, laid);
 
 							// (the first cells' picture may not have been taken: then there is none to let go, and this one is the cells)
 							if (again)
 							{
-								if (card.cells) { card.cells->Release(); }
+								LetGoOf(card.cells);
 								card.cells = again;
 							}
 
@@ -1787,7 +1897,7 @@ int AvPxSnowCard_TallRows()
 
 IDirect3DTexture9 *AvPxSnowCard_Cells()
 {
-	return (AvPxSnowCard_On() && card.readMade) ? card.cells : nullptr;
+	return (AvPxSnowCard_On() && card.readMade) ? card.cells.onCard : nullptr;
 }
 
 IDirect3DTexture9 *AvPxSnowCard_Flow()
@@ -2503,7 +2613,7 @@ void AvPxSnowCard_DrawCheck()
 
 		if (card.twin)
 		{
-			card.twin->Release();
+			LetGoOf(card.twin);
 		}
 
 		long long laid = 0;
@@ -2660,7 +2770,7 @@ void AvPxSnowCard_DrawCheck()
 
 			if (card.trailTwin)
 			{
-				card.trailTwin->Release();
+				LetGoOf(card.trailTwin);
 			}
 
 			long long laid = 0;

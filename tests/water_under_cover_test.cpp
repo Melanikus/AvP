@@ -1194,8 +1194,8 @@ int main()
 		std::string const card = ReadSourceFile("avpx/renderer/shared/snow_card_draw.cpp"), made = ReadSourceFile("avpx/game/weather-water/avpx_weather_buildup.cpp");
 		std::string const map = ReadSourceFile("avpx/game/weather-water/water_map.cpp");   // (the water map's own making: the floors are counted and laid there)
 		size_t const landingsAt = card.find("bool const landed = table && AvPxUnderCover_Landings(card.cellsX, card.cellsZ, &tableSent, &landingsSent, &landingsMade, &fallsDropped);");
-		size_t const tableAt = card.find("card.next = landed ? put(card.next, kAvPxCardWindowNext, 0, sent(tableSent), 4u, rowNone, 15u, kAvPxSentNone, true) : (anew ? nullptr : card.next);");
-		size_t const sentAt = card.find("card.landings = card.next ? put(card.landings, kAvPxCardWindowNext | kAvPxCardWindowLips, 1, sent(landingsSent), 4u, rowLanding, 7u, rowLanding.data(), false) : nullptr;");
+		size_t const tableAt = card.find("card.next = landed ? put(card.next, kAvPxCardWindowNext, 0, sent(tableSent), 4u, rowNone, 15u, kAvPxSentNone, true) : (anew ? SentPicture() : card.next);");
+		size_t const sentAt = card.find("card.landings = card.next ? put(card.landings, kAvPxCardWindowNext | kAvPxCardWindowLips, 1, sent(landingsSent), 4u, rowLanding, 7u, rowLanding.data(), false) : SentPicture();");
 
 		Check(landingsAt != std::string::npos && tableAt != std::string::npos && sentAt != std::string::npos && landingsAt < tableAt && tableAt < sentAt,
 			"SOURCE: the card makes the landings from the table BEFORE it sends the table (a fall with no landing is made none first), then sends both");

@@ -611,24 +611,38 @@ int main()
 
 	// THE CARD'S OWN FILE: one way in, and the look is on it
 	std::string const card = FileText(Top() / "avpx" / "renderer" / "shared" / "snow_card_draw.cpp");
-	size_t const sendAt = card.find("IDirect3DTexture9 *Send(LPDIRECT3DDEVICE9 device, int x, int z, int numbers, const float *from, const float *noCell, long long *laid)");
+	size_t const sendAt = card.find("SentPicture Send(LPDIRECT3DDEVICE9 device, int x, int z, int numbers, const float *from, const float *noCell, long long *laid)");
 	size_t const sendEnds = sendAt == std::string::npos ? std::string::npos : card.find("\n\t}", sendAt);
 	std::string const send = (sendAt != std::string::npos && sendEnds != std::string::npos) ? card.substr(sendAt, sendEnds - sendAt) : std::string();
 	// (THE ONE WRITE: the one place the file opens a picture to write, for a picture made whole by the sender and for a window of one already sent alike)
 	size_t const layAt = card.find("bool Lay(IDirect3DTexture9 *into, RECT const *band, size_t across, size_t down, int numbers, const float *from, const float *noCell, long long *laid)");
 	size_t const layEnds = layAt == std::string::npos ? std::string::npos : card.find("\n\t}", layAt);
 	std::string const lay = (layAt != std::string::npos && layEnds != std::string::npos) ? card.substr(layAt, layEnds - layAt) : std::string();
-	size_t const windowAt = card.find("bool SendWindow(IDirect3DTexture9 *into, AvPxCardRect const &w, int numbers, std::vector<float> const &from, const float *noCell, long long *laid)");
+	size_t const windowAt = card.find("bool SendWindow(SentPicture const &into, AvPxCardRect const &w, int numbers, std::vector<float> const &from, const float *noCell, long long *laid)");
 	size_t const windowEnds = windowAt == std::string::npos ? std::string::npos : card.find("\n\t}", windowAt);
 	std::string const window = (windowAt != std::string::npos && windowEnds != std::string::npos) ? card.substr(windowAt, windowEnds - windowAt) : std::string();
 
 	Check(!send.empty() && !lay.empty() && !window.empty() && card.find("#include \"card_sent_sound.h\"") != std::string::npos,
 		"SOURCE: the card's file has its one sender, its window form and the one write they both go through, each taking the numbers for no cell and a count");
-	Check(CountOf(card, "D3DPOOL_MANAGED") == 1 && CountOf(send, "D3DPOOL_MANAGED") == 1, "SOURCE: the file makes one kind of picture to fill from the processor, and makes it in the sender only");
+	// (A SENT PICTURE IS TWO: the card's own, which every pass reads, and its copy in plain memory, the only one the processor writes. The copy is made in the sender; the card's own
+	// in one place, and filled from the copy alone, by the one function that copies)
+	size_t const copyAt = card.find("bool CopyToTheCard(LPDIRECT3DDEVICE9 device, SentPicture const &p, RECT const *band)");
+	size_t const copyEnds = copyAt == std::string::npos ? std::string::npos : card.find("\n\t}", copyAt);
+	std::string const copy = (copyAt != std::string::npos && copyEnds != std::string::npos) ? card.substr(copyAt, copyEnds - copyAt) : std::string();
+	size_t const onCardAt = card.find("bool PutOnTheCard(LPDIRECT3DDEVICE9 device, SentPicture &p)");
+	size_t const onCardEnds = onCardAt == std::string::npos ? std::string::npos : card.find("\n\t}", onCardAt);
+	std::string const onCard = (onCardAt != std::string::npos && onCardEnds != std::string::npos) ? card.substr(onCardAt, onCardEnds - onCardAt) : std::string();
+
+	Check(CountOf(card, "D3DPOOL_MANAGED") == 0 && CountOf(send, "D3DPOOL_SYSTEMMEM") == 1 && CountOf(card, "D3DPOOL_SYSTEMMEM, &made.kept") == 1
+		&& CountOf(card, "D3DPOOL_DEFAULT, &p.onCard") == 1 && CountOf(onCard, "D3DPOOL_DEFAULT, &p.onCard") == 1,
+		"SOURCE: the file makes one kind of picture to fill from the processor, in plain memory, and makes it in the sender only; the card's own beside it is made in one place");
+	Check(!copy.empty() && CountOf(card, "->UpdateSurface(") == 1 && CountOf(copy, "->UpdateSurface(") == 1 && copy.find("kept.Width != own.Width || kept.Height != own.Height || kept.Format != own.Format") != std::string::npos
+		&& copy.find("band->left < 0 || band->top < 0 || band->right <= band->left || band->bottom <= band->top || band->right > (LONG)own.Width || band->bottom > (LONG)own.Height") != std::string::npos,
+		"SOURCE: the card's own is filled in one place, from a copy of its own size and kind, by a part that lies inside it");
 	Check(CountOf(card, "LockRect(") == 2 && CountOf(lay, "into->LockRect(0, &locked, band, 0)") == 1 && CountOf(card, "D3DLOCK_READONLY") == 1,
 		"SOURCE: the file opens a picture to write in one place only, the one write (its one other opening is the developer's measure, to read)");
-	Check(CountOf(card, "!Lay(") == 2 && CountOf(send, "if (!Lay(made, nullptr, (size_t)x, (size_t)z, numbers, from, noCell, laid))") == 1
-		&& CountOf(window, "!Lay(into, &band, across, down, numbers, from.data() + (size_t)s * down * row, noCell, laid)") == 1,
+	Check(CountOf(card, "!Lay(") == 2 && CountOf(send, "if (!Lay(made.kept, nullptr, (size_t)x, (size_t)z, numbers, from, noCell, laid) || !PutOnTheCard(device, made))") == 1
+		&& CountOf(window, "!Lay(into.kept, &band, across, down, numbers, from.data() + (size_t)s * down * row, noCell, laid) || !CopyToTheCard(card.device, into, &band)") == 1,
 		"SOURCE: and the sender and its window form reach a picture through it alone, each passing on its numbers for no cell and its count");
 
 	size_t const copied = lay.find("memcpy(to, from + r * row, row * sizeof(float));");
@@ -643,7 +657,7 @@ int main()
 		&& lay.find("bool const fitsTheBand = band ? (band->left >= 0 && band->top >= 0 && band->right <= (LONG)is.Width && band->bottom <= (LONG)is.Height && band->right > band->left") != std::string::npos
 		&& lay.find("&& band->bottom > band->top && (size_t)(band->right - band->left) == across && (size_t)(band->bottom - band->top) == down) : (across == (size_t)is.Width && down == (size_t)is.Height);") != std::string::npos
 		&& lay.find("if (!fitsTheBand || FAILED(into->LockRect(0, &locked, band, 0)))") != std::string::npos
-		&& window.find("if ((numbers != 1 && numbers != 4) || !into || !noCell || !laid || w.x0 < 0 || w.z0 < 0 || w.x1 < w.x0 || w.z1 < w.z0 || w.x1 >= card.cellsX || w.z1 >= card.cellsZ") != std::string::npos,
+		&& window.find("if ((numbers != 1 && numbers != 4) || !into.kept || !into.onCard || !noCell || !laid || w.x0 < 0 || w.z0 < 0 || w.x1 < w.x0 || w.z1 < w.z0 || w.x1 >= card.cellsX || w.z1 >= card.cellsZ") != std::string::npos,
 		"SOURCE: and neither the one write nor the window form opens a picture without them, nor the window form for a window off the map or turned round; and the one write copies only the rows and texels it opened: the band's own, inside the picture, or with none the picture's own");
 
 	// (every place the file calls the sender: the statement up to its end names the count it adds to)
@@ -672,6 +686,36 @@ int main()
 
 	Check(windowSends >= 2 && windowCounted == windowSends && CountOf(card, "SendWindow(") == windowSends + 1,
 		"SOURCE: every window sent goes through the window form with its count (" + std::to_string(windowSends) + " places send, " + std::to_string(windowCounted) + " with a count)");
+
+	// AFTER A LOST DEVICE the card's own pictures are gone and the copies are not: each is put back whole from its copy before anything asks whether the map is new, so the
+	// map, with every window written since, is there again without being made again; one that can't be put back makes the map again whole
+	{
+		size_t const hookAt = card.find("void ReleaseForReset(void *cardItself)");
+		std::string const hook = hookAt == std::string::npos ? std::string() : card.substr(hookAt, card.find("\n\t}", hookAt) - hookAt);
+		size_t const readyAt = card.find("bool Ready(LPDIRECT3DDEVICE9 device, AvPxBuildUpCard const &inputs)");
+		size_t const backAt = readyAt == std::string::npos ? std::string::npos : card.find("PutTheSentBack(device, &allBack)", readyAt);
+		size_t const anewAt = readyAt == std::string::npos ? std::string::npos : card.find("bool const anew = card.windowsFailed", readyAt);
+
+		Check(hook.find("for (SentPicture *const p : AllSent(*c))") != std::string::npos && hook.find("p->onCard->Release();") != std::string::npos && hook.find("kept") == std::string::npos,
+			"SOURCE: the lost device's hook lets go of the card's own of every sent picture, and of no copy");
+		Check(backAt != std::string::npos && anewAt != std::string::npos && backAt < anewAt, "SOURCE: and the next frame puts them back from the copies before it asks whether the map is new");
+		// (every sent picture the card has is in the one list the hook, the putting back and the letting go all walk: a field left out of it would be lost with the device)
+		size_t const listAt = card.find("AllSent(Card &c)");
+		std::string const list = listAt == std::string::npos ? std::string() : card.substr(listAt, card.find("\n\t}", listAt) - listAt);
+		std::string const fields = card.substr(0, listAt == std::string::npos ? 0 : listAt);
+		size_t named = 0;
+
+		for (size_t at = fields.find("\t\tSentPicture "); at != std::string::npos; at = fields.find("\t\tSentPicture ", at + 1))
+		{
+			size_t const from = at + 14, to = fields.find(';', from);
+			std::string const field = fields.substr(from, to - from);
+
+			named++;
+			Check(list.find("&c." + field + ",") != std::string::npos || list.find("&c." + field + " ") != std::string::npos, "SOURCE: the sent picture " + field + " is in the list of them all");
+		}
+
+		Check(named == 12, "SOURCE: the card has 12 sent pictures (" + std::to_string(named) + ")");
+	}
 
 	// THE MAP'S LISTS: made sound together, once, on copies; and from there to the end of the sending nothing reads the build-up's own lists
 	{
@@ -742,7 +786,7 @@ int main()
 	// THE MAP'S PICTURES ARE SENT TALL (water_tall.h): every one goes through the tall sender, which looks once more before the places are named and passes its
 	// count on to the one sender
 	{
-		size_t const tallAt = card.find("IDirect3DTexture9 *SendTall(LPDIRECT3DDEVICE9 device");
+		size_t const tallAt = card.find("SentPicture SendTall(LPDIRECT3DDEVICE9 device");
 		size_t const tallEnds = tallAt == std::string::npos ? std::string::npos : card.find("\n\t}", tallAt);
 		std::string const tall = (tallAt != std::string::npos && tallEnds != std::string::npos) ? card.substr(tallAt, tallEnds - tallAt) : std::string();
 		size_t const noCellLaid = tall.find("laid += AvPxSent_LayNoCell(tall.data(), tall.size() / numbersACell, (int)numbersACell, noCell, nullptr);");
@@ -764,7 +808,7 @@ int main()
 		}
 
 		// EVERY PICTURE OF THE MAP goes through put (Ready), which sends it whole by the tall sender, or its windows by the window form, giving the count to both
-		size_t const putAt = card.find("auto put = [&](IDirect3DTexture9 *had, unsigned listsOfIt, int border");
+		size_t const putAt = card.find("auto put = [&](SentPicture const &had, unsigned listsOfIt, int border");
 		size_t const putEnds = putAt == std::string::npos ? std::string::npos : card.find("\n\t\t\t};", putAt);
 		std::string const put = (putAt != std::string::npos && putEnds != std::string::npos) ? card.substr(putAt, putEnds - putAt) : std::string();
 		bool const putCounts = put.find("return SendTall(device, these, numbersACell, filler, names, noCell, laid, fallsToo);") != std::string::npos
