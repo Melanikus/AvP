@@ -12,6 +12,8 @@
 // - THE MATERIALS: each a ring the record's reader finds nothing wrong with, with a gap, its id its own and known again.
 // - THE BANDS DRAWN: as the material has them, bit for bit, when nothing is tuned; for every material (and tables made to be hard) with 1 to 8 bands and gaps
 //   from 0 to 400 percent: the bands asked for, in order, each start past the one before it and all inside the ring.
+// - HOSTILE RINGS, all the way: a level's record with a ring whose numbers are changed at random, to the ends of their ranges, just past them and to
+//   anything, 200,000 times: left out whole, or read with every number in its range, its bands sound and every number for the card a real one.
 // - THE NUMBERS: each at its place, the waves' places from 0 up to 1, the same each time, nothing past the end.
 // - THE SHADERS, read from their source: the ring's numbers at the same registers in both, as many as the header has.
 //
@@ -19,6 +21,7 @@
 // its source files, read as text.
 
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -313,6 +316,119 @@ static void BandsDrawn()
 	Check(SkyRing::DrawnFrom(ring).count == 0 && SkyRing::DrawnFrom(StarSystem::Ring{}).count == 0, "no bands to show, or no ring: none drawn");
 }
 
+// A RING FROM A STRANGER'S LEVEL, ALL THE WAY TO THE CARD: the record's reader, then the bands drawn and the numbers for the shader, as a frame makes them.
+// Changed at random: any of the ring's numbers to an end of a range, one past it, or any number at all; and single bytes
+static void HostileRings()
+{
+	StarSystem::System good = {};
+
+	good.count = 2;
+	good.standsOn = 1;
+	good.pace = 1000;
+	memcpy(good.name, "A TEST", 6);
+
+	StarSystem::Body &sun = good.bodies[0];
+	StarSystem::Body &planet = good.bodies[1];
+
+	memcpy(sun.name, "STAR", 4);
+	sun.kind = StarSystem::kStar;
+	sun.parent = -1;
+	sun.sizeKm = 1400000;
+	sun.red = sun.green = sun.blue = 255;
+	sun.heat = StarSystem::kOurSunHeat;
+	sun.used = true;
+	memcpy(planet.name, "PLANET", 6);
+	planet.kind = StarSystem::kPlanet;
+	planet.parent = -1;
+	planet.sizeKm = 120000;
+	planet.red = planet.green = planet.blue = 200;
+	planet.closest = planet.farthest = 150000;
+	planet.turn = planet.realTurn = 910300;
+	planet.day = 990;
+	planet.cloudStrength = StarSystem::kCloudsAsNow;
+	planet.used = true;
+
+	uint32_t seed = 20261230u;
+	auto next = [&seed]()
+	{
+		seed = seed * 1664525u + 1013904223u;
+		return seed >> 8;
+	};
+	int32_t const ends[] =
+	{
+		0, 1, -1, 2, 5, 8, 9, 16, 17, 100, 101, 200, 201, 255, 256, 400, 401, 1000, 1001, 1002, 9000, 9001, 9998, 9999, 10000, 19999, 20000, 20001, 35999, 36000,
+		65535, 65536, 0x00FFFFFF, 0x01000000, 0x01FFFFFF, 0x02000000, INT32_MAX, INT32_MIN
+	};
+	int const kinds = (int)(sizeof(ends) / sizeof(ends[0]));
+	int const from = StarSystem::kHeaderBytes + StarSystem::kRingBodyBytes + StarSystem::kRingMaterialAt;
+	int const numbersOfARing = (StarSystem::kRingBodyBytes - StarSystem::kRingMaterialAt) / 4;
+	int read = 0, leftOut = 0, wrong = 0;
+	float const axis[3] = { 0.0f, 1.0f, 0.0f };
+	std::vector<unsigned char> bytes((size_t)StarSystem::kMostBytes);
+
+	for (int round = 0; round < 200000; round++)
+	{
+		planet.ring = SkyRing::MaterialRing(round % SkyRing::kMaterials);
+
+		int const wrote = StarSystem::Write(good, bytes.data(), (int)bytes.size());
+		int const changes = 1 + (int)(next() % 4);
+
+		for (int change = 0; change < changes; change++)
+		{
+			if (next() % 8 == 0)
+			{
+				bytes[(size_t)(from + (int)(next() % (uint32_t)(4 * numbersOfARing)))] = (unsigned char)(next() & 255u);
+				continue;
+			}
+
+			uint32_t const number = (uint32_t)((next() % 8 == 0) ? (int32_t)(next() << 8 | (next() & 255u)) : ends[next() % (uint32_t)kinds]);
+			// one of the ring's numbers after its material: mostly the 12 before the table
+			int const which = 8 + (int)(next() % ((next() % 3 == 0) ? (uint32_t)(numbersOfARing - 8) : 12u));
+
+			for (int byte = 0; byte < 4; byte++)
+			{
+				bytes[(size_t)(from + 4 * which + byte)] = (unsigned char)(number >> (8 * byte));
+			}
+		}
+
+		StarSystem::System back;
+		StarSystem::Reading const reading = StarSystem::Read(bytes.data(), wrote, &back);
+
+		if (!reading.read)
+		{
+			leftOut++;
+			wrong += (wrote > 0 && back.count == 0 && StarSystem::NoRing(back.bodies[1].ring)) ? 0 : 1;
+			continue;
+		}
+
+		read++;
+
+		StarSystem::Ring const &ring = back.bodies[1].ring;
+
+		if (StarSystem::NoRing(ring))
+		{
+			continue;
+		}
+
+		SkyRing::Drawn const drawn = SkyRing::DrawnFrom(ring);
+		std::vector<float> numbers((size_t)SkyRing::kNumbers + 1, 7.0f);
+		bool sound = StarSystem::RingProblem(StarSystem::kPlanet, ring) == nullptr && Sound(drawn) && drawn.count >= ring.shown;
+
+		SkyRing::Numbers(ring, axis, numbers.data());
+
+		for (int i = 0; i < SkyRing::kNumbers; i++)
+		{
+			sound = sound && numbers[(size_t)i] >= -1.0f && numbers[(size_t)i] <= 20.0f;   // no number for the card is past the greatest edge; one that is no number fails too
+		}
+
+		wrong += (sound && numbers.back() == 7.0f) ? 0 : 1;
+	}
+
+	Check(wrong == 0, "200,000 levels' rings with 1 to 4 numbers changed: " + std::to_string(read) + " read, each with sound bands and numbers for the card, "
+		+ std::to_string(leftOut) + " left out whole (wrong: " + std::to_string(wrong) + ")");
+	Check(read > 10000 && leftOut > 10000, "and both ways were tried, 10,000 times at least");
+}
+
 static void Numbers()
 {
 	float const axis[3] = { 0.25f, 0.5f, 0.75f };
@@ -438,6 +554,7 @@ int main()
 	Bounds();
 	Materials();
 	BandsDrawn();
+	HostileRings();
 	Numbers();
 	Worn();
 	Shaders();
