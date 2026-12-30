@@ -62,6 +62,12 @@ namespace
 	std::vector<float> keptFirstFaceY;
 	double keptLineStart = 0.0, keptYHigh = 0.0;
 	size_t levelOwnFaces = (size_t)-1;   // how many of the polygons are the level's own (MapMade levelFaces); the rest, at the list's end, are the movers'
+	std::vector<size_t> moversFirst;     // and where each mover's faces start on the list, in the list's order (MapMade moversFirst)
+	// THE LEVEL'S OWN PLACES, NAMED ONCE with no mover in the level (water_floor_sheets.h AvPxSheets_Freeze says why): made with the whole map, read by every window;
+	// and each mover's face's part, by its place after the level's own faces. Only on a level with movers
+	AvPxSheetsFrozen floorsFrozen;
+	std::vector<int> moverPartOf;
+	int moverParts = 0;                  // how many parts the movers' faces have
 }
 
 namespace
@@ -784,6 +790,279 @@ namespace
 		}
 	}
 
+	// WHAT THE SKY'S LINE MEETS OVER ONE CELL, by the level's faces given (a cell's bucket, or a part of it): nothing, a face in no weathered module's box, or ground.
+	// The face's place in polygons, its height, its facing and whether it is the back of a one-sided roof are given back
+	int const kSkyMeetsNothing = 0, kSkyMeetsAnother = 1, kSkyMeetsGround = 2;
+
+	int SkyOfACell(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &bucket, AvPxBuildUpModule const &m, int cx, int cz, double lineStart, double yHigh, int count,
+		int *met, double *ground, int16_t face[3], bool *fromBelow, long long *lidsPassed)
+	{
+		double const x = m.originX + (cx + 0.5) * m.cellSize + 7.3, z = m.originZ + (cz + 0.5) * m.cellSize + 3.1;
+
+		*met = TopFaceAt(polygons, bucket, x, z, lineStart, yHigh, ground, face, fromBelow, lidsPassed);
+
+		if (*met < 0)
+		{
+			return kSkyMeetsNothing;   // nothing under the sky here: outside the level's ground
+		}
+
+		// only weather where the face is inside a weathered module's box (with every module weathered, that is the whole level)
+		for (int r = 0; r < count; r++)
+		{
+			AvPxRainModule const &rain = AvPxRainModules[r];
+
+			if (x >= rain.xMin && x <= rain.xMax && z >= rain.zMin && z <= rain.zMax && *ground >= rain.yMin - 2.0 && *ground <= rain.yMax + 2.0)
+			{
+				return kSkyMeetsGround;
+			}
+		}
+
+		return kSkyMeetsAnother;
+	}
+
+	struct PlacesCounts
+	{
+		long long crowded = 0, skyWithNoFace = 0, floorsUnder = 0, cellsWithFloors = 0;
+	};
+
+	// ONE CELL'S PLACES: its first face under the sky where it is open ground, and every floor under it. bucket: the faces near the cell; nothing, open and
+	// firstFaceY: the sky's line's answer there; faces: the floor faces, each under its place in polygons, and past them the squares made for a first face that is
+	// none of them. Out: the places, put after those there, and which of them are the cell's first face and the highest floor under it
+	void PlacesOfACell(std::vector<AlienWaysPolygon> const &polygons, std::vector<int> const &bucket, AvPxBuildUpModule const &m, int cx, int cz, bool nothing, bool open, float firstFaceY,
+		std::vector<AvPxSheetsFace> &faces, std::vector<AvPxSheetsPlace> &places, std::vector<int> &skyPlace, std::vector<int> &firstUnderPlace, PlacesCounts &counts)
+	{
+		size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+
+		if (nothing)
+		{
+			return;
+		}
+
+		// (the sky's line's own place in the cell, and the faces over it from the first face down: as SecondGroundAt reads them)
+		double const x = m.originX + (cx + 0.5) * m.cellSize + 7.3, z = m.originZ + (cz + 0.5) * m.cellSize + 3.1, firstY = (double)firstFaceY;
+		std::vector<AvPxSheetsOver> over;
+		int skyFace = -1;
+		bool tooMany = false;
+
+		for (int k : bucket)
+		{
+			AlienWaysPolygon const &p = polygons[(size_t)k];
+
+			if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || !InsideFromAbove(p, x, z))
+			{
+				continue;
+			}
+
+			double n[3];
+			FaceOf(p, n);
+
+			if (std::fabs(n[1]) < 1e-6)
+			{
+				continue;
+			}
+
+			double const y = p.y[0] - (n[0] * (x - p.x[0]) + n[2] * (z - p.z[0])) / n[1];
+			bool const up = p.up > 0.0f;
+
+			if (y < firstY - 2.0 || IsModuleLid(x, z, y, up))
+			{
+				continue;
+			}
+
+			if (over.size() == (size_t)kAvPxSheetsMostFacesOverACell)
+			{
+				tooMany = true;
+				break;
+			}
+
+			AvPxSheetsOver one;
+
+			one.y = y;
+			one.up = up;
+			one.face = k;
+			over.push_back(one);
+
+			if (up && skyFace < 0 && std::fabs(y - firstY) <= 2.0 && faces[(size_t)k].corners >= 3)
+			{
+				skyFace = k;
+			}
+		}
+
+		if (open)
+		{
+			// (open ground whose first face is not among the floor faces: a square of its own, the cell's, so it is a part by itself)
+			if (skyFace < 0)
+			{
+				AvPxSheetsFace square;
+				int const x0 = (int)std::lround(m.originX + cx * m.cellSize), z0 = (int)std::lround(m.originZ + cz * m.cellSize), side = (int)std::lround(m.cellSize), y0 = (int)std::lround(firstY);
+
+				square.corners = 4;
+				square.x[0] = x0;        square.z[0] = z0;
+				square.x[1] = x0 + side; square.z[1] = z0;
+				square.x[2] = x0 + side; square.z[2] = z0 + side;
+				square.x[3] = x0;        square.z[3] = z0 + side;
+				square.y[0] = square.y[1] = square.y[2] = square.y[3] = y0;
+				faces.push_back(square);
+				skyFace = (int)faces.size() - 1;
+				counts.skyWithNoFace++;
+			}
+
+			AvPxSheetsPlace sky;
+
+			sky.cell = (int)c;
+			sky.face = skyFace;
+			sky.y = firstY;
+			sky.first = true;   // (the first faces keep the first sheet)
+			skyPlace[c] = (int)places.size();
+			places.push_back(sky);
+		}
+
+		if (tooMany)
+		{
+			counts.crowded++;
+			return;
+		}
+
+		int floorsHere[kAvPxSheetsMost];
+		int const count = AvPxSheets_FloorsOfACell(over, firstY, floorsHere, kAvPxSheetsMost);
+
+		for (int i = 0; i < count; i++)
+		{
+			AvPxSheetsPlace floor;
+
+			floor.cell = (int)c;
+			floor.face = over[(size_t)floorsHere[i]].face;
+			floor.y = over[(size_t)floorsHere[i]].y;
+
+			if (i == 0)
+			{
+				firstUnderPlace[c] = (int)places.size();
+				floor.second = true;   // (the highest floor under the cell's first face: the two-sheet way's second ground, laid first)
+			}
+
+			places.push_back(floor);
+		}
+
+		counts.floorsUnder += count;
+		counts.cellsWithFloors += count > 0 ? 1 : 0;
+	}
+
+	// A PLACE'S PART WHERE THE FLOOR IS A MOVER'S, or -1 for the level's own: a mover's face has its part; a square that stands for a first face (made for a cell whose
+	// first face is no floor face) is a mover's when a mover is near and the level alone has no place at its height there, and is a part by itself
+	int PartOfAMoversPlace(AvPxSheetsPlace const &place, size_t polygonCount, std::vector<int> const &bucket)
+	{
+		if (place.face < 0 || place.cell < 0)
+		{
+			return -1;
+		}
+
+		size_t const face = (size_t)place.face;
+
+		if (face >= levelOwnFaces && face < polygonCount)
+		{
+			return face - levelOwnFaces < moverPartOf.size() ? floorsFrozen.parts + moverPartOf[face - levelOwnFaces] : floorsFrozen.parts + moverParts + place.cell;
+		}
+
+		if (face < polygonCount || (size_t)place.cell >= floorsFrozen.ofCell.size() || std::none_of(bucket.begin(), bucket.end(), [](int k) { return k >= 0 && (size_t)k >= levelOwnFaces; }))
+		{
+			return -1;
+		}
+
+		std::vector<AvPxSheetsNamed> const &own = floorsFrozen.ofCell[(size_t)place.cell];
+
+		return std::any_of(own.begin(), own.end(), [&place](AvPxSheetsNamed const &n) { return std::fabs(n.y - place.y) <= kAvPxSheetsSameHeight; }) ? -1
+			: floorsFrozen.parts + moverParts + place.cell;
+	}
+
+	// THE LEVEL'S PLACES WITH NO MOVER IN IT, named once (floorsFrozen), and each mover's parts. faces: the floor faces, a slot a polygon; nothingUnder and firstFaceY:
+	// the sky's line's answers with the movers where they stand, which hold in every cell with no mover near; a cell with one is asked again of the level's own
+	// faces. *alone: what the sheets' maker gave, for its counts. False: none could be made
+	bool FreezeTheLevel(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder, std::vector<float> const &firstFaceY,
+		AvPxBuildUpModule const &m, std::vector<AvPxSheetsFace> const &faces, AvPxSheetsMade *alone)
+	{
+		size_t const cells = (size_t)m.cellsX * (size_t)m.cellsZ;
+		std::vector<AvPxSheetsFace> own(faces);
+		std::vector<AvPxSheetsPlace> places;
+		std::vector<int> skyPlace(cells, -1), firstUnderPlace(cells, -1);
+		PlacesCounts counts;
+
+		floorsFrozen = AvPxSheetsFrozen();
+		moverPartOf.clear();
+		moverParts = 0;
+
+		if (buckets.size() != cells || nothingUnder.size() != cells || firstFaceY.size() != cells || m.open.size() != cells || faces.size() != polygons.size() || levelOwnFaces > polygons.size())
+		{
+			return false;
+		}
+
+		for (size_t k = levelOwnFaces; k < own.size(); k++)
+		{
+			own[k] = AvPxSheetsFace();
+		}
+
+		for (int cz = 0; cz < m.cellsZ; cz++)
+		{
+			for (int cx = 0; cx < m.cellsX; cx++)
+			{
+				size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
+				std::vector<int> levels;
+
+				std::copy_if(buckets[c].begin(), buckets[c].end(), std::back_inserter(levels), [](int k) { return k >= 0 && (size_t)k < levelOwnFaces; });
+
+				if (levels.size() == buckets[c].size())
+				{
+					PlacesOfACell(polygons, levels, m, cx, cz, nothingUnder[c] != 0, m.open[c] != 0, firstFaceY[c], own, places, skyPlace, firstUnderPlace, counts);
+					continue;
+				}
+
+				int met = -1;
+				double ground = 0.0;
+				int16_t face[3] = { 0, 0, 0 };
+				bool fromBelow = false;
+				long long lids = 0;
+				int const sky = SkyOfACell(polygons, levels, m, cx, cz, keptLineStart, keptYHigh, AvPxRainModuleCount, &met, &ground, face, &fromBelow, &lids);
+
+				PlacesOfACell(polygons, levels, m, cx, cz, sky == kSkyMeetsNothing, sky == kSkyMeetsGround, (float)ground, own, places, skyPlace, firstUnderPlace, counts);
+			}
+		}
+
+		// (a level all of whose ground is its movers' has no place of its own: one sheet, empty)
+		if (!AvPxSheets_Make((int)cells, own, places, kAvPxSheetsMost, alone, true, true) || !AvPxSheets_Freeze((int)cells, places, *alone, &floorsFrozen))
+		{
+			floorsFrozen = AvPxSheetsFrozen();
+			return false;
+		}
+
+		// THE MOVERS' PARTS, each mover by itself (two leaves of a door that meet when shut are two parts always): its faces joined edge to edge, as the level's
+		// are; a face that is no floor where it stands now is a part by itself, for it may be one where it goes
+		moverPartOf.assign(polygons.size() - levelOwnFaces, -1);
+
+		for (size_t i = 0; i < moversFirst.size(); i++)
+		{
+			size_t const first = moversFirst[i], last = i + 1u < moversFirst.size() ? moversFirst[i + 1u] : polygons.size();
+
+			if (first < levelOwnFaces || last < first || last > polygons.size())
+			{
+				floorsFrozen = AvPxSheetsFrozen();
+				return false;
+			}
+
+			std::vector<AvPxSheetsFace> const its(faces.begin() + (std::ptrdiff_t)first, faces.begin() + (std::ptrdiff_t)last);
+			AvPxSheetsMade joined;
+			bool const made = AvPxSheets_Make(1, its, std::vector<AvPxSheetsPlace>(), 1, &joined) && joined.partOfFace.size() == its.size();
+			int const parts = made ? (int)joined.sheetOfPart.size() : 0;
+
+			for (size_t k = 0; k < its.size(); k++)
+			{
+				moverPartOf[first - levelOwnFaces + k] = moverParts + (made && joined.partOfFace[k] >= 0 ? joined.partOfFace[k] : parts + (int)k);
+			}
+
+			moverParts += parts + (int)its.size();
+		}
+
+		return std::none_of(moverPartOf.begin(), moverPartOf.end(), [](int part) { return part < 0; });
+	}
+
 	void TellFloors(std::vector<AlienWaysPolygon> const &polygons, std::vector<std::vector<int> > const &buckets, std::vector<uint8_t> const &nothingUnder,
 		std::vector<float> const &firstFaceY, AvPxBuildUpModule const &m, std::vector<float> const &uneven, double limit, std::vector<uint8_t> const &has1,
 		std::vector<float> const &second, AvPxUnderCoverLinks const &today)
@@ -832,138 +1111,14 @@ namespace
 		// THE PLACES: each cell's first face under the sky where it is open ground, and every floor under it
 		std::vector<AvPxSheetsPlace> places;
 		std::vector<int> skyPlace(cells, -1), firstUnderPlace(cells, -1);
-		long long crowded = 0, skyWithNoFace = 0, hadSecond = 0, sameAsToday = 0, floorsUnder = 0, cellsWithFloors = 0;
+		PlacesCounts counts;
+		long long hadSecond = 0, sameAsToday = 0;
 		size_t const levelFaces = faces.size();   // (the level's own faces; a square made for an open cell whose first face is none of them lies past them)
 		FloorsMaking making;
 
 		making.placesOf.assign(cells, std::vector<AvPxSheetsPlace>());
 		making.squareOf.assign(cells, AvPxSheetsFace());
 		making.hasSquare.assign(cells, 0);
-
-		// ONE CELL'S PLACES: its first face under the sky where it is open ground, and every floor under it
-		auto placesOfACell = [&](int cx, int cz)
-		{
-			size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
-
-			if (nothingUnder[c])
-			{
-				return;
-			}
-
-			// (the sky's line's own place in the cell, and the faces over it from the first face down: as SecondGroundAt reads them)
-			double const x = m.originX + (cx + 0.5) * m.cellSize + 7.3, z = m.originZ + (cz + 0.5) * m.cellSize + 3.1, firstY = (double)firstFaceY[c];
-			std::vector<AvPxSheetsOver> over;
-			int skyFace = -1;
-			bool tooMany = false;
-
-			for (int k : buckets[c])
-			{
-				AlienWaysPolygon const &p = polygons[(size_t)k];
-
-				if (p.invisible || AlienWays_KindOf(p.up) == kAlienWaysWall || !InsideFromAbove(p, x, z))
-				{
-					continue;
-				}
-
-				double n[3];
-				FaceOf(p, n);
-
-				if (std::fabs(n[1]) < 1e-6)
-				{
-					continue;
-				}
-
-				double const y = p.y[0] - (n[0] * (x - p.x[0]) + n[2] * (z - p.z[0])) / n[1];
-				bool const up = p.up > 0.0f;
-
-				if (y < firstY - 2.0 || IsModuleLid(x, z, y, up))
-				{
-					continue;
-				}
-
-				if (over.size() == (size_t)kAvPxSheetsMostFacesOverACell)
-				{
-					tooMany = true;
-					break;
-				}
-
-				AvPxSheetsOver one;
-
-				one.y = y;
-				one.up = up;
-				one.face = k;
-				over.push_back(one);
-
-				if (up && skyFace < 0 && std::fabs(y - firstY) <= 2.0 && faces[(size_t)k].corners >= 3)
-				{
-					skyFace = k;
-				}
-			}
-
-			if (m.open[c])
-			{
-				// (open ground whose first face is not among the floor faces: a square of its own, the cell's, so it is a part by itself)
-				if (skyFace < 0)
-				{
-					AvPxSheetsFace square;
-					int const x0 = (int)std::lround(m.originX + cx * m.cellSize), z0 = (int)std::lround(m.originZ + cz * m.cellSize), side = (int)std::lround(m.cellSize), y0 = (int)std::lround(firstY);
-
-					square.corners = 4;
-					square.x[0] = x0;        square.z[0] = z0;
-					square.x[1] = x0 + side; square.z[1] = z0;
-					square.x[2] = x0 + side; square.z[2] = z0 + side;
-					square.x[3] = x0;        square.z[3] = z0 + side;
-					square.y[0] = square.y[1] = square.y[2] = square.y[3] = y0;
-					faces.push_back(square);
-					skyFace = (int)faces.size() - 1;
-					skyWithNoFace++;
-				}
-
-				AvPxSheetsPlace sky;
-
-				sky.cell = (int)c;
-				sky.face = skyFace;
-				sky.y = firstY;
-				sky.first = true;   // (the first faces keep the first sheet)
-				skyPlace[c] = (int)places.size();
-				places.push_back(sky);
-			}
-
-			if (tooMany)
-			{
-				crowded++;
-				return;
-			}
-
-			int floorsHere[kAvPxSheetsMost];
-			int const count = AvPxSheets_FloorsOfACell(over, firstY, floorsHere, kAvPxSheetsMost);
-
-			for (int i = 0; i < count; i++)
-			{
-				AvPxSheetsPlace floor;
-
-				floor.cell = (int)c;
-				floor.face = over[(size_t)floorsHere[i]].face;
-				floor.y = over[(size_t)floorsHere[i]].y;
-
-				if (i == 0)
-				{
-					firstUnderPlace[c] = (int)places.size();
-					floor.second = true;   // (the highest floor under the cell's first face: the two-sheet way's second ground, laid first)
-				}
-
-				places.push_back(floor);
-			}
-
-			floorsUnder += count;
-			cellsWithFloors += count > 0 ? 1 : 0;
-
-			if (has1[c])
-			{
-				hadSecond++;
-				sameAsToday += (count > 0 && std::fabs(over[(size_t)floorsHere[0]].y - (double)second[c]) <= 2.0) ? 1 : 0;
-			}
-		};
 
 		for (int cz = 0; cz < m.cellsZ; cz++)
 		{
@@ -994,7 +1149,13 @@ namespace
 				}
 				else
 				{
-					placesOfACell(cx, cz);
+					PlacesOfACell(polygons, buckets[c], m, cx, cz, nothingUnder[c] != 0, m.open[c] != 0, firstFaceY[c], faces, places, skyPlace, firstUnderPlace, counts);
+
+					if (has1[c])
+					{
+						hadSecond++;
+						sameAsToday += (firstUnderPlace[c] >= 0 && std::fabs(places[(size_t)firstUnderPlace[c]].y - (double)second[c]) <= 2.0) ? 1 : 0;
+					}
 				}
 
 				// (kept for a window made again later: the cell's places, its square named as such)
@@ -1014,9 +1175,49 @@ namespace
 			}
 		}
 
+		// THEIR SHEETS AND THEIR PARTS. A level with no mover: all of them laid together. A level with movers: the level's own places have the sheets they were given
+		// with no mover in it, once, and the movers' tops take theirs after them (water_floor_sheets.h says why)
 		AvPxSheetsMade made;
+		std::vector<int> partOfPlace(places.size(), -1);
+		bool const withMovers = levelOwnFaces < polygons.size() && !FloorsLaidTogether();
+		bool sheetsMade = false;
 
-		if (!AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true, true) || made.sheets < 1)
+		if (!withMovers)
+		{
+			sheetsMade = AvPxSheets_Make((int)cells, faces, places, kAvPxSheetsMost, &made, true, true) && made.sheets >= 1;
+
+			for (size_t i = 0; sheetsMade && i < places.size(); i++)
+			{
+				partOfPlace[i] = (places[i].face >= 0 && (size_t)places[i].face < made.partOfFace.size()) ? made.partOfFace[(size_t)places[i].face] : -1;
+			}
+		}
+		else
+		{
+			std::vector<AvPxSheetsFace> const slots(faces.begin(), faces.begin() + (std::ptrdiff_t)levelFaces);   // (without the squares made above)
+			bool const frozen = floorsWindow ? floorsFrozen.made : FreezeTheLevel(polygons, buckets, nothingUnder, firstFaceY, m, slots, &made);
+			std::vector<int> partOfMoverPlace(places.size(), -1);
+			AvPxSheetsWithMovers with;
+
+			for (size_t i = 0; frozen && i < places.size(); i++)
+			{
+				partOfMoverPlace[i] = (places[i].cell >= 0 && (size_t)places[i].cell < cells) ? PartOfAMoversPlace(places[i], polygons.size(), buckets[(size_t)places[i].cell]) : -1;
+			}
+
+			sheetsMade = frozen && AvPxSheets_NameWithMovers(floorsFrozen, places, partOfMoverPlace, kAvPxSheetsMost, &with);
+
+			if (sheetsMade)
+			{
+				floorsFrozen.sheets = std::max(floorsFrozen.sheets, with.sheets);   // (a sheet more renames nothing: a place is sheet x cells + cell)
+				made.sheets = with.sheets;
+				made.sheetOfPlace = with.sheetOfPlace;
+				partOfPlace = with.partOfPlace;
+				FloorsSay("AvPx floors: the level's own floors keep the sheets they have with no mover in the level (" + std::to_string(floorsFrozen.parts) + " parts of its floor faces); the movers' tops take "
+					+ std::to_string(with.tops) + " places after them, on " + std::to_string(with.sheets) + " sheets in all; " + std::to_string(with.topsLeftOut) + " tops in cells with all "
+					+ std::to_string(kAvPxSheetsMost) + " sheets taken have none (no water lies on them), and " + std::to_string(with.notNamed) + " floors the level alone has not are on none");
+			}
+		}
+
+		if (!sheetsMade)
 		{
 			FloorsSay("AvPx floors: no sheets were made of " + std::to_string(places.size()) + " places");
 			return;
@@ -1044,13 +1245,13 @@ namespace
 			perSheet += (s ? " / " : "") + std::to_string(onSheet[s]);
 		}
 
-		FloorsSay("AvPx floors: " + std::to_string(places.size()) + " floors of " + std::to_string(cells) + " cells (" + std::to_string(floorsUnder) + " of them under a first face, in "
-			+ std::to_string(cellsWithFloors) + " cells; the two grounds' second ground is the highest of those in " + std::to_string(sameAsToday) + " of the " + std::to_string(hadSecond) + " cells that have one): "
+		FloorsSay("AvPx floors: " + std::to_string(places.size()) + " floors of " + std::to_string(cells) + " cells (" + std::to_string(counts.floorsUnder) + " of them under a first face, in "
+			+ std::to_string(counts.cellsWithFloors) + " cells; the two grounds' second ground is the highest of those in " + std::to_string(sameAsToday) + " of the " + std::to_string(hadSecond) + " cells that have one): "
 			+ std::to_string(made.parts) + " parts (floor faces joined edge to edge; " + std::to_string(made.cuts) + " cut where a part would pass over itself) on " + std::to_string(made.sheets)
 			+ " sheets (the first faces on the first, the floors under cover on the others by their parts), cells a sheet " + perSheet + "; the tallest stack " + std::to_string(made.tallestStack) + " floors; " + std::to_string(made.placesLeftOut) + " floors left out past the "
 			+ std::to_string(kAvPxSheetsMost) + " sheets, " + std::to_string(made.placesRefused) + " refused, " + std::to_string(onNone) + " on no sheet in all (" + std::to_string(secondsLost)
-			+ " of them a cell's highest floor under its first face, the second grounds laid first: 0 is right); " + std::to_string(crowded)
-			+ " cells with more faces over them than are looked through; " + std::to_string(skyWithNoFace) + " open cells whose first face is no floor face (a square of the cell stands for it; squares side by side at one height join)");
+			+ " of them a cell's highest floor under its first face, the second grounds laid first: 0 is right); " + std::to_string(counts.crowded)
+			+ " cells with more faces over them than are looked through; " + std::to_string(counts.skyWithNoFace) + " open cells whose first face is no floor face (a square of the cell stands for it; squares side by side at one height join)");
 
 		// THE PLACES BY THE SQUARE, COUNTED BESIDE THE MIDDLE LINE'S (water_floor_places.h; the field from the geometry, step A's count). Every face that looks up, cut to
 		// every cell's square it reaches: the parts, the places, the most places in one cell, the cells with more than one by kind (stacked, or side by side: the new
@@ -1137,7 +1338,7 @@ namespace
 
 			FloorsSay("AvPx field (counted; nothing reads it yet): the places BY THE MIDDLE LINE (the floors' own): " + std::to_string(made.parts) + " parts, " + std::to_string(places.size()) + " places, the most in a cell "
 				+ std::to_string(made.tallestStack) + ", cells with more than one " + std::to_string(middleMore) + " (all stacked: one line), " + std::to_string(made.sheets) + " sheets (the first faces on the first)" + bySquare
-				+ "; the " + std::to_string(skyWithNoFace) + " squares the middle line gives open cells whose first face is no floor face are not among the faces cut by the square");
+				+ "; the " + std::to_string(counts.skyWithNoFace) + " squares the middle line gives open cells whose first face is no floor face are not among the faces cut by the square");
 
 			// THE FIELD, BY THE PLACES' MAKER (water_floor_places.h AvPxPlaces_MakeField): the places with the walls' cut, (a3) as torn, made as they will be kept, and
 			// said in one line: the level's upright faces by the 1999 game's own line (neither floor nor ceiling), not invisible, a slot each as the faces are, a door's
@@ -1357,7 +1558,7 @@ namespace
 					continue;
 				}
 
-				OnASheet &part = partsOf[s][made.partOfFace[(size_t)places[i].face]];
+				OnASheet &part = partsOf[s][partOfPlace[i]];
 
 				part.least = part.cells == 0 ? places[i].y : std::min(part.least, places[i].y);
 				part.most = part.cells == 0 ? places[i].y : std::max(part.most, places[i].y);
@@ -1431,7 +1632,7 @@ namespace
 			floors.has[(size_t)s][c] = 1;
 			floors.ground[(size_t)s][c] = (float)places[i].y + uneven[c];
 			real[(size_t)s][c] = (float)places[i].y;
-			floors.part[(size_t)s][c] = made.partOfFace[(size_t)places[i].face];
+			floors.part[(size_t)s][c] = partOfPlace[i];
 		}
 
 		for (size_t c = 0; c < cells; c++)
@@ -1694,7 +1895,8 @@ namespace
 			for (size_t i = 0; i < places.size() && i < made.sheetOfPlace.size(); i++)
 			{
 				// (a place's face is the level's polygon of that number; a square made for an open cell with no floor face lies past them, and is no polygon)
-				if (made.sheetOfPlace[i] >= 1 && places[i].face >= 0 && (size_t)places[i].face < polygons.size() && !named[(size_t)places[i].face])
+				// (after the first sheet, or on it under a mover's top, where it is no first face now)
+				if (made.sheetOfPlace[i] >= 0 && (made.sheetOfPlace[i] >= 1 || !places[i].first) && places[i].face >= 0 && (size_t)places[i].face < polygons.size() && !named[(size_t)places[i].face])
 				{
 					named[(size_t)places[i].face] = 1;
 					floorsKept.underPolygons.push_back(places[i].face);
@@ -1707,8 +1909,11 @@ namespace
 			floorsKept.underSheet[c] = firstUnderPlace[c] >= 0 ? made.sheetOfPlace[(size_t)firstUnderPlace[c]] : -1;
 		}
 
-		// whether the first sheet is the map's open ground, cell for cell (a first face refused by a cap would leave an open cell with no floor on it), and
-		// the floors as the drawing takes them
+		// whether every open cell's first face has its sheet, and no other cell has one (a first face refused by a cap would leave an open cell with no floor on it;
+		// a mover's top with no sheet left in its cell is no such fault: the cell takes no rain and holds none on that top, and is marked), and the floors as the
+		// drawing takes them
+		floorsKept.namedAlone = withMovers;
+		floorsKept.topLeftOut.assign(withMovers ? cells : 0u, 0);
 		floorsKept.fits = true;
 		floorsKept.viewHas.assign(cells * (size_t)made.sheets, 0);
 		floorsKept.viewY.assign(cells * (size_t)made.sheets, kAvPxUnderCoverNoFloor);   // (no floor there: the has-list says so, and the height is held, never a none)
@@ -1716,8 +1921,13 @@ namespace
 
 		for (size_t c = 0; c < cells; c++)
 		{
-			floorsKept.fits = floorsKept.fits && (floors.has[0][c] != 0) == (m.open[c] != 0);
-			floorsKept.viewSky[c] = floors.has[0][c] != 0 ? 0 : -1;
+			if (withMovers && skyPlace[c] >= 0 && floors.sky[c] < 0 && PartOfAMoversPlace(places[(size_t)skyPlace[c]], polygons.size(), buckets[c]) >= 0)
+			{
+				floorsKept.topLeftOut[c] = 1;
+			}
+
+			floorsKept.fits = floorsKept.fits && (floors.sky[c] >= 0 || (withMovers && floorsKept.topLeftOut[c] != 0)) == (m.open[c] != 0);
+			floorsKept.viewSky[c] = floors.sky[c];
 
 			for (size_t s = 0; s < (size_t)made.sheets; s++)
 			{
@@ -2118,13 +2328,13 @@ namespace
 		long long &noFloorNothing, int &floorsFromBelow, long long &lidsPassed, long long &steepCells)
 	{
 		size_t const c = (size_t)cz * (size_t)m.cellsX + (size_t)cx;
-		double const x = m.originX + (cx + 0.5) * m.cellSize + 7.3, z = m.originZ + (cz + 0.5) * m.cellSize + 3.1;
 		double ground = 0.0;
 		int16_t face[3];
 		bool fromBelow = false;
-		int const k = TopFaceAt(polygons, bucket, x, z, lineStart, yHigh, &ground, face, &fromBelow, &lidsPassed);
+		int k = -1;
+		int const sky = SkyOfACell(polygons, bucket, m, cx, cz, lineStart, yHigh, count, &k, &ground, face, &fromBelow, &lidsPassed);
 
-		if (k < 0)
+		if (sky == kSkyMeetsNothing)
 		{
 			noFloorNothing++;   // nothing under the sky here: outside the level's ground
 			nothingUnder[c] = 1;
@@ -2133,16 +2343,7 @@ namespace
 
 		firstFaceY[c] = (float)ground;
 
-		// only weather where the face is inside a weathered module's box (with every module weathered, that is the whole level)
-		bool inside = false;
-
-		for (int r = 0; r < count && !inside; r++)
-		{
-			AvPxRainModule const &rain = AvPxRainModules[r];
-			inside = x >= rain.xMin && x <= rain.xMax && z >= rain.zMin && z <= rain.zMax && ground >= rain.yMin - 2.0 && ground <= rain.yMax + 2.0;
-		}
-
-		if (!inside)
+		if (sky != kSkyMeetsGround)
 		{
 			leftToAnother++;   // a face in no weathered module's box
 			return;
@@ -2222,6 +2423,10 @@ bool WaterMap::MakeTheMap(std::vector<AlienWaysPolygon> const &polygons, bool co
 	waterMaterial = made->waterMaterial;
 	cardMaterialKind = made->cardMaterialKind;
 	levelOwnFaces = made->levelFaces;
+	moversFirst = made->moversFirst;
+	floorsFrozen = AvPxSheetsFrozen();
+	moverPartOf.clear();
+	moverParts = 0;
 	relief.clear();
 	underCover = UnderCoverKept();
 	floorsKept = FloorsKept();
@@ -3077,6 +3282,12 @@ std::vector<uint8_t> const &WaterMap::KeptNothingUnder()
 	return keptNothingUnder;
 }
 
+bool &WaterMap::FloorsLaidTogether()
+{
+	static bool together = false;
+	return together;
+}
+
 long long WaterMap::LetGo()
 {
 	long long bytes = (long long)keptNothingUnder.capacity() * (long long)sizeof(uint8_t) + (long long)keptFirstFaceY.capacity() * (long long)sizeof(float);
@@ -3096,5 +3307,15 @@ long long WaterMap::LetGo()
 	keptLineStart = 0.0;
 	keptYHigh = 0.0;
 	levelOwnFaces = (size_t)-1;
+
+	for (std::vector<AvPxSheetsNamed> const &named : floorsFrozen.ofCell)
+	{
+		bytes += (long long)named.capacity() * (long long)sizeof(AvPxSheetsNamed);
+	}
+
+	floorsFrozen = AvPxSheetsFrozen();
+	std::vector<int>().swap(moverPartOf);
+	std::vector<size_t>().swap(moversFirst);
+	moverParts = 0;
 	return bytes;
 }

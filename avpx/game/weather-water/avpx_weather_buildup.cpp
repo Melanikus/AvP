@@ -52,6 +52,7 @@
 #include "water_map_near.h"   // AvPxMapNear_Cells: the cells a mover's face covers, as the buckets take them (a window made again)
 #include "water_tall.h"       // AvPxTall_NameOfPlace: a place's name on the card, for where its water goes
 #include "water_movers_frame.h"   // whether a listed mover moved, and whose window is made again this frame
+#include "water_places_apart.h"   // the window check: two makings held by heights and joins
 
 // THE MAP'S NAMES (water_map.h), named here so that this file's lines did not change when the map's code moved out (piece 2 of the water's sheets plan). A later
 // piece writes WaterMap:: at the calls and drops this block, so the build-up names what it depends on
@@ -454,7 +455,8 @@ namespace
 	}
 
 	// WHICH CELLS A LIST CHANGED IN, for a window made again (and its check): a and b, stride numbers a cell, held number by number by their bytes; flag is raised
-	// in changed (a cell each) where one differs. A list of another length changes every cell
+	// in changed (a cell each) where one differs. A list longer than the cells is a list a sheet, one after another (the lips by place). One of another length changes
+	// every cell
 	template <typename T>
 	void CellsChanged(std::vector<T> const &a, std::vector<T> const &b, size_t stride, unsigned flag, std::vector<unsigned> *changed)
 	{
@@ -470,9 +472,9 @@ namespace
 
 		for (size_t i = 0; i < a.size(); i++)
 		{
-			if (memcmp(&a[i], &b[i], sizeof(T)) != 0 && i / stride < changed->size())
+			if (!changed->empty() && memcmp(&a[i], &b[i], sizeof(T)) != 0)
 			{
-				(*changed)[i / stride] |= flag;
+				(*changed)[(i / stride) % changed->size()] |= flag;
 			}
 		}
 	}
@@ -1325,12 +1327,15 @@ namespace
 
 		for (size_t c = 0; c < cells; c++)
 		{
-			card.cells[0][c * 4u + 0u] = m.open[c] ? 1.0f : 0.0f;
+			// (a cell whose first face is a mover's top that no sheet was left for holds no water on it: closed here; the floors under it are laid with the rest)
+			bool const open = m.open[c] != 0 && !(waterMaterial && c < floorsKept.topLeftOut.size() && floorsKept.topLeftOut[c] != 0);
+
+			card.cells[0][c * 4u + 0u] = open ? 1.0f : 0.0f;
 			// WATER (card_material.h): every open cell of REAL GROUND gets the rain alike, a ceiling's back gets none and drains (RAIN ONLY WHERE THERE IS SKY); each
 			// holds the material's cap, and its ground carries the small unevenness the old flood runs over too, so water gathers in round puddles on a flat floor
-			bool const back = waterMaterial && m.open[c] && c < m.floor.size() && AvPxBuildUp_FloorIsACeilingsBack(m.floor[c]);
+			bool const back = waterMaterial && open && c < m.floor.size() && AvPxBuildUp_FloorIsACeilingsBack(m.floor[c]);
 
-			rained += (waterMaterial && m.open[c] && !back) ? 1 : 0;
+			rained += (waterMaterial && open && !back) ? 1 : 0;
 			backs += back ? 1 : 0;
 			card.cells[0][c * 4u + 1u] = waterMaterial ? AvPxCardMaterial_RainShareOf(back) : snowShare[0][c];
 			card.cells[0][c * 4u + 2u] = waterMaterial ? (float)numbers.capMm : std::max(1.0f, snowCap[0][c]);   // never 0: the spread divides by it
@@ -1350,7 +1355,7 @@ namespace
 		card.next.clear();
 
 		// A SHEET A FLOOR, on every water level but the older two grounds' (-dev -rendercardtwogrounds; card_material.h): the card's lists are the level's own floors' (water_under_cover.h
-		// AvPxUnderCover_CardLists): the first sheet's cells as laid above, every floor under cover on its own sheet, the table over them with the falls of their
+		// AvPxUnderCover_CardLists): the first faces' cells as laid above, every floor under cover on its own sheet, the table over them with the falls of their
 		// own written in. A door's cell is then named with the sheet of the floor under its face. If the floors do not fit this map's cells the card is handed
 		// the two grounds, and the log says so
 		bool laidByFloors = false;
@@ -1389,7 +1394,7 @@ namespace
 					int const floor = c < m.floor.size() ? m.floor[c] : -1;
 					int const itsDoor = (floor >= 0 && (size_t)floor < AvPxBuildUpFloors.size()) ? AvPxBuildUpFloors[(size_t)floor].door : 0;
 					int const under = floorsKept.underSheet[c];
-					int const door = AvPxUnderCover_DoorOfCell(m.open[c] != 0, under >= 1, itsDoor, AvPxRainDoors::kMost);
+					int const door = AvPxUnderCover_DoorOfCell(m.open[c] != 0, under >= 0, itsDoor, AvPxRainDoors::kMost);
 
 					card.doors[c] = (float)door;
 					card.doorUnder[c] = door != 0 ? (float)under : -1.0f;
@@ -1546,6 +1551,21 @@ namespace
 
 		// THE LIPS: a high cell holds kAvPxSnowLipHold at most, and its snow past that lands on its low cell. A high cell with two lips (a corner)
 		// gives it all to the first, as the steps do (the second finds it already at its hold); a low cell takes at most three high cells'
+		// ON A LEVEL WITH MOVERS A LIP IS BETWEEN PLACES (avpx_weather_buildup.h lipSheets): a mover's top is a first face on another sheet than the ground beside it, so
+		// the list has every sheet's cells, one sheet after another, and names places. Else every first face lies on the first sheet, where a place is its cell
+		bool const lipsByPlace = waterMaterial && laidByFloors && floorsKept.namedAlone && floorsKept.floors.sky.size() == cells && card.cells.size() > 1u;
+
+		card.lipSheets = lipsByPlace ? (int)card.cells.size() : 1;
+		card.lips.assign(cells * 4u * (size_t)card.lipSheets, -1.0f);
+
+		// (the place a cell's first face is, or -1: a mover's top that has no sheet)
+		auto const firstPlaceOf = [&](size_t cell)
+		{
+			int32_t const sky = lipsByPlace ? floorsKept.floors.sky[cell] : 0;
+
+			return sky >= 0 && (size_t)sky < card.cells.size() ? (long long)sky * (long long)cells + (long long)cell : -1LL;
+		};
+
 		std::vector<uint8_t> given(cells, 0);
 		long long prunedLips = 0, walkedKept = 0, keptAtTheLimit = 0;
 
@@ -1556,6 +1576,15 @@ namespace
 			{
 				continue;
 			}
+
+			long long const highPlace = firstPlaceOf((size_t)lip.highCell), lowPlace = firstPlaceOf((size_t)lip.lowCell);
+
+			if (highPlace < 0 || lowPlace < 0)
+			{
+				continue;
+			}
+
+			float const highGround = card.cells[(size_t)highPlace / cells][((size_t)highPlace % cells) * 4u + 3u], lowGround = card.cells[(size_t)lowPlace / cells][((size_t)lowPlace % cells) * 4u + 3u];
 
 			// ONE WAY PER DROP (card_material.h): for water a pipe crosses a ground difference up to the pipe limit, and a lip is only past it. A drop that has its pipe has no lip here, so the lips,
 			// stepped after the flux, would not empty the side every step and leave the pipes nothing to draw; its high cell is not among its low cell's landings either. ONE test, on the very
@@ -1568,7 +1597,7 @@ namespace
 				{
 					walkedKept++;
 				}
-				else if ((double)std::fabs(card.cells[0][(size_t)lip.lowCell * 4u + 3u] - card.cells[0][(size_t)lip.highCell * 4u + 3u]) > numbers.pipeLimit - 1.0)
+				else if ((double)std::fabs(lowGround - highGround) > numbers.pipeLimit - 1.0)
 				{
 					keptAtTheLimit++;
 				}
@@ -1580,18 +1609,18 @@ namespace
 			}
 
 			given[(size_t)lip.highCell] = 1;
-			// snow: the high cell's hold (kAvPxSnowLipHold). WATER holds none, and its number here names the LOW cell its water falls to (exact as a float: a map has at
-			// most 512 x 512 cells), so the card can tell a free fall from a lip the pool below has drowned (snowCard.fxh WaterOverLip)
-			card.lips[(size_t)lip.highCell * 4u] = waterMaterial ? (float)lip.lowCell : (float)numbers.lipHold;
+			// snow: the high cell's hold (kAvPxSnowLipHold). WATER holds none, and its number here names the LOW place its water falls to (exact as a float: a map has at
+			// most 8 sheets of 512 x 512 cells, 2^21), so the card can tell a free fall from a lip the pool below has drowned (snowCard.fxh WaterOverLip)
+			card.lips[(size_t)highPlace * 4u] = waterMaterial ? (float)lowPlace : (float)numbers.lipHold;
 			bool placed = false;
 
 			for (size_t k = 1; k < 4 && !placed; k++)
 			{
-				float &slot = card.lips[(size_t)lip.lowCell * 4u + k];
+				float &slot = card.lips[(size_t)lowPlace * 4u + k];
 
 				if (slot < 0.0f)
 				{
-					slot = (float)lip.highCell;   // exact as a float: a map has at most 512 x 512 cells, far under 2^24
+					slot = (float)highPlace;   // exact as a float: at most 2^21, far under 2^24
 					placed = true;
 				}
 			}
@@ -2478,6 +2507,60 @@ namespace
 	}
 }
 
+namespace
+{
+	// a card's lists as the check by heights and joins takes them (water_places_apart.h)
+	AvPxPlacesLists PlacesListsOf(AvPxBuildUpCard const &card)
+	{
+		AvPxPlacesLists lists;
+
+		lists.cells = &card.cells;
+		lists.next = &card.next;
+		lists.width = &card.width;
+		return lists;
+	}
+
+	// A CARD'S LISTS WITH NO MORE SHEETS THAN ANOTHER'S, where the sheets past those hold no floor: a map made again over a window keeps a sheet a mover's top once
+	// took, and a whole making with the mover elsewhere has none there. A sheet that holds a floor is never let go, and the two are then not one length
+	AvPxBuildUpCard WithSheets(AvPxBuildUpCard card, size_t sheets)
+	{
+		auto const cutTo = [](auto &lists, size_t count) { lists.resize(std::min(lists.size(), count)); };
+
+		while (card.cells.size() > std::max<size_t>(1u, sheets))
+		{
+			std::vector<float> const &last = card.cells.back();
+			bool floor = false;
+
+			for (size_t i = 0; i < last.size(); i += 4u)
+			{
+				floor = floor || last[i] > 0.5f;
+			}
+
+			if (floor)
+			{
+				break;
+			}
+
+			size_t const count = card.cells.size() - 1u;
+
+			if (card.lipSheets == (int)card.cells.size())
+			{
+				card.lipSheets = (int)count;
+				card.lips.resize(card.lips.size() / card.cells.size() * count);
+			}
+
+			cutTo(card.cells, count);
+			cutTo(card.next, count);
+			cutTo(card.width, count);
+			cutTo(card.widthLevel, count);
+			cutTo(card.parts, count);
+			cutTo(card.taps, count);
+		}
+
+		return card;
+	}
+}
+
 void AvPxBuildUp_CheckWindow()
 {
 	if (!AvPxBuildUp_WindowCheckAsked() || !waterMaterial)
@@ -2518,6 +2601,14 @@ void AvPxBuildUp_CheckWindow()
 		AvPxBuildUp_Make();
 		AvPxBuildUpCard const whole = AvPxBuildUpCardInputs;
 
+		// AND THE SAME MAP WITH EVERY FLOOR LAID TOGETHER, the movers' with the level's (water_map.h FloorsLaidTogether): the same floors on other sheets. Held by the
+		// floors' heights and by what they join (water_places_apart.h), it shows that naming the movers' tops after the level's own places changed no water
+		WaterMap::FloorsLaidTogether() = true;
+		AvPxBuildUp_Make();
+		WaterMap::FloorsLaidTogether() = false;
+		AvPxPlacesApart const named = AvPxPlaces_Apart((size_t)std::max(0, whole.cellsX) * (size_t)std::max(0, whole.cellsZ), PlacesListsOf(whole), PlacesListsOf(AvPxBuildUpCardInputs));
+		size_t const sheetsTogether = AvPxBuildUpCardInputs.cells.size();
+
 		// THE MAP as the level starts, then made again over the window with the mover at its far end: every list held against the whole map's, and every change
 		// from the start inside a window that names its list
 		MoverPlacesAsked().clear();
@@ -2527,7 +2618,7 @@ void AvPxBuildUp_CheckWindow()
 		LastWindow const made = lastWindow;
 		AvPxBuildUpCard const windowed = AvPxBuildUpCardInputs;
 		std::string firstApart, firstChanged;
-		long long const apartCount = CardApart(whole, windowed, &firstApart);
+		long long const apartCount = CardApart(WithSheets(whole, windowed.cells.size()), WithSheets(windowed, whole.cells.size()), &firstApart);
 		long long const changedFromStart = CardApart(start, windowed, &firstChanged);
 		long long const notNamed = ChangesNoWindowNames(start, windowed);
 		size_t const windows = windowed.windows.size();
@@ -2538,7 +2629,7 @@ void AvPxBuildUp_CheckWindow()
 		bool const remadeSame = AvPxBuildUp_RemakeWindow(mover.name, mover.place);
 		std::string firstUnchanged;
 		long long const unchangedApart = CardApart(again, AvPxBuildUpCardInputs, &firstUnchanged);
-		bool const agrees = apartCount == 0 && unchangedApart == 0 && notNamed == 0 && remade && remadeSame;
+		bool const agrees = apartCount == 0 && unchangedApart == 0 && notNamed == 0 && remade && remadeSame && named.held && named.All() == 0;
 
 		LogString("AvPx water movers, the window check: the track object " + NameInHex(mover.name) + " from " + std::to_string(mover.place[0]) + " " + std::to_string(mover.place[1]) + " "
 			+ std::to_string(mover.place[2]) + " to its track's far end " + std::to_string(farEnd[0]) + " " + std::to_string(farEnd[1]) + " " + std::to_string(farEnd[2]) + ": the window "
@@ -2546,7 +2637,11 @@ void AvPxBuildUp_CheckWindow()
 			+ std::to_string(windows) + " windows, " + std::to_string(notNamed) + " changed cells no window names with their list; " + std::to_string(made.moves) + " places' water moved, "
 			+ std::to_string(made.movedNowhere) + " with no place to go); against the whole map made with it there " + std::to_string(apartCount) + " apart"
 			+ (firstApart.empty() ? std::string() : " (the first: " + firstApart + ")") + "; an unchanged list made again over its window " + (remadeSame ? "made" : "NOT made") + ", "
-			+ std::to_string(unchangedApart) + " apart" + (firstUnchanged.empty() ? std::string() : " (the first: " + firstUnchanged + ")") + (agrees ? ": AGREES" : ": DOES NOT AGREE"));
+			+ std::to_string(unchangedApart) + " apart" + (firstUnchanged.empty() ? std::string() : " (the first: " + firstUnchanged + ")")
+			+ "; the level's floors keeping their sheets (" + std::to_string(whole.cells.size()) + " in all) against every floor laid together (" + std::to_string(sheetsTogether)
+			+ "), by height and by what they join: " + (!named.held ? std::string("NOT HELD") : std::to_string(named.places) + " floors, " + std::to_string(named.floorsMissing) + " with no floor at their height, "
+				+ std::to_string(named.floorsOther) + " with other rain or hold, " + std::to_string(named.joinsOther) + " sides joined to another floor, " + std::to_string(named.widthsOther) + " through another width"
+				+ (named.firstCell >= 0 && whole.cellsX > 0 ? " (the first at cell " + std::to_string(named.firstCell % whole.cellsX) + ", " + std::to_string(named.firstCell / whole.cellsX) + ")" : std::string())) + (agrees ? ": AGREES" : ": DOES NOT AGREE"));
 		checked++;
 	}
 
@@ -3102,6 +3197,11 @@ void AvPxBuildUp_Make()
 	made.waterMaterial = waterMaterial;
 	made.cardMaterialKind = cardMaterialKind;
 	made.levelFaces = levelFaces;
+
+	for (ListedMover const &listed : ListedMovers())
+	{
+		made.moversFirst.push_back(listed.first);
+	}
 
 	if (!MakeTheMap(polygons, doorsShut, doorFacesListed, totalOpen, leftToAnother, noFloorNothing, floorsFromBelow, lidsPassed, steepCells, floorOf, allBuckets, allNothingUnder,
 	                &made))
@@ -4613,7 +4713,8 @@ bool AvPxBuildUpCard_ListsWhole(AvPxBuildUpCard const &card)
 {
 	size_t const cells = (size_t)(card.cellsX > 0 ? card.cellsX : 0) * (size_t)(card.cellsZ > 0 ? card.cellsZ : 0);
 
-	if (cells < 1 || card.cells.empty() || card.cells.size() > 8u || (!card.next.empty() && card.next.size() != card.cells.size()) || card.lips.size() != cells * 4u
+	if (cells < 1 || card.cells.empty() || card.cells.size() > 8u || (!card.next.empty() && card.next.size() != card.cells.size()) || (card.lipSheets != 1 && card.lipSheets != (int)card.cells.size())
+		|| card.lips.size() != cells * 4u * (size_t)card.lipSheets
 		|| (!card.width.empty() && card.width.size() != card.next.size()) || (!card.widthLevel.empty() && card.widthLevel.size() != card.next.size()))
 	{
 		return false;

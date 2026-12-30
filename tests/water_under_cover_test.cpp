@@ -1047,14 +1047,37 @@ int main()
 		AvPxUnderCoverFloors wrongFirst = floors;
 		std::vector<int32_t> const odd = { 0 };
 
-		wrongFirst.has[0][1] = 1;
+		wrongFirst.has[0][1] = 1;   // (a first face by the floors where the map has no open ground)
+		wrongFirst.sky[1] = 0;
+
+		// A FIRST FACE ON A LATER SHEET (a mover's top; the level's own floors keep their sheets): cell 0's first face is on sheet 2 now, over its yard on sheet 0
+		AvPxUnderCoverFloors mover = floors;
+		AvPxUnderCoverLinks noLinks = links;
+		std::vector<float> topCells = firstCells;
+		std::vector<std::vector<float> > withTop, withTopNext, sheetless;
+
+		mover.has[2][0] = 1;
+		mover.ground[2][0] = -1500.0f;
+		mover.sky[0] = 2;
+		topCells[3] = -1500.0f;
+
+		Check(AvPxUnderCover_CardLists(3, 1, mover, noLinks, {}, topCells, 10000.0f, &withTop, &withTopNext, &marked, &notMarked) && withTop[2][0] == 1.0f && withTop[2][1] == 1.0f
+			&& withTop[2][3] == -1500.0f && withTop[0][0] == 1.0f && withTop[0][1] == 0.0f && withTop[0][3] == 100.0f && withTop[0][2 * 4 + 1] == -1.0f,
+			"a mover's top is the first face on a later sheet: it takes the first face's share of the rain, and the yard under it keeps its place on the first sheet, with no rain");
+
+		// and the same top with no sheet left for it: the cell is closed in the first faces' list, and the yard under it still has its place
+		mover.has[2][0] = 0;
+		mover.sky[0] = -1;
+		topCells[0] = 0.0f;
+		Check(AvPxUnderCover_CardLists(3, 1, mover, noLinks, {}, topCells, 10000.0f, &sheetless, &withTopNext, &marked, &notMarked) && sheetless[0][0] == 1.0f && sheetless[0][1] == 0.0f
+			&& sheetless[0][3] == 100.0f && sheetless[2][0] == 0.0f, "a top with no sheet left for it takes nothing from the floor under it");
 
 		Check(!AvPxUnderCover_Landings(3, 1, &shortTable, &landings, &landed, &dropped) && landings.empty() && !AvPxUnderCover_Landings(3, 1, &none, &landings, &landed, &dropped)
 			&& !AvPxUnderCover_Landings(3, 1, nullptr, &landings, &landed, &dropped), "the landings of a table that is not the map's, or of none: refused");
 		Check(!AvPxUnderCover_CardLists(3, 1, wrongFirst, links, falls, firstCells, 10000.0f, &cells, &next, &marked, &notMarked) && cells.empty() && next.empty()
 			&& !AvPxUnderCover_CardLists(3, 1, floors, links, odd, firstCells, 10000.0f, &cells, &next, &marked, &notMarked)
 			&& !AvPxUnderCover_CardLists(3, 2, floors, links, falls, firstCells, 10000.0f, &cells, &next, &marked, &notMarked),
-			"floors whose first sheet is not the map's first faces, half a fall, or a map of another size: no lists are made");
+			"floors whose first faces are not the map's open cells, half a fall, or a map of another size: no lists are made");
 		Check(AvPxUnderCover_SideToward(3, 3, 4, 5) == 0 && AvPxUnderCover_SideToward(3, 3, 4, 3) == 1 && AvPxUnderCover_SideToward(3, 3, 4, 7) == 2 && AvPxUnderCover_SideToward(3, 3, 4, 1) == 3
 			&& AvPxUnderCover_SideToward(3, 3, 2, 3) == -1 && AvPxUnderCover_SideToward(3, 3, 4, 4) == -1 && AvPxUnderCover_SideToward(3, 3, 4, 9) == -1,
 			"the side a cell lies on: +x, -x, +z, -z; the end of one row and the start of the next are not side by side; a cell is not beside itself");

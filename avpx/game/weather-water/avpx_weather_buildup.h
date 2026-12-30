@@ -326,7 +326,9 @@ struct AvPxBuildUpCard
 	std::vector<float> doorUnder; // one a cell, beside `doors`: THE SHEET of the ground under a door's face (the highest floor under it: the floors', a sheet a floor); -1 where
 	                              // the cell is no door's. Empty: the second sheet, as it is with two sheets
 	std::vector<float> lips;      // four numbers a cell: the snow it holds at most when it is a lip's high cell (else -1), then up to three high cells
-	                              // (a cell's number, z x cellsX + x; else -1) whose snow past their hold falls onto it
+	                              // (a cell's number, z x cellsX + x; else -1) whose snow past their hold falls onto it. WATER: a high cell's number names its low cell
+	int lipSheets = 1;            // the sheets `lips` has: 1, the first sheet's cells alone, where every first face lies; or, on a level with movers, as many as `cells`, one
+	                              // sheet after another, and every name in it a PLACE (sheet x cells + cell): a mover's top is a first face on another sheet
 	std::vector<std::vector<float> > next;    // WATER by the flux: THE TABLE OF NEIGHBOURS (water_under_cover.h), a list a sheet as `cells`, four numbers a cell: the PLACE its water passes to
 	                              // toward +x, -x, +z, -z (a place is sheet x cells + cell; -1 for none), which the flux and the fall read in place of "the cell beside". No lists at
 	                              // all for snow and the pair rule

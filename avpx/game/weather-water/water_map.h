@@ -80,7 +80,10 @@ namespace WaterMap
 		std::vector<std::vector<float> > real;   // a sheet each: every floor's real height, without the water's unevenness
 		std::vector<int> underPolygons;      // the level's polygons that hold a place on a sheet after the first, each once: with the floors they join the floors the
 		                                    // cut cuts, so a floor that is no cell's second ground (a third floor, a deeper one) has pieces for its sheet's mesh too
-		bool fits = false;                  // every cell's first face is on the first sheet exactly where the map has open ground: the card can be handed them
+		bool namedAlone = false;            // the level has movers: its own places have the sheets they were given with no mover in it (water_floor_sheets.h), so a cell's
+		                                    // first face lies on whichever sheet floors.sky says. False: every first face lies on the first sheet
+		std::vector<uint8_t> topLeftOut;    // with movers, a cell each: 1 where its first face is a mover's top that no sheet was left for (no water lies on it)
+		bool fits = false;                  // every open cell's first face has a sheet (or is marked above), and no other cell has one: the card can be handed them
 		// and the same floors as the drawing's split takes them (AvPxBuildUp_FloorSheets): sheet x cells + cell
 		std::vector<uint8_t> viewHas;
 		std::vector<float> viewY;
@@ -112,6 +115,7 @@ namespace WaterMap
 		bool waterMaterial = false;                    // in: the card's material is water this level
 		int cardMaterialKind = 0;                       // in: which material (card_material.h; the build-up gives it before the call)
 		size_t levelFaces = (size_t)-1;                 // in: how many of the polygons are the level's own; the rest, at the list's end, are the movers'
+		std::vector<size_t> moversFirst;                // in: where each mover's faces start among those, in the list's order
 		double kSnowSpread = 0.0;                       // out: the snow's spread for this map's cell
 		std::vector<std::vector<float> > relief;         // out: the water's unevenness, per map, per cell
 		UnderCoverKept underCover;                      // out: the ground under cover and its table
@@ -144,6 +148,10 @@ namespace WaterMap
 	// THE CELLS WHOSE SKY LINE FOUND NOTHING, one a cell of the one map, as the last making or window left them (empty with no map): for the map's edges found
 	// again over a window (the build-up's FindTheEdges)
 	std::vector<uint8_t> const &KeptNothingUnder();
+
+	// FOR THE BUILD-UP'S WINDOW CHECK ALONE: every floor laid on its sheet together, a mover's with the level's own, where a level with movers keeps its own floors'
+	// sheets as they are with no mover in it (water_floor_sheets.h). The check holds the two makings against each other. Never set while a window is made
+	bool &FloorsLaidTogether();
 
 	// THE LEVEL LET GO (at its end: AvPxBuildUp_LetGo): the floors' making a window takes its cells from, each cell's kept first-face answer, and what the last
 	// window kept to put back. Gives back the bytes they held, the larger part
