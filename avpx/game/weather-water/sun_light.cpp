@@ -3125,12 +3125,16 @@ static StarSystem::Ring const *RingOf(int body)
 	return (systemOn && body >= 0 && body < systemNow.count) ? SkyRing::WornBy(systemNow.bodies[body], body) : nullptr;
 }
 
-// Whether any planet of the star system wears a ring now
-static bool RingIsWorn()
+// Whether a ring may be seen now: a planet on the sky wears one, and some of it may be over the horizon (never the planet the map stands on, which is not on its
+// own sky). A ship as the home has no horizon
+static bool RingIsUp()
 {
-	for (int body = 0; systemOn && body < systemNow.count; body++)
+	for (int which = 0; systemOn && which < systemSkyCount; which++)
 	{
-		if (RingOf(body))
+		StarSystem::InTheSky const &sky = systemSky[which];
+		StarSystem::Ring const *const ring = RingOf(sky.body);
+
+		if (ring && (HomeShipNow() >= 0 || SkyRing::IsUp(*ring, sky.width / 2.0, sky.height)))
 		{
 			return true;
 		}
@@ -3142,7 +3146,7 @@ static bool RingIsWorn()
 // Whether two bodies of the star system on the sky are drawn one in front of the other now, or a planet and its own ring are (sun_light.h)
 bool SunLight_BodiesOverlap()
 {
-	return systemOn && (systemBodiesOverlap || RingIsWorn());
+	return systemOn && (systemBodiesOverlap || RingIsUp());
 }
 
 // Whether a body of the star system hides a star of the level's night sky at this way from the eye (sun_light.h)
@@ -3638,10 +3642,13 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 		// horizon's line (lightSkyPulsar.psh, above), so they sink a part at a time
 		double const beamsReach = (IsSkyPulsar(sky.body) && PulsarBeamsOf(sky.body)) ? PulsarBeamsReachDegrees(sky.distanceKm) : 0.0;
 		double const reach = (beamsReach > half) ? beamsReach : half;
+		// nor is a planet under the horizon while some of its ring may be over it, the shaders cutting both at the horizon's line
+		StarSystem::Ring const *const worn = RingOf(sky.body);
+		bool const ringUp = worn && SkyRing::IsUp(*worn, half, sky.height);
 
 		// the sun is its own pass's; a body wholly under the horizon isn't drawn, nor one whose half-width is not a number or so wide its
 		// tangent runs away
-		if ((sky.body == systemSun && !pulsarIsSun) || !(half > 0.0 && half < 80.0) || (!noHorizon && sky.height < -reach - 1.0) || !inThisPart(which))
+		if ((sky.body == systemSun && !pulsarIsSun) || !(half > 0.0 && half < 80.0) || (!noHorizon && !ringUp && sky.height < -reach - 1.0) || !inThisPart(which))
 		{
 			continue;
 		}
@@ -3850,7 +3857,7 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 		pulsarsAt |= pulsar ? (1u << count) : 0u;
 		holesAt |= hole ? (1u << count) : 0u;
 		// A PLANET'S RING (sky_ring.h), in the frame's own drawing (not the pulsar's own picture): its numbers in this body's row, for lightSkyRing.psh
-		if (StarSystem::Ring const *const ring = (part != 3) ? RingOf(sky.body) : nullptr)
+		if (StarSystem::Ring const *const ring = (part != 3) ? worn : nullptr)
 		{
 			float ringAxis[3], ringAxisOnFace[3];
 

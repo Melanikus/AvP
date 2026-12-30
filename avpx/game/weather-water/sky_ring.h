@@ -267,8 +267,9 @@ namespace SkyRing
 
 		ring.inner = (int)(ask.inner * 1000.0f + 0.5f);
 		ring.outer = (int)(ask.outer * 1000.0f + 0.5f);
-		ring.inner = (ring.inner < StarSystem::kLeastRingInner) ? StarSystem::kLeastRingInner : ring.inner;
-		ring.outer = (ring.outer <= ring.inner) ? ring.inner + 1 : ring.outer;
+		// (the word's numbers have a figure more than the record's: rounded, two edges near each other or near the most may meet or pass it)
+		ring.inner = (ring.inner < StarSystem::kLeastRingInner) ? StarSystem::kLeastRingInner : (ring.inner > StarSystem::kMostRingOuter - 1) ? StarSystem::kMostRingOuter - 1 : ring.inner;
+		ring.outer = (ring.outer <= ring.inner) ? ring.inner + 1 : (ring.outer > StarSystem::kMostRingOuter) ? StarSystem::kMostRingOuter : ring.outer;
 		ring.density = (int)(ask.density * 100.0f + 0.5f);
 		return ring;
 	}
@@ -289,6 +290,30 @@ namespace SkyRing
 		}
 
 		return (Asked().asked && Asked().body == which) ? &Asked().ring : !StarSystem::NoRing(body.ring) ? &body.ring : nullptr;
+	}
+
+	// HOW FAR A RING REACHES on the sky from its planet's middle, in degrees: ballHalf is the planet's own half-width there, in degrees, and outer the ring's
+	// outer edge, in thousandths of its radius. Leaned as it may be, the ring lies in the ball of that radius round the planet. 90 when the eye is inside that
+	// ball: the ring may then be anywhere, and nothing is ever more than 90 degrees under the horizon. 0 for a half-width that is no number or not over 0
+	inline double ReachDegrees(int outer, double ballHalf)
+	{
+		double const degree = 3.14159265358979 / 180.0;
+
+		if (!(ballHalf > 0.0))
+		{
+			return 0.0;
+		}
+
+		double const sine = (double)outer / 1000.0 * std::sin((ballHalf < 90.0 ? ballHalf : 90.0) * degree);
+
+		return (sine < 1.0) ? std::asin(sine) / degree : 90.0;
+	}
+
+	// Whether any of a ring may be over the horizon: height is its planet's middle's, in degrees (under 0: below), and the one degree more is what
+	// every body of the sky has (sun_light.cpp DrawTheSystemsBodies)
+	inline bool IsUp(StarSystem::Ring const &ring, double ballHalf, double height)
+	{
+		return height >= -ReachDegrees(ring.outer, ballHalf) - 1.0;
 	}
 
 	// ONE NUMBER from text: up to 6 figures, and for a decimal one a point and 1 to 4 figures after it. *end is where it stopped.

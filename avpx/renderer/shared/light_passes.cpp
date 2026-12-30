@@ -377,7 +377,7 @@ void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictur
 // read point by point and held at its edges as Direct3D 9 reads it here; it is let go of at the end, as Direct3D 9's is.
 // A PLANET'S RING, ONE HALF OF IT (avpx/game/weather-water/sky_ring.h; a proof, added 2026-12-29 for the AvP port), as pixel_lights.cpp's DrawSkyRingHalf
 // asks Direct3D 9 for it: lightSkyRing.psh over the screen on the bodies' own blend, the planet's numbers already on c1 to c7, the ring's on c40 to
-// c76, c40.w saying which half (0 the far one, before the planet's own pass, 1 the near one, after it)
+// c66, c40.w saying which half (0 the far one, before the planet's own pass, 1 the near one, after it)
 // (pixel_lights.cpp says the scissor's part: inside the box the ring's bound gives, the whole screen with none, nothing for a box off the screen.
 // width and height: the pictures' own, which the passes are drawn over)
 static void DrawSkyRingHalf(RenderBackend &renderer, const float *bodyWay, const float *ringNumbers, bool nearHalf, uint32_t width, uint32_t height)

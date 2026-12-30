@@ -494,7 +494,6 @@ namespace StarSystem
 	{
 		return value >= lowest && value <= highest;
 	}
-	// Whether a body wears no ring: every one of its numbers is 0
 	// Whether two rings are the same: every number of them and of their bands (a field added to either struct belongs here too: star_clock_keep.h stops the
 	// build when their size changes)
 	inline bool SameRing(const Ring &a, const Ring &b)
@@ -517,6 +516,7 @@ namespace StarSystem
 		return true;
 	}
 
+	// Whether a body wears no ring: every one of its numbers is 0
 	inline bool NoRing(const Ring &ring)
 	{
 		bool none = NoPicture(ring.material) && ring.inner == 0 && ring.outer == 0 && ring.tilt == 0 && ring.tiltWay == 0 && ring.colour == 0 && ring.brightness == 0

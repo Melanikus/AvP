@@ -395,8 +395,45 @@ static void Shaders()
 	Check(Has(hlsl, "band < 17") && Has(glsl, "band < 17"), "and both go through every band");
 }
 
+// HOW FAR A RING REACHES, and whether any of it may be up while its ball is under the horizon
+static void TestTheReach()
+{
+	StarSystem::Ring ring = SkyRing::MaterialRing(0);   // out to 2.4 radii
+	double const degree = 3.14159265358979 / 180.0;
+
+	Check(fabs(sin(SkyRing::ReachDegrees(2400, 10.0) * degree) - 2.4 * sin(10.0 * degree)) < 1e-12, "a ball 10 degrees in half: its ring's reach is 2.4 times its sine");
+	Check(fabs(SkyRing::ReachDegrees(2400, 0.001) - 0.0024) < 1e-9, "a far ball: 2.4 times its half-width");
+	Check(SkyRing::ReachDegrees(2400, 24.7) == 90.0 && SkyRing::ReachDegrees(20000, 3.0) == 90.0 && SkyRing::ReachDegrees(1001, 90.0) == 90.0 && SkyRing::ReachDegrees(1001, 120.0) == 90.0,
+		"the eye inside the ring's ball: the quarter of the sky round it");
+	Check(SkyRing::ReachDegrees(2400, 0.0) == 0.0 && SkyRing::ReachDegrees(2400, -1.0) == 0.0 && SkyRing::ReachDegrees(2400, NAN) == 0.0, "a half-width not over 0, or no number, reaches nothing");
+
+	double const reach = SkyRing::ReachDegrees(2400, 10.0);
+
+	Check(SkyRing::IsUp(ring, 10.0, 45.0) && SkyRing::IsUp(ring, 10.0, -11.5) && SkyRing::IsUp(ring, 10.0, -reach), "up with its ball, with its ball just set, and to its own edge");
+	Check(!SkyRing::IsUp(ring, 10.0, -reach - 1.01), "and down a degree after its own edge");
+	ring.outer = 20000;
+	Check(SkyRing::IsUp(ring, 3.0, -90.0), "one the eye is inside is always up");
+	Check(!SkyRing::IsUp(ring, NAN, -5.0) && !SkyRing::IsUp(ring, 10.0, NAN), "a width or a height that is no number is not up");
+}
+
+// The word's edges where rounding to the record's figures could make them meet or pass the most
+static void TestTheWordsRounding()
+{
+	char const *const words[] = { "2,19.9999,20,255", "2,19.9994,19.9999,255", "2,1.0001,1.0002,0", "2,1.4,1.4001,255", "2,19.9996,19.9997,9" };
+
+	for (char const *word : words)
+	{
+		SkyRing::Ask ask;
+		bool const read = SkyRing::Read(word, &ask);
+
+		Check(read && StarSystem::RingProblem(StarSystem::kPlanet, SkyRing::RingAsked(ask)) == nullptr, std::string(word) + ": a ring the record would take");
+	}
+}
+
 int main()
 {
+	TestTheReach();
+	TestTheWordsRounding();
 	Word();
 	Bounds();
 	Materials();
