@@ -1,6 +1,6 @@
 # HLSL shaders (Direct3D 9)
 
-The game's shaders in HLSL, the shader language of Direct3D 9: 136 files, all plain text. A file ending `.vsh` is a vertex shader (where a
+The game's shaders in HLSL, the shader language of Direct3D 9: 137 files, all plain text. A file ending `.vsh` is a vertex shader (where a
 corner goes on the screen; 43 of them), `.psh` a pixel shader (what colour a pixel gets; 72), and `.fxh` a shared piece that other files take in
 with `#include` (21). Each file's head says what it is for and what to read first. These files are also where each effect is
 explained: the GLSL files in `avpx/shaders/glsl/` point back to them.
@@ -139,6 +139,7 @@ The sun's pass over the screen, its shadow picture, a black hole in its place, a
 | `lightSkyBody.psh` | Draws one body of the star system (a second star, a planet or a moon) on the sky pixels that look at it: its ball, picture, air, clouds and halo, hiding what is behind it by night and by twilight; for stars it also adds their light on the lit map. Its registers are listed in its head. |
 | `lightSkyEclipse.psh` | Draws an eclipse's look (corona, chromosphere, diamond ring, glare) for the body covering the sun most, and the sky seen on the face of any body that is in front of the sun's disc; added over the frame straight after that body's own pass. |
 | `lightSkyHoleBody.psh` | Draws a black hole that is not the map's sun (a system can hold two) on the sky, with the look of the editor's hole ball (holeLook.fxh): its shadow hides what is behind it and its disc's light is added; it bends no sky. |
+| `lightSkyRing.psh` | Draws one half of a planet's ring on the sky (a proof, avpx/game/weather-water/sky_ring.h): its far half before the planet's own pass and its near half after, lit by the planet's star, with the planet's shadow on it. |
 | `lightSkyPulsar.psh` | Draws a star system's pulsar on the sky (disc, glow, two turning beams, on a small ball the cells of its face) and, for a star, its light on the lit map; the pulsar has its own shader because it would not fit with the eclipse's look in one. |
 | `lightLensBody.psh` | The pulsar of the black hole and pulsar pair, bent round the hole by its own lens and added to the frame: its ball read where the bend says and its beams found point by point. |
 | `lightSkyAurora.psh` | Draws the aurora over a world with a magnetic field: gathers the light of curtains in a shell round the world along each sky pixel's look, added to the sky; on a world whose air is the pulsar's shield also draws thin crawling lines of light over the whole sky. |

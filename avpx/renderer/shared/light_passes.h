@@ -110,7 +110,8 @@ void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictur
 // in its program.
 void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &pictures, const float *lines, int count, void *skyPicture,
 	const float *skyNumbers, void *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt,
-	unsigned int lookAfter, const texID_t *wraps, const texID_t *clouds, unsigned int holesAt, const float *holeNumbers);
+	unsigned int lookAfter, const texID_t *wraps, const texID_t *clouds, unsigned int holesAt, const float *holeNumbers, unsigned int ringAt,
+	const float *ringNumbers);
 // LightPasses_AddAurora: the aurora on the sky (see above).
 void LightPasses_AddAurora(RenderBackend &renderer, const LightPassPictures &pictures, const float *numbers);
 // THE PULSAR'S OWN LENS (added 2026-12-15 for the AvP port), as pixel_lights.cpp's PixelLights_LensBody draws it, which says what is read:

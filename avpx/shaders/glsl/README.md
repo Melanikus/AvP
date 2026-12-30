@@ -8,7 +8,7 @@ maths and the reasons; the GLSL file says the same sums in OpenGL's language.
 |---|---|---|
 | `avpx/shaders/glsl/avpx/` | 8 files for the effects the OpenGL renderer draws in its own second way: water, lit water, rain, waterfalls, the look under the water and the star globe. See below. | `avpx/shaders/glsl/avpx/water.vsh.glsl` |
 
-The 71 files in this folder itself fall into the same groups as the HLSL files (`avpx/shaders/hlsl/README.md` lists them). The ones
+The 72 files in this folder itself fall into the same groups as the HLSL files (`avpx/shaders/hlsl/README.md` lists them). The ones
 to read first:
 
 | File | What it is |
@@ -56,6 +56,7 @@ Each file below is the GLSL twin of the HLSL file of the same name in `avpx/shad
 | `avpx/shaders/glsl/lightSkyBody.psh.glsl` | Draws one body of the star system (a second star, a planet or a moon) on the sky pixels that look at it: its ball, picture, air, clouds and halo, hiding what is behind it by night and by twilight; for stars it also adds their light on the lit map. Its registers are listed in its head. |
 | `avpx/shaders/glsl/lightSkyEclipse.psh.glsl` | Draws an eclipse's look (corona, chromosphere, diamond ring, glare) for the body covering the sun most, and the sky seen on the face of any body that is in front of the sun's disc; added over the frame straight after that body's own pass. |
 | `avpx/shaders/glsl/lightSkyHoleBody.psh.glsl` | Draws a black hole that is not the map's sun (a system can hold two) on the sky, with the look of the editor's hole ball (avpx/shaders/hlsl/holeLook.fxh): its shadow hides what is behind it and its disc's light is added; it bends no sky. |
+| `avpx/shaders/glsl/lightSkyRing.psh.glsl` | Draws one half of a planet's ring on the sky (a proof): its far half before the planet's own pass and its near half after, lit by the planet's star, with the planet's shadow on it. |
 | `avpx/shaders/glsl/lightSkyPulsar.psh.glsl` | Draws a star system's pulsar on the sky (disc, glow, two turning beams, on a small ball the cells of its face) and, for a star, its light on the lit map; the pulsar has its own shader because it would not fit with the eclipse's look in one. |
 | `avpx/shaders/glsl/lightSun.psh.glsl` | The sun's light on every pixel: how squarely a surface faces it, whether its ray reached it (the shadow picture), and the open sky above it; on sky pixels it draws the sun's disc and what is round it. Shares avpx/shaders/hlsl/sunPass.fxh with avpx/shaders/hlsl/lightHole.psh. |
 | `avpx/shaders/glsl/lightTotal.psh.glsl` | Adds one light into a total at each pixel it reaches, in two channels (red: lights baked into the walls; green: lights added per pixel), so each light can then take its share of the total. |

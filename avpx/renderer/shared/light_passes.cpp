@@ -22,6 +22,7 @@
 #include "render_seam.h"     // RenderSeam_DropLight
 #include "sun_light.h"       // kSunNumbers, SunSums::kSkyLookNumbers: how many numbers the sun's pass sends
 
+#include <cstring>   // memcpy (DrawSkyRingHalf)
 #include <string>
 
 #ifndef USE_D3D9
@@ -372,9 +373,24 @@ void LightPasses_AddSun(RenderBackend &renderer, const LightPassPictures &pictur
 // own (MISSING_TEXTURE for none): smoothed, repeated across and held at the poles, and read through their smaller copies, as Direct3D 9 reads
 // them (RenderSeam_ScreenGamePictureWithCopies). The copy of the frame is the one the sun's pass made this frame (frameNowForBodies, at the top),
 // read point by point and held at its edges as Direct3D 9 reads it here; it is let go of at the end, as Direct3D 9's is.
+// A PLANET'S RING, ONE HALF OF IT (avpx/game/weather-water/sky_ring.h; a proof, added 2026-12-29 for the AvP port), as pixel_lights.cpp's DrawSkyRingHalf
+// asks Direct3D 9 for it: lightSkyRing.psh over the screen on the bodies' own blend, the planet's numbers already on c1 to c7, the ring's eight on c40 and
+// c41, c40.w saying which half (0 the far one, before the planet's own pass, 1 the near one, after it)
+static void DrawSkyRingHalf(RenderBackend &renderer, const float *ringNumbers, bool nearHalf)
+{
+	float numbers[8];
+
+	memcpy(numbers, ringNumbers, sizeof(numbers));
+	numbers[3] = nearHalf ? 1.0f : 0.0f;
+	renderer.ScreenShader(d3d.skyRingEffect);
+	renderer.ScreenConstants(40, numbers, 2);
+	renderer.ScreenRectangle();
+}
+
 void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &pictures, const float *lines, int count, void *skyPicture,
 	const float *skyNumbers, void *secondSunPicture, const float *secondSunNumbers, const float *ownPicture, unsigned int pulsarsAt,
-	unsigned int lookAfter, const texID_t *wraps, const texID_t *clouds, unsigned int holesAt, const float *holeNumbers)
+	unsigned int lookAfter, const texID_t *wraps, const texID_t *clouds, unsigned int holesAt, const float *holeNumbers, unsigned int ringAt,
+	const float *ringNumbers)
 {
 	// a planet's or a moon's picture and its clouds' on s3 and s5, which this pass reads nothing else from (pixel_lights.cpp)
 	uint32_t const kSamplerBodyWrap = 3, kSamplerCloudWrap = 5;
@@ -437,6 +453,30 @@ void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &
 		renderer.ScreenConstants(28, lines + body * kSkyBodyNumbers + 11 * 4, 7);
 		RenderSeam_ScreenGamePictureWithCopies(kSamplerBodyWrap, wraps[body]);
 		RenderSeam_ScreenGamePictureWithCopies(kSamplerCloudWrap, clouds[body]);
+
+		// A PLANET'S RING (sky_ring.h): its far half first, so this body's own pass hides it where it is behind the ball, then the body's own shader
+		// again (pixel_lights.cpp says the same). Only a planet wears one, never the pulsar or a black hole; a ring whose shader couldn't be made is not
+		// drawn, said once
+		bool const ringAsked = body < 32 && (ringAt & (1u << body)) != 0u && ringNumbers && !pulsar && !hole;
+		bool const ringed = ringAsked && d3d.skyRingEffect != kNullEffectID;
+
+		if (ringAsked && !ringed)
+		{
+			static bool ringShaderToldNo = false;
+
+			if (!ringShaderToldNo)
+			{
+				ringShaderToldNo = true;
+				LogString("sky bodies: the ring's shader (lightSkyRing.psh) couldn't be made, so the ring isn't drawn (said once)");
+			}
+		}
+
+		if (ringed)
+		{
+			DrawSkyRingHalf(renderer, ringNumbers, false);
+			renderer.ScreenShader(d3d.skyBodyEffect);
+		}
+
 		renderer.ScreenRectangle();
 
 		// THE ECLIPSE'S LOOK after this body, if its bit is set: added, then the bodies' own blend back for the next
@@ -459,6 +499,12 @@ void LightPasses_AddSkyBodies(RenderBackend &renderer, const LightPassPictures &
 				renderer.ScreenRectangle();
 				RenderSeam_ScreenHides();
 			}
+		}
+
+		// and the ring's near half, over the ball and any look drawn on it (above)
+		if (ringed)
+		{
+			DrawSkyRingHalf(renderer, ringNumbers, true);
 		}
 	}
 

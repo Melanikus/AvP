@@ -3889,10 +3889,9 @@ static void DrawTheSystemsBodies(const SkyDrawnOn &on, int part, const StarsSky 
 	PixelLights_AddSkyBodies(on.device, on.depth, lines, count, starsSky.picture, starsSky.numbers, secondSunPicture, secondSunNumbers, ownPicture, pulsarsAt, lookAfter,
 		wraps, clouds, holesAt, holeNumbers, ringAt, ringNumbers);
 #else
-	(void)ringAt;   // (the other renderers draw no ring yet: lightSkyRing.psh has no GLSL twin)
 	LightPasses_AddSkyBodies(*on.passes, *on.pictures, lines, count, starsSky.picture ? SunPictures_ForThePasses(kSunPictureSky) : 0, starsSky.numbers,
 		secondSunPicture ? SunPictures_ForThePasses(kSunPictureSecond) : 0,
-		secondSunNumbers, ownPicture, pulsarsAt, lookAfter, wraps, clouds, holesAt, holeNumbers);
+		secondSunNumbers, ownPicture, pulsarsAt, lookAfter, wraps, clouds, holesAt, holeNumbers, ringAt, ringNumbers);
 #endif
 }
 
