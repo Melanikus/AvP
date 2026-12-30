@@ -159,6 +159,7 @@ namespace
 		bool movesSaidOff = false;            // the log has said why no water is re-placed (once)
 		long long windowsSent = 0, windowFrames = 0, movesSent = 0, movesRefused = 0, windowsNotWritten = 0;   // for the log (not written: the map made again whole)
 		double windowStageMs[7] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };   // and by stage: sound, table, widths, taps, doors, ghosts, the rest (the log's line)
+		double windowSendMs = 0.0;   // of the windows' time, only the laying of their texels and the writing of them into the pictures: what a window made ready beforehand would still cost
 		double windowMs = 0.0, windowMostMs = 0.0;   // the processor's time of the windows' frames (the lists made again and their texels written), for the log
 		// THE FLOW THE DRAWING READS (snowCardFlow.psh), on the card alone, made each frame after the steps from the flux of the last step: each cell's net
 		// outflow along x and z, and a GHOST's cell holds the first sheet's (the join: snowPools.fxh)
@@ -1407,6 +1408,8 @@ namespace
 					return SendTall(device, these, numbersACell, filler, names, noCell, laid, fallsToo);
 				}
 
+				int64_t const sendStarted = Platform_Ticks();
+
 				for (AvPxCardWindow const &w : taken)
 				{
 					AvPxCardRect rect;
@@ -1435,6 +1438,7 @@ namespace
 					card.windowsSent++;
 				}
 
+				card.windowSendMs += 1000.0 * (double)(Platform_Ticks() - sendStarted) / (double)std::max<int64_t>(1, Platform_TicksPerSecond());
 				return had;
 			};
 
@@ -1749,7 +1753,7 @@ namespace
 					LogString("AvPx card windows: " + std::to_string(card.windowFrames) + " frames with windows, " + std::to_string(card.windowsSent) + " windows written into pictures, "
 						+ std::to_string(card.movesSent) + " moves sent, " + std::to_string(card.movesRefused) + " refused (their water stays where it was), " + std::to_string(card.windowsNotWritten)
 						+ " frames whose windows could not be written (the map made again whole and its water started again: 0 is right); the processor's time of such a frame: mean "
-						+ std::to_string(card.windowMs / (double)card.windowFrames) + " ms, at most " + std::to_string(card.windowMostMs) + " ms; by stage, mean ms: sound " + std::to_string(card.windowStageMs[0] / (double)card.windowFrames)
+						+ std::to_string(card.windowMs / (double)card.windowFrames) + " ms, at most " + std::to_string(card.windowMostMs) + " ms; of it, laying and writing the windows' texels alone: mean " + std::to_string(card.windowSendMs / (double)card.windowFrames) + " ms; by stage, mean ms: sound " + std::to_string(card.windowStageMs[0] / (double)card.windowFrames)
 						+ ", table " + std::to_string(card.windowStageMs[1] / (double)card.windowFrames) + ", widths " + std::to_string(card.windowStageMs[2] / (double)card.windowFrames) + ", taps "
 						+ std::to_string(card.windowStageMs[3] / (double)card.windowFrames) + ", doors " + std::to_string(card.windowStageMs[4] / (double)card.windowFrames) + ", ghosts "
 						+ std::to_string(card.windowStageMs[5] / (double)card.windowFrames) + ", the rest " + std::to_string(card.windowStageMs[6] / (double)card.windowFrames));

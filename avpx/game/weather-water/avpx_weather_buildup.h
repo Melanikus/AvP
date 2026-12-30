@@ -22,6 +22,7 @@
 
 #include <cstdint>
 #include "water_glints.h"   // the lights that glint on the card's water, as they are sent up each frame
+#include <string>
 #include <vector>
 
 int const kAvPxBuildUpStep = 300;          // neighbours whose grounds differ by more than this (30 cm) are an edge, not a slope
@@ -414,6 +415,11 @@ bool AvPxBuildUp_RemakeWindow(char const name[8], int const place[3]);
 // movers that moved taking their turns round. Off without the word: a window costs the processor much until it is windowed itself. Never while the window
 // check makes its own maps. One line every 120 frames says the movers that moved, the windows made, those left waiting, those refused and the frames' ms
 bool &AvPxBuildUp_MoversFrameAsked();
+
+// ONLY THE MOVERS NAMED (-dev -renderwatermovingonly=Door_01/Door_02, with -renderwatermoving; a '_' for a space, a '/' between two; empty: every mover): a
+// developer's run may follow a door alone, so its water is seen without the cost of the others. A mover not named keeps the window it was listed with, wherever
+// it goes: the map is wrong there, and the log says which are left out. Read as the level's movers are listed
+std::string &AvPxBuildUp_MoversFrameOnly();
 
 // The snow in the air over the lips: what has fallen off and not landed yet, by the cell it will land on, mm (the one map's size; empty without one).
 // For the card's check, which lands its snow in the same step

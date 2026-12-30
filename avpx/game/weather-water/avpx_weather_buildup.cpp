@@ -124,6 +124,10 @@ namespace
 		double radius = 0.0;   // the farthest corner of its faces from its place when listed, world units: how far a turn can carry a corner (water_movers_frame.h)
 		int lastPlace[3] = { 0, 0, 0 }, lastTurn[9] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };   // its place and turn the frame before, and how many frames running it
 		int keptFrames = 0;                                                             // kept them (at rest: water_movers_frame.h)
+		std::string title;        // its name in the level, made plain for the log
+		bool followed = true;     // whether its window is made again when it moves (AvPxBuildUp_MoversFrameOnly)
+		long long movesSeen = 0, movesAtRest = 0, windowsMade = 0;   // the frames it was counted as moved, those of them only by its rest, and its windows (the log)
+		double mostPlace = 0.0, mostCarried = 0.0;                   // the farthest a counted move took its place along an axis, and its turn a corner, world units
 	};
 
 	// A TURN'S NINE NUMBERS, as a listed mover keeps them (water_movers_frame.h)
@@ -3016,6 +3020,8 @@ void AvPxBuildUp_Make()
 			listed.place[0] = isAsked ? asked[0] : object->DynPtr->Position.vx;
 			listed.place[1] = isAsked ? asked[1] : object->DynPtr->Position.vy;
 			listed.place[2] = isAsked ? asked[2] : object->DynPtr->Position.vz;
+			listed.title = AvPxMoversFrame_NameForTheLog(object->name);
+			listed.followed = AvPxBuildUp_MoversFrameOnly().empty() || AvPxMoversFrame_Named(object->name, AvPxBuildUp_MoversFrameOnly());
 			TurnOf(object->DynPtr->OrientMat, listed.turn);
 			memcpy(listed.lastPlace, listed.place, sizeof(listed.lastPlace));
 			memcpy(listed.lastTurn, listed.turn, sizeof(listed.lastTurn));
@@ -3032,6 +3038,19 @@ void AvPxBuildUp_Make()
 			polygons.insert(polygons.end(), own.begin(), own.end());
 			ListedMovers().push_back(listed);
 			faces += (long long)own.size();
+		}
+
+		if (AvPxBuildUp_MoversFrameAsked() && !AvPxBuildUp_MoversFrameOnly().empty())
+		{
+			std::string followed, leftOut;
+
+			for (ListedMover const &listed : ListedMovers())
+			{
+				(listed.followed ? followed : leftOut) += " \"" + listed.title + "\"";
+			}
+
+			LogString("AvPx water movers: a developer's run follows only the movers named (-renderwatermovingonly=):" + (followed.empty() ? std::string(" none of this level's has such a name") : followed)
+				+ "; left out, the map wrong where they go:" + (leftOut.empty() ? std::string(" none") : leftOut));
 		}
 
 		LogString("AvPx water movers: " + std::to_string(ListedMovers().size()) + " track objects on the water's list of the level's faces, " + std::to_string(faces)
@@ -5388,6 +5407,12 @@ bool &AvPxBuildUp_MoversFrameAsked()
 	return asked;
 }
 
+std::string &AvPxBuildUp_MoversFrameOnly()
+{
+	static std::string only;
+	return only;
+}
+
 namespace
 {
 	// THE MOVERS THIS FRAME (avpx_weather_buildup.h AvPxBuildUp_MoversFrameAsked; water_movers_frame.h): each listed mover found by its strategy block's name and
@@ -5415,6 +5440,11 @@ namespace
 
 		for (size_t m = 0; m < movers.size(); m++)
 		{
+			if (!movers[m].followed)
+			{
+				continue;
+			}
+
 			for (int i = 0; i < NumActiveStBlocks && active[m] < 0; i++)
 			{
 				STRATEGYBLOCK const *const sb = ActiveStBlockList[i];
@@ -5442,9 +5472,23 @@ namespace
 			mover.keptFrames = AvPxMoversFrame_Kept(place, turn, mover.lastPlace, mover.lastTurn) ? std::min(mover.keptFrames + 1, kAvPxMoversFrameRestFrames) : 0;
 			memcpy(mover.lastPlace, place, sizeof(mover.lastPlace));
 			memcpy(mover.lastTurn, turn, sizeof(mover.lastTurn));
-			moved[m] = AvPxMoversFrame_Moved(place, turn, mover.place, mover.turn, mover.radius, reach)
+			bool const farEnough = AvPxMoversFrame_Moved(place, turn, mover.place, mover.turn, mover.radius, reach);
+
+			moved[m] = farEnough
 				|| (mover.keptFrames >= kAvPxMoversFrameRestFrames && AvPxMoversFrame_Moved(place, turn, mover.place, mover.turn, mover.radius, 0.0));
 			movedNow += moved[m] ? 1 : 0;
+
+			if (moved[m])
+			{
+				mover.movesSeen++;
+				mover.movesAtRest += farEnough ? 0 : 1;
+				mover.mostCarried = std::max(mover.mostCarried, AvPxMoversFrame_Carried(turn, mover.turn, mover.radius));
+
+				for (int i = 0; i < 3; i++)
+				{
+					mover.mostPlace = std::max(mover.mostPlace, std::fabs((double)place[i] - (double)mover.place[i]));
+				}
+			}
 		}
 
 		int const next = AvPxMoversFrame_Next(moved, lastMade);
@@ -5471,6 +5515,7 @@ namespace
 			mover.place[2] = place[2];
 			TurnOf(object->DynPtr->OrientMat, mover.turn);
 			windowsMade += made ? 1 : 0;
+			mover.windowsMade += made ? 1 : 0;
 			refused += made ? 0 : 1;
 			framesWithAWindow++;
 			windowMs += ms;
@@ -5480,10 +5525,20 @@ namespace
 
 		if (++frames % 120 == 0)
 		{
+			std::string byMover;
+
+			for (ListedMover const &mover : movers)
+			{
+				byMover += " \"" + mover.title + "\" " + (!mover.followed ? std::string("left out")
+					: std::to_string(mover.movesSeen) + " moves (" + std::to_string(mover.movesAtRest) + " at rest), " + std::to_string(mover.windowsMade) + " windows, at most "
+						+ std::to_string((long long)mover.mostPlace) + " by its place and " + std::to_string((long long)mover.mostCarried) + " by its turn") + ";";
+			}
+
 			LogString("AvPx water movers, each frame: " + std::to_string(movers.size()) + " listed; so far, over " + std::to_string(frames) + " frames: " + std::to_string(movedSeen)
 				+ " moves seen, " + std::to_string(windowsMade) + " windows made, " + std::to_string(waiting) + " left waiting a frame, " + std::to_string(refused) + " refused, "
 				+ std::to_string(gone) + " gone or no track object; the frames with a window: " + std::to_string(framesWithAWindow) + ", "
-				+ (framesWithAWindow > 0 ? "mean " + std::to_string(windowMs / (double)framesWithAWindow) + " ms, at most " + std::to_string(windowMostMs) + " ms" : std::string("none")));
+				+ (framesWithAWindow > 0 ? "mean " + std::to_string(windowMs / (double)framesWithAWindow) + " ms, at most " + std::to_string(windowMostMs) + " ms" : std::string("none"))
+				+ "; by mover:" + byMover);
 		}
 	}
 }

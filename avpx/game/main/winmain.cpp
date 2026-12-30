@@ -1137,6 +1137,14 @@ int Game_Main(char *lpCmdLine)
 			AvPxBuildUp_MapSumAsked() = devSwitch("-renderwatermapsum");   // the map's sum at each level's start (avpx_weather_buildup.h)
 			AvPxBuildUp_WindowCheckAsked() = devSwitch("-renderwatermapwindow");   // the movers' window check at each level's start (avpx_weather_buildup.h)
 			AvPxBuildUp_MoversFrameAsked() = devSwitch("-renderwatermoving");   // a moved mover's window of the water's map made again each frame (avpx_weather_buildup.h)
+			AvPxBuildUp_MoversFrameOnly().clear();
+
+			if (char const *const onlySwitch = devNumber("-renderwatermovingonly="))   // and only of the movers named (avpx_weather_buildup.h)
+			{
+				char const *const value = onlySwitch + strlen("-renderwatermovingonly=");
+
+				AvPxBuildUp_MoversFrameOnly().assign(value, strcspn(value, " \t"));
+			}
 
 			if (AvPxWaterTaps::NoRain())
 			{

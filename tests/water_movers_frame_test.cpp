@@ -96,6 +96,42 @@ int main()
 		Check(!AvPxMoversFrame_Moved(swayed.place, swayed.turn, swayed.madePlace, swayed.madeTurn, swayed.radius, reach), "a crown swaying a little in the wind has not moved far enough (its far corner carried about 27 of 250)");
 	}
 
+	printf("how far a turn carries a corner, the names, and the movers asked for by name\n");
+	{
+		// A TURN OF 0.1 RADIAN about the upright axis, 3,000 out: the true way of the far corner is 2 sin(0.05) x 3,000 = 299.9 (the bound before it said 899)
+		int const straight[9] = { 65536, 0, 0, 0, 65536, 0, 0, 0, 65536 }, tenth[9] = { 65209, 0, -6543, 0, 65536, 0, 6543, 0, 65209 };
+		int const here[3] = { 0, 0, 0 };
+		double const carried = AvPxMoversFrame_Carried(tenth, straight, 3000.0);
+
+		// (the farthest any corner of that circle really goes along an axis, walked a degree at a time by the matrix itself, both ways round)
+		double walked = 0.0;
+
+		for (int degree = 0; degree < 360; degree++)
+		{
+			double const x = 3000.0 * cos(degree * 3.14159265358979 / 180.0), z = 3000.0 * sin(degree * 3.14159265358979 / 180.0);
+
+			for (int way = 0; way < 2; way++)
+			{
+				double const side = (way ? -6543.0 : 6543.0) / 65536.0, kept = (65209.0 - 65536.0) / 65536.0;
+				double const dx = fabs(kept * x + side * z), dz = fabs(kept * z - side * x);
+
+				walked = dx > walked ? dx : walked;
+				walked = dz > walked ? dz : walked;
+			}
+		}
+
+		Check(carried >= walked - 0.001 && carried < walked * 1.01, "a turn of a tenth of a radian carries a corner 3,000 out by what it truly does: " + std::to_string(carried) + " held, " + std::to_string(walked) + " walked");
+		Check(!AvPxMoversFrame_Moved(here, tenth, here, straight, 2000.0, 250.0) && AvPxMoversFrame_Moved(here, tenth, here, straight, 3000.0, 250.0),
+			"so 2,000 out it is carried 200 and has not moved a reach of 250; 3,000 out it has");
+		Check(AvPxMoversFrame_Carried(tenth, straight, sqrt(-1.0)) == 0.0 && AvPxMoversFrame_Carried(straight, straight, 3000.0) == 0.0, "a radius that is no number, or no change of turn: carried nowhere");
+
+		Check(AvPxMoversFrame_NameForTheLog(nullptr) == "(no name)" && AvPxMoversFrame_NameForTheLog("Door\n01") == "Door?01" && AvPxMoversFrame_NameForTheLog(std::string(90, 'a').c_str()).size() == 40u,
+			"a name for the log: plain characters, at most 40, and none said so");
+		Check(AvPxMoversFrame_Named("Door 01", "Door_01/Door_02") && AvPxMoversFrame_Named("Door 02", "Door_01/Door_02"), "each of two movers asked for by name is one of them");
+		Check(!AvPxMoversFrame_Named("Door 0", "Door_01/Door_02") && !AvPxMoversFrame_Named("Door 011", "Door_01/Door_02") && !AvPxMoversFrame_Named("palm2", "Door_01/Door_02")
+			&& !AvPxMoversFrame_Named("", "Door_01//") && !AvPxMoversFrame_Named(nullptr, "") && !AvPxMoversFrame_Named("Door 01", ""), "part of a name, a longer one, another, no name, or nothing asked: not one of them");
+	}
+
 	printf("one window a frame, the movers taking their turns round\n");
 	{
 		Check(AvPxMoversFrame_Next(std::vector<bool>(), -1) == -1 && AvPxMoversFrame_Next(std::vector<bool>(4, false), 2) == -1, "no movers, or none moved: none made");
