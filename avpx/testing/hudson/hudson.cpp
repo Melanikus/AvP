@@ -4134,6 +4134,49 @@ static const DWORD kStrategyMillisecondsBefore = 3000;   // long enough for some
 static StrategyStage strategyStage = kStrategyNotStarted;
 // When the present step began, by the tick clock.
 static DWORD strategyStageStarted = 0;
+
+// WHILE HE SETTLES in front of a strategy: what the two tests (standing still, facing it) saw since the last line, so a run in which he never settles says which one failed
+static const DWORD kMillisecondsBetweenSettlingLines = 5000;
+static DWORD settlingToldAt = 0;
+static VECTORCH settlingLargestStep = { 0, 0, 0 };   // the largest way he went from one frame to the next, each axis by itself, as the test compares them
+static int settlingFrames = 0;
+static int settlingFramesMoving = 0;
+static int settlingFramesNotFacing = 0;
+
+static void SettlingStartsAgain(DWORD now)
+{
+	settlingToldAt = now;
+	settlingLargestStep.vx = settlingLargestStep.vy = settlingLargestStep.vz = 0;
+	settlingFrames = settlingFramesMoving = settlingFramesNotFacing = 0;
+}
+
+// Counts one frame of settling and, every few seconds, writes the line. It only reads: the tests and their limits are where he settles
+static void TellTheSettling(VECTORCH const &place, VECTORCH const &placeLastFrame, bool stoodStill, bool facing, LONG frame, DWORD now)
+{
+	int const stepX = abs(place.vx - placeLastFrame.vx);
+	int const stepY = abs(place.vy - placeLastFrame.vy);
+	int const stepZ = abs(place.vz - placeLastFrame.vz);
+
+	settlingLargestStep.vx = stepX > settlingLargestStep.vx ? stepX : settlingLargestStep.vx;
+	settlingLargestStep.vy = stepY > settlingLargestStep.vy ? stepY : settlingLargestStep.vy;
+	settlingLargestStep.vz = stepZ > settlingLargestStep.vz ? stepZ : settlingLargestStep.vz;
+	settlingFrames++;
+	settlingFramesMoving += stoodStill ? 0 : 1;
+	settlingFramesNotFacing += facing ? 0 : 1;
+
+	if (now - settlingToldAt < kMillisecondsBetweenSettlingLines)
+	{
+		return;
+	}
+
+	char line[320] = { 0 };
+	_snprintf(line, sizeof(line) - 1, "hudson strategy: settling, frame %ld: he is at %d %d %d, %s; in the last %d frames: %d moved him more than %d mm (the largest step of one frame: x %d, y %d, z %d mm), %d not facing it",
+		frame, place.vx, place.vy, place.vz, facing ? "facing it" : "NOT facing it", settlingFrames, settlingFramesMoving, kStillIsWithin,
+		settlingLargestStep.vx, settlingLargestStep.vy, settlingLargestStep.vz, settlingFramesNotFacing);
+	LogString(line);
+	SettlingStartsAgain(now);
+}
+
 // How the strategy was before it was asked to go on, in words, for the log.
 static std::string strategyStateBefore;
 // How the strategy was the last time anyone looked, so that a change can be seen.
@@ -4476,6 +4519,7 @@ static bool WatchTheStrategy(LONG frame)
 		LogString("hudson strategy: going to " + HudsonStrategies_Title(wanted) + line);
 
 		strategyStage = kStrategySettling;
+		SettlingStartsAgain(Platform_Milliseconds());
 		framesSettled = 0;
 		framesInThisStage = 0;
 		return true;
@@ -4510,6 +4554,7 @@ static bool WatchTheStrategy(LONG frame)
 		bool const stoodStill = abs(place.vx - marinePlaceLastFrame.vx) <= kStillIsWithin && abs(place.vy - marinePlaceLastFrame.vy) <= kStillIsWithin && abs(place.vz - marinePlaceLastFrame.vz) <= kStillIsWithin;
 		bool const facing = HudsonPlan_IsFacing(marine->DynPtr->OrientMat.mat31, marine->DynPtr->OrientMat.mat33, wantedX, wantedZ);
 
+		TellTheSettling(place, marinePlaceLastFrame, stoodStill, facing, frame, now);
 		marinePlaceLastFrame = place;
 		framesInThisStage++;
 		framesSettled = (stoodStill && facing) ? framesSettled + 1 : 0;
