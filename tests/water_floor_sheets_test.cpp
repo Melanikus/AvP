@@ -341,6 +341,68 @@ int main()
 			"second grounds first: Q on 1 and P2 on 2, whole; P1 is cut, a floor under another floor of its own cell; the first faces on 0");
 	}
 
+	printf("the level's own places keep their sheets however the movers stand\n");
+	{
+		// four cells in a row. The yard (y 0) under the sky in 0 and 1; a roof (y -4000) over a room (y 0) in 2 and 3: the first faces on sheet 0, the room on 1.
+		// A shut door's top (y -2500) stands over the yard's cell 1 and in the room's cell 2 under its roof
+		std::vector<AvPxSheetsFace> const faces = { Square(0, 0, 0), Square(1, 0, 0), Square(2, 0, 0), Square(3, 0, 0), Square(2, 0, -4000), Square(3, 0, -4000) };
+		std::vector<AvPxSheetsPlace> level = { Place(0, 0, 0.0), Place(1, 1, 0.0), Place(2, 4, -4000.0), Place(2, 2, 0.0), Place(3, 5, -4000.0), Place(3, 3, 0.0) };
+		AvPxSheetsMade made;
+		AvPxSheetsFrozen frozen;
+
+		level[0].first = level[1].first = level[2].first = level[4].first = true;
+		level[3].second = level[5].second = true;
+
+		bool const kept = AvPxSheets_Make(4, faces, level, kAvPxSheetsMost, &made, true, true) && AvPxSheets_Freeze(4, level, made, &frozen);
+
+		Check(kept && frozen.sheets == 2 && made.sheetOfPlace[1] == 0 && made.sheetOfPlace[3] == 1, "the level alone: the yard on sheet 0, the room on sheet 1");
+
+		// the door shut: its top is cell 1's first face now, and the yard under it is no first face any more; the room's cell 2 has the top between roof and floor
+		std::vector<AvPxSheetsPlace> shut = { Place(0, 0, 0.0), Place(1, 6, -2500.0), Place(1, 1, 0.0), Place(2, 4, -4000.0), Place(2, 7, -2500.0), Place(2, 2, 0.0), Place(3, 5, -4000.0), Place(3, 3, 0.0) };
+		std::vector<int> partOfMover = { -1, frozen.parts, -1, -1, frozen.parts, -1, -1, -1 };
+		AvPxSheetsWithMovers with;
+
+		shut[0].first = shut[1].first = shut[3].first = shut[6].first = true;
+
+		bool const named = AvPxSheets_NameWithMovers(frozen, shut, partOfMover, kAvPxSheetsMost, &with);
+
+		Check(named && with.sheetOfPlace[0] == 0 && with.sheetOfPlace[2] == 0 && with.sheetOfPlace[3] == 0 && with.sheetOfPlace[5] == 1 && with.sheetOfPlace[6] == 0 && with.sheetOfPlace[7] == 1,
+			"the door shut: every place of the level keeps its sheet, the yard's under the door too");
+		Check(named && with.sheetOfPlace[1] == 1 && with.sheetOfPlace[4] == 2 && with.sheets == 3 && with.tops == 2 && with.topsLeftOut == 0 && with.notNamed == 0,
+			"the door's top takes the lowest sheet past the first that its own cell has free: 1 over the yard, 2 in the room");
+		Check(named && with.partOfPlace[1] == frozen.parts && with.partOfPlace[4] == frozen.parts && with.partOfPlace[2] == made.partOfFace[1] && with.partOfPlace[5] == made.partOfFace[2],
+			"a top has its mover's part, and the level's places their own");
+
+		// two tops in one cell: highest first, whatever order they are given in
+		std::vector<AvPxSheetsPlace> const two = { Place(0, 8, -1000.0), Place(0, 9, -3000.0) };
+
+		Check(AvPxSheets_NameWithMovers(frozen, two, { frozen.parts, frozen.parts + 1 }, kAvPxSheetsMost, &with) && with.sheetOfPlace[0] == 2 && with.sheetOfPlace[1] == 1,
+			"two tops over one cell: the higher takes the lower sheet, whatever order they come in");
+
+		// no sheet left: with two sheets in all, the room's cell has both taken by the level
+		Check(AvPxSheets_NameWithMovers(frozen, shut, partOfMover, 2, &with) && with.sheetOfPlace[1] == 1 && with.sheetOfPlace[4] == -1 && with.topsLeftOut == 1 && with.sheetOfPlace[5] == 1 && with.sheets == 2,
+			"a cell with every sheet taken has none for a top: left out and counted, and the level's own places lose nothing");
+
+		// a place the level alone has not there: on no sheet, counted; a top at a height of the level's is still a top
+		std::vector<AvPxSheetsPlace> const strange = { Place(3, 3, -1500.0), Place(3, 9, 0.0) };
+
+		Check(AvPxSheets_NameWithMovers(frozen, strange, { -1, frozen.parts }, kAvPxSheetsMost, &with) && with.sheetOfPlace[0] == -1 && with.notNamed == 1 && with.sheetOfPlace[1] == 2,
+			"a floor the level alone has not at that cell and height is on no sheet, and counted");
+
+		// lists that are not what they say (Tao 3)
+		std::vector<AvPxSheetsPlace> const wrong = { Place(-1, 0, 0.0), Place(4, 0, 0.0), Place(0, 0, std::numeric_limits<double>::quiet_NaN()) };
+		AvPxSheetsFrozen none, tooFewCells = frozen;
+
+		tooFewCells.ofCell.pop_back();
+
+		Check(AvPxSheets_NameWithMovers(frozen, wrong, { frozen.parts, frozen.parts, frozen.parts }, kAvPxSheetsMost, &with) && with.notNamed == 3 && with.tops == 0,
+			"a cell off the map or a height that is no number is on no sheet, a mover's too");
+		Check(!AvPxSheets_NameWithMovers(none, shut, partOfMover, kAvPxSheetsMost, &with) && !AvPxSheets_NameWithMovers(frozen, shut, { -1 }, kAvPxSheetsMost, &with)
+			&& !AvPxSheets_NameWithMovers(tooFewCells, shut, partOfMover, kAvPxSheetsMost, &with) && !AvPxSheets_NameWithMovers(frozen, shut, partOfMover, 1, &with)
+			&& !AvPxSheets_NameWithMovers(frozen, shut, partOfMover, kAvPxSheetsMost + 1, &with) && !AvPxSheets_Freeze(4, wrong, made, &none) && !none.made,
+			"nothing kept, lists of other lengths, fewer sheets than the level's own or more than the most: refused whole");
+	}
+
 	printf("%d checks, %d failed\n", checksRun, checksFailed);
 	return checksFailed ? 1 : 0;
 }

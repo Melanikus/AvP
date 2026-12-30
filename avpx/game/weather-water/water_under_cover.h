@@ -1084,10 +1084,11 @@ inline int AvPxUnderCover_SideToward(int cellsX, int cellsZ, size_t from, size_t
 }
 
 // THE CARD'S LISTS FROM THE FLOORS, A LIST A SHEET (the build-up hands these to the card: avpx_weather_buildup.h AvPxBuildUpCard cells and next).
-// firstCells: the first sheet's cells as the build-up lays them, four numbers a cell (whether it has a ground, its share, what it holds, its ground's y): kept
-// as they are. THE FIRST FACES ARE THE FIRST SHEET'S (water_floor_sheets.h, the first faces first): a cell has a ground on sheet 0 by the floors exactly where
-// firstCells says it has one, or nothing is made. Each later sheet's cells: 1 where the cell has a floor on it, no share of the rain (under cover it only
-// receives), holdMm, the floor's y; where it has none, the first sheet's y (a read blended across the edge stays on one ground: as the second sheet always was).
+// firstCells: the first faces' cells as the build-up lays them, four numbers a cell (whether it has a ground, its share, what it holds, its ground's y): kept
+// as they are, on the sheet each cell's first face lies on (floors.sky: the first, but for a mover's top, water_floor_sheets.h THE LEVEL'S OWN PLACES KEEP THEIR
+// SHEETS). A cell has a first face by the floors exactly where firstCells says it is open, or nothing is made. Every other place: 1 where the cell has a floor on
+// that sheet, no share of the rain (under cover it only receives), holdMm, the floor's y; where it has none, the first face's y (a read blended across the edge
+// stays on one ground: as the second sheet always was).
 // THE TABLE, a sheet each, as numbers: a partner's place, -1 for none, and A FALL OF ITS OWN written -(the low place + 2) on the high place's side toward the
 // low cell. A fall whose two cells are not side by side, or whose side has a partner already, is not written (counted: the maker promises neither happens).
 // False, and the lists left empty, for floors or a table that are not the map's
@@ -1110,7 +1111,7 @@ inline bool AvPxUnderCover_CardLists(int cellsX, int cellsZ, AvPxUnderCoverFloor
 
 	size_t const count = (size_t)cellsX * (size_t)cellsZ, sheets = (size_t)floors.sheets, places = count * sheets;
 
-	if (floors.has.size() != sheets || floors.ground.size() != sheets || firstCells.size() != count * 4u || links.next.size() != places * 4u || falls.size() % 2u != 0u)
+	if (floors.has.size() != sheets || floors.ground.size() != sheets || floors.sky.size() != count || firstCells.size() != count * 4u || links.next.size() != places * 4u || falls.size() % 2u != 0u)
 	{
 		return false;
 	}
@@ -1125,9 +1126,11 @@ inline bool AvPxUnderCover_CardLists(int cellsX, int cellsZ, AvPxUnderCoverFloor
 
 	for (size_t c = 0; c < count; c++)
 	{
-		if ((floors.has[0][c] != 0) != (firstCells[c * 4u] > 0.5f))
+		int32_t const sky = floors.sky[c];
+
+		if ((sky >= 0 && (size_t)sky < sheets && floors.has[(size_t)sky][c] != 0) != (firstCells[c * 4u] > 0.5f))
 		{
-			return false;   // (the first faces are not the first sheet's: these floors were not laid for this map's cells)
+			return false;   // (an open cell with no first face on a sheet, or a first face where none is open: these floors were not laid for this map's cells)
 		}
 	}
 
@@ -1139,12 +1142,20 @@ inline bool AvPxUnderCover_CardLists(int cellsX, int cellsZ, AvPxUnderCoverFloor
 	{
 		for (size_t c = 0; c < count; c++)
 		{
-			if (s > 0u)
+			// (the first face's own four numbers are on the sheet it lies on; a cell with none keeps them, closed, on the first, unless a floor of its own lies there)
+			int32_t const sky = floors.sky[c];
+			bool const firsts = sky >= 0 ? s == (size_t)sky : (s == 0u && floors.has[0][c] == 0);
+
+			if (!firsts)
 			{
 				(*cells)[s][c * 4u + 0u] = floors.has[s][c] != 0 ? 1.0f : 0.0f;
 				(*cells)[s][c * 4u + 1u] = 0.0f;
 				(*cells)[s][c * 4u + 2u] = holdMm;
 				(*cells)[s][c * 4u + 3u] = floors.has[s][c] != 0 ? floors.ground[s][c] : firstCells[c * 4u + 3u];
+			}
+			else if (s > 0u)
+			{
+				std::copy_n(firstCells.begin() + (std::ptrdiff_t)(c * 4u), 4, (*cells)[s].begin() + (std::ptrdiff_t)(c * 4u));
 			}
 
 			for (size_t side = 0; side < 4u; side++)

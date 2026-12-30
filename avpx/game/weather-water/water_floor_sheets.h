@@ -469,4 +469,178 @@ inline bool AvPxSheets_Make(int cells, std::vector<AvPxSheetsFace> const &faces,
 	return true;
 }
 
+// THE LEVEL'S OWN PLACES KEEP THEIR SHEETS (2026-12-30). A mover (a door, a lift) is made part of the map where it stands, so its top is a floor of its cells.
+// Laid with the rest, that floor took sheets from the level's own floors: a room's floor lay on the first sheet with the door open and on the second with it
+// shut, though it had not moved, and whatever had named it once (the drawn surface's corners) then read another floor's water. So on a level with movers the
+// sheets are given in two steps:
+//   1. THE LEVEL ALONE, with no mover in it, by AvPxSheets_Make: every place of it gets its sheet and its part, once, when the level starts (AvPxSheets_Freeze).
+//      A cell's place keeps them however the movers stand. The sheet a place lies on then says nothing of the sky: which floor of a cell is its first face
+//      under the sky NOW is told apart (water_under_cover.h AvPxUnderCoverFloors sky).
+//   2. THE MOVERS' TOPS AFTER THEM (AvPxSheets_NameWithMovers): in each cell, highest first, the lowest sheet past the first that no place of the level alone
+//      has there and no other top took. Decided in the cell by the cell alone, so a mover changes no name outside the cells it covers. The first sheet is never
+//      theirs, so a level's ground under the sky stays one sheet. A cell whose sheets are all taken has none for a top: left out, and counted.
+struct AvPxSheetsNamed
+{
+	double y = 0.0;   // the place's height (mm, y grows down): no two of a cell lie within kAvPxSheetsSameHeight of each other
+	int sheet = -1;   // -1: past the most sheets, on none
+	int part = -1;
+};
+
+struct AvPxSheetsFrozen
+{
+	bool made = false;
+	int cells = 0;
+	int sheets = 0;     // the sheets in use: the level's own, and as many more as a mover's top ever took (it only grows: a sheet more renames nothing)
+	int parts = 0;      // the first number that is no part of the level's own: the movers' parts are numbered from it
+	std::vector<std::vector<AvPxSheetsNamed> > ofCell;
+};
+
+// Keeps what AvPxSheets_Make gave the level alone. False, and nothing kept, for lists that are not each other's
+inline bool AvPxSheets_Freeze(int cells, std::vector<AvPxSheetsPlace> const &places, AvPxSheetsMade const &made, AvPxSheetsFrozen *frozen)
+{
+	if (!frozen)
+	{
+		return false;
+	}
+
+	*frozen = AvPxSheetsFrozen();
+
+	if (cells < 1 || cells > kAvPxSheetsMostCells || made.sheetOfPlace.size() != places.size() || made.sheets < 0 || made.sheets > kAvPxSheetsMost)
+	{
+		return false;
+	}
+
+	std::vector<std::vector<AvPxSheetsNamed> > ofCell((size_t)cells);
+
+	for (size_t p = 0; p < places.size(); p++)
+	{
+		AvPxSheetsPlace const &place = places[p];
+
+		if (place.cell < 0 || place.cell >= cells || place.face < 0 || (size_t)place.face >= made.partOfFace.size() || IsNaN(place.y) || made.sheetOfPlace[p] >= made.sheets)
+		{
+			continue;   // (a place AvPxSheets_Make refused)
+		}
+
+		AvPxSheetsNamed named;
+
+		named.y = place.y;
+		named.sheet = made.sheetOfPlace[p] >= 0 ? made.sheetOfPlace[p] : -1;
+		named.part = made.partOfFace[(size_t)place.face];
+		ofCell[(size_t)place.cell].push_back(named);
+	}
+
+	frozen->made = true;
+	frozen->cells = cells;
+	frozen->sheets = std::max(made.sheets, 1);   // (the first sheet is the level's, even on one whose every place is a mover's)
+	frozen->parts = (int)made.sheetOfPart.size();
+	frozen->ofCell.swap(ofCell);
+	return true;
+}
+
+struct AvPxSheetsWithMovers
+{
+	std::vector<int> sheetOfPlace;   // -1 for a place on none
+	std::vector<int> partOfPlace;
+	int sheets = 0;                  // the sheets in use now: never fewer than the frozen ones
+	long long tops = 0;              // the movers' places that have a sheet
+	long long topsLeftOut = 0;       // the movers' places with no sheet left in their cell
+	long long notNamed = 0;          // places of the level that the level alone has not at that cell and height: on no sheet (a floor found only because a mover
+	                                 // left the floors over it too little room)
+};
+
+// Names the places as they are with the movers where they stand. partOfMoverPlace: one a place, the part of a mover's place, and under 0 for a place of the
+// level's own. False, and nothing named, for lists that are not each other's
+inline bool AvPxSheets_NameWithMovers(AvPxSheetsFrozen const &frozen, std::vector<AvPxSheetsPlace> const &places, std::vector<int> const &partOfMoverPlace, int mostSheets, AvPxSheetsWithMovers *with)
+{
+	if (!with)
+	{
+		return false;
+	}
+
+	*with = AvPxSheetsWithMovers();
+
+	if (!frozen.made || frozen.cells < 1 || frozen.ofCell.size() != (size_t)frozen.cells || partOfMoverPlace.size() != places.size() || mostSheets < 1 || mostSheets > kAvPxSheetsMost
+		|| frozen.sheets < 1 || frozen.sheets > mostSheets)
+	{
+		return false;
+	}
+
+	std::vector<unsigned> taken((size_t)frozen.cells, 1u);   // a bit a sheet; the first is never a top's
+	std::vector<int> tops;
+
+	with->sheetOfPlace.assign(places.size(), -1);
+	with->partOfPlace.assign(places.size(), -1);
+	with->sheets = frozen.sheets;
+
+	for (size_t c = 0; c < frozen.ofCell.size(); c++)
+	{
+		for (AvPxSheetsNamed const &named : frozen.ofCell[c])
+		{
+			taken[c] |= (named.sheet >= 0 && named.sheet < kAvPxSheetsMost) ? 1u << named.sheet : 0u;
+		}
+	}
+
+	for (size_t p = 0; p < places.size(); p++)
+	{
+		AvPxSheetsPlace const &place = places[p];
+
+		if (place.cell < 0 || place.cell >= frozen.cells || IsNaN(place.y))
+		{
+			with->notNamed++;
+			continue;
+		}
+
+		if (partOfMoverPlace[p] >= 0)
+		{
+			tops.push_back((int)p);
+			continue;
+		}
+
+		bool found = false;
+
+		for (AvPxSheetsNamed const &named : frozen.ofCell[(size_t)place.cell])
+		{
+			if (!found && named.y >= place.y - kAvPxSheetsSameHeight && named.y <= place.y + kAvPxSheetsSameHeight)
+			{
+				with->sheetOfPlace[p] = named.sheet;
+				with->partOfPlace[p] = named.part;
+				found = true;
+			}
+		}
+
+		with->notNamed += found ? 0 : 1;
+	}
+
+	// (highest first in a cell; a tie: as the places were given)
+	std::stable_sort(tops.begin(), tops.end(), [&places](int a, int b)
+	{
+		return places[(size_t)a].cell != places[(size_t)b].cell ? places[(size_t)a].cell < places[(size_t)b].cell : places[(size_t)a].y < places[(size_t)b].y;
+	});
+
+	for (int p : tops)
+	{
+		unsigned &here = taken[(size_t)places[(size_t)p].cell];
+		int sheet = 1;
+
+		while (sheet < mostSheets && (here & (1u << sheet)) != 0u)
+		{
+			sheet++;
+		}
+
+		if (sheet >= mostSheets)
+		{
+			with->topsLeftOut++;
+			continue;
+		}
+
+		here |= 1u << sheet;
+		with->sheetOfPlace[(size_t)p] = sheet;
+		with->partOfPlace[(size_t)p] = partOfMoverPlace[(size_t)p];
+		with->sheets = std::max(with->sheets, sheet + 1);
+		with->tops++;
+	}
+
+	return true;
+}
+
 #endif
