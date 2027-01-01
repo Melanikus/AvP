@@ -25,5 +25,9 @@ bool RenderGL_ScreenViewportSize(int *width, int *height);
 const char *RenderGL_VertexHelpers();
 // Gives the four numbers of the half-pixel shift for the surface being drawn on now (x is 1 over its width, y minus 1 over its height)
 void RenderGL_HalfPixel(float *fourNumbers);
+// The same for a pixel shader: the GLSL text they all begin with (the version line, SurfaceSize, AlphaTested, "#line 1"), so there is one copy of it, and the two numbers
+// SurfaceSize is given: the width and the height in pixels of the surface being drawn on now
+const char *RenderGL_PixelHelpers();
+void RenderGL_SurfaceSize(float *twoNumbers);
 
 #endif

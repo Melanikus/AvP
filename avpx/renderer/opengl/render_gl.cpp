@@ -3000,6 +3000,12 @@ const char *RenderGL_VertexHelpers()
 	return kVertexHelpers;
 }
 
+// The text every pixel shader starts with, for the same files
+const char *RenderGL_PixelHelpers()
+{
+	return kPixelHelpers;
+}
+
 // Gives the four half-pixel numbers for the surface drawn on now
 void RenderGL_HalfPixel(float *fourNumbers)
 {
@@ -3007,6 +3013,13 @@ void RenderGL_HalfPixel(float *fourNumbers)
 	{
 		fourNumbers[i] = halfPixel[i];
 	}
+}
+
+// Gives the width and the height in pixels of the surface drawn on now
+void RenderGL_SurfaceSize(float *twoNumbers)
+{
+	twoNumbers[0] = surfaceSize[0];
+	twoNumbers[1] = surfaceSize[1];
 }
 
 // A frame starts: the picture and its depth cleared, black and as far as can be, over the whole window, as Direct3D's R_BeginScene
